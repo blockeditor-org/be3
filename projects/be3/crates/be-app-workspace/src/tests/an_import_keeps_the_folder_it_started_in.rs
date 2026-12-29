@@ -6,7 +6,7 @@ use be_type_workspace::FolderContent;
 use super::*;
 
 #[test]
-fn an_import_keeps_the_location_it_started_with() {
+fn an_import_keeps_the_folder_it_started_in() {
     let (fixture, _) = editor();
     let folder = Uuid::new_v4();
     let mut info = BlockInfo::new(folder, FolderContent::CONTENT_TYPE, BlockParent::Root);
@@ -18,7 +18,7 @@ fn an_import_keeps_the_location_it_started_with() {
     fixture.settle();
     fixture.test.take_requests();
 
-    fixture.test.click("picker.import");
+    fixture.test.click("picker.new.import");
     fixture.settle();
     let (request, place) = fixture
         .test
@@ -32,12 +32,10 @@ fn an_import_keeps_the_location_it_started_with() {
     assert_eq!(
         place,
         BlockParent::Root,
-        "the import goes to the location chosen"
+        "the import goes to the folder shown"
     );
 
-    fixture.test.click("picker.location");
-    fixture.settle();
-    fixture.test.click(format!("picker.place.{folder}"));
+    fixture.test.click(format!("picker.folders.{folder}"));
     fixture.settle();
 
     let imported = Uuid::new_v4();
@@ -59,6 +57,7 @@ fn an_import_keeps_the_location_it_started_with() {
             linked: false,
             name: Some("Notes".to_owned()),
             placed: true,
+            at: None,
         }))]
     );
     assert!(
@@ -67,6 +66,6 @@ fn an_import_keeps_the_location_it_started_with() {
             .take_block_commands()
             .iter()
             .any(|(_, command)| matches!(command, BlockCommand::Place { .. })),
-        "a location chosen while importing does not move the copy"
+        "a folder gone into while importing does not move the copy"
     );
 }

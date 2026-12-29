@@ -11,10 +11,7 @@ impl BeuiRoot for Picking {
         editor.pick_block(
             be_sdk_beui::BlockFilter {
                 name: "Block".to_owned(),
-                block_types: Vec::new(),
-                excluded: Vec::new(),
-                templates: false,
-                place: None,
+                ..be_sdk_beui::BlockFilter::default()
             },
             None::<beui::Rect>,
             |_| {},

@@ -63,6 +63,7 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
                 linked: false,
                 name: None,
                 placed: false,
+                at: None,
             }))),
         ],
     );

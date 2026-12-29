@@ -4,7 +4,7 @@ use be_sdk_beui::BlockParent;
 /// The menu it was asked from is another app's sheet, which goes as this one shows: this one
 /// begins as high and goes over to its own height.
 #[test]
-fn on_a_phone_the_pickers_menu_goes_on_from_the_sheet_it_was_asked_in() {
+fn on_a_phone_the_picker_goes_on_from_the_sheet_it_was_asked_in() {
     let (mut workspace, _) = editor_sized(Some(Vec2::new(390.0, 844.0)));
     workspace.test.catalog(catalog());
     let picking = |stands: u32| picking_with(&workspace, filter(), BlockParent::Root, Some(stands));

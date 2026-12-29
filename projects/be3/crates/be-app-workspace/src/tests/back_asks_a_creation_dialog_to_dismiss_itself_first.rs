@@ -12,7 +12,7 @@ fn back_asks_a_creation_dialog_to_dismiss_itself_first() {
     fixture.settle();
     fixture
         .test
-        .click(format!("picker.menu.{TEMPLATE_EDITOR}/main"));
+        .click(format!("picker.new.{TEMPLATE_EDITOR}/main"));
     fixture.settle();
     fixture.settle();
     report_creation_answer(&mut fixture, CreationProgress::Options, None);

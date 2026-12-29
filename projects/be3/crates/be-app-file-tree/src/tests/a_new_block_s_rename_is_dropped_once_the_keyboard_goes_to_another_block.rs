@@ -33,6 +33,7 @@ fn a_new_block_s_rename_is_dropped_once_the_keyboard_goes_to_another_block() {
         linked: false,
         name: None,
         placed: false,
+        at: None,
     })));
     fixture.settle();
     fixture.test.blur();
