@@ -1,8 +1,9 @@
 use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::be_block_content::metadata::clip_name;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockTypes, TemplateCategory, TemplateEntry};
 use be_sdk_beui::{
     BlockFilter, BlockParent, BlockPick, ChildId, CreationProgress, Failure, ImportedBlock,
-    OpenPicker, PickedBlock, SearchLocation,
+    OpenPicker, PickedBlock, Search, SearchLocation, SearchResults,
 };
 use be_type_workspace::FolderContent;
 use uuid::Uuid;
@@ -20,21 +21,43 @@ pub(crate) struct Creating {
     pub(crate) height: Option<f32>,
 }
 
+/// A page of the picker: what it shows, which back returns to as it was left.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Page {
+    /// Which of the pages opened it is, counted from the first.
+    pub(crate) nth: usize,
+    /// The folder gone into, none within for the top; none while it shows where it opened.
+    pub(crate) at: Option<Option<Uuid>>,
+    /// Where what is made here goes once it is made, which follows the folder gone into; none
+    /// where it stays with the block that asked.
+    pub(crate) place: Option<BlockParent>,
+    /// What was typed as it was left.
+    pub(crate) query: String,
+    /// What was found for that, which shows until it is found again.
+    pub(crate) found: Option<(Search, SearchResults)>,
+    /// The sections asked to show more, once for each time.
+    pub(crate) more: Vec<Kind>,
+}
+
+/// An import or a copy under way, and where what it makes goes, whatever is shown since.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Importing {
+    pub(crate) ask: u64,
+    pub(crate) place: Option<BlockParent>,
+}
+
 /// What the picker holds while it is open.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Pick {
     pub(crate) filter: BlockFilter,
     pub(crate) parent: BlockParent,
-    /// Where what is made here goes once it is made, which follows the folder gone into; none
-    /// where it stays with the block that asked.
-    pub(crate) place: Option<BlockParent>,
-    /// The folder gone into, none within for the top; none while it shows where it opened.
-    pub(crate) at: Option<Option<Uuid>>,
-    /// The sections shown whole: all the files of a folder, and every kind of block there is to
-    /// make, not only the common ones.
-    pub(crate) whole: Vec<Kind>,
+    pub(crate) page: Page,
+    /// The pages it was opened over, which back leads through.
+    pub(crate) before: Vec<Page>,
+    /// How many pages were opened over the first, gone back from or not.
+    opened: usize,
     pub(crate) creating: Option<Creating>,
-    pub(crate) importing: Option<u64>,
+    pub(crate) importing: Option<Importing>,
     pub(crate) error: Option<PickError>,
 }
 
@@ -67,10 +90,14 @@ impl PickError {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum PickAction {
-    /// Goes into the folder, or out to the top.
+    /// Opens a page of the folder, or of the top.
     Into(Option<Uuid>),
-    /// Shows the section whole.
-    Whole(Kind),
+    /// Goes out of the folder shown, to the one that lies in, else to the top.
+    Out,
+    /// Shows the page before.
+    Back,
+    /// Shows more of the section.
+    More(Kind),
     /// Makes a block of the kind, with the name typed for it.
     Make(TemplateEntry, Option<String>),
     /// Answers with a block that is there already.
@@ -82,6 +109,19 @@ pub(crate) enum PickAction {
     CancelCreation,
     Close,
     DismissError,
+}
+
+impl PickAction {
+    /// The action of a row of the text before, chosen with `typed` in the field: what it makes has
+    /// that name.
+    pub(crate) fn named(mut self, typed: Option<String>) -> Self {
+        if let Self::Make(_, Some(name)) | Self::CopyTemplate(_, Some(name)) = &mut self
+            && let Some(typed) = typed
+        {
+            *name = clip_name(&typed).to_owned();
+        }
+        self
+    }
 }
 
 /// A block that is there already, by the name it shows.
@@ -107,9 +147,16 @@ impl Pick {
         Self {
             filter: request.filter,
             parent: request.parent,
-            place,
-            at: None,
-            whole: Vec::new(),
+            page: Page {
+                nth: 0,
+                at: None,
+                place,
+                query: String::new(),
+                found: None,
+                more: Vec::new(),
+            },
+            before: Vec::new(),
+            opened: 0,
             creating: None,
             importing: None,
             error: None,
@@ -131,8 +178,15 @@ impl Pick {
         self.filter.block_types.is_empty() || self.filter.block_types.contains(&block_type)
     }
 
+    /// The pick as the page before shows it.
+    pub(crate) fn back(&self) -> Option<Self> {
+        let mut back = self.clone();
+        back.page = back.before.pop()?;
+        Some(back)
+    }
+
     pub(crate) fn created_parent(&self) -> BlockParent {
-        match self.place {
+        match self.page.place {
             Some(BlockParent::Root) => BlockParent::Root,
             Some(BlockParent::Unfiled) => BlockParent::Unfiled,
             Some(BlockParent::Block(_) | BlockParent::Detached) | None => self.parent,
@@ -140,7 +194,7 @@ impl Pick {
     }
 
     pub(crate) fn import_parent(&self) -> BlockParent {
-        match self.place {
+        match self.page.place {
             Some(BlockParent::Block(container)) => BlockParent::Block(container),
             _ => self.created_parent(),
         }
@@ -150,14 +204,25 @@ impl Pick {
         match action {
             PickAction::Into(folder) => {
                 if self.choosing() {
-                    self.at = Some(folder);
-                    self.whole.retain(|kind| *kind == Kind::New);
-                    if self.place.is_some() && self.importing.is_none() {
-                        self.place = Some(folder.map_or(BlockParent::Unfiled, BlockParent::Block));
-                    }
+                    self.opened += 1;
+                    let place = folder.map_or(BlockParent::Unfiled, BlockParent::Block);
+                    let page = Page {
+                        nth: self.opened,
+                        at: Some(folder),
+                        place: self.page.place.map(|_| place),
+                        query: String::new(),
+                        found: None,
+                        more: Vec::new(),
+                    };
+                    self.before.push(std::mem::replace(&mut self.page, page));
                 }
             }
-            PickAction::Whole(kind) => self.whole.push(kind),
+            PickAction::Back => {
+                if let Some(back) = self.back().filter(|_| self.choosing()) {
+                    self = back;
+                }
+            }
+            PickAction::More(kind) => self.page.more.push(kind),
             PickAction::Make(template, name) => {
                 let dialog = template.dialog;
                 self.creating = Some(Creating {
@@ -185,7 +250,7 @@ impl Pick {
                     None,
                 );
             }
-            PickAction::Import | PickAction::CopyTemplate(..) => {}
+            PickAction::Import | PickAction::CopyTemplate(..) | PickAction::Out => {}
             PickAction::Create => {
                 if let Some(creating) = &mut self.creating {
                     creating.committed = true;
@@ -210,7 +275,7 @@ impl Pick {
         match progress {
             CreationProgress::Created(block) => {
                 let block_type = creating.template.block_type;
-                self.made(*block, block_type, creating.name.clone())
+                self.made(*block, block_type, creating.name.clone(), self.page.place)
             }
             CreationProgress::Failed(error) => {
                 self.creating = None;
@@ -227,12 +292,13 @@ impl Pick {
         mut self,
         imported: Result<Option<ImportedBlock>, Failure>,
     ) -> PickOutcome {
-        self.importing = None;
+        let importing = self.importing.take();
+        let place = importing.map_or(self.page.place, |importing| importing.place);
         match imported {
             Ok(Some(imported)) if self.allowed(imported.block_type) => {
                 let block = imported.block_id;
                 let block_type = imported.block_type;
-                self.made(block, block_type, imported.name)
+                self.made(block, block_type, imported.name, place)
             }
             Ok(Some(_)) => {
                 self.error = Some(PickError::failed("The imported block can't be used here."));
@@ -246,10 +312,16 @@ impl Pick {
         }
     }
 
-    /// Answers the pick with a block made here; with the `name` it has, typed for it or the file's
+    /// Answers the pick with a block made here to go in `place`; with the `name` it has, typed for it or the file's
     /// it was imported from.
-    fn made(&self, block: Uuid, block_type: Uuid, name: Option<String>) -> PickOutcome {
-        let into = match self.place {
+    fn made(
+        &self,
+        block: Uuid,
+        block_type: Uuid,
+        name: Option<String>,
+        place: Option<BlockParent>,
+    ) -> PickOutcome {
+        let into = match place {
             Some(BlockParent::Block(container)) => Some((block, block_type, container)),
             Some(BlockParent::Root | BlockParent::Detached | BlockParent::Unfiled) | None => None,
         };
@@ -259,7 +331,7 @@ impl Pick {
                 block_type,
                 linked: false,
                 name,
-                placed: self.place,
+                placed: place,
                 at: None,
             })),
             into,

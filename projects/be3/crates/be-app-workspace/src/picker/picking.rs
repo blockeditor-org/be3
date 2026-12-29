@@ -9,11 +9,11 @@ use be_sdk_beui::beui::styled::sheet_stands_at;
 use be_sdk_beui::placer::Placer;
 use be_sdk_beui::{
     BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, CreationProgress, DialogAnswer,
-    Editor, ImportedBlock, LiveExt, NewBlock, OpenPicker, SettingsExt,
+    Editor, ImportedBlock, LiveExt, NewBlock, OpenPicker, Search, SearchResults, SettingsExt,
 };
 use uuid::Uuid;
 
-use super::model::{Pick, PickAction, PickError, PickOutcome, made_here};
+use super::model::{Importing, Pick, PickAction, PickError, PickOutcome, made_here};
 use super::rows::goes_in;
 use be_type_workspace::FolderContent;
 
@@ -24,6 +24,8 @@ struct State {
     /// What it reads of the blocks, each held while it is open.
     lists: RefCell<HashMap<BlockQuery, BlockList>>,
     next_ask: Cell<u64>,
+    /// The last answer to what is typed.
+    found: RefCell<Option<(Search, SearchResults)>>,
 }
 
 #[derive(Clone, Copy)]
@@ -46,6 +48,7 @@ impl Picker {
             state: store(State {
                 lists: RefCell::new(HashMap::new()),
                 next_ask: Cell::new(0),
+                found: RefCell::new(None),
             }),
             editor,
             held: create_signal(Some(Pick::new(request))),
@@ -81,10 +84,10 @@ impl Picker {
 
     /// The folder the pick is in, none within at the top; none while that is not known.
     pub(crate) fn folder(&self, held: &Pick) -> Option<Option<Uuid>> {
-        if let Some(at) = held.at {
+        if let Some(at) = held.page.at {
             return Some(at);
         }
-        match held.place {
+        match held.page.place {
             // One that goes somewhere is told the document shown, not where it lies.
             Some(BlockParent::Block(shown)) if held.filter.recent.is_some() => {
                 self.folder_from(Some(shown))
@@ -145,7 +148,7 @@ impl Picker {
     }
 
     /// Whether the host has said what the block is, or that it cannot.
-    fn known(&self, id: Uuid) -> bool {
+    pub(crate) fn known(&self, id: Uuid) -> bool {
         !matches!(self.watched(BlockQuery::Block(id)), Err(Pending::Loading))
             || self.editor.info(id).get().is_some()
     }
@@ -194,11 +197,39 @@ impl Picker {
             .with(|home| home.value().templates())
     }
 
-    /// Goes out of the folder it is in, to the one that lies in, else to the top.
-    pub(crate) fn go_out(&self) {
-        let folder = untrack(|| self.pick().and_then(|held| self.folder(&held).flatten()));
-        if let Some(folder) = folder {
-            self.act(PickAction::Into(untrack(|| self.out_of(folder))));
+    /// The folder over the one `held` shows, none within for the top; none where it shows no
+    /// folder.
+    pub(crate) fn above_shown(&self, held: &Pick) -> Option<Option<Uuid>> {
+        let folder = self.folder(held).flatten()?;
+        Some(self.out_of(folder))
+    }
+
+    /// Whether going out of the folder shown leads to the page before, as back does.
+    pub(crate) fn out_is_back(&self) -> bool {
+        untrack(|| {
+            let held = self.held.get();
+            let Some((out, before)) =
+                held.and_then(|held| Some((self.above_shown(&held)?, held.back()?)))
+            else {
+                return false;
+            };
+            before.page.query.is_empty() && self.folder(&before) == Some(out)
+        })
+    }
+
+    /// Keeps what was found for `search`, for back to show at once.
+    pub(crate) fn keep_found(&self, search: Search, found: SearchResults) {
+        *self.state.value().found.borrow_mut() = Some((search, found));
+    }
+
+    /// The picker as its page before shows it, drawn as that comes into sight beneath.
+    pub(crate) fn before(&self) -> Self {
+        let back = self.held.with_untracked(|held| held.as_ref()?.back());
+        let query = back.as_ref().map(|held| held.page.query.clone());
+        Self {
+            held: create_signal(back),
+            query: create_signal(query.unwrap_or_default()),
+            ..*self
         }
     }
 
@@ -212,14 +243,20 @@ impl Picker {
         let Some(mut held) = self.held.get_untracked() else {
             return;
         };
-        if let PickAction::Into(_) = action {
-            self.query.set(String::new());
-        }
+        let action = match action {
+            PickAction::Out => match untrack(|| self.above_shown(&held)) {
+                Some(out) => PickAction::Into(out),
+                None => return,
+            },
+            action => action,
+        };
+        held.page.query = self.query.get_untracked();
+        held.page.found.clone_from(&self.state.value().found.borrow());
         if let PickAction::Import | PickAction::CopyTemplate(..) | PickAction::Make(..) = action
             && held.filter.recent.is_some()
             && let Some(folder) = untrack(|| self.folder(&held))
         {
-            held.place = Some(folder.map_or(BlockParent::Unfiled, BlockParent::Block));
+            held.page.place = Some(folder.map_or(BlockParent::Unfiled, BlockParent::Block));
         }
         if let PickAction::Import | PickAction::CopyTemplate(..) = action {
             if held.importing.is_none() {
@@ -248,12 +285,15 @@ impl Picker {
                 };
                 self.editor.then(asked, move |imported| {
                     if let Some(held) = picker.held.get_untracked()
-                        && held.importing == Some(ask)
+                        && held.importing.as_ref().is_some_and(|it| it.ask == ask)
                     {
                         picker.resolve(held.imported(imported));
                     }
                 });
-                held.importing = Some(ask);
+                held.importing = Some(Importing {
+                    ask,
+                    place: held.page.place,
+                });
                 self.resolve(PickOutcome::Open(Box::new(held)));
             }
             return;
@@ -278,8 +318,12 @@ impl Picker {
             let folder = made(folder, template.block_type, name.clone());
             return self.resolve(held.imported(Ok(Some(folder))));
         }
+        let shown = held.page.nth;
         match held.act(action) {
             PickOutcome::Open(mut held) => {
+                if held.page.nth != shown {
+                    self.query.set(held.page.query.clone());
+                }
                 self.send_commit(&mut held);
                 self.resolve(PickOutcome::Open(held));
             }
@@ -290,7 +334,7 @@ impl Picker {
     /// Why nothing can be made where the pick puts it: offline, a block goes into a container by
     /// changing the container's content, which this device must hold.
     fn out_of_reach(&self, held: &Pick) -> Option<PickError> {
-        let container = match (held.place, held.created_parent()) {
+        let container = match (held.page.place, held.created_parent()) {
             (Some(BlockParent::Block(container)), _) | (_, BlockParent::Block(container)) => {
                 container
             }

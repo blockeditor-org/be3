@@ -258,28 +258,113 @@ fn PickerSurface(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
             </Show>
             <Show value={move || !creating.get()}>
                 <ListItem grow=1.0>
-                    <PickerList picker held act />
+                    <PickerPages picker held act />
                 </ListItem>
             </Show>
         </List>
     }
 }
 
-/// The one field and the one list under it.
+/// The page shown, which came in over the one before and goes away with back.
 #[component]
-fn PickerList(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
-    let editor = picker.editor();
-    let search = create_memo(move || picker.search(held.get().as_ref()?));
-    let found = create_memo(move || editor.search(search.get()?).get());
-    let pending = create_memo(move || search.with(Option::is_some) && found.with(Option::is_none));
-    // The rows of the text before stay until what is typed is answered.
-    let sections = create_memo(move |before: Option<&Vec<Section>>| {
-        match (held.get(), pending.get(), before) {
-            (_, true, Some(before)) => before.clone(),
-            (Some(held), false, _) => found.with(|found| picker.sections(&held, found.as_ref())),
-            _ => Vec::new(),
+fn PickerPages(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
+    let page = create_memo(move || held.with(|held| held.as_ref().map(|held| held.page.nth)));
+    let under = create_memo(move || {
+        held.with(|held| held.as_ref().is_some_and(|held| !held.before.is_empty()))
+    });
+    // The page a back gesture takes away, until another is opened.
+    let leaving = create_signal(None);
+    let stays = move || leaving.with(|leaving| leaving.is_none() || *leaving == page.get());
+    let slide = ComponentRef::<BackSlideApi>::new();
+    create_effect_on(
+        move || page.get(),
+        move |&page, before| {
+            if before.is_some_and(|before| page > *before) {
+                slide.get().arrive();
+            }
+        },
+    );
+    let acts = Callback::new(move |action: PickAction| match action {
+        PickAction::Out if picker.out_is_back() => {
+            slide.get().go_back();
+        }
+        action => act.call(action),
+    });
+    let field = NodeRef::new();
+    let built = view! {
+        <BackSlide
+            enabled={move || under.get() && stays()}
+            api={slide}
+            behind={move || {
+                let over = page.get_untracked();
+                leaving.set(over);
+                on_cleanup(move || leaving.set(None));
+                let before = picker.before();
+                view! {
+                    <PickerList
+                        picker={before}
+                        held={before.held()}
+                        field={NodeRef::new()}
+                        act={move |action: PickAction| {
+                            // Pressed before the page over it is gone.
+                            if page.get_untracked() == over {
+                                act.call(PickAction::Back);
+                            }
+                            act.call(action);
+                        }}
+                    />
+                }
+            }}
+            on_back={move || {
+                if untrack(stays) {
+                    act.call(PickAction::Back);
+                }
+            }}
+        >
+            <PickerList picker held field act={acts} />
+        </BackSlide>
+    };
+    // Only as it opens: a folder gone into by touch would bring the keyboard up over it.
+    create_effect(move || {
+        if let Some(node) = field.try_get() {
+            node.focus_into();
         }
     });
+    built
+}
+
+/// The one field and the one list under it.
+#[component]
+fn PickerList(picker: Picker, held: Memo<Option<Pick>>, field: NodeRef, act: Act) -> NodeId {
+    let editor = picker.editor();
+    let search = create_memo(move || picker.search(held.get().as_ref()?));
+    let found = create_memo(move || {
+        let search = search.get()?;
+        let found = editor.search(search.clone()).get();
+        found.or_else(|| {
+            let page = held.with(|held| held.as_ref().and_then(|held| held.page.found.clone()));
+            page.filter(|(kept, _)| *kept == search)
+                .map(|(_, found)| found)
+        })
+    });
+    create_effect(move || {
+        if let (Some(search), Some(found)) = (search.get(), found.get()) {
+            picker.keep_found(search, found);
+        }
+    });
+    let pending = create_memo(move || search.with(Option::is_some) && found.with(Option::is_none));
+    let page = create_memo(move || held.with(|held| held.as_ref().map(|held| held.page.nth)));
+    // The rows of the text before stay until what is typed is answered, those of the same page.
+    let listed = create_memo(move |before: Option<&(Option<usize>, Vec<Section>)>| {
+        let page = page.get();
+        let sections = match (held.get(), pending.get(), before) {
+            (_, true, Some((of, before))) if *of == page => before.clone(),
+            (Some(held), false, _) => found.with(|found| picker.sections(&held, found.as_ref())),
+            _ => Vec::new(),
+        };
+        (page, sections)
+    });
+    let sections = create_memo(move || listed.with(|(_, sections)| sections.clone()));
     // While more may be found nothing to make is among them, which Enter would make of a name
     // that is there already.
     let finding = create_memo(move || {
@@ -316,11 +401,10 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
             rows.find(|row| row.key == key).map(|row| row.does.clone())
         });
         if let Some(does) = does {
-            act.call(does);
+            act.call(does.named(picker.typed()));
         }
     };
-    let field = NodeRef::new();
-    let built = view! {
+    view! {
         <SearchResults
             query={picker.query}
             results
@@ -340,32 +424,20 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                         <Text style=TextStyle::CAPTION @test_id="picker.told">{told}</Text>
                     </Show>
                     <ListItem grow=1.0>
-                        <Scroll>
-                            <SearchResultList>
-                                <ForEach value={kinds}>|kind: Kind|
-                                    <SectionRows picker held kind sections />
-                                </ForEach>
-                            </SearchResultList>
-                        </Scroll>
+                        <Dynamic value={page}>|_: Option<usize>|
+                            <Scroll>
+                                <SearchResultList>
+                                    <ForEach value={kinds}>|kind: Kind|
+                                        <SectionRows kind sections act />
+                                    </ForEach>
+                                </SearchResultList>
+                            </Scroll>
+                        </Dynamic>
                     </ListItem>
                 </List>
             </Frame>
         </SearchResults>
-    };
-    // Another folder is searched anew, wherever it was gone into from.
-    let folder = create_memo(move || held.with(|held| held.as_ref().map(|held| held.at)));
-    create_effect_on(
-        move || folder.get(),
-        move |folder, _| {
-            // One that is answered is closing.
-            if folder.is_some()
-                && let Some(node) = field.try_get()
-            {
-                node.focus_into();
-            }
-        },
-    );
-    built
+    }
 }
 
 /// What is still under way of a search, or that it found nothing.
@@ -381,12 +453,7 @@ fn told(found: &Found) -> String {
 }
 
 #[component]
-fn SectionRows(
-    picker: Picker,
-    held: Memo<Option<Pick>>,
-    kind: Kind,
-    sections: Memo<Vec<Section>>,
-) -> NodeId {
+fn SectionRows(kind: Kind, sections: Memo<Vec<Section>>, act: Act) -> NodeId {
     let section = create_memo(move || {
         sections.with(|sections| sections.iter().find(|it| it.kind == kind).cloned())
     });
@@ -403,7 +470,12 @@ fn SectionRows(
             <Frame padding={Padding::ZERO.top(Space::Sm)}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                     {(kind == Kind::Folder).then(|| view! {
-                        <OutButton picker held />
+                        <BackButton
+                            label="Out of this folder"
+                            takes_back=false
+                            @test_id="picker.out"
+                            on_click={move || act.call(PickAction::Out)}
+                        />
                     })}
                     <ListItem grow=1.0>
                         <Text
@@ -431,26 +503,6 @@ fn SectionRows(
                 </Frame>
             </Show>
         </List>
-    }
-}
-
-/// Goes out of the folder shown. The system's back does so too once the person went into one;
-/// where the picker opened, that closes it.
-#[component]
-fn OutButton(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
-    let went_in = create_memo(move || {
-        held.with(|held| {
-            held.as_ref()
-                .is_some_and(|held| held.at.flatten().is_some())
-        })
-    });
-    view! {
-        <BackButton
-            label="Out of this folder"
-            takes_back={went_in}
-            @test_id="picker.out"
-            on_click={move || picker.go_out()}
-        />
     }
 }
 
