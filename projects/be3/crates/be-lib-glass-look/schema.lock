@@ -19,6 +19,11 @@ struct GlassLook
   10 around
   11 hang
   12 cut
+  13 only
+
+enum GlassSide
+  1 Left
+  2 Right
 
 enum GlassStain
   1 None
