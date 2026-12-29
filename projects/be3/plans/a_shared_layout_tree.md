@@ -44,14 +44,14 @@ need it. What goes is the rest.
   (projects/be3/decisions/views_with_exactly_one_placer.md).
 - **A tab** stands for a document: its title, icon, unread count, whether it closes, its actions
   (the tab's "…" menu, a `view-state`) and its restore id (below). Its
-  body is any subtree: `Tab[View]` is a plain tab, `Tab[View[DockBar]]` a canvas with a
+  body is any subtree: `Tab[View]` is a plain tab, `Tab[View, Bar]` a canvas with a
   tool bar, `Tab[HSplit[Tab, Tab]]` a document holding two others. The body is laid out by
   the app that owns the tab, and may hold other apps' tabs, as the body owner's rules allow.
-- **A stack** holds tabs, one shown at a time, shown either with a tab strip or as a bar (below).
+- **A stack** holds tabs, one shown at a time, with a tab strip.
   A stack of one tab with its strip hidden is an ordinary window's content.
 - **A split** lays its children side by side or one above another, each sized by share or in points.
 - **Attached children.** A node may have attached children, each a subtree, placed against
-  the node beside or over one of its edges (a bar: `View[DockBar]`) or freely (a window
+  the node beside or over one of its edges (a bar) or freely (a window
   popped out of it). An attached child is shown only while its node is, so a bar popped out of a
   canvas tab hides when another tab is chosen, and it stays attached when the user moves its node
   elsewhere. The top-level windows are the root's free children, so a window is not a kind of
@@ -102,25 +102,45 @@ program arguments.
 
 ## Bars
 
-A bar is a stack shown as a bar: no tab strip, its length along its edge its view's content size,
-and a grip its view draws, asking the window manager to start moving the stack from a press (the
-same request a window that draws its own decorations makes; `begin_move` today). Its place is a
-child's, against the node it serves (its tab's body, a pane within it, or a display's area):
-`beside` an edge, which takes room from the node, `over` an edge, or free, popped out. Dragging a
-bar changes that one node's place and never the splits around it, and a split's children are sized
-by share or points alone. Each bar is shown with its tab because it is inside it.
+A bar is a leaf of its owner's tree: a view whose parent is the node it serves and whose place says where against it,
+`at an edge` (which one, `over` it or `beside` it, its alignment and its rank there) or `free`, popped out. The node is a
+tab, as an app declares it, a stack, once the user dropped the bar on that pane, or a display of the outermost dock. There
+is no stack around a bar: nothing would ever be a second tab of it. It draws its grip itself and asks for a move from a
+press, as today.
 
-A place at an edge has an alignment (start, centre, end) and a rank, which the window manager
-chooses on a drop: bars at one edge and alignment lie along it by rank. Bars `beside` one edge
-share one band, which is the outermost thing along that edge of their node. A node and one inside
-it may both have a band at an edge: the outer node's then lies outside the inner's, as containment
-says.
+- **Shown with its node**, and moved, joined, parted and saved with it. No list of bars beside the tree says so.
+- **Rank** orders the bars of one edge and alignment. A node's band lies outside those of the nodes inside it, so no order
+  is kept between the bars of two owners.
+- **It stays in its owner's tree.** It drops on any pane of that tree, one that holds another app's dock included, which it
+  then goes around. It doesn't drop on a pane inside that dock.
+- **Where its node is gone**, it is at the one its owner declared.
+- **The same in every instance** comes from the saved layout alone, which is by block type already and followed by every
+  open instance (`docked/saved.rs`).
+- Its size, and whether a menu of it is open, change without the tree and stay in the declaration.
 
-By default the owner keeps its bars inside its tab's body, so it always knows where they are: a
-bar moved anywhere there stays the owner's, and the owner saves its place. Bars share no placement
-across instances: a canvas saves where its tool bar went as a setting, and other canvases read it,
-so an app chooses whether its bars follow each other, keeps several layouts, or switches between
-them.
+What goes, counted in dev at eae6a18335 as whole functions and types with their comments:
+
+| What | Lines |
+|---|---|
+| beui-dock-state: finding the pane a bar is on through the joined docks (`pane_under`, `first_pane_tab`, `bar_pane`, ...), numbering and placing by slot, sharing by key, `adopt_bar_placements`, `DockBarPane`, about half of the moves | 370 |
+| beui-dock-state: bars copied apart in `spec`, `reconcile`, `snapshot`, `joined` | 70 |
+| beui-dock: panes named through docks (`reach`, `path_of`, `resolve_bar_panes`), `declared_bars` in part | 90 |
+| beui-dock-host: one window for all bars of a key | 100 |
+| be-sdk-api: `DockPlacedBar`, `DockBar`'s owner, place, pane, display and kind, `PlaceBar` and `HideBar` (edits of the tree then), bars in `splice.rs` | 215 |
+| be-sdk-app-host: bars parked while another's show (`Parked`, `shown_bars`, `returning`) | 110 |
+| be-sdk-beui-dock and be-sdk-beui: their conversion, `SavedBarPlace` | 135 |
+
+About 1,100 lines, for some 300 new ones, and up to 700 lines of tests of rules that go. The 1,600 lines of
+`unstyled/bars.rs` that carry a bar, choose its slot and draw bands, floats and windows stay, as do `Auto-hide`, a bar's
+display and `DockArranged` for the rest of what it holds (compact sizes, hidden bands, openers).
+
+What a person sees differently:
+
+- Two canvases side by side with popped out tools have a window of tools each, not one that follows the one used last.
+- A bar moved in one canvas moves in the others once the layout is saved, not in the same frame.
+- A bar of a tab in which another dock is joined goes around all of that dock, not around its first pane. No app declares
+  such a bar today; one whose child takes its frame gives its bars up to the child's, as now.
+- A bar can't be dropped on a pane of an app inside its own, nor among that app's bars.
 
 ## Popups
 
@@ -139,15 +159,23 @@ whoever serves the layout interface, never of the host directly, and that a view
 
 ## Steps
 
-2. **The tree and bars.** The tree is there (Today); what is left is bars. They become
-   stacks attached to a node's edge (Bars), in the tree of the instance that owns them, and
-   `DockArranged` goes. The canvas's tool
-   bars move onto stacks, their places saved as settings, and the shells' bars onto each
-   display's area. Apps that publish no tree get their tabs
-   placed in their placer's. Done when the desktop, workspace-ui and the canvas run on it with
-   their host tests passing. Touches be-sdk-api, be-sdk-app-host, be-sdk-root, be-root,
-   beui-dock*, be-sdk-beui and the shells. It removes the most of any step here, 3,000 to 4,000 lines
-   by reading: the bars' types are used in about 500 places. Whoever does it knows the docks.
+2. **Bars in the tree** (Bars). The tree is there (Today). Four parts, each landing alone, in this order:
+   1. **A window for each popped out bar.** `share_bar_placement`, `followed_bar`, `bar_windows`, `SharedBar` and
+      `DockBar.kind` go. The desktop places a new display's bars as the first one's itself, in place of `like` and
+      `adopt_bar_placements`. Done when two open canvases follow each other's tool bar through the saved layout alone.
+      Crates: beui-dock*, be-sdk-api, be-sdk-beui*, be-app-desktop.
+   2. **A bar stays with its own dock.** `DockBarPane.via`, slots, `SavedBarPlace`, `bar_depth` and the `Registry`'s
+      paths go, and a bar of a tab with a dock joined goes around the dock. Done when the bars of a dock and of one
+      joined in it come back in place after a restart with neither naming the other. Crates: beui-dock*, be-sdk-beui.
+   3. **Bars as leaves of `DockState`.** `Vec<Bar>`, `DockSpec::bars` and what copies them go; bars are attached to a
+      tab, a pane or a display and move with it. The protocol is as it was, made from the tree in `convert.rs`.
+      Nothing looks different. Crates: beui-dock-state, beui-dock, beui-dock-host, be-sdk-beui-dock.
+   4. **Bars as nodes of `DockTreeNode`**, with a place at an edge. `DockPlacedBar`, `PlaceBar`, `HideBar` and the
+      parking in be-sdk-app-host go; `MoveBar`, which starts a drag, stays. Done when the desktop, the workspace and the
+      canvas run on it with their host tests passing. Crates: be-sdk-api, be-sdk-app-host, be-sdk-beui*, be-root.
+
+   Parts 1 and 2 remove over half of the lines and change what a person sees. Parts 3 and 4 remove less; what they give is
+   that a bar needs no rule of its own in a join, a restore or an edit, which steps 3 and 4 below build on.
 3. **Apps' own trees and foreign tabs.** An app publishes the tree of each tab's body, hears what
    the user changed and saves it; tabs move between trees and change owner, foreign tabs kept as
    opaque ids. Done when a browser-like test app's tabs pop out and dock beside another app's and
@@ -156,8 +184,7 @@ whoever serves the layout interface, never of the host directly, and that a view
 4. **Restore ids** (Restore ids). Done when a restart restores every tab of a saved layout or
    an empty placeholder for an id the window manager forgot. Depends on: step 2.
 5. **What goes.** From the app protocol: `DockTabPath` and its paths through children, the splicing
-   of a child's declaration into its placer's, every bar type, bars saved apart from the tree and
-   placed by key across instances, pane presentation flags beyond the tab strip or bar, window
+   of a child's declaration into its placer's, pane presentation flags beyond the tab strip, window
    nodes, `DockHosted.covers`, `DockWindowPlace` (an owner then publishes a tree), and
    `ChildContent::DockTab`, `ChildPlacement.docks`, `ScreenRequest.docked` and `ViewPlacement::Dock`
    as far as they are only the splicing's; beui's `KeepAlive` `awake` keys, which exist only for a
