@@ -11,8 +11,8 @@ use be_sdk_beui::agents::Agents;
 use be_sdk_beui::be_block_content::SettingsLayer;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
-    BlockParent, BlockQuery, Failure, KeptEdit, LiveExt, NewBlock, OpenRequest, TerminalHostFile,
-    TerminalHostSource, Unwritten,
+    BlockParent, BlockQuery, Editor, Failure, KeptEdit, LiveExt, NewBlock, OpenRequest,
+    TerminalHostFile, TerminalHostSource, Unwritten,
 };
 use be_type_boat::{Boat, BoatSettings, TerminalAgent};
 use be_type_terminal::TerminalContent;

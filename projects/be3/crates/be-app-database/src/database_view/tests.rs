@@ -222,7 +222,7 @@ fn holding(
     let view = Uuid::from_u128(0xdb_1003);
     let host = Host::default();
     host.set_editable(true);
-    let owner = open(&host, view);
+    let owner = be_sdk_beui::testing::open(&host, view);
     let data = Rc::new(Cell::new(None::<Data>));
     let mut harness = match keep_data {
         false => BeuiTest::new(owner),

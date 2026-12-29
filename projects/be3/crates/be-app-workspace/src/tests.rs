@@ -10,7 +10,7 @@ use be_type_workspace::{FolderContent, WorkspaceContent};
 use be_sdk_beui::beui::{NodeId, Rect, Vec2};
 
 use be_sdk_beui::beui::native::Document;
-use be_sdk_beui::{BlockParent, ChildContent, ChildId, HostWindowId, OpenRequest, Picture};
+use be_sdk_beui::{BlockParent, ChildContent, ChildId, HostWindowId, Picture};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -323,7 +323,7 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
     }
 
     fn focused(&self) -> Option<Uuid> {
-        self.host.focused().current().block_id
+        self.test.editor().focused().current().block_id
     }
 
     fn says(&self, words: &str) -> bool {

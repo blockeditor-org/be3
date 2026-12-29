@@ -35,7 +35,7 @@ fn editor(devices: Vec<PointerDevice>) -> BeuiTest<InputSettingsRoot> {
 
 fn open(host: Host) -> BeuiTest<InputSettingsRoot> {
     host.set_editable(true);
-    let mut editor = BeuiTest::new(open(&host, Uuid::new_v4()));
+    let mut editor = BeuiTest::new(be_sdk_beui::testing::open(&host, Uuid::new_v4()));
     editor.hold(None, InputSettingsContent::default());
     editor.run();
     editor

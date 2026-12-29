@@ -8,7 +8,7 @@ fn presenting_hides_the_filmstrip_and_the_toolbar() {
     assert!(test.shown("presentation.add"));
     let editing = editor.content_rect();
 
-    editor.host().set_presenting(true);
+    test.host().set_presenting(true);
     test.run();
 
     assert!(!test.shown("presentation.add"));

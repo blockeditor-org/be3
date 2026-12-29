@@ -4,13 +4,13 @@ use be_sdk_beui::debug::Debug;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use be_sdk_beui::ContentProjection;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
     BlockFilter, BlockList, BlockParent, BlockQuery, ContentExt, Creation, Editor, LiveExt,
     PickAnchor, answer,
 };
+use be_sdk_beui::{ContentProjection, EditorExt};
 use be_type_deterministic_game::{
     DeterministicGame, DeterministicGameContent, GameModuleContent, GameModuleFile,
 };
@@ -426,6 +426,7 @@ impl GameCreationModel for GameCreation {
     fn choose_module(&self) {
         let this = self.this.get();
         self.creation
+            .editor()
             .pick_block(module_filter(), PickAnchor::Centre, move |picked| {
                 let Some(creation) = this.and_then(|this| this.try_value()) else {
                     return;

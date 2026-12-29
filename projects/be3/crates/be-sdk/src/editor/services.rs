@@ -36,15 +36,15 @@ impl Editor {
     }
 
     pub fn client_id(&self) -> Uuid {
-        self.host().client_id.get()
+        self.host().client_id()
     }
 
     pub fn account_id(&self) -> Uuid {
-        self.host().account.get()
+        self.host().account_id()
     }
 
     pub fn organization_id(&self) -> Uuid {
-        self.host().organization.get()
+        self.host().organization_id()
     }
 
     /// The origin of the web page the host runs in, empty where it is not a web page. On the

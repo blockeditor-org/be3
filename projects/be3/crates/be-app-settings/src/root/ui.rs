@@ -14,7 +14,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
-use be_sdk_beui::root_settings::{SETTINGS_LOST, SettingsGraph as _, is_own_settings};
+use be_sdk_beui::root_settings::{SETTINGS_LOST, is_own_settings};
 use be_sdk_beui::{
     BlockParent, BlockQuery, ContentExt, ContentProjection, Editor, FailedPane, LayeredSettings,
     LiveExt, LoadingPane, NewBlock, OpenRequest, PushDevice, SettingsExt,
@@ -65,7 +65,7 @@ pub fn SettingsView(editor: Editor) -> NodeId {
         .content::<SettingsContent>(editor.block_id())
         .signal();
     let block = editor.block_id();
-    let ours = create_memo(move || is_own_settings(&editor, block));
+    let ours = create_memo(move || is_own_settings(&*editor.settings_graph(), block));
     let own = create_memo(move || ours.get() == Some(true));
     let blocked = blocked(editor, settings, own);
     let roots = store(editor.blocks(BlockQuery::Roots));
@@ -515,7 +515,7 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
             .and_then(|list| list.into_iter().next())
             .and_then(|info| info.parent?.block())
     });
-    let ours = create_memo(move || is_own_settings(&editor, parent.get()?));
+    let ours = create_memo(move || is_own_settings(&*editor.settings_graph(), parent.get()?));
     let own = create_memo(move || ours.get() == Some(true));
     let setup = DeviceSetup::new(editor, profile, parent);
     let blocked = blocked(editor, profile, own);
@@ -691,7 +691,8 @@ fn Kinds<C: Layer>(
     let gone = create_memo(move || {
         let held = layer.read(|layer| KINDS.map(|(_, kind)| layer.kind(kind)));
         let held = held.unwrap_or_default().into_iter().flatten();
-        held.filter(|block| editor.gone(*block)).collect::<Vec<_>>()
+        held.filter(|block| editor.settings_graph().gone(*block))
+            .collect::<Vec<_>>()
     });
     view! {
         <Links

@@ -380,7 +380,7 @@ fn open_sized(
     host.set_block_type(
         <CanvasContent as be_sdk_beui::be_block_content::BlockContent>::CONTENT_TYPE,
     );
-    let editor = open(&host, block);
+    let editor = be_sdk_beui::testing::open(&host, block);
     let test = match preview {
         true => BeuiTest::preview(editor),
         false => BeuiTest::new(editor),

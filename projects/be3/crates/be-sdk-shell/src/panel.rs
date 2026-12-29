@@ -141,7 +141,7 @@ fn read_item_info(
 ) -> Option<TabInfo> {
     workspace.record_type(item.id, item.block_type);
     let mut watched = watched.borrow_mut();
-    watched.follow(&workspace.editor(), item.id);
+    watched.follow(workspace.editor(), item.id);
     let access = workspace.access(item.id);
     let ceiling = workspace.ceiling(item.id);
     let own = workspace.info(item.id);

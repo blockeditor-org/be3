@@ -28,7 +28,7 @@ use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::ShownPresence;
 use be_sdk_beui::{
     AppEditor, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, Creation, EditorInstanceId,
-    Occluder, OpenRequest, OwnedEditor, PeerPresence, ViewChange,
+    Occluder, OwnedEditor, PeerPresence, ViewChange,
 };
 use be_wasm_sandbox_api::held::embed::Call as HeldCall;
 use beui::native::Document;
@@ -219,7 +219,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn editing(block: Uuid) -> Self {
         let host = Host::default();
         host.set_editable(true);
-        Self::new(open(&host, block))
+        Self::new(be_sdk_beui::testing::open(&host, block))
     }
 
     pub fn with_view(

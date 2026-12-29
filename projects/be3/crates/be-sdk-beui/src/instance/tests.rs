@@ -1,4 +1,5 @@
 use super::*;
+use crate::testing::Host;
 use be_sdk::App;
 use be_sdk::editor_session::EditorSession;
 use be_sdk_api::{
@@ -6,7 +7,6 @@ use be_sdk_api::{
     Rect, ScreenId, ScreenPlacement, ScreenRequest, TopBar, View, ViewId, ViewPlacement,
     ViewportMetrics,
 };
-use be_sdk_beui::testing::Host;
 use uuid::Uuid;
 
 mod a_child_block_asks_the_host_for_the_frame_it_will_own;

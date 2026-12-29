@@ -1,7 +1,7 @@
 use super::*;
+use crate::ContentExt;
 use be_block_content::ObjectId;
 use be_sdk::testing::HostContent;
-use be_sdk_beui::ContentExt;
 use be_type_presentation::PresentationContent;
 use beui::reactive::*;
 use beui::styled::*;

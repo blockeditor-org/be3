@@ -4,7 +4,7 @@ use be_sdk_beui::be_block_content::EditorViewContent;
 use be_sdk_beui::be_block_content::{BlockContent, VIEW_EDITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::root_settings::RootSettings;
-use be_sdk_beui::{BlockParent, ContentExt, NewBlock};
+use be_sdk_beui::{BlockParent, ContentExt, NewBlock, SettingsExt};
 use be_sdk_manifest::WORKSPACE_EDITOR;
 use be_sdk_shell::Workspace;
 use uuid::Uuid;
@@ -25,7 +25,7 @@ pub(crate) struct Sessions {
 impl Sessions {
     pub(crate) fn new(workspace: Workspace) -> Self {
         let found = RootSettings::default();
-        let settings = create_memo(move || found.find(&workspace.editor()));
+        let settings = create_memo(move || found.find(&*workspace.editor().settings_graph()));
         let listed = create_memo(move || listed(&workspace));
         Self {
             workspace,
@@ -63,7 +63,7 @@ impl Sessions {
 
 fn listed(workspace: &Workspace) -> Vec<Session> {
     let editor = workspace.editor();
-    let Some(held) = RootSettings::default().read(&editor) else {
+    let Some(held) = RootSettings::default().read(&*editor.settings_graph()) else {
         return Vec::new();
     };
     let mut sessions: Vec<Session> = held

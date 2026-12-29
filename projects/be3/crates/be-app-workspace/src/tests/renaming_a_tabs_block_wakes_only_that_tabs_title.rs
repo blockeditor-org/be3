@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::{List, Root, Space, Text};
-use be_sdk_beui::{BlockInfo, BlockQuery, Editor, OpenRequest};
+use be_sdk_beui::{BlockInfo, BlockQuery, Editor};
 use be_sdk_shell::Workspace;
 
 use super::*;

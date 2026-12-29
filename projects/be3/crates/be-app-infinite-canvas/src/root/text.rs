@@ -338,7 +338,6 @@ fn live_text(
     grows: Signal<bool>,
 ) -> TextAreaState {
     let object = ObjectId::from_uuid(id);
-    let editor = state.editor();
     let content = state.content();
     let document = Arc::new(LiveText::new(FieldOf::<Canvas>::rich(object, Entity::TEXT)));
     let _ = untrack(|| content.read(|content| document.adopt(content)));

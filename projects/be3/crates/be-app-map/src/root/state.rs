@@ -9,7 +9,9 @@ use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::beui::{Image, Pos2, Rect, Vec2};
-use be_sdk_beui::{Arrival, BlockFilter, ContentExt, DragHold, Editor, EditorExt, LiveExt, Waker};
+use be_sdk_beui::{
+    Arrival, BlockFilter, ContentExt, DragHold, Editor, EditorExt, LiveExt, Waker, keep,
+};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_map::{Map, MapColor, MapContent, MapCoordinate, MapPoint, MapRegion};
 use uuid::Uuid;

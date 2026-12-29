@@ -106,7 +106,7 @@ fn news_an_app_of_no_screens_hears_with_a_draw_has_its_next_frame_drawn() {
 
     pacing.need();
     assert_eq!(ask(&mut pacing), Ask::Draw);
-    HOST.with_borrow(|host| host.as_ref().expect("it opened").waker().wake());
+    HOST.with_borrow(|host| host.as_ref().expect("it opened").waker.wake());
     draw(&mut pacing);
     assert_eq!(ask(&mut pacing), Ask::Draw, "the news is still to be drawn");
 }

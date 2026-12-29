@@ -19,7 +19,7 @@ fn a_dismissal_goes_to_the_callbacks_set_or_closes_the_dialog() {
     };
     let dismiss = || {
         host.request_dismiss();
-        host.tell_happened(|| {});
+        host.tell_happened();
         host.take_told()
     };
 

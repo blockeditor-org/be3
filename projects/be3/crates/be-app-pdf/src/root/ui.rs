@@ -8,7 +8,7 @@ use be_sdk_beui::beui::icons::{ICON_ARROW_LEFT, ICON_ARROW_RIGHT};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, ImageFit, NodeId, PointerPress, Pos2, Rect, Vec2};
-use be_sdk_beui::{ContentExt, ContentFileReplace, Editor, EditorExt, LiveExt};
+use be_sdk_beui::{ContentExt, ContentFileReplace, Editor, EditorExt, LiveExt, keep};
 
 use super::pages::{Pages, Shown, Viewport};
 use super::{filter, imported};

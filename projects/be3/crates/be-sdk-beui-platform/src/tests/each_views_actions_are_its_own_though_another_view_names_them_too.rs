@@ -1,5 +1,4 @@
 use super::*;
-use be_sdk_beui::testing::Host;
 
 /// Two canvases of one app each have an Undo, and one can undo while the other cannot. Only the
 /// second is hosted, so only it offers to keep hosting.
@@ -20,8 +19,7 @@ fn each_views_actions_are_its_own_though_another_view_names_them_too() {
     }));
     let first = whole(40.0, 30.0);
     let mut other = whole(20.0, 10.0);
-    other.editor = Host::default();
-    other.editor.set_instance(second);
+    other.editor = opened(second);
     let mut said = [Vec::new(), Vec::new()];
     for _ in 0..3 {
         let frames = surface.frame(&[first.clone(), other.clone()]);

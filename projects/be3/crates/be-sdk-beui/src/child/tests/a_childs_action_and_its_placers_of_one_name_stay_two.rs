@@ -1,6 +1,6 @@
 use super::*;
-use be_sdk_beui::testing::Host;
-use be_sdk_beui::testing::open;
+use crate::testing::Host;
+use crate::testing::open;
 
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{ChildId, MenuAction, MenuEntry, ViewState};

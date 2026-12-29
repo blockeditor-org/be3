@@ -521,7 +521,11 @@ fn beside_tabs(phone: bool, tabs: &[&[u128]]) -> Fixture {
         true => viewed_on_phone(files),
         false => viewed(files),
     };
-    let own = fixture.host.view_block().expect("the files have a view");
+    let own = fixture
+        .test
+        .editor()
+        .view_block()
+        .expect("the files have a view");
     let view = BlockInfo::new(own, VIEW_TYPE, BlockParent::Block(SHELL));
     fixture.host.set_blocks(BlockQuery::Block(own), vec![view]);
     fixture.keep_closed(tabs);

@@ -18,7 +18,8 @@ fn clicking_the_clock_opens_the_desktops_calendar_and_clicking_away_closes_it() 
         .calendar()
         .expect("the clock opens a calendar block");
     let desktop = fixture
-        .host
+        .test
+        .editor()
         .view_block()
         .expect("the desktop is its own view");
     let info = fixture

@@ -70,7 +70,6 @@ pub(crate) struct State {
 }
 
 pub(crate) struct Inner {
-    pub editor: Editor,
     content: ContentProjection<TextContent>,
     adopted: Cell<bool>,
     pub document: Arc<BlockDocument>,
@@ -151,7 +150,6 @@ impl State {
             loaded: create_signal(false),
             position_restored: create_signal(false),
             inner: store(Inner {
-                editor,
                 content,
                 adopted: Cell::new(false),
                 document,

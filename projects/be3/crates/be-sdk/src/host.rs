@@ -1372,6 +1372,18 @@ impl Host {
         *self.settings_blocks.borrow_mut() = blocks;
     }
 
+    pub fn client_id(&self) -> Uuid {
+        self.client_id.get()
+    }
+
+    pub fn account_id(&self) -> Uuid {
+        self.account.get()
+    }
+
+    pub fn organization_id(&self) -> Uuid {
+        self.organization.get()
+    }
+
     pub fn set_client_id(&self, client_id: Uuid) {
         self.client_id.set(client_id);
     }

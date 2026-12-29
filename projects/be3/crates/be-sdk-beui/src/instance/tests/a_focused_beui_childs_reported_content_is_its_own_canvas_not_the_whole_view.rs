@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::EditorExt;
+use crate::EditorExt;
 use beui::Direction;
 use beui::reactive::*;
 use beui::styled::*;

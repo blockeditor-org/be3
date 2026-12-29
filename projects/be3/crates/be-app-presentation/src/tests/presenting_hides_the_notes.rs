@@ -14,7 +14,7 @@ fn presenting_hides_the_notes() {
         None,
         &Presentation::set_notes(Slide::from_uuid(slide), Some(notes)),
     );
-    editor.host().set_blocks(
+    test.host().set_blocks(
         BlockQuery::References(editor.block_id()),
         vec![BlockInfo::new(
             notes,
@@ -25,7 +25,7 @@ fn presenting_hides_the_notes() {
     test.settle();
     assert!(test.shown("presentation.notes"));
 
-    editor.host().set_presenting(true);
+    test.host().set_presenting(true);
     test.settle();
     assert!(
         !test.shown("presentation.notes") && !test.shown("presentation.notes.add"),

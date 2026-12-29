@@ -167,7 +167,7 @@ fn OpenEmbed(state: State, widget: usize) -> NodeId {
                     @test_id={"text.embed.open"}
                     on_click={move || {
                         if let Some((id, block_type)) = target {
-                            state.editor().open(OpenRequest::of(id, block_type));
+                            state.editor.open(OpenRequest::of(id, block_type));
                         }
                     }}
                 />
@@ -211,9 +211,9 @@ fn embed_blocks(state: State, blocks: &[ClipBlock], byte: usize) {
         anchor: position,
         focus: position,
     });
-    let types = state.editor().block_types().current();
+    let types = state.editor.block_types().current();
     for block in blocks {
-        let name = match state.inner().client.info(block.id).current() {
+        let name = match state.editor.info(block.id).current() {
             Some(info) => info.label(types.as_ref()).name,
             None => BlockLabel::new(types.as_ref(), block.block_type, None, false).name,
         };

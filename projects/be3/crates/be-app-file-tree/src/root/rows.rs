@@ -1194,27 +1194,23 @@ fn watch_row(
     containers: Containers,
     key: RowKey,
 ) -> Memo<Option<Row>> {
-    let (client, account) = (editor, editor.account_id());
-    let tagging = client.clone();
+    let account = editor.account_id();
     let tags = KeyedItems::new(move |tag| {
-        let listing = Listing::watch(&tagging, BlockQuery::Block(tag), |tag| {
+        let listing = Listing::watch(editor, BlockQuery::Block(tag), |tag| {
             Some(ShownTag::of(&tag))
         });
         create_memo(move || listing.read().ok()?.pop())
     });
-    let using = client.clone();
     let uses = KeyedItems::new(move |id| {
-        let listing = Listing::watch(&using, BlockQuery::Backrefs(id), move |user| {
+        let listing = Listing::watch(editor, BlockQuery::Backrefs(id), move |user| {
             let name = || user.label(editor.block_types().get().as_ref()).name;
             (!user.deleted && user.id != id && places(&user)).then(name)
         });
         create_memo(move || listing.read().ok())
     });
-    let naming = client.clone();
     let beside = KeyedItems::new(move |id| {
-        let naming = naming.clone();
         create_memo(move || {
-            let info = naming.info(id).get()?;
+            let info = editor.info(id).get()?;
             Some(info.label(editor.block_types().get().as_ref()).name)
         })
     });
@@ -1223,7 +1219,7 @@ fn watch_row(
         let Some(id) = place.id else {
             return Some(place.row());
         };
-        let info = client.info(id).get()?;
+        let info = editor.info(id).get()?;
         let container = place
             .container
             .and_then(|container| containers.get(&BlockQuery::References(container)));
@@ -1391,14 +1387,14 @@ fn describe(
 
 /// What inspecting `row` says of its block, None for a row that shows none.
 pub(crate) fn inspect(editor: Editor, row: &Row) -> Option<Inspection> {
-    let (client, types) = (editor, editor.block_types().get());
-    let block = client.info(row.id?).get()?;
+    let types = editor.block_types().get();
+    let block = editor.info(row.id?).get()?;
     let parent = match block.parent {
         Some(BlockParent::Root) => "Root".to_owned(),
         Some(BlockParent::Detached) => "Recently Deleted".to_owned(),
         Some(BlockParent::Unfiled) => "Unfiled".to_owned(),
         Some(BlockParent::Block(id)) => {
-            let named = client.info(id).get().map_or_else(
+            let named = editor.info(id).get().map_or_else(
                 || id.to_string(),
                 |parent| format!("{} ({id})", parent.label(types.as_ref()).name),
             );
