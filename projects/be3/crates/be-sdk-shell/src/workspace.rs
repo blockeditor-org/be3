@@ -882,10 +882,10 @@ impl Workspace {
         for held in open {
             let view = held.view.block().filter(|view| *view != held.block);
             if let Some(view) = view
-                && let Some(info) = self.blocks().info(view).get()
+                && let Some(info) = self.editor.info(view).get()
                 && info.parent == Some(BlockParent::Detached)
             {
-                self.blocks().set_parent(view, BlockParent::Block(session));
+                self.editor.set_parent(view, BlockParent::Block(session));
             }
         }
     }

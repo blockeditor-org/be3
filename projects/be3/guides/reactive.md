@@ -279,7 +279,7 @@ An editor reads block content through a `ContentProjection` (`be_sdk_beui`):
 another. These are be-sdk-beui's signals over be-sdk's `LiveContent`, which
 has none of its own (projects/be3/guides/blocks/apps.md); a `Live`'s `signal` does the same for the block graph. The app
 framework pumps them at the top of every frame. A projection is a `Copy` handle
-the `Editor` owns; one made outside an editor is an `OwnedContentProjection`.
+the editor keeps until it closes.
 
 A projection is a pure function of the content as the view sees it now, not of
 the operations applied to it: with an edit in flight, the visible content is
