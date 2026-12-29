@@ -19,11 +19,19 @@ fn on_a_phone_a_tap_in_a_canvas_in_a_text_goes_into_it_to_draw_there() {
     tap(&mut host, "MenuItem \"Canvas\"");
     host.pause(600);
     host.wait("Pane \"Canvas\"");
+    // Opened anew, nothing of it has been pressed.
+    tap(&mut host, "#dock.back");
+    host.pause(600);
+    tap(&mut host, "TreeItem \"above\" description=\"Text\"");
+    host.pause(600);
+    host.wait("Pane \"Canvas\"");
     host.run(&["settle"]);
 
     let (x, y, width, height) = host.place("Pane \"Canvas\"");
     let inside = format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0);
-    tap(&mut host, &inside);
+    host.run(&["touch", "down", &format!("0={inside}")]);
+    host.pause(120);
+    host.run(&["touch", "up"]);
     host.pause(600);
     host.wait("#infinite-canvas.dock.tool.Rectangle");
     tap(&mut host, "#infinite-canvas.dock.tool.Rectangle");
