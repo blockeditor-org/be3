@@ -91,7 +91,7 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
                     </DockTab>
                 </DockPane>
                 <DockPane chrome=true>
-                    <DockTab title="Schema">
+                    <DockTab title="Schema" bare=true>
                         <SchemaPanel @test_id={"database.schema"} editor={editor} schema={schema} />
                     </DockTab>
                 </DockPane>
@@ -135,7 +135,9 @@ fn SchemaPanel(editor: Editor, schema: Memo<Option<Uuid>>) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Show value={move || schema.get().is_none()}>
-                <Text style=TextStyle::CAPTION>"This database has no schema."</Text>
+                <Frame padding={Padding::all(Space::Md)}>
+                    <Text style=TextStyle::CAPTION>"This database has no schema."</Text>
+                </Frame>
             </Show>
             <ListItem grow=1.0>
                 <ChildBlock editor={editor} block={target} mode=ChildMode::Live />
