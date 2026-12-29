@@ -61,6 +61,7 @@ mod a_caret_handle_is_not_drawn_once_its_line_has_scrolled_out;
 mod a_caret_stops_blinking_a_while_after_it_last_moved;
 mod a_carried_item_in_a_zoomed_canvas_floats_at_the_size_it_shows;
 mod a_carried_item_its_scroll_cuts_is_drawn_whole_and_put_down_only_at_home;
+mod a_carried_page_is_shown_in_every_place_it_would_land_and_laid_out_once;
 mod a_carry_held_just_above_what_covers_a_scrolls_edge_scrolls_it;
 mod a_carry_lifted_by_the_keyboard_steps_between_its_places_and_says_where_it_is;
 mod a_carry_lifted_for_a_pressing_finger_follows_that_finger_not_the_mouse;
@@ -192,6 +193,7 @@ mod a_dock_window_lays_its_tab_out_at_the_windows_size_from_the_first_layout;
 mod a_dock_windows_close_button_fills_the_corner_of_its_bar;
 mod a_dock_with_no_tabs_shows_the_view_it_was_given_for_nothing_open;
 mod a_docked_pane_lays_its_content_edge_to_edge;
+mod a_document_carried_out_of_a_tab_of_two_leaves_the_other_its_whole_page;
 mod a_document_carried_over_its_own_tab_of_three_panes_is_shown_only_where_it_would_go;
 mod a_document_drawn_on_two_surfaces_tells_each_only_what_changed_of_its_own;
 mod a_document_held_is_not_handed_out_again;
@@ -489,7 +491,10 @@ mod a_node_whose_scope_is_disposed_leaves_the_parent_that_held_it;
 mod a_number_input_reports_what_was_typed_within_its_range;
 mod a_number_input_shows_its_value_to_the_decimals_asked;
 mod a_paced_host_goes_on_while_its_window_is_minimised;
+mod a_page_a_carry_uncovers_keeps_the_size_of_the_one_over_it;
+mod a_page_carried_with_the_keyboard_in_it_and_put_back_has_it_again;
 mod a_page_gone_back_from_closes_whatever_is_pressed_as_it_slides_away;
+mod a_page_hidden_before_a_carry_keeps_its_size_at_each_place_it_passes;
 mod a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back;
 mod a_page_not_whole_once_it_slid_in_says_that_it_loads_until_it_is;
 mod a_page_scrolls_under_what_covers_its_windows_edges;
@@ -507,6 +512,7 @@ mod a_palette_keeps_the_order_its_source_ranked_over_its_own_scoring;
 mod a_palette_says_nothing_matches_once_nothing_is_pending;
 mod a_pan_zoom_follows_the_view_its_caller_sets;
 mod a_pane_shows_what_it_did_until_the_tab_opened_in_it_is_whole;
+mod a_pane_that_closes_under_a_carry_held_over_it_takes_its_place_along;
 mod a_pane_whose_every_tab_is_closable_shows_its_close_even_with_one_tab;
 mod a_panel_between_two_damaged_ones_is_left_alone;
 mod a_panel_taken_out_of_its_list_gives_up_its_rectangle_and_damages_it;
@@ -775,13 +781,14 @@ mod a_swipe_with_motion_reduced_is_there_as_it_is_let_go;
 mod a_switcher_card_offers_its_tabs_menu_and_closes_when_an_item_runs;
 mod a_tab_asked_for_as_its_dock_is_restored_is_shown_at_once;
 mod a_tab_carried_along_its_bar_stays_in_it_past_the_end_of_the_one_beside_it;
-mod a_tab_carried_away_while_a_pane_shows_what_it_left_leaves_the_keyboard_to_that;
 mod a_tab_carried_by_the_keyboard_steps_into_a_panes_edge_keeping_its_focus;
 mod a_tab_carried_fast_across_the_edges_opens_its_pane_from_the_last;
+mod a_tab_carried_into_a_pane_of_its_own_takes_the_keyboard_with_it;
 mod a_tab_carried_over_a_page_lands_beside_all_tabs_or_inside_its_tab;
 mod a_tab_carried_over_a_pane_is_shown_in_the_kind_of_row_it_has;
 mod a_tab_carried_over_a_windows_bar_parts_it_where_it_would_land;
 mod a_tab_carried_over_an_empty_pane_is_shown_in_it;
+mod a_tab_carried_over_the_gap_between_two_panes_stays_at_the_place_it_was_at;
 mod a_tab_carried_to_a_panes_edge_parts_the_dock_when_measurement_comes_late;
 mod a_tab_carried_up_through_a_panes_edge_joins_the_bar_it_is_over;
 mod a_tab_clicked_within_one_frame_does_not_start_a_drag;
@@ -4775,7 +4782,11 @@ fn docks_beside(right: impl Fn() -> dock::DockNode + 'static) -> Docks {
 
 impl Docks {
     fn carry(&mut self) {
-        let tab = dock_tab(self.harness.document(), self.root, "Tab 2");
+        self.carry_tab("Tab 2");
+    }
+
+    fn carry_tab(&mut self, title: &str) {
+        let tab = dock_tab(self.harness.document(), self.root, title);
         let from = self.harness.center(tab);
         self.harness.down(from, PointerButton::Primary);
         self.over(from + vec2(10.0, 0.0));
