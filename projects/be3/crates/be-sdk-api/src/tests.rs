@@ -255,5 +255,6 @@ fn hosted(declaration: &DockDeclaration, bars: Vec<DockPlacedBar>) -> DockHosted
         windows: Vec::new(),
         pointed: None,
         called: None,
+        carried: None,
     }
 }

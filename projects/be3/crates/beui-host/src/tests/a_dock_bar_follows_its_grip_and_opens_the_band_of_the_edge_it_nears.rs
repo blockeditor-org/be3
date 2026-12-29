@@ -36,8 +36,7 @@ fn a_dock_bar_follows_its_grip_and_opens_the_band_of_the_edge_it_nears() {
 
     let near = pos2(body.right() - 6.0, body.center().y);
     harness.hover(near);
-    harness.frame(Vec::new());
-    harness.frame(Vec::new());
+    harness.settle();
     let band = harness.rect(harness.find("dock.bar.band.right"));
     let docked = harness.rect(harness.find("bar.9"));
     assert!(

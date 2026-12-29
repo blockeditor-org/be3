@@ -729,9 +729,10 @@ impl ProtocolLink {
 
     /// The direction `bar` is laid out along: that of the edge the host has it at, or it declared.
     fn bar_direction(&self, bar: TabId) -> Option<beui::Direction> {
-        let hosted = self.watched.get().and_then(|hosted| {
-            hosted.with_untracked(|hosted| hosted.as_ref()?.state.bar_placement(bar))
-        });
+        let hosted = self
+            .watched
+            .get()
+            .and_then(|hosted| hosted.with_untracked(|hosted| hosted.as_ref()?.bar_placement(bar)));
         let declared = || {
             let declared = self.declared.borrow();
             Some(declared.as_ref()?.bar(bar)?.placement)

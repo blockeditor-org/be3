@@ -2174,6 +2174,8 @@ pub(crate) struct DockConfig {
     pub(crate) window_border: f32,
     pub(crate) bar_margin: f32,
     pub(crate) covers: Signal<BarCovers>,
+    /// Set to the carried bar and the place it is shown in.
+    pub(crate) shown_bar: Signal<Option<(TabId, DockBarPlacement)>>,
     pub(crate) attention: Signal<(u64, Option<TabId>)>,
     pub(crate) reveal: reveal::BandReveal,
     pub(crate) area: Signal<Rect>,
@@ -2252,6 +2254,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         bar_band,
         attention,
         covers,
+        shown_bar,
         reveal,
         area: dock_rect_held,
         displays,
@@ -2403,7 +2406,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         bars_lent,
         bar_band: bar_band
             .unwrap_or_else(|| RenderFn::new(|handle: DockBarBandHandle| handle.body)),
-        lifting: Lifting::new(state, names, carried_bar),
+        lifting: Lifting::new(state, names, carried_bar, shown_bar),
         dragged_window,
         dragged_splits,
         moving,

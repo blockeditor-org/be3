@@ -529,7 +529,7 @@ impl DockBarControl {
         let placement = match self.backing() {
             Backed::Local(_) => self.driver().and_then(|driver| driver.placement(bar)),
             Backed::Hosted { hosted, .. } => {
-                hosted.with(|hosted| hosted.as_ref()?.state.bar_placement(bar))
+                hosted.with(|hosted| hosted.as_ref()?.bar_placement(bar))
             }
         };
         placement.unwrap_or(self.declared)

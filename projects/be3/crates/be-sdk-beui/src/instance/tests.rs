@@ -191,6 +191,7 @@ fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_ap
         windows: Vec::new(),
         pointed: None,
         called: None,
+        carried: None,
     }))
 }
 

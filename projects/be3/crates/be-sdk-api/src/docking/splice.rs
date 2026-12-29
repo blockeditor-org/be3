@@ -1,7 +1,7 @@
 use crate::{
-    ChildId, DockArranged, DockBar, DockCalled, DockCompact, DockCover, DockDeclaration,
-    DockHosted, DockOpen, DockOpener, DockPlacedBar, DockPlacedWindow, DockRequest, DockTab,
-    DockTabPath,
+    ChildId, DockArranged, DockBar, DockCalled, DockCarriedBar, DockCompact, DockCover,
+    DockDeclaration, DockHosted, DockOpen, DockOpener, DockPlacedBar, DockPlacedWindow,
+    DockRequest, DockTab, DockTabPath,
 };
 
 pub fn dock_prefix(host_key: &str, block: uuid::Uuid) -> String {
@@ -229,6 +229,7 @@ impl DockHosted {
             windows: self.windows_as(&path),
             pointed: self.pointed,
             called: self.called_as(&path),
+            carried: self.carried_as(&|bar| path(&own(bar)?)),
         }
     }
 
@@ -285,6 +286,7 @@ impl DockHosted {
             windows: Vec::new(),
             pointed: None,
             called: None,
+            carried: self.carried_as(&|tab| tab.within(child)),
         }
     }
 
@@ -312,6 +314,17 @@ impl DockHosted {
         Some(DockCalled {
             tab: path(&called.tab)?,
             count: called.count,
+        })
+    }
+
+    fn carried_as(
+        &self,
+        path: &dyn Fn(&DockTabPath) -> Option<DockTabPath>,
+    ) -> Option<DockCarriedBar> {
+        let carried = self.carried.as_ref()?;
+        Some(DockCarriedBar {
+            bar: path(&carried.bar)?,
+            ..carried.clone()
         })
     }
 
@@ -352,6 +365,7 @@ impl DockHosted {
             windows: Vec::new(),
             pointed: None,
             called: self.called_as(&within),
+            carried: self.carried_as(&within),
         })
     }
 }

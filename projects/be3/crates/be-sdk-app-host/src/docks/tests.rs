@@ -221,6 +221,7 @@ fn hosted_by_root() -> DockHosted {
         windows: Vec::new(),
         pointed: None,
         called: None,
+        carried: None,
     }
 }
 
