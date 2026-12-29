@@ -1,5 +1,7 @@
 use super::*;
 use be_sdk_api::{DockAlign, DockBarEdge, DockEdge, DockNodeId, DockNodePlace, DockParent};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::dock::{DockBar, DockBarPlacement as Placement, DockEdge as Edge};
 use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
 
@@ -35,10 +37,10 @@ impl BeuiRoot for BarredRoot {
 }
 
 fn barred(display: DisplaySettingsContent) -> (BeuiTest<BarredRoot>, Uuid) {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_block_type(BARRED_TYPE);
-    let mut test = BeuiTest::<BarredRoot>::new(OwnedEditor::new(host, Uuid::new_v4())).docked();
+    let mut test = BeuiTest::<BarredRoot>::new(open(&host, Uuid::new_v4())).docked();
     let held = settings_here(&mut test, display);
     (test, held)
 }

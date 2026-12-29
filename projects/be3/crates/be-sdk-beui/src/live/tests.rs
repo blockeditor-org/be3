@@ -1,4 +1,4 @@
-use be_sdk::{BlockInfo, BlockParent, BlockQuery, EditorHost};
+use be_sdk::{BlockInfo, BlockParent, BlockQuery};
 use uuid::Uuid;
 
 use super::*;

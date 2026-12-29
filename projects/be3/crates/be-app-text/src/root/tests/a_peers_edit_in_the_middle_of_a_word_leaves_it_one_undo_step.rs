@@ -14,7 +14,7 @@ fn a_peers_edit_in_the_middle_of_a_word_leaves_it_one_undo_step() {
     assert_eq!(text(&editor), ">> one two");
 
     let block = editor.block_id().expect("the editor has a block");
-    editor.host().undo(block);
+    editor.editor().undo(block);
     editor.run();
     assert_eq!(
         text(&editor),

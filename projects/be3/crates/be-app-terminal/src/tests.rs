@@ -1,8 +1,10 @@
+use be_sdk_beui::PeerPresence;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::be_block_content::be_block_model::{Anchor, FieldRef, List};
 use be_sdk_beui::be_block_content::presence::PresenceKind;
 use be_sdk_beui::beui::{Key, Modifiers, PointerButton, Pos2, Rect, Vec2};
-use be_sdk_beui::{EditorHost, OwnedEditor, PeerPresence};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_terminal::{
@@ -66,9 +68,9 @@ fn insert(
 impl Harness {
     fn new(editable: bool) -> Self {
         let block = Uuid::from_u128(0x0192_7a3c_5e10_7b2d_9c4e_61f0_a8d3_2b57);
-        let host = EditorHost::default();
+        let host = Host::default();
         host.set_editable(editable);
-        let editor = OwnedEditor::new(host, block);
+        let editor = open(&host, block);
         let mut harness = Self {
             editor: BeuiTest::new(editor),
             block,

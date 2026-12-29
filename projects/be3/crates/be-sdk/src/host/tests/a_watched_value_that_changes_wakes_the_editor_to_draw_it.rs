@@ -9,7 +9,7 @@ use super::*;
 fn a_watched_value_that_changes_wakes_the_editor_to_draw_it() {
     let woken = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&woken);
-    let host = EditorHost::new(Waker::new(move || {
+    let host = Host::new(Waker::new(move || {
         counted.fetch_add(1, Ordering::SeqCst);
     }));
     woken.store(0, Ordering::SeqCst);

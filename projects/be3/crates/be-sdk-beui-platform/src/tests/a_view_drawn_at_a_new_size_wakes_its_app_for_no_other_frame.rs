@@ -8,10 +8,10 @@ use super::*;
 #[test]
 fn a_view_drawn_at_a_new_size_wakes_its_app_for_no_other_frame() {
     let _root = RootScope::new();
-    let host = EditorHost::default();
+    let host = Host::default();
     let woken = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&woken);
-    host.waker().install(move || {
+    open(&host, Default::default()).waker().install(move || {
         counted.fetch_add(1, Ordering::SeqCst);
     });
     let module = Module::default();

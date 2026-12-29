@@ -1,3 +1,4 @@
+use be_sdk_beui::EditorExt;
 use be_sdk_beui::beui::Key;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{

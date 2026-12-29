@@ -1,6 +1,8 @@
 use be_sdk_beui::be_block::{
     Home, HomeContent, PrefixRegistry, PrefixRegistryContent, WORKSPACE_TYPE,
 };
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 
 use super::*;
 use crate::home::HomeRoot;
@@ -20,10 +22,10 @@ fn a_workspaces_home_and_prefixes_list_what_they_hold() {
         Uuid::from_u128(0x21),
         Uuid::from_u128(0x22),
     );
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_block_type(PrefixRegistryContent::CONTENT_TYPE);
     host.set_editable(true);
-    let mut prefixes = BeuiTest::<PrefixesRoot>::new(OwnedEditor::new(host, kind));
+    let mut prefixes = BeuiTest::<PrefixesRoot>::new(open(&host, kind));
     let store = prefixes.store();
     store.add_block(BlockInfo::new(workspace, WORKSPACE_TYPE, BlockParent::Root));
     for (id, name) in [
@@ -46,10 +48,10 @@ fn a_workspaces_home_and_prefixes_list_what_they_hold() {
         Uuid::from_u128(0x31),
         Uuid::from_u128(0x32),
     );
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_block_type(HomeContent::CONTENT_TYPE);
     host.set_editable(true);
-    let mut shown = BeuiTest::<HomeRoot>::new(OwnedEditor::new(host, home));
+    let mut shown = BeuiTest::<HomeRoot>::new(open(&host, home));
     let store = shown.store();
     store.add_block(BlockInfo::new(workspace, WORKSPACE_TYPE, BlockParent::Root));
     store.add_block(named(plan, "Plan", workspace));

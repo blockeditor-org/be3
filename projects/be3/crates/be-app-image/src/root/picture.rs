@@ -83,10 +83,7 @@ pub(crate) fn watch(editor: Editor, block: ContentProjection<ImageContent>) -> M
 }
 
 pub(crate) fn thumbhash(editor: Editor) -> Memo<Option<Thumbhash>> {
-    let info = editor
-        .blocks()
-        .blocks(BlockQuery::Block(editor.block_id()))
-        .signal();
+    let info = editor.blocks(BlockQuery::Block(editor.block_id())).signal();
     create_memo(move || {
         info.get()
             .ok()?

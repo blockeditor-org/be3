@@ -4,7 +4,7 @@ use uuid::Uuid;
 use super::*;
 
 /// The blocks `host` asks the content of, and the presence it shows, in the order they go.
-fn said(host: &EditorHost) -> Vec<(Option<Uuid>, &'static str)> {
+fn said(host: &Host) -> Vec<(Option<Uuid>, &'static str)> {
     let mut said = Vec::new();
     host.take_outgoing(|block, message| {
         said.push((
@@ -29,12 +29,12 @@ fn content_asked_for_as_the_editor_joins_is_the_first_views() {
     content.apply(&Checklist::add("milk").1);
     let content = HostContent::of(&content);
     let kind = Uuid::from_u128(1);
-    let answer = |host: &EditorHost| {
+    let answer = |host: &Host| {
         host.receive_from_replica(None, ToEditor::Snapshot(content.clone().snapshot()));
     };
-    let view = |host: &EditorHost| LiveContent::<ChecklistContent>::new(host.clone(), None);
+    let view = |host: &Host| LiveContent::<ChecklistContent>::new(host.clone(), None);
 
-    let host = EditorHost::default();
+    let host = Host::default();
     host.show_presence(None, kind, Some(vec![1]));
     assert_eq!(said(&host), [(None, "asks"), (None, "shows")]);
     let first = view(&host);
@@ -56,7 +56,7 @@ fn content_asked_for_as_the_editor_joins_is_the_first_views() {
     assert_eq!(after.snapshots(), 1);
 
     // The answer came before anybody read the block.
-    let host = EditorHost::default();
+    let host = Host::default();
     host.show_presence(None, kind, Some(vec![1]));
     said(&host);
     answer(&host);

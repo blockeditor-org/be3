@@ -10,7 +10,7 @@ use be_sdk_api::SurfaceRect;
 use be_sdk_api::accesskit::ActionRequest;
 use be_sdk_api::{Stopped, TimedInput, ViewId, ViewRef, WindowRequest};
 
-use crate::{EditorHost, Frame, ShownView, ViewHandler};
+use crate::{Editor, Frame, ShownView, ViewHandler};
 #[cfg(target_arch = "wasm32")]
 use crate::{PaintTarget, SurfaceGpu};
 
@@ -34,7 +34,7 @@ pub trait Regions: 'static {
     /// `used` is the editor whose view last took input, or that of the first shown before any did.
     fn frame(
         &mut self,
-        used: Option<&EditorHost>,
+        used: Option<Editor>,
         active: Option<ViewRef>,
         regions: &[ShownView],
     ) -> Result<Ran, Option<Stopped>>;
@@ -92,7 +92,7 @@ pub struct Ran {
 pub struct Driver<R: Regions> {
     regions: R,
     /// The editor whose view last took input.
-    used: Option<EditorHost>,
+    used: Option<Editor>,
     surfaces: Surfaces<R::Painter>,
     active: Option<ViewRef>,
     #[cfg(target_arch = "wasm32")]
@@ -152,12 +152,12 @@ impl<R: Regions> ViewHandler for Driver<R> {
             let id = region.id();
             self.active = Some(self.regions.owner(id).unwrap_or(id));
         }
-        self.used = Some(region.editor.clone());
+        self.used = Some(region.editor);
         self.regions.input(region, event, over);
     }
 
     fn dismiss_anchored(&mut self, region: &ShownView, views: &[ViewId]) {
-        self.used = Some(region.editor.clone());
+        self.used = Some(region.editor);
         self.regions.dismiss_anchored(region, views);
     }
 
@@ -166,7 +166,7 @@ impl<R: Regions> ViewHandler for Driver<R> {
     }
 
     fn node_action(&mut self, region: &ShownView, request: ActionRequest) {
-        self.used = Some(region.editor.clone());
+        self.used = Some(region.editor);
         self.regions.node_action(region, request);
     }
 
@@ -180,8 +180,8 @@ impl<R: Regions> ViewHandler for Driver<R> {
         for region in regions {
             self.surfaces.keep(region);
         }
-        let first = regions.first().map(|region| &region.editor);
-        let used = self.used.as_ref().or(first);
+        let first = regions.first().map(|region| region.editor);
+        let used = self.used.or(first);
         let ran = match self.regions.frame(used, self.active, regions) {
             Ok(ran) => ran,
             Err(stopped) => {

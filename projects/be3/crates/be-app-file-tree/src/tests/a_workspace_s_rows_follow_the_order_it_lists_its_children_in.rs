@@ -37,7 +37,8 @@ fn a_workspace_s_rows_follow_the_order_it_lists_its_children_in() {
     assert_eq!(shown_order(&fixture, &ids), ids);
 
     fixture
-        .host
+        .test
+        .editor()
         .reorder_block(todo.id, MY_FILES, None, Some(notes.id));
     fixture.settle();
     let asked = fixture.asked();

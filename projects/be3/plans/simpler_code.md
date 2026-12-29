@@ -12,19 +12,6 @@ The line counts are estimates made by reading.
 
 ## Steps
 
-### 2. One object an app talks to
-
-Today `EditorHost`, `EditorCore` (be-sdk), `Editor` and `Blocks` (be-sdk-beui) overlap.
-`EditorHost` has 231 public functions. Of these, 3 have no caller, 11 have only tests, about 50 are called
-only inside be-sdk, and 25 are queues to drain (`take_...`) beside a signal that says the same.
-
-At the end an app has one `Editor`. What it may ask is a method, what it may read is a `Live<T>` (the
-value now, and a callback when it changes), and what happens is a callback, not a queue. The whole
-interface, what becomes of each function of today and the steps to build it are in
-projects/be3/plans/one_editor.md.
-
-1,000 to 1,500 lines.
-
 ### 3. One form for a dialog, and one way to close it
 
 A dialog is a `Dialog`. `DialogBody` alone is only for what is shown in a frame another document draws, and
@@ -34,9 +21,7 @@ Unlike the other steps this one changes what a person sees, where it says so. Wh
 
 - be-sdk-shell's artifact settings and Export dialogs, the same around another child, become one, and so do the
   bodies of New Game and of a block made from a file, which repeat Cancel, Create and its wait. About 75 lines.
-  Depends on: step 2, which changes the same files.
 - Starting a sandbox in the boat and a game's controls (Resign) ask in an alert over the page, which a person sees, not in their row. About 30 lines.
-  Depends on: step 2, which changes the same files.
 - Rename opens in a dialog its placer draws, a sheet on a phone, rather than drawing its own sheet and hearing Escape
   itself, once the picker does so too. Depends on: projects/be3/plans/nested_tabs.md.
 

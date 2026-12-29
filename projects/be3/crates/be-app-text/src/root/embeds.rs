@@ -65,8 +65,7 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
             let id = embed.reference;
             let label = referenced.get(&id).cloned().or_else(|| {
                 state
-                    .inner()
-                    .client
+                    .editor
                     .info(id)
                     .get()
                     .map(|block| block.label(types.as_ref()))

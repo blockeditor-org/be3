@@ -1,4 +1,6 @@
-use be_sdk_beui::LiveExt;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
+use be_sdk_beui::{EditorExt, LiveExt};
 use beui::canvas::{Canvas, CanvasItem};
 use std::cell::Cell;
 
@@ -31,7 +33,7 @@ impl BeuiRoot for MovingRoot {
 #[component]
 fn Moving(editor: Editor) -> NodeId {
     let (content, canvas) = (NodeRef::new(), NodeRef::new());
-    editor.content(&content);
+    editor.frame(&content);
     editor.name_canvas(&canvas);
     let bar = create_signal(false);
     BAR_SHOWN.with(|shown| shown.set(Some(bar)));
@@ -54,8 +56,7 @@ fn Moving(editor: Editor) -> NodeId {
 
 #[test]
 fn a_canvas_that_moves_after_the_first_frame_has_its_items_right_in_that_frame() {
-    let mut test: BeuiTest<MovingRoot> =
-        BeuiTest::new(OwnedEditor::new(EditorHost::default(), Uuid::new_v4()));
+    let mut test: BeuiTest<MovingRoot> = BeuiTest::new(open(&Host::default(), Uuid::new_v4()));
     test.set_view(
         Rect::from_min_size(pos2(100.0, 80.0), Vec2::new(400.0, 300.0)),
         2.0,

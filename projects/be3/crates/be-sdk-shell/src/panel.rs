@@ -7,7 +7,7 @@ use be_sdk_beui::beui::icons::{ICON_CLOUD_OFF, ICON_LOCK};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    AccessLevel, BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery, LiveExt, Unreadable,
+    AccessLevel, BlockInfo, BlockList, BlockParent, BlockQuery, LiveExt, Unreadable,
 };
 use be_sdk_beui::{
     ArtifactState, ChildBlock, ChildBlockHandle, ChildDockTab, ChildMode, ChildTarget, Editor,
@@ -95,14 +95,14 @@ pub struct Watched {
 }
 
 impl Watched {
-    fn follow(&mut self, client: &BlockGraph, id: Uuid) {
+    fn follow(&mut self, editor: Editor, id: Uuid) {
         if self.id == Some(id) {
             return;
         }
         self.id = Some(id);
-        self.parents = Some(client.blocks(BlockQuery::Parents(id)));
-        self.references = Some(client.blocks(BlockQuery::References(id)));
-        self.backrefs = Some(client.blocks(BlockQuery::Backrefs(id)));
+        self.parents = Some(editor.blocks(BlockQuery::Parents(id)));
+        self.references = Some(editor.blocks(BlockQuery::References(id)));
+        self.backrefs = Some(editor.blocks(BlockQuery::Backrefs(id)));
     }
 }
 
@@ -141,7 +141,7 @@ fn read_item_info(
 ) -> Option<TabInfo> {
     workspace.record_type(item.id, item.block_type);
     let mut watched = watched.borrow_mut();
-    watched.follow(&workspace.blocks(), item.id);
+    watched.follow(workspace.editor(), item.id);
     let access = workspace.access(item.id);
     let ceiling = workspace.ceiling(item.id);
     let own = workspace.info(item.id);

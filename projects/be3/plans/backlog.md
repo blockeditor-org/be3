@@ -94,7 +94,7 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **An app draws a frame for news that changes nothing it shows.** Only a frame takes what an
   editor heard into its signals, so a text draws one that presents nothing after each key, as it
   hears the edit was saved. Done when: a shown editor takes news in outside a frame, as a host
-  component does (`EditorCore::on_turn`), and asks for one only if its document changed.
+  component does (`Surface::on_turn`), and asks for one only if its document changed.
 
 ## 66. Watched listings
 
@@ -356,6 +356,6 @@ Done when:
 ## 102. A link copied before the workspace's address is known
 
 - **The first copy of an editor may put links on the clipboard that have only the part after the `#`.** Found by reading:
-  `Editor::copy_blocks` (projects/be3/crates/be-sdk-beui/src/editor.rs) reads `EditorHost::link_base` at the copy, and the
+  `EditorExt::copy_references` (projects/be3/crates/be-sdk-beui/src/editor.rs) reads `Editor::link_base` at the copy, and the
   host tells the address only after it is first asked for. be3 still reads such a link as naming the block, a browser doesn't.
   Done when: a test copies blocks as the first thing an editor does and finds the whole link.

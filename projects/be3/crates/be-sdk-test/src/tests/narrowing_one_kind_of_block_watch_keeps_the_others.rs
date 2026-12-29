@@ -1,4 +1,6 @@
 use be_sdk_beui::BlockQuery;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 
 use be_sdk_api::blocks::BlockSubject;
 
@@ -32,8 +34,7 @@ fn artifact(block: Uuid, summary: &str) -> be_sdk_api::ArtifactState {
 
 #[test]
 fn narrowing_one_kind_of_block_watch_keeps_the_others() {
-    let mut test: BeuiTest<Quiet> =
-        BeuiTest::new(OwnedEditor::new(EditorHost::default(), Uuid::new_v4()));
+    let mut test: BeuiTest<Quiet> = BeuiTest::new(open(&Host::default(), Uuid::new_v4()));
     test.run();
     let (folder, child, history, kept, dropped) = (
         Uuid::new_v4(),
@@ -47,11 +48,11 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
         Uuid::new_v4(),
         BlockParent::Block(folder),
     ));
-    let host = test.host().clone();
-    let listing = host.graph().blocks(BlockQuery::Children(folder));
-    let followed = host.history(history);
-    let artifact_kept = host.artifact(kept);
-    let artifact_dropped = host.artifact(dropped);
+    let editor = test.editor();
+    let listing = editor.blocks(BlockQuery::Children(folder));
+    let followed = editor.history(history);
+    let artifact_kept = editor.artifact(kept);
+    let artifact_dropped = editor.artifact(dropped);
     test.run();
     let before = test.block_watches();
     let op_of = |watches: &[(be_sdk_api::ops::OpId, BlockSubject)], subject: BlockSubject| {
@@ -116,7 +117,7 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
         "the history reached its block"
     );
     assert!(
-        host.history(kept).current().is_none(),
+        editor.history(kept).current().is_none(),
         "a history lands only on its own block"
     );
     assert_eq!(
@@ -128,15 +129,15 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
         "the artifact's state is kept once the other closes"
     );
     assert!(
-        host.artifact(history).current().is_none(),
+        editor.artifact(history).current().is_none(),
         "an artifact state lands only on its own block"
     );
 
-    let head = host.stored_head(history);
+    let head = editor.stored_head(history);
     test.run();
     assert!(op_of(&test.block_watches(), BlockSubject::Head(history)).is_some());
     drop(followed);
-    let followed = host.history(history);
+    let followed = editor.history(history);
     test.run();
     assert!(
         followed.current().is_some_and(|it| it.can_undo),

@@ -775,7 +775,7 @@ of, which wait until the stack read their listing).
   connection (`Graph::ask_again`); it goes on saying that it failed until it is
   answered. Try again asks for every one that failed, which then show as
   loading: the page of a session that does not open offers it, and an app beside what it
-  could not list (`FailedPane`, the rows of the files; `EditorHost::try_again`), which it is told
+  could not list (`FailedPane`, the rows of the files; `Editor::try_again`), which it is told
   is loading again (`BlockValue::Waiting`). What this device kept of it answers meanwhile
   (`Peer::kept_listing`), but never a part of it that would show as all there is: what a block
   references counts as kept once it was listed, or once every block its content names is known here.
@@ -1072,7 +1072,7 @@ index and search it locally.
   that started before it) keeps showing its hits, not complete, until the new
   run's snippets are cut, so a reader never sees the hits go meanwhile.
 - **Opening a hit.** Quick open (`OpenableBlock::at`) and the file tree's hit
-  rows (`EditorHost::go_to_block_at`) open a hit's block with a
+  rows (`Editor::open`) open a hit's block with a
   `search-location`: its document key and the words its first match covers. A
   phrase matches only where its words are in a row, as one range
   (`Query::matches`), so the first match is where the text first matches the
@@ -1305,7 +1305,7 @@ gives the container its source back if the copy cannot be made, so the
 container never names a copy that does not exist; a refusal leaves none behind.
 The host then places the copy in the container and shows it; an editor of the
 container never takes part. An editor asks for a reorder with
-`EditorHost::reorder_block(block, parent, from, after)` (`BlockCommand::Reorder`);
+`Editor::reorder_block(block, parent, from, after)` (`BlockCommand::Reorder`);
 it is queued behind any move of the same block still under way
 (`Transfers::queue_reorder`) and sent only to a type whose manifest
 says `children.reorder`. `be_host_stack::duplicate`
@@ -1332,7 +1332,7 @@ as jobs (behind a load, a read or a merge) and land together keep the time apart
 An editor groups a gesture into one step with `FromEditor::Gesture { id, gesture }`
 (`ContentProjection::begin_gesture`, then `operate_in`, `commit_gesture`,
 `cancel_gesture`; a cancel reverts and leaves no step). Each gesture is named by
-an id the editor picks (be-sdk numbers them per `EditorHost`), and each edit
+an id the editor picks (be-sdk numbers them per editor), and each edit
 names the gesture it was made in (`FromEditor::Operate { gesture, .. }`), so
 one editor holds several gestures at once (two fingers, two controllers), each
 ending on its own; an edit naming none is recorded outside every gesture. An
@@ -1404,10 +1404,10 @@ so taking them back takes an undo in both.
 
 The files pane shows many containers and undoes what was done in it rather than any block's history
 (be-app-file-tree's `History`): its last acts, kept while it is open and never saved. It gives the
-frame that undo with `Editor::keep_history`. Each act is a list of change ids: `EditorHost`'s `move_block`,
+frame that undo with `EditorExt::keep_history`. Each act is a list of change ids: `Editor`'s `move_block`,
 `reorder_block`, `delete_block`, `place_block` (which also names what is already there, as a copy or a new
-block is, so that it can be taken back), `restore_block` and the graph's `set_name` each make one and
-answer it. `EditorHost::step_changes` takes such a list back or makes it again, exactly those, whatever was
+block is, so that it can be taken back), `restore_block` and `set_name` each make one and
+answer it. `Editor::step_changes` takes such a list back or makes it again, exactly those, whatever was
 changed since. `Transfers` remembers what each open editor asked for, with the editor, so none steps
 another's.
 

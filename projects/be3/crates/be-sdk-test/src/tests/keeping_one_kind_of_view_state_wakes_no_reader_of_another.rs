@@ -1,4 +1,7 @@
+use be_sdk_beui::EditorExt;
 use be_sdk_beui::be_block_content::{EditorView, ViewStateKind};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_wasm_schema::Schema;
 
 use super::*;
@@ -47,11 +50,11 @@ impl BeuiRoot for KeepingRoot {
 
 #[test]
 fn keeping_one_kind_of_view_state_wakes_no_reader_of_another() {
-    let host = EditorHost::default();
+    let host = Host::default();
     let view = Uuid::new_v4();
     host.set_view_block(Some(view));
     let block = Uuid::new_v4();
-    let mut test: BeuiTest<KeepingRoot> = BeuiTest::new(OwnedEditor::new(host, block));
+    let mut test: BeuiTest<KeepingRoot> = BeuiTest::new(open(&host, block));
     test.hold(Some(view), EditorView::document(Some(block)));
     test.run();
     let editor = EDITOR.get().expect("the editor is shown");

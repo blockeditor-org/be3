@@ -8,7 +8,7 @@ use be_block_content::{
 };
 use uuid::Uuid;
 
-use crate::EditorCore;
+use crate::Editor;
 use crate::root_settings::{RootSetting, SettingsGraph, awaited};
 use crate::state::{Callbacks, Subscription};
 
@@ -52,7 +52,7 @@ impl fmt::Display for Unwritten {
 }
 
 pub struct SettingsLayers<R> {
-    core: EditorCore,
+    editor: Editor,
     blocks: RefCell<RootSetting<Document<R>>>,
 }
 
@@ -61,19 +61,19 @@ where
     R: Layered + 'static,
     Document<R>: LiveEdit<Op = be_block_content::Edit> + BlockContent + Clone + Default,
 {
-    pub fn new(core: EditorCore) -> Self {
+    pub fn new(editor: Editor) -> Self {
         let blocks = match R::VISIBILITY.owner_only() {
             true => RootSetting::owner_only(),
             false => RootSetting::default(),
         };
         Self {
-            core,
+            editor,
             blocks: RefCell::new(blocks),
         }
     }
 
     pub fn layer_blocks(&self, graph: &dyn SettingsGraph) -> Layers {
-        let client = self.core.host().client_id();
+        let client = self.editor.client_id();
         self.blocks.borrow().layer_blocks(graph, client)
     }
 
@@ -94,7 +94,7 @@ where
         layer: SettingsLayer,
         content: Document<R>,
     ) -> Result<Uuid, Unwritten> {
-        let client = self.core.host().client_id();
+        let client = self.editor.client_id();
         let mut blocks = self.blocks.take();
         let block = blocks.create_layer(graph, client, layer, content);
         self.blocks.replace(blocks);
@@ -141,7 +141,7 @@ where
     }
 
     fn edit_block(&self, block: Uuid, edits: &[KeptEdit<R>]) -> Result<(), Unwritten> {
-        let content = self.core.content_of::<Document<R>>(block);
+        let content = self.editor.content::<Document<R>>(block);
         for edit in edits {
             let own = content.read(|content| match content.is_locked(ObjectId::ROOT) {
                 true => Err(Unwritten::Newer(settings_changed_by_newer::<R>())),

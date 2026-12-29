@@ -1,5 +1,7 @@
 use super::*;
 use be_sdk_beui::beui::icons::ICON_SHAPES;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_beui::{
     BlockInfo, BlockParent, BlockQuery, BlockTypeDescriptor, ChildMode, ChildOperations,
     ChildPreview, InteractionMode, Press,
@@ -16,7 +18,7 @@ fn a_slide_with_no_picture_of_its_own_shows_its_name_in_the_filmstrip() {
         let edit = content.root().insert(ObjectId::new(), index, slide);
         content.apply(&edit);
     }
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     let infos: Vec<BlockInfo> = slides
         .into_iter()
@@ -27,7 +29,7 @@ fn a_slide_with_no_picture_of_its_own_shows_its_name_in_the_filmstrip() {
             info
         })
         .collect();
-    let mut test = Harness::new(OwnedEditor::new(host.clone(), block));
+    let mut test = Harness::new(open(&host, block));
     test.hold(None, content);
     test.block_types(vec![BlockTypeDescriptor {
         block_type: CANVAS,

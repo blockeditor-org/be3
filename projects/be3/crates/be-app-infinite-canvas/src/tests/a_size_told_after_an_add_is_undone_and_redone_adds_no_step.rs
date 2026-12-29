@@ -12,7 +12,7 @@ fn a_size_told_after_an_add_is_undone_and_redone_adds_no_step() {
     undo(&mut editor);
     assert_eq!(entities(&editor), [], "undo takes the card away");
     let block = editor.block_id().expect("the canvas has a block");
-    editor.host().redo(block);
+    editor.editor().redo(block);
     editor.run();
     assert_eq!(entities(&editor), added, "redo brings it back");
 

@@ -4,7 +4,7 @@ use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Image, ImageFit, NodeId, Pos2, Rect, Thumbhash, Vec2};
-use be_sdk_beui::{ContentFileReplace, Editor, LiveExt, fit_content};
+use be_sdk_beui::{ContentExt, ContentFileReplace, Editor, EditorExt, LiveExt, fit_content};
 
 use super::picture::{thumbhash, watch};
 use super::{filter, imported};
@@ -30,7 +30,7 @@ pub fn ImageEditor(editor: Editor) -> NodeId {
     };
 
     let content = NodeRef::new();
-    editor.content(&content);
+    editor.frame(&content);
     editor.keep_fitted(|| Some(Fit::World));
     view! {
         <Docking>
@@ -39,7 +39,7 @@ pub fn ImageEditor(editor: Editor) -> NodeId {
                     <DockTab>
                         <Frame @node_ref={&content}>
                             <Loading fallback>|| {
-                                let block = editor.block_content::<ImageContent>();
+                                let block = editor.content::<ImageContent>(editor.block_id()).signal();
                                 let shown = watch(editor, block);
                                 let image = create_memo(move || shown.get().image);
                                 let error = create_memo(move || shown.get().error);
@@ -151,7 +151,7 @@ pub fn ImagePreview(editor: Editor) -> NodeId {
     };
     view! {
         <Loading fallback>|| {
-            let block = editor.block_content::<ImageContent>();
+            let block = editor.content::<ImageContent>(editor.block_id()).signal();
             let shown = watch(editor, block);
             let image = create_memo(move || shown.get().image);
             view! {

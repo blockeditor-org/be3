@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
-use be_sdk_beui::be_block_content::BlockMetadata;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
-    BlockList, BlockParent, BlockQuery, ChildTarget, ContentProjection, Editor, LiveExt,
+    BlockList, BlockParent, BlockQuery, ChildTarget, ContentExt, ContentProjection, Editor,
+    EditorExt, LiveExt, NewBlock,
 };
 use be_type_presentation::{Presentation, PresentationContent};
 use uuid::Uuid;
@@ -46,7 +46,9 @@ pub struct Slides {
 
 impl Slides {
     pub fn new(editor: Editor) -> Self {
-        let block = editor.block_content::<PresentationContent>();
+        let block = editor
+            .content::<PresentationContent>(editor.block_id())
+            .signal();
         let selected = create_signal(None::<Uuid>);
         let slides = Self {
             editor,
@@ -57,9 +59,7 @@ impl Slides {
             typing_into: create_signal(None),
             notes_made: StoredCell::new(0),
         };
-        let dependencies = editor
-            .blocks()
-            .blocks(BlockQuery::References(editor.block_id()));
+        let dependencies = editor.blocks(BlockQuery::References(editor.block_id()));
         create_binding(move || slides.refresh(&dependencies));
         slides
     }
@@ -198,14 +198,13 @@ impl Slides {
         };
         let slides = *self;
         let deck = BlockParent::Block(self.editor.block_id());
-        let asked = self.editor.host().copy_blocks(source, deck);
+        let asked = self.editor.copy_blocks(source, deck);
         self.editor.then(asked, move |copied| {
             let copy = match copied {
                 Ok(Some((copy, _))) if slides.selected.is_alive() => copy,
                 Err(failure) => {
                     return slides
                         .editor
-                        .host()
                         .report_failure(format!("The slide could not be duplicated. {failure}"));
                 }
                 Ok(_) => return,
@@ -235,12 +234,12 @@ impl Slides {
     fn copy_notes(&self, slide: Uuid, notes: Uuid) {
         let slides = *self;
         let deck = BlockParent::Block(self.editor.block_id());
-        let asked = self.editor.host().copy_blocks(notes, deck);
+        let asked = self.editor.copy_blocks(notes, deck);
         self.editor.then(asked, move |copied| {
             let copy = match copied {
                 Ok(Some((copy, _))) if slides.selected.is_alive() => copy,
                 Err(failure) => {
-                    return slides.editor.host().report_failure(format!(
+                    return slides.editor.report_failure(format!(
                         "The slide's notes could not be duplicated. {failure}"
                     ));
                 }
@@ -264,11 +263,9 @@ impl Slides {
     /// Makes an empty text block inside the deck as the slide's notes, whose editor asks for the
     /// keyboard as it is placed (`typing_into`).
     pub fn add_notes(&self, id: Uuid) {
-        let notes = self.editor.blocks().create_with(
-            TEXT_TYPE,
-            None,
-            BlockParent::Block(self.editor.block_id()),
-            BlockMetadata::named(NOTES_NAME),
+        let notes = self.editor.create_block(
+            NewBlock::written(TEXT_TYPE, None, BlockParent::Block(self.editor.block_id()))
+                .named(NOTES_NAME),
         );
         self.made_notes
             .set(Some(ChildTarget::new(notes, TEXT_TYPE)));

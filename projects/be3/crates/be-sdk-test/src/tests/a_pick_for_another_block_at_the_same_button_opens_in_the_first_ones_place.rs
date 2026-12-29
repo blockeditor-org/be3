@@ -1,3 +1,4 @@
+use be_sdk_beui::EditorExt;
 use beui::styled::Root;
 
 use super::*;

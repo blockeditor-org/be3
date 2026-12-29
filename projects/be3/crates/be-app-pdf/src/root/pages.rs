@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{Image, Rect, Vec2};
-use be_sdk_beui::{ContentProjection, EditorHost, Payload, PerformanceReporter, Waker};
+use be_sdk_beui::{ContentProjection, Editor, Payload, PerformanceReporter, Waker};
 
 use crate::pane::Pane;
 
@@ -66,7 +66,7 @@ impl Pages {
         block: &ContentProjection<PdfContent>,
         payload: impl Get<Ready<Payload>>,
         performance: &PerformanceReporter,
-        host: &EditorHost,
+        editor: Editor,
         waker: Waker,
         viewport: Viewport,
     ) {
@@ -90,7 +90,7 @@ impl Pages {
             viewport.page_rect,
             viewport.visible,
             viewport.pixels_per_point,
-            host,
+            editor,
             waker,
             performance,
             || payload.get().ok().map(|data| data.to_vec()),

@@ -24,7 +24,10 @@ use uuid::Uuid;
 #[cfg(target_arch = "wasm32")]
 use crate::app::PaintTarget;
 use crate::app::{Frame, Opening, ShownView, ViewHandler};
-use crate::{Artifact, CreationCore, EditorCore, EditorHost, Module, ShellRequest};
+use crate::editor::OwnedEditor;
+use crate::host::Host;
+use crate::surface::Surface;
+use crate::{Artifact, Creation, Editor, Module, ShellRequest};
 use be_sdk_api::{Insets, ViewRef};
 
 /// `App::open` and `App::views` of an editor.
@@ -39,17 +42,19 @@ pub struct EditorSession {
     /// What opens it, until it hears what as.
     open: Option<Open>,
     /// What it opened, for as long as it is open.
-    editor: Option<Box<dyn Any>>,
+    opened: Option<Box<dyn Any>>,
+    /// The editor it opened that with: of no block until then, and for a dialog about none.
+    editor: OwnedEditor,
     draws: Views,
     module: Module,
     instance: EditorInstanceId,
     views: HashMap<ViewId, ViewState>,
-    host: EditorHost,
+    host: Host,
     own_block: Option<Uuid>,
-    /// The editor of a host component or of an artifact it keeps made: given no frames, so
+    /// It opened as a host component or as an artifact it keeps made: given no frames, so
     /// `outbound` takes its turns instead.
-    unseen: Option<EditorCore>,
-    creation: Option<CreationCore>,
+    unseen: bool,
+    creation: Option<Creation>,
     artifact: Option<Artifact>,
     /// What the host last said of it.
     context: EditorContext,
@@ -120,20 +125,21 @@ impl Drop for EditorSession {
 }
 
 impl EditorSession {
-    pub fn new(instance: EditorInstanceId, host: EditorHost, open: Open, draws: Views) -> Self {
+    pub fn new(instance: EditorInstanceId, host: Host, open: Open, draws: Views) -> Self {
         host.set_instance(instance);
         let module = host.module().unwrap_or_default();
         module.enter(instance, &host);
         Self {
             open: Some(open),
-            editor: None,
+            opened: None,
+            editor: OwnedEditor::open(host.clone(), Uuid::nil()),
             draws,
             module,
             instance,
             views: HashMap::default(),
             host,
             own_block: None,
-            unseen: None,
+            unseen: false,
             creation: None,
             artifact: None,
             context: EditorContext::default(),
@@ -286,7 +292,7 @@ impl EditorSession {
 
     /// The person ended the full screen it asked for.
     pub(crate) fn stop_presenting(&mut self) {
-        self.host.present(false);
+        self.editor.present(false);
         self.stopped_presenting = true;
     }
 
@@ -309,7 +315,7 @@ impl EditorSession {
     pub fn presence_visible(&mut self, visible: bool) {
         if self.own_block.is_some() {
             let value = visible.then(|| {
-                let others = self.host.peers::<UserActive>().current();
+                let others = self.editor.peers::<UserActive>().current();
                 let color = pick_free_color(others.into_iter().map(|(_, user)| user.color));
                 UserActive { color }.encoded()
             });
@@ -338,55 +344,58 @@ impl EditorSession {
         let saved = context.artifact.clone();
         self.set_context(context);
         let host = self.host.clone();
-        let editor_of = |block: Uuid| EditorCore::new(self.host.clone(), block);
+        self.editor = match &kind {
+            OpeningKind::Export(open) => OwnedEditor::reading(host.clone(), open.block_id),
+            OpeningKind::Artifact(open) | OpeningKind::ArtifactSettings(open) => {
+                OwnedEditor::reading(host.clone(), open.source)
+            }
+            _ => OwnedEditor::open(host.clone(), own.map_or(Uuid::nil(), |(block, _)| block)),
+        };
+        let editor = *self.editor;
+        self.unseen = matches!(kind, OpeningKind::Host(_) | OpeningKind::Artifact(_));
         let opening = match kind {
             OpeningKind::Block(open) => {
                 host.set_view_block(open.view_block);
                 host.set_page_origin(open.page_origin);
                 host.set_host_palette(open.host_palette);
-                Opening::Editor(editor_of(open.block_id))
+                Opening::Editor(editor)
             }
-            OpeningKind::Host(open) => {
-                let editor = editor_of(open.block_id);
-                self.unseen = Some(editor.clone());
-                Opening::Host(editor)
-            }
+            OpeningKind::Host(_) => Opening::Host(editor),
             OpeningKind::Join(open) => {
                 host.set_page_origin(open.page_origin);
                 host.set_host_palette(open.host_palette);
-                Opening::Join(editor_of(open.block_id))
+                Opening::Join(editor)
             }
             OpeningKind::Creation(open) => {
-                let creation = CreationCore::new(host, open.template);
+                let creation = Creation::new(editor, open.template);
                 self.creation = Some(creation.clone());
                 Opening::Creation(creation)
             }
             OpeningKind::Picker(open) => {
                 host.asked_by_another_app();
-                Opening::Picker(editor_of(Uuid::nil()), open)
+                Opening::Picker(editor, open)
             }
             OpeningKind::Rename(open) => {
                 host.asked_by_another_app();
-                Opening::Rename(editor_of(Uuid::nil()), open)
+                Opening::Rename(editor, open)
             }
             OpeningKind::Artifact(open) => {
-                let artifact = Artifact::new(host, open, saved);
-                self.unseen = Some(artifact.editor().clone());
+                let artifact = Artifact::new(editor, open, saved);
                 self.artifact = Some(artifact.clone());
                 Opening::Artifact(artifact)
             }
             OpeningKind::ArtifactSettings(open) => {
-                let artifact = Artifact::new(host, open, saved);
+                let artifact = Artifact::new(editor, open, saved);
                 self.artifact = Some(artifact.clone());
                 Opening::ArtifactSettings(artifact)
             }
             OpeningKind::Export(open) => {
                 host.set_block_type(open.block_type);
-                Opening::Export(editor_of(open.block_id), open.request)
+                Opening::Export(editor, open.request)
             }
         };
         let open = self.open.take().expect("an editor is opened once");
-        self.editor = Some(open(opening));
+        self.opened = Some(open(opening));
         if let Some(artifact) = &self.artifact {
             artifact.describe();
         }
@@ -394,7 +403,7 @@ impl EditorSession {
 
     /// Whether nothing shows it, by how it opened: no frame is asked of it.
     pub(crate) fn unseen(&self) -> bool {
-        self.unseen.is_some()
+        self.unseen
     }
 
     pub(crate) fn regenerate_artifact(
@@ -557,7 +566,7 @@ impl EditorSession {
         said
     }
 
-    /// Has the next `outbound` send what it holds back (`EditorCore::set_view_state`).
+    /// Has the next `outbound` send what it holds back (`Editor::set_view_state`).
     pub(crate) fn release(&self) {
         self.host.release_view_state();
     }
@@ -571,8 +580,8 @@ impl EditorSession {
 
     pub fn outbound(&mut self) {
         let instance = self.instance;
-        if let Some(editor) = &self.unseen {
-            editor.take_turn();
+        if self.unseen {
+            Surface::of(*self.editor).take_turn();
             self.host.release_view_state();
         }
         self.link.exchange(instance, &self.host);
@@ -786,7 +795,7 @@ impl EditorSession {
         let state = self.views.get(&view);
         let shown = self.view(view);
         ShownView {
-            editor: self.host.clone(),
+            editor: *self.editor,
             view: shown,
             block: self.own_block,
             rect: self.rect(view),
@@ -862,7 +871,7 @@ impl EditorSession {
     }
 
     /// Has the next `outbound` send the view state it holds back if that is due, and says how long
-    /// it is until then if not (`EditorCore::set_view_state`).
+    /// it is until then if not (`Editor::set_view_state`).
     pub(crate) fn settle_view_state(&self) -> Option<std::time::Duration> {
         if self.hidden() {
             self.release();
@@ -1065,8 +1074,12 @@ impl EditorSession {
             .map_or(&[], |state| state.occluders.as_slice())
     }
 
-    pub fn host(&self) -> &EditorHost {
+    pub fn host(&self) -> &Host {
         &self.host
+    }
+
+    pub fn editor(&self) -> Editor {
+        *self.editor
     }
 }
 

@@ -1,5 +1,7 @@
 use be_sdk_beui::be_block_content::EditorView;
-use be_sdk_beui::{BlockInfo, BlockParent, EditorHost, OwnedEditor};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
+use be_sdk_beui::{BlockInfo, BlockParent};
 use be_sdk_test::BeuiTest;
 
 use super::*;
@@ -18,10 +20,10 @@ fn a_folder_reopened_from_the_view_is_listed_before_the_files_are_shown() {
     let saved = fixture.test.kept_view(None);
 
     let tree = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_view_block(Some(tree));
     let files_host = host.clone();
-    let mut reopened = BeuiTest::<FileTreeRoot>::new(OwnedEditor::new(host, tree));
+    let mut reopened = BeuiTest::<FileTreeRoot>::new(open(&host, tree));
     let mut held = BlockInfo::new(folder, Uuid::nil(), BlockParent::Block(MY_FILES));
     held.references = vec![child];
     reopened

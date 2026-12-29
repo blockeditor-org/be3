@@ -4,7 +4,7 @@ use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
 
-use crate::{Creation, Editor, EditorHost, LiveExt, StoredFile};
+use crate::{Creation, Editor, LiveExt, StoredFile};
 use beui::{Align, Direction};
 
 const SPACING: Space = Space::Md;
@@ -14,14 +14,14 @@ type Import<T> = Box<dyn Fn(StoredFile) -> Result<T, String>>;
 type Chosen<T> = Box<dyn Fn(&FileChooser<T>)>;
 
 struct Chooser<T: 'static> {
-    host: EditorHost,
+    editor: Editor,
     filter: FileFilter,
     import: Import<T>,
     chosen: RefCell<Option<T>>,
     on_chosen: RefCell<Option<Chosen<T>>>,
 }
 
-/// Picks a file through the editor's host (`EditorHost::pick_file`), which stores it in the
+/// Picks a file as `Editor::pick_file` does, which stores it in the
 /// editor's block, and imports it with `import`: what it made, its name, or why it could not.
 pub struct FileChooser<T: 'static> {
     state: Stored<Chooser<T>>,
@@ -40,13 +40,13 @@ impl<T> Copy for FileChooser<T> {}
 
 impl<T: 'static> FileChooser<T> {
     pub fn new(
-        host: EditorHost,
+        editor: Editor,
         filter: FileFilter,
         import: impl Fn(StoredFile) -> Result<T, String> + 'static,
     ) -> Self {
         Self {
             state: store(Chooser {
-                host,
+                editor,
                 filter,
                 import: Box::new(import),
                 chosen: RefCell::new(None),
@@ -78,12 +78,11 @@ impl<T: 'static> FileChooser<T> {
         self.error.set(None);
         self.busy.set(true);
         let chooser = *self;
-        let (host, asked) = self.state.with(|state| {
-            let host = state.host.clone();
-            let asked = host.pick_file(state.filter.clone());
-            (host, asked)
+        let (editor, asked) = self.state.with(|state| {
+            let asked = state.editor.pick_file(state.filter.clone());
+            (state.editor, asked)
         });
-        host.then(asked, move |picked| {
+        editor.then(asked, move |picked| {
             if !chooser.state.is_alive() {
                 return;
             }
@@ -143,7 +142,7 @@ pub fn ContentFileCreation<C>(
 where
     C: be_block_content::BlockContent + 'static,
 {
-    let chooser = FileChooser::new(creation.host(), filter, move |file| import.call(file));
+    let chooser = FileChooser::new(creation.editor(), filter, move |file| import.call(file));
     let chosen_file = create_signal(false);
     chooser.on_chosen(move |chooser| chosen_file.set(chooser.is_chosen()));
     creation.on_create(move |creation| {
@@ -212,7 +211,7 @@ pub fn ContentFileReplace<C>(
 where
     C: be_block_content::BlockContent + 'static,
 {
-    let chooser = FileChooser::new(editor.host(), filter, move |file| import.call(file));
+    let chooser = FileChooser::new(editor, filter, move |file| import.call(file));
     chooser.on_chosen(move |chooser| {
         if let Some(replacement) = chooser.take() {
             editor.replace_content(editor.block_id(), &replacement);

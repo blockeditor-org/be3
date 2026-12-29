@@ -4,10 +4,11 @@ use std::rc::Rc;
 
 use be_sdk::headless::HeadlessApp as Core;
 use be_sdk::{App, ViewRef};
-use be_sdk_api::{EditorInstanceId, ScreenLayout, ScreenPlacement};
+use be_sdk_api::{EditorInstanceId, ScreenPlacement};
 
 use crate::module::Module;
-use crate::{BeuiApp, BeuiRoot, Editor, EditorHost, OwnedEditor};
+use crate::testing::Host;
+use crate::{BeuiApp, BeuiRoot, Editor, OwnedEditor};
 
 pub type View = Box<dyn FnOnce() -> beui::styled::Root>;
 
@@ -63,7 +64,7 @@ impl HeadlessApp {
     pub fn adopt<A: BeuiRoot>(
         &mut self,
         instance: EditorInstanceId,
-        host: EditorHost,
+        host: Host,
         adopted: Option<Adopted>,
     ) {
         let editor = Rc::new(Cell::new(None));
@@ -107,20 +108,12 @@ impl HeadlessApp {
         })
     }
 
-    pub fn layout(&self) -> &ScreenLayout {
-        self.core.layout()
-    }
-
     pub fn document(&self) -> Option<Ref<'_, beui::native::Document>> {
         Ref::filter_map(self.module.document.borrow(), Option::as_ref).ok()
     }
 
     pub fn document_mut(&self) -> Option<RefMut<'_, beui::native::Document>> {
         RefMut::filter_map(self.module.document.borrow_mut(), Option::as_mut).ok()
-    }
-
-    pub fn host(&self, instance: EditorInstanceId) -> Option<EditorHost> {
-        self.core.host(instance)
     }
 
     pub fn editor(&self, instance: EditorInstanceId) -> Option<Editor> {

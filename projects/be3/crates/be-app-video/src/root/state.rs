@@ -7,7 +7,8 @@ use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::{
-    BlockFilter, ChildTarget, ContentProjection, DragHold, Editor, LiveExt, PickAnchor,
+    BlockFilter, ChildTarget, ContentExt, ContentProjection, DragHold, Editor, EditorExt, LiveExt,
+    PickAnchor,
 };
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_video::VideoContent;
@@ -56,7 +57,7 @@ struct Inner {
 
 impl VideoState {
     pub(crate) fn new(editor: Editor) -> Self {
-        let block = editor.block_content::<VideoContent>();
+        let block = editor.content::<VideoContent>(editor.block_id()).signal();
         let clips = block.project(|video| video.root().video().clips().to_vec());
         let edit = block.project(|video| video.root().video());
         let duration = block.project(|video| video.root().video().duration());
@@ -66,9 +67,7 @@ impl VideoState {
         let playing = create_signal(false);
         let pixels_per_frame = create_signal(DEFAULT_PIXELS_PER_FRAME);
         let drag = create_signal(None);
-        let dependencies = editor
-            .blocks()
-            .blocks(BlockQuery::References(editor.block_id()));
+        let dependencies = editor.blocks(BlockQuery::References(editor.block_id()));
         let labels = create_memo(move || {
             let types: Rc<BlockCatalog> = editor.block_types().get();
             Ok(dependencies
@@ -301,7 +300,6 @@ impl VideoState {
 
     pub(crate) fn adopt(&self, block_id: Uuid) {
         self.editor
-            .blocks()
             .set_parent(block_id, BlockParent::Block(self.block_id()));
     }
 

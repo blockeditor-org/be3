@@ -263,11 +263,11 @@ Traps:
 - A boundary waits only for what is read under it, never for what was made or
   called there: a body that must hold its `<Loaded>` until a value arrives
   reads it, through the node that uses it. The one exception is an editor's
-  own content: `editor.block_content()` reads whether it arrived where it is
+  own content: `signal()` on it reads whether it arrived where it is
   called, so asked for in a body under a `<Loaded>`, it holds that boundary
   however the editor reads it afterwards (in effects, callbacks, paintings).
   Called outside the boundary (in the root around `<Loaded>`, or while
-  building state there), it holds nothing. `content_of` another block does
+  building state there), it holds nothing. That of another block does
   not hold one either.
 - A callback (`on_touched`, a button's `on_click`) is no read: it runs later,
   outside the scope, so what it reads holds nothing back.
@@ -275,11 +275,11 @@ Traps:
 ## Blocks
 
 An editor reads block content through a `ContentProjection` (`be_sdk_beui`):
-`editor.block_content::<C>()` for its own block, `editor.content_of::<C>(block)`
-for another. These are be-sdk-beui's signals over be-sdk's `LiveContent`, which
-has none of its own (projects/be3/guides/blocks/apps.md); `Blocks` and `BlockList` do the same for the block graph. The app
+`editor.content::<C>(block).signal()`, of its own block (`editor.block_id()`) or
+another. These are be-sdk-beui's signals over be-sdk's `LiveContent`, which
+has none of its own (projects/be3/guides/blocks/apps.md); a `Live`'s `signal` does the same for the block graph. The app
 framework pumps them at the top of every frame. A projection is a `Copy` handle
-the `Editor` owns; one made outside an editor is an `OwnedContentProjection`.
+the editor keeps until it closes.
 
 A projection is a pure function of the content as the view sees it now, not of
 the operations applied to it: with an edit in flight, the visible content is
@@ -299,7 +299,7 @@ Writes go through `ContentProjection::operate`, which applies to the visible
 content at once and queues the operation for the replica. It is dropped while
 the block may not be edited and until the content has arrived, since an edit
 against missing content would land in the wrong place. Graph queries
-(`editor.blocks().blocks(query).signal()`) are `Ready` memos too.
+(`editor.blocks(query).signal()`) are `Ready` memos too.
 
 An editor shows nothing it would correct a moment later: no empty or editable
 view before the content arrives, no placeholder the next answer replaces. Each
