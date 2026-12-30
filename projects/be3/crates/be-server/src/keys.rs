@@ -2042,14 +2042,14 @@ fn unsigned_revocations(
     Ok(found)
 }
 
-fn log_kind_name(kind: be_block_protocol::LogKind) -> &'static str {
+pub(crate) fn log_kind_name(kind: be_block_protocol::LogKind) -> &'static str {
     match kind {
         be_block_protocol::LogKind::Block => "block",
         be_block_protocol::LogKind::Organization => "organization",
     }
 }
 
-fn parse_log_kind(name: &str) -> Result<be_block_protocol::LogKind, ServerError> {
+pub(crate) fn parse_log_kind(name: &str) -> Result<be_block_protocol::LogKind, ServerError> {
     match name {
         "block" => Ok(be_block_protocol::LogKind::Block),
         "organization" => Ok(be_block_protocol::LogKind::Organization),

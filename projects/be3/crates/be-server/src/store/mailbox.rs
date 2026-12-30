@@ -34,7 +34,7 @@ pub const NOTICE_HOLD: i64 = 7 * 86_400_000;
 /// records, not yet taken.
 pub const MAX_LETTERS_FROM_ONE: i64 = 16;
 
-fn kind(letter: &Letter) -> &'static str {
+pub(crate) fn kind(letter: &Letter) -> &'static str {
     match letter {
         Letter::Notice(_) => "notice",
         Letter::Accepted { .. } => "accepted",
