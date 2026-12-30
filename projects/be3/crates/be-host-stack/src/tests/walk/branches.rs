@@ -53,7 +53,7 @@ impl Held {
     }
 }
 
-pub(super) struct Walk {
+pub(crate) struct Walk {
     seed: u64,
     state: u64,
     harness: Harness,
@@ -107,7 +107,7 @@ fn folder_of(checkout: Uuid) -> Uuid {
 }
 
 impl Walk {
-    pub(super) fn start(seed: u64) -> Self {
+    pub(crate) fn start(seed: u64) -> Self {
         let harness = Harness::relayed();
         harness.connect();
         let versioned = start_versioning("one two three\n");
@@ -339,7 +339,7 @@ impl Walk {
         (held, go)
     }
 
-    pub(super) fn go(mut self) -> Self {
+    pub(crate) fn go(mut self) -> Self {
         // The last step, with what was held before it, until something else is done.
         let mut last: Option<(Uuid, Held)> = None;
         // Older steps, with the branch each changed the working change of, and whether it saved.
@@ -681,7 +681,7 @@ impl Walk {
 
     /// This device and another work on the checkout apart, and meet. All that was typed is on one
     /// branch, and a branch neither showed reads as it was left.
-    pub(super) fn goes_apart(mut self) {
+    pub(crate) fn goes_apart(mut self) {
         self.harness.relay().offline(true);
         wait_until("noticed the server was gone", |shared| !shared.connected);
         let mut typed = Vec::new();

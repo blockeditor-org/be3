@@ -7,6 +7,6 @@ const SEEDS: u64 = 6;
 #[test]
 fn what_two_devices_do_on_branches_apart_is_all_there() {
     for seed in 0..SEEDS {
-        branch_walk::Walk::start(seed).goes_apart();
+        walk::branches::Walk::start(seed).goes_apart();
     }
 }

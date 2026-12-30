@@ -2056,7 +2056,9 @@ impl Versions {
                 });
                 let found = (state.written.turn, context.peer.is_attached());
                 let new = self.unwritten.insert(block, found) != Some(found);
-                if new != found.1 && (new || retry) && !running(block) {
+                // Online it is given until the next retry.
+                let due = if found.1 { retry && !new } else { new };
+                if due && !running(block) {
                     self.unfinished.push(block);
                 }
                 awaiting = true;

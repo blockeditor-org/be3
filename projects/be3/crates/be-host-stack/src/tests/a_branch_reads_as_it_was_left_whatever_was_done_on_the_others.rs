@@ -9,6 +9,6 @@ const SEEDS: u64 = 4;
 #[test]
 fn a_branch_reads_as_it_was_left_whatever_was_done_on_the_others() {
     for seed in 0..SEEDS {
-        branch_walk::Walk::start(seed).go();
+        walk::branches::Walk::start(seed).go();
     }
 }
