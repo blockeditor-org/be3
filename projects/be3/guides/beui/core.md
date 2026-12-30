@@ -560,7 +560,9 @@ them:
   instead. A window copies at most one move a frame, by a whole number of
   pixels; with two or more, none is copied (`Context::settle_moves`). What its
   other documents and shapes paint under the moved area, by their shapes rather
-  than their bounds (a document's root spans its window), takes the copy away;
+  than their bounds (a document's root spans its window), takes the copy away,
+  but for a fill or a hole (`Shape::Punch`, what glass shows through) that looks
+  the same all over it (`paint::even`);
   what they paint over it, and what they damaged in it, is painted again where
   it is and where the copy carried it (the inspector beside a page, its repaint
   flashes). A move inside `Context::clipped` or `scaled` (screen simulation, a
@@ -575,6 +577,9 @@ them:
   landed. `settle_moves` checks whole pixels at the window's scale only, so a presenter drawing at a scale of its own (a mirrored DRM screen)
   checks again at that scale and paints the move again when it is not whole.
   An app's view erased under its overlays paints a move meeting one again. A
+  layer that escapes its window (an app's sheet, dialog or menu) has damage and a
+  move of its own, settled in its host's coordinates (`Document::escaped_views`),
+  and is painted whole only when it is placed anew. A
   frame's `opacity` records a `Group::Mask` that fades its
   subtree as one picture: beui-renderer-wgpu draws it as a Vello opacity layer,
   and a painting holds it as a `Content::Group` the rasterizer

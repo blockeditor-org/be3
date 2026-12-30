@@ -13,7 +13,8 @@ use crate::base::overlay::OverlayNode;
 use crate::context::Context;
 use crate::display::{Display, Group, Layer as Shown};
 use crate::document::Document;
-use crate::frame_output::{EscapedOutput, WindowOutput};
+use crate::damage::Taken;
+use crate::frame_output::{EscapedOutput, Moved, WindowOutput};
 use crate::layer::{Layer, LayerKind};
 use crate::node::NodeOf;
 use crate::painter::Shape;
@@ -34,7 +35,29 @@ struct Escape {
     overlay: NodeOf<OverlayNode>,
     id: u64,
     paint: WindowId,
-    shown: Option<EscapedLayer>,
+    shown: Option<(EscapedLayer, HostTransform)>,
+}
+
+impl Escape {
+    /// Whether what was shown of it lies where `layer` does, for what it painted to be told from
+    /// what it paints.
+    fn stands(&self, layer: &EscapedLayer, to_host: HostTransform) -> bool {
+        let shown = self.shown.as_ref();
+        shown.is_some_and(|(was, placed)| was.rect == layer.rect && *placed == to_host)
+    }
+}
+
+/// An escaped layer as the frame paints it.
+pub(crate) struct EscapedView {
+    pub(crate) paint: WindowId,
+    /// Where what it is painted and laid out in, its window's points, lies in its host's, which
+    /// its painting is kept in.
+    pub(crate) to_host: HostTransform,
+    /// What of its painting its host shows.
+    pub(crate) rect: Rect,
+    /// Whether that is what was shown of it before.
+    pub(crate) stands: bool,
+    pub(crate) pixels_per_point: f32,
 }
 
 #[derive(Default)]
@@ -388,7 +411,29 @@ impl Document {
         None
     }
 
-    pub(crate) fn publish_escapes(&mut self, ctx: &Context, damaged: &dyn Fn(WindowId) -> bool) {
+    /// Each escaped layer's view, for the frame's damage and moves to settle in.
+    pub(crate) fn escaped_views(&self, ctx: &Context) -> Vec<EscapedView> {
+        let views = self.escaped_layers().into_iter().filter_map(|layer| {
+            let held = self.escapes.held.iter().find(|held| held.id == layer.id)?;
+            let space = self.layer_space(layer.window)?;
+            let pixels_per_point = ctx.window_pixels_per_point(layer.window);
+            Some(EscapedView {
+                paint: held.paint,
+                rect: layer.rect,
+                to_host: space.to_host,
+                stands: held.stands(&layer, space.to_host),
+                pixels_per_point: pixels_per_point / space.to_host.scale.x,
+            })
+        });
+        views.collect()
+    }
+
+    pub(crate) fn publish_escapes(
+        &mut self,
+        ctx: &Context,
+        damage: Option<&Taken>,
+        moves: &[(WindowId, Moved)],
+    ) {
         let layers = self.escaped_layers();
         let mut outputs = Vec::with_capacity(layers.len());
         let mut targets = Vec::with_capacity(layers.len());
@@ -410,7 +455,15 @@ impl Document {
                 scrim: None,
                 ..layer.clone()
             };
-            let changed = damaged(paint) || escape.shown.as_ref() != Some(&placed);
+            let damage = damage.map_or(Region::NOTHING, |damage| damage.of(paint, layer.rect));
+            let moved = moves
+                .iter()
+                .find(|(window, _)| *window == paint)
+                .map(|(_, moved)| *moved);
+            let changed = !damage.is_empty() || moved.is_some();
+            let changed =
+                changed || escape.shown.as_ref().map(|(layer, _)| layer) != Some(&placed);
+            let stands = !changed || escape.stands(&layer, space.to_host);
             let painting = self
                 .escapes
                 .paintings
@@ -420,13 +473,34 @@ impl Document {
                 .unwrap_or_default();
             let to_host = space.to_host;
             let size = layer.rect.size();
-            let scale = to_host.scale.x;
+            let pixels_per_point = ctx.window_pixels_per_point(layer.window) / to_host.scale.x;
+            let from = layer.rect.min.to_vec2();
+            let (damage, moved) = match stands {
+                true => {
+                    let moved = moved.map(|Moved { from: held, by }| Moved {
+                        from: held.translate(-from),
+                        by,
+                    });
+                    let copied = moved.filter(|moved| moved.whole_pixels(pixels_per_point));
+                    let mut within = Region::NOTHING;
+                    for rect in damage.rects() {
+                        within.add(rect.translate(-from));
+                    }
+                    if let (Some(moved), None) = (moved, copied) {
+                        within.add(moved.to());
+                    }
+                    (within, copied)
+                }
+                false => (Region::from(Rect::from_min_size(Pos2::ZERO, size)), None),
+            };
             let shown: Vec<Shown> = painting
                 .iter()
                 .map(|(display, at)| {
-                    let offset = -layer.rect.min.to_vec2();
                     Shown::Group(
-                        Group::Transform { offset, scale: 1.0 },
+                        Group::Transform {
+                            offset: -from,
+                            scale: 1.0,
+                        },
                         Rc::new([Shown::Display(*at, Rc::clone(display))]),
                     )
                 })
@@ -443,12 +517,9 @@ impl Document {
                     ..WindowState::default()
                 },
                 changed,
-                damage: match changed {
-                    true => Region::from(Rect::from_min_size(Pos2::ZERO, size)),
-                    false => Region::NOTHING,
-                },
-                moved: None,
-                pixels_per_point: ctx.window_pixels_per_point(layer.window) / scale,
+                damage,
+                moved,
+                pixels_per_point,
             };
             targets.push((layer.id, layer.window, to_host));
             if let Some(escape) = self
@@ -457,7 +528,7 @@ impl Document {
                 .iter_mut()
                 .find(|escape| escape.id == layer.id)
             {
-                escape.shown = Some(placed);
+                escape.shown = Some((placed, to_host));
             }
             outputs.push(EscapedOutput { layer, output });
         }
