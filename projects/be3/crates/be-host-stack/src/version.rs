@@ -526,6 +526,8 @@ impl Versions {
                 if description.is_empty() {
                     return Err("Say what this change does before saving it.".into());
                 }
+                let ctx = (context.peer, context.shared);
+                context.replicas.answered(ctx, block).await?;
                 self.finish(
                     context,
                     block,
