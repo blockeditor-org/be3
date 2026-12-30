@@ -7,11 +7,11 @@ use be_type_infinite_canvas::CanvasColor;
 fn a_preview_with_no_camera_fits_its_frame() {
     let slide = frame(1, CanvasPoint::default(), CanvasPoint::new(960.0, 540.0));
     let mut corner = entity(Uuid::from_u128(2));
-    corner.transform = CanvasTransform::new(
+    corner.set_transform(CanvasTransform::new(
         CanvasPoint::new(-330.0, -170.0),
         CanvasPoint::new(240.0, 140.0),
         0.0,
-    );
+    ));
     corner.style.fill = CanvasFill::Solid;
     corner.style.fill_color = CanvasColor::Rgba {
         red: 180,

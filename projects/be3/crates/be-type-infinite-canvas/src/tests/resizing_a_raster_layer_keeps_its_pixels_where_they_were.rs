@@ -13,7 +13,7 @@ fn resizing_a_raster_layer_keeps_its_pixels_where_they_were() {
             .find(|entity| entity.id == id)
             .expect("the layer");
         let raster = Canvas::raster(content, id).expect("a raster layer");
-        entity.transform.to_world(CanvasPoint::new(
+        entity.transform().to_world(CanvasPoint::new(
             (f32::from(x) + 0.5) / f32::from(raster.width()) - 0.5,
             (f32::from(y) + 0.5) / f32::from(raster.height()) - 0.5,
         ))

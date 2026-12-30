@@ -26,7 +26,7 @@ fn the_pen_tool_keeps_every_coalesced_sample_and_draws_the_predicted_tail() {
     let entities = entities(&editor);
     assert_eq!(entities[0].shape, CanvasShape::Freehand);
     assert_eq!(
-        entities[0].points.len(),
+        entities[0].stroke().len(),
         10,
         "every sample delivered in one frame is a point, and the prediction is not kept"
     );

@@ -48,11 +48,11 @@ fn a_hand_drawn_shape_stays_within_its_reach() {
             for roughness in [0.5, 1.0, 2.0] {
                 for seed in 0..40 {
                     let mut entity = shaped(Uuid::from_u128(1), shape);
-                    entity.transform = CanvasTransform::new(
+                    entity.set_transform(CanvasTransform::new(
                         CanvasPoint::new(0.0, 0.0),
                         CanvasPoint::new(size, size * 0.6),
                         seed as f32 * 0.1,
-                    );
+                    ));
                     entity.style.look = CanvasLook::HandDrawn;
                     entity.style.fill = CanvasFill::Hatched;
                     entity.style.roughness = roughness;
@@ -75,11 +75,11 @@ fn a_hand_drawn_shape_stays_within_its_reach() {
         }
     }
     let mut wide = shaped(Uuid::from_u128(1), CanvasShape::Rectangle);
-    wide.transform = CanvasTransform::new(
+    wide.set_transform(CanvasTransform::new(
         CanvasPoint::new(500.0, 50.0),
         CanvasPoint::new(1000.0, 100.0),
         0.0,
-    );
+    ));
     wide.style.look = CanvasLook::HandDrawn;
     wide.style.roughness = 1.0;
     assert!(drawn_bounds(&wide).min.x > -7.0);

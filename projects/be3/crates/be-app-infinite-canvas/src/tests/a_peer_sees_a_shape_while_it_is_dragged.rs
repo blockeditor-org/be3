@@ -28,7 +28,7 @@ fn a_peer_sees_a_shape_while_it_is_dragged() {
     let [second] = &entities(&watcher)[..] else {
         panic!("the shape is still one entity");
     };
-    assert_eq!(second.transform.size, CanvasPoint::new(240.0, 160.0));
+    assert_eq!(second.transform().size, CanvasPoint::new(240.0, 160.0));
     assert_eq!(
         (second.id, second.style.seed),
         (first.id, first.style.seed),
@@ -42,5 +42,5 @@ fn a_peer_sees_a_shape_while_it_is_dragged() {
     );
     sync(&mut drawer, &mut watcher);
     assert_eq!(entities(&watcher), entities(&drawer));
-    assert_eq!(entities(&drawer)[0].transform, second.transform);
+    assert_eq!(entities(&drawer)[0].transform(), second.transform());
 }

@@ -44,11 +44,11 @@ fn text_width(editor: &BeuiTest<CanvasRoot>) -> f32 {
 #[test]
 fn text_shrinks_with_a_zoom_out_before_it_is_shaped_again() {
     let mut note = shaped(Uuid::from_u128(1), CanvasShape::Text);
-    note.transform = CanvasTransform::new(
+    note.set_transform(CanvasTransform::new(
         CanvasPoint::new(0.0, 0.0),
         CanvasPoint::new(320.0, 60.0),
         0.0,
-    );
+    ));
     note.text = WRITTEN.into();
     let mut editor = editor(&[note]);
     editor.run();

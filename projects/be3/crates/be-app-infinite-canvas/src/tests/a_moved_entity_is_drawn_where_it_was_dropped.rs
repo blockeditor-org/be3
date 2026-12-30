@@ -5,8 +5,11 @@ use be_type_infinite_canvas::CanvasColor;
 #[test]
 fn a_moved_entity_is_drawn_where_it_was_dropped() {
     let mut rectangle = entity(Uuid::from_u128(1));
-    rectangle.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(180.0, 120.0), 0.0);
+    rectangle.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(180.0, 120.0),
+        0.0,
+    ));
     rectangle.style.fill = CanvasFill::Solid;
     rectangle.style.fill_color = CanvasColor::Rgba {
         red: 60,

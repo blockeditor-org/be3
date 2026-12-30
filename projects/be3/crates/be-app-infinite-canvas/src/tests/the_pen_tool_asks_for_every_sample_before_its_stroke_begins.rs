@@ -40,7 +40,7 @@ fn the_pen_tool_asks_for_every_sample_before_its_stroke_begins() {
     let entities = entities(&editor);
     assert_eq!(entities[0].shape, CanvasShape::Freehand);
     assert_eq!(
-        entities[0].points.len(),
+        entities[0].stroke().len(),
         4,
         "the press and each move short of the threshold in its frame are points"
     );

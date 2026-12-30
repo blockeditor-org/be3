@@ -8,11 +8,11 @@ use be_type_infinite_canvas::CanvasColor;
 #[test]
 fn a_preview_with_no_frame_shows_the_whole_of_a_thick_outline() {
     let mut ellipse = shaped(Uuid::from_u128(1), CanvasShape::Ellipse);
-    ellipse.transform = CanvasTransform::new(
+    ellipse.set_transform(CanvasTransform::new(
         CanvasPoint::new(40.0, -20.0),
         CanvasPoint::new(240.0, 120.0),
         0.0,
-    );
+    ));
     ellipse.style.stroke_width = 32.0;
     ellipse.style.stroke_color = CanvasColor::Rgba {
         red: 180,

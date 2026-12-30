@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::{ALLOCATIONS, edited};
 use crate::{
-    Canvas, CanvasContent, CanvasEntity, CanvasProfile, CanvasShape, CanvasTransform,
+    Canvas, CanvasContent, CanvasEntity, CanvasPoint, CanvasProfile, CanvasShape, CanvasTransform,
     InfiniteCanvasOperation,
 };
 
@@ -65,11 +65,10 @@ fn canvas(items: usize) -> CanvasContent {
             1 => (CanvasShape::Editor, Some(SHOWN)),
             _ => (CanvasShape::Rectangle, None),
         };
-        CanvasEntity {
-            id: Uuid::from_u128(item as u128 + 1),
-            block,
-            ..CanvasEntity::new(shape, CanvasTransform::default())
-        }
+        let mut entity = CanvasEntity::new(shape, CanvasTransform::default());
+        entity.id = Uuid::from_u128(item as u128 + 1);
+        entity.block = block;
+        entity
     }));
     let canvas = CanvasContent::new(&canvas);
     canvas.block_refs();
@@ -109,7 +108,7 @@ fn an_action_builds_only_what_it_touches() {
                 .read::<crate::Entity>(ObjectId::from_uuid(Uuid::from_u128(1)))
                 .and_then(|entity| entity.view(ObjectId::from_uuid(Uuid::from_u128(1))))
                 .unwrap();
-            entity.transform.center.x += 1.0;
+            entity.shift(CanvasPoint::new(1.0, 0.0));
             let entities = vec![entity];
             Canvas::edit_in(held, &InfiniteCanvasOperation::Update { entities })
         },

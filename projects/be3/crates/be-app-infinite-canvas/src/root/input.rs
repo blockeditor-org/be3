@@ -333,7 +333,7 @@ impl CanvasState {
         world: CanvasPoint,
         modifiers: Modifiers,
     ) {
-        let last = path.points.len().saturating_sub(1);
+        let last = path.points().len().saturating_sub(1);
         let (path, index) = match grip {
             PathGrip::Point(index) => (path, index),
             PathGrip::Middle(index) => (split_segment(path, index), index + 1),
@@ -605,8 +605,7 @@ impl CanvasState {
                 .iter()
                 .cloned()
                 .map(|mut entity| {
-                    entity.transform.center.x += x * amount;
-                    entity.transform.center.y += y * amount;
+                    entity.shift(CanvasPoint::new(x * amount, y * amount));
                     match snapped {
                         true => super::state::moved_to_whole_units(entity),
                         false => entity,

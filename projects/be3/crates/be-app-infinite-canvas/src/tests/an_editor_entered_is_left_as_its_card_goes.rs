@@ -10,8 +10,11 @@ fn an_editor_entered_is_left_as_its_card_goes() {
     let mut card = entity(Uuid::from_u128(1));
     card.shape = CanvasShape::Editor;
     card.block = Some(counter);
-    card.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(240.0, 180.0), 0.0);
+    card.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(240.0, 180.0),
+        0.0,
+    ));
     let info = BlockInfo::new(counter, CounterContent::CONTENT_TYPE, BlockParent::Root);
     let mut editor = open(&Canvas::with_entities([card.clone()]), false, &[info]);
     let shown = |editor: &mut BeuiTest<CanvasRoot>| {
