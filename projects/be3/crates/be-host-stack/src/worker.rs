@@ -12,6 +12,7 @@ use be_block_commit::CommitId;
 use be_block_content::{BlockMetadata, ChildChange, Misread, unopened};
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{AccessList, BlockSummary};
+use be_block_type_host::transfer::{For, NotCollected};
 use be_sdk_type_api::{Change, Changed, EditorId, Status};
 use be_sdk_type_guest::editor::{FromEditor, PeerMessage, PeerPresence};
 use futures_util::future::{Either, select};
@@ -184,9 +185,6 @@ pub(super) enum Command {
         block: Uuid,
         content_type: Uuid,
         change: Change,
-        /// A `Replace` that puts a copy in place (`crate::replace_with_copy`): the source to copy
-        /// into the new id once the type made the change.
-        copying: Option<Uuid>,
         reply: crate::ChildReply,
     },
     FromFile {
@@ -241,11 +239,15 @@ pub(super) enum Command {
         kind: Uuid,
         layers: Vec<Vec<u8>>,
     },
-    Duplicate {
-        from: Uuid,
-        to: Uuid,
-        content_type: Uuid,
-        metadata: BlockMetadata,
+    /// See `copy`.
+    Copy {
+        block: Uuid,
+        parent: BlockParent,
+        alone: bool,
+        created_by: Option<String>,
+        /// Told of a copy that takes longer than `COPYING_GRACE`, while its caller still waits.
+        told: std::sync::Weak<crate::Told>,
+        reply: CopyReply,
     },
     Replace {
         block: Uuid,
@@ -454,7 +456,7 @@ impl Command {
             Command::HoldClock(..) => "hold clock",
             Command::OfflineChoices(..) => "offline choices",
             Command::Reads { .. } => "reads",
-            Command::Duplicate { .. } => "duplicate",
+            Command::Copy { .. } => "copy",
             Command::Replace { .. } => "replace",
             Command::Flush(..) => "flush",
             Command::Keep(..) => "keep",
@@ -615,7 +617,6 @@ impl Command {
                 | Command::Create { .. }
                 | Command::SetParent { .. }
                 | Command::Define { .. }
-                | Command::Duplicate { .. }
         ) || self.served()
     }
 
@@ -655,8 +656,7 @@ impl Command {
                     .flatten()
                     .collect()
             }
-            Command::Duplicate { from, to, .. } => vec![*from, *to],
-            Command::Export { block, .. } => vec![*block],
+            Command::Export { block, .. } | Command::Copy { block, .. } => vec![*block],
             command => command.subject().into_iter().collect(),
         }
     }
@@ -699,7 +699,6 @@ impl Command {
                 offer: Some((block, _)),
                 ..
             }) => Some(*block),
-            Command::Duplicate { to, .. } => Some(*to),
             Command::Close(block) => Some(*block),
             #[cfg(test)]
             Command::Presence { block, .. }
@@ -707,6 +706,7 @@ impl Command {
             | Command::HearHead { block, .. }
             | Command::HearHost { block, .. } => Some(*block),
             Command::Export { .. }
+            | Command::Copy { .. }
             | Command::ReadStored { .. }
             | Command::OfStoredFile { .. }
             | Command::RestoreUnsent(_)
@@ -1942,6 +1942,7 @@ impl Session<'_> {
                         flushes: &mut flushes,
                         tasks: &self.tasks.0,
                         served: &mut self.served,
+                        uploads: &mut self.uploads,
                         calls: &self.calls.0,
                         changed: self.changed,
                     };
@@ -1967,7 +1968,7 @@ impl Session<'_> {
                                 ran.done(false);
                             }
                             Command::Import(blocks) => {
-                                self.uploads.add(blocks);
+                                ran.uploads.add(blocks, None);
                                 ran.done(false);
                             }
                             Command::Keep(done) => {
@@ -1990,8 +1991,7 @@ impl Session<'_> {
                                 after_order.push(command);
                             }
                             command => {
-                                if let Some(command) = admit(&mut self.uploads, ran.served, command)
-                                {
+                                if let Some(command) = admit(ran.uploads, ran.served, command) {
                                     applied |= ran.carry_out(command).await;
                                 }
                             }
@@ -2012,12 +2012,13 @@ impl Session<'_> {
                         flushes: &mut flushes,
                         tasks: &self.tasks.0,
                         served: &mut self.served,
+                        uploads: &mut self.uploads,
                         calls: &self.calls.0,
                         changed: self.changed,
                     };
                     let mut applied = false;
                     let mut held = Vec::new();
-                    for command in self.uploads.runnable() {
+                    for command in ran.uploads.runnable() {
                         if seals_first(&command) && order_pending(ran.replicas, ran.wanted) {
                             held.push(command);
                         } else if let Some(command) = ran.served.defer(command) {
@@ -2110,6 +2111,7 @@ impl Session<'_> {
                         flushes: &mut flushes,
                         tasks: &self.tasks.0,
                         served: &mut self.served,
+                        uploads: &mut self.uploads,
                         calls: &self.calls.0,
                         changed: self.changed,
                     };
@@ -2262,11 +2264,6 @@ impl Session<'_> {
             }
             ready.append(&mut self.wanted.closed(self.replicas));
             ready.append(&mut self.tasks.0.outbox.borrow_mut().put_back);
-            let mut answers = Vec::new();
-            for copied in self.wanted.copied.take() {
-                ready.push(copied.command);
-                answers.push((copied.reply, copied.answer));
-            }
             if !ready.is_empty() {
                 let mut ran = Ran {
                     peer,
@@ -2277,18 +2274,16 @@ impl Session<'_> {
                     flushes: &mut flushes,
                     tasks: &self.tasks.0,
                     served: &mut self.served,
+                    uploads: &mut self.uploads,
                     calls: &self.calls.0,
                     changed: self.changed,
                 };
                 for command in ready {
-                    if let Some(command) = admit(&mut self.uploads, ran.served, command) {
+                    if let Some(command) = admit(ran.uploads, ran.served, command) {
                         step(shared, Some(command.name()));
                         moved |= ran.carry_out(command).await;
                     }
                 }
-            }
-            for (reply, answer) in answers {
-                reply.send(answer);
             }
             if self.served.deferred() == 0 && self.uploads.deferred() == 0 {
                 self.replicas.lane_settled();
@@ -2553,7 +2548,6 @@ impl Session<'_> {
         !self.uploads.is_empty()
             || !self.served.is_empty()
             || !self.wanted.after_closing.is_empty()
-            || self.wanted.copying()
             || !self.tasks.0.outbox.borrow().put_back.is_empty()
             || self.replicas.ordering()
     }
@@ -3165,7 +3159,6 @@ pub(crate) fn moved_back(
             block: container,
             content_type,
             change: Change::Child(change),
-            copying: None,
             reply,
         });
     }
@@ -3682,26 +3675,9 @@ pub(super) struct Wanted {
     /// were asked: each is made once it went, by one opened in its place, and holds up no other
     /// command meanwhile.
     after_closing: Vec<Command>,
-    /// What the changes that put a copy in place have the worker do next.
-    copied: std::rc::Rc<std::cell::RefCell<Vec<Copied>>>,
-    /// How many such changes are still to be answered.
-    copying: std::rc::Rc<std::cell::Cell<usize>>,
-}
-
-/// A copy to make once a container's type named it (`crate::copied_in_place`), or the source to
-/// name again, and what whoever asked hears once that is done.
-struct Copied {
-    command: Command,
-    reply: Reply<ChildAnswer>,
-    answer: ChildAnswer,
 }
 
 impl Wanted {
-    /// Whether a change that puts a copy in place is still to be answered, or its copy to be made.
-    fn copying(&self) -> bool {
-        self.copying.get() > 0 || !self.copied.borrow().is_empty()
-    }
-
     fn content_type(&self, block: Uuid) -> Option<Uuid> {
         self.open
             .get(&block)
@@ -4040,9 +4016,13 @@ struct Ran<'a> {
     flushes: &'a mut Vec<Reply<u64>>,
     tasks: &'a Tasks,
     served: &'a mut Served,
+    uploads: &'a mut Uploads,
     calls: &'a LoopCalls,
     changed: &'a Condvar,
 }
+
+/// Hears a copy's id and type, or why nothing was copied (`copy`).
+pub(crate) type CopyReply = Reply<Result<(Uuid, Uuid), String>>;
 
 type DoneReply = Reply<Result<(), String>>;
 
@@ -4233,9 +4213,22 @@ impl Ran<'_> {
             return false;
         };
         let asked = command.asked_for();
+        if let Command::Copy { block, told, .. } = &command {
+            let (named, told) = (named_block(self.peer, *block), told.clone());
+            let clock = self.peer.connection().clock().clone();
+            self.tasks.spawn(async move {
+                clock.sleep(crate::COPYING_GRACE).await;
+                crate::seen::hold_answer(Box::new(move || {
+                    if let Some(told) = told.upgrade() {
+                        told.say(&named);
+                    }
+                }));
+                crate::changes::wake();
+            });
+        }
         let outbox = match &command {
-            // An export reads a whole tree from the server.
-            Command::Export { .. } => Some(None),
+            // These read a whole tree from the server.
+            Command::Export { .. } | Command::Copy { .. } => Some(None),
             command => command.asks_server_of().map(Some),
         };
         if let Some(block) = outbox {
@@ -4343,6 +4336,30 @@ impl Ran<'_> {
                     }
                     crate::changes::wake();
                 });
+                false
+            }
+            Command::Copy {
+                block,
+                parent,
+                alone,
+                created_by,
+                told: _,
+                reply,
+            } => {
+                let whole = |kind| !alone && crate::apps::exported_whole(kind);
+                let (peer, shared) = (self.peer, self.shared);
+                match collected((peer, shared), self.replicas, block, whole, For::Copy).await {
+                    Ok(blocks) => {
+                        let author = peer.account();
+                        let copied = crate::placed(blocks, parent, author, created_by.as_deref());
+                        self.uploads.add(copied, Some(reply));
+                    }
+                    Err(error) => {
+                        eprintln!("be-host: a block was not copied: {error}");
+                        reply.send(Err(not_copied(&error)));
+                    }
+                }
+                crate::changes::wake();
                 false
             }
             command => {
@@ -5658,55 +5675,22 @@ async fn apply(
             block,
             content_type,
             mut change,
-            copying,
             reply,
         } => {
             let hold = open_to_change((peer, shared), wanted, replicas, block, content_type).await;
             // The type's answer is awaited beside the loop, which goes on with other commands.
-            let copy = match (&change, copying) {
-                (Change::Child(ChildChange::Replace { new, .. }), Some(source)) => {
-                    let copied = std::rc::Rc::clone(&wanted.copied);
-                    Some((source, *new, copied, std::rc::Rc::clone(&wanted.copying)))
-                }
-                _ => None,
-            };
             with_graph(shared, |graph| graph.localize(block, &mut change));
             match replicas.change_answered(block, change) {
-                Some(made) => {
-                    if let Some((.., copying)) = &copy {
-                        copying.set(copying.get() + 1);
-                    }
-                    tasks.spawn(async move {
-                        let _hold = hold;
-                        let answer = match made.await {
-                            None => ChildAnswer::Lost,
-                            Some(Changed::Locked(why)) => {
-                                ChildAnswer::Refused(Refusal::Unread(why))
-                            }
-                            Some(Changed::Not) => ChildAnswer::Refused(Refusal::Type),
-                            Some(_) => ChildAnswer::Made,
-                        };
-                        if let Some((.., copying)) = &copy {
-                            copying.set(copying.get() - 1);
-                        }
-                        let Some((source, to, copied, _)) =
-                            copy.filter(|_| answer == ChildAnswer::Made)
-                        else {
-                            return reply.send(answer);
-                        };
-                        let (command, made) =
-                            crate::copied_in_place(block, content_type, source, to);
-                        let answer = match made {
-                            true => answer,
-                            false => ChildAnswer::Refused(Refusal::Type),
-                        };
-                        copied.borrow_mut().push(Copied {
-                            command,
-                            reply,
-                            answer,
-                        });
-                    })
-                }
+                Some(made) => tasks.spawn(async move {
+                    let _hold = hold;
+                    let answer = match made.await {
+                        None => ChildAnswer::Lost,
+                        Some(Changed::Locked(why)) => ChildAnswer::Refused(Refusal::Unread(why)),
+                        Some(Changed::Not) => ChildAnswer::Refused(Refusal::Type),
+                        Some(_) => ChildAnswer::Made,
+                    };
+                    reply.send(answer);
+                }),
                 None => reply.send(ChildAnswer::Refused(Refusal::Type)),
             }
             false
@@ -5820,78 +5804,6 @@ async fn apply(
                 }
                 None => reply.send(None),
             }
-            false
-        }
-        Command::Duplicate {
-            from,
-            to,
-            content_type,
-            metadata,
-        } => {
-            let not = |error: ClientError| {
-                let named = named_block(peer, from);
-                not_made_for(format!("{named} was not copied"), &error);
-            };
-            if !be_block_type_host::is_known(content_type) || replicas.not_yet(from) {
-                if replicas.not_yet(from) {
-                    not(ClientError::NotYet(from));
-                }
-                shared
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .graph
-                    .settle(to);
-                return false;
-            }
-            let created = peer
-                .keep_creation(to, content_type, BlockParent::Detached, &metadata, false)
-                .await;
-            if let Err(error) = settled(peer, shared, Some(tasks), to, created).await {
-                not(error);
-                return false;
-            }
-            let empty = |error: ClientError| {
-                let named = named_block(peer, from);
-                not_made_for(format!("The copy of {named} is empty"), &error);
-            };
-            let shown = match replicas.is_open(from) {
-                true => replicas.content(ctx, from).await,
-                false => None,
-            };
-            if shown.is_none() && replicas.not_yet(from) {
-                empty(ClientError::NotYet(from));
-                return false;
-            }
-            let bytes = match shown {
-                Some(bytes) => Some(bytes),
-                None => stored(peer, from).await.unwrap_or_else(|error| {
-                    empty(error);
-                    None
-                }),
-            };
-            let bytes = match bytes {
-                Some(bytes) => Some(bytes),
-                None => replicas
-                    .modules
-                    .kind(content_type)
-                    .await
-                    .map(|kind| kind.blank),
-            };
-            if let Some(bytes) = bytes
-                && let Err(error) = publish_written(
-                    peer,
-                    replicas,
-                    shared,
-                    to,
-                    content_type,
-                    be_lib_parts::WrittenContent::whole(bytes),
-                )
-                .await
-            {
-                empty(error);
-            }
-            remember_head(peer, shared, to);
-            tasks.sync(peer, shared);
             false
         }
         Command::Replace {
@@ -6065,7 +5977,7 @@ async fn apply(
             crate::changes::wake();
             false
         }
-        Command::Import(_) | Command::Keep(_) | Command::SealOwed => false,
+        Command::Copy { .. } | Command::Import(_) | Command::Keep(_) | Command::SealOwed => false,
         Command::Flush(done) => {
             replicas.keep_all_later();
             flushes.push(done);
@@ -6204,13 +6116,13 @@ async fn described(
     })
 }
 
-/// `block` was imported, or not: with it `kept` on this device, its outbox sends it once it can.
+/// `block` was imported, or not, which the person is told unless `quiet`.
 async fn imported(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
     imported: be_block_client::peer::Imported,
-    kept: bool,
+    quiet: bool,
 ) {
     match settled(peer, shared, None, block, imported).await {
         // Made here, as `create`'s blocks are: its root's index has yet to take it.
@@ -6219,7 +6131,7 @@ async fn imported(
             .unwrap_or_else(PoisonError::into_inner)
             .search
             .sealed(block),
-        Err(ClientError::Disconnected(_)) if kept => {}
+        Err(_) if quiet => {}
         Err(error) => {
             not_made_for("Some of what was imported was not kept".to_owned(), &error);
         }
@@ -6308,27 +6220,49 @@ async fn export(
     replicas: &mut Replicas,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
-) -> Result<(String, Vec<u8>), ClientError> {
-    // At once, before asking the server for anything: what it holds is not to be had yet.
-    if replicas.not_yet(block) {
-        return Err(ClientError::NotYet(block));
-    }
-    let blocks = be_block_type_host::transfer::collect(
-        peer,
-        block,
-        crate::apps::exported_whole,
-        &mut Exporting {
-            peer,
-            replicas,
-            shared,
-        },
-    )
-    .await?;
+) -> Result<(String, Vec<u8>), NotCollected> {
+    let whole = crate::apps::exported_whole;
+    let blocks = collected((peer, shared), replicas, block, whole, For::File).await?;
     let name = blocks[0].metadata.name().unwrap_or_default();
     Ok((
         be_block_client::transfer::file_name(&name),
         be_block_client::transfer::encode(blocks),
     ))
+}
+
+async fn collected(
+    (peer, shared): (&Arc<Peer<Store>>, &Arc<Mutex<Shared>>),
+    replicas: &mut Replicas,
+    block: Uuid,
+    whole: impl Fn(Uuid) -> bool,
+    collected_for: For,
+) -> Result<Vec<be_block_client::transfer::SavedBlock>, NotCollected> {
+    // At once, before asking the server for anything: what it holds is not to be had yet.
+    if replicas.not_yet(block) {
+        return Err(ClientError::NotYet(block).into());
+    }
+    let mut open = Exporting {
+        peer,
+        replicas,
+        shared,
+    };
+    be_block_type_host::transfer::collect(peer, block, whole, collected_for, &mut open).await
+}
+
+/// Why a block and what is in it was not copied, for the person.
+fn not_copied(error: &NotCollected) -> String {
+    match error {
+        NotCollected::OwnerOnly => {
+            "Only you can see some of it, which a copy wouldn't keep.".to_owned()
+        }
+        NotCollected::Unread(Misread::Newer) => "A newer version of be-host changed some of it. \
+             Update this device, then try again."
+            .to_owned(),
+        NotCollected::Unread(Misread::Damaged) => {
+            "Some of it is damaged on this device.".to_owned()
+        }
+        NotCollected::Failed(error) => format!("{}.", sentence(&crate::why(error))),
+    }
 }
 
 /// What an export reads beside what is stored: the replicas the host holds open, and the

@@ -34,11 +34,14 @@ fn a_move_waits_until_everything_under_it_is_uploaded() {
         Uuid::new_v4(),
         Uuid::new_v4(),
     );
-    uploads.add(vec![
-        (saved(top, None), BlockParent::Detached),
-        (saved(inner, Some(0)), BlockParent::Block(top)),
-        (saved(leaf, Some(1)), BlockParent::Block(inner)),
-    ]);
+    uploads.add(
+        vec![
+            (saved(top, None), BlockParent::Detached),
+            (saved(inner, Some(0)), BlockParent::Block(top)),
+            (saved(leaf, Some(1)), BlockParent::Block(inner)),
+        ],
+        None,
+    );
     assert!(
         uploads.defer(edit(inner)).is_none(),
         "a block still uploading takes no edits yet"

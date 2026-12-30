@@ -1,5 +1,5 @@
-//! A block and everything inside it, collected for a block file (`be_block_client::transfer`):
-//! the one export the host's and `be download` share. Import is `Peer::queue_import`.
+//! A block and everything inside it, collected for a block file (`be_block_client::transfer`) or a
+//! copy: the host's exports and copies and `be download` share it. Import is `Peer::queue_import`.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -7,13 +7,55 @@ use std::pin::Pin;
 
 use be_block_client::transfer::SavedBlock;
 use be_block_client::{ClientError, Peer};
-use be_block_content::Entries;
+use be_block_content::{Entries, Misread};
 use be_block_graph::BlockParent;
-use be_block_protocol::{BlockSummary, ErrorCode};
+use be_block_protocol::{BlockSummary, ErrorCode, Listing};
 use be_block_store::ObjectStore;
 use uuid::Uuid;
 
 use crate::Modules;
+
+/// What a tree is collected for (`collect`).
+#[derive(Clone, Copy, PartialEq)]
+pub enum For {
+    /// A block file, which opens for anyone.
+    File,
+    /// A copy in the same organization.
+    Copy,
+}
+
+/// Why nothing was collected (`collect`).
+#[derive(Debug)]
+pub enum NotCollected {
+    /// Only this account reads some of it.
+    OwnerOnly,
+    /// This device does not read which block lies in it (`Listed::lacks`).
+    Unread(Misread),
+    Failed(ClientError),
+}
+
+impl From<ClientError> for NotCollected {
+    fn from(error: ClientError) -> Self {
+        Self::Failed(error)
+    }
+}
+
+impl std::fmt::Display for NotCollected {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::OwnerOnly => formatter.write_str(
+                "a block only you can read is not exported, since a block file opens for anyone",
+            ),
+            Self::Unread(Misread::Newer) => {
+                formatter.write_str("a newer version of be-host changed some of it")
+            }
+            Self::Unread(Misread::Damaged) => {
+                formatter.write_str("some of it is damaged on this device")
+            }
+            Self::Failed(error) => error.fmt(formatter),
+        }
+    }
+}
 
 /// What the exporter holds beside what is stored: the type modules, the replicas it keeps open,
 /// whose content is newer than what they saved, and the metadata it derived from content.
@@ -56,20 +98,21 @@ impl Open for Modules {
 
 /// `top` and every block below it this account may view, breadth first, the first the outermost
 /// (a `parent` is a position in the list). A block only its author can read, or one inside
-/// such a block, is refused, since a block file opens for anyone; one below that only its
-/// author reads is left out. When `top`'s parent is a type `exported_whole` says goes only whole
+/// such a block, is refused, as neither a block file nor a copy keeps it so; one below that only
+/// its author reads is left out of a file, and refuses a copy, which would be less than whole. When `top`'s parent is a type `exported_whole` says goes only whole
 /// (a database view with its database), the export starts from that parent, if this account
 /// may view it; otherwise, or when this account may not know of the parent, from `top` alone.
-/// A block above that cannot be read for any other reason, or a block listed inside itself,
-/// fails the export. Each block carries its content as `open` holds it, or else as readers outside its session see it,
+/// A block above that cannot be read for any other reason, a block listed inside itself, or one
+/// below whose summary does not read fails it all. Each block carries its content as `open` holds it, or else as readers outside its session see it,
 /// and its signed log when its type keeps one. A type that keeps parts after its first, which
 /// bytes do not carry, is refused until a block file carries parts.
 pub async fn collect<S: ObjectStore>(
     peer: &Peer<S>,
     top: Uuid,
     exported_whole: impl Fn(Uuid) -> bool,
+    collected_for: For,
     open: &mut impl Open,
-) -> Result<Vec<SavedBlock>, ClientError> {
+) -> Result<Vec<SavedBlock>, NotCollected> {
     let picked = peer.summary(top).await?;
     // The server marks only the block made readable by its author alone, not what lies in it,
     // so each block above is asked too, up to the first this account may not know of. Any other
@@ -79,18 +122,15 @@ pub async fn collect<S: ObjectStore>(
     let mut above = Some(picked.clone());
     while let Some(summary) = above {
         if summary.owner_only {
-            return Err(ClientError::Refused(
-                ErrorCode::PermissionDenied,
-                "a block only you can read is not exported, since a block file opens for anyone"
-                    .into(),
-            ));
+            return Err(NotCollected::OwnerOnly);
         }
         above = match summary.parent {
             Some(BlockParent::Block(up)) if !seen.insert(up) => {
                 return Err(ClientError::Refused(
                     ErrorCode::InvalidRequest,
                     format!("block {up} is listed inside itself"),
-                ));
+                )
+                .into());
             }
             Some(BlockParent::Block(up)) => match peer.summary(up).await {
                 Ok(summary) => Some(summary),
@@ -98,7 +138,7 @@ pub async fn collect<S: ObjectStore>(
                     ErrorCode::BlockNotFound | ErrorCode::PermissionDenied,
                     _,
                 )) => None,
-                Err(error) => return Err(error),
+                Err(error) => return Err(error.into()),
             },
             _ => None,
         };
@@ -116,12 +156,18 @@ pub async fn collect<S: ObjectStore>(
         let below = futures_util::future::try_join_all(
             level
                 .iter()
-                .map(|(parent, _)| peer.children(BlockParent::Block(*parent))),
+                .map(|(parent, _)| peer.listing(Listing::Children(BlockParent::Block(*parent)))),
         )
         .await?;
         let mut next = Vec::new();
         for ((_, position), children) in level.into_iter().zip(below) {
-            for child in children {
+            if let Some(why) = children.lacks {
+                return Err(NotCollected::Unread(why));
+            }
+            for child in children.blocks {
+                if child.owner_only && collected_for == For::Copy {
+                    return Err(NotCollected::OwnerOnly);
+                }
                 // A thumbnail is drawn again wherever the file is imported.
                 if child.access.can_view()
                     && !child.owner_only
@@ -166,7 +212,7 @@ pub async fn collect<S: ObjectStore>(
             false => open.content(summary.id).await,
         };
         if content.is_none() && open.not_yet(summary.id) {
-            return Err(ClientError::NotYet(summary.id));
+            return Err(ClientError::NotYet(summary.id).into());
         }
         blocks.push((
             summary.head,
