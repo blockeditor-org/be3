@@ -88,6 +88,7 @@ fn session_of(
     }
 }
 
+/// The page to sign in at in a browser, and the code it shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BrowserLogin {
     pub code: String,
@@ -95,8 +96,29 @@ pub struct BrowserLogin {
 }
 
 pub enum LoginEvent {
-    Browser(BrowserLogin),
+    /// The server began a browser sign-in.
+    Begun(be_block_protocol::BrowserLogin),
     Finished(Result<Session, String>),
+}
+
+/// Why an account was not added, for the person who adds it.
+fn told(error: ClientError) -> String {
+    match error {
+        ClientError::Gateway { token: true } => {
+            "The gateway token isn’t right. Check it and try again.".to_owned()
+        }
+        ClientError::Gateway { token: false } => "This server needs a gateway token.".to_owned(),
+        ClientError::Incompatible { .. } | ClientError::NoBuild(_) => {
+            "This app and the server are different versions. Update them, then try again."
+                .to_owned()
+        }
+        ClientError::Refused(_, message) => message,
+        error if error.is_unreachable() => {
+            "The server can’t be reached. Check its address and your connection, then try again."
+                .to_owned()
+        }
+        _ => "The server gave an answer this app can’t read. Try again later.".to_owned(),
+    }
 }
 
 /// Signs in with a token the server issued another way: a test's server hands one to each
@@ -113,97 +135,107 @@ pub async fn token_login(server_url: String, token: String) -> Result<Session, A
 /// `browser_login`'s `check_now`; neither polls sooner than the server's interval.
 pub const LOGIN_POLL_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Signs in through the browser: begins a sign-in with a one-shot call, tells `notify` its code
-/// and link, and polls it until the person approves or denies it there, or it expires. Polls
-/// come every `LOGIN_POLL_EVERY`, and as soon as the server allows after each `check_now`; a
-/// poll the server finds too soon slows them down (RFC 8628). Once approved, the account's
-/// connection is opened with the token.
+/// Signs in through the browser: begins a sign-in with a one-shot call and tells `notify` of it,
+/// unless `begun` before, and polls it until the person approves or denies it there, or it
+/// expires. Polls come every `LOGIN_POLL_EVERY`, and as soon as the server allows after each
+/// `check_now`, which gives up on a poll not answered yet: a page frozen meanwhile may never hear
+/// it, and the server answers an approval again. A poll the server finds too soon slows them down
+/// (RFC 8628). The approval names the account and carries its token, so nothing is left to fail
+/// once it is heard.
 pub async fn browser_login(
     server_url: String,
-    auth_url: String,
-    notify: impl FnOnce(BrowserLogin),
+    begun: Option<be_block_protocol::BrowserLogin>,
+    notify: impl FnOnce(be_block_protocol::BrowserLogin),
     mut check_now: tokio::sync::mpsc::UnboundedReceiver<()>,
     cancelled: futures_util::future::BoxFuture<'static, ()>,
 ) -> Result<Session, String> {
-    use be_block_protocol::BrowserLoginState;
+    use be_block_protocol::{BrowserLoginState, DeviceLoginAnswer, DeviceLoginStep};
+    use futures_util::future::{Either, select};
     use std::time::Duration;
-    let login = async {
-        let begun = be_block_client::call_once(&server_url, |peer| {
-            server::client::device_login(peer, be_block_protocol::DeviceLoginStep::Begin)
+    let step = |step: DeviceLoginStep| {
+        be_block_client::call_once(&server_url, move |peer| {
+            server::client::device_login(peer, step)
         })
-        .await
-        .map_err(|error| error.to_string())?;
-        let be_block_protocol::DeviceLoginAnswer::Begun(begun) = begun else {
-            return Err("The server answered a sign-in with something else.".into());
+    };
+    let login = async {
+        let begun = match begun {
+            Some(begun) => begun,
+            None => match step(DeviceLoginStep::Begin).await {
+                Ok(DeviceLoginAnswer::Begun(begun)) => {
+                    notify(begun.clone());
+                    begun
+                }
+                Ok(DeviceLoginAnswer::Polled(_)) => return Err(told(ClientError::Unexpected)),
+                Err(error) => return Err(told(error)),
+            },
         };
-        notify(BrowserLogin {
-            code: begun.code.clone(),
-            url: format!("{auth_url}?code={}", begun.code),
-        });
         let clock = be_block_client::Clock::real();
         let mut interval = Duration::from_secs(u64::from(begun.interval.max(1)));
-        let mut polled = clock.now();
-        let mut checking = false;
-        let mut listening = true;
+        let mut next = clock.now() + LOGIN_POLL_EVERY.max(interval);
+        let mut allowed = clock.now() + interval;
         loop {
-            let at = match checking {
-                true => polled + interval,
-                false => polled + LOGIN_POLL_EVERY.max(interval),
+            // The next poll: at its turn, or once asked for and allowed.
+            select(
+                Box::pin(clock.sleep_until(next)),
+                Box::pin(asked(&mut check_now, &clock, allowed)),
+            )
+            .await;
+            let now = clock.now();
+            (next, allowed) = (now + LOGIN_POLL_EVERY.max(interval), now + interval);
+            let answered = select(
+                Box::pin(step(DeviceLoginStep::Poll {
+                    code: begun.code.clone(),
+                    secret: begun.secret.clone(),
+                })),
+                Box::pin(asked(&mut check_now, &clock, allowed)),
+            )
+            .await;
+            let answer = match answered {
+                Either::Left((answer, _)) => Some(answer),
+                Either::Right(_) => None,
             };
-            if listening {
-                let waited =
-                    futures_util::future::select(clock.sleep_until(at), Box::pin(check_now.recv()))
-                        .await;
-                if let futures_util::future::Either::Right((asked, _)) = waited {
-                    // Asked to check now, or nobody can ask any more: wait for the poll this
-                    // allows, or the next on the schedule.
-                    checking |= asked.is_some();
-                    listening = asked.is_some();
-                    continue;
-                }
-            } else {
-                clock.sleep_until(at).await;
-            }
-            checking = false;
-            polled = clock.now();
-            let (code, secret) = (begun.code.clone(), begun.secret.clone());
-            let answer = be_block_client::call_once(&server_url, move |peer| {
-                server::client::device_login(
-                    peer,
-                    be_block_protocol::DeviceLoginStep::Poll { code, secret },
-                )
-            })
-            .await
-            .and_then(|answer| match answer {
-                be_block_protocol::DeviceLoginAnswer::Polled(state) => Ok(state),
-                be_block_protocol::DeviceLoginAnswer::Begun(_) => Err(ClientError::Unexpected),
-            });
+            let Some(answer) = answer else {
+                next = clock.now();
+                continue;
+            };
             match answer {
-                Ok(BrowserLoginState::Pending) => {}
-                Ok(BrowserLoginState::Approved(authenticated)) => {
-                    let session = session_of(authenticated);
-                    crate::link::signed_in(&server_url, &session.token, &clock)
-                        .await
-                        .map_err(|error| error.to_string())?;
-                    return Ok(session);
+                Ok(DeviceLoginAnswer::Polled(BrowserLoginState::Pending)) => {}
+                Ok(DeviceLoginAnswer::Polled(BrowserLoginState::Approved(authenticated))) => {
+                    return Ok(session_of(authenticated));
                 }
-                Ok(BrowserLoginState::Denied) => {
-                    return Err("Sign-in was denied in the browser.".into());
+                Ok(DeviceLoginAnswer::Polled(BrowserLoginState::Denied)) => {
+                    return Err("The sign-in was denied in the browser.".into());
                 }
-                Ok(BrowserLoginState::Expired) => {
-                    return Err("This sign-in expired. Start it again.".into());
+                Ok(DeviceLoginAnswer::Polled(BrowserLoginState::Expired)) => {
+                    return Err("The sign-in ran out of time. Start it again.".into());
                 }
+                Ok(DeviceLoginAnswer::Begun(_)) => return Err(told(ClientError::Unexpected)),
                 Err(ClientError::Refused(ErrorCode::SlowDown, _)) => {
                     interval += Duration::from_secs(5);
+                    allowed = now + interval;
+                    next = allowed;
                 }
                 Err(error) if error.is_unreachable() => {}
-                Err(error) => return Err(error.to_string()),
+                Err(error) => return Err(told(error)),
             }
         }
     };
-    match futures_util::future::select(Box::pin(login), cancelled).await {
-        futures_util::future::Either::Left((result, _)) => result,
-        futures_util::future::Either::Right(_) => Err("Sign-in cancelled".into()),
+    match select(Box::pin(login), cancelled).await {
+        Either::Left((result, _)) => result,
+        Either::Right(_) => Err("Sign-in cancelled".into()),
+    }
+}
+
+/// Waits until `check_now` is asked and the poll it asks for is `allowed`: for good once nobody
+/// can ask any more.
+async fn asked(
+    check_now: &mut tokio::sync::mpsc::UnboundedReceiver<()>,
+    clock: &be_block_client::Clock,
+    allowed: std::time::Duration,
+) {
+    match check_now.recv().await {
+        Some(()) => clock.sleep_until(allowed).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -662,9 +694,9 @@ mod store;
 
 pub use book::{Answered, Book, Request, SigningIn, account_key};
 pub use store::{
-    ACCOUNTS_FILE, AccountKeeper, AccountStore, AccountWrite, AccountsHeld, SavedAccount,
-    ServerLocation,
+    ACCOUNTS_FILE, AccountKeeper, AccountStore, AccountWrite, AccountsHeld, PendingSignIn,
+    SavedAccount, ServerLocation,
 };
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
-mod tests;
+pub(crate) mod tests;

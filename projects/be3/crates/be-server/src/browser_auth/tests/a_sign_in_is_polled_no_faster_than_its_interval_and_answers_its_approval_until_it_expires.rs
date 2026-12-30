@@ -1,7 +1,8 @@
 use super::*;
 
 #[tokio::test(start_paused = true)]
-async fn a_sign_in_is_polled_no_faster_than_its_interval_and_hands_its_token_out_once() {
+async fn a_sign_in_is_polled_no_faster_than_its_interval_and_answers_its_approval_until_it_expires()
+{
     let sessions = Sessions::default();
     let address = IpAddr::from([192, 0, 2, 1]);
     let (code, secret, interval, expires) = sessions.begin(address);
@@ -36,10 +37,16 @@ async fn a_sign_in_is_polled_no_faster_than_its_interval_and_hands_its_token_out
         Ok(Polled::Approved { account: approved, .. }) if approved == account
     ));
     tokio::time::advance(POLL_INTERVAL + 2 * SLOW_DOWN).await;
+    sessions.claimed(&code, "the token");
     assert!(
-        matches!(sessions.poll(&code, &secret), Ok(Polled::Expired)),
-        "an approval was handed out twice"
+        matches!(
+            sessions.poll(&code, &secret),
+            Ok(Polled::Approved { token: Some(token), .. }) if token == "the token"
+        ),
+        "an approval whose answer was lost was not answered again"
     );
+    tokio::time::advance(LIFETIME).await;
+    assert!(matches!(sessions.poll(&code, &secret), Ok(Polled::Expired)));
 
     let (denied, denied_secret, _, _) = sessions.begin(address);
     sessions

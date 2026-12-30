@@ -3,7 +3,7 @@ use be_block_protocol::BrowserLoginState;
 use super::*;
 
 #[tokio::test]
-async fn the_browser_authorization_requires_the_private_secret_and_works_once() {
+async fn the_browser_authorization_requires_the_private_secret_and_answers_one_token() {
     let harness = Harness::configured(ServerConfig {
         sign_in_poll_interval: Duration::ZERO,
         ..ServerConfig::OPEN
@@ -74,12 +74,11 @@ async fn the_browser_authorization_requires_the_private_secret_and_works_once() 
         panic!("{approved:?}")
     };
     assert_eq!(email, "ada@example.com");
+    // A device that did not hear the answer asks again, and hears the same.
+    let again = poll_login(&harness, &code, &secret).await;
     assert!(
-        matches!(
-            poll_login(&harness, &code, &secret).await,
-            Ok(BrowserLoginState::Expired)
-        ),
-        "the token was handed out twice"
+        matches!(&again, Ok(BrowserLoginState::Approved(again)) if again.token.0 == token),
+        "the answer to a second poll was {again:?}"
     );
     assert!(harness.sign_in(&token).await.is_ok());
 }

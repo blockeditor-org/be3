@@ -91,17 +91,14 @@ fn the_stacks_instance_signs_in_through_a_gateway_that_wants_its_token() {
     let mut view = served.core(&be_wasm_stack_api::CoreView::default());
 
     for (typed, told) in [
-        (
-            None,
-            "the connection is gone: the server's gateway wants a token: no key",
-        ),
+        (None, "This server needs a gateway token."),
         (
             Some("another"),
-            "the connection is gone: the server's gateway refused the token: no key",
+            "The gateway token isn’t right. Check it and try again.",
         ),
     ] {
         view = sign_in(&mut served, &view, &url, typed);
-        assert_eq!(view.account_error.as_deref(), Some(told), "with {typed:?}");
+        assert_eq!(view.sign_in_error.as_deref(), Some(told), "with {typed:?}");
     }
     view = sign_in(&mut served, &view, &url, Some(TOKEN));
     let signing_in = view.signing_in.expect("the server gave a sign-in");
@@ -132,7 +129,7 @@ fn sign_in(
         match &view.signing_in {
             Some(signing_in) if signing_in.browser.is_none() => {}
             Some(_) => return view,
-            None if view.account_error.is_some() => return view,
+            None if view.sign_in_error.is_some() => return view,
             None => {}
         }
     }

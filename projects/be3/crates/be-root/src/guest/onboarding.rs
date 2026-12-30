@@ -814,7 +814,7 @@ pub(super) enum Keeping {
 
 /// Adding an account: where to keep it, then a server's address and the gateway token it may
 /// need, or a name for one on this device; then, while the host signs in, the code the
-/// browser's page asks for, with Open browser and Check now. It closes once an account it did
+/// browser's page asks for, with Open browser and Check now; why adding it failed shows here alone. It closes once an account it did
 /// not list when it opened (`known`) is added. `keep_storage` asks a browser to keep one made in
 /// it. Escape, back and a press on the scrim step back to choosing where, or close it.
 #[component]
@@ -825,7 +825,7 @@ pub(super) fn AddAccountDialog(
     done: Callback<Closed>,
 ) -> NodeId {
     let signing = create_memo(move || core.with(|view| view.stack.signing_in.clone()));
-    let error = create_memo(move || core.with(|view| view.stack.account_error.clone()));
+    let error = create_memo(move || core.with(|view| view.stack.sign_in_error.clone()));
     // Where a local account lives: on the web, only in this browser's storage, which clearing
     // the site's data or a private window loses with no phrase to recover it (projects/be3/guides/hosting.md,
     // Local accounts and the default server).
@@ -853,7 +853,7 @@ pub(super) fn AddAccountDialog(
     let showed = StoredCell::new(false);
     create_effect(move || {
         let signing = core.with(|view| view.stack.signing_in.is_some());
-        let failed = core.with(|view| view.stack.account_error.is_some());
+        let failed = core.with(|view| view.stack.sign_in_error.is_some());
         match signing {
             true => showed.set(true),
             false if showed.get() && !failed => done.call(Closed::Added),
@@ -1086,7 +1086,7 @@ pub(super) fn AddAccountDialog(
                 <Show value={waiting}>
                     <List spacing=Space::Xl>
                         <Text color=TextColor::Muted>
-                            "Sign in and approve this code in your browser. You can also use a browser on another device. This is checked every few seconds; once you have approved it, choose Check now."
+                            "Sign in and approve this code in your browser. You can also use a browser on another device. This window continues by itself once you have."
                         </Text>
                         <Card>
                             <List spacing=Space::Xl>
@@ -1142,9 +1142,6 @@ pub(super) fn AddAccountDialog(
                                 </List>
                             </List>
                         </Card>
-                        <Text style=TextStyle::CAPTION>
-                            "Waiting for approval. This window will continue automatically."
-                        </Text>
                     </List>
                 </Show>
                 <Show value={connecting}>

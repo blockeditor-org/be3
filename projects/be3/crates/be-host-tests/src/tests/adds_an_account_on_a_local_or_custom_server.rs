@@ -24,8 +24,20 @@ fn add_an_account(host: &mut HostTest, painted: &str) {
         host.gone("#account.server");
         host.click("#account.custom");
     }
+    // Why it failed is told once, by the dialog that asked, and goes with it.
+    host.click("#account.server");
+    host.type_text("http://127.0.0.1:1");
+    host.key("Enter");
+    host.wait("The server can’t be reached.");
+    assert_eq!(
+        host.tree().matches("The server can’t be reached.").count(),
+        1
+    );
+    host.crop("Dialog \"Connect to server\"");
+    host.snapshot(&format!("{painted}_says_why_an_account_was_not_added"));
     host.click("#account.cancel");
     host.gone("Dialog \"Connect to server\"");
+    assert!(!host.tree().contains("can’t be reached"));
     assert!(!host.tree().contains("#account.local"));
 }
 

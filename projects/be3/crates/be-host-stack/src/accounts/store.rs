@@ -124,6 +124,21 @@ const ACTIVE: &str = "active_account";
 /// be-host-core's `StackState::keep_clean_mark`): how many runs in a row that makes, with none
 /// settled between them. Found at start, so many ended mid-work (a panic, a kill, power lost).
 const UNCLEAN: &str = "active_unclean_runs";
+/// The browser sign-in in flight (`PendingSignIn`).
+const SIGN_IN: &str = "sign_in";
+
+/// A browser sign-in begun and not answered yet, kept for the next run to go on with: a browser
+/// may drop a page left for the one the person signs in on.
+#[derive(Clone)]
+pub struct PendingSignIn {
+    pub url: String,
+    pub authorization: Option<String>,
+    pub code: String,
+    pub secret: String,
+    pub interval: u32,
+    /// When its server has surely let go of it, in milliseconds since 1970.
+    pub until: i64,
+}
 
 /// What `ACTIVE` holds while `saved` is the active account.
 fn active(saved: &SavedAccount) -> Result<Vec<u8>, HostStateError> {
@@ -207,7 +222,8 @@ pub enum AccountWrite {
     SetIdentity(SavedAccount, [u8; 32]),
 }
 
-/// Leaves out the identity secret, so no log ever holds it.
+/// Leaves out the identity secret and what a setting holds (a sign-in's secret), so no log ever
+/// holds them.
 impl std::fmt::Debug for AccountWrite {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -215,10 +231,10 @@ impl std::fmt::Debug for AccountWrite {
             Self::RemoveAccount(saved) => {
                 formatter.debug_tuple("RemoveAccount").field(saved).finish()
             }
-            Self::SetSetting(key, value) => formatter
+            Self::SetSetting(key, _) => formatter
                 .debug_tuple("SetSetting")
                 .field(key)
-                .field(value)
+                .field(&"..")
                 .finish(),
             Self::RemoveSettings(keys) => {
                 formatter.debug_tuple("RemoveSettings").field(keys).finish()
@@ -365,6 +381,39 @@ impl AccountStore {
 
     pub fn active_account(&self) -> Result<Option<(String, Uuid)>, HostStateError> {
         self.setting(ACTIVE)
+    }
+
+    /// Keeps `pending` as the sign-in in flight, or that there is none.
+    pub fn set_sign_in(&self, pending: Option<PendingSignIn>) -> Result<(), HostStateError> {
+        let Some(PendingSignIn {
+            url,
+            authorization,
+            code,
+            secret,
+            interval,
+            until,
+        }) = pending
+        else {
+            return self.write(AccountWrite::RemoveSettings(vec![SIGN_IN.to_owned()]));
+        };
+        self.set_setting(
+            SIGN_IN,
+            &((url, authorization), (code, secret), interval, until),
+        )
+    }
+
+    pub fn sign_in(&self) -> Result<Option<PendingSignIn>, HostStateError> {
+        let kept = self.setting(SIGN_IN)?;
+        Ok(kept.map(
+            |((url, authorization), (code, secret), interval, until)| PendingSignIn {
+                url,
+                authorization,
+                code,
+                secret,
+                interval,
+                until,
+            },
+        ))
     }
 
     pub fn set_last_organization(

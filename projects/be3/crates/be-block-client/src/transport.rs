@@ -1,3 +1,5 @@
+use crate::ClientError;
+
 #[cfg(be_guest)]
 mod guest;
 #[cfg(not(target_arch = "wasm32"))]
@@ -24,13 +26,13 @@ pub(crate) enum Frame {
 /// Why a post outside any session was not answered 200, which carried the gateway's token or not
 /// (`gateway_header`): a 401 is the gateway's, as the server asks such a post for no
 /// authorization.
-#[cfg(any(not(target_arch = "wasm32"), be_guest))]
-fn refused(status: u16, body: &[u8], token: bool) -> String {
-    let body = String::from_utf8_lossy(body);
-    match (status, token) {
-        (401, true) => format!("the server's gateway refused the token: {body}"),
-        (401, false) => format!("the server's gateway wants a token: {body}"),
-        _ => format!("the server answered {status}: {body}"),
+fn refused(status: u16, body: &[u8], token: bool) -> ClientError {
+    match status {
+        401 => ClientError::Gateway { token },
+        _ => ClientError::Disconnected(format!(
+            "the server answered {status}: {}",
+            String::from_utf8_lossy(body)
+        )),
     }
 }
 

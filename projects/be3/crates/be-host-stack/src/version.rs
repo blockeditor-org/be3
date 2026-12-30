@@ -340,6 +340,7 @@ impl Failure {
     pub(crate) fn client(error: ClientError) -> Self {
         let kind = match &error {
             ClientError::Disconnected(_)
+            | ClientError::Gateway { .. }
             | ClientError::TimedOut(_)
             | ClientError::Unanswered
             | ClientError::Contended
