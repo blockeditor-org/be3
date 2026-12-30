@@ -10,11 +10,9 @@ fn a_new_image_opens_the_file_chooser_at_once_and_none_chosen_leaves_the_picker_
     host.type_text("image");
     host.run(&["settle"]);
     let image = kind_of_block(&mut host, "Image");
-    host.click(&image);
+    host.run(&["dismiss", &image]);
     host.run(&["settle"]);
-    host.run(&["dismiss"]);
-    host.run(&["settle"]);
-    host.wait("SearchInput #picker.search value=\"image\"");
+    host.wait("SearchInput \"Search your files\" value=\"image\"");
     assert!(host.shown(&image));
     host.key("Escape");
     host.gone("#picker.search");

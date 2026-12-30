@@ -735,7 +735,8 @@ fn kind_of_block(host: &mut HostTest, label: &str) -> String {
         named.find_map(|line| {
             let mut words = line.split_whitespace();
             let makes = |word: &&str| {
-                word.starts_with("#picker.new.") || word.starts_with("#picker.kinds.")
+                let made = ["#picker.new.", "#picker.kinds.", "#picker.games."];
+                made.iter().any(|kind| word.starts_with(kind))
             };
             words.find(makes).map(str::to_owned)
         })

@@ -1,5 +1,7 @@
 use be_sdk_beui::beui::{Key, Modifiers};
-use be_sdk_beui::{BlockParent, ChildContent, Search, SearchResults, TemplateCategory, TemplateDescriptor};
+use be_sdk_beui::{
+    BlockParent, ChildContent, Search, SearchResults, TemplateCategory, TemplateDescriptor,
+};
 
 use super::*;
 

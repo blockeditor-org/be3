@@ -99,7 +99,7 @@ pub fn ModuleView(editor: Editor) -> NodeId {
                                     {bytes}
                                 </Text>
                                 <Show value={playable}>
-                                    <List align=Align::Center>
+                                    <List spacing=SPACING align=Align::Center>
                                         <Button
                                             label="New game"
                                             role=ButtonRole::Primary
