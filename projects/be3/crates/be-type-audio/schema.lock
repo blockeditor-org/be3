@@ -4,4 +4,4 @@
 
 struct AudioHeader
   1 source_name
-  2 media_type
+  2 retired media_type
