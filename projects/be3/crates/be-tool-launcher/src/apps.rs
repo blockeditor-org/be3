@@ -44,7 +44,6 @@ impl App {
         }
     }
 
-    /// The name it is deployed under.
     /// What the certificate that signs its APK has to hash to: empty is the launcher's own.
     fn certificate(self) -> &'static str {
         match self {
@@ -53,6 +52,7 @@ impl App {
         }
     }
 
+    /// The name it is deployed under.
     fn file(self) -> Option<&'static str> {
         match self {
             Self::Host => Some(APP_APK),
@@ -97,8 +97,8 @@ pub(crate) enum Event {
     /// The device asks the person, and answers under this number.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Asked(i32),
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     /// The person was not asked this, since the launcher was not seen.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Unasked(i32),
     Answered(i32, Answer),
 }

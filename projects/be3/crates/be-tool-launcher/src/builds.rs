@@ -72,6 +72,8 @@ pub(crate) struct Builds {
     stale: Signal<bool>,
     /// Whether the key has to be given first.
     pub(crate) locked: Signal<bool>,
+    /// Whether that is because the service refused the one it was asked with.
+    pub(crate) refused: Signal<bool>,
 }
 
 impl Builds {
@@ -91,6 +93,7 @@ impl Builds {
             times: create_signal(0),
             stale: create_signal(false),
             locked: create_signal(false),
+            refused: create_signal(false),
         };
         if waits {
             builds.ask(false);
@@ -171,6 +174,7 @@ impl Builds {
             return;
         }
         self.locked.set(false);
+        self.refused.set(false);
         self.ask(true);
     }
 
@@ -253,6 +257,7 @@ impl Builds {
             Err(Trouble::Key) => {
                 let _ = std::fs::remove_file(key_file(self.tasks.value().root()));
                 self.progress.set(None);
+                self.refused.set(true);
                 self.locked.set(true);
                 return;
             }
@@ -319,24 +324,27 @@ fn hear(http: &dyn Http, key: &str, commit: &str, from: Option<u64>) -> Result<S
     if status == 404 && from.is_some() {
         (status, body) = send("POST", &url)?;
     }
+    let refusal = || -> Option<String> {
+        let refusal: Refusal = serde_json::from_slice(&body).ok()?;
+        refusal.error
+    };
     let unread = |why: String| Trouble::Other(format!("The build service {why}."));
     match status {
         200 => serde_json::from_slice(&body)
             .map_err(|error| unread(format!("sent what is unreadable: {error}"))),
         401 => Err(Trouble::Key),
-        422 => {
-            let refusal: Refusal = serde_json::from_slice(&body).unwrap_or_default();
-            let error = refusal.error.unwrap_or_default();
-            Ok(Status {
-                state: State::Failed,
-                position: None,
-                manifest: None,
-                error: Some(error),
-                log: String::new(),
-                length: 0,
-            })
-        }
-        status => Err(unread(format!("answered {status}"))),
+        422 => Ok(Status {
+            state: State::Failed,
+            position: None,
+            manifest: None,
+            error: refusal(),
+            log: String::new(),
+            length: 0,
+        }),
+        status => Err(match refusal() {
+            Some(error) => Trouble::Other(error),
+            None => unread(format!("answered {status}")),
+        }),
     }
 }
 
