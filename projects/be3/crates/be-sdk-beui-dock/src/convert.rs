@@ -166,6 +166,7 @@ pub fn declaration_to_api(
                     size,
                     vertical: direction == beui::Direction::Vertical,
                     open,
+                    lent: bar.lent,
                     display: bar.display.clone(),
                     like: bar.like.map(own),
                 }
@@ -262,6 +263,7 @@ pub(crate) fn declaration_from_api(
             placement: placement_from_api(&bar.placement),
             display: bar.display.clone(),
             like: bar.like.as_ref().map(|like| paths.tab(like)),
+            lent: bar.lent,
         })
         .collect();
     let hosts = joined_roots(&spec)

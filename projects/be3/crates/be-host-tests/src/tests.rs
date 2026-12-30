@@ -14,6 +14,7 @@ mod a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside;
 mod a_canvas_in_a_canvas_shows_its_tool_bar_in_place_of_the_outer_ones;
 mod a_canvas_in_a_text_has_its_tools_shown_in_every_frame_as_it_is_entered;
 mod a_canvas_in_a_text_takes_the_window_and_gives_it_back_with_its_picture;
+mod a_canvas_in_a_text_whose_tools_stand_beside_it_has_them_there_in_every_frame;
 mod a_canvas_in_a_text_whose_tools_were_moved_shows_them_there_in_every_frame;
 mod a_canvas_pans_with_the_wheel_and_drags_and_zooms_with_ctrl;
 mod a_canvas_popped_out_into_a_window_hides_the_files_behind_it;
@@ -729,6 +730,20 @@ fn add_a_canvas_to_a_text(host: &mut HostTest) -> String {
     format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0)
 }
 
+/// Enters the canvas in a text by a press `inside`, docks its tools at `place` from their grip's
+/// menu, and leaves it by a press beneath it.
+fn dock_its_tools(host: &mut HostTest, inside: &str, place: &str) {
+    let (x, y, width, height) = host.place("Pane \"Canvas\"");
+    host.click(inside);
+    host.wait("GenericContainer #infinite-canvas.dock at");
+    host.run(&["settle"]);
+    host.click("#infinite-canvas.dock.grip");
+    host.click(&format!("#grip.dock.bar.{place}"));
+    host.run(&["settle"]);
+    host.click(&format!("{:.0},{:.0}", x + width / 2.0, y + height + 200.0));
+    host.run(&["settle"]);
+}
+
 /// A press at `inside` a canvas in a text enters it, which draws each frame late (`present late`):
 /// in every frame the page has the text's tools or all the canvas's, once each. The tree is a frame
 /// behind the picture, so this goes by that: by how much is drawn along each edge of the page that
@@ -741,23 +756,42 @@ fn has_its_tools_in_every_frame_as_it_is_entered(host: &mut HostTest, inside: &s
         (left, bottom, width, 110.0),
         (left, top + 60.0, 60.0, bottom - top - 60.0),
     ];
-    let drawn = |shot: Shot| edges.map(|edge| shot.ink(edge));
-    let texts = drawn(Shot::of(host, 1100.0));
-    host.run(&["present", "late"]);
-    host.run(&["step", "on"]);
-    host.run(&["--no-settle", "click", inside]);
-    let frames: Vec<_> = (0..14).map(|_| drawn(Shot::of(host, 1100.0))).collect();
-    host.run(&["step", "off"]);
-    host.run(&["present", "now"]);
+    has_the_same_in_every_frame_as_it_is_entered(host, inside, &edges);
+}
+
+/// As a press at `inside` a canvas in a text enters it, as much is drawn in each of `places` as
+/// before, and from one frame on as in the end.
+fn has_the_same_in_every_frame_as_it_is_entered(
+    host: &mut HostTest,
+    inside: &str,
+    places: &[(f32, f32, f32, f32)],
+) {
+    let drawn = |shot: &Shot| -> Vec<usize> { places.iter().map(|at| shot.ink(*at)).collect() };
+    let texts = drawn(&Shot::of(host, 1100.0));
+    let frames: Vec<_> = frames_after_a_press(host, inside)
+        .iter()
+        .map(drawn)
+        .collect();
     host.wait("GenericContainer #infinite-canvas.dock at");
     host.run(&["settle"]);
-    let canvases = drawn(Shot::of(host, 1100.0));
+    let canvases = drawn(&Shot::of(host, 1100.0));
     let entered = frames.iter().position(|frame| *frame != texts);
     let entered = entered.expect("the canvas's tools take the text's place");
     assert!(
         frames[entered..].iter().all(|frame| *frame == canvases),
-        "along the top, bottom and left {texts:?} are drawn on, then {canvases:?}: {frames:?}"
+        "in {places:?} {texts:?} are drawn on, then {canvases:?}: {frames:?}"
     );
+}
+
+/// The frames after a press at `at`, each drawn late (`present late`).
+fn frames_after_a_press(host: &mut HostTest, at: &str) -> Vec<Shot> {
+    host.run(&["present", "late"]);
+    host.run(&["step", "on"]);
+    host.run(&["--no-settle", "click", at]);
+    let frames = (0..14).map(|_| Shot::of(host, 1100.0)).collect();
+    host.run(&["step", "off"]);
+    host.run(&["present", "now"]);
+    frames
 }
 
 /// How far apart two colours are, in the channel they differ most in.

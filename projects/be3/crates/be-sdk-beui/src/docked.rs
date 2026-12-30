@@ -685,6 +685,9 @@ impl ProtocolLink {
         if let Some(first) = self.first.get() {
             declared.focus = Some(DockTabPath::own(first.value()));
         }
+        for bar in &mut declared.bars {
+            bar.lent |= !self.docked;
+        }
         let views: Vec<ViewId> = match self.docked {
             true => declared
                 .tabs

@@ -17,6 +17,7 @@ fn bar(tab: u64, owner: u64, placement: DockBarPlacement) -> DockBar {
         size: Vec2 { x: 160.0, y: 32.0 },
         vertical: false,
         open: false,
+        lent: false,
         display: None,
         like: None,
     }
