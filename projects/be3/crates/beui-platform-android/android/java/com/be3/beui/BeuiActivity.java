@@ -18,6 +18,7 @@ import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.MimeTypeMap;
 import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedCallback;
@@ -27,6 +28,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Locale;
 
 public class BeuiActivity extends Activity {
     private static final String LIBRARY_NAME = "android.app.lib_name";
@@ -296,7 +298,7 @@ public class BeuiActivity extends Activity {
                 ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r");
                 if (file == null) throw new IllegalStateException("it could not be opened");
                 if (file.getStatSize() < 0) file = copied(file);
-                BeuiView.nativeFilePicked(id, displayName(uri), file.detachFd(), null);
+                BeuiView.nativeFilePicked(id, fileName(uri), file.detachFd(), null);
             } catch (Throwable error) {
                 BeuiView.nativeFilePicked(id, null, -1, "Could not read the chosen file: " + error);
             }
@@ -318,6 +320,25 @@ public class BeuiActivity extends Activity {
         } finally {
             copy.delete();
         }
+    }
+
+    /**
+     * Its display name, which a provider may give without an extension, or with a dot in it that
+     * begins none: then with the one of the type it says the file is, as what takes the file goes
+     * by its name.
+     */
+    private String fileName(Uri uri) {
+        String name = displayName(uri);
+        String type = getContentResolver().getType(uri);
+        // A file of a type nobody knows would be called .bin.
+        boolean typed = type != null && !type.equals("application/octet-stream");
+        MimeTypeMap types = MimeTypeMap.getSingleton();
+        // One Android has no type for, such as .rs, is an extension still, but no number is.
+        String end = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        boolean ends = name.contains(".") && (types.hasExtension(end) || end.matches("[a-z]\\w*"));
+        if (name.isEmpty() || !typed || ends) return name;
+        String extension = types.getExtensionFromMimeType(type);
+        return extension == null ? name : name + "." + extension;
     }
 
     private String displayName(Uri uri) {
