@@ -175,6 +175,12 @@ enum Signer
   6 Unknown
   7 Redacted
 
+newtype Sorted
+
+struct StateKey
+  1 kind
+  2 of
+
 struct Tabs
   1 shown
   2 focused

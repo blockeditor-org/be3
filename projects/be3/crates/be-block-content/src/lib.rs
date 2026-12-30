@@ -27,7 +27,7 @@ pub use be_block_model;
 pub use be_block_model::{Edit, Item, Locked, Misread, ObjectId, Touched};
 pub use blob::{Blob, BlobKind, BlobOp};
 pub use editor_view::{
-    EditorView, EditorViewContent, VIEW_TYPE, ViewRef, ViewState, ViewStateKind,
+    EditorView, EditorViewContent, StateKey, VIEW_TYPE, ViewRef, ViewState, ViewStateKind,
 };
 pub use layered::{Follows, KindRule, KindVisibility, Layered, layered, settings_changed_by_newer};
 pub use log::{

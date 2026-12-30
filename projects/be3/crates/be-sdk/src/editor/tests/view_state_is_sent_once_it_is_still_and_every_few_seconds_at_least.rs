@@ -30,7 +30,7 @@ fn view_state_is_sent_once_it_is_still_and_every_few_seconds_at_least() {
     // What an editor changes over several frames goes whole, in one edit.
     fixture.frame(FRAME, Some(7));
     fixture.frame(FRAME, Some(8));
-    fixture.editor.set_view_state(Some(&Caret(9)));
+    fixture.editor.set_view_state(None, Some(&Caret(9)));
     assert_eq!((fixture.sent(), fixture.heard()), (0, Some(1_199)));
     fixture.frame(LONGEST, None);
     assert_eq!(

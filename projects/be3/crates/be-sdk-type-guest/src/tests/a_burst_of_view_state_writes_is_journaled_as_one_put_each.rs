@@ -36,10 +36,10 @@ fn a_burst_of_view_state_writes_is_journaled_as_one_put_each() {
         for edit in [
             sim.mirror(0, 1)
                 .root()
-                .set_view_state(Some(&Scrolled(line)), time, client),
+                .set_view_state(None, Some(&Scrolled(line)), time, client),
             sim.mirror(0, 1)
                 .root()
-                .set_view_state(Some(&Caret(line / 2)), time, client),
+                .set_view_state(None, Some(&Caret(line / 2)), time, client),
         ] {
             if let Some(edit) = edit.expect("encodes") {
                 sim.operate(0, 1, edit);
