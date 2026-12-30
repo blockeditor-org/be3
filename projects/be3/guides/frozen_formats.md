@@ -1,21 +1,68 @@
 # Frozen formats
 
-Nothing be3 saves is frozen yet. No real data is stored, so every format
-changes freely: the server's data directory and backups, what its objects and
-rows hold, block files, block content, the network protocol, the local app API
-and the host's own files. Don't keep backward compatibility for any of it: no
-migrations, no renamed fields that keep reading their old names, no fallbacks
-for data an earlier build wrote. A user or developer whose data an earlier
-build wrote deletes it.
+What be3 saves is in part frozen: every later build must read what an earlier one saved. The rest
+changes however a change needs, with no migrations, no renamed fields that keep reading their old
+names and no fallbacks for old data.
 
 A block whose content no longer reads says so
 (projects/be3/guides/blocks/host.md, "Blocks saved by another build").
 
 Every type be3 saves is a `Schema` type (`projects/be3/crates/be-wasm-schema`),
 each `#[schema(frozen)]` or `#[schema(unfrozen)]`, its ids kept in its crate's
-checked-in `schema.lock`; every one is unfrozen. The tools to freeze a format
-stay, so freezing later is a matter of marking types and adding data. What is to be
-frozen first, and what comes before it, is in projects/be3/plans/freezing_block_types.md.
+checked-in `schema.lock`. The marks say what is frozen; what follows is the same in words.
+
+## What is frozen
+
+**Block types.** Freezing a root freezes all it holds:
+
+- text: `TextBlock`, and the `#block/<org>/<block>` URLs in its text;
+- folder: `Folder` and `Workspace`, which share `FolderEntry`; a workspace is what holds the folders;
+- image and file: `ImageHeader` and `FileHeader`.
+
+**What is beneath them.** A document is lost if any of these cannot be read, so they are frozen too:
+
+- the encoding, and how a document splits into parts;
+- commits, manifests, block metadata, and the envelopes of sealed bytes;
+- what a key is made from: the recovery phrase, derivation labels and inputs, associated data and
+  what is hashed, how parts are packed and sealed, each held by a test of recorded values, as no type
+  describes them; a backup's sealing has none, and is held by the snapshot of a server;
+- access logs, signed logs, key rows and the keys in them, escrow, mailbox letters, and the account
+  block (contacts, link codes, retired keys). What a check of a log takes (`check_log`) it goes on
+  taking: a stricter rule refuses a log already signed, and with it the block;
+- the server's SQLite database, passkey rows among it, its objects and backups;
+- `.block` files;
+- on a device, `be-refs.sqlite3` but for what "What is not frozen" names of it, and `accounts.sqlite3`, which
+  holds the accounts and their identities' secrets. A local account has no server: its heads,
+  summaries, keys, objects and logs are in the refs database and nowhere else.
+
+## What is not frozen
+
+- databases and canvases, which are to be next (projects/be3/plans/freezing_block_types.md), and every
+  other block type, terminals, PDFs, audio and video among them: a text keeps its reference to one,
+  whose content may not survive an update. Such a block is marked as early in its tab and where it is
+  offered, but for what no one picks, such as settings;
+- what an app writes to a block's signed log: `Said::bytes` is that app's own format, so a chat's
+  messages may stop reading, though who wrote each and when still does;
+- what a device or a person has set up: settings, profiles and their display and input settings, an
+  organization's policies, sessions and tabs. A frozen workspace's metadata names some of them by a key
+  that is frozen (its row prefixes, its tags, its home and its settings), so a later build finds the block,
+  though not what is in it. Freezing them takes more than marking them: the values
+  an edit writes back whole keep the fields they do not know (`SavedDocument`, `Arrangement`,
+  `ScreenPlace`, `OfflineChoice` and the preferences);
+- journals, and the edits kept or set aside for a replica (`Table::JournalBase`, `JournalEntry`,
+  `OpenEdits`, `OpenEdit`, `SetAside`): the edits no seal holds yet are lost by an update that changes a format they are written in
+  (projects/be3/decisions/a_journal_is_tagged_by_its_formats.md;
+  projects/be3/plans/deferred/unsealed_edits_survive_an_update.md);
+- thumbnails and search indexes, which are made again, and in the refs database the listings
+  (`Listing`, `ListingEntry`, `ListedThrough`), the access logs checked so far (`Logs`, `LogPlace`),
+  local thumbnails, the names shown of contacts (`ContactNames`, `NameCards`) and what is still to be
+  announced (`Announcement`). `LogRedactions` and `LetGo` are frozen;
+- the app protocol, the server's protocol and presence. Builds refuse each other unless their build
+  ids match. So nothing saved holds a type of theirs: it has a form of its own, but for what
+  is itself signed or sealed (`EscrowKey`) and the letters in a mailbox (`Letter`), whose cases hold
+  only ids, text and sealed bytes: those are frozen where they are.
+
+## One format
 
 Everything saved or signed is to use that one format
 (projects/be3/decisions/everything_saved_or_signed_uses_one_format.md, which lists the exceptions).
@@ -26,21 +73,27 @@ of be3 reaches them, so their fields are only ever added, never renamed. Until i
 `projects/be3/crates/be-wasm-schema-json` reads and writes a `Schema` type as JSON from its descriptor
 for app manifests and a standalone beui program's preferences; give it no new users.
 
-## Freezing a format later
+## Changing or freezing a format
 
-A frozen format is one every later build must read, forever. It then changes
-only by adding to it:
+A frozen format changes only by adding to it:
 
 - **SQLite.** Add tables, indexes and columns with a default to a database's `schema`;
   `be_lib_sqlite_schema::Database::prepare` adds them to an existing database on open. A table or
   column dropped, renamed, retyped or split, or a value written another way, needs a step
   (below).
+  The words and numbers be-server writes into columns by hand (an access, a role, a kind) and the
+  table numbers of be-refs.sqlite3 (`Table`) never change: a test in each crate writes them out.
 - **`Schema` types** (commits, manifests, metadata, the refs database's rows, documents and
-  their registers). Mark them `#[schema(frozen)]`; what they may change then is
-  be-wasm-schema's to say and check. A frozen type holds only frozen types, so freezing a
-  document's root freezes all it holds. An enum frozen `#[schema(closed)]` never gains a
-  variant; one that may is `#[schema(grows)]`
+  their registers). One marked `#[schema(frozen)]` changes only as
+  be-wasm-schema says and checks. A frozen type holds only frozen types, so freezing a
+  document's root freezes all it holds. A block type's manifest says `frozen` too, or its tabs and
+  the picker mark it as early (`be_sdk_beui::early_badge`), where a template makes the type; a be-tool-cli test holds it to the type.
+  An enum frozen `#[schema(closed)]` never gains a
+  variant; one that may is `#[schema(grows)]`, which refuses a variant it does not know, or has an
+  `#[schema(unknown)]` case that holds it, for whoever goes on with one (`KeptContact::Later`)
   (projects/be3/guides/blocks/content_types.md, "The stored form").
+  The compiler sees no further than a field of bytes: what is encoded into one (`AccountBlock`'s
+  maps, a `Letter`'s cases, a blob column) is frozen by whoever encodes it.
   A struct keeps the fields a newer build gave it (`#[schema(unknown)]`), or says why it need not.
   One that is signed, sealed or written again by a build that would drop them is
   `#[schema(gains_critical)]`: such a build then refuses it, but only where a field it gained is used,
@@ -102,7 +155,8 @@ data").
 ## The tests
 
 - **A `Schema` type.** `#[schema(frozen)]` adds the test itself: it checks the type against
-  its descriptor and golden bytes recorded in the crate's `schema.frozen`. A document's record
+  its descriptor and golden bytes recorded in the crate's `schema.frozen`, and that `schema.lock`
+  says from which id on it is frozen: a field added since must read where it is missing. A document's record
   holds what each field reads as until it is set, as a field equal to that is not saved: changing it
   would change every old document that never set it.
 - **The tables of a database.** A change of `schema` that a database already out there does not
@@ -113,14 +167,12 @@ data").
   (`every_kept_accounts_database_opens_with_all_it_holds`); another holds the last one recorded to
   `SCHEMA`, so a change of it is recorded too. `host.sqlite3` holds only settings,
   which are not to be frozen.
-
-The rest exist with zero instances:
-
 - **Whole servers.** `projects/be3/crates/be-tool-frozen/src/snapshots/` holds zipped
   servers (a data directory and a backup of it, what a device keeps that has
   work waiting to be sent, and all that a local account has), made by the `freeze` example
   (`src/freeze.rs`) from `scene.rs` (whose doc comment lists what is in it) and listed in
-  `SNAPSHOTS` (src/snapshots.rs), which is empty. Its test serves each and
+  `SNAPSHOTS` (src/snapshots.rs). The scene holds only what is frozen, so that a change allowed to
+  another type fails nothing. Its test serves each, with what ends by the clock moved on, and
   reads it as the host and `be` do: signing in by emailed code, token and phrase,
   keys, names, content and history, contacts, the escrow chain, links,
   invitations, what the device kept, read with no connection and then sent, what the
@@ -131,13 +183,16 @@ The rest exist with zero instances:
 ./scripts/buck run //projects/be3/crates/be-tool-frozen:example-freeze -- $PWD/projects/be3/crates/be-tool-frozen/src/snapshots NAME
 ```
 
-- **Block files.** The `block-file` example of `projects/be3/crates/be-tool-frozen` writes a
-  `.block` fixture (a folder with a text block and a linked tracker database);
-  a test that uploads it into a new server as `be upload` does and reads it
-  back would guard it.
+- **Block files.** `src/fixtures/` there holds what `be download` wrote of a folder with a text, an
+  image and a file, listed in `BLOCK_FILES` (src/block_file.rs). Its test uploads each into a new
+  server as `be upload` does and reads it back. The `block-file` example writes another.
 
-Once something is frozen, a snapshot, a fixture, a `schema.frozen` and the
+A type newly frozen has no record: its test fails with one to put into `schema.frozen`, and a scene
+that holds it needs a snapshot of its own.
+
+A snapshot, a fixture, a `schema.frozen` and the
 values in `scene.rs` are what old data looks like, so editing or regenerating
 one stops its test guarding that data, and a failure means the change broke
-old data. Freezing anything also means listing it in this guide and changing
-the design principle in AGENTS.md.
+old data. The one exception is a type changed in a way older builds still read: its test then says
+so, with the record that takes the place of its old one and keeps that one's bytes. Freezing
+anything more also means listing it in this guide and in AGENTS.md.
