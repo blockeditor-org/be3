@@ -5,7 +5,7 @@
 //! `schema.frozen` to its compiles, projects/monorepo/buck/rust/defs.bzl). The ids are the ones
 //! be-wasm-schema-lock's `numbered` gives, which are the ones ./scripts/verify writes into the
 //! next lockfile, so a change compiles before the lockfile is rewritten. Two checks are the
-//! compiler's, as associated consts the encode and decode functions force: that a frozen type
+//! compiler's, as associated consts the encode, decode and describe functions force: that a frozen type
 //! holds only frozen types (`Encode::FROZEN`), and that a field added to it after freezing
 //! decodes when missing. And each frozen type without type parameters gets a test, which checks
 //! its descriptor and golden bytes against its record in `schema.frozen` (be-wasm-schema's
@@ -13,7 +13,8 @@
 
 use be_wasm_schema_lock::{
     Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, keeps_what_it_gains,
-    numbered, read_beside, schema_default, schema_secrecy, schema_value, schema_with,
+    locked_frozen, numbered, read_beside, schema_default, schema_secrecy, schema_value,
+    schema_with,
 };
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
@@ -471,13 +472,14 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
             Some(record) => quote!(Some(#record)),
             None => quote!(None),
         };
+        let locked = locked_frozen(&lock, &type_name);
         let test = format_ident!("schema_frozen_{}", name);
         quote! {
             #[cfg(test)]
             #[test]
             #[allow(non_snake_case)]
             fn #test() {
-                #s::frozen::check::<#name #lifetime>(#recorded);
+                #s::frozen::check::<#name #lifetime>(#locked, #recorded);
             }
         }
     } else {
@@ -494,6 +496,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                 #encode_body
             }
             fn describe(d: &mut #s::Describer) -> #s::Shape {
+                let () = <Self as #s::Encode>::SCHEMA_CHECKS;
                 #describe
             }
             fn examples(depth: u32) -> ::std::vec::Vec<Self> {

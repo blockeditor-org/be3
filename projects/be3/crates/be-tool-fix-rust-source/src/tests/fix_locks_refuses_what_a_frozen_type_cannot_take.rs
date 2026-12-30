@@ -40,6 +40,12 @@ fn fix_locks_refuses_what_a_frozen_type_cannot_take() {
     );
     fs::write(&frozen, "frozen widget::Point\n  golden 00\n").unwrap();
     fix_locks(&root).unwrap();
+    // So is a record of a type whose lockfile no longer says from which id on it is frozen.
+    let locked = fs::read_to_string(&lock).unwrap();
+    fs::write(&lock, locked.replace("  frozen from 3\n", "")).unwrap();
+    let lost = fix_locks(&root).unwrap_err().to_string();
+    assert!(lost.contains("has lost its `frozen from` line"), "{lost}");
+    fs::write(&lock, locked).unwrap();
     fs::remove_file(&frozen).unwrap();
     fs::write(source.join("lib.rs"), point("frozen", "    pub x: i32,\n")).unwrap();
     let refused = fix_locks(&root).unwrap_err().to_string();
