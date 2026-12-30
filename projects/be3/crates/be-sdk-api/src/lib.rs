@@ -396,17 +396,24 @@ pub mod types {
         pub screens: Vec<ScreenPlacement>,
     }
 
-    /// `over` names another screen of the app the pointer is over while a
-    /// press made in this screen holds it; the event's position is then in that
-    /// screen's coordinates. While a press holds it and the pointer is over none
-    /// of the app's screens, the host sends `pointer-left` and goes on with
-    /// positions in this screen's coordinates.
+    /// The event's position is in this screen's coordinates, whatever the
+    /// pointer is over. `over` names another screen of the app it is over while
+    /// a press made in this one holds it, and where in that one, by the places
+    /// the host shows both at. While a press holds it and the pointer is over
+    /// none of the app's screens, the host sends `pointer-left`.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct TimedInput {
         pub input: Input,
         pub time_micros: Option<u64>,
-        pub over: Option<crate::ScreenId>,
+        pub over: Option<InputOver>,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct InputOver {
+        pub screen: crate::ScreenId,
+        pub pos: be_lib_geometry::Pos2,
     }
 
     /// Input for one screen. Batches waiting for the app merge as a frame's
@@ -5500,8 +5507,8 @@ pub use types::{
     AnchorSpace, AnchoredPlacement, AppInput, ChildContent, ChildLayer, ChildMode, ChildPlacement,
     ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorShown, EditorState, Failure,
     Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
-    HostView, InputBatch, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,
-    OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame,
+    HostView, InputBatch, InputOver, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock,
+    OpenCreation, OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame,
     ScreenEffects, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim,
     SurfaceFormat, SurfaceRect, SurfaceSpec, SurfaceSupport, Surroundings, TimedInput, TopBar,
     ViewAnchor, ViewEdge, ViewEffects, ViewFrame, ViewPlacement, ViewReport, ViewSize, ViewState,

@@ -59,7 +59,7 @@ impl be_lib_ui_types::input::Queued for TimedInput {
     }
 
     fn joins(&self, later: &Self) -> bool {
-        self.over == later.over
+        self.over.map(|over| over.screen) == later.over.map(|over| over.screen)
     }
 }
 

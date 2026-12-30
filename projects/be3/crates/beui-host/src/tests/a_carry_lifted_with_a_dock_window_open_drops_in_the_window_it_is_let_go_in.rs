@@ -91,10 +91,6 @@ fn a_carry_lifted_with_a_dock_window_open_drops_in_the_window_it_is_let_go_in() 
     let main = window_showing(&harness, dock, "Tab 1");
     let floating = window_showing(&harness, dock, "Tab 2");
     assert_ne!(main, floating, "the dock window is a window of its own");
-    for (window, origin) in [(main, Pos2::ZERO), (floating, pos2(500.0, 60.0))] {
-        harness.report_window(crate::WindowReport::Moved { window, origin });
-    }
-    harness.frame(Vec::new());
     let from = harness.center(source);
     let below = harness.center(under);
     let window_place = harness.rect(inside);

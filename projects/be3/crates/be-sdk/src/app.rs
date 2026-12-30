@@ -65,7 +65,7 @@ impl Opening {
 }
 
 pub trait ViewHandler: Any {
-    fn input(&mut self, region: &ShownView, event: &TimedInput, over: Option<ViewRef>);
+    fn input(&mut self, region: &ShownView, event: &TimedInput, over: Option<(ViewRef, Pos2)>);
 
     fn dismiss_anchored(&mut self, _region: &ShownView, _views: &[ViewId]) {}
 

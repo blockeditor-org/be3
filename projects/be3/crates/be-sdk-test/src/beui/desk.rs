@@ -1,6 +1,6 @@
 use be_sdk_api::{
-    AnchorSpace, EditorInstanceId, HostTransform, InputBatch, ScreenId, ScreenRequest, TimedInput,
-    ViewRef, ViewportMetrics, WindowLevel, WindowOpen, WindowRequest,
+    AnchorSpace, EditorInstanceId, HostTransform, InputBatch, InputOver, ScreenId, ScreenRequest,
+    TimedInput, ViewRef, ViewportMetrics, WindowLevel, WindowOpen, WindowRequest,
 };
 use be_sdk_beui::{AppEditor, BeuiRoot, View, ViewId};
 use be_sdk_window_stack::{Gesture, Host, Stacked};
@@ -652,7 +652,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         if under.is_some() {
             desk.outside = false;
         }
-        let local = at - desk.origin(over.unwrap_or(holder));
+        let local = at - desk.origin(holder);
+        let over = over.map(|screen| InputOver {
+            screen,
+            pos: Pos2::ZERO + (at - desk.origin(screen)),
+        });
         let input = match pressed {
             Some(pressed) => Input::PointerButton {
                 pos: Pos2::ZERO + local,

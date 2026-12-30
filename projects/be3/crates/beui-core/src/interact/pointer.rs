@@ -40,6 +40,8 @@ pub struct Pointers {
     clicked: Vec<(NodeId, u32)>,
     pub(crate) grabber: Option<NodeId>,
     pub(crate) grabbed: Option<NodeId>,
+    /// Where the pointer was last told to the grabber, in the points of the grabber's window.
+    pub(crate) grabbed_at: Option<Pos2>,
     after_input: Vec<Box<dyn FnOnce()>>,
     hits: Vec<(WindowId, Pos2, bool, Hit)>,
     current: usize,
@@ -199,6 +201,8 @@ struct Session {
     /// The window the pointer is over, and where in that one's points: what carries find their
     /// places by.
     over: (WindowId, Pos2),
+    /// Whether it was ever over a window that cannot be related to `window` (`moves_to`).
+    strayed: bool,
     kind: Kind,
     button: PointerButton,
     role: Role,
@@ -230,11 +234,20 @@ struct Session {
 
 impl Session {
     /// Takes in where `event` has the pointer, and answers that in the points of the window the
-    /// press began in: where it was, while it is over a window that cannot be related to that one.
+    /// press began in: where it was, while it is over a window that cannot be related to that one,
+    /// which is to have moved further than any threshold.
     fn moves_to(&mut self, ctx: &Context, event: &PointerEvent) -> Pos2 {
-        self.over = (event.window, event.pos + self.shift);
-        let here = ctx.windows().point(event.pos, event.window, self.window);
-        here.map_or(self.pos, |here| here + self.shift)
+        let (window, pos) = event.under();
+        self.over = (window, pos + self.shift);
+        let Some(here) = ctx.windows().point(event.pos, event.window, self.window) else {
+            if !std::mem::replace(&mut self.strayed, true) {
+                self.last_drag = None;
+            }
+            self.dragged = true;
+            self.long_press = None;
+            return self.pos;
+        };
+        here + self.shift
     }
 
     fn drag_point(&self, modifiers: Modifiers) -> beui_types::drag::DragPoint {
@@ -268,16 +281,19 @@ impl Session {
             Role::Middle => PointerButton::Middle,
             _ => self.button,
         };
-        input_at(
-            rects,
-            id,
-            self.pointer,
-            Some(button),
-            stage,
-            pos - self.shift,
-            self.modifiers,
-            self.time,
-        )
+        PointerInput {
+            strayed: self.strayed,
+            ..input_at(
+                rects,
+                id,
+                self.pointer,
+                Some(button),
+                stage,
+                pos - self.shift,
+                self.modifiers,
+                self.time,
+            )
+        }
     }
 }
 
@@ -305,6 +321,7 @@ pub(crate) fn input_at(
         local,
         size,
         scale,
+        strayed: false,
         inside: over(rects, id, pos),
         modifiers,
         time,
@@ -465,8 +482,9 @@ pub(crate) fn finish_down(doc: &mut Document, frame: &Frame, index: usize, down:
 
 fn route_over(doc: &mut Document, frame: &Frame, index: usize, event: PointerEvent) {
     if doc.pointers.routed[index].sink.is_some() {
-        let hit = hit(doc, frame.rects, event.window, event.pos, false);
-        doc.pointers.routed[index].over = hit::sink(doc, frame.rects, &hit.path, event.pos);
+        let (window, pos) = event.under();
+        let hit = hit(doc, frame.rects, window, pos, false);
+        doc.pointers.routed[index].over = hit::sink(doc, frame.rects, &hit.path, pos);
     }
 }
 
@@ -773,6 +791,7 @@ fn press_down(doc: &mut Document, frame: &Frame, down: Down) {
         pointer: event.pointer,
         window: event.window,
         over: (event.window, pos),
+        strayed: false,
         kind,
         button,
         role,
@@ -1024,8 +1043,9 @@ fn moved(doc: &mut Document, frame: &Frame, event: PointerEvent) {
     let found = match doc.forward.router.pressing(pointer) {
         true => None,
         false => {
-            let hit = hit(doc, frame.rects, event.window, event.pos, false);
-            hit::sink(doc, frame.rects, &hit.path, event.pos)
+            let (window, pos) = event.under();
+            let hit = hit(doc, frame.rects, window, pos, false);
+            hit::sink(doc, frame.rects, &hit.path, pos)
         }
     };
     let sink = doc
@@ -1351,7 +1371,7 @@ pub(crate) fn moves_off(doc: &mut Document, frame: &Frame, to_come: &[PointerEve
             .take_while(|event| event.phase == PointerPhase::Move);
         let mut leaves = |event: &PointerEvent| {
             let here = (frame.ctx.windows()).point(event.pos, event.window, session.window);
-            here.is_some_and(|here| past_threshold(session, here))
+            here.is_none_or(|here| past_threshold(session, here))
         };
         if session.long_press.is_some() && moves.any(&mut leaves) {
             session.long_press = None;
@@ -1580,9 +1600,7 @@ fn finger_moved(doc: &mut Document, frame: &Frame, id: TouchId, event: &PointerE
     let Some(window) = doc.pointers.window_of(PointerId::Touch(id)) else {
         return;
     };
-    let Some(pos) = (frame.ctx.windows()).point(event.pos, event.window, window) else {
-        return;
-    };
+    let here = (frame.ctx.windows()).point(event.pos, event.window, window);
     let Some((_, _, origin)) = doc
         .pointers
         .touches(window)
@@ -1591,22 +1609,28 @@ fn finger_moved(doc: &mut Document, frame: &Frame, id: TouchId, event: &PointerE
         return;
     };
     let fingers = doc.pointers.fingers(window);
-    fingers.tapping.moved(origin, pos);
+    match here {
+        Some(pos) => fingers.tapping.moved(origin, pos),
+        None => fingers.tapping.spoil(),
+    }
     let mut moved = false;
     let mut dropped = None;
     if let Some(hold) = &mut fingers.hold {
         if hold.finger == id {
-            if hold.pos != pos {
+            if let Some(pos) = here.filter(|pos| hold.pos != *pos) {
                 hold.pos = pos;
                 moved = true;
             }
-        } else if primary && pos.distance(hold.anchor) >= TOUCH_DRAG_THRESHOLD {
+        } else if primary
+            && here.is_none_or(|pos| pos.distance(hold.anchor) >= TOUCH_DRAG_THRESHOLD)
+        {
             dropped = fingers.hold.take();
         }
     }
     let mut held = doc.pointers.fingers.iter();
     let held = held.find(|(held, _)| moved && *held == window);
     if let Some(hold) = held.and_then(|(_, fingers)| fingers.hold.clone()) {
+        let pos = hold.pos;
         tell_hold(doc, frame.rects, &hold, PointerStage::Move, pos, frame.at);
     }
     if let Some(hold) = dropped {

@@ -35,6 +35,7 @@ use be_sdk_api::Fonts;
 use be_sdk_api::HostTransform;
 use be_sdk_api::ImeArea;
 use be_sdk_api::InputBatch;
+use be_sdk_api::InputOver;
 use be_sdk_api::Insets;
 use be_sdk_api::Pos2 as ViewPos2;
 use be_sdk_api::Preferences;
@@ -2465,11 +2466,17 @@ impl Embedded {
     /// still reach it, so the app holds nothing pressed, and a screen the router gave the
     /// keyboard as soon as its layer was listed, before the app painted it (a tab clicked
     /// shows another text's screen), has it. `over` is another of its surfaces the pointer is
-    /// over while a press made on `surface` holds it, whose pixels `input`'s position is in:
-    /// the screen showing it is named as the input's `over`, in whose points it is then.
+    /// over while a press made on `surface` holds it, and where in its pixels: the screen
+    /// showing it is named as the input's `over`.
     ///
     /// It leaves with whatever is sent to the app next, or with `send_input`.
-    pub(crate) fn input(&self, surface: u32, input: Input, time: Option<u64>, over: Option<u32>) {
+    pub(crate) fn input(
+        &self,
+        surface: u32,
+        input: Input,
+        time: Option<u64>,
+        over: Option<(u32, Pos2)>,
+    ) {
         let mut state = self.state.quietly();
         match &input {
             Input::Pen { phase, .. } => match phase {
@@ -2553,12 +2560,21 @@ impl Embedded {
             .get(&placement.screen)
             .is_some_and(|window| window.every_sample);
         let mut batch = InputBatch::new(placement.screen, every_sample);
-        let over = over.and_then(|over| state.surfaces.get(&over));
+        let over = over.and_then(|(over, pos)| {
+            let over = state.surfaces.get(&over)?;
+            Some(InputOver {
+                screen: over.screen,
+                pos: ViewPos2 {
+                    x: pos.x / raster(over),
+                    y: pos.y / raster(over),
+                },
+            })
+        });
         batch.push(TimedInput {
-            input: input.scaled(1.0 / raster(over.unwrap_or(placement))),
+            input: input.scaled(1.0 / raster(placement)),
             // The app's clock is the root's frame clock, in microseconds.
             time_micros: time.map(|nanos| nanos / 1000),
-            over: over.map(|over| over.screen),
+            over,
         });
         state.send_for_frame(vec![AppCall::Input(AppInput::Batch(batch))]);
     }

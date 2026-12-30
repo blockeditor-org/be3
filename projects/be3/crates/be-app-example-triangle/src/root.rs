@@ -129,7 +129,12 @@ fn broken(broken: Broken) -> be_sdk::accesskit::TreeUpdate {
 }
 
 impl ViewHandler for TriangleViews {
-    fn input(&mut self, region: &ShownView, event: &TimedInput, _over: Option<ViewRef>) {
+    fn input(
+        &mut self,
+        region: &ShownView,
+        event: &TimedInput,
+        _over: Option<(ViewRef, be_sdk::Pos2)>,
+    ) {
         match &event.input {
             Input::Key(stroke) if stroke.pressed => {
                 if stroke.key == Some(be_sdk::Key::P) {

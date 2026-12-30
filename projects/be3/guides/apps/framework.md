@@ -73,10 +73,9 @@ pipelines, atlases and images. When the app's layout stops listing a screen,
 both sides drop that view's surface and textures at once, so an app showing
 nothing holds no per-view GPU memory.
 
-Input goes to its view's window: the window of the view the host aimed it
-`over`, else that of the view it came through, so a press that moved over
-another view is released where it began. Pointer input with neither is
-dropped, never sent to another view; keys, text and modifiers, which every
+Input goes to its view's window: the window of the view it came through,
+which is the one a press began in, or once that has gone the window of the
+view the host says it is `over`. Pointer input with neither is dropped, never sent to another view; keys, text and modifiers, which every
 window shares, go in all the same. Input for a view the host announced after
 the module's last frame waits until the frame opens its window, and so does
 everything heard after it, so the runner hears input in the order it came: a
@@ -157,12 +156,17 @@ happened on the app's frame clock (`be_sdk::instant_at`). The host sends one
 so input never backs up. By default it keeps only the latest move of each
 pointer between other events; a drawing tool sets `every_sample` (beui's
 `every_sample` on an `Interactive`) to get every sample. A press held over
-another of the module's views carries that view as `over`, whose points its
-place is then in. beui tells what was pressed of it in the points of the
-window the press began in (`Windows::point` relates the two), so a finger
-that scrolls a page goes on scrolling it as it crosses the app's own bar;
-only carries hear which window the pointer is over. Over a window that
-cannot be related to that one, the press stays where it was.
+another of the module's views stays in the points of the view it was made in,
+and says beside them which view it is `over` and where in that one's
+(`InputOver`). The host works both out from where it shows the views as it
+aims the input, so a bar that moves in the frame that takes it in moves no
+finger. What was pressed goes by the first, so a finger that scrolls a page
+goes on scrolling it as it crosses the app's own bar; carries and what the
+pointer is over go by the second. A platform that gives a pointer's place in
+the window it is over alone has it related to the pressed one by
+`Windows::point`. Where nothing says how the two lie, the press stays where
+it was but counts as having moved (`PointerInput::strayed`): it clicks and
+holds nothing, and a drag lifts.
 
 ## Fonts
 

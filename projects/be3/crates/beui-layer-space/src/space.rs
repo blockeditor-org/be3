@@ -724,6 +724,7 @@ impl Space {
                 window,
                 input,
                 at,
+                ..
             } => {
                 // What the input becomes happened when it did.
                 let start = out.len();

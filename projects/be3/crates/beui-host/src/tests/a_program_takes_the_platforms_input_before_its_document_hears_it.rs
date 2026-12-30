@@ -91,6 +91,7 @@ fn a_program_takes_the_platforms_input_before_its_document_hears_it() {
         units: Units::Points,
         window: WindowId::MAIN,
         input: touch(TouchPhase::End),
+        over: None,
         at: None,
     });
     runner.frame(&mut window, SafeArea::default());

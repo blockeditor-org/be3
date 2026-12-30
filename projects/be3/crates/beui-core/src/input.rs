@@ -57,7 +57,10 @@ pub struct InputState {
     time: Option<Instant>,
     force: Option<f32>,
     pen: Option<Pen>,
-    pen_at: Option<Pos2>,
+    /// The window the pen was last over, and where in it.
+    pen_at: Option<(WindowId, Pos2)>,
+    /// The window the event being read is over, where it is told in another's points.
+    over: Option<(WindowId, Pos2)>,
     scroll_samples: VecDeque<(Instant, Vec2)>,
     /// The window whose fingers the host says tapped together this frame, if any did, and how many.
     pub(crate) finger_tap: Option<(WindowId, usize)>,
@@ -78,6 +81,7 @@ impl Default for InputState {
             force: None,
             pen: None,
             pen_at: None,
+            over: None,
             scroll_samples: VecDeque::new(),
             finger_tap: None,
         }
@@ -95,6 +99,7 @@ impl InputState {
                 | Event::PointerButton { pos, .. }
                 | Event::Touch { pos, .. }
                 | Event::Pen { pos, .. }
+                | Event::PointerOver { pos, .. }
                 | Event::Predicted(pos) => *pos = scale(*pos),
                 Event::Scroll { delta, .. } => *delta *= factor,
                 Event::Touchpad(gesture) => *gesture = gesture.scaled(factor),
@@ -103,6 +108,7 @@ impl InputState {
         }
         for event in &mut input.pointer_events {
             event.pos = scale(event.pos);
+            event.over = event.over.map(|(window, pos)| (window, scale(pos)));
             event.predicted = event.predicted.map(scale);
             match &mut event.phase {
                 PointerPhase::Scroll { delta, .. } | PointerPhase::ScrollEnded { fling: delta } => {
@@ -162,6 +168,10 @@ impl InputState {
         input.pointer_events.retain(|event| event.window == window);
         for event in &mut input.pointer_events {
             event.window = beui_types::WindowId::MAIN;
+            event.over = event.over.map(|(over, pos)| match over == window {
+                true => (beui_types::WindowId::MAIN, pos),
+                false => (over, pos),
+            });
         }
         match input.pointer.window == window {
             true => input.pointer.window = beui_types::WindowId::MAIN,
@@ -182,7 +192,7 @@ impl InputState {
             if let Some(pos) = self.pointer.mouse() {
                 input.emit_at(
                     source,
-                    self.window,
+                    self.pointer.window,
                     PointerId::Mouse,
                     PointerPhase::Gone,
                     pos,
@@ -192,8 +202,8 @@ impl InputState {
                 let touch = PointerId::Touch(finger.id);
                 input.emit_at(source, finger.over, touch, PointerPhase::Cancel, finger.pos);
             }
-            if let Some(pos) = self.pen_at {
-                input.emit_at(source, self.window, PointerId::Pen, PointerPhase::Gone, pos);
+            if let Some((window, pos)) = self.pen_at {
+                input.emit_at(source, window, PointerId::Pen, PointerPhase::Gone, pos);
             }
         }
         input.pen_at = None;
@@ -255,13 +265,17 @@ impl InputState {
             }
             match event {
                 Event::PointerWindow(window) => self.window = *window,
+                Event::PointerOver { window, pos } => {
+                    self.over = Some((*window, *pos));
+                    continue;
+                }
                 Event::PointerOutside => self.pointer.outside = true,
                 Event::PointerMoved(pos) if !self.on_finger(*pos) => {
-                    self.pointer.place_mouse(*pos, self.window);
+                    self.place_mouse(*pos);
                     self.emit(PointerId::Mouse, PointerPhase::Move, *pos);
                 }
                 Event::PointerRested(pos) if !self.on_finger(*pos) => {
-                    self.pointer.place_mouse(*pos, self.window);
+                    self.place_mouse(*pos);
                     self.pointer.rested = true;
                     self.emit(PointerId::Mouse, PointerPhase::Move, *pos);
                 }
@@ -275,7 +289,7 @@ impl InputState {
                         self.in_window(finger.over, touch, PointerPhase::Cancel, finger.pos);
                     }
                     self.pointer.lift_finger();
-                    self.pen_event(PenPhase::Gone, self.pen_at.unwrap_or_default(), now);
+                    self.pen_event(PenPhase::Gone, Pos2::ZERO, now);
                     self.mouse_gone();
                 }
                 Event::PointerButton {
@@ -284,7 +298,7 @@ impl InputState {
                     pressed,
                     ..
                 } if !self.on_finger(*pos) => {
-                    self.pointer.place_mouse(*pos, self.window);
+                    self.place_mouse(*pos);
                     if *pressed {
                         self.pointer.outside = false;
                     }
@@ -343,6 +357,7 @@ impl InputState {
                 }
                 _ => {}
             }
+            self.over = None;
         }
         self.events = events;
         let last = self.scroll_samples.back().map(|(when, _)| *when);
@@ -361,8 +376,18 @@ impl InputState {
 
     fn wheel(&mut self, phase: PointerPhase) {
         if let Some(pos) = self.pointer.mouse() {
-            self.emit(PointerId::Mouse, phase, pos);
+            self.in_window(self.pointer.window, PointerId::Mouse, phase, pos);
         }
+    }
+
+    /// The window the event being read at `pos` is over, and where in that one's points.
+    fn under(&self, pos: Pos2) -> (WindowId, Pos2) {
+        self.over.unwrap_or((self.window, pos))
+    }
+
+    fn place_mouse(&mut self, pos: Pos2) {
+        let (window, pos) = self.under(pos);
+        self.pointer.place_mouse(pos, window);
     }
 
     fn emit(&mut self, pointer: PointerId, phase: PointerPhase, pos: Pos2) {
@@ -371,6 +396,7 @@ impl InputState {
             window: self.window,
             phase,
             pos,
+            over: self.over,
             modifiers: self.modifiers,
             clicks: self.pointer.clicks(),
             force: self.force,
@@ -397,13 +423,13 @@ impl InputState {
     fn pen_event(&mut self, phase: PenPhase, pos: Pos2, now: Instant) {
         let phase = match phase {
             PenPhase::Gone => {
-                let Some(at) = self.pen_at.take() else {
+                let Some((window, at)) = self.pen_at.take() else {
                     return;
                 };
                 if self.pointer.mouse() == Some(at) {
                     self.pointer.pos = None;
                 }
-                self.emit(PointerId::Pen, PointerPhase::Gone, at);
+                self.in_window(window, PointerId::Pen, PointerPhase::Gone, at);
                 return;
             }
             PenPhase::Move => PointerPhase::Move,
@@ -415,15 +441,16 @@ impl InputState {
             }
             PenPhase::Up(button) => PointerPhase::Up(button),
         };
-        self.pen_at = Some(pos);
-        self.pointer.place_mouse(pos, self.window);
+        self.pen_at = Some(self.under(pos));
+        self.place_mouse(pos);
         self.pointer.pen = self.pen;
         self.emit(PointerId::Pen, phase, pos);
     }
 
     fn mouse_gone(&mut self) {
         if let Some(pos) = self.pointer.mouse() {
-            self.emit(PointerId::Mouse, PointerPhase::Gone, pos);
+            let window = self.pointer.window;
+            self.in_window(window, PointerId::Mouse, PointerPhase::Gone, pos);
             self.pointer.pos = None;
         }
     }
@@ -465,8 +492,9 @@ impl InputState {
                 self.touches[index].over = self.window;
                 self.touches[index].pos = pos;
                 if first == Some(id) {
+                    let (window, pos) = self.under(pos);
                     self.pointer.pos = Some(pos);
-                    self.pointer.window = self.window;
+                    self.pointer.window = window;
                 }
                 self.emit(PointerId::Touch(id), PointerPhase::Move, pos);
             }
@@ -476,7 +504,9 @@ impl InputState {
                     self.pointer.clicks.finger_lifted(cancelled, now);
                 }
                 if first == Some(id) {
+                    let (window, pos) = self.under(pos);
                     self.pointer.pos = (phase != TouchPhase::Cancel).then_some(pos);
+                    self.pointer.window = window;
                 }
                 let phase = match phase {
                     TouchPhase::End => PointerPhase::Up(PointerButton::Primary),

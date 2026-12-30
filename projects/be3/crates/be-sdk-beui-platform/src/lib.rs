@@ -23,7 +23,7 @@ use beui_core::frame_output::FrameOutput;
 use beui_core::program::Program;
 use beui_core::window::WindowHosting;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Runner};
+use beui_runner::{Incoming, Place, Runner};
 use beui_types::geometry::Region;
 use beui_types::window::{
     HostPlacement, WindowId, WindowPlacement, WindowReport, WindowRequest, WindowRequests,
@@ -174,12 +174,20 @@ struct ModuleRunner {
     ratio: f32,
 }
 
+/// What a pointer is over that a press on another view holds.
+#[derive(Clone, Copy)]
+enum Over {
+    View(ViewRef, Pos2),
+    /// The anchored view that is this layer, in the points of its host.
+    Layer(u64, Pos2),
+}
+
 /// Input held for the next frame (`ModuleRunner::held`).
 enum Held {
-    /// Input for `target`'s window, heard through `region`.
-    Window {
-        target: ViewRef,
+    /// Input of the view `region`, over `over`.
+    View {
         region: ViewRef,
+        over: Option<Over>,
         incoming: Incoming,
     },
     /// Input already routed, held only to keep its place.
@@ -580,31 +588,33 @@ impl ModuleRunner {
                     self.runner.push(incoming);
                     released = true;
                 }
-                Held::Window {
-                    target,
+                Held::View {
                     region,
+                    over,
                     incoming,
-                } => released |= self.push_for(target, region, incoming),
+                } => released |= self.push_for(region, over, incoming),
             }
         }
         released
     }
 
-    /// Hands the runner input for `target`, heard through `region`, and says whether it took
-    /// it. Input goes to the target's window, else the region's, so a press
-    /// that moved over another view is released where it was pressed. Pointer input for
-    /// neither has nowhere to go and is dropped, never sent to another view's window; keys,
-    /// text and modifiers change state every window shares, so they go in as they are.
-    fn push_for(&mut self, target: ViewRef, region: ViewRef, incoming: Incoming) -> bool {
-        let window = self
-            .windows
-            .get(&target)
-            .or_else(|| self.windows.get(&region))
-            .copied();
-        let incoming = match window {
-            Some(window) => incoming.in_window(window),
-            None if incoming.points_into_window() => return false,
-            None => incoming,
+    /// Hands the runner input for `region`, whose pointer is over `over`, and says whether it took
+    /// it. Input goes to the region's window, else that of what it is over, so a press that moved
+    /// over another view is released where it was pressed. Pointer input for neither has nowhere
+    /// to go and is dropped, never sent to another view's window; keys, text and modifiers change
+    /// state every window shares, so they go in as they are.
+    fn push_for(&mut self, region: ViewRef, over: Option<Over>, incoming: Incoming) -> bool {
+        let over = over.and_then(|over| match over {
+            Over::View(view, pos) => Some(Place::Window(self.windows.get(&view).copied()?, pos)),
+            Over::Layer(layer, pos) => Some(Place::Layer(layer, pos)),
+        });
+        let incoming = match (self.windows.get(&region).copied(), over) {
+            _ if matches!(incoming, Incoming::Layer { .. }) => incoming.over(over),
+            (Some(window), over) => incoming.in_window(window).over(over),
+            // The view it pressed is gone, so it is let go of where it is.
+            (None, Some(over)) => input::only_over(incoming, over),
+            (None, None) if incoming.points_into_window() => return false,
+            (None, None) => incoming,
         };
         self.runner.push(incoming);
         true
@@ -1002,7 +1012,7 @@ impl ModuleRunner {
 impl Regions for ModuleRunner {
     type Painter = Painter;
 
-    fn input(&mut self, region: &ShownView, event: &TimedInput, over: Option<ViewRef>) {
+    fn input(&mut self, region: &ShownView, event: &TimedInput, over: Option<(ViewRef, Pos2)>) {
         let id = region.id();
         let window = self.windows.get(&id).copied();
         if let Input::Focus(focused) = event.input {
@@ -1036,33 +1046,38 @@ impl Regions for ModuleRunner {
             }
             self.tell_keyboard();
         } else {
-            let target = over.unwrap_or(id);
-            match anchored_layer(target.view) {
+            let incoming = match anchored_layer(id.view) {
                 Some(layer) => {
-                    let space = match target == id {
-                        true => region.anchor_space,
-                        false => self.spaces.get(&target).copied(),
+                    let Some(space) = region.anchor_space else {
+                        return;
                     };
-                    if let Some(space) = space {
-                        let input = escaped::to_host(event.input.clone(), space.to_host);
-                        self.send(Incoming::layer(layer, input).at(input::time(event)));
-                    }
+                    let input = escaped::to_host(event.input.clone(), space.to_host);
+                    Incoming::layer(layer, input).at(input::time(event))
                 }
-                None => {
-                    let incoming = input::translate(event);
-                    let unframed =
-                        !self.windows.contains_key(&target) && !self.listed.contains(&target);
-                    match unframed || !self.held.is_empty() {
-                        true => self.held.push(Held::Window {
-                            target,
-                            region: id,
-                            incoming,
-                        }),
-                        false => {
-                            self.push_for(target, id, incoming);
-                        }
-                    }
-                    return;
+                None => input::translate(event),
+            };
+            let over = over.and_then(|(view, pos)| match anchored_layer(view.view) {
+                Some(layer) => {
+                    let space = self.spaces.get(&view)?;
+                    Some(Over::Layer(layer, space.to_host.point(pos)))
+                }
+                None => Some(Over::View(view, pos)),
+            });
+            let target = match over {
+                Some(Over::View(view, _)) => Some(view),
+                _ => Some(id).filter(|id| anchored_layer(id.view).is_none()),
+            };
+            let unframed = target.is_some_and(|target| {
+                !self.windows.contains_key(&target) && !self.listed.contains(&target)
+            });
+            match unframed || !self.held.is_empty() {
+                true => self.held.push(Held::View {
+                    region: id,
+                    over,
+                    incoming,
+                }),
+                false => {
+                    self.push_for(id, over, incoming);
                 }
             }
         }

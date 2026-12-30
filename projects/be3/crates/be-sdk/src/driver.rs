@@ -19,7 +19,12 @@ pub use surface::{Damage, Surface, Surfaces};
 pub trait Regions: 'static {
     type Painter: Default + 'static;
 
-    fn input(&mut self, region: &ShownView, event: &TimedInput, over: Option<ViewRef>);
+    fn input(
+        &mut self,
+        region: &ShownView,
+        event: &TimedInput,
+        over: Option<(ViewRef, be_lib_geometry::Pos2)>,
+    );
 
     fn dismiss_anchored(&mut self, _region: &ShownView, _views: &[ViewId]) {}
 
@@ -142,7 +147,12 @@ impl<R: Regions> Driver<R> {
 }
 
 impl<R: Regions> ViewHandler for Driver<R> {
-    fn input(&mut self, region: &ShownView, event: &TimedInput, over: Option<ViewRef>) {
+    fn input(
+        &mut self,
+        region: &ShownView,
+        event: &TimedInput,
+        over: Option<(ViewRef, be_lib_geometry::Pos2)>,
+    ) {
         // What comes under a resting pointer is hovered, not used, and what is covered is left.
         let used = !matches!(
             event.input,

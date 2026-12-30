@@ -210,7 +210,8 @@ impl Drag {
                             true => TOUCH_DRAG_THRESHOLD,
                             false => DRAG_THRESHOLD,
                         };
-                        track.dragging |= (input.pos - track.origin).length() >= threshold;
+                        track.dragging |=
+                            input.strayed || (input.pos - track.origin).length() >= threshold;
                         (
                             track.dragging,
                             track.dragging || self.every_sample.get_untracked(),

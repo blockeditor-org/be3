@@ -21,7 +21,13 @@ thread_local! {
 }
 
 impl ViewHandler for UnpaintedViews {
-    fn input(&mut self, _region: &ShownView, _event: &TimedInput, _over: Option<ViewRef>) {}
+    fn input(
+        &mut self,
+        _region: &ShownView,
+        _event: &TimedInput,
+        _over: Option<(ViewRef, be_lib_geometry::Pos2)>,
+    ) {
+    }
 
     fn frame(&mut self, regions: &[ShownView]) -> Vec<Frame> {
         regions

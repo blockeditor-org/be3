@@ -365,6 +365,7 @@ mod web {
                 && at.local.y >= 0.0
                 && at.local.x <= at.size.x
                 && at.local.y <= at.size.y,
+            strayed: false,
             modifiers: modifiers(event),
             time: crate::frame::now(),
             settles: None,
@@ -405,6 +406,7 @@ mod web {
                         && at.local.x <= at.size.x
                         && at.local.y <= at.size.y,
                 ),
+                strayed: false,
                 modifiers: at.modifiers,
                 time: at.time,
                 settles: None,
@@ -482,6 +484,7 @@ mod web {
                 size: press.size,
                 scale: 1.0,
                 inside: true,
+                strayed: false,
                 modifiers: press.modifiers,
                 time: crate::frame::now(),
                 settles: None,
@@ -568,6 +571,7 @@ mod web {
                 window: WindowId::MAIN,
                 phase,
                 pos: input.pos,
+                over: None,
                 modifiers: input.modifiers,
                 clicks: 1,
                 force: None,
@@ -992,6 +996,7 @@ mod web {
                 size: press.size,
                 scale: 1.0,
                 inside: false,
+                strayed: false,
                 modifiers: press.modifiers,
                 time: crate::frame::now(),
                 settles: None,

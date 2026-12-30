@@ -513,7 +513,10 @@ impl Document {
         }
         self.arena.state_mut_as::<InteractiveNode>(id).grabs_pointer = grabs;
         match grabs {
-            true => self.pointers.grabber = Some(id.id()),
+            true => {
+                self.pointers.grabber = Some(id.id());
+                self.pointers.grabbed_at = None;
+            }
             false if self.pointers.grabber == Some(id.id()) => self.pointers.grabber = None,
             false => {}
         }

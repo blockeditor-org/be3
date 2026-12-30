@@ -222,7 +222,8 @@ pub(super) fn route(
             let over = over.map(|node| Over {
                 node,
                 local: Pos2::ZERO
-                    + (pointer_event.pos - rects.get(&node).map_or(Pos2::ZERO, |rect| rect.min)),
+                    + (pointer_event.under().1
+                        - rects.get(&node).map_or(Pos2::ZERO, |rect| rect.min)),
             });
             reached.extend(to);
             deliver(
@@ -376,6 +377,7 @@ fn resting_move(
         window,
         phase: beui_types::PointerPhase::Move,
         pos,
+        over: None,
         modifiers: ctx.input(|input| input.modifiers),
         clicks: 0,
         force: None,

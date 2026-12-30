@@ -47,7 +47,7 @@ fn a_release_aimed_at_a_new_view_that_closes_ends_the_press_where_it_began() {
             button: PointerButton::Primary,
             pressed: false,
         }),
-        Some(new.id()),
+        Some((new.id(), at)),
     );
     for _ in 0..2 {
         surface.frame(&[main.clone(), pressed.clone()]);

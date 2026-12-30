@@ -687,10 +687,12 @@ impl Screens {
                 }
                 for event in &batch.events {
                     let over = event.over.and_then(|over| {
-                        self.layout.placement(over).map(|placement| ViewRef {
+                        let placement = self.layout.placement(over.screen)?;
+                        let view = ViewRef {
                             instance: placement.instance,
                             view: placement.view,
-                        })
+                        };
+                        Some((view, over.pos))
                     });
                     session.input(region, event, over);
                 }

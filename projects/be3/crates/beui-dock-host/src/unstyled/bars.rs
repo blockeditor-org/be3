@@ -485,6 +485,8 @@ impl State {
         self.mode.get() == DockMode::Stacked
     }
 
+    /// Whether `bar`'s window is one the dock moves itself: none of its own, or one the host that
+    /// shows the dock shows too. The system moves one of the system's.
     fn bar_window_in_dock(&self, bar: TabId) -> bool {
         if !self.opens.get_untracked() {
             return true;
@@ -495,7 +497,9 @@ impl State {
             .borrow()
             .get(&bar)
             .map(|handle| handle.id);
-        window.is_none_or(|window| window_point(Pos2::ZERO, window, self.home()).is_some())
+        window.is_none_or(|window| {
+            window == self.home() || (to_host(window).is_some() && to_host(self.home()).is_some())
+        })
     }
 
     /// `bar`'s panel, once it is built.

@@ -181,14 +181,6 @@ pub(crate) fn to_host(_window: crate::types::WindowId) -> Option<crate::types::H
     None
 }
 
-pub(crate) fn window_point(
-    _pos: crate::types::Pos2,
-    _from: crate::types::WindowId,
-    _to: crate::types::WindowId,
-) -> Option<crate::types::Pos2> {
-    None
-}
-
 pub(crate) use beui_core_html::typing::{
     close_keyboard, request_typed_paste, toggle_keyboard, type_events,
 };

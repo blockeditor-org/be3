@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use be_lib_geometry::Pos2;
 use be_lib_input_router::{Drag, Pointer, Routed, Router};
 use be_lib_layers::{Layer, LayerId, LayerList, PressAreas, PressedLayers, Surface, WindowLayers};
 use be_lib_stable_hash::HashMap;
@@ -22,10 +23,10 @@ pub struct Delivery {
     pub modifiers: Modifiers,
     /// Another surface the pointer is over while a press made on this one holds it: another
     /// screen of the same app (`timed-input.over`), as be-host tells an app, so a tab dragged
-    /// out of one of an app's windows is over another, the input's position in that screen's
-    /// pixels; or another program window, which a program's drag reaches (`host-input.over`),
-    /// the position still in this one's.
-    pub over: Option<Surface>,
+    /// out of one of an app's windows is over another; or another program window, which a
+    /// program's drag reaches (`host-input.over`). With where the pointer is in its pixels, as
+    /// the input's position is in this one's.
+    pub over: Option<(Surface, Pos2)>,
 }
 
 /// What a carry between surfaces (`Windows::start_drag`) does over one layer: the router's
@@ -643,7 +644,7 @@ impl Windows {
                 .iter_mut()
                 .filter(|delivery| holding.contains(&delivery.target))
             {
-                delivery.over = over(&routing.layers, delivery.target, &mut delivery.input);
+                delivery.over = over(&routing.layers, delivery.target, &delivery.input);
             }
             deliveries.extend(delivered);
             self.dragged.extend(dragged);
@@ -764,12 +765,12 @@ mod tests;
 
 /// For `input`, a pointer's or a pen's the router sent `target` while a press made on it holds
 /// it, with its position in `target`'s pixels: another surface of its kind the position is
-/// over. For a screen, with `input`'s position moved into its pixels, another screen of the
-/// same app, the nearest among the layer under it and its placers (as be-host's desktop
-/// `aim` finds it): a tab dragged over another app's editor in one of its app's windows is over
-/// that window. For a program window, another program window under it, which a drag the
-/// program began (a Wayland data-device drag) enters.
-fn over(layers: &WindowLayers, target: LayerId, input: &mut Input) -> Option<Surface> {
+/// over, and where in its pixels. For a screen, another screen of the same app, the nearest among
+/// the layer under it and its placers (as be-host's desktop `aim` finds it): a tab dragged over
+/// another app's editor in one of its app's windows is over that window. For a program window,
+/// another program window under it, which a drag the program began (a Wayland data-device drag)
+/// enters.
+fn over(layers: &WindowLayers, target: LayerId, input: &Input) -> Option<(Surface, Pos2)> {
     let layer = layers.layer(target)?;
     let mine = |under: Surface| match (layer.surface, under) {
         (
@@ -799,8 +800,5 @@ fn over(layers: &WindowLayers, target: LayerId, input: &mut Input) -> Option<Sur
     if under.surface == layer.surface {
         return None;
     }
-    if let Surface::Screen { .. } = under.surface {
-        *at = under.local(window)?;
-    }
-    Some(under.surface)
+    Some((under.surface, under.local(window)?))
 }

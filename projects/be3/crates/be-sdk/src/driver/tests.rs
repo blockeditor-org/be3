@@ -21,7 +21,7 @@ struct Plain {
 impl Regions for Plain {
     type Painter = ();
 
-    fn input(&mut self, _region: &ShownView, _event: &TimedInput, _over: Option<ViewRef>) {}
+    fn input(&mut self, _region: &ShownView, _event: &TimedInput, _over: Option<(ViewRef, Pos2)>) {}
 
     fn frame(
         &mut self,

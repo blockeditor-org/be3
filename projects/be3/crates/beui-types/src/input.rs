@@ -200,6 +200,9 @@ pub struct PointerInput {
     pub size: Vec2,
     pub scale: f32,
     pub inside: bool,
+    /// Whether its press has been over a window whose place in the points of the one it began in
+    /// is not known: it has moved further than any threshold, though `pos` stayed.
+    pub strayed: bool,
     pub modifiers: Modifiers,
     pub time: Instant,
     pub settles: Option<Direction>,
@@ -408,6 +411,12 @@ pub enum Event {
         key: Key,
     },
     PointerWindow(crate::window::WindowId),
+    /// The pointer event after it, whose place is in the points of the window the pointer pressed
+    /// in, is over `window`, at `pos` in that one's (`PointerEvent::over`).
+    PointerOver {
+        window: crate::window::WindowId,
+        pos: Pos2,
+    },
     /// The platform gave the window the keyboard or took it (`WindowReport::Focused`), at its
     /// place among the input: what was typed before it goes where the focus was until then.
     WindowFocused(crate::window::WindowId, bool),
@@ -449,6 +458,7 @@ impl Event {
                 | Self::Zoom(_)
                 | Self::Touchpad(_)
                 | Self::PointerWindow(_)
+                | Self::PointerOver { .. }
                 | Self::PointerOutside
         )
     }
@@ -500,6 +510,9 @@ pub struct PointerEvent {
     pub window: crate::window::WindowId,
     pub phase: PointerPhase,
     pub pos: Pos2,
+    /// The window it is over and where in that one's points, where a host that knows both told it
+    /// in the points of the one it pressed in (`window`, `pos`).
+    pub over: Option<(crate::window::WindowId, Pos2)>,
     pub modifiers: Modifiers,
     pub clicks: u32,
     pub force: Option<f32>,
@@ -510,6 +523,13 @@ pub struct PointerEvent {
     /// A `Move` of a pointer that stayed where it was while what is under it moved or
     /// appeared (`Event::PointerRested`).
     pub rested: bool,
+}
+
+impl PointerEvent {
+    /// The window it is over, and where in that one's points.
+    pub fn under(&self) -> (crate::window::WindowId, Pos2) {
+        self.over.unwrap_or((self.window, self.pos))
+    }
 }
 
 #[cfg(test)]

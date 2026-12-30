@@ -226,7 +226,8 @@ impl Press {
 /// Whether a finger has moved far enough from where it went down that its release is no tap;
 /// the mouse and a pen click wherever they are released over the node.
 fn moved_far(held: &Held, input: PointerInput) -> bool {
-    input.pointer.is_touch() && (input.pos - held.origin).length() >= TOUCH_DRAG_THRESHOLD
+    input.pointer.is_touch()
+        && (input.strayed || (input.pos - held.origin).length() >= TOUCH_DRAG_THRESHOLD)
 }
 
 /// The pressed state of a control a pointer and the keyboard both press: `active` while either
