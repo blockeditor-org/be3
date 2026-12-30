@@ -11,7 +11,7 @@ fn the_app_counts_as_installed_when_android_says_so() {
     let unreadable = phone.android.root.join("unreadable.apk");
     let package = App::Host.package().to_owned();
     (phone.android.packages.lock().unwrap()).insert(package, unreadable);
-    phone.answer(Answer::Done);
+    phone.answer(Answer::Installed);
     assert_eq!(phone.model.apps.work.get_untracked(), None);
     assert_eq!(phone.caption(App::Host), "The deployed build");
 }
