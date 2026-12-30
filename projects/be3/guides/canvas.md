@@ -76,7 +76,8 @@ style is its own field, so concurrent restyles of different fields merge.
   writes its members. The edit that takes the last thing out of a group removes
   it. Two people who group the same things at once, or each take one of the last
   two out, leave an empty one: nothing that reads the canvas tells of it, and the next
-  edit that moves or removes something removes it (`Canvas::gone`).
+  edit that moves or removes something beside it, or in what is beside it, removes it
+  (`Canvas::empty_beside`).
 - Selected are the things themselves, a group as one (`selected_entities`); its
   members are what is styled, resized and turned (`selected_members`). A click
   takes the outermost group below the one entered, a double click goes one in and

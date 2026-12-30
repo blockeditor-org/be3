@@ -19,7 +19,14 @@ fn a_group_that_holds_nothing_is_not_there() {
     assert_eq!(Canvas::entities(&both).len(), 4);
     assert!(CanvasReader::new(&both).entity(first).is_none());
 
-    let ids = vec![ids[2]];
-    let next = canvas_run(&both, InfiniteCanvasOperation::Remove { ids });
+    let one = vec![ids[0]];
+    let next = canvas_run(&both, InfiniteCanvasOperation::Remove { ids: one });
+    assert!(!holds(&next, first) && holds(&next, second));
+    let place = InfiniteCanvasOperation::Place {
+        ids: vec![second],
+        holder: None,
+        below: Some(ids[2]),
+    };
+    let next = canvas_run(&both, place);
     assert!(!holds(&next, first) && holds(&next, second));
 }
