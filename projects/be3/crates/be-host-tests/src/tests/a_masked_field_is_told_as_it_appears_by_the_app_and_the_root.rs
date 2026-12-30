@@ -39,7 +39,7 @@ fn a_masked_field_is_told_as_it_appears_by_the_app_and_the_root() {
     host.run(&["resize", "1200x700"]);
     assert_eq!(told(&host), (vec![], vec![]), "the field is gone");
 
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.accounts");
     host.click("Button \"Add account\"");
     assert_eq!(told(&host), (vec![], vec![]));

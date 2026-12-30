@@ -7,9 +7,9 @@ use super::*;
 fn names_an_app_that_stopped_while_a_wait_ran() {
     let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");
     host.click("#debug.apps.crash.be3.workspace-ui");
     host.wait("#sessions.keep");
-    host.wait("#file-tree.host-menu");
+    host.wait("#file-tree.filter");
 }

@@ -19,8 +19,7 @@ fn asks_before_leaving_a_workspace_someone_shared() {
     host.pause(500);
     host.gone("Dialog \"Contacts\"");
 
-    host.click("#file-tree.new");
-    host.click("#file-tree.new-workspace");
+    files_does(&mut host, "new-workspace");
     host.wait("TextInput \"Name\" value=\"New workspace\" focused");
     host.type_text("Team");
     host.key("Enter");

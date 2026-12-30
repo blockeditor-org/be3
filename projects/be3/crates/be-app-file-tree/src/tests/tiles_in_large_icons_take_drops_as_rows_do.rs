@@ -14,26 +14,15 @@ fn along(tile: be_sdk_beui::beui::Rect, fraction: f32) -> Pos2 {
 /// folder is sorted), and a block carried in from elsewhere drops onto a folder's tile.
 #[test]
 fn tiles_in_large_icons_take_drops_as_rows_do() {
-    let mut fixture = editor();
-    containers_hold_blocks(&mut fixture);
     let outer = Uuid::from_u128(4);
     let note = named_block(5, PLAIN, outer, "Note");
     let inbox = named_block(6, FolderContent::CONTENT_TYPE, outer, "Inbox");
     let plans = named_block(7, PLAIN, outer, "Plans");
     let todo = named_block(8, PLAIN, outer, "Todo");
     let inside = vec![note.clone(), inbox.clone(), plans.clone(), todo.clone()];
-    let listed = folder_of(&mut fixture, 4, "Outer", inside.clone());
-    my_files(&mut fixture, vec![listed]);
-    fixture.settle();
-    fixture.test.click(format!("file-tree.{outer}.row"));
-    fixture
-        .host
-        .set_blocks(BlockQuery::References(outer), inside.clone());
-    fixture.settle();
-    fixture.test.click("file-tree.view");
-    fixture.settle();
-    fixture.click_item("Large icons");
-    fixture.settle();
+    let listed = named_block(4, FolderContent::CONTENT_TYPE, MY_FILES, "Outer");
+    let mut fixture = page(listed, inside);
+    fixture.show_as("large-icons");
     fixture.asked();
 
     // Onto a folder's tile: moved into it.
@@ -142,9 +131,7 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     );
 
     // Sorted: nothing goes among the tiles.
-    fixture.test.click("file-tree.view");
-    fixture.settle();
-    fixture.click_item("Name");
+    fixture.test.pick_menu("file-tree.sort.name");
     fixture.settle();
     fixture.lift(plans.id);
     assert!(

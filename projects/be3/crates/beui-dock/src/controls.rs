@@ -28,6 +28,7 @@ pub trait DockTabDriver {
     fn hide_window(&self, tab: TabId);
     fn brought_forward(&self, tab: TabId) -> Option<u64>;
     fn keyboard(&self, tab: TabId) -> Option<u64>;
+    fn take_keyboard(&self, tab: TabId);
 }
 
 #[derive(Clone, Copy)]
@@ -227,6 +228,13 @@ impl DockTabControl {
     /// another document (a program's window, a child block) can ask for it there.
     pub fn keyboard(&self) -> Option<u64> {
         self.driver()?.keyboard(self.tab)
+    }
+
+    /// Has the dock give this tab the keyboard, back where it was in it.
+    pub fn take_keyboard(&self) {
+        if let Some(driver) = self.driver() {
+            driver.take_keyboard(self.tab);
+        }
     }
 }
 

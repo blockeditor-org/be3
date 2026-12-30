@@ -254,6 +254,18 @@ editor with an undo of its own keeps them and hands them to
 `editor.step_changes(changes, undone)`, which takes them back or makes them again,
 all or none, and answers how that went (projects/be3/guides/blocks/host.md, "Undo").
 
+## Opening blocks and pages
+
+`editor.open(OpenRequest)` opens a block for the person. With no `page` it is the block's document,
+shown where it is open already. With one it is a page: the block in the editor the request names,
+which is taken as named whether or not it edits the block's type, and else in the block's own.
+`PagePlace::Over` lays it over the page the request was made in, in that one's tab, whose Back shows
+that again, or goes back to it if it lies beneath there; from what is in no tab it opens as `Tab`
+does, in a tab of its own. That is all an app does to have pages, whatever it is written with, and
+one whose shell knows no pages gets a tab. The files' containers and the settings are such pages.
+The pages of a tab share the view of its first (`editor.view_state`), so an editor keeps what
+differs from page to page under its block (`ViewStateHandle::of`).
+
 ## Copying and cutting blocks
 
 A copy of blocks is a reference: `editor.copy_references` writes `be3/blocks` and,

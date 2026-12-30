@@ -72,18 +72,14 @@ fn a_text_block_s_children_list_and_sort_like_a_folder_s() {
     fixture.open_menu(essay);
     fixture.click_item("View");
     fixture.click_item("Large icons");
+    let opens = fixture.test.take_opens();
+    let opens: Vec<_> = opens
+        .iter()
+        .map(|open| (open.block_id, open.page))
+        .collect();
     assert_eq!(
-        fixture.test.label("file-tree.here"),
-        "Essay",
-        "icons show zoomed into the text block, which chose them from its row"
-    );
-    let (appendix_tile, chart_tile, figure_tile) = (
-        fixture.row(appendix.id),
-        fixture.row(chart.id),
-        fixture.row(figure.id),
-    );
-    assert!(
-        chart_tile.left() < figure_tile.left() && figure_tile.left() < appendix_tile.left(),
-        "the icons keep the sort"
+        opens,
+        [(essay, Some(be_sdk_beui::PagePlace::Over))],
+        "icons show in the text block's own page"
     );
 }

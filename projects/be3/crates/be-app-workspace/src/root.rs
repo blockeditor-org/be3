@@ -5,7 +5,7 @@ use be_sdk_beui::be_block::FILES_EDITOR;
 use be_sdk_beui::be_block_content::{BlockContent, ViewRef, ViewStateKind};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
-    DockEntry, DockMode, DockPane, DockSplit, DockTab, Docking, SplitSize, TabId,
+    DockEntry, DockMode, DockPane, DockSplit, DockTab, Docking, SplitSize, TabId, dock_menu,
 };
 use be_sdk_beui::beui::icons::{
     ICON_FILE_PLUS_CORNER, ICON_FOLDER, ICON_ROTATE_CCW_CLOCK, ICON_SEARCH,
@@ -17,8 +17,8 @@ use be_sdk_beui::{
     HostWindowId, Loaded, TopBar,
 };
 use be_sdk_shell::{
-    BlockTab, ClosedTab, PanelStatus, PanelWindow, ProgramTab, ProgramWindow, UnshownWindows,
-    WindowDialog, Workspace, WorkspaceDialogs,
+    BlockTab, ClosedTab, FilesTab, PanelStatus, PanelWindow, ProgramTab, ProgramWindow,
+    UnshownWindows, WindowDialog, Workspace, WorkspaceDialogs,
 };
 use beui::{Key, KeyAt};
 use uuid::Uuid;
@@ -26,6 +26,7 @@ use uuid::Uuid;
 use crate::phone::{DetailsSheet, PhoneSheet};
 use crate::revisions::{HistoryTab, RevisionHistory, RevisionPreviewBar};
 
+const FILES_TITLE: &str = "Files";
 pub(crate) const FILES: TabId = TabId::new(1);
 /// The view block of the files pane, kept so the pane reopens as it was left.
 #[derive(PartialEq, Schema)]
@@ -54,7 +55,12 @@ impl be_sdk_beui::BeuiRoot for WorkspaceUiRoot {
 #[component]
 fn WorkspaceShell(editor: Editor) -> NodeId {
     let workspace = Workspace::new(editor);
-    workspace.set_files_tab(FILES);
+    workspace.set_files(FilesTab {
+        tab: FILES,
+        title: FILES_TITLE,
+        icon: ICON_FOLDER,
+        editor: FILES_EDITOR,
+    });
     let history = RevisionHistory::new(workspace);
     let shell = Shell {
         workspace,
@@ -123,6 +129,9 @@ impl Shell {
                 Some(made)
             });
             self.files.set(files);
+            if let Some(files) = files {
+                self.workspace.set_files_view(files);
+            }
         });
     }
 
@@ -171,7 +180,7 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
                     <Docking layout>
                         <DockSplit id="workspace" size={SplitSize::First(FILES_WIDTH)}>
                             <DockPane id="files" locked=true>
-                                <DockTab id=FILES title="Files" icon=ICON_FOLDER>
+                                <DockTab id=FILES title=FILES_TITLE icon=ICON_FOLDER>
                                     <FilesPanel workspace files={shell.files} />
                                 </DockTab>
                             </DockPane>
@@ -299,9 +308,13 @@ fn FilesPanel(workspace: Workspace, files: Signal<Option<Uuid>>) -> NodeId {
                     own_frame=true
                     top_bar=TopBar::Hidden
                     @test_id={"workspace.files"}
-                >|handle: ChildBlockHandle|
-                    <PanelStatus editor state={handle.state} loading="Loading the files" />
-                </ChildBlock>
+                >|handle: ChildBlockHandle| {
+                    workspace.follow_child(FILES, handle.state);
+                    dock_menu(handle.menu);
+                    view! {
+                        <PanelStatus editor state={handle.state} loading="Loading the files" />
+                    }
+                }</ChildBlock>
             </ListItem>
         </List>
     }

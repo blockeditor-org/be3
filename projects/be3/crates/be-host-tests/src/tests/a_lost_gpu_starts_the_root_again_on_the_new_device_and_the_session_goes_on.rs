@@ -21,7 +21,7 @@ fn a_lost_gpu_starts_the_root_again_on_the_new_device_and_the_session_goes_on() 
     host.pause(1_000);
     host.synced();
     // A menu of the root's own, which nothing keeps: gone only once the root started again.
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.wait("#host.menu.status");
 
     host.run(&["lose-gpu"]);

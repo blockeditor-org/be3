@@ -76,6 +76,7 @@ mod a_files_row_menu_escapes_the_files_where_drive_finds_it;
 mod a_fling_paints_only_the_strip_it_uncovers;
 mod a_folder_an_apps_dock_opens_over_another_goes_back_by_the_key_the_mouse_and_its_row;
 mod a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online;
+mod a_folder_open_in_a_tab_of_its_own_follows_its_folder;
 mod a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back;
 mod a_host_panel_over_a_canvas_draws_and_takes_its_presses;
 mod a_host_whose_frame_panics_ended_by_itself_at_the_next_start;
@@ -151,14 +152,13 @@ mod a_root_that_never_drew_leaves_its_report_to_see;
 mod a_root_that_never_ends_a_step_marks_itself_and_the_reports_outlive_it;
 mod a_root_that_stops_marks_itself_and_its_report_can_be_written_in;
 mod a_run_that_ends_by_itself_in_front_is_a_report_at_the_next_start;
-mod a_second_click_on_a_zoomed_workspaces_add_button_closes_its_menu;
 mod a_second_finger_leaves_a_drag_on_a_canvass_card_alone;
 mod a_second_finger_pinches_a_canvas_only_before_the_first_drags;
 mod a_second_finger_turns_a_pen_stroke_into_a_pinch;
 mod a_second_session_beside_one_with_a_text_open_settles;
 mod a_server_slow_to_answer_keeps_the_host_busy_until_it_does;
 mod a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions;
-mod a_settings_page_of_the_same_block_is_a_document_beside_the_list;
+mod a_settings_page_of_the_same_block_lies_over_the_list;
 mod a_shape_dragged_onto_another_canvas_moves_there_and_with_ctrl_is_copied;
 mod a_sheet_another_app_draws_slides_out_however_it_is_closed;
 mod a_sheet_gets_where_it_goes_within_a_quarter_second_at_any_frame_rate;
@@ -213,6 +213,7 @@ mod an_app_is_in_front_from_its_last_input_or_since_it_shows;
 mod an_app_that_never_finishes_closing_an_editor_says_its_changes_may_be_lost;
 mod an_app_under_the_root_plays_sound_through_its_host;
 mod an_app_with_no_editor_open_stops_once_idle_for_a_while;
+mod an_app_without_beui_opens_a_page_over_its_own;
 mod an_apps_bar_dragged_beside_another_opens_one_panel_at_a_time;
 mod an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens;
 mod an_edit_made_offline_reads_as_kept_on_the_device_and_syncs_without_an_error;
@@ -261,6 +262,8 @@ mod files_dragged_off_a_panel_in_space_are_no_longer_over_its_window;
 mod files_dropped_on_a_program_are_the_programs;
 mod fit_on_an_active_child_fits_its_content_in_its_view;
 mod floats_a_window_the_desktop_opens;
+mod folders_of_the_files_are_pages_gone_into_and_back_from;
+mod folders_open_over_one_another_are_there_after_a_restart;
 mod glass_lies_under_a_menu_an_app_opens;
 mod goes_to_a_file_shown_lately_or_by_its_name;
 mod goes_to_a_text_by_a_word_inside_it;
@@ -355,7 +358,7 @@ mod on_a_phone_the_strip_is_above_the_floating_bar;
 mod on_a_phone_the_strip_is_in_the_theme_the_person_chose;
 mod on_a_phone_two_fingers_that_tap_a_canvas_undo_and_three_redo;
 mod on_a_phone_two_quick_backs_go_from_a_text_past_the_folder_beneath_it;
-mod on_a_phone_two_quick_backs_go_from_the_account_menu_past_the_folder_beneath_it;
+mod on_a_phone_two_quick_backs_go_from_the_menu_past_the_folder_beneath_it;
 mod on_e_paper_a_chats_message_shows_above_the_keyboard_typing_it;
 mod on_e_paper_a_line_parts_the_files_from_the_editors;
 mod on_e_paper_a_press_beside_a_sheet_closes_it_and_nothing_beneath_hears_it;
@@ -381,7 +384,7 @@ mod opens_a_picker_as_a_sheet_on_a_phone;
 mod opens_a_share_link_for_an_outsider_as_a_guest;
 mod opens_its_palette_from_a_frame_menu;
 mod opens_sessions_of_every_type_and_uses_a_profile;
-mod opens_the_host_menu_under_its_button;
+mod opens_the_host_menu_under_the_tab_of_the_files;
 mod opens_the_share_dialog_an_editor_asks_for;
 mod players_carry_on_with_the_next_host_once_the_first_closes_the_world;
 mod presenting_a_deck_again_and_again_adds_no_blocks;
@@ -417,7 +420,7 @@ mod tabs_out_of_a_host_panel_into_the_workspace;
 mod takes_an_invite_link_on_its_organizations;
 mod text_copied_outside_the_desktop_replaces_what_a_program_copied;
 mod the_add_menu_fits_a_short_window_and_scrolls_inside_itself;
-mod the_add_menu_opens_at_the_files_button_that_asked;
+mod the_add_menu_opens_at_the_tab_of_the_files;
 mod the_add_menu_reaches_past_narrow_files_and_closes_on_a_press_outside;
 mod the_add_menu_takes_the_pointer_over_the_splitter_beneath_it;
 mod the_add_picker_settles_at_a_fractional_scale;
@@ -502,7 +505,7 @@ fn share_link(host: &mut HostTest) -> String {
 }
 
 fn opens_the_performance_panel(host: &mut HostTest) {
-    host.click("#file-tree.host-menu");
+    files_does(host, "host-menu");
     host.wait("#host.menu.status");
     host.click("#host.menu.panel.Performance");
     host.wait("#performance.record");
@@ -973,7 +976,7 @@ const HISTORY: &str = "#dock.editors.menu.workspace.history";
 
 /// Opens the settings from the profile menu, which the files' button opens.
 fn open_settings(host: &mut HostTest) {
-    host.click("#file-tree.host-menu");
+    files_does(host, "host-menu");
     host.click("#host.menu.settings");
     host.wait("#settings.display");
 }
@@ -1009,12 +1012,93 @@ fn hosts(host: &mut HostTest, hosting: bool) {
 }
 
 fn open_add_to_my_files(host: &mut HostTest) {
-    host.click(NEW);
-    host.click(NEW_IN_MY_FILES);
+    files_does(host, "new");
 }
 
-const NEW: &str = "#file-tree.new";
-const NEW_IN_MY_FILES: &str = "MenuItem \"New in My files…\"";
+/// What runs `action` of the files' page, the page shown: its button in the row of its tab, or in
+/// the menu behind More, which this opens.
+fn files_button(host: &mut HostTest, action: &str) -> String {
+    host.wait("#file-tree.filter");
+    // On a phone, in a window of the desktop's, or in the workspace's own.
+    let rows = ["#dock.switch", "#dock.joined:2/files.menu"].map(|row| host.shown(row));
+    let row = match rows {
+        [true, _] => "#dock",
+        [_, true] => "#dock.joined:2/files",
+        _ => "#dock.files",
+    };
+    let pinned = format!("{row}.pin.child.file-tree.{action}");
+    if host.shown(&pinned) {
+        return pinned;
+    }
+    host.click(&format!("{row}.menu"));
+    let item = format!("{row}.menu.child.file-tree.{action}");
+    host.wait(&item);
+    item
+}
+
+/// Has the files' page list its rows as `how` says (`display.large-icons`, `sort.size`).
+fn files_arranged(host: &mut HostTest, how: &str) {
+    let choice = files_view(host, how);
+    host.click(&choice);
+}
+
+/// The row of the files' View menu, which this opens, that lists them as `how` says.
+fn files_view(host: &mut HostTest, how: &str) -> String {
+    host.wait("#file-tree.filter");
+    let phone = host.shown("#dock.switch");
+    let more = if phone {
+        "#dock.menu"
+    } else {
+        "#dock.files.menu"
+    };
+    host.click(more);
+    host.click(&format!("{more}.file-tree.view"));
+    format!("{more}.child.file-tree.{how}")
+}
+
+/// Makes a folder `name` where the files' New does, in the container whose page they show.
+fn makes_a_folder(host: &mut HostTest, name: &str) {
+    start_adding_folder_to_my_files(host);
+    host.type_text(name);
+    host.key("Enter");
+    host.wait(&format!("TreeItem \"{name}\" focused"));
+    host.pause(600);
+}
+
+/// Goes from the files into the container `name`, whose page they show then.
+fn goes_into(host: &mut HostTest, name: &str) {
+    let row = file_row(host, name);
+    host.click(&row);
+    lists_what_is_in(host, name);
+}
+
+/// Waits until the page of the container `name` shows, and it alone.
+fn lists_what_is_in(host: &mut HostTest, name: &str) {
+    host.wait(&format!("SearchInput \"Filter {name}\""));
+    host.pause(600);
+    let filters = host.count("SearchInput \"Filter ");
+    assert_eq!(filters, 1, "the page of {name} shows alone");
+}
+
+/// Goes up from the page the files' tab shows to the place `name` of its path.
+fn goes_up_to(host: &mut HostTest, name: &str) {
+    if host.shown("#dock.switch") {
+        host.click("#dock.switch");
+        host.pause(600);
+        host.click(&format!("Button \"{name}\""));
+    } else {
+        host.click("Button \"Places above\"");
+        host.click(&format!("MenuItem \"{name}\""));
+    }
+}
+
+/// Back from a page of the files, which a phone shows over another.
+const FOLDER: &str = "#dock.back";
+
+fn files_does(host: &mut HostTest, action: &str) {
+    let button = files_button(host, action);
+    host.click(&button);
+}
 
 fn pan_zoom_world(host: &mut HostTest) -> (f32, f32, f32, f32) {
     let origin = host.place("#pan_zoom.card.0");
@@ -1025,17 +1109,17 @@ fn pan_zoom_world(host: &mut HostTest) -> (f32, f32, f32, f32) {
 
 /// Makes an organization named `name` from be-host's own host menu, which opens it.
 fn create_organization(host: &mut HostTest, name: &str) {
-    host.click("#file-tree.host-menu");
+    files_does(host, "host-menu");
     host.click("#host.menu.switch-organization");
     host.click("TextInput \"Organization name\"");
     host.type_text(name);
     host.click("Button \"Create\"");
-    host.wait("#file-tree.host-menu");
+    host.wait("#file-tree.filter");
 }
 
 /// Makes a contact link from the host menu's Contacts, and closes them: the link they showed.
 fn make_contact_link(host: &mut HostTest) -> String {
-    host.click("#file-tree.host-menu");
+    files_does(host, "host-menu");
     host.click("#host.menu.contacts");
     host.click("#host.contacts.new-link");
     host.wait("#host.contacts.link");
@@ -1056,7 +1140,7 @@ fn make_contact_link(host: &mut HostTest) -> String {
 
 /// Opens `link` from the host menu's Contacts, up to the question of whether to connect.
 fn open_contact_link(host: &mut HostTest, link: &str) {
-    host.click("#file-tree.host-menu");
+    files_does(host, "host-menu");
     host.click("#host.menu.contacts");
     host.click("#host.contacts.paste");
     host.type_text(link);
@@ -1164,9 +1248,8 @@ fn on_e_paper_in_the_orders_of(seeds: std::ops::RangeInclusive<u64>, work: fn(&m
 /// What a person does with a text and the panes around it, each settling at once on an e-paper
 /// panel.
 fn work_in_a_text(host: &mut HostTest) {
-    host.settles_at_once("the New menu opening", |host| tap(host, NEW));
     host.settles_at_once("the block picker opening", |host| {
-        tap(host, NEW_IN_MY_FILES);
+        files_does(host, "new");
     });
     let text = kind_of_block(host, "Text");
     host.settles_at_once("a text made", |host| tap(host, &text));
@@ -1218,7 +1301,7 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     host.settles_at_once("the name typed", |host| host.type_text("Talk"));
     host.settles_at_once("the row renamed", |host| host.key("Enter"));
     host.settles_at_once("the session's menu opening", |host| {
-        tap(host, "#file-tree.host-menu");
+        files_does(host, "host-menu");
     });
     host.settles_at_once("the session's menu closing", |host| host.key("Escape"));
     host.settles_at_once("a tap into the files' filter", |host| {

@@ -102,14 +102,7 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         shells: true,
         ..Targets::default()
     };
-    let open = be_sdk_api::blocks::OpenRequest {
-        block_id: block,
-        block_type: Uuid::nil(),
-        via: None,
-        editor: None,
-        at: None,
-        keyboard: false,
-    };
+    let open = be_sdk_api::blocks::OpenRequest::of(block, Uuid::nil());
     act(from, ServedEvent::OpenBlock(open), &mut targets);
     act(from, command(block, BlockCommand::Share), &mut targets);
     act(

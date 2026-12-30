@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn a_workspace_gone_into_in_the_picker_is_where_it_adds() {
     let mut host = HostTest::start(Options::default());
-    host.click(NEW);
-    host.click("#file-tree.new-workspace");
+    files_does(&mut host, "new");
+    files_does(&mut host, "new-workspace");
     host.wait("TextInput \"Name\" value=\"New workspace\" focused");
     host.type_text("Team");
     host.key("Enter");

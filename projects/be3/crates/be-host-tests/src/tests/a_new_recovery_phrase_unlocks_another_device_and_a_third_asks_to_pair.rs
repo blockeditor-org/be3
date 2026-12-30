@@ -15,7 +15,7 @@ fn a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair() {
     let dev = server.account("Dev");
     let mut laptop = HostTest::device(&dev);
     laptop.run(&["settle"]);
-    laptop.click("#file-tree.host-menu");
+    files_does(&mut laptop, "host-menu");
     laptop.click("#host.menu.recovery-phrase");
     laptop.wait(CHECK);
     let tree = laptop.tree();

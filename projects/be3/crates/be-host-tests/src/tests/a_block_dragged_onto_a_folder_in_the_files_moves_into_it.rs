@@ -37,6 +37,8 @@ fn a_block_dragged_onto_a_folder_in_the_files_moves_into_it() {
 
     drag_row(&mut host, "TreeItem \"Recipes\"", "TreeItem \"Archive\"");
     host.synced();
+    let unfolds = row_part(&mut host, "Archive", "chevron");
+    host.click(&unfolds);
     assert!(
         indent(&mut host, "Recipes") > indent(&mut host, "Archive"),
         "the block moved into the folder"

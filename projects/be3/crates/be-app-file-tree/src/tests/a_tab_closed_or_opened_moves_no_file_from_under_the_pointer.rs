@@ -15,7 +15,7 @@ fn a_tab_closed_or_opened_moves_no_file_from_under_the_pointer() {
         assert_eq!(fixture.test.rect_of(&file), before, "the pointer is on it");
         assert_eq!(fixture.test.shown(&recent), !listed);
 
-        fixture.test.hover(Pos2::new(400.0, 20.0));
+        fixture.test.hover(Pos2::new(-20.0, 20.0));
         fixture.settle();
         assert_ne!(fixture.test.rect_of(&file), before, "the pointer left");
         assert_eq!(fixture.test.shown(&recent), listed);

@@ -3,7 +3,7 @@ use super::*;
 /// Opens Manage accounts from the files' menu and adds an account on this device, named Ada,
 /// stopping before it is created.
 fn name_a_local_account(host: &mut HostTest) {
-    host.click("#file-tree.host-menu");
+    files_does(host, "host-menu");
     host.click("#host.menu.accounts");
     host.click("Button \"Add account\"");
     host.click("#account.local");
@@ -27,7 +27,7 @@ fn adds_a_local_account_with_only_a_display_name() {
     assert!(!host.tree().contains("Check that you saved them"));
     // The account is kept: the root lists it again when it next starts.
     host.restart();
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.accounts");
     host.wait("Label value=\"Ada\"");
     host.close();

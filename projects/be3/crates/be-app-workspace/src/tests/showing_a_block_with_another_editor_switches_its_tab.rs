@@ -19,12 +19,8 @@ fn with_editor(fixture: &mut Fixture, id: Uuid, editor: Uuid) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
             open: be_sdk_beui::OpenRequest {
-                block_id: id,
-                block_type: SHOWN_TYPE,
-                via: None,
                 editor: Some(editor),
-                at: None,
-                keyboard: false,
+                ..be_sdk_beui::OpenRequest::of(id, SHOWN_TYPE)
             },
             from: None,
         }),

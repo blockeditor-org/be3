@@ -9,11 +9,11 @@ fn a_sheet_rises_and_leaves_drawn_with_no_more_pipelines_than_a_start() {
         ..Options::default()
     });
     host.restart_on_a_phone("Pane \"Files\"");
-    host.wait("#file-tree.host-menu");
+    host.wait("#file-tree.filter");
     host.pause(500);
     let before = pipelines(&mut host);
     host.run(&["step", "on"]);
-    host.run(&["--no-settle", "tap", "#file-tree.host-menu"]);
+    host.run(&["--no-settle", "tap", "#dock.menu"]);
     for _ in 0..30 {
         host.pause(8);
     }

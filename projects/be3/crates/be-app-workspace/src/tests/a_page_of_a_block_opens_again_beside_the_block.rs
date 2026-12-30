@@ -1,23 +1,5 @@
 use super::*;
 
-fn show_page(fixture: &mut Fixture, block: Uuid) {
-    fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                block_id: block,
-                block_type: SHOWN_TYPE,
-                via: None,
-                editor: Some(PAGE_EDITOR),
-                at: None,
-                keyboard: false,
-            },
-            from: Some(block),
-        }),
-    ));
-    fixture.settle();
-    fixture.test.settle();
-}
-
 const PAGE_EDITOR: Uuid = Uuid::from_u128(0x3a_0201);
 
 /// A page of a block, in an editor the block named, is a document of its own: closed, it is
@@ -28,7 +10,9 @@ fn a_page_of_a_block_opens_again_beside_the_block() {
     let info = be_sdk_beui::BlockInfo::new(opened, SHOWN_TYPE, BlockParent::Root);
     fixture.test.store().add_block(info);
     show(&mut fixture, opened, None);
-    show_page(&mut fixture, opened);
+    let own = child_of(&fixture, opened);
+    let place = be_sdk_beui::PagePlace::Tab;
+    show_page(&mut fixture, opened, PAGE_EDITOR, place, Some(own));
     let page = |fixture: &mut Fixture| {
         let kept = kept_recent(fixture);
         let documents = kept.tabs().flat_map(|tab| tab.documents.clone());

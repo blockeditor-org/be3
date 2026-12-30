@@ -1,77 +1,40 @@
-use be_sdk_beui::be_block_content::{BlockContent, EditorView};
-use be_sdk_beui::shell::Shell;
-use be_sdk_beui::testing::open;
-use be_sdk_beui::{BlockQuery, Focus};
-use be_type_workspace::FolderContent;
+use be_sdk_beui::be_block_content::BlockContent;
 
 use super::*;
-use crate::root::rows::{Folded, Opened};
+use crate::root::rows::Opened;
 
-/// What is shown until then is not what was kept, so a press on it chooses nothing. A folder asked
-/// for meanwhile opens once it is read.
+/// What is shown until then is not what was kept, so a press on it chooses nothing.
 #[test]
 fn a_press_before_the_view_is_read_replaces_nothing_it_kept() {
-    let folder = |id: u128, kind: Uuid, name: &str| {
-        let mut folder = named_block(id, kind, MY_FILES, name);
+    let folder = |id: u128, name: &str| {
+        let mut folder = named_block(id, PLAIN, Uuid::from_u128(4), name);
         folder.references = vec![Uuid::from_u128(id + 1)];
         (named_block(id + 1, PLAIN, folder.id, "June"), folder)
     };
-    let (in_plans, plans) = folder(5, PLAIN, "Plans");
-    let (in_notes, notes) = folder(7, PLAIN, "Notes");
-    let (in_drafts, drafts) = folder(9, FolderContent::CONTENT_TYPE, "Drafts");
-    let mut late = editor();
-    let view = Uuid::from_u128(0xf);
-    let host = Host::default();
-    host.set_view_block(Some(view));
-    late.test = BeuiTest::new(open(&host, Uuid::from_u128(0xe)));
-    late.test.hold(None, EditorView::document(None));
-    late.host = host;
-    containers_hold_blocks(&mut late);
-    let mine = files_workspace(&late.host, &[plans.clone(), notes.clone(), drafts.clone()]);
-    let inside = [&in_plans, &in_notes, &in_drafts];
-    for block in [&mine, &plans, &notes, &drafts].into_iter().chain(inside) {
+    let (in_plans, plans) = folder(5, "Plans");
+    let (in_notes, notes) = folder(7, "Notes");
+    let mut mine = named_block(4, PLAIN, MY_FILES, "Mine");
+    mine.references = vec![plans.id, notes.id];
+    let mut late = page_unread(mine.clone(), Vec::new());
+    let kind = EditorViewContent::CONTENT_TYPE;
+    let view = BlockInfo::new(PAGE_VIEW, kind, BlockParent::Block(SHELL));
+    for block in [&mine, &plans, &notes, &in_plans, &in_notes, &view] {
         late.test.store().add_block(block.clone());
     }
-    let shown_by = BlockParent::Block(Uuid::from_u128(0xe));
-    let viewing = BlockInfo::new(view, EditorViewContent::CONTENT_TYPE, shown_by);
-    late.test.store().add_block(viewing);
     late.settle();
-    let deleted = |fixture: &Fixture| {
-        let watched = fixture.host.watched_blocks();
-        watched.contains(&BlockQuery::Detached)
-    };
-    for at in [plans.id.to_string(), "orphans".to_owned()] {
-        late.test.click(format!("file-tree.{at}.chevron"));
-        late.settle();
-    }
-    Shell::of(late.test.editor()).report_focus(Focus {
-        block_id: Some(drafts.id),
-        block_type: FolderContent::CONTENT_TYPE,
-        editor: None,
-        via: vec![MY_FILES],
-    });
+    late.test.click(format!("file-tree.{}.chevron", plans.id));
     late.settle();
-    let rows = |fixture: &mut Fixture| inside.map(|block| fixture.places(block.id).len());
-    assert_eq!(rows(&mut late), [0, 0, 0]);
-    assert!(!deleted(&late));
+    let rows =
+        |fixture: &Fixture| [&in_plans, &in_notes].map(|block| fixture.places(block.id).len());
+    assert_eq!(rows(&late), [0, 0]);
 
-    let mut kept = EditorView::document(None);
-    let mut folded = Folded::default();
-    folded.orphans_open = true;
-    let edits = [
-        (kept.root()).set_view_state(Some(notes.id), Some(&Opened(true)), 1, Uuid::nil()),
-        (kept.root()).set_view_state(None, Some(&folded), 1, Uuid::nil()),
-    ];
-    for edit in edits {
-        let edit = edit.expect("it is written");
-        kept.apply(&edit.expect("it is new"));
-    }
-    late.test.hold(Some(view), kept);
+    let mut kept = EditorViewContent::default();
+    let opened = kept
+        .root()
+        .set_view_state(Some(notes.id), Some(&Opened(true)), 1, Uuid::nil())
+        .expect("it is written");
+    kept.apply(&opened.expect("it is new"));
+    late.test.hold(Some(PAGE_VIEW), kept);
     late.settle();
-    assert_eq!(
-        rows(&mut late),
-        [0, 1, 1],
-        "what was kept, and what was asked for"
-    );
-    assert!(deleted(&late), "as it was kept");
+    assert_eq!(rows(&late), [0, 1], "what was kept");
 }

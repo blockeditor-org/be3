@@ -7,10 +7,11 @@ pub struct TabItem {
     pub id: Uuid,
     pub block_type: Uuid,
     pub editor: Option<Uuid>,
-    /// Whether it is a page of the block, which the block itself opened in another of its
-    /// editors (the settings' storage): a document of its own beside the block's.
+    /// Whether it was opened as a page (`OpenRequest::page`): the block in that editor, another
+    /// than the block's document (a folder in the files, the settings' storage).
     pub page: bool,
-    /// Where it goes as it is opened: after the document a link in opened it, in its tab.
+    /// Where it goes as it is opened: after the document a link in opened it, in its tab, or over
+    /// the page that opened it.
     pub opens_in: Option<DockOpensIn<TabId>>,
 }
 
@@ -40,13 +41,22 @@ impl TabItem {
         (self.id, self.editor.filter(|_| self.page))
     }
 
-    /// The editor a page of a block is named after, its name and its icon.
+    /// The editor a page of a block is named after, its name and its icon: one of the block's type
+    /// that the block doesn't open in by itself. Any other page is named after its block.
     pub(crate) fn page_editor<'a>(&self, types: &'a BlockCatalog) -> Option<&'a EditorEntry> {
-        types.editor(self.editor.filter(|_| self.page)?)
+        let editor = self.editor.filter(|_| self.page)?;
+        let another = types.edits(editor, self.block_type, None)
+            && types.own_editor(self.block_type, None) != Some(editor);
+        types.editor(editor).filter(|_| another)
     }
 
     pub fn after(mut self, tab: Option<TabId>) -> Self {
         self.opens_in = tab.map(DockOpensIn::After);
+        self
+    }
+
+    pub fn over(mut self, tab: Option<TabId>) -> Self {
+        self.opens_in = tab.map(DockOpensIn::Over);
         self
     }
 }

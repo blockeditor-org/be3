@@ -42,9 +42,7 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
 
     // My files, zoomed into, shows its blocks as tiles.
     host.click("TreeItem \"My files\"");
-    host.wait("#file-tree.view");
-    host.click("#file-tree.view");
-    host.click("#file-tree.display.large-icons");
+    files_arranged(&mut host, "display.large-icons");
     host.run(&["settle"]);
     host.run(&["settle"]);
     host.snapshot("a_closed_blocks_tile_in_large_icons_shows_its_thumbnail");
@@ -75,8 +73,7 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
         host.wait("#infinite-canvas.canvas");
         if shown_anew {
             for view in ["tree", "large-icons"] {
-                host.click("#file-tree.view");
-                host.click(&format!("#file-tree.display.{view}"));
+                files_arranged(&mut host, &format!("display.{view}"));
                 host.run(&["settle"]);
             }
         }
@@ -102,10 +99,9 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     // Closed while the tile, shown anew, is still opening its editor.
     host.double_click("ListBoxOption \"Canvas\"");
     host.wait("#infinite-canvas.canvas");
-    host.click("#file-tree.view");
-    host.click("#file-tree.display.tree");
-    host.click("#file-tree.view");
-    host.run(&["--no-settle", "click", "#file-tree.display.large-icons"]);
+    files_arranged(&mut host, "display.tree");
+    let icons = files_view(&mut host, "display.large-icons");
+    host.run(&["--no-settle", "click", &icons]);
     host.run(&["--no-settle", "click", "Button \"Close tab\""]);
     host.gone("#infinite-canvas.canvas");
     host.run(&["settle"]);

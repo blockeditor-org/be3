@@ -7,7 +7,7 @@ use super::*;
 #[test]
 fn a_local_accounts_block_menus_offer_no_share() {
     let mut host = HostTest::start(Options::default());
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.accounts");
     host.click("Button \"Add account\"");
     host.click("#account.local");
@@ -20,7 +20,7 @@ fn a_local_accounts_block_menus_offer_no_share() {
         !host.tree().contains("Shared with me"),
         "a local account's files show Shared with me"
     );
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.wait("#host.menu.status");
     host.gone("#host.menu.share-link");
     host.gone("#host.menu.contacts");

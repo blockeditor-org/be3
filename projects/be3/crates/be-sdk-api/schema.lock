@@ -607,6 +607,7 @@ struct DockBar
   9 display
   10 vertical
   11 like
+  12 lent
 
 struct DockBarEdge
   1 edge
@@ -1111,6 +1112,7 @@ struct Focus
 enum FrameChrome
   1 None
   2 Drawn
+  3 Held
 
 struct FrameReport
   1 screen
@@ -1806,6 +1808,7 @@ struct OpenRequest
   4 editor
   5 at
   6 keyboard
+  7 page
 
 struct Opening
   1 instance
@@ -1832,6 +1835,10 @@ enum OpeningKind
 enum Orientation
   1 Horizontal
   2 Vertical
+
+enum PagePlace
+  1 Over
+  2 Tab
 
 struct PaintingsPaintingsArgs
 

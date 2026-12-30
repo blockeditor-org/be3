@@ -11,7 +11,7 @@ fn a_restarted_host_starts_the_apps_it_had_in_use_before_their_first_use() {
     host.wait("No file open");
     host.restart();
     host.wait("No file open");
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");
     host.wait("#debug.apps.kill.be3.text");
     host.close();

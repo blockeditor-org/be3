@@ -37,6 +37,8 @@ const TEXT_BYTES: usize = 50 * 1024 * 1024;
 const LONG: Duration = Duration::from_secs(600);
 /// The server takes `be_server::log::MAX_ENTRIES_PER_MINUTE` messages a minute of an import.
 const SENDING: Duration = Duration::from_secs(1_800);
+/// Back from a folder's page over the files.
+const FILES_BACK: &str = "#dock.files.back";
 const BLOCK: &str = "#workspace.block";
 const SHAPE: &str = "infinite-canvas.entity.";
 /// Puts the text's caret at its start, which scrolls it to the top (select all, then Left), and
@@ -179,8 +181,7 @@ fn first_device(
     host.click("Button \"Personal\"")?;
     host.wait("Pane \"Files\"")?;
     host.run(&["settle"])?;
-    host.click("#file-tree.new")?;
-    host.click("MenuItem \"New in My files…\"")?;
+    host.files_does("new")?;
     host.click("ListBoxOption \"Folder\"")?;
     host.wait("TextInput \"Name\" value=\"Folder\" focused")?;
     host.run(&["key", "Enter"])?;
@@ -188,7 +189,7 @@ fn first_device(
     let folder = host.row_button("TreeItem \"Folder\"", ".more")?;
     host.click(&folder)?;
     host.click("#file-tree.zoom-in")?;
-    host.wait("#file-tree.back")?;
+    host.wait(FILES_BACK)?;
     host.click("Button \"Close tab\"")?;
     host.run(&["wait", "not", "Tab \"Folder\""])?;
     host.run(&["hurry", "off"])?;
@@ -334,11 +335,11 @@ fn second_device(
     be_tool_bench::time("second.open-organization", opening.elapsed());
     be_tool_bench::time("second.total", started.elapsed());
     host.run(&["hurry", "off"])?;
-    if !host.shown("#file-tree.back")? {
+    if !host.shown(FILES_BACK)? {
         let folder = host.row_button("TreeItem \"Folder\"", ".more")?;
         host.click(&folder)?;
         host.click("#file-tree.zoom-in")?;
-        host.wait("#file-tree.back")?;
+        host.wait(FILES_BACK)?;
     }
     let canvas = host.reopen(
         "TreeItem \"Canvas\"",
@@ -446,10 +447,28 @@ impl Host {
         Ok(phrase)
     }
 
+    /// The button that does `action` for the files' page: pinned in its dock's row, or in More, which
+    /// this opens.
+    fn files_button(&mut self, action: &str) -> Result<String, String> {
+        self.wait("#file-tree.filter")?;
+        let phone = self.shown("#dock.switch")?;
+        let row = if phone { "#dock" } else { "#dock.files" };
+        let pinned = format!("{row}.pin.child.file-tree.{action}");
+        if self.shown(&format!("{pinned} "))? {
+            return Ok(pinned);
+        }
+        self.click(&format!("{row}.menu"))?;
+        Ok(format!("{row}.menu.child.file-tree.{action}"))
+    }
+
+    fn files_does(&mut self, action: &str) -> Result<(), String> {
+        let button = self.files_button(action)?;
+        self.click(&button)
+    }
+
     /// Adds a block of the type `label` to My files, open in a tab.
     fn adds(&mut self, label: &str) -> Result<(), String> {
-        self.click("#file-tree.new")?;
-        self.click("MenuItem \"New in My files…\"")?;
+        self.files_does("new")?;
         self.click("#picker.search")?;
         self.run(&["type", label])?;
         self.click(&format!("ListBoxOption \"{label}\""))?;
@@ -470,8 +489,7 @@ impl Host {
     ) -> Result<(), String> {
         let path = settings.out.join("documents.block");
         std::fs::write(&path, file).map_err(|error| error.to_string())?;
-        self.click("#file-tree.new")?;
-        self.click("MenuItem \"New in My files…\"")?;
+        self.files_does("new")?;
         self.wait("#picker.new.import")?;
         self.gesture(
             name,
@@ -671,7 +689,7 @@ impl Host {
     }
 
     fn add(&mut self, label: &str, metric: &str) -> Result<(), String> {
-        self.click("#file-tree.new")?;
+        self.files_does("new")?;
         let item = format!("ListBoxOption \"{label}\"");
         self.wait(&item)?;
         let started = Instant::now();
@@ -754,7 +772,7 @@ impl Host {
     }
 
     fn export(&mut self, metric: &str, path: &Path) -> Result<Vec<u8>, String> {
-        self.click("#file-tree.back")?;
+        self.click(FILES_BACK)?;
         let folder = self.row_button("TreeItem \"Folder\"", ".more")?;
         self.click(&folder)?;
         self.click("#file-tree.export")?;
@@ -770,7 +788,7 @@ impl Host {
         be_tool_bench::count(&format!("{metric}-bytes"), bytes.len() as u64);
         self.click(&folder)?;
         self.click("#file-tree.zoom-in")?;
-        self.wait("#file-tree.back")?;
+        self.wait(FILES_BACK)?;
         Ok(bytes)
     }
 

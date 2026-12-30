@@ -726,13 +726,14 @@ impl Root {
         if !still {
             dock.keep_slabs();
         }
+        // Before what was picked, so that what that opens gives the keyboard back there.
+        if let Some(body) = dock.held.asked.take() {
+            children.focus_docked(Some(body));
+        }
         for (of, id) in dock.held.picked.take() {
             if let ActionOf::DockTab(tab) = of {
                 children.pick_docked(&hosted.app, tab.tab, id);
             }
-        }
-        if let Some(body) = dock.held.asked.take() {
-            children.focus_docked(Some(body));
         }
         dock.watch();
         let said = dock.take_messages();

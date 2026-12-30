@@ -23,7 +23,10 @@ fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_l
     // Switching organizations while a change is unsaved asks nothing, and keeps it.
     host.run(&["store", "hold"]);
     host.run(&["--no-settle", "type", "!"]);
-    host.run(&["--no-settle", "click", "#file-tree.host-menu"]);
+    host.run(&["--no-settle", "click", "#dock.files.menu"]);
+    host.run(&["--no-settle", "pause", "500"]);
+    let account = "#dock.files.menu.child.file-tree.host-menu";
+    host.run(&["--no-settle", "click", account]);
     host.run(&["--no-settle", "wait", "#host.menu.switch-organization"]);
     host.run(&["--no-settle", "click", "#host.menu.switch-organization"]);
     host.run(&["store", "now"]);
@@ -34,7 +37,7 @@ fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_l
     // until it is revoked.
     create_organization(&mut host, "Team");
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.invitations");
     host.wait(INVITATIONS);
     host.wait("Label value=\"No invitations yet.\"");
@@ -59,7 +62,7 @@ fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_l
 
     // Where the window has a share sheet, a link is shared with it too.
     host.restart_with_share_sheet();
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.invitations");
     host.click("Button \"New invite link\"");
     host.wait("#host.invite.share");
@@ -92,7 +95,10 @@ fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_l
     host.click("#text.surface");
     host.run(&["store", "hold"]);
     host.run(&["--no-settle", "type", "Notes"]);
-    host.run(&["--no-settle", "click", "#file-tree.host-menu"]);
+    host.run(&["--no-settle", "click", "#dock.files.menu"]);
+    host.run(&["--no-settle", "pause", "500"]);
+    let account = "#dock.files.menu.child.file-tree.host-menu";
+    host.run(&["--no-settle", "click", account]);
     host.run(&["--no-settle", "pause", "500"]);
     host.run(&["--no-settle", "click", "#host.menu.close"]);
     host.run(&["--no-settle", "pause", "1100"]);

@@ -11,7 +11,7 @@ fn the_block_stack_crashed_after_a_while_is_spawned_again() {
     host.expect_stops();
     host.run(&["settle"]);
     host.pause(31_000);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");
     host.wait("#debug.apps.crash.be3.stack");
     host.run(&["settle"]);

@@ -9,7 +9,7 @@ fn a_host_panel_over_a_canvas_draws_and_takes_its_presses() {
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");
     host.wait("#debug.apps.crash.be3.file-tree");
     host.run(&["settle"]);

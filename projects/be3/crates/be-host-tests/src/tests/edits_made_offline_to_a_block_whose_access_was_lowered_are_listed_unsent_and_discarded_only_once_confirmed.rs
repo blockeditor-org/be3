@@ -26,8 +26,7 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     ada_device.key("Escape");
     ada_device.pause(500);
     ada_device.gone("Dialog \"Contacts\"");
-    ada_device.click("#file-tree.new");
-    ada_device.click("#file-tree.new-workspace");
+    files_does(&mut ada_device, "new-workspace");
     ada_device.wait("TextInput \"Name\" value=\"New workspace\" focused");
     ada_device.type_text("Team");
     ada_device.key("Enter");
@@ -167,7 +166,7 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
 
 /// Opens the list of unsent edits from the host menu.
 fn open_list(host: &mut HostTest) {
-    host.click("#file-tree.host-menu");
+    files_does(host, "host-menu");
     host.click(UNSENT);
     host.wait(LIST);
 }
@@ -176,7 +175,7 @@ fn open_list(host: &mut HostTest) {
 fn close_list(host: &mut HostTest) {
     host.key("Escape");
     host.gone(LIST);
-    host.click("#file-tree.host-menu");
+    files_does(host, "host-menu");
     host.wait("#host.menu.status");
     host.gone(UNSENT);
     host.key("Escape");

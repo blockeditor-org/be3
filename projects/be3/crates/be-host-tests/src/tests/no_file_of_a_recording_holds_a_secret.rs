@@ -60,7 +60,7 @@ fn no_file_of_a_recording_holds_a_secret() {
         reports: true,
         ..Options::default()
     });
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.accounts");
     host.click("Button \"Add account\"");
     host.click("#account.custom");
@@ -76,7 +76,7 @@ fn no_file_of_a_recording_holds_a_secret() {
 
     host.restart();
     host.wait("Tap here when something goes wrong");
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.switch-organization");
     host.wait("Not recorded: root (a secret)");
     host.click("#host.join.link");

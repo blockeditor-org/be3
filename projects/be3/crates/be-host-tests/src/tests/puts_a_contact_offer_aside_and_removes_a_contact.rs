@@ -10,7 +10,7 @@ fn puts_a_contact_offer_aside_and_removes_a_contact() {
     let ada = server.account("Ada");
     let mut dev_device = HostTest::device(&dev);
     dev_device.run(&["settle"]);
-    dev_device.click("#file-tree.host-menu");
+    files_does(&mut dev_device, "host-menu");
     dev_device.click("#host.menu.contacts");
     dev_device.wait("Dialog \"Contacts\"");
     // The server never hears the request, so the link is never made meanwhile.

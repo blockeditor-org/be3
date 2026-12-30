@@ -16,7 +16,7 @@ fn shows_its_own_menu_button_where_no_editor_offers_one() {
     // resizes.
     let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.switch-session");
     host.click("Button \"New session of another type\"");
     host.click("MenuItem \"New Desktop session\"");

@@ -36,6 +36,7 @@ enum RowKey
   13 Pinned
   14 Recent
   15 RecentTab
+  16 RecentMore
 
 enum Sort
   1 BlockOrder
@@ -43,5 +44,3 @@ enum Sort
   3 Kind
   4 Created
   5 Size
-
-newtype Zoomed
