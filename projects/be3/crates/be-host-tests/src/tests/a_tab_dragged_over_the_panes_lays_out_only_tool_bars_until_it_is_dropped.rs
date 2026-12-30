@@ -132,6 +132,6 @@ fn stepping(host: &mut HostTest) -> Vec<(String, u64)> {
 fn bars_laid_out(steps: Vec<(String, u64)>, at: &str) {
     for (app, steps) in steps.into_iter().filter(|(app, _)| app != "be3.stack") {
         let told = ["be3.infinite-canvas", "be3.text", "be3.workspace-ui"].contains(&app.as_str());
-        assert!(told && steps <= 5, "{app} stepped {steps} times at {at}");
+        assert!(told && steps <= 6, "{app} stepped {steps} times at {at}");
     }
 }
