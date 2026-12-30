@@ -14,6 +14,7 @@ use crate::database_view::{DatabaseView, DatabaseViewContent};
 
 mod a_block_only_damaged_cells_link_leaves_the_database;
 mod a_cell_set_while_someone_clears_the_last_one_in_its_row_is_kept;
+mod a_copied_database_s_schema_and_view_name_the_copy;
 mod a_database_and_its_views_reference_what_they_link_to;
 mod a_database_follows_the_pages_and_databases_its_rows_link_to;
 mod a_database_grows_rows_to_fill_a_cell_and_drops_trailing_empty_ones;

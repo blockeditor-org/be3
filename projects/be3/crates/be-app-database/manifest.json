@@ -54,6 +54,7 @@
       "display_name": "Database",
       "icon": "\ue0ad",
       "color": [172, 145, 47],
+      "children": {"replace": true},
       "module": "database_types.wasm"
     },
     "schema": {
@@ -61,6 +62,7 @@
       "display_name": "Database Schema",
       "icon": "\ue4db",
       "color": [65, 145, 210],
+      "children": {"replace": true},
       "module": "database_types.wasm"
     },
     "view": {
@@ -69,6 +71,7 @@
       "icon": "\ue157",
       "color": [44, 158, 128],
       "exported_whole": true,
+      "children": {"replace": true},
       "module": "database_types.wasm"
     }
   },
