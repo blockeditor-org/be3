@@ -137,7 +137,8 @@ struct Shared {
     paste_shortcut: Cell<bool>,
     /// Whether the host has the platform's share sheet (`host.share-sheet`).
     share_sheet: Cell<bool>,
-    /// The person's preferences as the host resolved them last (`frame-request.preferences`).
+    /// The person's preferences as the root resolved them last (be-sdk-root's
+    /// `settings::preferences`).
     preferences: Cell<Preferences>,
 }
 
@@ -222,7 +223,7 @@ impl BeuiRoot {
         self.0.clock.set((time, wall_clock));
     }
 
-    /// The person's preferences as the host resolves them (`frame-request.preferences`), which
+    /// The person's preferences as the root resolves them (be-sdk-root's `settings::preferences`), which
     /// every document draws in from its next frame. Answers whether they changed, when each
     /// document needs that frame now.
     pub fn set_preferences(&self, preferences: Preferences) -> bool {

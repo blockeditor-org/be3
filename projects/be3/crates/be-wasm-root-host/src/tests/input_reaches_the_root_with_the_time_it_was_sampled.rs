@@ -29,7 +29,7 @@ fn input_reaches_the_root_with_the_time_it_was_sampled() {
                 time,
                 wall_clock: 0,
                 utc_offset: 0,
-                preferences: Default::default(),
+                device: Default::default(),
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: window(),

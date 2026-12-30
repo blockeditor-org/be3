@@ -57,17 +57,19 @@ pub(crate) fn begin(context: &beui::native::Context) {
     host::start(frame);
 }
 
-/// The preferences the platform has, and those its inspector sets, which the root puts the
-/// person's between, and whether the host draws effects.
-pub(crate) fn preference_sources(
+/// What the host says of the device: the preferences the platform has, and those its inspector
+/// sets, which the root puts the person's between, whether the host draws effects, and whether
+/// the device shows notifications.
+pub(crate) fn device(
     context: &beui::native::Context,
     effects: be_lib_ui_types::effect::HostEffects,
-) -> be_sdk_api::HostPreferenceSources {
+) -> be_lib_ui_types::HostDevice {
     let layers = context.preferences().layers();
-    be_sdk_api::HostPreferenceSources {
+    be_lib_ui_types::HostDevice {
         system: layers.layer(beui::PreferenceSource::System),
         developer: layers.layer(beui::PreferenceSource::Developer),
         effects,
+        push: be_host_base::push_device::state(),
     }
 }
 

@@ -12,9 +12,9 @@ use std::{
     task::{Poll, Waker},
 };
 
+use be_lib_ui_types::HostDevice;
 use be_lib_ui_types::effect::HostEffects;
 use be_lib_ui_types::{GlassUse, PreferenceLayer, Preferences, ThemeKind};
-use be_sdk_api::HostPreferenceSources;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::SessionSettings;
 
@@ -29,8 +29,8 @@ thread_local! {
 struct Session {
     /// What it goes by, as the host keeps it: without `displays`, which the host keeps itself.
     settings: SessionSettings,
-    /// The platform's and the inspector's, as the host last handed them (`preferences`).
-    sources: HostPreferenceSources,
+    /// The device, as the host last said it (`preferences`).
+    device: HostDevice,
     /// The tasks waiting for `settings` to change (`when_idle`).
     waiting: Vec<Waker>,
 }
@@ -102,36 +102,27 @@ pub fn relay(changed: impl Fn() + 'static, refused: impl Fn(String) + 'static) {
 }
 
 /// The person's preferences as the root draws in: those they chose over the platform's, under
-/// what the host's inspector sets, which `sources` holds as `be3:root`'s frame request does. The
-/// stack is told those as they change, for the Settings app to show.
-pub fn preferences(sources: &[u8]) -> Preferences {
-    let sources = match sources.is_empty() {
-        true => HostPreferenceSources::default(),
-        false => be_wasm_ops::decode(sources)
-            .expect("the host hands the root be-sdk-api's preference sources, encoded"),
-    };
-    let before = SESSION.with_borrow_mut(|held| std::mem::replace(&mut held.sources, sources));
-    if before != sources {
-        let telling = told(be_wasm_host_types::Lifecycle::Preferences {
-            system: sources.system,
-            developer: sources.developer,
-            effects: sources.effects,
-        });
+/// what the host's inspector sets, as `device` says in each frame request. The stack is told the
+/// device as it changes, for the Settings app to show.
+pub fn preferences(device: HostDevice) -> Preferences {
+    let before = SESSION.with_borrow_mut(|held| std::mem::replace(&mut held.device, device));
+    if before != device {
+        let telling = told(be_wasm_host_types::Lifecycle::Device(device));
         be_wasm_ops::guest::spawn(async move {
             let _ = telling.await;
         });
     }
-    sources
+    device
         .developer
         .over(chosen())
-        .over(sources.system)
+        .over(device.system)
         .resolve()
 }
 
 /// Whether window frames, bars and menus are drawn as glass, where the theme has glass: if the host
 /// draws it, and the person's setting has it here.
 pub fn glass() -> bool {
-    SESSION.with_borrow(|held| match (held.settings.glass, held.sources.effects) {
+    SESSION.with_borrow(|held| match (held.settings.glass, held.device.effects) {
         (GlassUse::Off, _) | (_, HostEffects::None) => false,
         (GlassUse::Automatic, effects) => effects == HostEffects::Drawn,
         (GlassUse::On, _) => true,

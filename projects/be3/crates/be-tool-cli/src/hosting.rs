@@ -171,7 +171,7 @@ impl Hosting {
                         .unwrap_or_default(),
                 ),
                 utc_offset: be_host_base::platform::utc_offset(),
-                preferences: Vec::new(),
+                device: Default::default(),
                 // It shows none, but lays out the host's own all the same.
                 windows: vec![ShownWindow {
                     window: None,

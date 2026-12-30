@@ -41,6 +41,7 @@ use be_sdk_api::ScreenPlacement;
 use be_sdk_api::ScreenRequest;
 use be_sdk_api::Scrim;
 use be_sdk_api::SurfaceSpec;
+use be_sdk_api::Surroundings;
 use be_sdk_api::TimedInput;
 use be_sdk_api::Vec2 as ViewVec2;
 use be_sdk_api::ViewId;
@@ -561,7 +562,7 @@ impl Embedded {
         let instance = instance(app.clone(), module);
         // Its session starts once the instance did (`hear`): how long the host takes to load and
         // link its module is not the app's to answer for.
-        let mut run = Run::new(Session::new(HOST_NAME, Some(surface)), preferences());
+        let mut run = Run::new(Session::new(HOST_NAME, Some(surface)), surroundings());
         // Held until the hello: the session does not run yet.
         let _ = run.queue([AppCall::Screens(Vec::new())]);
         run.pacing.need();
@@ -1605,8 +1606,8 @@ impl Embedded {
             state.spring_back();
             state.failed_session();
             state.flush();
-            // Told the person's preferences as they change.
-            if state.run.session.running() && state.run.preferences() != preferences() {
+            // Told its surroundings as they change.
+            if state.run.session.running() && state.run.surroundings() != surroundings() {
                 state.tell();
                 state.run.pacing.need();
             }
@@ -3290,7 +3291,7 @@ impl State {
                     let now = self.now;
                     self.run.session.start(millis(now));
                 }
-                let accepted = self.run.session.connect(&hello, self.run.preferences());
+                let accepted = self.run.session.connect(&hello, self.run.surroundings());
                 self.wire.accept(&accepted);
                 for editor in self.run.take_opening() {
                     self.open(editor);
@@ -3895,14 +3896,12 @@ impl State {
     }
 
     /// Tells the app what it has yet to hear of what every app is told once it runs: the fonts
-    /// its root's host bundles, the person's preferences (`set_preferences`), and the UTC offset
-    /// its host last gave it (`set_clock`).
+    /// its root's host bundles, and its surroundings.
     fn tell(&mut self) {
         let fonts = Rc::clone(&self.fonts);
         let telling = Telling {
             fonts: || (*fonts).clone(),
-            preferences: preferences(),
-            utc_offset: CLOCK.get().2,
+            surroundings: surroundings(),
         };
         let told = self.run.tell(telling);
         let send = self.run.send_for_frame(told);
@@ -4332,8 +4331,7 @@ thread_local! {
 /// Takes the host's wall clock, `wall` since the Unix epoch, at the frame clock's `now`, and
 /// its UTC offset in seconds, as the root's frame request says them (`frame-request`'s
 /// `wall-clock` and `utc-offset`): the apps it embeds are told the wall clock with each frame
-/// they draw, as be-host tells its own, and the offset as they say hello (a change of it later
-/// reaches only apps that start after).
+/// they draw, as be-host tells its own, and the offset in their surroundings.
 pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
     CLOCK.set((now, wall, utc_offset));
     FRAMES.set(FRAMES.get() + 1);
@@ -4382,8 +4380,7 @@ thread_local! {
 }
 
 /// Takes the person's preferences as the root's host resolves them (`frame-request`'s
-/// `preferences`): the apps it embeds are told them as they say hello, and again as they change,
-/// as be-host tells its own.
+/// `device`, `settings::preferences`), which the apps it embeds are told in their surroundings.
 pub fn set_preferences(preferences: Preferences) {
     PREFERENCES.set(preferences);
 }
@@ -4391,6 +4388,14 @@ pub fn set_preferences(preferences: Preferences) {
 /// The person's preferences as the root's frame last said (`set_preferences`).
 pub(crate) fn preferences() -> Preferences {
     PREFERENCES.get()
+}
+
+/// What the apps are told they draw by: as they say hello, and again as it changes.
+fn surroundings() -> Surroundings {
+    Surroundings {
+        preferences: preferences(),
+        utc_offset: CLOCK.get().2,
+    }
 }
 
 thread_local! {

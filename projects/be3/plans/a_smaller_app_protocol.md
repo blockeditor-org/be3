@@ -59,16 +59,9 @@ Done when no method or per-editor resource of the protocol takes an `EditorInsta
 A followed value is a `Watch<T>`, a stream with room for one item, whose changes are merged at the
 host until the app asks past the last; what must all arrive is a `Stream<T>`
 (projects/be3/crates/be-sdk-api/PROTOCOL.md). Each subject is a method that answers one of them. What
-is left are the exports the host waits on no answer from, and the records that say one thing
-together:
+is left are the exports the host waits on no answer from:
 
 - `surface_event` becomes the stream of the `surface` resource. Depends on: step 1.
-- What the same side serves of one subject becomes one record: the preferences and the UTC offset
-  (the root, on the app's connection); the account's role and the link base (the block stack, under
-  the editor's grant); the settings app's push device and preference sources. The storage usage stays
-  its own watch, as the host asks the server for it only while it is watched, and so do contacts and
-  mutes, which change apart. Whether the window is laid out for a phone is a call the shell makes
-  (`set_phone_layout`), not a watch.
 
 `screens` and `configure` go with step 7, which must cover the screens said without a draw
 (be-sdk-root's `embedded.rs` says an empty list).

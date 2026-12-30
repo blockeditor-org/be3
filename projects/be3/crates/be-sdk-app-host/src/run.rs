@@ -2,8 +2,8 @@
 //! its module started (projects/be3/guides/apps/runtime.md, When an app stops). A host keeps one
 //! `Run` per app and drives its pieces; an app that stops starts again as a new run.
 use be_sdk_api::{
-    AppInput, EditorInstanceId, Fonts, Preferences, ScreenId, ScreenLayout, ScreenPlacement,
-    ScreenRequest,
+    AppInput, EditorInstanceId, Fonts, ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest,
+    Surroundings,
 };
 
 use crate::{
@@ -38,31 +38,19 @@ pub struct Run<A> {
 /// What the host told the run that it tells every run: each is sent again only when it changes.
 struct Told {
     fonts: bool,
-    preferences: Preferences,
-    utc_offset: Option<i32>,
-}
-
-impl Told {
-    fn new(preferences: Preferences) -> Self {
-        Self {
-            fonts: false,
-            preferences,
-            utc_offset: None,
-        }
-    }
+    surroundings: Surroundings,
 }
 
 /// What the host tells its apps as it stands now, for `Run::tell`.
 pub struct Telling<F> {
     /// The fonts the host bundles, made only when the run has yet to hear them.
     pub fonts: F,
-    pub preferences: Preferences,
-    pub utc_offset: i32,
+    pub surroundings: Surroundings,
 }
 
 impl<A> Run<A> {
-    /// A first run, told `preferences` with its hello (`Run::preferences`).
-    pub fn new(session: Session, preferences: Preferences) -> Self {
+    /// A first run, told `surroundings` with its hello (`Run::surroundings`).
+    pub fn new(session: Session, surroundings: Surroundings) -> Self {
         Self {
             session,
             queued: Vec::new(),
@@ -73,7 +61,10 @@ impl<A> Run<A> {
             sent_at: None,
             screens: Vec::new(),
             layout: ScreenLayout::default(),
-            told: Told::new(preferences),
+            told: Told {
+                fonts: false,
+                surroundings,
+            },
         }
     }
 
@@ -195,8 +186,7 @@ impl<A> Run<A> {
                 AppCall::Input(AppInput::RunAction { view, .. }) => view.instance != editor,
                 AppCall::Surface(instance, _) => *instance != editor,
                 AppCall::Screens(_)
-                | AppCall::Preferences(_)
-                | AppCall::UtcOffset(_)
+                | AppCall::Surroundings(_)
                 | AppCall::Fonts(_)
                 | AppCall::Configure(_)
                 | AppCall::Draw { .. }
@@ -209,29 +199,23 @@ impl<A> Run<A> {
         true
     }
 
-    /// The preferences the app was last told, which the host's answer to its hello carries.
-    pub fn preferences(&self) -> Preferences {
-        self.told.preferences
+    /// The surroundings the app was last told, which the host's answer to its hello carries.
+    pub fn surroundings(&self) -> Surroundings {
+        self.told.surroundings
     }
 
-    /// What of `telling` the app has yet to be told: the fonts once, then the
-    /// preferences and the UTC offset whenever they change. All but the preferences wait
-    /// for the session to run; the preferences a starting app is told with its hello.
+    /// What of `telling` the app has yet to be told: the fonts once its session runs, and the
+    /// surroundings whenever they change from those a starting app is told with its hello.
     pub fn tell(&mut self, telling: Telling<impl FnOnce() -> Fonts>) -> Vec<AppCall> {
-        let running = self.session.running();
         let told = &mut self.told;
         let mut calls = Vec::new();
-        if running && !told.fonts {
+        if self.session.running() && !told.fonts {
             told.fonts = true;
             calls.push(AppCall::Fonts((telling.fonts)()));
         }
-        if told.preferences != telling.preferences {
-            told.preferences = telling.preferences;
-            calls.push(AppCall::Preferences(telling.preferences));
-        }
-        if running && told.utc_offset != Some(telling.utc_offset) {
-            told.utc_offset = Some(telling.utc_offset);
-            calls.push(AppCall::UtcOffset(telling.utc_offset));
+        if told.surroundings != telling.surroundings {
+            told.surroundings = telling.surroundings;
+            calls.push(AppCall::Surroundings(telling.surroundings));
         }
         calls
     }

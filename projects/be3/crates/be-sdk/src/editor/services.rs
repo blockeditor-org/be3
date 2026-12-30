@@ -10,8 +10,8 @@ use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{
-    AccountRole, BlockParent, Failure, FileFilter, FileSave, Focus, ImportedBlock, LinkBaseWatch,
-    RoleWatch, SavedFile, Watched,
+    AccountRole, BlockParent, Failure, FileFilter, FileSave, Focus, ImportedBlock, SavedFile,
+    StandingWatch, Watched,
 };
 use uuid::Uuid;
 
@@ -26,13 +26,14 @@ use crate::toolkit::hooks;
 impl Editor {
     /// The account's role in its organization, none until the host said which it is.
     pub fn role(&self) -> Live<Option<AccountRole>> {
-        self.watched::<RoleWatch>().map(Option::flatten)
+        self.watched::<StandingWatch>()
+            .map(|standing| standing.and_then(|standing| standing.role))
     }
 
     /// What links to blocks start with, empty on a local server and until the host said.
     pub fn link_base(&self) -> Live<String> {
-        self.watched::<LinkBaseWatch>()
-            .map(Option::unwrap_or_default)
+        self.watched::<StandingWatch>()
+            .map(|standing| standing.unwrap_or_default().link_base)
     }
 
     pub fn client_id(&self) -> Uuid {

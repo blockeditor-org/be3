@@ -1951,8 +1951,8 @@ pub mod services {
         /// Opens `url` in the person's browser, as an app's link. It answers at once.
         async fn open_link(instance: u64, app: String, url: String);
         /// Turns this device's notifications on or off (`be3:account`'s push switch), which the
-        /// platform does: answered once done, or why not. Whether they are on comes back as
-        /// `Lifecycle::PushDevice`.
+        /// platform does: answered once done, or why not. Whether they are on comes back in
+        /// `Lifecycle::Device`.
         async fn set_push_device(instance: u64, app: String, on: bool) -> Result<(), String>;
         /// Puts what an editor copied on the clipboard, every representation rendered
         /// (be-sdk-api's `ClipItem`s). It answers at once.

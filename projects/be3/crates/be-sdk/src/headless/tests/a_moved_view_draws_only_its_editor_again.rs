@@ -127,7 +127,7 @@ fn a_moved_view_draws_only_its_editor_again() {
             format: SurfaceFormat::Rgba8Unorm,
             render: true,
         }),
-        preferences: be_sdk_api::Preferences::default(),
+        surroundings: be_sdk_api::Surroundings::default(),
     })
     .unwrap();
     let (canvas, other) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));

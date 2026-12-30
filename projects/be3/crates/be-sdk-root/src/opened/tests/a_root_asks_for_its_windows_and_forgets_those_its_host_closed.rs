@@ -8,7 +8,7 @@ fn request(windows: Vec<ShownWindow>, reports: &[WindowReport]) -> FrameRequest 
         time: 0,
         wall_clock: 0,
         utc_offset: 0,
-        preferences: Vec::new(),
+        device: Default::default(),
         windows,
         reports: WindowReport::encode_all(reports),
         held: None,

@@ -10,7 +10,7 @@ fn accepted(app: &mut HeadlessApp) {
     app.accept(HelloAccepted {
         host_name: "test host".into(),
         surface: None,
-        preferences: be_sdk_api::Preferences::default(),
+        surroundings: be_sdk_api::Surroundings::default(),
     })
     .unwrap();
 }

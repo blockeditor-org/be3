@@ -16,9 +16,9 @@ pub(super) fn AppearanceSection(
     settings: Settings,
     read_only: Memo<bool>,
 ) -> NodeId {
-    let sources = Account::of(editor).preference_sources().signal();
-    let system = create_memo(move || sources.get().system.resolve());
-    let developer = create_memo(move || sources.get().developer);
+    let device = Account::of(editor).device().signal();
+    let system = create_memo(move || device.get().system.resolve());
+    let developer = create_memo(move || device.get().developer);
     let theme = DisplaySettings::theme_setting().with_default(Some(system.get_untracked().theme));
     let motion =
         DisplaySettings::motion_setting().with_default(Some(system.get_untracked().motion));
@@ -32,10 +32,10 @@ pub(super) fn AppearanceSection(
     let set_motion = settings.setter(&motion);
     // Only where it does something: this host may draw no glass, and not every theme has glass.
     let offers_glass = create_memo(move || {
-        let sources = sources.get();
+        let device = device.get();
         let theme = chosen_theme.get().or(below_theme.get());
-        let theme = theme.unwrap_or(sources.system.resolve().theme);
-        sources.effects != HostEffects::None && has_glass(theme)
+        let theme = theme.unwrap_or(device.system.resolve().theme);
+        device.effects != HostEffects::None && has_glass(theme)
     });
     let glass = DisplaySettings::glass_setting();
     let chosen_glass = settings.value(&glass);

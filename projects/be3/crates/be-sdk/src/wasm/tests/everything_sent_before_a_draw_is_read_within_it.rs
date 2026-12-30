@@ -1,4 +1,4 @@
-use be_sdk_api::{AppInput, Input, InputBatch, Preferences, shell_types::SurfaceEvent};
+use be_sdk_api::{AppInput, Input, InputBatch, Surroundings, shell_types::SurfaceEvent};
 use be_sdk_app_host::{calls::AppCall, wire::Wire};
 
 use super::*;
@@ -70,8 +70,7 @@ fn everything_sent_before_a_draw_is_read_within_it() {
     hear(&mut host, step(Vec::new()));
 
     host.send([
-        AppCall::Preferences(Preferences::default()),
-        AppCall::UtcOffset(3600),
+        AppCall::Surroundings(Surroundings::default()),
         AppCall::Screens(Vec::new()),
         typed("a"),
         command(),

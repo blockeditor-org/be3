@@ -1,4 +1,4 @@
-use be_sdk_api::RoleWatch;
+use be_sdk_api::{AccountStanding, StandingWatch};
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::{AccessLevel, AccountRole, BlockCommand, BlockInfo, BlockParent, BlockQuery};
 use be_type_workspace::WorkspaceContent;
@@ -44,9 +44,10 @@ fn a_block_whose_key_has_not_arrived_shows_locked_and_a_shared_workspace_can_be_
         "leaving a workspace someone shared asks the host to take this account off it"
     );
 
-    fixture
-        .test
-        .set_watched::<RoleWatch>(&Some(AccountRole::Administrator));
+    fixture.test.set_watched::<StandingWatch>(&AccountStanding {
+        role: Some(AccountRole::Administrator),
+        ..Default::default()
+    });
     fixture.settle();
     fixture.open_menu(team);
     assert!(fixture.offers("Rename"), "the workspace's menu is open");

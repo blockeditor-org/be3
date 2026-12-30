@@ -30,9 +30,9 @@ use be_wasm_root_api::{
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
     CoreView, CoreWait, HostTask, HostedBlock, HostingStands, InvitationRow, InvitationState,
-    Keeps, MemberRole, MemberRow, NewAccount, OpenableBlock, OrganizationRow,
-    OrganizationsListed, PairingApproval, ProfileRow, RoleChange, SavingState, SecretCommand,
-    ServerAccount, SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit,
+    Keeps, MemberRole, MemberRow, NewAccount, OpenableBlock, OrganizationRow, OrganizationsListed,
+    PairingApproval, ProfileRow, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside,
+    ShareAccess, SharePreview, SyncState, UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -2908,7 +2908,7 @@ impl frames::exports::Guest for Root {
                 Duration::from_nanos(request.wall_clock),
                 request.utc_offset,
             );
-            let preferences = be_sdk_root::settings::preferences(&request.preferences);
+            let preferences = be_sdk_root::settings::preferences(request.device);
             be_sdk_root::set_preferences(preferences);
             root.theme_background
                 .set(Theme::of(preferences.theme).background);

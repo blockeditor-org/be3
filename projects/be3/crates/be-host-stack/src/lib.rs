@@ -2380,22 +2380,9 @@ pub fn lifecycle(change: be_wasm_host_types::Lifecycle) {
         // and the stack's instance stops sealing as its steps end.
         Lifecycle::Unhurried => 3,
         Lifecycle::Rest { away, on_power } => return set_rest(Rest { away, on_power }),
-        // Published to the editors that watch it (`PushDeviceWatch`): the stack's instance's,
-        // which hear it from the root's host.
-        Lifecycle::PushDevice(state) => return be_host_base::push_device::set_state(state),
-        // Published to the editors that watch them (`PreferenceSourcesWatch`).
-        Lifecycle::Preferences {
-            system,
-            developer,
-            effects,
-        } => {
-            return be_host_base::watches::publish::<be_sdk_api::PreferenceSourcesWatch>(
-                &be_sdk_api::HostPreferenceSources {
-                    system,
-                    developer,
-                    effects,
-                },
-            );
+        // Published to the editors that watch it.
+        Lifecycle::Device(device) => {
+            return be_host_base::watches::publish::<be_sdk_api::DeviceWatch>(&device);
         }
         Lifecycle::SavesHeld(held) => return worker::hold_saves(held),
     };

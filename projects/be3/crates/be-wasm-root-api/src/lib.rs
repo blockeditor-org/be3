@@ -695,7 +695,7 @@ pub mod host {
         async fn let_go_dropped(file: u64);
         /// Turns this device's notifications on or off for an editor in the root's `instance`,
         /// which the platform does: answered once done, or why not (a platform that cannot show
-        /// them). Whether they are on the host tells as `Lifecycle::PushDevice`.
+        /// them). Whether they are on the host says with each frame (`HostDevice::push`).
         async fn set_push_device(instance: u64, on: bool) -> Result<(), String>;
         /// Offers the root's `placer` instance, as `image`, the picture `png`: its size, or none
         /// where it could not be decoded or offered.
@@ -1037,6 +1037,7 @@ pub mod input {
 /// The root's frame entry, which the host calls inline on its frame thread.
 #[be_wasm_ops::interface(package = "be3:root", export)]
 pub mod frames {
+    use be_lib_ui_types::HostDevice;
     pub use be_wasm_password::Masked;
     use be_wasm_schema::Schema;
 
@@ -1055,12 +1056,8 @@ pub mod frames {
         /// The host's time zone at `wall-clock`: seconds east of UTC, which a
         /// root adds to it to show the person's local time.
         pub utc_offset: i32,
-        /// The preferences the platform has, which the person's go over, and
-        /// those the host's inspector sets over them: be-sdk-api's
-        /// `HostPreferenceSources` as a call carries it
-        /// (`be_wasm_ops::encode`); none of either for
-        /// empty.
-        pub preferences: Vec<u8>,
+        /// What the device prefers of how it is drawn and what it can do.
+        pub device: HostDevice,
         /// Each window as it is drawn this frame, which the root lays its
         /// surfaces out in: the host's own (`window` none) first, then each the
         /// root opened (`frame-done.window-requests`) that is open, by the id
