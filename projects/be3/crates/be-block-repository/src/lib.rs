@@ -62,6 +62,9 @@ pub enum Action {
     MadeBranch {
         name: String,
     },
+    Discarded {
+        branch: String,
+    },
     Merged {
         branch: String,
     },
@@ -102,6 +105,9 @@ impl Action {
             Self::BroughtIn { branch } => format!("Brought in newer changes from {branch}"),
             Self::Switched { branch } => format!("Moved to {branch}"),
             Self::MadeBranch { name } => format!("Made the branch {name}"),
+            Self::Discarded { branch } => {
+                format!("Threw away what was not saved on {branch}")
+            }
             Self::Merged { branch } => format!("Combined {branch} into this one"),
             Self::Resolved { name, kept } => match kept {
                 Kept::Base => format!("Went back to the older version of {name}"),
@@ -256,9 +262,27 @@ pub struct Checkout {
     /// version holds yet stay on their branch while another is shown. One whose branch is gone
     /// stays too.
     pub changes: Map<String, CommitId>,
+    /// The changes another device rewrote while this one rewrote the same branch's, each with
+    /// that branch. They are listed as branches of their own (`Checkout::twins`).
+    pub apart: Map<CommitId, String>,
+    /// The change its blocks were last written as.
+    pub written: Option<CommitId>,
+    /// Set while its blocks are still to be written as the change shown: until then they don't
+    /// say what was changed on it.
+    pub writing: Option<Writing>,
     pub root: Option<BlockRef>,
     pub clean: Map<Uuid, CommitId>,
     pub conflicts: List<CheckoutConflict>,
+}
+
+/// What a checkout's blocks may read as still, with edits made since on top.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct Writing {
+    /// The changes they were written as before: one, or as many as devices apart wrote.
+    pub over: Vec<CommitId>,
+    /// When the writing began, in milliseconds.
+    pub since: i64,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -297,34 +321,81 @@ impl Checkout {
         };
         self.changes = changes.into_iter().collect();
     }
+
+    /// The changes `apart`, each with the name it goes by beside the `branches` of its
+    /// repository.
+    pub fn twins(&self, branches: &BTreeMap<String, CommitId>) -> Vec<(String, CommitId)> {
+        let mut taken = branches.clone();
+        taken.extend(self.changes.iter().map(|(name, id)| (name.clone(), *id)));
+        let mut twins = Vec::new();
+        for (change, of) in self.apart.iter() {
+            let name = kept_beside(&taken, of);
+            taken.insert(name.clone(), *change);
+            twins.push((name, *change));
+        }
+        twins
+    }
+
+    pub fn set_apart(&mut self, change: CommitId, branch: Option<&str>) {
+        let mut apart: BTreeMap<CommitId, String> = (*self.apart).clone();
+        match branch {
+            Some(branch) => apart.insert(change, branch.to_owned()),
+            None => apart.remove(&change),
+        };
+        self.apart = apart.into_iter().collect();
+    }
 }
 
 impl Root for Checkout {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6be3_7c5e_0a1d_4f6e_9c20_636b_6f75_0001);
 
-    /// A change both sides rewrote keeps both, as a branch both moved does
-    /// (`Repository::merge_in`), and beside the same name.
+    /// A change both sides rewrote keeps both: ours for its branch, theirs `apart`. One that
+    /// only one side rewrote stays though the other took it off its branch.
+    ///
+    /// Where both wrote the blocks, each as another change, the blocks are a mix of the two and
+    /// are to be written again, as ours: this device's blocks reach the server after this does,
+    /// and would mix into theirs.
     fn merge_in(
         base: &Document<Self>,
         ours: &Document<Self>,
         theirs: &Document<Self>,
     ) -> (Document<Self>, usize) {
         let (merged, conflicts) = Document::merge(base, ours, theirs);
-        let forked = forked(
-            &base.root().changes,
-            &ours.root().changes,
-            &theirs.root().changes,
-        );
-        if forked.is_empty() {
-            return (merged, conflicts);
-        }
+        let (base, ours, theirs) = (base.root(), ours.root(), theirs.root());
         let mut root = merged.root();
-        for (name, mine, other) in &forked {
-            root.set_change(name, Some(*other));
-            let beside = kept_beside(&root.changes, name);
-            root.set_change(&beside, Some(*mine));
+        let mut left = conflicts;
+        let names: BTreeSet<&String> = ours.changes.keys().chain(theirs.changes.keys()).collect();
+        for name in names {
+            let [before, mine, other] = [&base, &ours, &theirs].map(|side| side.change(name));
+            if mine == before || other == before || mine == other {
+                continue;
+            }
+            left = left.saturating_sub(1);
+            root.set_change(name, mine.or(other));
+            if let (Some(_), Some(other)) = (mine, other) {
+                root.set_apart(other, Some(name));
+            }
         }
-        (Document::new(&root), conflicts.saturating_sub(forked.len()))
+        if ours.written != base.written
+            && theirs.written != base.written
+            && ours.written != theirs.written
+        {
+            root.branch = ours.branch.clone();
+            root.written = ours.written;
+            let sides = [&ours, &theirs];
+            let begun = sides.map(|side| side.writing.clone().unwrap_or_default());
+            let over = sides.iter().filter_map(|side| side.working());
+            let over = over.chain(begun.iter().flat_map(|writing| writing.over.clone()));
+            let over: BTreeSet<CommitId> = over.collect();
+            let since = begun.iter().map(|writing| writing.since);
+            root.writing = Some(Writing {
+                over: over.into_iter().collect(),
+                since: since.filter(|since| *since > 0).min().unwrap_or(i64::MAX),
+            });
+            // What each side says of the blocks is told anew as they are written.
+            left = 0;
+        }
+        (Document::new(&root), left)
     }
 }
 

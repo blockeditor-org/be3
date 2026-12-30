@@ -2786,6 +2786,20 @@ impl<S: ObjectStore> Peer<S> {
         self.write_content_under(key, content_type, parts).await
     }
 
+    /// The content of `manifest` as a commit of `block` made now would name it: the same, but for
+    /// the parts sealed under another key, which are sealed again and kept on this device.
+    pub async fn sealed_for(
+        &self,
+        block: Uuid,
+        manifest: Manifest,
+    ) -> Result<Manifest, ClientError> {
+        let parts = manifest
+            .root
+            .map_or_else(|| Part::from(Vec::new()), Part::Reused);
+        self.write_content_kept(block, manifest.content_type, parts)
+            .await
+    }
+
     /// `write_content` for a commit headed for the outbox (`prepare_write`): written here and
     /// uploaded only with that commit, which is judged before it is sent, so offline it takes
     /// the key at hand (`sealing_key_kept`).
@@ -5108,13 +5122,7 @@ impl<S: ObjectStore> Peer<S> {
             Content::Encoded(content_type, parts) => {
                 self.write_content_kept(block, content_type, parts).await?
             }
-            Content::Written(manifest) => {
-                let parts = manifest
-                    .root
-                    .map_or_else(|| Part::from(Vec::new()), Part::Reused);
-                self.write_content_kept(block, manifest.content_type, parts)
-                    .await?
-            }
+            Content::Written(manifest) => self.sealed_for(block, manifest).await?,
         };
         let mut parents = Vec::new();
         if let Some((base, ours)) = write.merging {

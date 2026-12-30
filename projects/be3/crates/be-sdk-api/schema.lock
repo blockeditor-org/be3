@@ -2585,12 +2585,16 @@ enum VersionCommand
   10 Fork
   11 PullUpstream
   12 PushUpstream
+  13 Discard
 
 struct VersionCommand#Adopt
   1 block_id
 
 struct VersionCommand#CreateBranch
   1 name
+
+struct VersionCommand#Discard
+  1 branch
 
 struct VersionCommand#Finish
   1 description

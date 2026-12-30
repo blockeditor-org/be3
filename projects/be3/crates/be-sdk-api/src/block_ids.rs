@@ -362,6 +362,7 @@ impl VersionCommand {
             | Self::Finish { .. }
             | Self::Update
             | Self::Switch { .. }
+            | Self::Discard { .. }
             | Self::Merge { .. }
             | Self::Undo { .. } => true,
             Self::CreateBranch { .. }
@@ -381,6 +382,7 @@ impl VersionCommand {
             | Self::Update
             | Self::Switch { .. }
             | Self::CreateBranch { .. }
+            | Self::Discard { .. }
             | Self::Merge { .. }
             | Self::Undo { .. }
             | Self::NewCheckout { .. }

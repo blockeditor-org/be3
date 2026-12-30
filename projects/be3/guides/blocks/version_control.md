@@ -36,9 +36,19 @@ rewritten, conflicts are data, and every operation can be undone.
   moved meanwhile is shown as it was left, and is behind (`VersionStatus::behind`) until
   `Update`. A new branch takes the change along. Undoing a step acts on the branch its change is
   on, shown or not. A change whose branch is gone (its making was undone) stays listed with no
-  version (`VersionBranch::head`), and `Finish` makes the branch again. Two devices that rewrote
-  one branch's change apart keep both, the second as `main-2`, as `Repository::merge_in` keeps
-  branches; it is listed once the two hold different things.
+  version (`VersionBranch::head`): `Finish` makes the branch again, `Discard` lets go of it. Two
+  devices that rewrote one branch's change apart keep both, one beside the branch
+  (`Checkout::apart`), named `main-2` where it is shown (`Checkout::twins`), until sealing the
+  branch's finds that it holds the same.
+- **Writing the blocks can stop anywhere** (be-host-stack/src/version/writing.rs). A command that
+  shows another change first saves that in the checkout, with the changes its blocks may still
+  read as (`Checkout::writing`), then writes them block by block, then takes the mark off. While
+  the mark stands nothing is snapshotted: the next command finishes the writing first, and so does
+  a stack that starts, or connects again, and finds it. What a block was last written as is told
+  by its history, so writing it twice, here and on another device, changes nothing, and what
+  someone typed since is brought over and counts as a change of the branch now shown. Two devices
+  that each moved to another branch apart leave the blocks a mix of both: merging the checkout
+  sets the mark, and the branch of the device that merges is shown.
 - **Conflicts are data.** `be_block_vcs::merge` records each conflict in the
   merged tree with each side's entry and carries existing ones until resolved.
   Bringing changes in and combining a branch (a second parent, of what is saved on it) never
