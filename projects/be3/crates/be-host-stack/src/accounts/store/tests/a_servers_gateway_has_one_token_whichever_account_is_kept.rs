@@ -1,20 +1,23 @@
 use super::*;
 
 /// The token of a server's gateway is the server's: whichever of its accounts is saved, again or
-/// anew, or removed, it stays until the last is gone, in the store's copy as in the file.
+/// anew, or removed, and however its address is typed, it stays until the last is gone, in the store's copy as in the file.
 #[test]
 fn a_servers_gateway_has_one_token_whichever_account_is_kept() {
     let path = std::env::temp_dir().join(format!("be-host-state-{}.sqlite3", Uuid::new_v4()));
     let server = ServerLocation::Remote("https://blocks.example.com".to_owned());
     let (ada, grace) = (
         account(server.clone(), "ada@example.com"),
-        account(server.clone(), "grace@example.com"),
+        account(
+            ServerLocation::Remote("https://Blocks.Example.com".to_owned()),
+            "grace@example.com",
+        ),
     );
     let store = AccountStore::open(&path).unwrap();
     let token = |store: &AccountStore| {
         let held = store.gateway(&server);
         let read = AccountKeeper::open(&path).unwrap().gateways().unwrap();
-        assert_eq!(read.get(server.key()).cloned(), held);
+        assert_eq!(read.get("blocks.example.com").cloned(), held);
         held
     };
     store.save_account(&ada).unwrap();

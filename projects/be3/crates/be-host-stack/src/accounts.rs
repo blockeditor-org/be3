@@ -154,9 +154,11 @@ pub const LOGIN_POLL_EVERY: std::time::Duration = std::time::Duration::from_secs
 /// `check_now`, which gives up on a poll not answered yet: a page frozen meanwhile may never hear
 /// it, and the server answers an approval again. A poll the server finds too soon slows them down
 /// (RFC 8628). The approval names the account and carries its token, so nothing is left to fail
-/// once it is heard.
+/// once it is heard. `gateway` is the token given for the gateway in front of the server, if one
+/// was (`be_block_client::call_once`).
 pub async fn browser_login(
     server_url: String,
+    gateway: Option<String>,
     begun: Option<Begun>,
     notify: impl FnOnce(Begun),
     mut check_now: tokio::sync::mpsc::UnboundedReceiver<()>,
@@ -166,7 +168,7 @@ pub async fn browser_login(
     use futures_util::future::{Either, select};
     use std::time::Duration;
     let step = |step: DeviceLoginStep| {
-        be_block_client::call_once(&server_url, move |peer| {
+        be_block_client::call_once(&server_url, gateway.as_deref(), move |peer| {
             server::client::device_login(peer, step)
         })
     };

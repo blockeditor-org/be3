@@ -53,12 +53,16 @@ async fn fetch(request: Request) -> Result<be_wasm_capabilities_api::net::Respon
         .unwrap_or_else(|error| Err(Failure::Failed(format!("the host answered {error:?}"))))
 }
 
-/// Posts `body` to `url`, past the server's gateway with the token this device holds for it and
+/// Posts `body` to `url`, past the server's `gateway` with the header of its token and
 /// the cookie a browser keeps (projects/be3/guides/hosting.md), and answers the frames of the
 /// answer.
-pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, ClientError> {
-    let headers = gateway(url);
-    let token = !headers.is_empty();
+pub(crate) async fn post_once(
+    url: &str,
+    gateway: Option<(String, String)>,
+    body: &[u8],
+) -> Result<Vec<Vec<u8>>, ClientError> {
+    let token = gateway.is_some();
+    let headers = headers(gateway.as_slice());
     let answered = fetch(Request {
         method: "POST".to_owned(),
         url: url.to_owned(),

@@ -71,9 +71,12 @@ pub fn call_url(server_url: &str) -> String {
 
 /// Makes one call that needs no sign-in (beginning or polling a browser sign-in, or reading an
 /// invitation) as a one-shot post: a greeting and the call, answered and closed. Signing in
-/// holds no connection open while a person approves it in their browser.
+/// holds no connection open while a person approves it in their browser. `gateway` is the token
+/// for the gateway in front of the server, in place of the one held for it (`authorize`), which it
+/// leaves alone.
 pub async fn call_once<T, F>(
     server_url: &str,
+    gateway: Option<&str>,
     start: impl FnOnce(&be_wasm_ops::net::Peer) -> F,
 ) -> Result<T, ClientError>
 where
@@ -92,7 +95,12 @@ where
     while let Ok(frame) = sent.try_recv() {
         body.extend_from_slice(&transport::framed(&frame));
     }
-    let answer = transport::post_once(&call_url(server_url), &body).await?;
+    let url = call_url(server_url);
+    let gateway = match gateway {
+        Some(token) => Some(gateway_token(token)),
+        None => gateway_header(&url),
+    };
+    let answer = transport::post_once(&url, gateway, &body).await?;
     let mut answer = answer.into_iter();
     let greeting = answer.next();
     let theirs = greeting
@@ -119,22 +127,19 @@ where
 
 static AUTHORIZATION: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
 
-/// Holds `token` for the gateway in front of the server at `server_url`, in place of the one held
-/// for it: an empty one replaces none.
-pub fn authorize(server_url: &str, token: &str) {
-    let (origin, token) = (origin(server_url), token.trim());
-    if token.is_empty() {
-        return;
-    }
-    let mut held = AUTHORIZATION.lock().unwrap();
-    held.retain(|(known, _)| *known != origin);
-    held.push((origin, token.to_owned()));
+/// Holds these tokens for the gateways in front of the servers at these addresses, in place of
+/// every one held before.
+pub fn authorize<'a>(gateways: impl IntoIterator<Item = (&'a str, &'a str)>) {
+    let gateways = (gateways.into_iter())
+        .map(|(server_url, token)| (origin(server_url), token.trim().to_owned()))
+        .filter(|(_, token)| !token.is_empty())
+        .collect();
+    *AUTHORIZATION.lock().unwrap() = gateways;
 }
 
 /// The header a request to `url` carries for the gateway in front of its server, when this device
 /// holds a token for it (`authorize`): on every socket and post. A browser sets none on a socket,
 /// where the gateway's cookie stands for it (`Request::cookies`).
-#[cfg(any(not(target_arch = "wasm32"), be_guest))]
 pub(crate) fn gateway_header(url: &str) -> Option<(String, String)> {
     let origin = origin(url);
     AUTHORIZATION
@@ -142,10 +147,16 @@ pub(crate) fn gateway_header(url: &str) -> Option<(String, String)> {
         .unwrap()
         .iter()
         .find(|(known, _)| *known == origin)
-        .map(|(_, token)| ("be3-gateway-authorization".to_owned(), token.clone()))
+        .map(|(_, token)| gateway_token(token))
 }
 
-fn origin(url: &str) -> String {
+fn gateway_token(token: &str) -> (String, String) {
+    ("be3-gateway-authorization".to_owned(), token.to_owned())
+}
+
+/// The server a `url` is of, however its scheme and the case of its host are written: what a
+/// gateway's token is held by.
+pub fn origin(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     rest.split(['/', '?', '#'])
         .next()

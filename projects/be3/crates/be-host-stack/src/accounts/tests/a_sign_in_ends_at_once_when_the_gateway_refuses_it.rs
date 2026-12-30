@@ -20,6 +20,7 @@ async fn a_sign_in_ends_at_once_when_the_gateway_refuses_it() {
     check_now.send(()).unwrap();
     let login = browser_login(
         url,
+        None,
         Some(begun(i64::MAX)),
         |_| (),
         checks,

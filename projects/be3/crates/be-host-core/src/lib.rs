@@ -592,8 +592,9 @@ impl StackState {
         self.gateway_given = false;
     }
 
-    /// The block stack that runs is to be another's, which counts the refusals it hears anew.
-    pub fn gateway_counted_anew(&mut self) {
+    /// Stops the block stack. The next counts the refusals it hears anew.
+    pub fn stop(&mut self) {
+        be_host_stack::stop();
         self.gateway_answered = 0;
     }
 

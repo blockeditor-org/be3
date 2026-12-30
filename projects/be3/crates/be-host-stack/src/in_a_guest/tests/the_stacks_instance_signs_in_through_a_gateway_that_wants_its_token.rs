@@ -96,13 +96,22 @@ fn the_stacks_instance_signs_in_through_a_gateway_that_wants_its_token() {
             Some("another"),
             "The gateway token isn’t right. Check it and try again.",
         ),
+        // The one typed before was that sign-in's alone.
+        (None, "This server needs a gateway token."),
     ] {
         view = sign_in(&mut served, &view, &url, typed);
         assert_eq!(view.sign_in_error.as_deref(), Some(told), "with {typed:?}");
     }
     view = sign_in(&mut served, &view, &url, Some(TOKEN));
-    let signing_in = view.signing_in.expect("the server gave a sign-in");
+    let signing_in = view.signing_in.as_ref().expect("the server gave a sign-in");
     assert!(signing_in.browser.is_some(), "{signing_in:?}");
+    // One not finished gives its token to nothing else.
+    let cancelled = stack::ask_core(&mut served.connection, CoreCommand::CancelSignIn);
+    served.answer(cancelled);
+    view.signing_in = None;
+    view = sign_in(&mut served, &view, &url, None);
+    let told = view.sign_in_error.as_deref();
+    assert_eq!(told, Some("This server needs a gateway token."));
     drop(served);
     let _ = std::fs::remove_dir_all(&directory);
 }

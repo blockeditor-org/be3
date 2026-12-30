@@ -22,8 +22,12 @@ pub(crate) fn spawn(future: impl Future<Output = ()> + 'static) {
 
 /// Posts `body` to `url` with `fetch`, sending the page's cookies for the server's origin (the
 /// gateway's; projects/be3/guides/hosting.md), and answers the frames of the answer. No content type is set,
-/// so the post needs no preflight.
-pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, ClientError> {
+/// so the post needs no preflight, and no header for the gateway.
+pub(crate) async fn post_once(
+    url: &str,
+    _: Option<(String, String)>,
+    body: &[u8],
+) -> Result<Vec<Vec<u8>>, ClientError> {
     let (status, bytes) = post(url, body).await.map_err(ClientError::Disconnected)?;
     if status != 200 {
         return Err(super::refused(status, &bytes, false));

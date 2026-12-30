@@ -273,11 +273,11 @@ impl InstanceCore {
             return;
         }
         if !state.signed_in {
-            be_host_stack::stop();
+            state.stop();
             return;
         }
         if state.organization.is_none() || state.locked() {
-            be_host_stack::stop();
+            state.stop();
             state.load_organizations_if_needed();
             return;
         }
@@ -334,9 +334,8 @@ impl InstanceCore {
                 // for its editors goes with it: `run` starts the next one's.
                 StackEvent::OrganizationOpened | StackEvent::AccountSwitched => {
                     if self.running {
-                        be_host_stack::stop();
+                        self.stack.stop();
                     }
-                    self.stack.gateway_counted_anew();
                     be_host_stack::offline_choice::forget();
                     be_host_stack::unread::forget();
                 }
@@ -376,7 +375,7 @@ impl Core for InstanceCore {
                 if unreadable {
                     // None is started over what is left but by the root's next instance.
                     self.running = false;
-                    be_host_stack::stop();
+                    self.stack.stop();
                     if let Some(config) = self.stack.stack_config(self.data.clone())
                         && let Err(error) = be_host_stack::start_over(&config, keeps)
                     {
@@ -557,7 +556,7 @@ fn hosting_config(task: &HostTask, data: &Path) -> Option<be_host_stack::Config>
             .to_owned()
     };
     if let Some(token) = &task.gateway {
-        be_block_client::authorize(&task.server, &text(token));
+        be_block_client::authorize([(task.server.as_str(), text(token).as_str())]);
     }
     Some(be_host_stack::Config {
         local: false,
