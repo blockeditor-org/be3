@@ -833,19 +833,10 @@ impl Versions {
                 }
             }
             if conflicted {
-                plan.tree.conflicts.insert(
-                    merge.block,
-                    be_block_vcs::Conflict::between(
-                        ConflictKind::Content,
-                        merge.block,
-                        base,
-                        ours,
-                        theirs,
-                    ),
-                );
+                plan.tree.conflicts.insert(merge.block, merge.sides);
             }
         }
-        Ok(plan.tree)
+        Ok(plan.into_tree())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2853,7 +2844,7 @@ async fn merge_content(
         .merge(
             (context.peer, context.shared),
             merge.content_type,
-            [&merge.base, &merge.ours, &merge.theirs].map(Option::as_ref),
+            [Side::Base, Side::Ours, Side::Theirs].map(|side| merge.sides.content(side)),
         )
         .await;
     let merged = match merged {
@@ -2862,7 +2853,12 @@ async fn merge_content(
         merged => merged.map_err(failed)?,
     };
     let Some(merged) = merged else {
-        return Ok((merge.ours.clone(), Vec::new(), None, true));
+        return Ok((
+            merge.sides.content(Side::Ours).cloned(),
+            Vec::new(),
+            None,
+            true,
+        ));
     };
     let manifest = context
         .peer

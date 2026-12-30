@@ -103,9 +103,8 @@ fn identity(hash: Hash) -> Manifest {
     }
 }
 
-fn identity_hash(manifest: &Option<Manifest>) -> Option<Hash> {
+fn identity_hash(manifest: Option<&Manifest>) -> Option<Hash> {
     manifest
-        .as_ref()
         .and_then(|manifest| manifest.root)
         .map(PartRef::hash)
 }
@@ -649,7 +648,10 @@ impl<S: ObjectStore> Pass<'_, S> {
         for merge in std::mem::take(&mut plan.contents) {
             let id = merge.block;
             let label = self.label(&plan.tree, id);
-            let Some(local) = self.read_file(id, identity_hash(&merge.ours)) else {
+            let Some(local) = self.read_file(
+                id,
+                identity_hash(merge.sides.content(be_block_vcs::Side::Ours)),
+            ) else {
                 self.failed.insert(id);
                 self.report.retry = true;
                 continue;
@@ -1108,7 +1110,7 @@ impl<S: ObjectStore> Pass<'_, S> {
                 _ => {
                     let bytes = match self.merged.get(&id) {
                         Some(bytes) => Some(bytes.clone()),
-                        None => self.read_file(id, identity_hash(&entry.content)),
+                        None => self.read_file(id, identity_hash(entry.content.as_ref())),
                     };
                     let Some(bytes) = bytes else {
                         self.failed.insert(id);
@@ -1249,7 +1251,7 @@ impl<S: ObjectStore> Pass<'_, S> {
                 true => {
                     let bytes = match self.merged.get(&id) {
                         Some(bytes) => Some(bytes.clone()),
-                        None => self.read_file(id, identity_hash(&wanted.content)),
+                        None => self.read_file(id, identity_hash(wanted.content.as_ref())),
                     };
                     let Some(bytes) = bytes else {
                         self.failed.insert(id);
@@ -1652,7 +1654,7 @@ impl<S: ObjectStore> Pass<'_, S> {
             let content = match plain_of(block.block_type) {
                 Plain::Directory => None,
                 Plain::None => head.map(|head| head.hash()),
-                Plain::File => identity_hash(&entry.content),
+                Plain::File => identity_hash(entry.content.as_ref()),
             };
             records.insert(
                 *id,

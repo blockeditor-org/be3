@@ -7,6 +7,7 @@ use be_block_content::{BlockMetadata, NAME};
 use be_block_store::{CommitStore, ObjectStore, StoreError, Vault};
 use be_lib_parts::Manifest;
 use be_wasm_schema::Schema;
+use std::borrow::Cow;
 use uuid::Uuid;
 
 pub const TREE_CONTENT_TYPE: Uuid = Uuid::from_u128(0x6be3_7c5e_0a1d_4f6e_9c20_7472_6565_0001);
@@ -168,6 +169,9 @@ pub struct Conflict {
     pub base: Option<Entry>,
     pub ours: Option<Entry>,
     pub theirs: Option<Entry>,
+    /// What the merge that found it put in the tree, by which a later merge knows what was
+    /// changed since (`Conflict::ours_now`).
+    pub merged: Option<Entry>,
 }
 
 impl Conflict {
@@ -183,7 +187,33 @@ impl Conflict {
             base: base.entries.get(&block).cloned(),
             ours: ours.entries.get(&block).cloned(),
             theirs: theirs.entries.get(&block).cloned(),
+            merged: None,
         }
+    }
+
+    /// Our side with what was changed since the merge, of which the tree now holds `now`: none
+    /// where that change was made to what only the merge put there, as text showing both sides.
+    fn ours_now(&self, now: &Entry) -> Option<Option<Entry>> {
+        let merged = self.merged.as_ref()?;
+        let content = |entry: &Entry| (entry.content.clone(), entry.references.clone());
+        let Some(ours) = &self.ours else {
+            let unchanged = now.parent == merged.parent
+                && now.metadata.defined == merged.metadata.defined
+                && content(now) == content(merged);
+            return unchanged.then_some(None);
+        };
+        let mut kept = now.clone();
+        kept.parent = pick(&merged.parent, &now.parent, &ours.parent)?;
+        kept.metadata.defined = pick(
+            &merged.metadata.defined,
+            &now.metadata.defined,
+            &ours.metadata.defined,
+        )?;
+        (kept.content, kept.references) = pick(&content(merged), &content(now), &content(ours))?;
+        if kept.content != now.content {
+            kept.metadata.derived.clone_from(&ours.metadata.derived);
+        }
+        Some(Some(kept))
     }
 
     pub fn side(&self, side: Side) -> Option<&Entry> {
@@ -192,6 +222,10 @@ impl Conflict {
             Side::Ours => self.ours.as_ref(),
             Side::Theirs => self.theirs.as_ref(),
         }
+    }
+
+    pub fn content(&self, side: Side) -> Option<&Manifest> {
+        self.side(side).and_then(|entry| entry.content.as_ref())
     }
 
     pub fn sides(&self) -> impl Iterator<Item = &Entry> {
@@ -203,15 +237,27 @@ impl Conflict {
 pub struct ContentMerge {
     pub block: Uuid,
     pub content_type: Uuid,
-    pub base: Option<Manifest>,
-    pub ours: Option<Manifest>,
-    pub theirs: Option<Manifest>,
+    /// The sides, and the conflict it is where their contents do not combine.
+    pub sides: Conflict,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Plan {
     pub tree: Tree,
     pub contents: Vec<ContentMerge>,
+}
+
+impl Plan {
+    /// The merged tree, its `contents` in it.
+    pub fn into_tree(self) -> Tree {
+        let mut tree = self.tree;
+        for (block, conflict) in &mut tree.conflicts {
+            if conflict.merged.is_none() {
+                conflict.merged = tree.entries.get(block).cloned();
+            }
+        }
+        tree
+    }
 }
 
 struct Sides<'a> {
@@ -229,6 +275,36 @@ impl Sides<'_> {
     }
 }
 
+/// `base` and `ours` with each block that is in conflict because of what `base` has of it as before
+/// the merge that found the conflict: what it was and what was made of it there. A change taken
+/// onto one branch, where it conflicts, and then to another (or back to its own) is so merged
+/// with that one alone, rather than what the first left of it.
+fn unmerged<'a>(base: &'a Tree, ours: &'a Tree) -> (Cow<'a, Tree>, Cow<'a, Tree>) {
+    let mut before = (Cow::Borrowed(base), Cow::Borrowed(ours));
+    for (block, conflict) in &ours.conflicts {
+        if base.conflicts.get(block) == Some(conflict)
+            || base.entries.get(block) != conflict.theirs.as_ref()
+        {
+            continue;
+        }
+        let now = ours.entries.get(block);
+        let Some(kept) = now.and_then(|now| conflict.ours_now(now)) else {
+            continue;
+        };
+        for (tree, entry) in [
+            (before.0.to_mut(), conflict.base.clone()),
+            (before.1.to_mut(), kept),
+        ] {
+            match entry {
+                Some(entry) => tree.entries.insert(*block, entry),
+                None => tree.entries.remove(block),
+            };
+        }
+        before.1.to_mut().conflicts.remove(block);
+    }
+    before
+}
+
 pub fn merge(base: &Tree, ours: &Tree, theirs: &Tree) -> Plan {
     let mut plan = Plan {
         tree: Tree {
@@ -237,6 +313,7 @@ pub fn merge(base: &Tree, ours: &Tree, theirs: &Tree) -> Plan {
         },
         ..Plan::default()
     };
+    let (base, ours) = &unmerged(base, ours);
     let sides = Sides { base, ours, theirs };
     let ids: BTreeSet<Uuid> = base
         .entries
@@ -336,9 +413,13 @@ fn merge_entry(
         _ => plan.contents.push(ContentMerge {
             block,
             content_type: ours.content_type,
-            base: before.and_then(|before| before.content.clone()),
-            ours: ours.content.clone(),
-            theirs: theirs.content.clone(),
+            sides: Conflict::between(
+                ConflictKind::Content,
+                block,
+                sides.base,
+                sides.ours,
+                sides.theirs,
+            ),
         }),
     }
     merged

@@ -76,6 +76,7 @@ mod a_catch_up_of_blocks_all_indexed_already_ends_with_nothing_else_to_wake_it;
 mod a_catch_up_settle_that_fails_to_write_is_settled_again_first;
 mod a_catch_up_writes_no_block_its_index_holds_already;
 mod a_change_cut_off_once_sent_may_have_been_done_and_one_behind_it_was_not;
+mod a_change_not_saved_goes_with_the_checkout_to_another_branch_and_comes_back_plain;
 mod a_change_of_a_closing_block_waits_for_it_to_go_and_holds_up_no_other_command;
 mod a_change_saved_as_the_connection_drops_lacks_no_edit_made_before_it;
 mod a_change_saved_offline_moves_its_branch_once_the_device_reconnects;
@@ -1421,6 +1422,18 @@ fn start_versioning(text: &str) -> Versioned {
         repository,
         checkout,
     }
+}
+
+/// Has version control do `command` with `block`, whose status is shown.
+fn version_done(block: Uuid, command: be_sdk_api::VersionCommand) {
+    version(block, command);
+    flush();
+    let error = crate::wait_until("ended the version command", |shared| {
+        version_status(shared, block)
+            .filter(|status| !status.busy)
+            .map(|status| status.error.clone())
+    });
+    assert_eq!(error, None);
 }
 
 fn second_checkout(versioned: &Versioned) -> Uuid {
