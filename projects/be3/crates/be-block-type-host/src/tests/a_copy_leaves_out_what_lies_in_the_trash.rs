@@ -43,14 +43,14 @@ async fn leaves_out_the_trash(peer: &Peer<MemoryStore>, modules: &mut crate::Mod
         made.await.expect("it is made");
     }
     name(peer, top, &[kept, settings]).await;
-    let refused = collect(peer, top, |_| false, For::Copy, modules).await;
+    let refused = collect(peer, top, For::Copy, modules).await;
     assert!(
         matches!(refused, Err(NotCollected::OwnerOnly)),
         "{refused:?}"
     );
 
     name(peer, top, &[kept]).await;
-    let copied = collect(peer, top, |_| false, For::Copy, modules).await;
+    let copied = collect(peer, top, For::Copy, modules).await;
     let copied = copied.expect("the secret is in the trash").blocks;
     let ids: Vec<Uuid> = copied.iter().map(|block| block.id).collect();
     assert_eq!(ids, [top, kept]);

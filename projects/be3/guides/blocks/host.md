@@ -1304,9 +1304,7 @@ A block file (`be_block_client::transfer`) holds a tree: a magic, then one
 read, or one inside such a block (a block file opens for anyone, and a copy is not owner-only; the server
 marks only the block made owner-only, so `collect` asks each block above, up
 to one this account may not know of, and fails if it cannot ask),
-starts from the parent when that parent's type is `exported_whole` in its
-manifest (a database view with its database) and this account may view it,
-from the block alone otherwise, and lists the tree a level at a time, leaving
+and lists the tree a level at a time, leaving
 out what this account cannot view and, of a file, what only its owner can read, which refuses a
 copy. A block below whose summary does not read (`Listed::lacks`), or whose metadata does not open,
 refuses both. What lies in the trash is left out. A tree that others move blocks in, add to or
@@ -1373,7 +1371,7 @@ A block an editor just made can be placed before the stack has made it
 parent waits for the graph to list it and checks it then. Unlink
 (`BlockCommand::Unlink`, `Transfers::queue_copy`), only for a container whose manifest says
 `children.replace` and that still names the block, has the stack copy the block and what is in it
-into the container (`files::copy_alone`), then asks the container's type to put the copy in
+into the container (`files::copy_into`), then asks the container's type to put the copy in
 the block's place. The copy is all kept on the device before the container is asked, so the
 container never names a block that does not exist. Until it names the copy, that is held as any
 block being placed (`placing`, and `be_block_graph::Unplaced` for other devices): one it never comes to name is in the trash once the
