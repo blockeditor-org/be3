@@ -18,6 +18,7 @@ mod a_tile_source_naming_tiles_elsewhere_is_not_followed;
 mod a_tile_source_that_cannot_be_read_says_why;
 mod a_tile_the_rasterizer_fails_on_fails_alone;
 mod a_town_is_drawn_from_its_openmaptiles_layers;
+mod labels_grow_with_the_persons_text;
 mod labels_hold_still_between_frames;
 mod labels_stay_while_deeper_tiles_load;
 mod overlapping_labels_keep_the_larger_one;

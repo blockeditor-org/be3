@@ -363,12 +363,14 @@ fn CanvasHint(
     stage: Memo<Rect>,
 ) -> DynamicSegment<CanvasItem> {
     let theme = use_theme();
+    let text_scale = use_text_scale();
     let hint = create_memo(move || {
         let empty = state.entities.ids().with(Vec::is_empty);
         let busy = state.gesture.with(Option::is_some);
         (empty && !busy).then(|| Hint {
             color: beui::reactive::resolve_color(theme.text_muted.get()),
             backing: beui::reactive::resolve_color(theme.background.get()),
+            text_size: TextSize::Base.at(text_scale.get()),
         })
     });
     let visible = create_memo(move || {
@@ -541,7 +543,7 @@ fn FrameBackdropItem(state: CanvasState, id: Uuid, camera: Memo<Option<CanvasVie
     let label = create_memo(move || {
         camera
             .get()
-            .map_or(0.0, |camera| FRAME_LABEL_HEIGHT / camera.scale)
+            .map_or(0.0, |camera| state.frame_label.get().px() / camera.scale)
     });
     let bounds = create_memo(move || {
         let Some(entity) = entity.get() else {
@@ -551,6 +553,7 @@ fn FrameBackdropItem(state: CanvasState, id: Uuid, camera: Memo<Option<CanvasVie
         Rect::from_min_max(pos2(frame.left(), frame.top() - label.get()), frame.max)
     });
     let theme = use_theme();
+    let text_scale = use_text_scale();
     let chrome = !state.previewing();
     let backdrop = create_memo(move || {
         let entity = entity.get()?;
@@ -563,6 +566,8 @@ fn FrameBackdropItem(state: CanvasState, id: Uuid, camera: Memo<Option<CanvasVie
             label: beui::reactive::resolve_color(theme.text_muted.get()),
             outline: beui::reactive::resolve_color(theme.border.get()),
             chrome,
+            label_height: state.frame_label.get().px(),
+            text_size: TextSize::Sm.at(text_scale.get()),
         })
     });
     view! {
@@ -579,7 +584,7 @@ fn FrameBackdropItem(state: CanvasState, id: Uuid, camera: Memo<Option<CanvasVie
                     Rc::new(move |painter: &Painter, rect: Rect| {
                         if let Some(backdrop) = backdrop.as_ref() {
                             let frame = Rect::from_min_max(
-                                pos2(rect.left(), rect.top() + FRAME_LABEL_HEIGHT),
+                                pos2(rect.left(), rect.top() + backdrop.label_height),
                                 rect.max,
                             );
                             backdrop.draw(painter, frame);
