@@ -17,8 +17,8 @@ fn touch_moves_are_coalesced() {
             time_micros,
         )
     };
-    InputBatch::queue(&mut queued, input(touch(10.0, 20.0, 0.4, 1)));
-    InputBatch::queue(&mut queued, input(touch(30.0, 40.0, 0.8, 2)));
+    queue(&mut queued, input(touch(10.0, 20.0, 0.4, 1)));
+    queue(&mut queued, input(touch(30.0, 40.0, 0.8, 2)));
 
     assert_eq!(queued.len(), 1);
     assert_eq!(

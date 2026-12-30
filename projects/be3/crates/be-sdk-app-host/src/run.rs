@@ -2,7 +2,8 @@
 //! its module started (projects/be3/guides/apps/runtime.md, When an app stops). A host keeps one
 //! `Run` per app and drives its pieces; an app that stops starts again as a new run.
 use be_sdk_api::{
-    EditorInstanceId, Fonts, Preferences, ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest,
+    AppInput, EditorInstanceId, Fonts, Preferences, ScreenId, ScreenLayout, ScreenPlacement,
+    ScreenRequest,
 };
 
 use crate::{
@@ -189,9 +190,9 @@ impl<A> Run<A> {
             }
             // No wildcard: a call added to the protocol says here whether it is an editor's.
             match call {
-                AppCall::Input(batch) => !screens.contains(&batch.screen),
-                AppCall::NodeAction { screen, .. } => !screens.contains(screen),
-                AppCall::RunAction { view, .. } => view.instance != editor,
+                AppCall::Input(AppInput::Batch(batch)) => !screens.contains(&batch.screen),
+                AppCall::Input(AppInput::NodeAction { screen, .. }) => !screens.contains(screen),
+                AppCall::Input(AppInput::RunAction { view, .. }) => view.instance != editor,
                 AppCall::Surface(instance, _) => *instance != editor,
                 AppCall::Screens(_)
                 | AppCall::Preferences(_)

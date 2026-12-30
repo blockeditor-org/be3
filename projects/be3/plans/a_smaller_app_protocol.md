@@ -62,14 +62,6 @@ host until the app asks past the last; what must all arrive is a `Stream<T>`
 is left are the exports the host waits on no answer from, and the records that say one thing
 together:
 
-- `run_action` and `node_action` join `input` as one ordered watch, an app's one stream of what the
-  person does. Today either overtakes input that waits (be-sdk-app-host's `wire.rs`): the keys typed
-  before a command run after it. A test holds the order.
-- Everything the host sent before a `draw` can be read by the app within it, held by a test (a draw
-  waits while input does: `holds_input`). The dock may then let go of a press handed to one of its
-  windows (`State::take_handed`, beui-dock-host) at the end of the frame it came in, taken or not:
-  today the press may come a frame after the ask it is for, so one that something else took leaves
-  the next press on that window moving it.
 - `surface_event` becomes the stream of the `surface` resource. Depends on: step 1.
 - What the same side serves of one subject becomes one record: the preferences and the UTC offset
   (the root, on the app's connection); the account's role and the link base (the block stack, under

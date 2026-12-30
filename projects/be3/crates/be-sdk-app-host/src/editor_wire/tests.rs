@@ -11,8 +11,8 @@ use std::task::{Context, Poll, Waker};
 use uuid::Uuid;
 
 mod a_frame_sent_to_a_replica_is_answered_once_the_host_takes_it_in;
-mod a_replica_relay_waits_for_the_editors_credit_and_drops_nothing;
 mod a_refused_watch_is_kept_no_longer;
+mod a_replica_relay_waits_for_the_editors_credit_and_drops_nothing;
 mod a_watch_of_an_extension_the_manifest_does_not_grant_is_denied;
 mod an_artifact_asked_for_again_as_it_is_made_is_answered_once;
 mod an_editor_opened_anew_ends_what_was_held_of_it;

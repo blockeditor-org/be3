@@ -16,7 +16,7 @@ fn what_comes_with_a_frame_asks_for_one_however_it_is_sent() {
     );
 
     let framed = [
-        AppCall::RunAction {
+        AppInput::RunAction {
             view: be_sdk_api::ViewRef {
                 instance: EditorInstanceId(1),
                 view: be_sdk_api::ViewId::MAIN,
@@ -24,7 +24,7 @@ fn what_comes_with_a_frame_asks_for_one_however_it_is_sent() {
             id: "editor.undo".into(),
             anchor: None,
         },
-        AppCall::NodeAction {
+        AppInput::NodeAction {
             screen: ScreenId(1),
             request: be_sdk_api::accesskit::ActionRequest {
                 action: be_sdk_api::accesskit::Action::Click,
@@ -34,9 +34,10 @@ fn what_comes_with_a_frame_asks_for_one_however_it_is_sent() {
             }
             .into(),
         },
-        AppCall::Input(be_sdk_api::InputBatch::new(ScreenId(1), false)),
+        AppInput::Batch(be_sdk_api::InputBatch::new(ScreenId(1), false)),
     ];
-    for message in framed {
+    for input in framed {
+        let message = AppCall::Input(input);
         let mut run = running();
         assert!(message.comes_with_frame());
         run.queue([message.clone()]);
