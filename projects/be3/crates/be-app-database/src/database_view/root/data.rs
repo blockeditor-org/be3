@@ -19,7 +19,8 @@ use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::{relation_targets, watch_inverses, watch_row_labels};
 use be_type_database::database::Inverse;
 use be_type_database::database::{
-    CellValue, Database, DatabaseContent, DatabaseRow, DatabaseValue, RowRef, cells_of, stored,
+    CellValue, Database, DatabaseContent, DatabaseRow, DatabaseValue, Made, RowRef, cells_of,
+    stored,
 };
 use be_type_database::database_schema::{DatabaseField, DatabaseSchemaContent};
 use be_type_database::database_view::{
@@ -542,8 +543,14 @@ impl ViewData {
         }
     }
 
+    /// What a row made now is made by. A local account, which offers no sharing, has no name to give.
+    fn made(&self) -> Made {
+        let account = self.editor.offers_share().then(|| self.editor.account_id());
+        Made::new(be_sdk_beui::be_sdk::wall_clock(), account)
+    }
+
     pub fn add_row(&self, values: Vec<(Uuid, CellValue)>) -> ObjectId {
-        let (row, edit) = Database::add_row(values);
+        let (row, edit) = Database::add_row(self.made(), values);
         self.database.operate(edit);
         row
     }
@@ -810,7 +817,7 @@ impl ViewData {
         let index = untrack(|| self.index(Line::Row(row)));
         let edit = self
             .database
-            .read(|database| Database::set_cell(database, index, field, None))?;
+            .read(|database| Database::set_cell(database, self.made(), index, field, None))?;
         self.database.operate(edit);
         let left = self.rows.keys().with_untracked(Vec::len);
         (!self.rows.contains(&row)).then(|| Line::New(index - left))
@@ -819,9 +826,9 @@ impl ViewData {
     /// The row made of the blank line, with those the lines before it became.
     fn fill_line(&self, at: usize, field: Uuid, value: CellValue) -> Option<Line> {
         let index = untrack(|| self.index(Line::New(at)));
-        let edit = self
-            .database
-            .read(|database| Database::set_cell(database, index, field, Some(value)))?;
+        let edit = self.database.read(|database| {
+            Database::set_cell(database, self.made(), index, field, Some(value))
+        })?;
         self.database.operate(edit);
         let made = self
             .rows

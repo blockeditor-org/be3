@@ -173,6 +173,31 @@ pub struct DatabaseRow {
     pub values: Map<Uuid, DatabaseValue>,
     pub links: Links,
     pub page: Option<BlockRef>,
+    /// No edit changes it. None if whoever made the row did not say.
+    pub made: Option<Made>,
+}
+
+/// When and by whom a row was made, as whoever made it says. A copy of the row keeps it.
+#[derive(Clone, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct Made {
+    /// The milliseconds since 1970-01-01 00:00 UTC.
+    pub at: i64,
+    /// The account, none if it was a local one, whose id names no one elsewhere.
+    pub by: Option<Uuid>,
+    #[schema(unknown)]
+    pub rest: Unknown,
+}
+
+impl Made {
+    /// `since_epoch` is the time since 1970-01-01 00:00 UTC.
+    pub fn new(since_epoch: std::time::Duration, by: Option<Uuid>) -> Self {
+        Self {
+            at: i64::try_from(since_epoch.as_millis()).unwrap_or(i64::MAX),
+            by,
+            rest: Unknown::default(),
+        }
+    }
 }
 
 impl DatabaseRow {
@@ -490,6 +515,7 @@ impl Database {
     }
 
     pub fn add_row<C: Into<CellValue>>(
+        made: Made,
         cells: impl IntoIterator<Item = (Uuid, C)>,
     ) -> (ObjectId, Edit) {
         let cells = cells.into_iter().map(|(field, cell)| (field, cell.into()));
@@ -497,6 +523,7 @@ impl Database {
         let row = DatabaseRow {
             values,
             links,
+            made: Some(made),
             ..DatabaseRow::default()
         };
         let (id, change) = Self::ROWS.insert(ObjectId::ROOT, Anchor::End, &row);
@@ -570,9 +597,11 @@ impl Database {
     }
 
     /// The edit that sets `field` of the row at `row`: a row past the end is made, with those
-    /// before it, and a cell emptied takes the blank rows it leaves at the end with it.
+    /// before it, as `made` says, and a cell emptied takes the blank rows it leaves at the end
+    /// with it.
     pub fn set_cell(
         content: &DatabaseContent,
+        made: Made,
         row: usize,
         field: Uuid,
         cell: Option<CellValue>,
@@ -589,20 +618,29 @@ impl Database {
                     keys.all(|key| id == existing && *key == field)
                 };
                 let trailing = rows.iter().rev().take_while(|id| empty_after(**id));
-                edit.0
-                    .extend(trailing.map(|id| Change::remove_if_blank::<DatabaseRow>(*id)));
+                edit.0.extend(trailing.map(|id| {
+                    let blank = DatabaseRow {
+                        made: content.field(*id, DatabaseRow::MADE),
+                        ..DatabaseRow::default()
+                    };
+                    Change::remove_if(*id, &blank)
+                }));
             }
             return edit;
         }
         let Some(cell) = cell else {
             return Edit::default();
         };
+        let blank = DatabaseRow {
+            made: Some(made),
+            ..DatabaseRow::default()
+        };
         let mut changes = Vec::new();
         let mut last = rows.last().copied();
         for _ in rows.len()..=row {
             let anchor = last.map_or(Anchor::Start, Anchor::After);
-            let (id, made) = Self::ROWS.insert(ObjectId::ROOT, anchor, &DatabaseRow::default());
-            changes.push(made);
+            let (id, inserted) = Self::ROWS.insert(ObjectId::ROOT, anchor, &blank);
+            changes.push(inserted);
             last = Some(id);
         }
         if let Some(id) = last {

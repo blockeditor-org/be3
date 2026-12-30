@@ -1,5 +1,6 @@
 use super::*;
 use be_sdk_beui::be_block_content::Undo;
+use be_type_database::database::Made;
 use be_type_database::database_view::FilterCondition;
 
 /// Numbers that look random, the same for a seed.
@@ -126,7 +127,7 @@ impl Edited {
                     let value = self.value(field, &rows);
                     values.extend(value.map(|value| (self.fixture.fields[field], value)));
                 }
-                let (row, added) = Database::add_row(values);
+                let (row, added) = Database::add_row(Made::default(), values);
                 edit.0.extend(added.0);
                 if !rows.is_empty() {
                     let after = self.numbers.of(&rows);

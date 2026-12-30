@@ -1,4 +1,5 @@
 use super::*;
+use be_type_database::database::Made;
 use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 
 /// A database's prefix is metadata its content holds, so under a name that leaves it little room
@@ -27,7 +28,10 @@ fn content_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_i
     be_host_base::notices::clear();
     let title = Uuid::from_u128(1);
     for text in ["one", "two"] {
-        let (_, row) = Database::add_row([(title, DatabaseValue::String(text.into()))]);
+        let (_, row) = Database::add_row(
+            Made::default(),
+            [(title, DatabaseValue::String(text.into()))],
+        );
         editor.operate(row);
         sends.stand(block, "told the row's seal was refused");
     }

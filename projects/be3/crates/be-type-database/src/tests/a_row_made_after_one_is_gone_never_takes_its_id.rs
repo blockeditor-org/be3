@@ -10,7 +10,13 @@ fn a_row_made_after_one_is_gone_never_takes_its_id() {
         let text = DatabaseValue::String(text.to_owned());
         edited(
             database,
-            [Database::set_cell(database, row, name, Some(text.into()))],
+            [Database::set_cell(
+                database,
+                Made::default(),
+                row,
+                name,
+                Some(text.into()),
+            )],
         )
     };
     let mut seen = std::collections::HashSet::new();
@@ -26,7 +32,10 @@ fn a_row_made_after_one_is_gone_never_takes_its_id() {
     let removed = edited(&typed, [Database::remove_row(one)]);
     let typed = type_at(&removed, 0, "two");
     new(&typed, 0);
-    let cleared = edited(&typed, [Database::set_cell(&typed, 0, name, None)]);
+    let cleared = edited(
+        &typed,
+        [Database::set_cell(&typed, Made::default(), 0, name, None)],
+    );
     assert!(cleared.root().rows.is_empty());
     new(&type_at(&cleared, 0, "three"), 0);
     new(&type_at(&empty, 0, "an older version restored"), 0);

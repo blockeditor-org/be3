@@ -7,6 +7,7 @@ use crate::{
     Canvas, CanvasContent, CanvasEntity, CanvasProfile, CanvasShape, CanvasTransform,
     InfiniteCanvasOperation,
 };
+use be_type_database::database::Made;
 
 const DATABASE: Uuid = Uuid::from_u128(1);
 const SHOWN: Uuid = Uuid::from_u128(2);
@@ -32,7 +33,12 @@ fn costs<C>(content: &C, actions: &[fn(&C) -> Edit]) -> Vec<usize> {
 /// The second row links to the first and shows `SHOWN`; the others hold a text.
 fn database(rows: usize) -> DatabaseContent {
     let made: Vec<_> = (0..rows)
-        .map(|row| Database::add_row([(TEXT, DatabaseValue::String(format!("row {row}")))]))
+        .map(|row| {
+            Database::add_row(
+                Made::default(),
+                [(TEXT, DatabaseValue::String(format!("row {row}")))],
+            )
+        })
         .collect();
     let (first, second) = (made[0].0, made[1].0);
     let target = RowRef {
@@ -79,11 +85,25 @@ fn canvas(items: usize) -> CanvasContent {
 #[test]
 fn an_action_builds_only_what_it_touches() {
     let in_a_database: [fn(&DatabaseContent) -> Edit; 7] = [
-        |held| Database::set_cell(held, 1, TEXT, Some(DatabaseValue::Number(1.0).into())),
-        |held| Database::set_cell(held, 1, TEXT, None),
+        |held| {
+            Database::set_cell(
+                held,
+                Made::default(),
+                1,
+                TEXT,
+                Some(DatabaseValue::Number(1.0).into()),
+            )
+        },
+        |held| Database::set_cell(held, Made::default(), 1, TEXT, None),
         |held| {
             let past = held.ids(ObjectId::ROOT, Database::ROWS).len();
-            Database::set_cell(held, past, TEXT, Some(DatabaseValue::Number(1.0).into()))
+            Database::set_cell(
+                held,
+                Made::default(),
+                past,
+                TEXT,
+                Some(DatabaseValue::Number(1.0).into()),
+            )
         },
         |held| {
             let second = row(held, 1);

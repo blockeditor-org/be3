@@ -10,7 +10,7 @@ fn a_link_set_twice_at_once_shows_the_first_and_drops_the_other_as_it_goes() {
         database: Uuid::from_u128(9),
         row: Uuid::from_u128(row),
     });
-    let (row, add) = Database::add_row::<CellValue>([]);
+    let (row, add) = Database::add_row::<CellValue>(Made::default(), []);
     let base = edited(&DatabaseContent::default(), [add]);
     let set = |content: &DatabaseContent, link: RowRef| {
         let held = content.read::<DatabaseRow>(row).unwrap();

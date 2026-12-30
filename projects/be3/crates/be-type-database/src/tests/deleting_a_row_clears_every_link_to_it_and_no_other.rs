@@ -5,7 +5,7 @@ use crate::database::RowRef;
 fn deleting_a_row_clears_every_link_to_it_and_no_other() {
     let id = Uuid::from_u128(1);
     let (blocks, parent) = (Uuid::from_u128(2), Uuid::from_u128(3));
-    let row = || Database::add_row::<CellValue>([]);
+    let row = || Database::add_row::<CellValue>(Made::default(), []);
     let ((gone, add_gone), (other, add_other)) = (row(), row());
     let ((linking, add_linking), (child, add_child)) = (row(), row());
     let to = |row: ObjectId| RowRef {

@@ -20,7 +20,7 @@ fn a_view_shows_only_the_rows_every_filter_matches() {
         rows.iter().map(|(name, state)| {
             let mut values = vec![(title, DatabaseValue::String((*name).into()))];
             values.extend(state.map(|state| (status, DatabaseValue::Enum(state))));
-            Database::add_row(values).1
+            Database::add_row(Made::default(), values).1
         }),
     );
     let (status_filter, not_done) = DatabaseView::add_filter(

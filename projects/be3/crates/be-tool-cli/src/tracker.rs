@@ -13,8 +13,8 @@ use be_block_type_host::Modules;
 use be_sdk_type_api::{Change as Edit, Description, FileChange};
 use be_sdk_ui_database::{ValueLabels, parse_cell_value, shown_text};
 use be_type_database::database::{
-    CellValue, Database, DatabaseContent, DatabaseRow, DatabaseValue, Inverse, RowRef, inverses,
-    short_id,
+    CellValue, Database, DatabaseContent, DatabaseRow, DatabaseValue, Inverse, Made, RowRef,
+    inverses, short_id,
 };
 use be_type_database::database_schema::{
     ChoiceColor, ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType, DatabaseSchema,
@@ -61,6 +61,7 @@ pub struct RowView {
     pub title: String,
     pub fields: Vec<FieldView>,
     pub page: Option<Uuid>,
+    pub made: Option<Made>,
     pub body: Option<String>,
 }
 
@@ -903,7 +904,8 @@ impl<S: ObjectStore> Tracker<S> {
             database: loaded.name.clone(),
             title: loaded.database.title(row, title_field),
             fields,
-            page: entry.and_then(|entry| entry.page()),
+            page: entry.as_ref().and_then(|entry| entry.page()),
+            made: entry.and_then(|entry| entry.made),
             body: None,
         }
     }
@@ -1288,6 +1290,11 @@ impl<S: ObjectStore> Tracker<S> {
         Ok(adding.then(|| format!("added {} to {}", option.trim(), field.name)))
     }
 
+    fn made(&self) -> Made {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        Made::new(now.unwrap_or_default(), Some(self.peer.account()))
+    }
+
     pub async fn closed_option(
         &self,
         database: Uuid,
@@ -1326,6 +1333,7 @@ impl<S: ObjectStore> Tracker<S> {
             .into_iter()
             .filter(|(field, _)| !named.contains(field));
         let (row, add) = Database::add_row(
+            self.made(),
             std::iter::once((title_field, DatabaseValue::String(title.to_owned()))).chain(defaults),
         );
         self.change::<DatabaseContent>(database, |_| Ok(vec![add.clone()]))
@@ -1709,7 +1717,11 @@ impl<S: ObjectStore> Tracker<S> {
                     let adds: Vec<be_block_content::Edit> = missing
                         .iter()
                         .map(|name| {
-                            Database::add_row([(title, DatabaseValue::String(name.clone()))]).1
+                            Database::add_row(
+                                self.made(),
+                                [(title, DatabaseValue::String(name.clone()))],
+                            )
+                            .1
                         })
                         .collect();
                     self.change::<DatabaseContent>(target, |_| Ok(adds.clone()))
@@ -1801,7 +1813,7 @@ impl<S: ObjectStore> Tracker<S> {
                     text.trim().to_owned(),
                 ));
             }
-            let (id, add) = Database::add_row(values);
+            let (id, add) = Database::add_row(self.made(), values);
             for alias in labels
                 .aliases
                 .iter_mut()

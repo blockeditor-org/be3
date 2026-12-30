@@ -7,6 +7,7 @@ fn cells_set_on_both_sides_of_one_row_merge_to_both() {
     let mut base = DatabaseContent::default();
     let edit = Database::set_cell(
         &base,
+        Made::default(),
         0,
         name,
         Some(DatabaseValue::String("Write".to_owned()).into()),
@@ -16,6 +17,7 @@ fn cells_set_on_both_sides_of_one_row_merge_to_both() {
         &base,
         [Database::set_cell(
             &base,
+            Made::default(),
             0,
             name,
             Some(DatabaseValue::String("Rewrite".to_owned()).into()),
@@ -25,6 +27,7 @@ fn cells_set_on_both_sides_of_one_row_merge_to_both() {
         &base,
         [Database::set_cell(
             &base,
+            Made::default(),
             0,
             done,
             Some(DatabaseValue::Boolean(true).into()),

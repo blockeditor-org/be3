@@ -8,13 +8,20 @@ fn a_cell_set_while_someone_clears_the_last_one_in_its_row_is_kept() {
         &empty,
         [Database::set_cell(
             &empty,
+            Made::default(),
             0,
             name,
             Some(DatabaseValue::String("Ada".to_owned()).into()),
         )],
     );
-    let clear = Database::set_cell(&base, 0, name, None);
-    let set = Database::set_cell(&base, 0, age, Some(DatabaseValue::Number(36.0).into()));
+    let clear = Database::set_cell(&base, Made::default(), 0, name, None);
+    let set = Database::set_cell(
+        &base,
+        Made::default(),
+        0,
+        age,
+        Some(DatabaseValue::Number(36.0).into()),
+    );
 
     let sequenced = edited(&base, [set, clear]);
 
