@@ -2,7 +2,8 @@
 # itself. buck2 connects directly over TLS, or through scripts/internal/re-relay behind an HTTPS proxy; this forwards
 # each call to re-storage over cleartext HTTP/2. Requests with `Authorization: Bearer NL_TUNNEL_TOKEN` reach the store,
 # the tunnel and the build records; a browser with the cookie `be3_dash=NL_DASH_TOKEN` reaches the dashboard (both
-# tokens are in /var/lib/nl-secrets/caddy.env, default.nix). Without either, /gate, a page that sets the cookie, is all
+# tokens are in /var/lib/nl-secrets/caddy.env, default.nix). be-launcher reaches the build helper, and nothing else, with
+# `Authorization: Bearer NL_BUILDS_TOKEN`. Without any of them, /gate, a page that sets the cookie, is all
 # there is.
 
 {
@@ -14,6 +15,19 @@
 }
 
 {$NL_HOST} {
+	# The build helper (projects/be3/guides/build_helper.md), whose answers to a GET take up to 25 s.
+	handle /builds/* {
+		@builds header Authorization "Bearer {env.NL_BUILDS_TOKEN}"
+		handle @builds {
+			reverse_proxy 127.0.0.1:9091 {
+				header_up -Authorization
+			}
+		}
+		handle {
+			respond "nl-caddy: the key is missing or wrong" 401
+		}
+	}
+
 	@authorized header Authorization "Bearer {env.NL_TUNNEL_TOKEN}"
 	handle @authorized {
 		# re-relay's tunnel (scripts/internal/re-relay/tunnel.go), for a client behind a proxy that handles few

@@ -118,7 +118,7 @@ projects/monorepo/guides/servers.md), deployed like any other server; Buildbarn'
   every file (minutes, with millions); buck2 retries the calls it breaks.
 
 - **The front door** is Caddy on port 443 (`Caddyfile`), with a Let's Encrypt certificate it gets
-  itself for nl.be3.pfg.pw. It answers 401 to any request without `Authorization: Bearer TOKEN` and forwards the rest
+  itself for nl.be3.pfg.pw. `/builds/` is the build helper's, with a key of its own (projects/be3/guides/build_helper.md). It answers 401 to any request without `Authorization: Bearer TOKEN` and forwards the rest
   to re-storage on 127.0.0.1 over cleartext HTTP/2. The token is `NL_TUNNEL_TOKEN` in `/var/lib/nl-secrets/caddy.env` on
   the server, made once when the server first starts and kept there.
 - **The key** is that token: `BE3_NL_TOKEN`, `.nl-token` at the checkout's root or `~/.config/be3/nl-token`, asked

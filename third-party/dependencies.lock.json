@@ -94,6 +94,15 @@
     },
     "version": "2026-12-01"
   },
+  "build-helper": {
+    "files": {
+      "": {
+        "sha256": "24dc65cafbbbc149ada70d495c6a0912c950c988fe36c591636e9e7791f5d4a8",
+        "size": 7442472
+      }
+    },
+    "version": "2026-12-30"
+  },
   "caddy": {
     "files": {
       "linux_amd64.tar.gz": {

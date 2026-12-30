@@ -87,8 +87,7 @@ browser is one-shot posts to `/api/be/call`. be-server serves HTTP/1.1 only, wit
 `Transfer-Encoding`, a chunked body included, so a proxy in front must pass bodies on with a
 `Content-Length`. Caddy keeps its pooled connections to it for under `IDLE_TIMEOUT`. Caddy
 (`projects/monorepo/servers/api/Caddyfile`) supplies TLS at
-`api.be3.pfg.pw` and passes everything with the gateway key to the server; nothing serves
-`/build/*` (the build helper, projects/be3/guides/build_helper.md) there now. be-host's web build is served
+`api.be3.pfg.pw` and passes everything with the gateway key to the server. be-host's web build is served
 by Bunny at `be3.pfg.pw`.
 
 be-server takes a client's address from `X-Forwarded-For` only when the connection comes from a
