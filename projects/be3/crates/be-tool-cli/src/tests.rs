@@ -4,9 +4,7 @@ use be_block_graph::BlockParent;
 use be_block_store::MemoryStore;
 use be_server::Running;
 use be_type_database::database::{Database, DatabaseContent};
-use be_type_database::database_schema::{
-    DatabaseFieldType, DatabaseRelationOptions, DatabaseSchema, DatabaseSchemaContent,
-};
+use be_type_database::database_schema::{DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent};
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
@@ -329,13 +327,7 @@ async fn board(tracker: &Tracker<MemoryStore>) -> Board {
         .unwrap()
         .unwrap();
     let head = peer.local_head(schema);
-    content.apply(&DatabaseSchema::set_relation_options(
-        fields[2],
-        DatabaseRelationOptions {
-            database: Some(projects),
-            ..Default::default()
-        },
-    ));
+    content.apply(&DatabaseSchema::set_links_to(fields[2], Some(projects)));
     peer.save(schema, &content, head).await.unwrap();
     tracker.invalidate().await;
     Board {

@@ -38,15 +38,7 @@ impl Edited {
         for name in ["To do", "Doing", "Done"] {
             fixture.option(status, name);
         }
-        let related = DatabaseRelationOptions {
-            database: Some(fixture.database),
-            multiple: false,
-            inverse: "Children".into(),
-        };
-        fixture.harness.edit::<DatabaseSchemaContent>(
-            Some(fixture.schema),
-            &DatabaseSchema::set_relation_options(parent, related),
-        );
+        fixture.links(parent, fixture.database, false, "Children");
         let mut edited = Self {
             fixture,
             numbers: Numbers(seed),

@@ -615,7 +615,7 @@ fn BlockValue(
         };
         on_pick.call(DatabaseBlockPickRequest {
             field_id: field.id,
-            block_type: field.block_options.block_type,
+            block_type: field.block_type,
             anchor: be_sdk_beui::PickAnchor::Node(button),
         });
     };

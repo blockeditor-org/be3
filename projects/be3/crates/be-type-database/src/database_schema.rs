@@ -30,8 +30,7 @@ pub enum DatabaseNumberScale {
     Logarithmic,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DatabaseNumberOptions {
     pub minimum: Option<f64>,
     pub maximum: Option<f64>,
@@ -69,16 +68,8 @@ impl DatabaseNumberOptions {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
-pub struct DatabaseBlockOptions {
-    pub block_type: Option<Uuid>,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct DatabaseRelationOptions {
-    #[schema(with = Option<BlockRef>)]
     pub database: Option<Uuid>,
     pub multiple: bool,
     pub inverse: String,
@@ -217,7 +208,7 @@ pub struct DatabaseField {
     pub field_type: DatabaseFieldType,
     pub enum_options: Vec<DatabaseEnumOption>,
     pub number_options: DatabaseNumberOptions,
-    pub block_options: DatabaseBlockOptions,
+    pub block_type: Option<Uuid>,
     pub relation_options: DatabaseRelationOptions,
     pub default: Option<FieldDefault>,
     /// Why this build does not read all the field is, such as its type, if it does not: neither
@@ -296,9 +287,16 @@ pub struct SchemaField {
     pub name: String,
     pub field_type: DatabaseFieldType,
     pub enum_options: List<EnumOption>,
-    pub number_options: DatabaseNumberOptions,
-    pub block_options: DatabaseBlockOptions,
-    pub relation_options: DatabaseRelationOptions,
+    pub minimum: Option<f64>,
+    pub maximum: Option<f64>,
+    pub step: Option<f64>,
+    pub scale: DatabaseNumberScale,
+    pub block_type: Option<Uuid>,
+    /// The database a relation links to, whether to several rows, and what the column is named
+    /// that those rows show their links in, if any.
+    pub links_to: Option<BlockRef>,
+    pub multiple: bool,
+    pub inverse: String,
     /// What a new row has in it, if it fits the field (`DatabaseField::default_value`).
     pub default: Option<FieldDefault>,
     #[schema(unknown)]
@@ -337,9 +335,20 @@ impl DatabaseSchema {
                         misread: option.misread,
                     })
                     .collect(),
-                number_options: field.number_options,
-                block_options: field.block_options,
-                relation_options: field.relation_options.clone(),
+                // As they were set, which two people may have done at once to bounds that cross.
+                number_options: DatabaseNumberOptions {
+                    minimum: field.minimum,
+                    maximum: field.maximum,
+                    step: field.step,
+                    scale: field.scale,
+                }
+                .normalized(),
+                block_type: field.block_type,
+                relation_options: DatabaseRelationOptions {
+                    database: field.links_to.map(|database| database.0),
+                    multiple: field.multiple,
+                    inverse: field.inverse.clone(),
+                },
                 default: field.default.clone(),
                 misread: field.misread,
             })
@@ -404,21 +413,51 @@ impl DatabaseSchema {
         kept.into_iter().chain([change]).collect()
     }
 
-    pub fn set_number_options(field: Uuid, options: DatabaseNumberOptions) -> Edit {
-        SchemaField::NUMBER_OPTIONS
-            .set(ObjectId::from_uuid(field), &options.normalized())
+    pub fn set_minimum(field: Uuid, minimum: Option<f64>) -> Edit {
+        SchemaField::MINIMUM
+            .set(ObjectId::from_uuid(field), &minimum)
             .into()
     }
 
-    pub fn set_block_options(field: Uuid, options: DatabaseBlockOptions) -> Edit {
-        SchemaField::BLOCK_OPTIONS
-            .set(ObjectId::from_uuid(field), &options)
+    pub fn set_maximum(field: Uuid, maximum: Option<f64>) -> Edit {
+        SchemaField::MAXIMUM
+            .set(ObjectId::from_uuid(field), &maximum)
             .into()
     }
 
-    pub fn set_relation_options(field: Uuid, options: DatabaseRelationOptions) -> Edit {
-        SchemaField::RELATION_OPTIONS
-            .set(ObjectId::from_uuid(field), &options)
+    pub fn set_step(field: Uuid, step: Option<f64>) -> Edit {
+        SchemaField::STEP
+            .set(ObjectId::from_uuid(field), &step)
+            .into()
+    }
+
+    pub fn set_scale(field: Uuid, scale: DatabaseNumberScale) -> Edit {
+        SchemaField::SCALE
+            .set(ObjectId::from_uuid(field), &scale)
+            .into()
+    }
+
+    pub fn set_block_type(field: Uuid, block_type: Option<Uuid>) -> Edit {
+        SchemaField::BLOCK_TYPE
+            .set(ObjectId::from_uuid(field), &block_type)
+            .into()
+    }
+
+    pub fn set_links_to(field: Uuid, database: Option<Uuid>) -> Edit {
+        SchemaField::LINKS_TO
+            .set(ObjectId::from_uuid(field), &database.map(BlockRef))
+            .into()
+    }
+
+    pub fn set_multiple(field: Uuid, multiple: bool) -> Edit {
+        SchemaField::MULTIPLE
+            .set(ObjectId::from_uuid(field), &multiple)
+            .into()
+    }
+
+    pub fn set_inverse(field: Uuid, name: impl Into<String>) -> Edit {
+        SchemaField::INVERSE
+            .set(ObjectId::from_uuid(field), &name.into())
             .into()
     }
 

@@ -1,6 +1,5 @@
 use super::*;
 use crate::database::{RowRef, inverses};
-use crate::database_schema::DatabaseRelationOptions;
 
 #[test]
 fn links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at() {
@@ -12,14 +11,9 @@ fn links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at() 
     for edit in [
         add_title,
         add_blocked_by,
-        DatabaseSchema::set_relation_options(
-            blocked_by,
-            DatabaseRelationOptions {
-                database: Some(database),
-                multiple: true,
-                inverse: "Blocking".into(),
-            },
-        ),
+        DatabaseSchema::set_links_to(blocked_by, Some(database)),
+        DatabaseSchema::set_multiple(blocked_by, true),
+        DatabaseSchema::set_inverse(blocked_by, "Blocking"),
     ] {
         schema.apply(&edit);
     }
