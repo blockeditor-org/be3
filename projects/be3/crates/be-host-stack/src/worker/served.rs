@@ -59,8 +59,7 @@ impl Served {
             if let Some(block) = ask.block {
                 tasks.sent(&peer, &shared, Some(block)).await;
             }
-            let sent = peer.is_attached();
-            if work(Ok(at)).await {
+            if let Some(sent) = work(Ok(at)).await {
                 super::not_done(&shared, ask.asked_for, sent);
             }
             // What it changed (a revoke's rotation, the keys it asked for) may let a change a

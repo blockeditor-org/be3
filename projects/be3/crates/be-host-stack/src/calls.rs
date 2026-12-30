@@ -26,13 +26,16 @@ pub(crate) struct Ask {
     pub(crate) asked_for: Option<(&'static str, &'static str)>,
     /// What it is refused with where no server answers; none for one the device may answer.
     pub(crate) offline: Option<&'static str>,
+    /// Whether it only reads, so that one cut off did nothing and is asked again as one never sent.
+    pub(crate) reads: bool,
 }
 
 /// A call on its way to the worker.
 pub(crate) struct Call {
     pub(crate) ask: Ask,
-    /// Runs the call, or answers it as refused; whether the server never said how it went.
-    pub(crate) work: Box<dyn FnOnce(Result<At, &'static str>) -> LocalFuture<bool> + Send>,
+    /// Runs the call, or answers it as refused; where the server never said how it went, whether it
+    /// was sent.
+    pub(crate) work: Box<dyn FnOnce(Result<At, &'static str>) -> LocalFuture<Option<bool>> + Send>,
 }
 
 /// What a call reaches on the worker.
@@ -62,25 +65,30 @@ fn call<T: Send + 'static, F: Future<Output = Result<T, Unmade>> + 'static>(
     work: impl FnOnce(At) -> F + Send + 'static,
 ) -> impl Request<Result<T, String>> {
     let (reply, answer) = replies::pair();
-    let offline = ask.offline;
+    let (offline, reads) = (ask.offline, ask.reads);
     send(Command::Call(Call {
         ask,
         work: Box::new(move |at| {
             Box::pin(async move {
+                let sent = at.as_ref().is_ok_and(|at| at.peer.is_attached());
                 let done = match at {
                     Ok(at) => work(at).await,
                     Err(refused) => Err(Unmade::Refused(refused.to_owned())),
                 };
-                let unanswered =
-                    matches!(&done, Err(Unmade::Server(error)) if error.is_unreachable());
+                let unheard = matches!(
+                    &done,
+                    Err(Unmade::Server(error))
+                        if error.is_unreachable() || matches!(error, ClientError::Unanswered)
+                );
                 reply.send(done.map_err(|error| match (error, offline) {
+                    (Unmade::Server(_), _) if unheard && sent && !reads => UNHEARD.to_owned(),
                     (Unmade::Server(error), Some(offline)) if error.is_unreachable() => {
                         offline.to_owned()
                     }
                     (Unmade::Server(error), _) => error.to_string(),
                     (Unmade::Refused(why), _) => why,
                 }));
-                unanswered
+                unheard.then_some(sent)
             })
         }),
     }));
@@ -95,6 +103,7 @@ impl Ask {
             rekeys: false,
             asked_for: None,
             offline: Some(NEEDS_CONNECTION),
+            reads: false,
         }
     }
 
@@ -102,6 +111,13 @@ impl Ask {
         Self {
             block: Some(block),
             ..Self::of(name)
+        }
+    }
+
+    fn reading(self) -> Self {
+        Self {
+            reads: true,
+            ..self
         }
     }
 
@@ -127,6 +143,10 @@ const OFFLINE_PAIRING: &str =
 
 pub(crate) const NEEDS_CONNECTION: &str =
     "This needs a connection to the server. Try again once be-host is back online.";
+/// What a call that changes something answers when the server was asked and never said how it went:
+/// it is not to be asked again unseen, as it could be done twice.
+const UNHEARD: &str =
+    "The connection was lost before the server answered, so this may have been done.";
 
 /// Gives `account` `access` to `block`; answers whether the server did, or the refusal
 /// to show where the person shared (offline, it needs the server).
@@ -211,7 +231,7 @@ pub fn set_mute(
     block: Uuid,
     mode: be_block_protocol::NotifyMode,
 ) -> impl Request<Result<(), String>> {
-    call(Ask::on("set mute", block), async move |at: At| {
+    call(Ask::of("set mute"), async move |at: At| {
         at.peer.set_mute(block, mode).await?;
         let mut held = at.shared.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(mutes) = held.mutes.as_mut() {
@@ -231,7 +251,7 @@ pub fn set_mute(
 
 /// The server's VAPID public key, which a browser subscribes with.
 pub fn push_key() -> impl Request<Result<Vec<u8>, String>> {
-    call(Ask::of("push key"), async move |at: At| {
+    call(Ask::of("push key").reading(), async move |at: At| {
         Ok(at.peer.push_key().await?)
     })
 }
@@ -281,7 +301,7 @@ pub fn approve_pairing(from: u64, code: String) -> impl Request<Result<(), Strin
 }
 
 pub fn list_members() -> impl Request<Result<MemberList, String>> {
-    call(Ask::of("list members"), async move |at: At| {
+    call(Ask::of("list members").reading(), async move |at: At| {
         at.members(Ok(())).await
     })
 }
@@ -352,9 +372,10 @@ pub fn create_invitation() -> impl Request<Result<String, String>> {
 
 /// The organization's invitations, newest first; an administrator's only.
 pub fn list_invitations() -> impl Request<Result<Vec<Invite>, String>> {
-    call(Ask::of("list invitations"), async move |at: At| {
-        Ok(invitations(&at).await?)
-    })
+    call(
+        Ask::of("list invitations").reading(),
+        async move |at: At| Ok(invitations(&at).await?),
+    )
 }
 
 /// Revokes an invitation still outstanding, and answers the list after.
@@ -443,9 +464,10 @@ async fn own_block_agent(at: &At, agent: Uuid) -> Result<bool, Unmade> {
 }
 
 pub fn list_access(block: Uuid) -> impl Request<Result<be_block_protocol::AccessList, String>> {
-    call(Ask::on("list access", block), async move |at: At| {
-        Ok(at.peer.list_access(block).await?)
-    })
+    call(
+        Ask::on("list access", block).reading(),
+        async move |at: At| Ok(at.peer.list_access(block).await?),
+    )
 }
 
 /// A share link on a block, with the link to send when this account keeps its code (empty
@@ -454,17 +476,20 @@ pub type ShareLinks = Vec<(be_block_protocol::ShareLinkRow, String)>;
 
 /// The share links on `block`, each with the link to send when this account keeps its code.
 pub fn list_share_links(block: Uuid) -> impl Request<Result<ShareLinks, String>> {
-    call(Ask::on("list share links", block), async move |at: At| {
-        let links = at.peer.share_links(block).await?.into_iter();
-        Ok(links
-            .map(|(row, code)| {
-                (
-                    row,
-                    code.map(|code| at.share_link(&code)).unwrap_or_default(),
-                )
-            })
-            .collect())
-    })
+    call(
+        Ask::on("list share links", block).reading(),
+        async move |at: At| {
+            let links = at.peer.share_links(block).await?.into_iter();
+            Ok(links
+                .map(|(row, code)| {
+                    (
+                        row,
+                        code.map(|code| at.share_link(&code)).unwrap_or_default(),
+                    )
+                })
+                .collect())
+        },
+    )
 }
 
 /// Makes a share link on `block` granting `access` to whoever `admits` lets open it; answers
@@ -474,10 +499,7 @@ pub fn make_share_link(
     access: Access,
     admits: be_block_keys::Admits,
 ) -> impl Request<Result<String, String>> {
-    let ask = Ask {
-        offline: Some(NEEDS_CONNECTION),
-        ..Ask::sharing("make share link", block, "Sharing")
-    };
+    let ask = Ask::sharing("make share link", block, "Sharing");
     call(ask, async move |at: At| {
         let made = at.peer.make_share_link(block, access, admits).await;
         at.tend().await;
@@ -488,8 +510,8 @@ pub fn make_share_link(
 /// Revokes share link `link` on `block`.
 pub fn revoke_share_link(block: Uuid, link: Uuid) -> impl Request<Result<(), String>> {
     let ask = Ask {
-        asked_for: Some(("Sharing", "changed")),
-        ..Ask::on("revoke share link", block)
+        rekeys: false,
+        ..Ask::sharing("revoke share link", block, "Sharing")
     };
     call(ask, async move |at: At| {
         let links = at.peer.share_links(block).await?;
@@ -507,9 +529,10 @@ pub fn revoke_share_link(block: Uuid, link: Uuid) -> impl Request<Result<(), Str
 pub fn list_names(
     block: Uuid,
 ) -> impl Request<Result<Vec<be_block_protocol::AccountName>, String>> {
-    call(Ask::on("list names", block), async move |at: At| {
-        Ok(at.peer.names(block).await?)
-    })
+    call(
+        Ask::on("list names", block).reading(),
+        async move |at: At| Ok(at.peer.names(block).await?),
+    )
 }
 
 pub fn read_head(
@@ -518,7 +541,7 @@ pub fn read_head(
 ) -> impl Request<Result<Vec<u8>, String>> {
     let ask = Ask {
         offline: None,
-        ..Ask::on("read head", block)
+        ..Ask::on("read head", block).reading()
     };
     call(ask, async move |at: At| {
         let read = async {
@@ -555,11 +578,14 @@ pub fn make_contact_link(offer: Option<(Uuid, Access)>) -> impl Request<Result<S
 }
 
 pub fn open_contact_link(code: InviteCode) -> impl Request<Result<ContactCard, String>> {
-    call(Ask::of("open contact link"), async move |at: At| {
-        let connection = at.peer.connection();
-        let opened = contacts::open_link(&connection, &code, contacts::Expected::Contact);
-        Ok(opened.await?.1)
-    })
+    call(
+        Ask::of("open contact link").reading(),
+        async move |at: At| {
+            let connection = at.peer.connection();
+            let opened = contacts::open_link(&connection, &code, contacts::Expected::Contact);
+            Ok(opened.await?.1)
+        },
+    )
 }
 
 pub fn accept_contact_link(code: InviteCode) -> impl Request<Result<ContactCard, String>> {
@@ -581,13 +607,19 @@ pub fn accept_contact_link(code: InviteCode) -> impl Request<Result<ContactCard,
 /// Reads a share link before it is opened (projects/be3/guides/blocks/keys.md, "Share links").
 /// None when no share link has the code.
 pub fn preview_share_link(code: InviteCode) -> impl Request<Result<Option<SharePreview>, String>> {
-    call(Ask::of("preview share link"), async move |at: At| {
-        match be_block_client::share_links::preview_share_link(&at.peer.connection(), &code).await {
+    call(
+        Ask::of("preview share link").reading(),
+        async move |at: At| match be_block_client::share_links::preview_share_link(
+            &at.peer.connection(),
+            &code,
+        )
+        .await
+        {
             Ok((link, handed)) => Ok(Some(SharePreview::of(&link, handed.name))),
             Err(ClientError::Refused(be_block_protocol::ErrorCode::LinkNotFound, _)) => Ok(None),
             Err(error) => Err(error.into()),
-        }
-    })
+        },
+    )
 }
 
 /// Opens a share link as this account, refused if it no longer shares the block, or grants

@@ -150,7 +150,9 @@ impl Contacts {
             // Told wherever the person is by then, as they may have closed the dialog.
             be_host_stack::spawn_request(async move {
                 if let Err(why) = removed.await {
-                    be_host_base::notices::refuse(format!("That contact was not removed. {why}"));
+                    be_host_base::notices::refuse(format!(
+                        "Removing that contact did not finish. {why}"
+                    ));
                 }
             });
         }

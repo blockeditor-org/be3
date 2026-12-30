@@ -700,9 +700,10 @@ there, and answers a future. A call is sent as it is made, not as its answer is
 first waited on. Calls run in a lane beside the loop (`worker/served.rs`): one
 at a time, in the order sent, each in a task, so a server that stopped answering
 holds up only the lane. They count as unsynced, not busy (`Shared::serving`).
-Offline a call is refused to the caller, who shows it where the person acted,
-and one the server never answers is told in the same words; neither is kept for
-later, and neither is the host's error. Order: a loop command waits while the lane holds a
+Offline a call is refused to the caller, who shows it where the person acted;
+one that changes something (not `Ask::reading`) and was cut off once sent is told
+as perhaps done, since asking again could do it twice. Neither is kept for later,
+and neither is the host's error. Order: a loop command waits while the lane holds a
 block it needs (`Command::needs`); one that is not order-safe
 (`Command::order_safe`: it may reach blocks it does not name, as a version
 command or an import reaches a tree) waits until the lane is empty; and none
