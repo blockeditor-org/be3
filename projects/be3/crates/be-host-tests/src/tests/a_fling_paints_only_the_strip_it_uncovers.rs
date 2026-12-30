@@ -63,7 +63,7 @@ fn a_fling_paints_only_the_strip_it_uncovers() {
 }
 
 /// The pixels the apps painted, as `drive frames` tells.
-fn painted(frames: &str) -> usize {
+pub(super) fn painted(frames: &str) -> usize {
     frames
         .lines()
         .filter_map(|line| {

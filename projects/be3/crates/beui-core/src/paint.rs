@@ -1128,10 +1128,17 @@ impl Fixed {
         if let Some(even) = even(shape)
             && bounds.contains_rect(self.viewport)
         {
-            // What lies under an opaque fill does not show, where the fill is even.
-            if self.faded == 0
-                && matches!(shape, Shape::Rect { color, stroke_width: 0.0, .. } if color.alpha() == u8::MAX)
-            {
+            // What lies under an opaque fill or a hole does not show, where it is even.
+            let hides = match shape {
+                Shape::Rect {
+                    color,
+                    stroke_width: 0.0,
+                    ..
+                } => color.alpha() == u8::MAX,
+                Shape::Punch { .. } => true,
+                _ => false,
+            };
+            if self.faded == 0 && hides {
                 self.damage = Region::NOTHING;
             }
             self.inner = self.inner.intersect(even);
@@ -1143,8 +1150,8 @@ impl Fixed {
     }
 }
 
-/// Where `shape`, a filled or an outlined rectangle, looks the same all over: inside its outline,
-/// over the heights its round corners leave.
+/// Where `shape`, a filled or an outlined rectangle or a hole, looks the same all over: inside its
+/// outline, over the heights its round corners leave.
 fn even(shape: &Shape) -> Option<Rect> {
     match shape {
         Shape::Rect {
@@ -1161,6 +1168,12 @@ fn even(shape: &Shape) -> Option<Rect> {
             };
             Some(rect.expand2(-Vec2::new(outline, outline + corner_radius.largest())))
         }
+        Shape::Punch {
+            rect,
+            corner_radius,
+            rotation,
+            ..
+        } if !rotation.turns() => Some(rect.expand2(-Vec2::new(0.0, *corner_radius))),
         _ => None,
     }
 }
@@ -1177,9 +1190,9 @@ pub fn painted(shape: &Shape, bounds: Rect) -> Vec<Rect> {
     }
 }
 
-/// Whether `shape` is a fill that looks the same all over `area`.
+/// Whether `shape` is a fill or a hole that looks the same all over `area`.
 pub fn covers(shape: &Shape, area: Rect) -> bool {
-    matches!(shape, Shape::Rect { stroke_width: 0.0, clip, .. } if clip.contains_rect(area))
+    matches!(shape, Shape::Rect { stroke_width: 0.0, clip, .. } | Shape::Punch { clip, .. } if clip.contains_rect(area))
         && even(shape).is_some_and(|even| even.contains_rect(area))
 }
 

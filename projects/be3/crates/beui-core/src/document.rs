@@ -1914,4 +1914,5 @@ struct Check {
     previous: Vec<(Rc<Display>, Vec2)>,
     region: Region,
     moved: Option<Moved>,
+    pixels_per_point: f32,
 }

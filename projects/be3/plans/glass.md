@@ -194,8 +194,8 @@ A phone's sheet of glass and the same sheet solid (`app-glass`, the time of 40 s
 
 | | off | on |
 |---|---|---|
-| its list scrolled | 680 ms | 540 ms |
-| itself moved between its stops | 710 ms | 1,890 ms |
+| its list scrolled | 480 ms | 420 ms |
+| itself moved between its stops | 660 ms | 1,830 ms |
 
 What lies under the topmost glass is kept (`Kept` in `src/root/window/glass.rs`), without which these were 3.7 and 3.5 times the solid
 sheet's. Nearly all that is left of the moved sheet is its glass, which looks different in each frame.

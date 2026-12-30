@@ -16,20 +16,15 @@ use crate::frame_output::Moved;
 /// A window's painting, as its displays and where each is drawn.
 pub type Displays = [(Rc<Display>, Vec2)];
 
-/// What a frame changed in a window's painting outside what it damaged.
-pub enum PaintFailure {
-    /// An escaped layer's painting changed with nothing damaged, so its host keeps showing the
-    /// old one; `needed` says what changed.
-    EscapedUndamaged { needed: String },
-    /// `rect` changed outside the damage, for `why`, about `node`.
-    Outside {
-        rect: Rect,
-        why: String,
-        node: NodeId,
-    },
+/// What a frame changed in a window's painting outside what it damaged: `rect`, for `why`, about
+/// `node`.
+pub struct PaintFailure {
+    pub rect: Rect,
+    pub why: String,
+    pub node: NodeId,
 }
 
-/// One window of one frame to check: what it showed before, what it shows now (retained), and
+/// One window or escaped layer of one frame to check: what it showed before, what it shows now (retained), and
 /// what the frame damaged.
 pub struct PaintCheck<'a> {
     pub previous: &'a Displays,
@@ -38,8 +33,6 @@ pub struct PaintCheck<'a> {
     pub viewport: Rect,
     pub region: &'a Region,
     pub pixels_per_point: f32,
-    /// Whether this is an escaped layer's painting, which its host shows.
-    pub escaped: bool,
     /// Whether the frame damaged everything.
     pub everything: bool,
 }

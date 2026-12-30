@@ -272,28 +272,39 @@ impl Document {
             FrameMeasurement::measure(&mut measurement.timings.paint, || self.paint(ctx));
             self.paint_revision = self.arena.revision;
             let cache = self.paint_cache.get_mut();
-            let moves = cache.take_moves();
-            let stale = cache.take_stale();
+            let mut moves = cache.take_moves();
+            let mut stale = cache.take_stale();
             let mut taken = self.damage.take();
             let everything = taken.is_everything();
+            let escaped = self.escaped_views(ctx);
             let region = taken.of(WindowId::MAIN, rect);
             let (region, moved) = match everything {
                 true => (region, None),
                 false => self.settle_moves(WindowId::MAIN, &moves, &stale, region, rect),
             };
             if !everything {
-                let escaped = stale
-                    .iter()
-                    .map(|stale| (stale.window, stale.rect))
-                    .chain(moves.iter().map(|moved| (moved.window, moved.viewport)))
-                    .filter(|(window, _)| self.escapes.paints_into(*window));
-                for (window, rect) in escaped {
-                    taken.add(window, rect);
+                for view in &escaped {
+                    let mut held = Region::NOTHING;
+                    for rect in taken.of(view.paint, Rect::EVERYTHING).rects() {
+                        held.add(view.to_host.rect(*rect));
+                    }
+                    let shown = |window: WindowId| window == view.paint;
+                    let stale = stale.iter_mut().filter(|stale| shown(stale.window));
+                    for stale in stale.filter(|stale| stale.rect.is_positive()) {
+                        stale.rect = view.to_host.rect(stale.rect);
+                    }
+                    let moves = moves.iter_mut().filter(|moved| shown(moved.window));
+                    for moved in moves.filter(|moved| moved.viewport.is_positive()) {
+                        moved.viewport = view.to_host.rect(moved.viewport);
+                        moved.by = moved.by * view.to_host.scale;
+                    }
+                    taken.set(view.paint, held);
                 }
-                for window in self.open_windows() {
-                    let Some(viewport) = self.window_rect(window) else {
-                        continue;
-                    };
+                let windows = self.open_windows().into_iter();
+                let windows = windows
+                    .filter_map(|window| Some((window, self.window_rect(window)?)))
+                    .chain(escaped.iter().map(|view| (view.paint, view.rect)));
+                for (window, viewport) in windows {
                     let held = taken.of(window, viewport);
                     let (settled, moved) =
                         self.settle_moves(window, &moves, &stale, held, viewport);
@@ -303,13 +314,14 @@ impl Document {
                     }
                 }
             }
-            if let (Some((painting, windows, escaped)), Some(tools)) = (previous, tools) {
+            if let (Some((painting, windows, layers)), Some(tools)) = (previous, tools) {
                 let mut checks = vec![Check {
                     window: WindowId::MAIN,
                     viewport: rect,
                     previous: painting,
                     region,
                     moved,
+                    pixels_per_point: ctx.window_pixels_per_point(WindowId::MAIN),
                 }];
                 let open = self.open_windows();
                 for (window, painting) in windows {
@@ -328,16 +340,23 @@ impl Document {
                             .iter()
                             .find(|(held, _)| *held == window)
                             .map(|(_, moved)| *moved),
+                        pixels_per_point: ctx.window_pixels_per_point(window),
                     });
                 }
-                for (window, painting) in escaped {
-                    if self.escapes.paints_into(window) {
+                for (window, painting) in layers {
+                    let view = escaped.iter().find(|view| view.paint == window);
+                    // One placed anew is drawn whole (`publish_escapes`).
+                    if let Some(view) = view.filter(|view| view.stands) {
                         checks.push(Check {
                             window,
-                            viewport: Rect::EVERYTHING,
+                            viewport: view.rect,
                             previous: painting,
-                            region: taken.of(window, Rect::EVERYTHING),
-                            moved: None,
+                            region: taken.of(window, view.rect),
+                            moved: window_moves
+                                .iter()
+                                .find(|(held, _)| *held == window)
+                                .map(|(_, moved)| *moved),
+                            pixels_per_point: view.pixels_per_point,
                         });
                     }
                 }
@@ -388,11 +407,7 @@ impl Document {
         self.ask_to_ready_rows(ctx);
         ctx.show_painting(&self.painting, rect);
         self.show_windows(ctx, window_damage, window_moves);
-        self.publish_escapes(ctx, &|paint| {
-            window_damage.is_some_and(|taken| {
-                taken.is_everything() || !taken.of(paint, Rect::EVERYTHING).is_empty()
-            })
-        });
+        self.publish_escapes(ctx, window_damage, window_moves);
         if !ctx.drive().overflows_wanted() {
             self.out_of_bounds = None;
         } else {
@@ -532,6 +547,7 @@ impl Document {
                 .windows
                 .paintings
                 .iter()
+                .chain(&self.escapes.paintings)
                 .find(|(held, _)| *held == window)
                 .map_or(&[][..], |(_, painting)| painting.as_slice()),
         };
