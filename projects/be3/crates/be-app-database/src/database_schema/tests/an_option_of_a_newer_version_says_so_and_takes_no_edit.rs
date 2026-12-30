@@ -1,4 +1,5 @@
 use be_block_model::{Document, List, Model, ObjectId};
+use be_type_database::database::DatabaseValue;
 use be_type_database::database_schema::DatabaseFieldType;
 use be_wasm_schema::Schema;
 
@@ -81,7 +82,7 @@ fn an_option_of_a_newer_version_says_so_and_takes_no_edit() {
     harness.click(format!("database-schema.enum.{status}.{won}.down"));
     harness.run();
     let field = schema(&harness).fields().remove(0);
-    assert_eq!(field.default_value(), Some(won));
+    assert_eq!(field.default_value(), Some(&DatabaseValue::Enum(won)));
     let order: Vec<Uuid> = field.enum_options.iter().map(|option| option.id).collect();
     assert_eq!(order, [lost, won]);
     harness.click(format!("database-schema.enum.{status}.{won}.delete"));
