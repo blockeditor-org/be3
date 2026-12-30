@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::datetime::{Date, SECONDS_PER_DAY};
+use be_sdk_beui::beui::datetime::Date;
 
 use super::*;
 
@@ -6,13 +6,13 @@ use super::*;
 fn a_week_and_a_plot_have_room_for_large_text() {
     let mut fixture = editor(&[
         ("Name", DatabaseFieldType::String),
-        ("Starts", DatabaseFieldType::Datetime),
+        ("Starts", DatabaseFieldType::LocalDateTime),
         ("Hours", DatabaseFieldType::Number),
     ]);
     let (name, starts, hours) = (fixture.fields[0], fixture.fields[1], fixture.fields[2]);
-    let day = Date::new(2026, 3, 4).days() * SECONDS_PER_DAY;
+    let day = Date::new(2026, 3, 4).days() * 24 * 60;
     fixture.set(0, name, DatabaseValue::String("Standup".into()));
-    fixture.set(0, starts, DatabaseValue::Datetime(day + 3600));
+    fixture.set(0, starts, DatabaseValue::LocalDateTime(day + 60));
     for (row, value) in [1.0, 1200.0].into_iter().enumerate() {
         fixture.set(row, hours, DatabaseValue::Number(value));
     }
