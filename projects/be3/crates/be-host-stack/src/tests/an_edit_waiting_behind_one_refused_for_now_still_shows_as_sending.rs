@@ -3,6 +3,7 @@ use be_sdk_type_guest::editor::FromEditor;
 use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 
 use super::*;
+use be_type_database::database::Made;
 
 /// The server refuses what waits as the organization is over its quota, which may pass: it goes
 /// again. Neither that edit nor one sealed behind it since is told as not sent, which would show
@@ -21,7 +22,7 @@ fn an_edit_waiting_behind_one_refused_for_now_still_shows_as_sending() {
 
     let row = |text: &str| {
         let value = DatabaseValue::String(text.to_owned());
-        Database::add_row([(Uuid::from_u128(1), value)]).1
+        Database::add_row(Made::default(), [(Uuid::from_u128(1), value)]).1
     };
 
     harness.relay().offline(true);

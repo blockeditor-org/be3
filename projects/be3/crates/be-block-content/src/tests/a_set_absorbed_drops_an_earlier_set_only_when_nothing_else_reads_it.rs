@@ -69,7 +69,7 @@ fn a_set_absorbed_drops_an_earlier_set_only_when_nothing_else_reads_it() {
         &start,
         vec![
             set(row, "X"),
-            Change::remove_if_blank::<Row>(row),
+            Change::remove_if(row, &Row::default()),
             set(row, "Y"),
         ],
     );
