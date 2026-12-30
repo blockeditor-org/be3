@@ -504,7 +504,7 @@ pub struct Placement {
     pub source: [f32; 4],
     pub corners: [[f32; 2]; 4],
     pub clip: [f32; 4],
-    pub corner_radius: f32,
+    pub corner_radii: [f32; 4],
 }
 
 struct Map {
@@ -700,7 +700,7 @@ impl Painting {
                 source: [0.0, 0.0, 1.0, 1.0],
                 corners,
                 clip: primitive.clip,
-                corner_radius: 0.0,
+                corner_radii: [0.0; 4],
             }));
             for (key, pixels) in preview.textures {
                 self.textures.entry(key).or_insert(pixels);
@@ -761,11 +761,11 @@ impl Painting {
         };
         let source = [left * width, top * height, right * width, bottom * height];
         let shown = intersect(placement.clip, map.bounds(source));
-        let round = (placement.corner_radius > 0.0).then(|| {
+        let round = (placement.corner_radii != [0.0; 4]).then(|| {
             let (rect, turn) = map.rect([0.0, 0.0, width, height], Turn::NONE);
             Round {
                 rect,
-                radii: [placement.corner_radius; 4],
+                radii: placement.corner_radii,
                 turn,
             }
         });

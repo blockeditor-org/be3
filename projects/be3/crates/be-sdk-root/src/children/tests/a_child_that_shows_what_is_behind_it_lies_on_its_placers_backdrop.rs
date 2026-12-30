@@ -44,7 +44,7 @@ fn a_child_that_shows_what_is_behind_it_lies_on_its_placers_backdrop() {
                 pos2(150.0, 0.0),
             ),
             clip: rect((0.0, 0.0), (800.0, 600.0)),
-            corner_radius: 0.0,
+            corner_radii: [0.0; 4],
             opacity: 1.0,
             fill: None,
             effect: None,

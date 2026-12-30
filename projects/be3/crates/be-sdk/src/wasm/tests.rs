@@ -134,7 +134,7 @@ impl ViewHandler for AnchoringViews {
                             clip: rect,
                             own_frame: false,
                             top_bar: TopBar::Hidden,
-                            corner_radius: 0.0,
+                            corner_radii: [0.0; 4],
                             layer: ChildLayer::Above,
                             mode: ChildMode::Active(std::num::NonZeroU64::MIN),
                             intrinsic: None,

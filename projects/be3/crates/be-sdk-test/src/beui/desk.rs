@@ -736,7 +736,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                         [at.min.x, at.max.y],
                     ],
                     clip: [0.0, 0.0, shown.rect.width(), shown.rect.height()],
-                    corner_radius: 0.0,
+                    corner_radii: [0.0; 4],
                 }));
             for (key, pixels) in drawn.textures {
                 painting.textures.entry(key).or_insert(pixels);
@@ -760,7 +760,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                         source: [0.0, 0.0, 1.0, 1.0],
                         corners: [[0.0, 0.0], [size.x, 0.0], [size.x, size.y], [0.0, size.y]],
                         clip: [at.min.x, at.min.y, at.max.x, at.max.y],
-                        corner_radius: 0.0,
+                        corner_radii: [0.0; 4],
                     }));
             }
             for (key, pixels) in drawn.textures {
@@ -801,7 +801,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                         [at.min.x, at.max.y],
                     ],
                     clip: [0.0, 0.0, shown.rect.width(), shown.rect.height()],
-                    corner_radius: 0.0,
+                    corner_radii: [0.0; 4],
                 }));
             for (key, pixels) in drawn.textures {
                 painting.textures.entry(key).or_insert(pixels);

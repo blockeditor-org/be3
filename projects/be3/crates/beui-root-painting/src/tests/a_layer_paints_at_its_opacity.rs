@@ -27,7 +27,7 @@ fn a_layer_paints_at_its_opacity() {
             be_lib_geometry::Pos2::ZERO,
             be_lib_geometry::pos2(10.0, 10.0),
         ),
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
         opacity,
         fill: None,
         effect: None,

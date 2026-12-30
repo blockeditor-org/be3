@@ -155,7 +155,7 @@ fn layer(index: u32, surface: &Presents, at: Pos2, scale: f32) -> Layer {
             Pos2::ZERO,
             vec2(surface.size.0 as f32, surface.size.1 as f32),
         ),
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
         opacity: 1.0,
         fill: None,
         effect: None,
@@ -334,7 +334,7 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
                     done.push("the window hidden".to_owned());
                 }
                 _ => {
-                    layers[at].corner_radius = random.below(80) as f32 / 10.0;
+                    layers[at].corner_radii = [random.below(80) as f32 / 10.0; 4];
                     layers[at].opacity = [1.0, 0.6][random.below(2) as usize];
                     done.push(format!("{index} rounded or faded"));
                 }

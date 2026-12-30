@@ -80,7 +80,7 @@ fn anchored_views_and_their_children_round_trip() {
                 clip: Rect::from_min_size(Pos2::ZERO, sheet_rect.size()),
                 own_frame: false,
                 top_bar: TopBar::Hidden,
-                corner_radius: 12.0,
+                corner_radii: [12.0; 4],
                 layer: ChildLayer::Above,
                 mode: ChildMode::Live,
                 intrinsic: None,

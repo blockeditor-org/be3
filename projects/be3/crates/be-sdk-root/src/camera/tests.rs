@@ -54,7 +54,7 @@ fn layer(id: LayerId, origin: Pos2) -> Layer {
         size: (800, 600),
         transform: Affine::from_axes(vec2(1.0, 0.0), vec2(0.0, 1.0), origin),
         clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 600.0)),
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
         opacity: 1.0,
         fill: None,
         effect: None,
