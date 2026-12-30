@@ -324,7 +324,7 @@ frame.
 Clicks on the child's chrome belong to the child. A click on the rest of the
 frame, or on the child's content outside its placed rect (which is where the
 parent's world shows; `editor.placed_content()` tells the child that rect so a
-canvas clips there), falls through to the placer and takes the frame back,
+canvas clips there), but not on a menu or window the child opened, falls through to the placer and takes the frame back,
 as do Escape and the framework's exit.
 
 When the placer's dock has joined the root, the child's bars join the pane of
