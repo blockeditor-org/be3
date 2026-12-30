@@ -69,7 +69,8 @@ New, and what else is done in the page as a whole, is in the dock's bar and its 
 menu) lists the children as a tree (the default), small icons or large icons (a grid of tiles, each
 the block's thumbhash or icon, on the container's page, whose tiles are dragged and dropped on as rows are),
 and in an order: the block's own (the default, the only one rows are dragged among) or a sort by
-name, kind, newest or size, which leaves the stored order alone and marks the container's row. Each
+name, kind, newest or size, which leaves the stored order alone and marks the container's row, and what is dropped among its children goes
+into it. Each
 container's choice is the files' view state
 (projects/be3/decisions/file_tree_arrangements_live_in_the_view.md).
 

@@ -727,6 +727,13 @@ impl<K: Clone + Eq + Hash + 'static> CollectionApi<K> {
         self.0.arranged.get_untracked()?.entry(key)
     }
 
+    /// Whether what is carried would be put into `key`, which may be what all the entries are in,
+    /// read tracked.
+    pub fn lands_in(&self, key: &K) -> bool {
+        let arranged = self.0.arranged.get();
+        arranged.is_some_and(|arranged| arranged.landing.is_selected(&Some(key.clone())))
+    }
+
     /// Whether what is carried has a place in the arrangement, read tracked.
     pub fn visited(&self) -> bool {
         let arranged = self.0.arranged.get();

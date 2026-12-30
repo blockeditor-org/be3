@@ -44,6 +44,7 @@ fn a_folder_shown_as_icons_takes_a_paste_on_its_tiles() {
             organization: None,
             block_type: PLAIN,
             title: "Copied".to_owned(),
+            listed_in: None,
         }],
     };
     fixture.test.step(vec![Input::Paste(

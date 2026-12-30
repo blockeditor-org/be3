@@ -4,8 +4,9 @@
 
 use std::hash::Hash;
 use std::rc::Rc;
+use std::time::Duration;
 
-use be_lib_stable_hash::HashMap;
+use be_lib_stable_hash::{HashMap, HashSet};
 use beui_view::drag::{Carry, DragSpec, Stop, custom};
 use beui_view::primitives::*;
 use beui_view::reactive::*;
@@ -21,6 +22,9 @@ use crate::parting::{Parting, PartingGap};
 /// row takes a drop into it.
 const EDGE_BAND: f32 = 0.25;
 
+/// How long the gap parted for something dropped waits for the rows to show it there.
+const SETTLED: Duration = Duration::from_secs(1);
+
 /// Where an item carried over rows would go: into a row, or among the children of `parent`
 /// after `after` (first with `None`). `parent` is `None` at the top level of a tree; in a grid it is
 /// always the grid's `container`.
@@ -30,9 +34,9 @@ pub enum RowDrop<K> {
     Among { parent: Option<K>, after: Option<K> },
 }
 
-type Allows<K> = Box<dyn Fn(&RowDrop<K>) -> bool>;
+type Allows<K> = Box<dyn Fn(&RowDrop<K>) -> Option<RowDrop<K>>>;
 
-/// Where an item carried may go, as the rows are now.
+/// Where an item carried may go, as the rows are now: what it does at each place, if anything.
 type AllowsNow<K> = Rc<dyn Fn() -> Allows<K>>;
 
 /// Where an item goes, asked again as the rows change under it.
@@ -45,7 +49,11 @@ pub enum RowPlaces<K> {
 }
 
 impl<K> RowPlaces<K> {
-    pub fn pointed<A: Fn(&RowDrop<K>) -> bool + 'static>(allows: impl Fn() -> A + 'static) -> Self {
+    /// `allows` gives the place taken for one pointed at: itself, or one that stands for it, as
+    /// into the parent whose children keep no order.
+    pub fn pointed<A: Fn(&RowDrop<K>) -> Option<RowDrop<K>> + 'static>(
+        allows: impl Fn() -> A + 'static,
+    ) -> Self {
         Self::Pointed(Rc::new(move || Box::new(allows()) as Allows<K>))
     }
 
@@ -57,14 +65,14 @@ impl<K> RowPlaces<K> {
 /// What a site needs of the rows: the places they give, and what to run around a commit.
 struct Site<K: 'static> {
     spec: Func<RowPlaces<K>, DragSpec<RowDrop<K>>>,
-    settling: StoredCell<bool>,
+    settle: Callback<()>,
 }
 
 /// The items of one type a `Collection` takes: `allows` says of an item, as it is
 /// lifted and as the rows change under it, where it may go, which is asked of each place the
 /// pointer comes to; `commit` puts one there. A place that leaves everything as it is is no
 /// place, so `allows` turns it down: once a place among the rows is committed, the gap parted
-/// for the item stays open until the rows change to show it there.
+/// for the item stays open until the rows change to show it there, or `SETTLED` has passed.
 pub struct RowDrops<K: 'static>(Rc<dyn Fn(Site<K>) -> ReadSignal<Option<RowDrop<K>>>>);
 
 impl<K> Clone for RowDrops<K> {
@@ -82,7 +90,10 @@ impl<K: Clone + PartialEq + 'static> RowDrops<K> {
         Self::placed(
             move |carried: P| {
                 let allows = Rc::clone(&allows);
-                RowPlaces::pointed(move || allows(&carried))
+                RowPlaces::pointed(move || {
+                    let allows = allows(&carried);
+                    move |drop: &RowDrop<K>| allows(drop).then(|| drop.clone())
+                })
             },
             commit,
         )
@@ -97,11 +108,11 @@ impl<K: Clone + PartialEq + 'static> RowDrops<K> {
         let (places, commit) = (Rc::new(places), Rc::new(commit));
         Self(Rc::new(move |site: Site<K>| {
             let (places, commit) = (Rc::clone(&places), Rc::clone(&commit));
-            let Site { spec, settling } = site;
+            let Site { spec, settle } = site;
             let spec = move |carried: P| spec.call(places(carried));
             let commit = move |(carried, drop): (P, RowDrop<K>)| {
                 // Before the commit, which may change the rows at once.
-                settling.set(true);
+                settle.call(());
                 commit(carried, drop);
             };
             use_drop_site(
@@ -157,13 +168,24 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
     /// Makes the rows a drop site of each of `drops`: the place chosen in them.
     pub(crate) fn take(self, drops: Vec<RowDrops<K>>) -> Memo<Option<RowDrop<K>>> {
         let settling = StoredCell::new(false);
+        // Nothing came of it: what it asked for was refused, or takes longer.
+        let settled = create_timer(move || {
+            if settling.replace(false) {
+                self.part(None);
+            }
+            None
+        });
+        let settle = Callback::new(move |()| {
+            settling.set(true);
+            settled.restart(SETTLED);
+        });
         let spec = Func::new(move |places| match places {
             RowPlaces::Pointed(allows) => self.spec(allows),
             RowPlaces::Sorted(place) => self.sorted_spec(place),
         });
         let overs: Vec<_> = drops
             .into_iter()
-            .map(|drops| (drops.0)(Site { spec, settling }))
+            .map(|drops| (drops.0)(Site { spec, settle }))
             .collect();
         let over = create_memo(move || overs.iter().find_map(|over| over.get()));
         create_effect(move || {
@@ -362,11 +384,12 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
         if laid.keys.is_empty() {
             let empty = Stop::new(Rect::from_min_size(Pos2::ZERO, size), "the empty list");
             return match (laid.allows)(&laid.last) {
-                true => vec![empty],
-                false => Vec::new(),
+                Some(_) => vec![empty],
+                None => Vec::new(),
             };
         }
         let mut stops: Vec<(RowDrop<K>, Rect)> = Vec::new();
+        let mut entered = HashSet::default();
         let Some((_, offset)) = self.offset() else {
             return Vec::new();
         };
@@ -401,6 +424,8 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
                 // A place a row's end and the next one's start both give is one stop.
                 match stops.last_mut() {
                     Some((last, rect)) if *last == drop => *rect = rect.union(band),
+                    // One a place elsewhere stands for too is stepped to once.
+                    _ if matches!(&drop, RowDrop::Into(key) if !entered.insert(key.clone())) => {}
                     _ => stops.push((drop, band)),
                 }
             }
@@ -439,7 +464,7 @@ impl<K: Clone> Laid<K> {
                     row + 1 == self.keys.len() && (at.y >= last.bottom() || beside)
                 }
             };
-            return (past && (self.allows)(&self.last)).then(|| self.last.clone());
+            return past.then(|| (self.allows)(&self.last)).flatten();
         };
         self.in_row(
             *row,
@@ -453,7 +478,7 @@ impl<K: Clone> Laid<K> {
     fn in_row(&self, row: usize, fraction: f32) -> Option<RowDrop<K>> {
         let (start, end) = &self.ends[row];
         let into = RowDrop::Into(self.keys[row].clone());
-        let into = Some(into).filter(|into| (self.allows)(into));
+        let into = (self.allows)(&into);
         let band = match into {
             Some(_) => EDGE_BAND,
             None => 0.5,
@@ -463,10 +488,7 @@ impl<K: Clone> Laid<K> {
             fraction if fraction >= 1.0 - band => Some(end),
             _ => None,
         };
-        beside
-            .filter(|beside| (self.allows)(beside))
-            .cloned()
-            .or(into)
+        beside.and_then(|beside| (self.allows)(beside)).or(into)
     }
 }
 

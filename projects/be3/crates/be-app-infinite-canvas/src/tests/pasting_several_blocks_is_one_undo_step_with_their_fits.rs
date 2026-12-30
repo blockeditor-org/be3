@@ -13,6 +13,7 @@ fn block(id: u128) -> ClipBlock {
         organization: None,
         block_type: Uuid::from_u128(77),
         title: format!("Block {id}"),
+        listed_in: None,
     }
 }
 

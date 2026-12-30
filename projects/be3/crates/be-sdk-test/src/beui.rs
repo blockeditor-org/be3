@@ -981,6 +981,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 organization: None,
                 block_type,
                 title: String::new(),
+                listed_in: None,
             }],
         };
         let items = vec![be_sdk_api::clipboard::ClipFormat::to_item(&blocks)];
