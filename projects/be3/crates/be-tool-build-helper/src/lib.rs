@@ -9,7 +9,7 @@ pub mod host;
 pub mod queue;
 
 use be_tool_build_helper_protocol::{Refusal, is_commit};
-use queue::{Asked, Builds};
+use queue::{Asked, Builds, Refused};
 
 const MAX_HEAD_BYTES: usize = 16 * 1024;
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -97,8 +97,11 @@ async fn route(builds: &Arc<Builds>, method: &str, target: &str) -> Response {
             let (builds, commit) = (Arc::clone(builds), commit.to_owned());
             match tokio::task::spawn_blocking(move || builds.ask(&commit)).await {
                 Ok(Asked::Status(status)) => Response::json("200 OK", &status),
-                Ok(Asked::Refused(error)) => {
+                Ok(Asked::Refused(Refused::Never(error))) => {
                     Response::refusal("422 Unprocessable Entity", Some(error))
+                }
+                Ok(Asked::Refused(Refused::Later(error))) => {
+                    Response::refusal("503 Service Unavailable", Some(error))
                 }
                 Err(error) => {
                     Response::refusal("500 Internal Server Error", Some(error.to_string()))

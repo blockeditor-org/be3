@@ -12,8 +12,10 @@ publishes no APK this way: projects/be3/decisions/builds_to_try_come_from_the_bu
 - `GET /builds/COMMIT?from=N` answers the same and the build's log after byte N. While nothing is
   new it waits up to 25 s, so whoever asks again after each answer hears of everything at once
   and nothing is polled. 404 is a build that nobody asked for since the service started.
-- A commit on no branch of the repository answers 422. That is a fork's pull request: its code
-  would run with the build server's token.
+- 422 is a commit that is never built, with the reason. It is on no branch of the repository: its
+  branch is gone, or it is a fork's, whose code would run with the service's keys. Or it is from
+  before 18 December 2026, when the targets that the service builds were first there.
+- 503 is a question that may be answered later, as when the repository could not be read.
 - projects/be3/crates/be-tool-build-helper-protocol holds these types and the published paths, for the
   service, the launcher and be-tool-replay: `builds/COMMIT.json` names the APK by its SHA-256
   and size, and the APK is `files/SHA256`.
@@ -23,8 +25,9 @@ the rest. One that is gone is built again when it is asked for, mostly out of th
 cache: under a minute where CI built the commit already. Nothing else in the zone is touched
 (the bootstrap's releases are there too), and nor are deployments.
 
-After each build it stops buck2's daemon, so between builds it only waits for a request, and past
-`--max-buck-out-gb` it empties `buck-out`. Its log is kept only while it runs.
+After each build it stops buck2's daemon, so between builds it only waits for a request. A build that
+takes more than an hour is stopped and fails. Only a failed build's log can be read afterwards, until the
+service starts again.
 
 ## Hosting it
 
@@ -37,11 +40,26 @@ starts, in `/var/lib/nl-secrets/caddy.env`. The launcher asks for it once.
   with `BUNNY_STORAGE_KEY=` and the be3-ci zone's password, and `ci-keystore.base64`, the
   value of CI's `ANDROID_CI_KEYSTORE_BASE64`. The unit does not start without them:
   `systemctl start build-helper` after adding them.
-- **What a build sees**: the build server's token, as every client does, and not the zone's key.
-  Whoever can push a branch can run code as the service's user, and is trusted with that.
-- **Disk**: `/var/lib/build-helper` holds a clone without old files' contents, the checked out files, up to 8 GB of
-  `buck-out` between builds and one signed APK.
-- **Deploying a change**: `./scripts/buck build -m release //projects/be3/crates/be-tool-build-helper:bin --out target/build-helper`,
-  give `build-helper` the day as its version in third-party/dependencies.json, `./scripts/deps pin build-helper "" target/build-helper`
-  (projects/monorepo/guides/dependencies.md), and deploy the server (projects/monorepo/guides/servers.md).
+- **Whoever can push a branch has its keys**: the zone's, CI's keystore and the build server's token. A
+  build runs the branch's own `./scripts/buck` as the service's user, as a workflow on that branch
+  could. Neither of the first two may open anything that is deployed: the deployed files are in another zone with
+  another key, the deployed apps are signed with the release keystore, and the API server takes neither. In the be3-ci zone the bootstrap is checked against its
+  pin. Never put another key within this service's reach.
+- **It gives way to the cache**: the unit has at most 8 GB of memory, the least share of processor and disk, and is
+  the first to be killed when memory runs out, which fails the build.
+- **Disk** (`Limits` in `host.rs`): a build begins only with 25 GB free, after deleting what earlier ones left,
+  and is stopped below 12. Between builds `/var/lib/build-helper` holds up to 8 GB of `buck-out` and `target`,
+  a clone that is made again when git's part of it is over 3 GB, and one signed APK.
+- **Deploying a change**: the server runs the binary that third-party/dependencies.lock.json pins, not the source
+  beside it, so a change to be-tool-build-helper, or to a crate it is built from, is not deployed until its
+  binary is built and pinned again, in the same pull request:
+
+  ```
+  ./scripts/buck build -m release //projects/be3/crates/be-tool-build-helper:bin --out target/build-helper
+  # Give build-helper the day as its version in third-party/dependencies.json.
+  ./scripts/deps pin build-helper "" target/build-helper
+  ```
+
+  (projects/monorepo/guides/dependencies.md). Then deploy the server (projects/monorepo/guides/servers.md), which restarts the
+  service: a build under way is lost, and the launcher asks for it again.
 - `journalctl -u build-helper` has what the service says; a build's log is what `GET` answers.

@@ -49,7 +49,7 @@ answers these itself.
 
 Nothing in the repository listens on every interface unless whoever runs it asks. Every
 server, script and harness listens on loopback by default: be-server's `--addr` is
-`127.0.0.1:9090` and the build helper's `127.0.0.1:9091`, the scripts that serve web bundles
+`127.0.0.1:9090`, the build helper is always on `127.0.0.1:9091`, the scripts that serve web bundles
 take `--addr` with a `127.0.0.1` default, and tests and `:dev` targets bind `127.0.0.1` (port
 0 where they can). The one way to listen elsewhere is to give that address to `--addr`, the
 same flag on each of them: `--addr 0.0.0.0:PORT` (or `[::]:PORT`) to reach a server or a web

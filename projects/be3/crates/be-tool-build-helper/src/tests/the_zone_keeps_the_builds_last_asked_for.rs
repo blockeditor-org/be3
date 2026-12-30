@@ -5,9 +5,8 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use crate::host::Host;
-
-/// A storage zone that lets everything be deleted, and says what was.
+/// A storage zone that lets everything be deleted, and says what was. It holds a manifest that names
+/// `files/lost` under every other name.
 fn zone() -> (String, mpsc::Receiver<String>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -24,11 +23,18 @@ fn zone() -> (String, mpsc::Receiver<String>) {
                 }
                 head.push(line);
             }
-            let path = head[0].strip_prefix("DELETE ").unwrap();
-            let path = path.split(' ').next().unwrap().to_owned();
-            sender.send(path).unwrap();
-            let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
-            stream.get_mut().write_all(answer).unwrap();
+            let mut words = head[0].split(' ');
+            let (method, path) = (words.next().unwrap(), words.next().unwrap());
+            if method == "DELETE" {
+                sender.send(path.to_owned()).unwrap();
+            }
+            let sha256 = "lost".to_owned();
+            let body = serde_json::to_string(&Manifest { sha256, size: 1 }).unwrap();
+            let length = body.len();
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}"
+            );
+            stream.get_mut().write_all(answer.as_bytes()).unwrap();
         }
     });
     (url, deleted)
@@ -36,45 +42,45 @@ fn zone() -> (String, mpsc::Receiver<String>) {
 
 #[test]
 fn the_zone_keeps_the_builds_last_asked_for() {
-    let state = std::env::temp_dir().join(format!("build-helper-kept-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&state);
-    fs::create_dir_all(state.join("builds")).unwrap();
     let (zone, deleted) = zone();
     let host = Host {
-        checkout: state.clone(),
-        state: state.clone(),
-        keystore: state.clone(),
         zone,
-        storage: be_tool_storage::Storage::new(Some("key".to_owned())),
-        max_buck_out: 0,
-        git: Mutex::default(),
+        ..host("zone")
     };
-    // The second is of the same tree as the newest, and the first is asked for again.
+    let builds = host.state.join("builds");
+    fs::create_dir_all(&builds).unwrap();
+    // The second is of the same tree as the newest, and the first is asked for again. The last two were
+    // not wholly uploaded, and cannot be read.
     let commit = |index: u64| format!("{index:040}");
     let long_ago = SystemTime::now() - Duration::from_secs(3600);
-    for index in 0..23 {
-        let sha256 = if index == 1 { 22 } else { index }.to_string();
-        let path = state.join("builds").join(format!("{}.json", commit(index)));
-        fs::write(
-            &path,
-            serde_json::to_vec(&Manifest { sha256, size: 1 }).unwrap(),
-        )
-        .unwrap();
+    for index in 0..25 {
+        let sha256 = if index == 1 { 22 } else { index };
+        let kept = match index {
+            24 => String::new(),
+            _ => format!(
+                r#"{{"sha256":"{sha256}","size":1,"published":{}}}"#,
+                index < 23
+            ),
+        };
+        let path = builds.join(format!("{}.json", commit(index)));
+        fs::write(&path, kept).unwrap();
         let file = fs::File::options().append(true).open(&path).unwrap();
         file.set_modified(long_ago + Duration::from_secs(index))
             .unwrap();
     }
     assert!(host.published(&commit(0)).is_some());
+    assert!(host.published(&commit(23)).is_none());
 
     assert_eq!(host.prune(), Vec::<String>::new());
 
     let mut deleted: Vec<String> = deleted.try_iter().collect();
     deleted.sort();
-    let builds = [1, 2, 3].map(|index| format!("/builds/{}.json", commit(index)));
-    let files = [2, 3].map(|index| format!("/files/{index}"));
-    assert_eq!(deleted, [builds.to_vec(), files.to_vec()].concat());
+    let manifests = [1, 2, 3, 23, 24].map(|index| format!("/builds/{}.json", commit(index)));
+    let files = ["2", "23", "3", "lost"].map(|sha256| format!("/files/{sha256}"));
+    assert_eq!(deleted, [manifests.to_vec(), files.to_vec()].concat());
     assert!(host.published(&commit(0)).is_some());
     assert!(host.published(&commit(1)).is_none());
+    assert_eq!(fs::read_dir(&builds).unwrap().count(), 20);
 
-    fs::remove_dir_all(state).unwrap();
+    fs::remove_dir_all(directory(&host)).unwrap();
 }
