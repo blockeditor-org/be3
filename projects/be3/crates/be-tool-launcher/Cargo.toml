@@ -21,6 +21,7 @@ beui-host-window = { path = "../beui-host-window" }
 comrak.workspace = true
 image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }
 serde_json.workspace = true
+url.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni.workspace = true

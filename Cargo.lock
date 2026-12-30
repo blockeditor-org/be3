@@ -3401,6 +3401,7 @@ dependencies = [
  "jni 0.22.4",
  "serde_json",
  "ureq",
+ "url",
 ]
 
 [[package]]

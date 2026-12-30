@@ -51,6 +51,8 @@ def _android_template_impl(ctx: AnalysisContext) -> list[Provider]:
         ctx.attrs.application_id,
         "--label",
         ctx.attrs.label,
+        "--signing",
+        ctx.attrs.signing,
         "--min-sdk",
         str(ctx.attrs.min_sdk),
         "--target-sdk",
@@ -82,6 +84,7 @@ android_template = rule(
         "min_sdk": attrs.int(),
         "package": attrs.string(),
         "resources": attrs.option(attrs.source(allow_directory = True), default = None),
+        "signing": attrs.string(),
         "target_sdk": attrs.int(),
         "version_code": attrs.int(),
         "version_name": attrs.string(),
@@ -96,7 +99,7 @@ android_template = rule(
 )
 
 def android_apk(name, activity, signing = "dev", visibility = None, **kwargs):
-    android_template(name = name + "-template", **kwargs)
+    android_template(name = name + "-template", signing = signing, **kwargs)
     _android_apk(
         name = name,
         activity = activity,

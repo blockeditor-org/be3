@@ -3,6 +3,7 @@ use std::io::{self, Cursor, Write};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use image::{ImageDecoder as _, ImageReader, Limits};
+use url::Url;
 
 use crate::net::Http;
 use crate::tasks::{Event, Tasks};
@@ -26,26 +27,23 @@ pub(crate) struct Pixels {
     pub(crate) rgba: Vec<u8>,
 }
 
-/// Whether the picture at `url` is loaded. Anyone can comment on a pull request, so what a comment
+/// The address to load the picture at `url` from, if it is loaded. Anyone can comment on a pull request, so what a comment
 /// names is loaded only from GitHub, which has what is attached to a comment and what is in the
 /// repository.
-pub(crate) fn is_githubs(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else {
-        return false;
-    };
-    let end = rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len());
-    let (host, path) = rest.split_at(end);
-    match host {
+pub(crate) fn githubs(url: &str) -> Option<String> {
+    let url = Url::parse(url).ok()?;
+    let host = url.host_str()?;
+    let githubs = match host {
         "github.com" => ["/user-attachments/", "/blockeditor-org/be3/"]
             .iter()
-            .any(|start| path.starts_with(start)),
-        _ => host
-            .strip_suffix(".githubusercontent.com")
-            .is_some_and(|name| {
-                name.chars()
-                    .all(|letter| letter.is_ascii_alphanumeric() || letter == '-')
-            }),
-    }
+            .any(|start| url.path().starts_with(start)),
+        _ => host.ends_with(".githubusercontent.com"),
+    };
+    let plain = url.scheme() == "https"
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none();
+    (githubs && plain).then(|| url.into())
 }
 
 /// The pictures that wait to be fetched.
@@ -93,6 +91,7 @@ impl Queue {
 
 fn fetch(http: &dyn Http, url: &str) -> Result<Pixels, String> {
     let mut body = Bounded(Vec::new());
+    let url = &githubs(url).ok_or("It is not loaded.")?;
     match http.send("GET", url, &[], &mut body)? {
         200 => decode(body.0),
         status => Err(format!("{url} answered {status}.")),

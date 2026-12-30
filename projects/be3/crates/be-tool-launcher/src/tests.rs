@@ -22,7 +22,7 @@ use crate::github::{
 use crate::markdown::{Block, blocks};
 use crate::model::{Loaded, Model};
 use crate::net::Http;
-use crate::pictures::{decode, is_githubs};
+use crate::pictures::{decode, githubs};
 use crate::tasks::{Event, Tasks};
 use crate::time::{now, parse_timestamp, relative};
 

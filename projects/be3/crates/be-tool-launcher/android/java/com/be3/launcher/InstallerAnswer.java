@@ -12,13 +12,17 @@ import android.content.pm.PackageInstaller;
 public final class InstallerAnswer extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        LauncherActivity launcher = LauncherActivity.running;
-        // Android started the launcher only to say this: it replaced the launcher that had asked.
-        if (launcher == null) return;
+        // Android started this process only to say this: the launcher that had asked is gone.
+        if (!LauncherActivity.runs) return;
         int session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         switch (status) {
             case PackageInstaller.STATUS_PENDING_USER_ACTION:
+                LauncherActivity launcher = LauncherActivity.seen;
+                if (launcher == null) {
+                    LauncherActivity.nativeUnasked(session);
+                    break;
+                }
                 Intent question = intent.getParcelableExtra(Intent.EXTRA_INTENT);
                 String error = question == null ? "It asked nothing." : launcher.start(question);
                 if (error != null) LauncherActivity.nativeAnswered(session, false, error);

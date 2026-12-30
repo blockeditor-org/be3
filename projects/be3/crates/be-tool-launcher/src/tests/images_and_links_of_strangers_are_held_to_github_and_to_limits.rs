@@ -16,10 +16,20 @@ fn images_and_links_of_strangers_are_held_to_github_and_to_limits() {
         ("https://images.example#.githubusercontent.com", false),
         ("https://me@images.example\\.githubusercontent.com", false),
         ("https://images.example:443@a.githubusercontent.com/", false),
+        ("https://github.com/blockeditor-org/be3/../../login", false),
+        (
+            "https://github.com/blockeditor-org/be3/%2e%2E/%2e./login",
+            false,
+        ),
+        ("https://github.com/user-attachments/../login", false),
         ("--output", false),
     ] {
-        assert_eq!(is_githubs(url), loaded, "{url}");
+        assert_eq!(githubs(url).is_some(), loaded, "{url}");
     }
+
+    let climbs = "https://github.com/blockeditor-org/be3/raw/main/docs/%2e%2e/a.png";
+    let reached = "https://github.com/blockeditor-org/be3/raw/main/a.png";
+    assert_eq!(githubs(climbs).as_deref(), Some(reached));
 
     let assets = "https://github.com/user-attachments/assets";
     let mut phone = Phone::start(PHONE, |network, _| {

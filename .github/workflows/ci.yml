@@ -313,7 +313,7 @@ jobs:
           "$tools/apksigner" sign --ks "$keystore" --ks-pass pass:android \
             --v1-signing-enabled false --v3-signing-enabled false --v4-signing-enabled false \
             --out "$apk" "$RUNNER_TEMP/unsigned/be-host.apk"
-          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/zipalign" -c 4 "$apk"
           "$tools/apksigner" verify --print-certs "$apk"
           echo "apk=$apk" >> "$GITHUB_OUTPUT"
 

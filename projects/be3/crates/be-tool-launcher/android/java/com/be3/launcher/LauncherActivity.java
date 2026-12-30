@@ -18,18 +18,27 @@ import java.util.Arrays;
 public final class LauncherActivity extends BeuiActivity {
     private static final int COPY_BUFFER_BYTES = 64 * 1024;
 
-    static volatile LauncherActivity running;
+    /** Whether the launcher runs in this process, whichever activity shows it. */
+    static volatile boolean runs;
+    /** The activity that is seen: Android lets no other start one. */
+    static volatile LauncherActivity seen;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        running = this;
+        runs = true;
     }
 
     @Override
-    protected void onDestroy() {
-        if (running == this) running = null;
-        super.onDestroy();
+    protected void onStart() {
+        seen = this;
+        super.onStart();
+    }
+
+    @Override
+    protected void onStop() {
+        if (seen == this) seen = null;
+        super.onStop();
     }
 
     // The launcher calls these from its own threads.
@@ -125,6 +134,8 @@ public final class LauncherActivity extends BeuiActivity {
     }
 
     private static native void nativeAsked(int session);
+
+    static native void nativeUnasked(int session);
 
     static native void nativeAnswered(int session, boolean installed, String error);
 }

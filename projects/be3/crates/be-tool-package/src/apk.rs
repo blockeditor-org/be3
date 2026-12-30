@@ -155,6 +155,10 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
     if !options.java.is_empty() {
         link.arg("--java").arg(&generated);
     }
+    // Whoever has adb on an unlocked phone reads the private files of a debuggable app.
+    if options.get("signing")? != "release" {
+        link.arg("--debug-mode");
+    }
     crate::status(
         link.arg("--manifest")
             .arg(&manifest_path)
@@ -165,7 +169,6 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
             .args(["--version-code", options.get("version-code")?])
             .args(["--version-name", options.get("version-name")?])
             .args(["--rename-manifest-package", options.get("application-id")?])
-            .arg("--debug-mode")
             .arg("-o")
             .arg(&linked),
     )?;

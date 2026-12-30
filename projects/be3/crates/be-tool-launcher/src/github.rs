@@ -3,7 +3,7 @@ use serde_json::Value;
 
 use crate::markdown::{self, Block, blocks};
 use crate::net::{Http, get};
-use crate::pictures::is_githubs;
+use crate::pictures::githubs;
 use crate::time::parse_timestamp;
 
 const API: &str = "https://api.github.com/repos/blockeditor-org/be3";
@@ -108,7 +108,7 @@ pub(crate) fn timeline_images(entries: &[Entry]) -> Vec<String> {
             }
         }
     }
-    found.retain(|url| is_githubs(url));
+    found.retain(|url| githubs(url).is_some());
     found
 }
 
