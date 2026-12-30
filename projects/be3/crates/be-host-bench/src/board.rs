@@ -94,7 +94,7 @@ fn measure_one(settings: &Settings, server: &server::Server, count: usize) -> Re
 
 impl Host {
     /// Says what be-host holds, and what its canvas and stack do, as `name`.
-    fn memory(&mut self, name: &str) -> Result<(), String> {
+    pub fn memory(&mut self, name: &str) -> Result<(), String> {
         self.within(LONG, &["settle"])?;
         for line in self.run(&["memory"])?.lines() {
             eprintln!("{name}: {line}");

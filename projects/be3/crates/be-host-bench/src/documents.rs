@@ -136,7 +136,7 @@ impl File {
         self.add(Some(folder), name, Some(content));
     }
 
-    fn add_database(&mut self, folder: usize, name: &str, rows: usize) {
+    fn add_database(&mut self, folder: usize, name: &str, rows: usize) -> usize {
         let view = self.add::<DatabaseViewContent>(Some(folder), name, None);
         let database = self.add::<DatabaseContent>(Some(view), name, None);
         let mut columns = DatabaseSchemaContent::default();
@@ -157,6 +157,7 @@ impl File {
         let shown = DatabaseViewContent::new(&DatabaseView::of(self.0[database].id));
         self.fill(view, &shown);
         self.fill(database, &held);
+        view
     }
 
     /// Has each folder list what was put in it.
@@ -217,6 +218,67 @@ pub fn board(count: usize, rules: &[u8]) -> Result<Vec<u8>, String> {
     file.fill(board, &CanvasContent::new(&Canvas::with_entities(entities)));
     file.fill_folders();
     Ok(encode(file.0))
+}
+
+/// How many embeds the canvas of `embeds` shows.
+pub const EMBEDS: usize = 50;
+
+/// What the embeds of a canvas are.
+#[derive(Clone, Copy)]
+pub enum Embeds {
+    Texts,
+    Databases,
+    Canvases,
+}
+
+impl Embeds {
+    pub const ALL: [Self; 3] = [Self::Texts, Self::Databases, Self::Canvases];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Texts => "texts",
+            Self::Databases => "databases",
+            Self::Canvases => "canvases",
+        }
+    }
+}
+
+/// A folder with one canvas of `EMBEDS` blocks of their own, in `columns` about its middle, each
+/// `size` large and `apart` from the next.
+pub fn embeds(kind: Embeds, columns: usize, apart: (f32, f32), size: (f32, f32)) -> Vec<u8> {
+    let mut file = File::default();
+    let folder = file.add::<FolderContent>(None, FOLDER, None);
+    let board = file.add::<CanvasContent>(Some(folder), "Board", None);
+    let rows = EMBEDS.div_ceil(columns);
+    let from_middle = |place: usize, of: usize| place as f32 - (of - 1) as f32 / 2.0;
+    let entities: Vec<CanvasEntity> = (0..EMBEDS)
+        .map(|index| {
+            let name = format!("Embed {index}");
+            let block = match kind {
+                Embeds::Texts => {
+                    let text = TextBlock::of(&PARAGRAPH.repeat(10)).root();
+                    file.add(Some(board), &name, Some(TextContent::new(&text)))
+                }
+                Embeds::Databases => file.add_database(board, &name, 50),
+                Embeds::Canvases => {
+                    let canvas = Canvas::with_entities((0..100).map(thing));
+                    file.add(Some(board), &name, Some(CanvasContent::new(&canvas)))
+                }
+            };
+            let center = CanvasPoint::new(
+                from_middle(index % columns, columns) * apart.0,
+                from_middle(index / columns, rows) * apart.1,
+            );
+            let transform = CanvasTransform::new(center, CanvasPoint::new(size.0, size.1), 0.0);
+            let mut entity = CanvasEntity::new(CanvasShape::Editor, transform);
+            entity.id = Uuid::from_u128(index as u128 + 1);
+            entity.block = Some(file.0[block].id);
+            entity
+        })
+        .collect();
+    file.fill(board, &CanvasContent::new(&Canvas::with_entities(entities)));
+    file.fill_folders();
+    encode(file.0)
 }
 
 /// Which of every thousand things of a board is a game.

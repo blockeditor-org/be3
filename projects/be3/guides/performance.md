@@ -122,6 +122,12 @@ minute, closing. Besides what `app-gestures` reports it says what be-host and ea
 `HOST_BENCH_THINGS=N` does one board of N things, and `HOST_BENCH_STEPS=1` prints each app's steps for
 each gesture, in every scenario.
 
+The suite's `app-embeds` (`host-bench embeds`) opens a canvas of 50 texts, then databases, then
+canvases, each large in view, on a desktop's dense display and on a phone's, zooms it out and in
+again and says what each zoom costs once it rested, and what be-host holds. It draws, on a
+software GPU, as an embed is a picture: read its CPU time, which leaves that drawing out, and not how long it took.
+`HOST_BENCH_SHOT=PATH` keeps a shot of each.
+
 ### beui
 
 - `//projects/be3/crates/beui-demo:example-open-bench -- [PAGE]` opens each demo page from its catalog row,
