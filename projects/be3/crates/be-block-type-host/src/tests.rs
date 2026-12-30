@@ -7,7 +7,7 @@ use be_block_content::{BlockContent, Misread};
 use be_block_graph::BlockParent;
 use be_block_protocol::ErrorCode;
 use be_lib_parts::Manifest;
-use be_sdk_type_api::{Description, EditorId};
+use be_sdk_type_api::{Change, Changed, Description, EditorId};
 use be_sdk_type_testing::ledger::Ledger;
 use be_sdk_type_testing::probe::{self, Probe};
 use be_sdk_type_testing::sections::{self, Sections};
@@ -230,6 +230,29 @@ struct Quiet {
     keyless: Vec<Uuid>,
     /// Whether it connects for the first time.
     connecting: bool,
+}
+
+impl<H: Host> Replicas<H> {
+    /// Makes `change`, driving the replicas until its replica answers, and says whether it did.
+    async fn change(
+        &mut self,
+        ctx: (&Arc<Peer<H::Store>>, &Arc<Mutex<H>>),
+        block: Uuid,
+        change: Change,
+    ) -> bool {
+        let Some(changed) = self.change_answered(block, change) else {
+            return false;
+        };
+        let mut changed = std::pin::pin!(changed);
+        loop {
+            self.pump(ctx).await;
+            if let Some(changed) = futures_util::FutureExt::now_or_never(changed.as_mut()) {
+                return changed
+                    .is_some_and(|changed| !matches!(changed, Changed::Not | Changed::Locked(_)));
+            }
+            self.woken().await;
+        }
+    }
 }
 
 impl Host for Quiet {

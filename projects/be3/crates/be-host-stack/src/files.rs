@@ -344,17 +344,15 @@ async fn collected(
     whole: fn(Uuid) -> bool,
     collected_for: For,
 ) -> Result<Collected, NotCollected> {
-    let sealed = at.loops.call(move |replicas, ctx| {
-        Box::pin(async move {
-            // At once, before asking the server for anything: what it holds is not to be had yet.
-            if replicas.not_yet(block) {
-                return Err(ClientError::NotYet(block));
-            }
-            replicas.seal_all(ctx).await;
-            Ok(())
-        })
+    let sealed = at.loops.call(move |replicas, _| {
+        // At once, before asking the server for anything: what it holds is not to be had yet.
+        let sealed = match replicas.not_yet(block) {
+            true => Err(ClientError::NotYet(block)),
+            false => Ok(replicas.seal_all()),
+        };
+        Box::pin(std::future::ready(sealed))
     });
-    sealed.await.map_err(ClientError::Disconnected)??;
+    sealed.await.map_err(ClientError::Disconnected)??.await;
     at.tasks.sent(&at.peer, &at.shared, None).await;
     let mut open = Exporting(&at.loops);
     transfer::collect(&at.peer, block, whole, collected_for, &mut open).await

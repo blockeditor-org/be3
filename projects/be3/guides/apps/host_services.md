@@ -154,7 +154,8 @@ Notes on particular calls:
   blocks); any other `since` is answered whole, so two history panels of one
   block in one instance get whole pages.
   Restoring keeps the state it replaced: the lease holder seals it as a
-  "Before restoring" bookmark first (`Replicas::bookmark`), and the replica
+  "Before restoring" bookmark first (`Replicas::bookmark`), again if more was typed
+  meanwhile (`Replicas::edits`), and the replica
   stashes what it showed under the restore, which the order takes as a
   barrier; history never prunes a stash. An edit the server was sent and had not
   answered as the connection dropped would be left out of the bookmark, so a restore

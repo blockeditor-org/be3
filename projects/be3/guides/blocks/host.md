@@ -716,15 +716,18 @@ take back what was done before that. `Keep` (the app
 going to the background) is not answered while anything the person made waits
 (`Command::makes`) or an import is yet to be kept.
 
-Nothing in the loop asks the server (`in_loop`): one that did not answer would hold up
-all typing. What a call needs of both is read in a task beside the loop, or in the lane
+No call's part in the loop waits for the server (`in_loop`): one that did not answer would hold up
+all typing. Two commands still do (`apply`): a move of a block this device never saw
+(`Command::SetParent`) and new content for a block that is not open (`Command::Replace`). What a call needs of both is read in a task beside the loop, or in the lane
 where two at once would clash (a thumbnail kept), which enters the loop for the replicas'
 part alone (`from_loop`, `LoopCalls`). A restore reads the version so, then waits
 (`LoopAsk::after_order`) for the server to order what was typed in its block, till then too, and
-keeps that as the bookmark; the history says so meanwhile. An open block whose key the lane rotates
+keeps that as the bookmark, again where something was typed since, before it replaces it; the
+history says so meanwhile. A seal, a bookmark and a replacement are answered only by the server, so
+the loop starts them and a task beside it awaits them (`Replicas::seal_all`, `bookmark`, `replace`). An open block whose key the lane rotates
 is resealed once that command ends. A version command (merging included) is
-split: the loop seals the open replicas, and the rest runs in the lane
-(`Served::version`), which waits for the outbox to be sent and then reads and
+split: the loop has the open replicas seal, and the rest runs in the lane
+(`Served::version`), which waits for those seals and for the outbox to be sent and then reads and
 writes the server between steps, reaching the replicas and type modules through
 the loop (`version::Reach`, `LoopCalls`: describing, applying and merging
 content, moving an open replica to a head it published), so a server that

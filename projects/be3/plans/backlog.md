@@ -426,8 +426,22 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
 ## 109. A type module that hangs still holds up some commands
 
 - **The loop waits for a module's answer in these** (projects/be3/crates/be-host-stack/src/worker.rs): a
-  block's history, its plain file, an export, the content for a copy, a child's change and a version's
-  `seal_all`. While one waits, every other block's commands do too, until the hung step is ended
-  (`STEP_TIMEOUT`, 10 s). Read, not seen. A flush, a kept batch and an owed seal no longer do. Done when:
+  block's history, its plain file, the content for a copy and a child's change. While one waits, every
+  other block's commands do too, until the hung step is ended (`STEP_TIMEOUT`, 10 s). Read, not seen. A flush, a kept batch and an owed seal no longer do. Done when:
   each lets the loop go on, with a test as
   `a_flush_a_hung_type_module_does_not_answer_holds_up_no_other_block` is one.
+
+## 110. What is typed in a block being imported is in memory alone
+
+- **An edit of a block whose import is still uploading waits for that upload** (`Command::types`,
+  projects/be3/guides/blocks/host.md): with a server that stops answering, the app being killed
+  meanwhile loses it. Read, not seen. Done when: this device keeps it as it is typed, with a test that
+  ends the process before the upload is through.
+
+## 111. Two commands still wait for the server in the worker's loop
+
+- **A move of a block this device never saw and new content for a block that is not open** ask the
+  server in `apply` (projects/be3/crates/be-host-stack/src/worker.rs: `Peer::set_parent`, `Peer::find`,
+  `Peer::force_update`), so one that does not answer stops all typing meanwhile. Read, not seen. Done
+  when: each waits beside the loop, with a test as `typing_goes_on_while_a_restore_waits_for_the_server`
+  is one.
