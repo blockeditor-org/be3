@@ -640,23 +640,19 @@ impl Walk {
         );
         let rows = with_shared(|shared| {
             let status = version_status(shared, checkout)?;
-            Some(
-                status
-                    .branches
-                    .iter()
-                    .map(|row| row.name.clone())
-                    .collect::<Vec<_>>(),
-            )
+            let state = checkout_state(shared, checkout)?;
+            let names = status.branches.iter().map(|row| row.name.clone());
+            Some((names.collect::<Vec<_>>(), state.branch))
         });
+        let (mut rows, shown) = rows.flatten().expect("the status is shown");
+        // The one shown comes last: what the other device did is merged into it as it is left.
+        rows.sort_by_key(|row| *row == shown);
         let mut found = String::new();
-        for branch in rows.flatten().expect("the status is shown") {
-            let shown = with_shared(|shared| checkout_state(shared, checkout)).flatten();
-            if shown.is_none_or(|state| state.branch != branch) {
-                let step = VersionCommand::Switch {
-                    branch: branch.clone(),
-                };
-                done(checkout, step, &format!("showed {branch} after {told}"));
-            }
+        for branch in rows {
+            let step = VersionCommand::Switch {
+                branch: branch.clone(),
+            };
+            done(checkout, step, &format!("showed {branch} after {told}"));
             let texts = self.read();
             found += &texts.concat();
             if !showed.contains(&branch) {
