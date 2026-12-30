@@ -111,14 +111,14 @@ pub fn kinds_for(field: &DatabaseField) -> Vec<Kind> {
     }
 }
 
-fn add_filter(field: &DatabaseField) -> (ObjectId, Edit) {
+fn add_filter(view: ObjectId, field: &DatabaseField) -> (ObjectId, Edit) {
     let (condition, value) = match field.field_type {
         DatabaseFieldType::Enum | DatabaseFieldType::Relation => (FilterCondition::AnyOf, None),
         DatabaseFieldType::String => (FilterCondition::Contains, starting_value(field)),
         DatabaseFieldType::Boolean => (FilterCondition::AnyOf, starting_value(field)),
         _ => (FilterCondition::IsSet, None),
     };
-    DatabaseView::add_filter(field.column(), condition, value.map(Wanted::Value))
+    DatabaseView::add_filter(view, field.column(), condition, value.map(Wanted::Value))
 }
 
 /// What a filter whose value is typed asks for at first.
@@ -302,7 +302,7 @@ fn FieldChoices(data: Data, on_pick: be_sdk_beui::beui::reactive::Callback<Objec
                     }) else {
                         return;
                     };
-                    let (id, edit) = add_filter(&known);
+                    let (id, edit) = add_filter(data.view_id(), &known);
                     data.operate_view(edit);
                     on_pick.call(id);
                 };
@@ -627,7 +627,7 @@ pub fn FilterList(data: Data) -> NodeId {
         }) else {
             return;
         };
-        data.operate_view(add_filter(&field).1);
+        data.operate_view(add_filter(data.view_id(), &field).1);
     };
     let read_only = data.read_only;
     view! {

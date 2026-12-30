@@ -6,7 +6,6 @@ use super::*;
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct RuinedDatabase {
-    schema: Option<BlockRef>,
     prefix: String,
     rows: List<RuinedRow>,
 }

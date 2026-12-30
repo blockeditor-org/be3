@@ -3,45 +3,57 @@ use crate::database::RowRef;
 use crate::database_view::{ColumnRef, FilterCondition, SortDirection, ViewFilter, Wanted};
 
 #[test]
-fn a_copied_database_s_schema_and_view_name_the_copy() {
+fn a_copied_table_and_its_views_name_the_copy() {
     let [original, copy, row] = [1, 2, 3].map(Uuid::from_u128);
-    let (parent, add_parent) = DatabaseSchema::add_field("Parent", DatabaseFieldType::Relation);
-    let schema_of = |database| {
-        edited(
-            &DatabaseSchemaContent::default(),
-            [
-                add_parent.clone(),
-                DatabaseSchema::set_links_to(parent, Some(database)),
-            ],
-        )
+    let (parent, add_parent) = Database::add_field("Parent", DatabaseFieldType::Relation);
+    let (asked_of, add_own) =
+        DatabaseView::add_filter(Database::VIEW_ID, parent.into(), FilterCondition::AnyOf, []);
+    let own = |database| {
+        let children = Some(ColumnRef::inverse(database, parent));
+        let wanted = Wanted::Row(RowRef { database, row });
+        [
+            SchemaField::set_links_to(parent, Some(database)),
+            DatabaseView::set_group_by(Database::VIEW_ID, children),
+            ViewFilter::add_value(asked_of, wanted),
+        ]
     };
+    let empty = edited(&DatabaseContent::default(), [add_parent, add_own]);
+    let table = edited(&empty, own(original));
     let blank = DatabaseViewContent::default();
-    let (filter, add_filter) = DatabaseView::add_filter(parent.into(), FilterCondition::AnyOf, []);
+    let (filter, add_filter) =
+        DatabaseView::add_filter(ObjectId::ROOT, parent.into(), FilterCondition::AnyOf, []);
     let named = |content: &DatabaseViewContent, database| {
         let children = ColumnRef::inverse(database, parent);
         edited(
             content,
             [
                 DatabaseView::set_database(database),
-                DatabaseView::set_group_by(Some(children)),
-                DatabaseView::set_calendar_end(Some(children)),
-                content.root().set_hidden(children, true),
+                DatabaseView::set_group_by(ObjectId::ROOT, Some(children)),
+                DatabaseView::set_calendar_end(ObjectId::ROOT, Some(children)),
+                content.root().set_hidden(ObjectId::ROOT, children, true),
                 ViewFilter::add_value(filter, Wanted::Row(RowRef { database, row })),
                 content
                     .root()
-                    .set_sort(Some((children, SortDirection::Ascending))),
+                    .set_sort(ObjectId::ROOT, Some((children, SortDirection::Ascending))),
             ],
         )
     };
     let view = named(&edited(&blank, [add_filter]), original);
-    let schema = schema_of(original);
     let copied = ChildChange::Replace {
         old: original,
         new: copy,
     };
 
-    let edit = DatabaseSchema::child_edit(&schema, copied, 0);
-    assert!(edited(&schema, edit) == schema_of(copy));
+    let edit = Database::child_edit(&table, copied, 0);
+    let table = edited(&table, edit).root();
+    let shown = &table.view.get(Database::VIEW_ID).unwrap().value;
+    assert_eq!(table.fields()[0].relation_options.database, Some(copy));
+    assert_eq!(shown.group_by, Some(ColumnRef::inverse(copy, parent)));
+    let link = Wanted::Row(RowRef {
+        database: copy,
+        row,
+    });
+    assert_eq!(shown.filters[0].values[0].wanted, Some(link));
     let edit = DatabaseView::child_edit(&view, copied, 0);
     let view_copy = edited(&view, edit.clone()).root();
     let children = ColumnRef::inverse(copy, parent);
@@ -64,7 +76,7 @@ fn a_copied_database_s_schema_and_view_name_the_copy() {
         .unwrap()
         .wanted;
     // The original's is another column, hidden beside it.
-    let hide = view_copy.set_hidden(ColumnRef::inverse(original, parent), true);
+    let hide = view_copy.set_hidden(ObjectId::ROOT, ColumnRef::inverse(original, parent), true);
     let both = edited(&edited(&view, edit), [hide]).root();
     assert_eq!(both.hidden.len(), 2);
     let link = RowRef {
@@ -81,10 +93,18 @@ fn a_copied_database_s_schema_and_view_name_the_copy() {
         database: original,
         row,
     };
-    let (own, add_own) =
-        DatabaseView::add_filter(parent.into(), FilterCondition::AnyOf, [Wanted::Row(asked)]);
-    let (inverse, add_inverse) =
-        DatabaseView::add_filter(linked, FilterCondition::AnyOf, [Wanted::Row(asked)]);
+    let (own, add_own) = DatabaseView::add_filter(
+        ObjectId::ROOT,
+        parent.into(),
+        FilterCondition::AnyOf,
+        [Wanted::Row(asked)],
+    );
+    let (inverse, add_inverse) = DatabaseView::add_filter(
+        ObjectId::ROOT,
+        linked,
+        FilterCondition::AnyOf,
+        [Wanted::Row(asked)],
+    );
     let view = edited(
         &blank,
         [DatabaseView::set_database(other), add_own, add_inverse],

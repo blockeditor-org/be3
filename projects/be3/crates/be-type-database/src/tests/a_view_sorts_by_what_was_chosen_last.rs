@@ -8,7 +8,9 @@ fn a_view_sorts_by_what_was_chosen_last() {
     let (up, down) = (SortDirection::Ascending, SortDirection::Descending);
     let [ours, theirs, next] =
         [up, down, down].map(|direction| (ColumnRef::from(Uuid::new_v4()), direction));
-    let set = |view: &DatabaseViewContent, sort| edited(view, [view.root().set_sort(sort)]);
+    let set = |view: &DatabaseViewContent, sort| {
+        edited(view, [view.root().set_sort(ObjectId::ROOT, sort)])
+    };
     let sorts = |view: &DatabaseViewContent| {
         let sorts = view.root().sorts;
         sorts

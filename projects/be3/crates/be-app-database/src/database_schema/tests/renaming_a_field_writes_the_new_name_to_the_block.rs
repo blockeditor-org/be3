@@ -10,5 +10,5 @@ fn renaming_a_field_writes_the_new_name_to_the_block() {
     harness.click(format!("database-schema.name.{id}"));
     harness.type_text("s");
 
-    assert_eq!(schema(&harness).fields()[0].name, "Fields");
+    assert_eq!(fields(&harness)[0].name, "Fields");
 }

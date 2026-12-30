@@ -13,8 +13,14 @@ fn a_sorted_view_refuses_manual_ordering() {
         fixture.set(index, status, DatabaseValue::Enum(todo));
         fixture.set(index, name, DatabaseValue::String(title.into()));
     }
-    fixture.edit_view(DatabaseView::set_group_by(Some(status.into())));
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Kanban));
+    fixture.edit(&DatabaseView::set_group_by(
+        Database::VIEW_ID,
+        Some(status.into()),
+    ));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::Kanban,
+    ));
     fixture.sort_by(Some(name), SortDirection::Descending);
     fixture.settle();
     let [a, b] = [0, 1].map(|index| fixture.row(index));

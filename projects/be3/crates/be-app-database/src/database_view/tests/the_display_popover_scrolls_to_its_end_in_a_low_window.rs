@@ -12,7 +12,10 @@ fn the_display_popover_scrolls_to_its_end_in_a_low_window() {
         .map(|name| (name.as_str(), DatabaseFieldType::String))
         .collect::<Vec<_>>();
     let mut fixture = editor(&fields);
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
     fixture.settle();
     let last = format!("database-view.shown.{}", fixture.fields[23]);
     let harness = &mut fixture.harness;

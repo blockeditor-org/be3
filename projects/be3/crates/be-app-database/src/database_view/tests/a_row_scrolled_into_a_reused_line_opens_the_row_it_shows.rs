@@ -10,7 +10,10 @@ fn a_row_scrolled_into_a_reused_line_opens_the_row_it_shows() {
     for row in 0..ROWS {
         fixture.set(row, name, DatabaseValue::String(format!("Row {row}")));
     }
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
     fixture.settle();
     let rows = fixture.database();
     let line = |index: usize| {

@@ -5,10 +5,9 @@ use be_block_content::{BlockContent, BlockMetadata};
 use be_block_keys::{RecoveryPhrase, RecoverySecret};
 use be_type_chat::{ChatContent, ChatEntry};
 use be_type_database::{
-    Database, DatabaseContent, DatabaseSchema, DatabaseSchemaContent, DatabaseView,
-    DatabaseViewContent,
+    Database, DatabaseContent,
     database::{DatabaseValue, Made},
-    database_schema::DatabaseFieldType,
+    database_schema::{DatabaseFieldType, HoldsFields},
 };
 use be_type_deterministic_game::{DeterministicGame, DeterministicGameContent, GameModuleFile};
 use be_type_image::{ImageContent, ImageHeader};
@@ -139,16 +138,11 @@ impl File {
     }
 
     fn add_database(&mut self, folder: usize, name: &str, rows: usize) {
-        let view = self.add::<DatabaseViewContent>(Some(folder), name, None);
-        let database = self.add::<DatabaseContent>(Some(view), name, None);
-        let mut columns = DatabaseSchemaContent::default();
-        let (title, add_title) = DatabaseSchema::add_field("Title", DatabaseFieldType::String);
-        let (count, add_count) = DatabaseSchema::add_field("Count", DatabaseFieldType::Number);
-        columns.apply(&add_title);
-        columns.apply(&add_count);
-        let schema = self.add(Some(database), "", Some(columns));
-
-        let mut held = DatabaseContent::new(&Database::with_schema(self.0[schema].id));
+        let (title, add_title) = Database::add_field("Title", DatabaseFieldType::String);
+        let (count, add_count) = Database::add_field("Count", DatabaseFieldType::Number);
+        let mut held = DatabaseContent::default();
+        held.apply(&add_title);
+        held.apply(&add_count);
         for row in 0..rows {
             let values = [
                 (title, DatabaseValue::String(format!("Row {row}"))),
@@ -156,9 +150,7 @@ impl File {
             ];
             held.apply(&Database::add_row(Made::default(), values).1);
         }
-        let shown = DatabaseViewContent::new(&DatabaseView::of(self.0[database].id));
-        self.fill(view, &shown);
-        self.fill(database, &held);
+        self.add(Some(folder), name, Some(held));
     }
 
     /// Has each folder list what was put in it.
