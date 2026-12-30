@@ -143,7 +143,8 @@ impl CanvasState {
     /// The board dropped the carried move at `at`: written as one step.
     fn drop_move(&self, at: CanvasPoint) {
         self.carry_over(Some(at));
-        if self.take_gesture().is_some() {
+        if let Some(gesture) = self.take_gesture() {
+            self.finish_gesture(gesture);
             self.commit_writes();
         }
     }

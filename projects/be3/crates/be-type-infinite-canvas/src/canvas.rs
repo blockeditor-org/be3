@@ -1571,6 +1571,23 @@ impl Canvas {
         }
     }
 
+    /// Whether a document nests as deep as `entities`, not in it yet, each before what it holds,
+    /// would be in `holder`.
+    pub fn nests(content: &CanvasContent, holder: Uuid, entities: &[CanvasEntity]) -> bool {
+        let mut levels: HashMap<Uuid, usize> = HashMap::new();
+        entities.iter().all(|entity| {
+            let around = entity.holder().and_then(|holder| levels.get(&holder));
+            let level = around.map_or(1, |around| around + 1);
+            levels.insert(entity.id, level);
+            let deepest = level + usize::from(!entity.path.is_empty());
+            content.nests(
+                ObjectId::from_uuid(entity.id),
+                ObjectId::from_uuid(holder),
+                deepest,
+            )
+        })
+    }
+
     /// Whether `operation` would nest things deeper than a document does, so it does nothing.
     pub fn too_deep(content: &CanvasContent, operation: &InfiniteCanvasOperation) -> bool {
         let (ids, holder, levels) = match operation {
@@ -2430,6 +2447,11 @@ impl CanvasEntity {
 
     pub fn is_frame(&self) -> bool {
         self.shape == CanvasShape::Frame
+    }
+
+    /// Whether it is there to hold things: a group those it is made of, a frame what lies on it.
+    pub fn is_holder(&self) -> bool {
+        self.is_group() || self.is_frame()
     }
 
     /// A path's points as they were drawn: a move, a turn and a resize leave them.
