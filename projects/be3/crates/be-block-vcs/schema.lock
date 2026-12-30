@@ -15,7 +15,16 @@ struct Entry
   4 content
   5 references
 
+struct Form
+  1 on
+  2 made
+
+struct Held
+  1 entry
+  2 conflict
+
 struct Tree
   1 root
   2 entries
   3 conflicts
+  4 carried

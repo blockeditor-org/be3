@@ -33,11 +33,15 @@ rewritten, conflicts are data, and every operation can be undone.
   merged tree with each side's entry and carries existing ones until resolved.
   Bringing changes in, switching branch (rebasing the working change) and
   combining a branch (a second parent) never refuse and never leave anything
-  in progress. `Tree::resolve` is an ordinary rewrite. A change that conflicted on one branch
-  and is taken to another, or back to its own, is merged there from the sides the conflict
-  keeps and what was changed since (`be_block_vcs::merge`'s `unmerged`), so back on its own
-  branch it reads as it was made. Not so where someone edited text that shows both sides: that
-  is merged as it is, still in conflict.
+  in progress. `Tree::resolve` is an ordinary rewrite.
+- **A change not saved goes from branch to branch as it was made.** For each block it changes,
+  the working snapshot keeps what it makes of it on every branch the checkout took it to
+  (`Tree::carried`, `be_block_vcs::Carry`). Back on a branch that has the block as before, it
+  reads as it did there, whatever another made of it (a conflict, or no change at all where that
+  has it already), with what was done meanwhile on top: typing, a deletion, or what someone made
+  of a conflict. On a branch new to it, it is merged as it was where it was made. Finish saves the
+  snapshot without it, so the change is then that branch's alone; Combine adds to the change;
+  Undo brings back the snapshot, and so what it kept.
 - **The operation log** (`Repository::operations`, the latest
   `OPERATION_LIMIT`) records each operation's action, checkout and before/after
   views. Undo is an operation: it puts back branches that have not moved since

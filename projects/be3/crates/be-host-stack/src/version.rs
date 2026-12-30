@@ -19,7 +19,7 @@ use be_block_graph::BlockParent;
 use be_block_protocol::ErrorCode;
 use be_block_repository::{Checkout, CheckoutConflict, ConflictKind, MAIN_BRANCH, Repository};
 use be_block_store::{Descent, MergeBase, MergeBaseWalk};
-use be_block_vcs::{Entry, Side, Tree};
+use be_block_vcs::{Carry, Entry, Side, Tree};
 use be_lib_parts::{Hash, Manifest};
 use be_sdk_api::{
     BlockIdRole, ConflictSide, VersionBranch, VersionChange, VersionChangeKind, VersionCommand,
@@ -661,6 +661,7 @@ impl Versions {
             .filter(|(block, _)| working.tree.entries.contains_key(block))
             .map(|(block, conflict)| (*block, conflict.clone()))
             .collect();
+        working.tree.carried.clone_from(&saved.carried);
         Ok(working)
     }
 
@@ -821,7 +822,17 @@ impl Versions {
         ours: &Tree,
         theirs: &Tree,
     ) -> Result<Tree, String> {
-        let mut plan = be_block_vcs::merge(base, ours, theirs);
+        self.filled(context, checkout, be_block_vcs::merge(base, ours, theirs))
+            .await
+    }
+
+    /// The tree of `plan`, with the contents it left to their types merged.
+    async fn filled(
+        &mut self,
+        context: &mut Context<'_>,
+        checkout: Uuid,
+        mut plan: be_block_vcs::Plan,
+    ) -> Result<Tree, String> {
         for merge in std::mem::take(&mut plan.contents) {
             let (manifest, references, derived, conflicted) =
                 merge_content(context, checkout, &merge).await?;
@@ -836,7 +847,7 @@ impl Versions {
                 plan.tree.conflicts.insert(merge.block, merge.sides);
             }
         }
-        Ok(plan.into_tree())
+        Ok(plan.tree)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -923,26 +934,28 @@ impl Versions {
                 state.branch
             ));
         }
+        // Saved, it is the branch's, and goes to no other.
+        let saved = Tree {
+            carried: BTreeMap::new(),
+            ..current.working.tree.clone()
+        };
         let unchanged = current.commit.parents.len() < 2
             && parent.is_some()
-            && self.tree(context.peer, parent).await? == current.working.tree;
+            && self.tree(context.peer, parent).await? == saved;
         if unchanged {
             return Err("Nothing has changed yet.".into());
         }
-        let newest = self
-            .newest_of(context.peer, &current.commit.parents)
+        let finished = self
+            .write_snapshot(
+                context,
+                repository,
+                &saved,
+                &current.working.tree,
+                current.commit.parents.clone(),
+                current.change(),
+                description,
+            )
             .await?;
-        let finished = Commit::new(
-            current.commit.manifest.clone(),
-            context.peer.account(),
-            context.peer.commit_time(newest.as_ref()),
-        )
-        .with_parents(current.commit.parents.clone())
-        .with_change(current.change())
-        .with_kind(CommitKind::Snapshot(description.to_owned()));
-        let finished = self.put(context, repository, finished).await?;
-        self.objects
-            .put_tree(finished, current.working.tree.clone());
         let next = self.start_change(context, repository, finished).await?;
         let branch = state.branch.clone();
         self.operate(
@@ -1151,10 +1164,13 @@ impl Versions {
             return Ok(());
         }
         let base = self.tree(context.peer, parent).await?;
-        let theirs = self.tree(context.peer, Some(onto)).await?;
-        let tree = self
-            .merged(context, checkout, &base, &current.working.tree, &theirs)
-            .await?;
+        let there = self.tree(context.peer, Some(onto)).await?;
+        let mut carry = Carry::new(&base, &current.working.tree);
+        while let Some(plan) = carry.behind() {
+            carry.caught_up(&self.filled(context, checkout, plan).await?);
+        }
+        let tree = self.filled(context, checkout, carry.onto(&there)).await?;
+        let tree = carry.landed(tree, &there);
         let mut parents = current.commit.parents.clone();
         match parents.first_mut() {
             Some(first) => *first = onto,
@@ -1246,9 +1262,10 @@ impl Versions {
         };
         let base = self.tree(context.peer, ancestor).await?;
         let theirs = self.tree(context.peer, Some(other)).await?;
-        let tree = self
+        let mut tree = self
             .merged(context, checkout, &base, &current.working.tree, &theirs)
             .await?;
+        tree.carried.clone_from(&current.working.tree.carried);
         let mut parents = current.commit.parents.clone();
         parents.push(other);
         let id = self
@@ -1496,7 +1513,7 @@ impl Versions {
             (then_id, restored)
         } else {
             let undone = self.tree(context.peer, after.working).await?;
-            let tree = self
+            let mut tree = self
                 .merged(context, checkout, &undone, &current.working.tree, &restored)
                 .await?;
             let then = self.commit_of(context.peer, then_id).await?;
@@ -1508,6 +1525,10 @@ impl Versions {
                 .working
                 .map_or(then.change_id(then_id), |id| later.change_id(id));
             let parents = pick(&later.parents, &current.commit.parents, &then.parents);
+            tree.carried = match parents == then.parents {
+                true => restored.carried,
+                false => current.working.tree.carried.clone(),
+            };
             let change = pick(&later_change, &current.change(), &then.change_id(then_id));
             let description = pick(
                 &be_block_vcs::message_of(&later)

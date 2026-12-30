@@ -5,41 +5,35 @@ use super::*;
 #[test]
 fn a_change_that_conflicted_on_another_branch_is_plain_again_on_its_own() {
     let vault = vault();
-    let ids = [2, 3, 4, 5].map(Uuid::from_u128);
-    let [folder, inside, both, deleted] = ids;
+    let [folder, inside, both, deleted] = [2, 3, 4, 5].map(Uuid::from_u128);
     let own = tree([
         (ROOT, entry(None, manifest(&vault, "root"))),
         (folder, entry(Some(ROOT), manifest(&vault, "folder"))),
-        (inside, entry(Some(folder), manifest(&vault, "inside"))),
+        (inside, entry(Some(folder), manifest(&vault, "inside\n\n"))),
         (both, entry(Some(ROOT), manifest(&vault, "both"))),
         (deleted, entry(Some(ROOT), manifest(&vault, "deleted"))),
     ]);
     let mut changed = own.clone();
-    for block in [inside, both] {
-        changed.entries.get_mut(&block).unwrap().content = Some(manifest(&vault, "changed"));
-    }
+    write(&vault, &mut changed, inside, "changed\n\n");
+    write(&vault, &mut changed, both, "changed");
     changed.entries.remove(&deleted);
     let mut other = own.clone();
     other.entries.remove(&folder);
     other.entries.remove(&inside);
-    for block in [both, deleted] {
-        other.entries.get_mut(&block).unwrap().content = Some(manifest(&vault, "elsewhere"));
-    }
+    write(&vault, &mut other, both, "elsewhere");
+    write(&vault, &mut other, deleted, "elsewhere");
 
-    let mut plan = merge(&own, &changed, &other);
-    for merge in std::mem::take(&mut plan.contents) {
-        let marked = Some(manifest(&vault, "changed / elsewhere"));
-        plan.tree.entries.get_mut(&merge.block).unwrap().content = marked;
-        plan.tree.conflicts.insert(merge.block, merge.sides);
-    }
-    let mut there = plan.into_tree();
+    let mut there = switched(&vault, &own, &changed, &other);
     assert_eq!(there.conflicts.len(), 3);
     assert_eq!(there.entries[&inside].parent, Some(ROOT));
 
-    assert_eq!(merge(&other, &there, &own).into_tree(), changed);
+    assert_eq!(plain(&switched(&vault, &other, &there, &own)), changed);
 
-    let more = Some(manifest(&vault, "changed, and more"));
-    there.entries.get_mut(&inside).unwrap().content = more.clone();
-    changed.entries.get_mut(&inside).unwrap().content = more;
-    assert_eq!(merge(&other, &there, &own).into_tree(), changed);
+    write(&vault, &mut there, inside, "changed\n\nand more");
+    write(&vault, &mut changed, inside, "changed\n\nand more");
+    assert_eq!(plain(&switched(&vault, &other, &there, &own)), changed);
+    there.entries.remove(&both);
+    there.conflicts.remove(&both);
+    changed.entries.remove(&both);
+    assert_eq!(plain(&switched(&vault, &other, &there, &own)), changed);
 }
