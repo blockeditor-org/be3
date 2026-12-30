@@ -157,10 +157,12 @@ pub(super) async fn write_blocks(
             heads.insert(block, head);
         }
     }
-    for (local, block) in &here {
-        if target.entries.contains_key(local) {
-            continue;
-        }
+    let mut leaving = here;
+    leaving.retain(|local, _| !target.entries.contains_key(local));
+    if !leaving.is_empty() {
+        context.replicas.seal_all().await;
+    }
+    for (local, block) in &leaving {
         let entries = over.iter().filter_map(|tree| tree.entries.get(local));
         let mut parent = BlockParent::Detached;
         if edited(context, state, *block, entries.collect()).await? {
