@@ -6,6 +6,7 @@ use be_sdk_beui::{Editor, Loaded};
 mod block;
 mod devices;
 mod organization;
+mod pages;
 mod setup;
 mod storage;
 mod ui;

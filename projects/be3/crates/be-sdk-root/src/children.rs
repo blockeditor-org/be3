@@ -744,12 +744,13 @@ impl Editor {
             && !app.presents(editor);
         drop(tabs);
         let placement = asks.as_ref().map(|ask| &ask.placement);
+        let shown = shown_within(within, placement);
         app.set_placed(
             editor,
             EditorShown {
                 size,
-                hidden,
-                ..shown_within(within, placement)
+                hidden: hidden || shown.hidden,
+                ..shown
             },
         );
         // One that presents is asked for its main view over the whole window, its frame drawn
@@ -4742,6 +4743,7 @@ fn shown_within(within: EditorShown, placement: Option<&ChildPlacement>) -> Edit
         presenting: within.presenting,
         on_canvas: within.on_canvas || placement.is_some_and(|placed| placed.follows_view),
         on_phone: crate::phone(),
+        hidden: within.hidden,
         ..EditorShown::default()
     }
 }

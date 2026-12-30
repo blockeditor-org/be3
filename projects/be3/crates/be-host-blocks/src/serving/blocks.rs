@@ -143,21 +143,13 @@ impl Serving {
         std::mem::take(&mut self.accepted)
     }
 
-    /// Asks a shell to show a block's version history, at `commit` when named.
     pub fn show_history(
         &mut self,
         instance: EditorInstanceId,
-        block: Uuid,
-        commit: Option<[u8; 32]>,
+        request: be_sdk_api::blocks::HistoryRequest,
     ) {
         if let Some(entry) = self.blocks.get_mut(&instance) {
-            ShowRequest::queue(
-                &mut entry.shows,
-                ShowRequest::History(be_sdk_api::blocks::HistoryRequest {
-                    block_id: block,
-                    commit,
-                }),
-            );
+            ShowRequest::queue(&mut entry.shows, ShowRequest::History(request));
         }
     }
 

@@ -77,6 +77,7 @@ mod a_fling_paints_only_the_strip_it_uncovers;
 mod a_folder_an_apps_dock_opens_over_another_goes_back_by_the_key_the_mouse_and_its_row;
 mod a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online;
 mod a_folder_open_in_a_tab_of_its_own_follows_its_folder;
+mod a_folders_settings_lead_to_the_tags_above_and_to_a_block_a_tag_is_on;
 mod a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back;
 mod a_host_panel_over_a_canvas_draws_and_takes_its_presses;
 mod a_host_whose_frame_panics_ended_by_itself_at_the_next_start;
@@ -313,12 +314,12 @@ mod on_a_phone_a_demos_dock_tabs_are_tabs_of_the_workspace;
 mod on_a_phone_a_document_a_link_opens_slides_in_over_the_one_it_was_in;
 mod on_a_phone_a_document_has_its_menu_once_its_content_is_there;
 mod on_a_phone_a_document_slides_in_and_shows_its_body_and_tools_at_once;
+mod on_a_phone_a_document_swiped_to_again_goes_back_the_way_it_came;
 mod on_a_phone_a_document_swiped_to_before_it_opened_is_named_while_it_is_held;
 mod on_a_phone_a_document_that_takes_long_slides_in_bare_and_then_says_that_it_loads;
 mod on_a_phone_a_files_menu_rises_as_a_sheet_over_the_whole_host;
 mod on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back;
 mod on_a_phone_a_page_fades_out_beneath_the_clock;
-mod on_a_phone_a_page_of_the_settings_swiped_to_again_goes_back_to_them;
 mod on_a_phone_a_page_picked_from_the_switcher_opens_as_from_the_files;
 mod on_a_phone_a_page_runs_on_to_the_screens_edges;
 mod on_a_phone_a_page_that_draws_no_background_shows_none_of_the_files_as_it_slides;
@@ -349,7 +350,7 @@ mod on_a_phone_on_its_side_a_bar_is_clear_of_the_cutout_and_the_page_beneath_it;
 mod on_a_phone_pages_run_on_beneath_the_bar;
 mod on_a_phone_rename_is_first_in_more_and_opens_a_sheet;
 mod on_a_phone_renaming_a_canvas_opens_a_sheet;
-mod on_a_phone_short_swipes_that_slow_down_go_through_the_settings_and_their_pages;
+mod on_a_phone_short_swipes_that_slow_down_go_through_the_documents;
 mod on_a_phone_the_files_are_under_whatever_the_app_opens_on;
 mod on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops;
 mod on_a_phone_the_files_wait_beneath_a_text_however_long_it_is_read;
@@ -387,6 +388,7 @@ mod opens_its_palette_from_a_frame_menu;
 mod opens_sessions_of_every_type_and_uses_a_profile;
 mod opens_the_host_menu_under_the_tab_of_the_files;
 mod opens_the_share_dialog_an_editor_asks_for;
+mod pages_of_the_settings_are_gone_into_and_back_from;
 mod players_carry_on_with_the_next_host_once_the_first_closes_the_world;
 mod presenting_a_deck_again_and_again_adds_no_blocks;
 mod presenting_a_deck_fills_the_screen_until_escape;
@@ -1301,8 +1303,11 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     });
     host.settles_at_once("the name typed", |host| host.type_text("Talk"));
     host.settles_at_once("the row renamed", |host| host.key("Enter"));
+    host.settles_at_once("the files' menu opening", |host| {
+        tap(host, "#dock.files.menu")
+    });
     host.settles_at_once("the session's menu opening", |host| {
-        files_does(host, "host-menu");
+        tap(host, "#dock.files.menu.child.file-tree.host-menu");
     });
     host.settles_at_once("the session's menu closing", |host| host.key("Escape"));
     host.settles_at_once("a tap into the files' filter", |host| {

@@ -61,7 +61,11 @@ impl PickAnchor {
 
     /// Whether the same ask again closes the picker: its button pressed again, or its key.
     pub(crate) fn reopens(self, open: Self) -> bool {
-        matches!(self, Self::Node(_) | Self::Control(_) | Self::Centre) && self == open
+        match (self, open) {
+            (Self::Control(control), Self::Control(open)) => control.is(open),
+            (Self::Node(_) | Self::Centre, open) => self == open,
+            _ => false,
+        }
     }
 }
 

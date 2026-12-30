@@ -46,7 +46,6 @@ fn every_block_id_a_message_carries_is_visited() {
         focus: Some(crate::Focus {
             block_id: Some(Uuid::from_bytes([1; 16])),
             block_type: Uuid::from_bytes([9; 16]),
-            editor: Some(Uuid::from_bytes([9; 16])),
             via: vec![Uuid::from_bytes([1; 16])],
         }),
         ..crate::EditorState::default()

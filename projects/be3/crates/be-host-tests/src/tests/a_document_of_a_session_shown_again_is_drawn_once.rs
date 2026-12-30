@@ -1,7 +1,7 @@
 use super::*;
 
-/// Settings and the page it opened are documents of one tab, two docks deep in a session on the
-/// desktop, and declare no dock of their own: hidden, each stays open, so shown again it is whole
+/// Settings and a page opened from it in a tab of its own are documents two docks deep in a session
+/// on the desktop, and declare no dock of their own: hidden, each stays open, so shown again it is whole
 /// in the tab's first frame, which e-paper draws once.
 #[test]
 fn a_document_of_a_session_shown_again_is_drawn_once() {
@@ -16,7 +16,8 @@ fn a_document_of_a_session_shown_again_is_drawn_once() {
     host.click("#file-tree.system.chevron");
     host.click("TreeItem \"Settings\"");
     host.wait("Heading \"This device\"");
-    host.click("#settings.display");
+    host.run(&["click", "#settings.display", "right"]);
+    host.click("#settings.open-in-new-tab");
     host.wait("#display.theme");
 
     for (tab, held) in [

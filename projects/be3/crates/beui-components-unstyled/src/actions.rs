@@ -1,8 +1,10 @@
 use std::cell::{Cell, RefCell};
+use std::hash::BuildHasher;
 use std::rc::{Rc, Weak};
 
 use std::any::Any;
 
+use be_lib_stable_hash::State;
 use beui_view::measure::window_rect;
 use beui_view::reactive::{
     Get, IntoPropValue, KeyAt, KeyEvent, KeyInput, Memo, NodeId, NodeRef, OwnedTrigger, Prop,
@@ -162,16 +164,21 @@ pub struct Control {
     /// In the points of `window`, past its edges where whoever shows that has the control.
     pub rect: Rect,
     pub window: WindowId,
+    /// The id of the action it runs, hashed.
+    action: u64,
 }
 
 impl Control {
-    pub(crate) fn of(node: &NodeRef) -> Option<Self> {
-        let node = node.try_get()?;
-        Some(Self {
-            rect: window_rect(node)?,
-            window: window_of(node),
-        })
+    /// Whether it is `other`, which may have moved since.
+    pub fn is(self, other: Self) -> bool {
+        self.window == other.window && self.action == other.action
     }
+}
+
+/// Where `node` is as a control, for [`Action::run_from`].
+pub(crate) fn control_place(node: &NodeRef) -> Option<(Rect, WindowId)> {
+    let node = node.try_get()?;
+    Some((window_rect(node)?, window_of(node)))
 }
 
 thread_local! {
@@ -324,11 +331,17 @@ impl Action {
         self.run_from(None)
     }
 
-    /// Runs it by a press on `control`, which what it opens may hang from ([`run_by`]).
-    pub fn run_from(&self, control: Option<Control>) -> bool {
+    /// Runs it by a press on the control at `place`, a rect in the points of its window, which what
+    /// it opens may hang from ([`run_by`]).
+    pub fn run_from(&self, place: Option<(Rect, WindowId)>) -> bool {
         if !self.is_enabled() {
             return false;
         }
+        let control = place.map(|(rect, window)| Control {
+            rect,
+            window,
+            action: State::default().hash_one(self.id()),
+        });
         let before = RUN_BY.replace(control);
         (self.0.run)();
         RUN_BY.set(before);

@@ -45,6 +45,7 @@ fn history_opens_beside_its_document_and_closes_with_it() {
         be_sdk_beui::ShowRequest::History(HistoryRequest {
             block_id: second,
             commit: None,
+            from: None,
         }),
     ));
     fixture.settle();

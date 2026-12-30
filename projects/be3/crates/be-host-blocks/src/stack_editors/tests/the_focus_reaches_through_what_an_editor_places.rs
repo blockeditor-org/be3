@@ -75,7 +75,6 @@ fn the_focus_reaches_through_what_an_editor_places() {
             focus: focus.map(|focused| Focus {
                 block_id: Some(block(focused)),
                 block_type: TYPE,
-                editor: None,
                 via: Vec::new(),
             }),
             ..EditorState::default()

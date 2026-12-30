@@ -7,10 +7,12 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockParent, BlockQuery, Editor, EditorExt, LiveExt, OpenRequest,
-    SetKind, SettingsExt,
+    PagePlace, SetKind, SettingsExt,
 };
 use beui::{Align, Direction};
 use uuid::Uuid;
+
+use super::pages::{PageButton, open_page};
 
 const NOTHING_HERE: &str = "Nothing is set here yet";
 const NOTHING_HERE_ABOUT: &str = "Editors set what applies inside, such as a game world's hotbar.";
@@ -184,7 +186,9 @@ fn KindHere(editor: Editor, kind: Uuid, block: Memo<Uuid>, manages: Memo<bool>) 
             }
         });
     };
-    let open = move || editor.open(OpenRequest::of(block.get_untracked(), kind));
+    let open = move |place: PagePlace| {
+        open_page(editor, place, OpenRequest::of(block.get_untracked(), kind));
+    };
     let remove = move || editor.clear_block_kind(editor.block_id(), kind);
     view! {
         <SettingsRow
@@ -203,12 +207,11 @@ fn KindHere(editor: Editor, kind: Uuid, block: Memo<Uuid>, manages: Memo<bool>) 
                     disabled={move || !manages.get() || open_inside.get().is_none()}
                     @test_id={format!("settings.kind.{kind}.visibility")}
                 />
-                <Button
-                    icon_only=true
-                    glyph=ICON_EXTERNAL_LINK
+                <PageButton
+                    glyph={Some(ICON_EXTERNAL_LINK)}
                     label="Open"
-                    @test_id={format!("settings.kind.{kind}.open")}
-                    on_click={open}
+                    id={format!("settings.kind.{kind}.open")}
+                    on_open={open}
                 />
                 <Button
                     icon_only=true
@@ -226,27 +229,29 @@ fn KindHere(editor: Editor, kind: Uuid, block: Memo<Uuid>, manages: Memo<bool>) 
 #[component]
 fn KindAbove(editor: Editor, kind: Uuid, set: Memo<SetKind>) -> NodeId {
     let source = move || format!("Set in {}", name_of(editor, set.get().owner));
-    let open = move || {
+    let open = move |place: PagePlace| {
         let set = set.get_untracked();
-        match EDIT_KINDS.contains(&kind) {
-            true => editor.open(OpenRequest::of(set.block, kind)),
-            false => editor.open(OpenRequest::of(set.settings, SettingsContent::CONTENT_TYPE)),
-        }
+        let settings = match EDIT_KINDS.contains(&kind) {
+            true => OpenRequest::of(set.block, kind),
+            false => OpenRequest::of(set.settings, SettingsContent::CONTENT_TYPE),
+        };
+        open_page(editor, place, settings);
     };
     view! {
         <SettingsRow label={move || kind_name(editor, kind)} description={source}>||
-            <Button
+            <PageButton
                 label="Open its settings"
-                @test_id={format!("settings.above.{kind}.open")}
-                on_click={open}
+                id={format!("settings.above.{kind}.open")}
+                on_open={open}
             />
         </SettingsRow>
     }
 }
 
-pub(super) fn open_settings_of(editor: Editor, owner: Uuid) {
+pub(super) fn open_settings_of(editor: Editor, place: PagePlace, owner: Uuid) {
     if let Some(settings) = editor.ensure_settings_block(owner) {
-        editor.open(OpenRequest::of(settings, SettingsContent::CONTENT_TYPE));
+        let open = OpenRequest::of(settings, SettingsContent::CONTENT_TYPE);
+        open_page(editor, place, open);
     }
 }
 

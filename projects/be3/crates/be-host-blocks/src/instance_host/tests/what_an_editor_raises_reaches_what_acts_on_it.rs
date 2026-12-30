@@ -24,7 +24,7 @@ impl RaisedTargets for Targets {
         self.shells
     }
 
-    fn show_history(&mut self, from: Option<u64>, block: Uuid, _: Option<[u8; 32]>) -> bool {
+    fn show_history(&mut self, from: Option<(u64, u64)>, block: Uuid, _: Option<[u8; 32]>) -> bool {
         self.did.push(format!("history {block} from {from:?}"));
         self.shells
     }
@@ -89,7 +89,7 @@ fn command(block: Uuid, command: BlockCommand) -> ServedEvent {
     ServedEvent::Command { block, command }
 }
 
-/// A block an editor opens goes to the routing from it; a share or history dialog to the shell,
+/// A block an editor opens and a history it asks for go to the routing from it; a share dialog to the shell,
 /// tried in the asker's app first; leaving, and an editor closing itself, to the person; a
 /// transfer of a block between containers, whichever block, and an undo or redo, which may come
 /// to one, to the stack's transfers; and what the instance does not
@@ -179,7 +179,7 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         [
             format!("show {block} from Some((7, 3))"),
             format!("dialog Share {block} from Some(7)"),
-            format!("history {block} from Some(7)"),
+            format!("history {block} from Some((7, 3))"),
             format!("leave {block}"),
             format!("watch [{block}] from (7, 3)"),
             "outcome Ok(()) from (7, 3)".to_owned(),
