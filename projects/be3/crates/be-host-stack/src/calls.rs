@@ -112,9 +112,6 @@ pub(crate) struct LoopAsk {
     pub(crate) block: Option<Uuid>,
     /// What a person asked for with it (`Command::asked_for`).
     pub(crate) asked_for: Option<(&'static str, &'static str)>,
-    /// Whether it waits for the server to have ordered what the open replicas submitted
-    /// (`order_pending`).
-    pub(crate) after_order: bool,
 }
 
 impl LoopAsk {
@@ -123,7 +120,6 @@ impl LoopAsk {
             name,
             block: None,
             asked_for: None,
-            after_order: false,
         }
     }
 

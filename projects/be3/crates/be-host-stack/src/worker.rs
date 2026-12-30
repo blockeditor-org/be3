@@ -387,22 +387,12 @@ impl Command {
         )
     }
 
-    /// Whether it is an edit from an editor, an undo or a restore, which goes to the block's replica
-    /// and so to the device. An undo left waiting would undo what is typed after it, and a restore
-    /// would replace it.
+    /// Whether it is an edit from an editor or an undo, which goes to the block's replica and so to
+    /// the device. An undo left waiting would undo what is typed after it.
     fn types(&self) -> bool {
         matches!(
             self,
-            Command::Operate { .. }
-                | Command::FromEditor { .. }
-                | Command::History { .. }
-                | Command::Loop(
-                    LoopAsk {
-                        after_order: true,
-                        ..
-                    },
-                    _
-                )
+            Command::Operate { .. } | Command::FromEditor { .. } | Command::History { .. }
         )
     }
 
@@ -1393,9 +1383,8 @@ impl Session<'_> {
         }
         let mut flushes = Vec::new();
         let mut keeps: Vec<Reply<()>> = Vec::new();
-        // Commands that seal the open blocks first (a version snapshot, the bookmark a restore
-        // keeps), held until the server ordered what they were sent after, which a seal then
-        // holds.
+        // Version snapshots, which seal the open blocks first, held until the server ordered what
+        // they were sent after, which a seal then holds.
         let mut after_order: Vec<Command> = Vec::new();
         // How many of `flushes` the open blocks were asked to seal for.
         let mut kept_for_flushes = 0;
@@ -1621,7 +1610,7 @@ impl Session<'_> {
                                 }
                             }
                             command => {
-                                let behind = seals_first(&command)
+                                let behind = matches!(command, Command::Version { .. })
                                     && after_order.iter().any(|held| command.goes_behind(held));
                                 if behind || order_pending(&command, ran.replicas, ran.wanted) {
                                     after_order.push(command);
@@ -3699,39 +3688,13 @@ pub(crate) fn not_done(shared: &Mutex<Shared>, asked: Option<(&str, &str)>, sent
     ));
 }
 
-/// Whether the command seals the open blocks first (a version snapshot, the bookmark a restore
-/// keeps), or its own, so it waits (`after_order`) until `order_pending` is over, however late it is released.
-fn seals_first(command: &Command) -> bool {
-    matches!(
-        command,
-        Command::Version { .. }
-            | Command::Loop(
-                LoopAsk {
-                    after_order: true,
-                    ..
-                },
-                _
-            )
-    )
-}
-
-/// Whether what `command` seals first would leave something out now: an edit the server has yet to
-/// order or a module to take, or a change that waits for its block to close
-/// (`Wanted::after_closing`). For a restore, of its own block.
+/// Whether `command` is a version snapshot, which seals the open blocks first, and that would leave
+/// something out now: an edit the server has yet to order or a module to take, or a change that
+/// waits for its block to close (`Wanted::after_closing`). It waits (`after_order`) until that is
+/// over, however late it is released.
 fn order_pending(command: &Command, replicas: &Replicas, wanted: &Wanted) -> bool {
-    let closing = |block| {
-        let mut waiting = wanted.after_closing.iter();
-        waiting.any(|held| held.subject() == Some(block))
-    };
-    match command {
-        Command::Loop(_, _) if seals_first(command) => {
-            (command.subject()).is_some_and(|block| replicas.ordering_in(block) || closing(block))
-        }
-        _ if seals_first(command) => {
-            replicas.ordering() || !replicas.modules.settled() || !wanted.after_closing.is_empty()
-        }
-        _ => false,
-    }
+    matches!(command, Command::Version { .. })
+        && (replicas.ordering() || !replicas.modules.settled() || !wanted.after_closing.is_empty())
 }
 
 /// The command back when the loop may carry it out now: it waits (`Uploads::defer`) for the
@@ -4396,7 +4359,7 @@ async fn apply(
                 Some(made) => tasks.spawn(async move {
                     let _hold = hold;
                     let answer = match made.await {
-                        None => ChildAnswer::Lost,
+                        None | Some(Changed::Unsure) => ChildAnswer::Lost,
                         Some(Changed::Locked(why)) => ChildAnswer::Refused(Refusal::Unread(why)),
                         Some(Changed::Not) => ChildAnswer::Refused(Refusal::Type),
                         Some(_) => ChildAnswer::Made,
@@ -4537,10 +4500,16 @@ async fn apply(
                 )),
                 true => {
                     let named = named_block(peer, block);
-                    match replicas.replace(block, content.bytes) {
+                    match replicas.replace(block, content.bytes, None) {
                         Ok(replaced) => tasks.spawn(async move {
-                            if !replaced.await {
-                                refused(format!("{named} was not changed."));
+                            match replaced.await {
+                                Changed::Not | Changed::Locked(_) => {
+                                    refused(format!("{named} was not changed."));
+                                }
+                                Changed::Unsure => {
+                                    refused(format!("{named} may not have been changed."));
+                                }
+                                _ => {}
                             }
                         }),
                         Err(why) => refused(format!("{named} was not changed. {why}")),

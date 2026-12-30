@@ -581,8 +581,6 @@ struct Unanswered {
     publishing: Arc<Publishing>,
     /// What the block was defined as when it asked (`defined`).
     defined: Option<be_block_content::Entries>,
-    /// Whether it is the bookmark its replica was asked for (`Replicas::bookmark_asked`).
-    bookmark: bool,
 }
 
 /// A submission refused for a key this device does not hold yet (`ClientError::Locked`): its
@@ -1148,8 +1146,6 @@ enum Seal {
     Owed,
     /// Of what it holds, already saved too.
     Forced,
-    /// `Forced`, as the bookmark named so, which history keeps whatever its age.
-    Bookmark(String),
 }
 
 impl Seal {
@@ -1345,7 +1341,7 @@ pub const UNANSWERED: &str = "The connection dropped while your last edit was be
 /// Whether `change` replaces the content whole, which its replica does by a stash and a reload
 /// (`Replayed::Change::deferred`), not as an edit of the order.
 fn is_replacement(change: &Change) -> bool {
-    matches!(change, Change::Replace(_) | Change::FromFile(_))
+    matches!(change, Change::Replace { .. } | Change::FromFile(_))
 }
 
 /// Holds the changes `open` keeps to give a `withheld` replica: each sent to the module that
@@ -1588,7 +1584,7 @@ struct Open {
     /// Whether `replay`'s local edits or the counts beside them changed since they were kept
     /// on the device (`Replicas::keep_edits`).
     edits_changed: bool,
-    /// What it did for moves, told once a keep wrote it (`Replicas::keep_what_moved`).
+    /// What came of moves and replacements, told once a keep wrote it (`Replicas::keep_what_came_of`).
     told_once_kept: Vec<(Waiting, Outcome)>,
     #[cfg(test)]
     failing_keep: bool,
@@ -5200,7 +5196,7 @@ impl<H: Host> Replicas<H> {
         let answered = self.change_owed(block, change)?;
         Some(async move {
             let outcome = answered.await.ok()?;
-            Some(outcome.decode().unwrap_or(Changed::Not))
+            Some(outcome.decode().unwrap_or(Changed::Unsure))
         })
     }
 
@@ -5275,42 +5271,30 @@ impl<H: Host> Replicas<H> {
         self.wait(ctx, ticket, answered).await.ok().flatten()
     }
 
-    /// Replaces all `block` holds with `bytes`, and answers whether it did once the server has it;
-    /// or why not: what is replaced while `in_doubt` would lose the edit in doubt.
+    /// Replaces all `block` holds with `bytes`, and answers what that came to once the server has
+    /// it, history keeping what it held as `kept_as`; or why not: what is replaced while `in_doubt` would lose the edit in doubt.
     pub fn replace(
         &mut self,
         block: Uuid,
         bytes: Vec<u8>,
-    ) -> Result<impl Future<Output = bool> + use<H>, &'static str> {
+        kept_as: Option<&str>,
+    ) -> Result<impl Future<Output = Changed> + use<H>, &'static str> {
         if self.in_doubt(block) {
             return Err(UNANSWERED);
         }
-        let replaced = self.change_answered(block, Change::Replace(bytes));
+        let replaced = self.change_answered(
+            block,
+            Change::Replace {
+                bytes,
+                kept_as: kept_as.map(str::to_owned),
+            },
+        );
         Ok(async move {
             match replaced {
-                Some(replaced) => matches!(replaced.await, Some(Changed::Made)),
-                None => false,
+                Some(replaced) => replaced.await.unwrap_or(Changed::Unsure),
+                None => Changed::Not,
             }
         })
-    }
-
-    /// Seals what `block` holds as the bookmark `label`, already saved or not, and answers whether
-    /// that is done: restoring a revision keeps the state it replaces this way. Where another
-    /// device holds the lease, or this one is yet to join and holds only what is saved, there is
-    /// nothing to seal here, and the replacement alone keeps what it replaces.
-    pub fn bookmark(&mut self, block: Uuid, label: &str) -> impl Future<Output = bool> + use<H> {
-        let ready = self.ready_to_seal(block);
-        let sealed = ready.then(|| self.seal_answered(block, Seal::Bookmark(label.to_owned())));
-        async move {
-            match sealed {
-                None => true,
-                Some(None) => false,
-                Some(Some(sealed)) => match sealed.await {
-                    Ok(outcome) => outcome.decode().unwrap_or(false),
-                    Err(_) => false,
-                },
-            }
-        }
     }
 
     /// `seal_later`, driving the replicas until that is done: for a caller with nothing else to do
@@ -5468,12 +5452,6 @@ impl<H: Host> Replicas<H> {
             || self.open.values().any(|open| self.is_ordering(open))
     }
 
-    /// `ordering` for `block` alone.
-    pub fn ordering_in(&self, block: Uuid) -> bool {
-        (self.opening.get(&block)).is_some_and(|opening| opening.edited)
-            || (self.open.values()).any(|open| open.block == block && self.is_ordering(open))
-    }
-
     fn is_ordering(&self, open: &Open) -> bool {
         let edits_to_give = open.joining && open.replay.iter().any(Replayed::local_edit);
         edits_to_give
@@ -5574,16 +5552,6 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    /// The bookmark `replica` was asked for, which what it publishes is until one is published.
-    fn bookmark_asked(&mut self, replica: ReplicaId) -> Option<&mut Seal> {
-        let asked = self.asked.values_mut();
-        let mut seals = asked.filter_map(|(to, asked)| match asked {
-            Asked::Seal(seal @ Seal::Bookmark(_)) if *to == replica => Some(seal),
-            _ => None,
-        });
-        seals.next()
-    }
-
     /// Asks `replica` to seal once a flush answered with its edits unsealed (`flushed`) and it
     /// now owes a seal it can make, with none on its way. Its status reports drive this, so it
     /// asks once, not every pass.
@@ -5668,7 +5636,6 @@ impl<H: Host> Replicas<H> {
             reply,
             publishing,
             defined,
-            bookmark,
         } = unanswered;
         let delivered = self.modules.generation(module) == generation;
         if delivered {
@@ -5686,9 +5653,6 @@ impl<H: Host> Replicas<H> {
             && let Some(block) = self.open.get(&replica).map(|open| open.block)
         {
             self.sealed_here(block, head);
-            if bookmark && let Some(seal) = self.bookmark_asked(replica) {
-                *seal = Seal::Forced;
-            }
         }
         let Some(open) = self.open.get_mut(&replica) else {
             return;
@@ -8534,8 +8498,9 @@ impl<H: Host> Replicas<H> {
 
     /// Keeps, before its asker hears, what the part of a move asked as `op` came to: a replica
     /// opened again has lost the step, and would refuse the part, or make it otherwise, while the
-    /// move's other container went on from the answer.
-    async fn keep_what_moved(
+    /// move's other container went on from the answer. So is a replacement that was not made, or may
+    /// not have been: given again, it would be made after all, over what was typed since.
+    async fn keep_what_came_of(
         &mut self,
         peer: &Peer<H::Store>,
         module: usize,
@@ -8546,22 +8511,40 @@ impl<H: Host> Replicas<H> {
             if open.module != module {
                 return None;
             }
-            let (made, seq) = open.replay.iter_mut().find_map(|replayed| match replayed {
+            let (replayed, seq) = open.replay.iter_mut().find_map(|replayed| match replayed {
                 Replayed::Change {
-                    change: Change::Move { made, .. },
-                    op: Some(asked),
-                    seq,
-                    ..
-                } if *asked == op => Some((made, *seq)),
+                    op: Some(at), seq, ..
+                } if *at == op => {
+                    let seq = *seq;
+                    Some((replayed, seq))
+                }
                 _ => None,
             })?;
-            let Outcome::Ok(bytes) = &outcome else {
+            let Replayed::Change { change, .. } = replayed else {
                 return None;
             };
-            let Ok(Changed::Moved(operations)) = be_wasm_schema::decode(bytes) else {
-                return None;
+            let answered = match &outcome {
+                Outcome::Ok(bytes) => be_wasm_schema::decode(bytes).ok(),
+                Outcome::Err(_) => None,
             };
-            *made = Some(operations);
+            match (change, answered) {
+                (Change::Move { made, .. }, Some(Changed::Moved(operations))) => {
+                    *made = Some(operations);
+                }
+                // What stands in its place does nothing, and keeps the count of what is given.
+                (change, answered)
+                    if is_replacement(change) && !matches!(answered, Some(Changed::Made)) =>
+                {
+                    *replayed = Replayed::Message {
+                        from: Endpoint::Editor(HOST_EDITOR),
+                        bytes: Vec::new(),
+                        at: 0,
+                        held: None,
+                        seq,
+                    };
+                }
+                _ => return None,
+            }
             // Written over the request kept meanwhile.
             if let Some(kept) = &mut open.kept_seqs {
                 kept.remove(&seq);
@@ -8591,7 +8574,7 @@ impl<H: Host> Replicas<H> {
         }
         if let Some(answer) = self.replies.remove(&(module, op)) {
             let told = self
-                .keep_what_moved(peer, module, op, (answer, outcome))
+                .keep_what_came_of(peer, module, op, (answer, outcome))
                 .await;
             let Some((answer, outcome)) = told else {
                 return false;
@@ -9615,16 +9598,6 @@ impl<H: Host> Replicas<H> {
                     Some(seals) => bases.is_ok() && !seals.offline,
                     None => current && !made_up,
                 };
-                // A bookmark asked of this opening is its own seal's.
-                // A merge goes before the bookmark, which is sealed on it.
-                let merges = merging.is_some_and(|merging| merging.base != expected);
-                let asked = (current && !merges)
-                    .then(|| self.bookmark_asked(replica))
-                    .flatten();
-                let bookmark = asked.and_then(|seal| match seal {
-                    Seal::Bookmark(label) => Some(label.clone()),
-                    Seal::Owed | Seal::Forced => None,
-                });
                 let publishing = Arc::new(Publishing::default());
                 self.published += 1;
                 let publish = self.published;
@@ -9638,7 +9611,6 @@ impl<H: Host> Replicas<H> {
                         reply,
                         publishing: Arc::clone(&publishing),
                         defined: defined(peer, block),
-                        bookmark: bookmark.is_some(),
                     },
                 );
                 #[cfg(test)]
@@ -9667,9 +9639,6 @@ impl<H: Host> Replicas<H> {
                     .seals_journal(seals_journal);
                     if let Some(merging) = merging {
                         write = write.merging(merging.base, merging.ours);
-                    }
-                    if let Some(label) = &bookmark {
-                        write = write.bookmark(label);
                     }
                     let (reached, base) = match bases {
                         Ok(((_, base), _)) => {
@@ -9782,6 +9751,7 @@ impl<H: Host> Replicas<H> {
                 reply,
                 parent,
                 content,
+                named,
                 sealed_through,
                 run,
             } => {
@@ -9795,13 +9765,16 @@ impl<H: Host> Replicas<H> {
                     let stashed =
                         match reach::reaches_all(&reach, &peer, block, &content.parts).await {
                             Ok(true) => {
-                                let write = Write::encoded(
+                                let mut write = Write::encoded(
                                     content_type,
                                     be_lib_parts::written_parts(&content.bytes, &content.parts),
                                     parent,
                                 )
                                 .described(content.references, content.derived)
                                 .sealed_through(sealed);
+                                if let Some(name) = &named {
+                                    write = write.bookmark(name);
+                                }
                                 peer.stash(block, write)
                                     .await
                                     .map_err(|error| error.to_string())
@@ -10714,7 +10687,7 @@ fn kept_change(change: &Change) -> be_block_client::KeptChange {
             name: file.name,
             bytes: file.bytes,
         },
-        Change::Replace(bytes) => KeptChange::Replace(bytes),
+        Change::Replace { bytes, kept_as } => KeptChange::Replace { bytes, kept_as },
         Change::Undo => KeptChange::Undo,
         Change::Redo => KeptChange::Redo,
     }
@@ -10738,7 +10711,7 @@ fn api_change(kept: be_block_client::KeptChange) -> Change {
             made,
         },
         KeptChange::FromFile { name, bytes } => Change::FromFile(FileChange { name, bytes }),
-        KeptChange::Replace(bytes) => Change::Replace(bytes),
+        KeptChange::Replace { bytes, kept_as } => Change::Replace { bytes, kept_as },
         KeptChange::Undo => Change::Undo,
         KeptChange::Redo => Change::Redo,
     }

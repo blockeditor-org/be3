@@ -27,10 +27,8 @@ fn typing_goes_on_while_a_restore_waits_for_the_server() {
     flush_and_send();
 
     minutes(1);
-    let mut saving = harness.relay().count(seals_the_journal);
-    harness
-        .relay()
-        .hold_requests_at(Arc::new(seals_the_journal));
+    let mut saving = harness.relay().count(holds_objects);
+    harness.relay().hold_requests_at(Arc::new(holds_objects));
     let restored = restoring(block, first);
     let saves = runtime()
         .block_on(saving.wait_for(|saving| *saving > 0))

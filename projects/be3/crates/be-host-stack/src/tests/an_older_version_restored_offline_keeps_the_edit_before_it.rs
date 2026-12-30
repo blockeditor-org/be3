@@ -29,6 +29,7 @@ fn an_older_version_restored_offline_keeps_the_edit_before_it() {
     let restored = revisions::restore(block, *first.hash().as_bytes());
     assert_eq!(runtime().block_on(restored), Ok(()));
     wait_for_count(block, 5);
+    flush();
     assert!(a_version_holds(block, 7));
     harness.relay().offline(false);
     retry_now();

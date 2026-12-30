@@ -32,12 +32,17 @@ struct Change#Move
   3 into
   4 made
 
+struct Change#Replace
+  1 bytes
+  2 kept_as
+
 enum Changed
   1 Not
   2 Made
   3 Moved
   4 Moves
   5 Locked
+  6 Unsure
 
 struct Description
   1 derived
@@ -157,6 +162,7 @@ struct HostStashArgs
   3 sealed_through
   4 retired restarts
   5 run
+  6 named
 
 struct HostSubmitArgs
   1 epoch

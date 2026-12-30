@@ -200,6 +200,7 @@ mod an_edit_is_lacking_until_the_server_holds_it;
 mod an_edit_kept_across_a_stop_lands_where_it_was_made_though_its_editor_was_shown_a_reload;
 mod an_edit_kept_from_before_a_head_was_taken_lands_where_it_was_made;
 mod an_edit_made_before_a_restart_its_editor_was_not_shown_lands_where_it_was_made;
+mod an_edit_numbered_before_a_replacement_lands_is_kept_though_its_author_is_gone;
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_another_seals_it;
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_it_reopens;
 mod an_edit_refused_with_no_seal_to_follow_goes_again_after_a_while;
@@ -276,6 +277,7 @@ mod undo_mid_drag_cancels_it;
 mod undo_reverts_only_this_devices_edit;
 mod undo_steps_from_before_a_join_change_what_they_changed;
 mod undo_steps_name_no_text_of_a_replica_opened_without_its_session_state;
+mod what_is_typed_while_a_replacement_is_on_its_way_is_kept;
 mod what_is_typed_while_a_seal_waits_on_the_server_is_journaled_at_once;
 mod what_is_typed_while_a_seal_waits_survives_a_crash_before_the_seal_is_answered;
 
@@ -780,6 +782,8 @@ struct Sim<C: LiveEdit + Clone + Default> {
     errors: Vec<(usize, String)>,
     quiet: bool,
     stalled: bool,
+    /// Stashes wait until `unstall`.
+    stash_stalled: bool,
     /// Part reads wait (held) until `unstall`, so a merge by parts is pending.
     read_stalled: bool,
     /// Loads wait until `unstall`, as a replica opening on a slow read does.
@@ -936,6 +940,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             errors: Vec::new(),
             quiet: false,
             stalled: false,
+            stash_stalled: false,
             read_stalled: false,
             load_stalled: false,
             resumed: vec![0; devices],
@@ -2100,12 +2105,14 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 }
             }
             call @ Call::Publish { .. } => self.held.push((device, call)),
+            call @ Call::Stash { .. } if self.stash_stalled => self.held.push((device, call)),
             Call::Stash {
                 reply,
                 parent,
                 content,
                 sealed_through,
                 run,
+                ..
             } => {
                 let parts = be_lib_parts::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();
@@ -2502,9 +2509,11 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
 
     fn unstall(&mut self) {
         self.stalled = false;
+        self.stash_stalled = false;
         self.read_stalled = false;
         self.load_stalled = false;
         self.stalled_submits = false;
+        self.stalled_from = None;
         self.stalled_appends = false;
         self.stalled_resumes = false;
         for (device, reply, resume) in std::mem::take(&mut self.held_resumes) {
