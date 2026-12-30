@@ -15,13 +15,9 @@ use be_sdk_beui::{
 };
 use uuid::Uuid;
 
-use super::artifact::ArtifactBar;
 use super::block_menu::with_block_menu;
-use super::deleted::DeletedBar;
-use super::linked::LinkedBar;
-use super::lost::SaidLost;
+use super::said::Said;
 use super::tab::TabItem;
-use super::unreadable::UnreadableBar;
 use super::workspace::{PanelStatus, Workspace};
 use beui::Align;
 
@@ -252,15 +248,10 @@ pub(crate) fn BlockPanel(
             />
         }
     });
+    let said_of: Vec<_> = (!session).then(|| info.read_only()).into_iter().collect();
     view! {
-        <SaidLost workspace={workspace} of={vec![info.read_only()]}>
+        <Said workspace={workspace} of={said_of}>
             <List spacing=Space::None>
-                {(!session).then(|| view! {
-                    <ArtifactBar workspace={workspace} info={info.read_only()} />
-                    <DeletedBar workspace={workspace} info={info.read_only()} />
-                    <UnreadableBar workspace={workspace} info={info.read_only()} />
-                    <LinkedBar workspace={workspace} info={info.read_only()} />
-                })}
                 <TabBar bar={move || bar.call()} own=true />
                 <KeepAlive>
                     <Show value={move || !previewing.get()}>
@@ -304,7 +295,7 @@ pub(crate) fn BlockPanel(
                     </ListItem>
                 </Show>
             </List>
-        </SaidLost>
+        </Said>
     }
 }
 
@@ -388,7 +379,7 @@ fn DockedBlockTab(
         aside,
     } = docked;
     let own = owner.is_none();
-    let outer = info;
+    let outer = (!session).then_some(info);
     let on_history = on_history.filter(|_| own);
     let (info, session) = match owner {
         None => (info, session),
@@ -414,25 +405,21 @@ fn DockedBlockTab(
     }));
     // A document with a dock of its own says it once, over its page, for all it holds, and one that
     // is kept for what is shown as its page.
-    let said_of = match aside {
-        true => Vec::new(),
-        false => vec![outer, info],
+    let page = (!session).then_some(info);
+    let said_of = match (aside, own) {
+        (true, _) => Vec::new(),
+        (false, true) => page.into_iter().collect(),
+        (false, false) => outer.into_iter().chain(page).collect(),
     };
     view! {
-        <SaidLost workspace={workspace} of={said_of}>
+        <Said workspace={workspace} of={said_of}>
             <List spacing=Space::None>
-                {(!session).then(|| view! {
-                    <ArtifactBar workspace={workspace} info={info} />
-                    <DeletedBar workspace={workspace} info={info} />
-                    <UnreadableBar workspace={workspace} info={info} />
-                    <LinkedBar workspace={workspace} info={info} />
-                })}
                 <TabBar bar={move || bar.call()} own />
                 <ListItem grow=1.0>
                     <Layers @test_id={"workspace.block"}>{body}</Layers>
                 </ListItem>
             </List>
-        </SaidLost>
+        </Said>
     }
 }
 

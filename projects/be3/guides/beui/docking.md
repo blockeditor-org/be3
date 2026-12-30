@@ -280,9 +280,9 @@ still leads there however it is shown again. A page that closes hands what it wa
 The root holds the openers and gives each dock those of its own tabs (`DockArranged::openers`), which a
 saved layout keeps. Closing the tab shown shows the one shown before it.
 
-Bars over a page (`DockBarPlacement::Over`) lie over the page alone: a panel that says something of its
-page above it (the workspace's notice that a block is linked elsewhere, or deleted), or over its top (the
-line that an update loses it), tells the dock how far down the page is clear (`dock_page_top`), and the bars
+Bars over a page (`DockBarPlacement::Over`) lie over the page alone: a panel that says something over its
+page's top (the workspace's lines that a block is linked elsewhere, deleted or lost by an update, said once
+in a joined dock, over the document's page and not over the panels beside it) tells the dock how far down the page is clear (`dock_page_top`), and the bars
 float below that. The root says so of each body by where the session placed the joined dock's tab in it and
 the insets it gave that, as a settle finds that changed
 (`Children::take_page_tops`).
