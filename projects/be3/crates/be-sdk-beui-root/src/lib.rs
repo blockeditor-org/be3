@@ -948,7 +948,7 @@ impl BeuiSurface {
         layer
     }
 
-    /// Has the root's host draw the document's `effect` (`Document::effect_panes`) in its window,
+    /// Has the root's host draw the document's `effect` (`Document::effect_slabs`) in its window,
     /// or none.
     pub fn host_effect(&mut self, effect: Option<&'static str>) {
         let windows = self.runner.context().windows();
