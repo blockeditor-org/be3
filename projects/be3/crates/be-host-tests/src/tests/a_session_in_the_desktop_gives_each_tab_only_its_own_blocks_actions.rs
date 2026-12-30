@@ -16,13 +16,11 @@ fn a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions() {
     host.key("Enter");
     host.wait("Tab \"Canvas\" selected");
     host.run(&["settle"]);
-    for part in ["pin.", "menu"] {
-        assert_eq!(
-            host.count(&format!("{FILES_BAR}{part}")),
-            0,
-            "the Files bar has none of the session block's actions and no menu"
-        );
-    }
+    assert_eq!(
+        host.count(&format!("{FILES_BAR}pin.")),
+        1,
+        "the Files bar has the files' New alone, none of the session block's actions"
+    );
     // The dev workspace is a local account's, which offers no Share.
     for action in ["undo", "redo"] {
         let canvas = format!("{EDITORS_BAR}pin.editor.{action} ");

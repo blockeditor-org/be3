@@ -417,12 +417,7 @@ impl Children {
     /// The view of the editors these are the children of that `layer` shows something placed in:
     /// the body of a joined dock's tab, a panel of the host's, a program's window, or a child.
     fn view_placing(&self, layer: LayerId) -> Option<ViewId> {
-        let shows = |body: &&TabAsk| {
-            self.owner(body.editor, &body.via).is_some_and(|owner| {
-                self.body_layer(body) == Some(layer)
-                    || owner.nested.borrow().view_placing(layer) == Some(ViewId(body.tab))
-            })
-        };
+        let shows = |body: &&TabAsk| self.body_shows(body, layer);
         let body = self.bodies.iter().find(shows).map(|body| body.view);
         let surface = || self.surface_of(layer).map(|(_, view, _)| view);
         let child = || {
@@ -430,6 +425,14 @@ impl Children {
             Some(child.view)
         };
         body.or_else(surface).or_else(child)
+    }
+
+    /// Whether `layer` shows the tab of a joined dock that shows in `body`, or something placed in it.
+    fn body_shows(&self, body: &TabAsk, layer: LayerId) -> bool {
+        self.owner(body.editor, &body.via).is_some_and(|owner| {
+            self.body_layer(body) == Some(layer)
+                || owner.nested.borrow().view_placing(layer) == Some(ViewId(body.tab))
+        })
     }
 
     /// The person moved the keyboard into `layer`, not the root's dock's own: an ask of that dock's
@@ -441,14 +444,28 @@ impl Children {
         }
     }
 
-    /// Whether `layer` shows the body `asked` of the root's dock, or something in it.
+    /// Whether `layer` shows the body `asked` of the root's dock, or something in it. Of an editor
+    /// whose joined dock has a tab there, that is all of it but what its other tabs show; its bars
+    /// are the tab's.
     fn docked_holds(&self, asked: ChildId, layer: LayerId) -> bool {
         let mut bodies = self.root_dock.bodies.iter();
         self.docked_into(layer) == Some(asked)
             || bodies.find(|body| body.body == asked).is_some_and(|body| {
-                self.joined_in(body)
-                    .any(|held| self.owner_holds(held, layer))
+                let shown_in = self.bodies.iter().find(|body| self.body_shows(body, layer));
+                self.joined_in(body).any(|held| {
+                    self.owner_holds(held, layer)
+                        && shown_in
+                            .is_none_or(|shown| shown.via == held.via && self.is_bar_body(shown))
+                })
             })
+    }
+
+    /// Whether what shows in `body` is a bar of the joined dock it is of.
+    fn is_bar_body(&self, body: &TabAsk) -> bool {
+        self.owner(body.editor, &body.via).is_some_and(|owner| {
+            let hosted = owner.hosted();
+            hosted.is_some_and(|(_, editor)| self.docks.is_bar(editor, body.tab))
+        })
     }
 
     /// The bodies of joined docks shown in `body` of the root's.

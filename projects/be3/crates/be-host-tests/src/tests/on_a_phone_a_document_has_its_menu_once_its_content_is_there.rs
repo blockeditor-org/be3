@@ -5,7 +5,8 @@ const FRAMES: usize = 12;
 
 /// An app that opens a document paints before it has the document's content, and says what the
 /// document has (its menu, its tools) only with it. Its page is covered until then: in no frame does
-/// the bar have the menu of the tab alone, which the document's own would take the place of.
+/// its bar have the menu of the tab alone, which the document's own would take the place of. The
+/// files' bar has theirs, and no Back.
 #[test]
 fn on_a_phone_a_document_has_its_menu_once_its_content_is_there() {
     let mut host = HostTest::start(Options::default());
@@ -23,7 +24,7 @@ fn on_a_phone_a_document_has_its_menu_once_its_content_is_there() {
     for frame in 0..FRAMES {
         let tree = host.tree();
         assert!(
-            !tree.contains("#dock.menu"),
+            !tree.contains("#dock.back") || !tree.contains("#dock.menu"),
             "the bar has a menu in frame {frame}:\n{tree}"
         );
         host.run(&["--no-settle", "state"]);
