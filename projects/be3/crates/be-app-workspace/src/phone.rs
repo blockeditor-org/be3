@@ -81,6 +81,8 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
                 .unwrap_or_default()
         })
     });
+    let badge = workspace.tab_badge(tab);
+    let early = create_memo(move || badge.get().map(|badge| badge.label).unwrap_or_default());
     let offers_share = workspace.editor().offers_share();
     let rights = create_memo(move || {
         info.with(|info| {
@@ -150,6 +152,9 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
                             <List spacing=Space::Xs2>
                                 <Text style=TextStyle::HEADING>{name}</Text>
                                 <Text style=TextStyle::CAPTION>{kind}</Text>
+                                <Show value={move || early.with(|early| !early.is_empty())}>
+                                    <Text style=TextStyle::CAPTION>{early}</Text>
+                                </Show>
                             </List>
                         </ListItem>
                     </List>

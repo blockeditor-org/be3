@@ -12,9 +12,9 @@ fn on_a_phone_a_block_put_in_a_text_is_there_after_a_back_right_away() {
     host.wait("MultilineTextInput focused");
     host.type_text("above\n");
     host.run(&["tap", "#text.insert-block"]);
-    host.wait("ListBoxOption \"Canvas\"");
+    host.wait("ListBoxOption \"Canvas, ");
     host.pause(600);
-    host.run(&["--no-settle", "tap", "ListBoxOption \"Canvas\""]);
+    host.run(&["--no-settle", "tap", "ListBoxOption \"Canvas, "]);
     host.run(&["back"]);
     host.pause(1500);
     host.gone("Pane \"Text\"");
