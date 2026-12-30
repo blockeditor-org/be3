@@ -1278,6 +1278,14 @@ impl Component {
         unread
     }
 
+    /// The id of the one of `schema` put into `entity`, which two people who add it at once both
+    /// give it, so that it is there once.
+    fn id(entity: ObjectId, schema: Uuid) -> ObjectId {
+        ObjectId::from_uuid(Uuid::from_u128(
+            entity.as_uuid().as_u128() ^ schema.as_u128(),
+        ))
+    }
+
     fn view(&self) -> Option<CanvasComponent> {
         Some(CanvasComponent {
             schema_id: self.schema?.0,
@@ -2126,11 +2134,8 @@ fn update_components(held: &Item<Entity>, wanted: &[CanvasComponent]) -> Vec<Cha
             .iter()
             .any(|existing| existing.schema == Some(BlockRef(component.schema_id)))
         {
-            let id = ObjectId::from_uuid(Uuid::from_u128(
-                held.id.as_uuid().as_u128() ^ component.schema_id.as_u128(),
-            ));
             changes.push(Entity::COMPONENTS.insert_as(
-                id,
+                Component::id(held.id, component.schema_id),
                 held.id,
                 Anchor::End,
                 &Component::of(component),
@@ -2241,6 +2246,7 @@ impl Root for Canvas {
                         .iter()
                         .find(|component| component.schema == Some(BlockRef(new)));
                     for component in held.components.iter() {
+                        let mut id = component.id;
                         if component.schema == Some(BlockRef(old)) {
                             match existing {
                                 Some(existing) => {
@@ -2265,17 +2271,32 @@ impl Root for Canvas {
                                     }
                                     changes.push(Change::remove(component.id));
                                 }
+                                // Written again it would lose what this build does not read of it.
+                                None if component.misread.is_some() => {
+                                    changes.push(Component::SCHEMA.set(id, &Some(BlockRef(new))))
+                                }
+                                // By the id of its new schema, so that the old one can be added
+                                // again.
                                 None => {
-                                    changes.push(
-                                        Component::SCHEMA.set(component.id, &Some(BlockRef(new))),
-                                    );
+                                    id = Component::id(held.id, new);
+                                    let made = Component {
+                                        schema: Some(BlockRef(new)),
+                                        ..Component::clone(component)
+                                    };
+                                    changes.push(Entity::COMPONENTS.insert_as(
+                                        id,
+                                        held.id,
+                                        Anchor::After(component.id),
+                                        &made,
+                                    ));
+                                    changes.push(Change::remove(component.id));
                                 }
                             }
                         }
                         for (field, value) in component.values.iter() {
                             if *value == DatabaseValue::Block(old) {
                                 changes.push(Component::VALUES.put(
-                                    component.id,
+                                    id,
                                     field,
                                     Some(&DatabaseValue::Block(new)),
                                 ));
