@@ -1120,9 +1120,6 @@ pub mod types {
     pub struct Focus {
         pub block_id: Option<BlockId>,
         pub block_type: BlockTypeId,
-        /// The editor the block is shown with when one was asked for by id
-        /// (`open-block-with`); none for its default editor.
-        pub editor: Option<EditorId>,
         pub via: Vec<BlockId>,
     }
 

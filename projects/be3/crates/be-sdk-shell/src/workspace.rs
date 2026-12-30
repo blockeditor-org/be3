@@ -1336,10 +1336,6 @@ impl Workspace {
         let inner = self.state.value();
         let shown = self.current_tab().and_then(|tab| self.tab(tab));
         let current = shown.filter(|item| !item.page).map(|item| item.id);
-        let editor = |id| {
-            let tab = self.tab_where(|item| item.id == id && !item.page)?;
-            self.tab(tab)?.editor
-        };
         self.routes.track();
         let active = current.or_else(|| inner.active.get());
         inner.active.set(active);
@@ -1350,7 +1346,6 @@ impl Workspace {
         Shell::of(self.editor).report_focus(Focus {
             block_id: focused.map(|(id, _)| id),
             block_type: focused.map_or_else(Uuid::nil, |(_, block_type)| block_type),
-            editor: active.and_then(editor),
             via: focused.map_or_else(Vec::new, |(id, _)| self.via_chain(id)),
         });
     }

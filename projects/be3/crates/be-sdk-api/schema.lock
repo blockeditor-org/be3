@@ -607,7 +607,7 @@ struct DockBar
   9 display
   10 vertical
   11 like
-  12 lent
+  12 retired lent
 
 struct DockBarEdge
   1 edge
@@ -1106,7 +1106,7 @@ enum FitArea
 struct Focus
   1 block_id
   2 block_type
-  3 editor
+  3 retired editor
   4 via
 
 enum FrameChrome

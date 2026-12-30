@@ -73,8 +73,7 @@ takes it in the layer of the root's own surface drawing it, once drawn. Placers
 hear `child-focused` through `be3:root`'s `host.tell-placer`, and a press outside an
 active child takes it back (`Children::revoke`); an Escape the child leaves to
 its placer does not, so the keyboard stays where it is. Where the focus is, which every
-editor hears (`editor-context.focus`, a settings list marking the page shown beside
-it), be-host-blocks works out from the `editor-state.focus` each editor said, which the root
+editor hears (`editor-context.focus`), be-host-blocks works out from the `editor-state.focus` each editor said, which the root
 relays it (`stack.report-editor`): from what the session's editor says on into the child it
 places showing that block, and so on while each says a block of its own
 (`StackEditors::follow_focus`).

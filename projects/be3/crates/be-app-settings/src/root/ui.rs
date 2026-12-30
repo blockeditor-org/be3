@@ -23,6 +23,7 @@ use be_type_settings::EditorSettingsContent;
 use uuid::Uuid;
 
 use super::block;
+use super::pages::{PageMenu, open_page};
 use super::setup::{
     DeviceSection, DeviceSetup, DifferencesSection, SET_UP, SET_UP_CAPTION, SetUpDone,
 };
@@ -68,7 +69,6 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     let blocked = blocked(editor, settings, own);
     let roots = store(editor.blocks(BlockQuery::Roots));
     let _children = store(editor.blocks(BlockQuery::Children(block)));
-    let shown = page_shown(editor, settings);
     let display = LayeredSettings::<DisplaySettings>::this_device(editor).effective();
     let device = Account::of(editor).device().signal();
     let push = create_memo(move || device.get().push);
@@ -115,7 +115,6 @@ pub fn SettingsView(editor: Editor) -> NodeId {
                             label="This device"
                             links={vec![Link::Display, Link::Input, Link::DefaultEditors, Link::Offline]}
                             blocked={blocked}
-                            shown={shown}
                             summary={summary}
                         />
                         <Show value={move || push.get() != PushDevice::Unsupported}>
@@ -123,12 +122,12 @@ pub fn SettingsView(editor: Editor) -> NodeId {
                         </Show>
                     </List>
                 </Section>
-                <Devices editor={editor} settings={settings} blocked={blocked} shown={shown} />
-                <Workspaces editor={editor} shown={shown} />
+                <Devices editor={editor} settings={settings} blocked={blocked} />
+                <Workspaces editor={editor} />
                 <Show value={own}>
                     <Section title="You">
                         <List spacing=ROW_SPACING>
-                            <Yours editor={editor} shown={shown} />
+                            <Yours editor={editor} />
                             <Show value={move || editor.organization_settings().is_some()}>
                                 <Text style=TextStyle::CAPTION @test_id={"settings.only-yours"}>
                                     {ONLY_YOURS}
@@ -137,13 +136,13 @@ pub fn SettingsView(editor: Editor) -> NodeId {
                         </List>
                     </Section>
                 </Show>
-                <Organization editor={editor} shown={shown} />
+                <Organization editor={editor} />
             </Page>
         </Show>
     }
 }
 
-/// A page the list opens beside it.
+/// A page the list opens over it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Link {
     Display,
@@ -191,22 +190,25 @@ impl Link {
     }
 }
 
-/// The links of one section. `shown` is the one whose page is shown, of any section's: each of
-/// them lets go of what was clicked in it as another's page comes.
+/// The links of one section.
 #[component]
 fn Links(
     label: &'static str,
     links: Prop<Vec<Link>>,
     item: Func<Link, CollectionItem>,
-    shown: Memo<Option<Link>>,
-    on_open: Callback<Link>,
+    on_open: Callback<(Link, PagePlace)>,
 ) -> NodeId {
     view! {
         <Collection
             label
             item
-            current={shown}
-            on_open={move |open: CollectionOpen<Link>| on_open.call(open.key)}
+            menu={move |link: Link| Some(ItemMenu::new(move || view! {
+                <PageMenu
+                    disabled={move || item.call(link).disabled}
+                    on_open={move |place: PagePlace| on_open.call((link, place))}
+                />
+            }))}
+            on_open={move |open: CollectionOpen<Link>| on_open.call((open.key, PagePlace::Over))}
         >||
             <CollectionList
                 keys={links}
@@ -227,7 +229,7 @@ fn Links(
 /// What is the account's own, whichever device it uses. Storage says no numbers: the page follows
 /// the server's usage while it is open, and the list, open far more often, opens no stream for it.
 #[component]
-fn Yours(editor: Editor, shown: Memo<Option<Link>>) -> NodeId {
+fn Yours(editor: Editor) -> NodeId {
     let block = editor.block_id();
     let item = |link: Link| {
         let (label, description) = match link {
@@ -245,15 +247,16 @@ fn Yours(editor: Editor, shown: Memo<Option<Link>>) -> NodeId {
             label="You"
             links={vec![Link::Storage, Link::Tags]}
             item
-            shown
-            on_open={move |link: Link| match link {
+            on_open={move |(link, place): (Link, PagePlace)| match link {
                 Link::Tags => {
                     if let Some(tags) = editor.personal_tags() {
-                        editor.open(OpenRequest::of(tags, TagsContent::CONTENT_TYPE));
+                        open_page(editor, place, OpenRequest::of(tags, TagsContent::CONTENT_TYPE));
                     }
                 }
-                _ => editor
-                    .open(OpenRequest {editor: Some(STORAGE_EDITOR), page: Some(PagePlace::Over), ..OpenRequest::of(block, SettingsContent::CONTENT_TYPE)}),
+                _ => open_page(editor, place, OpenRequest {
+                    editor: Some(STORAGE_EDITOR),
+                    ..OpenRequest::of(block, SettingsContent::CONTENT_TYPE)
+                }),
             }}
         />
     }
@@ -343,7 +346,7 @@ pub(super) fn workspaces(editor: Editor) -> Memo<Vec<Uuid>> {
 }
 
 #[component]
-fn Workspaces(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<ListItem> {
+fn Workspaces(editor: Editor) -> DynamicSegment<ListItem> {
     let workspaces = workspaces(editor);
     let links = create_memo(move || {
         let workspaces = workspaces.get().into_iter();
@@ -374,10 +377,9 @@ fn Workspaces(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<ListI
                     label="Workspaces"
                     links={links}
                     item
-                    shown
-                    on_open={move |link: Link| {
+                    on_open={move |(link, place): (Link, PagePlace)| {
                         if let Link::Workspace(workspace) = link {
-                            block::open_settings_of(editor, workspace);
+                            block::open_settings_of(editor, place, workspace);
                         }
                     }}
                 />
@@ -391,7 +393,6 @@ fn Devices(
     editor: Editor,
     settings: ContentProjection<SettingsContent>,
     blocked: Memo<bool>,
-    shown: Memo<Option<Link>>,
 ) -> NodeId {
     let block = editor.block_id();
     let profiles = settings.project(|settings| settings.root().profiles());
@@ -441,11 +442,14 @@ fn Devices(
                     label="Devices"
                     links={links}
                     item
-                    shown
-                    on_open={move |link: Link| match link {
-                        Link::Profile(profile) => editor
-                            .open(OpenRequest::of(profile, SettingsProfileContent::CONTENT_TYPE)),
-                        _ => editor.open(OpenRequest {editor: Some(DEVICES_EDITOR), page: Some(PagePlace::Over), ..OpenRequest::of(block, SettingsContent::CONTENT_TYPE)}),
+                    on_open={move |(link, place): (Link, PagePlace)| match link {
+                        Link::Profile(profile) => {
+                            open_page(editor, place, OpenRequest::of(profile, SettingsProfileContent::CONTENT_TYPE));
+                        }
+                        _ => open_page(editor, place, OpenRequest {
+                            editor: Some(DEVICES_EDITOR),
+                            ..OpenRequest::of(block, SettingsContent::CONTENT_TYPE)
+                        }),
                     }}
                 />
                 <ActionRow
@@ -459,8 +463,7 @@ fn Devices(
                             .unwrap_or(0);
                         let profile = editor.create_block(NewBlock::of(&SettingsProfileContent::default(), BlockParent::Block(editor.block_id())).named(format!("Profile {}", count + 1)));
                         settings.operate(Settings::list_profile(profile));
-                        editor
-                            .open(OpenRequest::of(profile, SettingsProfileContent::CONTENT_TYPE));
+                        open_page(editor, PagePlace::Over, OpenRequest::of(profile, SettingsProfileContent::CONTENT_TYPE));
                     }}
                 />
             </List>
@@ -469,7 +472,7 @@ fn Devices(
 }
 
 #[component]
-fn Organization(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<ListItem> {
+fn Organization(editor: Editor) -> DynamicSegment<ListItem> {
     let settings = create_memo(move || editor.organization_settings());
     view! {
         <Show value={settings}>|settings: ReadSignal<Uuid>|
@@ -486,9 +489,11 @@ fn Organization(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<Lis
                         .to_owned(),
                         ..CollectionItem::default()
                     }}
-                    shown
-                    on_open={move |_| {
-                        editor.open(OpenRequest {editor: Some(ORGANIZATION_EDITOR), page: Some(PagePlace::Over), ..OpenRequest::of(settings.get_untracked(), SettingsContent::CONTENT_TYPE)});
+                    on_open={move |(_, place): (Link, PagePlace)| {
+                        open_page(editor, place, OpenRequest {
+                            editor: Some(ORGANIZATION_EDITOR),
+                            ..OpenRequest::of(settings.get_untracked(), SettingsContent::CONTENT_TYPE)
+                        });
                     }}
                 />
             </Section>
@@ -523,7 +528,6 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
                 .flatten()
         }) == Some(block)
     });
-    let shown = kind_shown(editor, profile);
     let differs = setup.differs();
     let finished = create_signal(false);
     let setting_up =
@@ -565,7 +569,6 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
                         label="In this profile"
                         links={vec![Link::Display, Link::Input, Link::DefaultEditors]}
                         blocked={blocked}
-                        shown={shown}
                         summary={|_| None}
                     />
                 </Frame>
@@ -597,57 +600,13 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
     }
 }
 
-/// The links whose page is a block that a layer of settings holds, and the type of each block.
-const KINDS: [(Link, Uuid); 5] = [
-    (Link::Display, DisplaySettingsContent::CONTENT_TYPE),
-    (Link::Input, InputSettingsContent::CONTENT_TYPE),
-    (Link::DefaultEditors, EditorSettingsContent::CONTENT_TYPE),
-    (Link::Offline, OfflineSettingsContent::CONTENT_TYPE),
-    (Link::Tags, TagsContent::CONTENT_TYPE),
+/// The types of the blocks a layer of settings holds that `Kinds` opens.
+const KINDS: [Uuid; 4] = [
+    DisplaySettingsContent::CONTENT_TYPE,
+    InputSettingsContent::CONTENT_TYPE,
+    EditorSettingsContent::CONTENT_TYPE,
+    OfflineSettingsContent::CONTENT_TYPE,
 ];
-
-/// Which of `KINDS` has the page shown beside the list, of those `layer` holds.
-fn kind_shown<C: Layer>(editor: Editor, layer: ContentProjection<C>) -> Memo<Option<Link>> {
-    let focused = editor.focused().signal();
-    let blocks = layer.project(|layer| KINDS.map(|(_, kind)| layer.kind(kind)));
-    create_memo(move || {
-        let shown = focused.with(|focused| focused.block_id)?;
-        let at = blocks.with(|blocks| blocks.iter().position(|block| *block == Some(shown)))?;
-        Some(KINDS[at].0)
-    })
-}
-
-/// The link whose page is shown beside the list of `settings`: one, whichever section it is in.
-fn page_shown(editor: Editor, settings: ContentProjection<SettingsContent>) -> Memo<Option<Link>> {
-    let focused = editor.focused().signal();
-    let kind = kind_shown(editor, settings);
-    let profiles = settings.project(|settings| settings.root().profiles());
-    let workspaces = workspaces(editor);
-    create_memo(move || {
-        let (shown, with) = focused.with(|focused| (focused.block_id, focused.editor));
-        let shown = shown?;
-        if shown == editor.block_id() {
-            return match with? {
-                DEVICES_EDITOR => Some(Link::Devices),
-                STORAGE_EDITOR => Some(Link::Storage),
-                _ => None,
-            };
-        }
-        if profiles.with(|profiles| profiles.contains(&shown)) {
-            return Some(Link::Profile(shown));
-        }
-        if editor.organization_settings() == Some(shown) {
-            return Some(Link::Policies);
-        }
-        kind.get().or_else(|| {
-            let workspaces = workspaces.get();
-            workspaces
-                .into_iter()
-                .find(|workspace| editor.settings_block(*workspace) == Some(shown))
-                .map(Link::Workspace)
-        })
-    })
-}
 
 fn blocked<C: Layer>(editor: Editor, layer: ContentProjection<C>, own: Memo<bool>) -> Memo<bool> {
     let loaded = layer.project(|_| true);
@@ -663,7 +622,6 @@ fn Kinds<C: Layer>(
     label: &'static str,
     links: Vec<Link>,
     blocked: Memo<bool>,
-    shown: Memo<Option<Link>>,
     summary: Func<Link, Option<String>>,
 ) -> NodeId {
     let item = move |link: Link| {
@@ -682,7 +640,7 @@ fn Kinds<C: Layer>(
     };
     // Asked for ahead of a click: one that is gone is made anew.
     let gone = create_memo(move || {
-        let held = layer.read(|layer| KINDS.map(|(_, kind)| layer.kind(kind)));
+        let held = layer.read(|layer| KINDS.map(|kind| layer.kind(kind)));
         let held = held.unwrap_or_default().into_iter().flatten();
         held.filter(|block| editor.settings_graph().gone(*block))
             .collect::<Vec<_>>()
@@ -692,12 +650,11 @@ fn Kinds<C: Layer>(
             label
             links
             item
-            shown
-            on_open={move |link: Link| match link {
-                Link::Display => open::<C, DisplaySettingsContent>(editor, layer, gone),
-                Link::Input => open::<C, InputSettingsContent>(editor, layer, gone),
-                Link::DefaultEditors => open::<C, EditorSettingsContent>(editor, layer, gone),
-                Link::Offline => open::<C, OfflineSettingsContent>(editor, layer, gone),
+            on_open={move |(link, place): (Link, PagePlace)| match link {
+                Link::Display => open::<C, DisplaySettingsContent>(editor, place, layer, gone),
+                Link::Input => open::<C, InputSettingsContent>(editor, place, layer, gone),
+                Link::DefaultEditors => open::<C, EditorSettingsContent>(editor, place, layer, gone),
+                Link::Offline => open::<C, OfflineSettingsContent>(editor, place, layer, gone),
                 _ => {}
             }}
         />
@@ -706,6 +663,7 @@ fn Kinds<C: Layer>(
 
 fn open<C: Layer, K: BlockContent + Default>(
     editor: Editor,
+    place: PagePlace,
     layer: ContentProjection<C>,
     gone: Memo<Vec<Uuid>>,
 ) {
@@ -720,5 +678,5 @@ fn open<C: Layer, K: BlockContent + Default>(
         layer.operate(C::set_kind(K::CONTENT_TYPE, block));
         block
     });
-    editor.open(OpenRequest::of(id, K::CONTENT_TYPE));
+    open_page(editor, place, OpenRequest::of(id, K::CONTENT_TYPE));
 }
