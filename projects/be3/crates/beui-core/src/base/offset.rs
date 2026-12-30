@@ -292,6 +292,10 @@ impl OffsetNode {
             },
         };
         self.kept = Some((doc.layout_frame(), keeps));
+        // Until it has a room to show anything in, nothing it could go to shows more.
+        if position.viewport <= 0.0 {
+            return 0.0;
+        }
         let mut shown = Some(target);
         for _ in 0..crate::node::ANCESTOR_LIMIT {
             match shown {
