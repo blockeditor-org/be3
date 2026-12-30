@@ -141,6 +141,8 @@ impl<H: Host> Replicas<H> {
                         self.drained((peer, shared), block, false, sent);
                     }
                 }
+                // The person discarded the block's edits meanwhile: nothing is left to merge.
+                Err(crate::ClientError::Discarded(_)) => {}
                 Err(error) => match error.misread() {
                     Some(misread) => H::uncombined(peer, shared, block, misread),
                     None => H::record(shared, error),
