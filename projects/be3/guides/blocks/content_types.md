@@ -95,8 +95,9 @@ forwards them to it (`ChatContent` in `projects/be3/crates/be-type-chat`).
 
 `Document::root` builds every item of every list (some 10 to 20 ms for 10,000 table rows or
 canvas items), so what makes an edit takes the document and reads only what it touches: a
-field (`field`), an item (`read`), a list's order (`ids`), the items that reference a block
-(`referencing`), or a few fields of each item (`fields_in`). `Root`'s methods take the
+field (`field`), an item (`read`, or `read_alone` for one that holds more of its own kind), a list's
+order (`ids`), the objects of a kind that reference a block, at any depth (`referencing`), or a few
+fields of each item (`fields_in`). `Root`'s methods take the
 document for the same reason.
 
 A field is a **register** (any `Schema` value, set whole; setting it on both

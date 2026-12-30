@@ -212,6 +212,11 @@ struct Corner
   1 x
   2 y
 
+struct Crate
+  1 shows
+  2 notes
+  3 shelves
+
 struct CroppedPicture
   1 pixels
 
@@ -548,6 +553,9 @@ struct StoredCells
 enum StrokeStyle
   1 Solid
   2 Dashed
+
+struct Tag
+  1 about
 
 struct Tagged
   1 text
