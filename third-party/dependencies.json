@@ -57,6 +57,12 @@
     "url": "https://github.com/facebook/buck2/releases/download/{version}/{file}",
     "version": "2026-12-01"
   },
+  "build-helper": {
+    "about": "The build helper as projects/monorepo/servers/build runs it: buck2's release build of //projects/be3/crates/be-tool-build-helper:bin, pinned with ./scripts/deps pin (projects/be3/guides/build_helper.md, Hosting it). Its version is the day it was built.",
+    "license": "MIT",
+    "url": null,
+    "version": "2026-12-30"
+  },
   "caddy": {
     "about": "Caddy, which //projects/be3/crates/be-host:web runs on this machine (projects/monorepo/buck/tools).",
     "check": {
