@@ -785,6 +785,8 @@ impl<S: ObjectStore> Tracker<S> {
 
     async fn labels(&self, loaded: &Loaded) -> Result<Labels, String> {
         let mut labels = Labels::default();
+        let named = loaded.shown_fields().into_iter();
+        labels.shown.fields = named.map(|field| (field.id, field.name)).collect();
         let mut targets: Vec<Uuid> = loaded
             .shown_fields()
             .iter()

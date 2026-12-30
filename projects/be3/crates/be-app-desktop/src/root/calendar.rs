@@ -1,6 +1,6 @@
 use be_wasm_schema::Schema;
-use std::collections::BTreeMap;
 
+use be_sdk_beui::be_block_content::be_block_model::Map;
 use be_sdk_beui::be_block_content::{ObjectId, Root};
 use be_sdk_beui::be_block_content::{ViewRef, ViewStateKind};
 use be_sdk_beui::beui::NodeId;
@@ -13,7 +13,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{BlockQuery, Editor, EditorExt, LiveExt, NewBlock, RelatedContent};
 use be_sdk_database::{watch_fields, watch_title};
 use be_sdk_shell::Workspace;
-use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
+use be_type_database::database::{Cell, Database, DatabaseContent, DatabaseValue};
 use be_type_database::database_schema::{DatabaseFieldType, HoldsFields};
 use be_type_database::database_view::{ColumnRef, DatabaseView, DatabaseViewKind};
 use beui::{Align, Direction};
@@ -124,8 +124,8 @@ fn day_events(editor: Editor, block: Memo<Option<Uuid>>, day: Memo<Date>) -> Mem
             .root()
             .rows
             .iter()
-            .map(|row| row.values().clone())
-            .collect::<Vec<BTreeMap<Uuid, DatabaseValue>>>()
+            .map(|row| row.values.clone())
+            .collect::<Vec<Map<Uuid, Cell>>>()
     });
     create_memo(move || {
         let Some(start) = start.get() else {
@@ -136,11 +136,11 @@ fn day_events(editor: Editor, block: Memo<Option<Uuid>>, day: Memo<Date>) -> Mem
         let mut events: Vec<DayEvent> = rows.with(|rows| {
             rows.iter()
                 .filter_map(|values| {
-                    let starts = values.get(&start)?;
+                    let starts = values.get(&start)?.value()?;
                     let at = DateTime::from_minutes(starts.minutes()?);
                     let timed = matches!(starts, DatabaseValue::LocalDateTime(_));
                     let title = title
-                        .and_then(|title| match values.get(&title) {
+                        .and_then(|title| match values.get(&title)?.value() {
                             Some(DatabaseValue::String(text)) if !text.trim().is_empty() => {
                                 Some(text.clone())
                             }

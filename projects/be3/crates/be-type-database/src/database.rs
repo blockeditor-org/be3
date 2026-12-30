@@ -13,6 +13,8 @@ use crate::database_schema::{
     read_fields, title_field,
 };
 use crate::database_view::{ColumnRef, DatabaseView};
+use crate::formula::Formula;
+use crate::style::CellStyle;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(
@@ -61,12 +63,48 @@ impl DatabaseValue {
     }
 }
 
-/// What a cell holds: a value, or the rows a relation links to, which are stored beside the values
-/// (`Links`).
+/// What a row keeps of a cell that isn't links.
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen, grows)]
+pub enum Cell {
+    Value(DatabaseValue),
+    Formula(Formula),
+}
+
+impl From<DatabaseValue> for Cell {
+    fn from(value: DatabaseValue) -> Self {
+        Self::Value(value)
+    }
+}
+
+impl Cell {
+    pub fn value(&self) -> Option<&DatabaseValue> {
+        match self {
+            Self::Value(value) => Some(value),
+            Self::Formula(_) => None,
+        }
+    }
+
+    /// The cell with the block `new`, or nothing, in the place of `old`, if it names that. A
+    /// formula goes on naming a table that is gone, and says so.
+    fn relinked(&self, old: Uuid, new: Option<Uuid>) -> Option<Option<Self>> {
+        match self {
+            Self::Value(DatabaseValue::Block(block)) if *block == old => {
+                Some(new.map(|new| DatabaseValue::Block(new).into()))
+            }
+            Self::Value(_) => None,
+            Self::Formula(formula) => Some(Some(Self::Formula(formula.relinked(old, new?)?))),
+        }
+    }
+}
+
+/// What a cell holds: a value, what one is worked out from, or the rows a relation links to, which
+/// are stored beside the values (`Links`).
 #[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum CellValue {
     Value(DatabaseValue),
+    Formula(Formula),
     Links(Vec<RowRef>),
 }
 
@@ -76,10 +114,19 @@ impl From<DatabaseValue> for CellValue {
     }
 }
 
+impl From<Cell> for CellValue {
+    fn from(cell: Cell) -> Self {
+        match cell {
+            Cell::Value(value) => Self::Value(value),
+            Cell::Formula(formula) => Self::Formula(formula),
+        }
+    }
+}
+
 impl CellValue {
     pub fn links(self) -> Vec<RowRef> {
         match self {
-            Self::Value(_) => Vec::new(),
+            Self::Value(_) | Self::Formula(_) => Vec::new(),
             Self::Links(links) => links,
         }
     }
@@ -109,14 +156,13 @@ pub fn unread_links(links: &Links) -> impl Iterator<Item = (Uuid, Misread)> {
     links.unread().map(|(link, misread)| (link.field, misread))
 }
 
-/// Cells as they are stored.
-pub fn stored(
-    cells: impl IntoIterator<Item = (Uuid, CellValue)>,
-) -> (Map<Uuid, DatabaseValue>, Links) {
+/// Cells as a row stores them.
+pub fn stored(cells: impl IntoIterator<Item = (Uuid, CellValue)>) -> (Map<Uuid, Cell>, Links) {
     let (mut values, mut links) = (Vec::new(), Vec::new());
     for (field, cell) in cells {
         match cell {
-            CellValue::Value(value) => values.push((field, value)),
+            CellValue::Value(value) => values.push((field, Cell::Value(value))),
+            CellValue::Formula(formula) => values.push((field, Cell::Formula(formula))),
             CellValue::Links(targets) => links.extend(
                 (targets.into_iter()).map(|target| (RowLink { field, target }, Linked::default())),
             ),
@@ -126,10 +172,13 @@ pub fn stored(
 }
 
 /// Cells from how they are stored.
-pub fn cells_of(values: &Map<Uuid, DatabaseValue>, links: &Links) -> BTreeMap<Uuid, CellValue> {
+pub fn cells_of<V: Clone + Into<CellValue>>(
+    values: &Map<Uuid, V>,
+    links: &Links,
+) -> BTreeMap<Uuid, CellValue> {
     let values = values.iter();
     let mut cells: BTreeMap<Uuid, CellValue> = values
-        .map(|(field, value)| (*field, CellValue::Value(value.clone())))
+        .map(|(field, value)| (*field, value.clone().into()))
         .collect();
     for (link, _) in links.iter() {
         match cells.get_mut(&link.field) {
@@ -182,12 +231,14 @@ impl Default for Database {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct DatabaseRow {
-    pub values: Map<Uuid, DatabaseValue>,
+    pub values: Map<Uuid, Cell>,
     pub links: Links,
     pub page: Option<BlockRef>,
     /// Set as the row is made, or as something is put in one that does not say
     /// (`DatabaseRow::filled`): the first of two who do that at once stays.
     pub made: Option<Made>,
+    /// How its cells look, by field, where not as the field says (`SchemaField::style`).
+    pub styles: Map<Uuid, CellStyle>,
 }
 
 /// When and by whom a row was made, as whoever made it says. A copy of the row keeps it.
@@ -217,12 +268,15 @@ impl Made {
 }
 
 impl DatabaseRow {
-    pub fn values(&self) -> &BTreeMap<Uuid, DatabaseValue> {
-        &self.values
+    /// The value put in `field`, none where a formula is.
+    pub fn value(&self, field: Uuid) -> Option<&DatabaseValue> {
+        self.values.get(&field)?.value()
     }
 
-    pub fn value(&self, field: Uuid) -> Option<&DatabaseValue> {
-        self.values.get(&field)
+    /// How its cell of `field` looks.
+    pub fn style(&self, field: &DatabaseField) -> CellStyle {
+        let own = self.styles.get(&field.id);
+        own.map_or_else(|| field.style.clone(), |own| own.over(&field.style))
     }
 
     /// Why this build does not read all of `field`'s cell, if it does not (`Map::misread`).
@@ -241,16 +295,20 @@ impl DatabaseRow {
         links.map(|(link, _)| link.target).collect()
     }
 
-    /// What the row holds of `field`: a relation that holds one link has the first of them.
+    /// What the row holds of `field`, or else the formula all its cells have. A relation that holds
+    /// one link has the first of them.
     pub fn cell(&self, field: &DatabaseField) -> Option<CellValue> {
-        if field.field_type != DatabaseFieldType::Relation {
-            return self.values.get(&field.id).cloned().map(CellValue::Value);
+        if field.field_type == DatabaseFieldType::Relation {
+            let mut links = self.links_of(field.id);
+            if !field.relation_options.multiple {
+                links.truncate(1);
+            }
+            if !links.is_empty() {
+                return Some(CellValue::Links(links));
+            }
         }
-        let mut links = self.links_of(field.id);
-        if !field.relation_options.multiple {
-            links.truncate(1);
-        }
-        (!links.is_empty()).then_some(CellValue::Links(links))
+        let own = self.values.get(&field.id).cloned().map(CellValue::from);
+        own.or_else(|| field.formula.clone().map(CellValue::Formula))
     }
 
     pub fn cells(&self, fields: &[DatabaseField]) -> BTreeMap<Uuid, CellValue> {
@@ -271,7 +329,11 @@ impl DatabaseRow {
     ) -> Edit {
         let (mut edit, more) = match cell {
             Some(CellValue::Value(value)) => (
-                Database::set_value(row, field, Some(&value)),
+                Database::set_value(row, field, Some(&Cell::Value(value))),
+                self.filled(row, made),
+            ),
+            Some(CellValue::Formula(formula)) => (
+                Database::set_value(row, field, Some(&Cell::Formula(formula))),
                 self.filled(row, made),
             ),
             Some(CellValue::Links(links)) if !links.is_empty() => {
@@ -401,6 +463,8 @@ impl Inverse {
                 inverse: String::new(),
             },
             default: None,
+            formula: None,
+            style: CellStyle::default(),
             misread: None,
         }
     }
@@ -580,7 +644,7 @@ impl Database {
         (id, change.into())
     }
 
-    pub fn set_value(row: ObjectId, field: Uuid, value: Option<&DatabaseValue>) -> Edit {
+    pub fn set_value(row: ObjectId, field: Uuid, value: Option<&Cell>) -> Edit {
         DatabaseRow::VALUES.put(row, &field, value).into()
     }
 
@@ -727,7 +791,7 @@ impl Root for Database {
             .map(|row| {
                 let cells = database.fields.iter();
                 let cells: Vec<&str> = cells
-                    .filter_map(|field| match row.values.get(&field.id.as_uuid())? {
+                    .filter_map(|field| match row.value(field.id.as_uuid())? {
                         DatabaseValue::String(text) if !text.is_empty() => Some(text.as_str()),
                         _ => None,
                     })
@@ -748,10 +812,6 @@ impl Root for Database {
             ChildChange::Delete(old) => (old, None),
             ChildChange::Replace { old, new } => (old, Some(new)),
         };
-        let replaced = |value: &DatabaseValue| match value {
-            DatabaseValue::Block(block) if *block == old => Some(new.map(DatabaseValue::Block)),
-            _ => None,
-        };
         let rest = new.map_or_else(Edit::default, |new| {
             let mut edit = Self::fields_relinked(document, old, new);
             let view = document.read::<DatabaseView>(Self::VIEW_ID);
@@ -764,8 +824,8 @@ impl Root for Database {
                 .referencing(ObjectId::ROOT, Self::ROWS, old)
                 .iter()
                 .flat_map(|row| {
-                    let values = row.values.iter().filter_map(|(field, value)| {
-                        let next = replaced(value)?;
+                    let values = row.values.iter().filter_map(|(field, cell)| {
+                        let next = cell.relinked(old, new)?;
                         Some(DatabaseRow::VALUES.put(row.id, field, next.as_ref()))
                     });
                     let page = (row.page() == Some(old))

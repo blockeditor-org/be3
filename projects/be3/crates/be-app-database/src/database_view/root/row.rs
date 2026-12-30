@@ -228,18 +228,21 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
         })
     });
     let unread = create_memo(move || data.misread(row, field));
+    let values = create_memo(move || {
+        data.row(row)
+            .map(|row| data.fields.with(|fields| row.cells(fields)))
+            .unwrap_or_default()
+    });
     let choice = create_memo(move || {
+        let formula =
+            || values.with(|values| matches!(values.get(&field), Some(CellValue::Formula(_))));
         unread.get().is_none()
             && known.with(|known| {
                 known
                     .as_ref()
                     .is_some_and(|known| known.field_type == DatabaseFieldType::Enum)
             })
-    });
-    let values = create_memo(move || {
-        data.row(row)
-            .map(|row| data.fields.with(|fields| row.cells(fields)))
-            .unwrap_or_default()
+            && !formula()
     });
     let chosen = create_memo(move || {
         values.with(|values| match values.get(&field) {

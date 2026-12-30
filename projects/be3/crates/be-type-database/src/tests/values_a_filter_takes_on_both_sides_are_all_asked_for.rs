@@ -34,7 +34,7 @@ fn values_a_filter_takes_on_both_sides_are_all_asked_for() {
             panic!("each is a choice");
         };
         DatabaseRow {
-            values: [(status, value.clone())].into_iter().collect(),
+            values: [(status, value.clone().into())].into_iter().collect(),
             ..DatabaseRow::default()
         }
     });

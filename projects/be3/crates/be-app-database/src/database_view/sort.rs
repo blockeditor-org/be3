@@ -84,7 +84,7 @@ pub fn sort_place(
         Some(CellValue::Links(links)) if !field.relation_options.multiple => {
             SortValue::Relation(labels.row(&links[0]).to_lowercase().into(), links[0])
         }
-        Some(CellValue::Links(_)) | None => SortValue::None,
+        Some(CellValue::Links(_) | CellValue::Formula(_)) | None => SortValue::None,
     };
     match direction {
         SortDirection::Ascending => SortPlace::Ascending(value),
