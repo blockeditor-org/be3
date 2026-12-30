@@ -262,6 +262,9 @@ impl DatabaseField {
 #[schema(unfrozen)]
 pub struct DatabaseSchema {
     pub fields: List<SchemaField>,
+    /// The text field that names a row, once the first of them might become another: until then,
+    /// and once it is no text field, it is the first (`title_field`).
+    pub title: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -320,10 +323,15 @@ impl DatabaseSchema {
     }
 
     pub fn title_field(&self) -> Option<Uuid> {
-        self.fields
-            .iter()
-            .find(|field| field.field_type == DatabaseFieldType::String)
-            .map(|field| field.id.as_uuid())
+        let texts = || {
+            let texts = self.fields.iter();
+            let texts = texts.filter(|field| field.field_type == DatabaseFieldType::String);
+            texts.map(|field| field.id.as_uuid())
+        };
+        let named = self
+            .title
+            .filter(|title| texts().any(|text| text == *title));
+        named.or_else(|| texts().next())
     }
 
     pub fn field_named(&self, name: &str) -> Option<DatabaseField> {
@@ -353,10 +361,23 @@ impl DatabaseSchema {
             .into()
     }
 
-    pub fn set_field_type(field: Uuid, field_type: DatabaseFieldType) -> Edit {
-        SchemaField::FIELD_TYPE
-            .set(ObjectId::from_uuid(field), &field_type)
-            .into()
+    pub fn set_field_type(
+        content: &DatabaseSchemaContent,
+        field: Uuid,
+        field_type: DatabaseFieldType,
+    ) -> Edit {
+        let retyped = SchemaField::FIELD_TYPE.set(ObjectId::from_uuid(field), &field_type);
+        Self::keeping_title(content, retyped)
+    }
+
+    /// `change`, which may put another text field first, and the title set to what it is before.
+    fn keeping_title(content: &DatabaseSchemaContent, change: Change) -> Edit {
+        let schema = content.root();
+        let title = schema
+            .title_field()
+            .filter(|title| schema.title != Some(*title));
+        let kept = title.map(|title| Self::TITLE.set(ObjectId::ROOT, &Some(title)));
+        kept.into_iter().chain([change]).collect()
     }
 
     pub fn set_number_options(field: Uuid, options: DatabaseNumberOptions) -> Edit {
@@ -417,13 +438,12 @@ impl DatabaseSchema {
             .into()
     }
 
-    pub fn move_field(field: Uuid, after: Option<Uuid>) -> Edit {
+    pub fn move_field(content: &DatabaseSchemaContent, field: Uuid, after: Option<Uuid>) -> Edit {
         let anchor = after.map_or(Anchor::Start, |after| {
             Anchor::After(ObjectId::from_uuid(after))
         });
-        Self::FIELDS
-            .move_into(ObjectId::ROOT, anchor, ObjectId::from_uuid(field))
-            .into()
+        let moved = Self::FIELDS.move_into(ObjectId::ROOT, anchor, ObjectId::from_uuid(field));
+        Self::keeping_title(content, moved)
     }
 
     pub fn move_enum_option(field: Uuid, option: Uuid, after: Option<Uuid>) -> Edit {
