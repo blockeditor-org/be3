@@ -58,7 +58,7 @@ fn a_block_s_children_show_as_small_or_large_icons() {
     fixture.settle();
     assert_eq!(fixture.opened(), vec![photos]);
 
-    fixture.show_as("tree");
+    fixture.show_as("compact-tree");
     assert_eq!(
         fixture.row(plans),
         tree_row,

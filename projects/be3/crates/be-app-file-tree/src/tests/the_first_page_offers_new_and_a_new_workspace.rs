@@ -20,7 +20,16 @@ fn the_first_page_offers_new_and_a_new_workspace() {
         let menu = fixture.test.menu_ids();
         let own = menu.iter().filter(|id| id.starts_with("file-tree."));
         let own: Vec<_> = own.map(String::as_str).collect();
-        assert_eq!(own, ["file-tree.new", "file-tree.new-workspace"]);
+        assert_eq!(
+            own,
+            [
+                "file-tree.new",
+                "file-tree.new-workspace",
+                "file-tree.view",
+                "file-tree.display.compact-tree",
+                "file-tree.display.comfortable-tree"
+            ]
+        );
 
         fixture.new();
         let picker = fixture.test.placed_picker().expect("New opens a picker");

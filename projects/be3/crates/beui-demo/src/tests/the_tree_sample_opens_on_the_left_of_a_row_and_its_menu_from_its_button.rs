@@ -12,7 +12,7 @@ fn the_tree_sample_opens_on_the_left_of_a_row_and_its_menu_from_its_button() {
     );
     test.frame(Vec::new());
     let tall = test.rect_of("demo.tree.1.row").height();
-    assert!(tall >= 48.0, "rows are tall enough to tap, not {tall}");
+    assert!(tall >= 44.0, "rows are tall enough to tap, not {tall}");
 
     let row = test.rect_of("demo.tree.1.row");
     let toggle = test.rect_of("demo.tree.1.chevron");

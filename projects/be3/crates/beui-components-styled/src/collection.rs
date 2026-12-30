@@ -20,7 +20,6 @@ use beui_components_unstyled::{
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::MainPointer;
 use beui_view::types::icons::ICON_ELLIPSIS;
 use beui_view::types::{Align, Direction, TextAlign};
 
@@ -36,7 +35,7 @@ pub use groups::CollectionGroups;
 pub use list::CollectionList;
 use selection::SelectionBar;
 pub use table::{CollectionCell, CollectionTable};
-pub use tree::CollectionTree;
+pub use tree::{CollectionTree, TreeSize, use_tree_size};
 
 const OUTLINE_WIDTH: Stroke = Stroke::Hairline;
 
@@ -188,7 +187,8 @@ fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Opt
 }
 
 /// The button for the menu of the entry whose content it is placed in, which has one: a tree's
-/// rows place it at their end themselves. Under `MainPointer::Coarse` it is large enough to tap.
+/// rows place it at their end themselves. Under `MainPointer::Coarse` it is large enough to tap,
+/// and in a tree as large as the tree's size has it (`TreeSize`).
 #[component]
 pub fn CollectionEntryMenuButton() -> NodeId {
     view! {
@@ -216,11 +216,11 @@ fn MenuButtonFace(handle: ButtonHandle) -> NodeId {
         true => TextColor::Default,
         false => TextColor::Muted,
     });
-    let pointer = use_main_pointer();
-    let extent = use_tap_room(Size::Sm);
-    let glyph = create_memo(move || match pointer.get() {
-        MainPointer::Fine => TextSize::Xs,
-        MainPointer::Coarse => TextSize::Lg,
+    let size = use_tree_size();
+    let extent = tree::menu_button_room().unwrap_or_else(|| use_tap_room(Size::Sm));
+    let glyph = create_memo(move || match size.get() {
+        TreeSize::Compact => TextSize::Xs,
+        TreeSize::Comfortable => TextSize::Lg,
     });
     view! {
         <Tooltip label={tooltip}>

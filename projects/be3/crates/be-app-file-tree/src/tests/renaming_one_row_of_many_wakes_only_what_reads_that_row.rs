@@ -29,7 +29,7 @@ fn woke(what: String) {
 fn CountedTree(editor: Editor, sorted: bool) -> NodeId {
     let arrangements = Arrangements::new(editor);
     if sorted {
-        arrangements.sort(MY_FILES, Sort::Name);
+        arrangements.sort_by(MY_FILES, Sort::Name);
     }
     let tree = Tree::watch(editor, arrangements);
     let outline = tree.outline();

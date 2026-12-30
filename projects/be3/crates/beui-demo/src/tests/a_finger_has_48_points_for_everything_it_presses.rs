@@ -6,6 +6,8 @@ use be_lib_stable_hash::HashMap;
 const LEAST: f32 = 48.0;
 /// A tool of a bar has as much across the bar, and along it goes halfway to the next one.
 const TOOL: f32 = 32.0;
+/// A row of a tree, of which a person wants many in view, touches the next one.
+const TREE_ROW: f32 = 44.0;
 
 #[test]
 fn a_finger_has_48_points_for_everything_it_presses() {
@@ -26,6 +28,7 @@ fn a_finger_has_48_points_for_everything_it_presses() {
                 Role::Link | Role::MultilineTextInput => 0.0,
                 // A dock's tabs go halfway to what is beside them too.
                 Role::Toolbar | Role::Tab => around.min(TOOL),
+                Role::Tree => around.min(TREE_ROW),
                 _ => around,
             };
             least.insert(id, within);

@@ -15,7 +15,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{ClipItem, MainPointer, NodeId, Rect};
+use be_sdk_beui::beui::{ClipItem, NodeId, Rect};
 use be_sdk_beui::{
     AccountRole, Arrival, BlockFilter, Editor, EditorExt, LiveExt, NewBlock, OpenRequest,
     PagePlace, Press, block_icon_color, phone_layout,
@@ -132,10 +132,12 @@ fn FilesPage(
         selection,
         ..
     } = tools;
-    // The files above every workspace are always a tree.
-    let display = create_memo(move || {
-        let container = tree.root().map(|_| editor.block_id());
-        container.map_or(Display::Tree, |id| arrangements.of(id).display)
+    // On the page above every workspace, one of the two trees.
+    let display = create_memo(move || arrangements.display(editor.block_id()));
+    let tiles = create_memo(move || display.get().tiles());
+    let rows = create_memo(move || match display.get() {
+        Display::ComfortableTree => TreeSize::Comfortable,
+        _ => TreeSize::Compact,
     });
     let focused = tree.focused();
 
@@ -383,26 +385,25 @@ fn FilesPage(
                         on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
                         on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
                     >||
-                        <Dynamic value={display}>|shown: Display| {
-                            let size = match shown {
-                                Display::Tree => return view! {
+                        <Dynamic value={tiles}>|tiles: Option<TileSize>| {
+                            match tiles {
+                                None => view! {
                                     <RowTree
                                         tools
+                                        size={rows}
                                         shown={shown_keys}
                                         filter
                                         above={move || above.call()}
                                     />
                                 },
-                                Display::SmallIcons => TileSize::Small,
-                                Display::LargeIcons => TileSize::Large,
-                            };
-                            view! {
-                                <IconGrid
-                                    tools
-                                    size
-                                    shown={shown_keys}
-                                    above={move || above.call()}
-                                />
+                                Some(size) => view! {
+                                    <IconGrid
+                                        tools
+                                        size
+                                        shown={shown_keys}
+                                        above={move || above.call()}
+                                    />
+                                },
                             }
                         }</Dynamic>
                     </Collection>
@@ -415,6 +416,7 @@ fn FilesPage(
 #[component]
 fn RowTree(
     tools: RowTools,
+    size: Memo<TreeSize>,
     shown: Memo<Vec<RowKey>>,
     filter: Memo<String>,
     above: BuildFn<NodeId>,
@@ -424,6 +426,7 @@ fn RowTree(
         <CollectionTree
             keys={shown}
             ancestors={move |key: RowKey| ancestors(&key)}
+            size
             spacing=Space::Xs2
             padding=PADDING
             entry_test_id={move |key: RowKey| row_test_id(&key)}
@@ -775,10 +778,10 @@ fn SortMark(row: Memo<Option<Row>>) -> Children<ListItem> {
     })])
 }
 
-/// The line under a row's name, and whether it shows there (for a finger) or, for a
+/// The line under a row's name, and whether it shows there (comfortable) or, for a
 /// row with a detail of its own such as Unfiled's, after the name on one line (compact).
 fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, Memo<bool>) {
-    let pointer = use_main_pointer();
+    let size = use_tree_size();
     let detail = create_memo(move || {
         let Some(row) = row.get().filter(|row| row.id.is_some()) else {
             return String::new();
@@ -795,9 +798,9 @@ fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, 
     let own =
         create_memo(move || row.with(|row| row.as_ref().is_some_and(|row| row.detail.is_some())));
     let detailed =
-        create_memo(move || pointer.get() == MainPointer::Coarse && !detail.with(String::is_empty));
+        create_memo(move || size.get() == TreeSize::Comfortable && !detail.with(String::is_empty));
     let inline = create_memo(move || {
-        own.get() && pointer.get() == MainPointer::Fine && !detail.with(String::is_empty)
+        own.get() && size.get() == TreeSize::Compact && !detail.with(String::is_empty)
     });
     (detail, detailed, inline)
 }
@@ -819,10 +822,10 @@ fn row_kind(editor: Editor, row: &Row) -> String {
 }
 
 fn glyph_size() -> Memo<TextSize> {
-    let pointer = use_main_pointer();
-    create_memo(move || match pointer.get() {
-        MainPointer::Fine => TextSize::Xs,
-        MainPointer::Coarse => TextSize::Lg,
+    let size = use_tree_size();
+    create_memo(move || match size.get() {
+        TreeSize::Compact => TextSize::Xs,
+        TreeSize::Comfortable => TextSize::Lg,
     })
 }
 

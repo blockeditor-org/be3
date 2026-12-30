@@ -31,6 +31,55 @@ const CHEVRON_RADIUS: Radius = Radius::Sm;
 const SPACING: Space = Space::Sm;
 const PADDING_HORIZONTAL: Space = Space::Xs;
 const REVEAL_PADDING: Space = Space::Md;
+/// Two lines of text, and what a finger hits among rows that touch.
+const COMFORTABLE_ROW: Size = Size::Custom(44.0);
+
+/// How much room the rows of a [`CollectionTree`] take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TreeSize {
+    /// One line of text each, close together, for a mouse.
+    Compact,
+    /// Tall enough to tap, with room for a second line, and no gap between them.
+    Comfortable,
+}
+
+impl From<MainPointer> for TreeSize {
+    fn from(pointer: MainPointer) -> Self {
+        match pointer {
+            MainPointer::Fine => Self::Compact,
+            MainPointer::Coarse => Self::Comfortable,
+        }
+    }
+}
+
+/// Of the tree that what is being built is in the rows of.
+#[derive(Clone, Copy)]
+struct Within {
+    size: Memo<TreeSize>,
+    row: Memo<Size>,
+}
+
+/// The size of the tree that what is being built is in the rows of, or outside of any what the main
+/// pointer has a tree be.
+pub fn use_tree_size() -> Memo<TreeSize> {
+    use_context::<Within>().map_or_else(by_pointer, |within| within.size)
+}
+
+fn by_pointer() -> Memo<TreeSize> {
+    let pointer = use_main_pointer();
+    create_memo(move || pointer.get().into())
+}
+
+/// How large the button for its menu is in a tree's row: no taller than the row, or those of its
+/// neighbours would lie over it.
+pub(super) fn menu_button_room() -> Option<Memo<Size>> {
+    let Within { size, row } = use_context()?;
+    let compact = use_text_room(Size::Sm);
+    Some(create_memo(move || match size.get() {
+        TreeSize::Compact => compact.get(),
+        TreeSize::Comfortable => row.get(),
+    }))
+}
 
 #[derive(Clone, Copy, PartialEq)]
 struct Metrics {
@@ -41,18 +90,17 @@ struct Metrics {
     glyph: TextSize,
 }
 
-/// The tree's sizes: under `MainPointer::Coarse` its rows are tall enough to tap.
-fn metrics(pointer: MainPointer) -> Metrics {
-    match pointer {
-        MainPointer::Fine => Metrics {
+fn metrics(size: TreeSize) -> Metrics {
+    match size {
+        TreeSize::Compact => Metrics {
             row: Size::Row,
             indent: INDENT.px(),
             spacing: SPACING.px(),
             chevron: Size::Xs.px(),
             glyph: TextSize::Xs,
         },
-        MainPointer::Coarse => Metrics {
-            row: Size::TouchRow,
+        TreeSize::Comfortable => Metrics {
+            row: COMFORTABLE_ROW,
             indent: Space::Xl.px(),
             spacing: Space::Md.px(),
             chevron: Size::Lg.px(),
@@ -65,13 +113,15 @@ fn metrics(pointer: MainPointer) -> Metrics {
 /// `CollectionTree`, which says how its rows are walked. A row is its `leading` and its `content`
 /// on a highlight, and everything left of the highlight (indent and chevron) is one button, so a
 /// finger there expands the row without opening it. It owns its `Scroll` (`padding` goes inside), and
-/// builds only the rows in view. What is `above` the rows scrolls away with them.
+/// builds only the rows in view. What is `above` the rows scrolls away with them. Its rows are of
+/// one `size`, by the main pointer where the caller names none, and `spacing` parts compact ones.
 /// Given `ancestors`, it marks the chevron above a hidden current row and floats a button that
 /// reports `on_reveal`, then scrolls the row into view once the caller has expanded its ancestors.
 #[component]
 pub fn CollectionTree<K>(
     keys: Prop<Vec<K>>,
     ancestors: Option<Func<K, Vec<K>>>,
+    size: Option<Prop<TreeSize>>,
     #[prop(default = Space::None)] spacing: Prop<Space>,
     #[prop(default = Space::None)] padding: Prop<Space>,
     entry_test_id: Option<Func<K, String>>,
@@ -87,10 +137,14 @@ where
 {
     let entry_test_id = entry_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
     let viewport = NodeRef::new();
-    let pointer = use_main_pointer();
-    let sized = create_memo(move || metrics(pointer.get()));
-    let spacing = spacing.memo();
+    let size = size.map_or_else(by_pointer, Prop::memo);
+    let sized = create_memo(move || metrics(size.get()));
+    let spacing = create_memo(move || match size.get() {
+        TreeSize::Compact => spacing.get(),
+        TreeSize::Comfortable => Space::None,
+    });
     let height = use_text_room(create_memo(move || sized.get().row));
+    provide_context(Within { size, row: height });
     let row_size = create_memo(move || height.get().px() + spacing.get().px());
     // A row of a `VirtualList` has the space after it as its own.
     let margin = create_memo(move || Padding::ZERO.bottom(spacing.get()));

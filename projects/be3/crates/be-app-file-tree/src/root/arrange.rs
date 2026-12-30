@@ -1,4 +1,4 @@
-//! How the files list a block's children: as a tree or as icons, in the block's own order or
+//! How the files list a block's children: as a tree, of either size, or as icons, in the block's own order or
 //! sorted. Each container keeps its own arrangement in the view (projects/be3/decisions/
 //! file_tree_arrangements_live_in_the_view.md), so any block with children gets one: a folder,
 //! a workspace, a text block, a presentation.
@@ -10,7 +10,7 @@ use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::be_sdk_ui::BlockTypes;
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_ARROW_DOWN_A_Z, ICON_CALENDAR, ICON_GRID_2X2, ICON_GRID_3X3, ICON_HARD_DRIVE,
-    ICON_LIST_ORDERED, ICON_LIST_TREE, ICON_SHAPES,
+    ICON_LIST_ORDERED, ICON_ROWS_2, ICON_ROWS_4, ICON_SHAPES,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -20,12 +20,13 @@ use uuid::Uuid;
 use super::kept::KeptByContainer;
 
 /// How a container's children are shown.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Schema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
 #[schema(unfrozen, closed)]
 pub(crate) enum Display {
-    /// Rows, each block that holds others opening below its row.
-    #[default]
-    Tree,
+    /// Rows of one line, each block that holds others opening below its row.
+    CompactTree,
+    /// The same with room for a finger, and for what each block is below its name.
+    ComfortableTree,
     /// A grid of small tiles, each the block's icon and name.
     SmallIcons,
     /// A grid of cards, each the block's preview or icon, its name and its kind.
@@ -33,11 +34,28 @@ pub(crate) enum Display {
 }
 
 impl Display {
-    pub(crate) const ALL: [Self; 3] = [Self::Tree, Self::SmallIcons, Self::LargeIcons];
+    /// Those of the page above every workspace, whose rows are of many containers.
+    pub(crate) const TREES: [Self; 2] = [Self::CompactTree, Self::ComfortableTree];
+    pub(crate) const ALL: [Self; 4] = [
+        Self::CompactTree,
+        Self::ComfortableTree,
+        Self::SmallIcons,
+        Self::LargeIcons,
+    ];
+
+    /// How large the tiles are, where it is not a tree.
+    pub(crate) fn tiles(self) -> Option<TileSize> {
+        match self {
+            Self::CompactTree | Self::ComfortableTree => None,
+            Self::SmallIcons => Some(TileSize::Small),
+            Self::LargeIcons => Some(TileSize::Large),
+        }
+    }
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Tree => "Tree",
+            Self::CompactTree => "Compact tree",
+            Self::ComfortableTree => "Comfortable tree",
             Self::SmallIcons => "Small icons",
             Self::LargeIcons => "Large icons",
         }
@@ -45,7 +63,8 @@ impl Display {
 
     pub(crate) fn glyph(self) -> Glyph {
         match self {
-            Self::Tree => ICON_LIST_TREE,
+            Self::CompactTree => ICON_ROWS_4,
+            Self::ComfortableTree => ICON_ROWS_2,
             Self::SmallIcons => ICON_GRID_3X3,
             Self::LargeIcons => ICON_GRID_2X2,
         }
@@ -53,7 +72,8 @@ impl Display {
 
     pub(crate) fn named(self) -> &'static str {
         match self {
-            Self::Tree => "tree",
+            Self::CompactTree => "compact-tree",
+            Self::ComfortableTree => "comfortable-tree",
             Self::SmallIcons => "small-icons",
             Self::LargeIcons => "large-icons",
         }
@@ -149,7 +169,8 @@ pub(crate) enum SortKey {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Schema)]
 #[schema(unfrozen)]
 pub(crate) struct Arrangement {
-    pub(crate) display: Display,
+    /// By the main pointer until one is chosen.
+    pub(crate) display: Option<Display>,
     pub(crate) sort: Sort,
 }
 
@@ -158,30 +179,49 @@ impl ViewStateKind for Arrangement {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Arrangements(KeptByContainer<Arrangement>);
+pub(crate) struct Arrangements {
+    kept: KeptByContainer<Arrangement>,
+    pointed: Memo<TreeSize>,
+}
 
 impl Arrangements {
     pub(crate) fn new(editor: Editor) -> Self {
-        Self(KeptByContainer::new(editor))
+        Self {
+            kept: KeptByContainer::new(editor),
+            pointed: use_tree_size(),
+        }
     }
 
-    /// Container `id`'s arrangement, as it changes.
-    pub(crate) fn of(&self, id: Uuid) -> Arrangement {
-        self.0.of(id).unwrap_or_default()
+    fn of(&self, id: Uuid) -> Arrangement {
+        self.kept.of(id).unwrap_or_default()
     }
 
-    pub(crate) fn show(&self, id: Uuid, display: Display) {
-        self.change(id, |arrangement| arrangement.display = display);
+    /// How container `id`'s children are shown on its page, as it changes.
+    pub(crate) fn display(&self, id: Uuid) -> Display {
+        let chosen = self.of(id).display;
+        chosen.unwrap_or_else(|| match self.pointed.get() {
+            TreeSize::Compact => Display::CompactTree,
+            TreeSize::Comfortable => Display::ComfortableTree,
+        })
     }
 
-    pub(crate) fn sort(&self, id: Uuid, sort: Sort) {
+    /// The order container `id`'s children are listed in, as it changes.
+    pub(crate) fn sort(&self, id: Uuid) -> Sort {
+        self.of(id).sort
+    }
+
+    pub(crate) fn show_as(&self, id: Uuid, display: Display) {
+        self.change(id, |arrangement| arrangement.display = Some(display));
+    }
+
+    pub(crate) fn sort_by(&self, id: Uuid, sort: Sort) {
         self.change(id, |arrangement| arrangement.sort = sort);
     }
 
     fn change(&self, id: Uuid, change: impl FnOnce(&mut Arrangement)) {
         let mut arrangement = untrack(|| self.of(id));
         change(&mut arrangement);
-        self.0.set(id, arrangement);
+        self.kept.set(id, arrangement);
     }
 }
 
@@ -191,21 +231,20 @@ impl Arrangements {
 pub(crate) fn ArrangeItems(
     arrangements: Arrangements,
     id: Memo<Option<Uuid>>,
-    on_display: Callback<Display>,
+    on_display: Callback<()>,
 ) -> Children<MenuItem> {
-    let arranged = move || id.get().map(|id| arrangements.of(id)).unwrap_or_default();
     let displays = view! {
         <ForEach value={move || Display::ALL.to_vec()}>|display: Display|
             <MenuItem
                 label={display.label()}
                 glyph={display.glyph()}
                 radio=true
-                checked={move || Some(arranged().display == display)}
+                checked={move || Some(id.get().map(|id| arrangements.display(id)) == Some(display))}
                 @test_id={format!("file-tree.display.{}", display.named())}
                 on_click={move || {
                     if let Some(id) = id.get_untracked() {
-                        arrangements.show(id, display);
-                        on_display.call(display);
+                        arrangements.show_as(id, display);
+                        on_display.call(());
                     }
                 }}
             />
@@ -218,11 +257,11 @@ pub(crate) fn ArrangeItems(
                 glyph={sort.glyph()}
                 radio=true
                 separated={sort == Sort::BlockOrder}
-                checked={move || Some(arranged().sort == sort)}
+                checked={move || Some(id.get().map(|id| arrangements.sort(id)) == Some(sort))}
                 @test_id={format!("file-tree.sort.{}", sort.named())}
                 on_click={move || {
                     if let Some(id) = id.get_untracked() {
-                        arrangements.sort(id, sort);
+                        arrangements.sort_by(id, sort);
                     }
                 }}
             />

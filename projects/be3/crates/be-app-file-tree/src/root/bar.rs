@@ -20,7 +20,7 @@ use super::ui::new_workspace;
 
 /// Adds to its frame's menu what is done in the page as a whole: New into its container (at the top
 /// of the files, into My files), and how the container lists what it holds and what is done to it, or
-/// at the top a new workspace.
+/// at the top a new workspace and which of the trees it is.
 pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
     let RowTools { editor, tree, .. } = tools;
     let place = create_memo(move || {
@@ -69,7 +69,9 @@ pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
     create_effect(move || {
         let made = maker.get().then_some([&new, &workspace]);
         let made = made.into_iter().flatten().map(MenuNode::action);
-        add_to_menu(made.collect());
+        // Its rows are of many containers, each listed in an order of its own.
+        let view = shown_as(tools.arrangements, editor.block_id(), &Display::TREES);
+        add_to_menu(made.chain([view_menu(view)]).collect());
     });
 }
 
@@ -111,40 +113,47 @@ fn container_menu(tools: RowTools, row: Memo<Option<Row>>) -> Vec<MenuNode> {
     .enabled(deletable)
     .detached();
     vec![
-        MenuNode::submenu(
-            "file-tree.view",
-            "View",
-            ICON_EYE,
-            arranged(arrangements, id),
+        view_menu(
+            shown_as(arrangements, id, &Display::ALL)
+                .chain([MenuNode::Separator])
+                .chain(sorted_by(arrangements, id)),
         ),
         MenuNode::action(&settings),
         MenuNode::action(&delete),
     ]
 }
 
-/// The choices of container `id`'s arrangement: how it shows its children, then their order.
-fn arranged(arrangements: Arrangements, id: Uuid) -> Vec<MenuNode> {
-    let now = arrangements.of(id);
-    let displays = Display::ALL.into_iter().map(|display| {
+/// The choices of `displays` by which page `id` shows its children.
+fn shown_as(
+    arrangements: Arrangements,
+    id: Uuid,
+    displays: &[Display],
+) -> impl Iterator<Item = MenuNode> {
+    let now = arrangements.display(id);
+    displays.iter().map(move |&display| {
         let name = format!("file-tree.display.{}", display.named());
         let show = Action::new(name, display.label(), move || {
-            arrangements.show(id, display)
+            arrangements.show_as(id, display)
         });
-        show.glyph(display.glyph())
-            .radio(now.display == display)
-            .detached()
-    });
-    let sorts = Sort::ALL.into_iter().map(|sort| {
+        let show = show.glyph(display.glyph()).radio(now == display);
+        MenuNode::action(&show.detached())
+    })
+}
+
+/// The choices of the order container `id` lists its children in.
+fn sorted_by(arrangements: Arrangements, id: Uuid) -> impl Iterator<Item = MenuNode> {
+    let now = arrangements.sort(id);
+    Sort::ALL.into_iter().map(move |sort| {
         let name = format!("file-tree.sort.{}", sort.named());
-        let choose = Action::new(name, sort.label(), move || arrangements.sort(id, sort));
-        choose
-            .glyph(sort.glyph())
-            .radio(now.sort == sort)
-            .detached()
-    });
-    let displays = displays.map(|action| MenuNode::action(&action));
-    let sorts = sorts.map(|action| MenuNode::action(&action));
-    displays.chain([MenuNode::Separator]).chain(sorts).collect()
+        let choose = Action::new(name, sort.label(), move || arrangements.sort_by(id, sort));
+        let choose = choose.glyph(sort.glyph()).radio(now == sort);
+        MenuNode::action(&choose.detached())
+    })
+}
+
+/// The View menu, which holds `choices`.
+fn view_menu(choices: impl Iterator<Item = MenuNode>) -> MenuNode {
+    MenuNode::submenu("file-tree.view", "View", ICON_EYE, choices.collect())
 }
 
 /// What a page starts with: its filter and, at the top of the files, the account, in reach at once.
