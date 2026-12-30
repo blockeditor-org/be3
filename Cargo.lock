@@ -904,6 +904,7 @@ name = "be-app-database"
 version = "0.1.0"
 dependencies = [
  "be-block-model",
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-database",
  "be-sdk-test",

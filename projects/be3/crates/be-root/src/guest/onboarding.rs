@@ -72,7 +72,7 @@ pub(super) fn Onboarding(
 }
 
 /// The recovery phrase, while the person writes it down: its words, asked for as it shows and held
-/// only while it does, numbered in rows of four; a field for each word at the checked positions,
+/// only while it does, numbered in rows of four, and Copy, which copies them without the numbers; a field for each word at the checked positions,
 /// typed back as one secret, the words in order and separated by spaces, and cleared; I saved them;
 /// and Cancel (or Escape) while replacing an old phrase, or Switch account.
 #[component]
@@ -91,6 +91,15 @@ pub(super) fn RecoveryCard(
         false => RECOVERY_TITLE.to_owned(),
     });
     ask.call(SecretCommand::RecoveryPhrase);
+    let copy_words = move || {
+        let phrase = secret.with_untracked(|secret| {
+            let phrase = secret.as_ref().and_then(Held::phrase);
+            phrase.map(str::to_owned)
+        });
+        if let Some(phrase) = phrase {
+            copy(Clip::text(phrase));
+        }
+    };
     // The one copy of the words it shows beside the phrase itself.
     let words = create_memo(move || {
         secret.with(|secret| {
@@ -178,7 +187,19 @@ pub(super) fn RecoveryCard(
                 "Your notes are encrypted with a key the server never sees. These twelve words are the only way to open them on a new device when no other device of yours is at hand. Write them down and keep them somewhere safe: nobody can recover them for you."
             </Text>
             <Card>
-                <Text color=TextColor::Muted>{words}</Text>
+                <List spacing=Space::Md>
+                    <SelectableText>
+                        <Text>{words}</Text>
+                    </SelectableText>
+                    <List direction=Direction::Horizontal spacing=Space::None>
+                        <Button
+                            label="Copy"
+                            glyph=ICON_COPY
+                            @test_id="recovery.copy"
+                            on_click={copy_words}
+                        />
+                    </List>
+                </List>
             </Card>
             <Section title="Check that you saved them">
                 <Form on_submit={confirm}>
@@ -291,7 +312,9 @@ pub(super) fn UnlockCard(
                 >|code: ReadSignal<String>|
                     <List spacing=Space::Md>
                         <Text color=TextColor::Muted>"Type this code on the other device:"</Text>
-                        <Text size=TextSize::Xl>{code}</Text>
+                        <SelectableText>
+                            <Text size=TextSize::Xl>{code}</Text>
+                        </SelectableText>
                         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                             <Progress width=INLINE_PROGRESS_WIDTH />
                             <Text style=TextStyle::CAPTION>"Waiting for the other device…"</Text>
@@ -949,13 +972,6 @@ pub(super) fn AddAccountDialog(
     let link = create_memo(move || {
         browser.with(|it| it.as_ref().map(|it| it.url.clone()).unwrap_or_default())
     });
-    let copy = |text: String| {
-        be_wasm_ops::guest::spawn(async move {
-            let item = be_lib_ui_types::ClipItem::text(text);
-            // A host that cannot hear it has stopped, which the root hears from its frames.
-            let _ = host::copy(vec![be_wasm_ops::encode(&item)]).await;
-        });
-    };
     let choose = Callback::new(move |()| selection.set(None));
     view! {
         <Dialog
@@ -1103,7 +1119,7 @@ pub(super) fn AddAccountDialog(
                                                 label="Copy code"
                                                 glyph=ICON_COPY
                                                 @test_id="account.copy-code"
-                                                on_click={move || copy(code.get_untracked())}
+                                                on_click={move || copy(Clip::text(code.get_untracked()))}
                                             />
                                         </Toolbar>
                                     </List>
@@ -1130,7 +1146,7 @@ pub(super) fn AddAccountDialog(
                                                 label="Copy link"
                                                 glyph=ICON_COPY
                                                 @test_id="account.copy-link"
-                                                on_click={move || copy(link.get_untracked())}
+                                                on_click={move || copy(Clip::text(link.get_untracked()))}
                                             />
                                         </Toolbar>
                                     </List>

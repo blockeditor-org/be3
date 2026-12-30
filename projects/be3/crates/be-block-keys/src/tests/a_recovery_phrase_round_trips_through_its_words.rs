@@ -11,6 +11,14 @@ fn a_recovery_phrase_round_trips_through_its_words() {
         phrase.secret().public()
     );
 
+    let numbered: Vec<String> = (1..)
+        .zip(phrase.words())
+        .map(|(at, word)| format!("{at}. {word}"))
+        .collect();
+    for shown in [numbered.join("    "), numbered.join("\n")] {
+        assert_eq!(RecoveryPhrase::parse(&shown), Ok(phrase.clone()));
+    }
+
     let mut words = phrase.words();
     words.swap(0, 1);
     if words[0] != words[1] {
