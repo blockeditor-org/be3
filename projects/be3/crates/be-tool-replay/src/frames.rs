@@ -4,6 +4,7 @@ use be_lib_ui_types::{
     ImeEvent, Input, Keystroke,
     input::{Timed, decode},
 };
+use be_sdk_api::{AppInput, host::__args::HOST_INPUT};
 use be_wasm_dylink::{PLAN_SECTION, Plan};
 use be_wasm_ops::{FrameHead, MethodId, OpId, method_id, open::MethodNames};
 use be_wasm_root_api::input::__args::{INPUT_DELIVER, InputDeliverArgs};
@@ -78,7 +79,13 @@ impl Names {
                 ..
             } => format!("{method}, {size} B{}", delivered(carried)),
             FrameHead::Start { .. } => format!("{method}, {size} B"),
-            FrameHead::Yield { .. } => format!("an item of {method}, {size} B"),
+            FrameHead::Yield { .. } => {
+                let said = match self.ops.get(&op) {
+                    Some(&HOST_INPUT) => heard(carried),
+                    _ => String::new(),
+                };
+                format!("an item of {method}, {size} B{said}")
+            }
             FrameHead::Complete { error, .. } => {
                 self.ops.remove(&op);
                 match error {
@@ -109,6 +116,33 @@ fn delivered(args: &[u8]) -> String {
             .collect(),
         Err(why) => format!(", and {why}"),
     }
+}
+
+/// Each event an app was given with `item` of its input, a line each.
+fn heard(item: &[u8]) -> String {
+    let Some(inputs) = be_wasm_ops::decode::<Vec<AppInput>>(item) else {
+        return ", which cannot be read".to_owned();
+    };
+    let events = inputs.iter().flat_map(|input| match input {
+        AppInput::Batch(batch) => batch
+            .events
+            .iter()
+            .map(|event| (batch.screen, event))
+            .collect(),
+        _ => Vec::new(),
+    });
+    events
+        .map(|(screen, event)| {
+            let over = event.over.map_or_else(String::new, |over| {
+                let (screen, pos) = (over.screen, over.pos);
+                format!(", over {screen:?} at {:.1}, {:.1}", pos.x, pos.y)
+            });
+            let at = event.time_micros.map_or_else(String::new, |time| {
+                format!(", sampled at {:.4} s", time as f64 / 1e6)
+            });
+            format!("\n           {screen:?}: {}{over}{at}", said(&event.input))
+        })
+        .collect()
 }
 
 /// What `input` is, in points: of what was typed or pasted only how long it is, and of a key only
