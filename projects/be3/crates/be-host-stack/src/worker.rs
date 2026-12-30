@@ -355,7 +355,7 @@ impl Command {
     /// lane holds others (`Served`). The rest, which may reach a whole tree (a version command,
     /// an import), wait for the lane to be empty.
     fn order_safe(&self) -> bool {
-        if let Command::Close(_) = self {
+        if self.stands_alone() {
             return true;
         }
         matches!(
@@ -378,17 +378,26 @@ impl Command {
                 | Command::UnwatchVersion(_)
                 | Command::DismissPairing(_)
                 | Command::Call(_)
-                | Command::Loop(
-                    LoopAsk {
-                        after: After::Nothing,
-                        ..
-                    },
-                    _
-                )
+                | Command::Close(_)
                 | Command::Create { .. }
                 | Command::SetParent { .. }
                 | Command::Define { .. }
                 | Command::Duplicate { .. }
+        )
+    }
+
+    /// Whether only what was sent before it about its own blocks holds it back (`After::Nothing`):
+    /// not one that may reach a whole tree.
+    fn stands_alone(&self) -> bool {
+        matches!(
+            self,
+            Command::Loop(
+                LoopAsk {
+                    after: After::Nothing,
+                    ..
+                },
+                _
+            )
         )
     }
 
