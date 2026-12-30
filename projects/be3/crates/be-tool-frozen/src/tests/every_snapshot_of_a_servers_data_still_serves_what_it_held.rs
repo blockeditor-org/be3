@@ -56,7 +56,7 @@ async fn sign_in(server: &Running, email: &str) -> (Arc<Connection>, String) {
         code,
         secret,
         ..
-    })) = be_block_client::call_once(&server.url, |peer| {
+    })) = be_block_client::call_once(&server.url, None, |peer| {
         server::client::device_login(peer, be_block_protocol::DeviceLoginStep::Begin)
     })
     .await
@@ -85,7 +85,7 @@ async fn sign_in(server: &Running, email: &str) -> (Arc<Connection>, String) {
             token: be_block_protocol::Secret(token),
             ..
         }),
-    )) = be_block_client::call_once(&server.url, |peer| {
+    )) = be_block_client::call_once(&server.url, None, |peer| {
         server::client::device_login(
             peer,
             be_block_protocol::DeviceLoginStep::Poll { code, secret },

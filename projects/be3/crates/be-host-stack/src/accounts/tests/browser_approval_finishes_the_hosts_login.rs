@@ -23,6 +23,7 @@ async fn browser_approval_finishes_the_hosts_login() {
     let login = tokio::spawn(browser_login(
         url.clone(),
         None,
+        None,
         move |begun| {
             let _ = notify.send(begun);
         },

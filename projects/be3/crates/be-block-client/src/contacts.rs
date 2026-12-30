@@ -2169,7 +2169,7 @@ pub async fn preview_invitation(
     code: &InviteCode,
 ) -> Result<(be_block_protocol::InvitationPreview, Option<ContactCard>), ClientError> {
     let id = link_id(code);
-    let preview = crate::call_once(server_url, move |peer| {
+    let preview = crate::call_once(server_url, None, move |peer| {
         be_block_protocol::read::<be_block_protocol::InvitationPreview, _>(
             peer,
             None,

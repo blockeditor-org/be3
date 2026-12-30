@@ -244,10 +244,8 @@ impl Book {
         begun: Option<Begun>,
         (mailbox, post): (Mailbox, Post<LoginEvent>),
     ) {
-        if let Some(token) = &request.authorization {
-            be_block_client::authorize(&request.url, token);
-        }
         let requested = request.url.clone();
+        let gateway = request.authorization.clone();
         let (cancel, cancelled) = tokio::sync::oneshot::channel();
         let (check_now, checks) = tokio::sync::mpsc::unbounded_channel();
         crate::spawn_request(async move {
@@ -259,6 +257,7 @@ impl Book {
                 None => {
                     super::browser_login(
                         requested,
+                        gateway,
                         begun,
                         move |begun| notify.send(LoginEvent::Begun(begun)),
                         checks,
@@ -302,8 +301,6 @@ impl Book {
 
     /// The sign-in in flight ended for good, with why it failed if it did: `store` forgets it.
     pub fn sign_in_ended(&mut self, store: &AccountStore, error: Option<String>) {
-        // A token given for it that got nowhere takes the place of none kept.
-        store.authorize_gateways();
         self.sign_in_error = error;
         self.keep_sign_in(store, None);
     }
@@ -372,6 +369,7 @@ impl Book {
             self.not_kept(&error);
             return None;
         }
+        store.authorize_gateways();
         self.sign_in_ended(store, None);
         self.refresh(store);
         Some(saved)
@@ -436,6 +434,7 @@ impl Book {
             self.error = Some(error.to_string());
             return false;
         }
+        store.authorize_gateways();
         self.error = None;
         self.accounts
             .retain(|saved| saved.server != account.server || saved.id != account.id);
