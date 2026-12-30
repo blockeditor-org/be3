@@ -48,7 +48,6 @@ pub(super) fn signed_in(server: &str) -> (StackState, SavedAccount) {
         name: "Ada".to_owned(),
         token: "a token".to_owned(),
         last_organization_id: None,
-        authorization: None,
     };
     store.save_account(&account).expect("the account is kept");
     store.set_active_account(&account).expect("and open");

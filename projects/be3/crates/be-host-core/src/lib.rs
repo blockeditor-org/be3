@@ -118,9 +118,11 @@ pub struct StackState {
     pub organization_error: Option<String>,
 
     pub reauth: Option<ReauthState>,
-    /// How many of the gateway's refusals the person answered (`Status::gateway_refusals`): all to
-    /// come too, once they go on without the server.
+    /// How many of the gateway's refusals of the block stack that runs the person answered
+    /// (`Status::gateway_refusals`).
     gateway_answered: u64,
+    /// Whether they went on without the server, so none to come is asked about until they try again.
+    gateway_aside: bool,
     /// Whether the token the gateway refuses is one the person gave in answer.
     gateway_given: bool,
     pub removing_account: Option<Account>,
@@ -274,6 +276,7 @@ impl StackState {
             Some(account) => store.identity(account)?,
             None => None,
         };
+        store.authorize_gateways();
         let account = account.unwrap_or_else(|| Account {
             server: ServerLocation::Local,
             id: Uuid::nil(),
@@ -281,7 +284,6 @@ impl StackState {
             name: String::new(),
             token: String::new(),
             last_organization_id: None,
-            authorization: None,
         });
         Ok(Self {
             events: Vec::new(),
@@ -307,6 +309,7 @@ impl StackState {
             organization_error: None,
             reauth: None,
             gateway_answered: 0,
+            gateway_aside: false,
             gateway_given: false,
             removing_account: None,
             invitations: invitations::Invitations::default(),
@@ -521,7 +524,7 @@ impl StackState {
             AccountForm {
                 remote: true,
                 remote_url: url,
-                authorization: account.authorization.unwrap_or_default(),
+                authorization: String::new(),
                 display_name: String::new(),
             },
             None,
@@ -554,7 +557,7 @@ impl StackState {
                 updated.name = session.display_name;
                 updated.token = session.token;
                 if let Err(error) = self.store.save_account(&updated) {
-                    reauth.error = Some(error.to_string());
+                    reauth.error = Some(accounts::not_kept(&error));
                     self.reauth = Some(reauth);
                     return;
                 }
@@ -576,9 +579,9 @@ impl StackState {
         }
     }
 
-    /// Whether the gateway refused this device's token since the person last answered that.
+    /// Whether the gateway refused this device since the person last answered that.
     fn gateway_refused(&self, status: &be_host_stack::Status) -> bool {
-        status.gateway_refusals > self.gateway_answered
+        !self.gateway_aside && status.gateway_refusals > self.gateway_answered
     }
 
     /// The block stack connected, so the gateway takes the token this device holds: a refusal of an
@@ -589,28 +592,39 @@ impl StackState {
         self.gateway_given = false;
     }
 
-    /// Asks the server of the account whose gateway token was refused again with `token`, which
-    /// the device keeps in place of that one; without one goes on without the server.
+    /// The block stack that runs is to be another's, which counts the refusals it hears anew.
+    pub fn gateway_counted_anew(&mut self) {
+        self.gateway_answered = 0;
+    }
+
+    /// The person has the server tried again: a gateway that refuses then is asked about, as
+    /// before they went on without the server.
+    pub fn try_again(&mut self) {
+        self.gateway_answered = be_host_stack::status().gateway_refusals;
+        self.gateway_aside = false;
+        be_host_stack::try_again();
+    }
+
+    /// Asks the server whose gateway refused this device again with `token`, which the device keeps
+    /// in place of any it held for it; without one goes on without the server.
     pub fn authorize_gateway(&mut self, token: Option<String>) {
         let Some(mut reauth) = self.reauth.take_if(|reauth| reauth.gateway) else {
             return;
         };
-        let Some(token) = token.filter(|token| !token.trim().is_empty()) else {
-            self.gateway_answered = u64::MAX;
+        let token = token.unwrap_or_default();
+        let token = token.trim();
+        if token.is_empty() {
+            self.gateway_aside = true;
             return;
-        };
-        let mut updated = reauth.account.clone();
-        updated.authorization = Some(token.trim().to_owned());
-        if let Err(error) = self.store.save_account(&updated) {
-            reauth.error = Some(error.to_string());
+        }
+        if let Err(error) = self.store.set_gateway(&reauth.account.server, token) {
+            reauth.error = Some(accounts::not_kept(&error));
             self.reauth = Some(reauth);
             return;
         }
         self.gateway_answered = be_host_stack::status().gateway_refusals;
         self.gateway_given = true;
-        self.book.update(&updated);
-        accounts::authorize(std::slice::from_ref(&updated));
-        self.account.authorization = updated.authorization;
+        self.store.authorize_gateways();
         self.reload_organizations();
         be_host_stack::retry_now();
     }
@@ -808,7 +822,7 @@ impl StackState {
                 self.organizations_loaded = true;
                 self.organizations_load_failed = false;
                 self.organizations_cached = true;
-                if gateway && self.gateway_answered != u64::MAX {
+                if gateway && !self.gateway_aside {
                     self.begin_reauth(true);
                 }
                 if self.organization.is_some() || self.joining.is_some() {
@@ -931,7 +945,7 @@ impl StackState {
                     self.organizations_load_failed = true;
                 }
                 // The question of the gateway's token says it, unless the person put it aside.
-                if error.gateway && self.gateway_answered != u64::MAX {
+                if error.gateway && !self.gateway_aside {
                     self.begin_reauth(true);
                 } else {
                     self.organization_error = Some(error.message);
@@ -1295,6 +1309,7 @@ impl StackState {
         self.organization_error = None;
         self.reauth = None;
         self.gateway_answered = 0;
+        self.gateway_aside = false;
         self.gateway_given = false;
         self.invitations = invitations::Invitations::default();
         self.agents_open = false;

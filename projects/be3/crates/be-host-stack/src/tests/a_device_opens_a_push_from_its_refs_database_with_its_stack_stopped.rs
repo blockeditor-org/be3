@@ -52,7 +52,6 @@ fn a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped() {
         name: "Dev".to_owned(),
         token: phone.someone.session.token.clone(),
         last_organization_id: Some(personal),
-        authorization: None,
     };
     state.save_account(&saved).expect("the account is saved");
     state

@@ -2,6 +2,7 @@ use super::*;
 
 mod a_change_names_what_it_keeps;
 mod a_debug_print_shows_no_token_or_identity_secret;
+mod a_servers_gateway_has_one_token_whichever_account_is_kept;
 mod active_account_round_trips;
 mod an_account_whose_server_is_no_address_is_told_unreadable;
 mod client_id_persists_across_reopen;
@@ -21,6 +22,5 @@ fn account(server: ServerLocation, email: &str) -> SavedAccount {
         name: email.into(),
         token: Uuid::new_v4().to_string(),
         last_organization_id: None,
-        authorization: None,
     }
 }

@@ -336,6 +336,7 @@ impl InstanceCore {
                     if self.running {
                         be_host_stack::stop();
                     }
+                    self.stack.gateway_counted_anew();
                     be_host_stack::offline_choice::forget();
                     be_host_stack::unread::forget();
                 }
@@ -366,7 +367,7 @@ impl Core for InstanceCore {
         self.dirty = true;
         match command {
             CoreCommand::HostBlock(task) => self.hosts = Some(task),
-            CoreCommand::TryAgain => be_host_stack::try_again(),
+            CoreCommand::TryAgain => self.stack.try_again(),
             CoreCommand::StartOver(keeps) => {
                 let unreadable = matches!(
                     self.stack.opening(),
@@ -555,10 +556,9 @@ fn hosting_config(task: &HostTask, data: &Path) -> Option<be_host_stack::Config>
             .expect("a task's credentials are text")
             .to_owned()
     };
-    be_block_client::authorize(
-        &be_block_client::socket_url(&task.server),
-        task.gateway.as_ref().map(text),
-    );
+    if let Some(token) = &task.gateway {
+        be_block_client::authorize(&task.server, &text(token));
+    }
     Some(be_host_stack::Config {
         local: false,
         server_url: task.server.clone(),

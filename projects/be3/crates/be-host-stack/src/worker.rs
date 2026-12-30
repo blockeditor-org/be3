@@ -6079,9 +6079,9 @@ pub(super) fn record_sync(shared: &Arc<Mutex<Shared>>, error: ClientError) {
 
 /// Notes that the server refused the account's token as the stack connected, if `error` says so:
 /// its sign-in ended (`Seen::signed_out`), which no try again mends. Or that its gateway refused
-/// this device's (`Seen::gateway_refusals`).
+/// this device (`Seen::gateway_refusals`).
 fn note_refused(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
-    if matches!(error, ClientError::Gateway { token: true }) {
+    if matches!(error, ClientError::Gateway { .. }) {
         shared
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

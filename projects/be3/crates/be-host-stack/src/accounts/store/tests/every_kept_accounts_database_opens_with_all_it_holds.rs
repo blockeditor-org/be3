@@ -26,7 +26,6 @@ fn opens_with_all_it_holds(kept: &str) {
         name: "Ada".to_owned(),
         token: "the-session-token".to_owned(),
         last_organization_id: Some(id(3)),
-        authorization: Some("the-authorization".to_owned()),
     };
     let local = SavedAccount {
         server: ServerLocation::Local,
@@ -35,13 +34,14 @@ fn opens_with_all_it_holds(kept: &str) {
         name: "On this device".to_owned(),
         token: String::new(),
         last_organization_id: None,
-        authorization: None,
     };
 
     let store = AccountStore::open(&path).expect("this build opens it");
     let accounts = store.accounts().unwrap();
     // `assert_eq` would show no difference in a token, which `Debug` leaves out.
     assert!(accounts == [remote.clone(), local.clone()], "{accounts:?}");
+    let gateway = store.gateway(&remote.server);
+    assert_eq!(gateway.as_deref(), Some("the-authorization"));
     assert_eq!(store.identity(&remote).unwrap(), Some([0xa1; 32]));
     assert_eq!(store.identity(&local).unwrap(), Some([0xb2; 32]));
     let active = (remote.server.key().to_owned(), remote.id);

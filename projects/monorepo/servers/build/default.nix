@@ -98,6 +98,10 @@ let
       TimeoutStartSec = "15min"; # the first start pulls the image
     };
   };
+  caddyVariables = {
+    NL_HOST = host;
+    NL_SITE = "${site}";
+  };
 in
 {
   imports = [
@@ -270,15 +274,12 @@ in
 
   services.caddy = {
     enable = true;
-    configFile = ./Caddyfile;
+    configFile = common.caddyfile pkgs caddyVariables ./Caddyfile;
   };
   systemd.services.caddy = {
     after = [ "nl-secrets.service" "re-storage.service" ];
     requires = [ "nl-secrets.service" ];
-    environment = {
-      NL_HOST = host;
-      NL_SITE = "${site}";
-    };
+    environment = caddyVariables;
     serviceConfig.EnvironmentFile = "${secrets}/caddy.env";
   };
 

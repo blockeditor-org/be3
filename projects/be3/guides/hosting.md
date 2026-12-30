@@ -102,10 +102,11 @@ be-server is not yet trusted to face the internet, so the gateway passes a reque
 with the key, `API_GATEWAY_KEY` in `/mnt/data/secrets/gateway.env` on the server (made once, on
 the volume). It accepts `Be3-Gateway-Authorization` from native clients and, from browsers
 (whose WebSocket API can't set headers), the host-only cookie `be3_gateway` on `api.be3.pfg.pw`:
-an answer to a post of the web build's that carried the key in that header sets it, so its
-sockets pass from then on (a socket that does not open while the device holds a key sends such a
-post and tries again, be-block-client's `passes_gateway`; a key refused, on any platform, is asked
-for anew, `reauthenticating.gateway`); scripts can read that cookie for its year, as they can the one the page
+an answer to a post that carried the key in that header sets it, so the web build's
+sockets pass from then on (a socket that does not open has a post ask whether the gateway refuses
+this device, and a browser's is opened again once that fetched the cookie, be-block-client's
+`fetched_cookie`; a device refused, with a key or none, is asked for one,
+`reauthenticating.gateway`, which it keeps once for the server); scripts can read that cookie for its year, as they can the one the page
 at / sets, so what runs on that origin is trusted with the key; the page at `https://api.be3.pfg.pw/` asks for the key, sets the
 cookie and goes on to the web build, and a browser sent anywhere else without it is sent to that page and back. Without the
 key everything else is 401. The public web bundle holds no gateway key; the tracker's CI has it

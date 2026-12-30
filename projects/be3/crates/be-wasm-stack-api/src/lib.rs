@@ -409,9 +409,19 @@ pub mod types {
         pub busy: bool,
         /// Why signing in again failed, in words.
         pub error: Option<String>,
-        /// Whether its sign-in stands and only the gateway in front of its server refused the
-        /// token this device holds for it, which `authorize-gateway` gives anew.
-        pub gateway: bool,
+        /// Its sign-in stands, and only the gateway in front of its server refused this device,
+        /// which `authorize-gateway` gives a token for it.
+        pub gateway: Option<GatewayToken>,
+    }
+
+    /// The token this device held for a gateway that refused it.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum GatewayToken {
+        /// None.
+        Missing,
+        /// One the gateway does not take.
+        Refused,
     }
 
     /// How an invitation into the organization stands.
@@ -1984,16 +1994,16 @@ pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrokenApp, BrowserSignIn,
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
     CoreView, CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp,
-    HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock, HostingStands,
-    Invitation, InvitationRow, InvitationState, InvitationsArea, Keeps, KeptOrganization, Leaving,
-    MemberRole, MemberRow, MembersArea, NewAccount, NotOpened, OpenableBlock, OpenedEditor,
-    OpenedIn, Opening, OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea,
-    OrganizationsListed, PairingApproval, PairingRequest, PanMode, PlacedAfter, PreviewPicture,
-    PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange,
-    SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionSettings,
-    SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
-    ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn, StackStateShown, StackStopped,
-    StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea, UnsentEdit,
+    GatewayToken, HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock,
+    HostingStands, Invitation, InvitationRow, InvitationState, InvitationsArea, Keeps,
+    KeptOrganization, Leaving, MemberRole, MemberRow, MembersArea, NewAccount, NotOpened,
+    OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure, OpeningWork, OrganizationRow,
+    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PlacedAfter,
+    PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea,
+    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
+    SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown,
+    ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn, StackStateShown,
+    StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea, UnsentEdit,
 };
 
 impl Refusal {
