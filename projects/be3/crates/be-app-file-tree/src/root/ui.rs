@@ -29,7 +29,7 @@ use super::bar::{FilterField, page_menu};
 use super::history::History;
 use super::hits::{Answer, ContentHits, HitKey, content_hits, open_hit};
 use super::icons::IconGrid;
-use super::menu::{RowMenu, RowTools, has_menu, open_page, paste_into};
+use super::menu::{RowMenu, RowTools, has_menu, open_page, paste_into, tab_of};
 use super::rename::Renaming;
 use super::rows::{
     Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, shell_view, size_label,
@@ -244,8 +244,23 @@ fn FilesPage(
         let blocks = Blocks {
             blocks: blocks.collect(),
         };
+        let opens = match &rows[..] {
+            [row] => tab_of(row),
+            _ => None,
+        };
         let carried = Carried(rows.into_iter().filter_map(CarriedRow::of).collect());
-        Some(Carry::new(carried).leaves_as(vec![blocks.to_item()], named))
+        let carry = Carry::new(carried);
+        let items = vec![blocks.to_item()];
+        Some(match opens {
+            Some(open) => carry.leaves_or_opens(items, named, move |place| {
+                editor.open(OpenRequest {
+                    keyboard: true,
+                    place: Some(place),
+                    ..open.clone()
+                });
+            }),
+            None => carry.leaves_as(items, named),
+        })
     });
 
     let chrome = editor.chrome_shown().signal();

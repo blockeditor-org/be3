@@ -614,6 +614,10 @@ pub fn request_to_api(request: &DockRequest) -> Option<api::DockRequest> {
                 place: place_to_api(*place),
             })
         }
+        DockRequest::Land(tab, place) => api::DockRequest::Land(api::DockLand {
+            tab: own(*tab),
+            place: *place,
+        }),
         DockRequest::MoveBar(bar, moved) => api::DockRequest::MoveBar(api::DockBarMove {
             bar: own(*bar),
             at: moved.at,
@@ -648,6 +652,7 @@ pub(crate) fn request_from_api(
         api::DockRequest::PlaceWindow(window) => {
             DockRequest::PlaceWindow(paths.tab(&window.tab), place_from_api(window.place))
         }
+        api::DockRequest::Land(land) => DockRequest::Land(paths.tab(&land.tab), land.place),
         api::DockRequest::MoveBar(moved) => DockRequest::MoveBar(
             paths.tab(&moved.bar),
             DockBarMove {

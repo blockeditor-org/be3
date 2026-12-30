@@ -195,6 +195,7 @@ impl Fixture {
             view! {
                 <Root clear_color=ColorRole::Background>
                     <Desk
+                        layout={DockHostLayout::new()}
                         around
                         input
                         on_works={|_: BTreeMap<u32, Rect>| {}}

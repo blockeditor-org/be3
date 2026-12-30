@@ -307,6 +307,19 @@ impl DockHostLayout {
         }
     }
 
+    /// A carry of a tab the dock has yet to have, called `title`, whose places are those of the
+    /// dock's panes and rows of tabs. Dropped there, `landed` names the place, and the tab opened
+    /// for it goes there (`DockRequest::Land`).
+    pub fn carry_new(&self, title: String) -> Option<beui_view::drag::Carry> {
+        let dock = self.inner().dock.get()?.try_get()?;
+        Some(dock.carry_new(title))
+    }
+
+    /// The place a carry of `carry_new` was dropped on, once.
+    pub fn landed(&self) -> Option<u64> {
+        self.inner().dock.get()?.try_get()?.landed()
+    }
+
     fn edit(&self, change: impl FnOnce(&mut DockState)) {
         let current = self.state.get_untracked();
         let mut next = current.clone();
@@ -375,7 +388,8 @@ impl DockHostLayout {
             | DockRequest::GiveKeyboard(_)
             | DockRequest::Restore(_)
             | DockRequest::Fullscreen(_)
-            | DockRequest::PlaceWindow(..) => None,
+            | DockRequest::PlaceWindow(..)
+            | DockRequest::Land(..) => None,
         };
         if let Some(bar) = bar {
             let own = self.state.with_untracked(|state| state.is_dock_bar(bar));
@@ -420,6 +434,11 @@ impl DockHostLayout {
                 self.edit(|state| state.set_bar_hidden(bar, hidden));
             }
             DockRequest::PlaceWindow(tab, place) => self.put_window(tab, place),
+            DockRequest::Land(tab, place) => {
+                if let Some(dock) = self.inner().dock.get().and_then(|dock| dock.try_get()) {
+                    dock.land(tab, place);
+                }
+            }
             DockRequest::PlaceBar(_, None) | DockRequest::MoveBar(..) => {}
         }
     }
@@ -435,6 +454,9 @@ impl DockHostLayout {
             self.inner().arranged.set(*count);
             next = layout.clone().following(&next);
             next.reconcile(&structure.spec);
+        }
+        if let Some(dock) = self.inner().dock.get().and_then(|dock| dock.try_get()) {
+            dock.land_in(&mut next);
         }
         let windows = structure.spec.windows.iter();
         let added = windows.filter(|window| current.surface_by_key(&window.key).is_none());

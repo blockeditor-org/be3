@@ -1938,7 +1938,8 @@ pub mod types {
     /// give a tab the keyboard once it shows, to arrange it as it was, to show a tab full screen,
     /// covering the display it is on (`none` leaves full screen), or to place, move, hide or show
     /// one of its bars. `place-window` puts the floating window holding a tab somewhere, showing
-    /// it unless that is `hidden`; the root keeps it inside what the display's bars leave.
+    /// it unless that is `hidden`; the root keeps it inside what the display's bars leave. `land`
+    /// puts a tab where the person dropped what it was opened for.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockRequest {
@@ -1951,6 +1952,15 @@ pub mod types {
         MoveBar(DockBarMove),
         HideBar(DockBarHide),
         PlaceWindow(DockPlacedWindow),
+        Land(DockLand),
+    }
+
+    /// Puts `tab` at `place`, as `drag-end.opens` named it.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockLand {
+        pub tab: DockTabPath,
+        pub place: u64,
     }
 
     /// Opens `tab` from the tab `from`, which holds the link followed, else
@@ -3071,6 +3081,21 @@ pub mod shell_types {
         pub label: String,
         /// Where it is in the view, which it goes back to when nothing takes it.
         pub rect: be_lib_geometry::Rect,
+        /// Whether the editor opens it where it is dropped on none (`drag-end.opens`).
+        pub opens: bool,
+    }
+
+    /// How what an editor dragged out of itself ended.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DragEnd {
+        /// It was put down, or dropped where nothing takes it.
+        PutDown,
+        /// An editor took it.
+        Taken,
+        /// It was dropped where the host shows what is opened: the editor opens it there, naming
+        /// this place (`open-request.place`).
+        Opens(u64),
     }
 
     /// The editor stopped drawing a view, closed or failed.
@@ -3198,8 +3223,8 @@ pub mod shell_types {
         /// was dragged over it left without being dropped.
         Drag(Option<DragOver>),
         /// What the editor dragged out of itself (`shell-message.drag`) is carried
-        /// no more: an editor took it (`taken`), or it was put down.
-        DragEnded { taken: bool },
+        /// no more.
+        DragEnded(DragEnd),
         /// The user asked to dismiss the dialog the editor is shown as: pressed
         /// Escape or back, or outside it. Sent only once the editor said it
         /// handles dismissal; it answers with `close-dialog`.
@@ -3725,6 +3750,9 @@ pub mod blocks {
         /// editor named, which is then shown whether or not it edits the
         /// block's type. None opens the block's document.
         pub page: Option<PagePlace>,
+        /// Where the person dropped it to open it, as the host named that place
+        /// (`drag-end.opens`).
+        pub place: Option<u64>,
     }
 
     /// A block to show, asked for in `from`, a child the shell places itself,
@@ -5525,7 +5553,7 @@ pub use types::{
     DockGroupTitle, DockHold, DockHosted, DockHostedArea, DockInstanceEdit, DockInstanceRequest,
     DockJoined, DockJoinedEdit, DockLeft, DockLength, DockMessage, DockMode, DockNodeId,
     DockNodeKind, DockNodePlace, DockOpen, DockOpener, DockParent, DockPathPlace, DockPicture,
-    DockPlacedBar, DockPlacedWindow, DockRequest, DockSide, DockSnap, DockSnapped, DockStack,
+    DockLand, DockPlacedBar, DockPlacedWindow, DockRequest, DockSide, DockSnap, DockSnapped, DockStack,
     DockTab, DockTabEvent, DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt,
     DockWindowOpening, DockWindowPlace,
 };

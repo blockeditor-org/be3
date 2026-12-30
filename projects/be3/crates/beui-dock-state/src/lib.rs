@@ -1428,10 +1428,33 @@ impl DockState {
         self.drop_entry(Entry::Tab(tab), target);
     }
 
+    /// Puts `entry`, just opened to go where `target` is, there: the places a tab yet to open is
+    /// offered are those of a dock without it, and it is of no part of it yet. The pane it opened in
+    /// shows again what it showed before.
+    pub fn land(&mut self, entry: Entry, target: DockDrop) {
+        let mut next = self.clone();
+        let opened_in = next.locate(entry).map(|(leaf, _)| leaf);
+        next.take(entry);
+        if let Some(leaf) = opened_in.and_then(|leaf| next.leaf(leaf)) {
+            let tabs = leaf.entries.iter().map(|entry| next.entry_tabs(*entry));
+            let tabs: Vec<_> = tabs.collect();
+            let mut recent = self.recent.iter();
+            let shown = recent.find_map(|tab| tabs.iter().position(|tabs| tabs.contains(tab)));
+            let id = leaf.id;
+            if let (Some(shown), Some(leaf)) = (shown, next.leaf_mut(id)) {
+                leaf.active = shown;
+            }
+        }
+        if next.admits(entry, target) {
+            next.drop_entry(entry, target);
+            *self = next;
+        }
+    }
+
+    /// Puts `entry` where `target` is, a tab it does not hold too (`admits`).
     pub fn drop_entry(&mut self, entry: Entry, target: DockDrop) {
-        let Some((source, from)) = self.locate(entry) else {
-            return;
-        };
+        let held = self.locate(entry);
+        let source = held.map(|(leaf, _)| leaf);
         if target
             .leaf()
             .is_some_and(|leaf| self.contains_leaf(entry, leaf))
@@ -1441,9 +1464,12 @@ impl DockState {
         if !self.admits(entry, target) {
             return;
         }
-        let alone = self.entries(source).len() == 1;
+        let alone = source.is_some_and(|source| self.entries(source).len() == 1);
         match target {
-            DockDrop::Tab { leaf, index } if leaf == source => {
+            DockDrop::Tab { leaf, index }
+                if let Some((source, from)) = held
+                    && leaf == source =>
+            {
                 let Some(target) = self.leaf_mut(leaf) else {
                     return;
                 };
@@ -1469,10 +1495,10 @@ impl DockState {
                 self.hold_beside(onto, side, vec![entry]);
             }
             DockDrop::Split { leaf, side } => {
-                if leaf == source && alone {
+                if source == Some(leaf) && alone {
                     return;
                 }
-                let area = self.area_split_off(source, leaf);
+                let area = source.and_then(|source| self.area_split_off(source, leaf));
                 self.take(entry);
                 self.place(leaf, entry, |state, leaf| {
                     state.split_with(leaf, side, 0.5, vec![entry], area);
@@ -1480,9 +1506,9 @@ impl DockState {
             }
             DockDrop::Half { side } => self.drop_half(entry, side),
             DockDrop::Window { pos } => {
-                let window = self
-                    .surface_of(source)
-                    .filter(|_| !self.is_nested(source))
+                let window = source.filter(|source| !self.is_nested(*source));
+                let window = window
+                    .and_then(|source| self.surface_of(source))
                     .and_then(|surface| Some((surface, self.window_rect(surface)?)));
                 if let Some((surface, rect)) = window
                     && alone
@@ -2091,7 +2117,8 @@ impl DockState {
         }
     }
 
-    /// Whether a drop is allowed under the locks and pinned groups. A refused drop shows no marker and
+    /// Whether a drop is allowed under the locks and pinned groups, also of a tab the dock does not
+    /// hold, which only a locked area that stays while empty takes, as tabs open there. A refused drop shows no marker and
     /// does nothing, so a drag test that changes nothing has usually been refused here.
     pub fn admits(&self, entry: Entry, target: DockDrop) -> bool {
         if let DockDrop::Half { side } = target {
@@ -2130,9 +2157,7 @@ impl DockState {
         {
             return false;
         }
-        let Some((source, _)) = self.locate(entry) else {
-            return false;
-        };
+        let source = self.locate(entry).map(|(leaf, _)| leaf);
         let landing = match target {
             DockDrop::Group { leaf, onto } => {
                 if onto == entry || !self.entries(leaf).contains(&onto) {
@@ -2155,8 +2180,11 @@ impl DockState {
             }
             _ => target.leaf(),
         };
-        let from = self.lock_of(source);
-        let within = self.pinned_group_of(source);
+        if target.leaf().is_some_and(|leaf| self.leaf(leaf).is_none()) {
+            return false;
+        }
+        let from = source.and_then(|source| self.lock_of(source));
+        let within = source.and_then(|source| self.pinned_group_of(source));
         let to = landing.and_then(|leaf| match self.lock_of(leaf) {
             // A pane split off beside an area is no part of it, only of the group both are in.
             Some(DockLock::Area(area))
@@ -2171,6 +2199,7 @@ impl DockState {
             lock => lock,
         });
         let to = to.filter(|_| !self.splits_a_stage(target));
+        let to = to.filter(|lock| source.is_some() || !self.opens_tabs(lock));
         let held = |lock: &Option<DockLock>| lock.as_ref().is_some_and(|lock| self.is_locked(lock));
         if from != to && (held(&from) || held(&to)) {
             return false;
@@ -2182,6 +2211,18 @@ impl DockState {
             return true;
         };
         self.lives_in(entry, group)
+    }
+
+    /// Whether `lock` is of a part whose pane stays without tabs, for those that open.
+    fn opens_tabs(&self, lock: &DockLock) -> bool {
+        let DockLock::Area(area) = lock else {
+            return false;
+        };
+        let mut panes = Vec::new();
+        self.roots().for_each(|root| root.walk(&mut panes));
+        panes
+            .iter()
+            .any(|leaf| leaf.keep && leaf.area.as_ref() == Some(area))
     }
 
     /// Whether `target` puts a pane beside an editor's stage, which shows no bar to unlock it by and

@@ -1,25 +1,5 @@
 use super::*;
 
-fn carry_to(host: &mut HostTest, from: &str, to: (f32, f32)) {
-    let row = host.place(from);
-    let start = middle([row.0, row.1, row.2, row.3]);
-    host.run(&["down", &format!("{},{}", start.0, start.1)]);
-    for step in 1..=4 {
-        let share = step as f32 / 4.0;
-        let x = start.0 + (to.0 - start.0) * share;
-        let y = start.1 + (to.1 - start.1) * share;
-        host.run(&["move", &format!("{x},{y}")]);
-    }
-    host.wait("#root.carried");
-}
-
-fn adds(host: &mut HostTest, name: &str) {
-    start_adding_to_my_files(host, "Text");
-    host.type_text(name);
-    host.key("Enter");
-    host.wait(&format!("TreeItem \"{name}\""));
-}
-
 /// Two folders side by side, each a page of the files of its own: a file dropped among the rows of
 /// the other lies between them, and one dropped on the page beneath them comes last.
 #[test]

@@ -10,6 +10,7 @@ mod fullscreen;
 mod halves;
 mod hosting;
 mod keyboard;
+mod landing;
 mod leaving;
 mod modifier_drag;
 mod patience;
@@ -22,6 +23,7 @@ mod tests;
 use be_lib_stable_hash::{HashMap, HashSet};
 use beui_view::types::AboveEmbeds;
 use keyboard::Awaiting;
+use landing::{Landing, NEW_TAB};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -450,6 +452,10 @@ struct State {
     /// The place a tab bar parts for a carried tab or pane of this dock, which the rest of
     /// the dock parts for too.
     bar_place: Signal<Option<fluid::DockPlace>>,
+    /// What the tab it has yet to have is called (`NEW_TAB`).
+    new_title: Signal<String>,
+    /// Where that was dropped last, and the number of the place, the next one's then.
+    landing: Stored<RefCell<Landing>>,
     title: Func<TabId, String>,
     group_title: Func<GroupId, Option<String>>,
     path: Func<TabId, Vec<DockPathPlace>>,
@@ -936,6 +942,9 @@ impl State {
 
     /// A tab's title; an untitled one (an editor's stage) is named after the tab it stands in for.
     fn title(&self, tab: TabId) -> String {
+        if tab == NEW_TAB {
+            return self.new_title.get();
+        }
         let title = self.title.call(tab);
         match title.is_empty() {
             true => match self.standing(tab) {
@@ -2695,6 +2704,8 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         id,
         place_now: create_signal(None),
         bar_place: create_signal(None),
+        new_title: create_signal(String::new()),
+        landing: store(RefCell::default()),
         title,
         group_title,
         icon,
@@ -5728,6 +5739,22 @@ impl DockApi {
 
     pub(crate) fn open(&self, tab: TabId, from: Option<TabId>) {
         self.0.open(tab, from);
+    }
+
+    pub(crate) fn carry_new(&self, title: String) -> Carry {
+        self.0.carry_new(title)
+    }
+
+    pub(crate) fn landed(&self) -> Option<u64> {
+        self.0.landed()
+    }
+
+    pub(crate) fn land(&self, tab: TabId, place: u64) {
+        self.0.land(tab, place);
+    }
+
+    pub(crate) fn land_in(&self, state: &mut DockState) {
+        self.0.land_in(state);
     }
 
     pub(crate) fn leave_awaited_for(&self, tab: TabId) {

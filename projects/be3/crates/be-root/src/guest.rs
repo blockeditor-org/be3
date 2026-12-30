@@ -542,6 +542,9 @@ impl Root {
             changed.set(true);
             heeded.heed();
         });
+        let dock = Rc::default();
+        let mut embedding = Embedding::new(ROOT_LAYER);
+        embedding.open_by(Rc::new(dock::DockOpens(Rc::clone(&dock))));
         Self {
             background: Rc::default(),
             draws: Rc::default(),
@@ -553,7 +556,7 @@ impl Root {
             displays: Rc::default(),
             windows: Rc::new(RefCell::new(vec![DisplayShown::main(Window::default())])),
             sent_apps_in_use: Rc::default(),
-            embedding: Rc::new(RefCell::new(Embedding::new(ROOT_LAYER))),
+            embedding: Rc::new(RefCell::new(embedding)),
             fonts: Rc::default(),
             beui: Rc::default(),
             theme_background: Rc::default(),
@@ -634,7 +637,7 @@ impl Root {
             followed_focus: Rc::default(),
             focused_children: Rc::default(),
             session_notice: Rc::default(),
-            dock: Rc::default(),
+            dock,
             session_notice_shown: Rc::default(),
             redraw,
             told: Rc::default(),

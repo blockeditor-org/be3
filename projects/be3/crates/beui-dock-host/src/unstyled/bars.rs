@@ -318,7 +318,8 @@ impl State {
             | DockRequest::GiveKeyboard(_)
             | DockRequest::Restore(_)
             | DockRequest::Fullscreen(_)
-            | DockRequest::PlaceWindow(..) => {}
+            | DockRequest::PlaceWindow(..)
+            | DockRequest::Land(..) => {}
         }
     }
 

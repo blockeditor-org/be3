@@ -546,6 +546,9 @@ impl Workspace {
             Some(PagePlace::Tab) => item.page(true),
         };
         let tab = self.open(item, open.via);
+        if let Some(place) = open.place {
+            self.layout().land(&tab, place);
+        }
         if open.keyboard {
             self.layout().give_keyboard(&tab);
         }

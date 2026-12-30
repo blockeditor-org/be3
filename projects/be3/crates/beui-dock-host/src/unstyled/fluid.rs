@@ -85,6 +85,9 @@ impl State {
     /// dock's other windows or dialogs, nor anything else, covers it (`reaches`). With Alt
     /// held the item floats in a window of its own at the pointer, and those are the only
     /// places.
+    ///
+    /// A tab the dock has yet to have (`carry_new`) is over what a pane shows, which may take it
+    /// itself: it goes only to the outer edge of a pane, or into an empty one.
     pub(super) fn spec(&self, dragged: DockDragged, tiles: NodeRef) -> DragSpec<DockPlace> {
         let dock = *self;
         let state = self.state.get_untracked();
@@ -136,6 +139,9 @@ impl State {
             places.push(
                 closest(candidates).open_where(move |point| dock.reaches(node, surface, point)),
             );
+        }
+        if dragged.is_new() {
+            return closest(places);
         }
         let floats = move |anywhere: bool| {
             let offering = Rc::clone(&offering);
@@ -218,6 +224,13 @@ impl State {
                 self.zones_in(zones, Tree::Group(group), true, None, taken + outer);
             }
             let beside = zones.out.len();
+            if zones.dragged.is_new() {
+                if shown.is_none() {
+                    let pages = pages.iter().map(|page| page.rect.into()).collect();
+                    self.zone(zones, middle_target(zones.state, leaf), pages, Vec::new());
+                }
+                continue;
+            }
             if let Some(onto) = shown {
                 let drop = |side| DockDrop::Within { leaf, onto, side };
                 self.edges(zones, drop, &pages, outer, Depth::Inner);
@@ -907,6 +920,10 @@ impl State {
     /// Drops `dragged` on `drop`, and gives the tab that shows then the keyboard: the focus on its row
     /// goes on to its page as that is shown, but for a row that stays, in its own bar.
     pub(super) fn drop_carried(&self, dragged: DockDragged, drop: DockDrop) {
+        if dragged.is_new() {
+            self.dropped_new(drop);
+            return;
+        }
         let before = self.state.get_untracked();
         let shown = shown_in(&before, dragged);
         let on_row = match dragged {

@@ -528,11 +528,12 @@ pub struct Carry {
 }
 
 /// What a carried item is to another program it is carried into: a clip, as on the clipboard,
-/// richest first, and the name it shows on the way.
-#[derive(Clone, PartialEq, Debug)]
+/// richest first, the name it shows on the way, and what opens it where it is dropped on none, at the
+/// place it is given the name of (`leaves_or_opens`).
 pub struct CarriedClip {
     pub items: Vec<crate::ClipItem>,
     pub label: String,
+    pub opens: Option<Rc<dyn Fn(u64)>>,
 }
 
 /// What is drawn for a carried item.
@@ -588,9 +589,33 @@ impl Carry {
     /// Can leave this program: over another it is `items`, shown as `label`. Where nothing
     /// carries it further (`Board::on_leave`), it is carried here as any other.
     pub fn leaves_as(self, items: Vec<crate::ClipItem>, label: impl Into<String>) -> Self {
+        self.leaves_with(items, label, None)
+    }
+
+    /// Can leave this program as `leaves_as` has it, and where nothing out there takes it but what
+    /// shows this program can open it, `open` does, there: at the place it is given the name of.
+    pub fn leaves_or_opens(
+        self,
+        items: Vec<crate::ClipItem>,
+        label: impl Into<String>,
+        open: impl Fn(u64) + 'static,
+    ) -> Self {
+        self.leaves_with(items, label, Some(Rc::new(open)))
+    }
+
+    fn leaves_with(
+        self,
+        items: Vec<crate::ClipItem>,
+        label: impl Into<String>,
+        opens: Option<Rc<dyn Fn(u64)>>,
+    ) -> Self {
         let label = label.into();
         Self {
-            clip: Some(Rc::new(CarriedClip { items, label })),
+            clip: Some(Rc::new(CarriedClip {
+                items,
+                label,
+                opens,
+            })),
             ..self
         }
     }
