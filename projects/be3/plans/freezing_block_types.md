@@ -31,7 +31,6 @@ Freezing a root freezes all it holds, so they are more than their names say:
    - **What two people set at once keeps both**: the values a filter matches are a list, and what
      `DatabaseRelationOptions` and `DatabaseNumberOptions` hold are fields of
      `SchemaField`.
-   - **A view sorts by a list**, not by one column.
    - **`Is` and `IsNot` go**, which are `AnyOf` and `NoneOf` of one value.
    - **The schema names its title**, set as its first text field is made. It is the first text
      field, so moving a column renames every row.

@@ -1,7 +1,5 @@
 use std::time::Duration;
 
-use be_type_database::database_view::{DatabaseViewSort, SortDirection};
-
 use super::*;
 
 #[test]
@@ -56,10 +54,7 @@ fn dragging_a_list_row_moves_it_within_and_between_groups() {
         "a row dragged into another group takes that group's value"
     );
 
-    fixture.edit_view(DatabaseView::set_sort(Some(DatabaseViewSort {
-        column: title.into(),
-        direction: SortDirection::Ascending,
-    })));
+    fixture.sort_by(Some(title), SortDirection::Ascending);
     fixture.settle();
     let before = fixture.harness.applied(Some(fixture.database));
     let first = fixture.harness.rect_of(&line(b));
