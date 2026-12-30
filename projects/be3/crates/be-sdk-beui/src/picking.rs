@@ -74,8 +74,9 @@ struct Asked {
     answer: RefCell<Option<Answer>>,
     /// The picker while it makes a block, which answers a dismissal itself once that is there.
     making: Cell<Option<ChildId>>,
-    /// Asked to close, it is no longer the open one.
-    closing: Cell<bool>,
+    /// Whether its picker is open: asked to close, it is no longer the open one, though it stays
+    /// until it answered.
+    open: Cell<Option<Signal<bool>>>,
 }
 
 impl PartialEq for Picking {
@@ -101,7 +102,7 @@ impl Picking {
             touch,
             answer: RefCell::new(Some(answer)),
             making: Cell::new(None),
-            closing: Cell::new(false),
+            open: Cell::new(None),
         }))
     }
 
@@ -114,7 +115,8 @@ impl Picking {
     }
 
     pub(crate) fn closing(&self) -> bool {
-        self.0.closing.get()
+        let open = self.0.open.get();
+        open.is_some_and(|open| !open.get_untracked())
     }
 
     /// Asks the picker to close if it makes a block, which it answers with first: whether it does.
@@ -122,7 +124,10 @@ impl Picking {
         let Some(child) = self.0.making.get() else {
             return false;
         };
-        if !self.0.closing.replace(true) {
+        if let Some(open) = self.0.open.get()
+            && open.get_untracked()
+        {
+            open.set(false);
             Shell::of(editor).dismiss_child(child);
         }
         true
@@ -163,6 +168,8 @@ pub(crate) fn Pickers(editor: Editor) -> NodeId {
 fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
     let sheet = picking.0.touch || crate::phone_layout().get_untracked();
     let serial = picking.serial();
+    let open = create_signal(true);
+    picking.0.open.set(Some(open));
     let content = SubregionContent::Picker {
         filter: picking.0.filter.clone(),
         parent: picking.0.parent,
@@ -205,6 +212,9 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
                 true => picked.answer(editor, answer),
                 false => state(editor).finish_pick(serial, answer),
             }
+        } else if child.answer.is_some() {
+            // Dismissed as what it made failed, it closed with nothing picked.
+            state(editor).finish_pick(serial, Ok(None));
         }
     });
     view! {
@@ -219,6 +229,7 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
             face
             size={shown}
             sized={sized}
+            open
             testing="picker.child"
             on_state
             on_dismiss={move || state(editor).dismiss_pick(serial)}
