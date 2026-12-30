@@ -241,8 +241,10 @@ fn MenuDropdown(
     let card = NodeRef::new();
     let mut menus = beneath.clone();
     menus.push(rows);
-    let sub = BuildFn::new(move || view! {
-        <MenuDropdown on_scroll solid beneath={menus.clone()} />
+    let sub = BuildFn::new(move || {
+        view! {
+            <MenuDropdown on_scroll solid beneath={menus.clone()} />
+        }
     });
     let covering = create_signal(solid);
     let built = view! {
@@ -252,9 +254,7 @@ fn MenuDropdown(
                     <unstyled::MenuBack>|handle: MenuRowHandle|
                         <MenuRow handle />
                     </unstyled::MenuBack>
-                    <unstyled::MenuItems
-                        sub={sub.clone()}
-                    >|handle: MenuRowHandle|
+                    <unstyled::MenuItems sub={sub.clone()}>|handle: MenuRowHandle|
                         <MenuRow handle />
                     </unstyled::MenuItems>
                 </List>
