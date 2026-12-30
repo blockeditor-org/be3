@@ -5,12 +5,10 @@ use be_sdk_beui::be_block_content::be_block_model::{BlockRef, Touched};
 use be_sdk_beui::be_block_content::{Misread, ObjectId, unread as unread_words};
 use be_sdk_beui::{EditorExt, LiveExt, be_block_content};
 pub use be_sdk_ui_database::ValueLabels;
-use be_sdk_ui_database::{
-    DatabaseValueChange, block_reference_text, database_value_text, field_type_label,
-};
+use be_sdk_ui_database::{DatabaseValueChange, block_reference_text, field_type_label, shown_text};
 use be_type_database::database::{
-    Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, Inverse, RowRef,
-    inverse_fields, inverses_of, short_id,
+    CellValue, Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, Inverse,
+    RowRef, inverse_fields, inverses_of, short_id,
 };
 use be_type_database::database_schema::{
     DatabaseField, DatabaseFieldType, DatabaseNumberOptions, DatabaseNumberScale,
@@ -35,7 +33,7 @@ pub use choice::{
 const SPACING: Space = Space::Sm;
 const FIELD_SPACING: Space = Space::Lg;
 
-pub type RowValues = BTreeMap<Uuid, DatabaseValue>;
+pub type RowValues = BTreeMap<Uuid, CellValue>;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DatabaseBlockPickRequest {
@@ -98,7 +96,7 @@ pub fn DatabaseValueEditor(
 #[component]
 fn DatabaseValueRow(
     field: Memo<Option<DatabaseField>>,
-    value: Memo<Option<DatabaseValue>>,
+    value: Memo<Option<CellValue>>,
     unread: Memo<Option<Misread>>,
     labels: Reader<ValueLabels>,
     headings: Memo<bool>,
@@ -170,7 +168,7 @@ enum Control {
 #[component]
 fn DatabaseValueControl(
     field: Memo<Option<DatabaseField>>,
-    value: Memo<Option<DatabaseValue>>,
+    value: Memo<Option<CellValue>>,
     unread: Memo<Option<Misread>>,
     labels: Reader<ValueLabels>,
     disabled: Memo<bool>,
@@ -324,7 +322,7 @@ fn clearing(
 #[component]
 fn UnreadValue(
     field: Memo<Option<DatabaseField>>,
-    value: Memo<Option<DatabaseValue>>,
+    value: Memo<Option<CellValue>>,
     unread: Memo<Option<Misread>>,
     labels: Reader<ValueLabels>,
     disabled: Memo<bool>,
@@ -332,9 +330,7 @@ fn UnreadValue(
     on_change: Callback<DatabaseValueChange>,
 ) -> NodeId {
     let text = create_memo(move || match (field.get(), value.get()) {
-        (Some(field), Some(value)) => {
-            labels.with(|labels| database_value_text(&value, &field, labels))
-        }
+        (Some(field), Some(value)) => labels.with(|labels| shown_text(&value, &field, labels)),
         _ => (unread.get()).map_or_else(String::new, |misread| unread_words(misread).to_owned()),
     });
     let clears = create_memo(move || {
@@ -364,14 +360,14 @@ fn UnreadValue(
 #[component]
 fn StringValue(
     field: Memo<Option<DatabaseField>>,
-    value: Memo<Option<DatabaseValue>>,
+    value: Memo<Option<CellValue>>,
     disabled: Memo<bool>,
     id: String,
     on_change: Callback<DatabaseValueChange>,
     on_submit: Callback<Uuid>,
 ) -> NodeId {
     let text = create_memo(move || match value.get() {
-        Some(DatabaseValue::String(text)) => text,
+        Some(CellValue::Value(DatabaseValue::String(text))) => text,
         _ => String::new(),
     });
     let submitted = move |_: String| {
@@ -396,7 +392,7 @@ fn StringValue(
 #[component]
 fn NumberValue(
     field: Memo<Option<DatabaseField>>,
-    value: Memo<Option<DatabaseValue>>,
+    value: Memo<Option<CellValue>>,
     disabled: Memo<bool>,
     id: String,
     on_change: Callback<DatabaseValueChange>,
@@ -410,7 +406,7 @@ fn NumberValue(
         })
     });
     let number = create_memo(move || match value.get() {
-        Some(DatabaseValue::Number(number)) => number,
+        Some(CellValue::Value(DatabaseValue::Number(number))) => number,
         _ => initial_number(options.get()),
     });
     let bounds = options.get_untracked();
@@ -435,7 +431,7 @@ fn NumberValue(
 #[component]
 fn EnumValue(
     field: Memo<Option<DatabaseField>>,
-    value: Memo<Option<DatabaseValue>>,
+    value: Memo<Option<CellValue>>,
     disabled: Memo<bool>,
     id: String,
     on_change: Callback<DatabaseValueChange>,
@@ -457,7 +453,7 @@ fn EnumValue(
         })
     });
     let selected = create_memo(move || match value.get() {
-        Some(DatabaseValue::Enum(id)) => Some(id),
+        Some(CellValue::Value(DatabaseValue::Enum(id))) => Some(id),
         _ => None,
     });
     let picked = move |chosen: Option<Uuid>| {
@@ -469,7 +465,7 @@ fn EnumValue(
         };
         on_change.call(DatabaseValueChange {
             field_id,
-            value: Some(DatabaseValue::Enum(chosen)),
+            value: Some(DatabaseValue::Enum(chosen).into()),
             continuous: false,
         });
     };
@@ -501,12 +497,17 @@ fn EnumValue(
 #[component]
 fn BooleanValue(
     field: Memo<Option<DatabaseField>>,
-    value: Memo<Option<DatabaseValue>>,
+    value: Memo<Option<CellValue>>,
     disabled: Memo<bool>,
     id: String,
     on_change: Callback<DatabaseValueChange>,
 ) -> NodeId {
-    let checked = create_memo(move || matches!(value.get(), Some(DatabaseValue::Boolean(true))));
+    let checked = create_memo(move || {
+        matches!(
+            value.get(),
+            Some(CellValue::Value(DatabaseValue::Boolean(true)))
+        )
+    });
     let toggled = changer(field, on_change, false, |checked: bool| {
         Some(DatabaseValue::Boolean(checked))
     });
@@ -523,13 +524,13 @@ fn BooleanValue(
 #[component]
 fn ColorValue(
     field: Memo<Option<DatabaseField>>,
-    value: Memo<Option<DatabaseValue>>,
+    value: Memo<Option<CellValue>>,
     disabled: Memo<bool>,
     id: String,
     on_change: Callback<DatabaseValueChange>,
 ) -> NodeId {
     let color = create_memo(move || match value.get() {
-        Some(DatabaseValue::Color(color)) => color_of(color),
+        Some(CellValue::Value(DatabaseValue::Color(color))) => color_of(color),
         _ => Color32::WHITE,
     });
     let edited = changer(field, on_change, true, |picked: Color32| {
@@ -557,13 +558,15 @@ fn ColorValue(
 #[component]
 fn DatetimeValue(
     field: Memo<Option<DatabaseField>>,
-    value: Memo<Option<DatabaseValue>>,
+    value: Memo<Option<CellValue>>,
     disabled: Memo<bool>,
     id: String,
     on_change: Callback<DatabaseValueChange>,
 ) -> NodeId {
     let moment = create_memo(move || match value.get() {
-        Some(DatabaseValue::Datetime(seconds)) => Some(DateTime::from_unix(seconds)),
+        Some(CellValue::Value(DatabaseValue::Datetime(seconds))) => {
+            Some(DateTime::from_unix(seconds))
+        }
         _ => None,
     });
     let label = create_memo(move || {
@@ -581,7 +584,7 @@ fn DatetimeValue(
         };
         on_change.call(DatabaseValueChange {
             field_id,
-            value: next.map(|next| DatabaseValue::Datetime(next.to_unix())),
+            value: next.map(|next| DatabaseValue::Datetime(next.to_unix()).into()),
             continuous: true,
         });
     };
@@ -593,14 +596,14 @@ fn DatetimeValue(
 #[component]
 fn BlockValue(
     field: Memo<Option<DatabaseField>>,
-    value: Memo<Option<DatabaseValue>>,
+    value: Memo<Option<CellValue>>,
     labels: Reader<ValueLabels>,
     disabled: Memo<bool>,
     id: String,
     on_pick: Callback<DatabaseBlockPickRequest>,
 ) -> NodeId {
     let label = create_memo(move || match value.get() {
-        Some(DatabaseValue::Block(reference)) => {
+        Some(CellValue::Value(DatabaseValue::Block(reference))) => {
             labels.with(|labels| block_reference_text(&reference, &labels.blocks))
         }
         _ => "Choose block".to_owned(),
@@ -635,7 +638,7 @@ fn BlockValue(
 #[component]
 fn RelationValue(
     field: Memo<Option<DatabaseField>>,
-    value: Memo<Option<DatabaseValue>>,
+    value: Memo<Option<CellValue>>,
     labels: Reader<ValueLabels>,
     disabled: Memo<bool>,
     id: String,
@@ -663,7 +666,7 @@ fn RelationValue(
         })
     });
     let selected = create_memo(move || match value.get() {
-        Some(DatabaseValue::Relation(chosen)) => Some(chosen),
+        Some(CellValue::Links(links)) => links.first().copied(),
         _ => None,
     });
     let picked = move |link: Option<RowRef>| {
@@ -673,7 +676,7 @@ fn RelationValue(
         };
         on_change.call(DatabaseValueChange {
             field_id,
-            value: link.map(DatabaseValue::Relation),
+            value: link.map(|link| CellValue::Links(vec![link])),
             continuous: false,
         });
     };
@@ -710,17 +713,13 @@ fn RelationValue(
 #[component]
 fn LinksValue(
     field: Memo<Option<DatabaseField>>,
-    value: Memo<Option<DatabaseValue>>,
+    value: Memo<Option<CellValue>>,
     labels: Reader<ValueLabels>,
     disabled: Memo<bool>,
     id: String,
     on_change: Callback<DatabaseValueChange>,
 ) -> NodeId {
-    let linked = create_memo(move || match value.get() {
-        Some(DatabaseValue::Links(links)) => links,
-        Some(DatabaseValue::Relation(link)) => vec![link],
-        _ => Vec::new(),
-    });
+    let linked = create_memo(move || value.get().map_or_else(Vec::new, CellValue::links));
     let target = create_memo(move || {
         field.with(|field| {
             field
@@ -751,7 +750,7 @@ fn LinksValue(
         };
         on_change.call(DatabaseValueChange {
             field_id,
-            value: (!links.is_empty()).then_some(DatabaseValue::Links(links)),
+            value: (!links.is_empty()).then_some(CellValue::Links(links)),
             continuous: false,
         });
     };
@@ -910,7 +909,7 @@ fn source_inverses(
         let rows = content.keyed(ObjectId::ROOT, Database::ROWS);
         let linking = rows.filter(move |_, row| {
             schema.with(|schema| {
-                inverse_fields(target, schema).any(|field| row.get(field.id).is_some())
+                inverse_fields(target, schema).any(|field| row.cell(&field).is_some())
             })
         });
         create_binding(move || {
@@ -1084,7 +1083,7 @@ fn field_of(fields: Memo<Vec<DatabaseField>>, id: Uuid) -> Memo<Option<DatabaseF
     create_memo(move || fields.with(|fields| fields.iter().find(|field| field.id == id).cloned()))
 }
 
-fn value_of(values: Memo<RowValues>, id: Uuid) -> Memo<Option<DatabaseValue>> {
+fn value_of(values: Memo<RowValues>, id: Uuid) -> Memo<Option<CellValue>> {
     create_memo(move || values.with(|values| values.get(&id).cloned()))
 }
 
@@ -1104,7 +1103,7 @@ fn changer<T: 'static>(
         };
         on_change.call(DatabaseValueChange {
             field_id,
-            value: Some(value),
+            value: Some(value.into()),
             continuous,
         });
     }

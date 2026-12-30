@@ -209,7 +209,10 @@ fn CellEditor(data: Data) -> NodeId {
     });
     let values = create_memo(
         move || match data.selected.get().map(|selection| selection.line) {
-            Some(Line::Row(row)) => data.row(row).map(|row| row.cells()).unwrap_or_default(),
+            Some(Line::Row(row)) => data
+                .row(row)
+                .map(|row| data.fields.with(|fields| row.cells(fields)))
+                .unwrap_or_default(),
             _ => Default::default(),
         },
     );

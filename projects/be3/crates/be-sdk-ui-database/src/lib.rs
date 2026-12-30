@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use be_block_content::unread;
 use be_type_database::{
-    database::{DatabaseColor, DatabaseRow, DatabaseValue, RowRef, short_id},
+    database::{CellValue, DatabaseColor, DatabaseRow, DatabaseValue, RowRef, short_id},
     database_schema::{DatabaseField, DatabaseFieldType, DatabaseNumberScale},
 };
 use uuid::Uuid;
@@ -13,7 +13,7 @@ use be_sdk_ui::BlockLabel;
 #[derive(Debug, PartialEq)]
 pub struct DatabaseValueChange {
     pub field_id: Uuid,
-    pub value: Option<DatabaseValue>,
+    pub value: Option<CellValue>,
     pub continuous: bool,
 }
 
@@ -59,11 +59,21 @@ impl ValueLabels {
 }
 
 pub fn cell_text(row: &DatabaseRow, field: &DatabaseField, labels: &ValueLabels) -> String {
-    match row.get(field.id) {
-        Some(value) => database_value_text(&value, field, labels),
+    match row.cell(field) {
+        Some(cell) => shown_text(&cell, field, labels),
         None => row
             .misread(field.id)
             .map_or_else(String::new, |misread| unread(misread).to_owned()),
+    }
+}
+
+pub fn shown_text(cell: &CellValue, field: &DatabaseField, labels: &ValueLabels) -> String {
+    match cell {
+        CellValue::Value(value) => database_value_text(value, field, labels),
+        CellValue::Links(links) => {
+            let links = links.iter().map(|link| labels.row(link));
+            links.collect::<Vec<String>>().join(", ")
+        }
     }
 }
 
@@ -87,12 +97,6 @@ pub fn database_value_text(
             color.red, color.green, color.blue, color.alpha
         ),
         DatabaseValue::Datetime(value) => DateTime::from_unix(*value).iso(),
-        DatabaseValue::Relation(link) => labels.row(link),
-        DatabaseValue::Links(links) => links
-            .iter()
-            .map(|link| labels.row(link))
-            .collect::<Vec<_>>()
-            .join(", "),
     }
 }
 

@@ -14,7 +14,7 @@ fn a_value_two_people_ticked_is_named_once() {
         column: Some(field.column()),
         condition: FilterCondition::AnyOf,
         values: [1.0, 2.0, 1.0]
-            .map(|value| DatabaseValue::Number(value).into())
+            .map(|value| Wanted::Value(DatabaseValue::Number(value)).into())
             .into_iter()
             .collect(),
         misread: None,

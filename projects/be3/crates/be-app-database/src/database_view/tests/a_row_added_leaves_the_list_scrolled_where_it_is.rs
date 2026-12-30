@@ -6,7 +6,10 @@ fn a_row_added_leaves_the_list_scrolled_where_it_is() {
     let title = fixture.fields[0];
     let data = fixture.data();
     for index in 0..60 {
-        data.new_row(vec![(title, DatabaseValue::String(format!("Row {index}")))]);
+        data.new_row(vec![(
+            title,
+            DatabaseValue::String(format!("Row {index}")).into(),
+        )]);
     }
     data.deselect();
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
@@ -31,7 +34,10 @@ fn a_row_added_leaves_the_list_scrolled_where_it_is() {
     let before = in_view(&fixture);
     assert_ne!(before.0, fixture.row(0), "the list scrolled");
 
-    data.add_row(vec![(title, DatabaseValue::String("Another".into()))]);
+    data.add_row(vec![(
+        title,
+        DatabaseValue::String("Another".into()).into(),
+    )]);
     fixture.harness.settle();
     assert_eq!(in_view(&fixture), before, "the list stays where it was");
 }

@@ -11,7 +11,7 @@ use be_sdk_beui::beui::Vec2;
 use be_sdk_beui::{BlockInfo, BlockParent};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
-use be_type_database::database::DatabaseValue;
+use be_type_database::database::{CellValue, DatabaseValue};
 use be_type_infinite_canvas::Canvas;
 use be_type_infinite_canvas::{
     CanvasArrowhead, CanvasColor, CanvasComponent, CanvasEntity, CanvasFill, CanvasLook,

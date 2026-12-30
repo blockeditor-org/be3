@@ -1,6 +1,6 @@
 use super::*;
 use crate::database_schema::{ChoiceColor, ChoiceIcon};
-use crate::database_view::FilterCondition;
+use crate::database_view::{FilterCondition, Wanted};
 
 #[test]
 fn a_view_hides_closed_choices_and_matches_any_of_several_values() {
@@ -49,7 +49,10 @@ fn a_view_hides_closed_choices_and_matches_any_of_several_values() {
         }),
     );
     let shown = |condition: FilterCondition, values: &[Uuid]| {
-        let values = values.iter().copied().map(DatabaseValue::Enum);
+        let values = values
+            .iter()
+            .copied()
+            .map(|value| Wanted::Value(DatabaseValue::Enum(value)));
         let (_, filter) = DatabaseView::add_filter(status.into(), condition, values);
         let view = edited(&DatabaseViewContent::default(), [filter]).root();
         let database = database.root();
