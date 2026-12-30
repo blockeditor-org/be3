@@ -13,7 +13,7 @@ fn at_full_size_a_raster_pixel_is_one_screen_point() {
     };
     let raster = raster_of(&editor, layer.id);
     assert_eq!(
-        layer.transform.size,
+        layer.transform().size,
         CanvasPoint::new(f32::from(raster.width()), f32::from(raster.height())),
         "at 100% the layer is as many points across as it has pixels"
     );

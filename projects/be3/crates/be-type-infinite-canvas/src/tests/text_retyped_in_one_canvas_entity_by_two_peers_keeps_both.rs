@@ -29,7 +29,7 @@ fn text_retyped_in_one_canvas_entity_by_two_peers_keeps_both() {
     assert_eq!(text_of(&other_way), "hello, world!");
 
     let mut stale = note;
-    stale.transform.center.x = 40.0;
+    stale.center_at(CanvasPoint::new(40.0, stale.transform().center.y));
     let moved = canvas_run(
         &one_way,
         InfiniteCanvasOperation::Update {

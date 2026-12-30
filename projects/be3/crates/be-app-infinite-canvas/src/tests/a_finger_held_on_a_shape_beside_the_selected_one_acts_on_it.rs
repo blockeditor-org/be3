@@ -6,8 +6,8 @@ fn a_finger_held_on_a_shape_beside_the_selected_one_acts_on_it() {
     let shapes = [(1, -100.0), (2, 100.0)].map(|(id, x)| {
         let mut shape = card();
         shape.id = Uuid::from_u128(id);
-        shape.transform.center.x = x;
-        shape.transform.size = CanvasPoint::new(80.0, 80.0);
+        shape.center_at(CanvasPoint::new(x, shape.transform().center.y));
+        shape.set_size(CanvasPoint::new(80.0, 80.0));
         shape
     });
     let mut editor = vector_phone(&shapes);

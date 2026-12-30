@@ -9,7 +9,7 @@ fn fit_all_zooms_to_the_first_frame() {
     );
     let mut stray = card();
     stray.id = Uuid::from_u128(2);
-    stray.transform.center = CanvasPoint::new(-5000.0, 0.0);
+    stray.center_at(CanvasPoint::new(-5000.0, 0.0));
     let mut editor = editor(&[slide, stray]);
     let canvas = editor.rect_of("infinite-canvas.canvas");
 

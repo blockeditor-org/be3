@@ -11,7 +11,7 @@ fn a_zoom_out_over_a_few_shapes_and_back_builds_nothing_again() {
                 (index / 20) as f32 * 20.0 - 100.0,
             );
             let mut shape = placed(index + 1, CanvasShape::Rectangle, at);
-            shape.transform.size = CanvasPoint::new(3.0, 3.0);
+            shape.set_size(CanvasPoint::new(3.0, 3.0));
             shape
         })
         .collect();

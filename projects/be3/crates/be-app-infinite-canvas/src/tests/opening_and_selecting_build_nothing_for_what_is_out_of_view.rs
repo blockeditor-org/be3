@@ -14,7 +14,7 @@ fn board(near: usize, away: usize) -> Vec<CanvasEntity> {
                 ),
             };
             let mut shape = placed(index as u128 + 1, CanvasShape::Rectangle, at);
-            shape.transform.size = CanvasPoint::new(60.0, 40.0);
+            shape.set_size(CanvasPoint::new(60.0, 40.0));
             match index % 5 {
                 1 => shape.shape = CanvasShape::Ellipse,
                 2 => {
@@ -23,7 +23,7 @@ fn board(near: usize, away: usize) -> Vec<CanvasEntity> {
                 }
                 3 => {
                     shape.shape = CanvasShape::Frame;
-                    shape.transform.size = CanvasPoint::new(70.0, 50.0);
+                    shape.set_size(CanvasPoint::new(70.0, 50.0));
                 }
                 4 => {
                     shape.shape = CanvasShape::Editor;

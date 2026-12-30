@@ -2,12 +2,12 @@ mod canvas;
 mod raster;
 
 pub use canvas::{
-    BINDING_GAP, Canvas, CanvasArrowhead, CanvasBinding, CanvasColor, CanvasComponent,
+    BINDING_GAP, Canvas, CanvasArea, CanvasArrowhead, CanvasBinding, CanvasColor, CanvasComponent,
     CanvasContent, CanvasEntity, CanvasFill, CanvasGrid, CanvasGridSpacing, CanvasHue,
     CanvasLayerMove, CanvasLook, CanvasPathPoint, CanvasPoint, CanvasProfile, CanvasShape,
     CanvasStrokeStyle, CanvasStyle, CanvasTextAlign, CanvasTextSize, CanvasTextStyle,
     CanvasTextVerticalAlign, CanvasTextWeight, CanvasTone, CanvasTransform, Component, Entity,
-    InfiniteCanvasOperation, normalized_entity,
+    InfiniteCanvasOperation, PathPoint, normalized_entity,
 };
 pub use raster::{
     CanvasPixel, CanvasPixelUpdate, CanvasRaster, CanvasRasterAnchor, DEFAULT_RASTER_SIZE,

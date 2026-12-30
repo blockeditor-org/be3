@@ -7,7 +7,7 @@ fn the_layers_panel_selects_reorders_and_hides() {
         .map(|index| {
             let mut shape = card();
             shape.id = Uuid::from_u128(index);
-            shape.transform.center = CanvasPoint::new(index as f32 * 60.0 - 120.0, 0.0);
+            shape.center_at(CanvasPoint::new(index as f32 * 60.0 - 120.0, 0.0));
             shape
         })
         .collect();

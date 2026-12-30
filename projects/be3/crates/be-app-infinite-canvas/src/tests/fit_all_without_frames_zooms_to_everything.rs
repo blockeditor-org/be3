@@ -3,10 +3,10 @@ use super::*;
 #[test]
 fn fit_all_without_frames_zooms_to_everything() {
     let mut first = card();
-    first.transform.center = CanvasPoint::new(3000.0, -2000.0);
+    first.center_at(CanvasPoint::new(3000.0, -2000.0));
     let mut second = card();
     second.id = Uuid::from_u128(2);
-    second.transform.center = CanvasPoint::new(3400.0, -1800.0);
+    second.center_at(CanvasPoint::new(3400.0, -1800.0));
     let mut editor = editor(&[first, second]);
     let canvas = editor.rect_of("infinite-canvas.canvas");
 

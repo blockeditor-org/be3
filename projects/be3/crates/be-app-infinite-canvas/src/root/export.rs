@@ -511,7 +511,7 @@ fn draw(
         opacity,
     );
     let turned = painter.rotated(
-        camera.to_screen(point(entity.transform.center)),
+        camera.to_screen(point(entity.transform().center)),
         text_turn(entity),
     );
     if entity.shape == CanvasShape::Text {
@@ -528,7 +528,7 @@ fn draw(
             .rect(),
         );
         painter
-            .rotated(rect.center(), entity.transform.rotation)
+            .rotated(rect.center(), entity.transform().rotation)
             .image(
                 rect,
                 Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
@@ -578,7 +578,7 @@ fn paint_written(painter: &Painter, entity: &CanvasEntity, ink: Color32, camera:
 }
 
 fn entity_corner(entity: &CanvasEntity, at: f32) -> be_type_infinite_canvas::CanvasPoint {
-    let transform = entity.transform;
+    let transform = entity.transform();
     be_type_infinite_canvas::CanvasPoint::new(
         transform.center.x + transform.size.x * at,
         transform.center.y + transform.size.y * at,
@@ -918,7 +918,7 @@ fn weight_of(bold: bool) -> &'static str {
 }
 
 fn turn(entity: &CanvasEntity) -> String {
-    turn_by(entity, entity.transform.rotation)
+    turn_by(entity, entity.transform().rotation)
 }
 
 fn turn_by(entity: &CanvasEntity, rotation: f32) -> String {
@@ -927,8 +927,8 @@ fn turn_by(entity: &CanvasEntity, rotation: f32) -> String {
         false => format!(
             " transform=\"rotate({} {} {})\"",
             number(rotation.to_degrees()),
-            number(entity.transform.center.x),
-            number(entity.transform.center.y)
+            number(entity.transform().center.x),
+            number(entity.transform().center.y)
         ),
     }
 }

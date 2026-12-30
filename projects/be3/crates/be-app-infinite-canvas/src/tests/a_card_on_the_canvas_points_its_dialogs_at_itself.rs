@@ -8,8 +8,11 @@ fn a_card_on_the_canvas_points_its_dialogs_at_itself() {
     let mut placed = entity(Uuid::from_u128(1));
     placed.shape = CanvasShape::Editor;
     placed.block = Some(counter);
-    placed.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(240.0, 180.0), 0.0);
+    placed.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(240.0, 180.0),
+        0.0,
+    ));
     let mut editor = open(
         &Canvas::with_entities([placed]),
         false,

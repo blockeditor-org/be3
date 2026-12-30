@@ -5,11 +5,11 @@ use be_type_infinite_canvas::CanvasColor;
 #[test]
 fn panning_paints_no_selection_handle_again() {
     let mut rectangle = entity(Uuid::from_u128(1));
-    rectangle.transform = CanvasTransform::new(
+    rectangle.set_transform(CanvasTransform::new(
         CanvasPoint::new(-60.0, 0.0),
         CanvasPoint::new(120.0, 80.0),
         0.0,
-    );
+    ));
     rectangle.style.fill = CanvasFill::Solid;
     rectangle.style.fill_color = CanvasColor::Rgba {
         red: 60,

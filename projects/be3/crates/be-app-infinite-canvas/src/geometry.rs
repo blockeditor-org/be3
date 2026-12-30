@@ -4,8 +4,9 @@ use be_sdk_beui::be_sdk_ui::{
 use be_sdk_beui::beui::{Pos2, Rect, Vec2, pos2};
 use be_sdk_beui::{ResizeMode, be_sdk_ui};
 use be_type_infinite_canvas::{
-    CanvasArrowhead, CanvasEntity, CanvasPathPoint, CanvasPoint, CanvasRaster, CanvasShape,
-    CanvasStyle, CanvasTextAlign, CanvasTextStyle, CanvasTextVerticalAlign, CanvasTransform,
+    CanvasArrowhead, CanvasBinding, CanvasEntity, CanvasPathPoint, CanvasPoint, CanvasRaster,
+    CanvasShape, CanvasStyle, CanvasTextAlign, CanvasTextStyle, CanvasTextVerticalAlign,
+    CanvasTransform,
 };
 use uuid::Uuid;
 
@@ -201,14 +202,17 @@ pub(crate) fn duplicate_entities(
 ) -> (Vec<CanvasEntity>, Rasters) {
     let mut duplicate_groups = std::collections::HashMap::new();
     let mut duplicated = Rasters::new();
+    let names: std::collections::HashMap<Uuid, Uuid> = (entities.iter())
+        .map(|entity| (entity.id, Uuid::new_v4()))
+        .collect();
     let entities = entities
         .into_iter()
-        .map(|mut entity| {
-            let id = Uuid::new_v4();
+        .map(|entity| {
+            let id = names[&entity.id];
             if let Some(raster) = rasters.get(&entity.id) {
                 duplicated.insert(id, raster.clone());
             }
-            entity.id = id;
+            let mut entity = entity.with_id(id);
             if let Some(group_id) = entity.group_id {
                 entity.group_id = Some(
                     *duplicate_groups
@@ -216,8 +220,16 @@ pub(crate) fn duplicate_entities(
                         .or_insert_with(Uuid::new_v4),
                 );
             }
-            entity.transform.center.x += offset.x;
-            entity.transform.center.y += offset.y;
+            // An arrow stays bound to what is copied along with it.
+            for binding in &mut entity.bindings {
+                *binding = binding.and_then(|binding| {
+                    Some(CanvasBinding {
+                        entity: *names.get(&binding.entity)?,
+                        ..binding
+                    })
+                });
+            }
+            entity.shift(offset);
             entity
         })
         .collect();
@@ -295,25 +307,25 @@ pub(crate) fn path_ends(entity: &CanvasEntity) -> [CanvasPoint; 2] {
     let world = entity.world_points();
     match (world.first(), world.last()) {
         (Some(first), Some(last)) => [first.at(), last.at()],
-        _ => [entity.transform.center; 2],
+        _ => [entity.transform().center; 2],
     }
 }
 
 pub(crate) fn with_end(entity: CanvasEntity, end: usize, at: CanvasPoint) -> CanvasEntity {
     let index = match end {
         0 => 0,
-        _ => entity.points.len().saturating_sub(1),
+        _ => entity.points().len().saturating_sub(1),
     };
     with_point(entity, index, at)
 }
 
 pub(crate) fn with_point(mut entity: CanvasEntity, index: usize, at: CanvasPoint) -> CanvasEntity {
-    let mut world = entity.world_points();
-    if let Some(point) = world.get_mut(index) {
-        let shift = CanvasPoint::new(at.x - point.x, at.y - point.y);
-        *point = point.map(|held| CanvasPoint::new(held.x + shift.x, held.y + shift.y));
+    let at = entity.inside(at);
+    let mut points = entity.points().to_vec();
+    if let Some(point) = points.get_mut(index) {
+        *point = point.moved_to(at);
     }
-    entity.set_world_points(world);
+    entity.set_points(points);
     entity
 }
 
@@ -325,7 +337,7 @@ pub(crate) fn path_neighbour(entity: &CanvasEntity, end: usize) -> CanvasPoint {
     };
     world
         .get(index)
-        .map_or(entity.transform.center, |point| point.at())
+        .map_or(entity.transform().center, |point| point.at())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -390,8 +402,9 @@ pub(crate) fn path_grip_at(
 }
 
 pub(crate) fn split_segment(mut entity: CanvasEntity, index: usize) -> CanvasEntity {
-    let mut world = entity.world_points();
-    let (Some(from), Some(to)) = (world.get(index).copied(), world.get(index + 1).copied()) else {
+    let mut points = entity.points().to_vec();
+    let (Some(from), Some(to)) = (points.get(index).copied(), points.get(index + 1).copied())
+    else {
         return entity;
     };
     let middle = match from.handle_out.is_none() && to.handle_in.is_none() {
@@ -402,8 +415,8 @@ pub(crate) fn split_segment(mut entity: CanvasEntity, index: usize) -> CanvasEnt
             let c = to.handle_in.unwrap_or(d);
             let (ab, bc, cd) = (mix(a, b), mix(b, c), mix(c, d));
             let (abc, bcd) = (mix(ab, bc), mix(bc, cd));
-            world[index].handle_out = from.handle_out.map(|_| ab);
-            world[index + 1].handle_in = to.handle_in.map(|_| cd);
+            points[index].handle_out = from.handle_out.map(|_| ab);
+            points[index + 1].handle_in = to.handle_in.map(|_| cd);
             CanvasPathPoint {
                 handle_in: Some(abc),
                 handle_out: Some(bcd),
@@ -411,8 +424,8 @@ pub(crate) fn split_segment(mut entity: CanvasEntity, index: usize) -> CanvasEnt
             }
         }
     };
-    world.insert(index + 1, middle);
-    entity.set_world_points(world);
+    points.insert(index + 1, middle);
+    entity.set_points(points);
     entity
 }
 
@@ -451,7 +464,7 @@ pub(crate) fn lasso_encloses(lasso: &[CanvasPoint], entity: &CanvasEntity) -> bo
         return false;
     }
     let (outline, closed) = match entity.shape {
-        CanvasShape::Path | CanvasShape::Freehand => (flattened(&entity.world_points()), false),
+        CanvasShape::Path | CanvasShape::Freehand => (line_of(entity), false),
         _ => (outline_points(entity), true),
     };
     if outline.is_empty() || !outline.iter().all(|point| polygon_contains(lasso, *point)) {
@@ -463,6 +476,14 @@ pub(crate) fn lasso_encloses(lasso: &[CanvasPoint], entity: &CanvasEntity) -> bo
         (0..lasso.len())
             .all(|edge| !segments_cross(a, b, lasso[edge], lasso[(edge + 1) % lasso.len()]))
     })
+}
+
+/// What a path or a pen's stroke goes through on the canvas, curves as short straight pieces.
+pub(crate) fn line_of(entity: &CanvasEntity) -> Vec<CanvasPoint> {
+    match entity.shape {
+        CanvasShape::Freehand => entity.world_stroke(),
+        _ => flattened(&entity.world_points()),
+    }
 }
 
 pub(crate) fn flattened(world: &[CanvasPathPoint]) -> Vec<CanvasPoint> {
@@ -494,28 +515,24 @@ const CURVE_STEPS: usize = 16;
 
 pub(crate) fn entity_corners(entity: &CanvasEntity) -> [CanvasPoint; 4] {
     [
-        entity.transform.to_world(CanvasPoint::new(-0.5, -0.5)),
-        entity.transform.to_world(CanvasPoint::new(0.5, -0.5)),
-        entity.transform.to_world(CanvasPoint::new(0.5, 0.5)),
-        entity.transform.to_world(CanvasPoint::new(-0.5, 0.5)),
+        entity.transform().to_world(CanvasPoint::new(-0.5, -0.5)),
+        entity.transform().to_world(CanvasPoint::new(0.5, -0.5)),
+        entity.transform().to_world(CanvasPoint::new(0.5, 0.5)),
+        entity.transform().to_world(CanvasPoint::new(-0.5, 0.5)),
     ]
 }
 
 pub(crate) fn entity_bounds(entity: &CanvasEntity) -> WorldRect {
-    let points: Vec<CanvasPoint> = match entity.shape.has_points() && !entity.points.is_empty() {
-        true => entity
-            .world_points()
-            .iter()
-            .flat_map(|point| [Some(point.at()), point.handle_in, point.handle_out])
-            .flatten()
+    let points: Vec<CanvasPoint> = match entity.shape {
+        CanvasShape::Path => (entity.world_points().iter())
+            .flat_map(|point| point.reach())
             .collect(),
-        false => entity_corners(entity).to_vec(),
+        CanvasShape::Freehand => entity.world_stroke(),
+        _ => Vec::new(),
     };
-    points
-        .into_iter()
-        .map(|point| WorldRect::from_points(point, point))
-        .reduce(WorldRect::union)
-        .unwrap()
+    WorldRect::around(points)
+        .or_else(|| WorldRect::around(entity_corners(entity)))
+        .expect("a box has corners")
 }
 
 pub(crate) fn direct_editor_entity_size(intrinsic: Vec2, scale: f32) -> CanvasPoint {
@@ -537,10 +554,11 @@ pub(crate) fn direct_editor_to_preview(
     let mut preview = entity.clone();
     preview.shape = CanvasShape::Block;
     preview.block = Some(block_id);
-    preview.transform.center = content.center();
-    preview.transform.size =
-        CanvasPoint::new(content_size.x.max(MIN_SIZE), content_size.y.max(MIN_SIZE));
-    preview.transform.rotation = 0.0;
+    preview.set_transform(CanvasTransform::new(
+        content.center(),
+        CanvasPoint::new(content_size.x.max(MIN_SIZE), content_size.y.max(MIN_SIZE)),
+        0.0,
+    ));
     Some(preview)
 }
 
@@ -558,14 +576,15 @@ pub(crate) fn preview_to_direct_editor(
     direct.shape = CanvasShape::Editor;
     direct.block = Some(block_id);
     direct.scale = scale;
-    direct.transform.center = CanvasPoint::new(
-        content.center().x,
-        content.center().y
-            - (EMBEDDED_EDITOR_TITLE_HEIGHT + EMBEDDED_EDITOR_TITLE_GAP) * scale * 0.5,
-    );
-    direct.transform.size =
-        direct_editor_entity_size(Vec2::new(content_size.x, content_size.y), scale);
-    direct.transform.rotation = 0.0;
+    direct.set_transform(CanvasTransform::new(
+        CanvasPoint::new(
+            content.center().x,
+            content.center().y
+                - (EMBEDDED_EDITOR_TITLE_HEIGHT + EMBEDDED_EDITOR_TITLE_GAP) * scale * 0.5,
+        ),
+        direct_editor_entity_size(Vec2::new(content_size.x, content_size.y), scale),
+        0.0,
+    ));
     direct
 }
 
@@ -600,7 +619,7 @@ pub(crate) fn hit_entity(entity: &CanvasEntity, point: CanvasPoint, radius: f32)
     let reach = radius + entity.style.stroke_width.max(0.0) * 0.5;
     match entity.shape {
         CanvasShape::Path | CanvasShape::Freehand => {
-            let line = flattened(&entity.world_points());
+            let line = line_of(entity);
             match line.as_slice() {
                 [] => false,
                 [dot] => distance(point, *dot) <= reach,
@@ -622,17 +641,17 @@ pub(crate) fn hit_entity(entity: &CanvasEntity, point: CanvasPoint, radius: f32)
                 .any(|(a, b)| point_segment_distance(point, *a, *b) <= reach)
         }
         CanvasShape::Ellipse | CanvasShape::Diamond => {
-            let local = entity.transform.to_local(point);
+            let local = entity.transform().to_local(point);
             let grown = CanvasPoint::new(
-                local.x * entity.transform.size.x / (entity.transform.size.x + radius * 2.0),
-                local.y * entity.transform.size.y / (entity.transform.size.y + radius * 2.0),
+                local.x * entity.transform().size.x / (entity.transform().size.x + radius * 2.0),
+                local.y * entity.transform().size.y / (entity.transform().size.y + radius * 2.0),
             );
             entity.shape.contains_local(grown)
         }
         _ => {
-            let local = entity.transform.to_local(point);
-            local.x.abs() <= 0.5 + radius / entity.transform.size.x.max(MIN_SIZE)
-                && local.y.abs() <= 0.5 + radius / entity.transform.size.y.max(MIN_SIZE)
+            let local = entity.transform().to_local(point);
+            local.x.abs() <= 0.5 + radius / entity.transform().size.x.max(MIN_SIZE)
+                && local.y.abs() <= 0.5 + radius / entity.transform().size.y.max(MIN_SIZE)
         }
     }
 }
@@ -662,7 +681,7 @@ pub(crate) fn outline_points(entity: &CanvasEntity) -> Vec<CanvasPoint> {
     };
     local
         .into_iter()
-        .map(|point| entity.transform.to_world(point))
+        .map(|point| entity.transform().to_world(point))
         .collect()
 }
 
@@ -769,13 +788,15 @@ pub(crate) fn rotate_entities(
         .iter()
         .cloned()
         .map(|mut entity| {
-            let relative = CanvasPoint::new(
-                entity.transform.center.x - center.x,
-                entity.transform.center.y - center.y,
-            );
+            let transform = entity.transform();
+            let relative =
+                CanvasPoint::new(transform.center.x - center.x, transform.center.y - center.y);
             let rotated = rotate(relative, delta);
-            entity.transform.center = CanvasPoint::new(center.x + rotated.x, center.y + rotated.y);
-            entity.transform.rotation += delta;
+            entity.set_transform(CanvasTransform::new(
+                CanvasPoint::new(center.x + rotated.x, center.y + rotated.y),
+                transform.size,
+                transform.rotation + delta,
+            ));
             entity
         })
         .collect()
@@ -790,54 +811,16 @@ pub(crate) fn resize_entities(
     scale_text: bool,
     scale_editors: bool,
 ) -> Vec<CanvasEntity> {
-    let current = rotate(
-        CanvasPoint::new(current.x - frame.center.x, current.y - frame.center.y),
-        -frame.rotation,
-    );
-    let local_originals = originals
-        .iter()
-        .cloned()
-        .map(|mut entity| {
-            entity.transform.center = rotate(
-                CanvasPoint::new(
-                    entity.transform.center.x - frame.center.x,
-                    entity.transform.center.y - frame.center.y,
-                ),
-                -frame.rotation,
-            );
-            entity.transform.rotation -= frame.rotation;
-            entity
-        })
-        .collect::<Vec<_>>();
-    resize_entities_axis(
-        handle,
-        frame.local_bounds(),
-        current,
-        &local_originals,
-        preserve_aspect_ratio,
-        scale_text,
-        scale_editors,
-    )
-    .into_iter()
-    .map(|mut entity| {
-        let center = rotate(entity.transform.center, frame.rotation);
-        entity.transform.center =
-            CanvasPoint::new(frame.center.x + center.x, frame.center.y + center.y);
-        entity.transform.rotation += frame.rotation;
-        entity
-    })
-    .collect()
-}
-
-pub(crate) fn resize_entities_axis(
-    handle: ResizeHandle,
-    bounds: WorldRect,
-    current: CanvasPoint,
-    originals: &[CanvasEntity],
-    preserve_aspect_ratio: bool,
-    scale_text: bool,
-    scale_editors: bool,
-) -> Vec<CanvasEntity> {
+    // In the frame's own space, whatever its turn.
+    let into = |at: CanvasPoint| {
+        let from_center = CanvasPoint::new(at.x - frame.center.x, at.y - frame.center.y);
+        rotate(from_center, -frame.rotation)
+    };
+    let out_of = |at: CanvasPoint| {
+        let turned = rotate(at, frame.rotation);
+        CanvasPoint::new(frame.center.x + turned.x, frame.center.y + turned.y)
+    };
+    let (bounds, current) = (frame.local_bounds(), into(current));
     let original_size = bounds.size();
     let mut resized = bounds;
     if handle.x < 0 {
@@ -869,22 +852,30 @@ pub(crate) fn resize_entities_axis(
         .iter()
         .cloned()
         .map(|mut entity| {
-            let unit_x = (entity.transform.center.x - bounds.min.x) / original_size.x.max(MIN_SIZE);
-            let unit_y = (entity.transform.center.y - bounds.min.y) / original_size.y.max(MIN_SIZE);
-            entity.transform.center = CanvasPoint::new(
+            let transform = entity.transform();
+            let center = into(transform.center);
+            let unit_x = (center.x - bounds.min.x) / original_size.x.max(MIN_SIZE);
+            let unit_y = (center.y - bounds.min.y) / original_size.y.max(MIN_SIZE);
+            let center = CanvasPoint::new(
                 if handle.x == 0 && !preserve_aspect_ratio {
-                    entity.transform.center.x
+                    center.x
                 } else {
                     resized.min.x + unit_x * resized_size.x
                 },
                 if handle.y == 0 && !preserve_aspect_ratio {
-                    entity.transform.center.y
+                    center.y
                 } else {
                     resized.min.y + unit_y * resized_size.y
                 },
             );
-            entity.transform.size.x = (entity.transform.size.x * scale_x).max(MIN_SIZE);
-            entity.transform.size.y = (entity.transform.size.y * scale_y).max(MIN_SIZE);
+            entity.set_transform(CanvasTransform::new(
+                out_of(center),
+                CanvasPoint::new(
+                    (transform.size.x * scale_x).max(MIN_SIZE),
+                    (transform.size.y * scale_y).max(MIN_SIZE),
+                ),
+                transform.rotation,
+            ));
             let factor = if handle.x == 0 { scale_y } else { scale_x };
             if entity.shape == CanvasShape::Editor && scale_editors {
                 entity.scale = (entity.scale * factor).max(f32::EPSILON);
@@ -952,13 +943,11 @@ pub(crate) fn pen_entity(
     pressures: Vec<f32>,
     style: CanvasStyle,
 ) -> CanvasEntity {
-    let mut entity = CanvasEntity::new(CanvasShape::Freehand, CanvasTransform::default());
+    let mut entity = CanvasEntity::pen(&points, pressures);
     entity.style = CanvasStyle {
         seed: entity.style.seed,
         ..style
     };
-    entity.set_drawn_points(points.into_iter().map(CanvasPathPoint::new).collect());
-    entity.pressures = pressures;
     entity
 }
 

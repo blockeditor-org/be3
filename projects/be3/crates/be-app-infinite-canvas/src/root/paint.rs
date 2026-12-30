@@ -121,10 +121,10 @@ impl EntityPaint {
     }
 
     fn box_rect(&self) -> Rect {
-        let center = self.at(self.entity.transform.center);
+        let center = self.at(self.entity.transform().center);
         let size = Vec2::new(
-            self.entity.transform.size.x * self.camera.scale,
-            self.entity.transform.size.y * self.camera.scale,
+            self.entity.transform().size.x * self.camera.scale,
+            self.entity.transform().size.y * self.camera.scale,
         );
         Rect::from_min_max(
             pos2(center.x - size.x / 2.0, center.y - size.y / 2.0),
@@ -134,8 +134,8 @@ impl EntityPaint {
 
     fn turned(&self, painter: &Painter) -> Painter {
         painter.rotated(
-            self.at(self.entity.transform.center),
-            self.entity.transform.rotation,
+            self.at(self.entity.transform().center),
+            self.entity.transform().rotation,
         )
     }
 

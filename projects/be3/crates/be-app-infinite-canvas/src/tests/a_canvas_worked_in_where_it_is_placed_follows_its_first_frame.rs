@@ -12,7 +12,7 @@ fn a_canvas_worked_in_where_it_is_placed_follows_its_first_frame() {
     assert_eq!(editor.intrinsic_size(), Some(place.size()));
 
     let mut resized = slide;
-    resized.transform.size = CanvasPoint::new(720.0, 540.0);
+    resized.set_size(CanvasPoint::new(720.0, 540.0));
     apply(
         &mut editor,
         InfiniteCanvasOperation::Update {

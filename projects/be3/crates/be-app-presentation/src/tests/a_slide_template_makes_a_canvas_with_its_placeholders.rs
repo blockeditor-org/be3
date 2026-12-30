@@ -33,7 +33,7 @@ fn a_slide_template_makes_a_canvas_with_its_placeholders() {
         .filter(|entity| entity.is_frame())
         .expect("the slide is a frame beneath its placeholders");
     assert_eq!(
-        (slide.transform.size.x, slide.transform.size.y),
+        (slide.transform().size.x, slide.transform().size.y),
         (960.0, 540.0)
     );
     let texts: Vec<_> = entities
