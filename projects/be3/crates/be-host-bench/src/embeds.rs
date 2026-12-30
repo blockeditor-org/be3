@@ -31,8 +31,8 @@ const SCREENS: [Screen; 2] = [
         size: "2560x1440@2",
         press: "click",
         middle: "2820,1440",
-        apart: (210.0, 270.0),
-        embed: (200.0, 260.0),
+        apart: (222.0, 280.0),
+        embed: (216.0, 276.0),
         columns: 10,
     },
     Screen {
