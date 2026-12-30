@@ -311,6 +311,14 @@ export_file(
     name = "android-ndk.sh",
 )
 
+# The C++ runtime as an APK carries it: the sysroot's is seven eighths debug info.
+configured_once(
+    genrule,
+    name = "android-libcxx",
+    cmd = "unzip -q $(location :android-ndk.zip) '*/linux-x86_64/bin/llvm-strip' '*/linux-x86_64/bin/llvm-objcopy' '*/aarch64-linux-android/libc++_shared.so' -d $TMP/ndk && $TMP/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-debug -o $OUT $TMP/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so",
+    out = "libc++_shared.so",
+)
+
 # clang for each cross-compiled platform, with the target in the command: the
 # prelude assembles .S files with the bare compiler, without toolchain flags.
 # The macOS minimums are rustc's defaults.

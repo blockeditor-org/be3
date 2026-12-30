@@ -128,7 +128,8 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
         )
         .replacen(
             "<application ",
-            "<application android:extractNativeLibs=\"false\" ",
+            // The libraries are compressed below, so Android unpacks them as it installs.
+            "<application android:extractNativeLibs=\"true\" ",
             1,
         );
     let manifest_path = scratch.join("AndroidManifest.xml");
@@ -266,7 +267,7 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
             .into_owned();
         let data =
             std::fs::read(&library).map_err(|error| format!("{}: {error}", library.display()))?;
-        entry(&mut archive, &format!("lib/arm64-v8a/{name}"), &data, true)?;
+        entry(&mut archive, &format!("lib/arm64-v8a/{name}"), &data, false)?;
     }
     if let Ok(assets) = options.get("assets") {
         let assets = Path::new(assets);
@@ -293,7 +294,7 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
 
     crate::status(
         Command::new(build_tools.join("zipalign"))
-            .args(["-P", "16", "-f", "4"])
+            .args(["-f", "4"])
             .arg(&unaligned)
             .arg(&options.out),
     )?;
