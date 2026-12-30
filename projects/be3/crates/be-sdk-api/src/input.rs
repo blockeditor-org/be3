@@ -1,4 +1,4 @@
-use crate::{AppInput, Input, InputBatch, TimedInput};
+use crate::{AppInput, Input, InputBatch, TimedInput, shell_types::SurfaceEvent};
 
 impl InputBatch {
     pub fn new(screen: crate::ScreenId, every_sample: bool) -> Self {
@@ -23,16 +23,29 @@ impl InputBatch {
 }
 
 impl AppInput {
-    /// Adds `incoming` to what waits for the app, merged as `InputBatch` says.
-    pub fn queue(waiting: &mut Vec<Self>, incoming: Self) {
-        if let (Some(Self::Batch(last)), Self::Batch(batch)) = (waiting.last_mut(), &incoming)
-            && last.screen == batch.screen
-            && batch.dismissed.is_empty()
-        {
-            last.merge(batch);
-            return;
+    /// Adds `incoming` to what waits for the app, merged with the last of it as `AppInput` says.
+    pub fn queue(waiting: &mut Vec<Self>, mut incoming: Self) {
+        match (waiting.last_mut(), &mut incoming) {
+            (Some(Self::Batch(last)), Self::Batch(batch))
+                if last.screen == batch.screen && batch.dismissed.is_empty() =>
+            {
+                last.merge(batch);
+            }
+            (
+                Some(Self::Surface {
+                    instance: before,
+                    event: SurfaceEvent::Drag(Some(last)),
+                }),
+                Self::Surface {
+                    instance,
+                    event: SurfaceEvent::Drag(Some(drag)),
+                },
+            ) if before == instance && last.view == drag.view && !last.dropped && !drag.dropped => {
+                drag.items = drag.items.take().or_else(|| last.items.take());
+                std::mem::swap(last, drag);
+            }
+            _ => waiting.push(incoming),
         }
-        waiting.push(incoming);
     }
 }
 
