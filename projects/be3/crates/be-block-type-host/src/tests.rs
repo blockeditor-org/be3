@@ -315,7 +315,7 @@ impl Host for Quiet {
         _: Vec<crate::Owing>,
         _: Vec<crate::Owing>,
         _: Vec<crate::Owing>,
-        _: usize,
+        _: impl FnOnce() -> usize,
     ) {
         shared.lock().unwrap().counted += 1;
     }
