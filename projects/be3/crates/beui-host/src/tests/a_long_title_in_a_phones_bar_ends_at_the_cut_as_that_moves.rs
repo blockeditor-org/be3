@@ -2,6 +2,7 @@ use super::*;
 use crate::dock::dock_menu;
 use be_lib_glass_look::{GlassLook, NAME};
 use beui::{BackEdge, BackGesture};
+use beui_core::icons::ICON_CHEVRON_DOWN;
 use beui_core::painting::{Punches, painting};
 
 const LONG: &str = "A title that takes all of the bar and some more than there is";
@@ -31,13 +32,13 @@ fn ends_at_the_cut(harness: &mut Harness, painted: Option<&str>) {
         });
         let shapes = output.main().shapes();
         let texts = shapes.iter().filter_map(|shape| match shape {
-            // What the menu's button shows is a glyph, past the cut.
+            // The title and its arrow: what the menu's button shows is past the cut.
             crate::native::Shape::Text {
                 galley,
                 clip,
                 origin,
                 ..
-            } if galley.text().len() > 4 => {
+            } if galley.text().len() > 4 || galley.text() == ICON_CHEVRON_DOWN.as_str() => {
                 let text = Rect::from_min_size(*origin, galley.size()).intersect(*clip);
                 bar.contains(text.center()).then_some(text.right())
             }

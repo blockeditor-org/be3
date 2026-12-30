@@ -29,7 +29,7 @@ use beui_view::reactive::*;
 use beui_view::types::Align2;
 use beui_view::types::Track;
 use beui_view::types::icons::{
-    Glyph, ICON_ARROW_LEFT, ICON_ELLIPSIS_VERTICAL, ICON_FILE_PLUS_CORNER, ICON_X,
+    Glyph, ICON_ARROW_LEFT, ICON_CHEVRON_DOWN, ICON_ELLIPSIS_VERTICAL, ICON_FILE_PLUS_CORNER, ICON_X,
 };
 use beui_view::types::{Align, Direction, TextAlign};
 
@@ -47,6 +47,7 @@ const TITLE_PADDING: Space = Space::Md;
 /// The same where the title is at one of the bar's round ends.
 const TITLE_AT_END: Space = Space::Xl;
 const TITLE_SPACING: Space = Space::Md;
+const TITLE_ARROW_SPACING: Space = Space::Xs;
 const SHEET_PADDING: Space = Space::Lg;
 /// How far a title goes with its page as another takes its place.
 const TITLE_NUDGE: Space = Space::Xl3;
@@ -452,6 +453,11 @@ fn DockTitleButton(
     let title = create_memo(move || notice.get().unwrap_or_else(|| title.get()));
     // As high as any button beside it, so that the bar stays as it is when the page brings them.
     let target = slab_row();
+    let lined = use_theme().lined;
+    let arrow = create_memo(move || match lined.get() {
+        true => TextColor::Default,
+        false => TextColor::Muted,
+    });
     view! {
         <unstyled::Button
             @test_id={named_in(test_prefix, "switch")}
@@ -476,7 +482,22 @@ fn DockTitleButton(
                         padding
                         align={Align2::new(Align::Stretch, Align::Center)}
                     >
-                        <DockTitle title icon noticed />
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            spacing=TITLE_ARROW_SPACING
+                        >
+                            <ListItem shrink=1.0>
+                                <DockTitle title icon noticed />
+                            </ListItem>
+                            <Text
+                                @test_id={named_in(test_prefix, "switch.arrow")}
+                                color={arrow}
+                                align=TextAlign::Center
+                            >
+                                <Icon glyph=ICON_CHEVRON_DOWN />
+                            </Text>
+                        </List>
                     </Pane>
                 </FocusRing>
             }
