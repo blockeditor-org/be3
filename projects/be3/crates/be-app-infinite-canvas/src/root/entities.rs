@@ -9,10 +9,7 @@ use be_sdk_beui::ContentProjection;
 use be_sdk_beui::be_block_content::be_block_model::Place;
 use be_sdk_beui::be_block_content::{ObjectId, Touched};
 use be_sdk_beui::beui::reactive::*;
-use be_type_infinite_canvas::{
-    Canvas, CanvasEntity, CanvasPoint, CanvasRaster, CanvasShape, CanvasStyle, CanvasTransform,
-    Entity,
-};
+use be_type_infinite_canvas::{Canvas, CanvasEntity, CanvasPoint, CanvasRaster, Entity};
 use uuid::Uuid;
 
 use super::paint::drawn_bounds;
@@ -101,7 +98,7 @@ pub(crate) const LEAST_EMBEDDED: f32 = 24.0;
 
 /// The longer side of `entity`, which shows a block, in the world's units.
 pub(crate) fn embedded_side(entity: &CanvasEntity) -> f32 {
-    entity.transform.size.x.max(entity.transform.size.y)
+    entity.transform().size.x.max(entity.transform().size.y)
 }
 
 /// What the canvas draws, in order.
@@ -339,62 +336,6 @@ fn in_order(content: &CanvasContent, ids: impl IntoIterator<Item = Uuid>) -> Vec
     listed.into_iter().map(|(_, id)| id).collect()
 }
 
-/// What the catalog and a stand-in are made of: the entity without what only its nodes show.
-fn outline(content: &CanvasContent, id: Uuid) -> Option<CanvasEntity> {
-    let object = ObjectId::from_uuid(id);
-    if content.tree().object(object)?.parent() != Some(LIST) {
-        return None;
-    }
-    let fields = content.fields_of(object);
-    let transform = CanvasTransform::new(
-        fields.field(Entity::CENTER),
-        fields.field(Entity::SIZE),
-        fields.field(Entity::ROTATION),
-    );
-    let Some(shape) = fields.field(Entity::SHAPE) else {
-        return content.read::<Entity>(object)?.view(object);
-    };
-    Some(CanvasEntity {
-        id,
-        transform,
-        shape,
-        points: fields.field(Entity::POINTS).into_vec(),
-        points_frame: fields.field(Entity::POINTS_FRAME),
-        bindings: [
-            fields.field(Entity::START_BINDING),
-            fields.field(Entity::END_BINDING),
-        ],
-        block: fields.field(Entity::BLOCK).map(|block| block.0),
-        scale: 1.0,
-        pressures: Vec::new(),
-        text: match shape {
-            CanvasShape::Path => fields.field(Entity::TEXT),
-            _ => Default::default(),
-        },
-        placeholder: String::new(),
-        text_style: Default::default(),
-        style: CanvasStyle {
-            stroke_color: fields.field(Entity::STROKE_COLOR),
-            stroke_width: fields.field(Entity::STROKE_WIDTH),
-            fill: fields.field(Entity::FILL),
-            fill_color: fields.field(Entity::FILL_COLOR),
-            opacity: fields.field(Entity::OPACITY),
-            corner_radius: fields.field(Entity::CORNER_RADIUS),
-            look: fields.field(Entity::LOOK),
-            roughness: fields.field(Entity::ROUGHNESS),
-            text_size: fields.field(Entity::TEXT_SIZE),
-            start_arrowhead: fields.field(Entity::START_ARROWHEAD),
-            end_arrowhead: fields.field(Entity::END_ARROWHEAD),
-            ..Default::default()
-        },
-        hidden: fields.field(Entity::HIDDEN),
-        group_id: fields.field(Entity::GROUP_ID),
-        locked: false,
-        misread: None,
-        components: Vec::new(),
-    })
-}
-
 impl Catalog {
     /// Follows what changed in the content, whose `window` is shown.
     fn refresh(
@@ -455,13 +396,13 @@ impl Catalog {
                     }
                 }
             }
-            let Some(mut entity) = outline(content, *id) else {
+            let Some(mut entity) = CanvasEntity::outline(content, *id) else {
                 kinds_changed |= was.is_some();
                 crossed |= shown(was.as_ref());
                 continue;
             };
             self.visited += 1;
-            entity.follow(|target| outline(content, target));
+            entity.follow(|target| CanvasEntity::outline(content, target));
             let listed = Listed {
                 frame: entity.is_frame(),
                 embeds: (entity.block.is_some() && entity.shape.embeds_block())

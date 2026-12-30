@@ -31,7 +31,7 @@ fn a_carried_shape_shows_here_and_to_a_peer_and_is_written_once_dropped() {
         "its label goes with it"
     );
     assert_eq!(
-        entities(&mover)[0].transform.center,
+        entities(&mover)[0].transform().center,
         CanvasPoint::new(by.x, by.y),
         "every view of the block on this device reads the held move"
     );
@@ -60,7 +60,7 @@ fn a_carried_shape_shows_here_and_to_a_peer_and_is_written_once_dropped() {
 
     undo(&mut mover);
     assert_eq!(
-        entities(&mover)[0].transform.center,
+        entities(&mover)[0].transform().center,
         CanvasPoint::default(),
         "one undo takes the whole move back"
     );

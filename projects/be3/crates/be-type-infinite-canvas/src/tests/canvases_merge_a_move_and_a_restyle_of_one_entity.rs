@@ -26,7 +26,7 @@ fn canvases_merge_a_move_and_a_restyle_of_one_entity() {
         },
     );
     let mut moved = original.clone();
-    moved.transform.center = CanvasPoint::new(50.0, 0.0);
+    moved.center_at(CanvasPoint::new(50.0, 0.0));
     let ours = run(
         &base,
         InfiniteCanvasOperation::Update {
@@ -52,6 +52,6 @@ fn canvases_merge_a_move_and_a_restyle_of_one_entity() {
     };
 
     let [entity] = merged.root().entities().try_into().unwrap();
-    assert_eq!(entity.transform.center, CanvasPoint::new(50.0, 0.0));
+    assert_eq!(entity.transform().center, CanvasPoint::new(50.0, 0.0));
     assert_eq!(entity.style, restyled.style);
 }

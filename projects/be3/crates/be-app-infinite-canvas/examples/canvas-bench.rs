@@ -8,8 +8,7 @@ use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_infinite_canvas::CanvasContent;
 use be_type_infinite_canvas::{
-    Canvas, CanvasColor, CanvasEntity, CanvasFill, CanvasPathPoint, CanvasPoint, CanvasShape,
-    CanvasTransform,
+    Canvas, CanvasColor, CanvasEntity, CanvasFill, CanvasPoint, CanvasShape, CanvasTransform,
 };
 use uuid::Uuid;
 
@@ -41,16 +40,13 @@ fn shape(index: usize) -> CanvasEntity {
         1 => CanvasEntity::new(CanvasShape::Ellipse, transform),
         2 => CanvasEntity::path(&[world(-0.5, 0.5), world(0.0, -0.5), world(0.5, 0.5)]),
         _ => {
-            let mut freehand = CanvasEntity::new(CanvasShape::Freehand, transform);
-            freehand.set_world_points(wave.iter().copied().map(CanvasPathPoint::new).collect());
-            freehand.pressures = wave
-                .iter()
+            let pressures = (wave.iter())
                 .map(|point| 0.5 + (point.y - center.y) / 80.0)
                 .collect();
-            freehand
+            CanvasEntity::pen(&wave, pressures)
         }
     };
-    entity.id = Uuid::from_u128(index as u128 + 1);
+    entity = entity.with_id(Uuid::from_u128(index as u128 + 1));
     entity.style.seed = index as u32;
     if index % 4 < 2 {
         entity.style.fill = CanvasFill::Solid;
@@ -381,7 +377,7 @@ fn drag(count: usize) -> Vec<Frame> {
     let shown = shown(&test);
     let rows = count.div_ceil(COLUMNS);
     let index = rows / 2 * COLUMNS + 48;
-    let held = shape(index).transform.center;
+    let held = shape(index).transform().center;
     let canvas = test.rect_of("infinite-canvas.canvas");
     let from = canvas.center();
     let at = |along: f32| from + Vec2::new(200.0 * along, 40.0 * (along * 6.0).sin());
@@ -408,7 +404,7 @@ fn drag(count: usize) -> Vec<Frame> {
                 .entities()
                 .into_iter()
                 .find(|entity| entity.id == shape(index).id)
-                .map(|entity| entity.transform.center);
+                .map(|entity| entity.transform().center);
             let expected = at(end) - at(0.0);
             assert!(
                 moved.is_some_and(|moved| (moved.x - held.x - expected.x).abs() < 0.5

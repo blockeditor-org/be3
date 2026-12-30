@@ -5,13 +5,8 @@ use crate::{
 use uuid::Uuid;
 
 fn entity(id: Uuid) -> CanvasEntity {
-    CanvasEntity {
-        id,
-        ..CanvasEntity::new(
-            CanvasShape::Rectangle,
-            CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(1.0, 1.0), 0.0),
-        )
-    }
+    let transform = CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(1.0, 1.0), 0.0);
+    CanvasEntity::new(CanvasShape::Rectangle, transform).with_id(id)
 }
 
 fn run(content: &mut CanvasContent, operation: InfiniteCanvasOperation) {

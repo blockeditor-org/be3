@@ -3,7 +3,7 @@ use crate::freehand::Ink;
 use be_sdk_beui::beui::{Pos2, pos2};
 use std::time::{Duration, Instant};
 
-fn stroke(
+fn wave(
     id: u128,
     top: f32,
     pressures: impl Fn(f32) -> Option<f32>,
@@ -14,26 +14,25 @@ fn stroke(
         .iter()
         .map(|t| CanvasPoint::new(-220.0 + 440.0 * t, top + 30.0 * (t * 9.0).sin()))
         .collect();
-    let mut entity = path(Uuid::from_u128(id), &points);
-    entity.shape = CanvasShape::Freehand;
+    let pressed = along.iter().filter_map(|t| pressures(*t)).collect();
+    let mut entity = stroke(Uuid::from_u128(id), &points, pressed);
     entity.style.stroke_width = 6.0;
-    entity.pressures = along.iter().filter_map(|t| pressures(*t)).collect();
     entity
 }
 
 #[test]
 fn freehand_is_drawn_as_an_outline_that_follows_pressure() {
-    let pressed = stroke(
+    let pressed = wave(
         1,
         -120.0,
         |t| Some(0.1 + 0.9 * (t * std::f32::consts::PI).sin()),
         |t| t,
     );
-    let mut sped_up = stroke(2, 0.0, |_| None, |t| t * t);
+    let mut sped_up = wave(2, 0.0, |_| None, |t| t * t);
     let drawn: Vec<Pos2> = sped_up
-        .world_points()
+        .world_stroke()
         .iter()
-        .map(|point| pos2(point.at().x, point.at().y))
+        .map(|at| pos2(at.x, at.y))
         .collect();
     let origin = Instant::now();
     let mut ink = Ink::new(drawn[0], origin);
@@ -63,10 +62,8 @@ fn freehand_is_drawn_as_an_outline_that_follows_pressure() {
         })
         .chain(corners.last().copied())
         .collect();
-    let mut zigzag = path(Uuid::from_u128(3), &dense);
-    zigzag.shape = CanvasShape::Freehand;
+    let mut zigzag = stroke(Uuid::from_u128(3), &dense, vec![0.5; dense.len()]);
     zigzag.style.stroke_width = 4.0;
-    zigzag.pressures = vec![0.5; dense.len()];
 
     let mut editor = editor(&[pressed, sped_up, zigzag]);
     editor.run();

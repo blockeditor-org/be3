@@ -17,7 +17,7 @@ fn nodes_after(count: u128, scales: &[f32]) -> usize {
                 (row as f32 - (count / columns) as f32 / 2.0) * 130.0,
             );
             let mut shape = placed(index + 1, CanvasShape::Rectangle, at);
-            shape.transform.size = CanvasPoint::new(100.0, 100.0);
+            shape.set_size(CanvasPoint::new(100.0, 100.0));
             shape
         })
         .collect();

@@ -5,8 +5,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{ResizeMode, narrow_chrome};
 use be_type_infinite_canvas::{
-    CanvasArrowhead, CanvasColor, CanvasEntity, CanvasFill, CanvasLayerMove, CanvasProfile,
-    CanvasShape, CanvasStrokeStyle, CanvasStyle, CanvasTextAlign, CanvasTextSize,
+    CanvasArrowhead, CanvasColor, CanvasEntity, CanvasFill, CanvasLayerMove, CanvasPoint,
+    CanvasProfile, CanvasShape, CanvasStrokeStyle, CanvasStyle, CanvasTextAlign, CanvasTextSize,
     CanvasTextVerticalAlign, CanvasTextWeight,
 };
 
@@ -326,22 +326,30 @@ fn TransformFields(state: CanvasState) -> NodeId {
         };
         (change, preview)
     };
-    let (x, x_preview) = field(|entity, value| entity.transform.center.x = value as f32);
-    let (y, y_preview) = field(|entity, value| entity.transform.center.y = value as f32);
-    let (width, width_preview) =
-        field(|entity, value| entity.transform.size.x = (value as f32).max(MIN_SIZE));
-    let (height, height_preview) =
-        field(|entity, value| entity.transform.size.y = (value as f32).max(MIN_SIZE));
+    let (x, x_preview) = field(|entity, value| {
+        entity.center_at(CanvasPoint::new(value as f32, entity.transform().center.y))
+    });
+    let (y, y_preview) = field(|entity, value| {
+        entity.center_at(CanvasPoint::new(entity.transform().center.x, value as f32))
+    });
+    let (width, width_preview) = field(|entity, value| {
+        let width = (value as f32).max(MIN_SIZE);
+        entity.set_size(CanvasPoint::new(width, entity.transform().size.y))
+    });
+    let (height, height_preview) = field(|entity, value| {
+        let height = (value as f32).max(MIN_SIZE);
+        entity.set_size(CanvasPoint::new(entity.transform().size.x, height))
+    });
     let (rotation, rotation_preview) =
-        field(|entity, value| entity.transform.rotation = (value as f32).to_radians());
+        field(|entity, value| entity.turn_to((value as f32).to_radians()));
     let at = |entity: Memo<Option<CanvasEntity>>, read: fn(&CanvasEntity) -> f32| {
         create_memo(move || entity.get().map_or(0.0, |entity| read(&entity)) as f64)
     };
-    let center_x = at(entity, |entity| entity.transform.center.x);
-    let center_y = at(entity, |entity| entity.transform.center.y);
-    let size_x = at(entity, |entity| entity.transform.size.x);
-    let size_y = at(entity, |entity| entity.transform.size.y);
-    let angle = at(entity, |entity| entity.transform.rotation.to_degrees());
+    let center_x = at(entity, |entity| entity.transform().center.x);
+    let center_y = at(entity, |entity| entity.transform().center.y);
+    let size_x = at(entity, |entity| entity.transform().size.x);
+    let size_y = at(entity, |entity| entity.transform().size.y);
+    let angle = at(entity, |entity| entity.transform().rotation.to_degrees());
     view! {
         <List spacing=Space::Sm>
             <Grid
@@ -484,8 +492,8 @@ fn EditorScale(state: CanvasState) -> NodeId {
         let factor = wanted / held.scale.max(f32::EPSILON);
         let mut updated = held.clone();
         updated.scale = wanted;
-        updated.transform.size.x *= factor;
-        updated.transform.size.y *= factor;
+        let size = held.transform().size;
+        updated.set_size(CanvasPoint::new(size.x * factor, size.y * factor));
         state.record_update(vec![held], vec![updated]);
     };
     view! {

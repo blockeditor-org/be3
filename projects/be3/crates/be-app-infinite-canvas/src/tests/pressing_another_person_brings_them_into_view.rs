@@ -10,7 +10,7 @@ fn pressing_another_person_brings_them_into_view() {
     let near = card();
     let mut far = card();
     far.id = Uuid::from_u128(2);
-    far.transform.center = CanvasPoint::new(4000.0, 3000.0);
+    far.center_at(CanvasPoint::new(4000.0, 3000.0));
     let mut editor = editor(&[near.clone(), far.clone()]);
     editor.presence_visible(true);
     editor.run();
@@ -49,7 +49,7 @@ fn pressing_another_person_brings_them_into_view() {
     assert!(middle(&editor, far.id) < 1.0, "to what they selected");
     editor.snapshot("pressing_another_person_brings_them_into_view");
 
-    show(&mut editor, Some(near.transform.center), vec![far.id]);
+    show(&mut editor, Some(near.transform().center), vec![far.id]);
     editor.click("editor.people.6");
     editor.settle();
     assert!(middle(&editor, near.id) < 1.0, "to their pointer");

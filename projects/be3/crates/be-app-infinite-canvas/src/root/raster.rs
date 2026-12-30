@@ -234,7 +234,7 @@ impl CanvasState {
         world: CanvasPoint,
     ) -> Option<(u16, u16)> {
         let (x, y) = entity
-            .transform
+            .transform()
             .pixel_at(raster.width(), raster.height(), world);
         (x >= 0 && y >= 0 && x < i32::from(raster.width()) && y < i32::from(raster.height()))
             .then_some((x as u16, y as u16))
@@ -326,7 +326,7 @@ impl CanvasState {
             Some(held) => (held.width(), held.height()),
             None => (DEFAULT_RASTER_SIZE, DEFAULT_RASTER_SIZE),
         };
-        let pixel = layer.transform.pixel_at(width, height, world);
+        let pixel = layer.transform().pixel_at(width, height, world);
         let color = match tool {
             PixelTool::Eraser => CanvasPixel::TRANSPARENT,
             _ => self.raster.color.get_untracked(),
@@ -334,7 +334,7 @@ impl CanvasState {
         let stroke = Stroke {
             layer: layer.id,
             created,
-            transform: layer.transform,
+            transform: layer.transform(),
             width,
             height,
             held,
