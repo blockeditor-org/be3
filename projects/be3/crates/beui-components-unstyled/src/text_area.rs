@@ -258,7 +258,7 @@ impl AreaGeometry for Surface {
                 let y = self.estimated_y(byte)?;
                 Some(Rect::from_min_size(
                     Pos2::new(self.padding.get_untracked().left, y),
-                    Vec2::new(self.caret_width(), self.row_estimate()),
+                    Vec2::new(self.caret_width(), untrack(|| self.row_estimate())),
                 ))
             }
         }
@@ -350,12 +350,12 @@ impl Surface {
     fn row_estimate(&self) -> f32 {
         let body = lay_out_text(
             "",
-            FontId::proportional(self.font_size.get_untracked()),
+            FontId::proportional(self.font_size.get()),
             TextLayout::DEFAULT,
-            self.metrics.get_untracked().0,
+            self.metrics.get().0,
         )
         .map_or(BODY_SIZE * 1.15, |line| line.line_height());
-        let padding = untrack(|| self.line_padding());
+        let padding = self.line_padding();
         body + padding.0 + padding.1
     }
 
@@ -641,7 +641,10 @@ impl Surface {
             )),
             _ => self.estimated_y(byte).map(|y| {
                 (
-                    Rect::from_min_size(Pos2::new(0.0, y), Vec2::new(0.0, self.row_estimate())),
+                    Rect::from_min_size(
+                        Pos2::new(0.0, y),
+                        Vec2::new(0.0, untrack(|| self.row_estimate())),
+                    ),
                     false,
                 )
             }),
