@@ -72,7 +72,7 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
         host.double_click("ListBoxOption \"Canvas\"");
         host.wait("#infinite-canvas.canvas");
         if shown_anew {
-            for view in ["tree", "large-icons"] {
+            for view in ["compact-tree", "large-icons"] {
                 files_arranged(&mut host, &format!("display.{view}"));
                 host.run(&["settle"]);
             }
@@ -99,7 +99,7 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     // Closed while the tile, shown anew, is still opening its editor.
     host.double_click("ListBoxOption \"Canvas\"");
     host.wait("#infinite-canvas.canvas");
-    files_arranged(&mut host, "display.tree");
+    files_arranged(&mut host, "display.compact-tree");
     let icons = files_view(&mut host, "display.large-icons");
     host.run(&["--no-settle", "click", &icons]);
     host.run(&["--no-settle", "click", "Button \"Close tab\""]);

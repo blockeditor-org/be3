@@ -127,7 +127,7 @@ pub use checkbox::Checkbox;
 pub use chip::Chip;
 pub use collection::{
     Collection, CollectionCell, CollectionEntryMenuButton, CollectionGrid, CollectionGroups,
-    CollectionList, CollectionTable, CollectionTree,
+    CollectionList, CollectionTable, CollectionTree, TreeSize, use_tree_size,
 };
 pub use color_input::ColorInput;
 pub use color_picker::{ColorPicker, DEFAULT_SWATCHES};

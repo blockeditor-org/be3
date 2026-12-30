@@ -479,7 +479,9 @@ puts one `Collection` around a `Dynamic` and keeps what was selected.
 - `CollectionTree`: rows indented by their `depth`, Up and Down along them, Left and Right to
   collapse and expand (`on_expand`). Choosing a row never expands, collapses or scrolls anything;
   given `ancestors`, it offers a button that shows a current item scrolled away or collapsed, and
-  reports `on_reveal` for the caller to expand.
+  reports `on_reveal` for the caller to expand. The styled one's `size` is a `TreeSize`: compact, or
+  comfortable, whose taller rows touch. Left out it goes by the main pointer; what a row shows asks
+  `use_tree_size()`, never the pointer.
 - `CollectionGrid`: tiles in rows that wrap, Left and Right along them, Up and Down to the nearest
   tile of the row above or below as they wrapped (measured, so tiles of any width), a list box to
   assistive technology. `container` is the item whose children the tiles are, for what is dropped

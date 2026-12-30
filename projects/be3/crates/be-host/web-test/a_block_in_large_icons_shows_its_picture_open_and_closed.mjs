@@ -119,7 +119,7 @@ export default async function (test) {
     await stopped;
     await drive("settle");
     await drive("wait", "#infinite-canvas.canvas");
-    await display("tree");
+    await display("compact-tree");
     await display("large-icons");
     await shown("once its app was started again");
 
@@ -127,7 +127,7 @@ export default async function (test) {
     await press('Button "Close tab"');
     await drive("wait", "not", "#infinite-canvas.canvas");
     // A preview drawn live stays so while it is placed: placed again, it is a thumbnail's.
-    await display("tree");
+    await display("compact-tree");
     await display("large-icons");
     await shown("once it is closed");
     await noneRuns("once it is closed");

@@ -488,7 +488,7 @@ impl Container {
             _ => None,
         };
         let sort = create_memo(move || match (block, query) {
-            (Some(id), _) => arrangements.of(id).sort,
+            (Some(id), _) => arrangements.sort(id),
             // Unfiled is a flat list, newest first.
             (None, BlockQuery::Unfiled) => Sort::Created,
             (None, _) => Sort::BlockOrder,
@@ -1291,7 +1291,7 @@ fn watch_row(
             .collect();
         row.can_leave =
             (row.section || place.section == Some(RowKey::Shared)) && info.author != Some(account);
-        let sort = arrangements.of(id).sort;
+        let sort = arrangements.sort(id);
         if matches!(place.key, RowKey::Block(_)) && sort != Sort::BlockOrder {
             // A container listed sorted keeps its own order: nothing is dropped among its children.
             row.orders_children = false;

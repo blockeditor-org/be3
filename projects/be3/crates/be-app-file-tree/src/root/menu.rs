@@ -16,7 +16,7 @@ use be_sdk_beui::{
 };
 use uuid::Uuid;
 
-use super::arrange::{ArrangeItems, Arrangements, Display};
+use super::arrange::{ArrangeItems, Arrangements};
 use super::history::History;
 use super::kinds::{HomeItems, OpensIn, TagsMenu};
 use super::rename::Renaming;
@@ -714,8 +714,8 @@ fn holds_others(row: &Row) -> bool {
     row.expandable || row.can_add || row.is_container()
 }
 
-/// How the row's block lists its children: as a tree or icons, and in what order. Icons show on
-/// the block's own page, so choosing them opens it.
+/// How the row's block lists its children: as a tree or icons, and in what order. It is shown so on
+/// its own page, which choosing a display opens.
 #[component]
 fn ViewMenu(tools: RowTools, row: Memo<Option<Row>>) -> MenuItem {
     let RowTools {
@@ -724,8 +724,8 @@ fn ViewMenu(tools: RowTools, row: Memo<Option<Row>>) -> MenuItem {
         ..
     } = tools;
     let id = create_memo(move || row.with(|row| row.as_ref().and_then(|row| row.id)));
-    let displayed = move |display: Display| {
-        if let Some(shown) = row.get_untracked().filter(|_| display != Display::Tree) {
+    let displayed = move || {
+        if let Some(shown) = row.get_untracked() {
             open_page(editor, &shown, PagePlace::Over, false);
         }
     };
