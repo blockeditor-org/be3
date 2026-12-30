@@ -287,6 +287,7 @@ struct Gauge
   2 label
 
 struct Item
+  frozen from 3
   1 id
   2 value
 
@@ -418,6 +419,7 @@ struct Object
   3 kept
 
 newtype ObjectId
+  frozen from 1
 
 struct OldTrace
   1 points
@@ -603,6 +605,7 @@ struct Worded
   3 of
 
 struct Written
+  frozen from 5
   1 key
   2 time
   3 origin

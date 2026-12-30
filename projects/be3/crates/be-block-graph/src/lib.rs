@@ -44,7 +44,7 @@ pub const EDIT_KINDS: [Uuid; 2] = [PREFIXES_TYPE, TAGS_TYPE];
 /// deleted while `over`, the parent's head as it got the block, is still its head
 /// (`BlockGraph::holds`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct Unplaced {
     pub over: Option<CommitId>,
 }
@@ -52,7 +52,7 @@ pub struct Unplaced {
 #[derive(
     Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum BlockParent {
     #[default]
     Detached,

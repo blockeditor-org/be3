@@ -174,6 +174,7 @@ enum ErrorCode
   24 BelowMoved
 
 struct EscrowKey
+  frozen from 7
   1 id
   2 epoch
   3 public
@@ -319,6 +320,7 @@ struct KeyChange
   2 sealed
 
 enum KeyKind
+  frozen from 4
   1 Data
   2 Scope
   3 Escrow
@@ -347,6 +349,7 @@ struct KeyWork
   7 unsigned_revocations
 
 enum Letter
+  frozen from 7
   1 Notice
   2 Accepted
   3 KeyChange
@@ -355,10 +358,12 @@ enum Letter
   6 Pinned
 
 struct Letter#Accepted
+  frozen from 3
   1 link
   2 card
 
 struct Letter#Pinned
+  frozen from 3
   1 organization
   2 sealed
 

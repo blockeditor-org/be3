@@ -287,7 +287,7 @@ fn consistency_fold(
 /// first, O(log n) of them. Enough to append leaves and know the new root without the rest of
 /// the tree: how a store appends a batch, and how a log with no server keeps its head.
 #[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct Frontier {
     size: u64,
     nodes: Vec<TreeHash>,

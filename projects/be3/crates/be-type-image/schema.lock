@@ -3,9 +3,9 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct ImageHeader
+  frozen from 6
   1 source_name
   2 media_type
   3 width
   4 height
-  5 retired failure
-  6 thumbhash
+  5 thumbhash

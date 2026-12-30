@@ -120,7 +120,7 @@ fn places(block: Uuid, kept: &KeptLog, from: u64) -> Vec<Row> {
     }
     places
         .into_iter()
-        .map(|(place, held)| row(Table::LogPlace, &place_key(block, place), &held))
+        .map(|(place, held)| row!(Table::LogPlace, &place_key(block, place), &held))
         .collect()
 }
 
@@ -152,7 +152,7 @@ fn deleted(block: Uuid, place: u64) -> Row {
 /// `old` kept beyond them.
 pub(super) fn rows(block: Uuid, old: Option<&KeptLog>, new: &KeptLog) -> Vec<Row> {
     let from = first(new);
-    let mut rows = vec![row(Table::Logs, &block, &own(new))];
+    let mut rows = vec![row!(Table::Logs, &block, &own(new))];
     let grew = old.filter(|old| {
         alike(old, new)
             && new.place >= old.place

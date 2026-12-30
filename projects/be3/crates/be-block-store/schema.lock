@@ -3,5 +3,6 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct Noted
+  frozen from 3
   1 block
   2 owner

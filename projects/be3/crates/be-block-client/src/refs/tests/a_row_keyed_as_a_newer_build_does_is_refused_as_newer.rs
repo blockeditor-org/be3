@@ -23,14 +23,14 @@ fn a_row_keyed_as_a_newer_build_does_is_refused_as_newer() {
         let error = error.unwrap_or_else(|| panic!("a {table:?} row is taken for this build's"));
         assert!(error.is_newer(), "{table:?}: {error}");
     };
-    let edit = row(Table::OpenEdit, &later, &());
+    let edit = row!(Table::OpenEdit, &later, &());
     refused(edit.table, edit.key::<PlaceKey>().err());
-    let head = row(Table::Head, &place_key(block, 4), &());
+    let head = row!(Table::Head, &place_key(block, 4), &());
     refused(head.table, head.key::<Uuid>().err());
 
     // So the scope does not open, rather than open without some of its edits.
     let head = CommitId::from_hash(Hash::from_bytes([3; 32]));
-    let keyed = row(Table::Head, &place_key(block, 4), &head);
+    let keyed = row!(Table::Head, &place_key(block, 4), &head);
     let scope = Scope {
         server: "server".to_owned(),
         account: Uuid::new_v4(),
