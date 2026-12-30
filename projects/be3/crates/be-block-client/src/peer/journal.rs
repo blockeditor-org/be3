@@ -319,7 +319,8 @@ impl<S: ObjectStore> Peer<S> {
     /// The entries of `block`'s order that two sides of a merge both count and `on`, the commit
     /// they are replayed on, lacks (`MergeBase::Replayed`), as this device heard them: in its
     /// journal, or kept with its waiting commits as that moved on (`refs::InJournals::numbered`),
-    /// written in the formats `tag` names. `ours` is this device's side, whose entries they are.
+    /// written in the formats `tag` names; through `SharedEntries::to` where a side holds some
+    /// unanswered. `ours` is this device's side, whose entries they are.
     /// None where this device does not have them all.
     pub fn shared_journal(
         &self,
@@ -350,13 +351,16 @@ impl<S: ObjectStore> Peer<S> {
                 held.push((commit, journal));
             }
         }
-        let mut through = shared.through.1;
+        let (run, mut through) = match shared.unanswered.is_empty() {
+            true => shared.through,
+            false => shared.to,
+        };
         let mut entries = Vec::new();
         loop {
             // The newest: after the last replica let go, the order counts from 0 again.
             let Some((commit, journal)) = held
                 .iter()
-                .find(|(_, journal)| holds_through(journal, shared.through.0, through))
+                .find(|(_, journal)| holds_through(journal, run, through))
             else {
                 return Ok(None);
             };

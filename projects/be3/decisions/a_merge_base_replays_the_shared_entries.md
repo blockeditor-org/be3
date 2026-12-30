@@ -21,6 +21,13 @@ the merge.
   so once and neither merges nor seals until the order goes on or the head moves
   (`Resume::Uncombined`), and another device that holds the lease can still save it. Until one
   does, the journal is not trimmed. While no module serves the type, nothing is set aside.
+- **An edit the server was sent and never answered** may be in the order and in a commit that
+  does not count it. The commit says so (`Commit::unanswered`: how far it holds the edits of which
+  replica's origin), and what goes on from it does, until a seal of the run its merge started. A
+  merge with a side that counts more of the order replays those of its further entries too
+  (`SharedEntries::unanswered`): in the base, the edit counts once, and one the order does not hold
+  is the commit's own. A build that does not know the field refuses the commit, as it would count
+  the edit twice in silence.
 - **Restoring what was set aside** sends the same commits again. Unless the entries came back, or
   the build that reads them did, they are set aside again, so the person is told that restoring
   may not help.

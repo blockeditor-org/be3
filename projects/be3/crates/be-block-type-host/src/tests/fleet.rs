@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use be_block_client::{Clock, Connection, Drained, Event, Saved};
+use be_block_client::{Clock, Connection, Drained, Event, Saved, Write};
 use be_host_server::testing::{Options, Server, Transport};
 use be_sdk_type_guest::editor::{EditorMirror, FromEditor};
 use be_sdk_type_testing::tally::{Tally, TallyOp};
@@ -140,6 +140,7 @@ pub(super) struct Shown {
     pub(super) seal_waits: bool,
     /// The commits set aside among the unsent edits, as they could not be combined.
     pub(super) set_aside: usize,
+    pub(super) journal: Option<be_block_protocol::Journal>,
     /// How many entries its journal holds that its base, a merge, was made without.
     pub(super) past_a_merge: usize,
     /// How many entries its journal numbers between a seal and the restart that names it.
@@ -416,6 +417,15 @@ impl Fleet {
     /// Adds `by` to the server's head from outside the block's session; false when the head
     /// moved first.
     pub(super) fn publish_elsewhere(&mut self, by: i64) -> bool {
+        self.publish_unanswered(by, None)
+    }
+
+    /// `publish_elsewhere`, of an edit the server never answered, which the commit says.
+    pub(super) fn publish_unanswered(
+        &mut self,
+        by: i64,
+        unanswered: Option<be_block_commit::Unanswered>,
+    ) -> bool {
         let (peer, block) = (Arc::clone(&self.elsewhere), self.block);
         self.rounds
             .polled()
@@ -423,13 +433,25 @@ impl Fleet {
                 let head = peer.remote_head(block).await.expect("the head is read");
                 let mut content = read(&peer, head.expect("the counter has a head")).await;
                 be_block_content::LiveEdit::apply(&mut content, &TallyOp::Add(by));
-                match peer.save(block, &content, head).await {
+                let write = Write::encoded(Tally::CONTENT_TYPE, content.parts(), head)
+                    .unanswered(unanswered);
+                match peer.write(block, write).await {
                     Ok(Saved::Published(_)) => true,
                     Ok(Saved::Rejected { .. }) => false,
                     saved => panic!("the head publishes or is refused: {saved:?}"),
                 }
             })
             .expect("the server answers the device that is always connected")
+    }
+
+    pub(super) fn first_run(&self) -> be_block_commit::Run {
+        self.elsewhere.first_run()
+    }
+
+    /// The server's order as `device` heard it.
+    pub(super) fn journal(&self, device: usize) -> be_block_protocol::Journal {
+        let shown = self.devices[device].shown.lock().unwrap();
+        shown.journal.clone().expect("the device heard the order")
     }
 
     /// How often each edit counts on each device that shows the counter.
@@ -843,6 +865,7 @@ impl Process {
                 self.peer.pending_commits(self.block),
             ),
             seal_waits: !self.peer.pending_commits(self.block).is_empty(),
+            journal: self.peer.local_journal(self.block).ok().flatten(),
             past_a_merge,
             before_a_restart,
             set_aside: self
