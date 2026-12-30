@@ -1,13 +1,12 @@
-use be_type_database::database_view::DatabaseViewContent;
+use be_type_workspace::FolderContent;
 
 use super::*;
 use crate::session::connect;
 
-/// A database whose view only its owner reads is as private as the view: downloaded, by its
-/// owner or by another member, it would otherwise take the view along (the view is exported
-/// whole) into a file that opens for anyone, so neither writes a file.
+/// A block in a folder only its owner reads is as private as the folder: downloaded, by its owner
+/// or by another member, it would be in a file that opens for anyone, so neither writes a file.
 #[tokio::test]
-async fn a_database_in_a_view_only_its_owner_reads_is_not_downloaded() {
+async fn a_block_in_a_folder_only_its_owner_reads_is_not_downloaded() {
     let harness = Harness::start().await;
     let owner = harness.owner().await;
     let settings = Uuid::now_v7();
@@ -21,11 +20,11 @@ async fn a_database_in_a_view_only_its_owner_reads_is_not_downloaded() {
         )
         .await
         .unwrap();
-    let view = Uuid::now_v7();
+    let folder = Uuid::now_v7();
     owner
         .create_block(
-            view,
-            DatabaseViewContent::CONTENT_TYPE,
+            folder,
+            FolderContent::CONTENT_TYPE,
             BlockParent::Block(settings),
             &BlockMetadata::named("Private"),
             true,
@@ -37,7 +36,7 @@ async fn a_database_in_a_view_only_its_owner_reads_is_not_downloaded() {
         .create_block(
             database,
             DatabaseContent::CONTENT_TYPE,
-            BlockParent::Block(view),
+            BlockParent::Block(folder),
             &BlockMetadata::named("Private"),
             false,
         )

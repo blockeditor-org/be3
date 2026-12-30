@@ -24,7 +24,7 @@ fn a_copy_has_what_lies_where_this_version_does_not_read() {
             misread: true,
             change: None,
         };
-        let copied = collect(&peer, top, |_| false, For::Copy, &mut open).await;
+        let copied = collect(&peer, top, For::Copy, &mut open).await;
         let blocks = copied.expect("it is collected").blocks;
         let ids: Vec<Uuid> = blocks.iter().map(|block| block.id).collect();
         assert_eq!(ids, [top, kept]);

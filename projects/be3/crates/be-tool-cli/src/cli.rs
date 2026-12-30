@@ -493,11 +493,11 @@ async fn block_verb<S: ObjectStore>(
         }
         ("delete", _, _) => print(tracker.delete_block(entry).await?),
         ("download", _, _) => {
-            let (top, blocks) = tracker.download(entry).await?;
+            let blocks = tracker.download(entry).await?;
             let file = arguments
                 .first()
                 .cloned()
-                .unwrap_or_else(|| be_block_client::transfer::file_name(&top.label()));
+                .unwrap_or_else(|| be_block_client::transfer::file_name(&entry.label()));
             let count = blocks.len();
             let bytes = be_block_client::transfer::encode(blocks);
             write_private(&file, &bytes)
@@ -508,8 +508,8 @@ async fn block_verb<S: ObjectStore>(
             };
             print(format!(
                 "wrote {} ({}){inside} to {file}, {} bytes; `be upload {file}` copies it into an organization",
-                top.label(),
-                top.short,
+                entry.label(),
+                entry.short,
                 bytes.len()
             ))
         }
