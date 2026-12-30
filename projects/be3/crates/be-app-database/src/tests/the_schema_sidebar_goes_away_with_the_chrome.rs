@@ -6,7 +6,7 @@ fn the_schema_sidebar_goes_away_with_the_chrome() {
 
     let with_sidebar = editor.content_rect();
 
-    harness.set_chrome(false);
+    harness.set_chrome(FrameChrome::None);
 
     let without_sidebar = editor.content_rect();
     assert!(with_sidebar.right() < without_sidebar.right());

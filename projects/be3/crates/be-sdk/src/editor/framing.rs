@@ -116,7 +116,7 @@ impl Toolkit {
         shown.placed.set(inner.content_rect.get());
         if pushed {
             let in_frame = |rect: Rect| rect.scaled(ratio);
-            shown.chrome.set(host.chrome_shown());
+            shown.chrome.set(host.chrome());
             shown
                 .placed_content
                 .set(host.placed_content().map(in_frame));

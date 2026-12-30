@@ -177,7 +177,7 @@ impl State {
             let bars = self.names.with(|displays| state.bars_on(at, displays));
             bars.into_iter().any(|bar| {
                 let placement = state.bar_placement(bar);
-                !state.is_bar_hidden(bar)
+                self.draws(state, bar)
                     && placement.is_some_and(|at| at.is_beside() && at.edge() == edge)
             })
         });

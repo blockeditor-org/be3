@@ -4,7 +4,7 @@ use super::*;
 fn a_player_joins_by_clicking_the_deck_even_without_the_chrome() {
     let mut editor = editor(CRAZY_8S.to_vec());
 
-    editor.set_chrome(false);
+    editor.set_chrome(FrameChrome::None);
     editor.run();
 
     assert!(!editor.shown("game.player"));

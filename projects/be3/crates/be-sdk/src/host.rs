@@ -14,6 +14,7 @@ use crate::state::{Counted, Subscription};
 use crate::toolkit::DragHeard;
 use be_lib_geometry::{Rect, Vec2};
 use be_sdk_api::DialogAnswer;
+use be_sdk_api::FrameChrome;
 use be_sdk_api::blocks::{BlockSubject, BlockValue, HostingHere, OpenRequest};
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::shell_types::ShellMessage;
@@ -455,7 +456,7 @@ pub struct Fields {
     pub(crate) menus: RefCell<std::collections::BTreeMap<ViewId, ViewState>>,
     /// A menu changed since `take_menus_changed`.
     pub(crate) menus_changed: Cell<bool>,
-    pub(crate) chrome: Cell<Option<bool>>,
+    pub(crate) chrome: Cell<Option<FrameChrome>>,
     pub(crate) placed_content: Cell<Option<Rect>>,
     pub(crate) frame_anchor: Cell<Option<Rect>>,
     pub(crate) spec_anchor: Cell<Option<Option<Rect>>>,
@@ -1259,8 +1260,8 @@ impl Host {
         own.into_iter().chain(any).min()
     }
 
-    pub(crate) fn chrome_shown(&self) -> bool {
-        self.chrome.get().unwrap_or(true)
+    pub(crate) fn chrome(&self) -> FrameChrome {
+        self.chrome.get().unwrap_or(FrameChrome::Drawn)
     }
 
     pub(crate) fn placed_content(&self) -> Option<Rect> {
@@ -1273,7 +1274,7 @@ impl Host {
         }
     }
 
-    pub(crate) fn set_chrome_shown(&self, chrome: bool) {
+    pub(crate) fn set_chrome(&self, chrome: FrameChrome) {
         if self.chrome.replace(Some(chrome)) != Some(chrome) {
             self.changed();
         }

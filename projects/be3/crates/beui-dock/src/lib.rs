@@ -17,7 +17,7 @@ pub use declare::{
     DockSplit, DockTab, DockWindow,
 };
 pub use docking::{
-    AnyDockingLayout, Docking, DockingLayout, DockingSnapshot, OwnedDockingLayout,
+    AnyDockingLayout, DockChrome, Docking, DockingLayout, DockingSnapshot, OwnedDockingLayout,
     provide_dock_chrome,
 };
 pub use documents::{
