@@ -21,7 +21,7 @@ use uuid::Uuid;
 use crate::hex::HexView;
 
 use state::State;
-use surface::TextSurface;
+use surface::{PreviewSurface, TextSurface};
 use toolbar::{
     FormatBar, SettingsDialog, format_actions, format_bar_shown, insert_action, menu_actions,
 };
@@ -42,14 +42,32 @@ impl be_sdk_beui::BeuiRoot for TextRoot {
         }
     }
 
+    #[component]
+    fn Preview(editor: Editor) -> NodeId {
+        view! {
+            <Loaded label="Loading the text">
+                <TextPreview editor={editor} />
+            </Loaded>
+        }
+    }
+
     async fn create_block(creation: Creation) -> Result<Uuid, String> {
         Ok(creation.create(&TextContent::default()))
     }
 }
 
+/// The text as a picture of it, from its start: it says nothing of where anybody is in it.
+#[component]
+fn TextPreview(editor: Editor) -> NodeId {
+    let state = State::new(editor, true);
+    view! {
+        <PreviewSurface state={state} />
+    }
+}
+
 #[component]
 pub fn TextEditor(editor: Editor) -> NodeId {
-    let state = State::new(editor);
+    let state = State::new(editor, false);
     position::keep_position(state);
 
     let content = NodeRef::new();

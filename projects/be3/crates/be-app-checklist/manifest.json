@@ -12,7 +12,8 @@
         "main": {}
       },
       "views": [
-        "Main"
+        "Main",
+        "Preview"
       ]
     }
   },

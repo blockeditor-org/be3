@@ -16,7 +16,8 @@
       "interaction": "Live",
       "resize": "Horizontal",
       "views": [
-        "Main"
+        "Main",
+        "Preview"
       ]
     }
   },
