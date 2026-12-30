@@ -387,7 +387,7 @@ mod opens_a_picker_as_a_sheet_on_a_phone;
 mod opens_a_share_link_for_an_outsider_as_a_guest;
 mod opens_its_palette_from_a_frame_menu;
 mod opens_sessions_of_every_type_and_uses_a_profile;
-mod opens_the_host_menu_under_the_tab_of_the_files;
+mod opens_the_host_menu_under_the_account_button;
 mod opens_the_share_dialog_an_editor_asks_for;
 mod pages_of_the_settings_are_gone_into_and_back_from;
 mod players_carry_on_with_the_next_host_once_the_first_closes_the_world;
@@ -1025,10 +1025,14 @@ fn open_add_to_my_files(host: &mut HostTest) {
     files_does(host, "new");
 }
 
-/// What runs `action` of the files' page, the page shown: its button in the row of its tab, or in
-/// the menu behind More, which this opens.
+/// What runs `action` of the files' page, the page shown: its button on the page or in the row of its
+/// tab, or in the menu behind More, which this opens.
 fn files_button(host: &mut HostTest, action: &str) -> String {
     host.wait("#file-tree.filter");
+    let on_page = format!("#file-tree.{action}");
+    if host.shown(&on_page) {
+        return on_page;
+    }
     // On a phone, in a window of the desktop's, or in the workspace's own.
     let rows = ["#dock.switch", "#dock.joined:2/files.menu"].map(|row| host.shown(row));
     let row = match rows {
@@ -1310,11 +1314,8 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     });
     host.settles_at_once("the name typed", |host| host.type_text("Talk"));
     host.settles_at_once("the row renamed", |host| host.key("Enter"));
-    host.settles_at_once("the files' menu opening", |host| {
-        tap(host, "#dock.files.menu")
-    });
     host.settles_at_once("the session's menu opening", |host| {
-        tap(host, "#dock.files.menu.child.file-tree.host-menu");
+        tap(host, "#file-tree.host-menu");
     });
     host.settles_at_once("the session's menu closing", |host| host.key("Escape"));
     host.settles_at_once("a tap into the files' filter", |host| {

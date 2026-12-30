@@ -25,7 +25,7 @@ use be_sdk_database::tags::{ShownTag, TagChip};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
-use super::bar::{FilterField, page_menu};
+use super::bar::{PageHead, page_menu};
 use super::history::History;
 use super::hits::{Answer, ContentHits, HitKey, content_hits, open_hit};
 use super::icons::IconGrid;
@@ -324,7 +324,7 @@ fn FilesPage(
             <List spacing=Space::None>
                 <Show value={chrome}>
                     <Frame padding={Padding::ZERO.bottom(PADDING)}>
-                        <FilterField label query />
+                        <PageHead tools label query />
                     </Frame>
                 </Show>
                 <Show value={filtering}>
