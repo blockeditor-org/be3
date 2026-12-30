@@ -168,7 +168,7 @@ impl Host {
     }
 
     /// Writes what the window shows to `file`, a PNG.
-    fn shot(&mut self, file: &str) -> Result<(), String> {
+    pub(crate) fn shot(&mut self, file: &str) -> Result<(), String> {
         let Reply::Image {
             width,
             height,

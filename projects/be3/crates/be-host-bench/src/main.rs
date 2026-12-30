@@ -398,6 +398,8 @@ fn text(bytes: usize) -> String {
 
 struct Host {
     driven: Option<Driven>,
+    /// What each thread had spent as the gesture measured now began.
+    threads: std::collections::BTreeMap<String, Duration>,
 }
 
 impl Host {
@@ -433,6 +435,7 @@ impl Host {
         })?;
         Ok(Self {
             driven: Some(driven),
+            threads: Default::default(),
         })
     }
 
