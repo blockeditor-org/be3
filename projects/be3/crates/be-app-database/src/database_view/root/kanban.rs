@@ -169,7 +169,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
             values.push((field_id, value));
         }
         if let Some(title) = data.title_field.get_untracked() {
-            values.push((title, DatabaseValue::String(String::new())));
+            values.push((title, DatabaseValue::String(String::new()).into()));
         }
         data.new_row(values);
     };

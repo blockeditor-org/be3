@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::reactive::SortedItem;
-use be_type_database::database::{DatabaseRow, DatabaseValue, RowRef, short_id};
+use be_type_database::database::{CellValue, DatabaseRow, DatabaseValue, RowRef, short_id};
 use be_type_database::database_schema::{DatabaseEnumOption, DatabaseField, DatabaseFieldType};
 use be_type_database::database_view::{SortDirection, ViewFilter};
 use uuid::Uuid;
@@ -27,10 +27,10 @@ pub struct Group {
 }
 
 impl Group {
-    pub fn value(&self) -> Option<DatabaseValue> {
+    pub fn value(&self) -> Option<CellValue> {
         match self.key {
-            GroupKey::Option(option) => Some(DatabaseValue::Enum(option)),
-            GroupKey::Row(row) => Some(DatabaseValue::Relation(row)),
+            GroupKey::Option(option) => Some(DatabaseValue::Enum(option).into()),
+            GroupKey::Row(row) => Some(CellValue::Links(vec![row])),
             GroupKey::All | GroupKey::Empty => None,
         }
     }
@@ -177,13 +177,12 @@ impl Arrangement {
 }
 
 fn group_place(row: &DatabaseRow, field: &DatabaseField, labels: &BlockLabels) -> GroupPlace {
-    let link = match row.get(field.id) {
-        Some(DatabaseValue::Enum(id)) => {
+    let link = match row.cell(field) {
+        Some(CellValue::Value(DatabaseValue::Enum(id))) => {
             let place = field.enum_options.iter().position(|held| held.id == id);
             return place.map_or(GroupPlace::Rest, GroupPlace::Option);
         }
-        Some(DatabaseValue::Relation(link)) => link,
-        Some(DatabaseValue::Links(links)) if links.len() == 1 => links[0],
+        Some(CellValue::Links(links)) => links[0],
         _ => return GroupPlace::Rest,
     };
     GroupPlace::Row(labels.row(&link).to_lowercase().into(), link)

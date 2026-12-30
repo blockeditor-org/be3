@@ -13,7 +13,7 @@ fn removing_component_deletes_its_values_from_all_selected_entities() {
         &selected,
         schema_id,
         field_id,
-        Some(DatabaseValue::Number(2.0)),
+        Some(DatabaseValue::Number(2.0).into()),
     );
 
     remove_component(&mut entities, &selected, schema_id);

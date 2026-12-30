@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk_beui::beui::clipboard::{CanvasItems, formats};
 use be_sdk_beui::beui::{Input, Key, Modifiers};
-use be_type_database::database::RowRef;
+use be_type_database::database::{CellValue, RowRef};
 
 #[test]
 fn a_canvas_copy_names_its_blocks_only_in_refs() {
@@ -13,17 +13,17 @@ fn a_canvas_copy_names_its_blocks_only_in_refs() {
     copied.components.push(CanvasComponent {
         schema_id: schema,
         values: BTreeMap::from([
-            (Uuid::from_u128(1), DatabaseValue::Block(value)),
+            (Uuid::from_u128(1), DatabaseValue::Block(value).into()),
             (
                 Uuid::from_u128(2),
-                DatabaseValue::Relation(RowRef {
+                CellValue::Links(vec![RowRef {
                     database: related,
                     row,
-                }),
+                }]),
             ),
             (
                 Uuid::from_u128(3),
-                DatabaseValue::Links(vec![RowRef {
+                CellValue::Links(vec![RowRef {
                     database: linked,
                     row,
                 }]),

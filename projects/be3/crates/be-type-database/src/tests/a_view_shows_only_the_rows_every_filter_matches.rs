@@ -1,9 +1,13 @@
 use super::*;
-use crate::database_view::FilterCondition;
+use crate::database_view::{FilterCondition, Wanted};
 
 #[test]
 fn a_view_shows_only_the_rows_every_filter_matches() {
-    let (title, status) = (Uuid::new_v4(), Uuid::new_v4());
+    let (title, add_title) = DatabaseSchema::add_field("Title", DatabaseFieldType::String);
+    let (status, add_status) = DatabaseSchema::add_field("Status", DatabaseFieldType::Enum);
+    let fields = edited(&DatabaseSchemaContent::default(), [add_title, add_status])
+        .root()
+        .fields();
     let (open, done) = (Uuid::new_v4(), Uuid::new_v4());
     let rows = [
         ("Fix the login", Some(open)),
@@ -22,12 +26,12 @@ fn a_view_shows_only_the_rows_every_filter_matches() {
     let (status_filter, not_done) = DatabaseView::add_filter(
         status.into(),
         FilterCondition::NoneOf,
-        [DatabaseValue::Enum(done)],
+        [Wanted::Value(DatabaseValue::Enum(done))],
     );
     let (contains, fixes) = DatabaseView::add_filter(
         title.into(),
         FilterCondition::Contains,
-        [DatabaseValue::String("FIX".into())],
+        [Wanted::Value(DatabaseValue::String("FIX".into()))],
     );
     let view = edited(&DatabaseViewContent::default(), [not_done, fixes]);
 
@@ -37,7 +41,7 @@ fn a_view_shows_only_the_rows_every_filter_matches() {
         database
             .rows
             .iter()
-            .filter(|row| view.shows(row, &[]))
+            .filter(|row| view.shows(row, &fields))
             .map(|row| database.title(row.id, Some(title)))
             .collect::<Vec<_>>()
     };

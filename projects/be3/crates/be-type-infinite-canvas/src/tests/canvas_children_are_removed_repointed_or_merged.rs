@@ -5,7 +5,7 @@ use crate::{
     CanvasTransform, InfiniteCanvasOperation,
 };
 use be_block_content::{ChildChange, Root};
-use be_type_database::database::DatabaseValue;
+use be_type_database::database::{CellValue, DatabaseValue, RowRef};
 use uuid::Uuid;
 
 fn entity(shape: CanvasShape, components: Vec<CanvasComponent>) -> CanvasEntity {
@@ -18,7 +18,7 @@ fn entity(shape: CanvasShape, components: Vec<CanvasComponent>) -> CanvasEntity 
     }
 }
 
-fn component(schema: Uuid, values: &[(Uuid, DatabaseValue)]) -> CanvasComponent {
+fn component(schema: Uuid, values: &[(Uuid, CellValue)]) -> CanvasComponent {
     CanvasComponent {
         schema_id: schema,
         values: values.iter().cloned().collect::<BTreeMap<_, _>>(),
@@ -34,19 +34,27 @@ fn child(content: &mut CanvasContent, change: ChildChange) {
 #[test]
 fn canvas_children_are_removed_repointed_or_merged() {
     let [shown, old, new, linked] = std::array::from_fn(|_| Uuid::new_v4());
-    let [kept, moved] = std::array::from_fn(|_| Uuid::new_v4());
+    let [kept, moved, related, row] = std::array::from_fn(|_| Uuid::new_v4());
+    let link = |database| CellValue::Links(vec![RowRef { database, row }]);
     let tagged = entity(
         CanvasShape::Rectangle,
         vec![
             component(
                 old,
                 &[
-                    (kept, DatabaseValue::String("old".into())),
-                    (moved, DatabaseValue::String("moved".into())),
+                    (kept, DatabaseValue::String("old".into()).into()),
+                    (moved, DatabaseValue::String("moved".into()).into()),
+                    (related, link(shown)),
                 ],
             ),
-            component(new, &[(kept, DatabaseValue::String("new".into()))]),
-            component(linked, &[(kept, DatabaseValue::Block(shown))]),
+            component(new, &[(kept, DatabaseValue::String("new".into()).into())]),
+            component(
+                linked,
+                &[
+                    (kept, DatabaseValue::Block(shown).into()),
+                    (related, link(old)),
+                ],
+            ),
         ],
     );
     let mut content = CanvasContent::default();
@@ -77,11 +85,22 @@ fn canvas_children_are_removed_repointed_or_merged() {
     assert_eq!(components.len(), 2);
     let merged = &components[0];
     assert_eq!(merged.schema_id, new);
-    assert_eq!(merged.values[&kept], DatabaseValue::String("new".into()));
-    assert_eq!(merged.values[&moved], DatabaseValue::String("moved".into()));
+    assert_eq!(
+        merged.values,
+        BTreeMap::from([
+            (kept, DatabaseValue::String("new".into()).into()),
+            (moved, DatabaseValue::String("moved".into()).into()),
+            (related, link(shown)),
+        ])
+    );
+    assert_eq!(components[1].values[&related], link(new));
 
     child(&mut content, ChildChange::Delete(shown));
     let entities = content.root().entities();
     assert_eq!(entities.len(), 1);
-    assert!(entities[0].components[1].values.is_empty());
+    let [merged, other] = &entities[0].components[..] else {
+        panic!("both stay");
+    };
+    assert_eq!(merged.values.len(), 2);
+    assert_eq!(other.values, BTreeMap::from([(related, link(new))]));
 }
