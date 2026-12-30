@@ -9,7 +9,7 @@ fn clearing_a_damaged_component_value_leaves_the_others_theirs() {
     let mut entities = ids.map(entity);
     let selected = HashSet::from(ids);
     attach_component(&mut entities, &selected, schema_id);
-    let value = DatabaseValue::String("alpha".to_owned());
+    let value = CellValue::from(DatabaseValue::String("alpha".to_owned()));
     (entities[0].components[0].values).insert(field_id, value.clone());
     (entities[1].components[0].unread).insert(field_id, Misread::Damaged);
     (entities[2].components[0].unread).insert(field_id, Misread::Newer);

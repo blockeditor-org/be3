@@ -2,6 +2,10 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+enum CellValue
+  1 Value
+  2 Links
+
 enum ChoiceColor
   1 Gray
   2 Blue
@@ -88,8 +92,8 @@ enum DatabaseValue
   5 Boolean
   6 Color
   7 Datetime
-  8 Relation
-  9 Links
+  8 retired Relation
+  9 retired Links
 
 struct DatabaseView
   1 database
@@ -145,26 +149,21 @@ struct InverseRef
   1 database
   2 field
 
+struct Linked
+
 enum NewerColumn
   1 Field
   2 Inverse
   3 Made
 
+enum NewerKind
+  1 Value
+  2 Row
+  3 Text
+
 struct NewerSort
   1 column
   2 direction
-
-enum NewerValue
-  1 String
-  2 Number
-  3 Enum
-  4 Block
-  5 Boolean
-  6 Color
-  7 Datetime
-  8 Relation
-  9 Links
-  10 Duration
 
 struct NewerWanted
   1 wanted
@@ -209,3 +208,7 @@ struct ViewFilter
   2 condition
   3 column
   4 values
+
+enum Wanted
+  1 Value
+  2 Row

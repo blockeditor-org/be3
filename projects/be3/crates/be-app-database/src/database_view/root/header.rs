@@ -202,7 +202,7 @@ fn NewRow(data: Data, compact: bool) -> NodeId {
     let add = move || {
         let mut values = Vec::new();
         if let Some(title) = data.title_field.get_untracked() {
-            values.push((title, DatabaseValue::String(String::new())));
+            values.push((title, DatabaseValue::String(String::new()).into()));
         }
         data.new_row(values);
     };

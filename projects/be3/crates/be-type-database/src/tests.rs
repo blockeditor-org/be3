@@ -5,7 +5,7 @@ use be_block_content::{
 use be_block_model::ObjectId;
 use uuid::Uuid;
 
-use crate::database::{Database, DatabaseContent, DatabaseValue};
+use crate::database::{CellValue, Database, DatabaseContent, DatabaseValue};
 use crate::database_schema::{
     DatabaseFieldType, DatabaseNumberOptions, DatabaseNumberScale, DatabaseSchema,
     DatabaseSchemaContent,
@@ -18,6 +18,7 @@ mod a_database_and_its_views_reference_what_they_link_to;
 mod a_database_follows_the_pages_and_databases_its_rows_link_to;
 mod a_database_grows_rows_to_fill_a_cell_and_drops_trailing_empty_ones;
 mod a_database_is_described_by_its_prefix;
+mod a_link_set_twice_at_once_shows_the_first_and_drops_the_other_as_it_is_set_again;
 mod a_new_row_has_what_its_fields_default_to;
 mod a_row_goes_on_being_named_by_its_title_as_fields_change_places;
 mod a_row_is_found_by_its_short_id_with_or_without_its_prefix;

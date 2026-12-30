@@ -3,11 +3,14 @@ use std::collections::BTreeMap;
 use be_block_model::{
     Anchor, BlockRef, Change, Document, Edit, List, Map, Misread, Model, ObjectId,
 };
-use be_wasm_schema::Schema;
+use be_wasm_schema::{Schema, Unknown};
 use uuid::Uuid;
 
 use be_block_content::{ChildChange, Root, unread};
 
+use crate::database_schema::{
+    DatabaseField, DatabaseFieldType, DatabaseRelationOptions, DatabaseSchema,
+};
 use crate::database_view::ColumnRef;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
@@ -37,8 +40,30 @@ pub enum DatabaseValue {
     Boolean(bool),
     Color(DatabaseColor),
     Datetime(i64),
-    Relation(RowRef),
+}
+
+/// What a cell holds: a value, or the rows a relation links to, which are stored beside the values
+/// (`Links`).
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+pub enum CellValue {
+    Value(DatabaseValue),
     Links(Vec<RowRef>),
+}
+
+impl From<DatabaseValue> for CellValue {
+    fn from(value: DatabaseValue) -> Self {
+        Self::Value(value)
+    }
+}
+
+impl CellValue {
+    pub fn links(self) -> Vec<RowRef> {
+        match self {
+            Self::Value(_) => Vec::new(),
+            Self::Links(links) => links,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -46,6 +71,69 @@ pub enum DatabaseValue {
 pub struct RowLink {
     pub field: Uuid,
     pub target: RowRef,
+}
+
+/// What a link holds besides what it links. A key gains no field, so whatever a link gains is here.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct Linked {
+    #[schema(unknown)]
+    pub rest: Unknown,
+}
+
+/// The rows the relations of a row, or of a canvas's component, link to. A relation that holds one
+/// shows the first, as two people may each set it at once, and drops the rest as it is set again.
+pub type Links = Map<RowLink, Linked>;
+
+/// Cells as they are stored.
+pub fn stored(
+    cells: impl IntoIterator<Item = (Uuid, CellValue)>,
+) -> (Map<Uuid, DatabaseValue>, Links) {
+    let (mut values, mut links) = (Vec::new(), Vec::new());
+    for (field, cell) in cells {
+        match cell {
+            CellValue::Value(value) => values.push((field, value)),
+            CellValue::Links(targets) => links.extend(
+                (targets.into_iter()).map(|target| (RowLink { field, target }, Linked::default())),
+            ),
+        }
+    }
+    (values.into_iter().collect(), links.into_iter().collect())
+}
+
+/// Cells from how they are stored.
+pub fn cells_of(values: &Map<Uuid, DatabaseValue>, links: &Links) -> BTreeMap<Uuid, CellValue> {
+    let values = values.iter();
+    let mut cells: BTreeMap<Uuid, CellValue> = values
+        .map(|(field, value)| (*field, CellValue::Value(value.clone())))
+        .collect();
+    for (link, _) in links.iter() {
+        match cells.get_mut(&link.field) {
+            Some(CellValue::Links(targets)) => targets.push(link.target),
+            _ => {
+                cells.insert(link.field, CellValue::Links(vec![link.target]));
+            }
+        }
+    }
+    cells
+}
+
+/// What each link into the database `old` is, now that it is `new`, or gone.
+pub fn relinked(
+    links: &Links,
+    old: Uuid,
+    new: Option<Uuid>,
+) -> impl Iterator<Item = (RowLink, Option<Linked>)> {
+    let links = links.iter();
+    let links = links.filter(move |(link, _)| link.target.database == old);
+    links.flat_map(move |(link, linked)| {
+        let moved = new.map(|database| {
+            let mut link = *link;
+            link.target.database = database;
+            (link, Some(linked.clone()))
+        });
+        std::iter::once((*link, None)).chain(moved)
+    })
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -60,7 +148,7 @@ pub struct Database {
 #[schema(unfrozen)]
 pub struct DatabaseRow {
     pub values: Map<Uuid, DatabaseValue>,
-    pub links: Map<RowLink, bool>,
+    pub links: Links,
     pub page: Option<BlockRef>,
 }
 
@@ -83,39 +171,40 @@ impl DatabaseRow {
     }
 
     pub fn links_of(&self, field: Uuid) -> Vec<RowRef> {
-        self.links
-            .iter()
-            .filter(|(link, held)| **held && link.field == field)
-            .map(|(link, _)| link.target)
+        let links = self.links.iter().filter(|(link, _)| link.field == field);
+        links.map(|(link, _)| link.target).collect()
+    }
+
+    /// What the row holds of `field`: a relation that holds one link has the first of them.
+    pub fn cell(&self, field: &DatabaseField) -> Option<CellValue> {
+        if field.field_type != DatabaseFieldType::Relation {
+            return self.values.get(&field.id).cloned().map(CellValue::Value);
+        }
+        let mut links = self.links_of(field.id);
+        if !field.relation_options.multiple {
+            links.truncate(1);
+        }
+        (!links.is_empty()).then_some(CellValue::Links(links))
+    }
+
+    pub fn cells(&self, fields: &[DatabaseField]) -> BTreeMap<Uuid, CellValue> {
+        let cells = fields.iter();
+        cells
+            .filter_map(|field| Some((field.id, self.cell(field)?)))
             .collect()
     }
 
-    pub fn get(&self, field: Uuid) -> Option<DatabaseValue> {
-        let links = self.links_of(field);
-        if !links.is_empty() {
-            return Some(DatabaseValue::Links(links));
-        }
-        self.values.get(&field).cloned()
-    }
-
-    pub fn cells(&self) -> BTreeMap<Uuid, DatabaseValue> {
-        let mut cells: BTreeMap<Uuid, DatabaseValue> = self
-            .values
-            .iter()
-            .map(|(field, value)| (*field, value.clone()))
-            .collect();
-        for (link, held) in self.links.iter() {
-            if !*held {
-                continue;
-            }
-            let entry = cells
-                .entry(link.field)
-                .or_insert_with(|| DatabaseValue::Links(Vec::new()));
-            if let DatabaseValue::Links(targets) = entry {
-                targets.push(link.target);
+    /// The edit that has `field` of this row, `row`, hold `cell`.
+    pub fn set_cell(&self, row: ObjectId, field: Uuid, cell: Option<CellValue>) -> Edit {
+        match cell {
+            Some(CellValue::Value(value)) => Database::set_value(row, field, Some(&value)),
+            Some(CellValue::Links(links)) => self.set_links(row, field, &links),
+            None => {
+                let mut edit = Database::set_value(row, field, None);
+                edit.0.extend(self.set_links(row, field, &[]).0);
+                edit
             }
         }
-        cells
     }
 
     /// The edit that makes `targets` what `field` of this row, `row`, links to.
@@ -130,18 +219,8 @@ impl DatabaseRow {
     }
 
     pub fn links_to(&self, target: RowRef) -> Vec<Uuid> {
-        let mut fields: Vec<Uuid> = self
-            .links
-            .iter()
-            .filter(|(link, held)| **held && link.target == target)
-            .map(|(link, _)| link.field)
-            .chain(self.values.iter().filter_map(|(field, value)| {
-                (*value == DatabaseValue::Relation(target)).then_some(*field)
-            }))
-            .collect();
-        fields.sort();
-        fields.dedup();
-        fields
+        let links = self.links.iter().filter(|(link, _)| link.target == target);
+        links.map(|(link, _)| link.field).collect()
     }
 }
 
@@ -160,7 +239,7 @@ pub fn inverses(
     target: Uuid,
     source: Uuid,
     database: &Database,
-    schema: &crate::database_schema::DatabaseSchema,
+    schema: &DatabaseSchema,
 ) -> Vec<Inverse> {
     inverses_of(
         target,
@@ -173,10 +252,10 @@ pub fn inverses(
 /// The fields of `schema` that the rows of `target` show the other way round.
 pub fn inverse_fields(
     target: Uuid,
-    schema: &crate::database_schema::DatabaseSchema,
-) -> impl Iterator<Item = crate::database_schema::DatabaseField> {
+    schema: &DatabaseSchema,
+) -> impl Iterator<Item = DatabaseField> {
     schema.fields().into_iter().filter(move |field| {
-        field.field_type == crate::database_schema::DatabaseFieldType::Relation
+        field.field_type == DatabaseFieldType::Relation
             && field.relation_options.database == Some(target)
             && !field.relation_options.inverse.trim().is_empty()
     })
@@ -186,7 +265,7 @@ pub fn inverses_of<'a>(
     target: Uuid,
     source: Uuid,
     rows: impl IntoIterator<Item = (ObjectId, &'a DatabaseRow)>,
-    schema: &crate::database_schema::DatabaseSchema,
+    schema: &DatabaseSchema,
 ) -> Vec<Inverse> {
     let fields: Vec<_> = inverse_fields(target, schema).collect();
     if fields.is_empty() {
@@ -198,11 +277,7 @@ pub fn inverses_of<'a>(
         .map(|field| {
             let mut linked_from: BTreeMap<Uuid, Vec<RowRef>> = BTreeMap::new();
             for (id, row) in &rows {
-                let linked = match row.get(field.id) {
-                    Some(DatabaseValue::Links(links)) => links,
-                    Some(DatabaseValue::Relation(link)) => vec![link],
-                    _ => Vec::new(),
-                };
+                let linked = row.cell(&field).map_or_else(Vec::new, CellValue::links);
                 for link in linked.into_iter().filter(|link| link.database == target) {
                     linked_from.entry(link.row).or_default().push(RowRef {
                         database: source,
@@ -223,16 +298,16 @@ pub fn inverses_of<'a>(
 }
 
 impl Inverse {
-    pub fn field(&self) -> crate::database_schema::DatabaseField {
-        crate::database_schema::DatabaseField {
+    pub fn field(&self) -> DatabaseField {
+        DatabaseField {
             id: self.id,
             inverse: Some(ColumnRef::inverse(self.source, self.field)),
             name: self.name.clone(),
-            field_type: crate::database_schema::DatabaseFieldType::Relation,
+            field_type: DatabaseFieldType::Relation,
             enum_options: Vec::new(),
             number_options: Default::default(),
             block_options: Default::default(),
-            relation_options: crate::database_schema::DatabaseRelationOptions {
+            relation_options: DatabaseRelationOptions {
                 database: Some(self.source),
                 multiple: true,
                 inverse: String::new(),
@@ -255,20 +330,26 @@ impl Inverse {
         let links = std::mem::take(&mut row.links);
         row.links = links
             .iter()
-            .map(|(link, held)| (*link, *held))
+            .map(|(link, linked)| (*link, linked.clone()))
             .chain(targets.iter().map(|target| {
                 (
                     RowLink {
                         field: self.id,
                         target: *target,
                     },
-                    true,
+                    Linked::default(),
                 )
             }))
             .collect();
     }
 
-    pub fn edits(&self, target: RowRef, wanted: &[RowRef]) -> Edit {
+    /// The edit of its database, whose rows `held` reads, that has `wanted` link to `target`.
+    pub fn edits(
+        &self,
+        target: RowRef,
+        wanted: &[RowRef],
+        held: impl Fn(ObjectId) -> Option<DatabaseRow>,
+    ) -> Edit {
         let current = self.rows.get(&target.row).cloned().unwrap_or_default();
         let removed = current.iter().filter(|held| !wanted.contains(held));
         let added = wanted.iter().filter(|link| !current.contains(link));
@@ -276,16 +357,14 @@ impl Inverse {
             .map(|link| (link, false))
             .chain(added.map(|link| (link, true)))
             .filter(|(link, _)| link.database == self.source)
-            .map(|(link, linked)| {
+            .filter_map(|(link, linked)| {
                 let row = ObjectId::from_uuid(link.row);
-                match (linked, self.multiple) {
+                Some(match (linked, self.multiple) {
                     (true, true) => Database::link(row, self.field, target),
                     (false, true) => Database::unlink(row, self.field, target),
-                    (true, false) => {
-                        Database::set_value(row, self.field, Some(&DatabaseValue::Relation(target)))
-                    }
-                    (false, false) => Database::set_value(row, self.field, None),
-                }
+                    (true, false) => held(row)?.set_links(row, self.field, &[target]),
+                    (false, false) => held(row)?.set_links(row, self.field, &[]),
+                })
             })
             .flat_map(|edit| edit.0)
             .collect()
@@ -379,9 +458,14 @@ impl Database {
         self.rows.iter().position(|item| item.id == row)
     }
 
-    pub fn add_row(values: impl IntoIterator<Item = (Uuid, DatabaseValue)>) -> (ObjectId, Edit) {
+    pub fn add_row<C: Into<CellValue>>(
+        cells: impl IntoIterator<Item = (Uuid, C)>,
+    ) -> (ObjectId, Edit) {
+        let cells = cells.into_iter().map(|(field, cell)| (field, cell.into()));
+        let (values, links) = stored(cells);
         let row = DatabaseRow {
-            values: values.into_iter().collect(),
+            values,
+            links,
             ..DatabaseRow::default()
         };
         let (id, change) = Self::ROWS.insert(ObjectId::ROOT, Anchor::End, &row);
@@ -394,7 +478,7 @@ impl Database {
 
     pub fn link(row: ObjectId, field: Uuid, target: RowRef) -> Edit {
         DatabaseRow::LINKS
-            .put(row, &RowLink { field, target }, Some(&true))
+            .put(row, &RowLink { field, target }, Some(&Linked::default()))
             .into()
     }
 
@@ -447,9 +531,6 @@ impl Database {
                     },
                     None,
                 ));
-                if other.value(field) == Some(&DatabaseValue::Relation(gone)) {
-                    changes.push(DatabaseRow::VALUES.put(id, &field, None));
-                }
             }
         }
         changes.into_iter().collect()
@@ -461,12 +542,14 @@ impl Database {
         content: &DatabaseContent,
         row: usize,
         field: Uuid,
-        value: Option<DatabaseValue>,
+        cell: Option<CellValue>,
     ) -> Edit {
         let rows = content.ids(ObjectId::ROOT, Self::ROWS);
         if let Some(existing) = rows.get(row).copied() {
-            let mut edit = Self::set_value(existing, field, value.as_ref());
-            if value.is_none() {
+            let held = content.read::<DatabaseRow>(existing).unwrap_or_default();
+            let emptied = cell.is_none();
+            let mut edit = held.set_cell(existing, field, cell);
+            if emptied {
                 let empty_after = |id: ObjectId| {
                     let values = content.field(id, DatabaseRow::VALUES);
                     let mut keys = values.keys().chain(values.unread().map(|(key, _)| key));
@@ -478,7 +561,7 @@ impl Database {
             }
             return edit;
         }
-        let Some(value) = value else {
+        let Some(cell) = cell else {
             return Edit::default();
         };
         let mut changes = Vec::new();
@@ -490,7 +573,8 @@ impl Database {
             last = Some(id);
         }
         if let Some(id) = last {
-            changes.push(DatabaseRow::VALUES.put(id, &field, Some(&value)));
+            let filled = DatabaseRow::default().set_cell(id, field, Some(cell));
+            changes.extend(filled.0);
         }
         changes.into_iter().collect()
     }
@@ -538,12 +622,6 @@ impl Root for Database {
         };
         let replaced = |value: &DatabaseValue| match value {
             DatabaseValue::Block(block) if *block == old => Some(new.map(DatabaseValue::Block)),
-            DatabaseValue::Relation(link) if link.database == old => Some(new.map(|database| {
-                DatabaseValue::Relation(RowRef {
-                    database,
-                    row: link.row,
-                })
-            })),
             _ => None,
         };
         Some(
@@ -557,25 +635,10 @@ impl Root for Database {
                     });
                     let page = (row.page() == Some(old))
                         .then(|| DatabaseRow::PAGE.set(row.id, &new.map(BlockRef)));
-                    let links = row
-                        .links
-                        .iter()
-                        .filter(|(link, held)| **held && link.target.database == old)
-                        .flat_map(|(link, _)| {
-                            let removed = DatabaseRow::LINKS.put(row.id, link, None);
-                            let added = new.map(|database| {
-                                let moved = RowLink {
-                                    field: link.field,
-                                    target: RowRef {
-                                        database,
-                                        row: link.target.row,
-                                    },
-                                };
-                                DatabaseRow::LINKS.put(row.id, &moved, Some(&true))
-                            });
-                            std::iter::once(removed).chain(added)
-                        })
-                        .collect::<Vec<_>>();
+                    let links = relinked(&row.links, old, new);
+                    let links = links.map(|(link, linked)| {
+                        DatabaseRow::LINKS.put(row.id, &link, linked.as_ref())
+                    });
                     values.chain(page).chain(links).collect::<Vec<_>>()
                 })
                 .collect(),

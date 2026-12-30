@@ -181,6 +181,7 @@ struct CanvasTransform
 struct Component
   1 schema
   2 values
+  3 links
 
 struct Entity
   1 shape

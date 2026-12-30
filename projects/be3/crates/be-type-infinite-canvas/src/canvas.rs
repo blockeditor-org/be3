@@ -1,14 +1,14 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_block_model::{
-    Anchor, BlockRef, Bounds, Change, Document, Edit, Grid, List, Map, Misread, Model, ObjectId,
-    RichText, Series, marks::Rich,
+    Anchor, BlockRef, Bounds, Change, Document, Edit, Grid, Item, List, Map, Misread, Model,
+    ObjectId, RichText, Series, marks::Rich,
 };
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::{ChildChange, Root};
-use be_type_database::database::DatabaseValue;
+use be_type_database::database::{CellValue, DatabaseValue, Links, cells_of, relinked, stored};
 
 use crate::raster::{
     self, CanvasPixel, CanvasPixelUpdate, CanvasRaster, CanvasRasterAnchor, default_raster_palette,
@@ -488,7 +488,7 @@ impl CanvasPointsFrame {
 #[schema(unfrozen)]
 pub struct CanvasComponent {
     pub schema_id: Uuid,
-    pub values: BTreeMap<Uuid, DatabaseValue>,
+    pub values: BTreeMap<Uuid, CellValue>,
     /// The fields whose value this build does not read, and why (`Map::misread`).
     pub unread: BTreeMap<Uuid, Misread>,
 }
@@ -687,6 +687,7 @@ pub struct Entity {
 pub struct Component {
     pub schema: Option<BlockRef>,
     pub values: Map<Uuid, DatabaseValue>,
+    pub links: Links,
     #[schema(unknown)]
     pub misread: Option<Misread>,
 }
@@ -832,13 +833,11 @@ impl Entity {
 
 impl Component {
     fn of(component: &CanvasComponent) -> Self {
+        let (values, links) = stored(component.values.clone());
         Self {
             schema: Some(BlockRef(component.schema_id)),
-            values: component
-                .values
-                .iter()
-                .map(|(field, value)| (*field, value.clone()))
-                .collect(),
+            values,
+            links,
             misread: None,
         }
     }
@@ -846,11 +845,7 @@ impl Component {
     fn view(&self) -> Option<CanvasComponent> {
         Some(CanvasComponent {
             schema_id: self.schema?.0,
-            values: self
-                .values
-                .iter()
-                .map(|(field, value)| (*field, value.clone()))
-                .collect(),
+            values: cells_of(&self.values, &self.links),
             unread: (self.values.unread())
                 .map(|(field, misread)| (*field, misread))
                 .collect(),
@@ -1271,10 +1266,15 @@ fn update_entity(
     changes
 }
 
-fn update_components(
-    held: &be_block_model::Item<Entity>,
-    wanted: &[CanvasComponent],
-) -> Vec<Change> {
+/// `component`'s links into the database `old`, now that it is `new`, or gone.
+fn moved_links(component: &Item<Component>, old: Uuid, new: Option<Uuid>) -> Vec<Change> {
+    let links = relinked(&component.links, old, new);
+    links
+        .map(|(link, linked)| Component::LINKS.put(component.id, &link, linked.as_ref()))
+        .collect()
+}
+
+fn update_components(held: &Item<Entity>, wanted: &[CanvasComponent]) -> Vec<Change> {
     let mut changes = Vec::new();
     for component in held.components.iter() {
         let Some(update) = wanted
@@ -1284,11 +1284,15 @@ fn update_components(
             changes.push(Change::remove(component.id));
             continue;
         };
+        let (values, links) = stored(update.values.clone());
         for (field, value) in component.values.iter() {
-            if !update.values.contains_key(field) {
-                changes.push(Component::VALUES.put(component.id, field, None));
-            } else if update.values.get(field) != Some(value) {
-                changes.push(Component::VALUES.put(component.id, field, update.values.get(field)));
+            if values.get(field) != Some(value) {
+                changes.push(Component::VALUES.put(component.id, field, values.get(field)));
+            }
+        }
+        for (link, _) in component.links.iter() {
+            if !links.contains_key(link) {
+                changes.push(Component::LINKS.put(component.id, link, None));
             }
         }
         for (field, _) in component.values.unread() {
@@ -1296,9 +1300,14 @@ fn update_components(
                 changes.push(Component::VALUES.put(component.id, field, None));
             }
         }
-        for (field, value) in &update.values {
+        for (field, value) in values.iter() {
             if !component.values.contains_key(field) {
                 changes.push(Component::VALUES.put(component.id, field, Some(value)));
+            }
+        }
+        for (link, linked) in links.iter() {
+            if !component.links.contains_key(link) {
+                changes.push(Component::LINKS.put(component.id, link, Some(linked)));
             }
         }
     }
@@ -1422,6 +1431,7 @@ impl Root for Canvas {
                                 changes.push(Component::VALUES.put(component.id, field, None));
                             }
                         }
+                        changes.extend(moved_links(component, old, None));
                     }
                 }
                 Some(Edit(changes))
@@ -1449,6 +1459,16 @@ impl Root for Canvas {
                                             ));
                                         }
                                     }
+                                    for (link, linked) in component.links.iter() {
+                                        let field = link.field;
+                                        if !existing.links.keys().any(|held| held.field == field) {
+                                            changes.push(Component::LINKS.put(
+                                                existing.id,
+                                                link,
+                                                Some(linked),
+                                            ));
+                                        }
+                                    }
                                     changes.push(Change::remove(component.id));
                                 }
                                 None => {
@@ -1467,6 +1487,7 @@ impl Root for Canvas {
                                 ));
                             }
                         }
+                        changes.extend(moved_links(component, old, Some(new)));
                     }
                 }
                 Some(Edit(changes))
@@ -1511,12 +1532,11 @@ impl CanvasEntity {
             blocks.push(&mut component.schema_id);
             for value in component.values.values_mut() {
                 match value {
-                    DatabaseValue::Block(block) => blocks.push(block),
-                    DatabaseValue::Relation(row) => blocks.push(&mut row.database),
-                    DatabaseValue::Links(rows) => {
+                    CellValue::Value(DatabaseValue::Block(block)) => blocks.push(block),
+                    CellValue::Links(rows) => {
                         blocks.extend(rows.iter_mut().map(|row| &mut row.database));
                     }
-                    _ => {}
+                    CellValue::Value(_) => {}
                 }
             }
         }

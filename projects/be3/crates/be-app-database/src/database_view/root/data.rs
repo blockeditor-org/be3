@@ -18,7 +18,9 @@ use be_sdk_beui::{
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::{relation_targets, watch_inverses, watch_row_labels};
 use be_type_database::database::Inverse;
-use be_type_database::database::{Database, DatabaseContent, DatabaseRow, DatabaseValue, RowRef};
+use be_type_database::database::{
+    CellValue, Database, DatabaseContent, DatabaseRow, DatabaseValue, RowRef, cells_of, stored,
+};
 use be_type_database::database_schema::{DatabaseField, DatabaseSchemaContent};
 use be_type_database::database_view::{
     ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind, SortDirection, ViewFilter,
@@ -456,10 +458,10 @@ impl ViewData {
         self.rows.contains(&row).then_some(row)
     }
 
-    pub fn new_row(&self, mut values: Vec<(Uuid, DatabaseValue)>) -> ObjectId {
+    pub fn new_row(&self, mut values: Vec<(Uuid, CellValue)>) -> ObjectId {
         for (field, value) in self.defaults.get_untracked() {
             if values.iter().all(|(set, _)| *set != field) {
-                values.push((field, value));
+                values.push((field, value.into()));
             }
         }
         let row = self.add_row(values);
@@ -526,7 +528,7 @@ impl ViewData {
         }
     }
 
-    pub fn add_row(&self, values: Vec<(Uuid, DatabaseValue)>) -> ObjectId {
+    pub fn add_row(&self, values: Vec<(Uuid, CellValue)>) -> ObjectId {
         let (row, edit) = Database::add_row(values);
         self.database.operate(edit);
         row
@@ -553,7 +555,8 @@ impl ViewData {
             .filter(|_| group != GroupKey::All);
         let mut edit = Edit::default();
         if let Some(field) = field {
-            let current = untrack(|| self.row(row)).and_then(|row| row.get(field));
+            let current = untrack(|| self.row(row))
+                .and_then(|row| self.with_field(field, |known| row.cell(known))?);
             if current != value {
                 if untrack(|| self.is_locked(row, field)) {
                     return;
@@ -603,13 +606,10 @@ impl ViewData {
         })?;
         untrack(|| {
             let mut moved = self.row(row)?.as_ref().clone();
-            moved.values = moved
-                .values
-                .iter()
-                .filter(|(id, _)| **id != field)
-                .map(|(id, value)| (*id, value.clone()))
-                .chain(value.map(|value| (field, value)))
-                .collect();
+            let mut cells = cells_of(&moved.values, &moved.links);
+            cells.remove(&field);
+            cells.extend(value.map(|value| (field, value)));
+            (moved.values, moved.links) = stored(cells);
             let target = self.placing.place(row, &Rc::new(moved));
             let index = self.index(Line::Row(row));
             (!target.hidden).then(|| {
@@ -672,7 +672,7 @@ impl ViewData {
             .with(|fields| fields.iter().find(|known| known.id == field).map(read))
     }
 
-    pub fn set_value(&self, row: ObjectId, field: Uuid, value: Option<DatabaseValue>) {
+    pub fn set_value(&self, row: ObjectId, field: Uuid, value: Option<CellValue>) {
         if untrack(|| self.is_locked(row, field)) {
             return;
         }
@@ -688,23 +688,11 @@ impl ViewData {
         }
     }
 
-    fn value_edit(&self, row: ObjectId, field: Uuid, value: Option<DatabaseValue>) -> Option<Edit> {
-        match value {
-            Some(DatabaseValue::Links(targets)) => self.links_edit(row, field, &targets),
-            None => {
-                let mut edit = Database::set_value(row, field, None);
-                edit.0.extend(self.links_edit(row, field, &[])?.0);
-                Some(edit)
-            }
-            Some(value) => Some(Database::set_value(row, field, Some(&value))),
-        }
-    }
-
-    fn links_edit(&self, row: ObjectId, field: Uuid, targets: &[RowRef]) -> Option<Edit> {
+    fn value_edit(&self, row: ObjectId, field: Uuid, value: Option<CellValue>) -> Option<Edit> {
         let held = self
             .database
             .read(|database| database.read::<DatabaseRow>(row))??;
-        Some(held.set_links(row, field, targets))
+        Some(held.set_cell(row, field, value))
     }
 
     pub fn set_prefix(&self, prefix: String) {
@@ -744,15 +732,11 @@ impl ViewData {
         }
     }
 
-    fn set_inverse(&self, inverse: &Inverse, row: ObjectId, value: Option<DatabaseValue>) {
+    fn set_inverse(&self, inverse: &Inverse, row: ObjectId, value: Option<CellValue>) {
         let Some(database) = self.database_id.get_untracked() else {
             return;
         };
-        let wanted = match value {
-            Some(DatabaseValue::Links(links)) => links,
-            Some(DatabaseValue::Relation(link)) => vec![link],
-            _ => Vec::new(),
-        };
+        let wanted = value.map_or_else(Vec::new, CellValue::links);
         let target = RowRef {
             database,
             row: row.as_uuid(),
@@ -771,7 +755,9 @@ impl ViewData {
         if wanted.iter().any(locked) {
             return;
         }
-        let edit = inverse.edits(target, &wanted);
+        let edit = inverse.edits(target, &wanted, |row| {
+            source.read(|rows| rows.read::<DatabaseRow>(row)).ok()?
+        });
         if !edit.0.is_empty() {
             source.operate(edit);
         }
@@ -779,7 +765,7 @@ impl ViewData {
 
     /// Sets the cell, or clears it. The selection follows the line it is on: a blank one typed
     /// in is a row then, and the last row, once blank, a blank line.
-    pub fn set_cell(&self, line: Line, field: Uuid, value: Option<DatabaseValue>) {
+    pub fn set_cell(&self, line: Line, field: Uuid, value: Option<CellValue>) {
         let now = match (line, value) {
             (Line::Row(row), Some(value)) => {
                 self.set_value(row, field, Some(value));
@@ -790,7 +776,7 @@ impl ViewData {
                 self.cleared.set(left.map(|left| (row, left)));
                 left
             }
-            (Line::New(_), Some(DatabaseValue::Links(_)) | None) => None,
+            (Line::New(_), None) => None,
             (Line::New(at), Some(value)) => self.fill_line(at, field, value),
         };
         let selected = self.selected.get_untracked();
@@ -806,19 +792,17 @@ impl ViewData {
         if untrack(|| self.is_locked(row, field)) {
             return None;
         }
-        let mut edit = self.links_edit(row, field, &[])?;
         let index = untrack(|| self.index(Line::Row(row)));
-        let cleared = self
+        let edit = self
             .database
             .read(|database| Database::set_cell(database, index, field, None))?;
-        edit.0.extend(cleared.0);
         self.database.operate(edit);
         let left = self.rows.keys().with_untracked(Vec::len);
         (!self.rows.contains(&row)).then(|| Line::New(index - left))
     }
 
     /// The row made of the blank line, with those the lines before it became.
-    fn fill_line(&self, at: usize, field: Uuid, value: DatabaseValue) -> Option<Line> {
+    fn fill_line(&self, at: usize, field: Uuid, value: CellValue) -> Option<Line> {
         let index = untrack(|| self.index(Line::New(at)));
         let edit = self
             .database
@@ -846,7 +830,7 @@ impl ViewData {
             request.anchor,
             move |picked| {
                 let value = DatabaseValue::Block(picked.block_id);
-                data.set_cell(line, request.field_id, Some(value));
+                data.set_cell(line, request.field_id, Some(value.into()));
             },
         );
     }
