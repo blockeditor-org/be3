@@ -26,13 +26,14 @@ struct Layer
   3 size
   4 transform
   5 clip
-  6 corner_radius
+  6 retired corner_radius
   7 opacity
   8 fill
   9 shown
   10 input
   11 keeps_finger
   12 effect
+  13 corner_radii
 
 newtype LayerId
 
