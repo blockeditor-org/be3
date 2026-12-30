@@ -82,6 +82,7 @@ pub(super) fn RecoveryCard(
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
 ) -> NodeId {
+    provide_secret_text();
     let area = create_memo(move || core.with(|view| view.stack.recovery.clone()));
     let busy = create_memo(move || pending.get() || area.with(|area| area.busy));
     let error = create_memo(move || area.with(|area| area.error.clone()));
@@ -97,7 +98,7 @@ pub(super) fn RecoveryCard(
             phrase.map(str::to_owned)
         });
         if let Some(phrase) = phrase {
-            copy(Clip::text(phrase));
+            copy(Clip::text(phrase).secret());
         }
     };
     // The one copy of the words it shows beside the phrase itself.
@@ -260,6 +261,7 @@ pub(super) fn UnlockCard(
     });
     // Shown as typed, and a secret all the same.
     takes_secret(create_memo(|| true));
+    provide_secret_text();
     let phrase = create_signal(String::new());
     let cannot = create_memo(move || phrase.with(|phrase| phrase.trim().is_empty()));
     let unlock = move || {
@@ -1145,7 +1147,7 @@ pub(super) fn AddAccountDialog(
                                                 label="Copy code"
                                                 glyph=ICON_COPY
                                                 @test_id="account.copy-code"
-                                                on_click={move || copy(Clip::text(code.get_untracked()))}
+                                                on_click={move || copy(Clip::text(code.get_untracked()).secret())}
                                             />
                                         </Toolbar>
                                     </List>
@@ -1172,7 +1174,7 @@ pub(super) fn AddAccountDialog(
                                                 label="Copy link"
                                                 glyph=ICON_COPY
                                                 @test_id="account.copy-link"
-                                                on_click={move || copy(Clip::text(link.get_untracked()))}
+                                                on_click={move || copy(Clip::text(link.get_untracked()).secret())}
                                             />
                                         </Toolbar>
                                     </List>

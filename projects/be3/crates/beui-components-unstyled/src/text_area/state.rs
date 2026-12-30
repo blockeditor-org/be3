@@ -21,6 +21,7 @@ use beui_view::types::{Pos2, Rect, Vec2};
 
 use super::geometry::DocumentGeometry;
 use super::rows::{Prose, RowInputs, RowOptions, build_row};
+use crate::secrets::Copies;
 
 /// Where a text area is scrolled to, as a place in the text: the line at the top of the view,
 /// by the byte it starts at, and how far into that line the view begins. A width or font change
@@ -186,6 +187,7 @@ struct Inner {
     find: Find,
     canvas: NodeRef,
     selecting: Cell<bool>,
+    copies: Cell<Copies>,
     touch_mode: Signal<bool>,
     caret_handle: Signal<bool>,
     grab: Cell<Option<Grab>>,
@@ -253,6 +255,7 @@ impl TextAreaState {
             find: Find::new(),
             canvas: NodeRef::new(),
             selecting: Cell::new(false),
+            copies: Cell::default(),
             touch_mode,
             caret_handle,
             grab: Cell::new(None),
@@ -319,6 +322,10 @@ impl TextAreaState {
         });
     }
 
+    pub(super) fn set_copies(&self, copies: Copies) {
+        self.0.value().copies.set(copies);
+    }
+
     /// The selection as a text fragment; a cut also removes it.
     pub fn copy(&self, mode: CopyMode) -> TextFragment {
         let inner = self.0.value();
@@ -339,7 +346,8 @@ impl TextAreaState {
                 .as_ref()
                 .and(schema.html())
                 .and_then(|html| html.to_html(&fragment));
-            copy(Clip::items(fragment.items(html)));
+            let copies = self.0.value().copies.get();
+            copies.copy(Clip::items(fragment.items(html)));
         }
     }
 

@@ -2,6 +2,7 @@ use super::*;
 use crate::xvfb::{Watchdog, Xvfb};
 
 use be_lib_ui_types::ClipItem;
+use be_lib_window_system::clip::Clip;
 
 mod a_be3_format_crosses_to_another_program_with_its_refs;
 mod a_transfer_in_pieces_ends_with_an_empty_one;

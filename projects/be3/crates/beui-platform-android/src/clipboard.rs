@@ -80,7 +80,9 @@ impl Clipboard {
         let nonce = fresh_nonce();
         // The nonce goes in either way, so a paste here still knows the
         // clipboard is this copy's when its text there was cut short.
-        let set = android::set(&text, &fitting, nonce).or_else(|_| android::set(&text, &[], nonce));
+        let secret = clip.is_secret();
+        let set = android::set(&text, &fitting, nonce, secret)
+            .or_else(|_| android::set(&text, &[], nonce, secret));
         self.mark = Some(match set {
             Ok(()) => Mark::Nonce(nonce),
             Err(_) => Mark::Unchanged(Mark::of(android::get().ok().flatten().as_ref())),
@@ -157,8 +159,13 @@ mod android {
 
     /// Puts `text` on the clipboard, and the copy's `nonce` and the be3
     /// formats as (format id, base64 of its stored bytes) in the description's
-    /// extras.
-    pub(super) fn set(text: &str, be3: &[(String, String)], nonce: i64) -> Result<(), Error> {
+    /// extras. The system's preview of a `secret` copy doesn't show it, nor do keyboards keep it.
+    pub(super) fn set(
+        text: &str,
+        be3: &[(String, String)],
+        nonce: i64,
+        secret: bool,
+    ) -> Result<(), Error> {
         with_manager(|env, _activity, manager| {
             let label = env.new_string("")?;
             let string_class = env.find_class(jni_str!("java/lang/String"))?;
@@ -189,6 +196,15 @@ mod android {
                 jni_sig!("(Ljava/lang/String;J)V"),
                 &[JValue::Object(&key), JValue::Long(nonce)],
             )?;
+            if secret {
+                let key = env.new_string("android.content.extra.IS_SENSITIVE")?;
+                env.call_method(
+                    &extras,
+                    jni_str!("putBoolean"),
+                    jni_sig!("(Ljava/lang/String;Z)V"),
+                    &[JValue::Object(&key), JValue::Bool(true)],
+                )?;
+            }
             let description = env.new_object(
                 jni_str!("android/content/ClipDescription"),
                 jni_sig!("(Ljava/lang/CharSequence;[Ljava/lang/String;)V"),

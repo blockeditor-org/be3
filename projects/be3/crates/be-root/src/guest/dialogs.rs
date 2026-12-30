@@ -438,8 +438,13 @@ pub(super) fn InvitationsDialog(
         false => Phrase::from(INVITATIONS_TITLE),
     });
     let sheet = beui::reactive::use_share_sheet();
-    let clip =
-        move || link.with_untracked(|link| link.as_ref().and_then(Held::link).map(Clip::text));
+    let clip = move || {
+        link.with_untracked(|link| {
+            link.as_ref()
+                .and_then(Held::link)
+                .map(|link| Clip::text(link).secret())
+        })
+    };
     let share = move || {
         if let Some(clip) = clip() {
             beui::reactive::share(clip);
@@ -802,6 +807,7 @@ pub(super) fn ContactsDialog(
         link.with(|link| link.as_ref().and_then(Held::link).map(str::to_owned))
     });
     // Shown as typed, and a secret all the same.
+    provide_secret_text();
     takes_secret(create_memo(|| true));
     let pasted = create_signal(String::new());
     let cannot_open = create_memo(move || busy.get() || pasted.with(|it| it.trim().is_empty()));
@@ -1023,6 +1029,7 @@ pub(super) fn ShareLinkDialog(core: Signal<RootView>, done: Callback<Closed>) ->
     });
     let offer = create_memo(move || offer.get().unwrap_or_default());
     // Shown as typed, and a secret all the same.
+    provide_secret_text();
     takes_secret(create_memo(|| true));
     let pasted = create_signal(String::new());
     let cannot_open = create_memo(move || busy.get() || pasted.with(|it| it.trim().is_empty()));

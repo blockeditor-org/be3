@@ -53,6 +53,7 @@ pub mod roving;
 pub mod scroll;
 pub mod scrollbar;
 pub mod search_list;
+mod secrets;
 pub mod select;
 pub mod selectable;
 pub mod settle;
@@ -185,6 +186,7 @@ pub use search_list::{
     SearchList, SearchListApi, SearchListField, SearchListNothing, SearchListOptions,
     SearchListRow, SearchListRowHandle,
 };
+pub use secrets::provide_secret_text;
 pub use select::{
     Select, SelectApi, SelectList, SelectOption, SelectOptionHandle, SelectPopup, SelectTrigger,
     SelectTriggerHandle,

@@ -28,6 +28,7 @@ use beui_text_editor_core::{
 };
 
 use crate::scroll::{Scroll, ScrollHandle, ScrollViewport};
+use crate::secrets::Copies;
 use beui_view::primitives::*;
 use beui_view::reactive::ImeCursor;
 use beui_view::reactive::NodeId;
@@ -1530,6 +1531,7 @@ pub fn TextArea(
     };
     let masked = password.memo();
     takes_secret(masked);
+    state.set_copies(Copies::here());
     let placeholder = placeholder.memo();
     let disabled = disabled.memo();
     let read_only = read_only.memo();
