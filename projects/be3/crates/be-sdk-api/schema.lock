@@ -2244,6 +2244,7 @@ struct SearchResults
   3 names
   4 listing
   5 searched
+  6 more
 
 enum SessionEnd
   1 Close

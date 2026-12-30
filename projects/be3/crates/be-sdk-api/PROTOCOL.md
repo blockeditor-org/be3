@@ -1133,7 +1133,9 @@ instance that asked never sees what the picker browses. The picker answers once 
 block linked rather than a new one, none when the user cancelled, or why the
 block could not be made. The answer reaches the instance that placed the child
 as that child's `child-status.picked`, and the instance then removes the
-child, which closes the picker.
+child, which closes the picker. While it makes a block a picker says that it
+answers a dismissal itself (`editor-state.handles-dismiss`): the instance then
+closes it with `dismiss-child` and keeps the child until it answers.
 
 The picker makes new blocks by placing a child of its own that shows a
 template being made, named by its editor and template from the catalog the
