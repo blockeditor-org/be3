@@ -130,7 +130,6 @@ struct Android {
     root: PathBuf,
     packages: Mutex<HashMap<String, PathBuf>>,
     asked: Mutex<Sender<Vec<u8>>>,
-    removed: Mutex<Sender<String>>,
     opened: Mutex<Vec<String>>,
 }
 
@@ -157,13 +156,6 @@ impl Device for Android {
             .map_err(|error| error.to_string())
     }
 
-    fn uninstall(&self, package: &str) -> Result<(), String> {
-        let removed = self.removed.lock().unwrap();
-        removed
-            .send(package.to_owned())
-            .map_err(|error| error.to_string())
-    }
-
     fn open(&self, package: &str) -> Result<(), String> {
         self.opened.lock().unwrap().push(package.to_owned());
         Ok(())
@@ -185,8 +177,6 @@ struct Phone {
     asked: Receiver<Vec<u8>>,
     /// How many questions Android was given, which numbers the last one.
     questions: i32,
-    /// The packages that Android was asked to remove.
-    removed: Receiver<String>,
 }
 
 impl Phone {
@@ -205,12 +195,10 @@ impl Phone {
         std::fs::create_dir_all(&root).unwrap();
         let network = Arc::new(Network::default());
         let (asking, asked) = channel();
-        let (removing, removed) = channel();
         let android = Arc::new(Android {
             root: root.clone(),
             packages: Mutex::default(),
             asked: Mutex::new(asking),
-            removed: Mutex::new(removing),
             opened: Mutex::default(),
         });
         network.answer(OPEN, 200, "[]");
@@ -239,7 +227,6 @@ impl Phone {
             android,
             asked,
             questions: 0,
-            removed,
         };
         phone.until(|model| {
             model.listing.get() != Loaded::Loading
@@ -267,21 +254,9 @@ impl Phone {
     fn asked(&mut self) -> Vec<u8> {
         self.until(|model| matches!(stage(model), Some(Stage::Installing(_))));
         let apk = self.asked.recv().expect("the phone holds the sender");
-        self.number();
-        apk
-    }
-
-    /// The package that Android is asked to remove next.
-    fn removed(&mut self) -> String {
-        self.until(|model| matches!(stage(model), Some(Stage::Removing(_))));
-        let package = self.removed.recv().expect("the phone holds the sender");
-        self.number();
-        package
-    }
-
-    fn number(&mut self) {
         self.questions += 1;
         self.hear(Event::Apps(apps::Event::Asked(self.questions)));
+        apk
     }
 
     /// Hears what came of what Android was asked last.

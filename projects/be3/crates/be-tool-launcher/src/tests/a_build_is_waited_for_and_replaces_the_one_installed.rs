@@ -12,7 +12,7 @@ fn a_build_is_waited_for_and_replaces_the_one_installed() {
     phone.press("launcher.branch.main");
     phone.until(|model| matches!(model.commits("main").get(), Loaded::Ready(_)));
     let note = phone.test.label("launcher.note");
-    assert!(note.ends_with("whose data is deleted."), "{note}");
+    assert!(note.contains("It replaces the one installed now."), "{note}");
 
     phone.model.builds.unlock("the key");
     phone.press("launcher.commit.0123456");
@@ -34,14 +34,9 @@ fn a_build_is_waited_for_and_replaces_the_one_installed() {
     phone.model.seen(true);
     let closed = "the connection was closed".to_owned();
     phone.told(Err(builds::Trouble::Other(closed)));
-    assert_eq!(phone.removed(), build);
-    assert!(phone.asked.try_recv().is_err(), "the old one goes first");
-
-    phone.android.packages.lock().unwrap().clear();
-    phone.answer(Answer::Done);
     assert_eq!(phone.asked(), b"the new build");
     phone.android.hold(build, b"the new build");
-    phone.answer(Answer::Done);
+    phone.answer(Answer::Installed);
     phone.until(|model| stage(model).is_none());
     assert_eq!(caption(&phone), "Installed");
     phone.press("launcher.commit.0123456");

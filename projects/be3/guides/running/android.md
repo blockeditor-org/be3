@@ -43,8 +43,8 @@ without a `build-info.json`: a launcher that did not change is the same file.
 
 It installs only an APK of the package it asked for that is signed with its own key, so a launcher
 signed with another, as `:android` is here, cannot install the deployed app. Android answers in
-`InstallerAnswer`, which is not exported, about a question by its number, and what it says about an
-earlier one changes nothing. Android shows no question of an app that nobody sees, so the launcher
+`InstallerAnswer`, which is not exported, by installer session, and what an earlier session says changes
+nothing. Android shows no question of an app that nobody sees, so the launcher
 asks again when it is seen. Android may stop the launcher as the person allows it to install apps: the APK
 stays under its hash until it is installed, so it is not downloaded twice.
 
@@ -52,9 +52,9 @@ It also installs the app of any commit on a branch of the repository, as `com.be
 build helper (projects/be3/guides/build_helper.md), whose key it asks for the first time. Its search finds pull
 requests and branches and takes a commit's hash; each opens to its commits. A build goes on when the
 launcher is closed, which asks after it again when it is opened (`builds.rs`). All these builds are
-one package, signed with CI's key (`CI_CERTIFICATE` in `apps.rs`), so another commit's replaces it,
-and the launcher removes the installed one with its
-data first, which a build of another commit may not be able to read. Such an app does not sync with
+one package, signed with CI's key (`CI_CERTIFICATE` in `apps.rs`), so another commit's
+installs over it and keeps its data. What a build cannot read of that be-host says itself
+(it was lost at an update, or a newer version made it). Such an app does not sync with
 the deployed server, which speaks its own build's protocol.
 
 It lists the repository's pull requests and shows each one's conversation, read from GitHub without an

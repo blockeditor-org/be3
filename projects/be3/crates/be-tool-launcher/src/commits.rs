@@ -88,7 +88,7 @@ pub(crate) fn BuildNote(model: Model) -> NodeId {
             "A commit is installed beside be-host and cannot sync with the deployed server.";
         match model.apps.installed(App::Build) {
             Some(_) => {
-                format!("{beside} It replaces the one installed now, whose data is deleted.")
+                format!("{beside} It replaces the one installed now. If an older one cannot open its data, uninstall it in Android's settings.")
             }
             None => beside.to_owned(),
         }

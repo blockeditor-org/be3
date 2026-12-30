@@ -11,9 +11,6 @@ pub(crate) trait Device: Send + Sync {
     /// what came of it.
     fn install(&self, apk: &Path, package: &str, certificate: &str) -> Result<(), String>;
 
-    /// Has the device remove `package`, as [`Device::install`] installs.
-    fn uninstall(&self, package: &str) -> Result<(), String>;
-
     fn open(&self, package: &str) -> Result<(), String>;
 
     fn open_url(&self, url: &str);
@@ -33,10 +30,6 @@ impl Device for Desktop {
     }
 
     fn install(&self, _apk: &Path, _package: &str, _certificate: &str) -> Result<(), String> {
-        Err(ONLY_ON_ANDROID.to_owned())
-    }
-
-    fn uninstall(&self, _package: &str) -> Result<(), String> {
         Err(ONLY_ON_ANDROID.to_owned())
     }
 
