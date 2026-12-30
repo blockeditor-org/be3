@@ -24,7 +24,7 @@ The 211 host tests used 2,580 CPU s (median 11.7) while they drew through lavapi
 be-root; painting without a GPU (projects/be3/guides/testing_a_gui.md, 6) took them to about 1,500 (median
 6.3), and running them in groups that share one be-host (projects/be3/guides/testing_a_gui.md, Shared
 starts) to 1,003 in December 2026. At the end of that month they were 466 tests at 2,201; 12
-that others show too were dropped and 35 made thorough, which left 419 at 2,022. In November there were 127 host tests at a median 2.5 CPU s.
+that others show too were dropped and 31 made thorough, which left 423 at about 2,020. In November there were 127 host tests at a median 2.5 CPU s.
 What is left, for the user:
 
 - Merge tests that share a setup into scenarios (projects/be3/guides/performance.md, Rules already asks
