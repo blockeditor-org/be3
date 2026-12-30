@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use be_block_model::{
-    Anchor, BlockRef, Change, Document, Edit, List, Map, Misread, Model, ObjectId,
+    Anchor, BlockRef, Change, Document, Edit, Latest, List, Map, Misread, Model, ObjectId,
 };
 use be_wasm_schema::Schema;
 use uuid::Uuid;
@@ -54,6 +54,10 @@ pub struct Database {
     pub schema: Option<BlockRef>,
     pub prefix: String,
     pub rows: List<DatabaseRow>,
+    /// How many rows were made past the end (`set_cell`), whose ids are derived from their number
+    /// here. It only rises, as its stamp is the number itself and no undo lowers it, so no row
+    /// takes the id of one that is gone, which links and short ids may still name.
+    pub grown: Latest<u64>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -458,7 +462,8 @@ impl Database {
     }
 
     /// The edit that sets `field` of the row at `row`: a row past the end is made, with those
-    /// before it, and a cell emptied takes the blank rows it leaves at the end with it.
+    /// before it, as the same row for all who do so at once, and a cell emptied takes the blank
+    /// rows it leaves at the end with it.
     pub fn set_cell(
         content: &DatabaseContent,
         row: usize,
@@ -485,8 +490,12 @@ impl Database {
         };
         let mut changes = Vec::new();
         let mut last = rows.last().copied();
-        for index in rows.len()..=row {
-            let id = Self::row_id(content, index);
+        let held = content.field(ObjectId::ROOT, Self::GROWN);
+        let grown = held.saturating_add((row + 1 - rows.len()) as u64);
+        let stamp = held.next(grown, Uuid::nil());
+        changes.push(Self::GROWN.set(ObjectId::ROOT, &grown, stamp));
+        for number in *held..grown {
+            let id = Self::row_id(content, number);
             let anchor = last.map_or(Anchor::Start, Anchor::After);
             changes.push(Self::ROWS.insert_as(id, ObjectId::ROOT, anchor, &DatabaseRow::default()));
             last = Some(id);
@@ -497,8 +506,10 @@ impl Database {
         changes.into_iter().collect()
     }
 
-    fn row_id(content: &DatabaseContent, index: usize) -> ObjectId {
-        let id = ObjectId::from_uuid(Uuid::from_u128(ROWS.as_u128().wrapping_add(index as u128)));
+    fn row_id(content: &DatabaseContent, number: u64) -> ObjectId {
+        let id = ObjectId::from_uuid(Uuid::from_u128(
+            ROWS.as_u128().wrapping_add(u128::from(number)),
+        ));
         match content.tree().contains(id) {
             true => ObjectId::new(),
             false => id,
