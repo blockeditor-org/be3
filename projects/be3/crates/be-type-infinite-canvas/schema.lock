@@ -224,7 +224,7 @@ struct Entity
   10 end_binding
   11 text
   12 placeholder
-  13 text_style
+  13 retired text_style
   14 stroke_color
   15 fill_color
   16 fill
@@ -265,6 +265,11 @@ struct TimedLink
   36 stroke
   37 children
   38 stretch
+  39 text_weight
+  40 text_align
+  41 text_vertical_align
+  42 line_height
+  43 wrap
 
 struct LaterEntity
   1 shape
