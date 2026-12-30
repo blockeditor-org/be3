@@ -24,7 +24,7 @@ fn block_types_round_trip() {
             name: "Folder".into(),
             icon_codepoint: "\u{e0d7}".into(),
             category: TemplateCategory::Important,
-            dialog: false,
+            file: Some(FileFilter::new("Folders", &["zip"], &["application/zip"])),
         }],
         editors: vec![EditorDescriptor {
             editor: Uuid::from_bytes([8; 16]),

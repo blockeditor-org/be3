@@ -199,7 +199,7 @@ pub enum ServedEvent {
     Changes(crate::transfers::Changes),
     /// The artifact blocks it watches now.
     ArtifactWatch(Vec<Uuid>),
-    /// The block its creation dialog made, or why it could not.
+    /// The block it was opened to make, or why it could not.
     Created(Result<Uuid, String>),
     /// How regenerating its artifact went.
     ArtifactOutcome(Result<(), String>),

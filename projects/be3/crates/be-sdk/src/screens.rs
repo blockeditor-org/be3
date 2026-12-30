@@ -926,9 +926,10 @@ fn catalog(catalog: &Catalog, debug: &[DebugTemplate]) -> BlockCatalog {
                 }
                 TemplateCategory::Important => be_sdk_ui::TemplateCategory::Important,
                 TemplateCategory::Regular => be_sdk_ui::TemplateCategory::Regular,
+                TemplateCategory::Game => be_sdk_ui::TemplateCategory::Game,
                 TemplateCategory::Template => be_sdk_ui::TemplateCategory::Template,
             },
-            dialog: template.dialog,
+            file: template.file.clone(),
         }
     }))
     .with_editors(catalog.editors.iter().map(|editor| {

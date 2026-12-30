@@ -240,12 +240,12 @@ app found that names the type.
 Every block is made from a template the app's manifest declares, and an
 instance opened to make one is opened as a creation instance instead of on a
 block, naming the template it makes: it has a client of its own but no block,
-and a template the manifest marks as a dialog is also shown as a dialog, in
-which it asks what it needs first. When the user accepts it the instance asks
-to close with `close-dialog(accepted)`; the host then asks it to commit, and
+and shows nothing. The host asks it to commit, and
 the instance creates the block through its own client and answers with the
 block's id, or with why it could not be created; the host then opens the block
-it was given.
+it was given. A template made of a file (`template-descriptor.file`) needs no
+instance: the picker asks the host for such a file (`import-blocks` with a
+`file-kind`), which makes the block.
 
 An instance shown as a dialog (its frame's `dialog` is set, which an editor
 asks for by placing a child with `dialog` set) gets the whole area inside the
@@ -592,7 +592,7 @@ row, sidebars and content out inside it, in one pass of one context. The host
 says, per frame, whether the instance owns the chrome bands this frame, where
 its content goes inside the main view, and the trail of editors it sits
 under. An instance told it owns no chrome draws its content alone: that is an
-editor embedded in another one, a creation dialog, or an instance presenting.
+editor embedded in another one or an instance presenting.
 An instance told it owns the chrome and given no content rectangle fills its
 own content band, which is what a tab of its own means.
 
@@ -1107,14 +1107,12 @@ instance that asked never sees what the picker browses. The picker answers once 
 block linked rather than a new one, none when the user cancelled, or why the
 block could not be made. The answer reaches the instance that placed the child
 as that child's `child-status.picked`, and the instance then removes the
-child, which closes the picker. A creation dialog places a picker the same
-way, which is how an editor whose block cannot be made until it references
-another one gets that block before its own exists.
+child, which closes the picker.
 
 The picker makes new blocks by placing a child of its own that shows a
 template being made, named by its editor and template from the catalog the
 host sends with the block types. The child's status reports the creation's
-progress - its options, whether they are ready, then the block it made or why
+progress - uncommitted, working, then the block it made or why
 it failed - and the picker asks the host to make it, under a parent and with a
 name, by committing the child.
 

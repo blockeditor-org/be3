@@ -129,10 +129,13 @@ nowhere to print, so it reaches the test as a trap with no message.
 Every `tabletop-rules-*` crate is staged as the Games app's data
 (`games/<game>.wasm`, the folder name after `tabletop-rules-` with
 underscores; see `projects/be3/crates/be-app-deterministic-game/BUCK`), so nothing else
-needs editing. Creating a Game block lists those games; choosing one copies
+needs editing: each is a kind of block of its own under "Games" when something is made, by the name in
+its `game!`, which the build reads out of the module into the app's manifest
+(be-tool-package's `games`). Making one copies
 that exact module into the workspace as a Game Module block, so the game keeps
-playing the bytes it started with whatever be-host is later built with. The
-same dialog plays an existing Game Module block or a `.wasm` file:
+playing the bytes it started with whatever be-host is later built with. Players and sides are
+chosen in the game. A module from elsewhere is a "Game Module" made of its `.wasm` file, whose page has
+"New game":
 `./scripts/buck build //projects/be3/crates/tabletop-rules-<game>:module --out <game>.wasm`
 writes one.
 

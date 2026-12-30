@@ -244,6 +244,7 @@ struct Command#OfStoredFile
   1 name
   2 part
   3 reply
+  4 kind
 
 struct Command#Open
   1 block

@@ -1478,9 +1478,8 @@ impl Child {
             return self.fitted();
         }
         let (app, editor) = self.hosted()?;
-        // An artifact's settings, a creation's dialog and an Export dialog want the height their
-        // view used, as be-host's status says (`settings_height`, a creation's `height`, an
-        // Export's `intrinsic`): a picker grows its card to it.
+        // An artifact's settings and an Export dialog want the height their view used, as be-host's
+        // status says (`settings_height`, an Export's `intrinsic`).
         if self.editor.settings || sized_by_use(&self.shown) {
             return app.used(self.screen(editor)).map(|used| ViewSize {
                 width: 0.0,
@@ -1748,14 +1747,13 @@ fn settings_dialog(shown: &Shown) -> bool {
     }
 }
 
-/// Whether `shown` is a dialog as tall as it lays itself out: a creation's
-/// (`ChildContent::Creation`) or an Export dialog (`ChildContent::Export`), which an app runs for
-/// its placer.
+/// Whether `shown` is a dialog as tall as it lays itself out: an Export dialog
+/// (`ChildContent::Export`), which an app runs for its placer.
 fn sized_by_use(shown: &Shown) -> bool {
     match shown {
         Shown::Dialog(dialog) => matches!(
             be_wasm_ops::decode::<ChildContent>(&dialog.content),
-            Some(ChildContent::Creation { .. } | ChildContent::Export { .. })
+            Some(ChildContent::Export { .. })
         ),
         Shown::Block(_) => false,
     }

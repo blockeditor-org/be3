@@ -1,13 +1,11 @@
-use be_sdk_beui::{BlockParent, CreationProgress, DialogAnswer};
+use be_sdk_beui::BlockParent;
 
 use super::*;
 
 #[test]
 fn a_pick_made_with_no_place_commits_its_block_to_unfiled() {
     let (mut fixture, _) = editor();
-    let mut dialog = catalog();
-    dialog.templates[0].dialog = true;
-    fixture.test.catalog(dialog);
+    fixture.test.catalog(catalog());
     let mut fixture = picking(&fixture, filter(), BlockParent::Unfiled);
     fixture.settle();
     fixture
@@ -15,12 +13,6 @@ fn a_pick_made_with_no_place_commits_its_block_to_unfiled() {
         .click(format!("picker.new.{TEMPLATE_EDITOR}/main"));
     fixture.settle();
     fixture.settle();
-
-    report_creation_answer(
-        &mut fixture,
-        CreationProgress::Options,
-        Some(DialogAnswer::Accepted),
-    );
 
     assert_eq!(
         fixture

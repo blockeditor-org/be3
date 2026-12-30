@@ -10,8 +10,8 @@ use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{
-    AccountRole, BlockParent, Failure, FileFilter, FileSave, Focus, ImportedBlock, SavedFile,
-    StandingWatch, Watched,
+    AccountRole, BlockParent, Failure, FileFilter, FileKind, FileSave, Focus, ImportedBlock,
+    SavedFile, StandingWatch, Watched,
 };
 use uuid::Uuid;
 
@@ -225,8 +225,12 @@ impl Editor {
     pub fn import_blocks(
         &self,
         parent: BlockParent,
+        kind: Option<FileKind>,
     ) -> Asked<Result<Option<ImportedBlock>, Failure>> {
-        Asked::of(self.host().ask(|| host_services::import_blocks(parent)))
+        Asked::of(
+            self.host()
+                .ask(|| host_services::import_blocks(parent, kind)),
+        )
     }
 
     /// Records a cut of references to `blocks` held in `holder`, when the

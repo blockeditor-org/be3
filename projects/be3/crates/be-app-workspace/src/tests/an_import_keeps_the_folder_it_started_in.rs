@@ -26,7 +26,7 @@ fn an_import_keeps_the_folder_it_started_in() {
         .take_requests()
         .into_iter()
         .find_map(|call| match call {
-            HostCall::ImportBlocks { reply, parent } => Some((reply, parent)),
+            HostCall::ImportBlocks { reply, parent, .. } => Some((reply, parent)),
             _ => None,
         })
         .expect("choosing a file asks the host to import one");

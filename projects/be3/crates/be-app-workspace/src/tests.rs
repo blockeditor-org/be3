@@ -47,7 +47,9 @@ mod a_folder_left_in_the_picker_chooses_nothing_as_it_slides_away;
 mod a_folder_picked_is_made_empty_in_its_place_by_no_editor;
 mod a_history_open_beside_its_document_stays_going_back_once_narrow;
 mod a_host_panel_the_host_asks_for_is_placed_in_its_own_window;
+mod a_kind_made_of_a_file_asks_for_one_of_its_files_at_once;
 mod a_kind_of_block_typed_in_the_picker_is_made_by_enter;
+mod a_kind_pressed_is_created_and_answers_the_pick;
 mod a_large_folder_shows_its_files_a_part_at_a_time;
 mod a_modal_window_sends_presses_on_its_parent_to_itself;
 mod a_new_file_beside_a_workspace_on_a_phone_goes_to_unfiled;
@@ -77,7 +79,6 @@ mod a_tab_another_device_wrote_over_is_kept_as_it_is_closed;
 mod a_tab_closed_as_soon_as_it_opened_leaves_no_view;
 mod a_template_copied_with_no_place_is_made_in_unfiled;
 mod a_template_of_the_workspace_is_copied_into_place;
-mod a_template_without_a_dialog_is_created_and_answers_the_pick;
 mod a_window_tab_is_locked_to_the_blocks_area_like_a_block_tab;
 mod a_window_tab_never_shown_is_named_and_shown_when_its_program_raises_it;
 mod a_window_tab_shows_the_icon_its_program_set;
@@ -95,19 +96,18 @@ mod an_offer_of_ownership_is_withdrawn_by_its_owner_and_accepted_by_whom_it_was_
 mod an_open_menu_is_withheld_from_the_block_under_it;
 mod an_unlocked_tab_moved_into_the_sidebar_is_still_there_when_the_workspace_reopens;
 mod an_unreadable_layout_is_kept_until_the_person_resets_it;
-mod back_asks_a_creation_dialog_to_dismiss_itself_first;
 mod back_closes_the_rename_card;
 mod back_in_the_picker_returns_to_what_was_found;
 mod beside_a_wide_docks_tabs_the_picker_lists_only_what_was_closed;
 mod block_type_colors_are_shown_in_the_picker;
 mod closing_a_window_tab_asks_its_program_to_close;
 mod closing_the_only_tab_leaves_the_blank_workspace;
-mod creating_from_a_dialog_commits_the_creation_at_once;
 mod crossing_the_phone_width_keeps_the_block_on_show;
 mod each_revision_picked_or_left_closes_the_preview_before_it;
 mod enter_pressed_while_share_members_load_adds_the_match_once_they_arrive;
 mod escape_closes_the_picker_and_answers_no_block;
 mod escape_or_a_press_outside_closes_the_picker_from_a_folder_too;
+mod every_game_is_a_kind_of_its_own_beneath_the_others;
 mod going_out_of_a_folder_by_its_button_gives_the_keyboard_back_to_the_field;
 mod history_opens_beside_its_document_and_closes_with_it;
 mod importing_a_block_file_in_the_picker_answers_the_pick;
@@ -690,7 +690,7 @@ fn catalog() -> be_sdk_beui::Catalog {
             name: "Note".to_owned(),
             icon_codepoint: "\u{e185}".to_owned(),
             category: be_sdk_beui::TemplateCategory::Important,
-            dialog: false,
+            file: None,
         }],
         editors: Vec::new(),
     }
@@ -820,17 +820,8 @@ fn report_creation<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
     fixture: &mut Fixture<A>,
     progress: be_sdk_beui::CreationProgress,
 ) {
-    report_creation_answer(fixture, progress, None);
-}
-
-fn report_creation_answer<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
-    fixture: &mut Fixture<A>,
-    progress: be_sdk_beui::CreationProgress,
-    answer: Option<be_sdk_beui::DialogAnswer>,
-) {
     fixture.test.report_children(|placement, status| {
         status.interaction = be_sdk_beui::InteractionMode::Live;
-        status.answer = answer;
         if matches!(
             placement.content,
             be_sdk_beui::ChildContent::Creation { .. }
