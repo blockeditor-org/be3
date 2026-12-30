@@ -9,6 +9,7 @@ mod browser;
 pub mod button;
 pub mod calendar;
 pub mod choice;
+pub mod clock;
 pub mod collection;
 pub mod color_area;
 pub mod color_picker;
@@ -226,13 +227,3 @@ pub use treemap::{
 };
 pub use value_drag::{HeldValue, ValueDrag};
 pub use window::{Window, WindowAnchor};
-
-/// The wall clock now, read from the frame clock so tests can pin it.
-pub(crate) fn now() -> be_lib_datetime::DateTime {
-    be_lib_datetime::DateTime::from_unix(beui_view::reactive::wall_clock().as_secs() as i64)
-}
-
-/// Today's date on the wall clock.
-pub(crate) fn today() -> be_lib_datetime::Date {
-    now().date
-}

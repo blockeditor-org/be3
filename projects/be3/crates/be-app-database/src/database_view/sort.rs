@@ -42,7 +42,8 @@ pub enum SortValue {
     Option(usize),
     Boolean(bool),
     Color([u8; 4]),
-    Datetime(i64),
+    /// The minutes of a date or a time.
+    Date(i64),
     Block(Rc<str>, Uuid),
     Relation(Rc<str>, RowRef),
     None,
@@ -103,7 +104,9 @@ pub fn sort_value(value: &DatabaseValue, field: &DatabaseField, labels: &BlockLa
         DatabaseValue::Color(color) => {
             SortValue::Color([color.red, color.green, color.blue, color.alpha])
         }
-        DatabaseValue::Datetime(at) => SortValue::Datetime(*at),
+        DatabaseValue::Date(_) | DatabaseValue::LocalDateTime(_) => {
+            value.minutes().map_or(SortValue::None, SortValue::Date)
+        }
         DatabaseValue::Block(id) => {
             SortValue::Block(block_reference_text(id, &labels.blocks).into(), *id)
         }
@@ -116,7 +119,8 @@ pub fn column_width(field_type: DatabaseFieldType) -> f32 {
         | DatabaseFieldType::Enum
         | DatabaseFieldType::Block
         | DatabaseFieldType::Relation
-        | DatabaseFieldType::Datetime => 180.0,
+        | DatabaseFieldType::Date
+        | DatabaseFieldType::LocalDateTime => 180.0,
         DatabaseFieldType::Number => 120.0,
         DatabaseFieldType::Boolean => 90.0,
         DatabaseFieldType::Color => 140.0,
