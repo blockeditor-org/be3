@@ -74,7 +74,7 @@ impl Kind {
 /// its name.
 const MORE: usize = 200;
 
-/// What the row a file was asked for from says until it is there.
+/// What the row a file or a copy was asked for from says until it is there.
 const IMPORTING: &str = "Importing\u{2026}";
 
 /// The row that asks for a file of any kind.
@@ -388,12 +388,19 @@ impl Listing<'_> {
                     at: None,
                 }),
             };
+            let row = Row::new(Kind::Named, block.block_id, block.name.clone(), does).glyph(
+                self.catalog.icon(block.block_type),
+                self.catalog.color(block.block_type),
+            );
+            // As it looks in its folder, once more than its name is known.
+            let known = self.picker.info(block.block_id);
+            let known = known.map(|block| self.row(Kind::Named, &block));
+            let (glyph, unread) = known.map_or((row.glyph, 0), |known| (known.glyph, known.unread));
             Row {
                 detail: block.folders.join(" / "),
-                ..Row::new(Kind::Named, block.block_id, block.name.clone(), does).glyph(
-                    self.catalog.icon(block.block_type),
-                    self.catalog.color(block.block_type),
-                )
+                glyph,
+                unread,
+                ..row
             }
         });
         // A block asked for by its id is named by no other row.
@@ -477,13 +484,16 @@ impl Listing<'_> {
             None => name.to_owned(),
         };
         let asked = held.importing.as_ref().map(|importing| &*importing.row);
-        let asked = |row: &str| asked == Some(row);
+        let labelled = |row: &str, label: String| match asked == Some(row) {
+            true => IMPORTING.to_owned(),
+            false => label,
+        };
         let make = |kind: Kind, entry: &TemplateEntry, name: Option<String>| {
             let label = match &name {
-                _ if asked(&tile_key(entry)) => IMPORTING.to_owned(),
                 Some(_) => called(&entry.name),
                 None => entry.name.clone(),
             };
+            let label = labelled(&tile_key(entry), label);
             let id = match &name {
                 Some(_) => format!("named.{}", tile_key(entry)),
                 None => tile_key(entry),
@@ -535,14 +545,12 @@ impl Listing<'_> {
         let templates = self.picker.templates_for(held.import_parent());
         rows.extend(templates.into_iter().map(|template| {
             let does = PickAction::CopyTemplate(template, named.clone());
-            Row::new(Kind::New, template, called(&self.name(template)), does)
+            let label = labelled(&template.to_string(), called(&self.name(template)));
+            Row::new(Kind::New, template, label, does)
                 .glyph(Some(ICON_LAYOUT_TEMPLATE), None)
         }));
         if typed.is_none() {
-            let import = match asked(IMPORT) {
-                true => IMPORTING,
-                false => "Import a file\u{2026}",
-            };
+            let import = labelled(IMPORT, "Import a file\u{2026}".to_owned());
             rows.push(
                 Row::new(Kind::New, IMPORT, import, PickAction::Import)
                     .glyph(Some(ICON_FILE_UP), None),

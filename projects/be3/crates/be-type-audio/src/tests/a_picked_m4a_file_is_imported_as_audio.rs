@@ -8,7 +8,7 @@ fn a_picked_m4a_file_is_imported_as_audio() {
     assert!(AudioFile::FILE_EXTENSIONS.contains(&"m4a"));
     assert!(<AudioContent as FileForm>::claims(
         "voice memo.m4a",
-        &[0, 0, 0, 32]
+        b"\0\0\0\x20ftypmp42"
     ));
     let imported =
         <AudioContent as FileForm>::from_file(None, "voice memo.m4a", vec![0, 0, 0, 32], 1)

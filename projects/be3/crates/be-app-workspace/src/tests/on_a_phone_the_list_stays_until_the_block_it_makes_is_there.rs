@@ -1,4 +1,3 @@
-use be_sdk_beui::beui::{Key, Modifiers};
 use be_sdk_beui::{BlockParent, CreationProgress, DialogAnswer};
 
 use super::*;
@@ -14,11 +13,11 @@ fn on_a_phone_the_list_stays_until_the_block_it_makes_is_there() {
         .test
         .click(format!("picker.new.{TEMPLATE_EDITOR}/main"));
     fixture.test.settle();
-    fixture.test.key(Key::Escape, Modifiers::NONE);
+    fixture.test.click("picker.new.import");
     fixture.test.settle();
     assert!(
-        fixture.test.shown("sheet.handle"),
-        "the list stays, whatever is pressed"
+        fixture.test.shown("sheet.handle") && !fixture.says("Importing"),
+        "the list stays and takes no other press"
     );
     assert!(fixture.test.take_dialog_closes().is_empty() && fixture.test.take_picked().is_empty());
 

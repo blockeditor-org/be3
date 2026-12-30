@@ -34,6 +34,7 @@ mod a_block_tabs_menu_previews_its_access_and_comes_back;
 mod a_block_that_has_yet_to_open_has_its_menu;
 mod a_closed_tab_keeps_its_views_until_its_document_is_opened_again;
 mod a_closed_tab_opens_as_it_was_also_after_a_restart;
+mod a_copy_goes_on_once_the_picker_closes_and_answers_the_pick;
 mod a_damaged_block_says_so_above_it_and_can_be_deleted;
 mod a_deleted_block_says_so_above_it_and_can_be_restored;
 mod a_deleted_document_leaves_the_closed_tabs;
@@ -46,6 +47,7 @@ mod a_file_with_no_editor_of_its_own_opens_in_the_program_for_its_extension;
 mod a_folder_gone_into_holds_the_block_made_there;
 mod a_folder_left_in_the_picker_chooses_nothing_as_it_slides_away;
 mod a_folder_picked_is_made_empty_in_its_place_by_no_editor;
+mod a_found_file_shows_its_own_icon_and_what_is_unread_in_it;
 mod a_history_open_beside_its_document_stays_going_back_once_narrow;
 mod a_host_panel_the_host_asks_for_is_placed_in_its_own_window;
 mod a_kind_made_of_a_file_asks_for_one_of_its_files_at_once;
@@ -138,6 +140,7 @@ mod the_back_gesture_on_a_phone_leaves_a_file_for_the_files;
 mod the_blocks_area_splits_into_two_with_block_tabs_in_each;
 mod the_editors_pane_with_no_file_open_keeps_its_grip;
 mod the_owner_offers_a_block_from_the_share_dialog_once_confirmed;
+mod the_picker_follows_only_the_blocks_it_shows;
 mod the_picker_goes_to_what_was_shown_lately_or_through_the_folders;
 mod the_picker_never_offers_a_deleted_block_to_link;
 mod the_picker_opens_before_the_folder_it_opens_in_is_known;
@@ -610,6 +613,45 @@ fn unread_chat(fixture: &mut Fixture, parent: BlockParent, name: &str, messages:
         .test
         .hold(Some(Uuid::new_v4()), ChatReadsContent::default());
     chat
+}
+
+/// Keeps a block of My files, "Weekly plan", as a template, and answers which it is.
+fn keep_a_template(fixture: &mut Fixture) -> Uuid {
+    use be_sdk_beui::be_block::{Home, HomeContent, Settings, SettingsContent, WORKSPACE_TYPE};
+    use be_sdk_beui::be_block_content::be_block_model::BlockRef;
+    use be_sdk_beui::be_block_content::{BlockContent, SETTINGS};
+    use be_sdk_beui::{BlockInfo, BlockParent};
+
+    fixture.test.catalog(catalog());
+    let my_files =
+        be_sdk_beui::be_block::my_files(fixture.host.organization_id(), fixture.host.account_id());
+    let [settings, home, template] = [2, 3, 4].map(|id| Uuid::from_u128(0x7e_1000 + id));
+    let store = fixture.test.store();
+    let mut files = BlockInfo::new(my_files, WORKSPACE_TYPE, BlockParent::Root);
+    files.metadata.insert(&SETTINGS, &BlockRef(settings));
+    files.references = vec![settings, template];
+    store.add_block(files);
+    store.add_block(BlockInfo::new(
+        settings,
+        SettingsContent::CONTENT_TYPE,
+        BlockParent::Block(my_files),
+    ));
+    store.add_block(BlockInfo::new(
+        home,
+        HomeContent::CONTENT_TYPE,
+        BlockParent::Block(settings),
+    ));
+    let mut weekly = BlockInfo::new(template, SHOWN_TYPE, BlockParent::Block(my_files));
+    weekly.set_name("Weekly plan");
+    store.add_block(weekly);
+    let mut kinds = SettingsContent::default();
+    kinds.apply(&Settings::set_kind(HomeContent::CONTENT_TYPE, home));
+    fixture.test.hold(Some(settings), kinds);
+    let mut kept = HomeContent::default();
+    kept.apply(&Home::keep_template(template, true));
+    fixture.test.hold(Some(home), kept);
+    fixture.settle();
+    template
 }
 
 fn picking(

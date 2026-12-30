@@ -311,8 +311,8 @@ impl EditorExt for Editor {
                 BlockParent::Block(own)
             }
         };
-        if let Some(open) = state.picking.get_untracked() {
-            state.finish_pick(open.serial(), Ok(None));
+        if let Some(open) = state.open_pick() {
+            state.dismiss_pick(open.serial());
             if anchor.reopens(open.anchor()) && open.asks_for(&filter) {
                 return;
             }
@@ -321,20 +321,15 @@ impl EditorExt for Editor {
         state.next_pick.set(serial);
         let touch =
             beui::native::try_with_document(|document| document.input().touched()).unwrap_or(false);
-        state.picking.set(Some(crate::picking::Picking::new(
-            serial,
-            filter,
-            parent,
-            anchor,
-            touch,
-            Box::new(picked),
-        )));
+        let picking =
+            crate::picking::Picking::new(serial, filter, parent, anchor, touch, Box::new(picked));
+        state.picking.update(|picks| picks.push(picking));
     }
 
     fn cancel_pick(&self) {
         let state = state(*self);
-        if let Some(open) = state.picking.get_untracked() {
-            state.finish_pick(open.serial(), Ok(None));
+        if let Some(open) = state.open_pick() {
+            state.dismiss_pick(open.serial());
         }
     }
 
@@ -436,7 +431,8 @@ pub(crate) struct EditorState {
     /// The serial of the latest ask that one of its children take the keyboard
     /// (`keyboard-ask`).
     keyboard_asks: Cell<u64>,
-    pub(crate) picking: Signal<Option<crate::picking::Picking>>,
+    /// The pick that is open, the last, after those that still make a block and are out of sight.
+    pub(crate) picking: Signal<Vec<crate::picking::Picking>>,
     pub(crate) popped: Signal<Option<crate::popover::Popped>>,
     next_pick: Cell<u64>,
     pub(crate) picker_size: Cell<Option<Vec2>>,
@@ -488,7 +484,7 @@ impl EditorState {
             children: RefCell::default(),
             next_child: Cell::default(),
             keyboard_asks: Cell::default(),
-            picking: create_signal(None),
+            picking: create_signal(Vec::new()),
             popped: create_signal(None),
             next_pick: Cell::default(),
             picker_size: Cell::default(),
@@ -612,15 +608,29 @@ impl EditorState {
         try_with_document(|document| node.map(|node| document.window_of(node))).flatten()
     }
 
+    fn open_pick(&self) -> Option<crate::picking::Picking> {
+        let last = self.picking.with_untracked(|picks| picks.last().cloned());
+        last.filter(|picking| !picking.closing())
+    }
+
+    /// Closes the pick with nothing picked, once the block it makes is there if it makes one.
+    pub(crate) fn dismiss_pick(&self, serial: u64) {
+        let picks = self.picking.get_untracked();
+        let mut picks = picks.iter().filter(|picking| picking.serial() == serial);
+        if picks.any(|picking| !picking.closes_itself(self.editor)) {
+            self.finish_pick(serial, Ok(None));
+        }
+    }
+
     pub(crate) fn finish_pick(&self, serial: u64, answer: BlockPick) {
-        let Some(picking) = self
-            .picking
-            .get_untracked()
-            .filter(|picking| picking.serial() == serial)
-        else {
+        let picks = self.picking.get_untracked();
+        let (done, others): (Vec<_>, _) = picks
+            .into_iter()
+            .partition(|picking| picking.serial() == serial);
+        let Some(picking) = done.first() else {
             return;
         };
-        self.picking.set(None);
+        self.picking.set(others);
         picking.answer(self.editor, answer);
     }
 
