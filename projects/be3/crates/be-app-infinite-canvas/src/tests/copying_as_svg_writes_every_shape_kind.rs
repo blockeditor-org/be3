@@ -20,7 +20,11 @@ const EXPECTED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="286.6"
 
 fn placed(id: u128, shape: CanvasShape, center: CanvasPoint) -> CanvasEntity {
     let mut entity = shaped(Uuid::from_u128(id), shape);
-    entity.transform = CanvasTransform::new(center, CanvasPoint::new(60.0, 40.0), 0.0);
+    entity.set_transform(CanvasTransform::new(
+        center,
+        CanvasPoint::new(60.0, 40.0),
+        0.0,
+    ));
     entity.style.stroke_color = CanvasColor::Rgba {
         red: 30,
         green: 30,
@@ -50,14 +54,13 @@ fn copying_as_svg_writes_every_shape_kind() {
         &[CanvasPoint::new(-30.0, 60.0), CanvasPoint::new(30.0, 60.0)],
     );
     arrow.style.end_arrowhead = CanvasArrowhead::Arrow;
-    let mut freehand = path(
+    let freehand = stroke(
         Uuid::from_u128(5),
         &[CanvasPoint::new(60.0, 60.0), CanvasPoint::new(90.0, 70.0)],
+        vec![0.5, 0.5],
     );
-    freehand.shape = CanvasShape::Freehand;
-    freehand.pressures = vec![0.5, 0.5];
     let mut text = placed(6, CanvasShape::Text, CanvasPoint::new(160.0, 60.0));
-    text.transform.size = CanvasPoint::new(120.0, 40.0);
+    text.set_size(CanvasPoint::new(120.0, 40.0));
     text.text = RichText::new(
         "Hi there",
         vec![mark(0..2, BOLD), mark(3..8, ITALIC), mark(3..8, UNDERLINE)],

@@ -20,7 +20,7 @@ fn landed(zoom: f32, pan: Vec2, at: Pos2) -> CanvasPoint {
     let [card] = entities(&editor)
         .try_into()
         .expect("the dropped image makes one card");
-    card.transform.center
+    card.transform().center
 }
 
 #[test]

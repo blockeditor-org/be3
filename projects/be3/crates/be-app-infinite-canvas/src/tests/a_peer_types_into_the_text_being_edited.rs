@@ -20,12 +20,15 @@ fn peer_types(editor: &mut BeuiTest<CanvasRoot>, entity: Uuid, at: usize, typed:
 fn a_peer_types_into_the_text_being_edited() {
     let mut note = entity(Uuid::from_u128(1));
     note.shape = CanvasShape::Text;
-    note.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(220.0, 40.0), 0.0);
+    note.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(220.0, 40.0),
+        0.0,
+    ));
     note.text = "Hello".into();
     let mut other = note.clone();
     other.id = Uuid::from_u128(2);
-    other.transform.center = CanvasPoint::new(0.0, 80.0);
+    other.center_at(CanvasPoint::new(0.0, 80.0));
     other.text = "World".into();
     let mut editor = editor(&[note.clone(), other.clone()]);
     let field = format!("infinite-canvas.text.{}", note.id);

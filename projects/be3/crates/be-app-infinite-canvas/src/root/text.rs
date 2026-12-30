@@ -18,7 +18,7 @@ use beui_text_editor_core::schema::basic::Basic;
 use beui_text_editor_core::{EditorCommand, TextBuffer};
 use uuid::Uuid;
 
-use crate::geometry::{TEXT_INSET, WorldRect, flattened};
+use crate::geometry::{TEXT_INSET, WorldRect, line_of};
 
 use super::paint::{path_middle, resolve_color, with_opacity};
 use super::state::{CanvasState, TextEntry};
@@ -84,13 +84,13 @@ pub(crate) fn rich_state(entity: &CanvasEntity) -> TextAreaState {
 pub(crate) fn text_turn(entity: &CanvasEntity) -> f32 {
     match entity.shape {
         CanvasShape::Path | CanvasShape::Freehand => 0.0,
-        _ => entity.transform.rotation,
+        _ => entity.transform().rotation,
     }
 }
 
 pub(crate) fn text_box(entity: &CanvasEntity) -> Rect {
-    let center = entity.transform.center;
-    let size = entity.transform.size;
+    let center = entity.transform().center;
+    let size = entity.transform().size;
     Rect::from_min_max(
         pos2(center.x - size.x / 2.0, center.y - size.y / 2.0),
         pos2(center.x + size.x / 2.0, center.y + size.y / 2.0),
@@ -120,7 +120,7 @@ pub(crate) fn path_label_reach(entity: &CanvasEntity) -> WorldRect {
         .max()
         .unwrap_or(0) as f32;
     let half = CanvasPoint::new(widest * px * 0.35 + px, lines * px * 0.75 + px);
-    let center = path_middle(&flattened(&entity.world_points()));
+    let center = path_middle(&line_of(entity));
     WorldRect::from_points(
         CanvasPoint::new(center.x - half.x, center.y - half.y),
         CanvasPoint::new(center.x + half.x, center.y + half.y),

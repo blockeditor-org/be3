@@ -172,8 +172,8 @@ impl Tool {
     }
 }
 
-fn seeded(mut entity: CanvasEntity, id: Uuid, start: CanvasPoint) -> CanvasEntity {
-    entity.id = id;
+fn seeded(entity: CanvasEntity, id: Uuid, start: CanvasPoint) -> CanvasEntity {
+    let mut entity = entity.with_id(id);
     entity.style.seed = drawn_seed(entity.shape, start);
     entity
 }
@@ -377,8 +377,7 @@ pub(crate) fn gesture_entities(gesture: &Gesture) -> Vec<CanvasEntity> {
                     .iter()
                     .cloned()
                     .map(|mut entity| {
-                        entity.transform.center.x += delta.x;
-                        entity.transform.center.y += delta.y;
+                        entity.shift(CanvasPoint::new(delta.x, delta.y));
                         match snapped {
                             true => moved_to_whole_units(entity),
                             false => entity,
@@ -481,17 +480,16 @@ pub(crate) fn snapped_point(point: CanvasPoint, snapped: bool) -> CanvasPoint {
 }
 
 pub(crate) fn moved_to_whole_units(mut entity: CanvasEntity) -> CanvasEntity {
-    let transform = &mut entity.transform;
+    let transform = entity.transform();
     let corner = |center: f32, size: f32| center - size.abs() * 0.5;
     let left = corner(transform.center.x, transform.size.x);
     let top = corner(transform.center.y, transform.size.y);
-    transform.center.x += left.round() - left;
-    transform.center.y += top.round() - top;
+    entity.shift(CanvasPoint::new(left.round() - left, top.round() - top));
     entity
 }
 
 pub(crate) fn sized_to_whole_units(mut entity: CanvasEntity) -> CanvasEntity {
-    let transform = &mut entity.transform;
+    let mut transform = entity.transform();
     let whole = |center: &mut f32, size: &mut f32| {
         let (start, end) = (*center - *size * 0.5, *center + *size * 0.5);
         let (start, mut end) = (start.round(), end.round());
@@ -503,6 +501,7 @@ pub(crate) fn sized_to_whole_units(mut entity: CanvasEntity) -> CanvasEntity {
     };
     whole(&mut transform.center.x, &mut transform.size.x);
     whole(&mut transform.center.y, &mut transform.size.y);
+    entity.set_transform(transform);
     entity
 }
 
@@ -1172,13 +1171,10 @@ fn fit_to_child(entity: &CanvasEntity, intrinsic: Vec2) -> Option<CanvasEntity> 
     let scale = (room.x / intrinsic.x)
         .min(room.y / intrinsic.y)
         .clamp(f32::EPSILON, 1.0);
-    let bounds = entity_bounds(entity);
-    let size = direct_editor_entity_size(intrinsic, scale);
     let mut fitted = entity.clone();
     fitted.scale = scale;
-    fitted.transform.size = size;
     // About its centre, where the card was dropped or added, so a tall child stays in view.
-    fitted.transform.center = CanvasPoint::new(bounds.center().x, bounds.center().y);
+    fitted.set_size(direct_editor_entity_size(intrinsic, scale));
     Some(fitted)
 }
 
@@ -1699,7 +1695,7 @@ impl CanvasState {
 
     pub(crate) fn styled(&self, mut entity: CanvasEntity) -> CanvasEntity {
         entity.style = CanvasStyle {
-            seed: drawn_seed(entity.shape, entity.transform.center),
+            seed: drawn_seed(entity.shape, entity.transform().center),
             ..self.default_style()
         };
         entity
@@ -1860,7 +1856,7 @@ impl CanvasState {
             return false;
         };
         let fitted = fit_text(held.clone(), content);
-        let grown = fitted.transform != held.transform;
+        let grown = fitted.transform() != held.transform();
         if grown {
             self.record_update(vec![held], vec![fitted]);
         }
@@ -2080,7 +2076,7 @@ impl CanvasState {
             .filter_map(|(binding, end)| {
                 let binding = (*binding)?;
                 let target = self.entities.get(binding.entity)?;
-                Some([end, target.transform.to_world(binding.anchor)])
+                Some([end, target.transform().to_world(binding.anchor)])
             })
             .collect()
     }
@@ -2100,16 +2096,18 @@ impl CanvasState {
             .rev()
             .filter(|entity| entity.id != path && !entity.hidden && entity.shape.bindable())
             .find(|entity| {
-                let local = entity.transform.to_local(point);
+                let local = entity.transform().to_local(point);
                 let grown = CanvasPoint::new(
-                    local.x * entity.transform.size.x / (entity.transform.size.x + radius * 2.0),
-                    local.y * entity.transform.size.y / (entity.transform.size.y + radius * 2.0),
+                    local.x * entity.transform().size.x
+                        / (entity.transform().size.x + radius * 2.0),
+                    local.y * entity.transform().size.y
+                        / (entity.transform().size.y + radius * 2.0),
                 );
                 entity.shape.contains_local(grown)
             })
             .map(|entity| CanvasBinding {
                 entity: entity.id,
-                anchor: entity.shape.within(entity.transform.to_local(point)),
+                anchor: entity.shape.within(entity.transform().to_local(point)),
             })
     }
 
@@ -2214,10 +2212,12 @@ impl CanvasState {
             CanvasTransform::new(point, CanvasPoint::new(16.0, 32.0), 0.0),
         ));
         text.placeholder = "Text".into();
-        text.transform.size.y =
-            text.style.text_size.px() * text.text_style.line_height + 2.0 * TEXT_INSET;
-        text.transform.center =
-            CanvasPoint::new(point.x + text.transform.size.x / 2.0 - TEXT_INSET, point.y);
+        let height = text.style.text_size.px() * text.text_style.line_height + 2.0 * TEXT_INSET;
+        text.set_transform(CanvasTransform::new(
+            CanvasPoint::new(point.x + 16.0 / 2.0 - TEXT_INSET, point.y),
+            CanvasPoint::new(16.0, height),
+            0.0,
+        ));
         text
     }
 
@@ -2543,8 +2543,7 @@ impl CanvasState {
                     Alignment::VerticalCenter => (0.0, bounds.center().y - center.y),
                     Alignment::Bottom => (0.0, bounds.max.y - own.max.y),
                 };
-                entity.transform.center.x += dx;
-                entity.transform.center.y += dy;
+                entity.shift(CanvasPoint::new(dx, dy));
                 entity
             })
             .collect();
@@ -2584,8 +2583,8 @@ impl CanvasState {
                     false => first.y + step * index as f32,
                 };
                 match horizontal {
-                    true => entity.transform.center.x += wanted - center.x,
-                    false => entity.transform.center.y += wanted - center.y,
+                    true => entity.shift(CanvasPoint::new(wanted - center.x, 0.0)),
+                    false => entity.shift(CanvasPoint::new(0.0, wanted - center.y)),
                 }
                 entity
             })
@@ -3128,9 +3127,9 @@ pub(crate) fn selection_frame(
     match selected.as_slice() {
         [] => None,
         [entity] => Some(SelectionFrame {
-            center: entity.transform.center,
-            size: entity.transform.size,
-            rotation: entity.transform.rotation,
+            center: entity.transform().center,
+            size: entity.transform().size,
+            rotation: entity.transform().rotation,
         }),
         _ => selected
             .into_iter()
@@ -3151,9 +3150,9 @@ pub(crate) fn selected_outlines(
         .iter()
         .filter(|entity| selection.contains(&entity.id))
         .map(|entity| SelectionFrame {
-            center: entity.transform.center,
-            size: entity.transform.size,
-            rotation: entity.transform.rotation,
+            center: entity.transform().center,
+            size: entity.transform().size,
+            rotation: entity.transform().rotation,
         })
         .collect()
 }
@@ -3332,12 +3331,11 @@ impl CanvasState {
         };
         let entities: Vec<CanvasEntity> = blocks
             .into_iter()
-            .map(|(block_id, center, picture)| CanvasEntity {
-                block: Some(block_id),
-                ..CanvasEntity::new(
-                    CanvasShape::Editor,
-                    CanvasTransform::new(center, sized(picture), 0.0),
-                )
+            .map(|(block_id, center, picture)| {
+                let transform = CanvasTransform::new(center, sized(picture), 0.0);
+                let mut card = CanvasEntity::new(CanvasShape::Editor, transform);
+                card.block = Some(block_id);
+                card
             })
             .collect();
         let ids: HashSet<Uuid> = entities.iter().map(|entity| entity.id).collect();
@@ -3986,12 +3984,12 @@ impl CanvasState {
             return;
         };
         let wanted = CanvasPoint::new(size.x.max(MIN_SIZE), size.y.max(MIN_SIZE));
-        let held = frame.transform.size;
+        let held = frame.transform().size;
         if (wanted.x - held.x).abs() < 0.01 && (wanted.y - held.y).abs() < 0.01 {
             return;
         }
         let mut resized = frame.clone();
-        resized.transform.size = wanted;
+        resized.set_size(wanted);
         self.record_update(vec![frame], vec![resized]);
     }
 
@@ -4092,31 +4090,30 @@ impl CanvasState {
             let intrinsic_size = direct_editor_entity_size(intrinsic, scale);
             let desired = CanvasPoint::new(
                 match child.resize.horizontal() {
-                    true => entity.transform.size.x,
+                    true => entity.transform().size.x,
                     false => intrinsic_size.x,
                 },
                 match child.resize.vertical() {
-                    true => entity.transform.size.y,
+                    true => entity.transform().size.y,
                     false => intrinsic_size.y,
                 },
             );
-            let unchanged = (entity.transform.size.x - desired.x).abs() < 0.01
-                && (entity.transform.size.y - desired.y).abs() < 0.01
-                && entity.transform.rotation == 0.0;
+            let unchanged = (entity.transform().size.x - desired.x).abs() < 0.01
+                && (entity.transform().size.y - desired.y).abs() < 0.01
+                && entity.transform().rotation == 0.0;
             let first = self.waits_for_size(entity.id);
             let updated = (!unchanged).then(|| {
                 let bounds = entity_bounds(&entity);
                 let mut updated = entity.clone();
-                updated.transform.size = desired;
-                updated.transform.rotation = 0.0;
                 // About its centre at first, as `fit_to_child` has it, and then from its corner.
-                updated.transform.center = match first {
-                    true => CanvasPoint::new(bounds.center().x, bounds.center().y),
+                let center = match first {
+                    true => bounds.center(),
                     false => CanvasPoint::new(
                         bounds.min.x + desired.x * 0.5,
                         bounds.min.y + desired.y * 0.5,
                     ),
                 };
+                updated.set_transform(CanvasTransform::new(center, desired, 0.0));
                 updated
             });
             // A card just added takes its first size in the add's step, whatever its resize.
@@ -4170,12 +4167,15 @@ fn fit_text(mut entity: CanvasEntity, content: Vec2) -> CanvasEntity {
     let text_style = entity.text_style;
     let mut size = text_box_size(&text_style, entity.style.text_size.px(), content);
     if text_style.wrap {
-        size = CanvasPoint::new(entity.transform.size.x, entity.transform.size.y.max(size.y));
+        size = CanvasPoint::new(
+            entity.transform().size.x,
+            entity.transform().size.y.max(size.y),
+        );
     }
-    if (entity.transform.size.x - size.x).abs() >= 0.5
-        || (entity.transform.size.y - size.y).abs() >= 0.5
+    if (entity.transform().size.x - size.x).abs() >= 0.5
+        || (entity.transform().size.y - size.y).abs() >= 0.5
     {
-        entity.transform = text_grown(entity.transform, &text_style, size);
+        entity.set_transform(text_grown(entity.transform(), &text_style, size));
     }
     entity
 }

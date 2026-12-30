@@ -14,11 +14,11 @@ fn drawn_lines(editor: &BeuiTest<CanvasRoot>, before: &[Uuid]) -> Vec<CanvasEnti
 #[test]
 fn with_binding_off_or_ctrl_held_a_line_drawn_onto_a_shape_stays_free() {
     let mut rectangle = card();
-    rectangle.transform = CanvasTransform::new(
+    rectangle.set_transform(CanvasTransform::new(
         CanvasPoint::new(150.0, 0.0),
         CanvasPoint::new(100.0, 160.0),
         0.0,
-    );
+    ));
     let mut bound = path(
         Uuid::from_u128(3),
         &[CanvasPoint::new(-150.0, 60.0), CanvasPoint::new(96.0, 60.0)],

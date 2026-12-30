@@ -55,7 +55,7 @@ fn an_arrow_end_bound_to_a_shape_follows_it_and_stays_when_it_is_removed() {
         "the end stops short of the rectangle's near edge"
     );
 
-    target.transform.center = CanvasPoint::new(200.0, 300.0);
+    target.center_at(CanvasPoint::new(200.0, 300.0));
     run(
         &mut content,
         InfiniteCanvasOperation::Update {

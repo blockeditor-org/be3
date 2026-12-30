@@ -13,11 +13,11 @@ projects/be3/guides/blocks/content_types.md). Before the canvas is frozen
 - **One relation:** `Entity::children`, a `List<Entity>` on every entity, its order the order they are
   drawn in. A group is a shape of its own without a look or a size, its box worked out from what it
   holds. `group_id` goes.
-- **Each thing has its own space.** `position` and `rotation` (`Placed`) say where that lies in its
-  holder's, and `area` is its box in it, or a path's points. So moving a holder is one write, a resize
-  writes `area` alone and leaves what is held, and an arrow, whose ends name what they are bound to, is
-  worked out through the holders of both ends. A holder never scales: resizing a group writes what it
-  holds. Reading applies a holder's turn, though nothing writes one yet.
+- **Each thing has its own space**, which `position` and `rotation` (`Placed`) put in its holder's
+  (projects/be3/guides/canvas.md, "The model"). So moving a holder is one write, a resize leaves what
+  is held, and an arrow, whose ends name what they are bound to, is worked out through the holders of both
+  ends. A holder never scales: resizing a group writes what it holds. Reading applies a holder's turn,
+  though nothing writes one yet.
 - **A kind of holder a build does not know** is a locked dashed box with what it holds in place. So one
   that arranges what it holds writes the positions.
 - **Inside** is what the pointer says: the topmost unlocked frame under it, where the press began for
@@ -42,15 +42,10 @@ projects/be3/guides/blocks/content_types.md). Before the canvas is frozen
 
 ## Steps
 
-1. **Positions and points.** `center`, `points_frame` and points told as parts of the box go; `position`,
-   `rotation` and `area` come, and a path has one form: points with ids in its own space, a pen's stroke a
-   series. Everything still lies on the canvas itself. With it: a bound arrow no longer jumps as it is
-   edited, a copied one binds to the copies or to nothing, and one is settled when a block it points to
-   is deleted. Two people who move a line and bend it at once both keep what they did.
-2. **`children` and groups.** Depends on: step 1.
-   `be`, exported and imported files, and presentations' templates keep the nesting too.
-3. **Frames** hold, take in and let go by the pointer, and export what they hold. Depends on: step 2.
+1. **`children` and groups.** `be`, exported and imported files, and presentations' templates keep the
+   nesting too.
+2. **Frames** hold, take in and let go by the pointer, and export what they hold. Depends on: step 1.
    What a frame of a drag costs is measured before and after, with 1,000 things in the frame and with
    1,000 beside it; what is held is drawn beneath its holder's node, so that a drag changes one transform.
-4. **The layers panel is a tree.** Dragging a row in or out leaves the thing where it shows.
-   Depends on: step 2.
+3. **The layers panel is a tree.** Dragging a row in or out leaves the thing where it shows.
+   Depends on: step 1.

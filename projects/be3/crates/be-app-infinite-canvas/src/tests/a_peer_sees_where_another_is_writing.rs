@@ -28,12 +28,15 @@ fn shown_cursor(editor: &mut BeuiTest<CanvasRoot>) -> Option<CanvasCursor> {
 fn a_peer_sees_where_another_is_writing() {
     let mut note = entity(Uuid::from_u128(1));
     note.shape = CanvasShape::Text;
-    note.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(220.0, 40.0), 0.0);
+    note.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(220.0, 40.0),
+        0.0,
+    ));
     note.text = "Hello world".into();
     let mut shape = card();
     shape.id = Uuid::from_u128(2);
-    shape.transform.center = CanvasPoint::new(0.0, 140.0);
+    shape.center_at(CanvasPoint::new(0.0, 140.0));
     shape.text = "Box".into();
     let mut writer = editor(&[note.clone(), shape.clone()]);
     let mut watcher = editor(&[note.clone(), shape.clone()]);

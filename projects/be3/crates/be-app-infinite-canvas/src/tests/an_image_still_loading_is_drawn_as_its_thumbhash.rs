@@ -9,8 +9,11 @@ fn an_image_still_loading_is_drawn_as_its_thumbhash() {
     let mut placed = entity(Uuid::from_u128(1));
     placed.shape = CanvasShape::Editor;
     placed.block = Some(picture);
-    placed.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(240.0, 180.0), 0.0);
+    placed.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(240.0, 180.0),
+        0.0,
+    ));
     let pixels: Vec<u8> = (0..32 * 24)
         .flat_map(|at: u32| {
             let (x, y) = (at % 32, at / 32);

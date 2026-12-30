@@ -14,7 +14,7 @@ fn a_painted_scaled_raster_layer_duplicates_with_its_pixels_and_scale() {
         panic!("Ctrl+D adds one layer");
     };
     assert_eq!(
-        copy.transform,
+        copy.transform(),
         CanvasTransform::new(
             CanvasPoint::new(24.0, 24.0),
             CanvasPoint::new(16.0, 16.0),
@@ -49,7 +49,7 @@ fn a_painted_scaled_raster_layer_duplicates_with_its_pixels_and_scale() {
         panic!("an Alt-drag adds one layer");
     };
     assert_eq!(held, &original, "and leaves the original where it was");
-    assert_eq!(dragged.transform.size, CanvasPoint::new(16.0, 16.0));
-    assert_eq!(dragged.transform.center, CanvasPoint::new(20.0, 0.0));
+    assert_eq!(dragged.transform().size, CanvasPoint::new(16.0, 16.0));
+    assert_eq!(dragged.transform().center, CanvasPoint::new(20.0, 0.0));
     assert_eq!(raster_of(&editor, dragged.id), raster_of(&editor, layer));
 }

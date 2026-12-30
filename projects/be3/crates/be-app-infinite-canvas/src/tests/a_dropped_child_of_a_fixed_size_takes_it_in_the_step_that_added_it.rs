@@ -10,7 +10,7 @@ fn a_dropped_child_of_a_fixed_size_takes_it_in_the_step_that_added_it() {
     // An image, say: the person cannot resize its card, and its child tells its size. The card
     // stays about where it was dropped.
     let mut editor = dropped();
-    let at = |editor: &_| entities(editor)[0].transform.center;
+    let at = |editor: &_| entities(editor)[0].transform().center;
     let dropped_at = at(&editor);
     report_as(&mut editor, Some(Vec2::new(300.0, 200.0)), ResizeMode::None);
     let [card] = entities(&editor)
