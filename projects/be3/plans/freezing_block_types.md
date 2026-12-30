@@ -7,7 +7,8 @@ are (projects/be3/guides/frozen_formats.md, which says what is frozen and how a 
 
 Freezing a root freezes all it holds, so they are more than their names say:
 
-- database: `Database`, `DatabaseSchema` and `DatabaseView`, three block types;
+- database: `Database`, a table with its fields and its own view; `DatabaseView`, another view of one; and
+  `DatabaseSchema`, the fields of a canvas's components;
 - canvas: the canvas's document, with rich text, `Grid` and `DatabaseValue`, which its components hold.
 
 ## What the history shows

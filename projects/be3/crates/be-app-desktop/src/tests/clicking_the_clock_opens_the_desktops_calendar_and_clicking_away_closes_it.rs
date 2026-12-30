@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::Key;
-use be_type_database::database_view::DatabaseView;
+use be_type_database::database::Database;
 
 use super::*;
 
@@ -27,7 +27,7 @@ fn clicking_the_clock_opens_the_desktops_calendar_and_clicking_away_closes_it() 
         .store()
         .block(calendar)
         .expect("the calendar block was created");
-    assert_eq!(info.block_type, DatabaseView::CONTENT_TYPE);
+    assert_eq!(info.block_type, Database::CONTENT_TYPE);
     assert_eq!(
         info.parent,
         Some(BlockParent::Block(desktop)),
@@ -73,7 +73,7 @@ fn clicking_the_clock_opens_the_desktops_calendar_and_clicking_away_closes_it() 
     let created = fixture.test.store().created();
     assert_eq!(
         (created.len(), created.last()),
-        (3, Some(&calendar)),
+        (1, Some(&calendar)),
         "the calendar is created once"
     );
 }

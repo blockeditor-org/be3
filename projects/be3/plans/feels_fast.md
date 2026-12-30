@@ -224,9 +224,6 @@ in a tab the keyboard is in gets it at once.
   block's content, its session state, its settings, its view.
 - The New menu (92 / 126, a step of 67) and the settings (357 the first time) are openings too: find what
   their first pictures wait for or build.
-- Set aside: a type says in its module's answer which references are read with it (a view's database, a
-  database's schema), so the stack reads them along. It spares a database 20–30 ms and nothing else
-  anything, for a declaration every type module's answer carries.
 - Set aside: the root goes on between two frames with what its apps sent, and asks an app that needs a
   frame for it ahead of the next. Texts opened one after another showed in 87 / 81 instead of 95 / 86 (small,
   first / again) and 116 / 100 instead of 123 / 99 (large): medians of five alternating rounds of three

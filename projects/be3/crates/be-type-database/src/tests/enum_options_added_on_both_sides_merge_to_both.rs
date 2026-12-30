@@ -2,16 +2,13 @@ use super::*;
 
 #[test]
 fn enum_options_added_on_both_sides_merge_to_both() {
-    let (field, add) = DatabaseSchema::add_field("Status", DatabaseFieldType::Enum);
-    let (todo, add_todo) = DatabaseSchema::add_enum_option(field, "Todo");
-    let base = edited(&DatabaseSchemaContent::default(), [add, add_todo]);
-    let (doing, add_doing) = DatabaseSchema::add_enum_option(field, "Doing");
+    let (field, add) = Database::add_field("Status", DatabaseFieldType::Enum);
+    let (todo, add_todo) = SchemaField::add_option(field, "Todo");
+    let base = edited(&DatabaseContent::default(), [add, add_todo]);
+    let (doing, add_doing) = SchemaField::add_option(field, "Doing");
     let ours = edited(&base, [add_doing]);
-    let (done, add_done) = DatabaseSchema::add_enum_option(field, "Done");
-    let theirs = edited(
-        &base,
-        [add_done, DatabaseSchema::rename_enum_option(todo, "To do")],
-    );
+    let (done, add_done) = SchemaField::add_option(field, "Done");
+    let theirs = edited(&base, [add_done, EnumOption::rename(todo, "To do")]);
 
     let (merged, conflicts) = merged(&base, &ours, &theirs);
 

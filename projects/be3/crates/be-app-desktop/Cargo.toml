@@ -12,6 +12,7 @@ be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
+be-sdk-database = { path = "../be-sdk-database" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-sdk-shell = { path = "../be-sdk-shell" }
 be-type-database = { path = "../be-type-database" }

@@ -11,7 +11,10 @@ fn a_filter_on_a_checkbox_asks_for_the_value_it_holds() {
         fixture.set(row, name, DatabaseValue::String(title.into()));
         fixture.set(row, paid, DatabaseValue::Boolean(row == 0));
     }
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
     fixture.settle();
     let shown = |fixture: &Fixture| {
         [0, 1].map(|row| {

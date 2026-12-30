@@ -1,14 +1,17 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::be_block_content::{Edit, Misread, unread as unread_words};
+use be_sdk_beui::be_block_content::{Edit, Misread, ObjectId, unread as unread_words};
 use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_database::{ChoiceMark, choice_color_label, choice_glyph, choice_icon_label};
-use be_type_database::database::DatabaseContent;
+use be_sdk_database::{
+    ChoiceMark, choice_color_label, choice_glyph, choice_icon_label, watch_fields,
+};
 use be_type_database::database::DatabaseValue;
+use be_type_database::database::{Database, DatabaseContent};
 use be_type_database::database_schema::{
     ChoiceColor, ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType,
-    DatabaseNumberOptions, DatabaseNumberScale, DatabaseSchema, DatabaseSchemaContent,
+    DatabaseNumberOptions, DatabaseNumberScale, DatabaseSchema, DatabaseSchemaContent, EnumOption,
+    HoldsFields, SchemaField,
 };
 
 use be_sdk_beui::beui::icons::{
@@ -19,7 +22,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
 use be_sdk_beui::{
-    BlockFilter, ChildTarget, ContentProjection, Editor, EditorExt, LiveExt, watch_block_label,
+    BlockFilter, ChildTarget, Editor, EditorExt, LiveExt, RelatedContent, watch_block_label,
 };
 use uuid::Uuid;
 
@@ -27,18 +30,55 @@ use super::field_line_count;
 use be_sdk_beui::beui::TextAlign;
 use beui::{Align, Direction, Justify};
 
+/// Whose fields these are.
 #[derive(Clone, Copy)]
-struct Schema(ContentProjection<DatabaseSchemaContent>);
+pub enum Schema {
+    Table(RelatedContent<DatabaseContent>),
+    /// Those of a canvas's components.
+    Components(RelatedContent<DatabaseSchemaContent>),
+}
 
 impl Schema {
-    fn operate(self, edit: Edit) {
-        self.0.operate(edit);
+    fn fields(self) -> Memo<Vec<DatabaseField>> {
+        watch_fields(match self {
+            Self::Table(table) => table.objects(ObjectId::ROOT, Database::FIELDS),
+            Self::Components(schema) => schema.objects(ObjectId::ROOT, DatabaseSchema::FIELDS),
+        })
     }
 
-    fn edit(self, edit: impl FnOnce(&DatabaseSchemaContent) -> Edit) {
-        if let Ok(edit) = self.0.read(edit) {
-            self.0.operate(edit);
+    fn operate(self, edit: Edit) {
+        match self {
+            Self::Table(table) => table.operate(edit),
+            Self::Components(schema) => schema.operate(edit),
         }
+    }
+
+    fn add_field(self) {
+        let (name, field_type) = ("Field", DatabaseFieldType::String);
+        self.operate(match self {
+            Self::Table(_) => Database::add_field(name, field_type).1,
+            Self::Components(_) => DatabaseSchema::add_field(name, field_type).1,
+        });
+    }
+
+    fn move_field(self, field: Uuid, after: Option<Uuid>) {
+        let edit = match self {
+            Self::Table(table) => table.read(|table| Database::move_field(table, field, after)),
+            Self::Components(schema) => {
+                schema.read(|schema| DatabaseSchema::move_field(schema, field, after))
+            }
+        };
+        self.operate(edit.unwrap_or_default());
+    }
+
+    fn set_field_type(self, field: Uuid, kind: DatabaseFieldType) {
+        let edit = match self {
+            Self::Table(table) => table.read(|table| Database::set_field_type(table, field, kind)),
+            Self::Components(schema) => {
+                schema.read(|schema| DatabaseSchema::set_field_type(schema, field, kind))
+            }
+        };
+        self.operate(edit.unwrap_or_default());
     }
 }
 
@@ -48,6 +88,29 @@ const NAME_WIDTH: Size = Size::Custom(240.0);
 const NUMBER_WIDTH: Size = Size::Custom(120.0);
 const INTRINSIC_WIDTH: f32 = 600.0;
 const ROW_HEIGHT: f32 = 40.0;
+
+/// The fields of a canvas's components, a block of their own.
+#[component]
+pub fn ComponentsEditor(editor: Editor) -> NodeId {
+    let block = editor.block_id();
+    let content = RelatedContent::following(editor, create_memo(move || Some(block)));
+    let schema = Schema::Components(content);
+    let rows = schema.fields();
+    create_effect(move || {
+        let (lines, count) = rows.with(|rows| {
+            (
+                rows.iter().map(field_line_count).sum::<usize>() + 2,
+                rows.len(),
+            )
+        });
+        let height = ROW_HEIGHT * lines as f32 + SECTION_SPACING.px() * count as f32;
+        editor.set_intrinsic_size(Vec2::new(INTRINSIC_WIDTH, height));
+    });
+
+    view! {
+        <SchemaView editor={editor} schema={schema} />
+    }
+}
 
 const FIELD_TYPES: [(DatabaseFieldType, &str, Glyph); 9] = [
     (DatabaseFieldType::String, "Text", ICON_TEXT_ALIGN_START),
@@ -85,31 +148,16 @@ fn number_scale_label(scale: DatabaseNumberScale) -> &'static str {
 }
 
 #[component]
-pub fn SchemaView(editor: Editor) -> NodeId {
-    let schema = editor.content_signal::<DatabaseSchemaContent>(editor.block_id());
-    let rows = schema.project(|schema| schema.root().fields());
-    let schema = Schema(schema);
+pub fn SchemaView(editor: Editor, schema: Schema) -> NodeId {
+    let rows = schema.fields();
     let keys = create_memo(move || {
         rows.with(|rows| rows.iter().map(|field| field.id).collect::<Vec<Uuid>>())
     });
     let read_only = create_memo(move || !editor.editable().get());
 
-    create_effect(move || {
-        let (lines, count) = rows.with(|rows| {
-            (
-                rows.iter().map(field_line_count).sum::<usize>() + 2,
-                rows.len(),
-            )
-        });
-        let height = ROW_HEIGHT * lines as f32 + SECTION_SPACING.px() * count as f32;
-        editor.set_intrinsic_size(Vec2::new(INTRINSIC_WIDTH, height));
-    });
-
-    let add = move || {
-        schema.operate(DatabaseSchema::add_field("Field", DatabaseFieldType::String).1);
-    };
+    let add = move || schema.add_field();
     let moved = move |moved: ReorderMove<Uuid, Uuid>| {
-        schema.edit(|schema| DatabaseSchema::move_field(schema, moved.payload, moved.after));
+        schema.move_field(moved.payload, moved.after);
     };
     let name = move |id: Uuid| {
         rows.with_untracked(|rows| {
@@ -133,7 +181,7 @@ pub fn SchemaView(editor: Editor) -> NodeId {
     };
 
     view! {
-        <Page title="Fields">
+        <Page>
             <Reorder
                 value={keys}
                 payload={Func::new(|id: Uuid| Some(id))}
@@ -210,16 +258,16 @@ fn FieldRow(
     });
     let off = create_memo(move || read_only.get() || newer.get());
     let renamed = move |name: String| {
-        schema.operate(DatabaseSchema::rename_field(id, name));
+        schema.operate(SchemaField::rename(id, name));
     };
     let retyped = move |selected: Option<DatabaseFieldType>| {
         let Some(kind) = selected else {
             return;
         };
-        schema.edit(|schema| DatabaseSchema::set_field_type(schema, id, kind));
+        schema.set_field_type(id, kind);
     };
     let remove = move || {
-        schema.operate(DatabaseSchema::remove_field(id));
+        schema.operate(SchemaField::remove(id));
     };
     let glyph = create_memo(move || {
         kind.get()
@@ -388,7 +436,7 @@ fn NumberOptions(
         let Some(scale) = selected else {
             return;
         };
-        schema.operate(DatabaseSchema::set_scale(id, scale));
+        schema.operate(SchemaField::set_scale(id, scale));
     };
     view! {
         <List spacing=ROW_SPACING>
@@ -484,9 +532,9 @@ impl Bound {
 
     fn set(self, field: Uuid, value: Option<f64>) -> Edit {
         match self {
-            Bound::Minimum => DatabaseSchema::set_minimum(field, value),
-            Bound::Maximum => DatabaseSchema::set_maximum(field, value),
-            Bound::Step => DatabaseSchema::set_step(field, value),
+            Bound::Minimum => SchemaField::set_minimum(field, value),
+            Bound::Maximum => SchemaField::set_maximum(field, value),
+            Bound::Step => SchemaField::set_step(field, value),
         }
     }
 }
@@ -552,7 +600,7 @@ fn EnumOptions(
     let add = move || {
         let count = field
             .with_untracked(|field| field.as_ref().map_or(0, |field| field.enum_options.len()));
-        schema.operate(DatabaseSchema::add_enum_option(id, format!("Option {}", count + 1)).1);
+        schema.operate(SchemaField::add_option(id, format!("Option {}", count + 1)).1);
     };
     view! {
         <Frame padding={Padding::ZERO.left(Space::Xl3)}>
@@ -606,17 +654,17 @@ fn EnumOptionRow(
         field.with(|field| field.as_ref().and_then(DatabaseField::default_value) == Some(&option))
     });
     let renamed = move |name: String| {
-        schema.operate(DatabaseSchema::rename_enum_option(option_id, name));
+        schema.operate(EnumOption::rename(option_id, name));
     };
     let remove = move || {
-        schema.operate(DatabaseSchema::remove_enum_option(option_id));
+        schema.operate(EnumOption::remove(option_id));
     };
     let close = move |on: bool| {
-        schema.operate(DatabaseSchema::set_option_closed(option_id, on));
+        schema.operate(EnumOption::set_closed(option_id, on));
     };
     let defaulted = move |on: bool| {
         let value = on.then_some(DatabaseValue::Enum(option_id));
-        schema.operate(DatabaseSchema::set_default(id, value));
+        schema.operate(SchemaField::set_default(id, value));
     };
     let mover = move |by: isize| {
         let order: Vec<Uuid> = field.with_untracked(|field| {
@@ -640,7 +688,7 @@ fn EnumOptionRow(
         let mut moved = order.clone();
         moved.remove(at);
         let after = to.checked_sub(1).map(|before| moved[before]);
-        schema.operate(DatabaseSchema::move_enum_option(id, option_id, after));
+        schema.operate(SchemaField::move_option(id, option_id, after));
     };
     let color_label = create_memo(move || {
         let color = || option.with(|option| choice_color_label(option.color));
@@ -671,7 +719,7 @@ fn EnumOptionRow(
                             label={choice_icon_label(icon)}
                             glyph={choice_glyph(icon)}
                             @test_id={format!("database-schema.enum.{id}.{option_id}.icon.{}", icon.name())}
-                            on_click={move || schema.operate(DatabaseSchema::set_option_icon(option_id, icon))}
+                            on_click={move || schema.operate(EnumOption::set_icon(option_id, icon))}
                         />
                     </ForEach>
                 }}
@@ -697,7 +745,7 @@ fn EnumOptionRow(
                         <MenuItem
                             label={choice_color_label(color)}
                             @test_id={format!("database-schema.enum.{id}.{option_id}.color.{}", color.name())}
-                            on_click={move || schema.operate(DatabaseSchema::set_option_color(option_id, color))}
+                            on_click={move || schema.operate(EnumOption::set_color(option_id, color))}
                         />
                     </ForEach>
                 }}
@@ -781,7 +829,7 @@ fn BlockOptions(
         let Some(block_type) = selected else {
             return;
         };
-        schema.operate(DatabaseSchema::set_block_type(id, block_type));
+        schema.operate(SchemaField::set_block_type(id, block_type));
     };
     view! {
         <Frame padding={Padding::ZERO.left(Space::Xl3)}>
@@ -853,17 +901,17 @@ fn RelationOptions(
             },
             button,
             move |picked| {
-                schema.operate(DatabaseSchema::set_links_to(id, Some(picked.block_id)));
+                schema.operate(SchemaField::set_links_to(id, Some(picked.block_id)));
             },
         );
     };
     let multiple = create_memo(move || options.get().multiple);
     let inverse = create_memo(move || options.get().inverse);
     let remultiplied = move |multiple: bool| {
-        schema.operate(DatabaseSchema::set_multiple(id, multiple));
+        schema.operate(SchemaField::set_multiple(id, multiple));
     };
     let renamed = move |inverse: String| {
-        schema.operate(DatabaseSchema::set_inverse(id, inverse));
+        schema.operate(SchemaField::set_inverse(id, inverse));
     };
     view! {
         <Frame padding={Padding::ZERO.left(Space::Xl3)}>

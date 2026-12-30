@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use be_block_model::{
-    Anchor, BlockRef, Change, Document, Edit, List, Map, Misread, Model, ObjectId,
+    Anchor, BlockRef, Change, Document, Edit, FieldRef, List, Map, Misread, Model, ObjectId,
 };
 use be_wasm_schema::{Schema, Unknown};
 use uuid::Uuid;
@@ -9,9 +9,10 @@ use uuid::Uuid;
 use be_block_content::{ChildChange, Root, unread};
 
 use crate::database_schema::{
-    DatabaseField, DatabaseFieldType, DatabaseRelationOptions, DatabaseSchema,
+    DatabaseField, DatabaseFieldType, DatabaseRelationOptions, HoldsFields, SchemaField,
+    read_fields, title_field,
 };
-use crate::database_view::ColumnRef;
+use crate::database_view::{ColumnRef, DatabaseView};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(
@@ -159,12 +160,23 @@ pub fn relinked(
     })
 }
 
-#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[derive(Clone, Debug, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct Database {
-    pub schema: Option<BlockRef>,
     pub prefix: String,
     pub rows: List<DatabaseRow>,
+    pub fields: List<SchemaField>,
+    /// The text field that names a row, once the first of them might become another: until then,
+    /// and once it is no text field, it is the first (`title_field`).
+    pub title: Option<Uuid>,
+    /// The table's own view, `Database::VIEW_ID`, and nothing else: any other is a block.
+    pub view: List<DatabaseView>,
+}
+
+impl Default for Database {
+    fn default() -> Self {
+        Self::viewed(DatabaseView::default())
+    }
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -316,26 +328,21 @@ pub struct Inverse {
     pub rows: BTreeMap<Uuid, Vec<RowRef>>,
 }
 
-pub fn inverses(
-    target: Uuid,
-    source: Uuid,
-    database: &Database,
-    schema: &DatabaseSchema,
-) -> Vec<Inverse> {
+pub fn inverses(target: Uuid, source: Uuid, database: &Database) -> Vec<Inverse> {
     inverses_of(
         target,
         source,
         database.rows.iter().map(|row| (row.id, &row.value)),
-        schema,
+        &database.fields(),
     )
 }
 
-/// The fields of `schema` that the rows of `target` show the other way round.
+/// Those of `fields` that the rows of `target` show the other way round.
 pub fn inverse_fields(
     target: Uuid,
-    schema: &DatabaseSchema,
-) -> impl Iterator<Item = DatabaseField> {
-    schema.fields().into_iter().filter(move |field| {
+    fields: &[DatabaseField],
+) -> impl Iterator<Item = &DatabaseField> {
+    fields.iter().filter(move |field| {
         field.field_type == DatabaseFieldType::Relation
             && field.relation_options.database == Some(target)
             && !field.relation_options.inverse.trim().is_empty()
@@ -346,9 +353,9 @@ pub fn inverses_of<'a>(
     target: Uuid,
     source: Uuid,
     rows: impl IntoIterator<Item = (ObjectId, &'a DatabaseRow)>,
-    schema: &DatabaseSchema,
+    fields: &[DatabaseField],
 ) -> Vec<Inverse> {
-    let fields: Vec<_> = inverse_fields(target, schema).collect();
+    let fields: Vec<_> = inverse_fields(target, fields).collect();
     if fields.is_empty() {
         return Vec::new();
     }
@@ -358,7 +365,7 @@ pub fn inverses_of<'a>(
         .map(|field| {
             let mut linked_from: BTreeMap<Uuid, Vec<RowRef>> = BTreeMap::new();
             for (id, row) in &rows {
-                let linked = row.cell(&field).map_or_else(Vec::new, CellValue::links);
+                let linked = row.cell(field).map_or_else(Vec::new, CellValue::links);
                 for link in linked.into_iter().filter(|link| link.database == target) {
                     linked_from.entry(link.row).or_default().push(RowRef {
                         database: source,
@@ -490,17 +497,27 @@ fn short_code(text: &str) -> String {
 }
 
 impl Database {
-    pub fn with_schema(schema: Uuid) -> Self {
+    /// The table's own view, the same in every table, so that two people's changes to it meet.
+    pub const VIEW_ID: ObjectId =
+        ObjectId::from_uuid(Uuid::from_u128(0x6461_7461_6261_7365_2d6f_776e_2d76_6965));
+
+    /// An empty table that shows itself as `view` says.
+    pub fn viewed(view: DatabaseView) -> Self {
         Self {
-            schema: Some(BlockRef(schema)),
-            ..Self::default()
+            prefix: String::new(),
+            rows: List::default(),
+            fields: List::default(),
+            title: None,
+            view: List::with_ids([(Self::VIEW_ID, view)]),
         }
     }
 
-    pub fn set_schema(schema: Uuid) -> Edit {
-        Self::SCHEMA
-            .set(ObjectId::ROOT, &Some(BlockRef(schema)))
-            .into()
+    pub fn fields(&self) -> Vec<DatabaseField> {
+        read_fields(&self.fields)
+    }
+
+    pub fn title_field(&self) -> Option<Uuid> {
+        title_field(&self.fields(), self.title)
     }
 
     pub fn set_prefix(prefix: impl Into<String>) -> Edit {
@@ -681,13 +698,24 @@ impl Database {
     }
 }
 
+impl HoldsFields for Database {
+    const HELD: FieldRef<Self, List<SchemaField>> = Self::FIELDS;
+
+    fn keeping_title(content: &Document<Self>, change: Change) -> Edit {
+        let named = content.field(ObjectId::ROOT, Self::TITLE);
+        let title = title_field(&Self::fields_of(content), named);
+        let title = title.filter(|title| named != Some(*title));
+        let kept = title.map(|title| Self::TITLE.set(ObjectId::ROOT, &Some(title)));
+        kept.into_iter().chain([change]).collect()
+    }
+}
+
 impl Root for Database {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x0064_6174_6162_6173_652d_626c_6f63_6b01);
 
     /// One document per row, keyed by its id and named by its short id: its non-empty text
-    /// (`String`) cells, one per line, in the order of their field ids (the schema that orders
-    /// and names the fields is another block). Other cells are not indexed. A tracker's issues
-    /// are rows and answer the same way.
+    /// (`String`) cells, one per line, in the order of their fields. Other cells are not
+    /// indexed. A tracker's issues are rows and answer the same way.
     fn search_text_in(
         document: &Document<Self>,
         _: &std::collections::HashSet<be_block_content::PartRef>,
@@ -697,10 +725,9 @@ impl Root for Database {
             .rows
             .iter()
             .map(|row| {
-                let cells: Vec<&str> = row
-                    .values
-                    .values()
-                    .filter_map(|value| match value {
+                let cells = database.fields.iter();
+                let cells: Vec<&str> = cells
+                    .filter_map(|field| match row.values.get(&field.id.as_uuid())? {
                         DatabaseValue::String(text) if !text.is_empty() => Some(text.as_str()),
                         _ => None,
                     })
@@ -725,6 +752,13 @@ impl Root for Database {
             DatabaseValue::Block(block) if *block == old => Some(new.map(DatabaseValue::Block)),
             _ => None,
         };
+        let rest = new.map_or_else(Edit::default, |new| {
+            let mut edit = Self::fields_relinked(document, old, new);
+            let view = document.read::<DatabaseView>(Self::VIEW_ID);
+            let view = view.map(|view| view.relinked(Self::VIEW_ID, old, new));
+            edit.0.extend(view.unwrap_or_default().0);
+            edit
+        });
         Some(
             document
                 .referencing::<DatabaseRow>(old)
@@ -742,6 +776,7 @@ impl Root for Database {
                     });
                     values.chain(page).chain(links).collect::<Vec<_>>()
                 })
+                .chain(rest.0)
                 .collect(),
         )
     }
