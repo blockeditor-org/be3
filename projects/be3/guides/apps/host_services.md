@@ -158,7 +158,7 @@ Notes on particular calls:
   stashes what it showed under the restore, which the order takes as a
   barrier; history never prunes a stash. An edit the server was sent and had not
   answered as the connection dropped would be left out of the bookmark, so a restore
-  is refused until the server is back (`Replicas::in_doubt`).
+  is refused until the server is back (`Replicas::replace`, `Replicas::in_doubt`).
 - Notifications to a block's members who have no connection open
   (projects/be3/guides/blocks/server.md, "Notifications") go with a signed log's entry:
   an append names what it tells them (`Along::announcement`: chat's sends tell

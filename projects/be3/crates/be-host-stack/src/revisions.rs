@@ -6,7 +6,6 @@ use be_block_client::{ClientError, Peer};
 use be_block_commit::CommitId;
 use be_block_content::unopened;
 use be_sdk_api::Revision;
-use be_sdk_type_api::Change;
 use uuid::Uuid;
 
 use super::{
@@ -16,10 +15,6 @@ use super::{
     version::Here,
     worker::{Command, Store, reach_may_change},
 };
-
-/// Why a restore is refused as `Replicas::in_doubt` says: the version kept of what it replaces
-/// would lack that edit.
-pub(crate) const UNANSWERED: &str = "The connection dropped while your last edit was being sent. Try again once you're back online.";
 
 #[derive(Clone, PartialEq)]
 pub struct Preview {
@@ -290,9 +285,6 @@ async fn perform(
         shared,
         ..
     } = here;
-    if restore && replicas.in_doubt(block) {
-        return Err(UNANSWERED.into());
-    }
     let summary = peer
         .summary(block)
         .await
@@ -356,10 +348,7 @@ async fn perform(
     // The state being replaced is kept as a bookmark, so pruning never takes it; what the
     // order does not hold yet the replica stashes under the restore.
     replicas
-        .bookmark((peer, shared), block, "Before restoring")
-        .await;
-    replicas
-        .change((peer, shared), block, Change::Replace(bytes))
-        .await;
+        .replace((peer, shared), block, bytes, Some("Before restoring"))
+        .await?;
     Ok(Uuid::nil())
 }

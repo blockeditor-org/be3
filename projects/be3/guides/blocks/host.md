@@ -717,7 +717,11 @@ writes the server between steps, reaching the replicas and type modules through
 the loop (`version::Reach`, `LoopCalls`: describing, applying and merging
 content, moving an open replica to a head it published), so a server that
 stopped answering holds up only the lane. A merge reads its sides from the
-server in the lane first, so the loop finds them on the device.
+server in the lane first, so the loop finds them on the device. A change is
+not saved while a block of its checkout is `Replicas::in_doubt`
+(`version::Reach::answered`): it would lack an edit the server was sent and had not
+answered as the connection went. Any other command keeps that edit, which the open
+replica gives again over the head the command wrote.
 
 What is read or written with the open replicas and answered (a block as a file,
 its versions, its thumbnail, a file stored for an editor) is a function of the

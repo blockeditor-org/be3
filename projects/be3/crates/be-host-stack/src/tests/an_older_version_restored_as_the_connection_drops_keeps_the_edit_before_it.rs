@@ -22,14 +22,13 @@ fn an_older_version_restored_as_the_connection_drops_keeps_the_edit_before_it() 
     let first = node(block).unwrap().head.unwrap();
     minutes(1);
 
-    harness.relay().stall();
-    add(block, 2);
+    send_unanswered(&harness, || add(block, 2));
     wait_for_count(block, 7);
     let restore = || revisions::restore(block, *first.hash().as_bytes());
     let restored = restore();
     minutes(2);
     harness.relay().offline(true);
-    let refused = Err(revisions::UNANSWERED.to_owned());
+    let refused = Err(be_block_type_host::UNANSWERED.to_owned());
     assert_eq!(runtime().block_on(restored), refused);
     add(block, 1);
     wait_for_count(block, 8);

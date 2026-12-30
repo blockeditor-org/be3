@@ -1316,6 +1316,9 @@ fn resend(
     }
 }
 
+/// Why what a block holds isn't written over while it is `Replicas::in_doubt`.
+pub const UNANSWERED: &str = "The connection dropped while your last edit was being sent. Try again once you're back online.";
+
 /// Whether `change` replaces the content whole, which its replica does by a stash and a reload
 /// (`Replayed::Change::deferred`), not as an edit of the order.
 fn is_replacement(change: &Change) -> bool {
@@ -5270,7 +5273,7 @@ impl<H: Host> Replicas<H> {
             .flatten()
     }
 
-    pub async fn change(&mut self, ctx: Ctx<'_, H>, block: Uuid, change: Change) -> bool {
+    pub(crate) async fn change(&mut self, ctx: Ctx<'_, H>, block: Uuid, change: Change) -> bool {
         let Some(answered) = self.change_owed(block, change) else {
             return false;
         };
@@ -5290,9 +5293,28 @@ impl<H: Host> Replicas<H> {
         }
     }
 
+    /// Replaces all `block` holds with `bytes`, keeping what it held as the bookmark `kept`, if
+    /// one is named; or why not: what is replaced while `in_doubt` would lose the edit in doubt.
+    pub async fn replace(
+        &mut self,
+        ctx: Ctx<'_, H>,
+        block: Uuid,
+        bytes: Vec<u8>,
+        kept: Option<&str>,
+    ) -> Result<(), &'static str> {
+        if self.in_doubt(block) {
+            return Err(UNANSWERED);
+        }
+        if let Some(label) = kept {
+            self.bookmark(ctx, block, label).await;
+        }
+        self.change(ctx, block, Change::Replace(bytes)).await;
+        Ok(())
+    }
+
     /// Seals the block's current state as a bookmark, which history keeps whatever its age,
     /// even when it is already saved: restoring a revision keeps the state it replaces this way.
-    pub async fn bookmark(&mut self, ctx: Ctx<'_, H>, block: Uuid, label: &str) {
+    async fn bookmark(&mut self, ctx: Ctx<'_, H>, block: Uuid, label: &str) {
         self.bookmarks.insert(block, label.to_owned());
         self.seal(ctx, block, true).await;
         self.bookmarks.remove(&block);

@@ -47,6 +47,7 @@ mod a_block_opens_from_what_this_device_saved_before_its_session_is_joined;
 mod a_block_partly_of_a_newer_version_is_told_of_until_none_of_it_is;
 mod a_block_renamed_after_the_server_was_restored_from_a_backup_is_found_by_that_name;
 mod a_block_renamed_in_the_files_is_found_by_its_new_name;
+mod a_block_replaced_as_the_connection_drops_keeps_the_edit_before_it;
 mod a_block_shared_alone_is_left_out_of_search_as_no_bug;
 mod a_block_shared_with_a_new_agent_at_once_is_sealed_to_it;
 mod a_block_that_is_nowhere_is_not_made_by_opening_it_and_opens_once_it_is_there;
@@ -76,6 +77,7 @@ mod a_catch_up_settle_that_fails_to_write_is_settled_again_first;
 mod a_catch_up_writes_no_block_its_index_holds_already;
 mod a_change_cut_off_once_sent_may_have_been_done_and_one_behind_it_was_not;
 mod a_change_of_a_closing_block_waits_for_it_to_go_and_holds_up_no_other_command;
+mod a_change_saved_as_the_connection_drops_lacks_no_edit_made_before_it;
 mod a_change_saved_offline_moves_its_branch_once_the_device_reconnects;
 mod a_chat_first_read_while_the_servers_store_fails_is_read_again;
 mod a_chat_message_notifies_the_members_away_who_want_it_through_the_server;
@@ -1140,6 +1142,31 @@ fn background() -> impl Fn() -> bool {
     let done = Arc::clone(&kept);
     backgrounded(move || done.store(true, std::sync::atomic::Ordering::SeqCst));
     move || kept.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Whether a request sends an open block's edits to the server, to order.
+fn is_submission(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
+    method == be_block_protocol::server::__args::SERVER_SEND
+        && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerSendArgs>(args)
+            .is_some_and(|sent| {
+                matches!(
+                    sent.target,
+                    be_block_protocol::Target::Session {
+                        kind: be_block_protocol::SessionSend::Ordered(_),
+                        ..
+                    }
+                )
+            })
+}
+
+/// Makes an edit of an open block (`edit`) that goes to a server that takes nothing in from here
+/// on (`Relay::stall`), and waits until it went.
+fn send_unanswered(harness: &Harness, edit: impl FnOnce()) {
+    let mut sent = harness.relay().count(is_submission);
+    harness.relay().stall();
+    edit();
+    let went = runtime().block_on(sent.wait_for(|sent| *sent > 0)).is_ok();
+    assert!(went, "the edit went to the server");
 }
 
 /// A flush made while the server is silent (`wait_out`).
