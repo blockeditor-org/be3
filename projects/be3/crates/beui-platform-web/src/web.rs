@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::Closure;
 
-use be_lib_geometry::{Pos2, Rect, pos2, vec2};
+use be_lib_geometry::{Pos2, pos2, vec2};
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::WindowId;
 use be_lib_ui_types::clipboard::{ClipFormat as _, formats};
@@ -19,7 +19,7 @@ use be_lib_ui_types::{
     CursorIcon, ImeArea, ImeEvent, Input, Modifiers, Pen, PenPhase, PointerButton, TouchId,
     TouchPhase,
 };
-use be_lib_ui_types::{DroppedFile, FileSource, Key};
+use be_lib_ui_types::{DroppedFile, FileSource, Key, Keyboard};
 use be_lib_window_system::app::{App, Lifecycle, SafeArea, Waker};
 use be_lib_window_system::clip::{Clip, HeldClip};
 use be_lib_window_system::clipboard::PasteAnswer;
@@ -75,9 +75,9 @@ thread_local! {
     static TIMER: RefCell<Option<Closure<dyn FnMut()>>> = const { RefCell::new(None) };
     static TIMEOUT: Cell<Option<i32>> = const { Cell::new(None) };
     static MIRROR: RefCell<ImeMirror> = RefCell::new(ImeMirror::default());
-    static HELD_FIELD: Cell<Option<Rect>> = const { Cell::new(None) };
-    static REFOCUSING: Cell<bool> = const { Cell::new(false) };
-    static IME_SHOWN: Cell<bool> = const { Cell::new(false) };
+    /// The presses that asked for the on-screen keyboard (`Keyboard::Shown`) as it was last
+    /// brought up, while the field with the focus wants it.
+    static ASKED: Cell<Option<u32>> = const { Cell::new(None) };
     static LEAVING: Cell<bool> = const { Cell::new(false) };
     static CLIPBOARD_KEYS: Cell<bool> = const { Cell::new(false) };
     static PASTE_FORMATS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -553,51 +553,23 @@ impl PlatformHandle for WebPlatform {
 
 impl WebPlatform {
     fn toggle_keyboard(&self) {
-        let agent: &web_sys::Element = &self.agent;
-        let focused = web_sys::window()
-            .and_then(|window| window.document())
-            .and_then(|document| document.active_element())
-            .is_some_and(|active| &active == agent);
-        match focused {
-            true => {
-                let _ = self.agent.blur();
-            }
-            false => {
-                let _ = self.agent.remove_attribute("inputmode");
-                let _ = self.agent.focus();
-            }
-        }
+        show_keyboard(&self.agent, self.agent.has_attribute(KEYBOARD_KEPT_DOWN));
     }
 
+    /// Puts the hidden textarea at the caret, for the input method's window, and brings up the
+    /// on-screen keyboard as a field asks for it, which goes once none does.
     fn show_ime(&self, ime: Option<&ImeArea>) {
-        let held = ime.filter(|area| !area.keyboard.shown());
-        let was_held = HELD_FIELD.replace(held.map(|area| area.rect)).is_some();
-        match held {
-            Some(_) => {
-                let _ = self.agent.set_attribute("inputmode", "none");
-            }
-            None if was_held => {
-                let _ = self.agent.remove_attribute("inputmode");
-            }
-            None => {}
-        }
         if let Some(area) = ime {
             let style = self.agent.style();
             let _ = style.set_property("left", &format!("{}px", area.cursor.min.x));
             let _ = style.set_property("top", &format!("{}px", area.cursor.max.y));
         }
-        if ime.is_some() && !IME_SHOWN.replace(true) {
-            let agent: &web_sys::Element = &self.agent;
-            let focused = web_sys::window()
-                .and_then(|window| window.document())
-                .and_then(|document| document.active_element())
-                .is_some_and(|active| &active == agent);
-            if !focused {
-                let _ = self.agent.focus();
-            }
-        }
-        if ime.is_none() {
-            IME_SHOWN.set(false);
+        let asked = ime.and_then(|area| match area.keyboard {
+            Keyboard::Shown { asks } => Some(asks),
+            Keyboard::Held => None,
+        });
+        if ASKED.replace(asked) != asked {
+            show_keyboard(&self.agent, asked.is_some());
         }
     }
 
@@ -846,6 +818,7 @@ async fn run(element_id: &str, mut app: Box<dyn App>) -> Result<(), Box<dyn Erro
         }))
     });
     listen(&window, &document, &surface, &agent, &reports)?;
+    show_keyboard(&agent, false);
     let pointer = window.match_media("(pointer: fine)").ok().flatten();
     if pointer.is_some_and(|query| query.matches()) {
         let _ = agent.focus();
@@ -854,6 +827,31 @@ async fn run(element_id: &str, mut app: Box<dyn App>) -> Result<(), Box<dyn Erro
     schedule();
     announce(&surface, RUNNING);
     Ok(end.await??)
+}
+
+/// The attribute the hidden textarea has, with `none`, while no field asks for the on-screen
+/// keyboard. The textarea keeps the page's focus for a real keyboard's keys and the clipboard's
+/// events all the same, and a browser brings up its keyboard for whatever text it focuses.
+const KEYBOARD_KEPT_DOWN: &str = "inputmode";
+
+/// Brings up the browser's on-screen keyboard for `agent`, or has it go. The focus is asked for
+/// again though `agent` has it: that is what brings back in Chromium a keyboard the person closed.
+/// iOS goes by the attribute alone.
+fn show_keyboard(agent: &web_sys::HtmlTextAreaElement, shown: bool) {
+    if shown {
+        let _ = agent.remove_attribute(KEYBOARD_KEPT_DOWN);
+        let _ = agent.focus();
+    } else {
+        let _ = agent.set_attribute(KEYBOARD_KEPT_DOWN, "none");
+    }
+}
+
+fn focused(agent: &web_sys::HtmlTextAreaElement) -> bool {
+    let agent: &web_sys::Element = agent;
+    web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.active_element())
+        .is_some_and(|active| &active == agent)
 }
 
 fn watch_preferences(
@@ -958,7 +956,10 @@ fn listen(
         let agent = agent.clone();
         move |event: web_sys::PointerEvent| {
             event.prevent_default();
-            let _ = agent.focus();
+            // Within the press, as iOS brings up a keyboard later only for a focus a press gave.
+            if !focused(&agent) {
+                let _ = agent.focus();
+            }
             let _ = surface.set_pointer_capture(event.pointer_id());
             modifiers_of(
                 event.alt_key(),
@@ -969,18 +970,6 @@ fn listen(
             let pos = position(&surface, &event);
             if event.pointer_type() == "touch" {
                 touching(event.pointer_id(), true);
-            }
-            if event.pointer_type() == "touch"
-                && HELD_FIELD
-                    .with(|held| held.get())
-                    .is_some_and(|rect| rect.contains(pos))
-            {
-                HELD_FIELD.set(None);
-                let _ = agent.remove_attribute("inputmode");
-                REFOCUSING.set(true);
-                let _ = agent.blur();
-                let _ = agent.focus();
-                REFOCUSING.set(false);
             }
             if event.pointer_type() == "touch" {
                 push_sample(touch(&event, TouchPhase::Start, pos), &event);
@@ -1231,13 +1220,8 @@ fn listen(
     let selection_target: &web_sys::EventTarget = document.as_ref();
     on(selection_target, "selectionchange", {
         let agent = agent.clone();
-        let document = document.clone();
         move |_event: web_sys::Event| {
-            let element: &web_sys::Element = agent.as_ref();
-            let focused = document
-                .active_element()
-                .is_some_and(|active| active == *element);
-            if focused {
+            if focused(&agent) {
                 let selection = agent_selection(&agent);
                 mirror_events(|mirror, events| mirror.select(selection, events));
             }
@@ -1250,15 +1234,16 @@ fn listen(
         }
     })?;
     on(agent_target, "focus", |_event: web_sys::FocusEvent| {
-        if !REFOCUSING.get() {
-            push(Input::Focus(true));
-        }
+        push(Input::Focus(true));
     })?;
-    on(agent_target, "blur", |_event: web_sys::FocusEvent| {
-        if REFOCUSING.get() {
-            return;
+    on(agent_target, "blur", {
+        let agent = agent.clone();
+        move |_event: web_sys::FocusEvent| {
+            // The next focus is no ask for the keyboard, whatever had it (iOS's Done blurs).
+            ASKED.set(None);
+            show_keyboard(&agent, false);
+            push(Input::Focus(false));
         }
-        push(Input::Focus(false));
     })?;
 
     let document_target: &web_sys::EventTarget = document.as_ref();

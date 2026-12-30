@@ -409,9 +409,10 @@ field) is not, nor is a text taking the focus back from what the person inserted
 in it from its tool bar (`TextAreaState::type_on`). Otherwise it is
 `Keyboard::Shown { asks }`, where `asks` counts the presses that focused a field
 or landed on the focused one, so either reopens a keyboard the person closed;
-focus the program moves by itself does not. The web refocuses its hidden
-textarea within the press, since browsers open a keyboard only during a
-gesture. An app's view passes its editor's answer
+focus the program moves by itself does not. The web's hidden textarea keeps the
+page's focus throughout, for a real keyboard and the clipboard, with
+`inputmode="none"` unless the keyboard is `Shown`: a browser brings one up for
+any text focused after the page's first press. An app's view passes its editor's answer
 on as `Interactive`'s `keyboard`, replacing the document's own. beui's own
 on-screen keyboard is in projects/be3/guides/beui/space.md, The on-screen keyboard.
 
@@ -427,7 +428,8 @@ formats that view's window takes (`window-requests.pastes`): its own ask
 (`shell-message.paste`), or the paste shortcut routed to it unless its window
 takes the clipboard's keys itself (`clipboard-keys`). The root
 reads it through `host.paste` (`Embedded::paste_shortcut`), and what the read brings reaches that view only if it still has the keyboard
-when it lands (`paste_into`), and an editor without the keyboard has nothing
+when it lands (`paste_into`), which beui-runner has it do only while the window has the system's
+focus (a browser's permission prompt takes it), and an editor without the keyboard has nothing
 read. A host that delivers the shortcut itself, as a page's browser does
 (`host.paste-shortcut`), reads its paste event in the formats
 `frame-done.pastes` names for the focused surface, and the root's router

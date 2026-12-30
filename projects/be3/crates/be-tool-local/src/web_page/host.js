@@ -180,7 +180,6 @@ import { fetchModule, release } from "./fetch_module.js";
                     })
                     .catch((error) => console.warn("the app cannot be kept for offline use", error));
                 await ownTheFiles();
-                navigator.storage?.persist?.().catch(() => {});
                 // What the host starts first: its root, with the libraries it is linked to, and the
                 // block stack's instance.
                 prepare(["be_root.wasm", "stack.wasm"]);

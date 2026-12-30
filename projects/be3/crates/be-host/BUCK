@@ -404,6 +404,15 @@ web_host_test(
     test = "web-test/a_child_placed_in_a_popover_shows_above_it.mjs",
 )
 
+# A phone's keyboard comes up as a field is tapped, and for no other tap.
+web_host_test(
+    name = "keyboard-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_tap_brings_up_the_keyboard_only_where_text_is_typed.mjs",
+)
+
 # A hidden canvas leaves the page once its app lets its surface go, so switching
 # tabs leaves no canvases behind (4g7g2c4b).
 web_host_test(

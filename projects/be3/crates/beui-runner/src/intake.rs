@@ -188,6 +188,8 @@ pub(crate) struct Intake {
     left: bool,
     emulated_touch: bool,
     paste_pieces: Vec<u8>,
+    /// Whether each window that said so has the system's focus.
+    focus: std::collections::BTreeMap<WindowId, bool>,
 }
 
 impl Default for Intake {
@@ -203,6 +205,7 @@ impl Default for Intake {
             left: false,
             emulated_touch: false,
             paste_pieces: Vec::new(),
+            focus: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -259,6 +262,12 @@ impl Intake {
         self.modifiers
     }
 
+    /// Whether the system took the focus from the program, whose windows it left all without: to
+    /// another program, or to a prompt of the system's own.
+    pub(crate) fn away(&self) -> bool {
+        !self.focus.is_empty() && !self.focus.values().any(|focused| *focused)
+    }
+
     pub(crate) fn drain(&mut self, drain: &mut Drain<'_>, events: &mut Vec<Event>) {
         if !drain.touch_emulation && std::mem::take(&mut self.emulated_touch) {
             events.push(self.touch(TouchPhase::Cancel));
@@ -271,6 +280,7 @@ impl Intake {
                     time: None,
                 }),
                 Incoming::Window(WindowReport::Focused { window, focused }) => {
+                    self.focus.insert(window, focused);
                     queue.push(Queued {
                         entry: Entry::Focused { window, focused },
                         time: None,
@@ -310,6 +320,9 @@ impl Intake {
                         time: at,
                     };
                     let every_sample = self.every_sample.contains(&window);
+                    if let Input::Focus(focused) = input {
+                        self.focus.insert(window, focused);
+                    }
                     // A key held as its window loses the keyboard is let go of where nobody here
                     // hears it, so whoever takes the input hears that nothing is held.
                     if input == Input::Focus(false) {
