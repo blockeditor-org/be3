@@ -2888,8 +2888,7 @@ impl<H: Host> Replicas<H> {
                 self.changed = true;
             }
             if answers.is_empty() && heard.is_empty() {
-                self.keeping &=
-                    (self.asked.values()).any(|(_, asked)| matches!(asked, Asked::Seal(_)));
+                self.keeping = self.keeping();
                 // A restart settles the replicas it reopened (`settling`).
                 self.release_held(ctx);
                 #[cfg(test)]
@@ -5356,7 +5355,11 @@ impl<H: Host> Replicas<H> {
 
     /// Whether a replica has yet to answer the seal `keep_all_later` asked it for.
     pub fn keeping(&self) -> bool {
-        self.keeping
+        self.keeping && self.sealing()
+    }
+
+    fn sealing(&self) -> bool {
+        (self.asked.values()).any(|(_, asked)| matches!(asked, Asked::Seal(_)))
     }
 
     /// `keep_all_later`, waiting for the answers: what a host that ends does.
@@ -5528,6 +5531,11 @@ impl<H: Host> Replicas<H> {
         // the ask ends (`completed`), until a status says it is clean.
         let block = open.block;
         self.seal_later(block, false);
+    }
+
+    /// Whether this device kept a commit since `take_kept`.
+    pub fn has_kept(&self) -> bool {
+        self.kept
     }
 
     pub fn take_kept(&mut self) -> bool {
@@ -9895,7 +9903,7 @@ impl<H: Host> Replicas<H> {
     /// Tells the host how many replicas hold what (`counts`, `unwritten`).
     pub fn counted(&self, (peer, shared): Ctx<'_, H>) {
         let (unsealed, owing, undurable) = self.counts();
-        H::counted(shared, unsealed, owing, undurable, self.unwritten(peer));
+        H::counted(shared, unsealed, owing, undurable, || self.unwritten(peer));
     }
 }
 

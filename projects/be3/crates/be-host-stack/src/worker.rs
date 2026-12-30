@@ -1762,9 +1762,12 @@ impl Session<'_> {
         // keeps), held until the server ordered what they were sent after, which a seal then
         // holds.
         let mut after_order: Vec<Command> = Vec::new();
-        let mut kept_for_flushes = false;
+        // How many of `flushes` the open blocks were asked to seal for.
+        let mut kept_for_flushes = 0;
         // A `Command::SealOwed` is not carried out until what it asks for is answered.
         let mut sealing_owed = false;
+        // The last seal was answered, or a commit kept, in a pass that had looked for it already.
+        let mut heard_late = false;
         let mut keyed: HashMap<Uuid, Uuid> = HashMap::new();
         let mut stopping = false;
         let mut alarm = be_block_client::Alarm::new(self.config.clock.clone());
@@ -1795,7 +1798,7 @@ impl Session<'_> {
                 self.versions_due,
                 self.listings_due.0,
                 // Another block is opened at once, after what there is to do already.
-                (!self.unsealed.is_empty()).then(|| self.config.clock.now()),
+                (heard_late || !self.unsealed.is_empty()).then(|| self.config.clock.now()),
                 shared
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -1868,8 +1871,9 @@ impl Session<'_> {
                     && !stopped
                     && self.replicas.handled == handled
                     && progressed() == before;
-                let waited_for =
-                    stopping || !(keeps.is_empty() && flushes.is_empty() && after_order.is_empty());
+                let waited_for = stopping
+                    || sealing_owed
+                    || !(keeps.is_empty() && flushes.is_empty() && after_order.is_empty());
                 if unheard && !waited_for && !unwaited {
                     step(shared, None);
                     self.end_pass(false, after_order.len());
@@ -2152,7 +2156,8 @@ impl Session<'_> {
             moved |= pumped;
             step(shared, Some("the open blocks"));
             moved |= self.replicas.pump((peer, shared)).await;
-            if sealing_owed && !self.replicas.keeping() {
+            let mut sealing = self.replicas.keeping();
+            if sealing_owed && !sealing {
                 sealing_owed = false;
                 carried_out(peer, shared, self.replicas, true);
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2160,7 +2165,7 @@ impl Session<'_> {
             }
             // The pump wrote what it could of what they were given.
             if !keeps.is_empty()
-                && !self.replicas.keeping()
+                && !sealing
                 && self.replicas.counts().2.is_empty()
                 && self.write_now()
             {
@@ -2296,13 +2301,14 @@ impl Session<'_> {
                 && !self.replicas.ordering()
                 && self.wanted.after_closing.is_empty()
             {
-                if !std::mem::replace(&mut kept_for_flushes, true) {
+                if std::mem::replace(&mut kept_for_flushes, flushes.len()) < flushes.len() {
                     step(shared, Some("keeping the open blocks for a flush"));
                     self.replicas.keep_all_later();
                     moved |= self.replicas.pump((peer, shared)).await;
                 }
+                sealing |= self.replicas.keeping();
                 if !self.replicas.keeping() && self.replicas.reported() {
-                    kept_for_flushes = false;
+                    kept_for_flushes = 0;
                     // Measured now, not read from `Shared::pending` after the answer, which
                     // counts commands sent since: a close asked as the window keeps sending
                     // would otherwise never find the device saved. A flush that itself waited
@@ -2346,6 +2352,7 @@ impl Session<'_> {
             self.close_changed();
             self.close_sealed();
             self.open_unsealed().await;
+            heard_late = sealing && !self.replicas.keeping() || self.replicas.has_kept();
             #[cfg(test)]
             self.count_unsealed();
             self.end_pass(moved, after_order.len());
@@ -3579,7 +3586,8 @@ pub(super) fn write_now(peer: &Peer<Store>, shared: &Mutex<Shared>) -> bool {
         .map(|error| format!("could not write what you changed to this device: {error}"));
     let wrote = error.is_none();
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    let landed = wrote && std::mem::take(&mut held.unwritten) > 0;
+    // What the worker counted since the write waits for the next one.
+    let landed = wrote && !peer.any_waits() && std::mem::take(&mut held.unwritten) > 0;
     let told = held.write_error != error;
     if told {
         held.write_error = error;
