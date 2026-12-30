@@ -744,7 +744,7 @@ impl Document {
             .collect()
     }
 
-    fn redirect_blocked_focus(&mut self) {
+    pub(crate) fn redirect_blocked_focus(&mut self) {
         let Some(focused) = self.input.focused else {
             return;
         };

@@ -40,34 +40,56 @@ impl Document {
         });
     }
 
-    /// Refocuses what was focused before only if the focus is still inside `holder`, so a
-    /// close that deliberately moved the focus elsewhere keeps it there.
-    pub(crate) fn pop_scope(&mut self, holder: NodeId) {
-        let Some(at) = self
-            .focus_scopes
+    fn scope_of(&self, holder: NodeId) -> Option<usize> {
+        self.focus_scopes
             .0
             .iter()
             .position(|scope| scope.holder == holder)
-        else {
+    }
+
+    /// The layer `holder`, on its way out, is open again.
+    pub(crate) fn return_to_scope(&mut self, holder: NodeId, traps: bool) {
+        if self.scope_of(holder).is_none() {
+            self.push_scope(holder, traps);
+        }
+    }
+
+    /// Refocuses what was focused before only if the focus is still inside `holder`, so a
+    /// close that deliberately moved the focus elsewhere keeps it there. While nothing can take
+    /// it, as beneath a layer in it that is still open, `holder` keeps it to give back later.
+    pub(crate) fn leave_scope(&mut self, holder: NodeId) {
+        let Some(at) = self.scope_of(holder) else {
             return;
         };
-        let scope = self.focus_scopes.0.remove(at);
+        let scope = &self.focus_scopes.0[at];
         let takes_back = match self.input.focused {
             Some(focused) => self.is_within(focused, holder),
             None => scope.traps,
         };
         if !takes_back {
+            self.focus_scopes.0.remove(at);
             return;
         }
         let target = self
             .input
             .focus_wanted
-            .take()
             .into_iter()
             .chain(scope.returns_to)
             .find(|target| self.contains(*target) && self.focus_valid(*target));
-        if target.is_some() || self.input.focused.is_some() {
+        if target.is_some() {
+            self.focus_scopes.0.remove(at);
+            self.input.focus_wanted = None;
             self.update_focus(target);
+        }
+    }
+
+    /// The layer `holder` is gone: what it can't give the focus back to loses it.
+    pub(crate) fn pop_scope(&mut self, holder: NodeId) {
+        self.leave_scope(holder);
+        if let Some(at) = self.scope_of(holder) {
+            self.focus_scopes.0.remove(at);
+            self.input.focus_wanted = None;
+            self.update_focus(None);
         }
     }
 

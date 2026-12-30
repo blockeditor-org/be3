@@ -896,8 +896,11 @@ impl Document {
             self.layers_changed();
             match leaves {
                 _ if !(open && turned) => {}
-                true => self.pop_scope(overlay.id()),
-                false => self.push_scope(overlay.id(), traps),
+                true => self.leave_scope(overlay.id()),
+                false => {
+                    self.return_to_scope(overlay.id(), traps);
+                    self.redirect_blocked_focus();
+                }
             }
         }
     }
