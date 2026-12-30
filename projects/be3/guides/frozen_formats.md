@@ -41,8 +41,9 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
 
 - databases and canvases, which are to be next (projects/be3/plans/freezing_block_types.md), and every
   other block type, terminals, PDFs, audio and video among them: a text keeps its reference to one,
-  whose content may not survive an update. Such a block is marked as early in its tab and where it is
-  offered, but for what no one picks, such as settings;
+  whose content does not survive an update that changes it. An open document of such a type says so in a
+  line across its top (be-sdk-shell's `LostBar`), and where blocks are made its kind stands under "Lost
+  when the app updates", but for what no one picks, such as settings (`BlockCatalog::early`);
 - what an app writes to a block's signed log: `Said::bytes` is that app's own format, so a chat's
   messages may stop reading, though who wrote each and when still does;
 - what a device or a person has set up: settings, profiles and their display and input settings, an
@@ -88,8 +89,8 @@ A frozen format changes only by adding to it:
 - **`Schema` types** (commits, manifests, metadata, the refs database's rows, documents and
   their registers). One marked `#[schema(frozen)]` changes only as
   be-wasm-schema says and checks. A frozen type holds only frozen types, so freezing a
-  document's root freezes all it holds. A block type's manifest says `frozen` too, or its tabs and
-  the picker mark it as early (`be_sdk_beui::early_badge`), where a template makes the type; a be-tool-cli test holds it to the type.
+  document's root freezes all it holds. A block type's manifest says `frozen` too, or its
+  documents and the picker say that an update loses them, where a template makes the type; a be-tool-cli test holds it to the type.
   An enum frozen `#[schema(closed)]` never gains a
   variant; one that may is `#[schema(grows)]`, which refuses a variant it does not know, or has an
   `#[schema(unknown)]` case that holds it, for whoever goes on with one (`KeptContact::Later`)

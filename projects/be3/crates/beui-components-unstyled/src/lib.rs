@@ -2,7 +2,6 @@ pub mod accessibility;
 pub mod actions;
 pub mod anchored;
 pub mod back_slide;
-pub mod banner;
 pub mod bar_chart;
 pub mod bleed;
 mod browser;
@@ -83,7 +82,6 @@ pub use actions::{
 };
 pub use anchored::{Anchored, PopupArea, PopupHandle, SheetWhen};
 pub use back_slide::{BackSlide, BackSlideApi, Beside, MovesTo, PageMove, Unpressable};
-pub use banner::Banner;
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use be_lib_rank::rank;
 pub use beui_view::drag::DragPoint;

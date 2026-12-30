@@ -1940,7 +1940,6 @@ pub(super) fn DockRowAfter(
                             icons,
                             picture: create_memo(move || dock.entry_picture(entry)),
                             unread: create_memo(move || dock.entry_unread(entry)),
-                            badge: create_memo(move || dock.entry_badge(entry)),
                             path,
                             tabs: create_memo(Vec::new),
                             has_next: no,

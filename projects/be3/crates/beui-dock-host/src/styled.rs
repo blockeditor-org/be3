@@ -3,7 +3,6 @@ use beui_components_styled::material::{BEAK, Pane};
 use beui_components_styled::place::{AtPlace, Place, WINDOW_RADIUS};
 use beui_components_unstyled::{Action, Beside, MenuNode};
 use beui_view::types::AboveEmbeds;
-use beui_view::types::Badge;
 use beui_view::types::Overflow;
 use beui_view::types::icons::Glyph;
 mod stack;
@@ -25,7 +24,6 @@ use crate::unstyled::{
 use beui_components_styled::PageEdge;
 use beui_components_styled::Picture;
 use beui_components_styled::backdrop::Backdrop;
-use beui_components_styled::badge_icon::BadgeIcon;
 use beui_components_styled::button::{Button, title_row};
 use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
@@ -281,7 +279,6 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
         icons,
         picture,
         unread,
-        badge,
         path,
         selected,
         pane_focused,
@@ -315,7 +312,6 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                         icons
                         picture
                         unread
-                        badge
                         path
                         vertical
                         selected
@@ -534,7 +530,6 @@ fn DockTabChrome(
     icons: Memo<Vec<Glyph>>,
     picture: Memo<Option<Image>>,
     unread: Memo<u32>,
-    badge: Memo<Option<Badge>>,
     path: Option<DockPathHandle>,
     vertical: bool,
     selected: Memo<bool>,
@@ -615,9 +610,6 @@ fn DockTabChrome(
                             </ListItem>
                         </List>
                     </ListItem>
-                    <Show value={badge}>|badge: ReadSignal<Badge>|
-                        <BadgeIcon badge />
-                    </Show>
                     <Show value={move || unread.get() > 0}>
                         <Tooltip label={move || format!("{} unread", unread.get())}>
                             <CountBadge count={unread} />

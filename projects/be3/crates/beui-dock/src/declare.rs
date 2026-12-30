@@ -11,7 +11,7 @@ use beui_dock_state::{
 };
 use beui_view::reactive::macro_support::OptionalTakes;
 use beui_view::reactive::*;
-use beui_view::types::{Badge, Direction, Image, Vec2};
+use beui_view::types::{Direction, Image, Vec2};
 
 use crate::link::DockPathPlace;
 
@@ -262,7 +262,6 @@ pub(crate) enum EntryKind {
         icon: Memo<Option<Glyph>>,
         picture: Memo<Option<Image>>,
         unread: Memo<u32>,
-        badge: Memo<Option<Badge>>,
         on_close: Option<Callback<()>>,
         on_add: Option<Callback<()>>,
         back_closes: Memo<bool>,
@@ -504,9 +503,7 @@ where
 /// `see_through` shows what is drawn under the dock, so nothing fills behind it and it never floats
 /// into a window. `group` names which tabs are one app's, for `next_of_group`.
 /// `unread` shows beside the title as a badge (`CountBadge`, "3 unread" to a pointer or a screen
-/// reader) when it is not zero: what is unread in a tab's block. `badge` is an icon that stands
-/// beside the title for as long as there is one. `notice` shows in place
-/// of the title while there is one, such as how to come back from what the tab does with the
+/// reader) when it is not zero: what is unread in a tab's block. `notice` shows in place of the title while there is one, such as how to come back from what the tab does with the
 /// pointer. `may_fullscreen` adds Full screen / Leave full screen to the tab's menu; the dock binds
 /// no key to leave it, so content that enters it some other way offers its own way out. `may_hide`
 /// lets the person and the content hide its floating window: only for a shell that lists hidden
@@ -518,7 +515,6 @@ pub fn DockTab(
     #[prop(default = None)] icon: Prop<Option<Glyph>>,
     #[prop(default = None)] picture: Prop<Option<Image>>,
     #[prop(default = 0)] unread: Prop<u32>,
-    #[prop(default = None)] badge: Prop<Option<Badge>>,
     on_close: Option<Callback<()>>,
     on_add: Option<Callback<()>>,
     #[prop(default = true)] back_closes: Prop<bool>,
@@ -541,7 +537,6 @@ pub fn DockTab(
             icon: icon.memo(),
             picture: picture.memo(),
             unread: unread.memo(),
-            badge: badge.memo(),
             on_close,
             on_add,
             back_closes: back_closes.memo(),

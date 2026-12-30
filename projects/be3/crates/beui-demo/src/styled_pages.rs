@@ -7,14 +7,14 @@ use beui::canvas::{Canvas, CanvasItem, Interactive, PanZoom, PanZoomHandle, PanZ
 use beui::icons::Glyph;
 use beui::icons::{
     ICON_A_LARGE_SMALL, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE, ICON_CIRCLE_CHECK,
-    ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FLASK_CONICAL, ICON_FOLDER,
-    ICON_IMAGE, ICON_INFO, ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REDO_2, ICON_SAVE,
-    ICON_SQUARE, ICON_STAR, ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT,
-    ICON_UNDO_2, ICON_WIFI, ICON_ZOOM_IN, ICON_ZOOM_OUT,
+    ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FOLDER, ICON_IMAGE, ICON_INFO,
+    ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REDO_2, ICON_SAVE, ICON_SQUARE, ICON_STAR,
+    ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT, ICON_UNDO_2, ICON_WIFI,
+    ICON_ZOOM_IN, ICON_ZOOM_OUT,
 };
 use beui::keyboard::styled::SoftwareKeyboard;
 use beui::text::Phrase;
-use beui::{Align, Badge, CanvasView, Extent};
+use beui::{Align, CanvasView, Extent};
 use beui_components_styled::state_shade::StateShade;
 
 const RECIPES_HEIGHT: Size = Size::Custom(160.0);
@@ -531,9 +531,6 @@ pub(crate) fn TextPage() -> NodeId {
             <Sample title="Count badges" code={vec![CountBadges::SOURCE]}>
                 <CountBadges />
             </Sample>
-            <Sample title="Badge icons" code={vec![BadgeIcons::SOURCE]}>
-                <BadgeIcons />
-            </Sample>
             <Sample title="Shortcuts" code={vec![Shortcuts::SOURCE]}>
                 <Shortcuts />
             </Sample>
@@ -704,21 +701,6 @@ fn CountBadges() -> NodeId {
             <CountBadge count=250 />
             <Text>"Read"</Text>
             <CountBadge count=0 />
-        </List>
-    }
-}
-
-#[sample]
-#[component]
-fn BadgeIcons() -> NodeId {
-    let early = create_signal(Badge {
-        glyph: ICON_FLASK_CONICAL,
-        label: "Early: this may change".to_owned(),
-    });
-    view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-            <Text>"Whiteboard"</Text>
-            <BadgeIcon badge={early.read_only()} />
         </List>
     }
 }
@@ -2868,8 +2850,8 @@ pub(crate) fn OverlaysPage() -> NodeId {
             <Sample title="Toasts" code={vec![ToastArea::SOURCE]}>
                 <ToastArea />
             </Sample>
-            <Sample title="Banner" code={vec![FailedImport::SOURCE]}>
-                <FailedImport />
+            <Sample title="Banners" code={vec![Banners::SOURCE]}>
+                <Banners />
             </Sample>
         </ScrollPage>
     }
@@ -2877,22 +2859,34 @@ pub(crate) fn OverlaysPage() -> NodeId {
 
 #[sample]
 #[component]
-fn FailedImport() -> NodeId {
-    let failure = create_signal(Some(
-        "Couldn't import holiday.heic: the format isn't supported".to_owned(),
-    ));
+fn Banners() -> NodeId {
+    let restored = create_signal(false);
     view! {
         <List spacing=Space::Md>
-            <Banner message={failure} id="demo.banner" on_dismiss={move || failure.set(None)} />
-            <Show value={move || failure.with(Option::is_none)}>
-                <Button
-                    label="Import again"
-                    @test_id="demo.banner.again"
-                    on_click={move || {
-                        failure.set(Some("Couldn't import holiday.heic: the format isn't supported".to_owned()))
-                    }}
-                />
+            <Show value={move || !restored.get()}>
+                <Frame fill=ColorRole::Background>
+                    <Banner
+                        @test_id="demo.banner"
+                        glyph=ICON_TRASH
+                        title="Deleted album"
+                        caption="It is in Recently Deleted."
+                    >
+                        <Button
+                            label="Restore"
+                            @test_id="demo.banner.restore"
+                            on_click={move || restored.set(true)}
+                        />
+                    </Banner>
+                </Frame>
             </Show>
+            <Frame fill=ColorRole::Background>
+                <Banner
+                    @test_id="demo.banner.warning"
+                    glyph=ICON_TRIANGLE_ALERT
+                    title="This album is stored on a card that is about to be taken out."
+                    warning=true
+                />
+            </Frame>
         </List>
     }
 }

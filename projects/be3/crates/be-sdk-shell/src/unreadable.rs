@@ -6,7 +6,6 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{BlockInfo, PickAnchor, Unreadable};
 
 use super::menu::{BlockAction, apply, permissions};
-use super::notice::NoticeBar;
 use super::panel::TabInfo;
 use super::workspace::Workspace;
 
@@ -27,27 +26,27 @@ pub(crate) fn UnreadableBar(
     view! {
         <Match value={shown}>
             <Case is={Some(Unreadable::Damaged)}>
-                <NoticeBar
+                <Banner
                     @test_id={"workspace.damaged"}
                     glyph=ICON_TRIANGLE_ALERT
                     title="Damaged block"
                     caption="It can't be read."
                 >
                     <DeleteButton workspace info />
-                </NoticeBar>
+                </Banner>
             </Case>
             <Case is={Some(Unreadable::Gone)}>
-                <NoticeBar
+                <Banner
                     @test_id={"workspace.gone"}
                     glyph=ICON_TRIANGLE_ALERT
                     title="Lost block"
                     caption="Part of it is gone."
                 >
                     <DeleteButton workspace info />
-                </NoticeBar>
+                </Banner>
             </Case>
             <Case is={Some(Unreadable::PartNewer)}>
-                <NoticeBar
+                <Banner
                     @test_id={"workspace.partly-unread"}
                     glyph=ICON_TRIANGLE_ALERT
                     title={unread(Misread::Newer)}
@@ -55,7 +54,7 @@ pub(crate) fn UnreadableBar(
                 />
             </Case>
             <Case is={Some(Unreadable::PartDamaged)}>
-                <NoticeBar
+                <Banner
                     @test_id={"workspace.partly-unread"}
                     glyph=ICON_TRIANGLE_ALERT
                     title="Partly damaged"

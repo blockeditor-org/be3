@@ -1,67 +1,56 @@
-use crate::place::{AtPlace, Place};
-use beui_components_unstyled as unstyled;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-
-use crate::button::Button;
-use crate::frame::{ColorRole, Frame};
-use crate::list::List;
-use crate::text::{Text, TextColor};
-use crate::tokens::{Padding, Space};
+use beui_view::types::icons::Glyph;
 use beui_view::types::{Align, Direction};
 
-/// An inline bar across an editor saying what failed until dismissed; shows
-/// nothing while `message` is `None`. Its test ids are `{id}` and `{id}.dismiss`,
-/// and it is an assertive live region (alert role) for screen readers.
+use crate::frame::{ColorRole, Frame};
+use crate::list::List;
+use crate::text::{Icon, Text, TextStyle};
+use crate::tokens::{Padding, Space};
+
+/// A bar across the top of what it speaks of, for as long as what it says is so: `title`, a
+/// `caption` said more quietly after it, and what can be done about it (`actions`), beneath them
+/// where there is no room. One that is a `warning` stands out. Its fill runs on beneath a bar that
+/// floats over it.
 #[component]
 pub fn Banner(
-    message: Prop<Option<String>>,
-    #[prop(default = String::from("banner"))] id: Prop<String>,
-    #[prop(default = String::from("Dismiss"))] dismiss_label: Prop<String>,
-    on_dismiss: Callback<()>,
+    glyph: Glyph,
+    title: Prop<String>,
+    #[prop(default = String::new())] caption: Prop<String>,
+    #[prop(default = false)] warning: bool,
+    #[prop(children)] actions: Children<ListItem>,
 ) -> NodeId {
-    let id = id.get_untracked();
+    let fill = match warning {
+        true => ColorRole::WarningSoft,
+        false => ColorRole::Surface,
+    };
+    let caption = caption.memo();
+    let captioned = create_memo(move || !caption.with(String::is_empty));
     view! {
-        <List spacing=Space::None>
-            <Show value={message}>|text: ReadSignal<String>|
-                <BannerBar
-                    text
-                    id={id.clone()}
-                    dismiss_label={dismiss_label.clone()}
-                    on_dismiss={on_dismiss}
-                />
-            </Show>
-        </List>
-    }
-}
-
-#[component]
-fn BannerBar(
-    text: ReadSignal<String>,
-    id: String,
-    dismiss_label: Prop<String>,
-    on_dismiss: Callback<()>,
-) -> NodeId {
-    let dismissable = !on_dismiss.is_empty();
-    let dismiss_id = format!("{id}.dismiss");
-    view! {
-        <unstyled::Banner label={text} @test_id={id}>
-            <Frame fill=ColorRole::DangerSoft padding={Padding::symmetric(Space::Lg, Space::Sm)}>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                    <ListItem grow=1.0>
-                        <Text color=TextColor::Danger>{text}</Text>
+        <Frame fill fill_insets=true padding={Padding::symmetric(Space::Md, Space::Xs)}>
+            <List direction=Direction::Horizontal wrap=true align=Align::Center spacing=Space::Md>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                    <Text>
+                        <Icon glyph />
+                    </Text>
+                    <ListItem shrink=1.0>
+                        <List
+                            direction=Direction::Horizontal
+                            wrap=true
+                            align=Align::Center
+                            spacing=Space::Md
+                        >
+                            <Text>{title}</Text>
+                            <Show value={captioned}>
+                                <Text style=TextStyle::CAPTION>{caption}</Text>
+                            </Show>
+                        </List>
                     </ListItem>
-                    {dismissable.then(|| view! {
-                        <AtPlace place=Place::Row>||
-                            <Button
-                                label={dismiss_label}
-                                @test_id={dismiss_id}
-                                on_click={on_dismiss}
-                            />
-                        </AtPlace>
-                    })}
                 </List>
-            </Frame>
-        </unstyled::Banner>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    {actions}
+                </List>
+            </List>
+        </Frame>
     }
 }

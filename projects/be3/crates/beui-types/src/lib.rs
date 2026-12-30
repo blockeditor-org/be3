@@ -1,6 +1,5 @@
 pub mod action;
 pub mod animation;
-pub mod badge;
 pub mod color;
 pub mod drag;
 pub mod drive;
@@ -40,7 +39,6 @@ pub use be_lib_ui_types::{
 
 pub use action::{ActionGroup, ActionInfo};
 pub use animation::{Easing, Fling, tween};
-pub use badge::Badge;
 pub use color::{
     Color, Color32, ColorDefinitions, ColorScheme, ColorSheet, ColorSource, ColorVar, Hsva, Oklch,
     Palette, SchemeColors, format_hex, parse_hex,

@@ -2,7 +2,6 @@ use be_sdk_beui::beui::icons::{ICON_ROTATE_CCW_CLOCK, ICON_TRASH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 
-use super::notice::NoticeBar;
 use super::panel::{Deleted, TabInfo};
 use super::workspace::Workspace;
 
@@ -37,12 +36,7 @@ pub(crate) fn DeletedBar(
     });
     view! {
         <Show value={deleted}>|deleted: ReadSignal<Deleted>|
-            <NoticeBar
-                @test_id={"workspace.deleted"}
-                glyph=ICON_TRASH
-                title="Deleted block"
-                caption
-            >
+            <Banner @test_id={"workspace.deleted"} glyph=ICON_TRASH title="Deleted block" caption>
                 <Button
                     @test_id={"workspace.deleted.restore"}
                     label="Restore"
@@ -53,7 +47,7 @@ pub(crate) fn DeletedBar(
                         let _change = workspace.editor().restore_block(root);
                     }}
                 />
-            </NoticeBar>
+            </Banner>
         </Show>
     }
 }

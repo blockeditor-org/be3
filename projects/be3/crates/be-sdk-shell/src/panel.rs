@@ -19,6 +19,7 @@ use super::artifact::ArtifactBar;
 use super::block_menu::with_block_menu;
 use super::deleted::DeletedBar;
 use super::linked::LinkedBar;
+use super::lost::LostBar;
 use super::tab::TabItem;
 use super::unreadable::UnreadableBar;
 use super::workspace::{PanelStatus, Workspace};
@@ -255,6 +256,7 @@ pub(crate) fn BlockPanel(
         <Frame>
             <List spacing=Space::None>
                 {(!session).then(|| view! {
+                    <LostBar workspace={workspace} info={info.read_only()} />
                     <ArtifactBar workspace={workspace} info={info.read_only()} />
                     <DeletedBar workspace={workspace} info={info.read_only()} />
                     <UnreadableBar workspace={workspace} info={info.read_only()} />
@@ -408,6 +410,7 @@ fn DockedBlockTab(
     view! {
         <List spacing=Space::None>
             {(!session).then(|| view! {
+                <LostBar workspace={workspace} info={info} />
                 <ArtifactBar workspace={workspace} info={info} />
                 <DeletedBar workspace={workspace} info={info} />
                 <UnreadableBar workspace={workspace} info={info} />
