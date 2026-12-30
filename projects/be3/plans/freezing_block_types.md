@@ -30,8 +30,6 @@ Freezing a root freezes all it holds, so they are more than their names say:
      instant in UTC is added when something needs it.
    - **What an edit writes back whole keeps the fields it does not know**: of what is left then,
      `DatabaseColor` and the `RowRef` of a filter's value.
-   - **How `ColumnRef::id` makes an inverse's id is recorded** by a test: a view holds what it
-     hides by it.
    - **A short id's alphabet and derivation are recorded** by a test, and named in
      projects/be3/guides/frozen_formats.md: people write short ids down.
    - **The guide says a removed column's cells stay** in its rows, as undoing the removal needs them.
