@@ -245,6 +245,7 @@ struct BlockHistory
   3 can_redo
   4 restarted_at
   5 lost_edits
+  6 versions_read
 
 struct BlockInfo
   1 block_id

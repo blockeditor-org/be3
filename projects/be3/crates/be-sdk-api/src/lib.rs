@@ -3695,6 +3695,9 @@ pub mod blocks {
         /// Edits in other formats of the block's type were lost when
         /// it opened, since this build cannot replay them.
         pub lost_edits: bool,
+        /// Goes up as the host came by more of the block's versions than it had listed: a name, or a
+        /// version of its own. Listed again (`list-revisions`), they are told.
+        pub versions_read: u64,
     }
 
     /// Where a page an editor opens goes.
@@ -4061,7 +4064,8 @@ pub mod host_services {
         pub commit: CommitId,
         pub time: i64,
         pub current: bool,
-        /// What it is called, if it was kept under a name.
+        /// What it is called, if it was kept under a name. One the host is yet to read lists without
+        /// (`block-history.versions-read`).
         pub name: Option<String>,
     }
 

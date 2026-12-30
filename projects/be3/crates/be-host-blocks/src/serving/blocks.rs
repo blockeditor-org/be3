@@ -44,6 +44,7 @@ impl InstanceBlocks {
             can_redo: history.can_redo,
             restarted_at: history.restarted_at.map(|commit| *commit.hash().as_bytes()),
             lost_edits: history.lost_edits,
+            versions_read: be_host_stack::versions_read(block),
         }
     }
 }

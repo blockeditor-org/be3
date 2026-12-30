@@ -1687,6 +1687,13 @@ pub fn send_to_peers(block: Uuid, to: Option<u64>, channel: Uuid, payload: Vec<u
     });
 }
 
+/// `Shared::versions_read`.
+pub fn versions_read(block: Uuid) -> u64 {
+    with_seen(|shared| shared.versions_read.get(&block).copied())
+        .flatten()
+        .unwrap_or_default()
+}
+
 pub fn history(block: Uuid) -> History {
     with_seen(|shared| shared.histories.get(&block).copied())
         .flatten()
