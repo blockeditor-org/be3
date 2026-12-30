@@ -390,6 +390,8 @@ mod an_administrator_reads_a_workspace_nobody_shared_with_them;
 mod an_administrator_revokes_an_invitation_it_made;
 mod an_administrator_whose_refs_refused_a_demotion_s_awaited_row_keeps_the_organization_unsure_until_it_is_kept;
 mod an_administrators_device_shares_the_settings_with_the_server_again_when_it_connects;
+mod an_administrators_key_naming_a_newer_head_of_the_organizations_log_is_written_under;
+mod an_administrators_key_waits_for_the_head_of_the_organizations_log_it_names;
 mod an_administrators_new_phrase_leaves_the_server_reading_the_policies;
 mod an_administrators_removal_that_landed_with_its_answer_lost_is_awaited_in_every_log_it_lowered;
 mod an_administrators_removal_whose_write_was_lost_is_sent_again_by_a_read_of_the_organization;
@@ -2287,7 +2289,11 @@ impl JudgedKey {
             account: VICTIM.into_bytes(),
             public: self.victim.public(),
         };
-        self.wrapped(from, (WrappedBy::Account(VICTIM), to), secret, head)
+        let heads = Heads {
+            block: Some(head),
+            organization: None,
+        };
+        self.wrapped(from, (WrappedBy::Account(VICTIM), to), secret, heads)
     }
 
     fn wrapped(
@@ -2295,7 +2301,7 @@ impl JudgedKey {
         (sender, by): (Uuid, &RecoverySecret),
         (wrapped_by, to): (WrappedBy, Party),
         secret: u8,
-        head: EntryHash,
+        heads: Heads,
     ) -> KeySet {
         let row = KeyRow {
             id: KEY,
@@ -2308,10 +2314,7 @@ impl JudgedKey {
             label: planted(KEY, "scope", 2),
             block: BLOCK.into_bytes(),
             root: Some(self.root()),
-            heads: Heads {
-                block: Some(head),
-                organization: None,
-            },
+            heads,
         };
         let sealed = by.seal_for(sender.into_bytes(), &to, KEY.as_bytes(), &carried.encode());
         KeySet {

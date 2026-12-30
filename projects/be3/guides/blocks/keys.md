@@ -70,8 +70,9 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   to the server is the settings block's scope key, by the block it knows that
   key is of (`KeyBook::recipient`, `Peer::share_with_server`). Keys made here, sealed by a
   verified sender, or wrapped under such keys are *trusted*
-  (`KeyBook::trusted`); keys opened only through escrow, or the server's seal
-  of the organization settings key, are not. A device reads with any key it
+  (`KeyBook::trusted`); one opened through escrow is once a log vouches for its
+  maker ("Access logs"), and one from the server's seal of the organization
+  settings key never is. A device reads with any key it
   holds but seals, wraps or hands over (`seal_to`, `wrap`, `escrow_wrap`,
   `Peer::sealing_key`, `Peer::offer_scope`) only with trusted ones, so a key the
   server made up never protects anything new. A key the server holds is
@@ -252,7 +253,10 @@ names, grants the sender Edit or above as of that head, and names the identity
 key that opened the seal as theirs now. It is its managers' word on who edits the
 block, and with which keys, so an editor writes under a key made by any editor
 named in the block's own log. The key of one lowered since is outdated by that
-log ("Outdated epochs") and only opens. A key the log doesn't vouch for is judged again as more of the log
+log ("Outdated epochs") and only opens. An administrator's escrow wrap needs no
+grant in the block's log: the organization's vouches for it, once it reaches the
+head the key names and shows them administering as of it
+(`KeyBook::open_by_organization`). A key the log doesn't vouch for is judged again as more of the log
 is read or its root is pinned. A device hands a key on with a root only when it holds that root
 pinned in full (`KeyBook::carried_plain`).
 
@@ -578,9 +582,10 @@ it `partial`. How each check reads one:
   above, by the paths of those blocks the server serves, which for a reader
   below Edit it picks too. So for a reader below Edit the sender check is in
   effect that they are a contact or once held Edit ("Accepted limits"). A key
-  from one who is no contact only opens what is read: a path that hides a
-  lowering vouches for no such key, so the reader relays no presence under it
-  until they are served the whole log.
+  vouched for by a log that hides a lowering or a retirement, a contact's too, is
+  good for relaying presence alone (`KeyBook::relays`, `Peer::relaying_key`):
+  nothing else is sealed or wrapped under it. Each `KeyBook::absorb` judges it
+  anew, so a log that hides none makes it trusted, or good for reading only.
 - What a path still reveals, accepted: the log's length and where each
   lowering sits; the whole level history of each sealer and of the chain of
   signers behind them; who signed each opening; of the organization's log, the
@@ -802,7 +807,9 @@ names the organization's head in its signed record (`EscrowKey::head`).
   of the log's head here when the key names none (with no log read this run, as
   of the kept head). One naming a head this device's log does not reach is only
   read with until the log reaches it: a withheld revocation of its sender may
-  lie before that head. A data
+  lie before that head. The same holds for a head of the organization's log an
+  administrator's key names, which then is read again
+  (`KeyBook::organization_behind`). A data
   key only from an administrator, as only the settings' are sealed to anyone; one the block's log names but not by then held nothing
   (`KeyBook::sender_may`). From a contact the block's log never names, a key
   only once this device found, as that key arrived, the contact holding Edit
@@ -1353,12 +1360,9 @@ who lost access. Cited from code by these names.
 - **A reader below Edit checks a sealer only by its path.** The server picks
   whom a path proves, so it can reduce a sealer's revocation (the reader sees
   that someone was lowered, not whom). A revoked editor, with the server, can
-  hand such a reader a made-up key naming the head now. From one who is no
-  contact the reader only opens with it. From a contact it is trusted: the
-  reader relays its presence and cursors under it, and the key stays trusted
-  once the whole log is served, so a device shown such a path writes content
-  under it when it may edit. Refusing such seals would refuse every honest
-  epoch from an editor granted before any revocation
+  hand such a reader a made-up key naming the head now, and the reader relays
+  its presence and cursors under it, but no content. Refusing such seals would
+  refuse every honest epoch from an editor granted before any revocation
   (projects/be3/decisions/editors_are_served_whole_access_logs.md).
 - **Stale heads on making.** A key minted on a device whose logs are stale
   names those stale heads: current only on devices behind as far.

@@ -12,8 +12,12 @@ fn a_key_an_editor_escrowed_is_vouched_for_by_its_blocks_log() {
             account: escrow.id.into_bytes(),
             public: RecoveryPublic(escrow.public),
         };
+        let heads = Heads {
+            block: Some(head),
+            organization: None,
+        };
         let under = (WrappedBy::Key(escrow.id), to);
-        device.absorb(case.wrapped((SENDER, by), under, 7, head));
+        device.absorb(case.wrapped((SENDER, by), under, 7, heads));
         device
     };
     let case = JudgedKey::new();

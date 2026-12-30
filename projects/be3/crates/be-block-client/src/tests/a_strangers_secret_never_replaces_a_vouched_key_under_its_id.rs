@@ -9,16 +9,18 @@ fn a_strangers_secret_never_replaces_a_vouched_key_under_its_id() {
         let mut case = JudgedKey::new();
         let made = case.head();
         case.lower_sender(Level::View);
-        let hidden = case.log.len() - 1;
         let maker = RecoveryPhrase::generate().secret();
         case.grant(OTHER, maker.identity(), Level::Edit);
         let genuine = case.sealed((OWNER, &case.owner), 1, made);
+        let short = case.log.clone();
+        let other = RecoveryPhrase::generate().secret().identity();
+        case.grant(Uuid::from_u128(8), other, Level::View);
         let forged = case.sealed((OTHER, &maker), 9, case.head());
         let device = case.device();
         device.set_contacts([(OWNER, case.owner.public())]);
-        // It hides whom it lowered, so it vouches for no stranger's key, which is only read with.
-        case.read(&device, &case.reduced(hidden));
-        let take = || device.take_escrowed(KEY, case.root(), false, false);
+        // It stops short of the head the stranger's names, which is so only read with.
+        case.read(&device, &short);
+        let take = || device.take_escrowed(KEY, case.root(), false);
         if order != "after" {
             device.absorb(forged.clone());
         }

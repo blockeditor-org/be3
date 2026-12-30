@@ -1,7 +1,8 @@
 use super::*;
 
 /// A reader is served a log that hides whom it lowered, so a key made by an editor who is no
-/// contact of theirs opens what is written since, and seals nothing of theirs. Raised to Edit,
+/// contact of theirs opens what is written since, and only their presence is relayed under it:
+/// others see them, and no content of theirs is sealed so. Raised to Edit,
 /// they are served the whole log, and write under that key.
 #[tokio::test]
 async fn a_reader_raised_to_edit_writes_under_a_key_a_stranger_made() {
@@ -35,10 +36,12 @@ async fn a_reader_raised_to_edit_writes_under_a_key_a_stranger_made() {
 
     assert_eq!(text(&reader, note).await, "since");
     let relayed = reader.relay(note, None, b"here").await.map(|_| ());
-    assert!(
-        matches!(relayed, Err(ClientError::Locked(_))),
-        "{relayed:?}"
-    );
+    assert!(relayed.is_ok(), "{relayed:?}");
+    let content = TextContent::CONTENT_TYPE;
+    let sealed = reader
+        .write_content(note, content, b"here".as_slice())
+        .await;
+    assert!(matches!(sealed, Err(ClientError::Locked(_))), "{sealed:?}");
 
     let raised = owner.grant(note, reader.account(), Access::Edit).await;
     raised.unwrap();
