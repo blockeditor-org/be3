@@ -688,6 +688,7 @@ pub enum Resumed {
         scope: types::Scope,
         ours: CommitId,
         theirs: CommitId,
+        unanswered: Vec<(u64, u64)>,
     },
 }
 
@@ -702,6 +703,7 @@ pub struct ReplayedBase {
     reply: Reply<Result<Resume, String>>,
     ours: CommitId,
     theirs: CommitId,
+    unanswered: Vec<(u64, u64)>,
 }
 
 /// A part writer a replica made (`host.part-writer`): its replica, the feed of its task, and
@@ -6206,11 +6208,16 @@ impl<H: Host> Replicas<H> {
                         return Ok(None);
                     };
                     let replayed = self
-                        .replayed((peer, shared), replays, base, ours, &entries)
-                        .await?;
+                        .replayed((peer, shared), replays, base, (ours, theirs), &entries)
+                        .await;
                     match replayed {
-                        Some(base) => Some(base),
-                        None => {
+                        Ok(Some(base)) => Some(base),
+                        Err(ClientError::Contended) => {
+                            remote = peer.remote_head(block).await?;
+                            continue;
+                        }
+                        Err(error) => return Err(error),
+                        Ok(None) => {
                             peer.set_uncombined_aside(block).await?;
                             self.uncombined((peer, shared), block);
                             return Ok(None);
@@ -6307,12 +6314,12 @@ impl<H: Host> Replicas<H> {
         ctx: Ctx<'_, H>,
         (kind, module, tag): (types::Kind, usize, be_lib_parts::Hash),
         base: Base,
-        ours: CommitId,
+        (ours, theirs): (CommitId, CommitId),
         shared: &be_block_store::SharedEntries,
     ) -> Result<Option<CommitId>, ClientError> {
         let peer = ctx.0;
         let Some((replay, scope)) = base.replay(peer, &kind, tag, ours, shared).await? else {
-            return Ok(None);
+            return base.holding_unanswered(peer, (ours, theirs), shared).await;
         };
         let organization = peer.organization();
         let (answer, scope) = self
@@ -8714,13 +8721,14 @@ impl<H: Host> Replicas<H> {
         reply: Reply<Result<Resume, String>>,
         resumed: Result<Resumed, String>,
     ) {
-        let (replay, scope, ours, theirs) = match resumed {
+        let (replay, scope, ours, theirs, unanswered) = match resumed {
             Ok(Resumed::Replaying {
                 replay,
                 scope,
                 ours,
                 theirs,
-            }) => (replay, scope, ours, theirs),
+                unanswered,
+            }) => (replay, scope, ours, theirs, unanswered),
             Ok(Resumed::As(resume)) => {
                 let answer = Answered::Resume(reply, Ok(resume));
                 return self.answer_later(replica, module, async move { (answer, None) });
@@ -8754,6 +8762,7 @@ impl<H: Host> Replicas<H> {
                 reply,
                 ours,
                 theirs,
+                unanswered,
             })));
             H::wake();
         });
@@ -8770,6 +8779,7 @@ impl<H: Host> Replicas<H> {
             reply,
             ours,
             theirs,
+            unanswered,
         } = replayed;
         let scope = self.scopes.remove(&asked).unwrap_or_default();
         if self.modules.generation(asked.0) != generation {
@@ -8785,6 +8795,7 @@ impl<H: Host> Replicas<H> {
                         base: Some(base),
                         ours,
                         theirs,
+                        unanswered,
                     });
                 }
                 if peer.set_uncombined_aside(base.block).await? {
@@ -9804,22 +9815,40 @@ impl<H: Host> Replicas<H> {
                         };
                         let (resumed, shared) =
                             relates(&peer, block, (local, on), remote, named.is_some()).await?;
-                        if let Resume::Merge { base, ours, theirs } = resumed
+                        if let Resume::Merge {
+                            base,
+                            ours,
+                            theirs,
+                            ref unanswered,
+                        } = resumed
                             && let Some(shared) = shared
                         {
+                            let unanswered = unanswered.clone();
                             let base = Base {
                                 block,
                                 content_type,
                                 on: base,
                             };
                             let kind = kind.ok_or(ClientError::Unexpected)?;
-                            return match base.replay(&peer, &kind, tag, ours, &shared).await? {
-                                Some((replay, scope)) => Ok(Resumed::Replaying {
+                            if let Some((replay, scope)) =
+                                base.replay(&peer, &kind, tag, ours, &shared).await?
+                            {
+                                return Ok(Resumed::Replaying {
                                     replay,
                                     scope,
                                     ours,
                                     theirs,
-                                }),
+                                    unanswered,
+                                });
+                            }
+                            let held = base.holding_unanswered(&peer, (ours, theirs), &shared);
+                            return match held.await? {
+                                Some(base) => Ok(Resumed::As(Resume::Merge {
+                                    base: Some(base),
+                                    ours,
+                                    theirs,
+                                    unanswered,
+                                })),
                                 None => {
                                     if peer.set_uncombined_aside(block).await? {
                                         let _ = io.send(Io::Uncombined { replica, epoch });
@@ -10523,8 +10552,10 @@ fn sealed_here<S: be_block_store::ObjectStore>(
 ) -> Result<be_block_session::Resume, ClientError> {
     use be_block_session::Resume;
     let head = match resume {
-        Resume::FastForward { to } => to,
-        Resume::Merge { base, ours, theirs } if base == Some(ours) => theirs,
+        Resume::FastForward { to, .. } => to,
+        Resume::Merge {
+            base, ours, theirs, ..
+        } if base == Some(ours) => theirs,
         resume => return Ok(resume),
     };
     let reach = match made_up {
