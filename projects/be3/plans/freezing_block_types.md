@@ -22,17 +22,38 @@ Freezing a root freezes all it holds, so they are more than their names say:
 
 ## Steps
 
-4. **The database types, tidied and frozen**, with a new snapshot whose scene has a tracker database
-   in it (be-tool-frozen). A relation has three stored forms
-   (`DatabaseValue::Relation`, `DatabaseValue::Links` and the `links` map); keep one that a canvas's
-   components, which hold values and no such map, can hold too. A `RowRef` and a relation
-   field name their database by a `BlockRef`, so it is a reference of the block. The other blocks a stored type names
-   by a plain UUID stay so, as they are no references: a setting about a block
-   (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was open (`SavedDocument`), the
-   picture a thumbnail is of, and a checkout's own bookkeeping (`clean`, a conflict's `block`, an
-   operation's `checkout`). What an edit writes back whole keeps the fields it does not know:
-   `DatabaseNumberOptions`, `DatabaseBlockOptions`, `DatabaseRelationOptions`, `DatabaseViewSort`,
-   `RowRef`, `RowLink` and `DatabaseColor`.
+4. **The database types, tidied and then frozen**, with a new snapshot whose scene has a tracker
+   database in it (be-tool-frozen). Before the freeze, as each could later only be added to by a
+   second way of saying the same:
+   - **A view names a column by a reference**: a field of the schema, or the inverse of a field of a
+     database. `inverse_id` is a formula whose result views store.
+   - **What two people set at once keeps both**: `hidden_fields` and the values a filter matches are
+     maps, and what `DatabaseRelationOptions` and `DatabaseNumberOptions` hold are fields of
+     `SchemaField`.
+   - **A view sorts by a list**, not by one column.
+   - **`Is` and `IsNot` go**, which are `AnyOf` and `NoneOf` of one value.
+   - **The schema names its title**, set as its first text field is made. It is the first text
+     field, so moving a column renames every row.
+   - **A field's default is a value of any type**, not a choice's id.
+   - **A relation has one stored form**, the row's `links` map, for a single link too, in place of
+     `DatabaseValue::Relation`, `DatabaseValue::Links` and the map; a canvas's components hold the
+     same map. Its value is a struct that keeps the fields it does not know, since a key can gain
+     none. Where two people set a single link at once, the one with the lower key shows, and the
+     next edit of the cell drops the other.
+   - **A date is `Date` (days) or `LocalDateTime`** (no zone, the minutes as typed), and "now" and
+     "today" are at the device's offset. `Datetime` holds local time as typed and UTC as "now". An
+     instant in UTC is added when something needs it.
+   - **What an edit writes back whole keeps the fields it does not know**: of what is left then,
+     `DatabaseBlockOptions`, `RowRef`, `RowLink` and `DatabaseColor`.
+   - **A short id's alphabet and derivation are recorded** by a test, and named in
+     projects/be3/guides/frozen_formats.md: people write short ids down.
+   - **The guide says a removed column's cells stay** in its rows, as undoing the removal needs them.
+
+   Text cells stay plain strings, whole at each edit: a row's page is for long text. The other
+   blocks a stored type names by a plain UUID stay so, as they are no references: a setting about a
+   block (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was open
+   (`SavedDocument`), the picture a thumbnail is of, and a checkout's own bookkeeping (`clean`, a
+   conflict's `block`, an operation's `checkout`).
 5. **Freeze the canvas**, with a new snapshot. What an edit writes back whole keeps the fields it
    does not know, though it is then no longer `Copy`: `CanvasStyle`, `CanvasTextStyle`, `CanvasGrid`,
    `CanvasTransform`, `CanvasPoint`, `CanvasPathPoint`, `CanvasBinding` and `CanvasPointsFrame`.
