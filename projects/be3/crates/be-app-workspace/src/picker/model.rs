@@ -43,6 +43,8 @@ pub(crate) struct Importing {
     /// The row it was asked with, by what that is in its section (`RowKey`).
     pub(crate) row: String,
     pub(crate) place: Option<BlockParent>,
+    /// A file is asked for, which the pick lets go of as it ends: a copy is finished.
+    pub(crate) file: bool,
 }
 
 /// What the picker holds while it is open.
@@ -57,6 +59,8 @@ pub(crate) struct Pick {
     opened: usize,
     pub(crate) creating: Option<Creating>,
     pub(crate) importing: Option<Importing>,
+    /// Asked to close while it makes a block: it is out of sight and answers once that is there.
+    closing: bool,
     pub(crate) error: Option<PickError>,
 }
 
@@ -156,13 +160,27 @@ impl Pick {
             opened: 0,
             creating: None,
             importing: None,
+            closing: false,
             error: None,
         }
     }
 
     /// Whether it shows its list: what it makes is made out of sight.
     pub(crate) fn choosing(&self) -> bool {
-        self.creating.is_none() && self.error.is_none()
+        self.creating.is_none() && self.error.is_none() && !self.closing
+    }
+
+    /// Whether a block is being made that is there whether or not the pick goes on.
+    pub(crate) fn making(&self) -> bool {
+        self.creating.is_some() || self.importing.as_ref().is_some_and(|asked| !asked.file)
+    }
+
+    /// The pick with nothing made, which is over if it was asked to close.
+    fn unmade(self) -> PickOutcome {
+        match self.closing {
+            true => PickOutcome::Answered(Ok(None), None),
+            false => PickOutcome::Open(Box::new(self)),
+        }
     }
 
     pub(crate) fn allowed(&self, block_type: Uuid) -> bool {
@@ -235,12 +253,16 @@ impl Pick {
                 );
             }
             PickAction::Import | PickAction::CopyTemplate(..) | PickAction::Out => {}
+            PickAction::Close if self.making() => self.closing = true,
             PickAction::Close => {
                 if self.choosing() {
                     return PickOutcome::Answered(Ok(None), None);
                 }
             }
-            PickAction::DismissError => self.error = None,
+            PickAction::DismissError => {
+                self.error = None;
+                return self.unmade();
+            }
         }
         PickOutcome::Open(Box::new(self))
     }
@@ -281,7 +303,7 @@ impl Pick {
                 self.error = Some(PickError::failed("The imported block can't be used here."));
                 PickOutcome::Open(Box::new(self))
             }
-            Ok(None) => PickOutcome::Open(Box::new(self)),
+            Ok(None) => self.unmade(),
             Err(error) => {
                 self.error = Some(PickError::failed(error.to_string()));
                 PickOutcome::Open(Box::new(self))

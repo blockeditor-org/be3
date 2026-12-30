@@ -8,8 +8,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::sheet_stands_at;
 use be_sdk_beui::placer::Placer;
 use be_sdk_beui::{
-    BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, CreationProgress, Editor,
-    ImportedBlock, LiveExt, NewBlock, OpenPicker, Search, SearchResults, SettingsExt, Task,
+    BlockInfo, BlockParent, BlockQuery, ChildState, CreationProgress, Editor, ImportedBlock,
+    LiveExt, NewBlock, OpenPicker, Search, SearchResults, SettingsExt, Task,
 };
 use uuid::Uuid;
 
@@ -21,8 +21,6 @@ use be_type_workspace::FolderContent;
 const DEEPEST: usize = 64;
 
 struct State {
-    /// What it reads of the blocks, each held while it is open.
-    lists: RefCell<HashMap<BlockQuery, BlockList>>,
     next_ask: Cell<u64>,
     /// The file asked for and not there yet, which goes as the pick ends.
     file: RefCell<Option<Task>>,
@@ -48,7 +46,6 @@ impl Picker {
         let sheet = request.sheet.is_some();
         Self {
             state: store(State {
-                lists: RefCell::new(HashMap::new()),
                 next_ask: Cell::new(0),
                 file: RefCell::new(None),
                 found: RefCell::new(None),
@@ -67,6 +64,12 @@ impl Picker {
     pub(crate) fn held(&self) -> Memo<Option<Pick>> {
         let held = self.held;
         create_memo(move || held.get())
+    }
+
+    /// Whether it makes a block, which it answers with though it is asked to close.
+    pub(crate) fn making(&self) -> Memo<bool> {
+        let held = self.held;
+        create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::making)))
     }
 
     /// Whether its list shows.
@@ -157,11 +160,7 @@ impl Picker {
     }
 
     fn watched(&self, query: BlockQuery) -> Ready<Vec<BlockInfo>> {
-        let editor = self.editor;
-        let inner = self.state.value();
-        let mut lists = inner.lists.borrow_mut();
-        let list = lists.entry(query).or_insert_with(|| editor.blocks(query));
-        list.get()
+        self.editor.blocks(query).get()
     }
 
     /// What is in the folder, in its order.
@@ -293,7 +292,7 @@ impl Picker {
             let (picker, editor) = (*self, self.editor);
             let ask = self.ask_number();
             let parent = held.import_parent();
-            let files = !matches!(action, PickAction::CopyTemplate(..));
+            let file = !matches!(action, PickAction::CopyTemplate(..));
             let (asked, name) = match action {
                 PickAction::CopyTemplate(template, name) => {
                     let copied = editor.copy_blocks(template, parent);
@@ -325,13 +324,14 @@ impl Picker {
                     picker.resolve(held.imported(named));
                 }
             });
-            if files {
+            if file {
                 *self.state.value().file.borrow_mut() = Some(task);
             }
             held.importing = Some(Importing {
                 ask,
                 row,
                 place: held.page.place,
+                file,
             });
             self.resolve(PickOutcome::Open(Box::new(held)));
             return;
@@ -423,7 +423,6 @@ impl Picker {
             PickOutcome::Answered(answer, into) => {
                 self.withdraw_file();
                 self.held.set(None);
-                self.state.value().lists.borrow_mut().clear();
                 if let (Ok(Some(_)), Some((block, block_type, container))) = (&answer, into) {
                     self.editor.place_block(
                         block,

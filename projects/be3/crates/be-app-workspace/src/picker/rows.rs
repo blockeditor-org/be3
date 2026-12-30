@@ -388,12 +388,19 @@ impl Listing<'_> {
                     at: None,
                 }),
             };
+            let row = Row::new(Kind::Named, block.block_id, block.name.clone(), does).glyph(
+                self.catalog.icon(block.block_type),
+                self.catalog.color(block.block_type),
+            );
+            // As it looks in its folder, once more than its name is known.
+            let known = self.picker.info(block.block_id);
+            let known = known.map(|block| self.row(Kind::Named, &block));
+            let (glyph, unread) = known.map_or((row.glyph, 0), |known| (known.glyph, known.unread));
             Row {
                 detail: block.folders.join(" / "),
-                ..Row::new(Kind::Named, block.block_id, block.name.clone(), does).glyph(
-                    self.catalog.icon(block.block_type),
-                    self.catalog.color(block.block_type),
-                )
+                glyph,
+                unread,
+                ..row
             }
         });
         // A block asked for by its id is named by no other row.
