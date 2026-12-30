@@ -42,7 +42,7 @@ and is handed to the compositor (`DesktopHost::deliver`). The root
 floats the app windows the desktop opens (be-sdk-root's `floating.rs`).
 
 To run it headless: `./scripts/buck run //projects/be3/crates/be-host:dev -- --desktop`, then drive it
-(projects/be3/guides/running/drive.md). The host test `the_desktop_shell_opens_and_closes_cleanly`
+(projects/be3/guides/running/drive.md). The host test `holds_the_desktops_bars_and_opens_their_grips_menus`
 (projects/be3/crates/be-host-tests) does the same. The desktop app's own tests run the shell on be-sdk-test's
 desk (Displays, below).
 
