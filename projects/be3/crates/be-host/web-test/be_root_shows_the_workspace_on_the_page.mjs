@@ -61,10 +61,10 @@ export default async function (test) {
     const ran = await drive("frames");
     const animationFrames = await page.evaluate("window.animationFrames");
     const runnerFrames = Number(/^window: (\d+) frames/m.exec(ran)?.[1]);
-    if (!(animationFrames <= MEASURING_FRAMES && runnerFrames <= MEASURING_FRAMES)) {
+    if (!(animationFrames <= MOST_FRAMES && runnerFrames <= MOST_FRAMES)) {
         throw new Error(
             `idle for ${IDLE_MS} ms under the root, the page ran ${animationFrames} animation frame(s) and its ` +
-                `runner ${runnerFrames} frame(s), more than the ${MEASURING_FRAMES} measuring it takes:\n${ran}`,
+                `runner ${runnerFrames} frame(s), more than ${MOST_FRAMES}:\n${ran}`,
         );
     }
 
@@ -86,6 +86,6 @@ export default async function (test) {
 // kilobytes.
 const PAINTED_AT_LEAST = 2000;
 
-// The idle spell, and the frames the commands that measure it take (as the shown-again script's).
+// The idle spell, and the most frames it may take (as the shown-again script's).
 const IDLE_MS = 6000;
-const MEASURING_FRAMES = 8;
+const MOST_FRAMES = 30;

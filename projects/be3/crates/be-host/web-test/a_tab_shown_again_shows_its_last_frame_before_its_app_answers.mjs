@@ -12,9 +12,10 @@
 // clock stopped, each step a `pause` takes is itself a frame, so the count would measure the
 // pause rather than the page. Do not turn it into a stopped-clock pause.
 
-// The idle spell, and the frames the commands that measure it take (3 to 5 seen).
+// The idle spell, and the most frames it may take: far more than the commands that measure it run
+// (3 to 9 seen, more of them on a busy machine), and far fewer than drawing every frame would.
 const IDLE_MS = 6000;
-const MEASURING_FRAMES = 8;
+const MOST_FRAMES = 30;
 
 export default async function (test) {
     const { drive, page } = test;
@@ -128,10 +129,10 @@ export default async function (test) {
     const ran = await drive("frames");
     const animationFrames = await page.evaluate("window.animationFrames");
     const runnerFrames = Number(/^window: (\d+) frames/m.exec(ran)?.[1]);
-    if (!(animationFrames <= MEASURING_FRAMES && runnerFrames <= MEASURING_FRAMES)) {
+    if (!(animationFrames <= MOST_FRAMES && runnerFrames <= MOST_FRAMES)) {
         throw new Error(
             `idle for ${IDLE_MS} ms, the page ran ${animationFrames} animation frame(s) and its runner ` +
-                `${runnerFrames} frame(s), more than the ${MEASURING_FRAMES} measuring it takes:\n${ran}`,
+                `${runnerFrames} frame(s), more than ${MOST_FRAMES}:\n${ran}`,
         );
     }
 }
