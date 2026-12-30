@@ -26,7 +26,7 @@ use beui_view::reactive::*;
 use beui_view::types::TextAlign;
 use beui_view::types::Track;
 use beui_view::types::icons::{
-    ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_DOT,
+    ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_CIRCLE_DOT,
 };
 use beui_view::types::{Align, Align2, Direction, Justify};
 use beui_view::types::{Pos2, Vec2};
@@ -472,7 +472,7 @@ fn mark_glyph(mark: MenuMark, tick: Glyph) -> Option<Glyph> {
 
 fn tick(radio: bool) -> Glyph {
     match radio {
-        true => ICON_DOT,
+        true => ICON_CIRCLE_DOT,
         false => ICON_CHECK,
     }
 }

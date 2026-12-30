@@ -6,7 +6,7 @@ use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, use_icon_size, use
 use beui_view::reactive::NodeId;
 use beui_view::types::Image;
 use beui_view::types::MainPointer;
-use beui_view::types::icons::{Glyph, ICON_CHECK, ICON_CHEVRON_RIGHT, ICON_DOT};
+use beui_view::types::icons::{Glyph, ICON_CHECK, ICON_CHEVRON_RIGHT, ICON_CIRCLE_DOT};
 use beui_view::types::{Overflow, TextAlign};
 
 use crate::list::List;
@@ -103,7 +103,7 @@ impl RowTrailing {
             RowTrailing::None => None,
             RowTrailing::Chevron => Some(ICON_CHEVRON_RIGHT),
             RowTrailing::Check => Some(ICON_CHECK),
-            RowTrailing::Radio => Some(ICON_DOT),
+            RowTrailing::Radio => Some(ICON_CIRCLE_DOT),
         }
     }
 
