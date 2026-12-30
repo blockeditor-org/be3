@@ -5,8 +5,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::{
-    BlockList, BlockParent, BlockQuery, ContentFileReplace, Editor, EditorExt, LiveExt, NewBlock,
-    OpenRequest, Press,
+    BlockInfo, BlockList, BlockParent, BlockQuery, ContentFileReplace, Editor, EditorExt, LiveExt,
+    NewBlock, OpenRequest, Press,
 };
 use be_type_deterministic_game::{DeterministicGame, DeterministicGameContent, GameModuleContent};
 use beui::Align;
@@ -24,13 +24,13 @@ enum Loaded {
     Failed(String),
 }
 
-/// Makes a game of the module, in the first of `holders`, the blocks that hold the module, that
-/// is a folder this account may change, and opens it.
-fn new_game(editor: Editor, holders: &BlockList) {
+/// Makes a game of the module, in the innermost of `holders`, the blocks that hold the module from
+/// the outermost in, that is a folder this account may change, and opens it.
+fn new_game(editor: Editor, holders: Vec<BlockInfo>) {
     let kinds = editor.block_types().get();
-    let mut holders = holders.get().unwrap_or_default().into_iter();
     let folder = holders
-        .find(|holder| kinds.press(holder.block_type) == Press::Zoom && holder.access.can_edit());
+        .into_iter()
+        .rfind(|holder| kinds.press(holder.block_type) == Press::Zoom && holder.access.can_edit());
     let game = editor.create_placed(NewBlock::of(
         &DeterministicGameContent::new(&DeterministicGame::of(editor.block_id())),
         folder.map_or(BlockParent::Unfiled, |folder| BlockParent::Block(folder.id)),
@@ -58,7 +58,19 @@ pub fn ModuleView(editor: Editor) -> NodeId {
     let bytes = create_memo(move || format!("{} bytes", size.get()));
 
     let holders = store(editor.blocks(BlockQuery::Parents(editor.block_id())));
-    let begin = move || untrack(|| holders.with(|holders| new_game(editor, holders)));
+    // Pressed before what holds the module is known, it waits for that.
+    let begun = create_signal(false);
+    create_effect(move || {
+        if !begun.get() {
+            return;
+        }
+        let holders = match holders.with(BlockList::get) {
+            Err(Pending::Loading) => return,
+            holders => holders.unwrap_or_default(),
+        };
+        begun.set(false);
+        untrack(|| new_game(editor, holders));
+    });
     let playable = create_memo(move || loaded.with(|it| matches!(it, Loaded::Named(_))));
     let content = NodeRef::new();
     editor.frame(&content);
@@ -104,7 +116,7 @@ pub fn ModuleView(editor: Editor) -> NodeId {
                                             label="New game"
                                             role=ButtonRole::Primary
                                             @test_id={"game-module.new-game"}
-                                            on_click={begin}
+                                            on_click={move || begun.set(true)}
                                         />
                                     </List>
                                 </Show>
