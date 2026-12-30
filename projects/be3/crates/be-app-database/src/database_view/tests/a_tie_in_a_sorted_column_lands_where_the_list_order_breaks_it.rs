@@ -1,5 +1,3 @@
-use be_type_database::database_view::{DatabaseViewSort, SortDirection};
-
 use super::*;
 
 #[test]
@@ -9,10 +7,7 @@ fn a_tie_in_a_sorted_column_lands_where_the_list_order_breaks_it() {
         status,
         done,
     } = board(&[("C", true), ("A", false), ("D", true)]);
-    fixture.edit_view(DatabaseView::set_sort(Some(DatabaseViewSort {
-        column: status.into(),
-        direction: SortDirection::Descending,
-    })));
+    fixture.sort_by(Some(status), SortDirection::Descending);
     fixture.harness.settle();
     let [c, a, d] = [0, 1, 2].map(|index| fixture.row(index));
     let card = |row: ObjectId| format!("database-view.card.{}.lines", row.as_uuid());

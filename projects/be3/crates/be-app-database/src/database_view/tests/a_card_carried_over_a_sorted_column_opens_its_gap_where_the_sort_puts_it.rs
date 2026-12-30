@@ -1,5 +1,3 @@
-use be_type_database::database_view::{DatabaseViewSort, SortDirection};
-
 use super::*;
 
 #[test]
@@ -10,10 +8,7 @@ fn a_card_carried_over_a_sorted_column_opens_its_gap_where_the_sort_puts_it() {
         done,
     } = board(&[("D", false), ("B", true), ("F", true)]);
     let name = fixture.fields[1];
-    fixture.edit_view(DatabaseView::set_sort(Some(DatabaseViewSort {
-        column: name.into(),
-        direction: SortDirection::Ascending,
-    })));
+    fixture.sort_by(Some(name), SortDirection::Ascending);
     fixture.harness.settle();
     let [d, b, f] = [0, 1, 2].map(|index| fixture.row(index));
     let card = |row: ObjectId| format!("database-view.card.{}.lines", row.as_uuid());

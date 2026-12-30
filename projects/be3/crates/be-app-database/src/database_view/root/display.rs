@@ -214,10 +214,10 @@ fn OrderPicker(data: Data) -> NodeId {
             .sort
             .get_untracked()
             .map_or(SortDirection::Ascending, |sort| sort.direction);
-        data.operate_view(DatabaseView::set_sort(
+        data.sort_by(
             data.column(field)
                 .map(|column| DatabaseViewSort { column, direction }),
-        ));
+        );
     };
     let flip = move || {
         if let Some(sort) = data.sort.get_untracked() {
@@ -225,10 +225,7 @@ fn OrderPicker(data: Data) -> NodeId {
                 SortDirection::Ascending => SortDirection::Descending,
                 SortDirection::Descending => SortDirection::Ascending,
             };
-            data.operate_view(DatabaseView::set_sort(Some(DatabaseViewSort {
-                direction,
-                ..sort
-            })));
+            data.sort_by(Some(DatabaseViewSort { direction, ..sort }));
         }
     };
     view! {

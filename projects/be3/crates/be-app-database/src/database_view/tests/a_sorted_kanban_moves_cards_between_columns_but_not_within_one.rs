@@ -1,5 +1,3 @@
-use be_type_database::database_view::{DatabaseViewSort, SortDirection};
-
 use super::*;
 
 #[test]
@@ -11,10 +9,7 @@ fn a_sorted_kanban_moves_cards_between_columns_but_not_within_one() {
         ..
     } = board(&[("A", false), ("B", false), ("C", true)]);
     let name = fixture.fields[1];
-    fixture.edit_view(DatabaseView::set_sort(Some(DatabaseViewSort {
-        column: name.into(),
-        direction: SortDirection::Descending,
-    })));
+    fixture.sort_by(Some(name), SortDirection::Descending);
     fixture.settle();
     let [a, b, c] = [0, 1, 2].map(|index| fixture.row(index));
     let card = |row: ObjectId| format!("database-view.card.{}.lines", row.as_uuid());
