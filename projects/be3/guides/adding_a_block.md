@@ -196,7 +196,7 @@ changed so that it does not read leaves blocks saved before the change unreadabl
 `id` is the `CONTENT_TYPE`; `display_name`, `icon` (a Lucide codepoint) and
 `color` are what every label, the add menu and the file tree show, whichever
 editor opens the block. The `be_sdk_manifest` types document the rest
-(`children`, `press`, `exported_whole`, `plain_file`, `counts_unread`). Every type names its
+(`children`, `press`, `exported_whole`, `plain_file`, `counts_unread`, `frozen`). Every type names its
 module, and all of an app's types name the same one: the host runs one
 instance per app. Then give the editor's `app()` in its BUCK file
 `types = "//projects/be3/crates/be-type-my-block:module"`, which stages the module beside
@@ -251,7 +251,7 @@ Two registrations trip agents up:
 `projects/be3/crates/be-block` holds only the types the block stack reads itself (settings,
 profiles, organizations, version control, the search index), and
 `projects/be3/crates/be-block-content` the traits and libraries every type builds on, which
-is all a types crate depends on (projects/be3/guides/type_modules.md). A frozen type would keep its `frozen_*.rs`
-tests in its types crate (projects/be3/guides/frozen_formats.md); none is frozen yet.
+is all a types crate depends on (projects/be3/guides/type_modules.md). A frozen type's record is in its
+crate's `schema.frozen` (projects/be3/guides/frozen_formats.md); a new type starts unfrozen.
 
 If the block needs a UI, continue with [adding_an_app.md](adding_an_app.md).

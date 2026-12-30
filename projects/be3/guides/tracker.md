@@ -85,7 +85,7 @@ right.
 
 `download` and `upload` read and write the block file format
 (`projects/be3/crates/be-block-client/src/transfer.rs`), which be-host's Export as and Import also use
-(not frozen yet: projects/be3/guides/frozen_formats.md). `download` collects the tree as Export as does
+(frozen: projects/be3/guides/frozen_formats.md). `download` collects the tree as Export as does
 (projects/be3/guides/blocks/host.md, "Exporting and importing"). `upload` gives every block a new id and
 rewrites ids inside the file to match.
 
