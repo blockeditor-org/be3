@@ -318,7 +318,7 @@ impl Inverse {
             field_type: DatabaseFieldType::Relation,
             enum_options: Vec::new(),
             number_options: Default::default(),
-            block_options: Default::default(),
+            block_type: None,
             relation_options: DatabaseRelationOptions {
                 database: Some(self.source),
                 multiple: true,

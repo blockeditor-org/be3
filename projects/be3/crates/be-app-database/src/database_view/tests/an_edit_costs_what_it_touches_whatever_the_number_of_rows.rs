@@ -21,15 +21,7 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
         fixture.option(status, "Done"),
     ];
     let database = fixture.database;
-    let related = DatabaseRelationOptions {
-        database: Some(database),
-        multiple: true,
-        inverse: "Blocked by".into(),
-    };
-    fixture.harness.edit::<DatabaseSchemaContent>(
-        Some(fixture.schema),
-        &DatabaseSchema::set_relation_options(blocks, related),
-    );
+    fixture.links(blocks, database, true, "Blocked by");
     let mut rows = Vec::new();
     let mut edit = Edit::default();
     for index in 0..count {

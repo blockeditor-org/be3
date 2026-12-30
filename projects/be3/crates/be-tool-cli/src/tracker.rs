@@ -17,8 +17,8 @@ use be_type_database::database::{
     short_id,
 };
 use be_type_database::database_schema::{
-    ChoiceColor, ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType,
-    DatabaseRelationOptions, DatabaseSchema, DatabaseSchemaContent, FieldDefault,
+    ChoiceColor, ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType, DatabaseSchema,
+    DatabaseSchemaContent, FieldDefault,
 };
 use be_type_database::database_view::{DatabaseView, DatabaseViewContent, DatabaseViewKind};
 use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard};
@@ -1159,14 +1159,9 @@ impl<S: ObjectStore> Tracker<S> {
                     return Err("a relation column needs --links DATABASE".to_owned());
                 }
             };
-            edits.push(DatabaseSchema::set_relation_options(
-                id,
-                DatabaseRelationOptions {
-                    database: Some(target),
-                    multiple: column.multiple,
-                    inverse: column.inverse.trim().to_owned(),
-                },
-            ));
+            edits.push(DatabaseSchema::set_links_to(id, Some(target)));
+            edits.push(DatabaseSchema::set_multiple(id, column.multiple));
+            edits.push(DatabaseSchema::set_inverse(id, column.inverse.trim()));
         }
         self.change::<DatabaseSchemaContent>(schema, |_| Ok(edits.clone()))
             .await?;

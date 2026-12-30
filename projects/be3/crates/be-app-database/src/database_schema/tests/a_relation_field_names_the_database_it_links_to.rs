@@ -2,7 +2,7 @@ use super::*;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::{BlockInfo, BlockParent};
 use be_type_database::database::DatabaseContent;
-use be_type_database::database_schema::{DatabaseFieldType, DatabaseRelationOptions};
+use be_type_database::database_schema::DatabaseFieldType;
 
 #[test]
 fn a_relation_field_names_the_database_it_links_to() {
@@ -14,13 +14,7 @@ fn a_relation_field_names_the_database_it_links_to() {
     let (project, add_project) = DatabaseSchema::add_field("Project", DatabaseFieldType::Relation);
     for edit in [
         add_project,
-        DatabaseSchema::set_relation_options(
-            project,
-            DatabaseRelationOptions {
-                database: Some(projects),
-                ..Default::default()
-            },
-        ),
+        DatabaseSchema::set_links_to(project, Some(projects)),
     ] {
         harness.edit::<DatabaseSchemaContent>(None, &edit);
     }
