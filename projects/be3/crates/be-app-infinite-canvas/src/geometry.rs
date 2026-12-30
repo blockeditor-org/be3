@@ -5,8 +5,8 @@ use be_sdk_beui::beui::{Pos2, Rect, Vec2, pos2};
 use be_sdk_beui::{ResizeMode, be_sdk_ui};
 use be_type_infinite_canvas::{
     CanvasArrowhead, CanvasBinding, CanvasEntity, CanvasPathPoint, CanvasPoint, CanvasRaster,
-    CanvasShape, CanvasStyle, CanvasTextAlign, CanvasTextStyle, CanvasTextVerticalAlign,
-    CanvasTransform,
+    CanvasSample, CanvasShape, CanvasStyle, CanvasTextAlign, CanvasTextStyle,
+    CanvasTextVerticalAlign, CanvasTransform,
 };
 use uuid::Uuid;
 
@@ -368,8 +368,7 @@ fn mix(a: CanvasPoint, b: CanvasPoint) -> CanvasPoint {
 
 pub(crate) fn segment_middle(from: CanvasPathPoint, to: CanvasPathPoint) -> CanvasPoint {
     let (a, d) = (from.at(), to.at());
-    let b = from.handle_out.unwrap_or(a);
-    let c = to.handle_in.unwrap_or(d);
+    let (b, c) = (from.leaves_toward(), to.arrives_from());
     mix(mix(mix(a, b), mix(b, c)), mix(mix(b, c), mix(c, d)))
 }
 
@@ -421,23 +420,19 @@ pub(crate) fn split_segment(mut entity: CanvasEntity, index: usize) -> CanvasEnt
     else {
         return entity;
     };
-    let middle = match from.handle_out.is_none() && to.handle_in.is_none() {
-        true => CanvasPathPoint::new(segment_middle(from, to)),
-        false => {
-            let (a, d) = (from.at(), to.at());
-            let b = from.handle_out.unwrap_or(a);
-            let c = to.handle_in.unwrap_or(d);
-            let (ab, bc, cd) = (mix(a, b), mix(b, c), mix(c, d));
-            let (abc, bcd) = (mix(ab, bc), mix(bc, cd));
-            points[index].handle_out = from.handle_out.map(|_| ab);
-            points[index + 1].handle_in = to.handle_in.map(|_| cd);
-            CanvasPathPoint {
-                handle_in: Some(abc),
-                handle_out: Some(bcd),
-                ..CanvasPathPoint::new(mix(abc, bcd))
-            }
-        }
-    };
+    let mut middle = CanvasPathPoint::new(segment_middle(from, to));
+    if from.is_curved_to(to) {
+        let (a, d) = (from.at(), to.at());
+        let (b, c) = (from.leaves_toward(), to.arrives_from());
+        let (ab, bc, cd) = (mix(a, b), mix(b, c), mix(c, d));
+        let half = |handle: CanvasPoint| mix(handle, CanvasPoint::default());
+        points[index].handle_out = from.handle_out.map(half);
+        points[index + 1].handle_in = to.handle_in.map(half);
+        let from_middle =
+            |at: CanvasPoint| Some(CanvasPoint::new(at.x - middle.x, at.y - middle.y));
+        (middle.handle_in, middle.handle_out) =
+            (from_middle(mix(ab, bc)), from_middle(mix(bc, cd)));
+    }
     points.insert(index + 1, middle);
     entity.set_points(points);
     entity
@@ -495,7 +490,9 @@ pub(crate) fn lasso_encloses(lasso: &[CanvasPoint], entity: &CanvasEntity) -> bo
 /// What a path or a pen's stroke goes through on the canvas, curves as short straight pieces.
 pub(crate) fn line_of(entity: &CanvasEntity) -> Vec<CanvasPoint> {
     match entity.shape {
-        CanvasShape::Freehand => entity.world_stroke(),
+        CanvasShape::Freehand => (entity.world_stroke().iter())
+            .map(|sample| sample.at())
+            .collect(),
         _ => flattened(&entity.world_points()),
     }
 }
@@ -504,14 +501,13 @@ pub(crate) fn flattened(world: &[CanvasPathPoint]) -> Vec<CanvasPoint> {
     let mut out: Vec<CanvasPoint> = world.first().map(|first| first.at()).into_iter().collect();
     for pair in world.windows(2) {
         let (from, to) = (pair[0], pair[1]);
-        if from.handle_out.is_none() && to.handle_in.is_none() {
+        if !from.is_curved_to(to) {
             out.push(to.at());
             continue;
         }
         let a = from.at();
-        let b = from.handle_out.unwrap_or(a);
         let d = to.at();
-        let c = to.handle_in.unwrap_or(d);
+        let (b, c) = (from.leaves_toward(), to.arrives_from());
         for step in 1..=CURVE_STEPS {
             let t = step as f32 / CURVE_STEPS as f32;
             let u = 1.0 - t;
@@ -934,12 +930,8 @@ pub(crate) fn proportional_resize_bounds(
 pub(crate) const PEN_PRESSURE: f32 = 0.5;
 pub(crate) const MOST_PRESSED_WIDTH: f32 = 1.75;
 
-pub(crate) fn pen_entity(
-    points: Vec<CanvasPoint>,
-    pressures: Vec<f32>,
-    style: CanvasStyle,
-) -> CanvasEntity {
-    let mut entity = CanvasEntity::pen(&points, pressures);
+pub(crate) fn pen_entity(samples: &[CanvasSample], style: CanvasStyle) -> CanvasEntity {
+    let mut entity = CanvasEntity::pen(samples);
     entity.style = CanvasStyle {
         seed: entity.style.seed,
         ..style

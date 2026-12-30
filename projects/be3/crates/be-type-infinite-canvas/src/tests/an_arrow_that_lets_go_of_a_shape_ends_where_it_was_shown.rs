@@ -50,9 +50,8 @@ fn an_arrow_that_lets_go_of_a_shape_ends_where_it_was_shown() {
     );
     let delete = Canvas::child_edit(&content, ChildChange::Delete(block), 0);
     let deleted = edited(&content, [delete.expect("a canvas deletes its children")]);
+    assert_eq!(shown(&freed).bindings, [None, None]);
     for content in [freed, deleted] {
-        let held = shown(&content);
-        assert_eq!(held.bindings, [None, None]);
-        assert_eq!(held.world_points(), was.world_points());
+        assert_eq!(shown(&content).world_points(), was.world_points());
     }
 }

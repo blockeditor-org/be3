@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 fn wave(
     id: u128,
     top: f32,
-    pressures: impl Fn(f32) -> Option<f32>,
+    pressures: impl Fn(f32) -> f32,
     spacing: fn(f32) -> f32,
 ) -> CanvasEntity {
     let along: Vec<f32> = (0..=40).map(|step| spacing(step as f32 / 40.0)).collect();
@@ -14,7 +14,7 @@ fn wave(
         .iter()
         .map(|t| CanvasPoint::new(-220.0 + 440.0 * t, top + 30.0 * (t * 9.0).sin()))
         .collect();
-    let pressed = along.iter().filter_map(|t| pressures(*t)).collect();
+    let pressed = along.iter().map(|t| pressures(*t)).collect();
     let mut entity = stroke(Uuid::from_u128(id), &points, pressed);
     entity.style.stroke_width = 6.0;
     entity
@@ -25,23 +25,24 @@ fn freehand_is_drawn_as_an_outline_that_follows_pressure() {
     let pressed = wave(
         1,
         -120.0,
-        |t| Some(0.1 + 0.9 * (t * std::f32::consts::PI).sin()),
+        |t| 0.1 + 0.9 * (t * std::f32::consts::PI).sin(),
         |t| t,
     );
-    let mut sped_up = wave(2, 0.0, |_| None, |t| t * t);
-    let drawn: Vec<Pos2> = sped_up
-        .world_stroke()
-        .iter()
-        .map(|at| pos2(at.x, at.y))
+    let sped_up = wave(2, 0.0, |_| 0.0, |t| t * t);
+    let along: Vec<CanvasPoint> = (sped_up.world_stroke().iter())
+        .map(|sample| sample.at())
         .collect();
+    let drawn: Vec<Pos2> = along.iter().map(|at| pos2(at.x, at.y)).collect();
     let origin = Instant::now();
     let mut ink = Ink::new(drawn[0], origin);
-    sped_up.pressures =
+    let pressures =
         std::iter::once(ink.pressure())
             .chain(drawn.iter().enumerate().skip(1).map(|(frame, at)| {
                 ink.sample(*at, origin + Duration::from_millis(16 * frame as u64))
             }))
             .collect();
+    let mut sped_up = stroke(sped_up.id, &along, pressures);
+    sped_up.style.stroke_width = 6.0;
     let corners = [
         CanvasPoint::new(-200.0, 100.0),
         CanvasPoint::new(-100.0, 180.0),
