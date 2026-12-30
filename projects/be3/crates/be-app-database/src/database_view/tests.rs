@@ -19,7 +19,7 @@ use be_type_database::database_schema::{
     DatabaseSchemaContent,
 };
 use be_type_database::database_view::{
-    ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind,
+    ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind, DatabaseViewSort, SortDirection,
 };
 use uuid::Uuid;
 
@@ -142,6 +142,15 @@ impl Fixture {
         self.harness
             .edit::<DatabaseSchemaContent>(Some(self.schema), &edit);
         id
+    }
+
+    fn sort_by(&mut self, column: Option<Uuid>, direction: SortDirection) {
+        let sort = column.map(|column| DatabaseViewSort {
+            column: column.into(),
+            direction,
+        });
+        let view = self.harness.content::<DatabaseViewContent>(None);
+        self.edit_view(DatabaseView::set_sort(&view, sort));
     }
 
     fn edit_view(&mut self, edit: Edit) {
