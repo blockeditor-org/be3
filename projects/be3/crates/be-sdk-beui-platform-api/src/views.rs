@@ -102,7 +102,8 @@ impl Views {
         WindowPlacement::Host(placement_of(id))
     }
 
-    /// Says what the views that have no window in `context` yet open one with.
+    /// Says what each view's window opens with in `context`. One that is shown already may open
+    /// another, as it does once it is docked.
     pub fn set_openings(&self, context: &Context, openings: HashMap<ViewRef, WindowOpening>) {
         *self.0.openings.borrow_mut() = Some((context.clone(), openings));
     }
