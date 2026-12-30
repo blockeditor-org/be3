@@ -1749,7 +1749,7 @@ impl<S: ObjectStore> Tracker<S> {
             .collect();
         if !columns.iter().any(|column| matches!(column, Column::Title)) {
             return Err(format!(
-                "the file needs a Title column, or one named like {}'s first text column",
+                "the file needs a Title column, or one named like {}'s title column",
                 loaded.name
             ));
         }
