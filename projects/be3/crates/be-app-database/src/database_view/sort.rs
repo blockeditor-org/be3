@@ -2,7 +2,7 @@ use std::cmp::{Ordering, Reverse};
 use std::rc::Rc;
 
 use be_sdk_ui_database::block_reference_text;
-use be_type_database::database::{DatabaseRow, DatabaseValue, RowRef};
+use be_type_database::database::{CellValue, DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use be_type_database::database_view::{ColumnRef, SortDirection};
 use beui::styled::Size;
@@ -45,7 +45,6 @@ pub enum SortValue {
     Datetime(i64),
     Block(Rc<str>, Uuid),
     Relation(Rc<str>, RowRef),
-    Links,
     None,
 }
 
@@ -79,9 +78,12 @@ pub fn sort_place(
     field: &DatabaseField,
     labels: &BlockLabels,
 ) -> SortPlace {
-    let value = match row.value(field.id) {
-        Some(value) => sort_value(value, field, labels),
-        None => SortValue::None,
+    let value = match row.cell(field) {
+        Some(CellValue::Value(value)) => sort_value(&value, field, labels),
+        Some(CellValue::Links(links)) if !field.relation_options.multiple => {
+            SortValue::Relation(labels.row(&links[0]).to_lowercase().into(), links[0])
+        }
+        Some(CellValue::Links(_)) | None => SortValue::None,
     };
     match direction {
         SortDirection::Ascending => SortPlace::Ascending(value),
@@ -105,10 +107,6 @@ pub fn sort_value(value: &DatabaseValue, field: &DatabaseField, labels: &BlockLa
         DatabaseValue::Block(id) => {
             SortValue::Block(block_reference_text(id, &labels.blocks).into(), *id)
         }
-        DatabaseValue::Relation(link) => {
-            SortValue::Relation(labels.row(link).to_lowercase().into(), *link)
-        }
-        DatabaseValue::Links(_) => SortValue::Links,
     }
 }
 

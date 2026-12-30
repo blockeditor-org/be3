@@ -55,7 +55,7 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
         DatabaseView::add_filter(
             name.into(),
             FilterCondition::Contains,
-            [DatabaseValue::String("Row".into())],
+            [Wanted::Value(DatabaseValue::String("Row".into()))],
         )
         .1,
         DatabaseView::set_kind(kind),

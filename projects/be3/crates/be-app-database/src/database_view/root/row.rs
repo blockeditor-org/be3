@@ -12,7 +12,7 @@ use be_sdk_beui::{ChildBlock, ChildMode, ChildTarget};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::{ChoiceMark, DatabaseValueEditor};
 use be_sdk_ui_database::DatabaseValueChange;
-use be_type_database::database::{DatabaseValue, RowRef, short_id};
+use be_type_database::database::{CellValue, DatabaseValue, RowRef, short_id};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use beui::Overflow;
 use beui::styled::on_back;
@@ -30,15 +30,18 @@ const LABEL_WIDTH: f32 = 104.0;
 #[component]
 pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
     let entry = create_memo(move || data.row(row));
-    let values = create_memo(move || {
-        entry.with(|entry| entry.as_ref().map(|row| row.cells()).unwrap_or_default())
-    });
     let page = create_memo(move || entry.with(|entry| entry.as_ref()?.page()));
     let title = create_memo(move || {
         let field = data.title_field.get();
-        values.with(|values| match field.and_then(|field| values.get(&field)) {
-            Some(DatabaseValue::String(text)) => text.clone(),
-            _ => String::new(),
+        entry.with(|entry| {
+            match entry
+                .as_ref()
+                .zip(field)
+                .and_then(|(row, field)| row.value(field))
+            {
+                Some(DatabaseValue::String(text)) => text.clone(),
+                _ => String::new(),
+            }
         })
     });
     let untitled = title.with_untracked(String::is_empty);
@@ -90,7 +93,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
         if title_locked.get_untracked() {
             return;
         }
-        data.set_value(row, field, Some(DatabaseValue::String(text.clone())));
+        data.set_value(row, field, Some(DatabaseValue::String(text.clone()).into()));
         if let Some(page) = page.get_untracked() {
             // The page's name is its title, cut to what a name holds.
             let name = be_sdk_beui::be_block_content::metadata::clip_name(&text).to_owned();
@@ -233,15 +236,23 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
                     .is_some_and(|known| known.field_type == DatabaseFieldType::Enum)
             })
     });
-    let values = create_memo(move || data.row(row).map(|row| row.cells()).unwrap_or_default());
+    let values = create_memo(move || {
+        data.row(row)
+            .map(|row| data.fields.with(|fields| row.cells(fields)))
+            .unwrap_or_default()
+    });
     let chosen = create_memo(move || {
         values.with(|values| match values.get(&field) {
-            Some(DatabaseValue::Enum(option)) => Some(*option),
+            Some(CellValue::Value(DatabaseValue::Enum(option))) => Some(*option),
             _ => None,
         })
     });
     let picked = move |option: Option<Uuid>| {
-        data.set_value(row, field, option.map(DatabaseValue::Enum));
+        data.set_value(
+            row,
+            field,
+            option.map(|option| DatabaseValue::Enum(option).into()),
+        );
     };
     let changed = move |change: DatabaseValueChange| {
         data.set_value(row, change.field_id, change.value);
@@ -295,10 +306,10 @@ fn LinkSection(data: Data, row: ObjectId, field: Uuid) -> NodeId {
         data.fields
             .with(|fields| fields.iter().find(|known| known.id == field).cloned())
     });
-    let links = create_memo(move || match data.row(row).and_then(|row| row.get(field)) {
-        Some(DatabaseValue::Links(links)) => links,
-        Some(DatabaseValue::Relation(link)) => vec![link],
-        _ => Vec::new(),
+    let links = create_memo(move || {
+        data.row(row)
+            .map(|row| row.links_of(field))
+            .unwrap_or_default()
     });
     let heading = create_memo(move || {
         known.with(|known| {
@@ -338,7 +349,7 @@ fn LinkSection(data: Data, row: ObjectId, field: Uuid) -> NodeId {
         };
         let mut wanted = links.get_untracked();
         wanted.push(link);
-        data.set_value(row, field, Some(DatabaseValue::Links(wanted)));
+        data.set_value(row, field, Some(CellValue::Links(wanted)));
     };
     let add_off = create_memo(move || data.read_only.get() || data.is_locked(row, field));
     view! {
@@ -403,8 +414,8 @@ fn LinkedRow(
             fields
                 .iter()
                 .filter(|field| iconic(field))
-                .find_map(|field| match entry.get(field.id) {
-                    Some(DatabaseValue::Enum(option)) => field.option(option).cloned(),
+                .find_map(|field| match entry.value(field.id) {
+                    Some(DatabaseValue::Enum(option)) => field.option(*option).cloned(),
                     _ => None,
                 })
         })
@@ -432,7 +443,7 @@ fn LinkedRow(
         data.set_value(
             row,
             field,
-            (!wanted.is_empty()).then_some(DatabaseValue::Links(wanted)),
+            (!wanted.is_empty()).then_some(CellValue::Links(wanted)),
         );
     };
     let spoken = create_memo(move || {

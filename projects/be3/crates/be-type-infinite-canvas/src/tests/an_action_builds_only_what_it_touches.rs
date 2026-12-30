@@ -79,18 +79,18 @@ fn canvas(items: usize) -> CanvasContent {
 #[test]
 fn an_action_builds_only_what_it_touches() {
     let in_a_database: [fn(&DatabaseContent) -> Edit; 7] = [
-        |held| Database::set_cell(held, 1, TEXT, Some(DatabaseValue::Number(1.0))),
+        |held| Database::set_cell(held, 1, TEXT, Some(DatabaseValue::Number(1.0).into())),
         |held| Database::set_cell(held, 1, TEXT, None),
         |held| {
             let past = held.ids(ObjectId::ROOT, Database::ROWS).len();
-            Database::set_cell(held, past, TEXT, Some(DatabaseValue::Number(1.0)))
+            Database::set_cell(held, past, TEXT, Some(DatabaseValue::Number(1.0).into()))
         },
         |held| {
             let second = row(held, 1);
             let read = held.read::<DatabaseRow>(second).unwrap();
             read.set_links(second, LINK, &[])
         },
-        |held| Database::remove_row_and_links(held, DATABASE, row(held, 0)),
+        |held| Database::remove_row_and_links(held, DATABASE, &[], row(held, 0)),
         |held| Database::child_edit(held, ChildChange::Delete(SHOWN), 0).unwrap(),
         |held| {
             let (old, new) = (DATABASE, Uuid::from_u128(9));

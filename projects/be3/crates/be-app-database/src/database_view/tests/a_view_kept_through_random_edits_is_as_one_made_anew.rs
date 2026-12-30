@@ -77,21 +77,21 @@ impl Edited {
         options.iter().map(|option| option.id).collect()
     }
 
-    fn value(&mut self, field: usize, rows: &[ObjectId]) -> Option<DatabaseValue> {
+    fn value(&mut self, field: usize, rows: &[ObjectId]) -> Option<CellValue> {
         if self.numbers.below(5) == 0 {
             return None;
         }
         Some(match field {
-            0 => DatabaseValue::String(self.numbers.of(&WORDS).into()),
-            1 => DatabaseValue::Number(self.numbers.below(6) as f64),
+            0 => DatabaseValue::String(self.numbers.of(&WORDS).into()).into(),
+            1 => DatabaseValue::Number(self.numbers.below(6) as f64).into(),
             2 => {
                 let options = self.options();
-                DatabaseValue::Enum(*options.get(self.numbers.below(options.len().max(1)))?)
+                DatabaseValue::Enum(*options.get(self.numbers.below(options.len().max(1)))?).into()
             }
-            _ => DatabaseValue::Relation(RowRef {
+            _ => CellValue::Links(vec![RowRef {
                 database: self.fixture.database,
                 row: rows.get(self.numbers.below(rows.len().max(1)))?.as_uuid(),
-            }),
+            }]),
         })
     }
 
@@ -100,7 +100,11 @@ impl Edited {
         // Mostly what the view is sorted and grouped by.
         let field = self.numbers.of(&[0, 1, 1, 1, 2, 2, 3]);
         let value = self.value(field, rows);
-        Database::set_value(row, self.fixture.fields[field], value.as_ref())
+        let content = self.fixture.database();
+        let held = content.rows.get(row).map(|held| (**held).clone());
+        // One put in by the same edit is not there yet.
+        let held = held.unwrap_or_default();
+        held.set_cell(row, self.fixture.fields[field], value)
     }
 
     /// Cells set, and no row put in, moved or removed, which would sort them all again.
@@ -233,7 +237,7 @@ impl Edited {
                         1 => FilterCondition::IsEmpty,
                         _ => FilterCondition::Contains,
                     };
-                    let value = DatabaseValue::String("a".into());
+                    let value = Wanted::Value(DatabaseValue::String("a".into()));
                     DatabaseView::add_filter(field, condition, [value]).1
                 }
             },

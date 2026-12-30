@@ -29,7 +29,7 @@ use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_text::SharedCaret;
-use be_type_database::database::DatabaseValue;
+use be_type_database::database::{CellValue, DatabaseValue};
 use be_type_infinite_canvas::CanvasContent;
 use be_type_infinite_canvas::{
     Canvas, CanvasArrowhead, CanvasBinding, CanvasComponent, CanvasEntity, CanvasLayerMove,
@@ -3063,7 +3063,7 @@ impl CanvasState {
             selected,
             schema_id,
             field_id,
-            Some(DatabaseValue::Block(reference)),
+            Some(DatabaseValue::Block(reference).into()),
         );
         self.record_update(before, after);
     }
@@ -3207,7 +3207,7 @@ pub(crate) fn set_component_value(
     selected: &HashSet<Uuid>,
     schema_id: Uuid,
     field_id: Uuid,
-    value: Option<DatabaseValue>,
+    value: Option<CellValue>,
 ) {
     for entity in entities {
         if !selected.contains(&entity.id) {
