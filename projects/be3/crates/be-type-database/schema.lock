@@ -124,6 +124,9 @@ struct EnumOption
   3 icon
   4 closed
 
+enum FieldDefault
+  1 Value
+
 enum FilterCondition
   1 IsSet
   2 IsEmpty

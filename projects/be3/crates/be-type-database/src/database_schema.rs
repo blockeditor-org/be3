@@ -219,7 +219,7 @@ pub struct DatabaseField {
     pub number_options: DatabaseNumberOptions,
     pub block_options: DatabaseBlockOptions,
     pub relation_options: DatabaseRelationOptions,
-    pub default: Option<DatabaseValue>,
+    pub default: Option<FieldDefault>,
     /// Why this build does not read all the field is, such as its type, if it does not: neither
     /// a newer version's nor a cell of it is changed here.
     pub misread: Option<Misread>,
@@ -269,8 +269,16 @@ impl DatabaseField {
                     | (DatabaseFieldType::Datetime, DatabaseValue::Datetime(_))
             ),
         };
-        self.default.as_ref().filter(fits)
+        let FieldDefault::Value(value) = self.default.as_ref()?;
+        Some(value).filter(fits)
     }
+}
+
+/// What a new row has in a field. One that is a row is to be a variant holding a `RowRef`.
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen, grows)]
+pub enum FieldDefault {
+    Value(DatabaseValue),
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -292,7 +300,7 @@ pub struct SchemaField {
     pub block_options: DatabaseBlockOptions,
     pub relation_options: DatabaseRelationOptions,
     /// What a new row has in it, if it fits the field (`DatabaseField::default_value`).
-    pub default: Option<DatabaseValue>,
+    pub default: Option<FieldDefault>,
     #[schema(unknown)]
     pub misread: Option<Misread>,
 }
@@ -450,7 +458,7 @@ impl DatabaseSchema {
 
     pub fn set_default(field: Uuid, value: Option<DatabaseValue>) -> Edit {
         SchemaField::DEFAULT
-            .set(ObjectId::from_uuid(field), &value)
+            .set(ObjectId::from_uuid(field), &value.map(FieldDefault::Value))
             .into()
     }
 
