@@ -1988,11 +1988,28 @@ impl<S: ObjectStore> Peer<S> {
             }
         }
         while !wanted.is_empty() {
-            self.refresh_keys(Some(wanted.iter().map(|(block, _)| *block).collect()))
-                .await?;
+            let blocks = wanted.iter().map(|(block, _)| *block).collect();
+            self.look_for(&wanted, Some(blocks)).await?;
             self.again(&mut wanted, &mut arrivals);
         }
         Ok(())
+    }
+
+    /// `refresh_keys` of `blocks` for the keys of `wanted`, `tried` by now. With no answer none was
+    /// found missing, so the next read asks for them again.
+    async fn look_for<T>(
+        &self,
+        wanted: &[(T, Uuid)],
+        blocks: Option<Vec<Uuid>>,
+    ) -> Result<(), ClientError> {
+        let asked = self.refresh_keys(blocks).await;
+        if asked.is_err() {
+            let mut tried = self.tried.lock().unwrap();
+            for (_, key) in wanted {
+                tried.remove(key);
+            }
+        }
+        asked.map(drop)
     }
 
     /// Keeps the keys of `wanted` to ask for once more: those still missing, if keys arrived
@@ -2026,7 +2043,7 @@ impl<S: ObjectStore> Peer<S> {
         }
         let mut wanted = vec![((), key)];
         while !wanted.is_empty() {
-            self.refresh_keys(None).await?;
+            self.look_for(&wanted, None).await?;
             self.again(&mut wanted, &mut arrivals);
         }
         attempt().map_err(locked)
