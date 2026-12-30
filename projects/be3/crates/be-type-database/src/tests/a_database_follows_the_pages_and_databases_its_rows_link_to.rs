@@ -11,7 +11,7 @@ fn a_database_follows_the_pages_and_databases_its_rows_link_to() {
         database: projects,
         row: Uuid::new_v4(),
     };
-    let (row, add) = Database::add_row([(field, DatabaseValue::Relation(link))]);
+    let (row, add) = Database::add_row([(field, CellValue::Links(vec![link]))]);
     let content = edited(
         &DatabaseContent::new(&Database::with_schema(schema)),
         [add, Database::set_page(row, Some(page))],
@@ -51,11 +51,11 @@ fn a_database_follows_the_pages_and_databases_its_rows_link_to() {
     let moved = repointed.root();
     let moved = moved.rows.get(row).unwrap();
     assert_eq!(
-        moved.value(field),
-        Some(&DatabaseValue::Relation(RowRef {
+        moved.links_of(field),
+        [RowRef {
             database: copied_projects,
             row: link.row,
-        }))
+        }]
     );
     assert_eq!(moved.page(), Some(copied_page));
 
@@ -68,7 +68,7 @@ fn a_database_follows_the_pages_and_databases_its_rows_link_to() {
     );
     let row = cleared.root();
     let row = row.rows.get(row_id(&content)).unwrap();
-    assert_eq!(row.value(field), None);
+    assert_eq!(row.links_of(field), []);
     assert_eq!(row.page(), None);
 }
 

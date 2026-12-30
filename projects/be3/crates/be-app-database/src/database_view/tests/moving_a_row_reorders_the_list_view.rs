@@ -22,7 +22,7 @@ fn moving_a_row_reorders_the_list_view() {
     let (_, filter) = DatabaseView::add_filter(
         status.into(),
         FilterCondition::NoneOf,
-        [DatabaseValue::Enum(done)],
+        [Wanted::Value(DatabaseValue::Enum(done))],
     );
     fixture.edit_view(filter);
     fixture.settle();

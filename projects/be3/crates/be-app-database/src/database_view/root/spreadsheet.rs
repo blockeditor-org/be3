@@ -228,8 +228,9 @@ fn Cell(
             )
         })
     });
-    let value =
-        create_memo(move || entry.with(|entry| entry.as_ref().and_then(|entry| entry.get(id))));
+    let value = create_memo(move || {
+        entry.with(|entry| entry.as_ref().and_then(|entry| entry.value(id).cloned()))
+    });
     let text = create_memo(move || {
         let (Some(entry), Some(field)) = (entry.get(), field.get()) else {
             return String::new();
@@ -283,7 +284,7 @@ fn Cell(
         data.select(line, Some(id));
         if boolean.get_untracked() {
             let value = !checked.get_untracked();
-            data.set_cell(line, id, Some(DatabaseValue::Boolean(value)));
+            data.set_cell(line, id, Some(DatabaseValue::Boolean(value).into()));
         }
     };
     let shown = NodeRef::new();

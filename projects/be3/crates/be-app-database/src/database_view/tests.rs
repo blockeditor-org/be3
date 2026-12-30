@@ -13,14 +13,14 @@ use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_database::database::{
-    Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, RowRef,
+    CellValue, Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, RowRef,
 };
 use be_type_database::database_schema::{
     DatabaseField, DatabaseFieldType, DatabaseRelationOptions, DatabaseSchema,
     DatabaseSchemaContent,
 };
 use be_type_database::database_view::{
-    ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind, SortDirection,
+    ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind, SortDirection, Wanted,
 };
 use uuid::Uuid;
 
@@ -135,7 +135,7 @@ impl Fixture {
     }
 
     /// Sets a cell, of a row it makes if need be: with an id of its own, which paintings show.
-    fn set(&mut self, row: usize, field: Uuid, value: DatabaseValue) {
+    fn set(&mut self, row: usize, field: Uuid, value: impl Into<CellValue>) {
         let id = |index: usize| ObjectId::from_uuid(Uuid::from_u128(ROWS + index as u128));
         let rows = self.order();
         let made = (rows.len()..=row).map(|index| {
@@ -144,8 +144,12 @@ impl Fixture {
         });
         let mut edit: Edit = made.collect();
         let row = rows.get(row).copied().unwrap_or(id(row));
+        let rows = self.database().rows;
+        let held = rows
+            .get(row)
+            .map_or_else(DatabaseRow::default, |held| (**held).clone());
         edit.0
-            .extend(Database::set_value(row, field, Some(&value)).0);
+            .extend(held.set_cell(row, field, Some(value.into())).0);
         self.harness
             .edit::<DatabaseContent>(Some(self.database), &edit);
     }

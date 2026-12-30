@@ -9,7 +9,7 @@ use be_sdk_beui::{EditorExt, LiveExt, OpenRequest};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::{DatabaseValueEditor, RowValues, ValueLabels};
 use be_sdk_ui_database::DatabaseValueChange;
-use be_type_database::database::DatabaseValue;
+use be_type_database::database::{CellValue, DatabaseValue};
 use be_type_database::database_schema::DatabaseSchemaContent;
 use uuid::Uuid;
 
@@ -123,7 +123,7 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
         for entity in state.selected_entities().iter() {
             for component in &entity.components {
                 for value in component.values.values() {
-                    if let DatabaseValue::Block(reference) = value
+                    if let CellValue::Value(DatabaseValue::Block(reference)) = value
                         && let Some(label) = state.label_of(*reference)
                     {
                         labels.blocks.insert(*reference, label);

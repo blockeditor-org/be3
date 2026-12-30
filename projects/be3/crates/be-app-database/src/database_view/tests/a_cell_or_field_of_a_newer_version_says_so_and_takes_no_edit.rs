@@ -133,7 +133,11 @@ fn a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit() {
         (done, DatabaseValue::Boolean(true)),
     ] {
         for value in [Some(value), None] {
-            data.set_cell(Line::Row(fixture.row(0)), field, value);
+            data.set_cell(
+                Line::Row(fixture.row(0)),
+                field,
+                value.map(CellValue::Value),
+            );
             fixture.settle();
         }
     }

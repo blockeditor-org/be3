@@ -8,7 +8,7 @@ use be_sdk_beui::beui::{NodeId, TextAlign, Vec2};
 use be_sdk_beui::{SIDE_PANEL_WIDTH, narrow_chrome};
 use be_sdk_database::{ChoiceMark, use_choice_colors};
 use be_sdk_ui_database::cell_text;
-use be_type_database::database::{DatabaseRow, DatabaseValue, short_id};
+use be_type_database::database::{CellValue, DatabaseRow, DatabaseValue, short_id};
 use be_type_database::database_schema::{
     ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType,
 };
@@ -327,7 +327,7 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: Memo<GroupKey>) -> Nod
             values.push((field, value));
         }
         if let Some(title) = data.title_field.get_untracked() {
-            values.push((title, DatabaseValue::String(String::new())));
+            values.push((title, DatabaseValue::String(String::new()).into()));
         }
         data.new_row(values);
     };
@@ -466,8 +466,8 @@ fn Marks(data: Data, entry: Memo<Option<Rc<DatabaseRow>>>, marks: Memo<Vec<Uuid>
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
             <ForEach value={marks}>|field: Uuid| {
                 let option = create_memo(move || {
-                    let chosen = entry.with(|entry| match entry.as_ref()?.get(field) {
-                        Some(DatabaseValue::Enum(option)) => Some(option),
+                    let chosen = entry.with(|entry| match entry.as_ref()?.value(field) {
+                        Some(DatabaseValue::Enum(option)) => Some(*option),
                         _ => None,
                     })?;
                     data.fields.with(|fields| {
@@ -635,24 +635,18 @@ pub fn row_parts(
         .iter()
         .filter(|field| Some(field.id) != title && !hidden.contains(&field.id) && !iconic(field))
         .filter_map(|field| {
-            let value = entry.get(field.id)?;
-            let part = match (field.field_type, value) {
-                (DatabaseFieldType::Enum, DatabaseValue::Enum(option)) => {
-                    Part::Choice(field.option(option)?.clone())
-                }
-                (DatabaseFieldType::Relation, DatabaseValue::Relation(link)) => {
-                    Part::Link(labels.row(&link))
-                }
-                (DatabaseFieldType::Relation, DatabaseValue::Links(links))
-                    if field.relation_options.multiple =>
-                {
+            let part = match (field.field_type, entry.cell(field)?) {
+                (_, CellValue::Links(links)) if field.relation_options.multiple => {
                     Part::Links(field.name.clone(), links.len())
                 }
-                (DatabaseFieldType::Relation, DatabaseValue::Links(links)) => {
-                    Part::Link(labels.row(links.first()?))
+                (_, CellValue::Links(links)) => Part::Link(labels.row(links.first()?)),
+                (DatabaseFieldType::Enum, CellValue::Value(DatabaseValue::Enum(option))) => {
+                    Part::Choice(field.option(option)?.clone())
                 }
-                (DatabaseFieldType::Boolean, DatabaseValue::Boolean(false)) => return None,
-                (DatabaseFieldType::Boolean, DatabaseValue::Boolean(true)) => {
+                (DatabaseFieldType::Boolean, CellValue::Value(DatabaseValue::Boolean(on))) => {
+                    if !on {
+                        return None;
+                    }
                     Part::Text(field.name.clone())
                 }
                 _ => {
