@@ -13,11 +13,11 @@ use crate::cli::{self, Invocation, Outcome};
 use crate::session::Settings;
 use crate::tracker::{Assignment, Body, RowView, Tracker};
 
+mod a_block_in_a_folder_only_its_owner_reads_is_not_downloaded;
 mod a_block_only_its_owner_reads_is_not_downloaded;
 mod a_cell_of_a_newer_version_says_so_and_is_not_written_over;
 mod a_choice_option_takes_a_colour_an_icon_and_closes_rows;
 mod a_csv_export_is_imported_as_rows_with_pages;
-mod a_database_in_a_view_only_its_owner_reads_is_not_downloaded;
 mod a_database_moved_to_another_workspace_takes_its_prefix_along;
 mod a_deployed_be_hosts_a_block_with_its_releases_app;
 mod a_deployed_be_reads_a_block_through_its_releases_type_module;
