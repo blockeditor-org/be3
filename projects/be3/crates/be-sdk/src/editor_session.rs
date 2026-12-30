@@ -1,4 +1,4 @@
-use be_block_content::presence::{PresenceKind, UserActive, pick_free_color};
+use be_block_content::presence::{PresenceKind, UserActive};
 use be_lib_geometry::{Pos2, Rect, Vec2, vec2};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::accesskit::{ActionRequest, NodeId, TreeUpdate};
@@ -51,6 +51,8 @@ pub struct EditorSession {
     views: HashMap<ViewId, ViewState>,
     host: Host,
     own_block: Option<Uuid>,
+    /// Whether the block's others were shown that someone looks at it here (`tell_looking`).
+    looking: bool,
     /// It opened as a host component or as an artifact it keeps made: given no frames, so
     /// `outbound` takes its turns instead.
     unseen: bool,
@@ -140,6 +142,7 @@ impl EditorSession {
             views: HashMap::default(),
             host,
             own_block: None,
+            looking: false,
             unseen: false,
             creation: None,
             artifact: None,
@@ -284,6 +287,7 @@ impl EditorSession {
         if let Some(size) = shown.size.filter(|_| held.size != shown.size) {
             self.host.resized(size);
         }
+        self.tell_looking();
     }
 
     /// Whether nothing shows it (`editor-shown.hidden`).
@@ -314,15 +318,20 @@ impl EditorSession {
     }
 
     pub fn presence_visible(&mut self, visible: bool) {
-        if self.own_block.is_some() {
-            let value = visible.then(|| {
-                let others = self.editor.peers::<UserActive>().current();
-                let color = pick_free_color(others.into_iter().map(|(_, user)| user.color));
-                UserActive { color }.encoded()
-            });
+        self.host.set_visible(visible);
+        self.tell_looking();
+    }
+
+    /// Shows the block's others whether someone looks at it here (`UserActive`): it has a frame,
+    /// so it is neither a preview nor content of another that nobody has entered, and is no tab
+    /// behind another.
+    fn tell_looking(&mut self) {
+        let framed = self.views.values().any(|view| view.frame.is_some());
+        let looking = framed && !self.hidden() && self.host.visible() && self.own_block.is_some();
+        if std::mem::replace(&mut self.looking, looking) != looking {
+            let value = looking.then(|| UserActive.encoded());
             self.host.show_presence(None, UserActive::ID, value);
         }
-        self.host.set_visible(visible);
     }
 
     pub(crate) fn drag_heard(&self, heard: crate::toolkit::DragHeard) {
@@ -457,6 +466,7 @@ impl EditorSession {
             state.effects.clone_from(&request.effects);
             state.anchor_space.clone_from(&request.anchor_space);
         }
+        self.tell_looking();
     }
 
     pub fn commit(&mut self, commit: &mut be_sdk_api::LayoutCommit) {

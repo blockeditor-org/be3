@@ -23,6 +23,16 @@ use crate::network::{Request, Response};
 use crate::state::Subscription;
 use crate::toolkit::hooks;
 
+/// What another device shows of kind `P` (`Editor::peers`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Peer<P> {
+    pub client: u64,
+    /// The lowest place free as it came to the block, its own until it leaves and the same to
+    /// every device.
+    pub seat: u32,
+    pub shown: P,
+}
+
 impl Editor {
     /// The account's role in its organization, none until the host said which it is.
     pub fn role(&self) -> Live<Option<AccountRole>> {
@@ -135,9 +145,8 @@ impl Editor {
         self.host().command(self.block_id(), command);
     }
 
-    /// What each other device that shows the editor's block shares there of kind `P`, by the
-    /// device.
-    pub fn peers<P: PresenceKind + 'static>(&self) -> Live<Vec<(u64, P)>> {
+    /// What each other device that shows the editor's block shares there of kind `P`.
+    pub fn peers<P: PresenceKind + 'static>(&self) -> Live<Vec<Peer<P>>> {
         self.host().hear_of();
         let editor = *self;
         Live::new(self.host().told(), Subject::Peers, move || {
@@ -145,7 +154,13 @@ impl Editor {
             let peers = host.peers.borrow();
             let own = peers.get(&None).into_iter().flatten();
             own.filter(|peer| peer.kind == P::ID)
-                .filter_map(|peer| P::decoded(&peer.value).map(|value| (peer.client, value)))
+                .filter_map(|peer| {
+                    Some(Peer {
+                        client: peer.client,
+                        seat: peer.seat,
+                        shown: P::decoded(&peer.value)?,
+                    })
+                })
                 .collect()
         })
     }

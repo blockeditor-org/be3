@@ -145,8 +145,9 @@ struct PeerMessage
 
 struct PeerPresence
   1 client
-  2 kind
-  3 value
+  2 seat
+  3 kind
+  4 value
 
 struct PinnedChecklist
   1 items

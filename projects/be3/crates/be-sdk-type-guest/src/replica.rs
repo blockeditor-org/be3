@@ -6546,16 +6546,22 @@ where
     }
 
     fn peer_presence(&self) -> ToEditor {
-        ToEditor::Presence {
-            peers: self
+        let participants = &self.state.participants;
+        let shown = participants.iter().flat_map(|participant| {
+            let client = participant.client;
+            let shown = self
                 .presence
                 .iter()
-                .map(|((client, kind), value)| PeerPresence {
-                    client: *client,
-                    kind: *kind,
-                    value: value.clone(),
-                })
-                .collect(),
+                .filter(move |((from, _), _)| *from == client);
+            shown.map(move |((_, kind), value)| PeerPresence {
+                client,
+                seat: participant.seat,
+                kind: *kind,
+                value: value.clone(),
+            })
+        });
+        ToEditor::Presence {
+            peers: shown.collect(),
             heard: self.heard.iter().copied().collect(),
         }
     }
@@ -6888,12 +6894,13 @@ where
         self.unpreviewed
             .retain(|client, _| held::may_hold(&state, *client));
         self.forget_answered(&state);
-        let before = self.presence.len();
+        let told = self.presence.len() + self.heard.len();
         self.presence.retain(|(client, _), _| state.has(*client));
-        self.presence_changed |= self.presence.len() != before;
-        let before = self.heard.len();
         self.heard.retain(|client| state.has(*client));
-        self.presence_changed |= self.heard.len() != before;
+        // What one who joins showed already is told now that it has a seat.
+        let mut shown = self.presence.keys();
+        self.presence_changed |= told != self.presence.len() + self.heard.len()
+            || shown.any(|(client, _)| joined.contains(client));
         let was_holder = self.is_holder();
         self.state = state;
         // The session joined after this one opens it again.

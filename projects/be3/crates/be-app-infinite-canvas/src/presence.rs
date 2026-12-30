@@ -1,4 +1,4 @@
-use be_sdk_beui::be_block_content::presence::{PresenceColor, PresenceKind};
+use be_sdk_beui::be_block_content::presence::PresenceKind;
 use be_sdk_text::SharedCaret;
 use be_type_infinite_canvas::CanvasPoint;
 use be_wasm_schema::Schema;
@@ -13,7 +13,6 @@ pub struct CanvasCursor {
     pub selection: Vec<Uuid>,
     pub caret: Option<CanvasCaret>,
     pub drawing: Option<Uuid>,
-    pub color: PresenceColor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]

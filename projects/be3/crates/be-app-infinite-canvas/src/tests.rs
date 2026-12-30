@@ -183,6 +183,7 @@ mod pasting_blocks_places_those_the_host_allows_as_editors;
 mod pasting_puts_the_objects_under_the_pointer;
 mod pasting_several_blocks_is_one_undo_step_with_their_fits;
 mod pen_strokes_are_smooth_curves_at_any_zoom;
+mod pressing_another_person_brings_them_into_view;
 mod removing_component_deletes_its_values_from_all_selected_entities;
 mod resizing_a_raster_layer_opens_a_card_on_its_button;
 mod resizing_an_editor_that_cannot_resize_scales_it;
@@ -519,6 +520,7 @@ fn forward_presence(
         held.iter()
             .map(|(kind, value)| be_sdk_beui::PeerPresence {
                 client: 7,
+                seat: 7,
                 kind: *kind,
                 value: value.clone(),
             })

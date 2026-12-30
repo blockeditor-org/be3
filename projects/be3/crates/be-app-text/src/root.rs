@@ -12,7 +12,7 @@ mod toolbar;
 use be_sdk_beui::beui::dock::{
     DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, Docking, DockingLayout,
 };
-use be_sdk_beui::{Creation, Editor, EditorExt, Loaded};
+use be_sdk_beui::{Creation, Editor, EditorExt, Loaded, PeopleBar};
 use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
@@ -80,6 +80,7 @@ pub fn TextEditor(editor: Editor) -> NodeId {
             </DockBar>
         }
     };
+    let placed = state.placed();
     view! {
         <Docking layout focus=TEXT>
             <DockPane id="text" locked=true bare=true>
@@ -100,6 +101,15 @@ pub fn TextEditor(editor: Editor) -> NodeId {
                 </DockTab>
             </DockPane>
             <Show value={format_bar} then={move |_| format_bar_body()} />
+            <Show value={move || !state.hex_view.get()}>
+                <PeopleBar
+                    editor
+                    parent=TEXT
+                    placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::End)}
+                    placed
+                    go={move |client: u64| state.go_to(client)}
+                />
+            </Show>
         </Docking>
     }
 }

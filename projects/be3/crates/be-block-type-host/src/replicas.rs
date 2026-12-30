@@ -50,6 +50,7 @@ use crate::{
     Host,
     merge_base::{Base, Replay},
     modules::{self as types, Heard, Modules},
+    shown::Shown,
 };
 
 pub use be_sdk_type_api::HOST_EDITOR;
@@ -120,11 +121,13 @@ fn made_up(clients: &[ClientId]) -> SessionState {
         after: 0,
         participants: clients
             .iter()
-            .map(|client| Participant {
+            .zip(0..)
+            .map(|(client, seat)| Participant {
                 client: *client,
                 tag: be_lib_parts::Hash::from_bytes([0; 32]),
                 may_edit: true,
                 claimed: None,
+                seat,
             })
             .collect(),
     }
@@ -1444,9 +1447,9 @@ struct Open {
     closing: bool,
     reopen: bool,
     epoch: u64,
-    /// What this device shows in the session, as its editors last showed it: each opening of
-    /// the replica starts showing it (`opening.shown`), so its first `Shown` holds it.
-    shown: Entries,
+    /// What this device shows in the session: each opening of the replica starts showing it
+    /// (`opening.shown`), so its first `Shown` holds it.
+    shown: Shown,
     joining: bool,
     rejoining: Option<u64>,
     /// How many times keys had arrived as its rejoin began (`Peer::arrivals`).
@@ -2147,7 +2150,7 @@ pub struct Replicas<H: Host> {
     searched: HashSet<Uuid>,
     /// Per block not open yet, what this device shows in its session as its replica opens
     /// (`show_on_opening`).
-    showing: HashMap<Uuid, Entries>,
+    showing: HashMap<Uuid, Shown>,
     /// Blocks a read or a submission here found locked (`H::set_locked`), until keys arrive
     /// (`unlock`).
     locked: HashSet<Uuid>,
@@ -3890,7 +3893,11 @@ impl<H: Host> Replicas<H> {
             server_head: peer.known_remote_head(block),
             sealed_head,
             epoch: 0,
-            shown: self.showing.get(&block).cloned().unwrap_or_default(),
+            shown: self
+                .showing
+                .get(&block)
+                .map(Shown::told)
+                .unwrap_or_default(),
             restart_limit: self.restart_limits.of(block),
         };
         let mut replay = replay;
@@ -4374,7 +4381,7 @@ impl<H: Host> Replicas<H> {
             server_head,
             sealed_head,
             epoch: open.epoch,
-            shown: open.shown.clone(),
+            shown: open.shown.told(),
             restart_limit: self.restart_limits.of(open.block),
         };
         let editors: Vec<(EditorId, bool, u64)> = open
@@ -4663,6 +4670,9 @@ impl<H: Host> Replicas<H> {
 
     pub fn detach(&mut self, block: Uuid, editor: EditorId) -> bool {
         self.forwarded.remove(&(block, editor));
+        if let Some(showing) = self.showing.get_mut(&block) {
+            showing.leave(editor);
+        }
         if let Some(opening) = self.opening.get_mut(&block) {
             opening.editors.remove(&editor);
             return opening.editors.is_empty();
@@ -4670,6 +4680,16 @@ impl<H: Host> Replicas<H> {
         let Some(replica) = self.blocks.get(&block).copied() else {
             return false;
         };
+        let Some(open) = self.open.get_mut(&replica) else {
+            return false;
+        };
+        if !open.editors.contains_key(&editor) {
+            return open.editors.is_empty();
+        }
+        let at = self.modules.clock().now().as_millis() as u64;
+        for kind in open.shown.leave(editor) {
+            self.show(replica, editor, kind, at);
+        }
         let Some(open) = self.open.get_mut(&replica) else {
             return false;
         };
@@ -4762,11 +4782,13 @@ impl<H: Host> Replicas<H> {
             return;
         };
         let message = FromEditor::decode(&bytes);
-        if let Some(FromEditor::ShowPresence { kind, value }) = &message {
-            match value {
-                Some(value) => open.shown.insert(*kind, value.clone()),
-                None => open.shown.remove(kind),
-            };
+        if let Some(FromEditor::ShowPresence { kind, value }) = message {
+            // One that left while the replica opened shows nothing.
+            if open.editors.contains_key(&editor) {
+                open.shown.say(editor, kind, value);
+                self.show(replica, editor, kind, at);
+            }
+            return;
         }
         let took = open.holds.message(editor, message.as_ref());
         // Its module took the held operations that count now when it was sent them.
@@ -4788,12 +4810,31 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    /// What this device shows in `block`'s session once its replica opens, for a block not
-    /// open yet: the replica opens showing it (`opening.shown`), so what it first tells the
-    /// clients in the session already holds it. Once open, `FromEditor::ShowPresence` changes it.
-    pub fn show_on_opening(&mut self, block: Uuid, shown: Entries) {
+    /// Has the replica show what its editors show of `kind`, now that `editor` changed it.
+    fn show(&mut self, replica: ReplicaId, editor: EditorId, kind: Uuid, at: u64) {
+        let Some(open) = self.open.get(&replica) else {
+            return;
+        };
+        let value = open.shown.of(kind).cloned();
+        let shown = Replayed::Message {
+            from: Endpoint::Editor(editor),
+            bytes: FromEditor::ShowPresence { kind, value }.encode(),
+            at,
+            held: None,
+            seq: 0,
+        };
+        self.replay(replica, shown);
+    }
+
+    /// What `editor` shows in `block`'s session once its replica opens, for a block not open
+    /// yet: the replica opens showing it (`opening.shown`), so what it first tells the clients
+    /// in the session already holds it. Once open, `FromEditor::ShowPresence` changes it.
+    pub fn show_on_opening(&mut self, block: Uuid, editor: EditorId, shown: Entries) {
         if !self.blocks.contains_key(&block) {
-            self.showing.insert(block, shown);
+            let showing = self.showing.entry(block).or_default();
+            for (kind, value) in shown {
+                showing.say(editor, kind, Some(value));
+            }
         }
     }
 
@@ -7931,7 +7972,7 @@ impl<H: Host> Replicas<H> {
                 server_head: peer.known_remote_head(open.block),
                 sealed_head,
                 epoch: open.epoch,
-                shown: open.shown.clone(),
+                shown: open.shown.told(),
                 restart_limit: self.restart_limits.of(open.block),
             };
             let editors: Vec<(EditorId, bool, u64)> = open
@@ -8369,6 +8410,7 @@ impl<H: Host> Replicas<H> {
         }
         if open.reopen {
             let block = open.block;
+            self.showing.insert(block, open.shown);
             // The editors it had follow the replica opened in its place, or hear why none did.
             let editors = open
                 .editors

@@ -5,7 +5,7 @@ use super::*;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_beui::FromEditor;
 use be_sdk_beui::be_block_content::{BlockContent, LiveEdit};
-use be_sdk_type_guest::editor::ToEditor;
+use be_sdk_type_guest::editor::{PeerPresence, ToEditor};
 use be_type_text::{TextBlock, TextContent};
 
 /// Offline, a block's editors are told its peers left and what the server lacks of their edits;
@@ -19,7 +19,13 @@ fn offline_the_peers_are_gone_and_back_online_nothing_is_left_to_send() {
     store.own(block, TextContent::CONTENT_TYPE);
     store.hold(None, TextBlock::of("shared"));
     store.join_peer(None, 9);
-    store.set_presence(None, vec![(9, cursor, b"here".to_vec())]);
+    let shown = PeerPresence {
+        client: 9,
+        seat: 9,
+        kind: cursor,
+        value: b"here".to_vec(),
+    };
+    store.set_presence(None, vec![shown]);
     store.editor_sent(block, editor, FromEditor::FollowLacking);
 
     let (mut peers, mut lacking) = (0, BTreeSet::new());

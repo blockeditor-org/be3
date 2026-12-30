@@ -3,7 +3,7 @@ use std::rc::Rc;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::be_block_content::be_block_model::{FieldRef, List};
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::{ContentProjection, Editor, EditorExt, LiveExt};
+use be_sdk_beui::{ContentProjection, Editor, EditorExt, LiveExt, Peer};
 use be_sdk_terminal::{Fit, Lines, TerminalInput};
 use be_type_terminal::{
     Terminal, TerminalColors, TerminalContent, TerminalCursor, TerminalHost, TerminalLine,
@@ -13,7 +13,7 @@ use be_type_terminal::{
 #[derive(Clone, Copy)]
 pub(crate) struct Session {
     editor: Editor,
-    pub(crate) host: Memo<Option<(u64, TerminalHost)>>,
+    pub(crate) host: Memo<Option<Peer<TerminalHost>>>,
     pub(crate) shell: Memo<Option<TerminalShell>>,
     pub(crate) history: Memo<Lines>,
     pub(crate) screen: Memo<Lines>,
@@ -49,7 +49,7 @@ impl Session {
             peers.with(|hosts| {
                 hosts
                     .iter()
-                    .find(|(client, _)| Some(*client) == writer)
+                    .find(|peer| Some(peer.client) == writer)
                     .cloned()
             })
         });
@@ -65,8 +65,7 @@ impl Session {
             colors: content.field(ObjectId::ROOT, Terminal::COLORS),
             wanted: create_signal(None),
         };
-        let client =
-            create_memo(move || host.with(|host| host.as_ref().map(|(client, _)| *client)));
+        let client = create_memo(move || host.with(|host| host.as_ref().map(|host| host.client)));
         create_effect(move || {
             if client.get().is_some() {
                 untrack(|| session.resized());
@@ -85,8 +84,8 @@ impl Session {
         if !self.editor.editable().current() {
             return;
         }
-        if let Some((client, _)) = self.host.get_untracked() {
-            self.editor.send_to_peers(Some(client), &message);
+        if let Some(host) = self.host.get_untracked() {
+            self.editor.send_to_peers(Some(host.client), &message);
         }
     }
 

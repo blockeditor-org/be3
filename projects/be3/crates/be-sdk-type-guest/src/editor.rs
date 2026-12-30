@@ -149,6 +149,8 @@ pub struct EditorOperation {
 #[schema(unfrozen)]
 pub struct PeerPresence {
     pub client: ClientId,
+    /// `Participant::seat`.
+    pub seat: u32,
     pub kind: Uuid,
     pub value: Vec<u8>,
 }

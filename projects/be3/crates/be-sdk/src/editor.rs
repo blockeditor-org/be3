@@ -25,6 +25,7 @@ mod creation;
 mod fitting;
 mod framing;
 mod services;
+pub use services::Peer;
 mod shown;
 #[cfg(test)]
 mod tests;

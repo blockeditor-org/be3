@@ -28,12 +28,14 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
     let cursors = state.text.cursors();
     let remote_cursors = create_memo(move || {
         cursors.track();
-        let remote = state.remote_cursors.get();
+        // Where theirs is may be in what is yet to be heard of the text.
+        state.text.content().track();
+        let people = state.people.get();
         be_sdk_text::remote_carets(
             state.text,
-            remote
+            people
                 .into_iter()
-                .map(|(_, cursor)| (cursor.caret, cursor.color)),
+                .map(|(person, cursor)| (cursor.caret, person.color)),
         )
     });
     let surface = NodeRef::new();

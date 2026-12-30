@@ -149,7 +149,6 @@ pub struct InstanceBlocks {
     listed_revisions: services::ListedRevisions,
     pub content: Option<ContentLink>,
     pub watched: HashMap<Uuid, ContentLink>,
-    pub shown: be_lib_stable_hash::HashSet<(Uuid, Uuid)>,
     /// Its block watches and replicas, which the library's dispatcher keeps
     /// (`be_sdk_app_host::blocks`).
     pub held: be_sdk_app_host::blocks::EditorBlocks,
@@ -376,30 +375,21 @@ impl ContentLink {
         be_host_stack::describe_implicitly(block, derived);
     }
 
-    pub fn detach(&mut self, instance: EditorInstanceId, app: &str, block: Uuid, shown: &[Uuid]) {
+    pub fn detach(&mut self, instance: EditorInstanceId, app: &str, block: Uuid) {
         if self.attached.take().is_none() {
             return;
         }
-        let mut goodbyes = Vec::new();
         // An undo group was written as it went, so it is kept as one step; a tentative
         // gesture's edits were never written, and leave no trace.
         for (id, begun) in std::mem::take(&mut self.gestures) {
-            goodbyes.push(FromEditor::Gesture {
+            let ended = FromEditor::Gesture {
                 id,
                 gesture: match begun {
                     Gesture::BeginTentative => Gesture::Cancel,
                     _ => Gesture::Commit,
                 },
-            });
-        }
-        for kind in shown {
-            goodbyes.push(FromEditor::ShowPresence {
-                kind: *kind,
-                value: None,
-            });
-        }
-        for goodbye in goodbyes {
-            be_host_stack::from_editor(block, instance.0, app, &goodbye.encode());
+            };
+            be_host_stack::from_editor(block, instance.0, app, &ended.encode());
         }
         be_host_stack::detach(block, instance.0);
     }
@@ -437,24 +427,16 @@ impl InstanceBlocks {
         self.stale = true;
     }
 
-    /// Lets go of what it held of the stack once it closed: its links detach, saying goodbye to
-    /// what it showed, and its revision previews close.
+    /// Lets go of what it held of the stack once it closed: its links detach, and its revision
+    /// previews close.
     pub fn let_go(&mut self, instance: EditorInstanceId, app_id: &str) {
-        let shown: Vec<(Uuid, Uuid)> = self.shown.iter().copied().collect();
-        let shown_on = |block: Uuid| -> Vec<Uuid> {
-            shown
-                .iter()
-                .filter(|(on, _)| *on == block)
-                .map(|(_, kind)| *kind)
-                .collect()
-        };
         if let Some(block) = self.role.block()
             && let Some(link) = self.content.as_mut()
         {
-            link.detach(instance, app_id, block.id, &shown_on(block.id));
+            link.detach(instance, app_id, block.id);
         }
         for (block, link) in &mut self.watched {
-            link.detach(instance, app_id, *block, &shown_on(*block));
+            link.detach(instance, app_id, *block);
         }
         for preview in self.revision_previews.values() {
             if let Some(block) = preview.block() {
@@ -476,7 +458,6 @@ impl InstanceBlocks {
             revision_previews: HashMap::default(),
             listed_revisions: services::ListedRevisions::default(),
             watched: HashMap::default(),
-            shown: be_lib_stable_hash::HashSet::default(),
             held: be_sdk_app_host::blocks::EditorBlocks::default(),
             shows: Vec::new(),
             blocks_due: true,
@@ -663,14 +644,6 @@ impl InstanceBlocks {
             return self.content.as_mut();
         }
         self.watched.get_mut(&block)
-    }
-
-    pub fn shown_on(&self, block: Uuid) -> Vec<Uuid> {
-        self.shown
-            .iter()
-            .filter(|(shown, _)| *shown == block)
-            .map(|(_, kind)| *kind)
-            .collect()
     }
 
     pub fn reattach(&mut self, instance: EditorInstanceId, app_id: &str) {
@@ -870,12 +843,6 @@ impl Serving {
         let Some(entry) = self.blocks.get_mut(&instance) else {
             return false;
         };
-        if let Some(FromEditor::ShowPresence { kind, value }) = &message {
-            match value.is_some() {
-                true => entry.shown.insert((block, *kind)),
-                false => entry.shown.remove(&(block, *kind)),
-            };
-        }
         let Some(link) = entry.link_mut(block) else {
             return false;
         };

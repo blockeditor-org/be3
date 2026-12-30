@@ -15,6 +15,7 @@ pub mod modules;
 mod outbox;
 pub mod replicas;
 mod resume;
+mod shown;
 pub mod transfer;
 
 pub use be_sdk_type_api::{Plain, PlainFile};

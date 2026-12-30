@@ -169,7 +169,7 @@ impl<S: ObjectStore + 'static, C: LiveEdit + Clone + Default> Session<S, C> {
         }
         session
             .replicas
-            .show_on_opening(block, shown.into_iter().collect());
+            .show_on_opening(block, EDITOR, shown.into_iter().collect());
         session
             .replicas
             .open((&session.peer, &session.shared), block, content_type, false)

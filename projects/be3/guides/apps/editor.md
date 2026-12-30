@@ -251,7 +251,10 @@ opens it to show its block (`Forwarded::open`). `editor.show(Some(&value))` publ
 `be_block_content::presence::PresenceKind` value through the replica (never saved,
 removed when the instance closes); `editor.peers::<P>()` is everyone else's.
 A peer never sees its own, so an editor never draws a cursor for the person
-at the keyboard. Pick colours with `pick_free_color`.
+at the keyboard. `editor.people()` is everyone else who looks at the block, each with the
+colour to draw what they show in: it follows from their seat in the session, the same on every
+device, so a cursor says no colour. An editor whose kind says where its person is shows them in a bar
+of its dock (`PeopleBar`), where a press on one goes to them.
 
 beui has no IME output yet, so a beui editor cannot report an IME area.
 
