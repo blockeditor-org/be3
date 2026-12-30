@@ -112,14 +112,14 @@ fn VideoEditor(editor: Editor) -> NodeId {
                     </DockTab>
                 </DockPane>
             </DockSplit>
-                <DockBar
-                    id=FRAME_RATE_BAR
-                    parent=PLAYER
-                    placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
-                    chrome=true
-                >
-                    <FrameRateBar state={state} />
-                </DockBar>
+            <DockBar
+                id=FRAME_RATE_BAR
+                parent=PLAYER
+                placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
+                chrome=true
+            >
+                <FrameRateBar state={state} />
+            </DockBar>
             <DockBar
                 id=PLAYBACK_BAR
                 parent=PLAYER
