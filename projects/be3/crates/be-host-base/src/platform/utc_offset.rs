@@ -15,8 +15,21 @@ pub fn utc_offset() -> i32 {
     (-minutes_behind * 60.0) as i32
 }
 
-/// None is known here: Windows' is not read.
-#[cfg(not(any(unix, target_arch = "wasm32")))]
+// unsafe(ffi)
+#[cfg(windows)]
 pub fn utc_offset() -> i32 {
-    0
+    use windows_sys::Win32::System::Time::{
+        GetTimeZoneInformation, TIME_ZONE_ID_INVALID, TIME_ZONE_INFORMATION,
+    };
+    const STANDARD: u32 = 1;
+    const DAYLIGHT: u32 = 2;
+    let mut zone = unsafe { std::mem::zeroed::<TIME_ZONE_INFORMATION>() };
+    // What is added to the local time to make it UTC, in minutes.
+    let behind = match unsafe { GetTimeZoneInformation(&mut zone) } {
+        TIME_ZONE_ID_INVALID => 0,
+        STANDARD => zone.Bias + zone.StandardBias,
+        DAYLIGHT => zone.Bias + zone.DaylightBias,
+        _ => zone.Bias,
+    };
+    -behind * 60
 }
