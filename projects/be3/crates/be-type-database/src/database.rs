@@ -173,6 +173,35 @@ pub struct DatabaseRow {
     pub values: Map<Uuid, DatabaseValue>,
     pub links: Links,
     pub page: Option<BlockRef>,
+    /// Set as the row is made, or as something is put in one that does not say
+    /// (`DatabaseRow::filled`): the first of two who do that at once stays.
+    pub made: Option<Made>,
+}
+
+/// When and by whom a row was made, as whoever made it says. A copy of the row keeps it.
+///
+/// The account is one of the organization the row was made in: an imported file, or a copy in
+/// another organization, may name one that nobody there knows.
+#[derive(Clone, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct Made {
+    /// The milliseconds since 1970-01-01 00:00 UTC.
+    pub at: i64,
+    /// The account, none if it was a local one, whose id names no one elsewhere.
+    pub by: Option<Uuid>,
+    #[schema(unknown)]
+    pub rest: Unknown,
+}
+
+impl Made {
+    /// `since_epoch` is the time since 1970-01-01 00:00 UTC.
+    pub fn new(since_epoch: std::time::Duration, by: Option<Uuid>) -> Self {
+        Self {
+            at: i64::try_from(since_epoch.as_millis()).unwrap_or(i64::MAX),
+            by,
+            rest: Unknown::default(),
+        }
+    }
 }
 
 impl DatabaseRow {
@@ -219,16 +248,38 @@ impl DatabaseRow {
             .collect()
     }
 
-    /// The edit that has `field` of this row, `row`, hold `cell`.
-    pub fn set_cell(&self, row: ObjectId, field: Uuid, cell: Option<CellValue>) -> Edit {
-        match cell {
-            Some(CellValue::Value(value)) => Database::set_value(row, field, Some(&value)),
-            Some(CellValue::Links(links)) => self.set_links(row, field, &links),
-            None => {
-                let mut edit = Database::set_value(row, field, None);
-                edit.0.extend(self.set_links(row, field, &[]).0);
-                edit
+    /// The edit that has `field` of this row, `row`, hold `cell`, put in it as `made`
+    /// says.
+    pub fn set_cell(
+        &self,
+        row: ObjectId,
+        field: Uuid,
+        cell: Option<CellValue>,
+        made: Made,
+    ) -> Edit {
+        let (mut edit, more) = match cell {
+            Some(CellValue::Value(value)) => (
+                Database::set_value(row, field, Some(&value)),
+                self.filled(row, made),
+            ),
+            Some(CellValue::Links(links)) if !links.is_empty() => {
+                (self.set_links(row, field, &links), self.filled(row, made))
             }
+            Some(CellValue::Links(_)) | None => (
+                Database::set_value(row, field, None),
+                self.set_links(row, field, &[]),
+            ),
+        };
+        edit.0.extend(more.0);
+        edit
+    }
+
+    /// The edit, along with one that puts something in this row, `row`, that says it was `made`:
+    /// none if it says so already.
+    pub fn filled(&self, row: ObjectId, made: Made) -> Edit {
+        match self.made {
+            None => Self::MADE.set_if(row, &None, &Some(made)).into(),
+            Some(_) => Edit::default(),
         }
     }
 
@@ -373,11 +424,13 @@ impl Inverse {
             .collect();
     }
 
-    /// The edit of its database, whose rows `held` reads, that has `wanted` link to `target`.
+    /// The edit of its database, whose rows `held` reads, that has `wanted` link to `target`,
+    /// put in them as `made` says.
     pub fn edits(
         &self,
         target: RowRef,
         wanted: &[RowRef],
+        made: &Made,
         held: impl Fn(ObjectId) -> Option<DatabaseRow>,
     ) -> Edit {
         let current = self.rows.get(&target.row).cloned().unwrap_or_default();
@@ -389,12 +442,17 @@ impl Inverse {
             .filter(|(link, _)| link.database == self.source)
             .filter_map(|(link, linked)| {
                 let row = ObjectId::from_uuid(link.row);
-                Some(match (linked, self.multiple) {
+                let held = held(row)?;
+                let mut edit = match (linked, self.multiple) {
                     (true, true) => Database::link(row, self.field, target),
                     (false, true) => Database::unlink(row, self.field, target),
-                    (true, false) => held(row)?.set_links(row, self.field, &[target]),
-                    (false, false) => held(row)?.set_links(row, self.field, &[]),
-                })
+                    (true, false) => held.set_links(row, self.field, &[target]),
+                    (false, false) => held.set_links(row, self.field, &[]),
+                };
+                if linked {
+                    edit.0.extend(held.filled(row, made.clone()).0);
+                }
+                Some(edit)
             })
             .flat_map(|edit| edit.0)
             .collect()
@@ -490,6 +548,7 @@ impl Database {
     }
 
     pub fn add_row<C: Into<CellValue>>(
+        made: Made,
         cells: impl IntoIterator<Item = (Uuid, C)>,
     ) -> (ObjectId, Edit) {
         let cells = cells.into_iter().map(|(field, cell)| (field, cell.into()));
@@ -497,6 +556,7 @@ impl Database {
         let row = DatabaseRow {
             values,
             links,
+            made: Some(made),
             ..DatabaseRow::default()
         };
         let (id, change) = Self::ROWS.insert(ObjectId::ROOT, Anchor::End, &row);
@@ -569,10 +629,12 @@ impl Database {
         edit
     }
 
-    /// The edit that sets `field` of the row at `row`: a row past the end is made, with those
-    /// before it, and a cell emptied takes the blank rows it leaves at the end with it.
+    /// The edit that sets `field` of the row at `row`: a row past the end is made as `made` says,
+    /// with those before it blank, and a cell emptied takes the blank rows it leaves at the end
+    /// with it.
     pub fn set_cell(
         content: &DatabaseContent,
+        made: Made,
         row: usize,
         field: Uuid,
         cell: Option<CellValue>,
@@ -581,7 +643,7 @@ impl Database {
         if let Some(existing) = rows.get(row).copied() {
             let held = content.read::<DatabaseRow>(existing).unwrap_or_default();
             let emptied = cell.is_none();
-            let mut edit = held.set_cell(existing, field, cell);
+            let mut edit = held.set_cell(existing, field, cell, made);
             if emptied {
                 let empty_after = |id: ObjectId| {
                     let values = content.field(id, DatabaseRow::VALUES);
@@ -589,24 +651,30 @@ impl Database {
                     keys.all(|key| id == existing && *key == field)
                 };
                 let trailing = rows.iter().rev().take_while(|id| empty_after(**id));
-                edit.0
-                    .extend(trailing.map(|id| Change::remove_if_blank::<DatabaseRow>(*id)));
+                edit.0.extend(trailing.map(|id| {
+                    let blank = DatabaseRow {
+                        made: content.field(*id, DatabaseRow::MADE),
+                        ..DatabaseRow::default()
+                    };
+                    Change::remove_if(*id, &blank)
+                }));
             }
             return edit;
         }
         let Some(cell) = cell else {
             return Edit::default();
         };
+        let blank = DatabaseRow::default();
         let mut changes = Vec::new();
         let mut last = rows.last().copied();
         for _ in rows.len()..=row {
             let anchor = last.map_or(Anchor::Start, Anchor::After);
-            let (id, made) = Self::ROWS.insert(ObjectId::ROOT, anchor, &DatabaseRow::default());
-            changes.push(made);
+            let (id, inserted) = Self::ROWS.insert(ObjectId::ROOT, anchor, &blank);
+            changes.push(inserted);
             last = Some(id);
         }
         if let Some(id) = last {
-            let filled = DatabaseRow::default().set_cell(id, field, Some(cell));
+            let filled = blank.set_cell(id, field, Some(cell), made);
             changes.extend(filled.0);
         }
         changes.into_iter().collect()

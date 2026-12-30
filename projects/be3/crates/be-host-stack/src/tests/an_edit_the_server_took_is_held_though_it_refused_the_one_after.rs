@@ -2,6 +2,7 @@ use be_sdk_type_guest::editor::FromEditor;
 use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 
 use super::*;
+use be_type_database::database::Made;
 
 /// Two edits made offline, each in a seal of its own, are sent by one drain: the server takes
 /// the first and refuses the second. Only the second shows as not sent.
@@ -20,7 +21,10 @@ fn an_edit_the_server_took_is_held_though_it_refused_the_one_after() {
 
     harness.relay().offline(true);
     wait_until("noticed the server was gone", |shared| !shared.connected);
-    let (_, row) = Database::add_row([(Uuid::from_u128(1), DatabaseValue::String("one".into()))]);
+    let (_, row) = Database::add_row(
+        Made::default(),
+        [(Uuid::from_u128(1), DatabaseValue::String("one".into()))],
+    );
     editor.operate(row);
     editor.until("the row is lacking", |editor| {
         editor.mirror.lacking().len() == 1

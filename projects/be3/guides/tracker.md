@@ -100,7 +100,8 @@ rows.
 - **Rows** are `be-block-model` objects in `Database`, so cells merge. A row's page is a text
   block under the database, made on first use. Multi-row relations keep each link as its own
   key (`DatabaseRow::links`) so concurrent additions both stay; an inverse column is computed
-  (`inverses`), not stored.
+  (`inverses`), not stored. A row says when it was made and by which account
+  (`DatabaseRow::made`), which whoever makes it sets and nothing changes after: a copy keeps it.
 - **Order.** Rows keep a manual order, the order of `Database::rows`: dragging a card or a list
   row (or Ctrl+Shift with an arrow key) moves it there with `ViewData::move_row`, and into another
   group sets its group value, in one edit. A sort decides the order instead, so a sorted list

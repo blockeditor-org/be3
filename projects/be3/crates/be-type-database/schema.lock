@@ -67,6 +67,7 @@ struct DatabaseRow
   1 values
   2 links
   3 page
+  4 made
 
 struct DatabaseSchema
   1 fields
@@ -140,6 +141,10 @@ struct InverseRef
   2 field
 
 struct Linked
+
+struct Made
+  1 at
+  2 by
 
 enum NewerColumn
   1 Field
