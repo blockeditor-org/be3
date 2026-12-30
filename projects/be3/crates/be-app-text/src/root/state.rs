@@ -45,6 +45,8 @@ pub(crate) struct FocusedEmbed {
 pub(crate) struct State {
     editable: Memo<bool>,
     pub editor: Editor,
+    /// It is shown as a picture of it, with nothing to press.
+    pub previewing: bool,
     pub block_id: Uuid,
     pub organization_id: Uuid,
     link_base: Memo<String>,
@@ -94,7 +96,7 @@ impl State {
             .field(ObjectId::ROOT, TextBlock::LANGUAGE)
     }
 
-    pub fn new(editor: Editor) -> Self {
+    pub fn new(editor: Editor, previewing: bool) -> Self {
         let block_id = editor.block_id();
         let content = editor.content_signal::<TextContent>(editor.block_id());
         content.record();
@@ -127,6 +129,7 @@ impl State {
             link_base: editor.link_base().signal(),
             people: editor.people(),
             editor,
+            previewing,
             block_id,
             text,
             embed_sizes,
