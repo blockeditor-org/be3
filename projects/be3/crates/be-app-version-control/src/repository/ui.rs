@@ -23,7 +23,10 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
             status
                 .branches
                 .iter()
-                .map(|branch| (branch.name.clone(), short_id(&branch.head)))
+                .map(|branch| {
+                    let head = branch.head.map(|head| short_id(&head));
+                    (branch.name.clone(), head.unwrap_or_default())
+                })
                 .collect::<Vec<_>>()
         })
     });
