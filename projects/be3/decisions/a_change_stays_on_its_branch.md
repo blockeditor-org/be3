@@ -8,12 +8,19 @@ change for each branch (`Checkout::changes`), as jj keeps one working commit for
 Making a new branch takes the change along: that is the way out for work begun on the wrong one.
 The list of branches says how many changes on each are in no version, so none is forgotten.
 
+Two devices apart may each move to another branch in one checkout. It can show one: that of the
+device that joins the two, whose blocks reach the server after its checkout does. What was typed
+on both is there. Where both changed what is unsaved on one branch, both changes are kept and
+listed, and one no branch holds can be thrown away, which can be undone.
+
 ## Why
 
 - Any edit is a commit from the moment it is made, so there is always somewhere for it to stay.
   Nothing has to be put away before a move, and no move can fail or be refused.
 - A move that merges nothing makes no conflict, and going there and back changes nothing.
-- What was typed on one branch never turns up in what is saved on another.
+- What was typed on one branch stays out of what is saved on another. One thing crosses: what is
+  typed while a move is under way, here or on a device that has yet to hear of it, was typed in
+  blocks that show the other branch by the time it arrives. It is kept, as a change of that one.
 
 ## Rejected
 
