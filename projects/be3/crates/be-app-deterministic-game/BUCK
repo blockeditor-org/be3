@@ -10,8 +10,7 @@ _GAMES = {package.removeprefix("projects/be3/crates/tabletop-rules-").replace("-
 # game gives itself.
 genrule(
     name = "manifest-with-games",
-    cmd = "$(exe //projects/be3/crates/be-tool-package:bin) games $OUT $SRCS "
-    + " ".join(["{}=$(location {})".format(game, module) for game, module in _GAMES.items()]),
+    cmd = "$(exe //projects/be3/crates/be-tool-games:bin) $OUT $SRCS " + " ".join(["{}=$(location {})".format(game, module) for game, module in _GAMES.items()]),
     out = "manifest.json",
     srcs = ["manifest.json"],
 )

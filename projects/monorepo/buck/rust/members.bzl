@@ -162,6 +162,7 @@ members = [
     "projects/be3/crates/be-tool-drive",
     "projects/be3/crates/be-tool-fix-rust-source",
     "projects/be3/crates/be-tool-frozen",
+    "projects/be3/crates/be-tool-games",
     "projects/be3/crates/be-tool-launcher",
     "projects/be3/crates/be-tool-local",
     "projects/be3/crates/be-tool-package",

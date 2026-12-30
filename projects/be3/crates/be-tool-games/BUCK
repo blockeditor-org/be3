@@ -1,0 +1,6 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+
+# Writes the Games app's manifest with a template for each game
+# (projects/be3/crates/be-app-deterministic-game/BUCK). Apart from be-tool-package, which every
+# app's rules run, so that a change of the games' runtime reruns nothing of the others.
+cargo_crate()
