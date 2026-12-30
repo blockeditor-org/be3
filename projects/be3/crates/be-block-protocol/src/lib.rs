@@ -617,6 +617,7 @@ answers!(FromPage, from_page, Page {
     Contents => Contents,
     Listed => Listed,
     Tree => ChangedPage,
+    Journal => Option<Journal>,
     History => HistoryPage,
     Log => AccessLogPage,
     BlockLog => LogPage,
