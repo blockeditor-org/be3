@@ -7,6 +7,10 @@ use web_sys::HtmlInputElement;
 use be_lib_ui_types::{DroppedFile, FileFilter, FilePick, FileSource};
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 
+/// Why no chooser opened though it was pressed for.
+const NOT_PRESSED: &str =
+    "The browser opens a file chooser only right after a press, and this took too long. Try again.";
+
 pub(crate) fn open(request: FilePickRequest, answer: FilePickAnswer) {
     let done: Rc<dyn Fn(FilePick)> = Rc::new(move |pick| answer.clone().send(pick));
     if let Err(error) = show(&request.filter, done.clone()) {
@@ -15,8 +19,11 @@ pub(crate) fn open(request: FilePickRequest, answer: FilePickAnswer) {
 }
 
 fn show(filter: &FileFilter, done: Rc<dyn Fn(FilePick)>) -> Result<(), String> {
-    let document = web_sys::window()
-        .ok_or("no browser window is available")?
+    let window = web_sys::window().ok_or("no browser window is available")?;
+    if !activated(&window) {
+        return Err(NOT_PRESSED.to_owned());
+    }
+    let document = window
         .document()
         .ok_or("no browser document is available")?;
     let body = document.body().ok_or("the page has no body to attach to")?;
@@ -62,6 +69,15 @@ fn show(filter: &FileFilter, done: Rc<dyn Fn(FilePick)>) -> Result<(), String> {
 
     input.click();
     Ok(())
+}
+
+/// Whether the browser still lets a press open the chooser: one it no longer does opens none and
+/// tells of nothing. One that cannot say is asked for the chooser.
+fn activated(window: &web_sys::Window) -> bool {
+    let read = |from: &JsValue, name: &str| js_sys::Reflect::get(from, &name.into()).ok();
+    read(&window.navigator(), "userActivation")
+        .and_then(|activation| read(&activation, "isActive")?.as_bool())
+        .unwrap_or(true)
 }
 
 fn accept(filter: &FileFilter) -> String {

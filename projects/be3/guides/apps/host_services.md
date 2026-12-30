@@ -68,8 +68,9 @@ Notes on particular calls:
   that led to it, the host shows a notice whose Open button opens it.
 - Files are picked with beui's own picker (projects/be3/guides/beui/components.md, Inputs and
   forms), which
-  inside an app forwards to the host's; `be_sdk_beui::FileChooser` adds the
-  import step. A file type's editor replaces its block's file with
+  inside an app forwards to the host's. An editor waits on one dialog at a time; dropping
+  what a pick answers withdraws it, so the next may be asked at once though the system's
+  dialog stays open, and what is chosen in that makes nothing. A file type's editor replaces its block's file with
   `ContentFileReplace`, filtered by its `BlobFile::FILE_EXTENSIONS` and
   `MIME_TYPES`; its template's `file` makes one. `save_file` saves through the platform's dialog or as a
   browser download.

@@ -19,9 +19,13 @@ use be_wasm_stack_api::MAX_SERVICE_REQUESTS;
 /// What is done with the file a pick stored.
 type DeliverPick = Box<dyn FnOnce(StoredPick)>;
 
+/// Whether what asked for a pick withdrew it since.
+type Withdrawn = Box<dyn Fn() -> bool>;
+
 /// What a pick or save that waits answers.
 enum Answering {
-    Pick(DeliverPick),
+    /// Where the file goes, and whether what asked for it no longer waits.
+    Pick(DeliverPick, Withdrawn),
     Save(Box<dyn FnOnce(FileSave) + Send>),
     /// The device's notifications turned on or off.
     Push(Box<dyn FnOnce(Result<(), String>)>),
@@ -31,7 +35,7 @@ impl Answering {
     /// Answers that it was refused, for `why`.
     fn refuse(self, why: &str) {
         match self {
-            Self::Pick(deliver) => deliver(Err(why.to_owned())),
+            Self::Pick(deliver, _) => deliver(Err(why.to_owned())),
             Self::Save(deliver) => deliver(FileSave::Failed(why.to_owned())),
             Self::Push(deliver) => deliver(Err(why.to_owned())),
         }
@@ -40,7 +44,7 @@ impl Answering {
     /// Answers that it was cancelled, as its editor closed.
     fn cancel(self) {
         match self {
-            Self::Pick(deliver) => deliver(Ok(None)),
+            Self::Pick(deliver, _) => deliver(Ok(None)),
             Self::Save(deliver) => deliver(FileSave::Cancelled),
             Self::Push(deliver) => deliver(Err("its editor closed".to_owned())),
         }
@@ -48,7 +52,7 @@ impl Answering {
 
     /// Whether it holds its editor's one dialog (`hold_dialog`).
     fn dialog(&self) -> bool {
-        matches!(self, Self::Pick(_) | Self::Save(_))
+        matches!(self, Self::Pick(..) | Self::Save(_))
     }
 }
 
@@ -88,8 +92,6 @@ struct Queue {
     asked: Vec<(u64, EditorInstanceId, Asked)>,
     /// The picks and saves the root has yet to answer, by id.
     waiting: std::collections::BTreeMap<u64, (EditorInstanceId, Answering)>,
-    /// The picks asked since the last step, not yet queued.
-    picks: Vec<(EditorInstanceId, FileFilter, DeliverPick)>,
 }
 
 /// The services its editors asked of the platform, which every `InstanceHost` of the instance
@@ -116,15 +118,56 @@ fn hold_dialog(
 }
 
 impl Services {
-    /// The editor `editor` asks to pick a file: refused at once while it waits on a dialog.
-    pub fn pick(&self, editor: EditorInstanceId, filter: FileFilter, deliver: DeliverPick) {
+    /// The editor `editor` asks to pick a file: refused at once while it waits on a dialog, though
+    /// not on one it withdrew.
+    pub fn pick(
+        &self,
+        editor: EditorInstanceId,
+        filter: FileFilter,
+        withdrawn: Withdrawn,
+        deliver: DeliverPick,
+    ) {
+        self.let_go_withdrawn();
         if !hold_dialog(&self.dialogs, editor) {
             return deliver(Err(ONE_AT_A_TIME.to_owned()));
         }
-        self.queue
-            .borrow_mut()
-            .picks
-            .push((editor, filter, deliver));
+        self.wait(
+            editor,
+            Asked::PickFile(filter),
+            Answering::Pick(deliver, withdrawn),
+        );
+    }
+
+    /// Lets go of the picks that were withdrawn: none the root has not taken yet reaches it, and
+    /// what it answers to the others goes nowhere.
+    fn let_go_withdrawn(&self) {
+        let mut queue = self.queue.borrow_mut();
+        let withdrawn: Vec<u64> = queue
+            .waiting
+            .iter()
+            .filter(|(_, (_, answering))| {
+                matches!(answering, Answering::Pick(_, withdrawn) if withdrawn())
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        queue.asked.retain(|(id, _, _)| !withdrawn.contains(id));
+        for id in withdrawn {
+            self.let_go(&mut queue, id);
+        }
+    }
+
+    /// Asks the root `asked` for the editor `editor`, which `answering` answers.
+    fn wait(&self, editor: EditorInstanceId, asked: Asked, answering: Answering) {
+        let mut queue = self.queue.borrow_mut();
+        queue.next += 1;
+        let id = queue.next;
+        queue.waiting.insert(id, (editor, answering));
+        queue.asked.push((id, editor, asked));
+        let refused = self.bound(&mut queue);
+        drop(queue);
+        for answering in refused {
+            answering.refuse(TOO_MANY);
+        }
     }
 
     /// A saver for the editor `editor`, which may be called from any thread: refused at once
@@ -160,16 +203,7 @@ impl Services {
         on: bool,
         deliver: Box<dyn FnOnce(Result<(), String>)>,
     ) {
-        let mut queue = self.queue.borrow_mut();
-        queue.next += 1;
-        let id = queue.next;
-        queue.waiting.insert(id, (editor, Answering::Push(deliver)));
-        queue.asked.push((id, editor, Asked::SetPushDevice(on)));
-        let refused = self.bound(&mut queue);
-        drop(queue);
-        for answering in refused {
-            answering.refuse(TOO_MANY);
-        }
+        self.wait(editor, Asked::SetPushDevice(on), Answering::Push(deliver));
     }
 
     /// Answers the switch of notifications `id` with how the root's host did it.
@@ -219,10 +253,16 @@ impl Services {
         }
     }
 
-    /// Drops the oldest asks past `MAX_SERVICE_REQUESTS`, answering the picks and saves among
-    /// them (`TOO_MANY`), which it hands back to answer once the queue is let go of.
+    /// Drops the oldest asks past `MAX_SERVICE_REQUESTS`, those that wait for an answer last, which
+    /// it hands back to answer (`TOO_MANY`) once the queue is let go of.
     fn bound(&self, queue: &mut Queue) -> Vec<Answering> {
         let excess = queue.asked.len().saturating_sub(MAX_SERVICE_REQUESTS);
+        if excess == 0 {
+            return Vec::new();
+        }
+        let waiting = &queue.waiting;
+        let kept_last = |(id, _, _): &(u64, _, _)| (waiting.contains_key(id), *id);
+        queue.asked.sort_by_key(kept_last);
         let dropped: Vec<_> = queue.asked.drain(..excess).collect();
         dropped
             .into_iter()
@@ -250,27 +290,19 @@ impl Services {
         }
     }
 
-    /// Queues the picks and saves asked since (one of each editor at most, `pick`, `saver`),
-    /// and answers at most `limit` of what was asked, by id and editor, oldest first: the rest
-    /// waits for a later call (the calls of the root waiting, `MAX_SERVICE_REQUESTS`).
+    /// Queues the saves asked since (one of each editor at most, `saver`), and answers at most
+    /// `limit` of what was asked, by id and editor, oldest first: the rest waits for a later call
+    /// (the calls of the root waiting, `MAX_SERVICE_REQUESTS`).
     pub fn take(&self, limit: usize) -> Vec<(u64, EditorInstanceId, Asked)> {
+        self.let_go_withdrawn();
         let saves = std::mem::take(&mut *self.saves.lock().unwrap_or_else(PoisonError::into_inner));
         let (asked, refused) = {
             let mut queue = self.queue.borrow_mut();
-            let picks = std::mem::take(&mut queue.picks);
-            let asks = picks
-                .into_iter()
-                .map(|(editor, filter, deliver)| {
-                    (editor, Asked::PickFile(filter), Answering::Pick(deliver))
-                })
-                .chain(saves.into_iter().map(|(editor, file, deliver)| {
-                    (editor, Asked::SaveFile(file), Answering::Save(deliver))
-                }));
-            for (editor, asked, answering) in asks {
+            for (editor, file, deliver) in saves {
                 queue.next += 1;
                 let id = queue.next;
-                queue.waiting.insert(id, (editor, answering));
-                queue.asked.push((id, editor, asked));
+                queue.waiting.insert(id, (editor, Answering::Save(deliver)));
+                queue.asked.push((id, editor, Asked::SaveFile(file)));
             }
             let refused = self.bound(&mut queue);
             queue.asked.sort_by_key(|(id, _, _)| *id);
@@ -292,7 +324,7 @@ impl Services {
             return false;
         };
         match answering {
-            Answering::Pick(deliver) => deliver(
+            Answering::Pick(deliver, _) => deliver(
                 be_sdk_api::ops::decode::<StoredPick>(answer)
                     .unwrap_or_else(|| Err("the host's answer did not decode".to_owned())),
             ),
@@ -323,16 +355,7 @@ impl Services {
                 .filter_map(|id| queue.waiting.remove(&id))
                 .map(|(_, answering)| answering)
                 .collect();
-            // Asked and not yet queued: a pick, or a save from whichever thread.
-            let (picks, others): (Vec<_>, Vec<_>) = std::mem::take(&mut queue.picks)
-                .into_iter()
-                .partition(|(by, _, _)| *by == editor);
-            queue.picks = others;
-            gone.extend(
-                picks
-                    .into_iter()
-                    .map(|(_, _, deliver)| Answering::Pick(deliver)),
-            );
+            // Asked and not yet queued: a save from whichever thread.
             let mut saves = self.saves.lock().unwrap_or_else(PoisonError::into_inner);
             let (unsent, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *saves)
                 .into_iter()

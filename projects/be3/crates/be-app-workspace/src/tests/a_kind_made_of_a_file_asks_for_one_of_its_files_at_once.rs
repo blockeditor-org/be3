@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockParent, Failure, FileFilter, FileKind, ImportedBlock, PickedBlock};
+use be_sdk_beui::{BlockParent, Failure, FileFilter, ImportedBlock, PickedBlock};
 use be_sdk_test::HostCall;
 
 use super::*;
@@ -7,9 +7,8 @@ use super::*;
 /// file not chosen or not read leaves the list, and one read is the block picked.
 #[test]
 fn a_kind_made_of_a_file_asks_for_one_of_its_files_at_once() {
-    let files = FileFilter::new("Images", &["png"], &["image/*"]);
     let mut types = catalog();
-    types.templates[0].file = Some(files.clone());
+    types.templates[0].file = Some(FileFilter::new("Images", &["png"], &["image/*"]));
     let (mut fixture, _) = editor();
     fixture.test.catalog(types);
     let parent = Uuid::new_v4();
@@ -35,11 +34,10 @@ fn a_kind_made_of_a_file_asks_for_one_of_its_files_at_once() {
     };
 
     let (request, place, kind) = press(&mut fixture);
-    let asked = FileKind {
-        block_type: TEMPLATE_TYPE,
-        files,
-    };
-    assert_eq!((place, kind), (BlockParent::Block(parent), Some(asked)));
+    assert_eq!(
+        (place, kind),
+        (BlockParent::Block(parent), Some(TEMPLATE_TYPE))
+    );
     assert!(fixture.says("Importing\u{2026}"));
     assert!(fixture.says("Import a file\u{2026}"), "its own row waits");
     assert!(
@@ -53,7 +51,7 @@ fn a_kind_made_of_a_file_asks_for_one_of_its_files_at_once() {
     assert!(fixture.test.take_picked().is_empty());
 
     let (request, ..) = press(&mut fixture);
-    let unread = "this is no image".to_owned();
+    let unread = "notes.txt can't be read as this kind of block.".to_owned();
     fixture
         .test
         .answer(request, Err(Failure::Failed(unread.clone())));

@@ -219,11 +219,13 @@ pub trait ServingHost {
     fn copy(&self, instance: EditorInstanceId, copied: be_sdk_api::shell_types::CopiedItems);
     /// It reported a failure for the person to see.
     fn report_failure(&self, message: String);
-    /// Asks the person to pick a file, for the editor `instance`.
+    /// Asks the person to pick a file, for the editor `instance`, until `withdrawn` says that what
+    /// asked no longer waits for it.
     fn pick_file(
         &self,
         instance: EditorInstanceId,
         filter: be_sdk_api::FileFilter,
+        withdrawn: Box<dyn Fn() -> bool>,
         deliver: Box<dyn FnOnce(be_sdk_api::StoredPick)>,
     );
     /// A saver for the editor `instance` that can be called later, from any thread (an export

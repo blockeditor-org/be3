@@ -5,7 +5,8 @@ use be_sdk_beui::{
 
 use super::*;
 
-/// The games have a group of their own under "More kinds", and typing finds each by its name.
+/// The games have a group of their own under "More kinds", and typing finds each by its name and
+/// all of them by the group's.
 #[test]
 fn every_game_is_a_kind_of_its_own_beneath_the_others() {
     let mut types = catalog();
@@ -32,15 +33,24 @@ fn every_game_is_a_kind_of_its_own_beneath_the_others() {
     assert!(fixture.says("Games") && fixture.says("Chess") && fixture.says("Connect Four"));
     fixture.test.snapshot("the_games_beneath_the_other_kinds");
 
-    let text = "chess".to_owned();
-    let search = Search {
-        text: text.clone(),
-        within: None,
-        types: Vec::new(),
+    let typed = |fixture: &mut Fixture<_>, text: &str| {
+        let search = Search {
+            text: text.to_owned(),
+            within: None,
+            types: Vec::new(),
+        };
+        fixture.test.type_text(text);
+        fixture.settle();
+        fixture.host.set_search(search, SearchResults::default());
+        fixture.settle();
     };
-    fixture.host.set_search(search, SearchResults::default());
-    fixture.test.type_text(&text);
-    fixture.settle();
+    typed(&mut fixture, "game");
+    assert!(fixture.says("Chess") && fixture.says("Connect Four"));
+    assert!(!fixture.says("Sheet"), "that is no game");
+    for _ in "game".chars() {
+        fixture.test.key(Key::Backspace, Modifiers::NONE);
+    }
+    typed(&mut fixture, "chess");
     fixture.test.key(Key::Enter, Modifiers::NONE);
     fixture.settle();
     fixture.settle();

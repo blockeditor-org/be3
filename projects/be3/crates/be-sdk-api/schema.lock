@@ -587,6 +587,10 @@ struct DockArranged
   3 auto_hidden
   4 openers
 
+struct DockBadge
+  1 glyph
+  2 label
+
 struct DockBand
   1 display
   2 edge
@@ -927,6 +931,7 @@ struct DockTab
   17 side_pane_of
   18 adds
   19 path
+  20 badge
 
 enum DockTabEvent
   1 Close
@@ -1091,10 +1096,6 @@ enum Failure
   1 Denied
   2 Unavailable
   3 Failed
-
-struct FileKind
-  1 block_type
-  2 files
 
 enum FitArea
   1 World

@@ -16,7 +16,7 @@ fn an_editor_turns_the_devices_notifications_through_the_root() {
         let heard = Rc::clone(&heard);
         Box::new(move |set: Result<(), String>| heard.borrow_mut().push(format!("{what} {set:?}")))
     };
-    services.pick(one, FileFilter::default(), Box::new(|_| {}));
+    services.pick(one, FileFilter::default(), waits(), Box::new(|_| {}));
     services.set_push_device(one, true, hear("on"));
     services.set_push_device(two, false, hear("off"));
 
@@ -30,7 +30,7 @@ fn an_editor_turns_the_devices_notifications_through_the_root() {
         .collect();
     assert_eq!(
         kinds,
-        ["1 SetPushDevice(true)", "2 SetPushDevice(false)", "1 picks",],
+        ["1 picks", "1 SetPushDevice(true)", "2 SetPushDevice(false)"],
         "each switch is asked of the root, beside the pick"
     );
 
@@ -47,7 +47,7 @@ fn an_editor_turns_the_devices_notifications_through_the_root() {
         ["on Ok(())"],
         "the root's answer reaches the editor"
     );
-    services.pick(one, FileFilter::default(), Box::new(|_| {}));
+    services.pick(one, FileFilter::default(), waits(), Box::new(|_| {}));
     assert!(
         services.take(usize::MAX).is_empty(),
         "the switch held no dialog: the editor's pick still waits, and another is refused"

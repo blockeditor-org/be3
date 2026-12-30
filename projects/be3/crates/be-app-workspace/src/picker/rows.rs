@@ -77,6 +77,12 @@ const MORE: usize = 200;
 /// What the row a file was asked for from says until it is there.
 const IMPORTING: &str = "Importing\u{2026}";
 
+/// The row that asks for a file of any kind.
+pub(crate) const IMPORT: &str = "import";
+
+/// What the kinds that are games are called together.
+const GAMES: &str = "Games";
+
 /// What names a row: its section, and what it is in it.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct RowKey(pub(crate) Kind, pub(crate) String);
@@ -470,12 +476,11 @@ impl Listing<'_> {
             Some(named) => format!("{name} \u{201c}{named}\u{201d}"),
             None => name.to_owned(),
         };
-        let asked = held.importing.as_ref().map(|importing| &importing.kind);
+        let asked = held.importing.as_ref().map(|importing| &*importing.row);
+        let asked = |row: &str| asked == Some(row);
         let make = |kind: Kind, entry: &TemplateEntry, name: Option<String>| {
             let label = match &name {
-                _ if asked.is_some_and(|kind| kind.as_ref() == Some(&tile_key(entry))) => {
-                    IMPORTING.to_owned()
-                }
+                _ if asked(&tile_key(entry)) => IMPORTING.to_owned(),
                 Some(_) => called(&entry.name),
                 None => entry.name.clone(),
             };
@@ -498,11 +503,13 @@ impl Listing<'_> {
         let mut rows: Vec<Row> = Vec::new();
         if let Some(typed) = &typed {
             let typed = typed.to_lowercase();
-            let so_called = every
+            let called_so = |name: &str| starts_a_word(&name.to_lowercase(), &typed);
+            let all_games = called_so(GAMES);
+            let kinds = every.iter().filter(|entry| called_so(&entry.name));
+            let games = games
                 .iter()
-                .chain(&games)
-                .filter(|entry| starts_a_word(&entry.name.to_lowercase(), &typed));
-            rows.extend(so_called.map(|entry| make(Kind::New, entry, None)));
+                .filter(|entry| all_games || called_so(&entry.name));
+            rows.extend(kinds.chain(games).map(|entry| make(Kind::New, entry, None)));
         }
         let shown = if all && typed.is_none() {
             &every
@@ -532,12 +539,12 @@ impl Listing<'_> {
                 .glyph(Some(ICON_LAYOUT_TEMPLATE), None)
         }));
         if typed.is_none() {
-            let import = match asked {
-                Some(None) => IMPORTING,
-                _ => "Import a file\u{2026}",
+            let import = match asked(IMPORT) {
+                true => IMPORTING,
+                false => "Import a file\u{2026}",
             };
             rows.push(
-                Row::new(Kind::New, "import", import, PickAction::Import)
+                Row::new(Kind::New, IMPORT, import, PickAction::Import)
                     .glyph(Some(ICON_FILE_UP), None),
             );
         }
@@ -551,7 +558,7 @@ impl Listing<'_> {
             let games = games.iter().map(|entry| make(Kind::Games, entry, None));
             sections.push(Section {
                 kind: Kind::Games,
-                title: "Games".to_owned(),
+                title: GAMES.to_owned(),
                 rows: games.collect(),
                 empty: Some(""),
             });

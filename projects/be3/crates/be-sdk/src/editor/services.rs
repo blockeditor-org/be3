@@ -10,8 +10,8 @@ use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{
-    AccountRole, BlockParent, Failure, FileFilter, FileKind, FileSave, Focus, ImportedBlock,
-    SavedFile, StandingWatch, Watched,
+    AccountRole, BlockParent, Failure, FileFilter, FileSave, Focus, ImportedBlock, SavedFile,
+    StandingWatch, Watched,
 };
 use uuid::Uuid;
 
@@ -237,10 +237,13 @@ impl Editor {
         )
     }
 
+    /// Asks the person for a file and makes a block of it under `parent`: of `kind`, of whose files
+    /// one is chosen, or else of the type that takes the file. None where none was chosen; a
+    /// file that `kind` does not take makes no block. Dropping the answer withdraws the pick.
     pub fn import_blocks(
         &self,
         parent: BlockParent,
-        kind: Option<FileKind>,
+        kind: Option<Uuid>,
     ) -> Asked<Result<Option<ImportedBlock>, Failure>> {
         Asked::of(
             self.host()

@@ -1267,7 +1267,8 @@ block wherever the file is imported; an import keeps them as the new block's
 read-only history (projects/be3/guides/blocks/client.md, "Imports").
 
 `import-blocks(parent)` takes any file, stored for the editor as a dropped one
-is. A non-`.block` file goes to `be_host_stack::import_stored`, as one an editor
+is; given a type, one its template's `file` offers, which the type must claim too
+(one that claims none, as a Game Module, takes any). Withdrawn before the block is made, it makes none. A non-`.block` file goes to `be_host_stack::import_stored`, as one an editor
 makes a block of (`blocks.create-block-of-file`, a file dropped on a canvas)
 does: the type that claims its name and first bytes, the way `be sync` picks
 one (projects/be3/guides/sync.md), makes its content (`Replicas::of_stored_file`), reusing
