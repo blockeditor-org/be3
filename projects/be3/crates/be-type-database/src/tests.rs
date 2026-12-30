@@ -36,6 +36,7 @@ mod each_row_answers_its_text_cells_as_a_document_named_by_its_short_id;
 mod enum_options_added_on_both_sides_merge_to_both;
 mod links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at;
 mod values_a_filter_takes_on_both_sides_are_all_asked_for;
+mod what_a_newer_version_sorts_by_or_filters_for_is_kept_as_others_are_chosen;
 
 fn edited<C: LiveEdit + Clone>(start: &C, edits: impl IntoIterator<Item = C::Op>) -> C {
     let mut content = start.clone();
