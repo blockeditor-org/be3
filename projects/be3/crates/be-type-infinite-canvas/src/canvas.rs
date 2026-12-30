@@ -1477,9 +1477,25 @@ impl Canvas {
                 if entity.id.is_nil() || content.tree().contains(ObjectId::from_uuid(entity.id)) {
                     return Edit::default();
                 }
-                let made = normalized_entity(entity.as_ref().clone());
+                let mut made = normalized_entity(entity.as_ref().clone());
+                let held = (made.holder())
+                    .filter(|holder| content.tree().contains(ObjectId::from_uuid(*holder)));
+                let Some(holder) = held else {
+                    let made = Entity::with_pixels(made, pixels.as_ref());
+                    return Self::insert_in(entity.holder(), Anchor::End, entity.id, &made).into();
+                };
+                // Onto the canvas where it shows, then into the holder: once someone removed that,
+                // only the second is refused.
+                let into = (Self::move_to(Some(holder), Anchor::End, ObjectId::from_uuid(made.id)))
+                    .placing(Entity::POSITION, &made.position)
+                    .placing(Entity::ROTATION, &made.rotation);
+                reader.follow_holder(&mut made);
+                made.let_out();
                 let made = Entity::with_pixels(made, pixels.as_ref());
-                Self::insert_in(entity.holder(), Anchor::End, entity.id, &made).into()
+                Edit(vec![
+                    Self::insert_in(None, Anchor::End, entity.id, &made),
+                    into,
+                ])
             }
             InfiniteCanvasOperation::Update { entities } => entities
                 .iter()

@@ -852,6 +852,12 @@ impl Entities {
                 entities.embedding.set(catalogued.embedding);
             }
             entities.extent.set(catalogued.extent);
+            if let Some(mut draft) = entities.draft_untracked() {
+                CanvasReader::new(content).follow_holder(&mut draft);
+                if entities.draft_untracked().as_ref() != Some(&draft) {
+                    entities.draft.set(Some(draft));
+                }
+            }
             if let Some(reordered) = reordered {
                 listed.set(reordered);
             }

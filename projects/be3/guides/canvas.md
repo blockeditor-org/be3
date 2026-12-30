@@ -104,6 +104,8 @@ style is its own field, so concurrent restyles of different fields merge.
 - Removing a holder takes what its remover saw in it (`Document::removal`): with
   more put in meanwhile it stays, and the canvas says so (`note_kept`). What the same
   edit moves out first is named as leaving, so if that is refused, both stay. What is
+- What is put into a holder is written onto the canvas where it shows and then moved into
+  that: with the holder removed meanwhile only the move is refused, and nothing is lost.
   locked is never removed, nor what holds it: the rest of a group goes, and only that
   is cut or carried to another canvas (`Entities::leaving`). A document
   nests 30 deep: a group, a drop or a paste past that is refused with a notice, and the
