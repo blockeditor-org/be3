@@ -11,7 +11,6 @@ use crate::root::state::ClipDrag;
 pub(crate) const MIN_PIXELS_PER_FRAME: f32 = 0.02;
 pub(crate) const MAX_PIXELS_PER_FRAME: f32 = 40.0;
 
-pub(crate) const RULER_HEIGHT: f32 = 22.0;
 pub(crate) const LANE_HEIGHT: f32 = 38.0;
 pub(crate) const LANE_GAP: f32 = 3.0;
 pub(crate) const TRIM_HANDLE_WIDTH: f32 = 6.0;
@@ -50,16 +49,17 @@ pub(crate) fn lane_rows(video: &Video) -> Vec<ClipRow> {
         .collect()
 }
 
-pub(crate) fn lane_rect(content: Rect, lane: usize) -> Rect {
-    let top = content.top() + RULER_HEIGHT + lane as f32 * (LANE_HEIGHT + LANE_GAP);
+/// Where `lane` is in the `area` of the lanes, the timeline beneath its ruler.
+pub(crate) fn lane_rect(area: Rect, lane: usize) -> Rect {
+    let top = area.top() + lane as f32 * (LANE_HEIGHT + LANE_GAP);
     Rect::from_min_max(
-        Pos2::new(content.left(), top),
-        Pos2::new(content.right(), top + LANE_HEIGHT),
+        Pos2::new(area.left(), top),
+        Pos2::new(area.right(), top + LANE_HEIGHT),
     )
 }
 
-fn lane_at(content: Rect, y: f32) -> usize {
-    ((y - content.top() - RULER_HEIGHT) / (LANE_HEIGHT + LANE_GAP))
+fn lane_at(area: Rect, y: f32) -> usize {
+    ((y - area.top()) / (LANE_HEIGHT + LANE_GAP))
         .floor()
         .max(0.0) as usize
 }
@@ -91,9 +91,9 @@ pub(crate) enum TimelineDropTarget {
     },
 }
 
-pub(crate) fn clip_rect(content: Rect, row: &ClipRow, pixels_per_frame: f32) -> Rect {
-    let lane = lane_rect(content, row.lane);
-    let left = content.left() + row.timing.start as f32 * pixels_per_frame;
+pub(crate) fn clip_rect(area: Rect, row: &ClipRow, pixels_per_frame: f32) -> Rect {
+    let lane = lane_rect(area, row.lane);
+    let left = area.left() + row.timing.start as f32 * pixels_per_frame;
     Rect::from_min_max(
         Pos2::new(left, lane.top()),
         Pos2::new(
@@ -150,7 +150,7 @@ fn adjusted_base_index(video: &Video, boundary: usize, moving: Option<Uuid>) -> 
 fn base_target(
     video: &Video,
     rows: &[ClipRow],
-    content: Rect,
+    area: Rect,
     pixels_per_frame: f32,
     pointer_x: f32,
     moving: Option<Uuid>,
@@ -160,7 +160,7 @@ fn base_target(
         if moving == Some(row.timing.id) {
             continue;
         }
-        let rect = clip_rect(content, row, pixels_per_frame);
+        let rect = clip_rect(area, row, pixels_per_frame);
         let index = video.sibling_index(row.timing.id).unwrap_or(0);
         boundaries.push((rect.left(), index));
         boundaries.push((rect.right(), index + 1));
@@ -172,7 +172,7 @@ fn base_target(
                 .abs()
                 .total_cmp(&(right.0 - pointer_x).abs())
         })
-        .unwrap_or((content.left(), 0));
+        .unwrap_or((area.left(), 0));
     TimelineDropTarget::Base {
         index: adjusted_base_index(video, boundary, moving),
         x,
@@ -182,13 +182,13 @@ fn base_target(
 pub(crate) fn drop_target_at(
     video: &Video,
     rows: &[ClipRow],
-    content: Rect,
+    area: Rect,
     pixels_per_frame: f32,
     pointer: Pos2,
     moving: Option<&ClipDrag>,
 ) -> Option<TimelineDropTarget> {
     let moving_id = moving.map(|drag| drag.clip);
-    let pointer_frame = ((pointer.x - content.left()) / pixels_per_frame).max(0.0) as u64;
+    let pointer_frame = ((pointer.x - area.left()) / pixels_per_frame).max(0.0) as u64;
     let moved_start = pointer_frame.saturating_sub(moving.map_or(0, |drag| drag.grab));
     let dragged_length = moving.and_then(|drag| video.clip(drag.clip)).map_or_else(
         || video.frame_rate().frames(DEFAULT_CLIP_SECONDS).max(1),
@@ -199,7 +199,7 @@ pub(crate) fn drop_target_at(
         .iter()
         .rev()
         .filter(|row| moving_id != Some(row.timing.id))
-        .map(|row| (row, clip_rect(content, row, pixels_per_frame)))
+        .map(|row| (row, clip_rect(area, row, pixels_per_frame)))
         .find(|(_, rect)| rect.contains(pointer))
     {
         match drop_zone(rect, pointer.x) {
@@ -234,7 +234,7 @@ pub(crate) fn drop_target_at(
         }
     }
 
-    let lane = lane_at(content, pointer.y);
+    let lane = lane_at(area, pointer.y);
     if let Some(drag) = moving {
         let row = rows.iter().find(|row| row.timing.id == drag.clip)?;
         let clip = video.clip(drag.clip)?;
@@ -246,7 +246,7 @@ pub(crate) fn drop_target_at(
             });
         }
     }
-    (lane == 0).then(|| base_target(video, rows, content, pixels_per_frame, pointer.x, moving_id))
+    (lane == 0).then(|| base_target(video, rows, area, pixels_per_frame, pointer.x, moving_id))
 }
 
 pub(crate) fn tick_seconds(frame_rate: VideoFrameRate, pixels_per_frame: f32) -> f64 {

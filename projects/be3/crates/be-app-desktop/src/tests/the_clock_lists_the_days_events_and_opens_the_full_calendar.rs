@@ -59,6 +59,11 @@ fn the_clock_lists_the_days_events_and_opens_the_full_calendar() {
         fixture.says("09:00") && fixture.says("Standup") && fixture.says("Dentist"),
         "today's events are listed"
     );
+    fixture.test.body_text(24.0);
+    fixture.settle();
+    fixture.test.snapshot("the_days_events_in_large_text");
+    fixture.test.body_text(14.0);
+    fixture.settle();
     assert!(
         !fixture.says("Tomorrow's talk") && !fixture.says("No events"),
         "only today's are"

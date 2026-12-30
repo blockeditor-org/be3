@@ -13,13 +13,13 @@ use be_sdk_beui::{Arrival, ChildBlock, ChildMode};
 use uuid::Uuid;
 
 use crate::timeline::{
-    self, ClipRow, LANE_GAP, LANE_HEIGHT, RULER_HEIGHT, TAIL_PADDING, TRIM_HANDLE_WIDTH,
-    TimelineDropTarget,
+    self, ClipRow, LANE_GAP, LANE_HEIGHT, TAIL_PADDING, TRIM_HANDLE_WIDTH, TimelineDropTarget,
 };
 
 use super::state::{ClipDrag, VideoState};
 use beui::{Align, Direction};
 
+const RULER_HEIGHT: Size = Size::Custom(22.0);
 const THUMBNAIL_MARGIN: Space = Space::Xs2;
 const CLIP_RADIUS: Radius = Radius::Sm;
 
@@ -32,23 +32,23 @@ const KEYBOARD_STOP_SPACING: f32 = 8.0;
 fn keyboard_stops(
     video: &be_type_video::Video,
     rows: &[ClipRow],
-    content: Rect,
+    area: Rect,
     pixels_per_frame: f32,
     (lanes, frame_rate): (usize, be_type_video::VideoFrameRate),
     dragged: &ClipDrag,
 ) -> Vec<drag::Stop> {
     let scale = pixels_per_frame.max(f32::EPSILON);
     let stride = (KEYBOARD_STOP_SPACING / scale).ceil().max(1.0) as u64;
-    let frames = (content.width() / scale) as u64;
+    let frames = (area.width() / scale) as u64;
     let width = stride as f32 * scale;
     (0..lanes)
         .flat_map(|lane| {
-            let y = RULER_HEIGHT + lane as f32 * (LANE_HEIGHT + LANE_GAP) + LANE_HEIGHT / 2.0;
+            let y = timeline::lane_rect(area, lane).center().y;
             (0..=frames)
                 .step_by(stride as usize)
                 .filter_map(move |frame| {
-                    let at = Pos2::new(content.left() + frame as f32 * scale, y);
-                    timeline::drop_target_at(video, rows, content, scale, at, Some(dragged))?;
+                    let at = Pos2::new(area.left() + frame as f32 * scale, y);
+                    timeline::drop_target_at(video, rows, area, scale, at, Some(dragged))?;
                     let start = frame.saturating_sub(dragged.grab);
                     Some(drag::Stop::new(
                         Rect::from_center_size(at, Vec2::new(width, LANE_HEIGHT)),
@@ -92,15 +92,22 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
 
     let pixels_per_frame = state.pixels_per_frame;
     let duration = state.duration;
+    let ruler = use_text_room(RULER_HEIGHT);
+    let ruler = create_memo(move || ruler.get().px());
     let content = create_memo(move || {
         let viewport = size.get().max(Vec2::new(1.0, 1.0));
         Rect::from_min_size(
             Pos2::ZERO,
             Vec2::new(
                 (duration.get() as f32 * pixels_per_frame.get() + TAIL_PADDING).max(viewport.x),
-                (RULER_HEIGHT + lanes.get() as f32 * (LANE_HEIGHT + LANE_GAP)).max(viewport.y),
+                (ruler.get() + lanes.get() as f32 * (LANE_HEIGHT + LANE_GAP)).max(viewport.y),
             ),
         )
+    });
+
+    let lanes_area = create_memo(move || {
+        let content = content.get();
+        Rect::from_min_max(Pos2::new(content.left(), ruler.get()), content.max)
     });
 
     let on_scroll = move |gesture: ScrollGesture| {
@@ -131,7 +138,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
                         timeline::drop_target_at(
                             video,
                             &rows,
-                            content.get(),
+                            lanes_area.get(),
                             pixels_per_frame.get(),
                             at,
                             Some(&dragged),
@@ -161,7 +168,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
                                 keyboard_stops(
                                     video,
                                     &timeline::lane_rows(video),
-                                    content.get(),
+                                    lanes_area.get(),
                                     scale,
                                     (lanes.get(), state.frame_rate.get()),
                                     &dragged,
@@ -203,7 +210,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
                     edit.with(|video| {
                         let at = at + offset.get();
                         let scale = pixels_per_frame.get();
-                        timeline::drop_target_at(video, &rows, content.get(), scale, at, None)
+                        timeline::drop_target_at(video, &rows, lanes_area.get(), scale, at, None)
                     })
                 })
             })
@@ -228,7 +235,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
             if !state.drag.get_untracked().is_some_and(|drag| drag.keyboard) {
                 return;
             }
-            let Some(marked) = marked(over, pixels_per_frame.get()) else {
+            let Some(marked) = marked(over, ruler.get(), pixels_per_frame.get()) else {
                 return;
             };
             let viewport = size.get();
@@ -284,10 +291,10 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
         >
             <Canvas view={camera}>
                 <ForEach value={lane_keys}>|lane: usize|
-                    <LaneStrip lane content />
+                    <LaneStrip lane area={lanes_area} />
                 </ForEach>
                 <ForEach value={ticks}>|tick: Tick|
-                    <RulerTick tick />
+                    <RulerTick tick ruler />
                 </ForEach>
                 <ForEach value={ids}>|id: Uuid| {
                     let selected = selection.memo(move || Some(id));
@@ -301,10 +308,10 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
                         })
                     });
                     view! {
-                        <Clip state id row selected scale={pixels_per_frame.read_only()} />
+                        <Clip state id row selected ruler scale={pixels_per_frame.read_only()} />
                     }
                 }</ForEach>
-                <DropMarker target={target} scale={pixels_per_frame.read_only()} />
+                <DropMarker target={target} ruler scale={pixels_per_frame.read_only()} />
                 <CanvasItem x={playhead_x} y=0.0 width=2.5 height={playhead_height}>
                     // Edged in the page's colour, so it shows over a clip of its own colour.
                     <Frame
@@ -346,9 +353,9 @@ impl std::hash::Hash for Tick {
 }
 
 #[component]
-fn LaneStrip(lane: usize, content: Memo<Rect>) -> CanvasItem {
-    let y = RULER_HEIGHT + lane as f32 * (LANE_HEIGHT + LANE_GAP);
-    let width = create_memo(move || content.get().width());
+fn LaneStrip(lane: usize, area: Memo<Rect>) -> CanvasItem {
+    let y = create_memo(move || timeline::lane_rect(area.get(), lane).top());
+    let width = create_memo(move || area.get().width());
     view! {
         <CanvasItem x=0.0 y={y} width={width} height=LANE_HEIGHT>
             <Frame fill=ColorRole::Surface radius=Radius::Xs />
@@ -357,10 +364,11 @@ fn LaneStrip(lane: usize, content: Memo<Rect>) -> CanvasItem {
 }
 
 #[component]
-fn RulerTick(tick: Tick) -> CanvasItem {
+fn RulerTick(tick: Tick, ruler: Memo<f32>) -> CanvasItem {
+    let height = create_memo(move || ruler.get() - 4.0);
     let label = format!("{}:{:02}", tick.seconds / 60, tick.seconds % 60);
     view! {
-        <CanvasItem x={tick.x + 3.0} y=2.0 width=60.0 height={RULER_HEIGHT - 4.0}>
+        <CanvasItem x={tick.x + 3.0} y=2.0 width=60.0 height={height}>
             <Text style=TextStyle::CAPTION>{label}</Text>
         </CanvasItem>
     }
@@ -372,11 +380,12 @@ fn Clip(
     id: Uuid,
     row: Memo<Lane>,
     selected: Memo<bool>,
+    ruler: Memo<f32>,
     scale: ReadSignal<f32>,
 ) -> CanvasItem {
     let x = create_memo(move || row.get().start as f32 * scale.get());
     let width = create_memo(move || (row.get().length as f32 * scale.get()).max(3.0));
-    let y = create_memo(move || RULER_HEIGHT + row.get().lane as f32 * (LANE_HEIGHT + LANE_GAP));
+    let y = create_memo(move || ruler.get() + row.get().lane as f32 * (LANE_HEIGHT + LANE_GAP));
     let clips = state.clips;
     let block = create_memo(move || {
         let clip = clips.get().into_iter().find(|clip| clip.id == id)?;
@@ -542,8 +551,8 @@ fn follow(at: f32, length: f32, near: f32, far: f32) -> f32 {
     }
 }
 
-/// Where the marker of `target` is drawn, in the timeline's content.
-fn marked(target: TimelineDropTarget, scale: f32) -> Option<Rect> {
+/// Where the marker of `target` is drawn, in the timeline's content, whose lanes start at `ruler`.
+fn marked(target: TimelineDropTarget, ruler: f32, scale: f32) -> Option<Rect> {
     match target {
         TimelineDropTarget::Attach {
             start,
@@ -556,7 +565,8 @@ fn marked(target: TimelineDropTarget, scale: f32) -> Option<Rect> {
             lane,
             length,
         } => {
-            let row = timeline::lane_rect(Rect::from_min_size(Pos2::ZERO, Vec2::ZERO), lane);
+            let row =
+                timeline::lane_rect(Rect::from_min_size(Pos2::new(0.0, ruler), Vec2::ZERO), lane);
             let left = start as f32 * scale;
             Some(Rect::from_min_max(
                 Pos2::new(left, row.top()),
@@ -564,7 +574,8 @@ fn marked(target: TimelineDropTarget, scale: f32) -> Option<Rect> {
             ))
         }
         TimelineDropTarget::Base { x, .. } => {
-            let row = timeline::lane_rect(Rect::from_min_size(Pos2::ZERO, Vec2::ZERO), 0);
+            let row =
+                timeline::lane_rect(Rect::from_min_size(Pos2::new(0.0, ruler), Vec2::ZERO), 0);
             Some(Rect::from_min_max(
                 Pos2::new(x - 1.5, row.top()),
                 Pos2::new(x + 1.5, row.bottom()),
@@ -576,9 +587,10 @@ fn marked(target: TimelineDropTarget, scale: f32) -> Option<Rect> {
 #[component]
 fn DropMarker(
     target: Memo<Option<TimelineDropTarget>>,
+    ruler: Memo<f32>,
     scale: ReadSignal<f32>,
 ) -> DynamicSegment<CanvasItem> {
-    let preview = create_memo(move || marked(target.get()?, scale.get()));
+    let preview = create_memo(move || marked(target.get()?, ruler.get(), scale.get()));
     view! {
         <Show value={preview}>|rect: ReadSignal<Rect>|
             <CanvasItem

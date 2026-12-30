@@ -11,7 +11,7 @@ use std::hash::Hash;
 use crate::button::Button;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
-use crate::text::{Text, TextColor, TextSize};
+use crate::text::{Text, TextColor, TextSize, use_text_room};
 use crate::tokens::{Length, Size, Space, Stroke};
 
 const SPACING: Space = Space::Sm;
@@ -128,15 +128,15 @@ where
             false => Stroke::Hairline,
         })
     };
-    let (label_width, label_height, detail_height) = [LABEL_WIDTH, LABEL_HEIGHT, DETAIL_HEIGHT]
-        .map(|least| least.px() + 2.0 * TILE_MARGIN.px())
-        .into();
+    let [label_width, label_height, detail_height] =
+        [LABEL_WIDTH, LABEL_HEIGHT, DETAIL_HEIGHT].map(use_text_room);
+    let holds = |room: f32, least: Memo<Size>| room >= least.get().px() + 2.0 * TILE_MARGIN.px();
     let labelled = create_memo(move || {
         size.get()
-            .is_some_and(|size| size.x >= label_width && size.y >= label_height)
+            .is_some_and(|size| holds(size.x, label_width) && holds(size.y, label_height))
     });
     let detailed = create_memo(move || {
-        labelled.get() && size.get().is_some_and(|size| size.y >= detail_height)
+        labelled.get() && size.get().is_some_and(|size| holds(size.y, detail_height))
     });
     let label = create_memo(move || tile.with(|tile| tile.label.clone()));
     let detail = create_memo(move || format.call(tile.with(|tile| tile.size)));

@@ -10,7 +10,7 @@ use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_text_style};
 use crate::text_area::{FieldText, text_area_geometry};
 use crate::text_input::FieldFace;
-use crate::theme::use_theme;
+use crate::theme::{use_tap_room, use_theme};
 use crate::tokens::{Movement, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
@@ -217,16 +217,11 @@ fn MenuButtonFace(handle: ButtonHandle) -> NodeId {
         false => TextColor::Muted,
     });
     let pointer = use_main_pointer();
-    let (extent, glyph) = (
-        create_memo(move || match pointer.get() {
-            MainPointer::Fine => Size::Sm,
-            MainPointer::Coarse => Size::Touch,
-        }),
-        create_memo(move || match pointer.get() {
-            MainPointer::Fine => TextSize::Xs,
-            MainPointer::Coarse => TextSize::Lg,
-        }),
-    );
+    let extent = use_tap_room(Size::Sm);
+    let glyph = create_memo(move || match pointer.get() {
+        MainPointer::Fine => TextSize::Xs,
+        MainPointer::Coarse => TextSize::Lg,
+    });
     view! {
         <Tooltip label={tooltip}>
             <Frame width={extent} height={extent} fill={fill} focus={focused} radius=Radius::Sm>
