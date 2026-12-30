@@ -77,6 +77,8 @@ pub struct Date {
 impl Date {
     pub const MIN_YEAR: i32 = 1;
     pub const MAX_YEAR: i32 = 9999;
+    /// The days from 1970 to the first and the last there are.
+    const DAYS: (i64, i64) = (-719_162, 2_932_896);
     pub const EPOCH: Date = Date {
         year: 1970,
         month: 1,
@@ -94,7 +96,8 @@ impl Date {
     }
 
     pub fn from_days(days_since_epoch: i64) -> Self {
-        let days = days_since_epoch + 719_468;
+        let (first, last) = Self::DAYS;
+        let days = days_since_epoch.clamp(first, last) + 719_468;
         let era = if days >= 0 { days } else { days - 146_096 } / 146_097;
         let day_of_era = days - era * 146_097;
         let year_of_era =
@@ -188,6 +191,18 @@ impl Date {
     pub fn iso(self) -> String {
         format!("{:04}-{:02}-{:02}", self.year, self.month, self.day)
     }
+
+    pub fn parse_iso(text: &str) -> Option<Self> {
+        let mut parts = text.trim().split('-');
+        let year = parts.next()?.parse::<i32>().ok()?;
+        let month = parts.next()?.parse::<u8>().ok()?;
+        let day = parts.next()?.parse::<u8>().ok()?;
+        let valid = parts.next().is_none()
+            && (Self::MIN_YEAR..=Self::MAX_YEAR).contains(&year)
+            && (1..=12).contains(&month)
+            && (1..=days_in_month(year, month)).contains(&day);
+        valid.then_some(Self { year, month, day })
+    }
 }
 
 impl Default for Date {
@@ -249,14 +264,19 @@ impl DateTime {
     }
 
     pub fn from_unix(seconds: i64) -> Self {
+        Self::from_minutes(seconds.div_euclid(60))
+    }
+
+    pub fn from_minutes(minutes: i64) -> Self {
+        let day = i64::from(MINUTES_PER_DAY);
         Self {
-            date: Date::from_days(seconds.div_euclid(SECONDS_PER_DAY)),
-            time: Time::from_minutes((seconds.rem_euclid(SECONDS_PER_DAY) / 60) as u32),
+            date: Date::from_days(minutes.div_euclid(day)),
+            time: Time::from_minutes(minutes.rem_euclid(day) as u32),
         }
     }
 
-    pub fn to_unix(self) -> i64 {
-        self.date.days() * SECONDS_PER_DAY + i64::from(self.time.minutes()) * 60
+    pub fn to_minutes(self) -> i64 {
+        self.date.days() * i64::from(MINUTES_PER_DAY) + i64::from(self.time.minutes())
     }
 
     pub fn iso(self) -> String {
@@ -265,21 +285,12 @@ impl DateTime {
 
     pub fn parse_iso(text: &str) -> Option<Self> {
         let (date, time) = text.trim().split_once(' ')?;
-        let mut date = date.split('-');
-        let year = date.next()?.parse::<i32>().ok()?;
-        let month = date.next()?.parse::<u8>().ok()?;
-        let day = date.next()?.parse::<u8>().ok()?;
+        let date = Date::parse_iso(date)?;
         let mut time = time.split(':');
         let hour = time.next()?.parse::<u8>().ok()?;
         let minute = time.next()?.parse::<u8>().ok()?;
-        let valid = date.next().is_none()
-            && time.next().is_none()
-            && (Date::MIN_YEAR..=Date::MAX_YEAR).contains(&year)
-            && (1..=12).contains(&month)
-            && (1..=days_in_month(year, month)).contains(&day)
-            && hour <= 23
-            && minute <= 59;
-        valid.then_some(Self::new(Date { year, month, day }, Time { hour, minute }))
+        let valid = time.next().is_none() && hour <= 23 && minute <= 59;
+        valid.then_some(Self::new(date, Time { hour, minute }))
     }
 }
 

@@ -155,7 +155,7 @@ mod bench {
                 context,
                 Box::new(beui_host::native::build(|| {
                     view! {
-                        <DemoRoot today={beui_demo::today()} />
+                        <DemoRoot today={beui::clock::today()} />
                     }
                 })),
             )
