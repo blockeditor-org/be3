@@ -116,7 +116,7 @@ pub struct Workspace {
     unreadable: Signal<Option<String>>,
     panels: Signal<Vec<HostPanel>>,
     bar_homes: Signal<Vec<String>>,
-    history_request: Signal<Option<be_sdk_beui::HistoryRequest>>,
+    history_request: Signal<Option<(TabId, be_sdk_beui::HistoryRequest)>>,
     landing_for: Signal<Option<Uuid>>,
     default_editors: Memo<EditorSettings>,
 }
@@ -388,7 +388,8 @@ impl Workspace {
 
     /// The last version history the host asked to show: the shell shows it where it keeps a
     /// block's history.
-    pub fn history_request(&self) -> ReadSignal<Option<be_sdk_beui::HistoryRequest>> {
+    /// A version history asked for last, and the tab of the block it is of.
+    pub fn history_request(&self) -> ReadSignal<Option<(TabId, be_sdk_beui::HistoryRequest)>> {
         self.history_request.read_only()
     }
 
@@ -508,11 +509,17 @@ impl Workspace {
             },
             ShellRequest::Show(ShowRequest::Panel(panel)) => self.show_panel(panel),
             ShellRequest::Show(ShowRequest::History(request)) => {
-                let block_type = self.info(request.block_id).map(|info| info.block_type);
-                let block_type = block_type.or_else(|| self.known_type(request.block_id));
-                if let Some(block_type) = block_type {
-                    self.open(TabItem::new(request.block_id, block_type), None);
-                    self.history_request.set(Some(request));
+                // Of a page, whose block may have no other tab.
+                let block = request.block_id;
+                let from = self.tab_of_child(request.from);
+                let from = from.filter(|tab| self.tab(*tab).is_some_and(|item| item.id == block));
+                let tab = from.or_else(|| {
+                    let block_type = self.info(block).map(|info| info.block_type);
+                    let block_type = block_type.or_else(|| self.known_type(block))?;
+                    Some(self.open(TabItem::new(block, block_type), None))
+                });
+                if let Some(tab) = tab {
+                    self.history_request.set(Some((tab, request)));
                 }
             }
             ShellRequest::Show(ShowRequest::Block(show)) => self.show_block(show),
@@ -531,8 +538,7 @@ impl Workspace {
         let item = TabItem::new(open.block_id, open.block_type).edited_with(open.editor);
         let landing = open.block_type == WORKSPACE_TYPE && open.editor.is_none();
         self.landing_for.set(landing.then_some(open.block_id));
-        let children = &self.state.value().children;
-        let from = from.and_then(|child| children.borrow().get(&child).copied());
+        let from = self.tab_of_child(from);
         let item = match open.page {
             // What the files open is a tab of its own, not one beside them.
             None => item.after(from.filter(|from| !self.shows_files(*from))),
@@ -593,6 +599,10 @@ impl Workspace {
         if let Some(files) = self.state.value().files.get() {
             self.views.update(|views| views.insert(files.tab, view));
         }
+    }
+
+    fn tab_of_child(&self, child: Option<ChildId>) -> Option<TabId> {
+        self.state.value().children.borrow().get(&child?).copied()
     }
 
     /// Follows which child shows `tab`, as what is opened from it goes by (`ShowBlock::from`).
@@ -1336,10 +1346,6 @@ impl Workspace {
         let inner = self.state.value();
         let shown = self.current_tab().and_then(|tab| self.tab(tab));
         let current = shown.filter(|item| !item.page).map(|item| item.id);
-        let editor = |id| {
-            let tab = self.tab_where(|item| item.id == id && !item.page)?;
-            self.tab(tab)?.editor
-        };
         self.routes.track();
         let active = current.or_else(|| inner.active.get());
         inner.active.set(active);
@@ -1350,7 +1356,6 @@ impl Workspace {
         Shell::of(self.editor).report_focus(Focus {
             block_id: focused.map(|(id, _)| id),
             block_type: focused.map_or_else(Uuid::nil, |(_, block_type)| block_type),
-            editor: active.and_then(editor),
             via: focused.map_or_else(Vec::new, |(id, _)| self.via_chain(id)),
         });
     }
@@ -1534,18 +1539,6 @@ impl Workspace {
                     .filter(edits)
             })
             .or_else(|| types.own_editor(item.block_type, file_name))
-    }
-
-    /// The tab of the block `id` itself, not of a page of it.
-    pub fn tab_showing(&self, id: Uuid) -> Option<TabId> {
-        untrack(|| self.tab_where(|item| item.id == id && !item.page))
-    }
-
-    fn tab_where(&self, is: impl Fn(&TabItem) -> bool) -> Option<TabId> {
-        self.tabs.with(|tabs| {
-            let mut tabs = tabs.iter();
-            tabs.find(|(_, item)| is(item)).map(|(tab, _)| *tab)
-        })
     }
 
     pub fn close(&self, tab: TabId) {

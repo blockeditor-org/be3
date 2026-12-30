@@ -210,8 +210,7 @@ pub(crate) fn FrameChrome(
             Toolkit::of(editor).on_menu_pick(move |(view, id, rect)| match view.is_main() {
                 true => {
                     let window = state(editor).content_window().unwrap_or(WindowId::MAIN);
-                    let by = rect.map(|rect| Control { rect, window });
-                    run_menu_pick(&picked, &id, by);
+                    run_menu_pick(&picked, &id, rect.map(|rect| (rect, window)));
                 }
                 false => picking.pick(TabId::new(view.0), &id, rect),
             }),
@@ -222,7 +221,7 @@ pub(crate) fn FrameChrome(
         .holding(frame)
 }
 
-pub(crate) fn run_menu_pick(menu: &RefCell<Vec<MenuNode>>, id: &str, by: Option<Control>) {
+pub(crate) fn run_menu_pick(menu: &RefCell<Vec<MenuNode>>, id: &str, by: Option<(Rect, WindowId)>) {
     let picked = menu_action(&menu.borrow(), id);
     if let Some(action) = picked {
         untrack(|| action.run_from(by));

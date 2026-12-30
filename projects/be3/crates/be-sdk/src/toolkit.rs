@@ -181,13 +181,17 @@ impl Toolkit {
     }
 
     /// Runs `run` with the view whose menu the person picked from, the id of what they picked and,
-    /// in the view's points, the control outside it they pressed to, if one
+    /// in the points of its frame, the control outside it they pressed to, if one
     /// (`app-input.run-action`).
     pub fn on_menu_pick(
         &self,
         run: impl Fn((ViewId, String, Option<Rect>)) + 'static,
     ) -> Subscription {
-        self.0.host().happened.menu_picks.on(run)
+        let toolkit = *self;
+        let picked = move |(view, id, control): (ViewId, String, Option<Rect>)| {
+            run((view, id, control.map(|rect| rect.scaled(toolkit.ratio()))));
+        };
+        self.0.host().happened.menu_picks.on(picked)
     }
 
     /// Runs the command `id` of what the editor placed, which it shows a menu of: a child's, or

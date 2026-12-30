@@ -43,7 +43,7 @@ pub type RunAction = Rc<dyn Fn(ActionOf, String, Option<Rect>)>;
 
 /// Where in the host the control pressed to run the action that is running is, if one was.
 fn run_by_in_host() -> Option<Rect> {
-    let Control { rect, window } = run_by()?;
+    let Control { rect, window, .. } = run_by()?;
     let space = try_with_document(|document| document.layer_space(window)).flatten();
     Some(space.map_or(rect, |space| space.to_host.rect(rect)))
 }
