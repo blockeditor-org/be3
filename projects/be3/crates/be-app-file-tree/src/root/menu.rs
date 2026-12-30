@@ -3,9 +3,9 @@ use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::ClipItem;
 use be_sdk_beui::beui::clipboard::Blocks;
 use be_sdk_beui::beui::icons::{
-    ICON_CLIPBOARD_PASTE, ICON_COPY, ICON_EYE, ICON_FILE_PLUS_CORNER, ICON_INFO, ICON_LOG_OUT,
-    ICON_PALETTE, ICON_PENCIL_LINE, ICON_ROTATE_CCW_CLOCK, ICON_SCISSORS, ICON_SETTINGS,
-    ICON_SHARE_2, ICON_SQUARE_PLUS, ICON_TRASH, ICON_UNLINK, ICON_ZOOM_IN,
+    ICON_CLIPBOARD_PASTE, ICON_COPY, ICON_FILE_PLUS_CORNER, ICON_INFO, ICON_LOG_OUT, ICON_PALETTE,
+    ICON_PENCIL_LINE, ICON_ROTATE_CCW_CLOCK, ICON_SCISSORS, ICON_SETTINGS, ICON_SHARE_2,
+    ICON_SQUARE_PLUS, ICON_TRASH, ICON_UNLINK, ICON_ZOOM_IN,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -16,7 +16,7 @@ use be_sdk_beui::{
 };
 use uuid::Uuid;
 
-use super::arrange::{ArrangeItems, Arrangements};
+use super::arrange::Arrangements;
 use super::history::History;
 use super::kinds::{HomeItems, OpensIn, TagsMenu};
 use super::rename::Renaming;
@@ -224,7 +224,6 @@ fn SectionMenu(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
     };
     view! {
         <PageItems editor row />
-        <ViewMenu tools row />
         <MenuItem
             label="Add"
             glyph=ICON_FILE_PLUS_CORNER
@@ -448,9 +447,6 @@ fn OpenItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
     };
     view! {
         <PageItems editor row />
-        <Show value={move || row.with(|row| row.as_ref().is_some_and(holds_others))}>
-            <ViewMenu tools row />
-        </Show>
         <OpenWith editor={editor} row={row} />
         <MenuItem
             label="Add"
@@ -707,31 +703,4 @@ fn destinations(editor: Editor) -> Memo<Vec<(Uuid, String)>> {
         let named = named.map(|block| (block.id, block.label(types.as_ref()).name));
         named.collect::<Vec<_>>()
     })
-}
-
-/// Whether a row's block holds others, or can: what has children gets a View menu.
-fn holds_others(row: &Row) -> bool {
-    row.expandable || row.can_add || row.is_container()
-}
-
-/// How the row's block lists its children: as a tree or icons, and in what order. It is shown so on
-/// its own page, which choosing a display opens.
-#[component]
-fn ViewMenu(tools: RowTools, row: Memo<Option<Row>>) -> MenuItem {
-    let RowTools {
-        editor,
-        arrangements,
-        ..
-    } = tools;
-    let id = create_memo(move || row.with(|row| row.as_ref().and_then(|row| row.id)));
-    let displayed = move || {
-        if let Some(shown) = row.get_untracked() {
-            open_page(editor, &shown, PagePlace::Over, false);
-        }
-    };
-    view! {
-        <MenuItem label="View" glyph=ICON_EYE @test_id={"file-tree.view".to_owned()}>
-            <ArrangeItems arrangements id on_display={displayed} />
-        </MenuItem>
-    }
 }

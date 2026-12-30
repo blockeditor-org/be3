@@ -21,9 +21,10 @@ fn a_listing_the_server_refused_is_listed_once_it_is_tried_again() {
     host.wait("TextInput \"Name\" value=\"Text\" focused");
     host.key("Enter");
     host.wait("TreeItem \"Text\"");
-    host.click(&menu);
-    host.click("#file-tree.view");
-    host.click("#file-tree.sort.size");
+    goes_into(&mut host, "Folder");
+    files_arranged(&mut host, "sort.size");
+    host.click("#dock.files.back");
+    host.wait("TreeItem \"My files\"");
     host.synced();
 
     let id = menu

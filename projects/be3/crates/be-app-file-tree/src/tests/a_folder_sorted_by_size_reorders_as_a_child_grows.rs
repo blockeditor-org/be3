@@ -1,3 +1,6 @@
+use be_sdk_beui::be_block_content::BlockContent;
+use be_type_workspace::FolderContent;
+
 use super::*;
 
 fn order(fixture: &Fixture, blocks: &[Uuid]) -> Vec<Uuid> {
@@ -13,22 +16,17 @@ fn order(fixture: &Fixture, blocks: &[Uuid]) -> Vec<Uuid> {
 
 #[test]
 fn a_folder_sorted_by_size_reorders_as_a_child_grows() {
-    let mut fixture = editor();
-    containers_hold_blocks(&mut fixture);
     let folder = Uuid::from_u128(4);
     let small = named_block(5, PLAIN, folder, "Small");
     let large = named_block(6, PLAIN, folder, "Large");
     let ids = [small.id, large.id];
     let inside = vec![small, large];
-    let listed = folder_of(&mut fixture, 4, "Projects", inside.clone());
-    my_files(&mut fixture, vec![listed.clone()]);
-    fixture.settle();
-    expand(&mut fixture, &listed, inside);
+    let mut listed = named_block(4, FolderContent::CONTENT_TYPE, MY_FILES, "Projects");
+    listed.references = inside.iter().map(|block| block.id).collect();
+    let mut fixture = page(listed.clone(), inside.clone());
     let query = be_sdk_beui::BlockQuery::References(folder);
     fixture.test.store().leave_listing(query);
-    fixture.open_menu(folder);
-    fixture.click_item("View");
-    fixture.click_item("Largest first");
+    fixture.sort_by("size");
     assert_eq!(
         fixture.host.watched_sizes(),
         [query],
@@ -59,26 +57,24 @@ fn a_folder_sorted_by_size_reorders_as_a_child_grows() {
         "once the pointer left, a child that grew past another moves above it"
     );
 
-    // Opened again, it shows no order but the one its sizes give.
-    let chevron = format!("file-tree.{folder}.chevron");
-    fixture.test.click(chevron.clone());
-    fixture.settle();
-    assert!(fixture.host.watched_sizes().is_empty());
-    fixture.test.click(chevron);
-    fixture.settle();
-    let small = format!("file-tree.{}.row", ids[0]);
-    assert!(
-        !fixture.test.shown(&small),
-        "its rows wait for the sizes that order them"
-    );
-    fixture.sizes(folder, [(ids[0], 10), (ids[1], 3_000)]);
-    assert_eq!(order(&fixture, &ids), [ids[1], ids[0]]);
-
-    fixture.open_menu(folder);
-    fixture.click_item("View");
-    fixture.click_item("Name");
+    fixture.sort_by("name");
     assert!(
         fixture.host.watched_sizes().is_empty(),
         "sorted otherwise, it asks for no size"
     );
+    fixture.sort_by("size");
+
+    // Within the page above it, it shows no order but the one its sizes give.
+    let above = files_workspace(&fixture.host, std::slice::from_ref(&listed));
+    let view = fixture.test.kept_view(Some(PAGE_VIEW));
+    let mut above = page_in(view, above, vec![listed.clone()]);
+    assert!(above.host.watched_sizes().is_empty());
+    above.test.store().leave_listing(query);
+    expand(&mut above, &listed, inside);
+    assert!(
+        !above.test.shown(&format!("file-tree.{}.row", ids[0])),
+        "its rows wait for the sizes that order them"
+    );
+    above.sizes(folder, [(ids[0], 10), (ids[1], 3_000)]);
+    assert_eq!(order(&above, &ids), [ids[1], ids[0]]);
 }

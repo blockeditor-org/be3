@@ -65,9 +65,9 @@ folder's row, among the rows of one and on the page itself (carried in, moved, o
 link modifier, or copied), and a row's menu renames it in place.
 
 New, and what else is done in the page as a whole, is in the dock's bar and its More
-(be-app-file-tree's `root/bar.rs`). The View menu (there for the page's container, and in a row's
-menu) lists the children as a tree (the default), small icons or large icons (a grid of tiles, each
-the block's thumbhash or icon, on the container's page, whose tiles are dragged and dropped on as rows are),
+(be-app-file-tree's `root/bar.rs`). The View menu there, and nowhere else, lists the page's children as a
+compact tree or a comfortable one (by the main pointer until one is picked), small icons or large icons (a
+grid of tiles, each the block's thumbhash or icon, which are dragged and dropped on as rows are),
 and in an order: the block's own (the default, the only one rows are dragged among) or a sort by
 name, kind, newest or size, which leaves the stored order alone and marks the container's row, and what is dropped among its children goes
 into it. Each

@@ -1,5 +1,8 @@
 use be_sdk_beui::BlockCommand;
 
+use be_sdk_beui::be_block_content::BlockContent;
+use be_type_workspace::FolderContent;
+
 use super::*;
 
 fn order(fixture: &Fixture, blocks: &[Uuid]) -> Vec<Uuid> {
@@ -15,17 +18,14 @@ fn order(fixture: &Fixture, blocks: &[Uuid]) -> Vec<Uuid> {
 
 #[test]
 fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
-    let mut fixture = editor();
-    containers_hold_blocks(&mut fixture);
     let folder = Uuid::from_u128(4);
     let roadmap = named_block(7, PLAIN, folder, "Roadmap");
     let budget = named_block(5, PLAIN, folder, "budget");
     let notes = named_block(6, PLAIN, folder, "Notes");
     let inside = vec![roadmap.clone(), budget.clone(), notes.clone()];
-    let listed = folder_of(&mut fixture, 4, "Projects", inside.clone());
-    my_files(&mut fixture, vec![listed.clone()]);
-    fixture.settle();
-    expand(&mut fixture, &listed, inside);
+    let mut listed = named_block(4, FolderContent::CONTENT_TYPE, MY_FILES, "Projects");
+    listed.references = inside.iter().map(|block| block.id).collect();
+    let mut fixture = page(listed.clone(), inside.clone());
     let ids = [roadmap.id, budget.id, notes.id];
     assert_eq!(
         order(&fixture, &ids),
@@ -34,15 +34,22 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
     );
     fixture.asked();
 
-    fixture.open_menu(folder);
-    fixture.click_item("View");
-    fixture.click_item("Name");
+    fixture.sort_by("name");
     assert_eq!(
         order(&fixture, &ids),
         [budget.id, notes.id, roadmap.id],
         "by name, whatever the case"
     );
-    fixture.test.snapshot("a_folder_s_children_sorted_by_name");
+    let above = files_workspace(&fixture.host, std::slice::from_ref(&listed));
+    let view = fixture.test.kept_view(Some(PAGE_VIEW));
+    let mut above = page_in(view, above, vec![listed.clone()]);
+    expand(&mut above, &listed, inside);
+    assert_eq!(
+        order(&above, &ids),
+        [budget.id, notes.id, roadmap.id],
+        "and so within the page above it"
+    );
+    above.test.snapshot("a_folder_s_children_sorted_by_name");
 
     fixture.lift(roadmap.id);
     let above_budget = across(fixture.row(budget.id), 0.1);
@@ -52,17 +59,13 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
     );
     fixture.put_down(above_budget);
 
-    fixture.open_menu(folder);
-    fixture.click_item("View");
-    fixture.click_item("Largest first");
+    fixture.sort_by("size");
     fixture.sizes(
         folder,
         [(roadmap.id, 10), (budget.id, 3_000), (notes.id, 200)],
     );
     assert_eq!(order(&fixture, &ids), [budget.id, notes.id, roadmap.id]);
-    fixture.open_menu(folder);
-    fixture.click_item("View");
-    fixture.click_item("Newest first");
+    fixture.sort_by("created");
     assert_eq!(
         order(&fixture, &ids),
         [roadmap.id, notes.id, budget.id],
@@ -76,9 +79,7 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
         "sorting changes only the view: the folder's own order is left as it was"
     );
 
-    fixture.open_menu(folder);
-    fixture.click_item("View");
-    fixture.click_item("Block order");
+    fixture.sort_by("block-order");
     assert_eq!(
         order(&fixture, &ids),
         ids,
