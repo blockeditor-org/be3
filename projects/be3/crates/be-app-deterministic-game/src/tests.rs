@@ -19,6 +19,7 @@ use be_sdk_beui::beui::{Key, Modifiers};
 mod a_board_is_dragged_from_beside_a_bar_the_host_draws_over_it;
 mod a_carried_piece_snaps_onto_a_square_it_can_move_to;
 mod a_chess_move_is_played_with_the_keys_alone;
+mod a_hidden_bar_is_back_while_it_asks_which_move_is_meant;
 mod a_module_that_is_not_a_game_is_reported;
 mod a_new_player_can_take_the_other_side;
 mod a_piece_is_dragged_from_square_to_square;
@@ -42,6 +43,7 @@ mod only_you_and_the_guests_you_brought_can_be_played_as;
 mod resigning_asks_before_it_resigns;
 mod right_dragging_draws_an_arrow_and_right_clicking_circles_a_square;
 mod the_board_is_drawn_through_the_view_the_host_gives;
+mod the_focus_goes_from_the_games_bar_to_what_it_asks_and_back;
 mod the_history_lists_every_move_and_steps_back_through_it;
 mod the_table_ends_in_the_result_and_a_banner_that_closes;
 
@@ -94,6 +96,23 @@ fn placed(
     harness
 }
 
+/// A game of chess whose next move promotes a pawn, at `game.tile.1.1`.
+fn before_a_promotion() -> Vec<GameAction> {
+    played(
+        CHESS,
+        &[
+            (ACCOUNT, "a4"),
+            (OPPONENT, "b5"),
+            (ACCOUNT, "axb5"),
+            (OPPONENT, "a6"),
+            (ACCOUNT, "bxa6"),
+            (OPPONENT, "Bb7"),
+            (ACCOUNT, "axb7"),
+            (OPPONENT, "Nc6"),
+        ],
+    )
+}
+
 const PHONE: Vec2 = Vec2::new(390.0, 844.0);
 
 /// Has the editor ask which of a move's choices is meant, by carrying what is at `from` to `to`, in
@@ -118,7 +137,14 @@ fn asks_beside_the_table(
         let (from, to) = (from(&editor), editor.rect_of(to).center());
         editor.drag(from, to);
         editor.settle();
-        assert!(editor.shown("game.choice.cancel"), "asked in {size:?}");
+        let whole = editor.rect_of("game.actions");
+        let cancel = editor.rect_of("game.choice.cancel");
+        if size != PHONE {
+            assert!(
+                whole.contains_rect(cancel),
+                "all of it is seen: {cancel:?} in {whole:?}"
+            );
+        }
         assert_eq!(table(&editor), before, "the table moved in {size:?}");
         let bar = editor.rect_of("game.actions");
         assert!(

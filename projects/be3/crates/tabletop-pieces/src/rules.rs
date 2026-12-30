@@ -125,10 +125,13 @@ pub fn play(helper: GameHelper<'_>, rules: &Rules) -> Result<Infallible, GameScr
                             true => rules.label(&position, step, &legal),
                             false => String::new(),
                         };
-                        let gesture = Move::new(label)
+                        let mut play = Move::new(label)
                             .drag(table.spot(step.from, flipped), table.spot(step.to, flipped))
                             .column(side.index() as u32);
-                        if choose(gesture) {
+                        if let Some(piece) = step.becomes {
+                            play = play.choice("Promote to", titled(piece.name()));
+                        }
+                        if choose(play) {
                             chosen = Some((index, player));
                             return;
                         }
@@ -308,4 +311,11 @@ impl Table<'_> {
         }
         board
     }
+}
+
+/// A piece's name as a button says it.
+fn titled(name: &str) -> String {
+    let mut letters = name.chars();
+    let first = letters.next().map(|first| first.to_ascii_uppercase());
+    first.into_iter().chain(letters).collect()
 }

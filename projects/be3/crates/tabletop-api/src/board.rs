@@ -392,6 +392,16 @@ pub struct Move {
     pub gesture: Option<Gesture>,
     pub recorded: Option<String>,
     pub column: Option<u32>,
+    pub choice: Option<Choice>,
+}
+
+/// Which of several moves with one gesture a move is: the editor asks the `question` once, and
+/// offers each move by its `answer`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen)]
+pub struct Choice {
+    pub question: String,
+    pub answer: String,
 }
 
 impl Move {
@@ -401,6 +411,7 @@ impl Move {
             gesture: None,
             recorded: None,
             column: None,
+            choice: None,
         }
     }
 
@@ -432,9 +443,19 @@ impl Move {
     }
 
     /// Dragging one spot onto another, or clicking the first and then the second. When
-    /// several moves share a gesture the editor asks which was meant.
+    /// several moves share a gesture the editor asks which was meant (`choice`).
     pub fn drag(mut self, from: Spot, to: Spot) -> Self {
         self.gesture = Some(Gesture::Drag { from, to });
+        self
+    }
+
+    /// What the editor asks where the gesture alone does not tell this move from others, and
+    /// what this one is called there, in as few words as tell them apart.
+    pub fn choice(mut self, question: impl Into<String>, answer: impl Into<String>) -> Self {
+        self.choice = Some(Choice {
+            question: question.into(),
+            answer: answer.into(),
+        });
         self
     }
 }

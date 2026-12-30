@@ -119,10 +119,11 @@ fn play_a_card(
         };
         if card.rank == Rank::Eight {
             for suit in SUITS {
-                if choose(onto_the_discard_pile(
+                let play = onto_the_discard_pile(
                     format!("Play {card} and call {suit}"),
                     format!("{}→{}", card.short(), suit.symbol()),
-                )) {
+                );
+                if choose(play.choice("Call a suit", suit.to_string())) {
                     table.play(card);
                     *suit_to_match = suit;
                     return true;

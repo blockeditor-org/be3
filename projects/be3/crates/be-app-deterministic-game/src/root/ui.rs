@@ -4,13 +4,13 @@ use be_sdk_beui::Fit;
 use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarInset, DockBarSurface, DockBarTools};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
-use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking};
+use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, use_dock_bar};
 use be_sdk_beui::beui::icons::{ICON_CHECK, ICON_FLAG, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
 use be_sdk_beui::{Editor, EditorExt, LiveExt, LoadingPane};
-use tabletop_api::{Board, Control, GameActionOption, GameScreen, Gesture, Spot};
+use tabletop_api::{Board, Choice, Control, GameActionOption, GameScreen, Gesture, Spot};
 
 mod annotations;
 mod board;
@@ -42,6 +42,7 @@ pub(crate) struct Action {
     index: usize,
     label: String,
     gesture: Option<Gesture>,
+    choice: Option<Choice>,
     effect: Vec<u8>,
 }
 
@@ -138,12 +139,14 @@ impl GameSnapshot {
                         GameActionOption {
                             label,
                             gesture,
+                            choice,
                             effect,
                         },
                     )| Action {
                         index,
                         label,
                         gesture,
+                        choice,
                         effect,
                     },
                 )
@@ -386,7 +389,8 @@ fn GameDock(
 }
 
 /// The game's bar beside the table, which asks which of a move's `choices` is meant in the place of
-/// what else it holds, so that nothing of the table moves or is covered.
+/// what else it holds, so that nothing of the table moves or is covered. One the person has hidden
+/// is back for as long as it asks.
 #[component]
 fn ActionBar(panel: Panel, play: Play) -> NodeId {
     let Panel {
@@ -396,22 +400,56 @@ fn ActionBar(panel: Panel, play: Play) -> NodeId {
         editable,
         ..
     } = panel;
-    let choosing = create_memo(move || !play.choices.with(Vec::is_empty));
+    // What stands in the place of the one that held the focus takes it.
+    let tools = [NodeRef::new(), NodeRef::new(), NodeRef::new()];
+    let [picker, others, choices] = tools;
+    let asked = create_memo(move || {
+        let holds = |tools: &NodeRef| tools.try_get().is_some_and(|tools| tools.focus_is_within());
+        (!play.choices.with(Vec::is_empty), tools.iter().any(holds))
+    });
+    let choosing = create_memo(move || asked.get().0);
+    let hand_on = move |to: NodeRef| {
+        if asked.get_untracked().1 {
+            to.get().focus_into();
+        }
+    };
+    let label = create_memo(move || match choosing.get() {
+        true => "Choices".to_owned(),
+        false => "Game".to_owned(),
+    });
+    let bar = use_dock_bar();
+    create_effect(move || {
+        let Some(bar) = bar.filter(|bar| choosing.get() && untrack(|| bar.is_hidden())) else {
+            return;
+        };
+        bar.show();
+        on_cleanup(move || bar.hide());
+    });
     view! {
-        <DockBarSurface label="Game" spacing=Space::Sm @test_id={"game.actions"}>||
+        <DockBarSurface label spacing=Space::Sm @test_id={"game.actions"}>||
             <Frame @test_id={"game.actions.grip"}>
                 <DockBarGrip />
             </Frame>
             <Show
                 value={choosing}
-                fallback={move || view! {
-                    <DockBarInset>
-                        <SeatPicker game seat />
-                    </DockBarInset>
-                    <Controls game controls editable />
+                fallback={move || {
+                    let tools = view! {
+                        <DockBarInset>
+                            <SeatPicker @node_ref=&picker game seat />
+                        </DockBarInset>
+                        <Controls @node_ref=&others game controls editable />
+                    };
+                    hand_on(picker);
+                    tools
                 }}
             >
-                <ChoiceButtons play />
+                {{
+                    let tools = view! {
+                        <ChoiceButtons @node_ref=&choices play />
+                    };
+                    hand_on(choices);
+                    tools
+                }}
             </Show>
         </DockBarSurface>
     }
@@ -561,14 +599,26 @@ fn Banner(anchor: NodeRef, table: Memo<Table>) -> NodeId {
 #[component]
 fn ChoiceButtons(play: Play) -> NodeId {
     let choices = play.choices;
+    let question = create_memo(move || {
+        choices.with(|choices| {
+            let choice = choices.first().and_then(|action| action.choice.as_ref());
+            choice
+                .map(|choice| choice.question.clone())
+                .unwrap_or_default()
+        })
+    });
     let cancel = move || play.cancel();
     view! {
         <DockBarTools>||
+            <DockBarInset>
+                <Text @test_id={"game.question"}>{question}</Text>
+            </DockBarInset>
             <ForEach value={choices}>|action: Action| {
                 let index = action.index;
+                let answer = action.choice.as_ref().map(|choice| choice.answer.clone());
                 view! {
                     <Button
-                        label={action.label.clone()}
+                        label={answer.unwrap_or_else(|| action.label.clone())}
                         role=ButtonRole::Primary
                         @test_id={format!("game.choice.{index}")}
                         on_click={move || play.choose(&action)}
