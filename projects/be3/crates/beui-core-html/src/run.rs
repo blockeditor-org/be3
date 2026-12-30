@@ -111,7 +111,8 @@ fn root_element(build: impl FnOnce() -> NodeId) -> Node {
 
 /// The markup of the page a server sends, which doesn't know what points at it: each element whose
 /// style goes by the main pointer has both in a stylesheet after the root, so the browser lays the
-/// page out for its own before any script runs.
+/// page out for its own before any script runs. Nothing else may go by it: a page whose elements do
+/// fails where assertions are on, as in its tests.
 pub fn render_to_string(build: impl FnOnce() -> NodeId) -> String {
     let _root = RootScope::new();
     let scope = Scope::new();
@@ -120,15 +121,22 @@ pub fn render_to_string(build: impl FnOnce() -> NodeId) -> String {
         crate::page::pointed_at_with(pointer, || {
             let mut styles = Vec::new();
             styles_within(&root, &mut styles);
-            styles
+            let rest =
+                root.to_html_with(&|_, attributes| attributes.retain(|(name, _)| name != "style"));
+            (styles, rest)
         })
     });
+    debug_assert_eq!(
+        fine.1, coarse.1,
+        "only styles can go by the main pointer in a page a server sends"
+    );
     let coarse: BTreeMap<usize, Option<String>> = coarse
+        .0
         .into_iter()
         .map(|(node, style)| (node.key(), style))
         .collect();
     let mut css = String::new();
-    for (index, (node, fine)) in fine.into_iter().enumerate() {
+    for (index, (node, fine)) in fine.0.into_iter().enumerate() {
         let Some(coarse) = coarse.get(&node.key()).filter(|coarse| **coarse != fine) else {
             continue;
         };
