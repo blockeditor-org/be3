@@ -234,12 +234,12 @@ fn add_event(data: Data, day: i64, hour: u8) {
         return;
     }
     let starts = day * SECONDS_PER_DAY + i64::from(hour) * HOUR;
-    let mut values = vec![(start, DatabaseValue::Datetime(starts))];
+    let mut values = vec![(start, DatabaseValue::Datetime(starts).into())];
     if let Some(end) = data.calendar_end.get_untracked() {
-        values.push((end, DatabaseValue::Datetime(starts + HOUR)));
+        values.push((end, DatabaseValue::Datetime(starts + HOUR).into()));
     }
     if let Some(title) = data.title_field.get_untracked() {
-        values.push((title, DatabaseValue::String(String::new())));
+        values.push((title, DatabaseValue::String(String::new()).into()));
     }
     data.new_row(values);
 }

@@ -41,14 +41,15 @@ fn links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at() 
     let (merged, conflicts) = merged(&base, &ours, &theirs);
     assert_eq!(conflicts, 0);
     let root = merged.root();
+    let field = schema.root().fields().remove(1);
     let mut links = root.rows.get(banner).unwrap().links_of(blocked_by);
     links.sort();
     let mut expected = vec![link(login), link(retry)];
     expected.sort();
     assert_eq!(links, expected);
     assert_eq!(
-        root.rows.get(banner).unwrap().get(blocked_by),
-        Some(DatabaseValue::Links(links.clone()))
+        root.rows.get(banner).unwrap().cell(&field),
+        Some(CellValue::Links(links.clone()))
     );
 
     let found = inverses(database, database, &root, &schema.root());
@@ -61,11 +62,14 @@ fn links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at() 
     );
     let shown = blocking.shown_on(root.rows.get(login).unwrap(), login.as_uuid());
     assert_eq!(
-        shown.get(blocking.id),
-        Some(DatabaseValue::Links(vec![link(banner)]))
+        shown.cell(&blocking.field()),
+        Some(CellValue::Links(vec![link(banner)]))
     );
 
-    let unblocked = edited(&merged, [blocking.edits(link(login), &[])]);
+    let unblocked = edited(
+        &merged,
+        [blocking.edits(link(login), &[], |row| merged.read(row))],
+    );
     assert_eq!(
         unblocked
             .root()

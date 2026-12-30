@@ -27,16 +27,13 @@ Freezing a root freezes all it holds, so they are more than their names say:
    second way of saying the same:
    - **What two people set at once keeps both**: what `DatabaseRelationOptions` and
      `DatabaseNumberOptions` hold are fields of `SchemaField`.
-   - **A relation has one stored form**, the row's `links` map, for a single link too, in place of
-     `DatabaseValue::Relation`, `DatabaseValue::Links` and the map; a canvas's components hold the
-     same map. Its value is a struct that keeps the fields it does not know, since a key can gain
-     none. Where two people set a single link at once, the one with the lower key shows, and the
-     next edit of the cell drops the other.
    - **A date is `Date` (days) or `LocalDateTime`** (no zone, the minutes as typed), and "now" and
      "today" are at the device's offset. `Datetime` holds local time as typed and UTC as "now". An
      instant in UTC is added when something needs it.
    - **What an edit writes back whole keeps the fields it does not know**: of what is left then,
-     `DatabaseBlockOptions`, `RowRef`, `RowLink` and `DatabaseColor`.
+     `DatabaseBlockOptions`, `DatabaseColor`, and the `RowRef` of a filter's value.
+   - **How `ColumnRef::id` makes an inverse's id is recorded** by a test: a view holds what it
+     hides by it.
    - **A short id's alphabet and derivation are recorded** by a test, and named in
      projects/be3/guides/frozen_formats.md: people write short ids down.
    - **The guide says a removed column's cells stay** in its rows, as undoing the removal needs them.
