@@ -23,7 +23,10 @@ Freezing a root freezes all it holds, so they are more than their names say:
 ## Steps
 
 4. **The database types, tidied and then frozen**, with a new snapshot whose scene has a tracker
-   database in it (be-tool-frozen). Before the freeze, as each could later only be added to by a
+   database in it (be-tool-frozen).
+   Depends on: step 0 of projects/be3/plans/sheets_in_the_canvas.md, which settles how many blocks a table
+   is and how a formula is stored.
+   Before the freeze, as each could later only be added to by a
    second way of saying the same:
    - **A view names a column by a reference**: a field of the schema, or the inverse of a field of a
      database. `inverse_id` is a formula whose result views store.
@@ -55,7 +58,8 @@ Freezing a root freezes all it holds, so they are more than their names say:
    (`SavedDocument`), the picture a thumbnail is of, and a checkout's own bookkeeping (`clean`, a
    conflict's `block`, an operation's `checkout`).
 5. **Freeze the canvas**, with a new snapshot.
-   Depends on: step 4 (components hold `DatabaseValue`).
+   Depends on: step 4 (components hold `DatabaseValue`) and step 3 of
+   projects/be3/plans/sheets_in_the_canvas.md (a table on a canvas).
 
    Before it, each a change of its own:
    - A frame, and a group, holds what lies in it. The design is with the coordinator.
