@@ -9,7 +9,6 @@ use be_sdk_beui::{
     AccessLevel, AccessListing, BlockParent, BlockQuery, Editor, EditorExt, LiveExt, OpenRequest,
     SetKind, SettingsExt,
 };
-use beui::{Align, Direction};
 use uuid::Uuid;
 
 const NOTHING_HERE: &str = "Nothing is set here yet";
@@ -192,7 +191,7 @@ fn KindHere(editor: Editor, kind: Uuid, block: Memo<Uuid>, manages: Memo<bool>) 
             description={"Set here".to_owned()}
             note={refused}
         >||
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+            <ListItem shrink=1.0>
                 <Select
                     label="Who can read it"
                     options={view! {
@@ -203,22 +202,22 @@ fn KindHere(editor: Editor, kind: Uuid, block: Memo<Uuid>, manages: Memo<bool>) 
                     disabled={move || !manages.get() || open_inside.get().is_none()}
                     @test_id={format!("settings.kind.{kind}.visibility")}
                 />
-                <Button
-                    icon_only=true
-                    glyph=ICON_EXTERNAL_LINK
-                    label="Open"
-                    @test_id={format!("settings.kind.{kind}.open")}
-                    on_click={open}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_TRASH
-                    label="Remove"
-                    disabled={move || !manages.get()}
-                    @test_id={format!("settings.kind.{kind}.remove")}
-                    on_click={remove}
-                />
-            </List>
+            </ListItem>
+            <Button
+                icon_only=true
+                glyph=ICON_EXTERNAL_LINK
+                label="Open"
+                @test_id={format!("settings.kind.{kind}.open")}
+                on_click={open}
+            />
+            <Button
+                icon_only=true
+                glyph=ICON_TRASH
+                label="Remove"
+                disabled={move || !manages.get()}
+                @test_id={format!("settings.kind.{kind}.remove")}
+                on_click={remove}
+            />
         </SettingsRow>
     }
 }
