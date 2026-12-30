@@ -4,7 +4,7 @@ use std::rc::Rc;
 use be_sdk_ui_database::block_reference_text;
 use be_type_database::database::{DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
-use be_type_database::database_view::{ColumnRef, DatabaseViewSort, SortDirection};
+use be_type_database::database_view::{ColumnRef, SortDirection};
 use beui::styled::Size;
 use uuid::Uuid;
 
@@ -13,19 +13,16 @@ pub type BlockLabels = be_sdk_ui_database::ValueLabels;
 pub const ROW_HEADER_WIDTH: f32 = 44.0;
 pub const ROW_HEIGHT: Size = Size::Row;
 
-pub fn next_sort(current: Option<DatabaseViewSort>, column: ColumnRef) -> Option<DatabaseViewSort> {
+pub fn next_sort(
+    current: Option<(ColumnRef, SortDirection)>,
+    column: ColumnRef,
+) -> Option<(ColumnRef, SortDirection)> {
     match current {
-        Some(sort) if sort.column == column => match sort.direction {
-            SortDirection::Ascending => Some(DatabaseViewSort {
-                column,
-                direction: SortDirection::Descending,
-            }),
-            SortDirection::Descending => None,
-        },
-        _ => Some(DatabaseViewSort {
-            column,
-            direction: SortDirection::Ascending,
-        }),
+        Some((sorted, SortDirection::Ascending)) if sorted == column => {
+            Some((column, SortDirection::Descending))
+        }
+        Some((sorted, SortDirection::Descending)) if sorted == column => None,
+        _ => Some((column, SortDirection::Ascending)),
     }
 }
 

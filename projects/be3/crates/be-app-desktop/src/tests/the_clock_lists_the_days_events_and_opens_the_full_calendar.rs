@@ -25,7 +25,7 @@ fn the_clock_lists_the_days_events_and_opens_the_full_calendar() {
     let starts = view
         .calendar_start
         .expect("the calendar has a start field")
-        .field;
+        .id();
     let BlockRef(schema) = fixture
         .test
         .content::<DatabaseContent>(Some(database))

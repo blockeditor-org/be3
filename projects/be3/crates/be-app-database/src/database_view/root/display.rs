@@ -8,9 +8,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{BlockQuery, LiveExt};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
-use be_type_database::database_view::{
-    DatabaseView, DatabaseViewKind, DatabaseViewSort, SortDirection,
-};
+use be_type_database::database_view::{DatabaseView, DatabaseViewKind, SortDirection};
 use uuid::Uuid;
 
 use crate::database_view::groups::groupable;
@@ -208,24 +206,21 @@ fn OrderPicker(data: Data) -> NodeId {
                 .collect::<Vec<DatabaseField>>()
         })
     });
-    let chosen = create_memo(move || data.sort.get().map(|sort| sort.column.id()));
+    let chosen = create_memo(move || data.sort.get().map(|(column, _)| column.id()));
     let picked = move |field: Option<Uuid>| {
         let direction = data
             .sort
             .get_untracked()
-            .map_or(SortDirection::Ascending, |sort| sort.direction);
-        data.sort_by(
-            data.column(field)
-                .map(|column| DatabaseViewSort { column, direction }),
-        );
+            .map_or(SortDirection::Ascending, |(_, direction)| direction);
+        data.sort_by(data.column(field).map(|column| (column, direction)));
     };
     let flip = move || {
-        if let Some(sort) = data.sort.get_untracked() {
-            let direction = match sort.direction {
+        if let Some((column, direction)) = data.sort.get_untracked() {
+            let direction = match direction {
                 SortDirection::Ascending => SortDirection::Descending,
                 SortDirection::Descending => SortDirection::Ascending,
             };
-            data.sort_by(Some(DatabaseViewSort { direction, ..sort }));
+            data.sort_by(Some((column, direction)));
         }
     };
     view! {
@@ -242,7 +237,7 @@ fn OrderPicker(data: Data) -> NodeId {
                     />
                 </ListItem>
                 <Show
-                    value={move || data.sort.get().map(|sort| sort.direction)}
+                    value={move || data.sort.get().map(|(_, direction)| direction)}
                 >|direction: ReadSignal<SortDirection>|
                     <Button
                         icon_only=true
