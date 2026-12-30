@@ -52,7 +52,12 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
     fixture.sort_by(Some(rank), SortDirection::Ascending);
     for edit in [
         DatabaseView::set_group_by(Some(status.into())),
-        DatabaseView::add_filter(Some(name.into()), FilterCondition::Contains("Row".into())).1,
+        DatabaseView::add_filter(
+            Some(name.into()),
+            FilterCondition::Contains("Row".into()),
+            [],
+        )
+        .1,
         DatabaseView::set_kind(kind),
     ] {
         fixture.edit_view(edit);

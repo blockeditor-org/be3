@@ -126,13 +126,16 @@ struct EnumOption
 enum FilterCondition
   1 IsSet
   2 IsEmpty
-  3 Is
-  4 IsNot
+  3 retired Is
+  4 retired IsNot
   5 Contains
   6 AnyOf
   7 NoneOf
   8 IsOpen
   9 IsClosed
+
+struct FilterValue
+  1 wanted
 
 struct RowLink
   1 field
@@ -172,3 +175,4 @@ struct ViewFilter
   1 retired field
   2 condition
   3 column
+  4 values
