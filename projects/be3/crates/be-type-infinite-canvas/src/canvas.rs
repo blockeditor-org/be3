@@ -1464,7 +1464,9 @@ impl Canvas {
                     update_entity(content, &held, &stored, &shown, &update)
                 })
                 .collect(),
-            InfiniteCanvasOperation::Remove { ids } => Edit(Self::without(content, ids)),
+            InfiniteCanvasOperation::Remove { ids } => {
+                Edit(Self::without(content, Self::removable(content, ids)))
+            }
             InfiniteCanvasOperation::Reorder { ids, movement } => {
                 let mut holders: Vec<Option<Uuid>> = Vec::new();
                 for holder in ids.iter().filter_map(|id| Self::holder_of(content, *id)) {
@@ -1674,11 +1676,8 @@ impl Canvas {
         all
     }
 
-    /// The changes that remove the entities of `ids` with what they hold, but for what is locked,
-    /// and the groups they leave empty, and leave the ends of what is bound to them where they are.
-    /// Those stay bound: a removal may be refused or undone, and what is bound to nothing there is
-    /// free.
-    fn without(content: &CanvasContent, ids: &[Uuid]) -> Vec<Change> {
+    /// What of `ids` and what they hold a person can remove: all but what is locked.
+    fn removable(content: &CanvasContent, ids: &[Uuid]) -> Vec<Uuid> {
         let reader = CanvasReader::new(content);
         let mut going = Vec::new();
         for id in ids {
@@ -1686,9 +1685,18 @@ impl Canvas {
                 Self::unlocked(content, *id, &mut going);
             }
         }
+        going
+    }
+
+    /// The changes that remove the entities of `going` with what they hold, locked or not, and the
+    /// groups they leave empty, and leave the ends of what is bound to them where they are.
+    /// Those stay bound: a removal may be refused or undone, and what is bound to nothing there is
+    /// free.
+    fn without(content: &CanvasContent, going: Vec<Uuid>) -> Vec<Change> {
         if going.is_empty() {
             return Vec::new();
         }
+        let reader = CanvasReader::new(content);
         let tops = Self::gone(content, going, &[]);
         let removed: HashSet<Uuid> = (tops.iter())
             .flat_map(|id| Self::with_held(content, *id))
@@ -2081,7 +2089,8 @@ impl Root for Canvas {
                         }
                     }
                 }
-                changes.extend(Self::without(document, &gone));
+                // A lock binds what a person does here, not the block, which is gone.
+                changes.extend(Self::without(document, gone));
                 Some(Edit(changes))
             }
             ChildChange::Replace { old, new } => {
