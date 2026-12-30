@@ -278,7 +278,7 @@ like any other, so peers preview it from their replicas, as they do a resize.
 `root/export.rs` is the canvas's two exporters (projects/be3/guides/apps/editor.md,
 "Exporting"): `png` makes an image block and `svg` a plain file block, from
 `ImageExport` settings (scale, background, and the items: what was selected,
-a selected frame, clipped, or none for the whole canvas). Each reads the
+what one selected frame holds, clipped to it, or none for the whole canvas). Each reads the
 canvas through a `CanvasReader`, the entities and the graph's labels without
 the document a `CanvasState` needs, and draws in the colours of the theme in
 its `ImageExport` settings, which the Export dialog sets from the host's

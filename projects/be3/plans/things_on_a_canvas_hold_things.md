@@ -1,7 +1,7 @@
 # Things on a canvas hold things
 
 A frame holds what lies on it, and so may any other thing on a canvas later, without another change
-of the format. Today exporting a frame takes whatever crosses it.
+of the format.
 
 The block model has what this needs (`Placed`, `Document::removal`:
 projects/be3/guides/blocks/content_types.md). Before the canvas is frozen
@@ -13,11 +13,11 @@ projects/be3/guides/blocks/content_types.md). Before the canvas is frozen
   A holder never scales. Reading applies a holder's turn, though nothing writes one yet.
 - **A kind of holder a build does not know** is a locked dashed box with what it holds in place. So one
   that arranges what it holds writes the positions.
-- **Exporting a frame** takes what it holds, clipped to it. Nothing is clipped on the canvas.
+- Nothing is clipped on the canvas.
 
 ## Steps
 
-1. **Frames** export what they hold. What a frame of a
+1. **What a frame holds is drawn beneath its node.** What a frame of a
    drag costs is measured before and after, with 1,000 things in the frame and with 1,000 beside it;
    what is held is drawn beneath its holder's node, so that a drag changes one transform.
 2. **The layers panel is a tree.** Dragging a row in or out leaves the thing where it shows.
