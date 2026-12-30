@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use super::paint::drawn_bounds;
 use super::stand_in::StandIn;
-use crate::geometry::WorldRect;
+use crate::geometry::{WorldRect, entity_bounds};
 use be_type_infinite_canvas::CanvasContent;
 
 /// The ids a caller holds, such as those selected.
@@ -342,6 +342,16 @@ fn holding(touched: &Touched) -> Option<Uuid> {
     }
 }
 
+/// The entity something of which changed besides what it holds.
+fn touched_itself(touched: &Touched) -> Option<Uuid> {
+    match touched {
+        Touched::Field(object, field) if *field != Entity::CHILDREN.index() => {
+            Some(object.as_uuid())
+        }
+        _ => None,
+    }
+}
+
 /// Whether it is a list of entities.
 fn is_list(touched: &Touched) -> bool {
     match touched {
@@ -364,13 +374,22 @@ impl Catalog {
             true => (Canvas::ids(content).into_iter())
                 .chain(self.listed.keys().copied())
                 .collect(),
-            false => touched
-                .iter()
-                .filter_map(|touched| match touched {
-                    Touched::Subtree(id) if *id != ObjectId::ROOT => Some(id.as_uuid()),
-                    _ => None,
-                })
-                .collect(),
+            false => {
+                let own: HashSet<Uuid> = touched.iter().filter_map(touched_itself).collect();
+                // What a frame holds is no change of the frame.
+                let around = |id: &Uuid| {
+                    !own.contains(id)
+                        && self.framing.contains(id)
+                        && Canvas::holder_of(content, *id).is_some()
+                };
+                (touched.iter())
+                    .filter_map(|touched| match touched {
+                        Touched::Subtree(id) if *id != ObjectId::ROOT => Some(id.as_uuid()),
+                        _ => None,
+                    })
+                    .filter(|id| !around(id))
+                    .collect()
+            }
         };
         for holder in touched.iter().filter_map(holding) {
             changed.extend(Canvas::with_held(content, holder));
@@ -668,21 +687,28 @@ impl Entities {
 
     /// Those `ids` select: without what another of them holds.
     fn selected_untracked(&self, ids: &Selection) -> Selected {
-        let holds = |id: &Uuid| {
-            self.read(|content| Canvas::holders(content, *id).any(|holder| ids.contains(&holder)))
-        };
-        let whole = ids.iter().copied().filter(|id| !holds(id));
+        let whole = self.outer(ids);
         let whole = Rc::new(self.each_untracked(self.listed_untracked(whole)));
         if !whole.iter().any(CanvasEntity::is_group) {
             let members = Rc::clone(&whole);
             return Selected { whole, members };
         }
+        // What anything else holds goes along with that, not beside it.
+        fn add(reader: &CanvasReader, content: &CanvasContent, id: Uuid, members: &mut Vec<Uuid>) {
+            if !reader.is_group(id) {
+                return members.push(id);
+            }
+            for held in Canvas::held_by(content, Some(id)) {
+                add(reader, content, held, members);
+            }
+        }
         let members: Vec<Uuid> = self.read(|content| {
             let reader = CanvasReader::new(content);
-            let held = whole
-                .iter()
-                .map(|entity| Canvas::with_held(content, entity.id));
-            held.flatten().filter(|id| !reader.is_group(*id)).collect()
+            let mut members = Vec::new();
+            for entity in whole.iter() {
+                add(&reader, content, entity.id, &mut members);
+            }
+            members
         });
         let members = Rc::new(self.each_untracked(members));
         Selected { whole, members }
@@ -700,15 +726,22 @@ impl Entities {
     }
 
     /// What of `entities` and all they hold goes when they are taken off the canvas: what is locked
-    /// stays, and a group goes with what of it does.
+    /// stays, and so does what else than a group holds it; a group goes with what of it does.
     pub(crate) fn leaving(&self, entities: &[CanvasEntity]) -> Vec<CanvasEntity> {
-        let mut leaving = self.with_held(entities);
-        leaving.retain(|entity| entity.is_removable());
-        let holders: HashSet<Uuid> = self.read(|content| {
-            let members = leaving.iter().filter(|entity| !entity.is_group());
-            (members.flat_map(|entity| Canvas::holders(content, entity.id))).collect()
+        let held = self.with_held(entities);
+        let (mut leaving, staying): (Vec<_>, Vec<_>) =
+            held.into_iter().partition(|entity| entity.is_removable());
+        let around = |entities: &mut dyn Iterator<Item = &CanvasEntity>| -> HashSet<Uuid> {
+            self.read(|content| {
+                (entities.flat_map(|entity| Canvas::holders(content, entity.id))).collect()
+            })
+        };
+        let kept = around(&mut staying.iter());
+        let filled = around(&mut leaving.iter().filter(|entity| !entity.is_group()));
+        leaving.retain(|entity| match entity.is_group() {
+            true => filled.contains(&entity.id),
+            false => !kept.contains(&entity.id),
         });
-        leaving.retain(|entity| !entity.is_group() || holders.contains(&entity.id));
         leaving
     }
 
@@ -733,6 +766,51 @@ impl Entities {
                 .take_while(|holder| reader.is_group(*holder))
                 .collect()
         })
+    }
+
+    /// `ids` without what another of them holds.
+    pub(crate) fn outer(&self, ids: &Selection) -> Selection {
+        self.read(|content| {
+            let holds =
+                |id: &Uuid| Canvas::holders(content, *id).any(|holder| ids.contains(&holder));
+            ids.iter().copied().filter(|id| !holds(id)).collect()
+        })
+    }
+
+    /// The topmost unlocked frame at `at`, but for `without` and what is in one of those: it takes
+    /// what is drawn or dropped there.
+    pub(crate) fn frame_under(&self, at: CanvasPoint, without: &Selection) -> Option<Uuid> {
+        self.frames.with_untracked(|frames| {
+            let takes = |frame: &&CanvasEntity| {
+                !frame.is_hidden()
+                    && !frame.is_locked()
+                    && entity_bounds(frame).contains(at)
+                    && !without.contains(&frame.id)
+                    && self.read(|content| {
+                        !Canvas::holders(content, frame.id).any(|holder| without.contains(&holder))
+                    })
+            };
+            frames.iter().rev().find(takes).map(|frame| frame.id)
+        })
+    }
+
+    /// Puts `entity`, not on the canvas yet, into the nearest unlocked holder of `of` that is no
+    /// group: what is made of something else is a member of no group.
+    pub(crate) fn put_beside(&self, entity: &mut CanvasEntity, of: Uuid) {
+        self.read(|content| {
+            let reader = CanvasReader::new(content);
+            let takes = |holder: &Uuid| {
+                let holder = reader.outline(*holder);
+                holder.is_some_and(|holder| !holder.is_group() && !holder.is_locked())
+            };
+            if let Some(holder) = Canvas::holders(content, of).find(takes) {
+                reader.put_into(entity, holder);
+            }
+        });
+    }
+
+    pub(crate) fn is_group(&self, id: Uuid) -> bool {
+        self.read(|content| CanvasReader::new(content).is_group(id))
     }
 
     /// What `holder`, or the canvas itself, holds, in the order it is drawn.

@@ -1308,13 +1308,17 @@ impl CanvasState {
     /// Writes the draft `id` (`Entities::set_draft`) in a new undo group, which the typing
     /// that wrote it joins: the first keystroke, composition or paste into a new text box.
     pub(crate) fn write_draft(&self, id: Uuid) {
-        let Some(draft) = self
+        let Some(mut draft) = self
             .entities
             .draft_untracked()
             .filter(|draft| draft.id == id)
         else {
             return;
         };
+        // Someone deleted its frame since.
+        if draft.holder().is_some_and(|holder| !self.holds(holder)) {
+            draft.let_out();
+        }
         // Past `redrafted`, which would keep the Add as a change of the draft.
         let Some(edit) = self.edit_of(&[InfiniteCanvasOperation::Add {
             entity: Box::new(draft),
@@ -1602,10 +1606,50 @@ impl CanvasState {
             .unwrap_or(false)
     }
 
-    fn put_live(&self, entities: Vec<CanvasEntity>, rasters: &Rasters) {
-        let (held, added): (Vec<_>, Vec<_>) = entities
+    /// Which frame takes what is drawn or put down at `at`, but for `entities`.
+    fn frame_for(&self, at: CanvasPoint, entities: &[CanvasEntity]) -> Option<Uuid> {
+        let ids = entities.iter().map(|entity| entity.id).collect();
+        self.entities.frame_under(at, &ids)
+    }
+
+    /// Puts `entities`, not on the canvas yet, into `holder`, or says why they can't be.
+    fn put_into(&self, entities: &mut [CanvasEntity], holder: Option<Uuid>) {
+        let Some(holder) = holder else {
+            return;
+        };
+        let fits = self.entities.read(|content| {
+            let fits = Canvas::nests(content, holder, entities);
+            if fits {
+                let reader = CanvasReader::new(content);
+                let outer = entities
+                    .iter_mut()
+                    .filter(|entity| entity.holder().is_none());
+                outer.for_each(|entity| reader.put_into(entity, holder));
+            }
+            fits
+        });
+        if !fits {
+            self.report_too_deep();
+        }
+    }
+
+    /// Writes `entities` as they are now: those not there yet into the frame at `drawn`, if they
+    /// are drawn there.
+    pub(crate) fn put_live(
+        &self,
+        entities: Vec<CanvasEntity>,
+        rasters: &Rasters,
+        drawn: Option<CanvasPoint>,
+    ) {
+        let (held, mut added): (Vec<_>, Vec<_>) = entities
             .into_iter()
             .partition(|entity| self.holds(entity.id));
+        if let Some(drawn) = drawn
+            && !added.is_empty()
+        {
+            let holder = self.frame_for(drawn, &added);
+            self.put_into(&mut added, holder);
+        }
         let mut operations: Vec<InfiniteCanvasOperation> = added
             .into_iter()
             .map(|entity| InfiniteCanvasOperation::Add {
@@ -1634,7 +1678,7 @@ impl CanvasState {
                 Some(entity) if entity.shape == CanvasShape::Text => {
                     self.entities.set_draft(Some(entity))
                 }
-                Some(entity) => self.put_live(vec![entity], &Rasters::new()),
+                Some(entity) => self.put_live(vec![entity], &Rasters::new(), Some(*start)),
                 None if self.holds(*id) => {
                     self.operate(&InfiniteCanvasOperation::Remove { ids: vec![*id] })
                 }
@@ -1654,7 +1698,8 @@ impl CanvasState {
                     }
                 } else if let [start, _, ..] = samples[..] {
                     let entity = pen_entity(samples, *zoom, self.default_style());
-                    self.put_live(vec![seeded(entity, *id, start.at())], &Rasters::new());
+                    let entity = seeded(entity, *id, start.at());
+                    self.put_live(vec![entity], &Rasters::new(), Some(start.at()));
                 }
                 written.set(samples.len());
             }
@@ -1668,7 +1713,7 @@ impl CanvasState {
                 if copies.iter().any(|copy| self.holds(copy.id)) {
                     copies.retain(|copy| !held.contains(&copy.id));
                 }
-                self.put_live(copies, rasters)
+                self.put_live(copies, rasters, None)
             }
             Gesture::Endpoint { .. } => self.operate(&InfiniteCanvasOperation::Update {
                 entities: self.endpoint_entities(&gesture),
@@ -1865,9 +1910,11 @@ impl CanvasState {
     }
 
     /// Edits `entity`, a new text box, as the canvas's draft: it is written with its first
-    /// keystroke (`write_draft`), and left behind unwritten if editing ends before one.
-    fn draft_text(&self, entity: CanvasEntity) {
+    /// keystroke (`write_draft`), and left behind unwritten if editing ends before one. The frame
+    /// at `at` holds it.
+    fn draft_text(&self, mut entity: CanvasEntity, at: CanvasPoint) {
         let id = entity.id;
+        self.put_into(std::slice::from_mut(&mut entity), self.frame_for(at, &[]));
         self.entities.set_draft(Some(entity));
         self.edit_text(Some(id));
         self.cells.value().drafting.set(Some(id));
@@ -2277,9 +2324,8 @@ impl CanvasState {
             false
         });
         if added {
-            self.editor.report_failure(
-                "The group stays: someone put something in it while it was being deleted.",
-            );
+            self.editor
+                .report_failure("What you deleted stays: someone put something in it meanwhile.");
         }
     }
 
@@ -2316,7 +2362,7 @@ impl CanvasState {
     pub(crate) fn write_at(&self, point: CanvasPoint) {
         let text = self.text_at(point);
         let id = text.id;
-        self.add_entity(text);
+        self.add_entity(text, point);
         self.edit_text_at(id, TextEntry::All);
     }
 
@@ -2438,14 +2484,12 @@ impl CanvasState {
             .collect()
     }
 
-    pub(crate) fn add_entity(&self, entity: CanvasEntity) {
+    /// Adds `entity`, held by the frame at `at`.
+    pub(crate) fn add_entity(&self, entity: CanvasEntity, at: CanvasPoint) {
         let (id, shape) = (entity.id, entity.shape);
         match shape {
-            CanvasShape::Text => self.draft_text(entity),
-            _ => self.operate(&InfiniteCanvasOperation::Add {
-                entity: Box::new(entity),
-                pixels: None,
-            }),
+            CanvasShape::Text => self.draft_text(entity, at),
+            _ => self.put_live(vec![entity], &Rasters::new(), Some(at)),
         }
         self.select_added(id, shape);
     }
@@ -2494,11 +2538,17 @@ impl CanvasState {
         self.leave_unread();
         let selected = self.entities.with_held(self.selected_entities().iter());
         let rasters = self.rasters_of(&selected);
-        let (duplicates, rasters) = duplicate_entities(
+        let ids: Vec<Uuid> = selected.iter().map(|entity| entity.id).collect();
+        let (mut duplicates, rasters) = duplicate_entities(
             selected,
             CanvasPoint::new(IMPORT_CASCADE_OFFSET, IMPORT_CASCADE_OFFSET),
             &rasters,
         );
+        for (duplicate, of) in duplicates.iter_mut().zip(ids) {
+            if duplicate.holder().is_none() {
+                self.entities.put_beside(duplicate, of);
+            }
+        }
         self.add_selected(duplicates, &rasters);
     }
 
@@ -2586,11 +2636,45 @@ impl CanvasState {
     /// Does `operation`, which puts things into others, or says why it can't.
     fn hold(&self, operation: InfiniteCanvasOperation) {
         if (self.entities).read(|content| Canvas::too_deep(content, &operation)) {
-            self.editor.report_failure(
-                "This can't be put there: things can hold one another only 30 deep.",
-            );
+            self.report_too_deep();
         }
         self.operate(&operation);
+    }
+
+    fn report_too_deep(&self) {
+        self.editor
+            .report_failure("This can't be put there: things can hold one another only 30 deep.");
+    }
+
+    /// The frame that takes what a move carries, let go at `at`, and what of that goes into it, or
+    /// out of the one it is in where there is none. A member of a group stays in that.
+    pub(crate) fn landing(&self, gesture: &Gesture) -> Option<(Option<Uuid>, Vec<Uuid>)> {
+        let Gesture::Move {
+            start,
+            current,
+            originals,
+            held,
+            ..
+        } = gesture
+        else {
+            return None;
+        };
+        if start == current {
+            return None;
+        }
+        let ids: HashSet<Uuid> = originals.iter().map(|entity| entity.id).collect();
+        let frame = self.entities.frame_under(*current, &ids);
+        let goes = |id: &Uuid| {
+            let holder = self
+                .entities
+                .read(|content| Canvas::holder_of(content, *id));
+            holder.is_some_and(|holder| {
+                holder != frame && !holder.is_some_and(|holder| self.entities.is_group(holder))
+            })
+        };
+        let ids = originals.iter().map(|entity| entity.id);
+        let ids: Vec<Uuid> = ids.filter(|id| !held.contains(id)).filter(goes).collect();
+        (!ids.is_empty()).then_some((frame, ids))
     }
 
     pub(crate) fn selection_can_group(&self) -> bool {
@@ -2611,13 +2695,20 @@ impl CanvasState {
     }
 
     pub(crate) fn selection_can_ungroup(&self) -> bool {
-        self.selected_unlocked().iter().any(CanvasEntity::is_group)
+        self.selected_unlocked()
+            .iter()
+            .any(|entity| self.lets_out(entity))
+    }
+
+    fn lets_out(&self, entity: &CanvasEntity) -> bool {
+        entity.is_group()
+            || (entity.is_frame() && !self.entities.held_by(Some(entity.id)).is_empty())
     }
 
     pub(crate) fn ungroup_selection(&self) {
         let groups = self.selected_unlocked().into_iter();
         let groups: Vec<Uuid> = groups
-            .filter(CanvasEntity::is_group)
+            .filter(|entity| self.lets_out(entity))
             .map(|group| group.id)
             .collect();
         if groups.is_empty() {
@@ -3029,7 +3120,7 @@ impl CanvasState {
             .map(|block| block.id)
             .collect::<Vec<_>>();
         let state = *self;
-        let center = self.paste_center();
+        let (center, holder) = self.paste_place(&[]);
         let asked = self
             .editor
             .paste_blocks(&ids, BlockParent::Block(self.block_id()), false);
@@ -3050,6 +3141,7 @@ impl CanvasState {
                         )
                     })
                     .collect(),
+                holder,
             );
             state.put_down_tool();
         });
@@ -3078,6 +3170,26 @@ impl CanvasState {
             })
     }
 
+    /// Where a paste without a place of its own goes, of `copied` if that is of this canvas, and
+    /// what takes it: the holder selected, or the frame there. A copy of a holder goes beside it.
+    fn paste_place(&self, copied: &[CanvasEntity]) -> (CanvasPoint, Option<Uuid>) {
+        let at = self.paste_center();
+        let selected = self.selected_entities();
+        if let [holder] = &selected[..]
+            && holder.is_holder()
+            && !holder.is_locked()
+            && !copied.iter().any(|entity| entity.id == holder.id)
+        {
+            let bounds = entity_bounds(holder);
+            let at = match bounds.contains(at) {
+                true => at,
+                false => bounds.center(),
+            };
+            return (at, Some(holder.id));
+        }
+        (at, self.frame_for(at, copied))
+    }
+
     fn place_pasted(
         &self,
         entities: Vec<CanvasEntity>,
@@ -3088,12 +3200,16 @@ impl CanvasState {
             return;
         };
         let from = bounds.center();
-        let to = at.unwrap_or_else(|| self.paste_center());
-        let (duplicates, rasters) = duplicate_entities(
+        let (to, holder) = match at {
+            Some(at) => (at, self.frame_for(at, &entities)),
+            None => self.paste_place(&entities),
+        };
+        let (mut duplicates, rasters) = duplicate_entities(
             entities,
             CanvasPoint::new(to.x - from.x, to.y - from.y),
             rasters,
         );
+        self.put_into(&mut duplicates, holder);
         self.add_selected(duplicates, &rasters);
         self.put_down_tool();
     }
@@ -3448,12 +3564,17 @@ impl CanvasState {
     }
 
     pub(crate) fn add_direct_editor(&self, block_id: Uuid, center: CanvasPoint) {
-        self.add_direct_editors(vec![(block_id, center, None)]);
+        self.add_direct_editors(vec![(block_id, center, None)], self.frame_for(center, &[]));
     }
 
     /// Adds a card for each block, about its point, in one undo step with their first fits
     /// (`Adding`), and selects them. One of a picture whose size is known has that size at once.
-    fn add_direct_editors(&self, blocks: Vec<(Uuid, CanvasPoint, Option<(u32, u32)>)>) {
+    /// `holder` holds them.
+    fn add_direct_editors(
+        &self,
+        blocks: Vec<(Uuid, CanvasPoint, Option<(u32, u32)>)>,
+        holder: Option<Uuid>,
+    ) {
         if blocks.is_empty() {
             return;
         }
@@ -3462,7 +3583,7 @@ impl CanvasState {
                 direct_editor_entity_size(Vec2::new(width as f32, height as f32), 1.0)
             })
         };
-        let entities: Vec<CanvasEntity> = blocks
+        let mut entities: Vec<CanvasEntity> = blocks
             .into_iter()
             .map(|(block_id, center, picture)| {
                 let transform = CanvasTransform::new(center, sized(picture), 0.0);
@@ -3471,6 +3592,7 @@ impl CanvasState {
                 card
             })
             .collect();
+        self.put_into(&mut entities, holder);
         let ids: HashSet<Uuid> = entities.iter().map(|entity| entity.id).collect();
         self.open_for_gesture();
         let cells = self.cells.value();
@@ -3514,12 +3636,10 @@ impl CanvasState {
         image: &ImageContent,
         size: Option<(u32, u32)>,
         center: CanvasPoint,
+        holder: Option<Uuid>,
     ) {
-        self.add_direct_editors(vec![(
-            self.editor.create(image, self.editor.here()),
-            center,
-            size,
-        )]);
+        let block = self.editor.create(image, self.editor.here());
+        self.add_direct_editors(vec![(block, center, size)], holder);
     }
 
     pub(crate) fn toggle_selected_block_mode(&self) {
@@ -3586,9 +3706,12 @@ impl CanvasState {
                     return;
                 };
                 let (created, shape) = (entity.id, entity.shape);
+                let Gesture::Create { start, .. } = gesture else {
+                    return;
+                };
                 match shape {
-                    CanvasShape::Text => self.draft_text(entity),
-                    _ => self.put_live(vec![entity], &Rasters::new()),
+                    CanvasShape::Text => self.draft_text(entity, start),
+                    _ => self.put_live(vec![entity], &Rasters::new(), Some(start)),
                 }
                 self.select_added(created, shape);
                 if !self.tool_locked.get_untracked() {
@@ -3601,7 +3724,8 @@ impl CanvasState {
             } => {
                 if let Some(start) = samples.first() {
                     let entity = pen_entity(&samples, zoom, self.default_style());
-                    self.put_live(vec![seeded(entity, id, start.at())], &Rasters::new());
+                    let entity = seeded(entity, id, start.at());
+                    self.put_live(vec![entity], &Rasters::new(), Some(start.at()));
                     self.select_added(id, CanvasShape::Freehand);
                 }
             }
@@ -3629,7 +3753,7 @@ impl CanvasState {
                         .collect::<Vec<_>>();
                     selection.extend(hits.into_iter().filter_map(|id| self.selection_of(id)));
                 }
-                self.selection.set(selection);
+                self.selection.set(self.entities.outer(&selection));
             }
             Gesture::Lasso { points, additive } => {
                 let mut selection = match additive {
@@ -3644,7 +3768,7 @@ impl CanvasState {
                     .map(|entity| entity.id)
                     .collect::<Vec<_>>();
                 selection.extend(hits.into_iter().filter_map(|id| self.selection_of(id)));
-                self.selection.set(selection);
+                self.selection.set(self.entities.outer(&selection));
             }
             Gesture::Erase { erased, .. } => {
                 // The dimming was held: the removal alone is written.
@@ -3661,10 +3785,13 @@ impl CanvasState {
                 entities: self.endpoint_entities(&gesture),
             }),
             Gesture::Raster { .. } => self.hold_stroke(None),
-            Gesture::Move { .. }
-            | Gesture::Resize { .. }
-            | Gesture::Rotate { .. }
-            | Gesture::Bend { .. } => {}
+            Gesture::Move { .. } => {
+                if let Some((holder, ids)) = self.landing(&gesture) {
+                    let below = None;
+                    self.hold(InfiniteCanvasOperation::Place { ids, holder, below });
+                }
+            }
+            Gesture::Resize { .. } | Gesture::Rotate { .. } | Gesture::Bend { .. } => {}
         }
     }
 
@@ -3920,7 +4047,8 @@ impl CanvasState {
                     .take()
                     .unwrap_or_else(|| self.viewport_center());
                 let size = file.picture;
-                self.add_imported_image(&imported_image(file), size, center);
+                let holder = self.frame_for(center, &[]);
+                self.add_imported_image(&imported_image(file), size, center, holder);
                 self.put_down_tool();
             }
             Err(error) => {
@@ -3965,6 +4093,7 @@ impl CanvasState {
             let offset = IMPORT_CASCADE_OFFSET * index as f32;
             CanvasPoint::new(center.x + offset, center.y + offset)
         };
+        let holder = self.frame_for(center, &[]);
         // Each file becomes a block of the type that takes it, which the host's types decide
         // (an image, a sound, a PDF), reusing the part the host stored it as.
         let files = arrival.files().unwrap_or_default();
@@ -3976,6 +4105,7 @@ impl CanvasState {
                     (block, cascaded(index), file.picture)
                 })
                 .collect(),
+            holder,
         );
         let here = BlockParent::Block(self.block_id());
         let blocks = arrival.blocks().unwrap_or_default();
@@ -4005,6 +4135,7 @@ impl CanvasState {
             placed
                 .map(|(index, block)| (block.id, cascaded(index), None))
                 .collect(),
+            holder,
         );
     }
 
@@ -4016,10 +4147,10 @@ impl CanvasState {
             return self.paste_blocks(blocks);
         }
         if pasted.format == formats::PNG {
-            let center = self.paste_center();
+            let (center, holder) = self.paste_place(&[]);
             let size = picture_size("", &pasted.data);
             let image = ImageFile::from_file("Pasted Image.png", pasted.data);
-            self.add_imported_image(&image, size, center);
+            self.add_imported_image(&image, size, center, holder);
         }
     }
 

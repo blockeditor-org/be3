@@ -121,7 +121,11 @@ fn slide_frame() -> CanvasEntity {
 }
 
 pub fn build_template_canvas(template: SlideTemplate) -> CanvasContent {
-    CanvasContent::new(&Canvas::with_entities(
-        std::iter::once(slide_frame()).chain(template_entities(template)),
-    ))
+    let frame = slide_frame();
+    let mut entities = template_entities(template);
+    for entity in &mut entities {
+        entity.name_holder(frame.id);
+    }
+    entities.insert(0, frame);
+    CanvasContent::new(&Canvas::with_entities(entities))
 }

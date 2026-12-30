@@ -52,6 +52,7 @@ mod a_drag_in_text_being_edited_selects_it_and_leaves_the_text_in_place;
 mod a_drag_never_walks_the_canvas;
 mod a_drag_of_a_select_tool_keeps_its_finger_and_a_stroke_does_not;
 mod a_drawing_tool_returns_to_select_unless_the_tool_is_locked;
+mod a_drop_past_the_depth_of_a_document_stays_out_and_a_paste_lands_on_the_canvas;
 mod a_dropped_block_moves_is_referenced_or_copied_as_the_modifiers_pick;
 mod a_dropped_card_takes_its_childs_size_in_the_step_that_added_it;
 mod a_dropped_child_of_a_fixed_size_takes_it_in_the_step_that_added_it;
@@ -60,15 +61,19 @@ mod a_dropped_slide_takes_its_own_size_rather_than_the_cards;
 mod a_duplicating_move_writes_its_copies_as_it_goes;
 mod a_file_lands_where_it_is_dropped_not_where_it_was_last_dragged_over;
 mod a_finger_drags_a_transform_field_in_the_unfolded_inspector;
+mod a_finger_drops_a_shape_into_a_frame_but_not_a_locked_one;
 mod a_finger_held_on_a_shape_beside_the_selected_one_acts_on_it;
 mod a_finger_just_outside_a_corner_resizes_the_selection;
 mod a_finger_on_the_pen_tool_draws_before_it_moves;
 mod a_frame_background_is_picked_in_the_sidebar;
+mod a_frame_holds_what_is_drawn_or_dropped_on_it_and_takes_it_along;
+mod a_frame_ungrouped_lets_out_what_it_holds_and_deleted_takes_it_along;
 mod a_frames_name_grows_with_the_persons_text_and_is_pressed_where_it_shows;
 mod a_group_cut_leaves_what_is_locked_in_it_with_its_block;
 mod a_group_dragged_to_another_canvas_is_a_group_there_and_gone_here;
 mod a_group_goes_as_one_and_takes_along_what_it_holds;
 mod a_group_in_a_group_is_entered_and_left_a_level_at_a_time;
+mod a_group_with_a_frame_in_it_is_resized_and_moved_with_each_thing_once;
 mod a_growing_stroke_writes_only_its_new_points;
 mod a_hand_drawn_shape_is_the_same_for_the_same_seed;
 mod a_hand_drawn_shape_stays_within_its_reach;
@@ -91,6 +96,7 @@ mod a_new_shape_takes_the_last_style_used;
 mod a_new_text_box_is_written_with_its_first_keystroke;
 mod a_new_text_box_left_empty_at_close_leaves_nothing;
 mod a_painted_scaled_raster_layer_duplicates_with_its_pixels_and_scale;
+mod a_paste_goes_into_the_frame_selected_and_a_frames_copy_beside_it;
 mod a_peer_draws_a_bound_line_following_each_frame_of_a_held_resize;
 mod a_peer_sees_a_shape_while_it_is_dragged;
 mod a_peer_sees_a_stroke_while_it_is_drawn;
@@ -132,6 +138,7 @@ mod a_size_told_after_an_add_is_undone_and_redone_adds_no_step;
 mod a_stand_in_is_drawn_until_a_shape_is_built;
 mod a_stroke_drawn_in_pieces_has_the_outline_of_the_whole_stroke;
 mod a_text_area_keeps_its_box_when_entered_and_typed_into;
+mod a_text_box_and_a_stroke_begun_on_a_frame_are_in_it;
 mod a_text_label_draws_its_lists_and_quotes;
 mod a_text_tapped_in_starts_at_the_tap;
 mod a_tools_badge_follows_a_hovering_mouse_and_not_a_pen;
@@ -219,6 +226,7 @@ mod text_sits_against_the_edges_it_is_aligned_to;
 mod text_tapped_in_where_the_keyboard_opens_keeps_the_keyboard;
 mod text_written_near_the_bottom_stays_in_view_when_the_keyboard_opens;
 mod the_actions_menu_deletes_the_selection;
+mod the_arrow_keys_and_a_group_keep_a_thing_in_what_holds_it;
 mod the_canvas_opens_with_the_select_tool_so_a_finger_box_selects;
 mod the_canvas_paints_the_entities_it_holds;
 mod the_dock_ends_with_ignore_touch_after_the_block_button;
@@ -226,6 +234,7 @@ mod the_ellipse_and_diamond_tools_draw_their_shapes;
 mod the_eraser_end_of_a_pen_deletes_what_it_touches;
 mod the_eraser_finds_shapes_where_they_have_moved_to;
 mod the_eraser_writes_one_removal_and_none_of_its_dimming;
+mod the_frame_a_drop_goes_into_is_outlined;
 mod the_grid_is_a_setting_of_the_canvas_drawn_behind_it;
 mod the_intrinsic_size_follows_the_first_frame;
 mod the_lasso_selects_only_what_it_encloses;
@@ -387,6 +396,27 @@ fn frame(id: u128, center: CanvasPoint, size: CanvasPoint) -> CanvasEntity {
     frame.set_transform(CanvasTransform::new(center, size, 0.0));
     frame.text = format!("Frame {id}").as_str().into();
     frame
+}
+
+/// Where the canvas, at its own size, shows a point of its own, told by `shown`, one of its shapes.
+fn on_screen(
+    editor: &BeuiTest<CanvasRoot>,
+    shown: &CanvasEntity,
+) -> impl Fn(f32, f32) -> be_sdk_beui::beui::Pos2 + use<> {
+    let there = editor.rect_of(&format!("infinite-canvas.entity.{}", shown.id));
+    let center = shown.transform().center;
+    move |x, y| there.center() + Vec2::new(x - center.x, y - center.y)
+}
+
+/// The holder of each of `ids`.
+fn holders<const N: usize>(editor: &BeuiTest<CanvasRoot>, ids: [Uuid; N]) -> [Option<Uuid>; N] {
+    let all = entities(editor);
+    let held = |id| {
+        all.iter()
+            .find(|held| held.id == id)
+            .map(CanvasEntity::holder)
+    };
+    ids.map(|id| held(id).expect("it is on the canvas"))
 }
 
 /// A group for the entities whose holder it is named.

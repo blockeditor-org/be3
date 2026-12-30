@@ -551,14 +551,18 @@ impl Tree {
             || self.nests(object, self.depth(place.object) + 1)
     }
 
-    /// Whether `object` and all it holds can be saved `depth` below the root.
+    /// Whether `object` and all it holds, nothing if it isn't there yet, can be saved `depth` below
+    /// the root.
     pub(crate) fn nests(&self, object: ObjectId, depth: usize) -> bool {
         let mut pending = vec![(object, depth)];
         while let Some((id, depth)) = pending.pop() {
+            if depth > stored::DEEPEST_OBJECTS {
+                return false;
+            }
             let Some(held) = self.objects.get(&id) else {
                 continue;
             };
-            if depth > stored::DEEPEST_OBJECTS || !stored::kept_fits(&held.kept, depth) {
+            if !stored::kept_fits(&held.kept, depth) {
                 return false;
             }
             for value in held.fields.iter() {
