@@ -2,12 +2,11 @@ use be_server_portal::{
     Account, IdentityRow, Page, PasskeyOffer, PasskeyStep, Problem, ProviderLink, Screen, Session,
     SessionKind,
 };
-use beui::reactive::{RootScope, Set, use_preference_layer};
-use beui::{MainPointer, PreferenceLayer, PreferenceSource};
 use beui_paint_snapshot::BrowserSnapshot;
 
 use crate::render;
 
+mod a_page_a_server_sends_suits_a_finger_before_its_scripts_run;
 mod a_page_renders_the_same_twice_and_escapes_what_it_shows;
 mod a_pages_title_is_a_heading;
 mod every_field_is_labelled_by_its_visible_label;
@@ -43,18 +42,13 @@ fn signed_in(screen: Screen) -> Page {
     }
 }
 
-/// The page once it has hydrated, by finger if it is as narrow as a phone's.
+/// The page as the server sends it, pointed at by a finger if it is as narrow as a phone's.
 fn painting(page: Page, size: [u32; 2]) -> BrowserSnapshot {
-    let pointer = (size[0] < 480).then_some(MainPointer::Coarse);
-    let system = PreferenceLayer {
-        pointer,
-        ..PreferenceLayer::EMPTY
-    };
-    {
-        let _root = RootScope::new();
-        use_preference_layer(PreferenceSource::System).set(system);
+    let painting = BrowserSnapshot::new(size, &render(&page));
+    match size[0] < 480 {
+        true => painting.touched(),
+        false => painting,
     }
-    BrowserSnapshot::new(size, &render(&page))
 }
 
 fn dark(page: Page, size: [u32; 2]) -> BrowserSnapshot {

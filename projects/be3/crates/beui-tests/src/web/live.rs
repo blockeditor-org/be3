@@ -8,7 +8,7 @@ use wasm_bindgen::JsCast;
 pub(super) type Checked = Result<(), String>;
 
 pub fn run() -> String {
-    let checks: [(&str, fn() -> Checked); 10] = [
+    let checks: [(&str, fn() -> Checked); 11] = [
         (
             "mounting_keeps_nodes_while_bindings_update",
             mounting_keeps_nodes,
@@ -26,6 +26,10 @@ pub fn run() -> String {
         ("a_handler_is_flushed_after_it_runs", handlers_are_flushed),
         ("hydrated_nodes_take_their_listeners", hydrated_listeners),
         ("hydrating_a_form_keeps_its_inputs", hydrating_a_form),
+        (
+            "hydrating_for_a_finger_styles_what_the_server_sent",
+            hydrating_for_a_finger,
+        ),
         (
             "a_slot_opened_on_a_mounted_element_fills_and_empties",
             a_slot_opened_on_a_mounted_element,
@@ -431,6 +435,31 @@ fn inputs(host: &web_sys::Element) -> Vec<web_sys::HtmlInputElement> {
         .filter_map(|index| found.item(index))
         .filter_map(|node| node.dyn_into().ok())
         .collect()
+}
+
+/// The server sends a page for either pointer, and once hydrated its elements hold the styles for
+/// the one there is.
+fn hydrating_for_a_finger() -> Checked {
+    let _root = RootScope::new();
+    let host = host();
+    host.set_id("hydrated-by-finger");
+    host.set_inner_html(&beui::html::render_to_string(sign_in));
+    let system = beui::reactive::use_preference_layer(beui::PreferenceSource::System);
+    system.set(beui::PreferenceLayer {
+        pointer: Some(beui::MainPointer::Coarse),
+        ..beui::PreferenceLayer::EMPTY
+    });
+    let hydrated = beui::html::hydrate("hydrated-by-finger", sign_in);
+    let html = host.inner_html();
+    system.set(beui::PreferenceLayer::EMPTY);
+    hydrated?;
+    expect(
+        html.contains("font-size: 16px") && !html.contains("font-size: 12px"),
+        || format!("text is not as large as for a finger: {html}"),
+    )?;
+    expect(!html.contains("pointer: coarse"), || {
+        format!("the server's styles for either pointer are still there: {html}")
+    })
 }
 
 fn hydrating_a_form() -> Checked {

@@ -90,6 +90,24 @@ pub fn set_preference_layer(source: PreferenceSource, layer: PreferenceLayer) {
     settled();
 }
 
+/// What `find` says while the page's main pointer is `pointer`.
+pub(crate) fn pointed_at_with<T>(pointer: MainPointer, find: impl FnOnce() -> T) -> T {
+    let layers = signals().layers.get_untracked();
+    let system = layers.layer(PreferenceSource::System);
+    set_preference_layer(
+        PreferenceSource::System,
+        PreferenceLayer {
+            pointer: Some(pointer),
+            ..system
+        },
+    );
+    beui_reactive::flush();
+    let found = find();
+    set_preference_layer(PreferenceSource::System, system);
+    beui_reactive::flush();
+    found
+}
+
 /// Hands on what the preferences now resolve to.
 fn settled() {
     use beui_reactive::Set;

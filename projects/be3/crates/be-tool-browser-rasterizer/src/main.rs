@@ -80,7 +80,7 @@ fn run() -> Result<(), String> {
         errors: Vec::new(),
         failed_sends: Vec::new(),
     };
-    let drawn = draw(&mut browser.cdp, &mut page, snapshot.size);
+    let drawn = draw(&mut browser.cdp, &mut page, snapshot.size, snapshot.touch);
     browser.close();
     let image = drawn.map_err(|error| browser.with_log(error))?;
     let failure = if !page.missing.is_empty() {
@@ -346,8 +346,8 @@ struct Drawn {
     broken: Vec<String>,
 }
 
-/// Opens a page `size` CSS pixels big, loads the painting in it, and takes its screenshot.
-fn draw(cdp: &mut Cdp, page: &mut Page, size: [u32; 2]) -> Result<Drawn, String> {
+/// Opens a page `size` CSS pixels big, pointed at by a finger if `touch`, loads the painting in it, and takes its screenshot.
+fn draw(cdp: &mut Cdp, page: &mut Page, size: [u32; 2], touch: bool) -> Result<Drawn, String> {
     let step = || Instant::now() + STEP;
     let context = cdp.call(
         page,
@@ -406,6 +406,10 @@ fn draw(cdp: &mut Cdp, page: &mut Page, size: [u32; 2]) -> Result<Drawn, String>
                 "deviceScaleFactor": 1,
                 "screenOrientation": {"angle": 0, "type": "landscapePrimary"},
             }),
+        ),
+        (
+            "Emulation.setTouchEmulationEnabled",
+            json!({"enabled": touch}),
         ),
         ("Emulation.setLocaleOverride", json!({"locale": "en-US"})),
         (
