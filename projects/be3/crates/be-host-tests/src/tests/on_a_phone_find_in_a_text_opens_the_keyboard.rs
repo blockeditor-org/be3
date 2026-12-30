@@ -6,9 +6,10 @@ fn on_a_phone_find_in_a_text_opens_the_keyboard() {
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("411x844");
     open_add_to_my_files(&mut host);
-    host.wait("#picker.location");
+    host.wait("#picker.search");
     host.pause(600);
-    tap(&mut host, "MenuItem \"Text\"");
+    let text = kind_of_block(&mut host, "Text");
+    tap(&mut host, &text);
     host.pause(600);
     host.wait("MultilineTextInput focused");
     tap(&mut host, "MultilineTextInput");

@@ -175,6 +175,14 @@ impl Picker {
         Ok(children)
     }
 
+    /// Whether the folders `held` shows are known, and what is in the one it is in.
+    pub(crate) fn listed(&self, held: &Pick) -> bool {
+        let answered = |query| !matches!(self.watched(query), Err(Pending::Loading));
+        let folder = self.folder(held);
+        folder.is_some_and(|folder| folder.is_none_or(|id| answered(BlockQuery::Children(id))))
+            && answered(BlockQuery::Roots)
+    }
+
     /// The blocks at the top, and those shared with the account.
     pub(crate) fn top(&self) -> (Vec<BlockInfo>, Vec<BlockInfo>) {
         [BlockQuery::Roots, BlockQuery::Shared]
