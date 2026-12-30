@@ -15,14 +15,14 @@ fn an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens() {
     host.run(&["settle"]);
     host.gone("#keyboard.close");
     host.run(&["tap", "#desktop.apps.sessions.new"]);
-    host.wait("SearchInput \"Filter files\"");
+    host.wait("SearchInput \"Search files\"");
     host.gone("#keyboard.close");
-    host.run(&["tap", "SearchInput \"Filter files\""]);
+    host.run(&["tap", "SearchInput \"Search files\""]);
     host.wait("#keyboard.close");
     for key in ["t", "e", "a"] {
         host.run(&["tap", &format!("Button \"{key}\"")]);
     }
-    host.wait("SearchInput \"Filter files\" value=\"tea\" focused");
+    host.wait("SearchInput \"Search files\" value=\"tea\" focused");
     host.snapshot("an_e_paper_tablet_types_on_the_on_screen_keyboard");
 
     host.run(&["tap", "Button \"Clear\""]);

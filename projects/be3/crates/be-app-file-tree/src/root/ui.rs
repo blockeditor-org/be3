@@ -314,8 +314,8 @@ fn FilesPage(
     let label = create_memo(move || {
         let container = tree.root().and_then(|root| tree.find(&root));
         container.map_or_else(
-            || "Filter files".to_owned(),
-            |row| format!("Filter {}", row.label),
+            || "Search files".to_owned(),
+            |row| format!("Search {}", row.label),
         )
     });
     // It scrolls away with the rows.

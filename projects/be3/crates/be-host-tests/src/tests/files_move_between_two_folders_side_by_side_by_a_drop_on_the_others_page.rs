@@ -38,10 +38,10 @@ fn files_move_between_two_folders_side_by_side_by_a_drop_on_the_others_page() {
     let menu = row_menu(&mut host, "There");
     host.click(&menu);
     host.click("MenuItem \"Open in new tab\"");
-    host.wait("SearchInput \"Filter There\"");
+    host.wait("SearchInput \"Search There\"");
     let row = file_row(&mut host, "Here");
     host.click(&row);
-    host.wait("SearchInput \"Filter Here\"");
+    host.wait("SearchInput \"Search Here\"");
     host.synced();
     host.wait("TreeItem \"Second\"");
     host.wait("TreeItem \"Loose\"");
@@ -61,7 +61,7 @@ fn files_move_between_two_folders_side_by_side_by_a_drop_on_the_others_page() {
     });
     assert!(rows.is_sorted(), "it lies where it was dropped: {rows:?}");
 
-    let here = host.place("SearchInput \"Filter Here\"");
+    let here = host.place("SearchInput \"Search Here\"");
     let beneath = (here.0 + here.2 / 2.0, here.1 + here.3 + 200.0);
     carry_to(&mut host, "TreeItem \"First\"", beneath);
     host.run(&["up"]);

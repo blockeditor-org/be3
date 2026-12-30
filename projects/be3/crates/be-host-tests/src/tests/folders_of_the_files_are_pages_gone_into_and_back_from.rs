@@ -40,7 +40,7 @@ fn folders_of_the_files_are_pages_gone_into_and_back_from() {
         host.wait("Pane \"Canvas\"");
         host.pause(600);
         if phone {
-            assert!(!host.shown("SearchInput \"Filter Inner\""));
+            assert!(!host.shown("SearchInput \"Search Inner\""));
             host.click(back);
         }
         lists_what_is_in(&mut host, "Inner");
