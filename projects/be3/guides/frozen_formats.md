@@ -94,6 +94,8 @@ A frozen format changes only by adding to it:
   variant; one that may is `#[schema(grows)]`, which refuses a variant it does not know, or has an
   `#[schema(unknown)]` case that holds it, for whoever goes on with one (`KeptContact::Later`)
   (projects/be3/guides/blocks/content_types.md, "The stored form").
+  The `Placed` fields of a frozen document are all it will ever have: a move names each of them, and
+  an older build refuses one that names others.
   The compiler sees no further than a field of bytes: what is encoded into one (`AccountBlock`'s
   maps, a `Letter`'s cases, a blob column) is frozen by whoever encodes it.
   A struct keeps the fields a newer build gave it (`#[schema(unknown)]`), or says why it need not.
