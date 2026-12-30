@@ -11,7 +11,7 @@ fn a_profile_the_settings_name_that_is_nowhere_is_made_anew_and_said() {
     let client = core.device().expect("it is known").client;
     let mut content = be_block::SettingsContent::default();
     content.apply(&be_block::Settings::add_profile(client, Uuid::new_v4()));
-    stopped_over(core, &harness, &account, settings, &content);
+    stopped_over(core, &harness, &data, &account, settings, &content);
     let lost = || {
         let told = be_host_base::notices::shown();
         told.into_iter()

@@ -84,10 +84,12 @@ fn local() -> (SavedAccount, std::path::PathBuf) {
     (account, data)
 }
 
-/// Stops `core` and its stack, then saves `content` in `block` of the local `account` (`saved`).
+/// Stops `core`, opened in `data`, and its stack, then saves `content` in `block` of the local
+/// `account` (`saved`).
 fn stopped_over<C: be_block_content::BlockContent>(
     mut core: Box<dyn Core>,
     harness: &be_host_testing::Harness,
+    data: &std::path::Path,
     account: &SavedAccount,
     block: Uuid,
     content: &C,
@@ -95,12 +97,13 @@ fn stopped_over<C: be_block_content::BlockContent>(
     core.stop();
     be_host_stack::stop_and_wait();
     drop(core);
-    saved(harness, account, block, content);
+    saved(harness, data, account, block, content);
 }
 
-/// Saves `content` in `block` of the local `account`, whose stack doesn't run.
+/// Saves `content` in `block` of the local `account` kept in `data`, whose stack doesn't run.
 fn saved<C: be_block_content::BlockContent>(
     harness: &be_host_testing::Harness,
+    data: &std::path::Path,
     account: &SavedAccount,
     block: Uuid,
     content: &C,
@@ -111,7 +114,7 @@ fn saved<C: be_block_content::BlockContent>(
         account: account.id,
         organization: account.id,
         identity: IDENTITY,
-        ..harness.config(be_host_stack::instance::DATA.into())
+        ..harness.config(data.to_owned())
     };
     be_host_stack::testing::save_locally(&config, block, content);
 }
