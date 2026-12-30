@@ -75,9 +75,16 @@ thread_local! {
     static TIMER: RefCell<Option<Closure<dyn FnMut()>>> = const { RefCell::new(None) };
     static TIMEOUT: Cell<Option<i32>> = const { Cell::new(None) };
     static MIRROR: RefCell<ImeMirror> = RefCell::new(ImeMirror::default());
-    /// The presses that asked for the on-screen keyboard (`Keyboard::Shown`) as it was last
-    /// brought up, while the field with the focus wants it.
-    static ASKED: Cell<Option<u32>> = const { Cell::new(None) };
+    static ASKED: Cell<Asked> = const { Cell::new(Asked { presses: None, left: false }) };
+    /// How many pixels high the page was as the keyboard was last let up.
+    static UNCOVERED: Cell<f64> = const { Cell::new(0.0) };
+    /// How many presses and keys came that end a paste asked for before (`AskedPaste`).
+    static PRESSES: Cell<u64> = const { Cell::new(0) };
+    static AWAY: RefCell<Away> = const { RefCell::new(Away {
+        since_blur: false,
+        returned: false,
+        waiting: Vec::new(),
+    }) };
     static LEAVING: Cell<bool> = const { Cell::new(false) };
     static CLIPBOARD_KEYS: Cell<bool> = const { Cell::new(false) };
     static PASTE_FORMATS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -86,6 +93,54 @@ thread_local! {
     static PINCH: RefCell<Pinch> = RefCell::new(Pinch::default());
     static LOCK: RefCell<Lock> = RefCell::new(Lock::default());
     static TOUCHES: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
+}
+
+/// What last brought up the on-screen keyboard.
+#[derive(Clone, Copy)]
+struct Asked {
+    /// The presses that had asked for it (`Keyboard::Shown`), while the field with the focus wants
+    /// it.
+    presses: Option<u32>,
+    /// Whether the page lost the focus since, as iOS's Done has it: the field that has it again
+    /// after the next touch, wherever that is, did not ask anew.
+    left: bool,
+}
+
+/// Whether the page is without the system's focus, and the pastes that wait for it.
+struct Away {
+    since_blur: bool,
+    /// Whether it has it again, though no frame ran with it yet.
+    returned: bool,
+    waiting: Vec<futures_channel::oneshot::Sender<()>>,
+}
+
+/// A paste someone asked for just now.
+///
+/// A browser may ask them whether the page may read the clipboard, in a prompt that takes the
+/// page's focus, and answers as the prompt goes, when nothing in the page has the keyboard for a
+/// paste to land in yet. A press since, or a key as the page has its focus again, may have moved
+/// the keyboard elsewhere: the page hears none of the prompt's own.
+struct AskedPaste(u64);
+
+impl AskedPaste {
+    fn now() -> Self {
+        Self(PRESSES.get())
+    }
+
+    /// Waits until a frame ran with the page's focus. Whether the paste may still land.
+    async fn lands(self) -> bool {
+        let back = AWAY.with_borrow_mut(|away| {
+            away.since_blur.then(|| {
+                let (sender, back) = futures_channel::oneshot::channel();
+                away.waiting.push(sender);
+                back
+            })
+        });
+        if let Some(back) = back {
+            let _ = back.await;
+        }
+        self.0 == PRESSES.get()
+    }
 }
 
 /// What a paste event's `DataTransfer` held, read while the event lasts.
@@ -129,8 +184,11 @@ fn paste_from(data: &web_sys::DataTransfer) {
             }
         });
     }
+    let asked = AskedPaste::now();
     wasm_bindgen_futures::spawn_local(async move {
-        if let Some(item) = transferred_item(&wanted, transferred).await {
+        if let Some(item) = transferred_item(&wanted, transferred).await
+            && asked.lands().await
+        {
             push(Input::Paste(item));
         }
     });
@@ -457,6 +515,7 @@ impl PlatformHandle for WebPlatform {
         };
         let read = window.navigator().clipboard().read_text();
         let wanted = wanted.to_vec();
+        let asked = AskedPaste::now();
         wasm_bindgen_futures::spawn_local(async move {
             let text = wasm_bindgen_futures::JsFuture::from(read)
                 .await
@@ -469,6 +528,9 @@ impl PlatformHandle for WebPlatform {
                 let ours = held.wrote(text.as_deref());
                 held.current(ours).cloned()
             });
+            if !asked.lands().await {
+                return answer.send(None);
+            }
             match held {
                 Some(clip) => clip.resolve(&wanted, move |item| answer.send(item)),
                 None => {
@@ -553,7 +615,9 @@ impl PlatformHandle for WebPlatform {
 
 impl WebPlatform {
     fn toggle_keyboard(&self) {
-        show_keyboard(&self.agent, self.agent.has_attribute(KEYBOARD_KEPT_DOWN));
+        // Android's Back takes the keyboard down and tells the page nothing but its new height.
+        let down = self.agent.has_attribute(KEYBOARD_KEPT_DOWN) || height() >= UNCOVERED.get();
+        show_keyboard(&self.agent, down);
     }
 
     /// Puts the hidden textarea at the caret, for the input method's window, and brings up the
@@ -564,12 +628,20 @@ impl WebPlatform {
             let _ = style.set_property("left", &format!("{}px", area.cursor.min.x));
             let _ = style.set_property("top", &format!("{}px", area.cursor.max.y));
         }
-        let asked = ime.and_then(|area| match area.keyboard {
+        let presses = ime.and_then(|area| match area.keyboard {
             Keyboard::Shown { asks } => Some(asks),
             Keyboard::Held => None,
         });
-        if ASKED.replace(asked) != asked {
-            show_keyboard(&self.agent, asked.is_some());
+        let asked = ASKED.get();
+        if presses.is_none() && asked.left {
+            return;
+        }
+        ASKED.set(Asked {
+            presses,
+            left: false,
+        });
+        if presses != asked.presses {
+            show_keyboard(&self.agent, presses.is_some());
         }
     }
 
@@ -610,7 +682,18 @@ impl Runner {
         for input in INPUT.with(|pending| pending.inputs.take()) {
             self.app.event(input);
         }
-        let Some(frame) = self.app.frame(&mut self.platform, SafeArea::default()) else {
+        let returned = AWAY.with_borrow(|away| away.returned);
+        let frame = self.app.frame(&mut self.platform, SafeArea::default());
+        if returned {
+            let waiting = AWAY.with_borrow_mut(|away| {
+                (away.since_blur, away.returned) = (false, false);
+                std::mem::take(&mut away.waiting)
+            });
+            for paste in waiting {
+                let _ = paste.send(());
+            }
+        }
+        let Some(frame) = frame else {
             if self.app.exited() {
                 self.closed(&window);
             }
@@ -839,11 +922,21 @@ const KEYBOARD_KEPT_DOWN: &str = "inputmode";
 /// iOS goes by the attribute alone.
 fn show_keyboard(agent: &web_sys::HtmlTextAreaElement, shown: bool) {
     if shown {
+        if agent.has_attribute(KEYBOARD_KEPT_DOWN) {
+            UNCOVERED.set(height());
+        }
         let _ = agent.remove_attribute(KEYBOARD_KEPT_DOWN);
         let _ = agent.focus();
     } else {
         let _ = agent.set_attribute(KEYBOARD_KEPT_DOWN, "none");
     }
+}
+
+/// How high the page is, which on Android the keyboard takes its room from
+/// (`interactive-widget=resizes-content`).
+fn height() -> f64 {
+    let height = web_sys::window().and_then(|window| window.inner_height().ok());
+    height.and_then(|height| height.as_f64()).unwrap_or(0.0)
 }
 
 fn focused(agent: &web_sys::HtmlTextAreaElement) -> bool {
@@ -956,6 +1049,7 @@ fn listen(
         let agent = agent.clone();
         move |event: web_sys::PointerEvent| {
             event.prevent_default();
+            PRESSES.set(PRESSES.get() + 1);
             // Within the press, as iOS brings up a keyboard later only for a focus a press gave.
             if !focused(&agent) {
                 let _ = agent.focus();
@@ -1160,6 +1254,10 @@ fn listen(
         );
         let stroke = keystroke(&event, true);
         let key = stroke.key;
+        // What is typed right after a paste belongs after it, unless the keyboard moved.
+        if key == Some(Key::Tab) || AWAY.with_borrow(|away| away.since_blur) {
+            PRESSES.set(PRESSES.get() + 1);
+        }
         PLAIN_PASTE.set(key == Some(Key::V) && modifiers.shift && modifiers.ctrl);
         push(Input::Key(stroke));
         if beui_web_input::keys::prevents_default(
@@ -1239,8 +1337,10 @@ fn listen(
     on(agent_target, "blur", {
         let agent = agent.clone();
         move |_event: web_sys::FocusEvent| {
-            // The next focus is no ask for the keyboard, whatever had it (iOS's Done blurs).
-            ASKED.set(None);
+            ASKED.set(Asked {
+                left: true,
+                ..ASKED.get()
+            });
             show_keyboard(&agent, false);
             push(Input::Focus(false));
         }
@@ -1280,9 +1380,11 @@ fn listen(
     let window_target: &web_sys::EventTarget = window.as_ref();
     on(window_target, "resize", |_event: web_sys::Event| schedule())?;
     on(window_target, "blur", |_event: web_sys::FocusEvent| {
+        AWAY.with_borrow_mut(|away| (away.since_blur, away.returned) = (true, false));
         push(Input::PointersCancelled);
     })?;
     on(window_target, "focus", |_event: web_sys::FocusEvent| {
+        AWAY.with_borrow_mut(|away| away.returned = away.since_blur);
         lifecycle(Lifecycle::Focused);
     })?;
     on(window_target, "online", |_event: web_sys::Event| {
