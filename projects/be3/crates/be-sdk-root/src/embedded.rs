@@ -3,6 +3,7 @@
 
 use std::{
     cell::{Cell, RefCell},
+    collections::BTreeMap,
     future::Future,
     pin::pin,
     rc::{Rc, Weak},
@@ -233,7 +234,7 @@ struct State {
     kinds: HashMap<EditorInstanceId, Kind>,
     /// The grant the stack serves each of its editors by, from the opening of the editor until
     /// the app closed it (`Embedded::open`).
-    served: HashMap<EditorInstanceId, String>,
+    served: BTreeMap<EditorInstanceId, String>,
     /// The editors the root closed that the app has yet to answer for, by when on the frame clock
     /// the root gives up on each.
     closing: HashMap<EditorInstanceId, Duration>,
@@ -586,7 +587,7 @@ impl Embedded {
             app,
             extensions,
             kinds: HashMap::default(),
-            served: HashMap::default(),
+            served: BTreeMap::new(),
             closing: HashMap::default(),
             leaving: Vec::new(),
             screens_wait: false,
@@ -758,17 +759,14 @@ impl Embedded {
             return Err(failure.clone());
         }
         state.name = Some(opened.name);
-        match state.started {
-            true => {
-                state.open(editor);
-                // What it opens as changes what the app draws, so the root owes the frame that
-                // shows it: a host waiting for its root to settle waits for that frame.
-                state.run.pacing.need();
-                state.flush();
-                state.wake();
-            }
-            // Told with the rest it is sent once it says hello.
-            false => state.run.open_once_started(editor),
+        // Until the app says hello it is told of none: then of each it is served.
+        if state.started {
+            state.open(editor);
+            // What it opens as changes what the app draws, so the root owes the frame that
+            // shows it: a host waiting for its root to settle waits for that frame.
+            state.run.pacing.need();
+            state.flush();
+            state.wake();
         }
         Ok(editor)
     }
@@ -855,10 +853,10 @@ impl Embedded {
         }
         self.regrant();
         let mut state = self.state.borrow_mut();
-        match state.run.close_unopened(editor) {
+        match state.started {
             // The app was yet to be told of it, and never is.
-            true => state.closed(editor),
-            false => {
+            false => state.closed(editor),
+            true => {
                 let due = crate::now() + crate::children::IDLE_TIMEOUT;
                 state.closing.insert(editor, due);
                 if !state.leaving.contains(&editor) {
@@ -3458,7 +3456,8 @@ impl State {
                 }
                 let accepted = self.run.connect(&hello, surroundings());
                 self.wire.accept(&accepted);
-                for editor in self.run.take_opening() {
+                let served: Vec<_> = self.served.keys().copied().collect();
+                for editor in served {
                     self.open(editor);
                 }
                 let queued = self.run.deliverable();
@@ -4160,7 +4159,6 @@ impl State {
             self.suspects = suspects(self.kinds.keys().copied(), opening);
         }
         self.failure.get_or_insert(failure);
-        self.run.take_opening();
         // What a stopped app sent is acted on no more.
         self.deferred.clear();
         self.presenting.fail();
