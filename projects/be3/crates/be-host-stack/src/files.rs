@@ -188,19 +188,26 @@ pub fn import_copy(
     wanted: impl Fn() -> bool + Send + 'static,
 ) -> impl Request<Result<(Uuid, Uuid), String>> {
     let whole = crate::apps::exported_whole;
+    let wanted = move |_: &At| match wanted() {
+        true => Ok(()),
+        false => Err(CANCELED),
+    };
     copy(source, parent, whole, created_by, wanted)
 }
 
 /// `block` and everything in it copied into `container`, which is to name it in the place of
 /// `block`: without what `block` goes only whole with, whose place is not there.
 pub fn copy_alone(block: Uuid, container: Uuid) -> Copying {
-    let copied = copy(
-        block,
-        BlockParent::Block(container),
-        |_| false,
-        None,
-        || true,
-    );
+    // Once the stack stops, nobody is left to name it there.
+    let wanted = |at: &At| {
+        let shared = at.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        match shared.stopping {
+            true => Err(STOPPED),
+            false => Ok(()),
+        }
+    };
+    let into = BlockParent::Block(container);
+    let copied = copy(block, into, |_| false, None, wanted);
     let copied: Pin<Box<dyn Request<_>>> = Box::pin(copied);
     Copying(copied.shared())
 }
@@ -220,7 +227,7 @@ fn copy(
     parent: BlockParent,
     whole: fn(Uuid) -> bool,
     created_by: Option<String>,
-    wanted: impl Fn() -> bool + Send + 'static,
+    wanted: impl FnOnce(&At) -> Result<(), &'static str> + Send + 'static,
 ) -> impl Request<Result<(Uuid, Uuid), String>> {
     let told = tell_of_copy(source);
     let copied = call(Ask::tree("copy", source), async move |at: At| {
@@ -229,9 +236,7 @@ fn copy(
             eprintln!("be-host: a block was not copied: {error}");
             Unmade::Refused(not_copied(&error))
         })?;
-        if !wanted() {
-            return Err(Unmade::Refused(CANCELED.to_owned()));
-        }
+        wanted(&at).map_err(|why| Unmade::Refused(why.to_owned()))?;
         let author = at.peer.account();
         let blocks = crate::placed(blocks, parent, author, created_by.as_deref());
         let copy = (blocks[0].0.id, blocks[0].0.block_type);
