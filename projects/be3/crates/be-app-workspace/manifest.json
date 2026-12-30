@@ -75,7 +75,8 @@
       "display_name": "View",
       "icon": "\ue0ba",
       "color": [64, 155, 173],
-      "module": "workspace_ui_types.wasm"
+      "module": "workspace_ui_types.wasm",
+      "setup": true
     },
     "file": {
       "id": "66696c65-2d62-6c6f-636b-2d7479700001",

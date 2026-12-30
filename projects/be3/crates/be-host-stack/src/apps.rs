@@ -215,6 +215,7 @@ pub fn remaps_input(app: &str) -> bool {
     })
 }
 
+/// A type the host's own settings are kept in.
 fn described(content_type: Uuid, name: &str, icon: &str, color: [u8; 3]) -> BlockTypeDescriptor {
     BlockTypeDescriptor {
         block_type: content_type,
@@ -224,7 +225,15 @@ fn described(content_type: Uuid, name: &str, icon: &str, color: [u8; 3]) -> Bloc
         children: ChildOperations::default(),
         press: Press::Open,
         plain_file: false,
-        frozen: false,
+        early: false,
+    }
+}
+
+/// One that holds what a person made.
+fn made(descriptor: BlockTypeDescriptor) -> BlockTypeDescriptor {
+    BlockTypeDescriptor {
+        early: true,
+        ..descriptor
     }
 }
 
@@ -235,7 +244,12 @@ pub fn host_block_types() -> Vec<BlockTypeDescriptor> {
     const TEAL: [u8; 3] = [64, 155, 173];
     const GOLD: [u8; 3] = [172, 145, 47];
     vec![
-        described(CheckoutContent::CONTENT_TYPE, "Checkout", "\u{e125}", BLUE),
+        made(described(
+            CheckoutContent::CONTENT_TYPE,
+            "Checkout",
+            "\u{e125}",
+            BLUE,
+        )),
         described(
             DisplaySettingsContent::CONTENT_TYPE,
             "Display",
@@ -266,12 +280,12 @@ pub fn host_block_types() -> Vec<BlockTypeDescriptor> {
             "\u{e154}",
             TEAL,
         ),
-        described(
+        made(described(
             RepositoryContent::CONTENT_TYPE,
             "Repository",
             "\u{e40a}",
             GOLD,
-        ),
+        )),
         described(SettingsContent::CONTENT_TYPE, "Settings", "\u{e154}", TEAL),
         described(
             PrefixRegistryContent::CONTENT_TYPE,

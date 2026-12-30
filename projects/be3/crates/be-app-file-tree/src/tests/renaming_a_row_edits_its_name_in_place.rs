@@ -20,7 +20,7 @@ fn renaming_a_row_edits_its_name_in_place() {
             children: ChildOperations::default(),
             press: be_sdk_beui::Press::Open,
             plain_file: false,
-            frozen: true,
+            early: false,
         }],
         ..Catalog::default()
     });

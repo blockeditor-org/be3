@@ -57,7 +57,7 @@ export default async function (test) {
     await press(test, "#file-tree.new");
     await press(test, 'MenuItem "New in My files…"');
     await press(test, "#picker.new.every");
-    await press(test, "#picker.new.27821013-ef15-4549-b70b-da531a44edd4/main");
+    await press(test, "#picker.lost.27821013-ef15-4549-b70b-da531a44edd4/main");
     await test.drive("wait", 'TextInput "Name" value="Chat"');
     await press(test, 'TextInput "Name" value="Chat"');
     await test.drive("key", "ctrl+a");

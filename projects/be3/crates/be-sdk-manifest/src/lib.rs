@@ -91,6 +91,8 @@ pub struct BlockTypeManifest {
     pub exported_whole: bool,
     /// The type counts what is unread (`counts_unread` in the manifest).
     pub counts_unread: bool,
+    /// The type's format is frozen (`frozen` in the manifest).
+    pub frozen: bool,
 }
 
 impl BlockTypeManifest {

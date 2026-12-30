@@ -18,7 +18,7 @@ fn exporting_a_block_as_its_own_file_reads_it_from_the_host_and_saves_it() {
             children: be_sdk_beui::ChildOperations::default(),
             press: Press::Open,
             plain_file: true,
-            frozen: true,
+            early: false,
         }],
         templates: Vec::new(),
         editors: Vec::new(),

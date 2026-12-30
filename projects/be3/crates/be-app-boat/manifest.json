@@ -29,7 +29,8 @@
       "display_name": "boat.dev keys",
       "icon": "\ue4a3",
       "color": [46, 112, 178],
-      "module": "boat_types.wasm"
+      "module": "boat_types.wasm",
+      "setup": true
     }
   },
   "entry_point": "boat.wasm",

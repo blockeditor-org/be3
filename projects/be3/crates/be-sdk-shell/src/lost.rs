@@ -1,3 +1,4 @@
+use be_sdk_beui::Unreadable;
 use be_sdk_beui::beui::dock::use_dock_tab;
 use be_sdk_beui::beui::icons::ICON_TRIANGLE_ALERT;
 use be_sdk_beui::beui::reactive::*;
@@ -8,21 +9,31 @@ use super::panel::TabInfo;
 use super::workspace::Workspace;
 
 /// The page `children` of a document, and over its top, for as long as it is open, that an update
-/// loses it, where its type may still change (`BlockCatalog::early`). The page runs on beneath the
+/// loses it (`BlockCatalog::early`): the document, or the first of those named, `of`, that it does,
+/// as a kept one may hold another as its page. A list of what is in it, in the editor of something
+/// else, says nothing, nor does one that can't be read. The page runs on beneath the
 /// line, whose height it is given as insets, as it is a phone's bar. Nothing is said over one shown
 /// full screen, or that is not `shown` as the page of its document.
 #[component]
 pub(crate) fn SaidLost(
     workspace: Workspace,
-    info: ReadSignal<Option<TabInfo>>,
+    of: Vec<ReadSignal<Option<TabInfo>>>,
     shown: bool,
     children: Child,
 ) -> NodeId {
     let lost = create_memo(move || {
-        info.with(|info| {
-            let info = info.as_ref().filter(|info| info.access.can_view())?;
-            let early = workspace.types().early(info.item.block_type);
-            early.then(|| in_a_sentence(&info.type_name))
+        of.iter().find_map(|info| {
+            info.with(|info| {
+                let info = info.as_ref()?;
+                let read = info.access.can_join()
+                    && !info.about
+                    && !matches!(
+                        info.unreadable,
+                        Some(Unreadable::Damaged | Unreadable::Gone)
+                    );
+                let early = read && workspace.types().early(info.item.block_type);
+                early.then(|| in_a_sentence(&info.type_name))
+            })
         })
     });
     // Apart, as the dock changes a moment after a closing tab's `info` is gone.
@@ -39,6 +50,8 @@ pub(crate) fn SaidLost(
             <List spacing=Space::None>
                 <List @node_ref=&line spacing=Space::None>
                     <Show value={kind}>|kind: ReadSignal<String>|
+                        // It ends the insets the line is offered, whose fill would run on
+                        // beneath a phone's floating bar as a banner's does.
                         <Frame fill=ColorRole::Background>
                             <Banner
                                 @test_id={"workspace.lost"}

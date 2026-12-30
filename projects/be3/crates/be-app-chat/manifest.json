@@ -30,7 +30,8 @@
       "display_name": "Chats read",
       "icon": "\ue38e",
       "color": [72, 133, 237],
-      "module": "chat_types.wasm"
+      "module": "chat_types.wasm",
+      "setup": true
     }
   },
   "entry_point": "chat.wasm"

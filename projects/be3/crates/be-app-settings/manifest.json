@@ -127,7 +127,8 @@
       "display_name": "Default editors",
       "icon": "\ue603",
       "color": [211, 126, 59],
-      "module": "settings_types.wasm"
+      "module": "settings_types.wasm",
+      "setup": true
     }
   },
   "extensions": ["be3:desktop"],

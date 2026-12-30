@@ -21,7 +21,7 @@ fn a_new_game_goes_beside_its_module_however_deep_that_is() {
             children: Default::default(),
             press: Press::Zoom,
             plain_file: false,
-            frozen: true,
+            early: false,
         }],
         ..Catalog::default()
     });
