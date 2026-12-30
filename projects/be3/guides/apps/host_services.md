@@ -157,13 +157,16 @@ Notes on particular calls:
   commits gone (`ListedRevisions`, held per instance and block, at most 8
   blocks); any other `since` is answered whole, so two history panels of one
   block in one instance get whole pages.
-  Restoring keeps the state it replaced: the lease holder seals it as a
-  "Before restoring" bookmark first (`Replicas::bookmark`), or the restore is refused, and the
-  replica stashes what it holds by then, which the restore names as what it `replaced`
-  (`Entry::Reload`) and the order takes as a barrier. The next seal takes that stash as its second
+  Restoring keeps the state it replaced (`Change::Replace`): the
+  replica stashes what it shows as a commit named "Before restoring", unordered edits with it, which
+  the restore names as what it `replaced`
+  (`Entry::Reload`) and the order takes as a barrier. The next seal, made at once, takes that stash
+  as its second
   parent and is pinned, so the server prunes neither; a listing shows the stash as a version of its
-  own where it holds more than the versions beside it. An edit the server was sent and had not
-  answered as the connection dropped would be left out of the bookmark, so a restore
+  own where it has a name or holds what no version beside it does. What was typed since, or numbered
+  by another device, goes as the restore lands, and the replica that restored keeps that as a stash
+  of its own (`Entry::Keep`). An edit the server was sent and had not
+  answered as the connection dropped may be in its order, unknown to this device, so a restore
   is refused until the server is back (`Replicas::replace`, `Replicas::in_doubt`).
 - Notifications to a block's members who have no connection open
   (projects/be3/guides/blocks/server.md, "Notifications") go with a signed log's entry:

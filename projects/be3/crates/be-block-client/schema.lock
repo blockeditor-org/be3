@@ -193,6 +193,10 @@ struct KeptChange#Move
   3 into
   4 made
 
+struct KeptChange#Replace
+  1 bytes
+  2 kept_as
+
 enum KeptCode
   frozen from 9
   1 Unsaid

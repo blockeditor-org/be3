@@ -256,11 +256,10 @@ and moves the clock past the limit once the wait began (`tests::wait_out`,
 which reads the moment from `Shared::answer_waits`). `stop()` flushes first,
 so organization changes do too, because closing the connection would lose an
 edit on its way; `crash` does not. What a flush kept is sent as the outbox
-drains. Commands that seal the open blocks first (a version snapshot, the
-bookmark a restore keeps) wait the same way in the worker (`after_order`), and
-until the modules took every edit sent before them and no change waits for its
-block to close; then they pass the same
-waits as every other command (`admit`: for their uploads, then their turn
+drains. A version snapshot, which seals the open blocks first, waits the same way in the worker
+(`after_order`), and until the modules took every edit sent before them and no change waits for its
+block to close; then it passes the same
+waits as every other command (`admit`: for its uploads, then its turn
 behind the server lane). One released from those waits while edits are again
 unordered goes back to `after_order`, since its seal must come after them. A
 change of a block whose replica is on its way out (closed while the server has
@@ -581,8 +580,8 @@ the connection a stopping stack closed.
   before, goes offline for good (`Session::leave_the_server`) and carries out what still waits its
   turn (`Session::waits`), in order, before it keeps the open blocks: nothing a person did is lost,
   nor waits for the server. A command under way in the lane fails or finishes. What only the server
-  can do is refused, and a notice says so (`not_done`), as nobody hears the reply; so is a version or
-  a restore that waits for the server to order an edit, which no seal here would hold. A notice told
+  can do is refused, and a notice says so (`not_done`), as nobody hears the reply; so is a version
+  that waits for the server to order an edit, which no seal here would hold. A notice told
   once the page takes no more updates is shown past the handover (`Handover::put`). Tests stop as a
   crash would with `crash`: the worker ends without keeping the open blocks. The refs database
   stays open in the process, so what waited to be written survives there; a test that must lose it
@@ -710,7 +709,7 @@ block it needs (`Command::needs`); one that is not order-safe
 command or an import reaches a tree) waits until the lane is empty; a change to
 what a block holds (`ChangeChild`) waits for the version commands there; and none
 overtakes a command deferred before it that needs one of its blocks. An edit from
-an editor, an undo or a restore (`Command::types`) waits for none of that, nor for an
+an editor or an undo (`Command::types`) waits for none of that, nor for an
 upload of another block, only for its block to be imported or made, and opened (by its
 own editor) or replaced: until a replica has it, it is in memory alone. An undo
 is refused, with a notice, while a child's change of its block waits (`Ran::moves`), as it would
@@ -723,11 +722,12 @@ all typing. Two commands still do (`apply`): a move of a block this device never
 (`Command::SetParent`) and new content for a block that is not open (`Command::Replace`). What a call needs of both is read in a task beside the loop, or in the lane
 where two at once would clash (a thumbnail kept), which enters the loop for the replicas'
 part alone (`from_loop`, `LoopCalls`). A restore
-first waits (`LoopAsk::after_order`) for the server to order what was typed in its block, reads the
-version so, keeps what the block holds as the bookmark and then replaces it, refused where either was
-not done; the history says so meanwhile. A stack that stops finishes it first (`Tasks::finish`). A
-seal, a bookmark and a replacement are answered only by the server, so
-the loop starts them and a task beside it awaits them (`Replicas::seal_all`, `bookmark`, `replace`). An open block whose key the lane rotates
+reads the version so and then has the replica replace what the block holds. A stack that stops
+finishes it first (`Tasks::finish`). A seal and a replacement are answered only by the server, so
+the loop starts them and a task beside it awaits them (`Replicas::seal_all`, `replace`). A
+replacement comes to one of three things (`Changed`): made, not made, or sent and never answered
+(`Unsure`), which the person is told as may have been made. Not made, or in doubt, it is not given
+again as the replica opens again (`keep_what_came_of`). An open block whose key the lane rotates
 is resealed once that command ends. A version command (merging included) is
 split: the loop has the open replicas seal, and the rest runs in the lane
 (`Served::version`), which waits for those seals and for the outbox to be sent and then reads and

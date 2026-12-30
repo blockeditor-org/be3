@@ -1204,7 +1204,13 @@ impl Inner {
             if let Some(held) = self.blocks.get_mut(&block) {
                 held.revision += 1;
             }
-            return self.change(block, Change::Replace(bytes));
+            return self.change(
+                block,
+                Change::Replace {
+                    bytes,
+                    kept_as: None,
+                },
+            );
         }
         self.close(block);
         let head = self.write_written(content_type, bytes, parts);

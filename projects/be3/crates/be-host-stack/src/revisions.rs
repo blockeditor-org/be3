@@ -4,10 +4,11 @@ use std::sync::{Arc, PoisonError};
 use std::sync::Mutex;
 
 use be_block_client::{ClientError, Peer};
-use be_block_commit::{CommitId, CommitKind};
+use be_block_commit::{Commit, CommitId, CommitKind};
 use be_block_content::unopened;
 use be_block_protocol::{BlockSummary, HistoryEntry};
 use be_sdk_api::Revision;
+use be_sdk_type_api::Changed;
 use uuid::Uuid;
 
 use super::{
@@ -231,28 +232,30 @@ fn shown(shared: &Mutex<Shared>, of: &BlockSummary, bytes: Vec<u8>) -> Result<Uu
 /// `LoopAsk::asked_for` of a restore.
 const RESTORED: (&str, &str) = ("The older version", "restored");
 
-/// Puts what `block` held at `commit` in place of what it holds, which is kept, with what is typed
-/// until then: it waits for that to be ordered, and for no other call of the server's.
+/// Puts what `block` held at `commit` in place of what it holds, which history keeps, with what is
+/// typed until that is done (`Entry::Reload`). It starts in the loop, and waits beside it. It names
+/// no block to the lane (`Command::needs`), whose calls it need not wait for.
 pub fn restore(block: Uuid, commit: [u8; 32]) -> impl Request<Result<(), String>> {
     let ask = LoopAsk {
         asked_for: Some(RESTORED),
-        after_order: true,
-        ..LoopAsk::on("restore", block)
+        ..LoopAsk::of("restore")
     };
     from_loop(ask, async move |here, reply| {
         let (peer, shared) = (Arc::clone(here.peer), Arc::clone(here.shared));
         let loops = here.loops.clone();
         here.loops.tasks.finish(async move {
-            let restored = async {
-                let (summary, bytes) = read(&peer, &shared, block, commit).await?;
-                if !summary.access.can_edit() {
-                    return Err("You do not have permission to restore this file.".to_owned());
+            let replaced = replaced(&peer, &shared, &loops, block, commit).await;
+            let restored = match &replaced {
+                Ok(Changed::Not | Changed::Locked(_)) => {
+                    Err("This file was not changed.".to_owned())
                 }
-                replaced(&loops, block, bytes).await
-            }
-            .await;
+                Ok(Changed::Unsure) => Err("This file may not have been changed.".to_owned()),
+                Ok(_) => Ok(()),
+                Err(why) => Err(why.clone()),
+            };
             if restored.is_err() {
-                not_done(&shared, Some(RESTORED), false);
+                let sent = replaced == Ok(Changed::Unsure);
+                not_done(&shared, Some(RESTORED), sent);
             }
             reply.send(restored);
             reach_may_change(&shared, block);
@@ -261,29 +264,29 @@ pub fn restore(block: Uuid, commit: [u8; 32]) -> impl Request<Result<(), String>
     })
 }
 
-/// Replaces what `block` holds with `bytes`, once that is kept as a bookmark, which no pruning
-/// takes. What is typed while the server is asked to is kept with the replacement
-/// (`Entry::Reload`). The loop starts each and waits for neither.
-async fn replaced(loops: &LoopCalls, block: Uuid, bytes: Vec<u8>) -> Result<(), String> {
-    let kept = loops.call(move |replicas, _| {
-        let kept = match (replicas.is_open(block), replicas.not_yet(block)) {
-            (false, _) => Err("Open this file before restoring a revision.".to_owned()),
-            (true, true) => Err(ClientError::NotYet(block).to_string()),
-            (true, false) => Ok(replicas.bookmark(block, "Before restoring")),
-        };
-        Box::pin(std::future::ready(kept))
-    });
-    if !kept.await??.await {
-        return Err("What this file holds now could not be kept in its history.".to_owned());
+/// What `restore`'s replacement came to, or why it was not begun.
+async fn replaced(
+    peer: &Peer<Store>,
+    shared: &Mutex<Shared>,
+    loops: &LoopCalls,
+    block: Uuid,
+    commit: [u8; 32],
+) -> Result<Changed, String> {
+    let (summary, bytes) = read(peer, shared, block, commit).await?;
+    if !summary.access.can_edit() {
+        return Err("You do not have permission to restore this file.".to_owned());
     }
     let replaced = loops.call(move |replicas, _| {
-        let replaced = replicas.replace(block, bytes);
+        let replaced = match (replicas.is_open(block), replicas.not_yet(block)) {
+            (false, _) => Err("Open this file before restoring a revision.".to_owned()),
+            (true, true) => Err(ClientError::NotYet(block).to_string()),
+            (true, false) => {
+                (replicas.replace(block, bytes, Some("Before restoring"))).map_err(str::to_owned)
+            }
+        };
         Box::pin(std::future::ready(replaced))
     });
-    match replaced.await??.await {
-        true => Ok(()),
-        false => Err("This file was not changed.".to_owned()),
-    }
+    Ok(replaced.await??.await)
 }
 
 /// Reads `lacking`, what a listing of `block` left out (`history`), and says so once any of it came
@@ -321,10 +324,11 @@ async fn history(
         .history(block)
         .await
         .map_err(|error| error.to_string())?;
+    let waiting = peer.pending_history(block);
     let mut kept = Vec::new();
-    for commit in peer.pending_commits(block) {
-        if let Ok(loaded) = peer.load_reached(commit).await {
-            kept.push((commit, loaded.time));
+    for publish in &waiting {
+        if let Ok(loaded) = peer.load_reached(publish.commit).await {
+            kept.push((publish.commit, loaded.time));
         }
     }
     let mut revisions = listed(&server, &kept, peer.local_head(block));
@@ -339,35 +343,51 @@ async fn history(
     let mut names: HashMap<CommitId, String> = HashMap::new();
     // A commit's name is sealed in it. The server prunes none that has one, so only those it keeps
     // so are read.
-    let pinned: Vec<_> = server.iter().filter(|entry| entry.pinned).collect();
-    let listed: HashSet<CommitId> = (server.iter().map(|entry| entry.commit))
+    let pinned: Vec<_> = (server.iter().chain(&waiting))
+        .filter(|entry| entry.pinned)
+        .collect();
+    let mut listed: HashSet<CommitId> = (server.iter().map(|entry| entry.commit))
         .chain(kept.iter().map(|(commit, _)| *commit))
         .collect();
-    let mut sides = HashMap::new();
-    for commit in (pinned.iter().map(|entry| entry.commit)).chain(kept.iter().map(|kept| kept.0)) {
-        if let Some(CommitKind::Bookmark(name)) = held(commit).map(|commit| commit.kind) {
+    let named = |commit: &Commit| match &commit.kind {
+        CommitKind::Bookmark(name) => Some(name.clone()),
+        _ => None,
+    };
+    for commit in pinned.iter().map(|entry| entry.commit) {
+        if let Some(name) = held(commit).as_ref().and_then(named) {
             names.insert(commit, name);
         }
     }
     // The server lists no commit another keeps beside the one it goes on, as what a replacement
-    // replaced, which is a version too where it holds something of its own.
+    // replaced, which is a version too where it has a name or holds something of its own.
+    let mut sides = Vec::new();
+    let mut shown = Vec::new();
     for entry in pinned {
         let Some((before, beside)) = entry.parents.split_first() else {
             continue;
         };
-        for side in beside.iter().filter(|side| !listed.contains(side)) {
-            let read = (held(*side), held(*before), held(entry.commit));
-            if let (Some(side_of), Some(before), Some(after)) = read
-                && ![&before, &after]
-                    .map(|other| &other.manifest)
-                    .contains(&&side_of.manifest)
-            {
-                sides.insert(*side, side_of.time);
+        for side in beside {
+            if listed.contains(side) {
+                continue;
             }
+            let read = (held(*side), held(*before), held(entry.commit));
+            let (Some(side_of), Some(before), Some(after)) = read else {
+                continue;
+            };
+            shown.extend([before.manifest, after.manifest]);
+            if let Some(name) = named(&side_of) {
+                names.insert(*side, name);
+                shown.push(side_of.manifest.clone());
+            }
+            listed.insert(*side);
+            sides.push((*side, side_of));
         }
     }
-    for (commit, time) in sides {
-        insert(&mut revisions, commit, time, false);
+    for (commit, side) in sides {
+        if names.contains_key(&commit) || !shown.contains(&side.manifest) {
+            insert(&mut revisions, commit, side.time, false);
+            shown.push(side.manifest);
+        }
     }
     for revision in &mut revisions {
         let name = names.remove(&commit_of(revision.commit));
@@ -449,13 +469,14 @@ async fn read(
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         super::conflicts::is_side(&held, block, commit)
     };
+    let lists = |entry: &HistoryEntry| {
+        entry.commit == commit || entry.pinned && entry.parents.contains(&commit)
+    };
     // What this device has yet to send is listed too (`history`).
-    let held = conflicted || peer.pending_commits(block).contains(&commit);
-    if !held {
+    if !conflicted && !peer.pending_history(block).iter().any(lists) {
         let history = peer.history(block).await;
         let listed = history.map_err(|error| error.to_string())?;
-        let keeps = |entry: &HistoryEntry| entry.pinned && entry.parents.contains(&commit);
-        if !(listed.iter()).any(|entry| entry.commit == commit || keeps(entry)) {
+        if !listed.iter().any(lists) {
             return Err("This revision is no longer available.".into());
         }
     }

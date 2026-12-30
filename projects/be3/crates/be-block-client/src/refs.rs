@@ -1677,7 +1677,10 @@ pub enum KeptChange {
         name: String,
         bytes: Vec<u8>,
     },
-    Replace(Vec<u8>),
+    Replace {
+        bytes: Vec<u8>,
+        kept_as: Option<String>,
+    },
     Undo,
     Redo,
 }
@@ -5809,7 +5812,7 @@ fn row_key<K: Encode>(key: &K) -> Vec<u8> {
 /// what does not read of them says by nothing else whether a newer build kept it, which reads it
 /// again, or an older one, which no build does. So a field or case number that one of those types
 /// had is never used again for another: an older build's edits would read as what they were not.
-const EDITS_FORM: u64 = 1;
+const EDITS_FORM: u64 = 2;
 
 /// What a table of edits keeps in a row (`Table::holds_edits`), in whatever form (`EDITS_FORM`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]

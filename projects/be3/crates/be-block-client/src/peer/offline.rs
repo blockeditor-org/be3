@@ -148,6 +148,23 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
+    /// `pending_commits`, as the server's history will list them.
+    pub fn pending_history(&self, block: Uuid) -> Vec<be_block_protocol::HistoryEntry> {
+        self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(_, op)| match op {
+                Op::Publish(pending) => Some(be_block_protocol::HistoryEntry {
+                    commit: pending.commit,
+                    parents: pending.parents.clone(),
+                    time: pending.time,
+                    pinned: pending.pinned,
+                    head: false,
+                }),
+                _ => None,
+            })
+            .collect()
+        })
+    }
+
     /// The newest commit in `head`'s history the server took, as far as this device knows:
     /// `head` itself unless it waits in the outbox, else the head the waiting commits under it
     /// were built on. None when they were built on no head.

@@ -920,11 +920,12 @@ impl Module {
                 token,
                 parent,
                 content,
+                named,
                 sealed_through,
                 run,
             } => {
                 let pending = ops::with_parent(replica, || {
-                    host::stash(parent, content, sealed_through, run)
+                    host::stash(parent, content, named, sealed_through, run)
                 });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|stashed| stashed) {
@@ -1125,6 +1126,7 @@ impl Module {
 fn changed(answer: Option<Answer>) -> Changed {
     match answer {
         Some(Answer::Changed(true)) => Changed::Made,
+        Some(Answer::Unsure) | None => Changed::Unsure,
         Some(Answer::Locked(misread)) => Changed::Locked(misread),
         Some(Answer::Moved(operations)) => Changed::Moved(operations),
         Some(Answer::Moves(moved)) => Changed::Moves(moved),
@@ -1508,9 +1510,11 @@ impl replicas::GuestReplica for OpenReplica {
         })
     }
 
-    fn seal(&self, force: bool) -> LocalFuture<bool> {
+    fn seal(&self, force: bool) -> LocalFuture<()> {
         let answered = self.module.ask(self.id, |id| Input::Seal { id, force });
-        Box::pin(async move { matches!(answered.await, Some(Answer::Sealed(true))) })
+        Box::pin(async move {
+            answered.await;
+        })
     }
 
     fn on_drop(&self) -> LocalFuture<()> {
@@ -1556,7 +1560,7 @@ fn apply(
             Some(from_file) => Ok(from_file(bytes, &name, file, client)),
             None => Ok(None),
         },
-        Change::Replace(_) | Change::Undo | Change::Redo => return Err(Failure::UnknownType),
+        Change::Replace { .. } | Change::Undo | Change::Redo => return Err(Failure::UnknownType),
     };
     applied.map_err(Failure::Malformed)
 }

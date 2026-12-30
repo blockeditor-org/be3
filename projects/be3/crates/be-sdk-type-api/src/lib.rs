@@ -250,7 +250,11 @@ pub mod types {
             made: Option<Vec<Vec<u8>>>,
         },
         FromFile(FileChange),
-        Replace(Vec<u8>),
+        /// All it holds gives way to `bytes`. History keeps what it held, called `kept_as`.
+        Replace {
+            bytes: Vec<u8>,
+            kept_as: Option<String>,
+        },
         Undo,
         Redo,
     }
@@ -261,6 +265,9 @@ pub mod types {
     pub enum Changed {
         /// It did not apply.
         Not,
+        /// It was sent, and the replica left the session before it heard whether the server took it:
+        /// it may apply yet.
+        Unsure,
         /// It did not apply, as the container holds what this build does not read there
         /// (`Status::misread`), for that reason.
         Locked(Misread),
@@ -556,10 +563,11 @@ pub mod host {
         /// Writes a commit that moves no head. `sealed-through`, for what the lease holder holds
         /// past its head as it merges another in, marks it as `publish`'s `counts` does, in
         /// `run`: the merge goes over it, and the server's journal holds its entries until the
-        /// merge lands.
+        /// merge lands. History shows it as `named`.
         async fn stash(
             parent: Option<be_block_commit::CommitId>,
             content: Written,
+            named: Option<String>,
             sealed_through: Option<u64>,
             run: be_block_commit::Run,
         ) -> Result<be_block_commit::CommitId, String>;
@@ -846,9 +854,8 @@ pub mod replicas {
         async fn refused(&self, entries: Vec<be_block_content::RefusedEntry>);
         /// The visible bytes, for export and duplication; none while unreadable.
         async fn content(&self) -> Option<Vec<u8>>;
-        /// `force`: publish even when clean. Answers whether it left nothing for this replica to
-        /// seal, as one that does not hold the lease has not; false once the seal failed.
-        async fn seal(&self, force: bool) -> bool;
+        /// `force` is a rekey: publish even when clean.
+        async fn seal(&self, force: bool);
         /// Commits of the block this device kept (`publish-outcome.kept`) reached
         /// the server: `commits` names the heads that were published, and every
         /// kept commit up to one of them has drained. With `refused` the server

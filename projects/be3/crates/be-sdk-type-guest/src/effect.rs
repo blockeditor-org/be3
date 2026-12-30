@@ -31,6 +31,8 @@ pub(crate) enum Effect {
         token: Token,
         parent: Option<CommitId>,
         content: Written,
+        /// `Change::Replace::kept_as`.
+        named: Option<String>,
         /// How far through its order's `run` it is marked as holding.
         sealed_through: Option<u64>,
         run: Run,
@@ -142,6 +144,8 @@ pub(crate) enum Effect {
 pub(crate) enum Answer {
     Unknown,
     Changed(bool),
+    /// `Changed::Unsure`.
+    Unsure,
     /// `Changed::Locked`.
     Locked(be_block_content::Misread),
     /// `Changed::Moved`.
@@ -149,8 +153,7 @@ pub(crate) enum Answer {
     /// An undo or a redo came to a move (`Changed::Moves`).
     Moves(be_block_content::BlockMove),
     Content(Vec<u8>),
-    /// Whether nothing was left to seal, for this replica.
-    Sealed(bool),
+    Sealed,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

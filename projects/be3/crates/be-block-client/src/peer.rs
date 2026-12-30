@@ -285,6 +285,8 @@ impl<'a> Write<'a> {
         self
     }
 
+    /// Merges `ours` in, which went from `base`. Where `base` is the head it goes on, there is
+    /// nothing to merge: it only keeps `ours` in history, and is kept itself for that (pinned).
     pub fn merging(mut self, base: Option<CommitId>, ours: CommitId) -> Self {
         self.merging = Some((base, ours));
         self
@@ -5170,6 +5172,10 @@ impl<S: ObjectStore> Peer<S> {
             .with_parent(write.expected)
             .with_references(write.references)
             .with_metadata(metadata.encode())
+            .with_kind(match write.bookmark {
+                Some(label) => be_block_commit::CommitKind::Bookmark(label),
+                None => be_block_commit::CommitKind::Autosave,
+            })
             .with_sealed_through(write.sealed_through);
         let id = self.commits.put(key, &commit)?;
         let mut objects = vec![id.hash()];
@@ -5241,8 +5247,8 @@ impl<S: ObjectStore> Peer<S> {
         parents.extend(extra_parents);
         let pinned = bookmark.is_some() || keeps;
         let kind = match bookmark {
+            _ if parents.len() > 1 => be_block_commit::CommitKind::Merge,
             Some(label) => be_block_commit::CommitKind::Bookmark(label),
-            None if parents.len() > 1 => be_block_commit::CommitKind::Merge,
             None => be_block_commit::CommitKind::Autosave,
         };
         // Into the outbox, judged again before it is sent (`send_pending`).

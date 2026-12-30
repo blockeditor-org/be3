@@ -217,10 +217,10 @@ mod a_rename_of_a_block_this_account_may_only_view_says_why_it_is_not_made;
 mod a_reply_calls_back_once_what_its_command_did_can_be_read;
 mod a_reply_that_is_not_answered_calls_back_nothing;
 mod a_restore_on_a_peer_keeps_the_state_it_replaced;
+mod a_restore_sent_as_the_stack_stops_may_not_have_been_made;
 mod a_restore_the_stack_stops_amid_is_told;
 mod a_restore_the_stack_stops_amid_keeping_what_it_replaces_is_finished;
 mod a_restore_waits_for_no_other_blocks_order;
-mod a_restore_whose_disk_keeps_nothing_changes_nothing;
 mod a_row_of_unsent_edits_says_why_its_own_block_is_listed;
 mod a_saved_change_is_undone_and_later_edits_stay;
 mod a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edit_once;
@@ -1158,6 +1158,16 @@ fn background() -> impl Fn() -> bool {
     let done = Arc::clone(&kept);
     backgrounded(move || done.store(true, std::sync::atomic::Ordering::SeqCst));
     move || kept.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Whether a request has the server keep a commit no head is on yet, as a restore's.
+fn holds_objects(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
+    method == be_block_protocol::server::__args::SERVER_WRITE
+        && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerWriteArgs>(args)
+            .is_some_and(|written| {
+                (written.ops.iter())
+                    .any(|op| matches!(op, be_block_protocol::Op::HoldObjects { .. }))
+            })
 }
 
 /// Whether a request sends an open block's edits to the server, to order.
