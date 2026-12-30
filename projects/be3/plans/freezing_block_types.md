@@ -37,7 +37,7 @@ Freezing a root freezes all it holds, so they are more than their names say:
 5. **Freeze the canvas**, with a new snapshot.
    Depends on: step 4 (components hold `DatabaseValue`) and step 3 of
    projects/be3/plans/sheets_in_the_canvas.md (a table on a canvas).
-   Depends on: projects/be3/plans/things_on_a_canvas_hold_things.md (its steps 1 to 3).
+   Depends on: projects/be3/plans/things_on_a_canvas_hold_things.md (its steps 1 and 2).
 
    Before it, each a change of its own:
    - A component whose schema is replaced gets the id of the new one (`Component`'s id is made from it).
@@ -51,8 +51,8 @@ Freezing a root freezes all it holds, so they are more than their names say:
      anything changes.
 
    What an edit writes back whole keeps the fields it does not know, though it is then no longer `Copy`:
-   `CanvasPoint`, `CanvasPathPoint`, `CanvasBinding`, `CanvasTextStyle`, `CanvasGrid`, `CanvasPixel` and
-   `CanvasPointsFrame`, those of them that are left. `CanvasStyle` and `CanvasTransform` are not saved.
+   `CanvasPoint`, `CanvasArea`, `CanvasBinding`, `CanvasTextStyle`, `CanvasGrid` and `CanvasPixel`, those of
+   them that are left. `CanvasStyle`, `CanvasTransform` and `CanvasPathPoint` are not saved.
 
    A test holds what changes old drawings with the same bytes: the text sizes behind S, M, L and XL, the
    text inset, `BINDING_GAP`, dashes and arrowheads, the outline a stroke gets from its pressures, and the

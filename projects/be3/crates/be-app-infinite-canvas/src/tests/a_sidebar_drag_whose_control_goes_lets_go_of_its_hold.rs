@@ -5,8 +5,11 @@ use be_sdk_beui::beui::Vec2;
 fn a_sidebar_drag_whose_control_goes_lets_go_of_its_hold() {
     let shape = |id: u128, x: f32| {
         let mut shape = entity(Uuid::from_u128(id));
-        shape.transform =
-            CanvasTransform::new(CanvasPoint::new(x, 0.0), CanvasPoint::new(120.0, 80.0), 0.0);
+        shape.set_transform(CanvasTransform::new(
+            CanvasPoint::new(x, 0.0),
+            CanvasPoint::new(120.0, 80.0),
+            0.0,
+        ));
         shape.style.fill = CanvasFill::Solid;
         shape
     };

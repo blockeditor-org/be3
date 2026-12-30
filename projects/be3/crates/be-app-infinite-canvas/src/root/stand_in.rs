@@ -14,7 +14,7 @@ use uuid::Uuid;
 use super::canvas::palette;
 use super::paint::{PLACEHOLDER, drawn_bounds, resolve_color, with_opacity};
 use super::state::CanvasState;
-use crate::geometry::{WorldRect, entity_bounds};
+use crate::geometry::{WorldRect, entity_bounds, point};
 
 /// The most points a line's stand-in goes through.
 const LINE_POINTS: usize = 8;
@@ -51,10 +51,10 @@ impl StandIn {
             return None;
         }
         let style = entity.style;
-        let size = Vec2::new(entity.transform.size.x, entity.transform.size.y);
-        let center = pos2(entity.transform.center.x, entity.transform.center.y);
+        let size = Vec2::new(entity.transform().size.x, entity.transform().size.y);
+        let center = pos2(entity.transform().center.x, entity.transform().center.y);
         let mut rect = Rect::from_center_size(center, size);
-        let mut rotation = entity.transform.rotation;
+        let mut rotation = entity.transform().rotation;
         let look = match entity.shape {
             CanvasShape::Rectangle => Look::Box {
                 radius: style.corner_radius,
@@ -64,14 +64,14 @@ impl StandIn {
             },
             CanvasShape::Diamond => Look::Diamond,
             CanvasShape::Path | CanvasShape::Freehand => {
-                let points = entity.world_points();
+                let points = match entity.shape {
+                    CanvasShape::Freehand => entity.world_stroke(),
+                    _ => entity.world_points().iter().map(|at| at.at()).collect(),
+                };
                 let last = points.len().checked_sub(1)?;
                 let step = last.div_ceil(LINE_POINTS - 1).max(1);
                 let kept = (0..last).step_by(step).chain([last]);
-                Look::Line(
-                    kept.map(|index| pos2(points[index].x, points[index].y))
-                        .collect(),
-                )
+                Look::Line(kept.map(|index| point(points[index])).collect())
             }
             CanvasShape::Text => Look::Text,
             CanvasShape::Image | CanvasShape::Block => Look::Block(entity.block),

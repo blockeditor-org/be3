@@ -15,7 +15,11 @@ fn counters(at: &[CanvasPoint]) -> impl FnMut(f32) -> usize + use<> {
             embedded.shape = CanvasShape::Editor;
             let block = Uuid::from_u128(1_000 + id);
             embedded.block = Some(block);
-            embedded.transform = CanvasTransform::new(*at, CanvasPoint::new(200.0, 160.0), 0.0);
+            embedded.set_transform(CanvasTransform::new(
+                *at,
+                CanvasPoint::new(200.0, 160.0),
+                0.0,
+            ));
             (
                 embedded,
                 BlockInfo::new(block, block_type, BlockParent::Root),

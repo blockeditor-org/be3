@@ -12,8 +12,11 @@ fn the_outer_canvass_commands_do_nothing_from_when_an_editor_in_it_is_entered() 
     let mut card = entity(Uuid::from_u128(1));
     card.shape = CanvasShape::Editor;
     card.block = Some(counter);
-    card.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(240.0, 180.0), 0.0);
+    card.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(240.0, 180.0),
+        0.0,
+    ));
     let info = BlockInfo::new(counter, CounterContent::CONTENT_TYPE, BlockParent::Root);
     let mut editor = open(&Canvas::with_entities([card]), false, &[info]);
     for _ in 0..2 {

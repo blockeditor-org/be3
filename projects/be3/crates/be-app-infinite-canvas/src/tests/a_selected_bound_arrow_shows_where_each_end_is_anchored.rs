@@ -4,17 +4,17 @@ use be_type_infinite_canvas::{BINDING_GAP, CanvasBinding};
 #[test]
 fn a_selected_bound_arrow_shows_where_each_end_is_anchored() {
     let mut from = card();
-    from.transform = CanvasTransform::new(
+    from.set_transform(CanvasTransform::new(
         CanvasPoint::new(-150.0, 0.0),
         CanvasPoint::new(100.0, 80.0),
         0.0,
-    );
+    ));
     let mut to = shaped(Uuid::from_u128(2), CanvasShape::Ellipse);
-    to.transform = CanvasTransform::new(
+    to.set_transform(CanvasTransform::new(
         CanvasPoint::new(150.0, 40.0),
         CanvasPoint::new(120.0, 100.0),
         0.0,
-    );
+    ));
     let mut arrow = path(
         Uuid::from_u128(3),
         &[
@@ -43,7 +43,7 @@ fn a_selected_bound_arrow_shows_where_each_end_is_anchored() {
             .expect("the arrow is on the canvas"),
     );
     let outside = |shape: &CanvasEntity, at: CanvasPoint| {
-        !shape.shape.contains_local(shape.transform.to_local(at))
+        !shape.shape.contains_local(shape.transform().to_local(at))
     };
     assert!(
         outside(&from, tail) && outside(&to, head),

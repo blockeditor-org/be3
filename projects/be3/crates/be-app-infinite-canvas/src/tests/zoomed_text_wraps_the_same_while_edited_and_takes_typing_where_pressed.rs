@@ -41,8 +41,11 @@ fn zoomed_text_wraps_the_same_while_edited_and_takes_typing_where_pressed() {
     let text = "The quick brown fox jumps over the lazy dog and runs off again";
     let mut note = entity(Uuid::from_u128(1));
     note.shape = CanvasShape::Text;
-    note.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(150.0, 140.0), 0.0);
+    note.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(150.0, 140.0),
+        0.0,
+    ));
     note.text_style = CanvasTextStyle {
         wrap: true,
         ..CanvasTextStyle::default()

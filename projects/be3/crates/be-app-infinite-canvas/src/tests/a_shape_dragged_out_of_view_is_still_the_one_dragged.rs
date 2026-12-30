@@ -13,7 +13,7 @@ fn a_shape_dragged_out_of_view_is_still_the_one_dragged() {
     let to = from + Vec2::new(60.0, 40.0);
     editor.down(from, PointerButton::Primary);
     editor.step(vec![Input::PointerMoved(to)]);
-    let moved = entities(&editor)[0].transform.center;
+    let moved = entities(&editor)[0].transform().center;
     assert!(moved.x > 0.0, "the drag began");
 
     let size = editor.rect().size();
@@ -21,11 +21,11 @@ fn a_shape_dragged_out_of_view_is_still_the_one_dragged() {
     editor.run();
     let away = to + Vec2::new(10.0, 0.0);
     editor.step(vec![Input::PointerMoved(away)]);
-    let far = entities(&editor)[0].transform.center;
+    let far = entities(&editor)[0].transform().center;
     editor.up(away, PointerButton::Primary);
     editor.settle();
     assert_eq!(
-        entities(&editor)[0].transform.center,
+        entities(&editor)[0].transform().center,
         far,
         "let go of there"
     );
@@ -33,7 +33,7 @@ fn a_shape_dragged_out_of_view_is_still_the_one_dragged() {
     editor.run();
     undo(&mut editor);
     assert_eq!(
-        entities(&editor)[0].transform.center,
+        entities(&editor)[0].transform().center,
         CanvasPoint::default(),
         "one step undoes the whole drag"
     );

@@ -28,7 +28,7 @@ fn the_pen_tool_draws_a_stylus_stroke_as_wide_as_it_is_pressed() {
     let entities = entities(&editor);
     assert_eq!(entities.len(), 1, "the stroke adds one entity");
     assert_eq!(entities[0].shape, CanvasShape::Freehand);
-    let (points, pressures) = (&entities[0].points, &entities[0].pressures);
+    let (points, pressures) = (entities[0].stroke(), &entities[0].pressures);
     assert_eq!(points.len(), 11, "every move of the pen is a point");
     assert_eq!(
         pressures.len(),

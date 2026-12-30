@@ -10,8 +10,11 @@ fn a_live_editor_works_in_place_and_a_pan_and_zoom_one_takes_the_frame_when_clic
     let mut placed = entity(Uuid::from_u128(1));
     placed.shape = CanvasShape::Editor;
     placed.block = Some(counter);
-    placed.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(240.0, 180.0), 0.0);
+    placed.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(240.0, 180.0),
+        0.0,
+    ));
     let mut editor = open(
         &Canvas::with_entities([placed]),
         false,

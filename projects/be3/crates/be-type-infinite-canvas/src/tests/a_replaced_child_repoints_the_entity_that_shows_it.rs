@@ -8,13 +8,8 @@ fn a_replaced_child_repoints_the_entity_that_shows_it() {
     let new = Uuid::from_u128(0x0200_0000_0000_4000_8000_0000_0000_0012);
     let mut content = CanvasContent::default();
     for block in [Some(old), None] {
-        let entity = CanvasEntity {
-            block,
-            ..CanvasEntity::new(
-                CanvasShape::Editor,
-                CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(1.0, 1.0), 0.0),
-            )
-        };
+        let mut entity = CanvasEntity::new(CanvasShape::Editor, rectangle().transform());
+        entity.block = block;
         let edit = Canvas::edit_in(
             &content,
             &InfiniteCanvasOperation::Add {

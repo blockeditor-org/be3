@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_block_model::{
     Anchor, BlockRef, Bounds, Change, Document, Edit, Grid, Item, List, Map, Misread, Model,
-    ObjectId, RichText, Series, marks::Rich,
+    ObjectId, Placed, RichText, Series, marks::Rich,
 };
 use be_wasm_schema::Schema;
 use uuid::Uuid;
@@ -134,9 +134,11 @@ impl CanvasShape {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+/// A point of a path, `id` its own for as long as it is there.
+#[derive(Clone, Copy, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct CanvasPathPoint {
+    pub id: Uuid,
     pub x: f32,
     pub y: f32,
     pub handle_in: Option<CanvasPoint>,
@@ -144,8 +146,9 @@ pub struct CanvasPathPoint {
 }
 
 impl CanvasPathPoint {
-    pub const fn new(at: CanvasPoint) -> Self {
+    pub fn new(at: CanvasPoint) -> Self {
         Self {
+            id: Uuid::new_v4(),
             x: at.x,
             y: at.y,
             handle_in: None,
@@ -160,11 +163,29 @@ impl CanvasPathPoint {
     pub fn map(self, mut place: impl FnMut(CanvasPoint) -> CanvasPoint) -> Self {
         let at = place(self.at());
         Self {
+            id: self.id,
             x: at.x,
             y: at.y,
             handle_in: self.handle_in.map(&mut place),
             handle_out: self.handle_out.map(&mut place),
         }
+    }
+
+    /// It with its handles, itself at `at`.
+    pub fn moved_to(self, at: CanvasPoint) -> Self {
+        let by = CanvasPoint::new(at.x - self.x, at.y - self.y);
+        Self {
+            x: at.x,
+            y: at.y,
+            ..self.map(|held| CanvasPoint::new(held.x + by.x, held.y + by.y))
+        }
+    }
+
+    /// Itself and its handles.
+    pub fn reach(self) -> impl Iterator<Item = CanvasPoint> {
+        [Some(self.at()), self.handle_in, self.handle_out]
+            .into_iter()
+            .flatten()
     }
 }
 
@@ -403,85 +424,52 @@ impl CanvasStyle {
     }
 }
 
+/// A box in a thing's own space.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
 #[schema(unfrozen)]
-pub struct CanvasPointsFrame {
-    pub center: CanvasPoint,
+pub struct CanvasArea {
+    pub min: CanvasPoint,
     pub size: CanvasPoint,
 }
 
-impl CanvasPointsFrame {
-    fn around(points: &[CanvasPathPoint]) -> Option<Self> {
+impl CanvasArea {
+    pub fn centered(center: CanvasPoint, size: CanvasPoint) -> Self {
+        Self {
+            min: CanvasPoint::new(center.x - size.x * 0.5, center.y - size.y * 0.5),
+            size,
+        }
+    }
+
+    /// The smallest around all of `points`, at least one unit wide and high, or none at all
+    /// without a point.
+    fn around(points: impl IntoIterator<Item = CanvasPoint>) -> Self {
         let mut low = CanvasPoint::new(f32::INFINITY, f32::INFINITY);
         let mut high = CanvasPoint::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
-        for point in points {
-            for at in [Some(point.at()), point.handle_in, point.handle_out]
-                .into_iter()
-                .flatten()
-            {
-                low = CanvasPoint::new(low.x.min(at.x), low.y.min(at.y));
-                high = CanvasPoint::new(high.x.max(at.x), high.y.max(at.y));
-            }
+        for at in points {
+            low = CanvasPoint::new(low.x.min(at.x), low.y.min(at.y));
+            high = CanvasPoint::new(high.x.max(at.x), high.y.max(at.y));
         }
-        low.x.is_finite().then(|| Self {
-            center: CanvasPoint::new((low.x + high.x) * 0.5, (low.y + high.y) * 0.5),
-            size: CanvasPoint::new((high.x - low.x).max(1.0), (high.y - low.y).max(1.0)),
-        })
-    }
-
-    fn normalized(self, at: CanvasPoint) -> CanvasPoint {
-        CanvasPoint::new(
-            (at.x - self.center.x) / self.size.x,
-            (at.y - self.center.y) / self.size.y,
+        if !low.x.is_finite() {
+            return Self::default();
+        }
+        Self::centered(
+            CanvasPoint::new((low.x + high.x) * 0.5, (low.y + high.y) * 0.5),
+            CanvasPoint::new((high.x - low.x).max(1.0), (high.y - low.y).max(1.0)),
         )
     }
 
-    fn fills(self, transform: CanvasTransform) -> bool {
-        transform == CanvasTransform::new(self.center, self.size, 0.0)
-    }
-
-    fn place(self, transform: CanvasTransform, world: CanvasPoint) -> CanvasPoint {
-        if self.fills(transform) {
-            return world;
-        }
-        let local = transform.to_local(world);
+    fn center(self) -> CanvasPoint {
         CanvasPoint::new(
-            self.center.x + local.x * self.size.x,
-            self.center.y + local.y * self.size.y,
+            self.min.x + self.size.x * 0.5,
+            self.min.y + self.size.y * 0.5,
         )
     }
 
-    fn grown(self, points: &[CanvasPathPoint]) -> Self {
-        let corner = |sign: f32| {
-            CanvasPathPoint::new(CanvasPoint::new(
-                self.center.x + sign * self.size.x * 0.5,
-                self.center.y + sign * self.size.y * 0.5,
-            ))
-        };
-        let mut around = vec![corner(-1.0), corner(1.0)];
-        around.extend_from_slice(points);
-        Self::around(&around).unwrap_or(self)
-    }
-
-    fn transform_for(self, transform: CanvasTransform, grown: Self) -> CanvasTransform {
-        if self.fills(transform) {
-            return CanvasTransform::new(grown.center, grown.size, 0.0);
-        }
-        let scale = CanvasPoint::new(
-            transform.size.x / self.size.x,
-            transform.size.y / self.size.y,
-        );
-        let shift = rotated(
-            CanvasPoint::new(
-                (grown.center.x - self.center.x) * scale.x,
-                (grown.center.y - self.center.y) * scale.y,
-            ),
-            transform.rotation,
-        );
-        CanvasTransform::new(
-            CanvasPoint::new(transform.center.x + shift.x, transform.center.y + shift.y),
-            CanvasPoint::new(grown.size.x * scale.x, grown.size.y * scale.y),
-            transform.rotation,
+    /// `at`, where it lies in `to` as it does in this one.
+    fn carried(self, at: CanvasPoint, to: Self) -> CanvasPoint {
+        CanvasPoint::new(
+            to.min.x + (at.x - self.min.x) / self.size.x.max(0.001) * to.size.x,
+            to.min.y + (at.y - self.min.y) / self.size.y.max(0.001) * to.size.y,
         )
     }
 }
@@ -499,13 +487,20 @@ pub struct CanvasComponent {
 #[schema(unfrozen)]
 pub struct CanvasEntity {
     pub id: Uuid,
-    pub transform: CanvasTransform,
+    /// Where its own space lies on the canvas, and how that is turned. What is written of its place:
+    /// `transform` and `set_transform` say it as a box.
+    position: CanvasPoint,
+    rotation: f32,
+    /// Its box in its own space. One made of points has the box around them.
+    area: CanvasArea,
     pub shape: CanvasShape,
     pub block: Option<Uuid>,
     pub scale: f32,
-    pub points: Vec<CanvasPathPoint>,
+    /// A path's points, in its own space.
+    path: Vec<CanvasPathPoint>,
+    /// What a pen went through, in its own space, with how hard it pressed at each.
+    stroke: Vec<CanvasPoint>,
     pub pressures: Vec<f32>,
-    pub points_frame: Option<CanvasPointsFrame>,
     pub bindings: [Option<CanvasBinding>; 2],
     #[schema(with = Rich)]
     pub text: RichText,
@@ -649,12 +644,17 @@ pub struct Canvas {
 #[schema(unfrozen)]
 pub struct Entity {
     pub shape: Option<CanvasShape>,
-    pub center: CanvasPoint,
-    pub size: CanvasPoint,
-    pub rotation: f32,
+    /// Where the thing's own space lies in that of what holds it, and how it is turned there, in
+    /// radians. All else of the thing is in its own space.
+    pub position: Placed<CanvasPoint>,
+    pub rotation: Placed<f32>,
+    /// Its box, but for one made of points, whose box is around them.
+    pub area: CanvasArea,
     pub block: Option<BlockRef>,
     pub scale: f32,
-    pub points: Series<CanvasPathPoint>,
+    pub path: List<PathPoint>,
+    pub stroke: Series<CanvasPoint>,
+    /// How hard the pen pressed at each point of `stroke`, from 0 to 1.
     pub pressures: Series<f32>,
     pub start_binding: Option<CanvasBinding>,
     pub end_binding: Option<CanvasBinding>,
@@ -678,10 +678,38 @@ pub struct Entity {
     pub group_id: Option<Uuid>,
     pub locked: bool,
     pub components: List<Component>,
-    pub points_frame: Option<CanvasPointsFrame>,
     pub pixels: Grid<[u8; 4]>,
     #[schema(unknown)]
     pub misread: Option<Misread>,
+}
+
+/// A point of a path and its handles, in the path's own space.
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+pub struct PathPoint {
+    pub at: CanvasPoint,
+    pub handle_in: Option<CanvasPoint>,
+    pub handle_out: Option<CanvasPoint>,
+}
+
+impl PathPoint {
+    fn of(point: CanvasPathPoint) -> Self {
+        Self {
+            at: point.at(),
+            handle_in: point.handle_in,
+            handle_out: point.handle_out,
+        }
+    }
+
+    fn view(&self, id: ObjectId) -> CanvasPathPoint {
+        CanvasPathPoint {
+            id: id.as_uuid(),
+            x: self.at.x,
+            y: self.at.y,
+            handle_in: self.handle_in,
+            handle_out: self.handle_out,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -699,12 +727,19 @@ impl Entity {
         let style = entity.style;
         Self {
             shape: Some(entity.shape),
-            center: entity.transform.center,
-            size: entity.transform.size,
-            rotation: entity.transform.rotation,
+            position: Placed(entity.position),
+            rotation: Placed(entity.rotation),
+            area: match entity.shape.has_points() {
+                true => CanvasArea::default(),
+                false => entity.area,
+            },
             block: entity.block.map(BlockRef),
             scale: entity.scale,
-            points: entity.points.clone().into(),
+            path: List::with_ids(
+                (entity.path.iter())
+                    .map(|point| (ObjectId::from_uuid(point.id), PathPoint::of(*point))),
+            ),
+            stroke: entity.stroke.clone().into(),
             pressures: entity.pressures.clone().into(),
             start_binding: entity.bindings[0],
             end_binding: entity.bindings[1],
@@ -728,41 +763,31 @@ impl Entity {
             group_id: entity.group_id,
             locked: entity.locked,
             components: entity.components.iter().map(Component::of).collect(),
-            points_frame: entity.points_frame,
             pixels: Grid::default(),
             misread: None,
         }
     }
 
-    fn placed(entity: &CanvasEntity, pixels: Option<&CanvasRaster>) -> Self {
-        let mut held = Self::of(entity);
+    fn with_pixels(mut entity: CanvasEntity, pixels: Option<&CanvasRaster>) -> Self {
         if entity.shape != CanvasShape::Raster {
-            return held;
+            return Self::of(&entity);
         }
-        held.rotation = 0.0;
-        let size = entity.transform.size;
-        match pixels {
-            Some(raster) => {
-                held.pixels = raster.grid().clone();
-                if !(size.x.is_finite() && size.y.is_finite() && size.x != 0.0 && size.y != 0.0) {
-                    let transform = CanvasTransform::raster(
-                        entity.transform.center,
-                        raster.width(),
-                        raster.height(),
-                    );
-                    held.center = transform.center;
-                    held.size = transform.size;
-                }
-            }
-            None => {
-                let (width, height) = raster_dimensions(size);
-                let transform = CanvasTransform::raster(entity.transform.center, width, height);
-                held.center = transform.center;
-                held.size = transform.size;
-                held.pixels = Grid::new(Bounds::new(0, 0, u32::from(width), u32::from(height)));
-            }
+        let CanvasTransform { center, size, .. } = entity.transform();
+        let given = size.x.is_finite() && size.y.is_finite() && size.x != 0.0 && size.y != 0.0;
+        let (width, height) = match pixels {
+            Some(raster) => (raster.width(), raster.height()),
+            None => raster_dimensions(size),
+        };
+        if pixels.is_none() || !given {
+            entity.set_transform(CanvasTransform::raster(center, width, height));
         }
-        held
+        Self {
+            pixels: match pixels {
+                Some(raster) => raster.grid().clone(),
+                None => Grid::new(Bounds::new(0, 0, u32::from(width), u32::from(height))),
+            },
+            ..Self::of(&entity)
+        }
     }
 
     pub fn raster(&self) -> Option<CanvasRaster> {
@@ -773,13 +798,14 @@ impl Entity {
     }
 
     pub fn view(&self, id: ObjectId) -> Option<CanvasEntity> {
-        let transform = CanvasTransform::new(self.center, self.size, self.rotation);
         // One with a component not all read is itself so, as an entity is written with those it has.
         let components = self.components.iter().map(|component| component.misread);
         let misread = components.chain([self.misread]).max().flatten();
         let Some(shape) = self.shape else {
             return misread.map(|held| CanvasEntity {
-                id: id.as_uuid(),
+                position: self.position.0,
+                rotation: self.rotation.0,
+                area: self.area,
                 placeholder: be_block_content::unread(held).to_owned(),
                 style: CanvasStyle {
                     stroke_style: CanvasStrokeStyle::Dashed,
@@ -789,18 +815,22 @@ impl Entity {
                 group_id: self.group_id,
                 locked: self.locked,
                 misread,
-                ..CanvasEntity::new(CanvasShape::Rectangle, transform)
+                ..CanvasEntity::blank(id.as_uuid(), CanvasShape::Rectangle)
             });
         };
-        Some(CanvasEntity {
+        let mut entity = CanvasEntity {
             id: id.as_uuid(),
-            transform,
+            position: self.position.0,
+            rotation: self.rotation.0,
+            area: self.area,
             shape,
             block: self.block.map(|block| block.0),
             scale: self.scale,
-            points: self.points.to_vec(),
+            path: (self.path.iter())
+                .map(|point| point.view(point.id))
+                .collect(),
+            stroke: self.stroke.to_vec(),
             pressures: self.pressures.to_vec(),
-            points_frame: self.points_frame,
             bindings: [self.start_binding, self.end_binding],
             text: self.text.clone(),
             placeholder: self.placeholder.clone(),
@@ -829,7 +859,9 @@ impl Entity {
                 .iter()
                 .filter_map(|component| component.view())
                 .collect(),
-        })
+        };
+        entity.surround_points();
+        Some(entity)
     }
 }
 
@@ -905,7 +937,7 @@ impl Canvas {
                     .map(|entity| {
                         (
                             ObjectId::from_uuid(entity.id),
-                            Entity::placed(&normalized_entity(entity), None),
+                            Entity::with_pixels(normalized_entity(entity), None),
                         )
                     }),
             ),
@@ -956,8 +988,8 @@ impl Canvas {
                         ObjectId::from_uuid(entity.id),
                         ObjectId::ROOT,
                         Anchor::End,
-                        &Entity::placed(
-                            &normalized_entity(entity.as_ref().clone()),
+                        &Entity::with_pixels(
+                            normalized_entity(entity.as_ref().clone()),
                             pixels.as_ref(),
                         ),
                     )
@@ -970,54 +1002,18 @@ impl Canvas {
                     let Some(held) = held(update.id) else {
                         return Vec::new();
                     };
-                    let Some(mut shown) = held.view(held.id) else {
+                    let Some(stored) = held.view(held.id) else {
                         return Vec::new();
                     };
+                    let mut shown = stored.clone();
                     shown.follow(unbound);
                     if shown.shape == CanvasShape::Raster || update.shape == CanvasShape::Raster {
                         update.shape = shown.shape;
                     }
-                    update_entity(content, &held, &shown, &update)
+                    update_entity(content, &held, &stored, &shown, &update)
                 })
                 .collect(),
-            InfiniteCanvasOperation::Remove { ids } => {
-                let removed: HashSet<Uuid> = ids
-                    .iter()
-                    .copied()
-                    .filter(|id| content.tree().contains(ObjectId::from_uuid(*id)))
-                    .collect();
-                let mut changes: Vec<Change> = removed
-                    .iter()
-                    .map(|id| Change::remove(ObjectId::from_uuid(*id)))
-                    .collect();
-                let bound_to_removed = |binding: &Option<CanvasBinding>| {
-                    binding.is_some_and(|binding| removed.contains(&binding.entity))
-                };
-                for (object, fields) in content.fields_in(ObjectId::ROOT, Self::ENTITIES) {
-                    let ends = [
-                        fields.field(Entity::START_BINDING),
-                        fields.field(Entity::END_BINDING),
-                    ];
-                    if removed.contains(&object.as_uuid()) || !ends.iter().any(bound_to_removed) {
-                        continue;
-                    }
-                    let Some(held) = held(object.as_uuid()) else {
-                        continue;
-                    };
-                    let Some(entity) = held.view(object) else {
-                        continue;
-                    };
-                    let mut kept = entity.clone();
-                    kept.follow(unbound);
-                    for binding in &mut kept.bindings {
-                        if bound_to_removed(binding) {
-                            *binding = None;
-                        }
-                    }
-                    changes.extend(update_entity(content, &held, &entity, &kept));
-                }
-                Edit(changes)
-            }
+            InfiniteCanvasOperation::Remove { ids } => Edit(Self::without(content, ids)),
             InfiniteCanvasOperation::Reorder { ids, movement } => {
                 let order = Self::order(content);
                 Self::reorder_to(&order, &reordered(&order, ids, *movement), ids)
@@ -1066,6 +1062,45 @@ impl Canvas {
         }
     }
 
+    /// The changes that remove the entities of `ids`, and leave the ends of what is bound to them
+    /// where they are.
+    fn without(content: &CanvasContent, ids: &[Uuid]) -> Vec<Change> {
+        let entity = |id: Uuid| {
+            let object = ObjectId::from_uuid(id);
+            content.read::<Entity>(object)?.view(object)
+        };
+        let removed: HashSet<Uuid> = (ids.iter().copied())
+            .filter(|id| content.tree().contains(ObjectId::from_uuid(*id)))
+            .collect();
+        let mut changes: Vec<Change> = (removed.iter())
+            .map(|id| Change::remove(ObjectId::from_uuid(*id)))
+            .collect();
+        let goes = |binding: &Option<CanvasBinding>| {
+            binding.is_some_and(|binding| removed.contains(&binding.entity))
+        };
+        for (object, fields) in content.fields_in(ObjectId::ROOT, Self::ENTITIES) {
+            let ends = [
+                fields.field(Entity::START_BINDING),
+                fields.field(Entity::END_BINDING),
+            ];
+            if removed.contains(&object.as_uuid()) || !ends.iter().any(goes) {
+                continue;
+            }
+            let Some(stored) = entity(object.as_uuid()) else {
+                continue;
+            };
+            let mut kept = stored.clone();
+            kept.follow(entity);
+            for (end, field) in [(0, Entity::START_BINDING), (1, Entity::END_BINDING)] {
+                if goes(&kept.bindings[end]) {
+                    changes.push(field.set(object, &None));
+                }
+            }
+            changes.extend(path_changes(object, &stored.path, &kept.path));
+        }
+        changes
+    }
+
     fn repaint(
         content: &CanvasContent,
         id: Uuid,
@@ -1098,24 +1133,21 @@ impl Canvas {
             held.bounds(),
             raster::resized(held.bounds(), width, height, anchor),
         );
-        let center: CanvasPoint = content.field(object, Entity::CENTER);
-        let size: CanvasPoint = content.field(object, Entity::SIZE);
+        let area: CanvasArea = content.field(object, Entity::AREA);
         let pixel = CanvasPoint::new(
-            size.x / f32::from(held.width()),
-            size.y / f32::from(held.height()),
+            area.size.x / f32::from(held.width()),
+            area.size.y / f32::from(held.height()),
         );
-        let corner = CanvasPoint::new(
-            center.x - size.x * 0.5 + (new.left - old.left) as f32 * pixel.x,
-            center.y - size.y * 0.5 + (new.top - old.top) as f32 * pixel.y,
-        );
-        let size = CanvasPoint::new(f32::from(width) * pixel.x, f32::from(height) * pixel.y);
+        let resized = CanvasArea {
+            min: CanvasPoint::new(
+                area.min.x + (new.left - old.left) as f32 * pixel.x,
+                area.min.y + (new.top - old.top) as f32 * pixel.y,
+            ),
+            size: CanvasPoint::new(f32::from(width) * pixel.x, f32::from(height) * pixel.y),
+        };
         Edit(vec![
             Entity::PIXELS.reshape(object, new),
-            Entity::CENTER.set(
-                object,
-                &CanvasPoint::new(corner.x + size.x * 0.5, corner.y + size.y * 0.5),
-            ),
-            Entity::SIZE.set(object, &size),
+            Entity::AREA.set(object, &resized),
         ])
     }
 
@@ -1125,35 +1157,21 @@ impl Canvas {
         points: &[CanvasPoint],
         pressures: &[f32],
     ) -> Edit {
-        let (Some(frame), Some(held_points), Some(held_pressures)) = (
-            content.field(object, Entity::POINTS_FRAME),
-            content.series(object, Entity::POINTS),
+        let (Some(held_points), Some(held_pressures)) = (
+            content.series(object, Entity::STROKE),
             content.series(object, Entity::PRESSURES),
         ) else {
             return Edit::default();
         };
-        let transform = CanvasTransform::new(
-            content.field(object, Entity::CENTER),
-            content.field(object, Entity::SIZE),
-            content.field(object, Entity::ROTATION),
-        );
-        let added: Vec<CanvasPathPoint> = points
-            .iter()
-            .map(|world| CanvasPathPoint::new(frame.place(transform, *world)))
+        let position = content.field(object, Entity::POSITION).0;
+        let rotation = content.field(object, Entity::ROTATION).0;
+        let added: Vec<CanvasPoint> = (points.iter())
+            .map(|at| into_space(position, rotation, *at))
             .collect();
-        let Some(appended) = Entity::POINTS.append(object, held_points, &added) else {
-            return Edit::default();
-        };
-        let mut changes = vec![appended];
-        changes.extend(Entity::PRESSURES.append(object, held_pressures, pressures));
-        let grown = frame.grown(&added);
-        if grown != frame {
-            let resized = frame.transform_for(transform, grown);
-            changes.push(Entity::POINTS_FRAME.set(object, &Some(grown)));
-            changes.push(Entity::CENTER.set(object, &resized.center));
-            changes.push(Entity::SIZE.set(object, &resized.size));
-        }
-        Edit(changes)
+        (Entity::STROKE.append(object, held_points, &added))
+            .into_iter()
+            .chain(Entity::PRESSURES.append(object, held_pressures, pressures))
+            .collect()
     }
 
     fn order(content: &CanvasContent) -> Vec<Uuid> {
@@ -1221,6 +1239,7 @@ impl Canvas {
 fn update_entity(
     content: &CanvasContent,
     held: &be_block_model::Item<Entity>,
+    stored: &CanvasEntity,
     shown: &CanvasEntity,
     update: &CanvasEntity,
 ) -> Vec<Change> {
@@ -1234,19 +1253,27 @@ fn update_entity(
         };
     }
     write!(SHAPE, Some(shown.shape), Some(update.shape));
-    write!(CENTER, shown.transform.center, update.transform.center);
-    write!(SIZE, shown.transform.size, update.transform.size);
-    write!(
-        ROTATION,
-        shown.transform.rotation,
-        update.transform.rotation
-    );
+    let list = Canvas::ENTITIES.of(ObjectId::ROOT);
+    if shown.position != update.position {
+        changes.push(Entity::POSITION.set_in_list(list, id, &update.position));
+    }
+    if shown.rotation != update.rotation {
+        changes.push(Entity::ROTATION.set_in_list(list, id, &update.rotation));
+    }
+    if !update.shape.has_points() {
+        write!(AREA, shown.area, update.area);
+    }
     write!(BLOCK, shown.block.map(BlockRef), update.block.map(BlockRef));
     write!(SCALE, shown.scale, update.scale);
-    if shown.points != update.points
+    // An end that is bound is where it was left: an edit of the path, or of what it is bound to,
+    // leaves it where it shows.
+    if shown.path != update.path || shown.bindings != update.bindings {
+        changes.extend(path_changes(id, &stored.path, &update.path));
+    }
+    if shown.stroke != update.stroke
         && let Some(change) = content
-            .series(id, Entity::POINTS)
-            .and_then(|points| Entity::POINTS.update(id, points, &update.points))
+            .series(id, Entity::STROKE)
+            .and_then(|stroke| Entity::STROKE.update(id, stroke, &update.stroke))
     {
         changes.push(change);
     }
@@ -1257,7 +1284,6 @@ fn update_entity(
     {
         changes.push(change);
     }
-    write!(POINTS_FRAME, shown.points_frame, update.points_frame);
     write!(START_BINDING, shown.bindings[0], update.bindings[0]);
     write!(END_BINDING, shown.bindings[1], update.bindings[1]);
     write!(PLACEHOLDER, shown.placeholder, update.placeholder);
@@ -1289,6 +1315,43 @@ fn moved_links(component: &Item<Component>, old: Uuid, new: Option<Uuid>) -> Vec
     links
         .map(|(link, linked)| Component::LINKS.put(component.id, &link, linked.as_ref()))
         .collect()
+}
+
+/// The changes that make the path of `entity`, which is `stored`, `wanted`: each point's alone, so
+/// that two people who bend it in different places both do.
+fn path_changes(
+    entity: ObjectId,
+    stored: &[CanvasPathPoint],
+    wanted: &[CanvasPathPoint],
+) -> Vec<Change> {
+    let mut changes = Vec::new();
+    let kept: HashSet<Uuid> = wanted.iter().map(|point| point.id).collect();
+    let gone = stored.iter().filter(|point| !kept.contains(&point.id));
+    changes.extend(gone.map(|point| Change::remove(ObjectId::from_uuid(point.id))));
+    let held: HashMap<Uuid, &CanvasPathPoint> =
+        stored.iter().map(|point| (point.id, point)).collect();
+    let mut anchor = Anchor::Start;
+    for point in wanted {
+        let id = ObjectId::from_uuid(point.id);
+        match held.get(&point.id) {
+            Some(was) => {
+                if was.at() != point.at() {
+                    changes.push(PathPoint::AT.set(id, &point.at()));
+                }
+                if was.handle_in != point.handle_in {
+                    changes.push(PathPoint::HANDLE_IN.set(id, &point.handle_in));
+                }
+                if was.handle_out != point.handle_out {
+                    changes.push(PathPoint::HANDLE_OUT.set(id, &point.handle_out));
+                }
+            }
+            None => {
+                changes.push(Entity::PATH.insert_as(id, entity, anchor, &PathPoint::of(*point)))
+            }
+        }
+        anchor = Anchor::After(id);
+    }
+    changes
 }
 
 fn update_components(held: &Item<Entity>, wanted: &[CanvasComponent]) -> Vec<Change> {
@@ -1439,9 +1502,11 @@ impl Root for Canvas {
             ChildChange::Add(_) | ChildChange::Reorder { .. } => None,
             ChildChange::Delete(old) => {
                 let mut changes = Vec::new();
+                let mut gone = Vec::new();
                 for held in document.referencing(ObjectId::ROOT, Self::ENTITIES, old) {
                     if held.block == Some(BlockRef(old)) {
-                        changes.push(Change::remove(held.id));
+                        gone.push(held.id.as_uuid());
+                        continue;
                     }
                     for component in held.components.iter() {
                         if component.schema == Some(BlockRef(old)) {
@@ -1456,6 +1521,7 @@ impl Root for Canvas {
                         changes.extend(moved_links(component, old, None));
                     }
                 }
+                changes.extend(Self::without(document, &gone));
                 Some(Edit(changes))
             }
             ChildChange::Replace { old, new } => {
@@ -1519,29 +1585,37 @@ impl Root for Canvas {
 }
 
 pub fn normalized_entity(mut entity: CanvasEntity) -> CanvasEntity {
+    let mut transform = entity.transform();
     match entity.shape {
         CanvasShape::Editor => {
-            entity.transform.rotation = 0.0;
+            transform.rotation = 0.0;
             if !entity.scale.is_finite() || entity.scale <= 0.0 {
                 entity.scale = 1.0;
             }
         }
-        CanvasShape::Raster => entity.transform.rotation = 0.0,
+        CanvasShape::Raster => transform.rotation = 0.0,
         CanvasShape::Frame => {
-            entity.transform.rotation = 0.0;
-            let size = &mut entity.transform.size;
-            size.x = match size.x.is_finite() {
-                true => size.x.abs().max(1.0),
-                false => 100.0,
-            };
-            size.y = match size.y.is_finite() {
-                true => size.y.abs().max(1.0),
-                false => 100.0,
-            };
+            transform.rotation = 0.0;
+            let size = &mut transform.size;
+            for side in [&mut size.x, &mut size.y] {
+                *side = match side.is_finite() {
+                    true => side.abs().max(1.0),
+                    false => 100.0,
+                };
+            }
         }
         _ => {}
     }
+    entity.set_transform(transform);
     entity
+}
+
+/// `at`, of the space that holds one at `position` turned by `rotation`, in that one.
+fn into_space(position: CanvasPoint, rotation: f32, at: CanvasPoint) -> CanvasPoint {
+    rotated(
+        CanvasPoint::new(at.x - position.x, at.y - position.y),
+        -rotation,
+    )
 }
 
 impl CanvasEntity {
@@ -1566,16 +1640,27 @@ impl CanvasEntity {
     }
 
     pub fn new(shape: CanvasShape, transform: CanvasTransform) -> Self {
-        let id = Uuid::new_v4();
+        Self {
+            position: transform.center,
+            rotation: transform.rotation,
+            area: CanvasArea::centered(CanvasPoint::default(), transform.size),
+            ..Self::blank(Uuid::new_v4(), shape)
+        }
+    }
+
+    /// One of no size, with nothing said of it.
+    fn blank(id: Uuid, shape: CanvasShape) -> Self {
         Self {
             id,
-            transform,
+            position: CanvasPoint::default(),
+            rotation: 0.0,
+            area: CanvasArea::default(),
             shape,
             block: None,
             scale: 1.0,
-            points: Vec::new(),
+            path: Vec::new(),
+            stroke: Vec::new(),
             pressures: Vec::new(),
-            points_frame: None,
             bindings: [None, None],
             text: RichText::default(),
             placeholder: String::new(),
@@ -1599,61 +1684,219 @@ impl CanvasEntity {
         )
     }
 
-    pub fn path(world: &[CanvasPoint]) -> Self {
-        let mut path = Self::new(CanvasShape::Path, CanvasTransform::default());
-        path.set_world_points(world.iter().copied().map(CanvasPathPoint::new).collect());
+    /// A path through `points` of the canvas.
+    pub fn path(points: &[CanvasPoint]) -> Self {
+        let mut path = Self::blank_at(CanvasShape::Path, points);
+        let points = points
+            .iter()
+            .map(|at| CanvasPathPoint::new(path.inside(*at)));
+        path.set_points(points.collect());
         path
+    }
+
+    /// The same under the name `id`, and its points under names made from it: a copy, or one that
+    /// is made anew for each step of a drag.
+    pub fn with_id(mut self, id: Uuid) -> Self {
+        self.id = id;
+        for (index, point) in (1_u128..).zip(&mut self.path) {
+            point.id = Uuid::from_u128(id.as_u128() ^ (index << 64));
+        }
+        self
+    }
+
+    /// What a pen that went through `points` of the canvas leaves.
+    pub fn pen(points: &[CanvasPoint], pressures: Vec<f32>) -> Self {
+        let mut stroke = Self::blank_at(CanvasShape::Freehand, points);
+        stroke.stroke = points.iter().map(|at| stroke.inside(*at)).collect();
+        stroke.pressures = pressures;
+        stroke.surround_points();
+        stroke
+    }
+
+    /// One whose space begins at the first of `points`.
+    fn blank_at(shape: CanvasShape, points: &[CanvasPoint]) -> Self {
+        Self {
+            position: points.first().copied().unwrap_or_default(),
+            ..Self::blank(Uuid::new_v4(), shape)
+        }
+    }
+
+    /// What tells where the entity `id` is and how it looks from afar: without the words, the
+    /// components and whatever else only its nodes show, for asking of every entity.
+    pub fn outline(content: &CanvasContent, id: Uuid) -> Option<Self> {
+        let object = ObjectId::from_uuid(id);
+        let list = Canvas::ENTITIES.of(ObjectId::ROOT);
+        if content.tree().object(object)?.parent() != Some(list) {
+            return None;
+        }
+        let fields = content.fields_of(object);
+        let Some(shape) = fields.field(Entity::SHAPE) else {
+            return content.read::<Entity>(object)?.view(object);
+        };
+        let mut entity = Self {
+            position: fields.field(Entity::POSITION).0,
+            rotation: fields.field(Entity::ROTATION).0,
+            area: fields.field(Entity::AREA),
+            path: (fields.field(Entity::PATH).iter())
+                .map(|point| point.view(point.id))
+                .collect(),
+            stroke: fields.field(Entity::STROKE).into_vec(),
+            bindings: [
+                fields.field(Entity::START_BINDING),
+                fields.field(Entity::END_BINDING),
+            ],
+            block: fields.field(Entity::BLOCK).map(|block| block.0),
+            text: match shape {
+                CanvasShape::Path => fields.field(Entity::TEXT),
+                _ => RichText::default(),
+            },
+            style: CanvasStyle {
+                stroke_color: fields.field(Entity::STROKE_COLOR),
+                stroke_width: fields.field(Entity::STROKE_WIDTH),
+                fill: fields.field(Entity::FILL),
+                fill_color: fields.field(Entity::FILL_COLOR),
+                opacity: fields.field(Entity::OPACITY),
+                corner_radius: fields.field(Entity::CORNER_RADIUS),
+                look: fields.field(Entity::LOOK),
+                roughness: fields.field(Entity::ROUGHNESS),
+                text_size: fields.field(Entity::TEXT_SIZE),
+                start_arrowhead: fields.field(Entity::START_ARROWHEAD),
+                end_arrowhead: fields.field(Entity::END_ARROWHEAD),
+                ..CanvasStyle::default()
+            },
+            hidden: fields.field(Entity::HIDDEN),
+            group_id: fields.field(Entity::GROUP_ID),
+            ..Self::blank(id, shape)
+        };
+        entity.surround_points();
+        Some(entity)
+    }
+
+    /// Its box on the canvas, before it is turned about the middle of it.
+    pub fn transform(&self) -> CanvasTransform {
+        CanvasTransform::new(
+            self.outside(self.area.center()),
+            self.area.size,
+            self.rotation,
+        )
+    }
+
+    /// Puts it in the box `transform`. A move leaves its own space as it is, and a change of size
+    /// leaves that where it lies, so each is written apart from the other.
+    pub fn set_transform(&mut self, transform: CanvasTransform) {
+        let was = self.transform();
+        if transform == was {
+            return;
+        }
+        let turned = transform.rotation != was.rotation;
+        self.rotation = transform.rotation;
+        if transform.size != was.size {
+            let center = match turned {
+                true => self.area.center(),
+                false => self.inside(transform.center),
+            };
+            let area = CanvasArea::centered(center, transform.size);
+            let old = std::mem::replace(&mut self.area, area);
+            for point in &mut self.path {
+                *point = point.map(|at| old.carried(at, area));
+            }
+            for at in &mut self.stroke {
+                *at = old.carried(*at, area);
+            }
+            self.surround_points();
+        } else if !turned {
+            self.shift(CanvasPoint::new(
+                transform.center.x - was.center.x,
+                transform.center.y - was.center.y,
+            ));
+        }
+        if turned {
+            let middle = self.outside(self.area.center());
+            self.shift(CanvasPoint::new(
+                transform.center.x - middle.x,
+                transform.center.y - middle.y,
+            ));
+        }
+    }
+
+    pub fn shift(&mut self, by: CanvasPoint) {
+        self.position = CanvasPoint::new(self.position.x + by.x, self.position.y + by.y);
+    }
+
+    /// Moves the middle of its box to `center`.
+    pub fn center_at(&mut self, center: CanvasPoint) {
+        self.set_transform(CanvasTransform {
+            center,
+            ..self.transform()
+        });
+    }
+
+    /// Makes its box `size` about the middle of it.
+    pub fn set_size(&mut self, size: CanvasPoint) {
+        self.set_transform(CanvasTransform {
+            size,
+            ..self.transform()
+        });
+    }
+
+    /// Turns it about the middle of its box, to `rotation`.
+    pub fn turn_to(&mut self, rotation: f32) {
+        self.set_transform(CanvasTransform {
+            rotation,
+            ..self.transform()
+        });
+    }
+
+    /// `at` of its own space, on the canvas.
+    pub fn outside(&self, at: CanvasPoint) -> CanvasPoint {
+        let turned = rotated(at, self.rotation);
+        CanvasPoint::new(self.position.x + turned.x, self.position.y + turned.y)
+    }
+
+    /// `at` of the canvas, in its own space.
+    pub fn inside(&self, at: CanvasPoint) -> CanvasPoint {
+        into_space(self.position, self.rotation, at)
     }
 
     pub fn is_frame(&self) -> bool {
         self.shape == CanvasShape::Frame
     }
 
+    /// A path's points in its own space.
+    pub fn points(&self) -> &[CanvasPathPoint] {
+        &self.path
+    }
+
+    pub fn set_points(&mut self, points: Vec<CanvasPathPoint>) {
+        self.path = points;
+        self.surround_points();
+    }
+
+    /// A path's points on the canvas.
     pub fn world_points(&self) -> Vec<CanvasPathPoint> {
-        if self
-            .points_frame
-            .is_some_and(|frame| frame.fills(self.transform))
-        {
-            return self.points.clone();
-        }
-        self.points
-            .iter()
-            .map(|point| point.map(|at| self.transform.to_world(self.local_point(at))))
+        (self.path.iter())
+            .map(|point| point.map(|at| self.outside(at)))
             .collect()
     }
 
-    fn local_point(&self, at: CanvasPoint) -> CanvasPoint {
-        self.points_frame.map_or(at, |frame| frame.normalized(at))
+    /// What the pen went through, in its own space.
+    pub fn stroke(&self) -> &[CanvasPoint] {
+        &self.stroke
     }
 
-    pub fn set_world_points(&mut self, world: Vec<CanvasPathPoint>) {
-        let rotation = self.transform.rotation;
-        let turned: Vec<CanvasPathPoint> = world
-            .iter()
-            .map(|point| point.map(|at| rotated(at, -rotation)))
-            .collect();
-        self.points_frame = None;
-        let Some(frame) = CanvasPointsFrame::around(&turned) else {
-            self.points.clear();
-            return;
-        };
-        self.transform =
-            CanvasTransform::new(rotated(frame.center, rotation), frame.size, rotation);
-        self.points = turned
-            .into_iter()
-            .map(|point| point.map(|at| frame.normalized(at)))
-            .collect();
+    /// What the pen went through, on the canvas.
+    pub fn world_stroke(&self) -> Vec<CanvasPoint> {
+        self.stroke.iter().map(|at| self.outside(*at)).collect()
     }
 
-    pub fn set_drawn_points(&mut self, world: Vec<CanvasPathPoint>) {
-        let Some(frame) = CanvasPointsFrame::around(&world) else {
-            self.points.clear();
-            self.points_frame = None;
-            return;
+    fn surround_points(&mut self) {
+        self.area = match self.shape {
+            CanvasShape::Path => {
+                CanvasArea::around(self.path.iter().flat_map(|point| point.reach()))
+            }
+            CanvasShape::Freehand => CanvasArea::around(self.stroke.iter().copied()),
+            _ => return,
         };
-        self.transform = CanvasTransform::new(frame.center, frame.size, 0.0);
-        self.points_frame = Some(frame);
-        self.points = world;
     }
 
     pub fn followed<'a>(&self, target: impl Fn(Uuid) -> Option<&'a CanvasEntity>) -> Self {
@@ -1663,41 +1906,40 @@ impl CanvasEntity {
     }
 
     pub fn follow(&mut self, target: impl Fn(Uuid) -> Option<CanvasEntity>) {
-        if self.shape != CanvasShape::Path || self.points.len() < 2 {
+        if self.shape != CanvasShape::Path || self.path.len() < 2 {
             return;
         }
         let targets = self.bindings.map(|binding| {
             let binding = binding?;
             let target = target(binding.entity)
                 .filter(|target| target.id != self.id && target.shape.bindable())?;
-            let anchor = target.transform.to_world(binding.anchor);
+            let anchor = target.transform().to_world(binding.anchor);
             Some((target, anchor))
         });
         if targets.iter().all(Option::is_none) {
             return;
         }
-        let mut world = self.world_points();
-        let last = world.len() - 1;
+        let last = self.path.len() - 1;
         let ends = [0, last];
         let neighbours = [1, last - 1];
+        let mut points = self.path.clone();
         for end in 0..2 {
             let Some((target, anchor)) = &targets[end] else {
                 continue;
             };
-            let neighbour = match (world.len(), &targets[1 - end]) {
+            let neighbour = match (points.len(), &targets[1 - end]) {
                 (2, Some((_, other))) => *other,
-                _ => world[neighbours[end]].at(),
+                _ => self.outside(points[neighbours[end]].at()),
             };
-            let reached = target.outline_toward(neighbour, *anchor);
-            let point = &mut world[ends[end]];
-            let shift = CanvasPoint::new(reached.x - point.x, reached.y - point.y);
-            *point = point.map(|at| CanvasPoint::new(at.x + shift.x, at.y + shift.y));
+            let reached = self.inside(target.outline_toward(neighbour, *anchor));
+            points[ends[end]] = points[ends[end]].moved_to(reached);
         }
-        self.set_world_points(world);
+        self.set_points(points);
     }
 
     pub fn outline_toward(&self, from: CanvasPoint, to: CanvasPoint) -> CanvasPoint {
-        let inside = |world: CanvasPoint| self.shape.contains_local(self.transform.to_local(world));
+        let transform = self.transform();
+        let inside = |world: CanvasPoint| self.shape.contains_local(transform.to_local(world));
         if inside(from) || !inside(to) {
             return to;
         }

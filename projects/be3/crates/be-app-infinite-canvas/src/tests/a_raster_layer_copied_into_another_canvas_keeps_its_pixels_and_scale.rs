@@ -30,7 +30,7 @@ fn a_raster_layer_copied_into_another_canvas_keeps_its_pixels_and_scale() {
     };
     assert_ne!(pasted.id, layer);
     assert_eq!(
-        pasted.transform.size,
+        pasted.transform().size,
         CanvasPoint::new(16.0, 16.0),
         "the paste keeps the layer's scale"
     );

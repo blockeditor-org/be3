@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn fit_all_holds_when_the_window_resizes() {
     let mut far = card();
-    far.transform.center = CanvasPoint::new(3000.0, -2000.0);
+    far.center_at(CanvasPoint::new(3000.0, -2000.0));
     let mut editor = editor(std::slice::from_ref(&far));
     let entity = format!("infinite-canvas.entity.{}", far.id);
 

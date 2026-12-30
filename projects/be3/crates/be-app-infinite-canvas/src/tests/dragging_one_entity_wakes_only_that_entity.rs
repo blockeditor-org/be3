@@ -41,11 +41,11 @@ fn dragging_one_entity_wakes_only_that_entity() {
     let entities: Vec<CanvasEntity> = (1..=3)
         .map(|index| {
             let mut entity = entity(Uuid::from_u128(index));
-            entity.transform = CanvasTransform::new(
+            entity.set_transform(CanvasTransform::new(
                 CanvasPoint::new(index as f32 * 200.0 - 400.0, 0.0),
                 CanvasPoint::new(120.0, 80.0),
                 0.0,
-            );
+            ));
             entity.style.fill = CanvasFill::Solid;
             entity.style.fill_color = CanvasColor::Rgba {
                 red: 60,
@@ -86,7 +86,7 @@ fn dragging_one_entity_wakes_only_that_entity() {
     let after = super::entities(&editor);
     let dropped = after.iter().find(|entity| entity.id == moved).unwrap();
     assert!(
-        dropped.transform.center.x > 0.0,
+        dropped.transform().center.x > 0.0,
         "the drag did not move the entity: {dropped:?}"
     );
     let woken = WOKEN.with_borrow(Clone::clone);

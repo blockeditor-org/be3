@@ -8,6 +8,10 @@ struct Canvas
   3 profile
   4 palette
 
+struct CanvasArea
+  1 min
+  2 size
+
 enum CanvasArrowhead
   1 None
   2 Arrow
@@ -38,13 +42,13 @@ struct CanvasComponent
 
 struct CanvasEntity
   1 id
-  2 transform
+  2 retired transform
   3 shape
   4 block
   5 scale
-  6 points
+  6 retired points
   7 pressures
-  8 points_frame
+  8 retired points_frame
   9 bindings
   10 text
   11 placeholder
@@ -56,6 +60,11 @@ struct CanvasEntity
   17 components
   18 retired unread
   19 misread
+  20 position
+  21 rotation
+  22 area
+  23 path
+  24 stroke
 
 enum CanvasFill
   1 None
@@ -88,6 +97,7 @@ struct CanvasPathPoint
   2 y
   3 handle_in
   4 handle_out
+  5 id
 
 struct CanvasPixel
   1 red
@@ -98,10 +108,6 @@ struct CanvasPixel
 struct CanvasPoint
   1 x
   2 y
-
-struct CanvasPointsFrame
-  1 center
-  2 size
 
 enum CanvasProfile
   1 Prototyping
@@ -185,12 +191,12 @@ struct Component
 
 struct Entity
   1 shape
-  2 center
-  3 size
+  2 retired center
+  3 retired size
   4 rotation
   5 block
   6 scale
-  7 points
+  7 retired points
   8 pressures
   9 start_binding
   10 end_binding
@@ -214,7 +220,7 @@ struct Entity
   28 group_id
   29 locked
   30 components
-  31 points_frame
+  31 retired points_frame
   32 pixels
 
 struct TimedCanvas
@@ -231,3 +237,12 @@ struct TimedEntity
 struct TimedLink
   1 until
   2 note
+  33 position
+  34 area
+  35 path
+  36 stroke
+
+struct PathPoint
+  1 at
+  2 handle_in
+  3 handle_out

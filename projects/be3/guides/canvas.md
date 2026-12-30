@@ -39,9 +39,15 @@ last profile used and the raster palette. An `Entity` is one shape; its
 `Entity::view`, is the plain form the editor passes around). Every part of the
 style is its own field, so concurrent restyles of different fields merge.
 
-- Path and stroke points are in the unit square of the transform, except a pen
-  stroke, which keeps world-unit points with a `points_frame` so `Extend` can
-  append without rewriting them (`world_points` reads either).
+- Each entity has a space of its own: `position` and `rotation` say where that
+  lies, and everything else of it is in it: its box (`area`), or its points,
+  whose box is worked out and never stored. A path's points are a list with ids,
+  a pen's stroke a series that `Extend` appends to. So a move writes `position`
+  alone and a resize `area` or the points, and a move, a resize and two bends
+  made at once all hold. The editor reads and sets the box on the canvas
+  (`CanvasEntity::transform`, `set_transform`) and asks for points with
+  `world_points` and `world_stroke`; set a new size and middle in one
+  `set_transform`, as setting the middle by itself is a move.
 - Editors, frames and raster layers are never rotated (`normalized_entity`).
 - A block added or dropped gets a card about the point it went to, a placeholder
   (`add_direct_editors`, one for each block of a paste or file drop; a dropped
@@ -72,7 +78,7 @@ is a conflict. Pixels are not in `CanvasEntity`; read them with
 
 At natural size one pixel is one world unit. `Update` moves and scales a layer
 like any shape (scaling its pixels); only `Resize` changes the pixel count,
-keeping world units per pixel and moving the transform so the pixels stay put.
+keeping world units per pixel and changing `area` so the pixels stay put.
 A copy is `be3/canvas-items`: the entities in the canvas's JSON, naming the
 canvas they came from, whose content a paste reads for the pixels of raster
 layers (`CanvasState::rasters_from`), so the clip stays small. The JSON holds no
@@ -112,7 +118,10 @@ a pixel is `GRID_MIN_CELL` points across.
 
 A path's `start_binding` and `end_binding` name a shape and an anchor in its
 unit square. `CanvasEntity::follow` resolves each bound end whenever the
-canvas is read, stopping `BINDING_GAP` short of the outline. In the editor a
+canvas is read, stopping `BINDING_GAP` short of the outline; the point stored is
+where the end was left. An edit that lets go of an end, or removes what it is
+bound to, writes it where it shows (`Canvas::without`, `path_changes`), and a
+copy stays bound only to what is copied with it. In the editor a
 line's `held` memo reads the memos of the shapes it follows, so an end moves in
 the same frame as its shape. Ctrl (Cmd on a Mac) keeps an end free.
 

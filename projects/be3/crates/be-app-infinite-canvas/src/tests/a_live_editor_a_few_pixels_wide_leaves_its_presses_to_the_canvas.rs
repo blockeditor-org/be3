@@ -11,8 +11,11 @@ fn a_live_editor_a_few_pixels_wide_leaves_its_presses_to_the_canvas() {
     let mut placed = entity(Uuid::from_u128(1));
     placed.shape = CanvasShape::Editor;
     placed.block = Some(counter);
-    placed.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(240.0, 180.0), 0.0);
+    placed.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(240.0, 180.0),
+        0.0,
+    ));
     let known = [BlockInfo::new(
         counter,
         CounterContent::CONTENT_TYPE,
