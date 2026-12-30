@@ -22,6 +22,7 @@ fn export_as_offers_what_a_closed_editor_exports() {
             children: be_sdk_beui::ChildOperations::default(),
             press: Press::Open,
             plain_file: false,
+            frozen: true,
         }],
         templates: Vec::new(),
         editors: vec![EditorDescriptor {

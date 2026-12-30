@@ -23,6 +23,7 @@ fn choosing_a_default_editor_stores_it() {
             children: ChildOperations::default(),
             press: be_sdk_beui::Press::Open,
             plain_file: false,
+            frozen: true,
         }],
         templates: Vec::new(),
         editors: vec![

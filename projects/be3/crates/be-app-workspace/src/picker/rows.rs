@@ -13,9 +13,11 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::Pending;
 use be_sdk_beui::sections::{shared_with_me, workspaces};
 use be_sdk_beui::{
-    BlockInfo, BlockParent, NamedBlock, Press, Search, SearchLocation, SearchResults, label_glyph,
+    BlockInfo, BlockParent, NamedBlock, Press, Search, SearchLocation, SearchResults, early_badge,
+    label_glyph,
 };
 use be_type_workspace::FolderContent;
+use beui::Badge;
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -83,6 +85,8 @@ pub(crate) struct Row {
     pub(crate) color: Option<[u8; 3]>,
     /// What the account has not read in the block (`BlockInfo::unread`).
     pub(crate) unread: u32,
+    /// What marks the kind of block it makes (`early_badge`).
+    pub(crate) badge: Option<Badge>,
     pub(crate) does: PickAction,
 }
 
@@ -95,6 +99,7 @@ impl Row {
             glyph: None,
             color: None,
             unread: 0,
+            badge: None,
             does,
         }
     }
@@ -459,8 +464,11 @@ impl Listing<'_> {
                 Some(_) => called(&entry.name),
                 None => entry.name.clone(),
             };
-            Row::new(Kind::New, id, label, PickAction::Make(entry.clone(), name))
-                .glyph(entry.icon, entry.color)
+            Row {
+                badge: early_badge(self.catalog, entry.block_type),
+                ..Row::new(Kind::New, id, label, PickAction::Make(entry.clone(), name))
+                    .glyph(entry.icon, entry.color)
+            }
         };
         let every = every(self.catalog, held);
         let first = common(self.catalog, held);
