@@ -16,8 +16,7 @@ use held::{Listings, Nodes};
 
 /// What the mirror reads from the server: a listing (`be_block_protocol::Listing`), or one
 /// block's own summary.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Listing {
     Children(BlockParent),
     Deleted,
@@ -46,8 +45,7 @@ impl Listing {
     }
 }
 
-#[derive(Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Debug, PartialEq)]
 #[cfg_attr(not(test), derive(Clone))]
 pub struct Node {
     pub id: Uuid,
@@ -156,8 +154,7 @@ pub struct Scope {
     pub mask: u128,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Query {
     Roots,
     Detached,
@@ -174,8 +171,7 @@ pub enum Query {
     OwnerOffers,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Owner {
     Host,
     Open,
@@ -192,8 +188,7 @@ pub enum Owner {
     Root,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 enum Fetch {
     #[default]
     Wanted,
@@ -202,25 +197,8 @@ enum Fetch {
     Failed,
 }
 
-/// A listing's members as they travel.
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-struct Members(Vec<Uuid>);
-
-impl be_wasm_schema::Via<imbl::OrdSet<Uuid>> for Members {
-    fn to(members: &imbl::OrdSet<Uuid>) -> Result<Self, be_wasm_schema::Error> {
-        Ok(Self(members.iter().copied().collect()))
-    }
-
-    fn into_value(self) -> Result<imbl::OrdSet<Uuid>, be_wasm_schema::Error> {
-        Ok(self.0.into_iter().collect())
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Listed {
-    #[schema(with = Members)]
     members: imbl::OrdSet<Uuid>,
     fetch: Fetch,
     /// Asked for again while a fetch was under way, whose answer may be from before the change
@@ -524,8 +502,7 @@ const PLACED_REMEMBERED: usize = 64;
 
 /// A child that dropped out of its parent's references after they had taken it in, while it
 /// still names that parent: it reads as deleted (`Graph::dropped`).
-#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dropped {
     pub child: Uuid,
     pub parent: Uuid,
@@ -536,8 +513,7 @@ pub struct Dropped {
 /// Blocks the server's answer to a listing left out while this device held each as belonging
 /// in it, with the sequence the answer was read at and whether it answered a request made
 /// before a change asked for the listing again.
-#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnlistedHeld {
     pub listing: Listing,
     pub blocks: Vec<Uuid>,

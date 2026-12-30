@@ -1880,8 +1880,7 @@ impl Open {
 
 /// An open block that owes a seal, and what its seal may be waiting on: what a host names when
 /// it stays busy sealing.
-#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Owing {
     pub block: Uuid,
     pub content_type: Uuid,
@@ -1904,7 +1903,6 @@ pub struct Owing {
     /// Whether an editor sent it something its module has not reported on yet.
     pub unreported: bool,
     /// Publishes of it not yet answered.
-    #[schema(with = u64)]
     pub publishing: usize,
     pub joining: bool,
     /// Whether it leaves a commit set aside or taken back, so what it holds is not known yet
