@@ -1,17 +1,26 @@
 use super::*;
 
-/// The version a restore reads is yet to come as the stack stops: whoever asked for it is told.
+/// The version a restore reads is not on this device, and yet to come as the stack stops: whoever
+/// asked for it is told, once.
 #[test]
 fn a_restore_the_stack_stops_amid_is_told() {
     let harness = Harness::relayed().on_manual_clock();
-    harness.connect();
     let block = Uuid::new_v4();
-    make(block, CounterContent::CONTENT_TYPE);
+    let mut outside = Outside::counter(&harness, block);
+    outside.add(5);
+    outside.seal();
+    let peer = outside.peer();
+    let first = outside
+        .block_on(peer.summary(block))
+        .expect("the counter is listed")
+        .head
+        .expect("the first state is saved");
+    outside.add(2);
+    outside.seal();
+    harness.connect();
     open(block, CounterContent::CONTENT_TYPE);
-    add(block, 5);
-    wait_for_count(block, 5);
+    wait_for_count(block, 7);
     flush_and_send();
-    let first = node(block).unwrap().head.unwrap();
 
     let mut asked = harness.relay().count(|_, _| true);
     harness.relay().stall();

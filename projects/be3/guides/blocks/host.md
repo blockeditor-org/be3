@@ -721,10 +721,11 @@ No call's part in the loop waits for the server (`in_loop`): one that did not an
 all typing. Two commands still do (`apply`): a move of a block this device never saw
 (`Command::SetParent`) and new content for a block that is not open (`Command::Replace`). What a call needs of both is read in a task beside the loop, or in the lane
 where two at once would clash (a thumbnail kept), which enters the loop for the replicas'
-part alone (`from_loop`, `LoopCalls`). A restore reads the version so, then waits
-(`LoopAsk::after_order`) for the server to order what was typed in its block, till then too, and
-keeps that as the bookmark, again where something was typed since, before it replaces it; the
-history says so meanwhile. A seal, a bookmark and a replacement are answered only by the server, so
+part alone (`from_loop`, `LoopCalls`). A restore
+first waits (`LoopAsk::after_order`) for the server to order what was typed in its block, reads the
+version so, keeps what the block holds as the bookmark and then replaces it, refused where either was
+not done; the history says so meanwhile. A stack that stops finishes it first (`Tasks::finish`). A
+seal, a bookmark and a replacement are answered only by the server, so
 the loop starts them and a task beside it awaits them (`Replicas::seal_all`, `bookmark`, `replace`). An open block whose key the lane rotates
 is resealed once that command ends. A version command (merging included) is
 split: the loop has the open replicas seal, and the rest runs in the lane

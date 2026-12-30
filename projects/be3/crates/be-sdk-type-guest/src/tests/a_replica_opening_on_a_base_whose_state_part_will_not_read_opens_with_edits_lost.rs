@@ -146,7 +146,7 @@ fn a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_l
             crate::wire::Submitted::decode(&entry.payload),
             Some(crate::wire::Submitted {
                 entry: crate::wire::Entry::Reload {
-                    restart: true,
+                    replaced: None,
                     state: be_block_session::Payload::Part(_),
                     ..
                 },

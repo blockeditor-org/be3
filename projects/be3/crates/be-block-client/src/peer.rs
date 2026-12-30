@@ -5188,6 +5188,9 @@ impl<S: ObjectStore> Peer<S> {
         // Its rows would not be written over the one that does not read (`Refs::write`).
         self.refs.check_reads(block)?;
         let discards = self.refs.discards(block);
+        // A merge of nothing the head moved on from only brings in what is kept in history: pruned,
+        // it would take that with it.
+        let keeps = (write.merging).is_some_and(|(base, _)| base == write.expected);
         // A write on a commit sealed again since (`reseal`) goes on the one in its place.
         write.expected = write.expected.map(|expected| self.refs.replaced(expected));
         if let Some((_, ours)) = &mut write.merging {
@@ -5236,10 +5239,10 @@ impl<S: ObjectStore> Peer<S> {
         listed.extend(self.resolve(block, self.commits.vault().references(&manifest)?, &[]));
         let listed = deduplicated(listed);
         parents.extend(extra_parents);
-        let pinned = bookmark.is_some();
+        let pinned = bookmark.is_some() || keeps;
         let kind = match bookmark {
-            _ if parents.len() > 1 => be_block_commit::CommitKind::Merge,
             Some(label) => be_block_commit::CommitKind::Bookmark(label),
+            None if parents.len() > 1 => be_block_commit::CommitKind::Merge,
             None => be_block_commit::CommitKind::Autosave,
         };
         // Into the outbox, judged again before it is sent (`send_pending`).

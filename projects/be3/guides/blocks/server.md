@@ -62,7 +62,8 @@ the server are in projects/be3/guides/blocks/keys.md.
   day for 30 days, per week after) runs on the server as each publish arrives,
   in its transaction: the new head wins its slot, so the commit it replaces
   there is dropped with whatever has aged into a wider slot. The head,
-  bookmarks, merges' parents, the commit the block's journal rests on (and for
+  bookmarks and other pinned commits (a seal that only takes in a stash is one), merges' parents,
+  the commit the block's journal rests on (and for
   a merged seal, which never won the head, the merges that hold it) while the
   journal names it, and everything inside the organization's
   `history_kept_for` (judged by when the server received it too) stay. A

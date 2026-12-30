@@ -802,7 +802,7 @@ impl Process {
             let submitted = be_sdk_type_guest::wire::Submitted::decode(&entry.payload)?;
             let restart = matches!(
                 submitted.entry,
-                be_sdk_type_guest::wire::Entry::Reload { restart: true, .. }
+                be_sdk_type_guest::wire::Entry::Reload { replaced: None, .. }
             );
             restart.then_some((entry.sequence - entry.base - 1) as usize)
         });

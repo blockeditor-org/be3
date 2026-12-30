@@ -846,8 +846,9 @@ pub mod replicas {
         async fn refused(&self, entries: Vec<be_block_content::RefusedEntry>);
         /// The visible bytes, for export and duplication; none while unreadable.
         async fn content(&self) -> Option<Vec<u8>>;
-        /// `force` is a rekey: publish even when clean.
-        async fn seal(&self, force: bool);
+        /// `force`: publish even when clean. Answers whether it left nothing for this replica to
+        /// seal, as one that does not hold the lease has not; false once the seal failed.
+        async fn seal(&self, force: bool) -> bool;
         /// Commits of the block this device kept (`publish-outcome.kept`) reached
         /// the server: `commits` names the heads that were published, and every
         /// kept commit up to one of them has drained. With `refused` the server
