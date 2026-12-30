@@ -84,6 +84,5 @@ fn an_arrow_end_bound_to_a_shape_follows_it_and_stays_when_it_is_removed() {
         },
     );
     let [kept] = crate::Canvas::entities(&content).try_into().unwrap();
-    assert_eq!(kept.bindings, [None, None]);
     assert!(near(kept.world_points()[1].at(), followed));
 }

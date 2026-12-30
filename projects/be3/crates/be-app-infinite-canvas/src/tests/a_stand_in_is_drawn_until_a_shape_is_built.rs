@@ -28,7 +28,7 @@ fn a_stand_in_is_drawn_until_a_shape_is_built() {
                     ];
                     let tap = index % 24 == 4;
                     let mut path = match tap {
-                        true => CanvasEntity::pen(&points[..1], vec![0.5]),
+                        true => CanvasEntity::pen(&[CanvasSample::new(points[0], 0.5)]),
                         false => CanvasEntity::path(&points),
                     };
                     path = path.with_id(Uuid::from_u128(index + 1));

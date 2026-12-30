@@ -12,7 +12,7 @@ struct NewerCanvas {
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
-struct NewerEntity {
+pub(super) struct NewerEntity {
     shape: Option<NewerShape>,
     position: CanvasPoint,
     area: CanvasArea,
@@ -21,7 +21,7 @@ struct NewerEntity {
 /// As `CanvasShape`, with one more.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
-enum NewerShape {
+pub(super) enum NewerShape {
     Rectangle,
     Ellipse,
     Diamond,

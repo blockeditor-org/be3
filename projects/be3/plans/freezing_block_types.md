@@ -74,7 +74,7 @@ Freezing a root freezes all it holds, so they are more than their names say:
      anything changes.
 
    What an edit writes back whole keeps the fields it does not know, though it is then no longer `Copy`:
-   `CanvasPoint`, `CanvasArea`, `CanvasBinding`, `CanvasTextStyle`, `CanvasGrid` and `CanvasPixel`, those of
+   `CanvasPoint`, `CanvasArea`, `CanvasStretch`, `CanvasBinding`, `CanvasTextStyle`, `CanvasGrid` and `CanvasPixel`, those of
    them that are left. `CanvasStyle`, `CanvasTransform` and `CanvasPathPoint` are not saved.
 
    A test holds what changes old drawings with the same bytes: the text sizes behind S, M, L and XL, the

@@ -8,7 +8,8 @@ use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_infinite_canvas::CanvasContent;
 use be_type_infinite_canvas::{
-    Canvas, CanvasColor, CanvasEntity, CanvasFill, CanvasPoint, CanvasShape, CanvasTransform,
+    Canvas, CanvasColor, CanvasEntity, CanvasFill, CanvasPoint, CanvasSample, CanvasShape,
+    CanvasTransform,
 };
 use uuid::Uuid;
 
@@ -40,10 +41,9 @@ fn shape(index: usize) -> CanvasEntity {
         1 => CanvasEntity::new(CanvasShape::Ellipse, transform),
         2 => CanvasEntity::path(&[world(-0.5, 0.5), world(0.0, -0.5), world(0.5, 0.5)]),
         _ => {
-            let pressures = (wave.iter())
-                .map(|point| 0.5 + (point.y - center.y) / 80.0)
-                .collect();
-            CanvasEntity::pen(&wave, pressures)
+            let pressure = |at: &CanvasPoint| 0.5 + (at.y - center.y) / 80.0;
+            let samples = wave.iter().map(|at| CanvasSample::new(*at, pressure(at)));
+            CanvasEntity::pen(&samples.collect::<Vec<_>>())
         }
     };
     entity = entity.with_id(Uuid::from_u128(index as u128 + 1));
