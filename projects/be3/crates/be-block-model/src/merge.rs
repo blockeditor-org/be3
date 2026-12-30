@@ -120,8 +120,8 @@ pub(crate) fn merge3(
     {
         kept.insert(ObjectId::ROOT, root.clone());
     }
-    rehome(&mut kept, base, [ours, theirs, base], &mut conflicts);
-    restore_ancestors(&mut kept, [ours, theirs, base], &mut conflicts);
+    rehome(root, &mut kept, [base, ours, theirs], &mut conflicts);
+    restore_ancestors(root, &mut kept, [ours, theirs, base], &mut conflicts);
     let mut merged = Tree::from_objects(kept);
     rebuild_lists(root, &mut merged, base, ours, theirs, &mut conflicts);
     // Moves each side could make may nest too deep together.
@@ -227,10 +227,19 @@ fn merge_fields(
     conflicts: &mut Conflicts,
 ) -> Object {
     let parent = pick(&base.parent, &ours.parent, &theirs.parent, conflicts);
+    let apart = ours.parent != theirs.parent || ours.parent != base.parent;
+    let placed = apart
+        .then(&kind)
+        .flatten()
+        .map(|kind| kind.placed())
+        .unwrap_or_default();
     let (settled, fields) = settle_unread([base, ours, theirs], kind, conflicts);
     let kept = Kept { fields };
     let fields = ours.fields.mapped(|index, mine| {
         let other = theirs.fields.get(index)?;
+        if placed.iter().any(|field| usize::from(*field) == index) {
+            return placed_value(index, parent, [base, ours, theirs].map(Some), conflicts);
+        }
         match settled.get(&index) {
             Some(Side::Ours) => None,
             // All theirs, made into ours, but for a `Latest`, whose stamps would tell.
@@ -246,6 +255,57 @@ fn merge_fields(
         parent,
         fields,
         kept,
+    }
+}
+
+/// The value of a `Placed` field at `index` of an object that ends up in the list at `parent`, of
+/// its `versions` (base, ours, theirs) that have it there, if any does.
+fn placed_value(
+    index: usize,
+    parent: Option<Place>,
+    versions: [Option<&Object>; 3],
+    conflicts: &mut Conflicts,
+) -> Option<Value> {
+    let value = |version: Option<&Object>| version?.fields.get(index).cloned();
+    let there = |version: Option<&Object>| version.is_some_and(|held| held.parent == parent);
+    let [base, ours, theirs] = versions;
+    match (there(ours), there(theirs)) {
+        (true, true) => match there(base) {
+            true => Some(pick(&value(base), &value(ours), &value(theirs), conflicts)?),
+            false if value(ours) == value(theirs) => value(ours),
+            false => conflicts.settle(&value(ours), &value(theirs)).clone(),
+        },
+        (true, false) | (false, true) => {
+            let (taken, left) = match there(ours) {
+                true => (ours, theirs),
+                false => (theirs, ours),
+            };
+            // A change of it in the list the other side took the object out of goes.
+            let stayed = left
+                .zip(base)
+                .is_some_and(|(left, base)| left.parent == base.parent);
+            if stayed && value(left) != value(base) {
+                conflicts.count += 1;
+            }
+            value(taken)
+        }
+        (false, false) => there(base).then(|| value(base)).flatten(),
+    }
+}
+
+/// Gives `object`, put in a list neither side chose for it, the `Placed` values its `versions`
+/// (base, ours, theirs) have there.
+fn place_again(
+    kind: Option<Kind>,
+    object: &mut Object,
+    versions: [Option<&Object>; 3],
+    conflicts: &mut Conflicts,
+) {
+    for field in kind.map(|kind| kind.placed()).unwrap_or_default() {
+        let index = usize::from(field);
+        if let Some(value) = placed_value(index, object.parent, versions, conflicts) {
+            object.fields.set(index, value);
+        }
     }
 }
 
@@ -906,7 +966,12 @@ fn pick<T: Clone + PartialEq>(base: &T, ours: &T, theirs: &T, conflicts: &mut Co
     }
 }
 
-fn restore_ancestors(kept: &mut Objects, versions: [&Tree; 3], conflicts: &mut Conflicts) {
+fn restore_ancestors(
+    root: fn() -> Kind,
+    kept: &mut Objects,
+    versions: [&Tree; 3],
+    conflicts: &mut Conflicts,
+) {
     let ids: Vec<ObjectId> = kept.keys().copied().collect();
     for id in ids {
         let mut seen = HashSet::new();
@@ -918,10 +983,13 @@ fn restore_ancestors(kept: &mut Objects, versions: [&Tree; 3], conflicts: &mut C
                     .rev()
                     .find_map(|version| version.object(id))
                     .and_then(|object| object.parent);
+                conflicts.count += 1;
                 if let Some(object) = kept.get_mut(&id) {
                     object.parent = fallback;
+                    let kind = versions.iter().find_map(|side| side.kind_of(root, id));
+                    let [ours, theirs, base] = versions.map(|side| side.object(id));
+                    place_again(kind, object, [base, ours, theirs], conflicts);
                 }
-                conflicts.count += 1;
                 break;
             }
             let Some(parent) = kept.get(&cursor).and_then(|object| object.parent) else {
@@ -951,7 +1019,13 @@ fn restore_ancestors(kept: &mut Objects, versions: [&Tree; 3], conflicts: &mut C
     }
 }
 
-fn rehome(kept: &mut Objects, base: &Tree, versions: [&Tree; 3], conflicts: &mut Conflicts) {
+fn rehome(
+    root: fn() -> Kind,
+    kept: &mut Objects,
+    [base, ours, theirs]: [&Tree; 3],
+    conflicts: &mut Conflicts,
+) {
+    let versions = [ours, theirs, base];
     let ids: Vec<ObjectId> = kept.keys().copied().collect();
     for id in ids {
         let Some(parent) = kept.get(&id).and_then(|object| object.parent) else {
@@ -963,13 +1037,19 @@ fn rehome(kept: &mut Objects, base: &Tree, versions: [&Tree; 3], conflicts: &mut
         let Some(before) = base.object(id) else {
             continue;
         };
-        let home = before
-            .parent
-            .filter(|home| holds_list(kept, *home))
-            .or_else(|| sibling_list(kept, versions, parent));
+        let kind = || versions.iter().find_map(|side| side.kind_of(root, id));
+        let home = before.parent.filter(|home| holds_list(kept, *home));
+        let home = home.or_else(|| {
+            // Its place would mean nothing beside: what it went into is brought back instead
+            // (`restore_ancestors`).
+            let placed = kind().is_some_and(|kind| !kind.placed().is_empty());
+            (!placed).then(|| sibling_list(kept, versions, parent))?
+        });
         if let (Some(home), Some(object)) = (home, kept.get_mut(&id)) {
             object.parent = Some(home);
             conflicts.count += 1;
+            let sides = [base, ours, theirs].map(|side| side.object(id));
+            place_again(kind(), object, sides, conflicts);
         }
     }
 }

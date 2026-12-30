@@ -34,7 +34,9 @@ pub use be_block_model_derive::Model;
 pub use be_lib_sequence::marks;
 pub use be_lib_sequence::{LOADED, Pos, Search, SeqOp, Sequence, Span, Splice};
 pub use encoded::Encoded;
-pub use field::{Count, Field, FieldRef, Item, List, Map, MergesAppends, ReadWhole, Register};
+pub use field::{
+    Count, Field, FieldRef, Item, List, Map, MergesAppends, Placed, ReadWhole, Register,
+};
 pub use fields::Fields;
 pub use grid::{Bounds, Cell, Cells, Grid, Paint};
 pub use history::Step;
@@ -222,14 +224,17 @@ pub enum Locked {
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Change {
+    /// With a `list`, that of a `Placed` field: refused unless the object is in it.
     Set {
         object: ObjectId,
         field: u16,
+        list: Option<Place>,
         value: Encoded,
     },
     SetIf {
         object: ObjectId,
         field: u16,
+        list: Option<Place>,
         expected: Encoded,
         value: Encoded,
     },
@@ -269,18 +274,24 @@ pub enum Change {
         bounds: Bounds,
         cells: Vec<Paint>,
     },
+    /// Refused while `object` holds one of its own kind that `held` lacks, however deep: what
+    /// someone put in it unseen is not removed with it.
     Remove {
         object: ObjectId,
+        held: BTreeSet<ObjectId>,
     },
     RemoveIf {
         object: ObjectId,
         expected: Fields,
     },
+    /// `placed` is the value of each `Placed` field at `place`. It has them all, or none, which is
+    /// refused unless the object is in that list already.
     Move {
         object: ObjectId,
         place: Place,
         anchor: Anchor,
         client: u64,
+        placed: BTreeMap<u16, Encoded>,
     },
     /// Moves `objects`, two or more items shown one after another in this order in the list
     /// at `place`, to behind `anchor`, taking along what was removed from between them.
@@ -347,8 +358,21 @@ impl Change {
         }
     }
 
+    /// Removes `object`, which is of a kind that holds none of its own kind: any other is removed
+    /// by `Document::removal`.
     pub fn remove(object: ObjectId) -> Self {
-        Self::Remove { object }
+        Self::Remove {
+            object,
+            held: BTreeSet::new(),
+        }
+    }
+
+    /// This move with the value a `Placed` field has where it goes.
+    pub fn placing<M, T: Register>(mut self, field: FieldRef<M, Placed<T>>, value: &T) -> Self {
+        if let Self::Move { placed, .. } = &mut self {
+            placed.insert(field.index(), stored::encode(value));
+        }
+        self
     }
 
     /// Removes `object` if it still holds what `expected` does, which holds no other object.
@@ -564,7 +588,7 @@ impl<R: Model> Document<R> {
             return;
         };
         let removed = match change {
-            Change::Remove { object } | Change::RemoveIf { object, .. } => {
+            Change::Remove { object, .. } | Change::RemoveIf { object, .. } => {
                 self.tree.subtree_ids(*object)
             }
             _ => Vec::new(),
@@ -679,6 +703,12 @@ impl<R: Model> Document<R> {
             Value::List(ids) => ids.index_of(id),
             _ => None,
         }
+    }
+
+    /// The change that removes `object` with all it holds here, and is refused if someone puts more
+    /// of its kind in it meanwhile.
+    pub fn removal(&self, object: ObjectId) -> Change {
+        self.tree.removal(R::kind, object)
     }
 
     pub fn step(&self, edit: &Edit) -> Option<Step> {

@@ -229,9 +229,23 @@ impl Tree {
                     stored::sound_objects(kind, objects, self.depth(place.object) + 1)
                 })
             }
-            Change::Move { object, place, .. } => {
-                self.same_kind(root, *object, *place) && self.nests_at(*object, *place)
+            Change::Set { object, list, .. } | Change::SetIf { object, list, .. } => {
+                list.is_none() || self.object(*object).and_then(Object::parent) == *list
             }
+            Change::Move {
+                object,
+                place,
+                placed,
+                ..
+            } => {
+                self.same_kind(root, *object, *place)
+                    && self.places_at(root, *object, *place, placed)
+                    && self.nests_at(*object, *place)
+            }
+            Change::Remove { object, held } => self
+                .nested(root, *object)
+                .iter()
+                .all(|inside| held.contains(inside)),
             _ => true,
         }
     }
@@ -263,8 +277,19 @@ impl Tree {
                 object, field, key, ..
             } => locked(object) || self.locks_entry(root, *object, *field, key),
             Change::Insert { place, .. } | Change::MoveRange { place, .. } => locked(&place.object),
-            Change::Remove { object } | Change::RemoveIf { object, .. } => parent_locked(object),
-            Change::Move { object, place, .. } => parent_locked(object) || locked(&place.object),
+            Change::Remove { object, .. } | Change::RemoveIf { object, .. } => {
+                parent_locked(object)
+            }
+            Change::Move {
+                object,
+                place,
+                placed,
+                ..
+            } => {
+                parent_locked(object)
+                    || locked(&place.object)
+                    || (!placed.is_empty() && locked(object))
+            }
         }
     }
 
@@ -343,6 +368,7 @@ impl Tree {
             out.push(Change::SetIf {
                 object,
                 field,
+                list: None,
                 expected: blank.clone(),
                 value: blank,
             });
@@ -401,6 +427,59 @@ impl Tree {
         }
         let kind = |place| self.listed_kind(root, place);
         kind(from).is_some_and(|from| kind(place) == Some(from))
+    }
+
+    /// Whether a move of `object` to `place` tells what it has to of its `Placed` fields.
+    fn places_at(
+        &self,
+        root: fn() -> Kind,
+        object: ObjectId,
+        place: Place,
+        placed: &BTreeMap<u16, Encoded>,
+    ) -> bool {
+        let within = self.object(object).and_then(Object::parent) == Some(place);
+        if within && placed.is_empty() {
+            return true;
+        }
+        self.listed(root, place)
+            .is_some_and(|kind| kind().placed().iter().eq(placed.keys()))
+    }
+
+    /// The values of the `Placed` fields of `object`, one of the list at `place`.
+    pub(crate) fn placed(
+        &self,
+        root: fn() -> Kind,
+        place: Place,
+        object: ObjectId,
+    ) -> BTreeMap<u16, Encoded> {
+        let fields = self.listed(root, place).map(|kind| kind().placed());
+        let value = |field| match self.value(object, field) {
+            Some(Value::Register(held)) => Some((field, held.clone())),
+            _ => None,
+        };
+        fields.into_iter().flatten().filter_map(value).collect()
+    }
+
+    /// The objects of its own kind `object` holds, and those they hold.
+    fn nested(&self, root: fn() -> Kind, object: ObjectId) -> BTreeSet<ObjectId> {
+        let holds = |held: &Object| {
+            let mut fields = held.fields.iter();
+            fields.any(|value| matches!(value, Value::List(items) if !items.is_empty()))
+        };
+        // Only one that holds something is asked what kind it is.
+        if !self.object(object).is_some_and(holds) {
+            return BTreeSet::new();
+        }
+        let kind = self.kind_of(root, object);
+        nested(&self.objects, kind, object)
+    }
+
+    /// What `Document::removal` answers.
+    pub(crate) fn removal(&self, root: fn() -> Kind, object: ObjectId) -> Change {
+        Change::Remove {
+            object,
+            held: self.nested(root, object),
+        }
     }
 
     fn listed_kind(&self, root: fn() -> Kind, place: Place) -> Option<&'static str> {
@@ -608,6 +687,19 @@ impl Tree {
                     self.keep_unread_under(*top, kind);
                 }
             }
+            Change::Move { object, placed, .. } if !placed.is_empty() => {
+                if let Some(kind) = self.kind_of(root, *object)
+                    && let Some(held) = self.objects.get_mut(object)
+                {
+                    for index in placed.keys().map(|field| usize::from(*field)) {
+                        if let Some(property) = kind.properties.get(index) {
+                            held.kept.fields.remove(&property.id);
+                        }
+                        stored::keep_unread(held, index, &kind);
+                    }
+                    self.note(*object);
+                }
+            }
             _ => {}
         }
         true
@@ -705,6 +797,7 @@ impl Tree {
                 object,
                 field,
                 value,
+                ..
             } => match self.value(*object, *field) {
                 Some(Value::Register(held)) if held != value => {
                     self.set_value(*object, *field, Value::Register(value.clone()))
@@ -716,6 +809,7 @@ impl Tree {
                 field,
                 expected,
                 value,
+                ..
             } => match self.value(*object, *field) {
                 Some(Value::Register(held)) if held == expected && held != value => {
                     self.set_value(*object, *field, Value::Register(value.clone()))
@@ -807,7 +901,7 @@ impl Tree {
                 Some(Value::Series(sequence)) => sequence.apply(op).is_some(),
                 _ => false,
             },
-            Change::Remove { object } => self.remove(*object),
+            Change::Remove { object, .. } => self.remove(*object),
             Change::RemoveIf { object, expected } => {
                 self.holds(*object, expected) && self.remove(*object)
             }
@@ -816,7 +910,18 @@ impl Tree {
                 place,
                 anchor,
                 client,
-            } => self.relocate(*object, *place, *anchor, *client),
+                placed,
+            } => {
+                let mut made = self.relocate(*object, *place, *anchor, *client);
+                let there = self.object(*object).and_then(Object::parent) == Some(*place);
+                for (field, value) in placed.iter().filter(|_| there) {
+                    if matches!(self.value(*object, *field), Some(Value::Register(held)) if held != value)
+                    {
+                        made |= self.set_value(*object, *field, Value::Register(value.clone()));
+                    }
+                }
+                made
+            }
             Change::MoveRange {
                 place,
                 objects,
@@ -836,16 +941,18 @@ impl Tree {
             Change::Set {
                 object,
                 field,
+                list,
                 value,
             } => {
                 let Some(Value::Register(held)) = self.value(*object, *field) else {
                     return None;
                 };
-                (held != value).then(|| conditional(*object, *field, held, value))
+                (held != value).then(|| conditional(*object, *field, *list, held, value))
             }
             Change::SetIf {
                 object,
                 field,
+                list,
                 expected,
                 value,
             } => {
@@ -853,7 +960,7 @@ impl Tree {
                     return None;
                 };
                 (held == expected && held != value)
-                    .then(|| conditional(*object, *field, held, value))
+                    .then(|| conditional(*object, *field, *list, held, value))
             }
             Change::Add { object, field, by } => {
                 let Some(Value::Count(_)) = self.value(*object, *field) else {
@@ -1034,10 +1141,17 @@ impl Tree {
             }
             Change::Insert { place, objects, .. } => {
                 let (top, _) = objects.first()?;
-                (objects.iter().all(|(id, _)| !self.contains(*id)) && self.list(*place).is_some())
-                    .then(|| (Change::Remove { object: *top }, change.clone()))
+                (!self.contains(*top) && self.list(*place).is_some()).then(|| {
+                    let inserted: Objects = objects.iter().cloned().collect();
+                    let kind = self.listed(root, *place).map(|kind| kind());
+                    let removal = Change::Remove {
+                        object: *top,
+                        held: nested(&inserted, kind, *top),
+                    };
+                    (removal, change.clone())
+                })
             }
-            Change::Remove { object } | Change::RemoveIf { object, .. } => {
+            Change::Remove { object, .. } | Change::RemoveIf { object, .. } => {
                 if let Change::RemoveIf { expected, .. } = change
                     && !self.holds(*object, expected)
                 {
@@ -1059,7 +1173,8 @@ impl Tree {
                 place,
                 anchor,
                 client,
-            } => self.inverse_move(*object, *place, *anchor, *client),
+                placed,
+            } => self.inverse_move(*object, *place, *anchor, *client, placed),
             Change::MoveRange {
                 place,
                 objects,
@@ -1089,6 +1204,7 @@ impl Tree {
         place: Place,
         anchor: Anchor,
         client: u64,
+        placed: &BTreeMap<u16, Encoded>,
     ) -> Option<(Change, Change)> {
         let from = self.objects.get(&object)?.parent?;
         if !self.can_move(object, place) || anchor == Anchor::After(object) {
@@ -1096,7 +1212,13 @@ impl Tree {
         }
         let items = self.list(place)?;
         let after = items.resolve(anchor);
-        if from == place && items.stays(object, after) {
+        let mut before = BTreeMap::new();
+        for field in placed.keys() {
+            if let Some(Value::Register(held)) = self.value(object, *field) {
+                before.insert(*field, held.clone());
+            }
+        }
+        if from == place && items.stays(object, after) && before == *placed {
             return None;
         }
         Some((
@@ -1105,12 +1227,14 @@ impl Tree {
                 place: from,
                 anchor: self.anchor_of(object, from),
                 client,
+                placed: before,
             },
             Change::Move {
                 object,
                 place,
                 anchor: after.map_or(Anchor::Start, Anchor::Behind),
                 client,
+                placed: placed.clone(),
             },
         ))
     }
@@ -1136,13 +1260,22 @@ impl Tree {
                 self.touch_place(*place, out);
                 out.extend(objects.iter().map(|(id, _)| Touched::Subtree(*id)));
             }
-            Change::Remove { object } | Change::RemoveIf { object, .. } => {
+            Change::Remove { object, .. } | Change::RemoveIf { object, .. } => {
                 if let Some(place) = self.objects.get(object).and_then(|held| held.parent) {
                     self.touch_place(place, out);
                 }
                 out.extend(self.subtree_ids(*object).into_iter().map(Touched::Subtree));
             }
-            Change::Move { object, place, .. } => {
+            Change::Move {
+                object,
+                place,
+                placed,
+                ..
+            } => {
+                out.extend(placed.keys().map(|field| Touched::Field(*object, *field)));
+                if !placed.is_empty() {
+                    out.push(Touched::Subtree(*object));
+                }
                 if let Some(from) = self.objects.get(object).and_then(|held| held.parent) {
                     self.touch_place(from, out);
                     // The list it joins has it anew.
@@ -1340,10 +1473,10 @@ impl Tree {
         let Some(after) = self.list(place).and_then(|items| items.admit(*top, anchor)) else {
             return false;
         };
-        if objects.iter().any(|(id, _)| self.contains(*id)) {
+        if self.contains(*top) {
             return false;
         }
-        let inside: Objects = objects
+        let mut inside: Objects = objects
             .iter()
             .enumerate()
             .map(|(index, (id, object))| {
@@ -1358,6 +1491,9 @@ impl Tree {
         if inside.len() != objects.len() || !whole(&inside, *top) {
             return false;
         }
+        if inside.keys().any(|id| self.contains(*id)) {
+            self.leave_out(&mut inside, *top);
+        }
         if !self
             .list_mut(place)
             .is_some_and(|items| items.insert(*top, client, after))
@@ -1366,6 +1502,31 @@ impl Tree {
         }
         self.hold(inside);
         true
+    }
+
+    /// Takes from `inside`, about to be put in, what is here already, with what that holds: it was
+    /// moved out of `top` before `top` was removed, so an undo of the removal puts back the rest.
+    fn leave_out(&self, inside: &mut Objects, top: ObjectId) {
+        let mut left = Objects::new();
+        let mut pending = vec![top];
+        while let Some(mut object) = pending.pop().map(|id| (id, inside.remove(&id))) {
+            let Some(held) = &mut object.1 else {
+                continue;
+            };
+            held.fields = held.fields.mapped(|_, value| {
+                let Value::List(items) = value else {
+                    return None;
+                };
+                let kept: Vec<ObjectId> = (items.iter().copied())
+                    .filter(|id| !self.contains(*id))
+                    .collect();
+                pending.extend(&kept);
+                (kept.len() != items.len())
+                    .then(|| Value::List(Box::new(Items::from_ids(kept.into_iter()))))
+            });
+            left.extend(object.1.map(|held| (object.0, held)));
+        }
+        *inside = left;
     }
 
     pub(crate) fn remove(&mut self, object: ObjectId) -> bool {
@@ -1472,17 +1633,41 @@ impl Tree {
     }
 }
 
-fn conditional(object: ObjectId, field: u16, before: &[u8], after: &[u8]) -> (Change, Change) {
+/// Those of `objects` of `object`'s own `kind` that it holds, and those they hold.
+fn nested(objects: &Objects, kind: Option<Kind>, object: ObjectId) -> BTreeSet<ObjectId> {
+    let fields = kind.map(|kind| kind.nesting()).unwrap_or_default();
+    let mut inside = BTreeSet::new();
+    let mut pending = vec![object];
+    while let Some(id) = pending.pop() {
+        for field in &fields {
+            let held = objects.get(&id).map(|held| &held.fields);
+            if let Some(Value::List(items)) = held.and_then(|held| held.get(usize::from(*field))) {
+                pending.extend(items.iter().copied().filter(|id| inside.insert(*id)));
+            }
+        }
+    }
+    inside
+}
+
+fn conditional(
+    object: ObjectId,
+    field: u16,
+    list: Option<Place>,
+    before: &[u8],
+    after: &[u8],
+) -> (Change, Change) {
     (
         Change::SetIf {
             object,
             field,
+            list,
             expected: after.into(),
             value: before.into(),
         },
         Change::SetIf {
             object,
             field,
+            list,
             expected: before.into(),
             value: after.into(),
         },
