@@ -395,7 +395,7 @@ fn ShownFields(data: Data) -> NodeId {
                     });
                     let toggle = move |shown: bool| {
                         if let Some(column) = data.column(Some(field)) {
-                            data.operate_view(DatabaseView::set_hidden(column, !shown));
+                            data.set_hidden(column, !shown);
                         }
                     };
                     view! {
