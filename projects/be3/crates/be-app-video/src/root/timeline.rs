@@ -306,6 +306,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
                 }</ForEach>
                 <DropMarker target={target} scale={pixels_per_frame.read_only()} />
                 <CanvasItem x={playhead_x} y=0.0 width=2.5 height={playhead_height}>
+                    // Edged in the page's colour, so it shows over a clip of its own colour.
                     <Frame
                         fill=ColorRole::Background
                         padding={Padding::ZERO.right(Space::Custom(1.0))}
