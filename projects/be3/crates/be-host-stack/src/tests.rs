@@ -110,10 +110,9 @@ mod a_compaction_let_go_leaves_nothing_once_the_idle_host_collects;
 mod a_component_started_again_as_its_release_rejoins_hosts;
 mod a_conflicting_edit_keeps_every_side_until_one_is_chosen;
 mod a_connection_the_server_drops_is_retried_without_moving_a_manual_clock_by_hand;
-mod a_copy_put_in_a_childs_place_in_a_text_made_offline_is_taken;
-mod a_copy_put_in_a_childs_place_is_made_before_the_answer;
-mod a_copy_put_in_place_as_the_stack_stops_is_made;
-mod a_copy_whose_source_is_gone_puts_the_source_back;
+mod a_copy_goes_on_only_with_all_of_its_tree;
+mod a_copy_says_that_it_links_to_what_the_account_cannot_open;
+mod a_copy_that_takes_a_while_says_so_until_it_is_made;
 mod a_counter_lives_in_the_new_stack_and_survives_a_reconnect;
 mod a_damaged_block_a_local_account_holds_is_reset_at_the_start;
 mod a_damaged_search_index_is_made_again_and_one_a_newer_build_saved_is_left_alone;
@@ -127,11 +126,10 @@ mod a_device_keeps_its_distributors_address_and_unseals_pushes_to_its_keys;
 mod a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped;
 mod a_device_that_never_wrote_an_index_hears_what_another_device_indexes;
 mod a_discarded_block_opened_before_a_join_says_it_may_be_edited_is_read_only;
-mod a_duplicated_block_carries_what_its_source_held;
 mod a_failed_drain_drains_again_when_a_lane_command_ends;
 mod a_file_dropped_is_stored_while_a_call_waits_on_a_silent_server;
+mod a_file_is_copied_and_exported_though_it_saves_in_parts;
 mod a_file_read_before_its_organization_closed_makes_no_block_in_another;
-mod a_file_still_duplicates_and_exports_though_it_saves_in_parts;
 mod a_first_connect_that_fails_is_retried_without_moving_a_manual_clock_by_hand;
 mod a_first_edit_refused_for_a_key_not_yet_sealed_lands_once_it_is;
 mod a_flush_a_hung_type_module_does_not_answer_holds_up_no_other_block;
@@ -406,6 +404,7 @@ mod what_is_typed_while_a_reconnect_waits_on_a_silent_server_survives_a_crash;
 mod what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_sent_once;
 mod what_is_written_offline_is_found_by_search;
 mod what_keeps_edits_back_for_two_reasons_is_told_once_of_each;
+mod what_only_its_owner_reads_is_not_copied;
 mod what_only_moves_how_much_is_left_to_save_is_told_from_what_the_page_shows;
 mod what_waits_behind_a_silent_server_as_the_stack_stops_is_kept_in_order;
 mod what_waits_behind_an_import_as_the_stack_stops_is_kept;
@@ -2525,6 +2524,11 @@ struct Sends {
     joins: tokio::sync::watch::Receiver<u64>,
     /// How many commits were sent when it last stood (`Sends::stand`).
     stood: usize,
+}
+
+/// What copying `block` under `parent` came to.
+fn copied(block: Uuid, parent: be_block_graph::BlockParent) -> Result<(Uuid, Uuid), String> {
+    runtime().block_on(files::import_copy(block, parent, None, || true))
 }
 
 /// What the notices shown to the person say of what they did, `about` in it.

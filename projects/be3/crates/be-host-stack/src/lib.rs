@@ -1284,21 +1284,15 @@ fn change_container(block: Uuid, content_type: Uuid, change: Change) -> Option<C
     if out_of_reach(block) {
         return Some(ChildChanged::refused());
     }
-    Some(send_child_change(block, content_type, change, None))
+    Some(send_child_change(block, content_type, change))
 }
 
-fn send_child_change(
-    block: Uuid,
-    content_type: Uuid,
-    change: Change,
-    copying: Option<Uuid>,
-) -> ChildChanged {
+fn send_child_change(block: Uuid, content_type: Uuid, change: Change) -> ChildChanged {
     let answer = Arc::new(OnceLock::new());
     send(Command::ChangeChild {
         block,
         content_type,
         change,
-        copying,
         reply: {
             let answering = Answering {
                 page: Arc::clone(&answer),
@@ -1308,64 +1302,6 @@ fn send_child_change(
         },
     });
     ChildChanged(answer)
-}
-
-/// Asks `block`'s type to put a new copy of its child `source`, `copy` (a fresh id,
-/// `Uuid::now_v7`), in the child's place (Unlink), answering what the type did. The copy is made
-/// where the type's answer is heard, before the answer reaches the caller, so the container never
-/// names a copy that is not made: one that cannot be made after all puts `source` back. The
-/// caller picks `copy`, as for `duplicate`, so it can ask for it (`want`) before it is made: a
-/// detached block nothing asks for leaves the graph as its creation settles. None while the type
-/// is not known yet or the source cannot be copied (`duplicate`); a container out of reach is
-/// refused.
-pub fn replace_with_copy(
-    block: Uuid,
-    content_type: Uuid,
-    source: Uuid,
-    copy: Uuid,
-) -> Option<ChildChanged> {
-    if !is_known(content_type) || !node(source).is_some_and(|node| is_known(node.content_type)) {
-        return None;
-    }
-    if out_of_reach(block) {
-        return Some(ChildChanged::refused());
-    }
-    let change = be_block_content::ChildChange::Replace {
-        old: source,
-        new: copy,
-    };
-    Some(send_child_change(
-        block,
-        content_type,
-        Change::Child(change),
-        Some(source),
-    ))
-}
-
-/// The command that makes the copy `replace_with_copy` put in `block`, once its type did, and
-/// whether it can be made: one that cannot (the source left the graph meanwhile) gives the container
-/// its source back. For the worker that heard the type to carry out itself, as its stack may have
-/// stopped since, and another account's may run in its place.
-pub(crate) fn copied_in_place(
-    block: Uuid,
-    content_type: Uuid,
-    source: Uuid,
-    copy: Uuid,
-) -> (Command, bool) {
-    if let Some(copying) = copying(source, copy) {
-        return (copying, true);
-    }
-    let back = Command::ChangeChild {
-        block,
-        content_type,
-        change: Change::Child(be_block_content::ChildChange::Replace {
-            old: copy,
-            new: source,
-        }),
-        copying: None,
-        reply: replies::Reply::new(|_: ChildAnswer| {}),
-    };
-    (back, false)
 }
 
 pub fn version(block: Uuid, command: be_sdk_api::VersionCommand) {
@@ -1780,56 +1716,6 @@ fn step_history(block: Uuid, redo: bool) -> Stepped {
         reply: replies::expect(move |moved| answering.answer(moved)),
     });
     Stepped(answer)
-}
-
-/// Copies `from` into a new block `to` (a fresh id, `Uuid::now_v7`), detached, and answers its
-/// type; none when the source is not in the graph or its type is not known. The caller picks
-/// `to`, so it can name the copy before making it (`replace_with_copy` asks the container
-/// first).
-pub fn duplicate(from: Uuid, to: Uuid) -> Option<Uuid> {
-    let content_type = node(from)?.content_type;
-    send(copying(from, to)?);
-    Some(content_type)
-}
-
-/// Shows a copy of `from` as `to` (`duplicate`), and the command that makes it.
-fn copying(from: Uuid, to: Uuid) -> Option<Command> {
-    let source = node(from)?;
-    if !is_known(source.content_type) {
-        return None;
-    }
-    let mut metadata = source.metadata.clone();
-    metadata.remove(&be_block_content::ARTIFACT);
-    // The source's thumbnail stays its own: the copy draws one of its own.
-    metadata.remove(&be_block_content::THUMBNAIL);
-    let references = source.contents();
-    let author = account().unwrap_or_default();
-    edit(vec![Edit::Node(Node {
-        id: to,
-        content_type: source.content_type,
-        author: Some(author),
-        parent: Some(be_block_graph::BlockParent::Detached),
-        access: be_block_graph::Access::Manage,
-        references: Some(references),
-        metadata: metadata.clone(),
-        head: None,
-        locked: false,
-        held: true,
-        unplaced: None,
-        sets_access: false,
-        size: 0,
-        tree_size: 0,
-        // Its tree is the server's word, once the drain sends it.
-        changed: 0,
-        entry: None,
-        unread: 0,
-    })]);
-    Some(Command::Duplicate {
-        from,
-        to,
-        content_type: source.content_type,
-        metadata,
-    })
 }
 
 pub fn replace(block: Uuid, content_type: Uuid, content: be_lib_parts::WrittenContent) {
@@ -2460,7 +2346,7 @@ fn stack_state(held: &Shared) -> String {
 }
 
 /// Waits, up to `limit`, until the worker has run every command the page sent it that it does
-/// not hold for the server (`Shared::held_for_server`, `Shared::outbox_wait`), and no type module
+/// not hold for the server (`Shared::held_for_server`), and no type module
 /// is still working: a driven host whose clock is stopped does at each frame's start, so what
 /// the frame takes in does not depend on how fast the worker's thread ran (projects/be3/guides/apps/
 /// runtime.md, Settling). It never waits on the server, so an offline device's frames do not
@@ -2478,10 +2364,7 @@ pub fn finish_commands(limit: std::time::Duration) -> bool {
     };
     let deadline = std::time::Instant::now() + limit;
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    let running = |held: &Shared| match held.outbox_wait {
-        true => 0,
-        false => held.pending().saturating_sub(held.held_for_server),
-    };
+    let running = |held: &Shared| held.pending().saturating_sub(held.held_for_server);
     while running(&held) > 0 || !held.progress.typing.is_empty() {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         if left.is_zero() {
@@ -3181,7 +3064,26 @@ pub(crate) fn import(
     parent: be_block_graph::BlockParent,
     created_by: Option<&str>,
 ) -> Result<(Uuid, Uuid), String> {
-    let mut blocks = be_block_client::transfer::renumber(be_block_client::transfer::decode(bytes)?);
+    let author = account().ok_or("Sign in to import blocks.")?;
+    let blocks = be_block_client::transfer::decode(bytes)?;
+    let imported = placed(blocks, parent, author, created_by);
+    let top = (imported[0].0.id, imported[0].0.block_type);
+    send(Command::Import(imported));
+    Ok(top)
+}
+
+/// `blocks` as new ones under `parent`, which the page shows at once, for the worker to keep
+/// (`Uploads::add`).
+pub(crate) fn placed(
+    blocks: Vec<be_block_client::transfer::SavedBlock>,
+    parent: be_block_graph::BlockParent,
+    author: Uuid,
+    created_by: Option<&str>,
+) -> Vec<(
+    be_block_client::transfer::SavedBlock,
+    be_block_graph::BlockParent,
+)> {
+    let mut blocks = be_block_client::transfer::renumber(blocks);
     for block in &mut blocks {
         block.metadata.remove(&be_block_content::CREATED_BY);
         if block.parent.is_none() {
@@ -3191,13 +3093,12 @@ pub(crate) fn import(
             );
         }
     }
-    let author = account().ok_or("Sign in to import blocks.")?;
-    let top = (blocks[0].id, blocks[0].block_type);
+    let ids: Vec<Uuid> = blocks.iter().map(|block| block.id).collect();
     let mut imported = Vec::with_capacity(blocks.len());
     let mut edits = Vec::with_capacity(blocks.len());
-    for block in blocks.iter().cloned() {
+    for block in blocks {
         let placed = match block.parent {
-            Some(position) => be_block_graph::BlockParent::Block(blocks[position].id),
+            Some(position) => be_block_graph::BlockParent::Block(ids[position]),
             None => parent,
         };
         edits.push(Edit::Node(Node {
@@ -3230,8 +3131,7 @@ pub(crate) fn import(
         imported.push((block, placed));
     }
     edit(edits);
-    send(Command::Import(imported));
-    Ok(top)
+    imported
 }
 
 /// Reads what the page reads: the `Seen` the worker last handed over, with the page's own edits

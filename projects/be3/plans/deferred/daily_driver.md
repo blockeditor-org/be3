@@ -91,8 +91,8 @@ Needed before daily use:
 
 - **Move to… on touch and desktop.** The file tree's "Move to" submenu offers
   only top-level workspaces (`be-app-file-tree/src/root/menu.rs`). Add a folder
-  picker sheet, and a Duplicate command (`be_host_stack::duplicate` exists;
-  only copy and paste use it).
+  picker sheet, and a Duplicate command (`Editor::copy_blocks`
+  copies a block with what is in it).
 - **Search**: what is left of it is set aside in projects/be3/plans/deferred/search.md.
 - **Trash.** Add "Delete forever" and "Empty trash". Restore already goes back
   to the original parent (`DELETED_FROM`).
