@@ -1,12 +1,8 @@
 use super::*;
 use be_type_image::BlobFile as _;
 
-fn read(block: Uuid) -> Result<be_block_type_host::PlainFile, String> {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    plain_file(block, move |read| {
-        let _ = sender.send(read);
-    });
-    receiver.recv().expect("the read answers")
+fn read(block: Uuid) -> Result<be_sdk_api::SavedFile, String> {
+    runtime().block_on(files::plain_file(block))
 }
 
 #[test]
@@ -25,9 +21,9 @@ fn a_block_with_a_plain_form_is_read_as_a_named_file() {
         false,
     );
     let file = read(notes).expect("a text block reads as a file");
-    assert_eq!(file.name.as_deref(), Some("Trip notes.md"));
-    assert_eq!(file.media_type, "text/markdown");
-    assert_eq!(file.bytes, b"# Day one\nSand.");
+    assert_eq!(file.name, "Trip notes.md");
+    assert_eq!(file.mime_type, "text/markdown");
+    assert_eq!(file.data, b"# Day one\nSand.");
 
     let photo = Uuid::new_v4();
     create(
@@ -40,12 +36,11 @@ fn a_block_with_a_plain_form_is_read_as_a_named_file() {
     );
     let file = read(photo).expect("an image reads as a file");
     assert_eq!(
-        file.name.as_deref(),
-        Some("beach.jpg"),
+        file.name, "beach.jpg",
         "an image keeps the file it came from"
     );
-    assert_eq!(file.media_type, "image/jpeg");
-    assert_eq!(file.bytes, vec![0xff, 0xd8, 0xff]);
+    assert_eq!(file.mime_type, "image/jpeg");
+    assert_eq!(file.data, vec![0xff, 0xd8, 0xff]);
 
     let folder = Uuid::new_v4();
     create(
