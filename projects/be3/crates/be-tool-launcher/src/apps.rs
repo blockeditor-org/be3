@@ -100,6 +100,8 @@ pub(crate) enum Event {
     /// The person was not asked this, since the launcher was not seen.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Unasked(i32),
+    /// What the person answered to the question of this number.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Answered(i32, Answer),
 }
 
