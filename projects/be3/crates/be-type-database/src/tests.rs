@@ -10,7 +10,7 @@ use crate::database_schema::{
     DatabaseFieldType, DatabaseNumberOptions, DatabaseNumberScale, EnumOption, HoldsFields,
     SchemaField, defaults,
 };
-use crate::database_view::{DatabaseView, DatabaseViewContent};
+use crate::database_view::{ColumnRef, DatabaseView, DatabaseViewContent};
 
 mod a_block_only_damaged_cells_link_leaves_the_database;
 mod a_cell_set_while_someone_clears_the_last_one_in_its_row_is_kept;
@@ -37,7 +37,7 @@ mod a_view_sorts_by_what_was_chosen_last;
 mod an_edit_to_a_deleted_row_changes_nothing;
 mod an_inverse_column_goes_by_the_id_it_always_did;
 mod cells_set_on_both_sides_of_one_row_merge_to_both;
-mod columns_hidden_on_both_sides_are_hidden_in_the_merge;
+mod columns_changed_on_both_sides_have_both_changes;
 mod deleting_a_row_clears_every_link_to_it_and_no_other;
 mod deleting_or_replacing_a_linked_block_rewrites_the_cells_that_link_it;
 mod each_row_answers_its_text_cells_as_a_document_named_by_its_short_id;
@@ -53,6 +53,12 @@ fn edited<C: LiveEdit + Clone>(start: &C, edits: impl IntoIterator<Item = C::Op>
         content.apply(&edit);
     }
     content
+}
+
+/// The columns `view` hides.
+fn hidden(view: &DatabaseView) -> Vec<ColumnRef> {
+    let columns = view.columns.iter().filter(|shown| shown.hidden);
+    columns.filter_map(|shown| shown.column).collect()
 }
 
 fn merged<C: Merge>(base: &C, ours: &C, theirs: &C) -> (C, usize) {

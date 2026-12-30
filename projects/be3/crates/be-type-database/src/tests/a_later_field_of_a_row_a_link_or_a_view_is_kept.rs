@@ -3,7 +3,7 @@ use be_wasm_schema::Schema;
 
 use super::*;
 use crate::database::{RowLink, RowRef};
-use crate::database_view::{ColumnRef, DatabaseViewKind, DatabaseViewSort, ViewFilter};
+use crate::database_view::{ColumnRef, DatabaseViewKind, DatabaseViewSort, ViewColumn, ViewFilter};
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
@@ -45,11 +45,11 @@ struct LaterView {
     scatter_x: Option<ColumnRef>,
     scatter_y: Option<ColumnRef>,
     filters: List<ViewFilter>,
-    hidden: Map<Uuid, ColumnRef>,
+    columns: List<ViewColumn>,
     show_empty_groups: bool,
     calendar_start: Option<ColumnRef>,
     calendar_end: Option<ColumnRef>,
-    widths: Map<Uuid, u32>,
+    frozen: Map<Uuid, u32>,
 }
 
 /// This build edits what a later one saved, a link moved to a copy of the database it names among
@@ -96,9 +96,9 @@ fn a_later_field_of_a_row_a_link_or_a_view_is_kept() {
     assert_eq!(row.made.as_ref(), Some(&made));
     assert_eq!(row.links, [(link(copy), linked)].into_iter().collect());
 
-    let widths: Map<_, _> = [(name, 240)].into_iter().collect();
+    let frozen: Map<_, _> = [(name, 240)].into_iter().collect();
     let later = Document::new(&LaterView {
-        widths: widths.clone(),
+        frozen: frozen.clone(),
         ..LaterView::default()
     });
     let mut held = DatabaseViewContent::from_bytes(&later.to_bytes()).expect("it reads");
@@ -108,5 +108,5 @@ fn a_later_field_of_a_row_a_link_or_a_view_is_kept() {
     ));
     let saved = Document::<LaterView>::from_bytes(&held.to_bytes()).expect("it reads");
     assert_eq!(saved.root().kind, DatabaseViewKind::Calendar);
-    assert_eq!(saved.root().widths, widths);
+    assert_eq!(saved.root().frozen, frozen);
 }
