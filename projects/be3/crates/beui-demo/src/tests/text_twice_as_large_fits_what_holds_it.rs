@@ -14,7 +14,7 @@ fn text_twice_as_large_fits_what_holds_it() {
         test.context().preferences().set_layer(
             beui::PreferenceSource::System,
             beui::PreferenceLayer {
-                text_scale: Some(beui::TextScale::new(2.0)),
+                system_text: Some(beui::TextScale::new(2.0)),
                 ..beui::PreferenceLayer::EMPTY
             },
         );

@@ -31,10 +31,8 @@ impl SystemPreferences {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         desktop.over(PreferenceLayer {
             theme: self.window,
-            motion: None,
-            canvas_touch: None,
-            text_scale: self.text_scale,
-            pointer: None,
+            system_text: self.text_scale,
+            ..PreferenceLayer::EMPTY
         })
     }
 
@@ -81,7 +79,8 @@ fn text_scale() -> Option<TextScale> {
     (read == 0).then(|| TextScale::new(percent as f32 / 100.0))
 }
 
-/// The Linux desktop tells its own (`watch_desktop`), and macOS has none for every app.
+/// The Linux desktop tells its own (`watch_desktop`), and macOS has none that an app
+/// may read: its own apps alone follow the text size in its settings.
 #[cfg(not(target_os = "windows"))]
 fn text_scale() -> Option<TextScale> {
     None
@@ -112,11 +111,10 @@ mod portal {
         let mut layer = PreferenceLayer {
             theme: theme(settings.read::<u32>(APPEARANCE, COLOR_SCHEME).await.ok()),
             motion: motion(settings.read::<u32>(APPEARANCE, REDUCED_MOTION).await.ok()),
-            canvas_touch: None,
-            text_scale: (settings.read::<f64>(INTERFACE, TEXT_SCALING_FACTOR).await)
+            system_text: (settings.read::<f64>(INTERFACE, TEXT_SCALING_FACTOR).await)
                 .ok()
                 .map(text_scale),
-            pointer: None,
+            ..PreferenceLayer::EMPTY
         };
         publish(desktop, layer, wake);
         futures_util::pin_mut!(changes);
@@ -126,7 +124,7 @@ mod portal {
                 (APPEARANCE, COLOR_SCHEME) => layer.theme = theme(number(value)),
                 (APPEARANCE, REDUCED_MOTION) => layer.motion = motion(number(value)),
                 (INTERFACE, TEXT_SCALING_FACTOR) => {
-                    layer.text_scale = value.downcast_ref::<f64>().ok().map(text_scale);
+                    layer.system_text = value.downcast_ref::<f64>().ok().map(text_scale);
                 }
                 _ => continue,
             }

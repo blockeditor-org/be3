@@ -45,8 +45,9 @@ struct PreferenceLayer
   1 theme
   2 motion
   3 canvas_touch
-  4 text_scale
+  4 system_text
   5 pointer
+  6 chosen_text
 
 struct Preferences
   1 theme

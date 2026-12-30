@@ -2,7 +2,7 @@ use crate::context_menu::MenuTreeLead;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::picture::Picture;
 use crate::state_shade::StateShade;
-use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, use_text_room};
+use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, use_icon_size, use_text_room};
 use beui_view::reactive::NodeId;
 use beui_view::types::Image;
 use beui_view::types::MainPointer;
@@ -76,11 +76,15 @@ impl RowSize {
         })
     }
 
-    pub(crate) fn leading(self) -> Size {
-        match self {
-            RowSize::Palette(_) => Size::Lg,
-            _ => Size::Custom(TextSize::Base.icon_px()),
-        }
+    /// How wide what leads a row of `size` is: an icon beside its text, or a picture.
+    pub(crate) fn leading(size: Memo<Self>) -> Memo<Length> {
+        let icon = use_icon_size(TextSize::Base);
+        create_memo(move || {
+            Length::Size(match size.get() {
+                RowSize::Palette(_) => Size::Lg,
+                _ => icon.get(),
+            })
+        })
     }
 }
 
@@ -171,7 +175,7 @@ pub(crate) fn RowFace(
         true => TextColor::Muted,
         false => trailing.get().color(),
     });
-    let side = create_memo(move || Length::Size(size.get().leading()));
+    let side = RowSize::leading(size);
     let height = create_memo(move || size.get().height());
     let padding = create_memo(move || size.get().padding());
     let spacing = create_memo(move || size.get().spacing());

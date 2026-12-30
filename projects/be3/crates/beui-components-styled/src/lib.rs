@@ -172,7 +172,7 @@ pub use switch::Switch;
 pub use table::{Table, TableCell, TableColumn, TableRow};
 pub use text::{
     Family, Gap, ICON_SCALE, ICON_SPACING_EM, Icon, Mark, Span, Text, TextColor, TextSize,
-    TextStyle, TextStyleProvider, Weight, use_text_room,
+    TextStyle, TextStyleProvider, Weight, use_icon_size, use_text_room,
 };
 pub use text_area::emoji::emoji_menu;
 pub use text_area::format_bar::FormatBar;

@@ -19,6 +19,12 @@ pub(super) fn AppearanceSection(
     let device = Account::of(editor).device().signal();
     let system = create_memo(move || device.get().system.resolve());
     let developer = create_memo(move || device.get().developer);
+    // What this device comes to says nothing of the others, whose settings are shown here too.
+    let here = settings.on_this_device();
+    let automatic = move |value: &str| match here.get() {
+        true => format!("Automatic ({value})"),
+        false => "Automatic".to_owned(),
+    };
     let theme = DisplaySettings::theme_setting().with_default(Some(system.get_untracked().theme));
     let motion =
         DisplaySettings::motion_setting().with_default(Some(system.get_untracked().motion));
@@ -57,6 +63,19 @@ pub(super) fn AppearanceSection(
     });
     let scale_row = settings.row(&scale);
     let set_scale = settings.setter(&scale);
+    let text_size = DisplaySettings::text_size_setting();
+    let chosen_text = settings.value(&text_size);
+    let below_text = settings.fallback(&text_size);
+    let inherited_text_label = move || match below_text.get() {
+        Some(points) => format!("Default ({points} pt)"),
+        None => automatic(&format!("{} pt", system.get().text_scale.body())),
+    };
+    let selected_text = create_memo(move || Some(chosen_text.get()));
+    let custom_text = unlisted(chosen_text, |points| {
+        DisplaySettings::TEXT_SIZES.contains(points)
+    });
+    let text_row = settings.row(&text_size);
+    let set_text = settings.setter(&text_size);
     let keyboard = DisplaySettings::keyboard_setting();
     let chosen_keyboard = settings.value(&keyboard);
     let below_keyboard = settings.fallback(&keyboard);
@@ -87,7 +106,10 @@ pub(super) fn AppearanceSection(
                 <ListItem grow=1.0>
                     <ThemeSelect
                         chosen={chosen_theme}
-                        inherited={move || below_theme.get().unwrap_or(system.get().theme)}
+                        inherited={move || match below_theme.get() {
+                            Some(theme) => format!("Default ({})", theme.name()),
+                            None => automatic(system.get().theme.name()),
+                        }}
                         on_change={set_theme}
                         disabled={read_only}
                         @test_id={"display.theme"}
@@ -105,7 +127,10 @@ pub(super) fn AppearanceSection(
                 <ListItem grow=1.0>
                     <MotionSelect
                         chosen={chosen_motion}
-                        inherited={move || below_motion.get().unwrap_or(system.get().motion)}
+                        inherited={move || match below_motion.get() {
+                            Some(motion) => format!("Default ({})", motion.name()),
+                            None => automatic(system.get().motion.name()),
+                        }}
                         on_change={set_motion}
                         disabled={read_only}
                         @test_id={"display.motion"}
@@ -123,7 +148,9 @@ pub(super) fn AppearanceSection(
                     <ListItem grow=1.0>
                         <GlassSelect
                             chosen={chosen_glass}
-                            inherited={move || below_glass.get().unwrap_or_default()}
+                            inherited={move || {
+                                format!("Default ({})", below_glass.get().unwrap_or_default().name())
+                            }}
                             on_change={set_glass}
                             disabled={read_only}
                             @test_id={"display.glass"}
@@ -161,6 +188,39 @@ pub(super) fn AppearanceSection(
                         label="Scale"
                         disabled={read_only}
                         @test_id={"display.scale"}
+                    />
+                </ListItem>
+            </LayeredSettingsRow>
+            <LayeredSettingsRow
+                setting={text_row}
+                label="Text size"
+                description="How large text is, everything else staying as it is. Automatic goes by the system's own text size, and is larger where you touch the screen."
+                locked={read_only}
+                id={"display.text-size".to_owned()}
+            >||
+                <ListItem grow=1.0>
+                    <Select
+                        width={Extent::fraction(1.0)}
+                        options={view! {
+                            <ChoiceItem value=None label={inherited_text_label} />
+                            <ForEach value={DisplaySettings::TEXT_SIZES.to_vec()}>|points: u32|
+                                <ChoiceItem value={Some(points)} label={format!("{points} pt")} />
+                            </ForEach>
+                            <ForEach value={custom_text}>|points: u32|
+                                <ChoiceItem
+                                    value={Some(points)}
+                                    label={format!("Custom ({points} pt)")}
+                                />
+                            </ForEach>
+                        }}
+                        selected={Binding::new(selected_text, move |chosen: Option<Option<u32>>| {
+                            if let Some(points) = chosen {
+                                set_text.call(points);
+                            }
+                        })}
+                        label="Text size"
+                        disabled={read_only}
+                        @test_id={"display.text-size"}
                     />
                 </ListItem>
             </LayeredSettingsRow>
@@ -206,7 +266,7 @@ pub(super) fn AppearanceSection(
 #[component]
 fn ThemeSelect(
     chosen: Prop<Option<ThemeKind>>,
-    inherited: Prop<ThemeKind>,
+    inherited: Prop<String>,
     on_change: Callback<Option<ThemeKind>>,
     disabled: Prop<bool>,
 ) -> NodeId {
@@ -226,7 +286,7 @@ fn ThemeSelect(
 #[component]
 fn MotionSelect(
     chosen: Prop<Option<Motion>>,
-    inherited: Prop<Motion>,
+    inherited: Prop<String>,
     on_change: Callback<Option<Motion>>,
     disabled: Prop<bool>,
 ) -> NodeId {
@@ -246,7 +306,7 @@ fn MotionSelect(
 #[component]
 fn GlassSelect(
     chosen: Prop<Option<GlassUse>>,
-    inherited: Prop<GlassUse>,
+    inherited: Prop<String>,
     on_change: Callback<Option<GlassUse>>,
     disabled: Prop<bool>,
 ) -> NodeId {
@@ -267,7 +327,7 @@ fn GlassSelect(
 fn PreferenceSelect<V>(
     choices: Vec<V>,
     name: fn(V) -> &'static str,
-    inherited: Prop<V>,
+    inherited: Prop<String>,
     chosen: Prop<Option<V>>,
     on_change: Callback<Option<V>>,
     label: &'static str,
@@ -276,13 +336,12 @@ fn PreferenceSelect<V>(
 where
     V: Copy + PartialEq + Eq + std::hash::Hash + 'static,
 {
-    let inherited_label = create_memo(move || format!("Default ({})", name(inherited.get())));
     let selected = create_memo(move || Some(chosen.get()));
     view! {
         <Select
             width={Extent::fraction(1.0)}
             options={view! {
-                <ChoiceItem value=None label={inherited_label} />
+                <ChoiceItem value=None label={inherited} />
                 <ForEach value={choices}>|choice: V|
                     <ChoiceItem value={Some(choice)} label={name(choice).to_owned()} />
                 </ForEach>

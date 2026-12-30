@@ -4,7 +4,7 @@ use be_lib_glass_look::{GlassLook, NAME};
 use beui::{BackEdge, BackGesture};
 use beui_core::painting::{Punches, painting};
 
-const LONG: &str = "A title that takes all of the bar and some more";
+const LONG: &str = "A title that takes all of the bar and some more than there is";
 
 #[component]
 fn Page(menu: bool) -> NodeId {
