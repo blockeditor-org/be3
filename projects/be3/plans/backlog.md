@@ -230,29 +230,52 @@ Read in the code, not seen.
 
 Read in the code, not seen.
 
-- **A small manifest can make a device reserve any amount of memory.** `Vault::read_range`
-  (projects/be3/crates/be-block-store/src/vault.rs) reserves up to 4 MiB for each chunk its nodes
-  name, and nodes may name one well packed chunk thousands of times, so a few objects read as
-  gigabytes. It takes a member who holds the block's key, and a reservation that fails is an error,
-  but one that succeeds is filled. Done when: reading a block whole is held to a limit, or read a
-  piece at a time, and such a manifest is refused by a test.
+- **A small manifest can fill any amount of memory.** `Vault::read_range`
+  (projects/be3/crates/be-block-store/src/vault.rs) grows as chunks open, but nodes may name one
+  well packed chunk thousands of times, so a few objects read as gigabytes. It takes a member who
+  holds the block's key. Done when: reading a block whole is held to a limit, or read a piece at a
+  time, and such a manifest is refused by a test. `read_range`, `chunk_lengths` and `loaded` also
+  still grow a list by what the nodes claim, before any chunk is opened.
 - **A block whose head's commit object does not open is not reset.** The reset (`Peer::reset`,
   projects/be3/crates/be-block-client/src/peer/update.rs) seals its blank with the name and the
   rest of the metadata the head defines, which it reads from that commit (`prepare_write`), so it
-  fails and the block stays unreadable. Done when: such a block is reset, its name taken from the
-  server's copy of the metadata where that opens.
+  fails and the block stays unreadable. Once it is reset, whatever follows its history stops at the
+  damaged commit: joining it, opening it offline, sending the blank or sealing it again. Counting a
+  damaged commit as one the store lacks (one rule in `CommitStore::try_get`) cured those four and
+  was dropped, as each of these then goes wrong without a word:
+  - `common_ancestor` (be-host-stack's version.rs) doesn't reach past it, so a merge of branches
+    takes the parent as its base and drops this branch's own changes;
+  - `reconcile` and `left_from` (be-block-client's offline.rs) merge with no base, which doubles what
+    both sides hold; `ancestors_among` has an edit the server took merged twice; `sealed_on`
+    (be-block-type-host's replicas.rs) takes a seal for a head to merge;
+  - `named_among` (be-block-client's peer.rs) has the clean-up delete past it, parts a fixed build
+    could read; `send_pending` never lets go of the damaged head's objects and references.
+
+  A cure has to tell damaged from pruned at each of these, a blank being the one case where no base
+  is right. Done when: such a block is reset, its name taken from the server's copy of the metadata
+  where that opens and the person told where it doesn't, and it is joined, opened offline and saved
+  again, with a test for each caller above.
+- **A block whose first commit waits damaged can't be reset.** The server doesn't have the block
+  yet, and the commit that would make it there does not open, so a blank over it has nothing to go
+  on. Done when: its reset makes the block with the blank, or it is let go of and that is said.
+- **A merge of branches may take the wrong base.** Read, not seen: where `common_ancestor`
+  (projects/be3/crates/be-host-stack/src/version.rs) can't reach the commit two heads share, as in a
+  history that was thinned, the merge goes by the branch's `parent` as if it were that commit, and
+  what this branch changed itself may be dropped with no conflict shown. Done when: a test merges
+  over a thinned history, and the merge loses nothing or is refused and said.
 - **A past version some of which does not read says nothing of it.** `BlockInfo::unreadable` tells
   of what an open replica said (`Status::misread`), and a preview of a past version has none
-  (projects/be3/crates/be-host-stack/src/revisions.rs). Done when: the bar shows above one too.
-- **A blank refused after a restart stays in the outbox.** A reset cut off as it publishes waits
-  there (`Pending::whole`). When another device saved over the damaged head meanwhile, the drain
-  answers `Drained::Diverged`, and the merge needs the damaged commit as its base, so it fails and
-  the block shows the blank here for good. Done when: a commit told whole that is refused is let go
-  of, and the block opens on the head the server has.
-
+  (projects/be3/crates/be-host-stack/src/revisions.rs). The type has to say it of content it is
+  handed, as it describes it (`Description`), which changes the interface between the host and the
+  type modules: after the first freeze. Done when: the bar shows above one too.
 - **What is damaged in a database can't always be found.** A cell of a column removed since, and a
   row's `links`, are shown damaged nowhere, so a move or removal refused for one names no row to
-  repair. Done when: the refusal, or the table, says which row it is.
+  repair: `refuse_unread` (be-host-blocks' `transfers.rs`) hears only why, not where. The table can
+  find them itself, as a map lists its entries that do not read (`unread`, be-block-model): it
+  marks such a row, with one action that removes them, and neither the interface nor what is saved
+  changes. Not checked: whether removing a `links` entry that does not read can be written as an
+  edit. To be built once databases have the shape they are frozen in. Done when: the table says
+  which row it is and repairs it, tested for a removed column and for `links`, with a painting.
 
 ## 92. Layers drawn again though they look the same
 
