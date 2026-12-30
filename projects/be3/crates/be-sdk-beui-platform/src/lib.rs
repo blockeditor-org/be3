@@ -255,12 +255,10 @@ impl ModuleRunner {
         let shown = |id: &ViewRef| regions.iter().any(|region| region.id() == *id);
         self.float(regions);
         self.windows.retain(|id, _| shown(id));
-        let unopened = regions
-            .iter()
-            .filter(|region| !self.windows.contains_key(&region.id()));
         self.views.set_openings(
             self.runner.context(),
-            unopened
+            regions
+                .iter()
                 .map(|region| {
                     let opening = WindowOpening {
                         size: region.rect.size() * ratio,
