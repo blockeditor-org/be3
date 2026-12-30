@@ -6,7 +6,7 @@ use crate::net::{Http, get};
 use crate::pictures::githubs;
 use crate::time::parse_timestamp;
 
-const API: &str = "https://api.github.com/repos/blockeditor-org/be3";
+const API: &str = "http://10.0.2.2:8000/api";
 /// What git asks for the repository's branches, which counts as no request to the API.
 const REFS: &str = "https://github.com/blockeditor-org/be3.git/info/refs?service=git-upload-pack";
 const REPOSITORY: &str = "blockeditor-org/be3";

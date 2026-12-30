@@ -1,0 +1,71 @@
+name: Android emulator
+
+on:
+  push:
+    branches: [claude/jolly-newton-m79pa1]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # Two launchers that differ in their title, signed with a key made on the spot.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      BE3_BUILD_SERVER: nl.be3.pfg.pw
+      BE3_NL_TOKEN: ${{ secrets.BE3_NL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: $/.github/actions/buck2
+      - run: |
+          set -e
+          mkdir apks
+          build() { ./scripts/buck run -m release //projects/be3/crates/be-tool-launcher:android-release -- --signing dev; cp target/android/be-tool-launcher.apk "apks/$1.apk"; }
+          build old
+      - uses: actions/upload-artifact@v7
+        with:
+          name: launchers
+          path: apks
+          retention-days: 3
+
+  try:
+    needs: [build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: launchers
+          path: ${{ runner.temp }}/apks
+      - uses: actions/download-artifact@v8
+        with:
+          name: be-host-main-fb92bcb33c.apk
+          path: ${{ runner.temp }}/apks
+          run-id: 52793094237
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: be-host-main-b915b0b186.apk
+          path: ${{ runner.temp }}/apks
+          run-id: 52783034094
+          github-token: ${{ github.token }}
+      - run: |
+          sudo chmod 666 /dev/kvm; ls -R "$RUNNER_TEMP/apks"
+          export OUT_DIR="$RUNNER_TEMP/out"
+          ./scripts/android-emulator boot
+          python3 scripts/android-trial "$RUNNER_TEMP/apks" "$OUT_DIR" 2>&1 | tee "$OUT_DIR/trial.txt"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: launcher-trial
+          path: ${{ runner.temp }}/out
+          retention-days: 7
