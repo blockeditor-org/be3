@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::database::{DatabaseRow, DatabaseValue};
 use crate::database_view::ColumnRef;
-use be_block_content::Root;
+use be_block_content::{ChildChange, Root};
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
 #[schema(unfrozen, grows)]
@@ -544,6 +544,21 @@ impl DatabaseSchema {
 
 impl Root for DatabaseSchema {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6461_7461_6261_7365_2d73_6368_656d_6101);
+
+    fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
+        let (old, new) = change.replacing()?;
+        let mut changes = Vec::new();
+        for field in document.referencing(ObjectId::ROOT, Self::FIELDS, old) {
+            if field.links_to == Some(BlockRef(old)) {
+                changes.push(SchemaField::LINKS_TO.set(field.id, &new.map(BlockRef)));
+            }
+            if field.default == Some(FieldDefault::Value(DatabaseValue::Block(old))) {
+                let block = new.map(|block| FieldDefault::Value(DatabaseValue::Block(block)));
+                changes.push(SchemaField::DEFAULT.set(field.id, &block));
+            }
+        }
+        Some(Edit(changes))
+    }
 }
 
 pub type DatabaseSchemaContent = Document<DatabaseSchema>;

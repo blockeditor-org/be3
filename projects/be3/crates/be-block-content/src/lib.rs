@@ -370,8 +370,14 @@ pub struct BlockMove {
 impl ChildChange {
     /// The block it takes out, if it takes one out.
     pub fn leaving(&self) -> Option<Uuid> {
+        self.replacing().map(|(old, _)| old)
+    }
+
+    /// The block it takes out, and the one that takes its place, if one does.
+    pub fn replacing(&self) -> Option<(Uuid, Option<Uuid>)> {
         match *self {
-            Self::Delete(block) | Self::Replace { old: block, .. } => Some(block),
+            Self::Delete(old) => Some((old, None)),
+            Self::Replace { old, new } => Some((old, Some(new))),
             Self::Add(_) | Self::Reorder { .. } => None,
         }
     }

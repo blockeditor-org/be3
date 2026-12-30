@@ -615,11 +615,7 @@ impl Root for Database {
     }
 
     fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
-        let (old, new) = match change {
-            ChildChange::Add(_) | ChildChange::Reorder { .. } => return None,
-            ChildChange::Delete(old) => (old, None),
-            ChildChange::Replace { old, new } => (old, Some(new)),
-        };
+        let (old, new) = change.replacing()?;
         let replaced = |value: &DatabaseValue| match value {
             DatabaseValue::Block(block) if *block == old => Some(new.map(DatabaseValue::Block)),
             _ => None,
