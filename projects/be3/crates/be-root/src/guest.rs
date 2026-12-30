@@ -178,9 +178,11 @@ struct Root {
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
     core: Rc<RefCell<RootView>>,
-    /// The local account the root last asked its host to keep the storage of
+    /// The account the root last asked its host to keep the storage of
     /// (`host.keep-storage`), so it asks once as each opens.
     storage_kept_for: Rc<RefCell<Option<String>>>,
+    /// Whether the person added an account whose workspace has yet to show.
+    account_added: Rc<Cell<bool>>,
     /// The core's view its open dialog shows, while that dialog shows the core's (the unsent
     /// edits, adding an account).
     core_shown: Rc<Cell<Option<Signal<RootView>>>>,
@@ -581,6 +583,7 @@ impl Root {
             keep_answered: Rc::default(),
             core: Rc::new(RefCell::new(RootView::default())),
             storage_kept_for: Rc::default(),
+            account_added: Rc::default(),
             core_shown: Rc::default(),
             closing_shown: Rc::default(),
             onboarding: Rc::default(),
@@ -898,9 +901,9 @@ impl Root {
         }
     }
 
-    /// Asks the browser to keep a local account as it is made, and says so if it would not.
-    async fn keep_storage(self) {
-        if host::keep_storage().await == Ok(false) {
+    /// Asks the browser to keep the account's storage and, if it would not, `tells` the person.
+    async fn keep_storage(self, tells: bool) {
+        if host::keep_storage().await == Ok(false) && tells {
             self.toast_failure(
                 "This browser may delete your local account",
                 "It did not agree to keep this site's data, so it may delete the account and \
@@ -1569,20 +1572,18 @@ impl Root {
     /// its dialog while they show it.
     fn show_core(&self, view: RootView) {
         *self.core.borrow_mut() = view.clone();
-        // A local account opened where the host keeps it in a browser's storage: the browser is
-        // asked to keep it, once as each opens.
-        let local = view
-            .stack
-            .accounts
-            .iter()
-            .find(|account| account.current && account.server.is_none())
-            .map(|account| account.key.clone());
-        if view.host.kept_in_browser && local.is_some() && *self.storage_kept_for.borrow() != local
+        // An account whose workspace shows, where the host keeps it in a browser's storage: the
+        // browser is asked to keep it, once as each opens. Not before there is a workspace to
+        // keep, as a browser may ask the person.
+        if view.host.kept_in_browser
+            && view.stack.settings.is_some()
+            && let Some(account) = view.stack.accounts.iter().find(|account| account.current)
+            && self.storage_kept_for.borrow().as_ref() != Some(&account.key)
         {
-            *self.storage_kept_for.borrow_mut() = local;
-            be_wasm_ops::guest::spawn(async {
-                let _ = host::keep_storage().await;
-            });
+            *self.storage_kept_for.borrow_mut() = Some(account.key.clone());
+            // One on a server is there still if the browser drops it.
+            let tells = self.account_added.take() && account.server.is_none();
+            be_wasm_ops::guest::spawn(self.clone().keep_storage(tells));
         }
         self.menus_show(Some(&view), None);
         let clock_ahead = session::clock_ahead_toast(&view);
@@ -2215,7 +2216,7 @@ impl Root {
                 false if !matches!(closed, Some(Closed::Added)) => {
                     ask_core(CoreCommand::CancelSignIn);
                 }
-                false => {}
+                false => self.account_added.set(true),
             }
         }
         if closing {
@@ -2314,7 +2315,6 @@ impl Root {
         let core = self.core.borrow().clone();
         let core_shown = Rc::clone(&self.core_shown);
         let closing_shown = Rc::clone(&self.closing_shown);
-        let guest = self.clone();
         let mut surface = BeuiSurface::new(
             &beui,
             DIALOG_SURFACE,
@@ -2349,16 +2349,8 @@ impl Root {
                             .collect();
                         let core = create_signal(core);
                         core_shown.set(Some(core));
-                        let keep_storage = Callback::new(move |()| {
-                            be_wasm_ops::guest::spawn(guest.clone().keep_storage());
-                        });
                         view! {
-                            <AddAccountDialog
-                                core={core}
-                                known
-                                keep_storage={keep_storage}
-                                done={done}
-                            />
+                            <AddAccountDialog core={core} known done={done} />
                         }
                     }
                     Asking::Host(HostAsks::Gateway) => {
