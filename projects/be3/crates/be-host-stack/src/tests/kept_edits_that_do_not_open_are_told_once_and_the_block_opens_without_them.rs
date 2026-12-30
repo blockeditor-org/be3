@@ -24,10 +24,8 @@ fn kept_edits_that_do_not_open_are_told_once_and_the_block_opens_without_them() 
     wait_until("saved the first edit", |shared| {
         shared.waiting == 0 && !shared.draining
     });
-    add(block, 3);
-    wait_for_count(block, 5);
     let peer = crate::wait_until("has its peer", |shared| shared.peer.clone());
-    wait_until_kept(&peer, block);
+    add_kept(&peer, block, 3, 5);
     peer.write_waiting().expect("they are written");
     drop(peer);
     kill();
