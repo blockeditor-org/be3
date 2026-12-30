@@ -42,7 +42,7 @@ Design principles:
 - These apply to every project; each project's AGENTS.md adds its own.
 - General:
   - One obvious way to do things: prefer one canonical API for a concept. Don’t add parallel forms that users must choose between and we must maintain.
-  - Ignore backward compatibility for data: no format is frozen yet (projects/be3/guides/frozen_formats.md), so change any saved or serialized format (the server's data and backups, block files, block content, network requests) however a change needs, with no migrations, renames kept for old names or fallbacks for old data. The project is early and no real data is stored; whoever has old data deletes it.
+  - Ignore backward compatibility for data that is not frozen: change any saved or serialized format however a change needs, with no migrations, renames kept for old names or fallbacks for old data. The frozen ones (Frozen formats, below) change only by adding to them, and a failing frozen test means the change is wrong, not the test, unless it says that older builds still read it and asks for a new record.
   - Treat everything in the repo as in scope for any task. Fix bugs and missing features at their source (in beui, for example) rather than working around them, and update any guide you find out of date.
   - Do not edit files named README.md.
   - Write guides for agents. Add something to a guide only if a summary of that area written from scratch would include it. Put notes that only help humans in the PR description, the handoff message, or both.
@@ -50,6 +50,25 @@ Design principles:
 - Build system (buck2):
   - Keep `./scripts/verify` and `./scripts/ci` to exactly one buck2 invocation each, so buck2 can run everything in parallel.
   - Write anything that runs locally after that invocation in Rust, not shell. Rust has fewer footguns, and it compiles remotely inside the same invocation at almost no cost.
+
+Frozen formats (projects/be3/guides/frozen_formats.md). Every later build must read what an earlier one saved, so check here before you edit a type that is saved:
+- Never changes:
+  - the encoding (be-wasm-schema) and how a document splits into parts (be-lib-parts)
+  - how keys are derived and bytes sealed, signed and hashed (be-block-keys), parts packed and sealed (be-block-store) and a backup sealed (be-server)
+  - the ids in `schema.lock`, and those of metadata keys and block types
+  - an enum marked `closed`, what a signature covers (`SignedBytes`, `Reduced`), the row keys and table numbers of be-block-client's refs.rs, the words in be-server's columns, and how objects lie on disk (`objects/ab/…`, be-block-store)
+  - the links people keep: `#invite/CODE`, `#contact/CODE`, `#share/CODE` (be-host-stack)
+- Only gains fields and cases, every other type marked `#[schema(frozen)]`:
+  - documents: be-type-text; `Folder`, `Workspace` and `FileHeader` in be-type-workspace; `ImageHeader` in be-type-image
+  - be-block-commit, be-block-content's metadata, access logs (be-block-keys, be-block-graph), the account's block (be-block)
+  - signed logs and what is said in them (`Said`, `Payload` and `Authored` in be-block-client)
+  - what a device keeps (be-block-client, and `Noted` in be-block-store), and `.block` files (be-block-client)
+  - `EscrowKey` and `Letter` in be-block-protocol, of which else only `KeyKind` is frozen
+- Only gains fields: an agent's credentials (JSON, be-host-stack)
+- Changes by a migration: the tables of `metadata.sqlite` (be-server), `be-refs.sqlite3` (be-block-client) and `accounts.sqlite3` (be-host-stack)
+- Not frozen: every other block type (databases, canvases and PDFs among them), settings, sessions, edits not yet in a commit, thumbnails, search indexes, and the protocols between builds
+
+Nothing catches a changed meaning with the same bytes (seconds that become milliseconds): add a field instead.
 
 In your handoff message, mention any of these that apply:
 - Small issues you encountered, or small things you noticed that could make the code or application better.
