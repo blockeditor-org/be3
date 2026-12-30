@@ -1415,8 +1415,9 @@ frame that undo with `EditorExt::keep_history`. Each act is a list of change ids
 `reorder_block`, `delete_block`, `place_block` (which also names what is already there, as a copy or a new
 block is, so that it can be taken back), `restore_block` and `set_name` each make one and
 answer it. `Editor::step_changes` takes such a list back or makes it again, exactly those, whatever was
-changed since. `Transfers` remembers what each open editor asked for, with the editor, so none steps
-another's.
+changed since. `Transfers` remembers what each open editor asked for by its view block (`Asker`), so editors
+that share one take back each other's, and what one did that closed, until the last of them closes. No other
+steps them.
 
 A list waits for what still changes its blocks (`unsettled`), unless that is out of reach. All of it is
 checked before any of it begins (`begin`): that each block is still where it was put, each place among a
