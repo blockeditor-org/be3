@@ -23,13 +23,16 @@ use be_sdk_beui::be_block::{
     DisplaySettingsContent, Settings, SettingsContent, SettingsProfile, SettingsProfileContent,
 };
 use be_sdk_beui::be_block_content::Root as _;
+use be_sdk_beui::{BlockFilter, EditorExt, PickAnchor, PickedBlock};
 use be_sdk_beui::{BlockInfo, BlockParent};
+use beui::Rect;
 
 mod a_block_is_followed_only_while_something_reads_it;
 mod a_blocks_agent_is_made_rotated_and_removed_through_the_host;
 mod a_canvas_that_moves_after_the_first_frame_has_its_items_right_in_that_frame;
 mod a_child_block_hears_what_its_childs_bar_asked_for;
 mod a_child_block_reports_its_placement_and_follows_its_status;
+mod a_dismissed_pick_that_makes_a_block_leaves_the_keys_to_its_page;
 mod a_dock_bar_lifted_by_its_grip_draws_above_a_hosted_window;
 mod a_dock_whose_settings_may_open_later_keeps_nothing_until_they_do;
 mod a_dropped_edit_is_made_again_though_the_editor_declares_nothing_new;
@@ -362,3 +365,50 @@ fn arranged(messages: &[DockMessage]) -> Option<DockArranged> {
 
 test_editor!(ChildRoot);
 test_editor!(StandaloneRoot);
+
+thread_local! {
+    static PICKED: RefCell<Vec<(&'static str, Uuid)>> = const { RefCell::new(Vec::new()) };
+}
+struct Picks;
+fn pick(editor: Editor, what: &'static str) {
+    let filter = BlockFilter {
+        name: what.to_owned(),
+        ..BlockFilter::default()
+    };
+    editor.pick_block(filter, PickAnchor::Rect(Rect::ZERO), move |picked| {
+        PICKED.with_borrow_mut(|all| all.push((what, picked.block_id)));
+    });
+}
+#[component]
+impl BeuiRoot for Picks {
+    #[component]
+    fn View(editor: Editor) -> Root {
+        view! {
+            <Root>
+                <List spacing=Space::None>
+                    <Button
+                        label="First"
+                        @test_id="first"
+                        on_click={move || pick(editor, "first")}
+                    />
+                    <Button
+                        label="Second"
+                        @test_id="second"
+                        on_click={move || pick(editor, "second")}
+                    />
+                </List>
+            </Root>
+        }
+    }
+}
+fn picked(block_id: Uuid) -> be_sdk_beui::BlockPick {
+    Ok(Some(PickedBlock {
+        block_id,
+        block_type: Uuid::nil(),
+        linked: false,
+        name: None,
+        placed: None,
+        at: None,
+    }))
+}
+test_editor!(Picks);

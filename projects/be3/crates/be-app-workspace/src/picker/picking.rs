@@ -66,6 +66,12 @@ impl Picker {
         create_memo(move || held.get())
     }
 
+    /// Whether a block was asked for, which may take a moment.
+    pub(crate) fn busy(&self) -> Memo<bool> {
+        let held = self.held;
+        create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::busy)))
+    }
+
     /// Whether it makes a block, which it answers with though it is asked to close.
     pub(crate) fn making(&self) -> Memo<bool> {
         let held = self.held;
@@ -75,8 +81,8 @@ impl Picker {
     /// The block being made takes longer than what comes at once.
     pub(crate) fn late(&self) {
         self.held.update(|held| {
-            if let Some(creating) = held.as_mut().and_then(|held| held.creating.as_mut()) {
-                creating.late = true;
+            if let Some(held) = held {
+                held.late = held.busy();
             }
         });
     }
@@ -259,8 +265,8 @@ impl Picker {
 
     pub(crate) fn act(&self, action: PickAction) {
         let held = self.held.get_untracked();
-        // What is being made is made and answered whatever is pressed.
-        let takes = |held: &Pick| !held.making() || matches!(action, PickAction::Close);
+        // While a block is made only closing is heard.
+        let takes = |held: &Pick| !held.busy() || matches!(action, PickAction::Close);
         let Some(mut held) = held.filter(takes) else {
             return;
         };
@@ -278,6 +284,7 @@ impl Picker {
         if let PickAction::Import | PickAction::CopyTemplate(..) | PickAction::Make(..) = action {
             self.withdraw_file();
             held.importing = None;
+            held.late = false;
             if held.filter.recent.is_some()
                 && let Some(folder) = untrack(|| self.folder(&held))
             {
