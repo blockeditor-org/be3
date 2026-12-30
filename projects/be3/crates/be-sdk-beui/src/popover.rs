@@ -2,7 +2,7 @@ use be_sdk_api::{ChildLayer, ChildMode};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::unstyled;
-use beui::unstyled::LayerPolicy;
+use beui::unstyled::{LayerPolicy, use_overlay_presence};
 use beui::{Dismiss, NodeId, OverlayAnchor, Placement, Pos2, Rect, Vec2};
 
 use crate::editor::state;
@@ -35,6 +35,10 @@ pub(crate) fn ChildPopover(
     face: Memo<Face>,
     size: Memo<Vec2>,
     sized: Prop<bool>,
+    /// Closed, it is out of sight and holds neither the focus nor keys, and its child goes on until
+    /// what placed it takes it away.
+    #[prop(default = true)]
+    open: Prop<bool>,
     testing: &'static str,
     on_state: Callback<ChildState>,
     on_dismiss: Callback<()>,
@@ -69,7 +73,9 @@ pub(crate) fn ChildPopover(
     let window = asked_in.or(tab).or_else(|| state(editor).content_window());
     // Nobody sees it once its page is out of sight, as when what was picked in it opens over
     // that on a phone. The page hears nothing of its children then, not that this one is done, and
-    // would show it open again as it comes back, keeping the keyboard to itself meanwhile.
+    // would show it open again as it comes back, keeping the keyboard to itself meanwhile. A picker
+    // that is making a block then answers only as the page comes back; if the page closes first, the
+    // block stays where it was made.
     let paused = paused();
     let in_sight = move || {
         tabs.zip(window)
@@ -79,6 +85,12 @@ pub(crate) fn ChildPopover(
     create_effect(move || {
         if (in_tab && !in_sight()) || paused.is_some_and(|paused| paused.get()) {
             on_dismiss.call(());
+        }
+    });
+    let open = open.memo();
+    let lingers = Callback::new(move |()| {
+        if let Some(presence) = use_overlay_presence() {
+            presence.linger_while(create_memo(|| true), NodeRef::new());
         }
     });
     let room = create_signal(None::<Vec2>);
@@ -121,6 +133,8 @@ pub(crate) fn ChildPopover(
                 size
                 ready
                 room_out={room}
+                open
+                lingers
                 on_dismiss
             />
         },
@@ -130,15 +144,18 @@ pub(crate) fn ChildPopover(
                 placement={Placement::Edge(beui::layer::LayerEdge::Bottom)}
                 policy=LayerPolicy::Pass
                 dismissable={move || !answers_itself.get()}
-                open=true
+                open
                 on_dismiss={move |why: Dismiss| {
                     if matches!(why, Dismiss::Escape | Dismiss::Back) {
                         on_dismiss.call(());
                     }
                 }}
-            >
-                <Frame width=Length::FILL height=Length::FILL>{child}</Frame>
-            </beui::unstyled::Overlay>
+            >|| {
+                lingers.call(());
+                view! {
+                    <Frame width=Length::FILL height=Length::FILL>{child}</Frame>
+                }
+            }</beui::unstyled::Overlay>
         },
     };
     view! {
@@ -168,6 +185,9 @@ fn AnchoredPopover(
     size: Memo<Vec2>,
     ready: Memo<bool>,
     room_out: Signal<Option<Vec2>>,
+    open: Memo<bool>,
+    /// Has what it is placed in stay as it closes.
+    lingers: Callback<()>,
     on_dismiss: Callback<()>,
 ) -> NodeId {
     let viewport = create_memo(move || {
@@ -249,7 +269,7 @@ fn AnchoredPopover(
     // `Dismiss::WithParent` cannot come: the layer it hangs in
     // (`ChildPopover`'s inert holder) is never dismissed and closes only by going away.
     let open = Binding::new(
-        move || true,
+        move || open.get(),
         move |open: bool| {
             if !open {
                 on_dismiss.call(());
@@ -260,6 +280,7 @@ fn AnchoredPopover(
         <unstyled::Popover open>||
             <List spacing=Space::None>
                 <unstyled::PopoverPopup anchor={at} placement beak>|popup: PopupHandle| {
+                    lingers.call(());
                     let pointer = popup.pointer;
                     view! {
                         <Frame @node_ref={&pointer.frame(BEAK)} fill border radius=Radius::Lg>

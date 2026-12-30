@@ -16,8 +16,8 @@ pub(crate) struct Creating {
     /// The name typed for it, if one was.
     pub(crate) name: Option<String>,
     pub(crate) sent: bool,
-    /// It takes longer than what comes at once, so its row says that it is being made.
-    pub(crate) late: bool,
+    /// Its app took it on: the block is made whether or not the pick goes on.
+    pub(crate) working: bool,
 }
 
 /// A page of the picker: what it shows, which back returns to as it was left.
@@ -61,6 +61,8 @@ pub(crate) struct Pick {
     opened: usize,
     pub(crate) creating: Option<Creating>,
     pub(crate) importing: Option<Importing>,
+    /// What it makes takes longer than what comes at once, so its row says so.
+    pub(crate) late: bool,
     /// Asked to close while it makes a block: it is out of sight and answers once that is there.
     closing: bool,
     pub(crate) error: Option<PickError>,
@@ -162,6 +164,7 @@ impl Pick {
             opened: 0,
             creating: None,
             importing: None,
+            late: false,
             closing: false,
             error: None,
         }
@@ -173,17 +176,28 @@ impl Pick {
         self.error.is_none() && !self.closing
     }
 
-    /// Whether a block is being made that is there whether or not the pick goes on.
-    pub(crate) fn making(&self) -> bool {
-        self.creating.is_some() || self.importing.as_ref().is_some_and(|asked| !asked.file)
+    /// Whether a block was asked for, which takes no other press.
+    pub(crate) fn busy(&self) -> bool {
+        self.creating.is_some() || self.copying()
     }
 
-    /// The pick with nothing made, which is over if it was asked to close.
-    fn unmade(self) -> PickOutcome {
-        match self.closing {
-            true => PickOutcome::Answered(Ok(None), None),
-            false => PickOutcome::Open(Box::new(self)),
+    /// Whether a block is being made that is there whether or not the pick goes on: closed before,
+    /// the pick is over and nothing is made.
+    pub(crate) fn making(&self) -> bool {
+        self.creating.as_ref().is_some_and(|it| it.working) || self.copying()
+    }
+
+    fn copying(&self) -> bool {
+        self.importing.as_ref().is_some_and(|asked| !asked.file)
+    }
+
+    /// The pick as making failed: it says why, or answers so once it was asked to close.
+    fn failed(mut self, error: String) -> PickOutcome {
+        if self.closing {
+            return PickOutcome::Answered(Err(Failure::Failed(error)), None);
         }
+        self.error = Some(PickError::failed(error));
+        PickOutcome::Open(Box::new(self))
     }
 
     pub(crate) fn allowed(&self, block_type: Uuid) -> bool {
@@ -240,7 +254,7 @@ impl Pick {
                     template,
                     name,
                     sent: false,
-                    late: false,
+                    working: false,
                 });
             }
             PickAction::Choose(found) => {
@@ -265,27 +279,28 @@ impl Pick {
             }
             PickAction::DismissError => {
                 self.error = None;
-                return self.unmade();
             }
         }
         PickOutcome::Open(Box::new(self))
     }
 
     pub(crate) fn progressed(mut self, progress: &CreationProgress) -> PickOutcome {
-        let Some(creating) = &self.creating else {
+        let Some(creating) = &mut self.creating else {
             return PickOutcome::Open(Box::new(self));
         };
         match progress {
             CreationProgress::Created(block) => {
                 let block_type = creating.template.block_type;
-                self.made(*block, block_type, creating.name.clone(), self.page.place)
+                let name = creating.name.clone();
+                self.made(*block, block_type, name, self.page.place)
             }
             CreationProgress::Failed(error) => {
                 self.creating = None;
-                self.error = Some(PickError::failed(error.clone()));
-                PickOutcome::Open(Box::new(self))
+                self.failed(error.clone())
             }
-            CreationProgress::Uncommitted | CreationProgress::Working => {
+            CreationProgress::Uncommitted => PickOutcome::Open(Box::new(self)),
+            CreationProgress::Working => {
+                creating.working = true;
                 PickOutcome::Open(Box::new(self))
             }
         }
@@ -303,15 +318,10 @@ impl Pick {
                 let block_type = imported.block_type;
                 self.made(block, block_type, imported.name, place)
             }
-            Ok(Some(_)) => {
-                self.error = Some(PickError::failed("The imported block can't be used here."));
-                PickOutcome::Open(Box::new(self))
-            }
-            Ok(None) => self.unmade(),
-            Err(error) => {
-                self.error = Some(PickError::failed(error.to_string()));
-                PickOutcome::Open(Box::new(self))
-            }
+            Ok(Some(_)) => self.failed("The imported block can't be used here.".to_owned()),
+            Ok(None) if self.closing => PickOutcome::Answered(Ok(None), None),
+            Ok(None) => PickOutcome::Open(Box::new(self)),
+            Err(error) => self.failed(error.to_string()),
         }
     }
 

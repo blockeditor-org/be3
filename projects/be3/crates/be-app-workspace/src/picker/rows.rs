@@ -74,7 +74,7 @@ impl Kind {
 /// its name.
 const MORE: usize = 200;
 
-/// What the row a file or a copy was asked for from says until it is there.
+/// What the row a file was asked for from says until it is there.
 const IMPORTING: &str = "Importing\u{2026}";
 
 /// What the row of the block being made says once that takes a moment.
@@ -486,13 +486,18 @@ impl Listing<'_> {
             Some(named) => format!("{name} \u{201c}{named}\u{201d}"),
             None => name.to_owned(),
         };
-        let asked = held.importing.as_ref().map(|importing| &*importing.row);
-        let late = held.creating.as_ref().filter(|creating| creating.late);
-        let made = late.map(|creating| tile_key(&creating.template));
-        let labelled = |row: &str, label: String| match () {
-            () if asked == Some(row) => IMPORTING.to_owned(),
-            () if made.as_deref() == Some(row) => MAKING.to_owned(),
-            () => label,
+        let asked = held
+            .importing
+            .as_ref()
+            .filter(|asked| asked.file || held.late);
+        let asked = asked.map(|asked| (&*asked.row, asked.file));
+        let made = held.creating.as_ref().filter(|_| held.late);
+        let made = made.map(|creating| tile_key(&creating.template));
+        let under_way = asked.or(made.as_deref().map(|row| (row, false)));
+        let labelled = |row: &str, label: String| match under_way {
+            Some((asked, true)) if asked == row => IMPORTING.to_owned(),
+            Some((made, false)) if made == row => MAKING.to_owned(),
+            _ => label,
         };
         let make = |kind: Kind, entry: &TemplateEntry, name: Option<String>| {
             let label = match &name {
