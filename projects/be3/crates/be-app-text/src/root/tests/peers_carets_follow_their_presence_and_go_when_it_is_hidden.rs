@@ -20,11 +20,11 @@ fn drawn(editor: &BeuiTest<TextRoot>) -> Vec<(std::ops::Range<usize>, usize)> {
 fn peers_carets_follow_their_presence_and_go_when_it_is_hidden() {
     let mut editor = editor("hello brave new world");
     editor.presence_visible(true);
-    editor.set_peers(None, vec![peer(7, 6, 11, PresenceColor::Purple)]);
+    others(&mut editor, &[(7, 6, 11)]);
     editor.run();
     assert_eq!(drawn(&editor), vec![(6..11, 11)]);
 
-    editor.set_peers(None, vec![peer(7, 12, 12, PresenceColor::Purple)]);
+    others(&mut editor, &[(7, 12, 12)]);
     editor.run();
     assert_eq!(
         drawn(&editor),

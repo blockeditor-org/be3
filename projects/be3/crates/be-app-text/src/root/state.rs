@@ -8,8 +8,7 @@ use std::sync::Arc;
 
 use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block_content::ViewStateKind;
-use be_sdk_beui::be_block_content::presence::pick_free_color;
-use be_sdk_beui::{BlockList, EditorExt, LiveExt};
+use be_sdk_beui::{BlockList, EditorExt, LiveExt, Person};
 use be_sdk_beui::{ChildState, ContentProjection, Editor, Entered};
 use be_sdk_text::SharedCaret;
 use be_sdk_text::live_text::Synced;
@@ -65,8 +64,10 @@ pub(crate) struct State {
     /// Set once the position saved for the text was put back (or there was none), after which a
     /// place it was opened at may take the caret (`select_where_opened`).
     pub position_restored: Signal<bool>,
-    pub peers: Memo<Vec<(u64, TextCursor)>>,
-    pub remote_cursors: Memo<Vec<(u64, TextCursor)>>,
+    /// Who else is in the text.
+    pub people: Memo<Vec<Person>>,
+    /// Where the others are in it, none while it is not in view.
+    pub remote_cursors: Memo<Vec<(Person, SharedCaret)>>,
     inner: Stored<Inner>,
 }
 
@@ -116,14 +117,23 @@ impl State {
         });
         let hex_insert_mode = create_signal(false);
         let peers = editor.peers::<TextCursor>().signal();
+        let people = editor.people();
         let visible = editor.visible().signal();
         let remote_cursors = create_memo(move || {
             if !visible.get() {
                 return Vec::new();
             }
-            let mut remote = peers.get();
-            remote.sort_by_key(|(client_id, _)| *client_id);
-            remote
+            let cursors = peers.get();
+            let caret = |person: &Person| {
+                let cursor = cursors
+                    .iter()
+                    .find(|(client, _)| *client == person.client)?;
+                Some(cursor.1.caret)
+            };
+            let people = people.get().into_iter();
+            people
+                .filter_map(|person| Some((person, caret(&person)?)))
+                .collect()
         });
         let entered = create_signal(Entered::default());
         let embed_sizes = create_signal(HashMap::new());
@@ -136,7 +146,7 @@ impl State {
             editable,
             organization_id: editor.organization_id(),
             link_base: editor.link_base().signal(),
-            peers,
+            people,
             remote_cursors,
             editor,
             block_id,
@@ -288,6 +298,17 @@ impl State {
         )
     }
 
+    /// Brings where the person of `client` is into view.
+    pub fn go_to(&self, client: u64) {
+        let remote = self.remote_cursors.get_untracked().into_iter();
+        let at = remote
+            .filter(|(person, _)| person.client == client)
+            .find_map(|(_, caret)| self.text.with_core(|core| core.position_index(caret.focus)));
+        if let Some(byte) = at {
+            self.text.reveal(byte);
+        }
+    }
+
     pub fn publish_cursor(&self, visible: bool) {
         let inner = self.inner();
         if !visible {
@@ -299,18 +320,7 @@ impl State {
         let Some(caret) = SharedCaret::of(self.text) else {
             return;
         };
-        let color = inner.published_cursor.get().map_or_else(
-            || {
-                pick_free_color(
-                    self.peers
-                        .get_untracked()
-                        .iter()
-                        .map(|(_, peer)| peer.color),
-                )
-            },
-            |published| published.color,
-        );
-        let published = TextCursor { caret, color };
+        let published = TextCursor { caret };
         if inner.published_cursor.get() != Some(published) {
             inner.published_cursor.set(Some(published));
             self.editor.show(Some(&published));

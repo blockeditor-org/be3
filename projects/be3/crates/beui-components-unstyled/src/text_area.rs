@@ -529,29 +529,42 @@ impl Surface {
             self.state.take_reveal_cursor();
             return;
         }
-        if let Some(rect) = self.state.take_reveal() {
-            self.reveal_rect(rect);
-        }
-        if !self.state.take_reveal_cursor() {
+        let middle = self.state.take_reveal();
+        if !self.state.take_reveal_cursor() && middle.is_none() {
             self.held.value().reveal_attempts.set(0);
             return;
         }
-        let Some((rect, exact)) = self.caret_in_content() else {
+        let place = match middle {
+            Some(byte) => self.in_content(byte),
+            None => self.caret_in_content(),
+        };
+        let Some((rect, exact)) = place else {
             return;
         };
-        let mut offset = position.clamped();
-        if rect.min.y - REVEAL_MARGIN.y < offset {
-            offset = rect.min.y - REVEAL_MARGIN.y;
-        }
-        if rect.max.y + REVEAL_MARGIN.y > offset + position.clear() {
-            offset = rect.max.y + REVEAL_MARGIN.y - position.clear();
-        }
-        self.offset
-            .set_unconditionally(offset.clamp(0.0, position.max_offset().max(offset)));
+        let offset = match middle {
+            Some(_) => {
+                let middle = rect.center().y - position.clear() / 2.0;
+                middle.clamp(0.0, position.max_offset().max(0.0))
+            }
+            None => {
+                let mut offset = position.clamped();
+                if rect.min.y - REVEAL_MARGIN.y < offset {
+                    offset = rect.min.y - REVEAL_MARGIN.y;
+                }
+                if rect.max.y + REVEAL_MARGIN.y > offset + position.clear() {
+                    offset = rect.max.y + REVEAL_MARGIN.y - position.clear();
+                }
+                offset.clamp(0.0, position.max_offset().max(offset))
+            }
+        };
+        self.offset.set_unconditionally(offset);
         let attempts = self.held.value().reveal_attempts.get();
         if !exact && attempts < REVEAL_ATTEMPTS {
             self.held.value().reveal_attempts.set(attempts + 1);
-            self.state.reveal_cursor();
+            match middle {
+                Some(byte) => self.state.reveal(byte),
+                None => self.state.reveal_cursor(),
+            }
         } else {
             self.held.value().reveal_attempts.set(0);
         }
@@ -613,10 +626,14 @@ impl Surface {
         })
     }
 
-    /// The first caret in the content's points, from the top of the text, and whether that is where
-    /// it was laid out rather than an estimate for a row not built yet.
+    /// The first caret's `in_content`.
     fn caret_in_content(&self) -> Option<(Rect, bool)> {
-        let byte = self.state.caret_indices().first().copied()?;
+        self.in_content(self.state.caret_indices().first().copied()?)
+    }
+
+    /// A caret at `byte` in the content's points, from the top of the text, and whether that is
+    /// where it was laid out rather than an estimate for a row not built yet.
+    fn in_content(&self, byte: usize) -> Option<(Rect, bool)> {
         match (self.caret_rect_at(byte), self.canvas_rect()) {
             (Some(rect), Some(canvas)) => Some((
                 rect.translate(-canvas.min.to_vec2())
@@ -657,13 +674,6 @@ impl Surface {
         if rect.max.y >= top && rect.min.y <= top + was {
             self.state.reveal_cursor();
         }
-    }
-
-    fn reveal_rect(&self, rect: Rect) {
-        let position = self.scroll.get_untracked();
-        let middle = rect.center().y - position.clear() / 2.0;
-        self.offset
-            .set_unconditionally(middle.clamp(0.0, position.max_offset()));
     }
 
     fn completion_key(&self, press: KeyPress) -> bool {

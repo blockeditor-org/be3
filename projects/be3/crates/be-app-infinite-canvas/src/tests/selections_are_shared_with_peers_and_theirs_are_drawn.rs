@@ -1,7 +1,7 @@
 use super::*;
 use crate::presence::CanvasCursor;
 use be_sdk_beui::PeerPresence;
-use be_sdk_beui::be_block_content::presence::{PresenceColor, PresenceKind};
+use be_sdk_beui::be_block_content::presence::{PresenceKind, UserActive};
 use be_type_infinite_canvas::CanvasColor;
 
 #[test]
@@ -36,15 +36,22 @@ fn selections_are_shared_with_peers_and_theirs_are_drawn() {
         selection: vec![rectangle.id],
         caret: None,
         drawing: None,
-        color: PresenceColor::Purple,
     };
     editor.set_peers(
         None,
-        vec![PeerPresence {
-            client: 7,
-            kind: CanvasCursor::ID,
-            value: theirs.encoded(),
-        }],
+        // Purple, by their number.
+        vec![
+            PeerPresence {
+                client: 6,
+                kind: UserActive::ID,
+                value: UserActive.encoded(),
+            },
+            PeerPresence {
+                client: 6,
+                kind: CanvasCursor::ID,
+                value: theirs.encoded(),
+            },
+        ],
     );
     editor.run();
 

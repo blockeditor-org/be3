@@ -373,8 +373,7 @@ each one a reopened replica sends, already holds it. Editors get
 joins the replica as showing something does,
 so an editor that never reads its content still hears its peers. On the app side: `editor.show(Some(&value))` and
 `editor.peers::<P>()` over a `PresenceKind` (`be_block_content::presence`). The
-framework shows a `UserActive` value with a colour from `pick_free_color`
-whenever the block is visible.
+framework shows a `UserActive` whenever the block is visible.
 
 ## Peer messages
 

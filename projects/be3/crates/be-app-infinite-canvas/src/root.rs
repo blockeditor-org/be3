@@ -10,7 +10,7 @@ use be_sdk_beui::beui::dock::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt};
+use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt, PeopleBar};
 use uuid::Uuid;
 
 pub(crate) mod actions;
@@ -55,6 +55,7 @@ pub(crate) const INSPECTOR: &str = "inspector";
 /// Room for its longest row of buttons within its pane.
 const INSPECTOR_WIDTH: f32 = 280.0 + 2.0 * beui::dock::styled::PLATE_EDGE.px();
 const LAYERS_HEIGHT: f32 = 240.0;
+const PEOPLE: &str = "people";
 
 pub struct CanvasRoot;
 
@@ -123,6 +124,22 @@ fn CanvasEditor(editor: Editor) -> NodeId {
     let open = tools_open(state, chrome);
     let bar_size = create_signal(Vec2::ZERO);
     let layout = DockingLayout::<&'static str>::new();
+    let people = create_memo(move || open.get() && state.people.with(|people| !people.is_empty()));
+    let people_bar = move || {
+        view! {
+            <DockBar
+                id=PEOPLE
+                parent=STAGE
+                placement={DockBarPlacement::Over(DockEdge::Right, DockAlign::Center)}
+            >
+                <PeopleBar
+                    people={state.people}
+                    placed={state.placed()}
+                    go={move |client: u64| state.go_to(client)}
+                />
+            </DockBar>
+        }
+    };
     view! {
         <Docking layout>
             <DockSplit size={SplitSize::Second(INSPECTOR_WIDTH)}>
@@ -180,6 +197,7 @@ fn CanvasEditor(editor: Editor) -> NodeId {
             >
                 <ZoomBar state open />
             </DockBar>
+            <Show value={people} then={move |_| people_bar()} />
         </Docking>
     }
 }

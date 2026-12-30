@@ -62,7 +62,6 @@ fn a_peer_sees_where_another_is_writing() {
     writer.key(Key::Escape, Modifiers::NONE);
     let cursor = shown_cursor(&mut writer).expect("the writer shows its cursor");
     assert_eq!(cursor.caret, None, "a text left behind shares no caret");
-    held.clear();
     held.insert(CanvasCursor::ID, cursor.encoded());
     forward_presence(&mut writer, &mut watcher, &mut held);
     assert!(shown_carets(&watcher, note.id).is_empty());

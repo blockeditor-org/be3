@@ -12,7 +12,7 @@ mod toolbar;
 use be_sdk_beui::beui::dock::{
     DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, Docking, DockingLayout,
 };
-use be_sdk_beui::{Creation, Editor, EditorExt, Loaded};
+use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt, Loaded, PeopleBar};
 use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
@@ -28,6 +28,7 @@ use toolbar::{
 
 const TEXT: &str = "text";
 const FORMAT: &str = "format";
+const PEOPLE: &str = "people";
 
 pub struct TextRoot;
 
@@ -80,6 +81,31 @@ pub fn TextEditor(editor: Editor) -> NodeId {
             </DockBar>
         }
     };
+    let chrome = editor.chrome_shown().signal();
+    let people = create_memo(move || {
+        chrome.get() && !state.hex_view.get() && state.people.with(|people| !people.is_empty())
+    });
+    let placed = create_memo(move || {
+        let remote = state.remote_cursors.get().into_iter();
+        remote
+            .map(|(person, _)| person.client)
+            .collect::<Vec<u64>>()
+    });
+    let people_bar = move || {
+        view! {
+            <DockBar
+                id=PEOPLE
+                parent=TEXT
+                placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::End)}
+            >
+                <PeopleBar
+                    people={state.people}
+                    placed
+                    go={move |client: u64| state.go_to(client)}
+                />
+            </DockBar>
+        }
+    };
     view! {
         <Docking layout focus=TEXT>
             <DockPane id="text" locked=true bare=true>
@@ -100,6 +126,7 @@ pub fn TextEditor(editor: Editor) -> NodeId {
                 </DockTab>
             </DockPane>
             <Show value={format_bar} then={move |_| format_bar_body()} />
+            <Show value={people} then={move |_| people_bar()} />
         </Docking>
     }
 }

@@ -1,4 +1,4 @@
-use be_block_content::presence::{PresenceKind, UserActive, pick_free_color};
+use be_block_content::presence::{PresenceKind, UserActive};
 use be_lib_geometry::{Pos2, Rect, Vec2, vec2};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::accesskit::{ActionRequest, NodeId, TreeUpdate};
@@ -314,11 +314,7 @@ impl EditorSession {
 
     pub fn presence_visible(&mut self, visible: bool) {
         if self.own_block.is_some() {
-            let value = visible.then(|| {
-                let others = self.editor.peers::<UserActive>().current();
-                let color = pick_free_color(others.into_iter().map(|(_, user)| user.color));
-                UserActive { color }.encoded()
-            });
+            let value = visible.then(|| UserActive.encoded());
             self.host.show_presence(None, UserActive::ID, value);
         }
         self.host.set_visible(visible);

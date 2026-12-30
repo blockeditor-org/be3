@@ -183,7 +183,8 @@ struct Inner {
     grab_offset: Cell<Vec2>,
     reveal_cursor: Cell<bool>,
     tab_released: Cell<bool>,
-    reveal: Cell<Option<Rect>>,
+    /// The byte to bring to the middle of the view.
+    reveal: Cell<Option<usize>>,
     scroll_to: Cell<Option<ScrollAnchor>>,
     scrolled: Signal<Option<ScrollAnchor>>,
     reveals: Trigger,
@@ -487,9 +488,10 @@ impl TextAreaState {
         self.request_reveal();
     }
 
-    pub fn reveal(&self, rect: Rect) {
+    /// Brings `byte` to the middle of the view, wherever the caret is.
+    pub fn reveal(&self, byte: usize) {
         let inner = self.0.value();
-        inner.reveal.set(Some(rect));
+        inner.reveal.set(Some(byte));
         self.request_reveal();
     }
 
@@ -575,7 +577,7 @@ impl TextAreaState {
         inner.reveal_cursor.replace(false)
     }
 
-    pub fn take_reveal(&self) -> Option<Rect> {
+    pub fn take_reveal(&self) -> Option<usize> {
         let inner = self.0.value();
         inner.reveal.take()
     }

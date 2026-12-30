@@ -1,6 +1,6 @@
 use be_sdk_beui::PeerPresence;
 use be_sdk_beui::be_block_content::block_url::block_url;
-use be_sdk_beui::be_block_content::presence::{PresenceColor, PresenceKind};
+use be_sdk_beui::be_block_content::presence::{PresenceKind, UserActive};
 use be_sdk_beui::beui::Modifiers;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
@@ -79,6 +79,7 @@ mod lists_and_quotes_are_painted_with_bullets_and_bars;
 mod markdown_is_painted_with_its_styles;
 mod nested_and_tight_quotes_take_a_column_per_level;
 mod peers_carets_follow_their_presence_and_go_when_it_is_hidden;
+mod pressing_another_person_brings_their_caret_into_view;
 mod pressing_the_format_bar_keeps_the_focus_and_the_selection_in_the_text;
 mod quick_typing_undoes_a_word_at_a_time;
 mod quoted_lists_rules_and_tables_lay_their_prefix_over_the_gutter;
@@ -86,7 +87,7 @@ mod selecting_a_grapheme_keeps_prepend_with_ascii;
 mod selecting_text_does_not_move_it;
 mod shrinking_the_view_keeps_the_caret_in_sight_and_tells_the_input_method_where_it_is;
 mod switching_to_hex_view_shows_the_bytes;
-mod the_caret_is_shown_to_peers_in_a_color_they_are_not_using;
+mod the_caret_is_shown_to_peers;
 mod the_caret_stands_by_a_dash_until_its_space_is_typed;
 mod the_copy_button_copies_a_code_block_without_its_fences;
 mod the_format_bar_stays_when_the_text_loses_the_keyboard;
@@ -188,19 +189,30 @@ fn position(index: usize) -> Position {
     })
 }
 
-fn peer(client: u64, anchor: usize, focus: usize, color: PresenceColor) -> PeerPresence {
-    let cursor = TextCursor {
-        caret: SharedCaret {
-            anchor: position(anchor),
-            focus: position(focus),
-        },
-        color,
-    };
-    PeerPresence {
-        client,
-        kind: TextCursor::ID,
-        value: cursor.encoded(),
-    }
+/// Shows the editor others who look at the text, each by their client number and where they have
+/// the anchor and the focus of their caret.
+fn others(editor: &mut BeuiTest<TextRoot>, others: &[(u64, usize, usize)]) {
+    let shown = others.iter().flat_map(|(client, anchor, focus)| {
+        let cursor = TextCursor {
+            caret: SharedCaret {
+                anchor: position(*anchor),
+                focus: position(*focus),
+            },
+        };
+        [
+            PeerPresence {
+                client: *client,
+                kind: UserActive::ID,
+                value: UserActive.encoded(),
+            },
+            PeerPresence {
+                client: *client,
+                kind: TextCursor::ID,
+                value: cursor.encoded(),
+            },
+        ]
+    });
+    editor.set_peers(None, shown.collect());
 }
 
 fn shown_cursor(editor: &mut BeuiTest<TextRoot>) -> Option<Option<TextCursor>> {

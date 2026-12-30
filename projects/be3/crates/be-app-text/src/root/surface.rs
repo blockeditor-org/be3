@@ -33,7 +33,7 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
             state.text,
             remote
                 .into_iter()
-                .map(|(_, cursor)| (cursor.caret, cursor.color)),
+                .map(|(person, caret)| (caret, person.color)),
         )
     });
     let surface = NodeRef::new();
