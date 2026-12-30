@@ -1,6 +1,7 @@
 use super::*;
 
 mod a_backup_keeps_the_number_of_the_steps_it_had;
+mod a_change_that_a_kept_database_does_not_come_to_is_told;
 mod a_changed_index_is_rebuilt_as_declared;
 mod a_column_that_changed_or_cannot_be_added_is_a_mismatch;
 mod a_constraint_that_changed_is_a_mismatch;

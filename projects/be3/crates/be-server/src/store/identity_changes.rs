@@ -29,7 +29,7 @@ pub enum ChangeKind {
 }
 
 impl ChangeKind {
-    fn stored(self) -> &'static str {
+    pub(crate) fn stored(self) -> &'static str {
         match self {
             ChangeKind::Added => "added",
             ChangeKind::Removed => "removed",
@@ -37,7 +37,7 @@ impl ChangeKind {
         }
     }
 
-    fn read(stored: &str) -> Self {
+    pub(crate) fn read(stored: &str) -> Self {
         match stored {
             "added" => ChangeKind::Added,
             "email" => ChangeKind::Email,

@@ -18,14 +18,14 @@ pub(crate) struct Recipient {
     pub(crate) mentioned: bool,
 }
 
-fn service_name(service: PushService) -> &'static str {
+pub(crate) fn service_name(service: PushService) -> &'static str {
     match service {
         PushService::WebPush => "web-push",
         PushService::Fcm => "fcm",
     }
 }
 
-fn service_of(name: &str) -> Result<PushService, ServerError> {
+pub(crate) fn service_of(name: &str) -> Result<PushService, ServerError> {
     match name {
         "web-push" => Ok(PushService::WebPush),
         "fcm" => Ok(PushService::Fcm),
@@ -33,7 +33,7 @@ fn service_of(name: &str) -> Result<PushService, ServerError> {
     }
 }
 
-fn mute_name(mode: NotifyMode) -> &'static str {
+pub(crate) fn mute_name(mode: NotifyMode) -> &'static str {
     match mode {
         NotifyMode::All => "all",
         NotifyMode::Mentions => "mentions",
@@ -41,7 +41,7 @@ fn mute_name(mode: NotifyMode) -> &'static str {
     }
 }
 
-fn mute_of(name: &str) -> Result<NotifyMode, ServerError> {
+pub(crate) fn mute_of(name: &str) -> Result<NotifyMode, ServerError> {
     match name {
         "all" => Ok(NotifyMode::All),
         "mentions" => Ok(NotifyMode::Mentions),

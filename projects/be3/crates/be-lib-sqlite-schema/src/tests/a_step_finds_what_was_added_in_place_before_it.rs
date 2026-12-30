@@ -26,7 +26,7 @@ fn a_step_finds_what_was_added_in_place_before_it() {
             ),
         }],
     };
-    ranked.check().unwrap();
+    ranked.check(&[]).unwrap();
     ranked.prepare(&connection).unwrap();
     let rank = connection.query_row("SELECT rank FROM notes", [], |row| row.get(0));
     assert_eq!(rank, Ok(1));

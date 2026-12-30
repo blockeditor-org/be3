@@ -151,24 +151,53 @@ impl Database {
         Ok(())
     }
 
-    /// Whether the steps lead to `schema` from wherever one starts: an empty database of the build
-    /// before each is prepared, and has what a new one has and no more. Each crate with a database
-    /// has a test of this.
-    pub fn check(&self) -> Result<(), SchemaError> {
+    /// Whether every database there is comes to `schema`: an empty one of the build before each
+    /// step, and one of each build that `kept` tells of, has what a new one has and no more once
+    /// it is prepared. Each crate with a database has a test of this.
+    ///
+    /// `kept` is the SQL that made a database: the first of it as the format was frozen, and each
+    /// after what a change since did to one. None is ever edited. It is empty for a database that is
+    /// not frozen.
+    pub fn check(&self, kept: &[&str]) -> Result<(), SchemaError> {
         let new = Connection::open_in_memory()?;
         self.prepare(&new)?;
         self.prepare(&new)?;
         let wanted = objects(&new)?;
+        let arrives = |older: &Connection| {
+            self.prepare(older)?;
+            let mut left = objects(older)?;
+            left.retain(|name, _| !wanted.contains_key(name));
+            match left.into_keys().next() {
+                Some(name) => {
+                    let why = format!("{name} is left, which the schema does not declare");
+                    Err(step_failed(self.steps.len(), why.into()))
+                }
+                None => Ok(()),
+            }
+        };
         for (had, step) in self.steps.iter().enumerate() {
             let older = Connection::open_in_memory()?;
             older.execute_batch(step.before)?;
             older.pragma_update(None, "user_version", i64::try_from(had).unwrap_or(i64::MAX))?;
-            self.prepare(&older)?;
-            let mut left = objects(&older)?;
-            left.retain(|name, _| !wanted.contains_key(name));
-            if let Some(name) = left.into_keys().next() {
-                let why = format!("{name} is left, which the schema does not declare");
-                return Err(step_failed(self.steps.len(), why.into()));
+            arrives(&older)?;
+        }
+        let made = Connection::open_in_memory()?;
+        for (at, change) in kept.iter().enumerate() {
+            made.execute_batch(change)?;
+            let older = Connection::open_in_memory()?;
+            older.execute_batch(&kept[..=at].join("\n"))?;
+            arrives(&older)?;
+        }
+        if !kept.is_empty() {
+            let mut lacks = names(&new)?;
+            let has = names(&made)?;
+            lacks.retain(|name| !has.contains(name));
+            if !lacks.is_empty() {
+                let why = format!(
+                    "the kept databases lack {}: add the SQL that adds it to one",
+                    lacks.into_iter().collect::<Vec<_>>().join(", ")
+                );
+                return Err(SchemaError::Mismatch(vec![why]));
             }
         }
         Ok(())
@@ -389,6 +418,19 @@ fn objects(connection: &Connection) -> Result<BTreeMap<String, Object>, rusqlite
             ))
         })?
         .collect()
+}
+
+/// The tables, indexes and columns, a column as `table.column`.
+fn names(connection: &Connection) -> rusqlite::Result<BTreeSet<String>> {
+    let mut names = BTreeSet::new();
+    for (name, object) in objects(connection)? {
+        if object.kind == "table" {
+            let columns = columns(connection, &name)?;
+            names.extend(columns.into_keys().map(|column| format!("{name}.{column}")));
+        }
+        names.insert(name);
+    }
+    Ok(names)
 }
 
 fn columns(

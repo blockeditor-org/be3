@@ -1,15 +1,15 @@
 use super::*;
 
-/// `accounts.sqlite3` as earlier builds wrote it, a row in each table. Once it is frozen, none is
-/// edited, and one is added as the schema changes, which is the last: its `CREATE` statements are
-/// the schema's own. One recorded once the database has steps sets how many it had
-/// (`PRAGMA user_version`), as they would run on it otherwise.
+/// `accounts.sqlite3` as the first build with it frozen wrote it, a row in each table, and after it
+/// what each change of the schema since did to one, with rows of what it added (`Database::check`).
+/// None is edited, and one is added as the schema changes: for a step it sets how many the database
+/// then had (`PRAGMA user_version`).
 pub(super) const KEPT: &[&str] = &[include_str!("accounts.sql")];
 
 #[test]
 fn every_kept_accounts_database_opens_with_all_it_holds() {
-    for kept in KEPT {
-        opens_with_all_it_holds(kept);
+    for builds in 1..=KEPT.len() {
+        opens_with_all_it_holds(&KEPT[..builds].join("\n"));
     }
 }
 
