@@ -7,8 +7,8 @@ fn on_a_phone_two_quick_backs_go_from_a_text_past_the_folder_beneath_it() {
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("390x844");
     host.run(&["tap", "TreeItem \"My files\""]);
-    host.wait("#file-tree.back");
-    host.click(NEW);
+    host.wait(FOLDER);
+    files_does(&mut host, "new");
     host.wait("#picker.search");
     host.pause(600);
     let kind = kind_of_block(&mut host, "Text");
@@ -42,7 +42,7 @@ fn on_a_phone_two_quick_backs_go_from_a_text_past_the_folder_beneath_it() {
         );
         nothing_open(&mut host);
         host.run(&["tap", "TreeItem \"My files\""]);
-        host.wait("#file-tree.back");
+        host.wait(FOLDER);
         host.pause(600);
         host.run(&["tap", "TreeItem \"Text\""]);
         host.pause(1000);

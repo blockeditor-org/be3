@@ -82,7 +82,8 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         &next,
     )?;
     host.wait(&short)?;
-    host.run(&["tap", "#file-tree.new"])?;
+    let new = host.files_button("new")?;
+    host.run(&["tap", &new])?;
     host.run(&["tap", &format!("ListBoxOption \"{CANVAS}\"")])?;
     host.within(LONG, &["wait", CANVAS_SURFACE])?;
     host.run(BACK)?;

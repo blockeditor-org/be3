@@ -6,7 +6,7 @@ fn on_a_phone_the_performance_panel_copies_a_report_of_the_last_frames() {
     // went for a person to send, and a toast says so.
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("390x800");
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.wait("#host.menu.status");
     host.wait_still("#sheet.handle");
     host.click("#host.menu.panel.Performance");

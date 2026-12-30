@@ -209,7 +209,8 @@ struct Keyed {
     window: Option<u64>,
     /// The layer showing the view it hangs from.
     owner: Option<LayerId>,
-    /// The layer that had the keyboard as it opened, which a chord may have opened it from.
+    /// The layer that had the keyboard as it was given this one, which a chord may have opened it
+    /// from: until then the keyboard may still be on its way to what asked for it.
     before: Option<LayerId>,
     /// Whether it was given yet: only once, so one drawn again after a frame without it does
     /// not take it again.
@@ -1110,7 +1111,7 @@ impl Embedding {
                             screen: view.screen,
                             window,
                             owner,
-                            before: self.windows.keyed_with(window, view.layer.id),
+                            before: None,
                             given: false,
                         });
                         self.keyed.len() - 1
@@ -1132,6 +1133,7 @@ impl Embedding {
                 };
                 if let Some(target) = target {
                     keyed.given = true;
+                    keyed.before = self.windows.keyed_with(window, view.layer.id);
                     let focused = self.windows.focused(window).map(|layer| layer.id);
                     if focused != Some(target) {
                         giving.push((window, target));

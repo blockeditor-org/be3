@@ -11,19 +11,19 @@ use std::rc::Rc;
 
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel, BlockTypes};
 use be_sdk_beui::beui::dock::{
-    DockClosedTab, DockEntry, DockId, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening,
-    DockWindowPlace, DockingLayout, DockingSnapshot, TabId,
+    DockClosedTab, DockEntry, DockId, DockNode, DockOpensIn, DockPane, DockPathPlace, DockTab,
+    DockWindow, DockWindowOpening, DockWindowPlace, DockingLayout, DockingSnapshot, TabId,
 };
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Badge, NodeId};
 use be_sdk_beui::{
-    AccessLevel, AccessListing, BlockFilter, ChildState, Editor, EditorExt, FailedChild, Failure,
-    Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LiveExt, LoadingPane, NewBlock,
-    NotifyMode, PickAnchor, PickedBlock, Press, Recent, RecentTab, SavedDockLayout, SavedDocument,
-    SecretText, SettingsExt, ShareLink, ShellDialog, ShellRequest, ShowBlock, ShowRequest,
-    documents_there, early_badge,
+    AccessLevel, AccessListing, BlockFilter, ChildId, ChildState, Editor, EditorExt, FailedChild,
+    Failure, Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LiveExt, LoadingPane,
+    NewBlock, NotifyMode, PagePlace, PickAnchor, PickedBlock, Press, Recent, RecentTab,
+    SavedDockLayout, SavedDocument, SecretText, SettingsExt, ShareLink, ShellDialog, ShellRequest,
+    ShowBlock, ShowRequest, documents_there, early_badge,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, ChildTarget};
 use uuid::Uuid;
@@ -39,8 +39,20 @@ use super::tab::TabItem;
 pub const SHELL_BARS: u64 = 1 << 42;
 const FIRST_BLOCK_TAB: u64 = 2;
 const MAX_OPENED_VIA_HOPS: usize = 64;
+const MAX_PLACES_ABOVE: usize = 64;
 
 type Tabs = HashMap<TabId, TabItem>;
+
+/// The tab a shell shows the files in, where a container (a folder or a workspace, `Press::Zoom`)
+/// opens as a page over them: it has no editor of its own
+/// (projects/be3/guides/blocks/workspaces.md).
+#[derive(Clone, Copy)]
+pub struct FilesTab {
+    pub tab: TabId,
+    pub title: &'static str,
+    pub icon: Glyph,
+    pub editor: Uuid,
+}
 
 struct State {
     layout: DockingLayout<TabId>,
@@ -51,11 +63,9 @@ struct State {
     opened_via: RefCell<HashMap<Uuid, Uuid>>,
     next_tab: Cell<u64>,
     active: Cell<Option<Uuid>>,
-    /// A container opened without an editor, which shows in the files rather than a tab
-    /// (`reveal`): the focus reported until the tab shown changes from the one shown then.
-    revealed: Cell<Option<(Uuid, Option<TabId>)>>,
-    /// The tab the files are in, which a revealed container brings forward.
-    files_tab: Cell<Option<TabId>>,
+    files: Cell<Option<FilesTab>>,
+    /// The tab each child it places shows in.
+    children: RefCell<HashMap<ChildId, TabId>>,
     roots: RefCell<Option<(BlockList, BlockList)>>,
     saved_titles: RefCell<HashMap<TabId, String>>,
     /// The open tabs as they were last kept in `Recent`, which another device writes too.
@@ -186,8 +196,8 @@ impl Workspace {
                 opened_via: RefCell::new(HashMap::new()),
                 next_tab: Cell::new(FIRST_BLOCK_TAB),
                 active: Cell::new(None),
-                revealed: Cell::new(None),
-                files_tab: Cell::new(None),
+                files: Cell::new(None),
+                children: RefCell::default(),
                 roots: RefCell::new(None),
                 saved_titles: RefCell::new(HashMap::new()),
                 kept_open: RefCell::new(Vec::new()),
@@ -518,58 +528,137 @@ impl Workspace {
             }
             return;
         }
+        let item = TabItem::new(open.block_id, open.block_type).edited_with(open.editor);
         let landing = open.block_type == WORKSPACE_TYPE && open.editor.is_none();
         self.landing_for.set(landing.then_some(open.block_id));
-        let own = from == Some(open.block_id);
-        let tab = self.show_item(
-            TabItem::new(open.block_id, open.block_type)
-                .edited_with(open.editor)
-                .page(own && open.editor.is_some())
-                .after(from.and_then(|from| untrack(|| self.tab_meant(from)))),
-            open.via,
-        );
-        if let Some(tab) = tab.filter(|_| open.keyboard) {
+        let children = &self.state.value().children;
+        let from = from.and_then(|child| children.borrow().get(&child).copied());
+        let item = match open.page {
+            // What the files open is a tab of its own, not one beside them.
+            None => item.after(from.filter(|from| !self.in_files(*from))),
+            Some(PagePlace::Over) => item.page(true).over(from),
+            Some(PagePlace::Tab) => item.page(true),
+        };
+        let tab = self.open(item, open.via);
+        if open.keyboard {
             self.layout().give_keyboard(&tab);
         }
     }
 
-    /// Shows `item` in its tab, or a container in the files, which are none's tab.
-    fn show_item(&self, item: TabItem, via: Option<Uuid>) -> Option<TabId> {
-        // Only a shell with files to show it in reveals a container there (the desktop has
-        // none, so it opens one in a window as it opens any block).
-        let files = self.state.value().files_tab.get().is_some();
-        if files && item.editor.is_none() && self.types().press(item.block_type) == Press::Zoom {
-            self.reveal(item.id, item.block_type, via);
-            return None;
+    /// Shows `item` in its tab, or a container over what the files show (`FilesTab`). A shell with
+    /// no files (the desktop) opens one in a window as it opens any block.
+    pub fn open(&self, item: TabItem, via: Option<Uuid>) -> TabId {
+        let files = self.state.value().files.get();
+        let zooms = item.editor.is_none() && self.types().press(item.block_type) == Press::Zoom;
+        match files.filter(|_| zooms) {
+            Some(files) => self.open_place(files, item, files.tab, via),
+            None => self.open_tab(item, via),
         }
-        Some(self.open(item, via))
     }
 
-    /// Names the tab the files are in, which `reveal` brings forward.
-    pub fn set_files_tab(&self, tab: TabId) {
-        self.state.value().files_tab.set(Some(tab));
+    /// Opens the container `item` as a page of the files, over the one shown where `beside` is.
+    fn open_place(
+        &self,
+        files: FilesTab,
+        item: TabItem,
+        beside: TabId,
+        via: Option<Uuid>,
+    ) -> TabId {
+        let over = untrack(|| self.layout().pages(&beside)).pop();
+        let item = item.edited_with(Some(files.editor)).page(true);
+        self.open_tab(item.over(Some(over.unwrap_or(beside))), via)
     }
 
-    /// Shows a container (a folder or a workspace, `Press::Zoom`) in the files, selected, rather
-    /// than in a tab: it has no editor of its own (projects/be3/guides/blocks/workspaces.md). The files select
-    /// the focused block, so it is reported as the focus until another tab is shown.
-    fn reveal(&self, id: Uuid, block_type: Uuid, via: Option<Uuid>) {
-        let inner = self.state.value();
-        self.record_via(id, via);
-        self.record_type(id, block_type);
-        inner.revealed.set(Some((id, self.shown_tab())));
-        if let Some(files) = inner.files_tab.get() {
-            // Not opened from the tab shown: nothing is beneath the files, which are under every page.
-            self.show(files);
+    /// Whether `tab` is the files' or a page over them.
+    fn in_files(&self, tab: TabId) -> bool {
+        let files = self.state.value().files.get();
+        files.is_some_and(|files| self.layout().pages(&files.tab).contains(&tab))
+    }
+
+    pub fn set_files(&self, files: FilesTab) {
+        self.state.value().files.set(Some(files));
+    }
+
+    /// The view block the files are shown through, which their pages share.
+    pub fn set_files_view(&self, view: Uuid) {
+        if let Some(files) = self.state.value().files.get() {
+            self.views.update(|views| views.insert(files.tab, view));
         }
-        self.rerouted();
     }
 
-    fn shown_tab(&self) -> Option<TabId> {
-        let layout = self.state.value().layout;
-        match self.phone.get_untracked() {
-            true => untrack(|| layout.shown()),
-            false => untrack(|| layout.focused()),
+    /// Follows which child shows `tab`, as what is opened from it goes by (`ShowBlock::from`).
+    pub fn follow_child(&self, tab: TabId, state: ReadSignal<ChildState>) {
+        let workspace = *self;
+        let child = create_memo(move || state.with(|state| state.child));
+        create_effect(move || {
+            let Some(child) = child.get() else {
+                return;
+            };
+            let children = &workspace.state.value().children;
+            children.borrow_mut().insert(child, tab);
+            on_cleanup(move || {
+                if let Some(state) = workspace.state.try_value() {
+                    state.children.borrow_mut().remove(&child);
+                }
+            });
+        });
+    }
+
+    /// The containers above the one a page of the files shows, from the outermost, as its path tells
+    /// them: the files themselves are the first where it lies over them.
+    fn places_above(&self, tab: TabId) -> Vec<Place> {
+        let files = self.state.value().files.get();
+        let item = self.tab(tab).filter(|item| item.page);
+        let shown = |files: &FilesTab| item.is_some_and(|item| item.editor == Some(files.editor));
+        let (Some(files), Some(item)) = (files.filter(shown), item) else {
+            return Vec::new();
+        };
+        let mut above: Vec<BlockInfo> = Vec::new();
+        let mut at = item.id;
+        while above.len() < MAX_PLACES_ABOVE
+            && let Some(BlockParent::Block(parent)) =
+                self.editor.info(at).get().and_then(|info| info.parent)
+            && let Some(info) = self.editor.info(parent).get()
+            && info.access.can_view()
+        {
+            at = parent;
+            above.push(info);
+        }
+        let files = self.in_files(tab).then_some(Place::Files(files));
+        let above = above.into_iter().rev().map(Place::Container);
+        files.into_iter().chain(above).collect()
+    }
+
+    fn path_of(&self, tab: TabId) -> Vec<DockPathPlace> {
+        let types = self.types();
+        let places = self.places_above(tab).into_iter();
+        let places = places.map(|place| match place {
+            Place::Files(files) => DockPathPlace {
+                title: files.title.to_owned(),
+                icon: Some(files.icon),
+            },
+            Place::Container(info) => {
+                let label = info.label(types.as_ref());
+                DockPathPlace {
+                    icon: be_sdk_beui::label_glyph(&label),
+                    title: label.name,
+                }
+            }
+        });
+        places.collect()
+    }
+
+    /// Goes from the page of `tab` to that place of its path.
+    fn go_to_place(&self, tab: TabId, place: usize) {
+        let place = untrack(|| self.places_above(tab)).into_iter().nth(place);
+        match (place, self.state.value().files.get()) {
+            (Some(Place::Files(files)), _) => self.layout().open(&files.tab),
+            (Some(Place::Container(info)), Some(files)) => {
+                let item = TabItem::new(info.id, info.block_type);
+                let via = info.parent.and_then(BlockParent::block);
+                self.open_place(files, item, tab, via);
+            }
+            _ => {}
         }
     }
 
@@ -847,7 +936,14 @@ impl Workspace {
     }
 
     pub(crate) fn view_of(&self, tab: TabId) -> Option<Uuid> {
-        self.views.with(|views| views.get(&tab).copied())
+        if let Some(view) = self.views.with(|views| views.get(&tab).copied()) {
+            return Some(view);
+        }
+        // One laid over a page before that had its own.
+        match self.tab(tab)?.opens_in? {
+            DockOpensIn::Over(page) => self.view_of(page),
+            _ => None,
+        }
     }
 
     pub fn create_view(&self, editor: Uuid, content: Option<Uuid>) -> Option<Uuid> {
@@ -871,8 +967,15 @@ impl Workspace {
     /// Keeps the open tabs, laid out as `layout`, at the front of those shown last, where one
     /// stays as it was once it is closed. The views of those there is no room for are detached.
     fn keep_recent(&self, layout: &DockingSnapshot<TabId>, open: &[SavedDocument]) {
+        // The pages over another are gone once they are gone back from: the first stands for its tab.
+        let covering = layout
+            .keys()
+            .filter(|(_, tab)| !layout.state().pages_beneath(*tab).is_empty());
+        let covering: HashSet<u64> = covering.map(|(tab, _)| tab.value()).collect();
+        let open = open.iter().filter(|held| !covering.contains(&held.tab));
+        let open: Vec<&SavedDocument> = open.collect();
         let by_tab: HashMap<u64, &SavedDocument> =
-            open.iter().map(|held| (held.tab, held)).collect();
+            open.iter().map(|held| (held.tab, *held)).collect();
         let tabs = layout.parts().into_iter().filter_map(|part| {
             let documents = part.keys();
             let documents =
@@ -914,7 +1017,6 @@ impl Workspace {
 
     /// The documents of the open tabs, each with its view.
     fn open_documents(&self) -> Vec<SavedDocument> {
-        let views = self.views.get();
         let recent = self.recent();
         let kept = recent.tabs().flat_map(|tab| &tab.documents);
         let kept: HashMap<Uuid, Uuid> = kept
@@ -922,7 +1024,7 @@ impl Workspace {
             .collect();
         let documents = self.tabs.with(|tabs| {
             let tabs = tabs.iter().filter_map(|(tab, item)| {
-                let view = *views.get(tab)?;
+                let view = self.view_of(*tab)?;
                 let named = self.editor.info(view).get();
                 let named = named.and_then(|info| info.metadata.get(&VIEW_EDITOR));
                 Some(SavedDocument {
@@ -991,7 +1093,8 @@ impl Workspace {
             let mut views = views.iter();
             views.find(|(_, held)| **held == view).map(|(tab, _)| *tab)
         });
-        if let Some(tab) = open {
+        // The pages over the document share its view: what its tab shows is shown.
+        if let Some(tab) = open.and_then(|tab| untrack(|| inner.layout.pages(&tab)).pop()) {
             inner.layout.open(&tab);
             return Some(tab);
         }
@@ -1146,6 +1249,8 @@ impl Workspace {
                 .keys()
                 .filter_map(|(tab, _)| tab_panel(*tab))
                 .collect();
+            // The files' own, which is no tab of a block's.
+            views.extend(opened_views);
             self.tabs.set(tabs);
             self.views.set(views);
             self.panels.set(panels);
@@ -1208,34 +1313,23 @@ impl Workspace {
         }
     }
 
-    /// The tab meant by the block `id`, of its own and those of its pages: the current one, else
-    /// the block's own.
-    fn tab_meant(&self, id: Uuid) -> Option<TabId> {
-        let current = self.current_tab();
-        let current = current.filter(|tab| self.tab(*tab).is_some_and(|item| item.id == id));
-        current.or_else(|| self.tab_where(|item| item.id == id && !item.page))
+    /// Whether `tab` is a page that lies over another.
+    fn lies_over(&self, tab: TabId) -> bool {
+        let pages = untrack(|| self.layout().pages(&tab));
+        pages.first() != Some(&tab)
     }
 
+    /// The document shown last is the focus, also while a page is shown.
     fn report_focus(&self) {
         let inner = self.state.value();
-        let shown = self.current_tab();
-        let current = shown.and_then(|tab| self.tab(tab));
-        let editor = |id| self.tab(self.tab_meant(id)?)?.editor;
-        let current = current.map(|item| item.id);
+        let shown = self.current_tab().and_then(|tab| self.tab(tab));
+        let current = shown.filter(|item| !item.page).map(|item| item.id);
+        let editor = |id| {
+            let tab = self.tab_where(|item| item.id == id && !item.page)?;
+            self.tab(tab)?.editor
+        };
         self.routes.track();
-        // A revealed container holds the focus until a block's tab other than the one shown
-        // when it was revealed is shown.
-        let revealed = inner
-            .revealed
-            .get()
-            .filter(|(_, from)| current.is_none() || shown == *from)
-            .map(|(id, _)| id);
-        // Once no block's tab is shown, the next one shown takes the focus back.
-        inner.revealed.set(revealed.map(|id| match current {
-            Some(_) => (id, shown),
-            None => (id, None),
-        }));
-        let active = revealed.or(current).or_else(|| inner.active.get());
+        let active = current.or_else(|| inner.active.get());
         inner.active.set(active);
         let focused = active.and_then(|id| {
             let block_type = inner.block_types.borrow().get(&id).copied()?;
@@ -1333,27 +1427,44 @@ impl Workspace {
         }
     }
 
-    pub fn open(&self, item: TabItem, via: Option<Uuid>) -> TabId {
+    fn open_tab(&self, item: TabItem, via: Option<Uuid>) -> TabId {
         let inner = self.state.value();
         self.record_via(item.id, via);
         self.record_type(item.id, item.block_type);
-        let shown = |held: &TabItem| held.document() == item.document();
-        if let Some(tab) = untrack(|| self.tab_where(shown)) {
+        if !item.page {
+            inner.active.set(Some(item.id));
+        }
+        let is = |held: TabItem| held.document() == item.document();
+        let open = untrack(|| match item.opens_in {
+            Some(DockOpensIn::Over(page)) => {
+                let mut pages = inner.layout.pages(&page).into_iter();
+                pages.find(|page| self.tab(*page).is_some_and(is))
+            }
+            _ => self.tabs.with(|tabs| {
+                let mut tabs = tabs.iter();
+                tabs.find(|(tab, held)| is(**held) && !self.lies_over(**tab))
+                    .map(|(tab, _)| *tab)
+            }),
+        });
+        if let Some(tab) = open {
             if item.editor.is_some() {
                 self.switch_editor(tab, item);
             }
             match item.opens_in {
-                Some(opens) => inner.layout.open_from(&tab, &opens.document()),
-                None => inner.layout.open(&tab),
+                Some(DockOpensIn::After(from) | DockOpensIn::Beside(from)) => {
+                    inner.layout.open_from(&tab, &from);
+                }
+                Some(DockOpensIn::Over(_)) | None => inner.layout.open(&tab),
             }
-            inner.active.set(Some(item.id));
             return tab;
         }
         let tab = TabId::new(inner.next_tab.get());
         inner.next_tab.set(inner.next_tab.get() + 1);
-        let view = match item.block_type == EditorViewContent::CONTENT_TYPE {
-            true => Some(item.id),
-            false => self.view_for(&item),
+        let view = match item.opens_in {
+            _ if item.block_type == EditorViewContent::CONTENT_TYPE => Some(item.id),
+            // The pages of a tab share its view.
+            Some(DockOpensIn::Over(page)) => untrack(|| self.view_of(page)),
+            _ => self.view_for(&item),
         };
         if let Some(view) = view {
             self.views.update(|views| {
@@ -1363,7 +1474,6 @@ impl Workspace {
         let mut tabs = self.tabs.get_untracked();
         tabs.insert(tab, item);
         self.tabs.set(tabs);
-        inner.active.set(Some(item.id));
         tab
     }
 
@@ -1393,7 +1503,7 @@ impl Workspace {
         let file_name = file_name.as_deref();
         let edits = |editor: &Uuid| types.edits(*editor, item.block_type, file_name);
         item.editor
-            .filter(edits)
+            .filter(|editor| item.page || edits(editor))
             .or_else(|| {
                 (item.block_type == EditorViewContent::CONTENT_TYPE)
                     .then(|| self.info(item.id)?.metadata.get(&VIEW_EDITOR))
@@ -1442,6 +1552,7 @@ impl Workspace {
         let still_open = tabs.values().any(|item| item.id == closed.id);
         let mut views = self.views.get_untracked();
         if let Some(view) = views.remove(&tab) {
+            let shared = views.values().any(|held| *held == view);
             self.views.set(views);
             // Closed as soon as it was opened, it is in no tab shown last.
             let recent = self.recent();
@@ -1451,7 +1562,7 @@ impl Workspace {
                 let mut kept = (wrote.iter().chain(recent.tabs())).flat_map(|tab| &tab.documents);
                 kept.any(|held| held.view.block() == Some(view))
             };
-            if !kept {
+            if !kept && !shared {
                 self.let_go(view, closed.id);
             }
         }
@@ -1621,9 +1732,8 @@ impl Workspace {
                 }
                 let name = picked.wants_a_name();
                 let item = TabItem::new(picked.block_id, picked.block_type).after(beside);
-                if let Some(tab) = workspace.show_item(item, None) {
-                    workspace.layout().give_keyboard(&tab);
-                }
+                let tab = workspace.open(item, None);
+                workspace.layout().give_keyboard(&tab);
                 if to.at.is_some() {
                     workspace.editor().open(to);
                 }
@@ -1692,7 +1802,7 @@ impl Workspace {
                 }
                 // One made lies where the picker put it, which may be a folder gone into.
                 let via = picked.placed.map_or(container, BlockParent::block);
-                workspace.show_item(TabItem::new(picked.block_id, block_type), via);
+                workspace.open(TabItem::new(picked.block_id, block_type), via);
                 if picked.wants_a_name() {
                     workspace.open_rename(picked.block_id, PickAnchor::Centre);
                 }
@@ -1721,6 +1831,12 @@ impl Workspace {
             },
         );
     }
+}
+
+/// One of the containers above a page of the files.
+enum Place {
+    Files(FilesTab),
+    Container(BlockInfo),
 }
 
 #[component]
@@ -1760,6 +1876,8 @@ pub fn BlockTab(
             group
             may_hide
             opens_in
+            path={create_memo(move || workspace.path_of(tab))}
+            on_path={move |place| workspace.go_to_place(tab, place)}
             on_close={move || workspace.close(tab)}
             on_add={move || workspace.go_to(Some(tab))}
         >

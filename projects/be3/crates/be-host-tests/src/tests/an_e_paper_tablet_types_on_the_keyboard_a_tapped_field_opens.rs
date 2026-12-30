@@ -29,8 +29,8 @@ fn an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens() {
     host.run(&["tap", "#keyboard.close"]);
     host.gone("#keyboard.close");
 
-    host.run(&["tap", NEW]);
-    host.run(&["tap", NEW_IN_MY_FILES]);
+    let new = files_button(&mut host, "new");
+    host.run(&["tap", &new]);
     host.wait("#picker.search");
     host.wait("SearchInput \"Search your files\" focused");
     host.run(&["settle"]);
@@ -49,8 +49,8 @@ fn an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens() {
 
     let file = std::env::temp_dir().join(format!("be3-imported-{}.png", std::process::id()));
     std::fs::write(&file, PNG).expect("the test writes the image it imports");
-    host.run(&["tap", NEW]);
-    host.run(&["tap", NEW_IN_MY_FILES]);
+    let new = files_button(&mut host, "new");
+    host.run(&["tap", &new]);
     host.wait("#picker.search");
     host.run(&["upload", &file.to_string_lossy(), "\"Import a file…\""]);
     host.wait("TreeItem \"be3-imported");

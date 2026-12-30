@@ -876,7 +876,14 @@ impl EditorSession {
         if frames {
             self.host.set_chrome(context.spec.chrome);
         }
-        if frames {
+        // One docked whole is in its placer's tab, which has the frame; the views of its own tabs
+        // each say theirs.
+        let own_tabs = || {
+            (self.views.values()).any(|state| {
+                state.frame.is_some() && state.view_placement == Some(ViewPlacement::Dock)
+            })
+        };
+        if frames || (view.is_main() && framed && !own_tabs()) {
             self.host.set_frame_anchor(context.spec.anchor);
         }
         if view.is_main() {

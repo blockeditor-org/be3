@@ -8,7 +8,7 @@ fn creates_an_agent_in_a_personal_organization() {
     let dev = server.account("Dev");
     let mut host = HostTest::device(&dev);
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.agents");
     host.wait("Dialog \"Agents\"");
     // The organization and the list come from the host after the dialog shows.
@@ -68,7 +68,7 @@ fn creates_an_agent_in_a_personal_organization() {
     host.crop("Dialog \"Agent credentials\"");
     host.snapshot("be_root_has_an_agents_token_supplied_by_proxy");
     host.click("#host.agents.cancel");
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.agents");
     host.wait("#host.agents.name");
     let tree = host.tree();

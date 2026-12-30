@@ -10,8 +10,7 @@ fn makes_a_block_its_expanded_picker_offers() {
     // is made in My files: a chat, which the files offer to name.
     let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
-    host.click(NEW);
-    host.click(NEW_IN_MY_FILES);
+    files_does(&mut host, "new");
     host.click("#picker.new.every");
     host.run(&["settle"]);
     host.snapshot("be_root_shows_its_pickers_card_of_every_type");

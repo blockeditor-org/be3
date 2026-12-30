@@ -64,6 +64,17 @@ impl DockState {
         beneath.filter_map(|entry| self.shown_tab(entry)).collect()
     }
 
+    /// The pages that lie over one another where `tab` is among them, from the first to the one
+    /// shown, each by the tab it goes by: `tab` alone where it lies among none.
+    pub fn pages_with(&self, tab: TabId) -> Vec<TabId> {
+        let Some((leaf, _)) = self.layer(tab) else {
+            return vec![tab];
+        };
+        let to = self.active_index(leaf) + 1;
+        let pages = self.entries(leaf).into_iter().take(to);
+        pages.filter_map(|page| self.goes_by(page)).collect()
+    }
+
     /// Where back goes from the page that `leaf` shows over another, in its pane.
     pub fn back_in_pane(&self, leaf: LeafId, mode: DockMode) -> Option<DockStep> {
         let pages = self.active_entry(leaf)?;
@@ -107,13 +118,19 @@ impl DockState {
     pub fn left_pages(&self) -> Vec<TabId> {
         let pages = self.groups.iter().filter(|group| self.is_pages(group.id));
         let leaves = pages.flat_map(|group| self.tree_leaves(Tree::Group(group.id)));
-        leaves
-            .flat_map(|leaf| {
-                let left = self.active_index(leaf) + 1;
-                self.entries(leaf).into_iter().skip(left)
-            })
-            .filter_map(|page| self.goes_by(page))
-            .collect()
+        leaves.flat_map(|leaf| self.left_in(leaf)).collect()
+    }
+
+    /// Those of `left_pages` that lie over the page of `tab`.
+    pub fn left_over(&self, tab: TabId) -> Vec<TabId> {
+        let layer = self.layer(tab);
+        layer.map_or_else(Vec::new, |(leaf, _)| self.left_in(leaf))
+    }
+
+    fn left_in(&self, leaf: LeafId) -> Vec<TabId> {
+        let left = self.active_index(leaf) + 1;
+        let left = self.entries(leaf).into_iter().skip(left);
+        left.filter_map(|page| self.goes_by(page)).collect()
     }
 
     pub(super) fn is_left(&self, tab: TabId) -> bool {

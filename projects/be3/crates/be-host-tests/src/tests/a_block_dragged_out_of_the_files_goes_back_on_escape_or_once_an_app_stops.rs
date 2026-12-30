@@ -38,7 +38,7 @@ fn a_block_dragged_out_of_the_files_goes_back_on_escape_or_once_an_app_stops() {
     // Running Apps goes beside the canvas, below the row: a finger stops the apps there while the
     // mouse holds what it drags.
     host.run(&["drag", "#dock.splitter.workspace", "760,400"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");
     host.wait("#debug.apps.crash.be3.infinite-canvas");
     host.run(&["drag", "#dock.window.grip.panel.Apps", "164,260"]);

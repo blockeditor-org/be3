@@ -63,14 +63,12 @@ fn a_sheet_another_app_draws_slides_out_however_it_is_closed() {
     host.become_a_phone("390x800");
     host.wait("TreeItem \"My files\"");
     for close in [&["key", "Escape"][..], &["tap", "200,40"], &["back"]] {
-        host.click("#file-tree.host-menu");
+        files_does(&mut host, "host-menu");
         slides_out(&mut host, "#host.menu.status", close);
     }
 
     for close in [&["tap", "200,40"][..], &["key", "Escape"], &["back"]] {
-        host.run(&["tap", NEW]);
-        host.wait_still("#sheet.handle");
-        host.run(&["tap", NEW_IN_MY_FILES]);
+        files_does(&mut host, "new");
         slides_out(&mut host, "#picker.search", close);
     }
 

@@ -15,7 +15,7 @@ fn the_workspace_splitter_stays_where_it_was_dragged_as_an_app_stops() {
     let dragged = host.place(SPLITTER);
     assert!(dragged.0 > 500.0, "it was dragged, to {}", dragged.0);
 
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");
     host.wait("#debug.apps.crash.be3.infinite-canvas");
     host.run(&["tap", "#debug.apps.crash.be3.infinite-canvas"]);

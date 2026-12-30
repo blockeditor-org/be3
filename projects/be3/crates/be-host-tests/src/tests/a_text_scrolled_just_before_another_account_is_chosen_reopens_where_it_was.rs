@@ -13,7 +13,7 @@ fn a_text_scrolled_just_before_another_account_is_chosen_reopens_where_it_was() 
     host.pause(6000);
     host.run(&["scroll", "#text.surface", "-500"]);
     let first = top_line(&mut host);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.run(&["scroll", "#text.surface", "-1000"]);
     let left = top_line(&mut host);
     assert!(

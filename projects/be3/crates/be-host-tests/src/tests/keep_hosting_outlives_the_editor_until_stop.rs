@@ -36,7 +36,7 @@ fn keep_hosting_outlives_the_editor_until_stop() {
     laptop.click(KEEP_HOSTING);
     laptop.click("Button \"Close tab\"");
     laptop.gone("#counter.value");
-    laptop.click("#file-tree.host-menu");
+    files_does(&mut laptop, "host-menu");
     laptop.wait(STOP);
     laptop.key("Escape");
 
@@ -50,7 +50,7 @@ fn keep_hosting_outlives_the_editor_until_stop() {
     hosts(&mut phone, true);
     laptop.online();
     laptop.synced();
-    laptop.click("#file-tree.host-menu");
+    files_does(&mut laptop, "host-menu");
     laptop.wait(STOP);
     laptop.key("Escape");
 
@@ -61,7 +61,7 @@ fn keep_hosting_outlives_the_editor_until_stop() {
     phone.gone("#counter.value");
     // The laptop's host menu says once it hosts the counter now rather than standing by, so
     // the phone opens it only then, rather than racing the laptop to claim it.
-    laptop.click("#file-tree.host-menu");
+    files_does(&mut laptop, "host-menu");
     laptop.wait(HOSTING_NOW);
     laptop.key("Escape");
     phone.click("TreeItem \"Counter\"");
@@ -70,10 +70,10 @@ fn keep_hosting_outlives_the_editor_until_stop() {
     hosts(&mut phone, false);
 
     // Stop ends it: the laptop lets the block go, and the phone's editor hosts.
-    laptop.click("#file-tree.host-menu");
+    files_does(&mut laptop, "host-menu");
     laptop.click(STOP);
     hosts(&mut phone, true);
-    laptop.click("#file-tree.host-menu");
+    files_does(&mut laptop, "host-menu");
     laptop.wait("#host.menu.contacts");
     laptop.gone(STOP);
     laptop.key("Escape");

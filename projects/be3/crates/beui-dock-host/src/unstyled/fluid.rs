@@ -26,8 +26,9 @@ use beui_dock_state::*;
 use super::{
     DockBarHandle, DockChromeHandle, DockDragged, DockGripHandle, DockGroupView, DockHalfOpened,
     DockPlateShape, DockPreviewHandle, DockStripHandle, DockTabBody, DockTabHandle, EDGE_ZONE,
-    GRAB_OFFSET, OUTER_EDGE, OUTER_EDGE_HELD, Splitters, State, arranged, fitted, ground_of,
-    in_window, leaf_key, lines_focus, middle_target, pane_edges, snapped, split_key, strip_menu,
+    GRAB_OFFSET, OUTER_EDGE, OUTER_EDGE_HELD, RowLength, Splitters, State, arranged, fitted,
+    ground_of, in_window, leaf_key, lines_focus, middle_target, pane_edges, snapped, split_key,
+    strip_menu,
 };
 
 /// A place a carried tab or pane can land in the dock: the drop, the state it leaves, the pane that
@@ -1900,6 +1901,8 @@ pub(super) fn DockRowAfter(
     });
     let still = create_signal(false).read_only();
     let lone = create_memo(move || entries.with(Vec::len) == 1);
+    let length = RowLength::new();
+    let path = (!vertical).then(|| dock.path_handle(leaf, Some(after), length));
     let tabs = view! {
         <List direction spacing={dock.tab_spacing}>
             <ForEach value={entries}>|entry: Entry| {
@@ -1938,6 +1941,7 @@ pub(super) fn DockRowAfter(
                             picture: create_memo(move || dock.entry_picture(entry)),
                             unread: create_memo(move || dock.entry_unread(entry)),
                             badge: create_memo(move || dock.entry_badge(entry)),
+                            path,
                             tabs: create_memo(Vec::new),
                             has_next: no,
                             selected,
@@ -1977,9 +1981,10 @@ pub(super) fn DockRowAfter(
         last: no,
         bare: create_memo(move || entries.with(Vec::is_empty)),
         menu: strip_menu(dock, entries, shown, |_| {}),
-        on_scroll: Callback::default(),
+        on_scroll: Callback::new(move |position| length.heard(position)),
         test_prefix: test_prefix.clone(),
     });
+    length.strip.fill(tabs);
     let bar = dock.bar.call(DockBarHandle {
         window: false,
         vertical,
@@ -1991,7 +1996,7 @@ pub(super) fn DockRowAfter(
         })),
         tabs: Some(tabs),
         title: create_memo(String::new),
-        path: Some(dock.path_handle(leaf, Some(after))),
+        back: Some(dock.back_handle(leaf, Some(after))),
         closable: create_memo(move || {
             entries.with(|entries| entries.iter().all(|entry| dock.entry_closable(*entry)))
         }),

@@ -17,7 +17,7 @@ use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::root_settings::{SETTINGS_LOST, is_own_settings};
 use be_sdk_beui::{
     BlockParent, BlockQuery, ContentProjection, Editor, EditorExt, FailedPane, LayeredSettings,
-    LiveExt, LoadingPane, NewBlock, OpenRequest, PushDevice, SettingsExt,
+    LiveExt, LoadingPane, NewBlock, OpenRequest, PagePlace, PushDevice, SettingsExt,
 };
 use be_type_settings::EditorSettingsContent;
 use uuid::Uuid;
@@ -253,7 +253,7 @@ fn Yours(editor: Editor, shown: Memo<Option<Link>>) -> NodeId {
                     }
                 }
                 _ => editor
-                    .open(OpenRequest {editor: Some(STORAGE_EDITOR), ..OpenRequest::of(block, SettingsContent::CONTENT_TYPE)}),
+                    .open(OpenRequest {editor: Some(STORAGE_EDITOR), page: Some(PagePlace::Over), ..OpenRequest::of(block, SettingsContent::CONTENT_TYPE)}),
             }}
         />
     }
@@ -445,7 +445,7 @@ fn Devices(
                     on_open={move |link: Link| match link {
                         Link::Profile(profile) => editor
                             .open(OpenRequest::of(profile, SettingsProfileContent::CONTENT_TYPE)),
-                        _ => editor.open(OpenRequest {editor: Some(DEVICES_EDITOR), ..OpenRequest::of(block, SettingsContent::CONTENT_TYPE)}),
+                        _ => editor.open(OpenRequest {editor: Some(DEVICES_EDITOR), page: Some(PagePlace::Over), ..OpenRequest::of(block, SettingsContent::CONTENT_TYPE)}),
                     }}
                 />
                 <ActionRow
@@ -488,7 +488,7 @@ fn Organization(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<Lis
                     }}
                     shown
                     on_open={move |_| {
-                        editor.open(OpenRequest {editor: Some(ORGANIZATION_EDITOR), ..OpenRequest::of(settings.get_untracked(), SettingsContent::CONTENT_TYPE)});
+                        editor.open(OpenRequest {editor: Some(ORGANIZATION_EDITOR), page: Some(PagePlace::Over), ..OpenRequest::of(settings.get_untracked(), SettingsContent::CONTENT_TYPE)});
                     }}
                 />
             </Section>

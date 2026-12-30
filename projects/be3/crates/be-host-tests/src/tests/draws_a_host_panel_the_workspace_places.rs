@@ -7,14 +7,7 @@ fn draws_a_host_panel_the_workspace_places() {
     // it. Its Performance row asks the workspace to show that panel, as be-host's does: the
     // workspace places it as a tab, and the root draws the host's statistics there.
     let mut host = HostTest::start(Options::default());
-    let button = host.place("#file-tree.host-menu");
-    let button = format!(
-        "{:.0},{:.0}",
-        button.0 + button.2 / 2.0,
-        button.1 + button.3 / 2.0
-    );
-    host.run(&["settle"]);
-    host.run(&["click", &button]);
+    files_does(&mut host, "host-menu");
     host.run(&["settle"]);
     host.snapshot("be_root_draws_the_hosts_menu_panel");
     // The popover grows to fit every row: Performance closes it as it asks for its panel,

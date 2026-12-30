@@ -14,8 +14,8 @@ fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("390x844");
     host.run(&["tap", "TreeItem \"My files\""]);
-    host.wait("#file-tree.back");
-    host.click(NEW);
+    host.wait(FOLDER);
+    files_does(&mut host, "new");
     host.wait("#picker.search");
     host.pause(600);
     let kind = kind_of_block(&mut host, "Text");
@@ -71,15 +71,15 @@ fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     host.pause(1000);
     host.gone("Pane \"Text\"");
     assert_eq!(host.place("Pane \"Files\"").0, 0.0, "the files are whole");
-    host.wait("#file-tree.back");
+    host.wait(FOLDER);
     nothing_open(&mut host);
     // The list over the files had that back, not the folder beneath it.
-    host.wait("#file-tree.back");
+    host.wait(FOLDER);
 
     host.run(&["back"]);
     host.pause(1000);
-    host.gone("#file-tree.back");
+    host.gone(FOLDER);
     host.run(&["tap", "TreeItem \"My files\""]);
-    host.wait("#file-tree.back");
+    host.wait(FOLDER);
     host.close();
 }

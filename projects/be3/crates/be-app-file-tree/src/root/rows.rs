@@ -42,6 +42,8 @@ pub(crate) enum RowKey {
     Recent,
     /// One of them, by the view of its document shown last.
     RecentTab(Uuid),
+    /// How many more there are, which unfolds them.
+    RecentMore,
     Block(Vec<Uuid>),
     /// "Offered to you": the blocks whose owners offered them to this account.
     Offered,
@@ -134,6 +136,8 @@ pub(crate) struct Outlined {
     pub(crate) depth: usize,
     /// The block it shows, if any.
     pub(crate) id: Option<Uuid>,
+    /// It is a workspace's, in the files' own list.
+    workspace: bool,
     /// The block it is listed in.
     container: Option<Uuid>,
     /// The section it is listed at the top of, but for a workspace.
@@ -155,6 +159,7 @@ impl Outlined {
             key,
             depth,
             id: Some(id),
+            workspace: false,
             container: None,
             section: None,
             trashed: false,
@@ -170,6 +175,7 @@ impl Outlined {
             key,
             depth,
             id: None,
+            workspace: false,
             container: None,
             section: None,
             trashed: false,
@@ -206,6 +212,7 @@ impl Outlined {
                 };
             }
             RowKey::RecentTab(_)
+            | RowKey::RecentMore
             | RowKey::Block(_)
             | RowKey::Offer(_)
             | RowKey::Note(_)
@@ -275,6 +282,11 @@ impl Row {
 
     pub(crate) fn is_workspace(&self) -> bool {
         self.section && self.id.is_some()
+    }
+
+    /// Whether it opens as a page of the files, having no editor of its own.
+    pub(crate) fn is_container(&self) -> bool {
+        self.id.is_some() && (self.is_workspace() || self.press == Press::Zoom)
     }
 }
 
@@ -598,27 +610,39 @@ impl Roots {
 
 type Containers = Rc<KeyedItems<BlockQuery, Container>>;
 
-/// The files pane's tree: its rows' places in order, and each row by its key.
+/// How many of the tabs shown last the files list until the rest are unfolded.
+const RECENT_SHOWN: usize = 5;
+
+/// A page's tree: its rows' places in order, and each row by its key. The files' own page lists every
+/// section; the page of a container (`root`) what that holds, and watches nothing outside it.
 #[derive(Clone, Copy)]
 pub(crate) struct Tree {
     editor: Editor,
+    root: Option<Uuid>,
     outline: Signal<Vec<Outlined>>,
-    /// Each row's place, by its key.
+    /// Each row's place, by its key: that of `root` too, which is none of the rows shown.
     placed: KeyedStore<RowKey, Outlined>,
     /// The rows read, each a memo made when it is first read and let go of with its place.
     rows: Stored<(SharedScope, KeyedItems<RowKey, Memo<Option<Row>>>)>,
-    roots: Patient<Roots>,
+    /// None in a container's page.
+    roots: Option<Patient<Roots>>,
     /// Whether the view is still being read, before which nothing is opened or closed.
     pub(crate) loading: Memo<bool>,
     folded: Signal<Folded>,
     opened: KeptByContainer<Opened>,
-    entered: Signal<Option<RowKey>>,
+    /// Whether Recent lists every tab.
+    recent_all: Signal<bool>,
     /// Whether a pointer is over the files (`PointerOver`).
     under_pointer: Signal<bool>,
 }
 
 impl Tree {
     pub(crate) fn watch(editor: Editor, arrangements: Arrangements) -> Self {
+        // The files' own view is shown as the block it is.
+        let own = editor
+            .view_block()
+            .is_none_or(|view| view == editor.block_id());
+        let root = (!own).then(|| editor.block_id());
         let opened = KeptByContainer::<Opened>::new(editor);
         let folded = create_linked_signal(move || {
             let kept = editor.view_state::<Folded>().get();
@@ -626,7 +650,7 @@ impl Tree {
         });
         let loading =
             create_memo(move || editor.view_state::<Folded>().get() == Err(Pending::Loading));
-        let entered = create_signal(None::<RowKey>);
+        let recent_all = create_signal(false);
         let under_pointer = create_signal(false);
         // Whether a row could be under a pointer, which it must not move from.
         let pointed = create_memo(move || {
@@ -654,10 +678,11 @@ impl Tree {
         let role = editor.role().signal();
         let my_files = my_files(editor.organization_id(), editor.account_id());
 
-        let recent = recent_tabs(editor, pointed);
+        let recent = own.then(|| recent_tabs(editor, pointed));
         let placed = KeyedStore::new();
         let tree = Self {
             editor,
+            root,
             outline: create_signal(Vec::new()),
             placed,
             rows: store((SharedScope::new(), {
@@ -666,17 +691,35 @@ impl Tree {
                     watch_row(editor, arrangements, placed, Rc::clone(&containers), key)
                 })
             })),
-            roots: Roots::watch(editor),
+            roots: own.then(|| Roots::watch(editor)),
             loading,
             folded,
             opened,
-            entered,
+            recent_all,
             under_pointer,
         };
         create_binding(move || {
+            let opened = opened.each();
+            let open = opened.iter().filter(|(_, opened)| opened.0);
+            let open: HashSet<Uuid> = open.map(|(id, _)| *id).collect();
+            // Those listed, of which the ones no longer are go.
+            let watched = RefCell::new(Vec::new());
+            let watch = |query| {
+                watched.borrow_mut().push(query);
+                containers.entry(query)
+            };
+            let list = |query| watch(query).children.read();
+            let Some(roots) = tree.roots else {
+                let mut outline = Outline::new(open, &list);
+                if let Some(root) = root {
+                    outline.container(root, &editor.info(root).get(), || pinned(&pins, root));
+                }
+                containers.retain(&watched.borrow());
+                return tree.place(outline.rows);
+            };
             let guest = role.get() == Some(AccountRole::Guest);
             let folded = folded.get();
-            let roots = tree.roots.read();
+            let roots = roots.read();
             let listed = roots.is_ok();
             let failed = roots.as_ref().err().cloned().flatten();
             let system = roots.as_ref().map(|roots| roots.system.clone());
@@ -690,18 +733,6 @@ impl Tree {
                 true => Vec::new(),
                 false => workspaces,
             };
-            let entered = entered.get();
-            let opened = opened.each();
-            let open = opened.iter().filter(|(_, opened)| opened.0);
-            let mut open: HashSet<Uuid> = open.map(|(id, _)| *id).collect();
-            open.extend(
-                match &entered {
-                    Some(RowKey::Block(path)) => path.last(),
-                    Some(RowKey::Pinned(path)) if path.len() > 1 => path.last(),
-                    _ => None,
-                }
-                .filter(|id| !workspaces.contains(id)),
-            );
             let shown: Vec<Uuid> = workspaces
                 .iter()
                 .copied()
@@ -709,41 +740,19 @@ impl Tree {
                 .collect();
             // A local account has no server, so nothing is ever shared with it.
             let shares = guest || editor.offers_share();
-            let queries: HashSet<BlockQuery> = [
-                Some(BlockQuery::OwnerOffers),
-                shares.then_some(BlockQuery::Shared),
-                (folded.unfiled_open && !guest).then_some(BlockQuery::Unfiled),
-                (folded.orphans_open && !guest).then_some(BlockQuery::Detached),
-            ]
-            .into_iter()
-            .flatten()
-            .chain(
-                shown
-                    .iter()
-                    .chain(&open)
-                    .copied()
-                    .map(BlockQuery::References),
-            )
-            .collect();
-            drop(containers.map(queries.into_iter().collect()));
+            // Together, not one after the other as each turns out to be listed.
+            for id in shown.iter().chain(&open) {
+                watch(BlockQuery::References(*id));
+            }
             let pins = pins.map(shown.clone());
             let pins: HashMap<Uuid, Memo<Vec<Uuid>>> = shown
                 .into_iter()
                 .zip(pins.items().iter().copied())
                 .collect();
-            let list = |query| {
-                containers
-                    .get(&query)
-                    .map_or(Err(None), |container| container.children.read())
-            };
 
-            let mut outline = Outline {
-                rows: Vec::new(),
-                entered,
-                open,
-                list: &list,
-            };
-            outline.recent(recent.get().unwrap_or_default(), !folded.recent_closed);
+            let mut outline = Outline::new(open, &list);
+            let recent = recent.and_then(|recent| recent.get()).unwrap_or_default();
+            outline.recent(recent, !folded.recent_closed, recent_all.get());
             if !guest {
                 match failed {
                     Some(why) => {
@@ -814,24 +823,31 @@ impl Tree {
                     || system,
                 );
             }
+            containers.retain(&watched.borrow());
             tree.place(outline.rows);
         });
         tree
     }
 
+    /// The key of the container whose page it is.
+    pub(crate) fn root(&self) -> Option<RowKey> {
+        self.root.map(|root| RowKey::Block(vec![root]))
+    }
+
     /// Puts the rows where `outline` has them, letting go of those it has not.
     fn place(&self, outline: Vec<Outlined>) {
+        let root = self.root.map(|root| Outlined {
+            open: true,
+            ..Outlined::block(RowKey::Block(vec![root]), 0, root)
+        });
+        let placed = || root.iter().chain(&outline);
         self.placed
-            .reconcile(outline.iter().map(|row| (row.key.clone(), row)));
+            .reconcile(placed().map(|row| (row.key.clone(), row)));
         self.rows.with(|(_, rows)| {
-            let keys: Vec<RowKey> = outline.iter().map(|row| row.key.clone()).collect();
+            let keys: Vec<RowKey> = placed().map(|row| row.key.clone()).collect();
             drop(rows.retain(&keys));
         });
         self.outline.set(outline);
-    }
-
-    pub(crate) fn entered(&self) -> Signal<Option<RowKey>> {
-        self.entered
     }
 
     pub(crate) fn under_pointer(&self) -> Signal<bool> {
@@ -864,7 +880,11 @@ impl Tree {
 
     pub(crate) fn toggle(&self, key: &RowKey, expanded: bool) {
         match key {
-            RowKey::Recent => self.fold(|folded| folded.recent_closed ^= true),
+            RowKey::Recent => {
+                self.recent_all.set(false);
+                self.fold(|folded| folded.recent_closed ^= true);
+            }
+            RowKey::RecentMore => self.recent_all.set(true),
             RowKey::Orphans => self.fold(|folded| folded.orphans_open ^= true),
             RowKey::Shared => self.fold(|folded| folded.shared_closed ^= true),
             RowKey::System => self.fold(|folded| folded.system_open ^= true),
@@ -897,28 +917,60 @@ impl Tree {
         self.folded.set(folded);
     }
 
-    pub(crate) fn expand(&self, ancestors: impl IntoIterator<Item = Uuid>) {
-        for id in ancestors {
-            self.opened.set(id, Opened(true));
+    /// Opens all that the row at `path` lies in, so that it shows.
+    pub(crate) fn open_to(&self, path: &[Uuid]) {
+        let Some((block, above)) = path.split_last() else {
+            return;
+        };
+        for id in above.iter().filter(|id| Some(**id) != self.root) {
+            self.opened.set(*id, Opened(true));
         }
-    }
-
-    pub(crate) fn show_orphans(&self) {
-        self.fold(|folded| folded.orphans_open = true);
-    }
-
-    pub(crate) fn show_unfiled(&self) {
-        self.fold(|folded| folded.unfiled_open = true);
-    }
-
-    pub(crate) fn reveal_system(&self, root: Option<Uuid>) {
-        let held = self.roots.found.with_untracked(|roots| {
+        let Some(roots) = self.roots else {
+            return;
+        };
+        let parent = self
+            .editor
+            .info(*block)
+            .current()
+            .and_then(|info| info.parent);
+        let system = roots.found.with_untracked(|roots| {
             let system = roots.iter().flat_map(|roots| &roots.system);
-            system.into_iter().any(|child| Some(child.id) == root)
+            system
+                .into_iter()
+                .any(|child| Some(&child.id) == path.first())
         });
-        if held {
-            self.fold(|folded| folded.system_open = true);
-        }
+        self.fold(|folded| {
+            folded.orphans_open = true;
+            folded.unfiled_open |= parent == Some(BlockParent::Unfiled);
+            folded.system_open |= system;
+        });
+    }
+
+    /// The row of the block the person is in: the way it was opened by, from the topmost block that
+    /// holds that on, or from the container whose page this is.
+    pub(crate) fn focused(&self) -> Memo<Option<RowKey>> {
+        let (editor, root) = (self.editor, self.root);
+        let focused = editor.focused().signal();
+        create_memo(move || {
+            let (id, mut path) = focused.with(|focused| {
+                let id = focused.block_id?;
+                Some((id, focused.via.iter().rev().copied().collect::<Vec<Uuid>>()))
+            })?;
+            path.push(id);
+            while let Some(BlockParent::Block(above)) =
+                editor.info(path[0]).get().and_then(|info| info.parent)
+                && !path.contains(&above)
+                && let Some(above) = editor.info(above).get()
+                && above.access.can_view()
+            {
+                path.insert(0, above.id);
+            }
+            let from = match root {
+                Some(root) => path.iter().position(|block| *block == root)?,
+                None => 0,
+            };
+            Some(RowKey::Block(path.split_off(from)))
+        })
     }
 }
 
@@ -968,16 +1020,28 @@ fn pinned_in(editor: Editor, section: Uuid) -> Vec<Uuid> {
         .unwrap_or_default()
 }
 
+/// What section `id` pins, while its rows show it.
+fn pinned(pins: &KeyedItems<Uuid, Memo<Vec<Uuid>>>, id: Uuid) -> Vec<Uuid> {
+    pins.entry(id).get()
+}
+
 /// The rows' places as they are laid out, one container after another.
 struct Outline<'a> {
     rows: Vec<Outlined>,
-    entered: Option<RowKey>,
     /// The blocks open wherever they are.
     open: HashSet<Uuid>,
     list: &'a dyn Fn(BlockQuery) -> Found<Vec<Child>>,
 }
 
-impl Outline<'_> {
+impl<'a> Outline<'a> {
+    fn new(open: HashSet<Uuid>, list: &'a dyn Fn(BlockQuery) -> Found<Vec<Child>>) -> Self {
+        Self {
+            rows: Vec::new(),
+            open,
+            list,
+        }
+    }
+
     fn push(&mut self, row: Outlined) {
         self.rows.push(row);
     }
@@ -1012,36 +1076,55 @@ impl Outline<'_> {
     fn workspace(&mut self, id: Uuid, pinned: Option<Memo<Vec<Uuid>>>) {
         self.push(Outlined {
             open: pinned.is_some(),
+            workspace: true,
             ..Outlined::block(RowKey::Block(vec![id]), 0, id)
         });
         let Some(pinned) = pinned else {
             return;
         };
-        let children = (self.list)(BlockQuery::References(id));
-        if children.as_ref().is_ok_and(|children| !children.is_empty()) {
-            self.pinned(id, pinned.get());
-        }
-        self.walk(listed(children), &[id], 1, false, None);
+        self.holding(id, 1, false, || pinned.get());
     }
 
-    fn pinned(&mut self, workspace: Uuid, pinned: Vec<Uuid>) {
+    /// The page of container `id`: what it holds, without a row of its own.
+    fn container(
+        &mut self,
+        id: Uuid,
+        info: &Option<BlockInfo>,
+        pinned: impl FnOnce() -> Vec<Uuid>,
+    ) {
+        let deleted = info.as_ref().is_some_and(|info| info.deleted);
+        self.holding(id, 0, deleted, pinned);
+    }
+
+    /// What block `id` pins, then what it holds.
+    fn holding(
+        &mut self,
+        id: Uuid,
+        depth: usize,
+        trashed: bool,
+        pinned: impl FnOnce() -> Vec<Uuid>,
+    ) {
+        let children = (self.list)(BlockQuery::References(id));
+        if children.as_ref().is_ok_and(|children| !children.is_empty()) {
+            self.pinned(id, depth, pinned());
+        }
+        self.walk(listed(children), &[id], depth, trashed, None);
+    }
+
+    fn pinned(&mut self, workspace: Uuid, depth: usize, pinned: Vec<Uuid>) {
         if pinned.is_empty() {
             return;
         }
-        self.push(Outlined::note(RowKey::Pinned(vec![workspace]), 1, ""));
+        self.push(Outlined::note(RowKey::Pinned(vec![workspace]), depth, ""));
         for id in pinned {
             let key = RowKey::Pinned(vec![workspace, id]);
-            let entered = self.entered.as_ref() == Some(&key);
-            self.push(Outlined::block(key, 2, id));
-            if entered {
-                let children = (self.list)(BlockQuery::References(id));
-                self.walk(listed(children), &[id], 3, false, None);
-            }
+            self.push(Outlined::block(key, depth + 1, id));
         }
     }
 
     /// The tabs shown last, while there are any: each by its document shown last, with the others.
-    fn recent(&mut self, tabs: Vec<Vec<SavedDocument>>, open: bool) {
+    /// The first few, and how many more there are, until `all` are asked for.
+    fn recent(&mut self, tabs: Vec<Vec<SavedDocument>>, open: bool, all: bool) {
         if tabs.is_empty() {
             return;
         }
@@ -1049,7 +1132,15 @@ impl Outline<'_> {
             open,
             ..Outlined::note(RowKey::Recent, 0, "")
         });
-        for documents in tabs.into_iter().filter(|_| open) {
+        if !open {
+            return;
+        }
+        let shown = match all {
+            true => tabs.len(),
+            false => tabs.len().min(RECENT_SHOWN),
+        };
+        let more = tabs.len() - shown;
+        for documents in tabs.into_iter().take(shown) {
             let [shown, others @ ..] = &documents[..] else {
                 continue;
             };
@@ -1059,6 +1150,13 @@ impl Outline<'_> {
                     ..Outlined::block(RowKey::RecentTab(view), 1, shown.block)
                 });
             }
+        }
+        if more > 0 {
+            self.push(Outlined::note(
+                RowKey::RecentMore,
+                1,
+                &format!("{more} more"),
+            ));
         }
     }
 
@@ -1087,20 +1185,14 @@ impl Outline<'_> {
         trashed: bool,
         section: Option<RowKey>,
     ) {
-        let (open, entered, list) = (&self.open, &self.entered, self.list);
-        let is_entered = |path: &Vec<Uuid>| match entered {
-            Some(RowKey::Block(entered)) => entered == path,
-            _ => false,
-        };
+        let (open, list) = (&self.open, self.list);
         let mut entries = Vec::new();
         BlockTree {
             children: &mut |row: &TreeBlock<Child>| {
                 row.expanded
                     .then(|| listed(list(BlockQuery::References(row.block.id))))
             },
-            open: &|row| {
-                (open.contains(&row.block.id) && row.block.unfolds) || is_entered(&row.path)
-            },
+            open: &|row| open.contains(&row.block.id) && row.block.unfolds,
             shown: &|_| true,
             matches: None,
         }
@@ -1114,7 +1206,7 @@ impl Outline<'_> {
                 ..Outlined::block(RowKey::Block(row.path), row.depth, row.block.id)
             },
             TreeEntry::Note { path, depth, note } => {
-                let inside = path == under || is_entered(&path);
+                let inside = path == under;
                 let key = RowKey::Note(path);
                 match note {
                     TreeNote::Failed(why) => Outlined::unlisted(key, depth, Unlisted::Failed(why)),
@@ -1270,7 +1362,7 @@ fn describe(
         place.key,
         RowKey::Pinned(_) | RowKey::Offer(_) | RowKey::RecentTab(_)
     );
-    let workspace = place.depth == 0;
+    let workspace = place.workspace;
     let expandable = workspace || (!pointer && !is_reference && !info.references.is_empty());
     let label = info.label(types).deleted(info.deleted && !place.trashed);
     let ordinary = label.reach == Reach::Open && !label.deleted;

@@ -43,7 +43,6 @@ fn a_view_an_ask_gives_the_keyboard_hands_it_on_to_the_child_filling_it() {
     filling.placer = EditorInstanceId(4);
     filling.placement.own_frame = true;
     nested.nested.borrow_mut().shown = vec![filling];
-    assert_eq!(keyboard(&mut children, Some(LayerId(201)), &[]), None);
     assert_eq!(
         keyboard(&mut children, Some(LayerId(201)), &[]),
         Some(KeyboardMove::Into(LayerId(207))),
@@ -54,4 +53,12 @@ fn a_view_an_ask_gives_the_keyboard_hands_it_on_to_the_child_filling_it() {
         None,
         "and that is all"
     );
+
+    // With that child there as the view is asked for, it is the one that takes the keyboard.
+    ask(&mut children, 1, 2);
+    assert_eq!(
+        keyboard(&mut children, Some(PLACER), &[]),
+        Some(KeyboardMove::Into(LayerId(207)))
+    );
+    assert_eq!(keyboard(&mut children, Some(LayerId(207)), &[]), None);
 }

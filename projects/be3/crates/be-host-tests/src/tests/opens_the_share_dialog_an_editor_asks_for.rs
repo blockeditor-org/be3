@@ -9,8 +9,7 @@ fn opens_the_share_dialog_an_editor_asks_for() {
     let dev = server.account("Dev");
     let mut host = HostTest::device(&dev);
     host.run(&["settle"]);
-    host.click(NEW);
-    host.click(NEW_IN_MY_FILES);
+    files_does(&mut host, "new");
     choose_type(&mut host, "Chat");
     host.wait("TextInput \"Name\" value=\"Chat\"");
     host.key("Enter");

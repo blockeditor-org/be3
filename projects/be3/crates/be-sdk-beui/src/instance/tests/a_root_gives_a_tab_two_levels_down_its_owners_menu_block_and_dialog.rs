@@ -85,7 +85,13 @@ fn a_root_gives_a_tab_two_levels_down_its_owners_menu_block_and_dialog() {
     let action = menu_action(&menu.get_untracked(), "deep.act")
         .expect("the tab two levels down carries its owner's menu");
     session.host().take_told();
-    untrack(|| action.run());
+    let app = session.host().module().expect("an editor is an app's");
+    {
+        let module = app.local(Module::default);
+        let mut document = module.document.borrow_mut();
+        let document = document.as_mut().expect("the app drew its first frame");
+        beui::native::with_reactive_scope(document, || untrack(|| action.run()));
+    }
     let runs: Vec<_> = session
         .host()
         .take_told()

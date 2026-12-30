@@ -193,8 +193,6 @@ pub(crate) fn ArrangeItems(
     id: Memo<Option<Uuid>>,
     on_display: Callback<Display>,
 ) -> Children<MenuItem> {
-    // The container is read as it is chosen, so a menu kept while the files zoom from one
-    // block to another acts on the one zoomed into.
     let arranged = move || id.get().map(|id| arrangements.of(id)).unwrap_or_default();
     let displays = view! {
         <ForEach value={move || Display::ALL.to_vec()}>|display: Display|

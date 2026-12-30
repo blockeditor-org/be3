@@ -10,7 +10,7 @@ fn shows_the_link_to_send_the_invited_person() {
     let mut host = HostTest::device(&dev);
     create_organization(&mut host, "Team");
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.invite");
     host.wait("#host.invite.link");
     host.wait("#host.invite.qr");

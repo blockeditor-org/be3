@@ -65,6 +65,8 @@ pub(super) struct CollectionEntryRoot {
     dragged: StoredCell<bool>,
     hovered: Signal<bool>,
     active: Signal<bool>,
+    /// Told as the field for its name takes the keyboard.
+    naming: Callback<()>,
     finish: Callback<Finish>,
     has_menu: bool,
 }
@@ -259,6 +261,7 @@ where
         dragged,
         hovered,
         active,
+        naming: Callback::new(move |()| arrangement.roving.focus(None)),
         finish: Callback::new(move |finish| finish_edit(root, &key.get_untracked(), item, finish)),
         has_menu,
     });
@@ -455,7 +458,12 @@ pub fn CollectionEntryRename(
     text: RenderFn<TextRowHandle, NodeId>,
     #[prop(children)] face: Render<TextInputHandle, NodeId>,
 ) -> NodeId {
-    let CollectionEntryRoot { item, finish, .. } = CollectionEntryRoot::of("CollectionEntryRename");
+    let CollectionEntryRoot {
+        item,
+        naming,
+        finish,
+        ..
+    } = CollectionEntryRoot::of("CollectionEntryRename");
     let initial = item.get_untracked().label;
     let typed = Rc::new(RefCell::new(initial.clone()));
     let done = Rc::new(Cell::new(false));
@@ -509,8 +517,9 @@ pub fn CollectionEntryRename(
             face
             on_submit={move |text: String| submit(Finish::Commit(text))}
             on_focus_change={move |focused: bool| {
-                if !focused {
-                    leave(Finish::Leave(typed.borrow().clone()));
+                match focused {
+                    true => naming.call(()),
+                    false => leave(Finish::Leave(typed.borrow().clone())),
                 }
             }}
         />

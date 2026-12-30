@@ -367,14 +367,22 @@ its own, and a place in the block (`search-location`: a search hit's document
 and matched words), which the host hands the editor that shows the block as
 `editor-event.reveal` once it is open.
 
+The request may also ask for a page (`open-request.page`): the block in the
+editor it names, which is shown whether or not it edits the block's type.
+A page either lies over the page the request was made in, in the same tab, or
+has a tab of its own. Going back from one that lies over another shows that
+other again, still open, and asking for one that already lies beneath goes back
+to it. An instance needs to know nothing of tabs for this: it asks, and is
+opened, shown and hidden as any other.
+
 The instance that draws the window rather than a block - the one the host
 opens on the workspace's own interface block - is where those requests end up:
 the host hands it every block it is asked to open, its own included, as a
-request of its own carrying the same block, block type and container, along
-with the block the instance that asked was opened on, absent when the host
-itself asked. Nothing answers it; the instance decides where the block goes,
-since it owns the tabs, and the block that asked is what tells it whether the
-block was reached from something already on the screen.
+request of its own carrying all it was asked with, along with the child of that
+instance the request was made in, or in something placed in it; absent when it
+was made in none. Nothing answers it; the instance decides where the block goes,
+since it owns the tabs, and the child is what tells it which of them the block
+was reached from.
 
 The host tells every open instance which block the user is looking at - the
 block of the tab that has focus, absent while none has - along with the chain

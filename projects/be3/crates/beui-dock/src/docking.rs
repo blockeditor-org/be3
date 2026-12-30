@@ -381,6 +381,17 @@ impl<K: DockKey> DockingLayout<K> {
         })
     }
 
+    /// The pages of the tab `key` is in that lie over one another, from the first to the one shown:
+    /// `key` alone where it is the only one.
+    pub fn pages(&self, key: &K) -> Vec<K> {
+        let Some(tab) = self.tab_of(key) else {
+            return Vec::new();
+        };
+        let pages = self.any.state().with(|state| state.pages_with(tab));
+        let keys = pages.into_iter().filter_map(|page| self.key_of(page));
+        keys.collect()
+    }
+
     /// Where the floating window holding the tab is; `None` for a tab docked in the frame.
     pub fn window_place(&self, key: &K) -> Option<DockWindowPlace> {
         let tab = self.tab_of(key)?;
@@ -1643,7 +1654,7 @@ impl Found {
                     badge: badge.get(),
                     closable: on_close.is_some(),
                     adds: on_add.is_some(),
-                    back_closes: *back_closes,
+                    back_closes: back_closes.get(),
                     path: path.get(),
                     group: group.get(),
                     notice: notice.get(),

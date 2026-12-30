@@ -12,11 +12,10 @@ fn a_picker_opening_as_a_sheet_never_blanks_what_it_opens_over() {
         ..Options::default()
     });
     host.become_a_phone("390x800");
-    host.click(NEW);
-    host.wait_still("#sheet.handle");
+    let new = files_button(&mut host, "new");
     host.run(&["present", "late"]);
     host.run(&["step", "on"]);
-    host.run(&["--no-settle", "click", NEW_IN_MY_FILES]);
+    host.run(&["--no-settle", "click", &new]);
     let mut opened = false;
     for frame in 0..FRAMES {
         let (width, height, pixels) = host.shot();

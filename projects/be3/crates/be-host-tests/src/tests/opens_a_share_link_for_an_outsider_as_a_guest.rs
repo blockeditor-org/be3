@@ -18,8 +18,7 @@ fn opens_a_share_link_for_an_outsider_as_a_guest() {
     host.click("ListBoxOption \"Anyone with an account\"");
     host.synced();
     host.click("Tab \"Files\"");
-    host.click("#file-tree.new");
-    host.click("#file-tree.new-workspace");
+    files_does(&mut host, "new-workspace");
     host.wait("TextInput \"Name\" value=\"New workspace\" focused");
     host.type_text("Showcase");
     host.key("Enter");
@@ -38,7 +37,7 @@ fn opens_a_share_link_for_an_outsider_as_a_guest() {
     let dev_device = host;
     let mut host = HostTest::device(&ada);
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.share-link");
     host.click("#host.share-link.paste");
     host.type_text(&link);
@@ -64,7 +63,7 @@ fn opens_a_share_link_for_an_outsider_as_a_guest() {
             "a guest's files pane has no {section}: {tree}"
         );
     }
-    host.gone("#file-tree.new");
+    host.gone("#dock.files.pin.child.file-tree.new");
     host.synced();
     // be-host names its dock's panes; under the root the workspace's own dock names none, so
     // the files' own area is what is cropped.

@@ -7,8 +7,6 @@ use super::*;
 
 #[test]
 fn enter_right_after_choosing_a_new_block_confirms_its_name() {
-    let mut fixture = editor();
-    containers_hold_blocks(&mut fixture);
     let folder = Uuid::from_u128(2);
     let mut projects = BlockInfo::new(
         folder,
@@ -16,17 +14,9 @@ fn enter_right_after_choosing_a_new_block_confirms_its_name() {
         BlockParent::Block(MY_FILES),
     );
     projects.set_intrinsic_name("Projects".to_owned());
-    my_files(&mut fixture, vec![projects]);
-    fixture.settle();
-    fixture.test.click(format!("file-tree.{folder}.row"));
-    fixture.settle();
-    fixture
-        .host
-        .set_blocks(BlockQuery::References(folder), Vec::new());
-    fixture.settle();
+    let mut fixture = page(projects, Vec::new());
 
-    fixture.test.click("file-tree.new");
-    fixture.settle();
+    fixture.new();
     let made = Uuid::from_u128(11);
     fixture.test.answer_picker(Ok(Some(PickedBlock {
         block_id: made,

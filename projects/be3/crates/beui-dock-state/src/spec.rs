@@ -218,6 +218,14 @@ impl DockSpec {
         tabs
     }
 
+    /// Leaves out the tabs `gone`, and the docks joined in their place.
+    pub fn without(mut self, gone: &[TabId]) -> Self {
+        if !gone.is_empty() {
+            self.each_root(&mut |root| leave_out(root, gone));
+        }
+        self
+    }
+
     pub(super) fn each_root(&mut self, change: &mut dyn FnMut(&mut DockSpecNode)) {
         let windows = self.windows.iter_mut();
         (self.main.iter_mut())
@@ -261,6 +269,22 @@ impl DockSpec {
             }
         }
         keys
+    }
+}
+
+fn leave_out(node: &mut DockSpecNode, gone: &[TabId]) {
+    match node {
+        DockSpecNode::Split { first, second, .. } => {
+            leave_out(first, gone);
+            leave_out(second, gone);
+        }
+        DockSpecNode::Pane(pane) => pane.entries.retain_mut(|entry| match entry {
+            DockSpecEntry::Tab(tab) => !gone.contains(tab),
+            DockSpecEntry::Group { key, root, .. } => {
+                leave_out(root, gone);
+                joined_host(key).is_none_or(|host| !gone.contains(&host))
+            }
+        }),
     }
 }
 

@@ -43,8 +43,8 @@ fn a_card_dragged_out_of_a_canvas_onto_a_folder_moves_its_block_there() {
         host.tree()
     );
     if host.count("TreeItem \"Checklist\"") == 0 {
-        host.click(folder);
-        host.key("ArrowRight");
+        let unfolds = row_part(&mut host, "Archive", "chevron");
+        host.click(&unfolds);
     }
     host.wait("TreeItem \"Checklist\"");
 

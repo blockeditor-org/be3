@@ -76,14 +76,15 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
     if focusable {
         let stop = TabStop::new(node, yields_tab_stop);
         bind(tab_stop, move |tab_stop| stop.set(tab_stop));
-        // As natively: true takes the focus each time it is read, and a change to false
-        // gives it up if this holds it.
-        let asked = std::cell::Cell::new(false);
+        // As natively: true takes the focus each time it is read, but leaves what was built
+        // within this with the focus that, and a change to false gives it up if this holds it.
+        let asked = std::cell::Cell::new(None);
         bind(focused, move |focused| {
-            match (focused, asked.replace(focused)) {
+            match (focused, asked.replace(Some(focused))) {
+                (true, None) if beui_core_html::focus::wanted_within(node) => {}
                 (true, _) => beui_core_html::focus::set_focus(Some(node)),
-                (false, true) => beui_core_html::focus::release_focus(node),
-                (false, false) => {}
+                (false, Some(true)) => beui_core_html::focus::release_focus(node),
+                (false, _) => {}
             }
         });
     }
