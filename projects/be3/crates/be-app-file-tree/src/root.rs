@@ -3,6 +3,7 @@ use be_sdk_beui::beui::styled::Root;
 use be_sdk_beui::{Editor, Loaded};
 
 pub(crate) mod arrange;
+mod bar;
 mod history;
 mod hits;
 mod icons;
@@ -11,9 +12,7 @@ mod kinds;
 mod menu;
 mod rename;
 pub(crate) mod rows;
-mod toolbar;
 mod ui;
-mod zoom;
 
 use ui::FileTreeEditor;
 

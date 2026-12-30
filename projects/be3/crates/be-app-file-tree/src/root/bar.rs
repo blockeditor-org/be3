@@ -1,0 +1,182 @@
+//! What the dock's bar and its More offer of a page of the files, and the filter the page starts
+//! with.
+
+use be_lib_stable_hash::HashSet;
+
+use be_sdk_beui::beui::icons::{
+    ICON_BOXES, ICON_CIRCLE_USER_ROUND, ICON_EYE, ICON_FILE_PLUS_CORNER, ICON_SETTINGS, ICON_TRASH,
+};
+use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::beui::{Key, KeyPhase, NodeId};
+use be_sdk_beui::{AccountRole, EditorExt, LiveExt, SettingsExt, be_block};
+use uuid::Uuid;
+
+use super::arrange::{Arrangements, Display, Sort};
+use super::menu::{RowTools, open_settings};
+use super::rows::{Row, RowKey};
+use super::ui::new_workspace;
+
+/// Adds to its frame's menu what is done in the page as a whole: New into its container (at the top
+/// of the files, into My files), and how the container lists what it holds and what is done to it, or
+/// at the top a new workspace and the account.
+pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
+    let RowTools { editor, tree, .. } = tools;
+    let place = create_memo(move || {
+        let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
+        let key = tree.root().unwrap_or(RowKey::Block(vec![my_files]));
+        tree.find(&key)
+    });
+    let adds = create_memo(move || {
+        let holds = |row: &Row| row.can_add && !row.marked_deleted;
+        place.with(|row| row.as_ref().filter(|row| holds(row))?.id)
+    });
+    let new = Action::new("file-tree.new", "New", move || {
+        if let Some(id) = adds.get_untracked() {
+            query.set(String::new());
+            let excluded: HashSet<Uuid> = [editor.block_id(), id].into_iter().collect();
+            let anchor = editor.frame_anchor().current();
+            tools.picker.open(editor, id, excluded, anchor);
+        }
+    })
+    .glyph(ICON_FILE_PLUS_CORNER)
+    .enabled(move || adds.with(Option::is_some))
+    .pin(Pin::Icon)
+    .register();
+    // A guest makes nothing here (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
+    let role = editor.role().signal();
+    let maker = create_memo(move || role.get() != Some(AccountRole::Guest));
+    if tree.root().is_some() {
+        create_effect(move || {
+            let mut items: Vec<MenuNode> = maker
+                .get()
+                .then(|| MenuNode::action(&new))
+                .into_iter()
+                .collect();
+            items.extend(container_menu(tools, place));
+            add_to_menu(items);
+        });
+        return;
+    }
+    let workspace = Action::new("file-tree.new-workspace", "New workspace", move || {
+        query.set(String::new());
+        new_workspace(editor, tools.renaming, tools.history);
+    })
+    .glyph(ICON_BOXES)
+    .register();
+    let account = Action::new("file-tree.host-menu", "Account and settings", move || {
+        editor.show_host_menu(editor.frame_anchor().current());
+    })
+    .glyph(ICON_CIRCLE_USER_ROUND)
+    .pin(Pin::Icon)
+    .register();
+    create_effect(move || {
+        let made = maker.get().then_some([&new, &workspace]);
+        let made = made.into_iter().flatten().map(MenuNode::action);
+        add_to_menu(made.chain([MenuNode::action(&account)]).collect());
+    });
+}
+
+/// How the container `row` lists its children, its settings and Delete.
+fn container_menu(tools: RowTools, row: Memo<Option<Row>>) -> Vec<MenuNode> {
+    let RowTools {
+        editor,
+        history,
+        arrangements,
+        ..
+    } = tools;
+    let Some((id, kind, source)) = row.with(|row| {
+        row.as_ref()
+            .and_then(|row| Some((row.id?, row.block_type, row.source)))
+    }) else {
+        return Vec::new();
+    };
+    let (settled, deletable) = row.with(|row| {
+        let row = row.as_ref();
+        let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
+        (
+            row.is_some_and(|row| row.access.can_manage()),
+            row.is_some_and(|row| {
+                row.can_delete && row.id != Some(my_files) && !row.marked_deleted
+            }),
+        )
+    });
+    let settings = Action::new("file-tree.container.settings", "Settings", move || {
+        open_settings(editor, id);
+    })
+    .glyph(ICON_SETTINGS)
+    .enabled(settled || editor.settings_block(id).is_some())
+    .detached();
+    let delete = Action::new("file-tree.container.delete", "Delete", move || {
+        history.changed(vec![editor.delete_block(id, kind, source)]);
+    })
+    .glyph(ICON_TRASH)
+    .danger()
+    .enabled(deletable)
+    .detached();
+    vec![
+        MenuNode::submenu(
+            "file-tree.view",
+            "View",
+            ICON_EYE,
+            arranged(arrangements, id),
+        ),
+        MenuNode::action(&settings),
+        MenuNode::action(&delete),
+    ]
+}
+
+/// The choices of container `id`'s arrangement: how it shows its children, then their order.
+fn arranged(arrangements: Arrangements, id: Uuid) -> Vec<MenuNode> {
+    let now = arrangements.of(id);
+    let displays = Display::ALL.into_iter().map(|display| {
+        let name = format!("file-tree.display.{}", display.named());
+        let show = Action::new(name, display.label(), move || {
+            arrangements.show(id, display)
+        });
+        show.glyph(display.glyph())
+            .radio(now.display == display)
+            .detached()
+    });
+    let sorts = Sort::ALL.into_iter().map(|sort| {
+        let name = format!("file-tree.sort.{}", sort.named());
+        let choose = Action::new(name, sort.label(), move || arrangements.sort(id, sort));
+        choose
+            .glyph(sort.glyph())
+            .radio(now.sort == sort)
+            .detached()
+    });
+    let displays = displays.map(|action| MenuNode::action(&action));
+    let sorts = sorts.map(|action| MenuNode::action(&action));
+    displays.chain([MenuNode::Separator]).chain(sorts).collect()
+}
+
+#[component]
+pub(crate) fn FilterField(container: Memo<Option<String>>, query: Signal<String>) -> NodeId {
+    let field = NodeRef::new();
+    on_key(
+        KeyAt::Node(field),
+        KeyPhase::Capture,
+        KeyReveal::Focus,
+        move |event| {
+            let escaped = event
+                .press()
+                .is_some_and(|press| press.pressed && press.key == Key::Escape);
+            let clears = escaped && !query.with_untracked(String::is_empty);
+            if clears {
+                query.set(String::new());
+            }
+            clears
+        },
+    );
+    view! {
+        <SearchField
+            @node_ref={&field}
+            placeholder={move || match container.get() {
+                Some(container) => format!("Filter {container}"),
+                None => "Filter files".to_owned(),
+            }}
+            @test_id={"file-tree.filter"}
+        />
+    }
+}

@@ -3676,6 +3676,18 @@ pub mod blocks {
         pub lost_edits: bool,
     }
 
+    /// Where a page an editor opens goes.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum PagePlace {
+        /// Over the page it is opened from, in that one's tab: going back
+        /// from it shows that one again. A page already there beneath is gone
+        /// back to.
+        Over,
+        /// In a tab of its own.
+        Tab,
+    }
+
     /// A block to open or show, through which block and with which editor
     /// when the request names them, and where in it when it names that.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -3688,16 +3700,19 @@ pub mod blocks {
         pub at: Option<SearchLocation>,
         /// Whether the person goes on in it: it takes the keyboard.
         pub keyboard: bool,
+        /// Opens it as a page, one of several a tab can hold: the block in the
+        /// editor named, which is then shown whether or not it edits the
+        /// block's type. None opens the block's document.
+        pub page: Option<PagePlace>,
     }
 
-    /// A block to show, asked for in the editor of `from`, one the shell shows
-    /// itself, or in what that places: a link there. None for one opened
-    /// otherwise.
+    /// A block to show, asked for in `from`, a child the shell places itself,
+    /// or in what that places: a link there. None for one opened otherwise.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ShowBlock {
         pub open: OpenRequest,
-        pub from: Option<BlockId>,
+        pub from: Option<crate::ChildId>,
     }
 
     /// A block's version history, at a commit when named.

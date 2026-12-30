@@ -253,6 +253,19 @@ impl Placed {
         view
     }
 
+    /// Which child of `placer` the editor `opened` shows.
+    pub fn child(&self, placer: (u64, u64), opened: (u64, u64)) -> Option<be_sdk_api::ChildId> {
+        let views = self.shown.iter();
+        let mut placed = views
+            .filter(|((instance, editor, _), _)| (*instance, *editor) == placer)
+            .flat_map(|(_, children)| children);
+        let shows = |child: &&ShownChild| {
+            let shown = child.shown_in.as_ref();
+            shown.is_some_and(|shown| (shown.instance, shown.editor) == opened)
+        };
+        Some(be_sdk_api::ChildId(placed.find(shows)?.child))
+    }
+
     /// The blocks shown as previews, each once.
     pub fn previewed(&self) -> std::collections::BTreeSet<Uuid> {
         self.shown

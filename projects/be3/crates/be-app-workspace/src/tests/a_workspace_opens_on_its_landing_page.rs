@@ -40,14 +40,7 @@ fn a_workspace_opens_on_its_landing_page() {
 
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                block_id: workspace,
-                block_type: WORKSPACE_TYPE,
-                via: None,
-                editor: None,
-                at: None,
-                keyboard: false,
-            },
+            open: be_sdk_beui::OpenRequest::of(workspace, WORKSPACE_TYPE),
             from: None,
         }),
     ));

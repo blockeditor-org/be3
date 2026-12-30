@@ -65,7 +65,7 @@ fn metrics(pointer: MainPointer) -> Metrics {
 /// `CollectionTree`, which says how its rows are walked. A row is its `leading` and its `content`
 /// on a highlight, and everything left of the highlight (indent and chevron) is one button, so a
 /// finger there expands the row without opening it. It owns its `Scroll` (`padding` goes inside), and
-/// builds only the rows in view.
+/// builds only the rows in view. What is `above` the rows scrolls away with them.
 /// Given `ancestors`, it marks the chevron above a hidden current row and floats a button that
 /// reports `on_reveal`, then scrolls the row into view once the caller has expanded its ancestors.
 #[component]
@@ -78,6 +78,7 @@ pub fn CollectionTree<K>(
     #[prop(default = String::new())] reveal_test_id: String,
     on_expand: Callback<(K, bool)>,
     on_reveal: Callback<K>,
+    above: Option<BuildFn<NodeId>>,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     #[prop(children)] content: RenderFn<CollectionEntryHandle<K>, NodeId>,
 ) -> NodeId
@@ -110,13 +111,16 @@ where
             <ListItem grow=1.0>
                 <Scroll @node_ref={&viewport}>
                     <Frame padding=padding>
-                        <unstyled::CollectionTree
-                            keys
-                            ancestors
-                            on_expand={on_expand}
-                        >|rows: CollectionEntriesHandle<K>|
-                            <Rows rows spacing item_size={Some(row_size.into_prop())} row />
-                        </unstyled::CollectionTree>
+                        <List spacing=Space::None>
+                            {above.map(|above| above.call())}
+                            <unstyled::CollectionTree
+                                keys
+                                ancestors
+                                on_expand={on_expand}
+                            >|rows: CollectionEntriesHandle<K>|
+                                <Rows rows spacing item_size={Some(row_size.into_prop())} row />
+                            </unstyled::CollectionTree>
+                        </List>
                     </Frame>
                 </Scroll>
             </ListItem>

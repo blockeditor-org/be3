@@ -4,18 +4,11 @@ fn show(
     fixture: &mut Fixture,
     (block_id, block_type): (Uuid, Uuid),
     via: Option<Uuid>,
-    from: Option<Uuid>,
+    from: Option<be_sdk_beui::ChildId>,
 ) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                block_id,
-                block_type,
-                via,
-                editor: None,
-                at: None,
-                keyboard: false,
-            },
+            open: be_sdk_beui::OpenRequest { via, ..be_sdk_beui::OpenRequest::of(block_id, block_type) },
             from,
         }),
     ));

@@ -26,14 +26,7 @@ fn a_folder_shown_on_the_desktop_opens_in_a_window_of_its_own() {
 
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                block_id: folder,
-                block_type: SHOWN_TYPE,
-                via: None,
-                editor: None,
-                at: None,
-                keyboard: false,
-            },
+            open: be_sdk_beui::OpenRequest::of(folder, SHOWN_TYPE),
             from: None,
         }),
     ));

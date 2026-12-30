@@ -233,8 +233,8 @@ impl StackEditors {
     /// Has the editor that handles show requests from `from` (the root's instance and the
     /// editor, or none for the session's) show `request`: the nearest of it and the editors
     /// placing it whose manifest accepts them, else the session's editor, the one showing
-    /// `showing` that nothing places. That one hears which of what it places holds the editor
-    /// `link` was followed in.
+    /// `showing` that nothing places. That one hears which child it places holds the editor `link`
+    /// was followed in.
     fn show_block(
         &mut self,
         from: Option<(u64, u64)>,
@@ -256,7 +256,7 @@ impl StackEditors {
         let link = way
             .take(placers.len() + 1)
             .find(|key| placers.get(key) == Some(&(instance, editor)))
-            .and_then(|key| self.opened.get(&key)?.block);
+            .and_then(|key| self.placed.child((instance, editor), key));
         // Where it is opened at (a search hit), which its editor is told once it opens.
         self.reveals.opened(
             request.block_id,
@@ -860,13 +860,9 @@ impl be_host_stack::instance::Editors for StackEditors {
 
     fn open_block(&mut self, block: be_wasm_stack_api::OpenableBlock, showing: Option<Uuid>) {
         let request = be_sdk_api::blocks::OpenRequest {
-            block_id: block.block,
-            block_type: block.block_type,
-            via: None,
-            editor: None,
-            at: None,
             // What the person chose in the palette or a menu, or pressed a notification of.
             keyboard: true,
+            ..be_sdk_api::blocks::OpenRequest::of(block.block, block.block_type)
         };
         self.show_block(None, request, None, showing);
     }
@@ -1423,12 +1419,8 @@ impl crate::transfers::TransferHost for Acting<'_> {
         self.editors.show_block(
             from,
             be_sdk_api::blocks::OpenRequest {
-                block_id: copy,
-                block_type,
                 via: Some(container),
-                editor: None,
-                at: None,
-                keyboard: false,
+                ..be_sdk_api::blocks::OpenRequest::of(copy, block_type)
             },
             from,
             self.showing,

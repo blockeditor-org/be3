@@ -38,7 +38,7 @@ pub(crate) fn with_block_menu(
         added.push(access(workspace, info));
     }
     added.extend(notifications(workspace, info));
-    if let Some(on_history) = on_history {
+    if let Some(on_history) = on_history.filter(|_| !info.about) {
         let history = Action::new("workspace.history", "History", move || on_history.call(()))
             .glyph(ICON_ROTATE_CCW_CLOCK)
             .detached();

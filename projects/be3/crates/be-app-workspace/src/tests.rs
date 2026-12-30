@@ -510,12 +510,8 @@ fn show(fixture: &mut Fixture, id: Uuid, via: Option<Uuid>) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
             open: be_sdk_beui::OpenRequest {
-                block_id: id,
-                block_type: SHOWN_TYPE,
                 via,
-                editor: None,
-                at: None,
-                keyboard: false,
+                ..be_sdk_beui::OpenRequest::of(id, SHOWN_TYPE)
             },
             from: None,
         }),
@@ -523,19 +519,43 @@ fn show(fixture: &mut Fixture, id: Uuid, via: Option<Uuid>) {
     fixture.settle();
 }
 
+/// The child the workspace shows `block` in, the topmost of its pages.
+fn child_of(fixture: &Fixture, block: Uuid) -> be_sdk_beui::ChildId {
+    let children = fixture.test.children();
+    let mut shown = children.iter().rev().filter(|placed| {
+        matches!(placed.content, ChildContent::Block { block_id, .. } if block_id == block)
+    });
+    shown.next().expect("the block is shown").child
+}
+
+/// Opens the page of `block` in `editor` that `child` asks for.
+fn show_page(
+    fixture: &mut Fixture,
+    block: Uuid,
+    editor: Uuid,
+    place: be_sdk_beui::PagePlace,
+    child: Option<be_sdk_beui::ChildId>,
+) {
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
+            open: be_sdk_beui::OpenRequest {
+                editor: Some(editor),
+                page: Some(place),
+                ..be_sdk_beui::OpenRequest::of(block, SHOWN_TYPE)
+            },
+            from: child,
+        }),
+    ));
+    fixture.settle();
+    fixture.test.settle();
+}
+
 /// Opens `to` as a link in `from` does.
 fn follow(fixture: &mut Fixture, from: Uuid, to: Uuid) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                block_id: to,
-                block_type: SHOWN_TYPE,
-                via: None,
-                editor: None,
-                at: None,
-                keyboard: false,
-            },
-            from: Some(from),
+            open: be_sdk_beui::OpenRequest::of(to, SHOWN_TYPE),
+            from: Some(child_of(fixture, from)),
         }),
     ));
     fixture.settle();

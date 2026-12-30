@@ -20,7 +20,7 @@ const RENAME_HEIGHT: Size = Size::Custom(Size::Row.px() - 2.0 * OUTLINE_WIDTH.px
 /// manager's icons: the face of unstyled's `CollectionGrid`, which says how they are walked. A tile
 /// is `size` large and shows its `leading` as a picture, with its `content` beneath, on a highlight.
 /// It owns its `Scroll`, with `padding` inside (by default enough for the focus rings of the tiles
-/// at its edges).
+/// at its edges). What is `above` the tiles scrolls away with them.
 #[component]
 pub fn CollectionGrid<K>(
     keys: Prop<Vec<K>>,
@@ -28,6 +28,7 @@ pub fn CollectionGrid<K>(
     size: Prop<TileSize>,
     #[prop(default = Space::Xs)] padding: Prop<Space>,
     entry_test_id: Option<Func<K, String>>,
+    above: Option<BuildFn<NodeId>>,
     leading: RenderFn<CollectionEntryHandle<K>, Children<ListItem>>,
     #[prop(children)] content: RenderFn<CollectionEntryHandle<K>, NodeId>,
 ) -> NodeId
@@ -39,20 +40,23 @@ where
     view! {
         <Scroll>
             <Frame padding={padding.map(Padding::all)}>
-                <unstyled::CollectionGrid keys container>|tiles: CollectionEntriesHandle<K>|
-                    <List direction=Direction::Horizontal wrap=true spacing=TILE_SPACING>
-                        <ForEach value={tiles.keys} handle={tiles.entries}>|key: K|
-                            <unstyled::CollectionEntry
-                                entry_key={key}
-                            >|handle: CollectionEntryHandle<K>| {
-                                let named = create_memo(move || handle.key.with(|key| entry_test_id.call(key.clone())));
-                                view! {
-                                    <Tile handle named size leading content />
-                                }
-                            }</unstyled::CollectionEntry>
-                        </ForEach>
-                    </List>
-                </unstyled::CollectionGrid>
+                <List spacing=Space::None>
+                    {above.map(|above| above.call())}
+                    <unstyled::CollectionGrid keys container>|tiles: CollectionEntriesHandle<K>|
+                        <List direction=Direction::Horizontal wrap=true spacing=TILE_SPACING>
+                            <ForEach value={tiles.keys} handle={tiles.entries}>|key: K|
+                                <unstyled::CollectionEntry
+                                    entry_key={key}
+                                >|handle: CollectionEntryHandle<K>| {
+                                    let named = create_memo(move || handle.key.with(|key| entry_test_id.call(key.clone())));
+                                    view! {
+                                        <Tile handle named size leading content />
+                                    }
+                                }</unstyled::CollectionEntry>
+                            </ForEach>
+                        </List>
+                    </unstyled::CollectionGrid>
+                </List>
             </Frame>
         </Scroll>
     }

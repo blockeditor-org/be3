@@ -48,12 +48,11 @@ fn a_closed_tab_opens_as_it_was_also_after_a_restart() {
         fixture.host.request(be_sdk_beui::ShellRequest::Show(
             be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
                 open: be_sdk_beui::OpenRequest {
-                    block_id: views[0],
-                    block_type: be_sdk_beui::be_block_content::VIEW_TYPE,
                     via: Some(SESSION),
-                    editor: None,
-                    at: None,
-                    keyboard: false,
+                    ..be_sdk_beui::OpenRequest::of(
+                        views[0],
+                        be_sdk_beui::be_block_content::VIEW_TYPE,
+                    )
                 },
                 from: None,
             }),

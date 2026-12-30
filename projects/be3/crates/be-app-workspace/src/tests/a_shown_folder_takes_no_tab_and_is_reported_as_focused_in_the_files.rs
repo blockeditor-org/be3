@@ -17,12 +17,8 @@ fn a_shown_folder_takes_no_tab_and_is_reported_as_focused_in_the_files() {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
             open: be_sdk_beui::OpenRequest {
-                block_id: folder,
-                block_type: FolderContent::CONTENT_TYPE,
                 via: Some(holder),
-                editor: None,
-                at: None,
-                keyboard: false,
+                ..be_sdk_beui::OpenRequest::of(folder, FolderContent::CONTENT_TYPE)
             },
             from: None,
         }),

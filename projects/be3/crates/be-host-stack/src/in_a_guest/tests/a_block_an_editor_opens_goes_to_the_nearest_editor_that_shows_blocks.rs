@@ -58,15 +58,7 @@ fn a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks() {
                 into.borrow_mut().extend(asked);
             }
         });
-        open_block(OpenRequest {
-            block_id: other,
-            block_type: Uuid::from_bytes([3; 16]),
-            via: None,
-            editor: None,
-            at: None,
-            keyboard: false,
-        })
-        .detach();
+        open_block(OpenRequest::of(other, Uuid::from_bytes([3; 16]))).detach();
     });
     let shown = || {
         shows.borrow().iter().any(
