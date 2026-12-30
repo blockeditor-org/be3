@@ -16,6 +16,7 @@ fn write(block: Uuid, picture: Vec<u8>) -> Result<(), String> {
         ThumbnailAsk::Write {
             source: b"its content".to_vec(),
             app: "be3.counter".to_owned(),
+            light: false,
             width: 1,
             height: 1,
             picture,
@@ -63,6 +64,7 @@ fn a_thumbnail_reference_to_any_other_block_names_no_thumbnail() {
         ThumbnailAsk::Write {
             source: vec![7; 65],
             app: "be3.counter".to_owned(),
+            light: false,
             width: 1,
             height: 1,
             picture: b"a picture".to_vec(),

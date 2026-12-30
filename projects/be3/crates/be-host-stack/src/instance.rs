@@ -1194,6 +1194,7 @@ impl stack::Guest for Stack {
                 kept: read.kept.map(|kept| StoredThumbnail {
                     picture: kept.picture,
                     current: kept.current,
+                    light: kept.header.light,
                     app: kept.header.app,
                 }),
             })
@@ -1209,6 +1210,7 @@ impl stack::Guest for Stack {
         block: Uuid,
         app: String,
         source: Vec<u8>,
+        light: bool,
         width: u32,
         height: u32,
         picture: Vec<u8>,
@@ -1217,6 +1219,7 @@ impl stack::Guest for Stack {
         let asked = ThumbnailAsk::Write {
             source,
             app,
+            light,
             width,
             height,
             picture,

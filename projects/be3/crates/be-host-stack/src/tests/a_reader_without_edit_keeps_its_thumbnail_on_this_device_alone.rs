@@ -22,6 +22,7 @@ fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) -> Result<(), String> {
         ThumbnailAsk::Write {
             source,
             app: "be3.counter".to_owned(),
+            light: false,
             width: 2,
             height: 1,
             picture: picture.to_vec(),

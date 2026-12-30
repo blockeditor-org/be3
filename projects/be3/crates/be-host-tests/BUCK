@@ -211,6 +211,7 @@ APPS = {
     "a_text_typed_just_before_a_phone_ends_the_app_in_the_background_is_kept": ["text"],
     "a_text_typed_just_before_a_phone_ends_the_app_is_kept_though_a_paste_has_yet_to_land": ["text"],
     "a_text_typed_just_before_the_window_closes_is_kept": ["text"],
+    "a_texts_picture_is_read_in_a_light_theme_and_a_dark_one": ["text"],
     "a_tile_shows_an_edit_made_since_its_picture_was_drawn": ["infinite-canvas"],
     "a_tool_bar_carried_over_an_open_editor_is_drawn_above_it": ["infinite-canvas", "text"],
     "a_tool_bar_carried_to_another_edge_turns_with_its_picture": ["infinite-canvas"],

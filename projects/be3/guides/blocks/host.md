@@ -1169,7 +1169,8 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   (`be_block_graph::held_by_metadata`). Its content is `be_block::ThumbnailContent`: a PNG of at
   most `THUMBNAIL_PIXELS` along its longer side, its header naming the `source` (the manifest
   root of the commit it shows, so a rename or define leaves it current), `nested` blocks and the
-  `app` that drew it. It is current while those are still the block's (`thumbnails::current`;
+  `app` that drew it, and whether that was in a `light` theme: a picture has no background, so it
+  is shown in a theme like its own alone. It is current while those are still the block's (`thumbnails::current`;
   a header naming more than `MAX_NESTED` blocks never is); a stale one is still shown while a
   new one is drawn.
 - **Reading and writing.** `be_host_stack::thumbnails::request(block, Asked::Read)` answers the
@@ -1192,7 +1193,10 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   and forgotten once it may not, its key is no longer current or the account loses the block,
   never synced. A read takes a current shared thumbnail over it.
 - **Drawing.** Under a root a preview reads its thumbnail of the stack's instance first
-  (`be3:stack`'s `thumbnail`, be-sdk-root's `children/thumbnails.rs`) and asks its host to
+  (`be3:stack`'s `thumbnail`, be-sdk-root's `children/thumbnails.rs`). One in a place larger on
+  screen than `THUMBNAIL_PIXELS` shows it only until its editor has drawn it at its place's size,
+  and goes on being drawn by its editor while it is placed so (`Thumb::Open`); once a zoom leaves
+  it small, its editor closes. It asks its host to
   offer the picture kept (`host.offer-png`, be-host's `serve_pictures`), or draws it live
   on a host that draws nothing (`surface.render` false): a current one of
   its place's shape is offered to the placer's app as its picture; otherwise its editor draws
@@ -1209,10 +1213,11 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   placed live while it draws keeps its editor. A render that fails (its editor does not open,
   it times out, or its picture is not kept) is remembered per block and `source`
   (`MOST_FAILED` at most) and not run again for that content. A block whose editor draws no
-  preview gets none. A block
+  preview gets none. A small place whose shape, or whose light or dark theme, is not the kept
+  thumbnail's has a picture of its own drawn in the same queue and not kept (`own`). A block
   an editor shows live anywhere in the root (a presentation's slide on its stage) is previewed
   live too, since its edits would outdate any kept picture (`Settling::live`), until it no
-  longer does (`Thumb::Beside`). While a preview shows its picture, a head of its block other
+  longer does (`Thumb::Open`). While a preview shows its picture, a head of its block other
   than the one the picture was read at (`be3:stack`'s `previewed-heads`, the graph's heads of the
   blocks shown as previews) has it read again, the picture staying until the next is drawn, so an
   edit sealed as its tab closes, or made on another device, shows without the preview being

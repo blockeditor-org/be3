@@ -16,6 +16,7 @@ fn a_thumbnail_naming_too_many_nested_blocks_is_stale_unread() {
             })
             .collect(),
         app: "be3.canvas".to_owned(),
+        light: false,
         width: 2,
         height: 1,
     };

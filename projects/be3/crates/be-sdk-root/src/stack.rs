@@ -721,6 +721,8 @@ pub struct Keep {
     pub block: be_wasm_ops::ids::BlockId,
     pub app: String,
     pub source: Vec<u8>,
+    /// Whether it was drawn in a light theme.
+    pub light: bool,
     /// Whether it is for its place alone, and only offered to its placer.
     pub own: bool,
 }
@@ -838,6 +840,7 @@ impl Stack {
                         height: size.height,
                         current: kept.current,
                         app: kept.app,
+                        light: kept.light,
                     }),
                 None => None,
             };
@@ -871,6 +874,7 @@ impl Stack {
                         keep.block,
                         keep.app.clone(),
                         keep.source.clone(),
+                        keep.light,
                         width,
                         height,
                         picture.picture,
@@ -885,6 +889,7 @@ impl Stack {
                 height,
                 current: true,
                 app: keep.app,
+                light: keep.light,
             }))
         })
     }
@@ -1016,6 +1021,8 @@ pub struct KeptThumbnail {
     /// The manifest id of the app whose editor drew it: one drawn by another than the block's
     /// editor now is drawn again.
     pub app: String,
+    /// Whether it was drawn in a light theme.
+    pub light: bool,
 }
 
 /// How a block placed as a preview is shown (`Stack::thumbnail`).

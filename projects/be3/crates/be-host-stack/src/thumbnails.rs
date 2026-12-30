@@ -38,6 +38,8 @@ pub enum ThumbnailAsk {
     Write {
         source: Vec<u8>,
         app: String,
+        /// Whether it was drawn in a light theme.
+        light: bool,
         width: u32,
         height: u32,
         picture: Vec<u8>,
@@ -126,6 +128,7 @@ pub(super) async fn run(
         ThumbnailAsk::Write {
             source,
             app,
+            light,
             width,
             height,
             picture,
@@ -134,6 +137,7 @@ pub(super) async fn run(
                 source,
                 nested: Vec::new(),
                 app,
+                light,
                 width,
                 height,
             };
