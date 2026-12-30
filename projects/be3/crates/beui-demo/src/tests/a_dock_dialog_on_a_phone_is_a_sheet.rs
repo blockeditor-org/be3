@@ -23,6 +23,14 @@ fn a_dock_dialog_on_a_phone_is_a_sheet() {
         sheet.bottom() > size.y * 0.75,
         "rising from the bottom: {sheet:?}"
     );
+    let close = test.rect_of(&format!(
+        "demo.{}.close",
+        dialog.trim_start_matches("dock.")
+    ));
+    assert!(
+        close.bottom() < sheet.bottom(),
+        "as tall as what it holds at that width: {close:?} in {sheet:?}"
+    );
     assert!(
         !test.shown(&format!("{dialog}.header")),
         "with no window bar"

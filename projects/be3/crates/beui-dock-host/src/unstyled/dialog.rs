@@ -337,12 +337,16 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
     let sheeted = create_memo(move || {
         sheet.is_some() && matches!(dock.mode.get(), DockMode::Stacked | DockMode::Compact)
     });
-    // In a sheet the body takes the sheet's width.
+    // In a sheet the body takes the sheet's width, and grows with what it holds there: less wide than
+    // its window, that may be taller.
     let width = create_memo(move || match sheeted.get() {
         true => Extent::fraction(1.0),
         false => Extent::px(size.get().x),
     });
-    let height = create_memo(move || Extent::px(size.get().y));
+    let height = create_memo(move || match sheeted.get() {
+        true => Extent::INTRINSIC.min(size.get().y),
+        false => Extent::px(size.get().y),
+    });
     let body = view! {
         <Frame
             @node_ref=&inside
