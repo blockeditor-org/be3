@@ -82,7 +82,7 @@ impl Game {
         config.wasm_relaxed_simd(false);
         let engine = Engine::new(&config);
         let module = Module::new(&engine, module)
-            .map_err(|error| format!("this is not a game module: {error}"))?;
+            .map_err(|error| format!("no module this host can run: {error}"))?;
         let mut linker = Linker::<Presented>::new(&engine);
         linker
             .func_wrap(

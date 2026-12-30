@@ -13,6 +13,8 @@ use beui::Align;
 use tabletop_host::Game;
 
 use super::{filter, imported};
+use crate::root::NOT_PLAYABLE;
+
 const PADDING: Space = Space::Lg;
 const SPACING: Space = Space::Md;
 
@@ -50,7 +52,7 @@ pub fn ModuleView(editor: Editor) -> NodeId {
         Err(Pending::Failed(error)) => Loaded::Failed(error),
         Ok(data) => match Game::load(&data) {
             Ok(game) => Loaded::Named(game.name().to_owned()),
-            Err(error) => Loaded::Failed(error),
+            Err(_) => Loaded::Failed(NOT_PLAYABLE.to_owned()),
         },
     });
     let source = module.project(|module| module.header().source_name.clone());
