@@ -33,8 +33,7 @@ pub struct Notification {
 
 /// A notification a push carried, opened: who sent it and about which block, as the server
 /// vouches, and what they wrote.
-#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenedNotification {
     pub organization: Uuid,
     pub block: Uuid,
