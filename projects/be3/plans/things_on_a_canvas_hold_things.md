@@ -17,7 +17,4 @@ projects/be3/guides/blocks/content_types.md). Before the canvas is frozen
 
 ## Steps
 
-1. **What a frame holds is drawn beneath its node.** What a frame of a
-   drag costs is measured before and after, with 1,000 things in the frame and with 1,000 beside it;
-   what is held is drawn beneath its holder's node, so that a drag changes one transform.
-2. **The layers panel is a tree.** Dragging a row in or out leaves the thing where it shows.
+1. **The layers panel is a tree.** Dragging a row in or out leaves the thing where it shows.
