@@ -9,6 +9,7 @@ fn a_thumbnail_whose_view_still_loads_past_the_timeout_gives_up_its_turn_and_wai
         stale: None,
         app: "be3.image".to_owned(),
         source: vec![1],
+        own: false,
         keeping: false,
         slot: Some(thumbnails::Slot::taken(Duration::ZERO)),
     };

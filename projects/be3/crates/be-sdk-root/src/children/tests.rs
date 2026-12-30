@@ -60,6 +60,8 @@ mod a_press_elsewhere_ends_the_root_docks_ask_for_the_keyboard;
 mod a_press_on_a_menu_of_a_child_taking_the_frame_leaves_it_that;
 mod a_press_outside_a_child_taking_the_frame_takes_the_frame_back;
 mod a_press_outside_an_active_child_takes_it_back_and_escape_does_not;
+mod a_preview_is_drawn_anew_once_its_places_size_has_rested;
+mod a_preview_is_laid_out_at_its_intrinsic_size_whatever_the_zoom;
 mod a_preview_placed_live_while_its_thumbnail_renders_keeps_its_editor;
 mod a_preview_shows_its_editors_preview_view_and_keeps_its_editor_once_promoted;
 mod a_program_window_is_a_host_layer_at_its_place_as_big_as_its_place;
@@ -455,7 +457,7 @@ fn queued(id: u64) -> Child {
         hosts_windows: false,
         extensions: Vec::new(),
     };
-    let thumb = thumbnails::queue(&Rc::downgrade(&child.editor), None, app, vec![id as u8]);
+    let thumb = thumbnails::queue(&Rc::downgrade(&child.editor), None, app, vec![id as u8], false);
     *child.editor.thumbnail.borrow_mut() = thumb;
     child
 }
