@@ -246,7 +246,14 @@ Read in the code, not seen.
   (projects/be3/crates/be-block-store/src/vault.rs) grows as chunks open, but nodes may name one
   well packed chunk thousands of times, so a few objects read as gigabytes. It takes a member who
   holds the block's key. Done when: reading a block whole is held to a limit, or read a piece at a
-  time, and such a manifest is refused by a test.
+  time, and such a manifest is refused by a test. `read_range`, `chunk_lengths` and `loaded` also
+  still grow a list by what the nodes claim, before any chunk is opened.
+- **A block whose first commit waits damaged can't be reset.** The server doesn't have the block
+  yet, and the commit that would make it there does not open, so a blank over it has nothing to go
+  on. Done when: its reset makes the block with the blank, or it is let go of and that is said.
+- **A name lost with both its copies damaged isn't said.** A reset over a commit that does not open
+  takes the name from the server's copy of the metadata; where that does not open either, the block
+  comes back with no name. Done when: the person is told so.
 - **A past version some of which does not read says nothing of it.** `BlockInfo::unreadable` tells
   of what an open replica said (`Status::misread`), and a preview of a past version has none
   (projects/be3/crates/be-host-stack/src/revisions.rs). The type has to say it of content it is
