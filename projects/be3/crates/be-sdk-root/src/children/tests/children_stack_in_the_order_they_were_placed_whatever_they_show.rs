@@ -39,7 +39,7 @@ fn children_stack_in_the_order_they_were_placed_whatever_they_show() {
             size: (800, 600),
             transform: Affine::IDENTITY,
             clip: rect((0.0, 0.0), (800.0, 600.0)),
-            corner_radius: 0.0,
+            corner_radii: [0.0; 4],
             opacity: 1.0,
             fill: None,
             effect: None,

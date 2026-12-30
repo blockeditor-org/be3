@@ -45,7 +45,7 @@ fn shown_at(origin: (f32, f32), raster: f32) -> Layer {
             pos2(origin.0, origin.1),
         ),
         clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(640.0, 400.0)),
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
         opacity: 1.0,
         fill: None,
         effect: None,

@@ -137,7 +137,7 @@ impl Scene {
                                 source,
                                 corners,
                                 clip: bounds,
-                                corner_radius: 0.0,
+                                corner_radii: [0.0; 4],
                             })
                             .iter()
                             .any(overlaps)
@@ -388,7 +388,7 @@ impl Scene {
                     source: piece.source,
                     corners: piece.corners,
                     clip,
-                    corner_radius: 0.0,
+                    corner_radii: [0.0; 4],
                 });
                 shown.extend(placed.into_iter().filter(overlaps));
             }

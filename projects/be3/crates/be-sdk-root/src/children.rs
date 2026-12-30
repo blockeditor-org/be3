@@ -3851,6 +3851,7 @@ impl Children {
         let slabs: Vec<_> = slabs.into_iter().map(|slab| (0, slab)).collect();
         stack.lie_on(&slabs);
         let to_window = stack.to_window;
+        let per_point = to_window.across().length();
         let shown = stack.shown;
         let placed_in = |editor: EditorInstanceId, view: ViewId| {
             (editor, view) == (screen.instance, screen.view)
@@ -3934,7 +3935,7 @@ impl Children {
                     // Its view's points, as it would draw them.
                     transform: Affine::IDENTITY,
                     clip: Rect::EVERYTHING,
-                    corner_radius: 0.0,
+                    corner_radii: [0.0; 4],
                     opacity: 1.0,
                     fill: Some(backdrop?),
                     effect: None,
@@ -4002,6 +4003,10 @@ impl Children {
                 true => place,
                 false => shown_child.clip.intersect(place),
             };
+            if !framing {
+                shown_child.corner_radii = placement.corner_radii.map(|radius| radius * per_point);
+            }
+            shown_child.round_within(&stack.layer);
             shown_child.opacity = stack.layer.opacity * opacity.clamp(0.0, 1.0);
             // One its app has not drawn yet shows its fill alone, taking no input: presses there
             // reach its placer, as before it was placed.
@@ -4075,6 +4080,8 @@ impl Children {
                 .bounds(placement.clip.intersect(swept))
                 .intersect(shown);
             shown_panel.clip = shown_panel.clip.intersect(from_window.bounds(clip));
+            shown_panel.corner_radii = placement.corner_radii.map(|radius| radius * per_point);
+            shown_panel.round_within(&stack.layer);
             shown_panel.opacity = stack.layer.opacity * placement.opacity.clamp(0.0, 1.0);
             shown_panel.input.placer = Some(stack.layer.id);
             let stacked = stacked(place.child);
@@ -4125,13 +4132,13 @@ impl Children {
                     .holes
                     .push(stack.hole(placement, placement.rect.size(), stacked));
             }
-            let shown_window = Layer {
+            let mut shown_window = Layer {
                 id: place.layer(),
                 surface: Surface::Host(place.window.0),
                 size,
                 transform,
                 clip: whole.intersect(from_window.bounds(clip)),
-                corner_radius: 0.0,
+                corner_radii: placement.corner_radii.map(|radius| radius * per_point),
                 opacity: stack.layer.opacity * placement.opacity.clamp(0.0, 1.0),
                 fill: None,
                 effect: None,
@@ -4146,6 +4153,7 @@ impl Children {
                     ..LayerInput::default()
                 },
             };
+            shown_window.round_within(&stack.layer);
             // Its popups over every window, as a view anchored outside its window escapes it and
             // be-host's own UI drew a window's popups over everything (`Escaping::popups`):
             // each a layer of its own of the window's surface, clipped to the popup.
@@ -4313,6 +4321,9 @@ impl Stack {
             return;
         };
         body.clip = body.clip.intersect(from_window.bounds(clip));
+        let per_point = self.to_window.across().length();
+        body.corner_radii = placement.corner_radii.map(|radius| radius * per_point);
+        body.round_within(&self.layer);
         body.input.hit = Area::Whole;
         body.input.placer = Some(self.layer.id);
         let request = tab_screen(screen, editor, ask, false);

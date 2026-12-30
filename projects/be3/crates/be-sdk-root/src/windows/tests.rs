@@ -39,7 +39,7 @@ fn layer(id: LayerId, surface: Surface, x: f32) -> Layer {
         size: (100, 100),
         transform: Affine::from_axes(vec2(1.0, 0.0), vec2(0.0, 1.0), pos2(x, 0.0)),
         clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 100.0)),
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
         opacity: 1.0,
         fill: None,
         effect: None,

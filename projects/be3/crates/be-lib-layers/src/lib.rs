@@ -305,9 +305,9 @@ pub struct Layer {
     pub transform: Affine,
     /// The part of the surface shown, in its pixels.
     pub clip: Rect,
-    /// The rounding of the surface's own corners, in the window's points: it rounds the corners
-    /// of the clip that meet the surface's edges.
-    pub corner_radius: f32,
+    /// The rounding of each of the surface's own corners, from its top left clockwise, in the
+    /// window's points: one is rounded where the clip reaches it (`radii`).
+    pub corner_radii: [f32; 4],
     pub opacity: f32,
     /// A color filling the clip under the surface, as sRGB red, green, blue and alpha, not
     /// premultiplied: the backdrop a child's app clears its view to, so the room its view grew
@@ -343,7 +343,7 @@ impl Layer {
                 ..Affine::IDENTITY
             },
             clip: Rect::from_min_size(Pos2::ZERO, size),
-            corner_radius: 0.0,
+            corner_radii: [0.0; 4],
             opacity: 1.0,
             fill: Some(color),
             effect: None,
@@ -368,7 +368,7 @@ impl Layer {
             id: LayerId::effect_of(layer.id, slab),
             surface: Surface::Fill,
             clip: whole.intersect(layer.clip),
-            corner_radius: 0.0,
+            corner_radii: [0.0; 4],
             fill: None,
             effect: Some(effect),
             input: LayerInput {
@@ -449,15 +449,32 @@ impl Layer {
         self.input.hit != Area::Nowhere && !self.input.holes.iter().any(fills)
     }
 
-    /// Whether the clip reaches each of the surface's corners, from its top left clockwise: the
-    /// corners `corner_radius` rounds.
-    pub fn rounded(&self) -> [bool; 4] {
+    /// The rounding of each corner of the clip: that of the surface's own corner where the clip
+    /// reaches it, and none elsewhere.
+    pub fn radii(&self) -> [f32; 4] {
         let (width, height) = (self.size.0 as f32, self.size.1 as f32);
-        let left = self.clip.min.x <= 0.0;
-        let top = self.clip.min.y <= 0.0;
-        let right = self.clip.max.x >= width;
-        let bottom = self.clip.max.y >= height;
-        [left && top, right && top, right && bottom, left && bottom]
+        // Within half a pixel: a clip worked out through transforms ends a hair short of an edge.
+        let left = self.clip.min.x <= 0.5;
+        let top = self.clip.min.y <= 0.5;
+        let right = self.clip.max.x >= width - 0.5;
+        let bottom = self.clip.max.y >= height - 0.5;
+        let reached = [left && top, right && top, right && bottom, left && bottom];
+        std::array::from_fn(|corner| match reached[corner] {
+            true => self.corner_radii[corner].max(0.0),
+            false => 0.0,
+        })
+    }
+
+    /// Rounds the corners that lie on those of `placer`, which shows it, as that one's are.
+    pub fn round_within(&mut self, placer: &Layer) {
+        let corners = |layer: &Layer| layer.transform.corners(layer.clip);
+        let (own, around, radii) = (corners(self), corners(placer), placer.radii());
+        for corner in 0..4 {
+            if own[corner].distance(around[corner]) < 0.5 {
+                let radius = &mut self.corner_radii[corner];
+                *radius = radius.max(radii[corner]);
+            }
+        }
     }
 }
 

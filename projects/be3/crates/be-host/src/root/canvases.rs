@@ -73,10 +73,8 @@ pub fn canvas_style(layer: &Layer, scale: f32, order: usize) -> Option<String> {
     if per_x.length() <= f32::EPSILON || per_y.length() <= f32::EPSILON {
         return None;
     }
-    let radius = layer.corner_radius * scale / per_x.length();
-    let [top_left, top_right, bottom_right, bottom_left] = layer
-        .rounded()
-        .map(|rounded| if rounded { radius } else { 0.0 });
+    let [top_left, top_right, bottom_right, bottom_left] =
+        layer.radii().map(|radius| radius * scale / per_x.length());
     let clip = layer.clip;
     Some(format!(
         "transform:matrix({},{},{},{},{},{});\

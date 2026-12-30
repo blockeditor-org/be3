@@ -28,7 +28,7 @@ fn a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own() {
             size: (800, 600),
             transform: Affine::scaling(0.5),
             clip: rect((0.0, 0.0), (800.0, 600.0)),
-            corner_radius: 0.0,
+            corner_radii: [0.0; 4],
             opacity: 1.0,
             fill: None,
             effect: None,

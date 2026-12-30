@@ -644,10 +644,11 @@ pub mod types {
         pub clip: be_lib_geometry::Rect,
         pub own_frame: bool,
         pub top_bar: TopBar,
-        /// The radius, in the view's points, the host rounds the child's
-        /// corners by: it shows the child clipped to its rect with those
-        /// corners rounded, as the editor rounds the hole it cuts for it.
-        pub corner_radius: f32,
+        /// The radius, in the view's points, the host rounds each of the
+        /// child's corners by, from its top left clockwise: it shows the child
+        /// clipped to its rect with those corners rounded, as the editor
+        /// rounds the hole it cuts for it.
+        pub corner_radii: [f32; 4],
         pub layer: ChildLayer,
         pub mode: ChildMode,
         pub intrinsic: Option<be_lib_geometry::Vec2>,

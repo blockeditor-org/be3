@@ -6,8 +6,8 @@ use be_lib_texture_quad::Quad;
 /// The texture quad that draws `layer` (in the window's points) into a target at
 /// `pixels_per_point`, whose top left is the window's `origin` (in the target's pixels): what it
 /// shows of its surface, where, turned, faded and rounded as the layer says. Its clip is the
-/// whole target.
-pub fn quad(layer: &Layer, pixels_per_point: f32, origin: [f32; 2]) -> Quad {
+/// whole target. The texture holds `held` pixels, its surface at its top left: it may be larger.
+pub fn quad(layer: &Layer, held: (u32, u32), pixels_per_point: f32, origin: [f32; 2]) -> Quad {
     let transform = layer.transform;
     let (across, down) = (
         transform.across() * pixels_per_point,
@@ -28,8 +28,7 @@ pub fn quad(layer: &Layer, pixels_per_point: f32, origin: [f32; 2]) -> Quad {
         center.y * pixels_per_point - origin[1],
     ];
     let half = [clip.width() * scale.0 * 0.5, clip.height() * scale.1 * 0.5];
-    let (width, height) = (layer.size.0 as f32, layer.size.1 as f32);
-    let radius = layer.corner_radius.max(0.0) * pixels_per_point;
+    let (width, height) = (held.0 as f32, held.1 as f32);
     Quad {
         rect: [
             center[0] - half[0],
@@ -45,9 +44,7 @@ pub fn quad(layer: &Layer, pixels_per_point: f32, origin: [f32; 2]) -> Quad {
         ],
         rotation,
         opacity: layer.opacity.clamp(0.0, 1.0),
-        corner_radii: layer
-            .rounded()
-            .map(|rounded| if rounded { radius } else { 0.0 }),
+        corner_radii: layer.radii().map(|radius| radius * pixels_per_point),
         ..Quad::default()
     }
 }

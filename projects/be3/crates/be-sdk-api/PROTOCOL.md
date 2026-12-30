@@ -944,8 +944,8 @@ subtraction that decides what the host draws over it.
 A child placed below is cut out of the instance's own surface, which is
 cleared transparent, so the host composites the child's editor under the
 instance and anything the instance draws after the child covers it again. The
-host clips a child with a corner radius to its rectangle with those corners
-rounded, on the GPU, so a child shown in a rounded card does not show its
+host clips a child with corner radii, one for each corner, to its rectangle with
+those corners rounded, on the GPU, so a child shown in a rounded card does not show its
 square corners past the card's edge. A
 child placed above composites against the instance's pixels instead and cannot
 be drawn over. The host draws the children below a view, then the view,
