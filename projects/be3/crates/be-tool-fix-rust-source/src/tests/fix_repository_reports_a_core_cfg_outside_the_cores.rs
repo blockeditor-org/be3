@@ -21,6 +21,7 @@ pub fn either() -> bool {
 "#,
     )
     .unwrap();
+    fs::write(source.join("browser.rs"), "#[cfg(beui_html)]\nmod html;\n").unwrap();
     for allowed in ["beui-view", "beui", "beui-core-html"] {
         let elsewhere = root.join("projects/be3/crates").join(allowed).join("src");
         fs::create_dir_all(&elsewhere).unwrap();
@@ -39,6 +40,7 @@ pub fn either() -> bool {
             "core cfg outside the cores: projects/be3/crates/beui-components-unstyled/src/lib.rs:{line}"
         )));
     }
+    assert!(!error.contains("src/browser.rs:"));
     assert!(!error.contains("projects/be3/crates/beui-view"));
     assert!(!error.contains("projects/be3/crates/beui/"));
     assert!(!error.contains("projects/be3/crates/beui-core-html"));

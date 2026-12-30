@@ -5077,7 +5077,6 @@ dependencies = [
  "be-lib-window-system",
  "beui-core",
  "beui-core-html",
- "beui-html",
  "beui-paint-snapshot",
  "beui-reactive",
  "beui-text-layout",
