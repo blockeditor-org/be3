@@ -36,6 +36,10 @@ use beui::{Sides, WindowId};
 use super::*;
 use crate::{DOCK_LAYER, DOCK_SURFACE, dock_surface};
 
+/// How much less a body's corners are rounded than what the dock clips it to, in points: it goes on
+/// under the soft edge of the hole the dock's surface has for it, or a seam shows between them.
+const HOLE_LAP: f32 = 1.0;
+
 /// The document drawing the root's dock.
 pub(super) struct RootDock {
     surface: BeuiSurface,
@@ -320,10 +324,10 @@ impl RootDock {
             };
             let bodies = bodies.iter().filter_map(|body| {
                 let (node, rect, place) = shows(body)?;
-                Some((Some(node), (body, rect, place)))
+                Some((Some(node), (node, body, rect, place)))
             });
             for part in stacked(document, WindowId::MAIN, bodies) {
-                let (body, rect, place) = match part {
+                let (node, body, rect, place) = match part {
                     Placed::Cover(rect) => {
                         let after = placed.len() as u32;
                         occluders.push(Occluder { after, rect });
@@ -357,7 +361,8 @@ impl RootDock {
                         clip: place.clip,
                         own_frame: false,
                         top_bar: TopBar::Hidden,
-                        corner_radius: place.radius,
+                        corner_radii: (document.round_clip_of(node).to_array())
+                            .map(|radius| (radius - HOLE_LAP).max(0.0)),
                         layer: ChildLayer::Below,
                         mode: ChildMode::Live,
                         intrinsic: None,

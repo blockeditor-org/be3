@@ -10,7 +10,7 @@ fn rename_and_host_menu_children_round_trip() {
         clip: rect,
         own_frame: false,
         top_bar: TopBar::Hidden,
-        corner_radius: 8.0,
+        corner_radii: [8.0; 4],
         layer: ChildLayer::Above,
         mode: ChildMode::Live,
         intrinsic: None,

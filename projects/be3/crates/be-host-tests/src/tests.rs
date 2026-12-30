@@ -462,6 +462,7 @@ mod what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times;
 mod what_arrives_together_reaches_an_app_together;
 mod what_is_done_in_the_files_is_undone_there;
 mod what_is_typed_before_a_tab_of_two_documents_is_whole_reaches_neither_them_nor_the_one_left;
+mod what_lies_at_the_foot_of_a_window_is_cut_to_its_round_corners;
 mod what_opens_and_closes_under_a_resting_mouse_is_hovered_as_if_it_had_moved;
 
 /// A blue PNG of 600 × 450 pixels: wider than the phone.

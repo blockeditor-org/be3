@@ -34,7 +34,7 @@ fn layer(id: u64, surface: Surface, size: f32, at: Pos2, clip: Rect, fill: [u8; 
         size: (size as u32, size as u32),
         transform: Affine::from_axes(vec2(1.0, 0.0), vec2(0.0, 1.0), at),
         clip,
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
         opacity: 1.0,
         fill: Some(fill),
         effect: None,

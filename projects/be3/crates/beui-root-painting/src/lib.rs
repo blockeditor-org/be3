@@ -8,7 +8,7 @@ use std::{borrow::Cow, collections::BTreeMap};
 use be_lib_glass_look::GlassLook;
 use be_lib_layers::{Layer, Surface};
 use beui_paint_format::{
-    Content, Fade, Frame, Group, Painting, Pixels, Placement, Primitive, RoundedRect,
+    Content, Fade, Frame, Group, Painting, Pixels, Placement, Primitive, Round, RoundedRect,
     ScreenPaintings, Turn, preview_key, previewed,
 };
 
@@ -114,13 +114,23 @@ fn glass(layer: &Layer) -> impl Iterator<Item = Primitive> {
             }) => [red, green, blue, 255],
             _ => [24, 32, 40, 48],
         };
+        // A rounded rect has one radius: corners that differ are cut by a clip.
+        let least = pane.radii.into_iter().fold(f32::INFINITY, f32::min);
+        let rounds = match pane.radii == [least; 4] {
+            true => Vec::new(),
+            false => vec![Round {
+                rect,
+                radii: pane.radii,
+                turn: Turn::NONE,
+            }],
+        };
         Primitive {
             clip: rect,
             fade: Fade::NONE,
-            rounds: Vec::new(),
+            rounds,
             content: Content::RoundedRect(RoundedRect {
                 rect,
-                corner_radius: pane.radii.into_iter().fold(f32::INFINITY, f32::min),
+                corner_radius: least,
                 stroke_width: 0.0,
                 color,
                 turn: Turn {
@@ -174,7 +184,7 @@ pub fn compose(
             source: [0.0, 0.0, 1.0, 1.0],
             corners,
             clip,
-            corner_radius: layer.corner_radius,
+            corner_radii: layer.corner_radii,
         });
         let placed: Vec<Primitive> = filled.into_iter().chain(placed).collect();
         // At its layer's opacity, as one group, as the window composites the surface.

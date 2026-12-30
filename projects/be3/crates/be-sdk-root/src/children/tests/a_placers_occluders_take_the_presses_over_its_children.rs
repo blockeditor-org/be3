@@ -15,7 +15,7 @@ fn a_placers_occluders_take_the_presses_over_its_children() {
         size: (100, 80),
         transform: Affine::IDENTITY,
         clip: whole,
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
         opacity: 1.0,
         fill: None,
         effect: None,

@@ -62,7 +62,8 @@ mod unstyled_pages;
 const CATALOG: TabId = TabId::new(1);
 const DIALOG_TABS: u64 = 1 << 40;
 const DIALOG_SIZE: beui::Vec2 = beui::Vec2::new(460.0, 120.0);
-const NESTED_DIALOG_INSET: beui::Vec2 = beui::Vec2::new(56.0, 16.0);
+/// A dialog over another is narrower, and so taller: its buttons take a line each.
+const NESTED_DIALOG_INSET: beui::Vec2 = beui::Vec2::new(56.0, -40.0);
 const PAGE_SHARE: f32 = 0.76;
 const SHELL_PADDING: Space = Space::Md;
 const TOOLBAR_SPACING: Space = Space::Md;

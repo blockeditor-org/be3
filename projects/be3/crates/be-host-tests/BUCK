@@ -485,6 +485,7 @@ APPS = {
     "what_arrives_together_reaches_an_app_together": ["text"],
     "what_is_done_in_the_files_is_undone_there": ["text"],
     "what_is_typed_before_a_tab_of_two_documents_is_whole_reaches_neither_them_nor_the_one_left": ["infinite-canvas", "text"],
+    "what_lies_at_the_foot_of_a_window_is_cut_to_its_round_corners": ["settings", "text"],
     "what_opens_and_closes_under_a_resting_mouse_is_hovered_as_if_it_had_moved": [],
 }
 
