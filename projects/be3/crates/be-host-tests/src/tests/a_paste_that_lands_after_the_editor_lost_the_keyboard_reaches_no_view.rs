@@ -13,9 +13,7 @@ fn a_paste_that_lands_after_the_editor_lost_the_keyboard_reaches_no_view() {
     host.run(&["pastes", "hold"]);
     // What it reads waits, so nothing settles until it lets the read go.
     host.run(&["--no-settle", "key", "ctrl+v"]);
-    host.run(&["--no-settle", "click", "#dock.files.menu"]);
-    host.run(&["--no-settle", "pause", "500"]);
-    let account = "#dock.files.menu.child.file-tree.host-menu";
+    let account = "#file-tree.host-menu";
     host.run(&["--no-settle", "click", account]);
     host.run(&["--no-settle", "pause", "500"]);
     host.run(&["--no-settle", "click", "#host.menu.about"]);

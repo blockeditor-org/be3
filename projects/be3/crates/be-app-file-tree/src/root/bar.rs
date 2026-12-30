@@ -1,5 +1,5 @@
-//! What the dock's bar and its More offer of a page of the files, and the filter the page starts
-//! with.
+//! What the dock's bar and its More offer of a page of the files, and what the page starts with: the
+//! filter and, at the top of the files, the account.
 
 use be_lib_stable_hash::HashSet;
 
@@ -8,8 +8,9 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Key, KeyPhase, NodeId};
+use be_sdk_beui::beui::{Direction, Key, KeyPhase, NodeId};
 use be_sdk_beui::{AccountRole, EditorExt, LiveExt, PickAnchor, SettingsExt, be_block};
+use beui::Align;
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
@@ -19,7 +20,7 @@ use super::ui::new_workspace;
 
 /// Adds to its frame's menu what is done in the page as a whole: New into its container (at the top
 /// of the files, into My files), and how the container lists what it holds and what is done to it, or
-/// at the top a new workspace and the account.
+/// at the top a new workspace.
 pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
     let RowTools { editor, tree, .. } = tools;
     let place = create_memo(move || {
@@ -65,16 +66,10 @@ pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
     })
     .glyph(ICON_BOXES)
     .register();
-    let account = Action::new("file-tree.host-menu", "Account and settings", move || {
-        editor.show_host_menu(PickAnchor::of_action(editor));
-    })
-    .glyph(ICON_CIRCLE_USER_ROUND)
-    .pin(Pin::Icon)
-    .register();
     create_effect(move || {
         let made = maker.get().then_some([&new, &workspace]);
         let made = made.into_iter().flatten().map(MenuNode::action);
-        add_to_menu(made.chain([MenuNode::action(&account)]).collect());
+        add_to_menu(made.collect());
     });
 }
 
@@ -152,8 +147,31 @@ fn arranged(arrangements: Arrangements, id: Uuid) -> Vec<MenuNode> {
     displays.chain([MenuNode::Separator]).chain(sorts).collect()
 }
 
+/// What a page starts with: its filter and, at the top of the files, the account, in reach at once.
 #[component]
-pub(crate) fn FilterField(label: Memo<String>, query: Signal<String>) -> NodeId {
+pub(crate) fn PageHead(tools: RowTools, label: Memo<String>, query: Signal<String>) -> NodeId {
+    let editor = tools.editor;
+    let account = tools.tree.root().is_none().then(|| {
+        Action::new("file-tree.host-menu", "Account and settings", move || {
+            editor.show_host_menu(PickAnchor::of_action(editor));
+        })
+        .glyph(ICON_CIRCLE_USER_ROUND)
+        .register()
+    });
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+            <ListItem grow=1.0>
+                <FilterField label query />
+            </ListItem>
+            {account.map(|account| view! {
+                <Button action={account} icon_only=true @test_id={"file-tree.host-menu"} />
+            })}
+        </List>
+    }
+}
+
+#[component]
+fn FilterField(label: Memo<String>, query: Signal<String>) -> NodeId {
     let field = NodeRef::new();
     on_key(
         KeyAt::Node(field),

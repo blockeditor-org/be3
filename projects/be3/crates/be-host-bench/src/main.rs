@@ -447,10 +447,14 @@ impl Host {
         Ok(phrase)
     }
 
-    /// The button that does `action` for the files' page: pinned in its dock's row, or in More, which
+    /// The button that does `action` for the files' page: on it, pinned in its dock's row, or in More, which
     /// this opens.
     fn files_button(&mut self, action: &str) -> Result<String, String> {
         self.wait("#file-tree.filter")?;
+        let on_page = format!("#file-tree.{action}");
+        if self.shown(&format!("{on_page} "))? {
+            return Ok(on_page);
+        }
         let phone = self.shown("#dock.switch")?;
         let row = if phone { "#dock" } else { "#dock.files" };
         let pinned = format!("{row}.pin.child.file-tree.{action}");

@@ -186,15 +186,13 @@ impl Host {
             Some(&[KINDS[0].1]),
             &[&["click", canvas], &["wait", KINDS[1].1]],
         )?;
-        let more: &[&str] = &["click", "#dock.files.menu"];
-        let menu: &[&str] = &["click", "#dock.files.menu.child.file-tree.host-menu"];
-        self.run(more)?;
+        let menu: &[&str] = &["click", "#file-tree.host-menu"];
         self.run(menu)?;
         self.twice(
             "open the settings",
             &["click", "#host.menu.settings"],
             None,
-            &[&["click", canvas], more, menu],
+            &[&["click", canvas], menu],
         )?;
         self.run(&["key", "Escape"])?;
         let escape: &[&str] = &["key", "Escape"];
