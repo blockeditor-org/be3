@@ -92,8 +92,8 @@ fn a_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
     );
     assert_eq!(
         open_after(&mut harness, &[Key::PageUp]),
-        0,
-        "and PageUp back to the top row, beneath which it stood"
+        1,
+        "and PageUp back to the top row, in the column the walk began in"
     );
     assert_eq!(open_after(&mut harness, &[Key::End]), 6);
     assert_eq!(open_after(&mut harness, &[Key::Home]), 0);

@@ -43,8 +43,14 @@ fn a_kind_of_block_typed_in_the_picker_is_made_by_enter() {
         fixture.says("New in Unfiled") && fixture.says("New in Unfiled, named \u{201c}s\u{201d}"),
         "the kinds so called and what is made with the name each say which they are"
     );
-    fixture.test.key(Key::ArrowDown, Modifiers::NONE);
-    fixture.settle();
+    // The kinds are beside each other: once the arrows walk, Right goes across.
+    for key in [Key::ArrowDown, Key::ArrowUp, Key::ArrowRight] {
+        fixture.test.key(key, Modifiers::NONE);
+        fixture.settle();
+    }
+    fixture
+        .test
+        .snapshot("the_one_highlight_among_the_kinds_to_make");
     fixture.test.key(Key::Enter, Modifiers::NONE);
     fixture.settle();
     fixture.settle();

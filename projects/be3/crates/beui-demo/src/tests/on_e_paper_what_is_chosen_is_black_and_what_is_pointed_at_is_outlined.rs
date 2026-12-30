@@ -21,7 +21,7 @@ fn on_e_paper_what_is_chosen_is_black_and_what_is_pointed_at_is_outlined() {
     test.settle();
     press_key(&mut test, beui::Key::ArrowDown);
     test.settle();
-    test.snapshot("a_menu_on_e_paper_has_the_row_of_the_keyboard_black");
+    test.snapshot("a_menu_on_e_paper_has_the_row_of_the_keyboard_outlined");
 
     for (page, name) in [
         (Page::Choices, "choices_on_e_paper"),
@@ -48,7 +48,7 @@ fn on_e_paper_what_is_chosen_is_black_and_what_is_pointed_at_is_outlined() {
     test.click("demo.markdown-editor");
     test.frame(vec![Input::Text(" :sm".to_owned())]);
     test.settle();
-    test.snapshot("the_emoji_menu_on_e_paper_has_its_first_row_black");
+    test.snapshot("the_emoji_menu_on_e_paper_has_its_first_row_outlined");
 
     let mut test = demo_in(WIDE, beui::ThemeKind::EPaper);
     open(&mut test, Page::Rows);

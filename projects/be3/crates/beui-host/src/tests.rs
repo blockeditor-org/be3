@@ -138,7 +138,6 @@ mod a_context_menu_near_the_edge_of_its_region_escapes_into_its_layer_space;
 mod a_context_menu_opened_by_a_finger_is_built_only_while_it_is_open_or_leaving;
 mod a_context_menu_opens_at_the_press_when_measurement_comes_late;
 mod a_context_menu_reads_its_rows_as_named_menu_items;
-mod a_context_menu_row_loses_its_highlight_when_the_pointer_leaves_it;
 mod a_context_menu_too_long_for_the_window_stays_inside_it_and_scrolls;
 mod a_context_menu_without_a_layer_space_stays_in_its_window;
 mod a_control_in_a_collections_entry_keeps_its_press_from_the_entry;
@@ -739,7 +738,7 @@ mod a_scrub_released_off_its_face_is_kept_once;
 mod a_search_focused_as_its_view_opens_holds_the_keyboard_back_until_it_is_pressed;
 mod a_search_list_heads_its_groups_until_something_is_typed;
 mod a_search_lists_keys_go_by_its_grids_rows_and_page_by_its_scroll;
-mod a_searchs_home_and_end_are_its_fields_with_shift_or_nothing_found;
+mod a_searchs_home_and_end_are_its_fields;
 mod a_second_finger_cancels_the_press_the_first_began;
 mod a_second_finger_does_nothing_beside_a_drag_that_keeps_its_own;
 mod a_second_finger_dragged_beside_a_held_one_is_a_secondary_drag_not_a_pinch;
@@ -1356,6 +1355,7 @@ mod keys_an_inner_scroll_cannot_use_scroll_the_one_around_it;
 mod keys_in_one_frame_reach_the_row_the_first_one_focused;
 mod keys_without_alt_reach_the_control_the_screen_reader_focused;
 mod layers_stack_their_children_in_one_box_sized_to_the_largest;
+mod left_and_right_cross_a_search_lists_grid_until_something_is_typed;
 mod lifting_the_fingers_off_a_trackpad_scroll_carries_it_on;
 mod line_starts_follow_edits;
 mod list_items_at_the_roots_of_a_multi_root_view_are_honoured;
@@ -1364,7 +1364,7 @@ mod losing_focus_lets_go_of_the_modifiers_but_not_an_emulated_touch;
 mod losing_window_focus_cancels_a_held_activation_key;
 mod middle_clicking_a_scroll_scrolls_it_towards_the_pointer;
 mod moving_a_dock_tab_to_another_pane_keeps_its_panel;
-mod moving_off_a_context_menu_item_clears_its_highlight;
+mod moving_off_a_context_menu_item_leaves_its_highlight;
 mod moving_the_caret_builds_no_rows_again;
 mod moving_the_pointer_ends_the_wheel_latch;
 mod narrower_than_with_no_container_above_it_panics;
@@ -1581,6 +1581,8 @@ mod the_open_menu_of_all_tabs_follows_tabs_closed_added_and_renamed;
 mod the_order_a_pointer_rests_and_a_row_appears_in_does_not_decide_what_is_pointed_at;
 mod the_palettes_close_tab_action_closes_the_tab_the_focused_pane_shows;
 mod the_palettes_split_actions_move_the_shown_tab_beside_its_pane;
+mod the_pointer_and_the_keys_of_a_menu_move_one_highlight;
+mod the_pointer_and_the_keys_of_a_search_list_move_one_highlight;
 mod the_program_and_the_inspector_paint_displays_a_renderer_can_tell_apart;
 mod the_program_tab_shows_the_document_below_the_stacked_bar;
 mod the_release_of_an_escape_that_closed_a_dialog_stays_out_of_the_program_it_returns_to;
@@ -1830,6 +1832,24 @@ pub(crate) fn prompt_and_late<T>(run: impl Fn() -> T) -> (T, T) {
     let prompt = run();
     crate::native::testing::delay_measurement(true);
     (prompt, run())
+}
+
+/// Where down the window something is behind an item of a list or a menu, which is a hover's
+/// colour and no other an item takes.
+fn highlights(harness: &mut Harness) -> Vec<f32> {
+    let output = harness.frame(Vec::new());
+    let theme = styled::Theme::DARK;
+    let shapes = output.main().shapes();
+    let filled = shapes.iter().filter_map(|shape| match shape {
+        crate::native::Shape::Rect { rect, color, .. }
+            if [theme.hover, theme.picked, theme.picked_hover].contains(color) =>
+        {
+            assert_eq!(*color, theme.hover);
+            Some(rect.center().y)
+        }
+        _ => None,
+    });
+    filled.collect()
 }
 
 pub(crate) fn contrast(one: Color32, other: Color32) -> f32 {

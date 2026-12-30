@@ -1,13 +1,13 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
-use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 
+use crate::choice::{MARK_BOX, RadioMark};
 use crate::form::in_form;
 use crate::list::List;
 use crate::material::PanelFace;
 use crate::place::Placed;
 use crate::scroll::Scroll;
-use crate::search_list::SearchField;
+use crate::search_list::{SearchField, highlight};
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_on_fill, use_text_room};
 use crate::theme::{field_border, use_tap_height, use_theme};
@@ -187,16 +187,33 @@ fn TriggerFace(
 fn SelectOption(key: u64) -> NodeId {
     view! {
         <unstyled::SelectOption key>|option: SelectOptionHandle| {
-            let SelectOptionHandle { label, highlighted, hovered } = option;
+            let SelectOptionHandle { label, highlighted, chosen } = option;
             view! {
                 <Frame
-                    fill={move || option_background(highlighted.get(), hovered.get())}
+                    fill={move || highlight(highlighted.get())}
                     radius=Radius::Md
                     height={use_tap_height()}
                     align={Align2::new(Align::Stretch, Align::Center)}
                     padding={Padding::symmetric(PADDING_HORIZONTAL, OPTION_PADDING_VERTICAL)}
                 >
-                    <Text overflow=Overflow::Ellipsis align=TextAlign::Start>{label}</Text>
+                    <List
+                        direction=Direction::Horizontal
+                        align=Align::Center
+                        spacing=PADDING_HORIZONTAL
+                    >
+                        <ListItem grow=1.0>
+                            <Text overflow=Overflow::Ellipsis align=TextAlign::Start>{label}</Text>
+                        </ListItem>
+                        // As tall as the one chosen.
+                        <Show
+                            value={chosen}
+                            fallback={|| view! {
+                                <Frame height={use_text_room(MARK_BOX)} />
+                            }}
+                        >
+                            <RadioMark checked=true />
+                        </Show>
+                    </List>
                 </Frame>
             }
         }</unstyled::SelectOption>
@@ -250,13 +267,5 @@ fn SelectPanel(popup: PopupHandle) -> NodeId {
         >
             <SelectList popup />
         </PanelFace>
-    }
-}
-
-fn option_background(highlighted: bool, hovered: bool) -> ColorRole {
-    match (highlighted, hovered) {
-        (true, _) => ColorRole::Picked,
-        (false, true) => ColorRole::State(StateShade::Hover),
-        (false, false) => ColorRole::None,
     }
 }

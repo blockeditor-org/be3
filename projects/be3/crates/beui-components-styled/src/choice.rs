@@ -19,7 +19,7 @@ use beui_view::types::{Align, Align2, Direction};
 
 pub(crate) const OPTION_SPACING: Space = Space::Sm;
 const MARK_SPACING: Space = Space::Md;
-const MARK_BOX: Size = Size::Custom(18.0);
+pub(crate) const MARK_BOX: Size = Size::Custom(18.0);
 const MARK_DOT: Size = Size::Custom(8.0);
 const OPTION_PADDING: Padding = Padding::symmetric(Space::Lg, Space::Sm);
 const SEGMENT_PADDING: Padding = Padding::symmetric(Space::Lg, Space::Xs);

@@ -110,8 +110,8 @@ impl RowTrailing {
 
     fn color(self) -> TextColor {
         match self {
-            RowTrailing::Check | RowTrailing::Chosen => TextColor::Accent,
-            RowTrailing::None | RowTrailing::Chevron => TextColor::Muted,
+            RowTrailing::Check => TextColor::Accent,
+            _ => TextColor::Muted,
         }
     }
 }
@@ -239,7 +239,7 @@ pub(crate) fn RowFace(
 
 /// A row's glyph, or the mark of the one `chosen` of several.
 #[component]
-fn RowMark(
+pub(crate) fn RowMark(
     chosen: Prop<bool>,
     glyph: Prop<Option<Glyph>>,
     color: Prop<TextColor>,

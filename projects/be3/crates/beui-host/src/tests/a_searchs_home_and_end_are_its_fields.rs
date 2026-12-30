@@ -3,7 +3,7 @@ use crate::reactive::*;
 use crate::styled::*;
 
 #[test]
-fn a_searchs_home_and_end_are_its_fields_with_shift_or_nothing_found() {
+fn a_searchs_home_and_end_are_its_fields() {
     let _root = crate::reactive::RootScope::new();
     let query = create_signal(String::new());
     let document = build_node(move || {
@@ -28,12 +28,10 @@ fn a_searchs_home_and_end_are_its_fields_with_shift_or_nothing_found() {
         "Shift+Home selects what is typed"
     );
 
-    harness.type_text("xy");
+    harness.type_text("te");
     harness.key(Key::Home, Modifiers::NONE);
-    harness.type_text("z");
-    assert_eq!(
-        query.get_untracked(),
-        "znxy",
-        "with nothing found Home goes to the start of the field"
-    );
+    harness.type_text("a");
+    harness.key(Key::End, Modifiers::NONE);
+    harness.type_text("s");
+    assert_eq!(query.get_untracked(), "antes");
 }

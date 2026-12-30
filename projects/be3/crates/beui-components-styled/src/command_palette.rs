@@ -146,8 +146,7 @@ fn CommandPaletteRow(key: String) -> NodeId {
             });
             view! {
                 <RowFace
-                    hovered={row.hovered}
-                    selected={row.highlighted}
+                    hovered={row.highlighted}
                     disabled={row.disabled}
                     size={move || RowSize::Palette(pointer.get())}
                     label={row.label}
