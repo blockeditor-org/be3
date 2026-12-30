@@ -1,15 +1,10 @@
 use be_sdk_beui::StagedFiles;
-use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::styled::Root;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
-use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::{
-    BlockFilter, BlockList, BlockParent, BlockQuery, Creation, Editor, LiveExt, PickAnchor, answer,
-};
-use be_sdk_beui::{ContentProjection, EditorExt};
+use be_sdk_beui::{BlockParent, ContentProjection, Creation, Editor, EditorExt, LiveExt};
 use be_type_deterministic_game::{
     DeterministicGame, DeterministicGameContent, GameModuleContent, GameModuleFile,
 };
@@ -19,10 +14,7 @@ use uuid::Uuid;
 
 pub(crate) mod ui;
 
-use ui::{
-    CreationSnapshot, Ending, Game as GameView, GameCreation as GameCreationView,
-    GameCreationModel, GameModel, GameSnapshot, Seat, StagedChoice, StagedState, Table, Turn,
-};
+use ui::{Ending, Game as GameView, GameModel, GameSnapshot, Seat, Table, Turn};
 
 const GUEST: u64 = 0x6775_6573_7473;
 
@@ -239,203 +231,10 @@ impl GameModel for BlockGame {
     }
 }
 
-const STAGED_GAMES: &str = "games/";
-
-/// A staged game read and loaded, named as the game names itself.
-#[derive(PartialEq)]
-struct StagedGame {
-    name: String,
-    data: Rc<Vec<u8>>,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Chosen {
-    Staged(usize),
-    Module(Uuid),
-}
-
-struct GameCreation {
-    this: Cell<Option<Stored<GameCreation>>>,
-    creation: Creation,
-    /// The games the app was staged with, as the files under `games/` that hold them.
-    files: AsyncMemo<Vec<String>>,
-    /// Each staged game's file read and loaded, asked for once the listing names it.
-    games: KeyedItems<String, AsyncMemo<StagedGame>>,
-    chosen: Signal<Option<Chosen>>,
-    module: RefCell<Option<(Uuid, BlockList)>>,
-}
-
-impl GameCreation {
-    fn new(creation: Creation) -> Self {
-        let staged = StagedFiles::of(creation.editor());
-        let files = create_async_memo(move || {
-            let asked = staged.list_data();
-            async move {
-                Ok(answer(asked)
-                    .await?
-                    .into_iter()
-                    .filter(|file| file.starts_with(STAGED_GAMES) && file.ends_with(".wasm"))
-                    .collect())
-            }
-        });
-        let games = KeyedItems::new(move |file: String| {
-            create_async_memo(move || {
-                let asked = staged.read_data(file.clone());
-                async move {
-                    let data = answer(asked).await?;
-                    Game::load(&data)
-                        .map(|game| StagedGame {
-                            name: game.name().to_owned(),
-                            data: Rc::new(data),
-                        })
-                        .map_err(Pending::Failed)
-                }
-            })
-        });
-        Self {
-            this: Cell::new(None),
-            files,
-            games,
-            module: RefCell::new(None),
-            chosen: create_signal(None),
-            creation,
-        }
-    }
-
-    fn snapshot(&self) -> CreationSnapshot {
-        let chosen = self.chosen.get();
-        let module = match chosen {
-            Some(Chosen::Module(module)) => {
-                let mut watched = self.module.borrow_mut();
-                if watched
-                    .as_ref()
-                    .is_none_or(|(watched, _)| *watched != module)
-                {
-                    let list = self.creation.editor().blocks(BlockQuery::Block(module));
-                    *watched = Some((module, list));
-                }
-                Some(
-                    watched
-                        .as_ref()
-                        .and_then(|(_, list)| list.get().ok()?.into_iter().next())
-                        .and_then(|info| info.name())
-                        .unwrap_or_else(|| "Game module".to_owned()),
-                )
-            }
-            _ => None,
-        };
-        let files = self.files.get();
-        let games = files
-            .as_deref()
-            .unwrap_or_default()
-            .iter()
-            .enumerate()
-            .map(|(index, file)| {
-                self.games.entry(file.clone()).with(|game| match game {
-                    Ok(game) => StagedChoice {
-                        index,
-                        name: game.name.clone(),
-                        state: StagedState::Ready {
-                            chosen: chosen == Some(Chosen::Staged(index)),
-                        },
-                    },
-                    Err(pending) => StagedChoice {
-                        index,
-                        name: file_name(file).to_owned(),
-                        state: match pending {
-                            Pending::Loading => StagedState::Loading,
-                            Pending::Failed(error) => StagedState::Failed(error.clone()),
-                        },
-                    },
-                })
-            })
-            .collect();
-        CreationSnapshot {
-            games,
-            listing: files == Err(Pending::Loading),
-            module,
-            error: match files {
-                Err(Pending::Failed(error)) => Some(error),
-                _ => None,
-            },
-            ready: chosen.is_some(),
-        }
-    }
-
-    fn create_block(&self) -> Result<Uuid, String> {
-        match self.chosen.get_untracked().ok_or("Choose a game first")? {
-            Chosen::Module(module) => {
-                Ok(self
-                    .creation
-                    .create(&DeterministicGameContent::new(&DeterministicGame::of(
-                        module,
-                    ))))
-            }
-            Chosen::Staged(index) => {
-                let file = self
-                    .files
-                    .with_untracked(|files| files.as_ref().ok()?.get(index).cloned())
-                    .ok_or("That game is no longer offered")?;
-                let data = self
-                    .games
-                    .get(&file)
-                    .and_then(|game| {
-                        game.with_untracked(|game| {
-                            game.as_ref().ok().map(|game| Rc::clone(&game.data))
-                        })
-                    })
-                    .ok_or_else(|| format!("{} has not loaded", file_name(&file)))?;
-                let editor = self.creation.editor();
-                let module = editor.create(
-                    &GameModuleFile::from_file(file_name(&file), data.to_vec()),
-                    BlockParent::Detached,
-                );
-                let block =
-                    self.creation
-                        .create(&DeterministicGameContent::new(&DeterministicGame::of(
-                            module,
-                        )));
-                editor.set_parent(module, BlockParent::Block(block));
-                Ok(block)
-            }
-        }
-    }
-}
-
 fn waiting(pending: Pending) -> GameSnapshot {
     match pending {
         Pending::Loading => GameSnapshot::Loading,
         Pending::Failed(error) => GameSnapshot::Error(error),
-    }
-}
-
-fn file_name(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
-impl GameCreationModel for GameCreation {
-    fn choose_staged(&self, index: usize) {
-        self.chosen.set(Some(Chosen::Staged(index)));
-    }
-
-    fn choose_module(&self) {
-        let this = self.this.get();
-        self.creation
-            .editor()
-            .pick_block(module_filter(), PickAnchor::Centre, move |picked| {
-                let Some(creation) = this.and_then(|this| this.try_value()) else {
-                    return;
-                };
-                creation.chosen.set(Some(Chosen::Module(picked.block_id)));
-            });
-    }
-
-    fn accept(&self) {
-        self.creation.accept();
-    }
-
-    fn cancel(&self) {
-        self.creation.cancel();
     }
 }
 
@@ -457,21 +256,20 @@ impl be_sdk_beui::BeuiRoot for DeterministicGameRoot {
         }
     }
 
-    #[component]
-    fn Creation(creation: Creation) -> NodeId {
-        let dialog = store(GameCreation::new(creation.clone()));
-        dialog.value().this.set(Some(dialog));
-        let snapshot = create_signal(CreationSnapshot::default());
-        create_effect(move || snapshot.set(dialog.value().snapshot()));
-        creation.on_create(move |_| match dialog.try_value() {
-            Some(dialog) => dialog.create_block(),
-            None => Err("the dialog has closed".to_owned()),
-        });
-        let model: Rc<dyn GameCreationModel> = dialog.value();
-        let model = store(model);
-        view! {
-            <GameCreationView creation={model} snapshot={snapshot.read_only()} />
-        }
+    /// A game the app was staged with (`games/<template>.wasm`), which goes with its own copy of
+    /// that module.
+    async fn create_block(creation: Creation) -> Result<Uuid, String> {
+        let editor = creation.editor();
+        let file = format!("{}.wasm", creation.template());
+        let read = StagedFiles::of(editor).read_data(format!("games/{file}"));
+        let data = read.await.ok_or("the app stopped")?;
+        let module = GameModuleFile::from_file(file, data.map_err(|error| error.to_string())?);
+        let module = editor.create(&module, BlockParent::Detached);
+        let game = creation.create(&DeterministicGameContent::new(&DeterministicGame::of(
+            module,
+        )));
+        editor.set_parent(module, BlockParent::Block(game));
+        Ok(game)
     }
 }
 
@@ -519,12 +317,4 @@ fn guest_number(account: Uuid, actor: Uuid) -> Option<u64> {
     let (high, low) = account.as_u64_pair();
     let (actor_high, actor_low) = actor.as_u64_pair();
     (actor_high == high ^ GUEST && actor_low != low).then_some(actor_low ^ low)
-}
-
-pub(crate) fn module_filter() -> BlockFilter {
-    BlockFilter {
-        name: "Game module".to_owned(),
-        block_types: vec![GameModuleContent::CONTENT_TYPE],
-        ..BlockFilter::default()
-    }
 }

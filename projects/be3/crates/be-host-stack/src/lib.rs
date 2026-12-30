@@ -3741,8 +3741,8 @@ pub fn import(
     Ok(top)
 }
 
-/// Makes `block`, under `parent`, of the type that takes a file named `name` the host stored
-/// for an editor (`StoreDropped`: one dropped on it or picked for it; `stored` is its part as
+/// Makes `block`, under `parent`, of `kind`, or without one of the type that takes a file named
+/// `name` the host stored for an editor (`StoreDropped`: one dropped on it or picked for it; `stored` is its part as
 /// be-sdk-api's `StoredFile` names it), named after the file. Its content reuses the part where
 /// its type keeps a file's bytes in the store, so a large file is never read whole here.
 /// `created_by` is the app that asked (`CREATED_BY`); `reply` hears the block's type, or why
@@ -3751,6 +3751,7 @@ pub fn import_stored(
     block: Uuid,
     name: String,
     stored: &[u8],
+    kind: Option<Uuid>,
     parent: be_block_graph::BlockParent,
     created_by: Option<&str>,
     reply: impl FnOnce(Result<Uuid, String>) + Send + 'static,
@@ -3769,6 +3770,7 @@ pub fn import_stored(
     send(Command::OfStoredFile {
         name,
         part,
+        kind,
         reply: replies::expect_or(
             move |made: Result<(Uuid, be_lib_parts::WrittenContent), String>| {
                 reply(made.map(|(content_type, content)| {

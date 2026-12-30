@@ -88,7 +88,7 @@ impl be_sdk_beui::BeuiRoot for CanvasRoot {
         }
     }
 
-    fn create_block(creation: &Creation) -> Result<Uuid, String> {
+    async fn create_block(creation: Creation) -> Result<Uuid, String> {
         Ok(creation.create(&CanvasContent::default()))
     }
 

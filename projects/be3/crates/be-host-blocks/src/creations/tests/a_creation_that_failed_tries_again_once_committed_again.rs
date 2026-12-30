@@ -16,7 +16,7 @@ fn a_creation_that_failed_tries_again_once_committed_again() {
     assert!(step_creation("Canvas", &mut held, &mut progress, || {
         unreachable!("nothing is made before a commit")
     }));
-    assert_eq!(progress, Some(CreationProgress::Options));
+    assert_eq!(progress, Some(CreationProgress::Uncommitted));
 
     // Committed, its block could not be made: it says why, in both hosts' words, and lets go
     // of the commit.

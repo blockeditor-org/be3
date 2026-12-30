@@ -14,7 +14,7 @@ fn manifest_validation() {
             icon: "123".into(),
             category: TemplateCategory::Regular,
             debug: true,
-            dialog: false,
+            file: None,
             block_type: Uuid::from_bytes([1; 16]),
         }],
         interaction: InteractionMode::Live,

@@ -147,6 +147,18 @@ impl Editor {
         id
     }
 
+    /// Makes `new` and puts it in the parent it names, beside what is there, and answers its id.
+    pub fn create_placed(&self, mut new: NewBlock) -> Uuid {
+        let (parent, block_type) = (new.parent, new.block_type);
+        if parent.block().is_none() {
+            return self.create_block(new);
+        }
+        new.parent = BlockParent::Detached;
+        let id = self.create_block(new);
+        self.place_block(id, block_type, parent, false);
+        id
+    }
+
     /// Makes a block under `parent` of the type that takes `file`, a file the host stored for
     /// the editor (one dropped on it), named after it and reusing its part: the host's types
     /// say which type takes it, by its name and first bytes, so the block is known by its type

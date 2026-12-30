@@ -27,8 +27,8 @@ use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::ShownPresence;
 use be_sdk_beui::toolkit::Toolkit;
 use be_sdk_beui::{
-    AppEditor, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, Creation, EditorInstanceId,
-    Occluder, OwnedEditor, PeerPresence, ViewChange,
+    AppEditor, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, EditorInstanceId, Occluder,
+    OwnedEditor, PeerPresence, ViewChange,
 };
 use be_wasm_sandbox_api::held::embed::Call as HeldCall;
 use beui::native::Document;
@@ -265,20 +265,24 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         Self::on(Adopted::Preview(editor))
     }
 
-    pub fn creation() -> Self {
+    /// An editor opened to make a block from `template`.
+    pub fn creation(template: impl Into<String>) -> Self {
         let open = OpeningKind::Creation(OpenCreation {
-            template: Creation::MAIN.to_owned(),
+            template: template.into(),
         });
         Self::open(Host::default(), open, None, Vec::new())
     }
 
-    /// Asks a creation dialog for its block, as the host does once the person accepted it.
-    pub fn commit_creation(&mut self) -> Result<Uuid, be_sdk_api::Failure> {
+    /// Asks it for its block, which `created` takes once it is made.
+    pub fn commit_creation(&mut self) {
         self.tell(vec![EditorEvent::CommitCreation]);
         self.run();
+    }
+
+    pub fn created(&mut self) -> Result<Uuid, be_sdk_api::Failure> {
         match self.take_answers().pop() {
             Some(EditorAnswer::Created(created)) => created,
-            answer => panic!("asked for its block, the dialog answered {answer:?}"),
+            answer => panic!("asked for its block, it answered {answer:?}"),
         }
     }
 
@@ -2622,6 +2626,24 @@ fn capabilities<A: AppEditor>() -> be_sdk_descriptors::EditorCapabilities {
         // A host component is no editor: it has no frame to be capable of anything in.
         None if is_host(&manifest, editor) => be_sdk_descriptors::EditorCapabilities::default(),
         None => panic!("the app's manifest names no editor {editor:?}"),
+    }
+}
+
+/// The files `A`'s manifest says its block is made of, as the host's file chooser offers them.
+pub fn files_made_of<A: AppEditor>() -> be_sdk_api::FileFilter {
+    let manifest =
+        be_sdk_manifest::ManifestDocument::parse(A::MANIFEST).expect("the app's manifest parses");
+    let mut editors = manifest.editors.0.into_iter();
+    let editor = editors.find(|(name, _)| *name == A::EDITORS[0]);
+    let mut templates = editor
+        .into_iter()
+        .flat_map(|(_, editor)| editor.templates.0);
+    let files = templates.find_map(|(_, template)| template.file);
+    let files = files.expect("a template of the editor is made of a file");
+    be_sdk_api::FileFilter {
+        name: files.name,
+        extensions: files.extensions,
+        mime_types: files.mime_types,
     }
 }
 

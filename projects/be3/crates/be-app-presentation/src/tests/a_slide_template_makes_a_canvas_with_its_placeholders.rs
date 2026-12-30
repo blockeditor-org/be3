@@ -11,7 +11,7 @@ fn a_slide_template_makes_a_canvas_with_its_placeholders() {
     let host = Host::default();
     let (creation, _open) = testing::creation(&host, "title-slide");
 
-    let id = PresentationRoot::create_block(&creation).unwrap();
+    let id = testing::at_once(PresentationRoot::create_block(creation)).unwrap();
 
     let (block_type, content) = host
         .take_graph_commands()
@@ -48,5 +48,5 @@ fn a_slide_template_makes_a_canvas_with_its_placeholders() {
     );
 
     let (unknown, _open) = testing::creation(&host, "no-such-slide");
-    assert!(PresentationRoot::create_block(&unknown).is_err());
+    assert!(testing::at_once(PresentationRoot::create_block(unknown)).is_err());
 }

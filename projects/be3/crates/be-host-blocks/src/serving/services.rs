@@ -695,7 +695,11 @@ impl Serving {
                     }));
                 });
             }
-            Call::ImportBlocks { reply, parent } => {
+            Call::ImportBlocks {
+                reply,
+                parent,
+                kind,
+            } => {
                 let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
                     return self.answer_now(reply, Err(Failure::Denied));
                 };
@@ -704,6 +708,10 @@ impl Serving {
                 }
                 let answering = self.answering(instance, reply);
                 let created_by = self.created_by();
+                let (kind, files) = match kind {
+                    Some(kind) => (Some(kind.block_type), kind.files),
+                    None => (None, be_sdk_api::FileFilter::default()),
+                };
                 let imported = |imported: Result<(Uuid, Uuid), String>, name: String| {
                     imported.map(|(block, block_type)| {
                         Some(ImportedBlock {
@@ -723,9 +731,10 @@ impl Serving {
                         Err(error) => return answering.imported(Err(error)),
                     };
                     // Stored for the editor as any file picked is: a block file is read back
-                    // whole to parse, any other made a block of the type that takes it.
-                    if be_block_content::plain::extension(&file.name)
-                        != be_block_client::transfer::EXTENSION
+                    // whole to parse, any other made a block of the type asked for or that takes it.
+                    if kind.is_some()
+                        || be_block_content::plain::extension(&file.name)
+                            != be_block_client::transfer::EXTENSION
                     {
                         let block = Uuid::now_v7();
                         let name = file.name.clone();
@@ -733,6 +742,7 @@ impl Serving {
                             block,
                             file.name,
                             &file.stored,
+                            kind,
                             parent,
                             created_by.as_deref(),
                             move |made| {
@@ -758,7 +768,7 @@ impl Serving {
                         }
                     });
                 };
-                host.pick_file(instance, be_sdk_api::FileFilter::default(), Box::new(pick));
+                host.pick_file(instance, files, Box::new(pick));
             }
             Call::CutBlocks {
                 reply,

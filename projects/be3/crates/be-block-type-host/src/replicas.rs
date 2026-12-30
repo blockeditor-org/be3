@@ -6220,8 +6220,8 @@ impl<H: Host> Replicas<H> {
     }
 
     /// The type that takes a file named `name` the host stored as `part` (one dropped on or
-    /// picked for an editor), by its name and first bytes, the types that take any file last,
-    /// and the block's first content made of it: the part reused where the type keeps a file's
+    /// picked for an editor), `kind` where the file was chosen for one, else by its name and
+    /// first bytes, the types that take any file last, and the block's first content made of it: the part reused where the type keeps a file's
     /// bytes in the store (`of-stored-file`), else made of the file's whole bytes
     /// (`Change::FromFile`).
     pub async fn of_stored_file(
@@ -6229,6 +6229,7 @@ impl<H: Host> Replicas<H> {
         ctx: Ctx<'_, H>,
         name: &str,
         part: be_lib_parts::PartRef,
+        kind: Option<Uuid>,
     ) -> Result<(Uuid, be_lib_parts::WrittenContent), String> {
         let read = |length: u64| async move {
             ctx.0
@@ -6236,15 +6237,17 @@ impl<H: Host> Replicas<H> {
                 .await
                 .map_err(|error| error.to_string())
         };
-        let first = read(part.length().min(crate::modules::CLAIMED_BYTES as u64)).await?;
-        let mut claimed = None;
-        for (module, claim) in self.modules.claim_requests(name, &first, false) {
-            if let Ok(Some(content_type)) = self
-                .ask(ctx, module, |connection| claim.call(connection))
-                .await
-            {
-                claimed = Some((module, content_type));
-                break;
+        let mut claimed = kind.and_then(|kind| Some((self.modules.module_of(kind)?, kind)));
+        if kind.is_none() {
+            let first = read(part.length().min(crate::modules::CLAIMED_BYTES as u64)).await?;
+            for (module, claim) in self.modules.claim_requests(name, &first, false) {
+                if let Ok(Some(content_type)) = self
+                    .ask(ctx, module, |connection| claim.call(connection))
+                    .await
+                {
+                    claimed = Some((module, content_type));
+                    break;
+                }
             }
         }
         let (module, content_type) =

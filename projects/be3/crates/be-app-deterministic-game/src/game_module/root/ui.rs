@@ -1,9 +1,15 @@
+use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::be_sdk_ui::BlockTypes;
 use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
-use be_sdk_beui::{ContentFileReplace, Editor, EditorExt};
-use be_type_deterministic_game::GameModuleContent;
+use be_sdk_beui::{
+    BlockList, BlockParent, BlockQuery, ContentFileReplace, Editor, EditorExt, LiveExt, NewBlock,
+    OpenRequest, Press,
+};
+use be_type_deterministic_game::{DeterministicGame, DeterministicGameContent, GameModuleContent};
+use beui::Align;
 use tabletop_host::Game;
 
 use super::{filter, imported};
@@ -16,6 +22,23 @@ enum Loaded {
     Loading,
     Named(String),
     Failed(String),
+}
+
+/// Makes a game of the module, in the first of `holders`, the blocks that hold the module, that
+/// is a folder this account may change, and opens it.
+fn new_game(editor: Editor, holders: &BlockList) {
+    let kinds = editor.block_types().get();
+    let mut holders = holders.get().unwrap_or_default().into_iter();
+    let folder = holders
+        .find(|holder| kinds.press(holder.block_type) == Press::Zoom && holder.access.can_edit());
+    let game = editor.create_placed(NewBlock::of(
+        &DeterministicGameContent::new(&DeterministicGame::of(editor.block_id())),
+        folder.map_or(BlockParent::Unfiled, |folder| BlockParent::Block(folder.id)),
+    ));
+    editor.open(OpenRequest::of(
+        game,
+        DeterministicGameContent::CONTENT_TYPE,
+    ));
 }
 
 #[component]
@@ -34,6 +57,9 @@ pub fn ModuleView(editor: Editor) -> NodeId {
     let size = create_memo(move || payload.get().map_or(0, |data| data.len()));
     let bytes = create_memo(move || format!("{} bytes", size.get()));
 
+    let holders = store(editor.blocks(BlockQuery::Parents(editor.block_id())));
+    let begin = move || untrack(|| holders.with(|holders| new_game(editor, holders)));
+    let playable = create_memo(move || loaded.with(|it| matches!(it, Loaded::Named(_))));
     let content = NodeRef::new();
     editor.frame(&content);
     view! {
@@ -72,6 +98,16 @@ pub fn ModuleView(editor: Editor) -> NodeId {
                                 <Text style=TextStyle::CAPTION align=TextAlign::Center>
                                     {bytes}
                                 </Text>
+                                <Show value={playable}>
+                                    <List align=Align::Center>
+                                        <Button
+                                            label="New game"
+                                            role=ButtonRole::Primary
+                                            @test_id={"game-module.new-game"}
+                                            on_click={begin}
+                                        />
+                                    </List>
+                                </Show>
                             </List>
                         </Frame>
                     </DockTab>

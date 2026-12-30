@@ -20,6 +20,26 @@ pub trait FileForm: BlockContent {
     fn claims(name: &str, first: &[u8]) -> bool;
 }
 
+/// A blob made only of a file someone chose for a block of it, which claims none itself
+/// (`Registration::made_of_file`).
+pub trait ChosenFile: BlobKind {
+    /// The content of a file named `name` the host stored as `part`, its bytes left there.
+    fn of_chosen(name: &str, part: be_lib_parts::PartRef) -> Blob<Self>
+    where
+        Self: Sized;
+}
+
+/// The content of a `ChosenFile`.
+pub trait MadeOfFile: BlockContent {
+    fn made_of(name: &str, part: be_lib_parts::PartRef) -> Self;
+}
+
+impl<K: ChosenFile> MadeOfFile for Blob<K> {
+    fn made_of(name: &str, part: be_lib_parts::PartRef) -> Self {
+        K::of_chosen(name, part)
+    }
+}
+
 pub trait BlobFile: BlobKind {
     const ANY_FILE: bool = false;
 

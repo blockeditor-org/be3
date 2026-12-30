@@ -13,7 +13,7 @@ function of the host-services interface
 (`be_sdk_api::host_services`; `fetch` and `open_url` are the
 `network` interface's), made for the editor's own
 instance, and returns an `Asked<T>`. Run it with
-`editor.then(asked, answered)` (`creation.editor()` in a creation dialog), which
+`editor.then(asked, answered)` (`creation.editor()` where a block is made), which
 takes any future answering an `Option` (an `async` block awaiting several
 `Asked`s): the answer reaches `answered` only if the asking scope is still
 alive, and the returned `Task`'s `cancel()` withdraws the call. Closing the
@@ -69,9 +69,9 @@ Notes on particular calls:
 - Files are picked with beui's own picker (projects/be3/guides/beui/components.md, Inputs and
   forms), which
   inside an app forwards to the host's; `be_sdk_beui::FileChooser` adds the
-  import step. A file type's editor makes and replaces its block from a file
-  with `ContentFileCreation` and `ContentFileReplace`, filtered by its
-  `BlobFile::FILE_EXTENSIONS` and `MIME_TYPES`. `save_file` saves through the platform's dialog or as a
+  import step. A file type's editor replaces its block's file with
+  `ContentFileReplace`, filtered by its `BlobFile::FILE_EXTENSIONS` and
+  `MIME_TYPES`; its template's `file` makes one. `save_file` saves through the platform's dialog or as a
   browser download.
 - `read_plain_file(block)` is a block's plain-file form from its type module
   (projects/be3/guides/type_modules.md); renders such as PNG or PDF are the editor's own and go
@@ -302,8 +302,7 @@ hears nothing of its children then. The view takes the keyboard as it opens, so 
 picker at once. `picked` gets the block, or nothing when cancelled; a pick
 that failed is reported to the host (Reporting a failure) and `picked` hears
 nothing of it either. A new pick replaces the one before.
-`Creation::pick_block` does the same in a creation dialog, which is how the
-game editor gets its game module before its own block exists. Tests:
+Tests:
 `BeuiTest::placed_picker()` and `answer_picker(pick)`.
 
 `editor.rename_block(block, anchor)` and `editor.show_host_menu(anchor)` are

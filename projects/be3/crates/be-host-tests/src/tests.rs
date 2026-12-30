@@ -95,8 +95,8 @@ mod a_menu_that_blocks_its_owner_keeps_presses_from_the_children_placed_in_it;
 mod a_message_sent_in_a_chat_kept_on_the_device_shows_at_once;
 mod a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zip;
 mod a_new_folder_is_named_in_the_files_and_opens_no_tab;
-mod a_new_image_asks_for_its_file_in_the_image_editors_own_dialog;
 mod a_new_image_made_from_a_picked_file_lands_in_my_files;
+mod a_new_image_opens_the_file_chooser_at_once_and_none_chosen_leaves_the_picker_as_it_was;
 mod a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair;
 mod a_new_text_block_opens_in_a_tab_beside_the_files;
 mod a_note_made_while_a_device_is_offline_reaches_it_once_it_reconnects;
@@ -714,6 +714,13 @@ fn reach_policies(host: &mut HostTest) {
 fn choose_type(host: &mut HostTest, label: &str) {
     let kind = kind_of_block(host, label);
     host.click(&kind);
+    host.gone("#picker.search");
+}
+
+/// Makes a block of the kind `label`, one made of a file, of the file at `path`.
+fn choose_file_type(host: &mut HostTest, label: &str, path: &str) {
+    let kind = kind_of_block(host, label);
+    host.run(&["upload", path, &kind]);
     host.gone("#picker.search");
 }
 

@@ -7,7 +7,6 @@ use be_sdk_beui::beui::{
     BackGesture, Key, KeyAt, KeyPhase, NodeId, Overflow, TextAlign, Track, Vec2,
 };
 use be_sdk_beui::placer::Placer;
-use be_sdk_beui::shell::Shell;
 use be_sdk_beui::{
     ChildMode, ChildState, DialogAnswer, EditorExt, LiveExt, SearchResults as Found, Subregion,
     SubregionContent, block_icon_color,
@@ -15,14 +14,12 @@ use be_sdk_beui::{
 use beui::styled::on_back;
 use beui::{Align, Direction};
 
-use super::model::{Creating, Pick, PickAction, PickError};
+use super::model::{Pick, PickAction, PickError};
 use super::picking::Picker;
 use super::rows::{Kind, Row, RowKey, Section};
 
 const SURFACE_SIZE: Vec2 = Vec2::new(520.0, 560.0);
 const PADDING: Space = Space::Md;
-const CREATION_HEIGHT: f32 = 96.0;
-const CREATION_INSET: Space = Space::Sm;
 /// How many kinds of block to make are beside each other.
 const KINDS_ACROSS: usize = 2;
 const LISTED_WITHIN: Duration = Duration::from_millis(50);
@@ -36,7 +33,7 @@ pub fn PickerView(picker: Picker) -> NodeId {
     let error = create_memo(move || held.get().and_then(|held| held.error));
     let failure = NodeRef::new();
     let listed = opens_listed(picker, held);
-    let opened = picker.surface_open();
+    let opened = picker.choosing();
     let surface = create_memo(move || opened.get() && listed.get());
     if !picker.sheet {
         fit(picker, held, surface, failure);
@@ -114,7 +111,7 @@ fn fit(picker: Picker, held: Memo<Option<Pick>>, surface: Memo<bool>, failure: N
         let surface = surface.get();
         held.with(|held| match held {
             Some(held) if held.error.is_some() => Fit::Node(failure),
-            Some(held) if surface => Fit::Size(Vec2::new(SURFACE_SIZE.x, card_height(held))),
+            Some(_) if surface => Fit::Size(SURFACE_SIZE),
             Some(_) | None => Fit::Size(Vec2::new(1.0, 1.0)),
         })
     });
@@ -137,26 +134,8 @@ enum Fit {
     Size(Vec2),
 }
 
-fn card_height(held: &Pick) -> f32 {
-    match held.creating.is_none() {
-        true => SURFACE_SIZE.y,
-        false => creation_height(Some(held)) + 2.0 * CREATION_INSET.px(),
-    }
-}
-
 fn act_on(picker: Picker) -> Act {
     Callback::new(move |action: PickAction| picker.act(action))
-}
-
-fn close_surface(picker: Picker) {
-    let creating = untrack(|| picker.pick()).and_then(|held| held.creating);
-    match creating {
-        Some(Creating {
-            child: Some(child), ..
-        }) => Shell::of(picker.editor()).dismiss_child(child),
-        Some(_) => picker.act(PickAction::CancelCreation),
-        None => picker.act(PickAction::Close),
-    }
 }
 
 /// The picker's page or its error, in the card its host draws around it.
@@ -172,7 +151,7 @@ fn PickerCard(
     let failed = create_memo(move || error.with(Option::is_some));
     let leave = move || match failed.get_untracked() {
         true => act.call(PickAction::DismissError),
-        false => close_surface(picker),
+        false => act.call(PickAction::Close),
     };
     let open = create_memo(move || failed.get() || surface.get());
     on_back(open, move |gesture| {
@@ -214,7 +193,7 @@ fn PickerCard(
             <Show value={surface}>
                 <ListItem grow=1.0>
                     <Frame fill=ColorRole::Surface>
-                        <PickerSurface picker held act />
+                        <PickerPages picker held act />
                     </Frame>
                 </ListItem>
             </Show>
@@ -232,9 +211,6 @@ fn PickerSheet(
     error: Memo<Option<PickError>>,
     act: Act,
 ) -> NodeId {
-    let creating = create_memo(move || {
-        held.with(|held| held.as_ref().is_some_and(|held| held.creating.is_some()))
-    });
     let room = SheetRoom::new();
     let sheeted = create_memo(|| true);
     provide_context(DialogLayout {
@@ -248,15 +224,10 @@ fn PickerSheet(
                 open={surface}
                 detent=Detent::Full
                 room
-                on_dismiss={move || close_surface(picker)}
+                on_dismiss={move || act.call(PickAction::Close)}
             >||
-                <Frame
-                    height={move || match creating.get() {
-                        true => Length::INTRINSIC,
-                        false => Length::Size(Size::Custom(room.at(Detent::High.share()))),
-                    }}
-                >
-                    <PickerSurface picker held act />
+                <Frame height={move || Length::Size(Size::Custom(room.at(Detent::High.share())))}>
+                    <PickerPages picker held act />
                 </Frame>
             </ModalSheet>
             <Dialog
@@ -269,27 +240,6 @@ fn PickerSheet(
                 <ErrorMessage error />
             </Dialog>
         </Layers>
-    }
-}
-
-#[component]
-fn PickerSurface(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
-    let creating = create_memo(move || {
-        held.with(|held| held.as_ref().is_some_and(|it| it.creating.is_some()))
-    });
-    view! {
-        <List spacing=Space::None>
-            <Show value={creating}>
-                <ListItem>
-                    <CreateBody picker held />
-                </ListItem>
-            </Show>
-            <Show value={move || !creating.get()}>
-                <ListItem grow=1.0>
-                    <PickerPages picker held act />
-                </ListItem>
-            </Show>
-        </List>
     }
 }
 
@@ -641,14 +591,17 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
     }
 }
 
+/// What makes the block pressed, out of sight.
 #[component]
 fn CreationChild(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
     let placed = create_memo(move || {
         held.with(|held| {
             held.as_ref()
                 .and_then(|held| held.creating.as_ref())
-                .filter(|creating| !creating.template.dialog)
-                .map(creation_content)
+                .map(|creating| SubregionContent::Creation {
+                    editor: creating.template.editor,
+                    template: creating.template.template.clone(),
+                })
         })
     });
     let editor = picker.editor();
@@ -665,50 +618,6 @@ fn CreationChild(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
             </Frame>
         </Frame>
     }
-}
-
-fn creation_content(creating: &Creating) -> SubregionContent {
-    SubregionContent::Creation {
-        editor: creating.template.editor,
-        template: creating.template.template.clone(),
-    }
-}
-
-#[component]
-fn CreateBody(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
-    let creating =
-        create_memo(move || held.with(|held| held.as_ref().and_then(|held| held.creating.clone())));
-    let height =
-        create_memo(move || Length::Size(Size::Custom(creation_height(held.get().as_ref()))));
-    let placed = create_memo(move || {
-        creating.with(|creating| {
-            creating
-                .as_ref()
-                .filter(|creating| creating.template.dialog)
-                .map(creation_content)
-        })
-    });
-    let editor = picker.editor();
-    view! {
-        <Frame padding=CREATION_INSET>
-            <Frame height=height>
-                <Subregion
-                    editor={editor}
-                    placed={placed}
-                    mode=ChildMode::Live
-                    dialog=true
-                    @test_id={"picker.creation"}
-                    on_state={move |next: ChildState| picker.creation_state(&next)}
-                />
-            </Frame>
-        </Frame>
-    }
-}
-
-fn creation_height(held: Option<&Pick>) -> f32 {
-    held.and_then(|held| held.creating.as_ref())
-        .and_then(|creating| creating.height)
-        .unwrap_or(CREATION_HEIGHT)
 }
 
 fn error_title(error: Memo<Option<PickError>>) -> Memo<String> {

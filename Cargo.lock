@@ -2967,6 +2967,7 @@ name = "be-sdk-ui"
 version = "0.1.0"
 dependencies = [
  "be-lib-stable-hash",
+ "be-lib-ui-types",
  "be-sdk-descriptors",
  "beui-lucide",
  "uuid",
@@ -3435,6 +3436,7 @@ dependencies = [
  "be-sdk-manifest",
  "be-wasm-dylink",
  "serde_json",
+ "tabletop-host",
  "zip",
 ]
 

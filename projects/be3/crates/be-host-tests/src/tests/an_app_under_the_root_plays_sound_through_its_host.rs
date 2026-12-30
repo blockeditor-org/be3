@@ -35,13 +35,7 @@ fn an_app_under_the_root_plays_sound_through_its_host() {
     let path = file.to_string_lossy().into_owned();
     let mut host = HostTest::start(Options::default());
     open_add_to_my_files(&mut host);
-    choose_type(&mut host, "Audio");
-    host.wait("#creation.confirm");
-    host.click("#audio.choose");
-    host.run(&["upload", &path]);
-    host.wait("Label value=\"Quiet.wav\"");
-    host.click("#creation.confirm");
-    host.gone("#creation.confirm");
+    choose_file_type(&mut host, "Audio", &path);
     host.wait("TreeItem \"Quiet.wav\"");
     host.click("TreeItem \"Quiet.wav\"");
     host.wait("#audio.play");

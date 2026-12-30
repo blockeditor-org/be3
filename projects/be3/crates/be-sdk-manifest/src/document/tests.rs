@@ -13,7 +13,7 @@ pub(super) const DOCUMENT: &str = r#"{
             "templates": {
                 "main": {"category": "debug"},
                 "zero": {"name": "Zero", "icon": "\ue167", "category": "template"},
-                "another": {"block_type": "00007072-6573-656e-7461-74696f6e0001", "dialog": true}
+                "another": {"block_type": "00007072-6573-656e-7461-74696f6e0001", "file": {"name": "Pictures", "extensions": ["png"], "mime_types": ["image/*"]}}
             },
             "views": ["Main"]
         }

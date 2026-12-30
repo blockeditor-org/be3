@@ -53,7 +53,7 @@ pub mod wire;
 
 pub use be_sdk_type_api as api;
 pub use be_wasm_guest_abi as abi;
-pub use file::{BlobFile, DocumentFile, FileForm};
+pub use file::{BlobFile, ChosenFile, DocumentFile, FileForm, MadeOfFile};
 pub use record::{NoHistory, Recorder};
 pub use replica::{COMMIT_INTERVAL, JOURNAL_BYTES, QUIET_INTERVAL, RESTART_STATE_BYTES, Retry};
 
@@ -240,6 +240,14 @@ impl Registration {
         self.of_stored = Some(file::of_stored::<C>);
         self.claims = Some(C::claims);
         self.claims_any_file = C::ANY_FILE;
+        self
+    }
+
+    /// Makes blocks of a file someone chose for one (`file::ChosenFile`), and of no other: it
+    /// has no plain-file form.
+    pub fn made_of_file<C: MadeOfFile>(mut self) -> Self {
+        assert_eq!(self.info.content_type, C::CONTENT_TYPE);
+        self.of_stored = Some(|name, part| Some(C::made_of(name, part).written()));
         self
     }
 

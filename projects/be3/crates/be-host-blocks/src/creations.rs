@@ -11,13 +11,11 @@ use uuid::Uuid;
 use crate::served_app::ServedApp;
 use crate::serving::ServingHost;
 
-/// A template of an app's editor: the editor, the template's id, whether its options show as a
-/// dialog its placer accepts, and its name.
+/// A template of an app's editor: the editor, the template's id and its name.
 #[derive(Clone, Debug)]
 pub struct CreationTarget {
     pub editor: Uuid,
     pub template: Arc<str>,
-    pub dialog: bool,
     pub name: Arc<str>,
 }
 
@@ -39,7 +37,6 @@ impl Templates {
                         CreationTarget {
                             editor: editor.id,
                             template: Arc::from(template.id.as_str()),
-                            dialog: template.dialog,
                             name: Arc::from(template.name.as_str()),
                         },
                     ));
@@ -67,8 +64,7 @@ pub fn creation_failed(name: &str, error: &str) -> String {
     format!("{name} could not be created: {error}")
 }
 
-/// Steps a creation named `name` one frame: until its placer commits it (`commit`), it shows its
-/// options; then `create` makes the block (answering none while it waits on its editor), which
+/// Steps a creation named `name` one frame: once its placer commits it (`commit`), `create` makes the block (answering none while it waits on its editor), which
 /// goes where the commit put it, named as it said; one that fails is failed until committed
 /// again. Answers whether its progress changed, which its placer's status says.
 pub fn step_creation(
@@ -80,7 +76,7 @@ pub fn step_creation(
     let next = match commit.as_ref() {
         _ if matches!(progress, Some(CreationProgress::Created(_))) => return false,
         None if matches!(progress, Some(CreationProgress::Failed(_))) => return false,
-        None => CreationProgress::Options,
+        None => CreationProgress::Uncommitted,
         Some(held) => match be_host_stack::app_graph::parent_of(held.parent) {
             None => {
                 *commit = None;
@@ -130,8 +126,7 @@ impl Creation {
         }
     }
 
-    /// Steps it as `step_creation` does: once its editor `editor` in `app` is open (and its
-    /// dialog accepted), asks it to make the block, which it answers with `created` (the block it
+    /// Steps it as `step_creation` does: once its editor `editor` in `app` is open, asks it to make the block, which it answers with `created` (the block it
     /// made, or why not). Answers whether its progress changed.
     pub fn step<H: ServingHost + Default>(
         &mut self,
@@ -146,11 +141,7 @@ impl Creation {
             progress,
         } = self;
         step_creation(&target.name, commit, progress, || {
-            let ready = match target.dialog {
-                true => app.answer(editor) == Some(be_sdk_api::DialogAnswer::Accepted),
-                false => app.is_open(editor),
-            };
-            if !ready {
+            if !app.is_open(editor) {
                 return Ok(None);
             }
             if !*committed {

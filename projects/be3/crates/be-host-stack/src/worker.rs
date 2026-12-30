@@ -179,11 +179,12 @@ pub(super) enum Command {
         part: be_lib_parts::PartRef,
         reply: Reply<Result<Vec<u8>, String>>,
     },
-    /// The type that takes a file named `name` stored for an editor as `part`, by its name and
-    /// first bytes, and the first content of a block of it (`Replicas::of_stored_file`).
+    /// The type that takes a file named `name` stored for an editor as `part`, `kind` or else by
+    /// its name and first bytes, and the first content of a block of it (`Replicas::of_stored_file`).
     OfStoredFile {
         name: String,
         part: be_lib_parts::PartRef,
+        kind: Option<Uuid>,
         reply: Reply<Result<(Uuid, be_lib_parts::WrittenContent), String>>,
     },
     Open {
@@ -5528,8 +5529,13 @@ async fn apply(
             crate::changes::wake();
             false
         }
-        Command::OfStoredFile { name, part, reply } => {
-            reply.send(replicas.of_stored_file(ctx, &name, part).await);
+        Command::OfStoredFile {
+            name,
+            part,
+            kind,
+            reply,
+        } => {
+            reply.send(replicas.of_stored_file(ctx, &name, part, kind).await);
             crate::changes::wake();
             false
         }

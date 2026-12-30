@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 be-sdk-descriptors = { path = "../be-sdk-descriptors" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 beui-lucide = { path = "../beui-lucide" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 uuid = { workspace = true, features = ["default"] }

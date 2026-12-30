@@ -8,12 +8,12 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::sheet_stands_at;
 use be_sdk_beui::placer::Placer;
 use be_sdk_beui::{
-    BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, CreationProgress, DialogAnswer,
-    Editor, ImportedBlock, LiveExt, NewBlock, OpenPicker, Search, SearchResults, SettingsExt,
+    BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, CreationProgress, Editor, FileKind,
+    ImportedBlock, LiveExt, NewBlock, OpenPicker, Search, SearchResults, SettingsExt,
 };
 use uuid::Uuid;
 
-use super::model::{Importing, Pick, PickAction, PickError, PickOutcome, made_here};
+use super::model::{Importing, Pick, PickAction, PickError, PickOutcome, made_here, tile_key};
 use super::rows::goes_in;
 use be_type_workspace::FolderContent;
 
@@ -61,19 +61,15 @@ impl Picker {
         self.editor
     }
 
-    pub(crate) fn pick(&self) -> Option<Pick> {
-        self.held.get()
-    }
-
     pub(crate) fn held(&self) -> Memo<Option<Pick>> {
         let held = self.held;
         create_memo(move || held.get())
     }
 
-    /// Whether its list or the dialog of what it makes shows.
-    pub(crate) fn surface_open(&self) -> Memo<bool> {
+    /// Whether its list shows.
+    pub(crate) fn choosing(&self) -> Memo<bool> {
         let held = self.held;
-        create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::surface_open)))
+        create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::choosing)))
     }
 
     /// What is typed, if anything is.
@@ -276,40 +272,50 @@ impl Picker {
                 return self.resolve(PickOutcome::Open(Box::new(held)));
             }
         }
-        if let PickAction::Import | PickAction::CopyTemplate(..) = action {
+        // A kind made of a file asks for the file at once, as an import does, and takes no other.
+        let kind = match &action {
+            PickAction::Make(template, _) if template.file.is_some() => Some(tile_key(template)),
+            _ => None,
+        };
+        if kind.is_some() || matches!(action, PickAction::Import | PickAction::CopyTemplate(..)) {
             if held.importing.is_none() {
+                let (picker, editor) = (*self, self.editor);
                 let ask = self.ask_number();
-                let picker = *self;
                 let parent = held.import_parent();
-                // A file brings its name; a copy of a template is new, and asks for one unless it
-                // was typed.
-                let asked = match action {
+                let (asked, name) = match action {
                     PickAction::CopyTemplate(template, name) => {
-                        let copied = self.editor.copy_blocks(template, parent);
-                        let editor = self.editor;
-                        copied.map(move |copied| {
-                            copied.map(|copied| {
-                                copied.map(|(block, kind)| {
-                                    if name.is_some() {
-                                        // Cut to what a name may be as it was typed.
-                                        editor.set_name(block, name.clone()).ok();
-                                    }
-                                    made(block, kind, name)
-                                })
-                            })
-                        })
+                        let copied = editor.copy_blocks(template, parent);
+                        let copied = copied.map(|copied| {
+                            copied.map(|copied| copied.map(|(block, kind)| made(block, kind, None)))
+                        });
+                        (copied, name)
                     }
-                    _ => self.editor.import_blocks(parent),
+                    PickAction::Make(template, name) => {
+                        let block_type = template.block_type;
+                        let kind = template.file.map(|files| FileKind { block_type, files });
+                        (editor.import_blocks(parent, kind), name)
+                    }
+                    _ => (editor.import_blocks(parent, None), None),
                 };
-                self.editor.then(asked, move |imported| {
+                editor.then(asked, move |imported| {
                     if let Some(held) = picker.held.get_untracked()
                         && held.importing.as_ref().is_some_and(|it| it.ask == ask)
                     {
-                        picker.resolve(held.imported(imported));
+                        // One of a file has the file's name unless another was typed.
+                        let named = imported.map(|imported| {
+                            imported.map(|imported| {
+                                let Some(name) = name else { return imported };
+                                // Cut to what a name may be as it was typed.
+                                editor.set_name(imported.block_id, Some(name.clone())).ok();
+                                made(imported.block_id, imported.block_type, Some(name))
+                            })
+                        });
+                        picker.resolve(held.imported(named));
                     }
                 });
                 held.importing = Some(Importing {
                     ask,
+                    kind,
                     place: held.page.place,
                 });
                 self.resolve(PickOutcome::Open(Box::new(held)));
@@ -332,11 +338,10 @@ impl Picker {
         }
         let shown = held.page.nth;
         match held.act(action) {
-            PickOutcome::Open(mut held) => {
+            PickOutcome::Open(held) => {
                 if held.page.nth != shown {
                     self.query.set(held.page.query.clone());
                 }
-                self.send_commit(&mut held);
                 self.resolve(PickOutcome::Open(held));
             }
             answered => self.resolve(answered),
@@ -365,44 +370,19 @@ impl Picker {
         })
     }
 
-    fn send_commit(&self, held: &mut Pick) {
+    /// What makes the block pressed says how far that is.
+    pub(crate) fn creation_state(&self, state: &ChildState) {
+        let Some(mut held) = self.held.get_untracked() else {
+            return;
+        };
         let parent = held.created_parent();
-        if let Some(creating) = &mut held.creating
-            && let Some(child) = creating.child
-            && creating.committed
+        if let (Some(creating), Some(child)) = (&mut held.creating, state.child)
             && !creating.sent
         {
             creating.sent = true;
             Placer::of(self.editor).commit_child(child, parent, creating.name.clone());
         }
-    }
-
-    pub(crate) fn creation_state(&self, state: &ChildState) {
-        let Some(mut held) = self.held.get_untracked() else {
-            return;
-        };
-        if let Some(creating) = &mut held.creating {
-            creating.child = state.child;
-            creating.height = state.said.intrinsic.map(|size| size.y.max(1.0));
-        }
-        let held = match state.answer {
-            Some(DialogAnswer::Dismissed) => {
-                return self.act(PickAction::CancelCreation);
-            }
-            Some(DialogAnswer::Accepted) => match held.act(PickAction::Create) {
-                PickOutcome::Open(held) => *held,
-                answered => return self.resolve(answered),
-            },
-            None => held,
-        };
-        let mut held = held;
-        self.send_commit(&mut held);
-        // One with a dialog shows itself that its app stopped; this one is out of sight.
-        let stopped = state.error.clone().filter(|_| {
-            let creating = held.creating.as_ref();
-            creating.is_some_and(|creating| !creating.template.dialog)
-        });
-        match (&state.creation, stopped) {
+        match (&state.creation, state.error.clone()) {
             (Some(made @ CreationProgress::Created(_)), _) => self.resolve(held.progressed(made)),
             (_, Some(error)) => self.resolve(held.progressed(&CreationProgress::Failed(error))),
             (Some(progress), None) => self.resolve(held.progressed(progress)),
