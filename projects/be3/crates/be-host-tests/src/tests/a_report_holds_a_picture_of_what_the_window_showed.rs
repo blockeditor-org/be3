@@ -16,9 +16,9 @@ fn a_report_holds_a_picture_of_what_the_window_showed() {
     let (width, height, shown) = host.shot();
     host.click("#reports.open");
     host.wait("#reports.save");
-    host.snapshot("the_list_of_reports_shows_their_pictures");
+    host.snapshot("a_report_holds_a_picture_of_what_the_window_showed_listed");
     host.run(&["resize", "390x800"]);
-    host.snapshot("the_list_of_reports_on_a_phone");
+    host.snapshot("a_report_holds_a_picture_of_what_the_window_showed_listed_on_a_phone");
     host.click("#reports.save");
     let zip = std::env::temp_dir().join(format!("pictures-{}.zip", std::process::id()));
     host.run(&["save", &zip.to_string_lossy()]);
@@ -53,6 +53,6 @@ fn a_report_holds_a_picture_of_what_the_window_showed() {
     host.click("#reports.saved.keep");
     host.click("#reports.back");
     host.wait("#reports.mark");
-    host.snapshot("the_strip_on_a_phone");
+    host.snapshot("a_report_holds_a_picture_of_what_the_window_showed_strip_on_a_phone");
     host.close();
 }
