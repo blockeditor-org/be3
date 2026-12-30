@@ -884,10 +884,21 @@ impl Document {
         }
     }
 
+    /// A layer on its way out gives the focus back at once, not as it is gone, and takes it again
+    /// if it opens again first.
     pub fn set_overlay_shuts_out(&mut self, overlay: NodeOf<OverlayNode>, node: Option<NodeRef>) {
-        if self.arena.get_as::<OverlayNode>(overlay).shuts_out != node {
+        let held = self.arena.get_as::<OverlayNode>(overlay);
+        if held.shuts_out != node {
+            let (open, traps) = (held.open, held.contains_focus);
+            let turned = held.shuts_out.is_some() != node.is_some();
+            let leaves = node.is_some();
             self.arena.get_mut_as::<OverlayNode>(overlay).shuts_out = node;
             self.layers_changed();
+            match leaves {
+                _ if !(open && turned) => {}
+                true => self.pop_scope(overlay.id()),
+                false => self.push_scope(overlay.id(), traps),
+            }
         }
     }
 
