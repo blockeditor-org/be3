@@ -27,7 +27,14 @@ fn a_frame_exports_what_it_holds_clipped_to_it() {
     );
     inner.name_holder(frame.id);
     let over_the_edge = CanvasPoint::new(40.0, 0.0);
+    let mut crossing = self::frame(
+        11,
+        CanvasPoint::new(-120.0, -80.0),
+        CanvasPoint::new(60.0, 60.0),
+    );
+    crossing.style.fill = CanvasFill::None;
     let mut editor = vector_editor(&[
+        filled(4, CanvasPoint::new(-60.0, -60.0), colored(9, 9, 9), None),
         frame.clone(),
         filled(1, over_the_edge, colored(250, 0, 0), Some(frame.id)),
         inner.clone(),
@@ -38,13 +45,20 @@ fn a_frame_exports_what_it_holds_clipped_to_it() {
             Some(inner.id),
         ),
         filled(3, CanvasPoint::new(-120.0, 0.0), colored(0, 0, 250), None),
+        crossing.clone(),
+        filled(
+            5,
+            crossing.transform().center,
+            colored(0, 0, 250),
+            Some(crossing.id),
+        ),
     ]);
     editor.click(editor.rect_of("infinite-canvas.canvas").center() + Vec2::new(-160.0, -50.0));
 
     let mut dialog = export_dialog(&mut editor, "png");
     assert_eq!(
         dialog.label("export.note"),
-        "1 thing lies on this frame without being in it, and is left out."
+        "2 things lie on this frame without being in it, and are left out."
     );
     dialog.snapshot("a_frame_exports_what_it_holds_clipped_to_it");
     let exported = copied_export(&mut editor, "png", formats::PNG);

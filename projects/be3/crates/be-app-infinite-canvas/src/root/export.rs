@@ -320,38 +320,36 @@ fn scenes(editor: Editor) -> impl Fn(&ImageExport) -> Ready<(Scene, Images)> {
 }
 
 /// Says how many things lie on the frame an export is of without being in it: the canvas shows them
-/// there, and the export doesn't.
+/// there, and the export doesn't. What lies beneath it, its background covers.
 fn left_out(editor: Editor) -> impl Fn(&ImageExport) -> Option<String> {
-    let entities = Entities::new(editor.content_signal::<CanvasContent>(editor.block_id()));
+    let content = editor.content_signal::<CanvasContent>(editor.block_id());
     move |settings: &ImageExport| {
         let [frame] = settings.items[..] else {
             return None;
         };
-        let all = entities.all();
-        let framed = all.iter().find(|entity| entity.id == frame)?;
-        let area = framed.is_frame().then(|| entity_bounds(framed))?;
-        let count = entities.read(|content| {
+        let lying = content.read(|content| {
             let reader = be_type_infinite_canvas::CanvasReader::new(content);
+            let framed = reader.outline(frame).filter(CanvasEntity::is_frame)?;
+            let area = entity_bounds(&framed);
             let around: HashSet<Uuid> = Canvas::holders(content, frame).collect();
-            let shown = (all.iter())
-                .filter(|entity| !entity.is_hidden() && !entity.is_frame() && !entity.is_group())
-                .filter(|entity| drawn_bounds(entity).touches(area));
-            let apart = shown.filter_map(|entity| {
-                // A group is one thing.
-                let mut thing = entity.id;
-                for holder in Canvas::holders(content, thing).take_while(|id| !around.contains(id))
-                {
-                    if holder == frame {
-                        return None;
-                    }
-                    if reader.is_group(holder) {
-                        thing = holder;
-                    }
-                }
-                Some(thing)
+            let held = Canvas::with_held(content, frame).len();
+            let ids = Canvas::ids(content).into_iter();
+            let over = ids.skip_while(|id| *id != frame).skip(held);
+            let shown = over.filter(|id| {
+                let entity = reader.outline(*id);
+                entity.is_some_and(|entity| {
+                    !entity.is_hidden() && !entity.is_group() && drawn_bounds(&entity).touches(area)
+                })
             });
-            apart.collect::<HashSet<Uuid>>().len()
+            // With what holds it, a group or another frame, it is one thing.
+            let things = shown.map(|id| {
+                let holders = Canvas::holders(content, id);
+                let apart = holders.take_while(|holder| !around.contains(holder));
+                apart.last().unwrap_or(id)
+            });
+            Some(things.collect::<HashSet<Uuid>>().len())
         });
+        let count = lying.ok().flatten()?;
         match count {
             0 => None,
             1 => {

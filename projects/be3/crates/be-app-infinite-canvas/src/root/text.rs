@@ -208,6 +208,10 @@ pub(crate) fn EntityText(
         ))
     });
     let field = NodeRef::new();
+    // Before it takes the keyboard from the one that was typed into, if any.
+    if editing.get_untracked() {
+        state.type_into(field);
+    }
     let grows = create_signal(false);
     let area = live_text(state, id, editing, grows);
     let content = create_signal(Vec2::ZERO);
@@ -236,6 +240,7 @@ pub(crate) fn EntityText(
             return;
         }
         untrack(|| {
+            state.type_into(field);
             if let Some(entry) = state.take_text_entry() {
                 with_document(|document| {
                     document.report_after_layout(move || enter(area, field, entry))
@@ -260,7 +265,7 @@ pub(crate) fn EntityText(
         },
     );
     let left = move |has_focus: bool| {
-        if !has_focus && editing.get_untracked() {
+        if !has_focus && editing.get_untracked() && state.types_into(field) {
             state.finish_text();
         }
     };
