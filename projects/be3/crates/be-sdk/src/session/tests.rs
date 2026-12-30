@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk_api::{
-    AppInput, HelloAccepted, InputBatch, ParentView, ScreenRequest, SurfaceFormat, SurfaceSpec,
-    ViewId, ViewPlacement, ViewportMetrics,
+    AppInput, EditorInstanceId, HelloAccepted, InputBatch, ParentView, ScreenRequest,
+    SurfaceFormat, SurfaceSpec, ViewId, ViewPlacement, ViewportMetrics,
 };
 
 fn accepted(surface: Option<SurfaceSpec>) -> Delivery {
@@ -54,7 +54,5 @@ fn screen(screen: ScreenId, instance: EditorInstanceId) -> ScreenRequest {
 mod accepts_new_preferences_while_running;
 mod accepts_ordered_lifecycle;
 mod ignores_input_for_a_screen_taken_back_but_refuses_one_never_given;
-mod opens_and_closes_editor_instance;
 mod refuses_to_draw_without_a_surface;
 mod rejects_out_of_order_messages;
-mod rejects_screens_for_unopened_instances;

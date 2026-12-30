@@ -595,7 +595,6 @@ impl Screens {
                 );
                 return false;
             }
-            Delivery::New(_) => return false,
             Delivery::Ended(instance) => {
                 self.let_go(instance);
                 return false;
@@ -698,6 +697,9 @@ impl Screens {
                 self.mark(instance);
                 return true;
             }
+            Delivery::Input(AppInput::Surface { instance, event }) => {
+                return self.call(instance, |session| session.surface_event(event));
+            }
             Delivery::Editor(instance, call) => return self.call(instance, call),
             Delivery::Call(call) => {
                 call(self);
@@ -746,7 +748,7 @@ impl Screens {
     pub(crate) fn call(
         &mut self,
         instance: EditorInstanceId,
-        call: crate::wire::EditorCall,
+        call: impl FnOnce(&mut EditorSession),
     ) -> bool {
         let Some(session) = self.sessions.get_mut(&instance) else {
             return false;

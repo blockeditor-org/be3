@@ -1,10 +1,12 @@
 use super::*;
+use be_sdk_api::shell_types::SurfaceEvent;
 
 #[test]
 fn a_root_focuses_the_joined_empty_pane_the_host_focuses() {
     let (mut session, layout) = joined_then_away();
 
-    session.child_focused(joined_body(&session, 9));
+    let body = joined_body(&session, 9);
+    session.surface_event(SurfaceEvent::ChildFocused(body));
     show_docked(&mut session, WIDE, false);
     let pane = layout.state().with_untracked(|state| {
         state

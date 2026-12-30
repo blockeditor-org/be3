@@ -100,7 +100,6 @@ impl HeadlessApp {
     }
 
     pub fn open(&mut self, opening: Opening) -> Result<(), String> {
-        self.receive(Delivery::New(opening.instance))?;
         self.receive(Delivery::Open(opening))
     }
 

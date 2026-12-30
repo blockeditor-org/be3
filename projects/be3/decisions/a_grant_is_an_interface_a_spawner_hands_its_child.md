@@ -127,7 +127,10 @@ has two parts, each served by whoever has what it gives:
   which composites, on the app's own connection. A headless editor (an artifact's exporter, a
   hosted block's component) is an editor the root gives no screens, not a mode the protocol names:
   the root knows which editors it shows, and refuses `denied` what one it shows nowhere tells its
-  shell.
+  shell. What happens to the editor there (a drag over it, a dismissal) is in the app's one stream
+  of input, in order with what the person does, and names the editor as a screen does. A stream for
+  each editor has room of its own, so what it tells would pass the input that waits at the root for
+  a busy app.
 - **An app has one frame loop, not one per editor.** Its screens each name their editor. An app
   draws all its editors in one pass and presents them at once, so two editors of it (a deck and its
   slide's preview) show one edit in the same frame. A surface for each editor would take a draw

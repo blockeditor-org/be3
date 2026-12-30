@@ -422,3 +422,8 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
 - **A reader can't open such a block offline after a restart.** What is kept of a log served in part
   judges no key by itself, so a key from one who is no contact waits until the server is reached. Done
   when: a test restarts a reader offline and the block opens.
+
+## 108. The fixer's check
+
+- **`be-tool-fix-rust-source --check .` calls the test modules of be-wasm-host and beui-platform-winit unsorted**
+  (their `src/tests.rs`), which `./scripts/verify` leaves as they are. Seen. Done when: the two agree.

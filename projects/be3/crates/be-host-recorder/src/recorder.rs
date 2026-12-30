@@ -824,7 +824,9 @@ impl Tape for Recording {
                     let mut events = batch.events.iter();
                     events.any(|event| is_of_the_person(&event.input))
                 }
-                AppInput::RunAction { .. } | AppInput::NodeAction { .. } => false,
+                AppInput::RunAction { .. }
+                | AppInput::NodeAction { .. }
+                | AppInput::Surface { .. } => false,
             }) {
                 self.in_front();
             }

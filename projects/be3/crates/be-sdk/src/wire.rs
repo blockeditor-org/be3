@@ -1,4 +1,8 @@
-use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    rc::Rc,
+};
 
 use be_sdk_api::AppInput;
 use be_sdk_api::EditorInstanceId;
@@ -27,7 +31,6 @@ use be_sdk_api::ops::guest::with_parent;
 use be_sdk_api::shell::guest as shell;
 use be_sdk_api::shell_types::DialogRequest;
 use be_sdk_api::shell_types::EditorEvent;
-use be_sdk_api::shell_types::SurfaceEvent;
 
 use be_wasm_sandbox_api::held::guest::Held;
 
@@ -50,8 +53,7 @@ pub(crate) enum Delivery {
     /// Has the editors send what they hold back to send later, answered once they sent it.
     PutAway(Sender<()>),
     Shutdown,
-    /// An editor the host opens, whose `Open` follows once what serves it says what it opens as.
-    New(EditorInstanceId),
+    /// An editor the host opened, once what serves it said what it opens as.
     Open(Opening),
     /// An editor is to open anew: an `Open` follows at once.
     Ended(EditorInstanceId),
@@ -89,7 +91,6 @@ impl Delivery {
             Self::Draw { .. } => "a draw request",
             Self::PutAway(_) => "a put-away",
             Self::Shutdown => "a shutdown",
-            Self::New(_) => "an editor instance",
             Self::Open(_) => "what an editor opens as",
             Self::Ended(_) => "an editor's end",
             Self::Close(..) => "a close",
@@ -207,7 +208,8 @@ struct Exports(Shared);
 
 pub(crate) struct OpenEditor {
     wire: Shared,
-    instance: EditorInstanceId,
+    /// Which editor it is, once what serves it said what it opens as.
+    instance: Rc<Cell<Option<EditorInstanceId>>>,
     /// Holds the editor's grant, and says once it let go of it.
     holding: Task,
     let_go: RefCell<Option<Oneshot<()>>>,
@@ -224,8 +226,9 @@ impl paintings::Guest for Exports {
 impl Guest for Exports {
     type Editor = OpenEditor;
 
-    fn new_editor(&self, _: OpId, instance: EditorInstanceId, grant: String) -> OpenEditor {
-        self.0.push(Delivery::New(instance));
+    fn new_editor(&self, editor: OpId, grant: String) -> OpenEditor {
+        let instance = Rc::default();
+        let opened = Rc::clone(&instance);
         let (holds, let_go) = oneshot::<()>();
         let wire = self.0.clone();
         OpenEditor {
@@ -233,7 +236,7 @@ impl Guest for Exports {
             instance,
             holding: crate::asked::spawn(async move {
                 let _held = holds;
-                wire.hold(instance, grant).await;
+                wire.hold(editor, grant, &opened).await;
             }),
             let_go: RefCell::new(Some(let_go)),
         }
@@ -241,38 +244,6 @@ impl Guest for Exports {
 
     fn screens(&self, screens: Vec<ScreenRequest>) -> LocalFuture<()> {
         self.0.push(Delivery::Screens(screens));
-        Box::pin(std::future::ready(()))
-    }
-
-    fn surface_event(&self, instance: EditorInstanceId, event: SurfaceEvent) -> LocalFuture<()> {
-        let wire = &self.0;
-        match event {
-            SurfaceEvent::Dismiss => wire.call(instance, |session| session.dismiss()),
-            SurfaceEvent::StopPresenting => {
-                wire.call(instance, |session| session.stop_presenting());
-            }
-            SurfaceEvent::ChildDetails(child) => {
-                wire.call(instance, move |session| session.child_details(child));
-            }
-            SurfaceEvent::ChildFocused(child) => {
-                wire.call(instance, move |session| session.child_focused(child));
-            }
-            SurfaceEvent::Docks(updates) => {
-                wire.call(instance, move |session| {
-                    session.host().receive_dock_updates(updates);
-                });
-            }
-            SurfaceEvent::Drag(drag) => {
-                wire.call(instance, move |session| {
-                    session.drag_heard(crate::toolkit::DragHeard::Over(drag));
-                });
-            }
-            SurfaceEvent::DragEnded { taken } => {
-                wire.call(instance, move |session| {
-                    session.drag_heard(crate::toolkit::DragHeard::Ended { taken });
-                });
-            }
-        }
         Box::pin(std::future::ready(()))
     }
 
@@ -315,25 +286,24 @@ impl Guest for Exports {
 }
 
 impl Shared {
-    /// Holds the grant `grant` the editor `instance` is served by, and hands its session what
-    /// it is told under it, until it is closed: what serves it ends the hold to have it open
-    /// anew, as what a new one is answered.
-    async fn hold(self, instance: EditorInstanceId, grant: String) {
-        let mut opened = false;
+    /// Holds the grant `grant` the editor open as `editor` is served by, and hands its session
+    /// what it is told under it, until it is closed: what serves it ends the hold to have it open
+    /// anew, as what a new one is answered. Says in `opened` which editor it is.
+    async fn hold(self, editor: OpId, grant: String, opened: &Cell<Option<EditorInstanceId>>) {
         loop {
             let held = Held::new(grant.clone());
             let under = held.op();
-            crate::asked::held(instance, under);
-            match with_parent(under, shell::opening).await {
-                Ok(opening) => {
-                    if std::mem::replace(&mut opened, true) {
-                        self.push(Delivery::Ended(instance));
-                    }
-                    self.push(Delivery::Open(opening));
-                }
+            let opening = match with_parent(under, shell::opening).await {
+                Ok(opening) => opening,
                 Err(OpError::Canceled) => continue,
                 Err(_) => return,
+            };
+            let instance = opening.instance;
+            crate::asked::held(instance, editor, under);
+            if opened.replace(Some(instance)).is_some() {
+                self.push(Delivery::Ended(instance));
             }
+            self.push(Delivery::Open(opening));
             let wire = self.clone();
             follow(with_parent(under, shell::child_statuses), move |statuses| {
                 wire.call(instance, move |session| {
@@ -402,15 +372,26 @@ impl Shared {
 
 impl GuestEditor for OpenEditor {
     fn on_drop(&self) -> LocalFuture<()> {
-        let (sender, closed) = oneshot();
-        self.wire.push(Delivery::Close(self.instance, sender));
-        let (instance, holding) = (self.instance, self.holding.clone());
+        let closed = self.instance.get().map(|instance| {
+            let (sender, closed) = oneshot();
+            self.wire.push(Delivery::Close(instance, sender));
+            (instance, closed)
+        });
+        let holding = self.holding.clone();
         let let_go = self.let_go.take().expect("an editor closes once");
         Box::pin(async move {
-            closed.await;
+            let instance = match closed {
+                Some((instance, closed)) => {
+                    closed.await;
+                    Some(instance)
+                }
+                None => None,
+            };
             holding.cancel();
             let_go.await;
-            crate::asked::closed(instance);
+            if let Some(instance) = instance {
+                crate::asked::closed(instance);
+            }
         })
     }
 }

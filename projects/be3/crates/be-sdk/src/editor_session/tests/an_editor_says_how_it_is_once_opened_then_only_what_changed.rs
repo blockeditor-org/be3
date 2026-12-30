@@ -22,12 +22,12 @@ fn an_editor_says_how_it_is_once_opened_then_only_what_changed() {
 
     session.editor().present(true);
     assert_eq!(said(&mut session), [(false, true)]);
-    session.stop_presenting();
+    session.surface_event(SurfaceEvent::StopPresenting);
     assert_eq!(said(&mut session), [(false, false)]);
 
     session.editor().present(true);
     assert_eq!(said(&mut session), [(false, true)]);
-    session.stop_presenting();
+    session.surface_event(SurfaceEvent::StopPresenting);
     session.editor().present(true);
     assert_eq!(said(&mut session), [(false, false), (false, true)]);
     assert_eq!(said(&mut session), []);
