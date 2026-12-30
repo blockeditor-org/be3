@@ -1086,6 +1086,29 @@ impl Entities {
         self.each_untracked(self.listed_untracked(self.touching(rect)))
     }
 
+    /// What lies wholly within `frame` of what holds that too, in the order it is drawn.
+    pub(crate) fn lying_in(&self, frame: Uuid) -> Vec<Uuid> {
+        let Some(framed) = self.get_untracked(frame) else {
+            return Vec::new();
+        };
+        let area = entity_bounds(&framed);
+        let beside: Selection = self.read(|content| {
+            let drawn = self.touching(area).into_iter();
+            // A group draws nothing itself.
+            let beside = |id| {
+                std::iter::once(id)
+                    .chain(Canvas::holders(content, id))
+                    .find(|id| Canvas::holder_of(content, *id) == Some(framed.holder()))
+            };
+            drawn.filter_map(beside).filter(|id| *id != frame).collect()
+        });
+        let within = |entity: &CanvasEntity| {
+            !entity.is_hidden() && !entity.is_locked() && area.contains_rect(entity_bounds(entity))
+        };
+        let beside = self.among_untracked(&beside).into_iter();
+        beside.filter(within).map(|entity| entity.id).collect()
+    }
+
     /// What the entities draw, the draft among them (`drawn_bounds`).
     pub(crate) fn extent(&self) -> Option<WorldRect> {
         let drafted = self.draft.with(|draft| draft.as_ref().map(drawn_bounds));

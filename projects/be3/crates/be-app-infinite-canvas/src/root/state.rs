@@ -3713,6 +3713,11 @@ impl CanvasState {
                     CanvasShape::Text => self.draft_text(entity, start),
                     _ => self.put_live(vec![entity], &Rasters::new(), Some(start)),
                 }
+                if shape == CanvasShape::Frame {
+                    let ids = self.entities.lying_in(created);
+                    let (holder, below) = (Some(created), None);
+                    self.hold(InfiniteCanvasOperation::Place { ids, holder, below });
+                }
                 self.select_added(created, shape);
                 if !self.tool_locked.get_untracked() {
                     self.put_down_tool();
