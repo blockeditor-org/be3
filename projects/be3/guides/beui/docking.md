@@ -78,6 +78,9 @@ differs (an editor's stage and side panel are about ten lines, projects/be3/guid
   filling it, padding inside, `DockPanel` in `styled.rs`) unless the tab is `bare`.
 - `chrome` marks a pane declared only while the frame shows its chrome (`provide_dock_chrome`,
   which be-sdk-beui provides from `Editor::chrome_shown`); a split left with one child is that child.
+  A `DockBar` so marked stays declared, which keeps where the person moved it, and is empty but
+  while `Editor::bars_kept`. That holds while a child has the frame too: the host leaves the bar out
+  until the child gives the frame back, and it is there in that same frame.
 - A split with no `size` gives `SIDE_PANEL_WIDTH` to the side without the stage, and halves when it
   has none.
 

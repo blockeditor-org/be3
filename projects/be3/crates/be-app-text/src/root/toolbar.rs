@@ -1,7 +1,7 @@
 use be_sdk_beui::BlockParent;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::icons::Glyph;
-use be_sdk_beui::{BlockFilter, EditorExt, LiveExt, be_sdk_ui::BlockLabel};
+use be_sdk_beui::{BlockFilter, EditorExt, be_sdk_ui::BlockLabel};
 use beui::Key;
 use beui::NodeId;
 use beui::icons::{
@@ -211,11 +211,10 @@ pub(crate) fn FormatBar(state: State, insert: Action, formats: Vec<Action>) -> N
 /// Whether the format bar has anything to offer: the Markdown formats, or Done to put away an
 /// on-screen keyboard.
 pub(crate) fn format_bar_shown(state: State) -> Memo<bool> {
-    let chrome = state.editor.chrome_shown().signal();
     let hex = state.hex_view;
     let touch = state.text.touch_mode();
     let markdown = markdown_shown(state);
-    create_memo(move || chrome.get() && !hex.get() && (markdown.get() || touch.get()))
+    create_memo(move || !hex.get() && (markdown.get() || touch.get()))
 }
 
 fn markdown_shown(state: State) -> Memo<bool> {

@@ -9,7 +9,7 @@ fn a_child_taking_its_placers_frame_is_asked_for_that_frame_with_its_place_as_co
     owner.top_bar = TopBar::Shown;
     let mut placer = child_screen(&owner, EditorInstanceId(1), 2.0, 1.0);
     if let Some(frame) = placer.frame.as_mut() {
-        frame.chrome = FrameChrome::None;
+        frame.chrome = FrameChrome::Held;
     }
     let mut card = placed(rect((40.0, 30.0), (140.0, 90.0)), entered(1));
     card.clip = rect((40.0, 30.0), (120.0, 90.0));

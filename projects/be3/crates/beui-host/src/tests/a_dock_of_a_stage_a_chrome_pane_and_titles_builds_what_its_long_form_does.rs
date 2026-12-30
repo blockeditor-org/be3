@@ -9,7 +9,8 @@ use crate::styled::{Frame as PanelFrame, Scroll, Space};
 /// The short form: a stage, a pane the frame's chrome hides, titles, and nothing else.
 fn short(chrome: Signal<bool>, dock: NodeRef) -> Document {
     build_node(move || {
-        provide_dock_chrome(create_memo(move || chrome.get()));
+        let shown = create_memo(move || chrome.get());
+        provide_dock_chrome(shown, shown);
         view! {
             <dock_host::styled::DockHost @node_ref=&dock>
                 <Docking>

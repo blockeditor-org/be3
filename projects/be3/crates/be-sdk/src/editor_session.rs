@@ -8,9 +8,9 @@ use be_sdk_api::shell_types::{ActionOf, ShellMessage, SurfaceEvent, ViewEnd};
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildId, ChildPlacement, ChildPlacements,
     ChildStatus, DockTabPath, EditorContext, EditorInstanceId, EditorReport, EditorShown,
-    EditorState, Failure, FrameChrome, FrameReport, HostView, MAX_CHILDREN, MAX_COLLECTION_ITEMS,
-    MenuEntry, Occluder, OpeningKind, ParentView, ScreenPlacement, ScreenRequest, ScreenWindow,
-    TimedInput, View, ViewEffects, ViewId, ViewPlacement, ViewReport, ViewSize, ViewportMetrics,
+    EditorState, Failure, FrameReport, HostView, MAX_CHILDREN, MAX_COLLECTION_ITEMS, MenuEntry,
+    Occluder, OpeningKind, ParentView, ScreenPlacement, ScreenRequest, ScreenWindow, TimedInput,
+    View, ViewEffects, ViewId, ViewPlacement, ViewReport, ViewSize, ViewportMetrics,
 };
 use be_sdk_ui::BlockCatalog;
 use std::{
@@ -874,8 +874,7 @@ impl EditorSession {
             _ => false,
         };
         if frames {
-            self.host
-                .set_chrome_shown(context.spec.chrome == FrameChrome::Drawn);
+            self.host.set_chrome(context.spec.chrome);
         }
         if frames {
             self.host.set_frame_anchor(context.spec.anchor);

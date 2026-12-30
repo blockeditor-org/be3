@@ -64,11 +64,10 @@ pub fn PeopleBar(
     go: Callback<u64>,
 ) -> DynamicSegment<DockNode> {
     let people = people::<UserActive>(editor);
-    let chrome = editor.chrome_shown().signal();
-    let shown = create_memo(move || chrome.get() && people.with(|people| !people.is_empty()));
+    let shown = create_memo(move || people.with(|people| !people.is_empty()));
     view! {
         <Show value={shown}>
-            <DockBar id="people" parent placement>
+            <DockBar id="people" parent placement chrome=true>
                 <People people placed go />
             </DockBar>
         </Show>
