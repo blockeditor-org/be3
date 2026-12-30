@@ -224,6 +224,8 @@ pub type PlacingView = (u64, u64, u64);
 pub struct Placed {
     pub placers: std::collections::HashMap<(u64, u64), (u64, u64)>,
     pub shown: std::collections::HashMap<PlacingView, Vec<ShownChild>>,
+    /// The editors that only draw a preview.
+    previewing: std::collections::HashSet<(u64, u64)>,
 }
 
 impl Placed {
@@ -249,6 +251,19 @@ impl Placed {
                         .insert((opened.instance, opened.editor), placer);
                 }
             }
+        }
+        let previewing = self
+            .shown
+            .values()
+            .flatten()
+            .filter(|child| child.preview != ShownPreview::None)
+            .filter_map(|child| child.shown_in.as_ref())
+            .map(|shown| (shown.instance, shown.editor))
+            .collect();
+        if self.previewing != previewing {
+            self.previewing = previewing;
+            // Which blocks are open in an editor here, for their host components, changed too.
+            crate::serving::roles_changed();
         }
         view
     }
@@ -280,15 +295,9 @@ impl Placed {
     }
 
     /// Whether the editor `opened` only draws a preview: a picture in its placer's view, which
-    /// closing its block elsewhere leaves.
+    /// closing its block elsewhere leaves, and for which this device does not host the block.
     pub fn previews(&self, opened: &(u64, u64)) -> bool {
-        self.shown.values().flatten().any(|child| {
-            child.preview != ShownPreview::None
-                && child
-                    .shown_in
-                    .as_ref()
-                    .is_some_and(|shown| (shown.instance, shown.editor) == *opened)
-        })
+        self.previewing.contains(opened)
     }
 
     /// The views showing a child whose block's error (`error`, a revision's that cannot be read)
