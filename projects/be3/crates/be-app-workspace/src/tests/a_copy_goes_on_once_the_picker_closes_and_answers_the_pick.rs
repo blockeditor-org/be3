@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::styled::LOADING_GRACE;
 use be_sdk_beui::beui::{Key, Modifiers};
 use be_sdk_beui::{BlockParent, ImportedBlock};
 use be_sdk_test::HostCall;
@@ -22,7 +23,13 @@ fn a_copy_goes_on_once_the_picker_closes_and_answers_the_pick() {
             _ => None,
         });
         let reply = asked.next().expect("the host is asked for a copy");
-        assert!(fixture.says("Importing\u{2026}") && !fixture.says("Weekly plan"));
+        assert!(
+            fixture.says("Weekly plan"),
+            "what comes at once says nothing"
+        );
+        fixture.test.advance(LOADING_GRACE);
+        fixture.settle();
+        assert!(fixture.says("Making\u{2026}") && !fixture.says("Weekly plan"));
         (fixture, reply)
     };
 

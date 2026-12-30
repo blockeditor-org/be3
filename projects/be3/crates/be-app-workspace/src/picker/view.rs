@@ -39,9 +39,14 @@ pub fn PickerView(picker: Picker) -> NodeId {
         picker.late();
         None
     });
+    let busy = picker.busy();
+    create_effect(move || {
+        if busy.get() {
+            grace.start(LOADING_GRACE);
+        }
+    });
     create_effect(move || {
         if making.get() {
-            grace.start(LOADING_GRACE);
             keep(toolkit.on_dismiss(move |()| act.call(PickAction::Close)));
         }
     });
