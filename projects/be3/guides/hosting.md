@@ -324,7 +324,9 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
 3. copies `be-server` and `build-info.json` to the VPS, stops the unit, swaps the files, starts it
    and waits until it answers. If it doesn't, as when it refuses the data an older build left, the
    last build's files are put back, the unit's log is printed and the deployment fails before step 4.
-   An app of another build is refused, so everyone needs the new download once this is done;
+   An app of another build is refused, so everyone needs the new download once this is done: it
+   goes on with what its device keeps, says so, and offers the page its `build-info.json` names
+   (`downloads`), or a page its Reload;
 4. then publishes the mutable files, which the CDN keeps for 10 seconds, so nothing is purged: `/index.html` with a
    `<base href="/data/BUILD/web/">`, and under `live/` the unlinked `live/downloads.html` and
    `live/be-release`, the build id `./projects/be3/scripts/be` downloads `be` for (projects/be3/guides/tracker.md). Nothing

@@ -634,6 +634,14 @@ impl Link {
     pub fn cut(&self) {
         self.wire.cut();
     }
+
+    /// Has the server greet this device's new connections as another build than it is, while
+    /// `another`: as one updated before the device, once its connections so far are `cut`.
+    pub fn serve_as_another_build(&self, another: bool) {
+        self.wire
+            .another_build
+            .store(another, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// What a network in memory does to the connections it carries: the server's own
@@ -655,6 +663,8 @@ struct Wire {
     refusing: Arc<Mutex<Option<Refused>>>,
     /// Which requests a pipe answers itself, and with what (`answer`).
     answering: Answering,
+    /// Whether its new connections reach a server of another build (`Link::serve_as_another_build`).
+    another_build: std::sync::atomic::AtomicBool,
 }
 
 type Answering = Arc<Mutex<Option<(Refused, Vec<u8>)>>>;
@@ -725,6 +735,8 @@ impl Wire {
         let mut stalls = self.stalls.0.subscribe();
         let refusing = Arc::clone(&self.refusing);
         let answering = Arc::clone(&self.answering);
+        let hidden = (self.another_build.load(Ordering::SeqCst))
+            .then(|| be_lib_build_id::current().expect("a test has a build"));
         handle.spawn(async move {
             // Any cut since the pipe was made ends it: dropping both ends, the device reads the
             // end of its stream. A stall stops it carrying anything, both ends held open, until a
@@ -735,7 +747,7 @@ impl Wire {
                 _ = stalls.changed() => {
                     let _ = cuts.changed().await;
                 }
-                _ = pipe(&mut near, &mut far, late, &refusing, &answering) => {}
+                _ = pipe(&mut near, &mut far, late, &refusing, &answering, hidden) => {}
             }
         });
         Some(device)
@@ -744,13 +756,15 @@ impl Wire {
 
 /// Carries bytes both ways between `near` and `far` until either ends, what `far` sends each
 /// held as many polls as `late` says, in order, and ends once `near` sends a request `refusing`
-/// refuses. What `answering` matches it answers itself, ahead of `far`, which hears it too.
+/// refuses. What `answering` matches it answers itself, ahead of `far`, which hears it too. The
+/// build `hidden` reads as another's in what `far` sends.
 async fn pipe(
     near: &mut tokio::io::DuplexStream,
     far: &mut tokio::io::DuplexStream,
     mut late: Option<(u64, tokio::sync::watch::Receiver<u64>)>,
     refusing: &Mutex<Option<Refused>>,
     answering: &Mutex<Option<(Refused, Vec<u8>)>>,
+    hidden: Option<&str>,
 ) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let (mut near_reads, mut near_writes) = tokio::io::split(near);
@@ -809,6 +823,13 @@ async fn pipe(
                 true => std::mem::take(&mut *lock(&answers)),
                 false => Vec::new(),
             };
+            if let Some(build) = hidden
+                && let Some(at) =
+                    (bytes[..read].windows(build.len())).position(|part| part == build.as_bytes())
+            {
+                // As long as it was, so messages keep their lengths.
+                bytes[at..at + build.len()].fill(b'x');
+            }
             messages.starts(&bytes[..read]);
             sent.extend_from_slice(&bytes[..read]);
             if near_writes.write_all(&sent).await.is_err() {

@@ -1859,6 +1859,7 @@ dependencies = [
  "be-block-commit",
  "be-block-fault-relay",
  "be-block-protocol",
+ "be-lib-build-id",
  "be-lib-sqlite-schema",
  "be-server",
  "be-sim",

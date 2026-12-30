@@ -388,6 +388,13 @@ pub(super) fn host_view(core: &Platform) -> HostView {
         #[cfg(target_arch = "wasm32")]
         login_session: false,
         keeps_super: cfg!(windows),
+        // The page itself always comes from the network when there is one (web/sw.js).
+        #[cfg(target_arch = "wasm32")]
+        update: Some(be_wasm_root_api::Update::Reload),
+        #[cfg(not(target_arch = "wasm32"))]
+        update: (be_lib_build_id::metadata().ok())
+            .and_then(|build| build.downloads.clone())
+            .map(be_wasm_root_api::Update::Page),
     }
 }
 

@@ -46,6 +46,7 @@ fn the_downloads_name_where_this_builds_be_and_apps_are() {
     let release = Release {
         terminal_hosts: hosts.clone(),
         apps: Some(apps.clone()),
+        downloads: Some("https://be3.example/live/downloads.html".to_owned()),
     };
 
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
@@ -78,6 +79,7 @@ fn the_downloads_name_where_this_builds_be_and_apps_are() {
     let metadata = be_lib_build_id::Metadata::parse(&json).unwrap();
     assert_eq!(metadata.terminal_hosts, hosts);
     assert_eq!(metadata.apps, Some(apps.clone()));
+    assert_eq!(metadata.downloads, release.downloads);
     assert_eq!(
         be_lib_build_id::Metadata::parse(&metadata.for_be())
             .unwrap()
