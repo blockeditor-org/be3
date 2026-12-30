@@ -2,15 +2,17 @@
 // streets, and everything that hangs or grows moving in the breeze. Where the sky is open is looked up in a picture of the city from above.
 const AIR9 = { n: 1024, lo: -40, span: 300, of: PS.map(() => ({ wet: 0, rain: 0, mist: 0, wind: 0 })), drip: null, slice: 0, top: null, near: 0 };
 /** The mist between the eye and a point w: thick in the streets, thin a few metres up, none below them and none between the platforms, where there is no air. Whatever is drawn asks
- *  here and nowhere else, the sky too (skyVeil), and all that counts is where it is: otherwise things stand out from what is beside them. Indoors it begins outside the walls of the
- *  house one is in: uHome is the middle of that and which way it lies, uHalf half its size and from which height to which, uShut how much of that holds, for doorways. */
+ *  here and nowhere else, the sky too (skyVeil), and all that counts is where it is: otherwise things stand out from what is beside them. Of the way through the house one is in
+ *  only two fifths count: uHome is the middle of that and which way it lies, uHalf half its size and from which height to which, uShut how much of that holds, for doorways. The circle is wide enough for all that stands out over the edge. */
 const GLSL_MIST = `uniform vec4 uAir[int(PLN)],uHome,uHalf; uniform vec2 uAny; uniform float uShut;
+/** How much of it there is over a stretch of the way, which climbs by h from end to end. */
+highp float mistOver(highp float t0,highp float t1,highp float h){highp float a=max(uEye.y+h*t0,-1.)*.2,b=max(uEye.y+h*t1,-1.)*.2;return (t1-t0)*(abs(a-b)<.02?exp(-a):(exp(-a)-exp(-b))/(b-a));}
 highp float mistTo(highp vec3 w){highp vec3 d=w-uEye;highp float D=length(d),s=0.,in0=0.;
   if(uShut>.001){highp vec2 o=uEye.xz-uHome.xy;highp mat2 R=mat2(uHome.z,-uHome.w,uHome.w,uHome.z);highp vec3 e=vec3(R*d.xz,d.y),p=vec3(R*o,uEye.y);e+=vec3(lessThan(abs(e),vec3(1e-3)))*2e-3;
-    highp vec3 k=(mix(vec3(-uHalf.xy,uHalf.z),vec3(uHalf.xy,uHalf.w),greaterThan(e,vec3(0)))-p)/e;in0=clamp(min(k.x,min(k.y,k.z)),0.,1.)*uShut;if(in0>=1.)return 0.;}
-  for(int i=0;i<int(PLN);i++){highp float m=uAir[i].z;if(m<.004)continue;highp vec2 o=uEye.xz-vec2(platX(float(i)),0.);highp float A=dot(d.xz,d.xz)+1e-4,B=dot(o,d.xz),q=B*B-A*(dot(o,o)-1.0e4);if(q<=0.)continue;
-    q=sqrt(q);highp float t0=max((-B-q)/A,in0),t1=min((q-B)/A,1.),y=abs(d.y)<1e-3?1e-3:d.y,k=(-1.2-uEye.y)/y;if(y>0.)t0=max(t0,k);else t1=min(t1,k);if(t1<=t0)continue;
-    highp float a=max(uEye.y+d.y*t0,-1.)*.2,b=max(uEye.y+d.y*t1,-1.)*.2;s+=m*max((t1-t0)*D-2.5,0.)*(abs(a-b)<.02?exp(-a):(exp(-a)-exp(-b))/(b-a));}
+    highp vec3 k=(mix(vec3(-uHalf.xy,uHalf.z),vec3(uHalf.xy,uHalf.w),greaterThan(e,vec3(0)))-p)/e;in0=clamp(min(k.x,min(k.y,k.z)),0.,1.);}
+  for(int i=0;i<int(PLN);i++){highp float m=uAir[i].z;if(m<.004)continue;highp vec2 o=uEye.xz-vec2(platX(float(i)),0.);highp float A=dot(d.xz,d.xz)+1e-4,B=dot(o,d.xz),q=B*B-A*(dot(o,o)-1.5e4);if(q<=0.)continue;
+    q=sqrt(q);highp float t0=max((-B-q)/A,0.),t1=min((q-B)/A,1.),y=abs(d.y)<1e-3?1e-3:d.y,k=(-1.2-uEye.y)/y;if(y>0.)t0=max(t0,k);else t1=min(t1,k);if(t1<=t0)continue;
+    highp float l=mistOver(t0,t1,d.y)-uShut*.6*mistOver(t0,max(t0,min(t1,in0)),d.y);s+=m*max(l*D-2.5*exp(-max(uEye.y+d.y*t0,-1.)*.2),0.);}
   if(s<=0.)return 0.;highp vec2 u=uEye.xz+d.xz*min(1.,18./max(D,.01));return 1.-exp(-s*.062*(.55+.9*vn(u*.09+vec2(uTime*.03,uTime*.012))));}
 vec3 mistC(){return mix(vec3(.10,.105,.125),vec3(.66,.73,.82),uDay);}
 vec3 misted(vec3 c,highp vec3 w){return uAny.y<.004?c:mix(c,mistC(),mistTo(w));}
@@ -85,16 +87,18 @@ function rainMesh() {
 /** The edges nearby that something may drip from. */
 function dripsNear(x, z) { const D = AIR9.mesh.geometry.attributes.dr, A = D.array, o = []; if (AIR9.drip) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const L = AIR9.drip.get((Math.floor(x / 8) + a) * 4096 + Math.floor(z / 8) + b); if (L) for (let i = 0; i < L.length; i += 4) { const d = (L[i] - x) ** 2 + (L[i + 2] - z) ** 2; if (d < 170) o.push([d, L, i]); } } o.sort((p, q) => p[0] - q[0]); for (let i = 0; i < 200; i++) { const q = o[Math.floor(i * Math.max(1, o.length / 200))], k = (3200 + i) * 4; if (q && i < o.length) for (let j = 0; j < 4; j++) A[k + j] = q[1][q[2] + j]; else A[k + 3] = -99; } D.needsUpdate = true; }
 // ---------- once a picture
+/** The building one is in, if there is a room round one: not on its open roof. */
+const housed = () => P.in && P.in.rooms[Math.floor(P.y / FH + .1)] ? P.in : null;
 /** Tells the mist which walls keep it out; going through a door takes a moment. */
 function shutIn(shut, dt) {
-  const v = U.uShut.value; U.uShut.value = dt > .2 ? +shut : shut ? Math.min(1, v + dt * 2.5) : Math.max(0, v - dt * 2.5); if (!shut) return; const b = P.in, h = P.house, C = U.uHome.value, H = U.uHalf.value;
+  const v = U.uShut.value; U.uShut.value = dt > .2 ? +shut : shut ? Math.min(1, v + dt * 2.5) : Math.max(0, v - dt * 2.5); if (!shut) return; const b = housed(), h = P.house, C = U.uHome.value, H = U.uHalf.value;
   if (b) { const F = b.F, E = ext(b, clamp(Math.floor(P.y / FH + .1), b.lo, b.hi - 1)), [ox, oz] = toW(F, 0, 0), [ax, az] = toW(F, 1, 0), [x, z] = toW(F, (E[0] + E[2]) / 2, (E[1] + E[3]) / 2); C.set(x, z, ax - ox, az - oz); H.set((E[2] - E[0]) / 2, (E[3] - E[1]) / 2, b.lo * FH - 1, b.hi * FH + 1); }
   else if (h && !P.train) { let a = 1e9, c = 1e9, d = -1e9, e = -1e9; for (const [x, z] of h.fp) { a = Math.min(a, x); d = Math.max(d, x); c = Math.min(c, z); e = Math.max(e, z); } C.set((a + d) / 2, (c + e) / 2, 1, 0); H.set((d - a) / 2, (e - c) / 2, h.y - .5, h.y + h.n * h.fh + 1); }
-  else { const q = camera.position, r = P.train ? 9 : 25; C.set(q.x, q.z, 1, 0); H.set(r, r, q.y - 6, q.y + 6); }
+  else { const q = camera.position, r = P.train ? 9 : 12; C.set(q.x, q.z, 1, 0); H.set(r, r, q.y - 6, q.y + 6); }
 }
 function weatherStep(dt) {
   const A = AIR9, x = camera.position.x, z = camera.position.z, y = camera.position.y, p = platAt(x); let any = 0, fog = 0; if (!A.mesh) rainMesh(); if (!A.veil) skyVeil(); topsHome();
-  for (const q of PS) { const w = A.of[q]; Object.assign(w, airOf(q)); U.uAir.value[q].set(w.wet, w.rain, Math.max(w.mist, w.rain * .1 /* the veil of the rain itself */), w.wind); any = Math.max(any, w.wet); fog = Math.max(fog, w.mist, w.rain * .1); } U.uAny.value.set(any, fog); A.veil.visible = fog > .004; const N = A.of[p], shut = !!(P.in || P.house || P.train || y < -1 || roomBelow(x, y - 1.5, z)); shutIn(shut, dt);
+  for (const q of PS) { const w = A.of[q]; Object.assign(w, airOf(q)); U.uAir.value[q].set(w.wet, w.rain, Math.max(w.mist, w.rain * .1 /* the veil of the rain itself */), w.wind); any = Math.max(any, w.wet); fog = Math.max(fog, w.mist, w.rain * .1); } U.uAny.value.set(any, fog); A.veil.visible = fog > .004; const N = A.of[p], shut = !!(housed() || P.house || P.train || y < -1 || roomBelow(x, y - 1.5, z)); shutIn(shut, dt);
   WETTING.over = inTheRain; WETTING.rain = N.rain > .05; WETTING.wet = N.wet > .35;
   A.mesh.visible = N.wet > .06 && y > -1 && !P.hull; if (A.mesh.visible) { const u = A.uniforms; u.uRight.value.set(1, 0, 0).applyQuaternion(camera.quaternion).setY(0).normalize(); u.uLift.value = game.eyeUp || 0; A.near -= dt; if (A.near <= 0 || Math.hypot(x - A.x, z - A.z) > 3) { A.near = 1; A.x = x; A.z = z; dripsNear(x, z); } }
   // what it sounds like: hissing on stone out of doors, drumming on a roof close above, a murmur behind the wall

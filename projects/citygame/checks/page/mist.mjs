@@ -6,8 +6,8 @@ export default async (p, ok, { part = 0 } = {}) => {
     document.querySelector("#go").click(); window.requestAnimationFrame = () => 0; started = true; paused = false; PACE.given = 9; stepPlayer = () => {};
     for (const k of PICTURE) SET[k] = k === "lamps" || (full && k !== "haze"); applySettings();
     const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4), draw = renderer.render, V = benchViews(), out = [];
-    const sky = PLACES.filter((q) => q.type === "out" && q.p === 0 && q.slots.length)[0].slots, open = sky[(sky.length * 0.6) | 0], at = (n) => { const v = V.find((q) => q[0] === n); return { x: v[1], y: v[2] + 0.02, z: v[3], yaw: 1.44 }; };
-    for (const [name, s, yaw, pitch] of [["Lantern street", at("Lantern street"), 1.44, 0], ["Mast street", at("Mast street"), 1.44, 0], ["Mast street, up to the sky", at("Mast street"), -1.7, 0.35], ["open sky", open, open.yaw ?? 0, 0.1]]) {
+    const rim = PLACES.filter((q) => q.type === "farm" && q.out && q.slots.length)[0].slots[0], sky = PLACES.filter((q) => q.type === "out" && q.p === 0 && q.slots.length)[0].slots, open = sky[(sky.length * 0.6) | 0], at = (n) => { const v = V.find((q) => q[0] === n); return { x: v[1], y: v[2] + 0.02, z: v[3], yaw: 1.44 }; };
+    for (const [name, s, yaw, pitch] of [["Lantern street", at("Lantern street"), 1.44, 0], ["glasshouse over the rim", rim, 3.6, 0], ["Mast street, up to the sky", at("Mast street"), -1.7, 0.35], ["open sky", open, open.yaw ?? 0, 0.1]]) {
       const shot = (thick) => { // from one picture to the next only the mist is different
         U.uAny.value.y = thick; U.uAir.value.forEach((a, i) => { a.z = i === GIANT.p ? 0 : thick; }); AIR9.veil.visible = thick > 0; AIR9.mesh.visible = false; post.render(1e-9); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px.slice();
       };
