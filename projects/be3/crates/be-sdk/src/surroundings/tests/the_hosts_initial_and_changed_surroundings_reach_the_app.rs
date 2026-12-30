@@ -19,7 +19,7 @@ fn the_hosts_initial_and_changed_surroundings_reach_the_app() {
     app.accept(be_wasm_schema::decode(&be_wasm_schema::encode(&accept).unwrap()).unwrap())
         .unwrap();
     assert_eq!(host_preferences(), initial.preferences);
-    assert_eq!(utc_offset(), initial.utc_offset);
+    assert_eq!(host_utc_offset(), initial.utc_offset);
     let changed = Surroundings {
         preferences: Preferences {
             theme: ThemeKind::EPaper,
@@ -31,5 +31,5 @@ fn the_hosts_initial_and_changed_surroundings_reach_the_app() {
     app.set_surroundings(decode(&encode(&changed)).unwrap())
         .unwrap();
     assert_eq!(host_preferences(), changed.preferences);
-    assert_eq!(utc_offset(), changed.utc_offset);
+    assert_eq!(host_utc_offset(), changed.utc_offset);
 }

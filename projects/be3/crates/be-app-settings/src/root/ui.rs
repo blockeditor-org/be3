@@ -72,12 +72,11 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     let display = LayeredSettings::<DisplaySettings>::this_device(editor).effective();
     let device = Account::of(editor).device().signal();
     let push = create_memo(move || device.get().push);
+    let system = create_memo(move || device.get().system.resolve().theme);
     let kept_offline = kept_offline(editor);
     let summary = move |link: Link| match link {
         Link::Display if own.get() => Some(display.with(|display| {
-            let theme = display
-                .theme
-                .unwrap_or_else(|| device.get().system.resolve().theme);
+            let theme = display.theme.unwrap_or_else(|| system.get());
             format!("{} · {}%", theme.name(), display.scale_percent())
         })),
         Link::Offline => Some(kept_offline.get()),
