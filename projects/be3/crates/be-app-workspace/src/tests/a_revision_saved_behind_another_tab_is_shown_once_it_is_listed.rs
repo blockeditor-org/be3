@@ -49,6 +49,7 @@ fn a_revision_saved_behind_another_tab_is_shown_once_it_is_listed() {
         be_sdk_beui::ShowRequest::History(HistoryRequest {
             block_id: opened,
             commit: Some([2; 32]),
+            from: None,
         }),
     ));
     fixture.settle();

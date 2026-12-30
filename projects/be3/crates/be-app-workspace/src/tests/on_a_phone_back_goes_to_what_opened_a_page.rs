@@ -43,6 +43,7 @@ fn on_a_phone_back_goes_to_what_opened_a_page() {
         be_sdk_beui::ShowRequest::History(HistoryRequest {
             block_id: first,
             commit: None,
+            from: None,
         }),
     ));
     fixture.settle();

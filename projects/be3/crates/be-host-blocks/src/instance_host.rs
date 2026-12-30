@@ -50,7 +50,12 @@ pub trait RaisedTargets {
         dialog: be_sdk_api::ShellDialog,
     ) -> bool;
     /// Shows `block`'s history at `commit` in the session's shell, as `show_dialog`.
-    fn show_history(&mut self, from: Option<u64>, block: Uuid, commit: Option<[u8; 32]>) -> bool;
+    fn show_history(
+        &mut self,
+        from: Option<(u64, u64)>,
+        block: Uuid,
+        commit: Option<[u8; 32]>,
+    ) -> bool;
     /// Asks the person whether to leave `block`.
     fn leave(&mut self, block: Uuid);
     /// Keeps hosting `block` after its editors close, or no longer (Keep hosting).
@@ -123,7 +128,7 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
                 }
             }
             BlockCommand::History(commit) => {
-                if !targets.show_history(app, block, commit) {
+                if !targets.show_history(from, block, commit) {
                     eprintln!("be-host-stack: no shell is open to show {block}'s history");
                 }
             }

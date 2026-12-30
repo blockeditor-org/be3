@@ -87,8 +87,13 @@ fn what_a_control_of_the_host_opens_hangs_from_it_and_closes_as_it_is_pressed_ag
     );
     session.run_action(ViewId(2), "new".to_owned(), Some(tool));
     assert_eq!(triggers(&mut session), [Some(tool)]);
-    session.run_action(ViewId(2), "new".to_owned(), Some(tool));
-    assert_eq!(triggers(&mut session), []);
+    let moved = tool.translate(be_sdk_api::Vec2::new(-20.0, 0.0));
+    session.run_action(ViewId(2), "new".to_owned(), Some(moved));
+    assert_eq!(
+        triggers(&mut session),
+        [],
+        "also as the bar has moved it meanwhile"
+    );
 
     session.run_action(ViewId(2), "new".to_owned(), None);
     assert_eq!(

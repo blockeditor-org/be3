@@ -26,7 +26,18 @@ fn the_list_shows_each_sandbox_and_how_old_it_is() {
     );
     boat.answer(&again, 200, SANDBOXES);
 
-    boat.test.presence_visible(false);
+    boat.test.set_hidden(true);
     boat.wait(Duration::from_secs(60));
     assert!(!boat.test.has_fetches(), "off screen, nothing is polled");
+    boat.test.set_hidden(false);
+    let due = boat.fetch();
+    boat.answer(&due, 200, SANDBOXES);
+
+    boat.wait(Duration::from_secs(10));
+    boat.test.set_hidden(true);
+    boat.wait(Duration::from_secs(1));
+    boat.test.set_hidden(false);
+    boat.wait(Duration::from_secs(4));
+    let looked_in = boat.fetch();
+    assert_eq!(looked_in.request.url, LIST, "each look in is short of 15 s");
 }

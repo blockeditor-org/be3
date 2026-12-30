@@ -1,5 +1,5 @@
 use crate::actions::{
-    Action, Control, action_disabled, action_glyph, action_label, action_tooltip,
+    Action, action_disabled, action_glyph, action_label, action_tooltip, control_place,
 };
 use crate::form::Posted;
 use accesskit::{Node, Role, Toggled};
@@ -106,7 +106,7 @@ pub fn Toggle(
         let next = mixed.get() || !checked.get();
         checked.set(next);
         if let Some(action) = &action {
-            action.run_from(Control::of(&node));
+            action.run_from(control_place(&node));
         }
     };
     let key_toggle = toggle_checked.clone();

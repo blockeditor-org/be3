@@ -1,5 +1,5 @@
 use crate::actions::{
-    Action, Control, action_disabled, action_glyph, action_label, action_tooltip,
+    Action, action_disabled, action_glyph, action_label, action_tooltip, control_place,
 };
 use crate::menu_popup::{MenuRoot, on_menu_key};
 use crate::popover::PopoverRoot;
@@ -214,7 +214,7 @@ pub fn Button(
             trigger.open.update(|open| *open = !*open);
         }
         if let Some(action) = &action {
-            action.run_from(Control::of(&node));
+            action.run_from(control_place(&node));
         }
         on_click.call(());
         if let Some(form) = form {

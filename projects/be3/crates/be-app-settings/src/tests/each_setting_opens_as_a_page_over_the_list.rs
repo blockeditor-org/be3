@@ -1,12 +1,12 @@
-use be_sdk_beui::Focus;
+use be_sdk_beui::PagePlace;
 use be_sdk_beui::be_block::{OfflineSettingsContent, WORKSPACE_TYPE, organization_settings};
-use be_sdk_beui::shell::Shell;
+use be_sdk_beui::beui::PointerButton;
 
 use super::*;
-use crate::root::{DEVICES_EDITOR, ORGANIZATION_EDITOR, STORAGE_EDITOR};
+use crate::root::{DEVICES_EDITOR, ORGANIZATION_EDITOR};
 
 #[test]
-fn each_setting_opens_as_a_page_beside_the_list() {
+fn each_setting_opens_as_a_page_over_the_list() {
     let organization = Uuid::from_u128(0x0e0f);
     let mut settings = editor_in::<SettingsRoot>(Uuid::nil(), organization);
     settings.set_size(Vec2::new(300.0, 760.0));
@@ -46,8 +46,9 @@ fn each_setting_opens_as_a_page_beside_the_list() {
     settings.click("settings.organization");
     settings.click(format!("settings.profile.{tablet}"));
     settings.click("settings.offline");
-    let opens: Vec<(Uuid, Option<Uuid>)> = settings
-        .take_opens()
+    let opens = settings.take_opens();
+    assert!(opens.iter().all(|open| open.page == Some(PagePlace::Over)));
+    let opens: Vec<(Uuid, Option<Uuid>)> = opens
         .into_iter()
         .map(|open| (open.block_id, open.editor))
         .collect();
@@ -71,21 +72,11 @@ fn each_setting_opens_as_a_page_beside_the_list() {
         "a profile says which device uses it and what kind it is"
     );
 
-    Shell::of(settings.editor()).report_focus(Focus {
-        block_id: Some(tablet),
-        block_type: SettingsProfileContent::CONTENT_TYPE,
-        editor: None,
-        via: Vec::new(),
-    });
+    settings.click_with("settings.devices", PointerButton::Secondary);
     settings.run();
-    settings.snapshot("the_list_marks_the_page_shown_beside_it");
-
-    Shell::of(settings.editor()).report_focus(Focus {
-        block_id: Some(block),
-        block_type: SettingsContent::CONTENT_TYPE,
-        editor: Some(STORAGE_EDITOR),
-        via: Vec::new(),
-    });
-    settings.run();
-    settings.snapshot("the_list_marks_storage_not_devices_when_storage_is_shown");
+    settings.click("settings.open-in-new-tab");
+    let [aside] = &settings.take_opens()[..] else {
+        panic!("one page is opened");
+    };
+    assert_eq!((aside.block_id, aside.page), (block, Some(PagePlace::Tab)));
 }

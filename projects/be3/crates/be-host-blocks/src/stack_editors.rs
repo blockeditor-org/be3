@@ -230,11 +230,34 @@ impl StackEditors {
         None
     }
 
-    /// Has the editor that handles show requests from `from` (the root's instance and the
-    /// editor, or none for the session's) show `request`: the nearest of it and the editors
+    /// The editor that handles show requests from `from` (the root's instance and the
+    /// editor, or none for the session's): the nearest of it and the editors
     /// placing it whose manifest accepts them, else the session's editor, the one showing
-    /// `showing` that nothing places. That one hears which child it places holds the editor `link`
+    /// `showing` that nothing places. With it, which child it places holds the editor `link`
     /// was followed in.
+    fn shows(
+        &self,
+        from: Option<(u64, u64)>,
+        link: Option<(u64, u64)>,
+        showing: Option<Uuid>,
+    ) -> Option<((u64, u64), Option<be_sdk_api::ChildId>)> {
+        let shell = self.shell(showing);
+        let placers = &self.placed.placers;
+        let shows = crate::placing::handler(
+            from,
+            shell,
+            |key| self.accepts_request(key, be_sdk_manifest::ShellRequest::ShowBlock),
+            |key| placers.get(key).copied(),
+        )?;
+        let way = std::iter::successors(link, |key| placers.get(key).copied());
+        let link = way
+            .take(placers.len() + 1)
+            .find(|key| placers.get(key) == Some(&shows))
+            .and_then(|key| self.placed.child(shows, key));
+        Some((shows, link))
+    }
+
+    /// Has the editor that handles them (`shows`) show `request`.
     fn show_block(
         &mut self,
         from: Option<(u64, u64)>,
@@ -242,21 +265,9 @@ impl StackEditors {
         link: Option<(u64, u64)>,
         showing: Option<Uuid>,
     ) {
-        let shell = self.shell(showing);
-        let placers = &self.placed.placers;
-        let Some((instance, editor)) = crate::placing::handler(
-            from,
-            shell,
-            |key| self.accepts_request(key, be_sdk_manifest::ShellRequest::ShowBlock),
-            |key| placers.get(key).copied(),
-        ) else {
+        let Some(((instance, editor), link)) = self.shows(from, link, showing) else {
             return;
         };
-        let way = std::iter::successors(link, |key| placers.get(key).copied());
-        let link = way
-            .take(placers.len() + 1)
-            .find(|key| placers.get(key) == Some(&(instance, editor)))
-            .and_then(|key| self.placed.child((instance, editor), key));
         // Where it is opened at (a search hit), which its editor is told once it opens.
         self.reveals.opened(
             request.block_id,
@@ -1263,10 +1274,25 @@ impl RaisedTargets for Acting<'_> {
         })
     }
 
-    fn show_history(&mut self, from: Option<u64>, block: Uuid, commit: Option<[u8; 32]>) -> bool {
-        crate::instance_host::first_that(&mut self.editors.served, from, |app| {
-            app.show_history(block, commit)
-        })
+    fn show_history(
+        &mut self,
+        from: Option<(u64, u64)>,
+        block: Uuid,
+        commit: Option<[u8; 32]>,
+    ) -> bool {
+        let Some(((instance, editor), from)) = self.editors.shows(from, from, self.showing) else {
+            return false;
+        };
+        let Some(app) = self.editors.served.get_mut(&instance) else {
+            return false;
+        };
+        let request = be_sdk_api::blocks::HistoryRequest {
+            block_id: block,
+            commit,
+            from,
+        };
+        app.show_history(EditorInstanceId(editor), request);
+        true
     }
 
     fn leave(&mut self, block: Uuid) {

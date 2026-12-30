@@ -26,29 +26,33 @@ fn swipe_title(host: &mut HostTest, by: f32) {
 }
 
 #[test]
-fn on_a_phone_short_swipes_that_slow_down_go_through_the_settings_and_their_pages() {
+fn on_a_phone_short_swipes_that_slow_down_go_through_the_documents() {
     let mut host = HostTest::start(Options::default());
+    for name in ["One", "Two", "Three"] {
+        start_adding_to_my_files(&mut host, "Text");
+        host.type_text(name);
+        host.key("Enter");
+        host.wait(&format!("Tab \"{name}\" selected"));
+    }
+    for shown in ["One", "Two +1"] {
+        host.run(&["click", &format!("Tab \"{shown}\""), "right"]);
+        host.click("MenuItem \"Add next tab to this tab\"");
+    }
+    host.wait("Tab \"Three +2\" selected");
     host.become_a_phone("390x844");
-    open_settings(&mut host);
+    host.wait("Button \"Three\" #dock.switch");
     host.pause(600);
-    host.click("#settings.display");
-    host.wait("#display.theme");
-    host.pause(600);
-    swipe_title(&mut host, 1.0);
-    host.wait("#settings.input");
-    swipe_title(&mut host, -1.0);
-    host.wait("#display.theme");
-    swipe_title(&mut host, 1.0);
-    host.click("#settings.input");
-    host.wait("Button \"Input\"");
-    host.pause(600);
-    swipe_title(&mut host, -0.25);
-    host.wait("Button \"Input\"");
-    swipe_title(&mut host, 0.6);
-    host.wait("#settings.input");
-    swipe_title(&mut host, -0.6);
-    host.gone("#settings.input");
-    swipe_title(&mut host, -1.25);
-    host.wait("#display.theme");
+    for (by, shown) in [
+        (1.0, "Two"),
+        (1.0, "One"),
+        (-0.25, "One"),
+        (-0.6, "Two"),
+        (0.6, "One"),
+        (-1.0, "Two"),
+        (-1.25, "Three"),
+    ] {
+        swipe_title(&mut host, by);
+        host.wait(&format!("Button \"{shown}\" #dock.switch"));
+    }
     host.close();
 }
