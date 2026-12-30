@@ -1258,7 +1258,8 @@ struct Outbox {
     by_block: HashMap<Uuid, BTreeSet<u64>>,
     /// Those of a block that publish a merge (`Pending::brings_in`).
     merges: HashMap<Uuid, BTreeSet<u64>>,
-    /// Those of a block that are damaged, so that no build reads them (`Op::Unread`).
+    /// Those of a block that are damaged, so that no build reads them (`Op::Unread`), or whose
+    /// commit was found to be as it was to be sent (`Refs::found_damaged`).
     damaged: HashMap<Uuid, BTreeSet<u64>>,
     /// The operations read so far, for tests that bound the work a read costs: those read by
     /// block (`of`) and every one a whole-outbox read (`values`, `iter`) passes.
@@ -5252,6 +5253,18 @@ impl Refs {
     pub fn found_absent(&self, block: Uuid) {
         let mut state = self.state.lock().unwrap();
         if state.absent.insert(block) {
+            state.unsent_revision += 1;
+        }
+    }
+
+    /// What the commit that waits at `sequence` holds is damaged, so it is never sent: it may be
+    /// discarded with what was made since (`goes`).
+    pub fn found_damaged(&self, sequence: u64) {
+        let mut state = self.state.lock().unwrap();
+        let Some(block) = state.outbox.get(&sequence).map(Op::block) else {
+            return;
+        };
+        if (state.outbox.damaged.entry(block).or_default()).insert(sequence) {
             state.unsent_revision += 1;
         }
     }
