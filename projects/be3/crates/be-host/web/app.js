@@ -93,7 +93,11 @@ export async function link({ bytes, memory: handed = null, module: app, guest, i
     const answering = own ?? wasi;
     if (files) {
         if (own) throw new Error("a guest on a page is granted no files");
-        const channel = await new Promise((resolve) => (files.onmessage = (event) => resolve(event.data)));
+        const channel = await new Promise((resolve, reject) => {
+            files.onmessage = (event) => resolve(event.data);
+            files.onmessageerror = () => reject(new Error("the browser could not hand over the channel to its files"));
+        });
+        files.close();
         if (channel.error) throw new Error(channel.error);
         wasi.bindFiles(channel);
     }

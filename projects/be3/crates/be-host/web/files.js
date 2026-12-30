@@ -957,8 +957,9 @@ async function serveGuests(guests, { port, nest, leave: left, guest, directory: 
         return;
     }
     const window = new SharedArrayBuffer(WINDOW);
+    // The guest's worker closes the port once it has this: Firefox delivers no shared memory over a
+    // port its sender closed right after.
     port.postMessage({ control: control.buffer, args: args.buffer, window });
-    port.close();
     caller.bind({ buffer: window });
     serve(caller, control, args);
 }
