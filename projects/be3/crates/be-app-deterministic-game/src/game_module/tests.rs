@@ -9,7 +9,9 @@ use uuid::Uuid;
 use crate::game_module::root::GameModuleRoot;
 
 mod a_module_that_does_not_read_or_holds_nothing_says_so_rather_than_loading;
+mod a_module_that_loads_offers_a_new_game_of_it;
 mod a_module_that_will_not_load_says_why;
+mod a_new_one_is_made_of_the_files_its_type_reads;
 mod on_a_phone_the_replace_panel_is_gathered_beside_the_module;
 mod the_replace_panel_goes_away_with_the_chrome;
 

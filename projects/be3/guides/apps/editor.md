@@ -168,16 +168,19 @@ canvases) and says so in the manifest.
 The host opens an instance with no block; `creation.create(&content)` makes
 the block Detached with its first content in one `CreateBlock`, and the host
 then sets the parent, adds the reference and opens it in the same runtime.
-`create_block` waits on nothing.
+Nothing is asked before the block is there: what it needs of the person it asks
+on its own page once it is made. `create_block` may wait for what the app itself has,
+as the game editor does for the module it was staged with; the block is there
+when it answers.
 
-A template whose block cannot exist until the user chooses something sets
-`"dialog": true` and writes `BeuiRoot::Creation`: a `CreationDialog` with its
-title, whether it is `ready`, and what is chosen in it. It has the Cancel and Create, and
-Escape, Back and a press outside cancel it too (projects/be3/decisions/app_dialogs_are_drawn_by_the_app_with_dialog_body.md).
-It says what to make with `creation.on_create(..)`. `ContentFileCreation::<C>`
-is the whole dialog for a block made from a picked file. "Import a file…"
-makes a block with no editor at all, by the type module that claims the file
-(projects/be3/guides/blocks/host.md, Exporting and importing).
+A type whose block is a file names in its template's `file` which files it is
+made of (a name, extensions and MIME types, which match its type's `BlobFile`).
+Pressed, it opens the system's file chooser at once, over the picker, which stays
+as it was if none is chosen; the host makes the block of the type with no editor,
+as "Import a file…" does for a file of any kind by the type module that claims it
+(projects/be3/guides/blocks/host.md, Exporting and importing). A type claims a kind of
+file with `Registration::file`, or is only ever made of one chosen for it, with
+`made_of_file`, as a game module is.
 
 ## Exporting
 

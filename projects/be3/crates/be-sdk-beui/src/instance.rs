@@ -24,8 +24,7 @@ use crate::editor::{beside, state};
 use crate::export::{ExportDialog, ExporterSettings, keep_made, missing, named};
 use crate::headless::Adopted;
 use crate::module::{Module, Shown};
-use crate::picking::Pickers;
-use crate::{BeuiRoot, Creation, Editor, ExportRequest, LiveExt, OwnedEditor};
+use crate::{BeuiRoot, Editor, ExportRequest, LiveExt, OwnedEditor};
 
 pub struct BeuiApp<A: BeuiRoot>(PhantomData<A>);
 
@@ -66,7 +65,7 @@ impl<A: BeuiRoot> BeuiApp<A> {
             Opening::Host(editor) => run(editor, A::host),
             Opening::Creation(creation) => {
                 creation.on_create(A::create_block);
-                Self::show(editor, None, Shows::Creation(creation))
+                Self::show(editor, None, Shows::Nothing)
             }
             Opening::Artifact(artifact) => {
                 let exporter = Self::exporter_of(&artifact);
@@ -218,10 +217,11 @@ enum Shows {
         /// What its frame holds.
         view: Rc<dyn Fn() -> beui::styled::Root>,
     },
-    Creation(Creation),
     Settings(Artifact),
     /// The Export dialog, of the block the editor reads.
     Export(ExportRequest),
+    /// It makes a block, out of sight.
+    Nothing,
 }
 
 impl<A: BeuiRoot> Parts<A> {
@@ -251,20 +251,6 @@ impl<A: BeuiRoot> Parts<A> {
             let (request, exporter) = (request.clone(), exporter.clone());
             beui::reactive::view! {
                 <ExportDialog source exporter request />
-            }
-        })
-    }
-
-    fn creation_dialog(&self, creation: &Creation) -> RenderFn<WindowHandle, NodeId> {
-        let creation = creation.clone();
-        self.dialog(move || {
-            let creation = creation.clone();
-            let children = creation.editor();
-            beui::reactive::view! {
-                <beui::styled::Layers>
-                    <A::Creation creation />
-                    <Pickers editor=children />
-                </beui::styled::Layers>
             }
         })
     }
@@ -518,7 +504,6 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 ViewPlacement::Dock => self.tab_content(view.id.0),
                 _ => return empty(),
             },
-            Shows::Creation(creation) if main => self.creation_dialog(creation),
             Shows::Export(request) if main => self.export_dialog(request),
             Shows::Settings(artifact) if settings => return self.settings_dialog(artifact),
             _ => return empty(),

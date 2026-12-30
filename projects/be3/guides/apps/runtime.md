@@ -233,7 +233,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   file picked for an editor (`Host::pick_file`) goes the same way: the host
   keeps what its platform picked by an id (`host.pick-file`), and the root
   streams it into the block of the editor that picked it, or of its nearest
-  placer for an editor of no block (a creation's dialog), before answering
+  placer for an editor of no block, before answering
   the pick (be-sdk-root's `stack::store_file`); beui's own picker, which hands
   over the bytes, is refused under an app.
   The new block's first write reseals the part under its own key a piece a

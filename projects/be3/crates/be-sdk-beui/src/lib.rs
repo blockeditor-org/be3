@@ -14,13 +14,12 @@ pub mod block_tree;
 mod child;
 mod chrome;
 mod content;
-mod creation_dialog;
 mod dialog;
 mod docked;
 mod drags;
 mod editor;
 mod export;
-mod file_chooser;
+mod file_replace;
 mod fitting;
 pub mod headless;
 mod instance;
@@ -45,14 +44,13 @@ pub use block_link::{BlockDisplay, BlockLink, block_icon_color, label_glyph, wat
 pub use child::{ChildBlock, ChildBlockHandle, ChildDockTab, Subregion};
 pub use chrome::{NARROW_WIDTH, SIDE_PANEL_WIDTH, narrow_chrome};
 pub use content::{ContentProjection, DragHold, Lacking, Payload, keep};
-pub use creation_dialog::CreationDialog;
 pub use docked::SavedDockLayout;
 pub use drags::Arrival;
 pub use editor::{
     EditorExt, KindsAbove, OrganizationLayers, OwnHistory, SetKind, SettingsExt, ViewStateHandle,
 };
 pub use export::{ExportSettings, Exporter, ExporterOf, Made};
-pub use file_chooser::{ContentFileCreation, ContentFileReplace, FileChooser};
+pub use file_replace::ContentFileReplace;
 pub use fitting::Fitting;
 pub use instance::BeuiApp;
 pub use layered_settings::{
@@ -128,18 +126,13 @@ pub trait BeuiRoot: 'static {
             </beui::styled::Page>
         }
     }
-    #[beui::reactive::component]
-    fn Creation(creation: Creation) -> beui::NodeId {
+    /// Makes the block of the template `creation` names (projects/be3/guides/apps/editor.md,
+    /// "Making a new block"), out of sight: it shows nothing meanwhile.
+    fn create_block(
+        creation: Creation,
+    ) -> impl Future<Output = Result<uuid::Uuid, String>> + 'static {
         let _ = creation;
-        beui::reactive::view! {
-            <beui::styled::Frame />
-        }
-    }
-    /// Makes the block. A `Creation` that says how itself (`Creation::on_create`) makes it
-    /// instead, and this is not called.
-    fn create_block(creation: &Creation) -> Result<uuid::Uuid, String> {
-        let _ = creation;
-        Err("this editor does not create blocks".to_owned())
+        std::future::ready(Err("this editor does not create blocks".to_owned()))
     }
     /// Runs a host component (the manifest's `hosts`, projects/be3/guides/apps/host_services.md, "Host
     /// components"), once, as it opens on its block, in a scope that lives as long as it does:

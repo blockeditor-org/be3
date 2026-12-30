@@ -16,13 +16,14 @@ fn templates_keep_their_order_and_take_their_editors_defaults() {
     assert_eq!(main.category, TemplateCategory::Regular);
     assert!(main.debug);
     assert_eq!(Some(main.block_type), editor.edits.block_type());
-    assert!(!main.dialog);
+    assert_eq!(main.file, None);
     let zero = editor.template("zero").expect("zero is declared");
     assert_eq!(zero.name, "Zero");
     assert_eq!(zero.icon, "\u{e167}");
     assert_eq!(zero.category, TemplateCategory::Template);
     let another = editor.template("another").expect("another is declared");
-    assert!(another.dialog);
+    let files = another.file.as_ref().expect("another is made of a file");
+    assert_eq!(files.extensions, ["png"]);
     assert_eq!(
         another.block_type,
         Uuid::parse_str("00007072-6573-656e-7461-74696f6e0001").expect("a uuid")

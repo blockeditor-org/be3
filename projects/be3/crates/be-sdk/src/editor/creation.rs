@@ -1,17 +1,17 @@
-use crate::placer::Placer;
 use std::cell::RefCell;
+use std::future::Future;
 use std::rc::Rc;
 
 use be_block_content::BlockContent;
 use be_sdk_api::BlockParent;
+use be_sdk_api::ops::guest::LocalFuture;
 use uuid::Uuid;
 
 use super::Editor;
-use crate::DialogAnswer;
 
-type Maker = Rc<dyn Fn(&Creation) -> Result<Uuid, String>>;
+type Maker = Rc<dyn Fn(Creation) -> LocalFuture<Result<Uuid, String>>>;
 
-/// The dialog a block is made with.
+/// What a block is made with, from one of its editor's templates.
 #[derive(Clone)]
 pub struct Creation(Rc<Inner>);
 
@@ -32,7 +32,7 @@ impl Creation {
         }))
     }
 
-    /// The dialog's editor, which has no block of its own.
+    /// The editor that makes it, which has no block of its own.
     pub fn editor(&self) -> Editor {
         self.0.editor
     }
@@ -46,24 +46,19 @@ impl Creation {
         self.0.editor.create(content, BlockParent::Detached)
     }
 
-    pub fn accept(&self) {
-        Placer::of(self.0.editor).close(DialogAnswer::Accepted);
+    /// Makes the block once the host asks for it, as `make`. It is kept for as long as this is,
+    /// so it holds none of it.
+    pub fn on_create<F>(&self, make: impl Fn(Self) -> F + 'static)
+    where
+        F: Future<Output = Result<Uuid, String>> + 'static,
+    {
+        *self.0.maker.borrow_mut() = Some(Rc::new(move |creation| Box::pin(make(creation))));
     }
 
-    pub fn cancel(&self) {
-        Placer::of(self.0.editor).close(DialogAnswer::Dismissed);
-    }
-
-    /// Makes the block once the host asks for it, as `make`, which takes the place of any given
-    /// before. It is kept for as long as this is, so it holds none of it.
-    pub fn on_create(&self, make: impl Fn(&Self) -> Result<Uuid, String> + 'static) {
-        *self.0.maker.borrow_mut() = Some(Rc::new(make));
-    }
-
-    pub fn create_block(&self) -> Result<Uuid, String> {
+    pub async fn create_block(self) -> Result<Uuid, String> {
         let maker = self.0.maker.borrow().clone();
         match maker {
-            Some(make) => make(self),
+            Some(make) => make(self).await,
             None => Err("this editor does not create blocks".to_owned()),
         }
     }

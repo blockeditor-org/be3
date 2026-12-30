@@ -2,7 +2,7 @@ use be_sdk_beui::Loaded;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
-use be_sdk_beui::{ContentFileCreation, Creation, Editor, FileFilter, StoredFile};
+use be_sdk_beui::{Editor, FileFilter, StoredFile};
 use be_type_pdf::{BlobFile, PdfContent, PdfFile};
 
 mod pages;
@@ -31,19 +31,6 @@ impl be_sdk_beui::BeuiRoot for PdfRoot {
             <Loaded>
                 <PdfPreview editor={editor} />
             </Loaded>
-        }
-    }
-
-    #[component]
-    fn Creation(creation: Creation) -> NodeId {
-        view! {
-            <ContentFileCreation
-                creation
-                title="New PDF"
-                id_prefix="pdf"
-                filter={filter()}
-                import={imported}
-            />
         }
     }
 }
