@@ -140,7 +140,8 @@ How the model works:
 - **Derived ids.** Anything two peers may create at once for the same purpose
   (a database row past the end, a canvas component for a schema) takes an id
   derived from what it is for, so the second insert is refused and its edits
-  land on the first.
+  land on the first. Where what had the id may be gone but still named elsewhere, the id also
+  counts what was made (`Database::grown`), or something new would be taken for it.
 - **Offline merge** (`Document::merge`) matches objects by id across the three
   versions and merges each field on its own; list order merges like
   `merge_slices` once moved items are taken out and put back after their
@@ -276,8 +277,8 @@ nest at most 30 deep: an insert or a move past that is refused, and what a merge
 `Document::new` nests deeper is put behind the nearest object of its kind above it.
 Loading refuses the same, and a field, key or item's id given twice.
 
-No type is frozen, so a type's format changes however it needs to. How a build
-reads what another wrote:
+A type's format changes however it needs to until it is frozen, and then only by adding to it
+(projects/be3/guides/frozen_formats.md). How a build reads what another wrote:
 
 - **Adding is free**: a missing property reads as its default, and so does a
   missing field of a struct held in a register: its type's default, or its own
