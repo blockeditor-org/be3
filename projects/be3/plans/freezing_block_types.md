@@ -26,13 +26,6 @@ Freezing a root freezes all it holds, so they are more than their names say:
    database in it (be-tool-frozen).
    Depends on: step 0 of projects/be3/plans/sheets_in_the_canvas.md, which settles how many blocks a table
    is and how a formula is stored.
-   Before the freeze, as each could later only be added to by a
-   second way of saying the same:
-   - **What an edit writes back whole keeps the fields it does not know**: of what is left then,
-     `DatabaseColor` and the `RowRef` of a filter's value.
-   - **A short id's alphabet and derivation are recorded** by a test, and named in
-     projects/be3/guides/frozen_formats.md: people write short ids down.
-   - **The guide says a removed column's cells stay** in its rows, as undoing the removal needs them.
 
    Text cells stay plain strings, whole at each edit: a row's page is for long text. The other
    blocks a stored type names by a plain UUID stay so, as they are no references: a setting about a
