@@ -56,11 +56,9 @@ Freezing a root freezes all it holds, so they are more than their names say:
    conflict's `block`, an operation's `checkout`).
 5. **Freeze the canvas**, with a new snapshot.
    Depends on: step 4 (components hold `DatabaseValue`).
+   Depends on: projects/be3/plans/things_on_a_canvas_hold_things.md (its steps 1 to 3).
 
    Before it, each a change of its own:
-   - A frame, and a group, holds what lies in it. The design is with the coordinator.
-   - A path's points are in units of their own, in one form, and the box is worked out from them. Two
-     people who move a line and bend it at once both keep what they did.
    - A component whose schema is replaced gets the id of the new one (`Component`'s id is made from it).
    - Pixels are kept in tiles of 64×64, empty ones not at all: now a vertical line on a layer of 2048×2048
      writes all of its 16 MiB again.
