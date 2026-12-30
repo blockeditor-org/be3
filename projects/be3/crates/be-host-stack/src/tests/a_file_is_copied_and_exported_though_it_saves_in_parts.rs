@@ -5,7 +5,7 @@ use be_type_workspace::{FileContent, FileHeader};
 use super::*;
 
 #[test]
-fn a_file_still_duplicates_and_exports_though_it_saves_in_parts() {
+fn a_file_is_copied_and_exported_though_it_saves_in_parts() {
     let harness = Harness::start();
     let block = Uuid::new_v4();
     let file = FileContent::new(
@@ -39,9 +39,7 @@ fn a_file_still_duplicates_and_exports_though_it_saves_in_parts() {
     wait_until("heard the file join the graph", |shared| {
         shared.graph.get(block).is_some()
     });
-    // A file's `encode` is all of it, so a copy through bytes loses nothing and is not refused.
-    let copy = Uuid::now_v7();
-    duplicate(block, copy).expect("the file is in the graph");
+    let (copy, _) = copied(block, be_block_graph::BlockParent::Root).expect("a file is copied");
     ask_for(vec![Query::Block(copy)]);
     wait_until("the copy holds the file", |shared| {
         shared

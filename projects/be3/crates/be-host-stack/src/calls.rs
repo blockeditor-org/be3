@@ -13,8 +13,8 @@ use uuid::Uuid;
 
 use crate::accounts::AgentCredentials;
 use crate::replies::Reply;
-use crate::version::Here;
-use crate::worker::{Command, Shared, Store, Tasks, reach_may_change, tend};
+use crate::version::{Here, LoopCalls};
+use crate::worker::{Adding, Command, Shared, Store, Tasks, reach_may_change, tend};
 use crate::{Config, Invite, Request, replies, send};
 
 /// What the worker must know of a call without running it.
@@ -29,6 +29,9 @@ pub(crate) struct Ask {
     pub(crate) asked_for: Option<(&'static str, &'static str)>,
     /// What it is refused with where no server answers; none for one the device may answer.
     pub(crate) offline: Option<&'static str>,
+    /// Whether it reads all that lies in `block` too: it has what this device made sent itself
+    /// (`files::collected`), and `block` goes on changing meanwhile.
+    pub(crate) tree: bool,
     /// Whether it only reads, so that one cut off did nothing and is asked again as one never sent.
     pub(crate) reads: bool,
 }
@@ -47,6 +50,9 @@ pub(crate) struct At {
     pub(crate) shared: Arc<Mutex<Shared>>,
     pub(crate) tasks: Tasks,
     pub(crate) config: Arc<Config>,
+    /// The worker's loop, for what needs the open replicas.
+    pub(crate) loops: LoopCalls,
+    pub(crate) uploads: Adding,
 }
 
 /// Why a call did not do what it was asked.
@@ -63,7 +69,7 @@ impl From<ClientError> for Unmade {
 
 /// Sends the call now, not as its answer is first waited on, so calls keep the order they are made
 /// in. The answer comes as the page takes the `Seen` with what the call did.
-fn call<T: Send + 'static, F: Future<Output = Result<T, Unmade>> + 'static>(
+pub(crate) fn call<T: Send + 'static, F: Future<Output = Result<T, Unmade>> + 'static>(
     ask: Ask,
     work: impl FnOnce(At) -> F + Send + 'static,
 ) -> impl Request<Result<T, String>> {
@@ -108,8 +114,6 @@ pub(crate) enum After {
     Lane,
     /// The lane, and the server to have ordered what the open replicas submitted (`order_pending`).
     Order,
-    /// The lane, and the outbox to be sent.
-    Outbox,
 }
 
 /// What the worker must know of work in its loop without running it.
@@ -170,7 +174,17 @@ impl Ask {
             rekeys: false,
             asked_for: None,
             offline: Some(NEEDS_CONNECTION),
+            tree: false,
             reads: false,
+        }
+    }
+
+    /// Reads all that lies in `block`, from the device where the server does not answer.
+    pub(crate) fn tree(name: &'static str, block: Uuid) -> Self {
+        Self {
+            offline: None,
+            tree: true,
+            ..Self::on(name, block).reading()
         }
     }
 

@@ -464,6 +464,7 @@ pub fn describe<C: BlockContent>(content: &C, organization: Uuid) -> Description
     Description {
         derived: be_block_content::derived_metadata(content),
         references: content.references_in(organization),
+        misread: content.misread(),
     }
 }
 

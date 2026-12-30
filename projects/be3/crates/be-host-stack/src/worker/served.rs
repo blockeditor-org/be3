@@ -8,6 +8,8 @@
 //! - the lane holds a block it needs (`Command::needs`), until the lane is done with it;
 //! - it is not order-safe (`Command::order_safe`: it may reach blocks it does not name, as a
 //!   version command reaches a whole tree), until the lane is empty;
+//! - it changes what a block holds (`Command::ChangeChild`), which a version command in the lane may
+//!   be doing too, until that is done;
 //! - a command deferred before it needs one of its blocks, or is not order-safe: so nothing
 //!   overtakes what was sent first, but for what stands alone (`Command::stands_alone`), which
 //!   overtakes what needs none of its blocks.
@@ -32,6 +34,8 @@ pub(super) struct Served {
     lane: Rc<tokio::sync::Mutex<()>>,
     /// Commands in the lane, running or waiting their turn.
     in_lane: Rc<Cell<usize>>,
+    /// Version commands in the lane.
+    versions: Rc<Cell<usize>>,
     /// The blocks the lane's commands need, counted, until each command ends.
     holding: Rc<RefCell<HashMap<Uuid, usize>>>,
     /// Commands for the loop that wait (see the module's doc).
@@ -55,9 +59,10 @@ impl Served {
             Arc::clone(&at.shared),
             at.tasks.clone(),
         );
-        let needs = ask.block.into_iter().collect();
+        let holds = ask.block.filter(|_| !ask.tree);
+        let needs = holds.into_iter().collect();
         self.run(&at.shared.clone(), &at.tasks.clone(), needs, async move {
-            if let Some(block) = ask.block {
+            if let Some(block) = holds {
                 tasks.sent(&peer, &shared, Some(block)).await;
             }
             if let Some(sent) = work(Ok(at)).await {
@@ -88,6 +93,8 @@ impl Served {
             calls.clone(),
             self.objects.clone(),
         );
+        let versions = Rc::clone(&self.versions);
+        versions.set(versions.get() + 1);
         // The busy flag set by `Ran::version` lives in this stack's `Shared`: a task dropped
         // with the stack (stopped or restarted) cannot leave it set on the next, which starts
         // from a fresh `Shared`.
@@ -105,6 +112,7 @@ impl Served {
                 )
                 .await;
             super::set_busy(&shared, block, false, outcome.err());
+            versions.set(versions.get() - 1);
         });
     }
 
@@ -226,6 +234,9 @@ impl Served {
 
     fn waits(&self, command: &Command) -> bool {
         if !command.order_safe() && self.in_lane.get() > 0 {
+            return true;
+        }
+        if matches!(command, Command::ChangeChild { .. }) && self.versions.get() > 0 {
             return true;
         }
         let holding = self.holding.borrow();

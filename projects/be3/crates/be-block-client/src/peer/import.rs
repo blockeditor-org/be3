@@ -57,7 +57,9 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Keeps `blocks` on this device to be sent (`upload_import`), all in one commit of the outbox:
-    /// a stop before it leaves nothing of them. Waits for `pause` before each block, each entry of
+    /// a stop before it leaves nothing of them. A block goes only with the whole of its tree: where
+    /// one cannot be made, none of the blocks it lies with among `blocks` is, each `done` with an
+    /// error, that one's first. Waits for `pause` before each block, each entry of
     /// its log and each of the disk's writes, but not in the commit.
     pub async fn queue_import(
         &self,
@@ -67,18 +69,51 @@ impl<S: ObjectStore> Peer<S> {
     ) -> Queued {
         let mut scopes: HashMap<Uuid, (Uuid, bool)> = HashMap::new();
         let mut prepared = Vec::with_capacity(blocks.len());
+        let mut tops: HashMap<Uuid, Uuid> = HashMap::with_capacity(blocks.len());
+        // By the top of each tree let go of, the block that failed and why.
+        let mut lost: HashMap<Uuid, (Uuid, String)> = HashMap::new();
+        let refused = |why: String| {
+            Err(ClientError::Store(StoreError::Io(std::io::Error::other(
+                why,
+            ))))
+        };
         for (block, parent) in blocks {
+            let above = parent.block().and_then(|parent| tops.get(&parent));
+            let top = above.copied().unwrap_or(block.id);
+            tops.insert(block.id, top);
+            if lost.contains_key(&top) {
+                continue;
+            }
             pause().await;
             match self.prepare(block, *parent, &mut scopes, &pause).await {
                 Ok(ready) => prepared.push(ready),
-                Err(error) => done(block.id, Err(error)),
+                Err(error) => {
+                    lost.insert(top, (block.id, error.to_string()));
+                    done(block.id, Err(error));
+                }
+            }
+        }
+        if !lost.is_empty() {
+            prepared.retain(|ready| {
+                let goes = !lost.contains_key(&tops[&ready.id]);
+                if !goes {
+                    let _ = self.forget_made(&ready.creation);
+                }
+                goes
+            });
+            for (block, _) in blocks {
+                match lost.get(&tops[&block.id]) {
+                    Some((failed, why)) if *failed != block.id => {
+                        done(block.id, refused(why.clone()));
+                    }
+                    _ => {}
+                }
             }
         }
         if let Err(error) = self.keep_import(&mut prepared, &pause).await {
             for ready in &prepared {
                 let _ = self.forget_made(&ready.creation);
-                let refused = std::io::Error::other(error.to_string());
-                done(ready.id, Err(ClientError::Store(StoreError::Io(refused))));
+                done(ready.id, refused(error.to_string()));
             }
             prepared.clear();
         }
