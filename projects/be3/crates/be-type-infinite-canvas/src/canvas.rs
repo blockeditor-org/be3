@@ -1326,7 +1326,7 @@ impl Canvas {
 
     /// Adds `entity` and all it holds, or nothing for a group that holds nothing: people who group
     /// the same things at once, or each take one of its last two out, leave one, and the next edit
-    /// of what holds what removes it (`gone`).
+    /// of what lies beside it removes it (`gone`).
     fn add(content: &CanvasContent, entity: Uuid, ids: &mut Vec<Uuid>) {
         let at = ids.len();
         ids.push(entity);
@@ -1585,21 +1585,18 @@ impl Canvas {
     }
 
     /// What is gone once `ids` are, each with all it holds: they, the groups that leaves with
-    /// nothing, and those that had nothing already, but for `kept`, which more is put in.
+    /// nothing, and those beside them that had nothing already (`empty_beside`), but for `kept`,
+    /// which more is put in.
     fn gone(
         content: &CanvasContent,
         ids: impl IntoIterator<Item = Uuid>,
         kept: &[Uuid],
     ) -> Vec<Uuid> {
-        let empty = (content.tree().objects().iter())
-            .filter(|(_, held)| held.parent().and_then(Self::holder_at).is_some())
-            .map(|(object, _)| object.as_uuid())
-            .filter(|id| Self::is_group(content, *id) && !kept.contains(id))
-            .filter(|id| Self::held_by(content, Some(*id)).is_empty());
         let mut gone: HashSet<Uuid> = (ids.into_iter())
             .filter(|id| Self::holder_of(content, *id).is_some())
-            .chain(empty)
             .collect();
+        let empty = Self::empty_beside(content, &gone);
+        gone.extend(empty.into_iter().filter(|id| !kept.contains(id)));
         let mut pending: Vec<Uuid> = gone.iter().copied().collect();
         let mut left: HashMap<Uuid, usize> = HashMap::new();
         while let Some(id) = pending.pop() {
@@ -1620,6 +1617,33 @@ impl Canvas {
         let inside = |id: &Uuid| Self::holders(content, *id).any(|holder| gone.contains(&holder));
         let tops = gone.iter().copied().filter(|id| !inside(id));
         tops.collect()
+    }
+
+    /// The groups that hold nothing right beside one of `ids` or of what holds them, where people
+    /// who group the same things at once leave them: no other is looked for, however many things
+    /// there are.
+    fn empty_beside(content: &CanvasContent, ids: &HashSet<Uuid>) -> Vec<Uuid> {
+        let mut beside: HashMap<Option<Uuid>, HashSet<Uuid>> = HashMap::new();
+        for id in ids {
+            let mut at = Some(*id);
+            while let Some(id) = at {
+                let holder = Self::holder_of(content, id).flatten();
+                let new = beside.entry(holder).or_default().insert(id);
+                at = holder.filter(|_| new);
+            }
+        }
+        let is_empty = |id: &Uuid| {
+            Self::is_group(content, *id) && Self::held_by(content, Some(*id)).is_empty()
+        };
+        let mut empty = Vec::new();
+        for (holder, touched) in beside {
+            let held = Self::held_by(content, holder);
+            for at in (0..held.len()).filter(|at| touched.contains(&held[*at])) {
+                empty.extend(held[..at].iter().rev().take_while(|id| is_empty(id)));
+                empty.extend(held[at + 1..].iter().take_while(|id| is_empty(id)));
+            }
+        }
+        empty
     }
 
     /// The changes that remove the groups that `ids`, which the changes before them move, leave
