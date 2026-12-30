@@ -10,6 +10,7 @@ fn a_preview_placed_live_while_its_thumbnail_renders_keeps_its_editor() {
         stale: None,
         app: "app".to_owned(),
         source: b"its content".to_vec(),
+        own: false,
         keeping: true,
         slot: Some(thumbnails::Slot::taken(Duration::ZERO)),
     };

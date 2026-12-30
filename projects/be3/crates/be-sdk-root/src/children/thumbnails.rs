@@ -4,8 +4,10 @@
 //! `RENDERS_AT_ONCE` at a time, in the order asked, opening its editor for its preview view at
 //! the thumbnail's size; once a frame of it has nothing left to load the stack's instance keeps it
 //! (`stack.keep-thumbnail`), the editor closes, and the kept picture shows. A place that goes
-//! drops its editor, and with it its turn in the queue. One whose block the root shows live
-//! elsewhere is drawn live until it no longer does. One whose block's head moves
+//! drops its editor, and with it its turn in the queue. A thumbnail is of its block's one shape:
+//! a place of another shape has a picture of its own drawn in the same queue, not kept. One in a place larger than a thumbnail,
+//! or whose block the root shows live elsewhere, is drawn live, at its place's size, until
+//! neither is so, its picture showing until its editor has drawn. One whose block's head moves
 //! (`stack.previewed-heads`) is asked for again, its picture showing meanwhile. One whose content
 //! does not come is late: at most `LATE_AT_ONCE` keep their editors waiting for it. All are asked for
 //! again once the stack connects, and one each time a render is kept, as content does come then.
@@ -27,9 +29,11 @@ use be_wasm_stack_api::Shown;
 use crate::changes::changed;
 use crate::stack::Keep;
 
+use super::drawn_at::same_shape;
 use super::{
     Child, Editor, Embedding, Showing, SpawnWith, Spawning, close, open_with, preview_screen_of,
 };
+use be_lib_geometry::{Vec2, vec2};
 use uuid::Uuid;
 
 /// How many renders run at once, so a folder of many blocks never starts their apps together.
@@ -57,20 +61,25 @@ pub(super) enum Thumb {
     /// preview.
     #[default]
     Live,
-    /// Its editor draws it live while its block is shown live elsewhere in the root, where it may
-    /// be edited: once it is not, its thumbnail is asked for as for one newly placed. Shows the
-    /// picture it had until its editor presents one.
-    Beside { stale: Option<u64> },
+    /// Its editor draws it live while its place is larger than a thumbnail (`large`), or its block
+    /// is shown live elsewhere in the root, where it may be edited: once neither is so, its
+    /// thumbnail is asked for as for one newly placed. Shows the picture it had until its editor
+    /// presents one with nothing left to load.
+    Open { stale: Option<u64> },
     /// Its kept thumbnail is asked for, the picture it had shown meanwhile.
     Asking { stale: Option<u64> },
-    /// Its kept thumbnail, current, offered to its placer as this image.
-    Kept { image: u64 },
+    /// Its kept thumbnail, current, offered to its placer as this image, for a place `place` pixels
+    /// big: one of another shape has it asked for again.
+    Kept { image: u64, place: Vec2 },
     /// Waiting its turn to be drawn from its block's content `source`, showing its stale
     /// thumbnail meanwhile if it has one.
     Queued {
         stale: Option<u64>,
         editor: EditorApp,
         source: Vec<u8>,
+        /// Whether its picture is its place's alone, whose shape is not that of the thumbnail its
+        /// block has: not kept as its block's.
+        own: bool,
     },
     /// Being drawn by its editor, which the host keeps a frame of once nothing in it loads.
     Rendering {
@@ -79,6 +88,8 @@ pub(super) enum Thumb {
         /// The content it is drawn from, as read before its editor opened: edits made while
         /// it draws leave the kept picture stale, not wrongly current.
         source: Vec<u8>,
+        /// As `Queued` says.
+        own: bool,
         keeping: bool,
         /// Its place among the renders running, freed as it ends or its editor goes, or once it
         /// has waited for `RENDER_TIMEOUT`.
@@ -310,19 +321,20 @@ fn next_image(placer: u64) -> u64 {
 pub(super) fn picture(child: &Child) -> Option<PreviewPicture> {
     let image = match &*child.editor.thumbnail.borrow() {
         Thumb::Live => return None,
-        Thumb::Kept { image } => Some(*image),
+        Thumb::Kept { image, .. } => Some(*image),
         Thumb::Asking { stale }
         | Thumb::Queued { stale, .. }
         | Thumb::Rendered { stale, .. }
         | Thumb::Late { stale, .. } => *stale,
-        Thumb::Beside { stale } | Thumb::Rendering { stale, .. } => {
-            let presented = child
-                .hosted()
-                .and_then(|(app, editor)| app.presented(preview_screen_of(editor)));
-            match presented {
-                Some(_) => return None,
-                None => *stale,
+        Thumb::Open { stale } | Thumb::Rendering { stale, .. } => {
+            let presented = child.hosted().is_some_and(|(app, editor)| {
+                let screen = preview_screen_of(editor);
+                app.presented(screen).is_some() && (stale.is_none() || !app.loading(screen))
+            });
+            if presented {
+                return None;
             }
+            *stale
         }
     }?;
     Some(PreviewPicture {
@@ -368,7 +380,7 @@ pub(super) fn pictured(editor: &Editor) -> bool {
 
 /// The raster a preview being drawn as a thumbnail is asked at: its longer side
 /// `THUMBNAIL_PIXELS`.
-pub(super) fn raster(size: be_lib_geometry::Vec2) -> f32 {
+pub(super) fn raster(size: Vec2) -> f32 {
     THUMBNAIL_PIXELS / size.x.max(size.y).max(1.0)
 }
 
@@ -458,6 +470,7 @@ pub(super) fn spawn(
         };
         let ThumbnailAnswer { head, source, kept } = answer;
         held.heads.borrow_mut().read = head;
+        let place = drawn_place(&held).unwrap_or(place);
         let served = kept
             .as_ref()
             .is_none_or(|kept| fits(kept.width, kept.height, place));
@@ -465,24 +478,24 @@ pub(super) fn spawn(
             .as_ref()
             .is_some_and(|kept| kept.current && kept.app == app.app);
         let kept = kept.map(|_| image);
+        let picture = kept.filter(|_| served).or(stale);
         let thumb = match kept {
-            // Of another shape, or smaller than its place: drawn live there, so one kept for
-            // one shape of place is not drawn again for another.
-            _ if !served => None,
-            Some(image) if current => Some(Thumb::Kept { image }),
+            // Its editor draws it at its place's size, its thumbnail stretched until it has.
+            _ if large(place) => Some(Thumb::Open { stale: picture }),
+            Some(image) if current && served => Some(Thumb::Kept { image, place }),
             // A block with no content (or whose content could not be read) has nothing a kept
             // picture could be current for.
             _ if source.is_empty() => None,
             // Drawn from this content already and failed: its stale picture, or its label.
-            Some(image) if failed(block, &source) => Some(Thumb::Kept { image }),
+            Some(image) if failed(block, &source) => Some(Thumb::Kept { image, place }),
             None if failed(block, &source) => {
                 *held.showing.borrow_mut() = Showing::Label;
                 Some(Thumb::Live)
             }
             // The picture it had is as new as a stale one kept, or newer.
-            _ => Some(queue(&editor, stale.or(kept), app.clone(), source)),
+            _ => Some(queue(&editor, stale.or(picture), app.clone(), source, !served)),
         };
-        let draw_live = thumb.is_none();
+        let draw_live = matches!(thumb, None | Some(Thumb::Open { .. }));
         *held.thumbnail.borrow_mut() = thumb.unwrap_or(Thumb::Live);
         drop(held);
         match draw_live {
@@ -499,25 +512,35 @@ fn asking(editor: &Weak<Editor>) -> Option<Rc<Editor>> {
         .filter(|editor| matches!(&*editor.thumbnail.borrow(), Thumb::Asking { .. }))
 }
 
-/// The size in pixels `child` is placed at: as its place last asked of its editor, else as it
-/// is placed now.
-fn place_of(child: &Child) -> be_lib_geometry::Vec2 {
-    match &*child.editor.asks.borrow() {
-        Some(ask) => ask.placement.rect.size() * ask.raster.unwrap_or(1.0),
-        None => child.placement.rect.size() * child.raster,
-    }
+/// The size in pixels `editor`'s preview is drawn at, once it was placed (`drawn_at`).
+fn drawn_place(editor: &Editor) -> Option<Vec2> {
+    Some(editor.drawn_at.borrow().size()?.pixels())
 }
+
+/// The size in pixels `child`'s preview is drawn at: as it is placed now, if it is for the first
+/// time.
+fn place_of(child: &Child) -> Vec2 {
+    drawn_place(&child.editor).unwrap_or(child.placement.rect.size() * child.raster)
+}
+
+/// Whether a place `place` pixels big is larger than a thumbnail is, which stretched to it would
+/// show blurred: its editor draws its preview for it.
+pub(super) fn large(place: Vec2) -> bool {
+    place.x.max(place.y) * LEAST_PART > THUMBNAIL_PIXELS
+}
+
+/// How much of a place's longer side a picture shown there covers at least.
+const LEAST_PART: f32 = 0.95;
+
+/// How far the shape of a thumbnail may be from its place's, as a part of it.
+const SHAPE: f32 = 0.1;
 
 /// Whether a thumbnail `width` by `height` pixels serves a place `place` pixels big: of its
 /// shape, and as large as the place or as large as a thumbnail is.
-fn fits(width: u32, height: u32, place: be_lib_geometry::Vec2) -> bool {
+fn fits(width: u32, height: u32, place: Vec2) -> bool {
     let (width, height) = (width as f32, height as f32);
-    if width < 1.0 || height < 1.0 || place.x < 1.0 || place.y < 1.0 {
-        return false;
-    }
-    let shape = (width / height) / (place.x / place.y);
     let wanted = place.x.max(place.y).min(THUMBNAIL_PIXELS);
-    (0.9..=1.1).contains(&shape) && width.max(height) >= wanted * 0.95
+    same_shape(vec2(width, height), place, SHAPE) && width.max(height) >= wanted * LEAST_PART
 }
 
 /// Opens `editor`'s editor to draw its preview live.
@@ -532,10 +555,10 @@ async fn live(
     super::opened_editor(editor, opened, true, wake);
 }
 
-/// Opens `child`'s editor to draw its preview live beside its block, in place of a picture kept,
+/// Opens `child`'s editor to draw its preview live, in place of a picture kept,
 /// queued or asked for, showing `stale` meanwhile.
 fn go_live(child: &Child, stale: Option<u64>, spawning: &Spawning, now: Duration) {
-    *child.editor.thumbnail.borrow_mut() = Thumb::Beside { stale };
+    *child.editor.thumbnail.borrow_mut() = Thumb::Open { stale };
     *child.editor.showing.borrow_mut() = Showing::Opening;
     let editor = Rc::downgrade(&child.editor);
     let shown = child.editor.shown.clone();
@@ -571,12 +594,14 @@ pub(super) fn queue(
     stale: Option<u64>,
     app: EditorApp,
     source: Vec<u8>,
+    own: bool,
 ) -> Thumb {
     RENDERS.with_borrow_mut(|renders| renders.queued.push_back(editor.clone()));
     Thumb::Queued {
         stale,
         editor: app,
         source,
+        own,
     }
 }
 
@@ -625,6 +650,7 @@ pub(super) fn start_next(now: Duration) -> Option<(Rc<Editor>, EditorApp)> {
         stale,
         editor: app,
         source,
+        own,
     } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
     else {
         unreachable!("only a queued thumbnail is started");
@@ -633,6 +659,7 @@ pub(super) fn start_next(now: Duration) -> Option<(Rc<Editor>, EditorApp)> {
         stale,
         app: app.app.clone(),
         source,
+        own,
         keeping: false,
         slot: Some(Slot::taken(now)),
     };
@@ -724,6 +751,8 @@ pub(super) fn step(
     let editor = &child.editor;
     // Drawn live too while its block is, not from a picture the edits made there would outdate.
     let beside = child.previewed() && child.block.is_some_and(|block| live.contains(&block));
+    let place = place_of(child);
+    let large = child.previewed() && large(place);
     let late = match &*editor.thumbnail.borrow() {
         Thumb::Late { stale, .. } => Some(*stale),
         _ => None,
@@ -746,7 +775,14 @@ pub(super) fn step(
             let stale = picture(child).map(|picture| picture.image);
             return go_live(child, stale, spawning, now);
         }
-        Thumb::Kept { image } if moved(child) => {
+        Thumb::Kept { .. } | Thumb::Queued { .. } if large => {
+            drop(thumbnail);
+            let stale = picture(child).map(|picture| picture.image);
+            return go_live(child, stale, spawning, now);
+        }
+        Thumb::Kept { image, place: drawn }
+            if !same_shape(place, *drawn, SHAPE) || moved(child) =>
+        {
             let stale = Some(*image);
             drop(thumbnail);
             *editor.showing.borrow_mut() = Showing::Opening;
@@ -758,12 +794,22 @@ pub(super) fn step(
             *editor.showing.borrow_mut() = Showing::Opening;
             return self::spawn(child, placer, stale, spawning, now);
         }
-        Thumb::Live if beside => {
+        Thumb::Live if beside || (large && editor.hosted().is_some()) => {
             drop(thumbnail);
-            *editor.thumbnail.borrow_mut() = Thumb::Beside { stale: None };
+            *editor.thumbnail.borrow_mut() = Thumb::Open { stale: None };
             return;
         }
-        Thumb::Beside { .. } if !beside && child.previewed() && child.hosted().is_some() => {
+        // One with no content to draw a thumbnail from yet has some now, maybe.
+        Thumb::Live if child.previewed() && editor.hosted().is_some() && moved(child) => {
+            drop(thumbnail);
+            let stale = super::pictures::shown(placer, child.child.0);
+            close(editor, embedding, None);
+            *editor.showing.borrow_mut() = Showing::Opening;
+            return self::spawn(child, placer, stale, spawning, now);
+        }
+        Thumb::Open { .. }
+            if !beside && !large && child.previewed() && child.hosted().is_some() =>
+        {
             drop(thumbnail);
             let stale = super::pictures::shown(placer, child.child.0);
             close(editor, embedding, None);
@@ -785,6 +831,7 @@ pub(super) fn step(
         && let Thumb::Rendering {
             app,
             source,
+            own,
             keeping: keeping @ false,
             ..
         } = &mut *editor.thumbnail.quietly()
@@ -816,6 +863,7 @@ pub(super) fn step(
                     block: block.block,
                     app: app.clone(),
                     source: source.clone(),
+                    own: *own,
                 },
                 Rc::clone(&spawning.wake),
             );
@@ -834,7 +882,7 @@ pub(super) fn step(
         // Kept: shown from what was kept, as any preview with a current thumbnail is. Not
         // kept (it took too long, or the picture could not be read): its stale picture, or
         // its label, until it is placed again.
-        Some(image) => *editor.thumbnail.borrow_mut() = Thumb::Kept { image },
+        Some(image) => *editor.thumbnail.borrow_mut() = Thumb::Kept { image, place },
         None => *editor.showing.borrow_mut() = Showing::Label,
     }
 }
