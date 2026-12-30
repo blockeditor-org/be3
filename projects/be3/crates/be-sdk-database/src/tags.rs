@@ -49,7 +49,8 @@ pub fn tags_of(metadata: &BlockMetadata) -> Vec<Uuid> {
 pub fn TagDot(color: Prop<TagColor>, #[prop(default = TextSize::Sm)] size: TextSize) -> NodeId {
     let colors = use_choice_colors();
     let fill = create_memo(move || tag_color(colors, color.get()));
-    let dot = Size::Custom((size.icon_px() * 0.6).round());
+    let icon = use_icon_size(size);
+    let dot = create_memo(move || Size::Custom((icon.get().px() * 0.6).round()));
     view! {
         <Frame width=dot height=dot radius=Radius::Full fill={ColorRole::custom(fill)} />
     }

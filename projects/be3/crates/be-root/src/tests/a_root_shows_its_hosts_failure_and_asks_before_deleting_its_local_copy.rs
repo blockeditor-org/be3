@@ -62,12 +62,12 @@ fn a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy() {
     let commands = asks(&mut root, &mut time, click(pos2(320.0, 87.0)));
     assert!(commands.is_empty(), "{commands:?}");
     assert_eq!(root.take_copies().len(), 1, "Copy copies the message");
-    let commands = asks(&mut root, &mut time, click(pos2(220.0, 129.0)));
+    let commands = asks(&mut root, &mut time, click(pos2(556.0, 87.0)));
     assert!(
         matches!(commands.as_slice(), [HostCommand::Exit]),
         "{commands:?}"
     );
-    let commands = asks(&mut root, &mut time, click(pos2(457.0, 87.0)));
+    let commands = asks(&mut root, &mut time, click(pos2(435.0, 87.0)));
     assert!(commands.is_empty(), "asking deletes nothing: {commands:?}");
     beui_paint_snapshot::assert_painting(
         "a_root_asks_before_deleting_its_hosts_local_copy",

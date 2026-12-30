@@ -6,15 +6,17 @@ fn a_layer_takes_what_it_leaves_unset_from_the_layer_below() {
         theme: Some(ThemeKind::Light),
         motion: Some(Motion::Instant),
         canvas_touch: None,
-        text_scale: Some(TextScale::new(1.3)),
-        pointer: Some(MainPointer::Coarse),
+        system_text: Some(TextScale::new(1.3)),
+        pointer: Some(MainPointer::Fine),
+        chosen_text: None,
     };
     let app = PreferenceLayer {
         theme: Some(ThemeKind::EPaper),
         motion: None,
         canvas_touch: Some(CanvasTouch::Off),
-        text_scale: None,
+        system_text: None,
         pointer: None,
+        chosen_text: None,
     };
     assert_eq!(
         app.over(system).resolve(),
@@ -23,7 +25,7 @@ fn a_layer_takes_what_it_leaves_unset_from_the_layer_below() {
             motion: Motion::Instant,
             canvas_touch: CanvasTouch::Off,
             text_scale: TextScale::new(1.3),
-            pointer: MainPointer::Coarse,
+            pointer: MainPointer::Fine,
         }
     );
     assert_eq!(PreferenceLayer::EMPTY.resolve(), Preferences::default());

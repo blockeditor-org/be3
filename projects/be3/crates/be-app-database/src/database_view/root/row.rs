@@ -18,7 +18,7 @@ use beui::Overflow;
 use beui::styled::on_back;
 use uuid::Uuid;
 
-use crate::database_view::root::controls::{ChoicePicker, MARK, MARK_SIZE};
+use crate::database_view::root::controls::{ChoicePicker, MARK};
 use crate::database_view::root::data::{Data, Line};
 use crate::database_view::root::list::{iconic, row_title, visible_groups};
 use be_type_text::TextContent;
@@ -442,6 +442,7 @@ fn LinkedRow(
             false => format!("{code}, {label}"),
         }
     });
+    let side = use_icon_size(MARK);
     let read_only = data.read_only;
     view! {
         <RowWithControls
@@ -462,7 +463,7 @@ fn LinkedRow(
                 on_click={open}
             >||
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                    <Frame width={Size::Custom(MARK_SIZE)} height={Size::Custom(MARK_SIZE)}>
+                    <Frame width=side height=side>
                         <Show
                             value={marked}
                             fallback={|| view! {

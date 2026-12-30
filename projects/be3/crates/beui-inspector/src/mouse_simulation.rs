@@ -6,7 +6,7 @@ use std::array;
 use std::time::{Duration, Instant};
 
 use beui_components_styled::Radius;
-use beui_components_styled::{TextSize, Theme};
+use beui_components_styled::{ICON_SCALE, TextSize, Theme};
 use beui_core::context::{Context, InputSimulation};
 use beui_core::drawn_cursor;
 use beui_core::icons;
@@ -602,7 +602,7 @@ impl MouseSimulation {
                 painter,
                 bounds.center(),
                 BUTTON_ICONS[index],
-                TextSize::Base.icon_px(),
+                TextSize::Base.px() * ICON_SCALE,
                 color,
             );
         }

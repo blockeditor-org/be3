@@ -42,7 +42,7 @@ fn text_follows_the_systems_text_size_and_what_holds_it_grows() {
         harness.context().preferences().set_layer(
             PreferenceSource::System,
             PreferenceLayer {
-                text_scale: Some(TextScale::new(scale)),
+                system_text: Some(TextScale::new(scale)),
                 ..PreferenceLayer::EMPTY
             },
         );
@@ -63,6 +63,7 @@ fn text_follows_the_systems_text_size_and_what_holds_it_grows() {
         "a heading does not double: {large} to {damped}"
     );
     assert_eq!(unmoved, own, "a size of its own");
-    assert_eq!(taller, 2.0 * row, "a row holds its text");
+    // It has room for text of 16 as it is, and this is 28.
+    assert_eq!(taller, 1.75 * row, "a row holds its text");
     assert_eq!(heights(1.0), [text, own, row, large], "and back");
 }

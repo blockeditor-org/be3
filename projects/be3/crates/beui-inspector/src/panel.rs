@@ -503,7 +503,7 @@ fn SimulationPanel(
                     <Checkbox
                         @test_id={"inspector.simulation.touch_emulation"}
                         label="Emulate touch with mouse"
-                        checked={Binding::new(state.value().touch_emulation.get(), move |enabled| state.value().touch_emulation.set(enabled))}
+                        checked={Binding::new(state.value().touch_emulation.get(), move |enabled| state.value().emulate_touch(enabled))}
                     />
                     <Checkbox
                         @test_id={"inspector.simulation.mouse_simulation"}

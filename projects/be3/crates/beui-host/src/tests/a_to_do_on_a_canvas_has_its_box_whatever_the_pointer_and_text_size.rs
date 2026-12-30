@@ -29,7 +29,7 @@ fn a_to_do_on_a_canvas_has_its_box_whatever_the_pointer_and_text_size() {
         harness.context().preferences().set_layer(
             PreferenceSource::System,
             PreferenceLayer {
-                text_scale: Some(TextScale::new(scale)),
+                system_text: Some(TextScale::new(scale)),
                 pointer: Some(pointer),
                 ..PreferenceLayer::EMPTY
             },

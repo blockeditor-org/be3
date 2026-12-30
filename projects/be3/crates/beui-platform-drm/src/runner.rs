@@ -40,6 +40,7 @@ use smithay::reexports::calloop::{
     EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction, RegistrationToken,
 };
 use smithay::reexports::drm::control::{connector, crtc};
+use smithay::reexports::input::event::{DeviceEvent, EventTrait as _};
 use smithay::reexports::input::{Device as Libdevice, DeviceCapability, Libinput};
 use smithay::utils::{Clock, DeviceFd, Monotonic};
 
@@ -257,8 +258,8 @@ pub fn run(app: Box<dyn App>, opens: &dyn crate::OpensDevice) -> Result<(), Box<
     });
     let opened = opens.open(adapter, &DEVICE_EXTENSIONS, FORMAT, drew)?;
     let gpu = Gpu::new(opened.device, opened.queue, FORMAT);
-    let hardware = Box::new(Card::new(seat, drm, libinput, &gpu)?);
-    let session = Session::new(
+    let hardware = Box::new(Card::new(seat, drm, libinput.clone(), &gpu)?);
+    let mut session = Session::new(
         &event_loop,
         app,
         hardware,
@@ -267,6 +268,7 @@ pub fn run(app: Box<dyn App>, opens: &dyn crate::OpensDevice) -> Result<(), Box<
         opened.lost,
         pictures,
     )?;
+    session.meet_devices(libinput)?;
     run_out(event_loop, session)
 }
 
@@ -1147,6 +1149,20 @@ impl Session {
                 .as_ref()
                 .map_or(PreferenceLayer::EMPTY, |_| Epaper::preferences())
         });
+    }
+
+    /// Takes in the devices the seat has, so that its first frame is laid out for what points at it.
+    /// libinput queues them as it takes the seat, which need not wake the event loop.
+    fn meet_devices(&mut self, mut libinput: Libinput) -> Result<(), Box<dyn Error>> {
+        libinput.dispatch()?;
+        for event in &mut libinput {
+            if let smithay::reexports::input::Event::Device(DeviceEvent::Added(added)) = event {
+                self.event(InputEvent::DeviceAdded {
+                    device: added.device(),
+                });
+            }
+        }
+        Ok(())
     }
 
     fn input(&mut self, event: InputEvent<LibinputInputBackend>) {

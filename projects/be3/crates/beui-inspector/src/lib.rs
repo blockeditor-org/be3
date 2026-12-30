@@ -27,6 +27,7 @@ use beui_core::screen_simulation::ScreenSimulation;
 use beui_devtools::Flashes;
 use beui_devtools::flash;
 use beui_dock::{DockKey, DockMode, DockingLayout};
+use beui_types::MainPointer;
 use beui_types::NodeId;
 use beui_types::PreferenceLayer;
 use beui_types::PreferenceSource;
@@ -263,6 +264,15 @@ impl State {
         self.developer.set(layer);
         self.requested_developer.set(Some(layer));
         self.touch();
+    }
+
+    /// Has the mouse press as a finger does, and the program laid out for one.
+    fn emulate_touch(&self, enabled: bool) {
+        self.touch_emulation.set(enabled);
+        self.override_preferences(PreferenceLayer {
+            pointer: enabled.then_some(MainPointer::Coarse),
+            ..self.developer.get()
+        });
     }
 
     fn hover(&self, id: NodeId, hovered: bool) {

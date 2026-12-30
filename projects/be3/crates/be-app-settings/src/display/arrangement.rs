@@ -167,10 +167,6 @@ struct Carried(String);
 /// the nearest edge when let go.
 const SNAP: f32 = 12.0;
 
-/// How tall a tile must be drawn to say "Main" under its name: two lines of its text, at
-/// half again their size for the line's leading, inside its padding.
-const ROOM_FOR_MAIN: f32 = TextSize::Xs.px() * 3.0 + Space::Xs.px() * 2.0;
-
 /// The places a carried display can be let go: every place it lines up touching another
 /// display (`touching::places`), and within `SNAP` of none, anywhere in the area. What a
 /// place means is the display's rect on the desktop. The view refits at the lift (to these
@@ -344,7 +340,12 @@ fn ArrangedTile(
     let is_main = create_memo(move || main.get().as_deref() == Some(id.as_str()));
     // "Main" takes a second line only where the tile has room for it (its fill says which
     // is main either way); the name keeps to one line, cut short where the tile is narrow.
-    let says_main = create_memo(move || is_main.get() && shown_size.get().y >= ROOM_FOR_MAIN);
+    let text_scale = use_text_scale();
+    let says_main = create_memo(move || {
+        // Two lines of its text, at half again their size for the line's leading, in its padding.
+        let room = TextSize::Xs.at(text_scale.get()) * 3.0 + Space::Xs.px() * 2.0;
+        is_main.get() && shown_size.get().y >= room
+    });
     let drag_source = beui::styled::DragSource::new(drag)
         .drag(beui::styled::Drag::new())
         .focusable(true)
