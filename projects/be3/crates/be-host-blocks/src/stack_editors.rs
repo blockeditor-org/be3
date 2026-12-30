@@ -412,7 +412,8 @@ impl StackEditors {
     }
 
     /// Starts and stops the host components of the blocks this device hosts now, which the
-    /// root runs as headless editors: those of the blocks its editors show, and those kept.
+    /// root runs as headless editors: those of the blocks its editors show but as a preview, and
+    /// those kept.
     fn step_hosts(&mut self) {
         let apps = be_host_stack::apps::apps();
         if self.hosted_of.changed(&apps) {
@@ -423,12 +424,14 @@ impl StackEditors {
             .get_or_insert_with(be_host_stack::ChangeWatch::new)
             .take()
             .graph;
+        let editing = self
+            .opened
+            .iter()
+            .filter(|(key, _)| !self.placed.previews(key))
+            .filter_map(|(_, opened)| opened.block)
+            .collect();
         let mut runner = crate::instance_host::Runner {
-            editing: self
-                .opened
-                .values()
-                .filter_map(|opened| opened.block)
-                .collect(),
+            editing,
             headless: &mut self.headless,
             served: &mut self.served,
             last_editor: &mut self.last_editor,
