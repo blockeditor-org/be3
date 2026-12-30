@@ -291,9 +291,10 @@ impl Slides {
         };
         let references = dependencies.get();
         let resolved = references.is_ok();
-        let pending = match &references {
+        let unnamed = match &references {
+            Ok(_) => "Not found".to_owned(),
             Err(Pending::Failed(error)) => error.clone(),
-            _ => "Loading…".to_owned(),
+            Err(Pending::Loading) => "Loading…".to_owned(),
         };
         let metadata: HashMap<_, _> = references
             .unwrap_or_default()
@@ -343,7 +344,7 @@ impl Slides {
                         .unwrap_or_else(|| Slide {
                             target: None,
                             name: match block {
-                                Some(_) => pending.clone(),
+                                Some(_) => unnamed.clone(),
                                 None => "Broken link".to_owned(),
                             },
                             notes,
