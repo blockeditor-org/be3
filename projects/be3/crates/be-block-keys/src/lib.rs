@@ -173,18 +173,40 @@ impl fmt::Debug for RecoverySecret {
     }
 }
 
+const PHRASE_WORDS: usize = 12;
+
+/// What a page puts between or within words that no one sees: soft hyphens, and spaces and
+/// joiners with no width.
+const UNSEEN: [char; 6] = [
+    '\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}', '\u{feff}',
+];
+
 impl RecoveryPhrase {
     pub fn generate() -> Self {
         Self { entropy: random() }
     }
 
     /// The phrase of `input`: its words, whatever is between them, such as the numbers it is
-    /// shown with.
+    /// shown with or `Word 1:`. `word` is a word of the list too, so it is a label only before a
+    /// number, where there are more words than a phrase has.
     pub fn parse(input: &str) -> Result<Self, KeyError> {
-        let words: Vec<String> = input
-            .split(|character: char| !character.is_alphabetic())
-            .filter(|word| !word.is_empty())
-            .map(str::to_ascii_lowercase)
+        let input = input.replace(UNSEEN, "").to_ascii_lowercase();
+        let pieces: Vec<&str> = input
+            .split(|character: char| !character.is_alphanumeric())
+            .filter(|piece| !piece.is_empty())
+            .collect();
+        let is_word = |piece: &str| piece.contains(char::is_alphabetic);
+        let labelled = pieces.iter().filter(|piece| is_word(piece)).count() > PHRASE_WORDS;
+        let label = |at: usize| {
+            labelled
+                && pieces[at] == "word"
+                && pieces.get(at + 1).is_some_and(|next| !is_word(next))
+        };
+        let words: Vec<&str> = pieces
+            .iter()
+            .enumerate()
+            .filter(|(at, piece)| is_word(piece) && !label(*at))
+            .map(|(_, piece)| piece.trim_matches(|character: char| !character.is_alphabetic()))
             .collect();
         let mnemonic =
             bip39::Mnemonic::parse_normalized(&words.join(" ")).map_err(|_| KeyError::Phrase)?;

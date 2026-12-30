@@ -1264,8 +1264,8 @@ fn release(cx: &Context, active: bool) {
 }
 
 /// A paste: an image to `on_image_paste`; text as a fragment, whose shape the
-/// core places, and of which a single line keeps the first line; `text/html`
-/// as the fragment the schema reads from it.
+/// core places, and of which a single line takes the lines with something on them, joined by
+/// spaces; `text/html` as the fragment the schema reads from it.
 fn paste(cx: &Context, pasted: ClipItem, on_image_paste: Callback<PickedFile>) {
     if cx.locked.get_untracked() {
         return;
@@ -1289,7 +1289,10 @@ fn paste(cx: &Context, pasted: ClipItem, on_image_paste: Callback<PickedFile>) {
     };
     if cx.single_line {
         let text = fragment.plain_text();
-        let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
+        let lines: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .collect();
         return insert_text(cx, &lines.join(" "));
     }
     cx.state.set_caret_handle(false);
