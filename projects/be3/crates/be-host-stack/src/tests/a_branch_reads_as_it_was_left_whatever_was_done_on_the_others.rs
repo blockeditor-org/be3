@@ -638,21 +638,17 @@ impl Walk {
             "{typed:?} apart, {showed:?} shown, {away} last, {:?}",
             self.told
         );
+        // What the open checkout shows of the other device's work may lag; a move reads it.
+        self.shows(MAIN_BRANCH, &told);
+        self.shows("a", &told);
         let rows = with_shared(|shared| {
             let status = version_status(shared, checkout)?;
-            let state = checkout_state(shared, checkout)?;
             let names = status.branches.iter().map(|row| row.name.clone());
-            Some((names.collect::<Vec<_>>(), state.branch))
+            Some(names.collect::<Vec<_>>())
         });
-        let (mut rows, shown) = rows.flatten().expect("the status is shown");
-        // The one shown comes last: what the other device did is merged into it as it is left.
-        rows.sort_by_key(|row| *row == shown);
         let mut found = String::new();
-        for branch in rows {
-            let step = VersionCommand::Switch {
-                branch: branch.clone(),
-            };
-            done(checkout, step, &format!("showed {branch} after {told}"));
+        for branch in rows.flatten().expect("the status is shown") {
+            self.shows(&branch, &told);
             let texts = self.read();
             found += &texts.concat();
             if !showed.contains(&branch) {
@@ -669,6 +665,25 @@ impl Walk {
                 "{text} is on no branch: {told}: {found}"
             );
         }
+        assert_eq!(error(checkout), None, "{told}");
+    }
+
+    /// Moves to `branch`, or finds it shown.
+    fn shows(&self, branch: &str, told: &str) {
+        let checkout = self.checkout;
+        let revision = |shared: &Shared| shared.versions[&checkout].revision;
+        self.rest();
+        let before = with_shared(revision).expect("the status is shown");
+        let step = VersionCommand::Switch {
+            branch: branch.to_owned(),
+        };
+        version(checkout, step);
+        wait_until(&format!("showed {branch} after {told}"), |shared| {
+            // Told as it started and as it ended.
+            settled(shared, checkout)
+                && revision(shared) > before + 1
+                && checkout_state(shared, checkout).is_some_and(|state| state.branch == branch)
+        });
         assert_eq!(error(checkout), None, "{told}");
     }
 
