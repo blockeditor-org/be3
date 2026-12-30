@@ -64,14 +64,13 @@ Freezing a root freezes all it holds, so they are more than their names say:
    Before it, each a change of its own:
    - Pixels are kept in tiles of 64×64, empty ones not at all: now a vertical line on a layer of 2048×2048
      writes all of its 16 MiB again.
-   - `text_style` is a field for each part, as the rest of the style is, and the raster palette a list:
-     of two parts or colours set at once one is lost now.
+   - The raster palette is a list: of two colours added at once one is lost now.
    - A card is written with its child's size after an edit, not as it is shown, if two devices with other
      text sizes are seen to rewrite it in turns.
 
    What an edit writes back whole keeps the fields it does not know, though it is then no longer `Copy`:
-   `CanvasPoint`, `CanvasArea`, `CanvasStretch`, `CanvasBinding`, `CanvasTextStyle`, `CanvasGrid` and `CanvasPixel`, those of
-   them that are left. `CanvasStyle`, `CanvasTransform` and `CanvasPathPoint` are not saved.
+   `CanvasPoint`, `CanvasArea`, `CanvasStretch`, `CanvasBinding`, `CanvasGrid` and `CanvasPixel`, those of
+   them that are left. `CanvasStyle`, `CanvasTextStyle`, `CanvasTransform` and `CanvasPathPoint` are not saved.
 
    A test holds what changes old drawings with the same bytes: the text sizes behind S, M, L and XL, the
    text inset, `BINDING_GAP`, dashes and arrowheads, the outline a stroke gets from its pressures, and the
