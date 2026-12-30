@@ -217,7 +217,8 @@ fn ends<K: Clone + 'static>(
         .collect()
 }
 
-/// The siblings `drop` is among, and the one it is before.
+/// The rows that part for `drop`, its siblings, and the one it is before. A place past them all is
+/// past what the last of them holds too, whose last row parts with them.
 fn gap_before<K: Clone + PartialEq + 'static>(
     item: Func<K, CollectionItem>,
     keys: &[K],
@@ -231,14 +232,21 @@ fn gap_before<K: Clone + PartialEq + 'static>(
         Some(parent) => Some(keys.iter().position(|key| key == parent)?),
         None => None,
     };
-    let group: Vec<K> = (0..keys.len())
+    let siblings: Vec<usize> = (0..keys.len())
         .filter(|at| parents[*at] == parent)
-        .map(|at| keys[at].clone())
         .collect();
+    let mut group: Vec<K> = siblings.iter().map(|at| keys[*at].clone()).collect();
     let next = match after {
         None => 0,
         Some(after) => group.iter().position(|key| key == after)? + 1,
     };
     let before = group.get(next).cloned();
+    if before.is_none()
+        && let Some(last) = siblings.last()
+    {
+        let within = |at: &usize| parents[*at].is_some_and(|parent| parent >= *last);
+        let held = (last + 1..keys.len()).take_while(within).last();
+        group.extend(held.map(|at| keys[at].clone()));
+    }
     Some((group, before))
 }
