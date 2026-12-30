@@ -119,8 +119,8 @@ only grows, of 100, 10,000 and 100,000 things (`documents::board`: shapes, strok
 pictures, notes and chess games among them): opening it first and again, panning and zooming near
 and far, drawing, adding, moving everything, undoing, a move in a game, leaving it alone for a
 minute, closing. Besides what `app-gestures` reports it says what be-host and each app hold.
-`HOST_BENCH_THINGS=N` does one board of N things, and `HOST_BENCH_STEPS=1` prints each app's steps for
-each gesture, in every scenario.
+`HOST_BENCH_THINGS=N` does one board of N things, and `HOST_BENCH_STEPS=1` prints each app's steps and
+the CPU time of each of be-host's threads for each gesture, in every scenario.
 
 The suite's `app-embeds` (`host-bench embeds`) opens a canvas of 50 texts, then databases, then
 canvases, each large in view, on a desktop's dense display and on a phone's, zooms it out and in

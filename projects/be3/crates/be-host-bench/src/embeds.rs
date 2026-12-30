@@ -3,10 +3,11 @@
 
 use std::time::{Duration, Instant};
 
-use crate::documents::{EMBEDS, Embeds, FOLDER, embeds};
-use crate::{Host, LONG, SHAPE, Settings, server, target};
+use beui_layer_drive::Reply;
 
-const CANVAS: &str = "#infinite-canvas.canvas";
+use crate::documents::{EMBEDS, Embeds, FOLDER, embeds};
+use crate::{Host, LONG, SHAPE, Settings, server};
+
 const BOARD: &str = "TreeItem \"Board\"";
 /// Until a zoom that ended counts as resting, and what waits for that has begun.
 const RESTS: Duration = Duration::from_millis(300);
@@ -15,6 +16,8 @@ struct Screen {
     name: &'static str,
     size: &'static str,
     press: &'static str,
+    /// Of the canvas, in pixels.
+    middle: &'static str,
     /// Between one embed and the next, across and down: they overlap on a phone, or fifty would
     /// not be in view large.
     apart: (f32, f32),
@@ -27,6 +30,7 @@ const SCREENS: [Screen; 2] = [
         name: "desktop",
         size: "2560x1440@2",
         press: "click",
+        middle: "2820,1440",
         apart: (210.0, 270.0),
         embed: (200.0, 260.0),
         columns: 10,
@@ -35,6 +39,7 @@ const SCREENS: [Screen; 2] = [
         name: "phone",
         size: "390x844@3",
         press: "tap",
+        middle: "585,1266",
         apart: (60.0, 62.0),
         embed: (150.0, 200.0),
         columns: 5,
@@ -80,20 +85,18 @@ fn measure_one(
     host.gesture(&named("open"), &[screen.press, BOARD], Some(&[SHAPE]))?;
     host.within(LONG, &["pause", "3000"])?;
     host.memory(&named("open"))?;
-    let (x, y, width, height) = host.place(CANVAS)?;
-    let middle = target((x + width / 2.0, y + height / 2.0));
     for time in ["first", "again"] {
-        host.zooms(&named(&format!("a little larger {time}")), &middle, "1.15")?;
-        host.zooms(&named(&format!("small {time}")), &middle, "0.4")?;
+        host.zooms(&named(&format!("a little larger {time}")), screen.middle, "1.15")?;
+        host.zooms(&named(&format!("small {time}")), screen.middle, "0.4")?;
         host.memory(&named(&format!("small {time}")))?;
-        host.zooms(&named(&format!("large {time}")), &middle, "2.1739")?;
+        host.zooms(&named(&format!("large {time}")), screen.middle, "2.1739")?;
         host.memory(&named(&format!("large {time}")))?;
     }
     if let Some(file) = std::env::var_os("HOST_BENCH_SHOT") {
         let file = format!("{}-{}-{}.png", file.display(), screen.name, kind.name());
-        host.run(&["shot", &file])?;
+        host.shot(&file)?;
     }
-    host.gesture(&named("pan"), &["scroll", &middle, "40"], None)?;
+    host.gesture(&named("pan"), &["scroll", screen.middle, "40"], None)?;
     host.left_alone(&named("open"))?;
     host.close()
 }
@@ -106,5 +109,24 @@ impl Host {
         self.within(LONG, &["--no-settle", "zoom", middle, factor])?;
         std::thread::sleep(RESTS);
         self.measured(name, started, None, before)
+    }
+
+    /// Writes what the window shows to `file`, a PNG.
+    fn shot(&mut self, file: &str) -> Result<(), String> {
+        let Reply::Image {
+            width,
+            height,
+            rgba,
+        } = self.driven().request(&["shot"])?
+        else {
+            return Err("shot answered with something other than an image".to_owned());
+        };
+        let written = std::fs::File::create(file).map_err(|error| error.to_string())?;
+        let mut encoder = png::Encoder::new(written, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder
+            .write_header()
+            .and_then(|mut writer| writer.write_image_data(&rgba))
+            .map_err(|error| format!("could not write {file}: {error}"))
     }
 }
