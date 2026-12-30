@@ -132,7 +132,7 @@ fn KindSwitch(data: Data) -> NodeId {
                         data.operate_view(DatabaseView::set_kind(wanted));
                     }
                     let first = |wanted: DatabaseFieldType| data.fields.with_untracked(|fields| {
-                        fields.iter().find(|field| field.field_type == wanted).map(|field| field.id)
+                        fields.iter().find(|field| field.field_type == wanted).map(DatabaseField::column)
                     });
                     if wanted == DatabaseViewKind::Kanban && data.group_by.get_untracked().is_none()
                         && let Some(status) = first(DatabaseFieldType::Enum) {
@@ -174,7 +174,7 @@ fn GroupPicker(data: Data) -> NodeId {
     let chosen = data.group_by;
     let picked = move |field: Option<Uuid>| {
         let _ = &options;
-        data.operate_view(DatabaseView::set_group_by(field));
+        data.operate_view(DatabaseView::set_group_by(data.column(field)));
     };
     let label = move || match data.kind.get() {
         DatabaseViewKind::Kanban => "Columns".to_owned(),
@@ -208,18 +208,16 @@ fn OrderPicker(data: Data) -> NodeId {
                 .collect::<Vec<DatabaseField>>()
         })
     });
-    let chosen = create_memo(move || data.sort.get().map(|sort| sort.field_id));
+    let chosen = create_memo(move || data.sort.get().map(|sort| sort.column.id()));
     let picked = move |field: Option<Uuid>| {
         let direction = data
             .sort
             .get_untracked()
             .map_or(SortDirection::Ascending, |sort| sort.direction);
-        data.operate_view(DatabaseView::set_sort(field.map(|field_id| {
-            DatabaseViewSort {
-                field_id,
-                direction,
-            }
-        })));
+        data.operate_view(DatabaseView::set_sort(
+            data.column(field)
+                .map(|column| DatabaseViewSort { column, direction }),
+        ));
     };
     let flip = move || {
         if let Some(sort) = data.sort.get_untracked() {
@@ -285,10 +283,10 @@ fn AxisPickers(data: Data) -> NodeId {
         })
     });
     let pick_x = move |field: Option<Uuid>| {
-        data.operate_view(DatabaseView::set_scatter_x(field));
+        data.operate_view(DatabaseView::set_scatter_x(data.column(field)));
     };
     let pick_y = move |field: Option<Uuid>| {
-        data.operate_view(DatabaseView::set_scatter_y(field));
+        data.operate_view(DatabaseView::set_scatter_y(data.column(field)));
     };
     let (x_chosen, y_chosen) = (data.scatter_x, data.scatter_y);
     view! {
@@ -329,10 +327,10 @@ fn DatePickers(data: Data) -> NodeId {
         })
     });
     let pick_start = move |field: Option<Uuid>| {
-        data.operate_view(DatabaseView::set_calendar_start(field));
+        data.operate_view(DatabaseView::set_calendar_start(data.column(field)));
     };
     let pick_end = move |field: Option<Uuid>| {
-        data.operate_view(DatabaseView::set_calendar_end(field));
+        data.operate_view(DatabaseView::set_calendar_end(data.column(field)));
     };
     view! {
         <List spacing=SPACING>
@@ -404,12 +402,9 @@ fn ShownFields(data: Data) -> NodeId {
                         data.hidden_fields.with(|hidden| !hidden.contains(&field))
                     });
                     let toggle = move |shown: bool| {
-                        let mut hidden = data.hidden_fields.get_untracked();
-                        hidden.retain(|held| *held != field);
-                        if !shown {
-                            hidden.push(field);
+                        if let Some(column) = data.column(Some(field)) {
+                            data.operate_view(DatabaseView::set_hidden(column, !shown));
                         }
-                        data.operate_view(DatabaseView::set_hidden_fields(hidden));
                     };
                     view! {
                         <ToggleButton

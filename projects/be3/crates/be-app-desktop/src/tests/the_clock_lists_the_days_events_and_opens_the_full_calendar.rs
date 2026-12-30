@@ -22,7 +22,10 @@ fn the_clock_lists_the_days_events_and_opens_the_full_calendar() {
         .content::<DatabaseViewContent>(Some(calendar))
         .root();
     let BlockRef(database) = view.database.expect("the calendar shows a database");
-    let starts = view.calendar_start.expect("the calendar has a start field");
+    let starts = view
+        .calendar_start
+        .expect("the calendar has a start field")
+        .field;
     let BlockRef(schema) = fixture
         .test
         .content::<DatabaseContent>(Some(database))

@@ -4,7 +4,7 @@ use std::rc::Rc;
 use be_sdk_ui_database::block_reference_text;
 use be_type_database::database::{DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
-use be_type_database::database_view::{DatabaseViewSort, SortDirection};
+use be_type_database::database_view::{ColumnRef, DatabaseViewSort, SortDirection};
 use beui::styled::Size;
 use uuid::Uuid;
 
@@ -13,17 +13,17 @@ pub type BlockLabels = be_sdk_ui_database::ValueLabels;
 pub const ROW_HEADER_WIDTH: f32 = 44.0;
 pub const ROW_HEIGHT: Size = Size::Row;
 
-pub fn next_sort(current: Option<DatabaseViewSort>, field_id: Uuid) -> Option<DatabaseViewSort> {
+pub fn next_sort(current: Option<DatabaseViewSort>, column: ColumnRef) -> Option<DatabaseViewSort> {
     match current {
-        Some(sort) if sort.field_id == field_id => match sort.direction {
+        Some(sort) if sort.column == column => match sort.direction {
             SortDirection::Ascending => Some(DatabaseViewSort {
-                field_id,
+                column,
                 direction: SortDirection::Descending,
             }),
             SortDirection::Descending => None,
         },
         _ => Some(DatabaseViewSort {
-            field_id,
+            column,
             direction: SortDirection::Ascending,
         }),
     }

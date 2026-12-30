@@ -142,8 +142,8 @@ fn starting_value(field: &DatabaseField, labels: &ValueLabels) -> Option<Databas
 
 pub fn summary(filter: &ViewFilter, fields: &[DatabaseField], labels: &ValueLabels) -> String {
     let Some(field) = filter
-        .field
-        .and_then(|id| fields.iter().find(|field| field.id == id))
+        .column
+        .and_then(|column| fields.iter().find(|field| field.id == column.id()))
     else {
         return "Any row".to_owned();
     };
@@ -310,7 +310,7 @@ fn FieldChoices(data: Data, on_pick: be_sdk_beui::beui::reactive::Callback<Objec
                         return;
                     };
                     let (id, edit) =
-                        DatabaseView::add_filter(Some(field), starting_condition(&known));
+                        DatabaseView::add_filter(Some(known.column()), starting_condition(&known));
                     data.operate_view(edit);
                     on_pick.call(id);
                 };
@@ -338,7 +338,7 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
         })
     });
     let field = create_memo(move || {
-        let chosen = filter.with(|filter| filter.field)?;
+        let chosen = filter.with(|filter| filter.column)?.id();
         data.fields
             .with(|fields| fields.iter().find(|field| field.id == chosen).cloned())
     });
@@ -379,9 +379,9 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
     };
     let values = create_memo(move || {
         let filter = filter.get();
-        match (filter.field, filter.condition) {
-            (Some(field), FilterCondition::Is(value) | FilterCondition::IsNot(value)) => {
-                BTreeMap::from([(field, value)])
+        match (filter.column, filter.condition) {
+            (Some(column), FilterCondition::Is(value) | FilterCondition::IsNot(value)) => {
+                BTreeMap::from([(column.id(), value)])
             }
             _ => BTreeMap::new(),
         }
@@ -638,7 +638,9 @@ pub fn FilterList(data: Data) -> NodeId {
         }) else {
             return;
         };
-        data.operate_view(DatabaseView::add_filter(Some(field.id), starting_condition(&field)).1);
+        data.operate_view(
+            DatabaseView::add_filter(Some(field.column()), starting_condition(&field)).1,
+        );
     };
     let read_only = data.read_only;
     view! {
