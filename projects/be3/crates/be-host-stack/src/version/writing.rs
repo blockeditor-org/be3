@@ -60,7 +60,7 @@ enum Brings {
     Wanted,
     /// What is wanted, with what was edited since it read as `base`.
     Merged(CommitId, Box<be_block_type_host::Merged>),
-    /// This device's newest edit of it is not sent yet, and what it holds was made on that.
+    /// What it was last written as is on this device, and not sent yet.
     Unsent,
 }
 
@@ -325,14 +325,15 @@ async fn brings(
 ) -> Result<Brings, String> {
     let read = last_read(context, head, wanted, over).await?;
     let ours = context.peer.local_head(block).filter(|ours| *ours != head);
-    if read.is_empty()
-        && let Some(ours) = ours
+    if let Some(ours) = ours
         && context
             .peer
             .commits()
             .is_ancestor(head, ours)
             .map_err(stored)?
             == Descent::Yes
+        // An edit made after what the block was last written as is brought over once it is sent.
+        && last_read(context, ours, wanted, over).await? != read
     {
         return Ok(Brings::Unsent);
     }

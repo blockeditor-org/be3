@@ -1592,8 +1592,8 @@ impl Versions {
                 // It threw a change away, or took that back.
                 (None, _) | (_, None) => {
                     put_change(context, checkout, &was.branch, (is.working, was.working)).await?;
-                    Some((is.clone(), was.clone()))
-                        .map(|(is, was)| ((is.working, is.branch), (was.working, was.branch)))
+                    let place = |view: &View| (view.working, view.branch.clone());
+                    Some((place(is), place(was)))
                 }
                 (Some(_), Some(_)) if was.branch == is.branch => {
                     self.revert(context, checkout, repository, &target).await?
