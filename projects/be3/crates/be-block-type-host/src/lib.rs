@@ -67,6 +67,12 @@ pub trait Host: Sized + 'static {
         misread: Option<Misread>,
     );
 
+    /// Edits of `blocks` have waited for a key for longer than a change of keys takes: they wait on.
+    fn keys_late(peer: &Peer<Self::Store>, shared: &Arc<Mutex<Self>>, blocks: &[Uuid]);
+
+    /// No edit of `block`, told of so (`keys_late`), waits for a key any more.
+    fn key_came(shared: &Arc<Mutex<Self>>, block: Uuid);
+
     /// Tells the person what became of edits made to `block`, as `say` words it of its name.
     fn tell(
         peer: &Peer<Self::Store>,

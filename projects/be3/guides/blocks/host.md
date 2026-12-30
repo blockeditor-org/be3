@@ -539,6 +539,11 @@ the connection a stopping stack closed.
   (`searched`, cleared when a search opens keys and on reconnecting), a message
   still locked is dropped and recorded, so a peer sealing with a key this device
   cannot get costs one search.
+- **An edit refused for a missing key** (`Refused`) waits for it and goes once keys arrive
+  (`Replicas::unlock`). Every change of keys leaves others' edits waiting for a moment, so the person
+  is told only after `KEY_LATE`, while connected (`Replicas::keys_late`): once, and in the menu until
+  the block's edits went (`Kept::Keyless`). A relayed message that waits so (`HeldRelay`) is said
+  nowhere.
 - **A module that restarts** has its replicas opened again on this device's
   journal and, in a live session, joined again before it is given their edits
   (`Replicas::restart`), so the replica opens on the server's journal: this

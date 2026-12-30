@@ -80,6 +80,11 @@ impl<S: ObjectStore + 'static> be_block_type_host::Host for Held<S> {
         Self::report(shared, be_block_content::uncombined("the block", misread));
     }
 
+    // It never asks for these (`Replicas::keys_late`): a command ends before.
+    fn keys_late(_: &Peer<S>, _: &Arc<Mutex<Self>>, _: &[Uuid]) {}
+
+    fn key_came(_: &Arc<Mutex<Self>>, _: Uuid) {}
+
     fn tell(_: &Peer<S>, shared: &Arc<Mutex<Self>>, _: Uuid, say: impl FnOnce(&str) -> String) {
         Self::report(shared, say("the block"));
     }

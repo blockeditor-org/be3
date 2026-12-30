@@ -589,11 +589,23 @@ struct Unanswered {
 /// an earlier opening (its epoch).
 pub struct Refused {
     replica: ReplicaId,
+    block: Uuid,
     module: usize,
     generation: u64,
     epoch: u64,
     reply: Reply<be_sdk_type_api::host::Submitted>,
     submission: be_block_session::Submission,
+}
+
+/// How long an edit waits for a key (`Refused`) before the person is told: a change of keys leaves
+/// others' edits waiting for a moment, and one that lasts needs another editor's device.
+const KEY_LATE: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// What a block's edits waiting for a key came to (`Replicas::key_waits`).
+enum KeyWait {
+    /// The person is told at this time, by the modules' clock.
+    Until(std::time::Duration),
+    Told,
 }
 
 /// A message a replica's module sent to its session, refused for a key this device does not
@@ -2180,6 +2192,8 @@ pub struct Replicas<H: Host> {
     pub(crate) unheld: HashMap<Uuid, CommitId>,
     /// Submissions refused for a missing key, submitted again once keys arrive (`unlock`).
     refused: Vec<Refused>,
+    /// The blocks with edits among `refused`.
+    key_waits: HashMap<Uuid, KeyWait>,
     /// How many of the order's entries the replicas dropped as heard already
     /// (`entries_dropped`).
     dropped: u64,
@@ -2347,6 +2361,7 @@ impl<H: Host> Replicas<H> {
             gone: HashMap::new(),
             unheld: HashMap::new(),
             refused: Vec::new(),
+            key_waits: HashMap::new(),
             dropped: 0,
             held_relays: Vec::new(),
             #[cfg(test)]
@@ -4919,6 +4934,7 @@ impl<H: Host> Replicas<H> {
             }
         }
         self.resubmit((peer, shared)).await;
+        self.keys_came(shared);
         self.relay_again((peer, shared)).await;
         closed
     }
@@ -6784,6 +6800,47 @@ impl<H: Host> Replicas<H> {
         ));
     }
 
+    /// When the person is next told of edits that wait for a key: offline, not before the
+    /// connection is back, which may bring it.
+    pub fn keys_late_at(&self, peer: &Peer<H::Store>) -> Option<std::time::Duration> {
+        let waits = self.key_waits.values().filter(|_| peer.is_attached());
+        let until = waits.filter_map(|wait| match wait {
+            KeyWait::Until(at) => Some(*at),
+            KeyWait::Told => None,
+        });
+        until.min()
+    }
+
+    /// Has the person told of the blocks whose edits have waited for a key too long
+    /// (`keys_late_at`), once of each wait.
+    pub fn keys_late(&mut self, (peer, shared): Ctx<'_, H>) {
+        let now = self.modules.clock().now();
+        if self.keys_late_at(peer).is_none_or(|at| at > now) {
+            return;
+        }
+        let mut late = Vec::new();
+        for (block, wait) in &mut self.key_waits {
+            if matches!(wait, KeyWait::Until(at) if *at <= now) {
+                *wait = KeyWait::Told;
+                late.push(*block);
+            }
+        }
+        H::keys_late(peer, shared, &late);
+    }
+
+    /// Lets go of the waits of the blocks none of whose edits are among `refused` any more.
+    fn keys_came(&mut self, shared: &Arc<Mutex<H>>) {
+        let refused = &self.refused;
+        let over = self
+            .key_waits
+            .extract_if(|block, _| !refused.iter().any(|refused| refused.block == *block));
+        for (block, wait) in over {
+            if let KeyWait::Told = wait {
+                H::key_came(shared, block);
+            }
+        }
+    }
+
     /// When the next of the blocks whose load failed for now is to be opened again.
     pub fn loads_at(&self) -> Option<std::time::Duration> {
         let soonest = self.load_retries.values().filter_map(|retry| retry.at());
@@ -8355,6 +8412,9 @@ impl<H: Host> Replicas<H> {
         // What it relayed that waits for a key goes with it: an opening in its place shows
         // what it holds afresh.
         self.held_relays.retain(|held| held.replica != replica);
+        // So do the edits of it that wait for one, which an opening in its place gives again.
+        self.refused.retain(|refused| refused.replica != replica);
+        self.keys_came(shared);
         // Its writers end with it (the connection cancels them as its children too).
         self.writers.retain(|_, writing| writing.replica != replica);
         self.blocks.remove(&open.block);
@@ -8689,6 +8749,7 @@ impl<H: Host> Replicas<H> {
                         },
                         Err(_) => Io::Denied(Refused {
                             replica,
+                            block,
                             module,
                             generation,
                             epoch,
@@ -8718,6 +8779,7 @@ impl<H: Host> Replicas<H> {
                 let generation = self.modules.generation(module);
                 let refused = Refused {
                     replica,
+                    block,
                     module,
                     generation,
                     epoch,
@@ -8730,8 +8792,11 @@ impl<H: Host> Replicas<H> {
                 let Some(epoch) = self.open.get(&replica).map(|open| open.epoch) else {
                     return;
                 };
+                let late = KeyWait::Until(self.modules.clock().now() + KEY_LATE);
+                self.key_waits.entry(block).or_insert(late);
                 self.refused.push(Refused {
                     replica,
+                    block,
                     module,
                     generation: self.modules.generation(module),
                     epoch,
@@ -8741,7 +8806,10 @@ impl<H: Host> Replicas<H> {
                 match peer.arrivals() == arrivals {
                     true => self.lock(shared, block),
                     // Keys arrived while it was refused, after `unlock` ran: it goes again.
-                    false => Box::pin(self.resubmit((peer, shared))).await,
+                    false => {
+                        Box::pin(self.resubmit((peer, shared))).await;
+                        self.keys_came(shared);
+                    }
                 }
             }
             Err(error) => {
@@ -8762,6 +8830,7 @@ impl<H: Host> Replicas<H> {
     async fn submit_here(&mut self, (peer, shared): Ctx<'_, H>, refused: Refused) {
         let Refused {
             replica,
+            block,
             module,
             generation,
             epoch,
@@ -8784,7 +8853,7 @@ impl<H: Host> Replicas<H> {
             open.submitted_through = open.submitted_through.min(before);
             open.edits_changed = true;
         }
-        let (block, joining) = (open.block, open.joining);
+        let joining = open.joining;
         if !open.made_up {
             self.make_up_session(replica);
             // A join on its way has the seal made first (`rejoined`).
