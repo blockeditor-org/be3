@@ -42,6 +42,7 @@ fn the_focus_reaches_through_what_an_editor_places() {
                 app: Arc::clone(&app),
                 editor: Uuid::nil(),
                 block: Some(block(editor)),
+                view: None,
             },
         );
     }

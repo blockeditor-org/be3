@@ -281,8 +281,9 @@ impl Editor {
         self.host().command(block, BlockCommand::Redo);
     }
 
-    /// Takes back (`undone`), or makes again, the changes this editor asked for by those ids, in
-    /// the order it asked: all of them or none, answered once they are.
+    /// Takes back (`undone`), or makes again, the changes this editor, or another with its view
+    /// block, asked for by those ids, in the order they were asked for: all of them or none,
+    /// answered once they are.
     pub fn step_changes(&self, changes: &[Uuid], undone: bool) -> Asked<Stepped> {
         Asked::of(
             self.host()

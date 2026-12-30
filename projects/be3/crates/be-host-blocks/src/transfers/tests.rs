@@ -253,7 +253,7 @@ fn step_back(container: Uuid, redo: bool, transfers: &mut Transfers, host: &mut 
     step_until(transfers, host, "stepped", str::is_empty);
 }
 
-const EDITOR: Asker = Some((7, 3));
+const EDITOR: Option<Asker> = Some(Asker::Editor(7, 3));
 
 /// A move of a note from `from` to `to`, by the id `change`.
 fn moving(change: Uuid, from: Uuid, to: Uuid) -> BlockCommand {
@@ -270,7 +270,7 @@ fn moving(change: Uuid, from: Uuid, to: Uuid) -> BlockCommand {
 fn ask_to_step(
     changes: &[Uuid],
     undone: bool,
-    asker: Asker,
+    asker: Option<Asker>,
     transfers: &mut Transfers,
     host: &mut Typed,
 ) -> std::sync::Arc<std::sync::OnceLock<Stepped>> {
@@ -289,7 +289,7 @@ fn ask_to_step(
 fn step_changes(
     changes: &[Uuid],
     undone: bool,
-    asker: Asker,
+    asker: Option<Asker>,
     transfers: &mut Transfers,
     host: &mut Typed,
 ) -> Stepped {
