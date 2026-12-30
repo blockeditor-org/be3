@@ -114,14 +114,23 @@ pub(super) fn OptionFace(handle: ChoiceOptionHandle) -> NodeId {
     }
 }
 
+/// The mark of one of several: a ring, with a dot in it for the one chosen.
 #[component]
-fn RadioMark(checked: Memo<bool>) -> NodeId {
+pub(crate) fn RadioMark(
+    checked: Prop<bool>,
+    #[prop(default = false)] disabled: Prop<bool>,
+) -> NodeId {
+    let checked = checked.memo();
+    let chosen = create_memo(move || match disabled.get() {
+        true => ColorRole::TextMuted,
+        false => ColorRole::Accent,
+    });
     let side = use_text_room(MARK_BOX);
     let dot = use_text_room(MARK_DOT);
     let theme = use_theme();
     let ring = create_memo(move || {
         let color = match checked.get() {
-            true => ColorRole::Accent,
+            true => chosen.get(),
             false => mark_border(&theme),
         };
         Some(Border::new(color).width(Stroke::Focus))
@@ -134,7 +143,7 @@ fn RadioMark(checked: Memo<bool>) -> NodeId {
                     <Frame />
                 }}
             >
-                <Frame width=dot height=dot fill=ColorRole::Accent radius=Radius::Full />
+                <Frame width=dot height=dot fill={chosen} radius=Radius::Full />
             </Show>
         </Frame>
     }

@@ -1,3 +1,4 @@
+use crate::choice::RadioMark;
 use crate::context_menu::MenuTreeLead;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::picture::Picture;
@@ -6,7 +7,7 @@ use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, use_icon_size, use
 use beui_view::reactive::NodeId;
 use beui_view::types::Image;
 use beui_view::types::MainPointer;
-use beui_view::types::icons::{Glyph, ICON_CHECK, ICON_CHEVRON_RIGHT, ICON_DOT};
+use beui_view::types::icons::{Glyph, ICON_CHECK, ICON_CHEVRON_RIGHT};
 use beui_view::types::{Overflow, TextAlign};
 
 use crate::list::List;
@@ -94,22 +95,22 @@ pub enum RowTrailing {
     None,
     Chevron,
     Check,
-    Radio,
+    /// The mark of the one chosen of several.
+    Chosen,
 }
 
 impl RowTrailing {
     fn glyph(self) -> Option<Glyph> {
         match self {
-            RowTrailing::None => None,
+            RowTrailing::None | RowTrailing::Chosen => None,
             RowTrailing::Chevron => Some(ICON_CHEVRON_RIGHT),
             RowTrailing::Check => Some(ICON_CHECK),
-            RowTrailing::Radio => Some(ICON_DOT),
         }
     }
 
     fn color(self) -> TextColor {
         match self {
-            RowTrailing::Check | RowTrailing::Radio => TextColor::Accent,
+            RowTrailing::Check | RowTrailing::Chosen => TextColor::Accent,
             RowTrailing::None | RowTrailing::Chevron => TextColor::Muted,
         }
     }
@@ -128,6 +129,9 @@ pub(crate) fn RowFace(
     #[prop(default = String::new())] detail: Prop<String>,
     #[prop(default = String::new())] lead: Prop<String>,
     #[prop(default = String::new())] shortcut: Prop<String>,
+    /// Leads with the mark of the one chosen of several, in the place of a glyph.
+    #[prop(default = false)]
+    chosen: Prop<bool>,
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
     #[prop(default = None)] glyph_color: Prop<Option<TextColor>>,
     #[prop(default = None)] image: Prop<Option<Image>>,
@@ -200,9 +204,7 @@ pub(crate) fn RowFace(
                             <Show
                                 value={pictured}
                                 fallback={move || view! {
-                                    <Text color={icon_color} align=TextAlign::Center>
-                                        <Icon glyph={glyph} />
-                                    </Text>
+                                    <RowMark chosen glyph color={icon_color} disabled />
                                 }}
                             >
                                 <Frame width={side} height={side}>
@@ -223,12 +225,37 @@ pub(crate) fn RowFace(
                     </Text>
                 </Show>
                 <Show value={move || trailing.get() != RowTrailing::None}>
-                    <Text color={trailing_color} align=TextAlign::Center>
-                        <Icon glyph={trailing_glyph} />
-                    </Text>
+                    <RowMark
+                        chosen={move || trailing.get() == RowTrailing::Chosen}
+                        glyph={trailing_glyph}
+                        color={trailing_color}
+                        disabled
+                    />
                 </Show>
             </List>
         </Frame>
+    }
+}
+
+/// A row's glyph, or the mark of the one `chosen` of several.
+#[component]
+fn RowMark(
+    chosen: Prop<bool>,
+    glyph: Prop<Option<Glyph>>,
+    color: Prop<TextColor>,
+    disabled: Prop<bool>,
+) -> NodeId {
+    view! {
+        <Show
+            value={chosen}
+            fallback={move || view! {
+                <Text color align=TextAlign::Center>
+                    <Icon glyph={glyph} />
+                </Text>
+            }}
+        >
+            <RadioMark checked=true disabled />
+        </Show>
     }
 }
 
