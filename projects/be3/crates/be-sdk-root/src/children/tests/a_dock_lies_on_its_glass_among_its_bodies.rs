@@ -14,7 +14,7 @@ fn a_dock_lies_on_its_glass_among_its_bodies() {
         size: (800, 600),
         transform: Affine::IDENTITY,
         clip: whole,
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
         opacity: 1.0,
         fill: None,
         effect: None,

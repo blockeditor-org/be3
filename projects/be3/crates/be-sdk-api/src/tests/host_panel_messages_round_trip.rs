@@ -13,7 +13,7 @@ fn host_panel_messages_round_trip() {
                 clip: Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(800.0, 600.0)),
                 own_frame: false,
                 top_bar: TopBar::Hidden,
-                corner_radius: 0.0,
+                corner_radii: [0.0; 4],
                 layer: ChildLayer::Below,
                 mode: ChildMode::Live,
                 intrinsic: None,

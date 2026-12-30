@@ -29,7 +29,6 @@ pub fn quad(layer: &Layer, pixels_per_point: f32, origin: [f32; 2]) -> Quad {
     ];
     let half = [clip.width() * scale.0 * 0.5, clip.height() * scale.1 * 0.5];
     let (width, height) = (layer.size.0 as f32, layer.size.1 as f32);
-    let radius = layer.corner_radius.max(0.0) * pixels_per_point;
     Quad {
         rect: [
             center[0] - half[0],
@@ -45,9 +44,7 @@ pub fn quad(layer: &Layer, pixels_per_point: f32, origin: [f32; 2]) -> Quad {
         ],
         rotation,
         opacity: layer.opacity.clamp(0.0, 1.0),
-        corner_radii: layer
-            .rounded()
-            .map(|rounded| if rounded { radius } else { 0.0 }),
+        corner_radii: layer.radii().map(|radius| radius * pixels_per_point),
         ..Quad::default()
     }
 }

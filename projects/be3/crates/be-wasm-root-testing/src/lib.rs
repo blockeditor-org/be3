@@ -732,7 +732,7 @@ fn layer(id: LayerId, surface: Surface, size: (u32, u32)) -> Layer {
         size,
         transform: Affine::IDENTITY,
         clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(size.0 as f32, size.1 as f32)),
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
         opacity: 1.0,
         fill: None,
         effect: None,

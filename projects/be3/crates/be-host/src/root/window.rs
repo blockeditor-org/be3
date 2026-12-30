@@ -1354,7 +1354,7 @@ fn changed_layer(
 fn looks_as(layer: &Layer, was: &Layer) -> bool {
     let look = |layer: &Layer| {
         let (transform, clip) = (layer.transform, layer.clip);
-        let edges = (layer.corner_radius, layer.opacity, layer.fill);
+        let edges = (layer.corner_radii, layer.opacity, layer.fill);
         (layer.surface, layer.size, transform, clip, edges)
     };
     look(layer) == look(was) && layer.effect == was.effect
@@ -1565,7 +1565,7 @@ fn surface_layer(window: &Layer, surface: &PictureSurface) -> Option<Layer> {
         size: (size.width, size.height),
         transform,
         clip: source.intersect(shows),
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
         opacity: window.opacity * surface.alpha.clamp(0.0, 1.0),
         fill: None,
         ..window.clone()

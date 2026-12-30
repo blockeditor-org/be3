@@ -120,7 +120,7 @@ fn in_pixels(mut points: Painting, size: WindowSize, background: [u8; 4]) -> Pai
         source: [0.0, 0.0, 1.0, 1.0],
         corners: [[0.0, 0.0], [right, 0.0], [right, bottom], [0.0, bottom]],
         clip: [0.0, 0.0, width, height],
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
     });
     Painting {
         frame: Frame {

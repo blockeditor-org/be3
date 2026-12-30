@@ -71,6 +71,8 @@ const TAB_PADDING_HORIZONTAL: Space = Space::Md;
 const GAP: Space = Space::Custom(Stroke::Hairline.px());
 /// How far past the dock's own edge a plate goes on, so that its rounded edge is out of sight.
 const PLATE_REACH: f32 = 16.0;
+/// The rounding of a page in a corner of its window, within the edge its plate leaves around it.
+const PAGE_RADIUS: Radius = Radius::Custom(WINDOW_RADIUS.px() - PLATE_EDGE.px());
 /// How far a shown tab reaches into its body's plate, to be one with it.
 const TAB_REACH: f32 = 8.0;
 const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
@@ -686,7 +688,16 @@ fn DockPlateFace(handle: DockPlateHandle) -> NodeId {
             reach
             fill_insets=true
         >
-            {body}
+            <Frame
+                radius={move || match see_through.get() {
+                    true => WINDOW_RADIUS,
+                    false => PAGE_RADIUS,
+                }}
+                corners
+                clip={move || corners.get() != CornerSet::NONE}
+            >
+                {body}
+            </Frame>
         </Pane>
     }
 }
@@ -829,7 +840,15 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
                     </Interactive>
                     <Separator />
                     <ListItem shrink=1.0>
-                        <Frame padding=PLATE_EDGE>{body}</Frame>
+                        <Frame padding=PLATE_EDGE>
+                            <Frame
+                                radius=PAGE_RADIUS
+                                corners={CornerSet::new(false, false, true, true)}
+                                clip=true
+                            >
+                                {body}
+                            </Frame>
+                        </Frame>
                     </ListItem>
                 </List>
             </Frame>

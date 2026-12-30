@@ -16,7 +16,7 @@ fn placements(occluders: Vec<Occluder>) -> LayoutCommit {
             clip: Rect::ZERO,
             own_frame: false,
             top_bar: TopBar::Hidden,
-            corner_radius: 0.0,
+            corner_radii: [0.0; 4],
             layer: ChildLayer::Below,
             mode: ChildMode::Preview,
             intrinsic: None,

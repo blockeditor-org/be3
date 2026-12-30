@@ -158,7 +158,7 @@ impl OwnSurface {
             size: self.size,
             transform: Affine::from_axes(vec2(points, 0.0), vec2(0.0, points), origin),
             clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(width as f32, height as f32)),
-            corner_radius: 0.0,
+            corner_radii: [0.0; 4],
             opacity: 1.0,
             fill: None,
             effect: None,

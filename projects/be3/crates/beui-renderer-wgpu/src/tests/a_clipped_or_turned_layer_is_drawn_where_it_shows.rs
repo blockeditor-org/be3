@@ -17,7 +17,7 @@ fn a_clipped_or_turned_layer_is_drawn_where_it_shows() {
         size: (100, 50),
         transform: Affine::from_axes(vec2(1.0, 0.0), vec2(0.0, 1.0), pos2(10.0, 20.0)),
         clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(50.0, 50.0)),
-        corner_radius: 4.0,
+        corner_radii: [4.0; 4],
         opacity: 0.5,
         fill: None,
         effect: None,

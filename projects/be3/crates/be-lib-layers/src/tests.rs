@@ -18,7 +18,7 @@ fn layer(id: u64, at: Pos2, size: (u32, u32)) -> Layer {
         size,
         transform: Affine::from_axes(vec2(0.5, 0.0), vec2(0.0, 0.5), at),
         clip: Rect::from_min_max(Pos2::ZERO, pos2(size.0 as f32, size.1 as f32)),
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
         opacity: 1.0,
         fill: None,
         effect: None,
@@ -50,3 +50,4 @@ mod a_press_on_an_apps_tool_bar_leaves_the_keyboard_with_that_app_alone;
 mod a_transform_and_its_inverse_take_a_point_there_and_back;
 mod no_pointer_lands_on_a_layer_a_child_of_it_fills;
 mod the_clip_rounds_only_the_surfaces_own_corners;
+mod what_lies_in_a_round_corner_is_rounded_with_it;

@@ -757,11 +757,11 @@ impl EditorState {
                 clip: to_placed(placement.clip),
                 own_frame: record.own_frame.get_untracked(),
                 top_bar: record.top_bar.get_untracked(),
-                corner_radius: to_placed(Rect::from_min_size(
+                corner_radii: [to_placed(Rect::from_min_size(
                     rect.min,
                     beui::Vec2::new(placement.radius, 0.0),
                 ))
-                .width(),
+                .width(); 4],
                 layer: record.layer.get_untracked(),
                 mode: record.mode.get_untracked(),
                 intrinsic,
