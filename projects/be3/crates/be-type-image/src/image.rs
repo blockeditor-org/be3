@@ -88,6 +88,7 @@ impl BlobFile for ImageFile {
                 true
             }
             "tif" | "tiff" if first.starts_with(b"II*\0") || first.starts_with(b"MM\0*") => true,
+            "bmp" if first.starts_with(b"BM") => true,
             _ => begins_as_an_image(first),
         }
     }
@@ -98,12 +99,13 @@ fn begins_as_an_image(first: &[u8]) -> bool {
         [b'R', b'I', b'F', b'F', _, _, _, _, kind @ ..] => kind.starts_with(b"WEBP"),
         // Two bytes that a text may hold as well, then the file's size and four that are nought.
         [b'B', b'M', _, _, _, _, 0, 0, 0, 0, ..] => true,
+        // An icon, then how many pictures it holds.
+        [0, 0, 1, 0, low, high, ..] => (*low, *high) != (0, 0),
         _ => [
             &b"\x89PNG\r\n\x1a\n"[..],
             b"\xff\xd8\xff",
             b"GIF87a",
             b"GIF89a",
-            b"\0\0\x01\0",
         ]
         .iter()
         .any(|begins| first.starts_with(begins)),
