@@ -120,7 +120,9 @@ pub trait BeuiRoot: 'static {
         let _ = (editor, open);
         beui::reactive::view! {
             <beui::styled::Page>
-                <beui::styled::Text>"This app has no dialog to rename a block in."</beui::styled::Text>
+                <beui::styled::Text>
+                    "This app has no dialog to rename a block in."
+                </beui::styled::Text>
             </beui::styled::Page>
         }
     }

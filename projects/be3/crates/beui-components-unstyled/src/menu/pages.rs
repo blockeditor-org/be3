@@ -74,11 +74,7 @@ pub(super) fn SlidingPages(
         <Frame height clip={move || moves.with(Option::is_some)}>
             <List spacing=0.0>
                 <KeepAlive>
-                    <Dynamic
-                        value={state.page}
-                        fallback={move || list.call()}
-                    >|opened: Opened| {
-                        // One opened over a page that slides out finds the list shifted already.
+                    <Dynamic value={state.page} fallback={move || list.call()}>|opened: Opened| {
                         let over = moves.with_untracked(Option::is_some);
                         let arriving = StoredCell::new(true);
                         let api = state.slide;

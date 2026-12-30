@@ -85,7 +85,10 @@ fn a_long_title_in_a_phones_bar_ends_at_the_cut_as_that_moves() {
         }
     });
     let mut harness = Harness::sized(document, VIEWPORT);
-    harness.context().windows().set_hosted_effect(WindowId::MAIN, Some(NAME));
+    harness
+        .context()
+        .windows()
+        .set_hosted_effect(WindowId::MAIN, Some(NAME));
     harness.settle();
     open.set(vec![2]);
     ends_at_the_cut(&mut harness, Some("a_long_title_as_a_page_slides_over_it"));

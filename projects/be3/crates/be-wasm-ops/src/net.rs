@@ -12,8 +12,8 @@ use std::{
 use be_wasm_schema::{Decode, Encode};
 
 use crate::{
-    Carried, Connection, FrameError, Incoming, Method, OpError, OpId, Outcome, STREAM_WINDOW,
-    Side, decode,
+    Carried, Connection, FrameError, Incoming, Method, OpError, OpId, Outcome, STREAM_WINDOW, Side,
+    decode,
 };
 
 #[derive(Debug, Eq, PartialEq)]

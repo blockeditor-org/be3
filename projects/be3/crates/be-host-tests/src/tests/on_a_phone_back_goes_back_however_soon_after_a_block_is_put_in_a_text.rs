@@ -16,9 +16,9 @@ fn on_a_phone_back_goes_back_however_soon_after_a_block_is_put_in_a_text() {
         host.pause(600);
         host.wait("MultilineTextInput focused");
         host.run(&["tap", "#text.insert-block"]);
-        host.wait("ListBoxOption \"Canvas\"");
+        let canvas = kind_of_block(&mut host, "Canvas");
         host.pause(600);
-        host.run(&["tap", "ListBoxOption \"Canvas\""]);
+        host.run(&["tap", &canvas]);
         if after > 0 {
             host.pause(after);
         }
