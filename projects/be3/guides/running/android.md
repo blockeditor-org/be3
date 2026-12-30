@@ -39,12 +39,26 @@ reads `live/downloads.json` on the mirror, which `./scripts/deploy` writes, down
 names, checks its hash and hands it to Android, which asks the person. It says so when another
 build of the app, or of the launcher itself, is deployed. Which build is installed it tells by the
 hash of the installed APK, which Android keeps byte for byte, so a deployment signs the launcher
-without a `build-info.json`: a launcher that did not change is the same file. Beside that it lists
-the repository's pull requests and shows each one's conversation, read from GitHub without an
+without a `build-info.json`: a launcher that did not change is the same file.
+
+It installs only an APK of the package it asked for that is signed with its own key, so a launcher
+signed with another, as `:android` is here, cannot install the deployed app. Android answers in
+`InstallerAnswer`, which is not exported, by installer session, and what an earlier session says
+changes nothing. Android may stop the launcher as the person allows it to install apps: the APK
+stays under its hash until it is installed, so it is not downloaded twice.
+
+It lists the repository's pull requests and shows each one's conversation, read from GitHub without an
 account (60 requests an hour), so it asks once for the list, again when the person says so or
-comes back after ten minutes. `:native` and `:dev` run it on a desktop to look at it, where it
+comes back after ten minutes. Anyone can comment there: pictures come only from GitHub's own hosts,
+within the limits of `pictures.rs`, the others are links, and only https links open. `:native` and `:dev` run it on a desktop to look at it, where it
 installs nothing. What it asks of the network and the phone goes through its `Http` and `Device`
 traits, which its tests answer.
+
+## What an APK weighs
+
+Native libraries are compressed in the APK and unpacked by Android as it installs
+(projects/be3/crates/be-tool-package, `apk.rs`), which takes two thirds off them, and a release build links
+without debug sections. The symbols stay: be-host's panic reports read them.
 
 ## Starting it
 

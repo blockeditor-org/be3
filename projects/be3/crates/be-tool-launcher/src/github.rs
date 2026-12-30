@@ -3,6 +3,7 @@ use serde_json::Value;
 
 use crate::markdown::{self, Block, blocks};
 use crate::net::{Http, get};
+use crate::pictures::is_githubs;
 use crate::time::parse_timestamp;
 
 const API: &str = "https://api.github.com/repos/blockeditor-org/be3";
@@ -93,6 +94,8 @@ pub(crate) enum Entry {
         text: String,
         when: i64,
     },
+    /// GitHub has more of the conversation, at this address.
+    More(String),
 }
 
 pub(crate) fn timeline_images(entries: &[Entry]) -> Vec<String> {
@@ -105,6 +108,7 @@ pub(crate) fn timeline_images(entries: &[Entry]) -> Vec<String> {
             }
         }
     }
+    found.retain(|url| is_githubs(url));
     found
 }
 
@@ -122,15 +126,16 @@ pub(crate) fn pull_requests(http: &dyn Http, filter: Filter) -> Result<Vec<PullR
 pub(crate) fn timeline(http: &dyn Http, pull_request: &PullRequest) -> Result<Vec<Entry>, String> {
     let number = pull_request.number;
     let mut events = Vec::new();
+    let mut more = false;
     for page in 1..=TIMELINE_PAGES {
         let listed = api(
             http,
             &format!("issues/{number}/timeline?per_page={PAGE_SIZE}&page={page}"),
         )?;
         let listed = listed.as_array().cloned().unwrap_or_default();
-        let full = listed.len() == PAGE_SIZE;
+        more = listed.len() == PAGE_SIZE;
         events.extend(listed);
-        if !full {
+        if !more {
             break;
         }
     }
@@ -138,29 +143,26 @@ pub(crate) fn timeline(http: &dyn Http, pull_request: &PullRequest) -> Result<Ve
         http,
         &format!("pulls/{number}/comments?per_page={PAGE_SIZE}"),
     )?;
-    Ok(parse_timeline(
-        pull_request,
-        &events,
-        review_comments.as_array().map_or(&[], Vec::as_slice),
-    ))
+    let review_comments = review_comments.as_array().map_or(&[][..], Vec::as_slice);
+    let mut entries = parse_timeline(pull_request, &events, review_comments);
+    if more || review_comments.len() == PAGE_SIZE {
+        entries.push(Entry::More(pull_request.url.clone()));
+    }
+    Ok(entries)
 }
 
 /// Asks GitHub as nobody, which it answers 60 times an hour.
 fn api(http: &dyn Http, path: &str) -> Result<Value, String> {
-    let body = download(http, &format!("{API}/{path}"))?;
-    serde_json::from_slice(&body).map_err(|error| format!("GitHub sent back {error}."))
-}
-
-pub(crate) fn download(http: &dyn Http, url: &str) -> Result<Vec<u8>, String> {
-    let (status, body) = get(http, url, &[("Accept", "application/vnd.github+json")])?;
-    if (200..300).contains(&status) {
-        return Ok(body);
+    let url = format!("{API}/{path}");
+    let (status, body) = get(http, &url, &[("Accept", "application/vnd.github+json")])?;
+    if status == 200 {
+        return serde_json::from_slice(&body).map_err(|error| format!("GitHub sent back {error}."));
     }
     let message = serde_json::from_slice::<Value>(&body)
         .ok()
         .and_then(|body| body["message"].as_str().map(str::to_owned))
         .unwrap_or_else(|| String::from_utf8_lossy(&body).trim().to_owned());
-    if message.contains("rate limit") {
+    if message.contains("API rate limit exceeded") {
         return Err(
             "GitHub answers 60 requests an hour, and they are used up. Try again \
                     within the hour."

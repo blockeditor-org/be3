@@ -1,0 +1,37 @@
+package com.be3.launcher;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInstaller;
+
+/**
+ * Hears what comes of an installer session. It is not exported, so only Android, which the launcher
+ * gives the intent to, reaches it, and it may start what Android asks the person with.
+ */
+public final class InstallerAnswer extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        LauncherActivity launcher = LauncherActivity.running;
+        // Android started the launcher only to say this: it replaced the launcher that had asked.
+        if (launcher == null) return;
+        int session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        switch (status) {
+            case PackageInstaller.STATUS_PENDING_USER_ACTION:
+                Intent question = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                String error = question == null ? "It asked nothing." : launcher.start(question);
+                if (error != null) LauncherActivity.nativeAnswered(session, false, error);
+                break;
+            case PackageInstaller.STATUS_SUCCESS:
+                LauncherActivity.nativeAnswered(session, true, null);
+                break;
+            case PackageInstaller.STATUS_FAILURE_ABORTED:
+                LauncherActivity.nativeAnswered(session, false, null);
+                break;
+            default:
+                LauncherActivity.nativeAnswered(session, false,
+                        String.valueOf(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)));
+        }
+    }
+}

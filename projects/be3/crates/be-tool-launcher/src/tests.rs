@@ -22,22 +22,30 @@ use crate::github::{
 use crate::markdown::{Block, blocks};
 use crate::model::{Loaded, Model};
 use crate::net::Http;
+use crate::pictures::{decode, is_githubs};
 use crate::tasks::{Event, Tasks};
 use crate::time::{now, parse_timestamp, relative};
 
+mod a_conversation_too_long_to_read_here_goes_on_on_github;
 mod a_download_that_is_not_what_was_deployed_is_not_installed;
 mod a_finger_has_48_points_for_everything_it_presses;
 mod a_pull_request_opens_over_the_list_and_back_returns_to_it;
 mod a_timeline_lists_the_description_reviews_commits_and_events;
+mod a_version_without_an_android_app_says_so;
+mod an_answer_about_an_earlier_question_changes_nothing;
+mod an_apk_stays_until_it_is_installed;
 mod android_is_asked_only_while_the_launcher_is_seen;
 mod github_is_asked_for_the_list_once_until_it_is_old;
+mod images_and_links_of_strangers_are_held_to_github_and_to_limits;
 mod images_in_comments_and_tables_are_gathered_in_order;
 mod markdown_becomes_paragraphs_lists_code_images_and_tables;
 mod pull_requests_are_read_from_the_github_api;
+mod the_app_counts_as_installed_when_android_says_so;
 mod the_deployed_app_is_downloaded_installed_and_opened;
 mod the_image_viewer_keeps_its_close_button_on_a_narrow_screen;
 mod the_launcher_says_when_a_newer_one_is_deployed;
 mod timestamps_read_as_relative_times;
+mod what_failed_without_a_network_is_asked_for_when_it_is_back;
 
 const PHONE: Vec2 = Vec2::new(390.0, 844.0);
 const DAY: i64 = 24 * 60 * 60;
@@ -119,7 +127,7 @@ impl Device for Android {
         self.packages.lock().unwrap().get(package).cloned()
     }
 
-    fn install(&self, apk: &Path) -> Result<(), String> {
+    fn install(&self, apk: &Path, _package: &str) -> Result<(), String> {
         let apk = std::fs::read(apk).map_err(|error| error.to_string())?;
         self.asked
             .lock()
@@ -147,6 +155,8 @@ struct Phone {
     android: Arc<Android>,
     /// The APKs that Android was asked to install.
     asked: Receiver<Vec<u8>>,
+    /// The session that Android asks in.
+    session: i32,
 }
 
 impl Phone {
@@ -196,6 +206,7 @@ impl Phone {
             network,
             android,
             asked,
+            session: 0,
         };
         phone.until(|model| {
             model.listing.get() != Loaded::Loading
@@ -222,7 +233,15 @@ impl Phone {
     /// The APK that Android is asked to install next.
     fn asked(&mut self) -> Vec<u8> {
         self.until(|model| matches!(stage(model), Some(Stage::Installing(_))));
-        self.asked.recv().expect("the phone holds the sender")
+        let apk = self.asked.recv().expect("the phone holds the sender");
+        self.session += 1;
+        self.hear(Event::Apps(apps::Event::Asked(self.session)));
+        apk
+    }
+
+    /// Hears what came of what Android was asked last.
+    fn answer(&mut self, answer: Answer) {
+        self.hear(Event::Apps(apps::Event::Answered(self.session, answer)));
     }
 
     fn caption(&self, app: App) -> String {
@@ -268,14 +287,14 @@ fn listed(number: u64, title: &str, draft: bool, labels: &[(&str, &str)]) -> Val
         "state": "open",
         "draft": draft,
         "merged_at": null,
-        "user": { "login": "ada", "avatar_url": "https://avatars.example/ada" },
+        "user": { "login": "ada", "avatar_url": "https://avatars.githubusercontent.com/u/1" },
         "head": { "ref": format!("ada/{number}"), "sha": format!("{number:040}"), "repo": { "full_name": "blockeditor-org/be3" } },
         "labels": labels,
         "created_at": timestamp(now() - 3 * DAY),
         "updated_at": timestamp(now() - DAY),
         "html_url": format!("https://github.com/blockeditor-org/be3/pull/{number}"),
         "body": "Swiping up a sheet targets a **speed**.\n\n- the spring is stiffer\n- a flick is \
-                 heard\n\n```\nlet speed = 1200.0;\n```\n\n> It felt slow\n\n![The sheet](https://images.example/sheet.png)",
+                 heard\n\n```\nlet speed = 1200.0;\n```\n\n> It felt slow\n\n![The sheet](https://github.com/user-attachments/assets/sheet)",
     })
 }
 

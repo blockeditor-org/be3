@@ -273,6 +273,7 @@ fn run(options: &mut Options) -> Result<(), String> {
     }
 
     let mut page = None;
+    let mut deployed = Vec::new();
     if !options.skip_downloads && !options.downloads.is_empty() {
         let directory = downloads_directory(&build);
         let mut listed = Vec::new();
@@ -315,10 +316,8 @@ fn run(options: &mut Options) -> Result<(), String> {
             "text/html; charset=utf-8",
             true,
         )?;
-        page = Some((
-            download_page(&build, &listed, &format!("/{directory}/")),
-            downloads_list(&build, listed)?,
-        ));
+        page = Some(download_page(&build, &listed, &format!("/{directory}/")));
+        deployed = listed.into_iter().map(|(_, download)| download).collect();
     }
 
     if let Some(web) = web {
@@ -381,20 +380,23 @@ fn run(options: &mut Options) -> Result<(), String> {
         )?;
     }
 
+    // The launcher reads it, so a server without downloads has a list too, of none.
+    if !options.skip_server {
+        store.put(
+            "the list of the latest downloads",
+            LIVE_DOWNLOADS,
+            &downloads_list(&build, deployed)?,
+            "application/json",
+            false,
+        )?;
+    }
     if page.is_some() && options.skip_server {
         println!(
             "the server still runs its last build, so {mirror}/{DOWNLOADS} still offers that one's \
              downloads; this build's are at {mirror}/{}/",
             downloads_directory(&build)
         );
-    } else if let Some((page, list)) = page {
-        store.put(
-            "the list of the latest downloads",
-            LIVE_DOWNLOADS,
-            &list,
-            "application/json",
-            false,
-        )?;
+    } else if let Some(page) = page {
         store.put(
             "the latest download page",
             DOWNLOADS,
@@ -688,10 +690,10 @@ fn sign_apks(options: &mut Options, build: &str, release: &Release) -> Result<()
 }
 
 /// What `live/downloads.json` becomes.
-fn downloads_list(build: &str, listed: Vec<(&'static str, Download)>) -> Result<Vec<u8>, String> {
+fn downloads_list(build: &str, files: Vec<Download>) -> Result<Vec<u8>, String> {
     let downloads = Downloads {
         build: build.to_owned(),
-        files: listed.into_iter().map(|(_, download)| download).collect(),
+        files,
     };
     serde_json::to_vec(&downloads).map_err(|error| error.to_string())
 }

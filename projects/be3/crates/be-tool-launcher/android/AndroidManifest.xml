@@ -12,5 +12,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver android:name="com.be3.launcher.InstallerAnswer" android:exported="false" />
     </application>
 </manifest>

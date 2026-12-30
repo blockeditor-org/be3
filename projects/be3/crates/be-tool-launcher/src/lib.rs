@@ -7,6 +7,7 @@ mod github;
 mod markdown;
 mod model;
 mod net;
+mod pictures;
 mod tasks;
 mod time;
 mod view;
@@ -92,7 +93,8 @@ impl Program for LauncherProgram {
         match change {
             Lifecycle::Background { .. } => self.model.seen(false),
             Lifecycle::Foreground => self.model.seen(true),
-            Lifecycle::Focused | Lifecycle::NetworkChanged => {}
+            Lifecycle::NetworkChanged => self.model.reconnected(),
+            Lifecycle::Focused => {}
         }
     }
 }

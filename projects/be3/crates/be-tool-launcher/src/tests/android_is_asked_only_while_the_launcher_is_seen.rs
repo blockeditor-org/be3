@@ -17,7 +17,7 @@ fn android_is_asked_only_while_the_launcher_is_seen() {
     phone.test.tap(button(App::Host, "install"));
     phone.asked();
 
-    phone.hear(Event::Apps(apps::Event::Answered(Answer::Declined)));
+    phone.answer(Answer::Declined);
     assert_eq!(phone.model.apps.work.get_untracked(), None);
     assert_eq!(phone.model.apps.problem.get_untracked(), None);
     assert!(phone.test.shown(&button(App::Host, "install")));
@@ -25,7 +25,7 @@ fn android_is_asked_only_while_the_launcher_is_seen() {
     phone.test.tap(button(App::Host, "install"));
     phone.asked();
     let failed = Answer::Failed("INSTALL_FAILED_INSUFFICIENT_STORAGE".to_owned());
-    phone.hear(Event::Apps(apps::Event::Answered(failed)));
+    phone.answer(failed);
     let problem = phone.model.apps.problem.get_untracked();
     let (_, problem) = problem.expect("the launcher says why");
     assert!(

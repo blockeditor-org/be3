@@ -11,7 +11,7 @@ fn the_launcher_reads_where_the_apks_of_the_live_build_are() {
         (label(platform), download)
     });
     let page = download_page("tree", &listed, "/data/tree/app/");
-    let list = downloads_list("tree", listed.to_vec()).unwrap();
+    let list = downloads_list("tree", listed.map(|(_, file)| file).to_vec()).unwrap();
     let read: Downloads = serde_json::from_slice(&list).unwrap();
     assert_eq!(read.build, "tree");
     let names: Vec<&str> = read.files.iter().map(|file| file.name.as_str()).collect();

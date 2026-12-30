@@ -5,9 +5,10 @@ pub(crate) trait Device: Send + Sync {
     /// The APK `package` is installed from, if it is installed.
     fn apk(&self, package: &str) -> Option<PathBuf>;
 
-    /// Has the device install the APK at `apk`. It asks the person first, and what came of it is an
-    /// `apps::Event::Answered`.
-    fn install(&self, apk: &Path) -> Result<(), String>;
+    /// Has the device install the APK at `apk`, which must be `package` signed with the launcher's own
+    /// key, instead of what it was asked for before. `apps::Event::Asked` names the session it asks
+    /// the person in, and the `apps::Event::Answered` of that session says what came of it.
+    fn install(&self, apk: &Path, package: &str) -> Result<(), String>;
 
     fn open(&self, package: &str) -> Result<(), String>;
 
@@ -27,7 +28,7 @@ impl Device for Desktop {
         None
     }
 
-    fn install(&self, _apk: &Path) -> Result<(), String> {
+    fn install(&self, _apk: &Path, _package: &str) -> Result<(), String> {
         Err(ONLY_ON_ANDROID.to_owned())
     }
 

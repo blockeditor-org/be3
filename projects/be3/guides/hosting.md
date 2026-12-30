@@ -331,7 +331,8 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    (`downloads`), or a page its Reload;
 4. then publishes the mutable files, which the CDN keeps for 10 seconds, so nothing is purged: `/index.html` with a
    `<base href="/data/BUILD/web/">`, and under `live/` the unlinked `live/downloads.html`,
-   the same list for programs, `live/downloads.json` (`be_lib_build_id::Downloads`), and
+   the same list for programs, `live/downloads.json` (`be_lib_build_id::Downloads`), which a deployment
+   without downloads writes too, with none, and
    `live/be-release`, the build id `./projects/be3/scripts/be` downloads `be` for (projects/be3/guides/tracker.md). Nothing
    else outside `data/` changes. The page registers the bundle's own `data/BUILD/web/sw.js` with
    scope `/`, so a new build is a new worker.

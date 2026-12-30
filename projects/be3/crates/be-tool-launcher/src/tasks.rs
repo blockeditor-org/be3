@@ -12,14 +12,7 @@ use crate::apps::{self, App};
 use crate::device::Device;
 use crate::github::{self, Entry, Filter, PullRequest};
 use crate::net::Http;
-
-const MAX_IMAGE_WIDTH: u32 = 1200;
-
-pub(crate) struct Pixels {
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) rgba: Vec<u8>,
-}
+use crate::pictures::{Pixels, Queue};
 
 pub(crate) enum Event {
     PullRequests(Filter, Result<Vec<PullRequest>, String>),
@@ -38,6 +31,7 @@ pub(crate) struct Tasks {
     sender: Sender<Event>,
     waker: Arc<OnceLock<Waker>>,
     hashed: Arc<Mutex<HashMap<PathBuf, String>>>,
+    pictures: Queue,
 }
 
 impl Tasks {
@@ -54,6 +48,7 @@ impl Tasks {
             sender,
             waker: Arc::default(),
             hashed: Arc::default(),
+            pictures: Queue::default(),
         }
     }
 
@@ -105,13 +100,27 @@ impl Tasks {
             if let Some(sha256) = hashed.get(&apk) {
                 return Some((app, sha256.clone()));
             }
-            // One that cannot be read counts as another build than any deployed.
-            let read = File::open(&apk).and_then(sha256_read);
-            let sha256 = read.map(|(sha256, _)| sha256).unwrap_or_default();
-            hashed.insert(apk, sha256.clone());
-            Some((app, sha256))
+            match File::open(&apk).and_then(sha256_read) {
+                Ok((sha256, _)) => {
+                    hashed.insert(apk, sha256.clone());
+                    Some((app, sha256))
+                }
+                // It counts as another build than any deployed until it can be read.
+                Err(error) => {
+                    eprintln!("{}: {error}", apk.display());
+                    Some((app, String::new()))
+                }
+            }
         });
         found.collect()
+    }
+
+    /// Remembers that the APK `app` is installed from hashes to `sha256`.
+    pub(crate) fn know(&self, app: App, sha256: String) {
+        if let Some(apk) = self.device.apk(app.package()) {
+            let mut hashed = self.hashed.lock().unwrap_or_else(PoisonError::into_inner);
+            hashed.insert(apk, sha256);
+        }
     }
 
     pub(crate) fn list(&self, filter: Filter) {
@@ -129,35 +138,11 @@ impl Tasks {
         });
     }
 
-    pub(crate) fn image(&self, url: String) {
-        self.background(move |tasks| {
-            let pixels = github::download(tasks.http(), &url).and_then(|bytes| decode(&bytes));
-            Event::Image(url, pixels)
-        });
+    pub(crate) fn forget_images(&self) {
+        self.pictures.clear();
     }
-}
 
-fn decode(bytes: &[u8]) -> Result<Pixels, String> {
-    let decoded = image::load_from_memory(bytes).map_err(|error| error.to_string())?;
-    let decoded = if decoded.width() > MAX_IMAGE_WIDTH {
-        let height = (u64::from(decoded.height()) * u64::from(MAX_IMAGE_WIDTH)
-            / u64::from(decoded.width()))
-        .max(1) as u32;
-        decoded.resize_exact(
-            MAX_IMAGE_WIDTH,
-            height,
-            image::imageops::FilterType::Triangle,
-        )
-    } else {
-        decoded
-    };
-    let rgba = decoded.to_rgba8();
-    if rgba.width() == 0 || rgba.height() == 0 {
-        return Err("the image is empty".to_owned());
+    pub(crate) fn image(&self, url: String) {
+        self.pictures.push(url, self);
     }
-    Ok(Pixels {
-        width: rgba.width(),
-        height: rgba.height(),
-        rgba: rgba.into_raw(),
-    })
 }

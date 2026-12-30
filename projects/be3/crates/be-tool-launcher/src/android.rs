@@ -6,7 +6,10 @@ use beui_host_window::AndroidApp;
 use jni::objects::{JClass, JString, JValue};
 use jni::refs::Reference;
 use jni::strings::JNIStr;
-use jni::{EnvUnowned, jni_sig, jni_str, sys::jboolean};
+use jni::{
+    EnvUnowned, jni_sig, jni_str,
+    sys::{jboolean, jint},
+};
 
 use crate::LauncherProgram;
 use crate::apps::{Answer, Event};
@@ -47,46 +50,47 @@ struct Phone;
 
 impl Device for Phone {
     fn apk(&self, package: &str) -> Option<PathBuf> {
-        ask(jni_str!("apk"), package)
+        ask(jni_str!("apk"), &[package])
             .ok()
             .flatten()
             .map(PathBuf::from)
     }
 
-    fn install(&self, apk: &Path) -> Result<(), String> {
-        tell(jni_str!("install"), &apk.to_string_lossy())
+    fn install(&self, apk: &Path, package: &str) -> Result<(), String> {
+        tell(jni_str!("install"), &[&apk.to_string_lossy(), package])
     }
 
     fn open(&self, package: &str) -> Result<(), String> {
-        tell(jni_str!("open"), package)
+        tell(jni_str!("open"), &[package])
     }
 
     fn open_url(&self, url: &str) {
-        if let Err(error) = tell(jni_str!("openUrl"), url) {
+        if let Err(error) = tell(jni_str!("openUrl"), &[url]) {
             eprintln!("{url}: {error}");
         }
     }
 }
 
 /// Calls a method of LauncherActivity that answers what went wrong.
-fn tell(method: &JNIStr, text: &str) -> Result<(), String> {
-    match ask(method, text)? {
+fn tell(method: &JNIStr, texts: &[&str]) -> Result<(), String> {
+    match ask(method, texts)? {
         None => Ok(()),
         Some(error) => Err(error),
     }
 }
 
-fn ask(method: &JNIStr, text: &str) -> Result<Option<String>, String> {
+fn ask(method: &JNIStr, texts: &[&str]) -> Result<Option<String>, String> {
     beui_host_window::on_activity(|env, activity| {
-        let text = env.new_string(text)?;
-        let answer = env
-            .call_method(
-                activity,
-                method,
-                jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
-                &[JValue::Object(&text)],
-            )?
-            .l()?;
+        let mut given = Vec::new();
+        for text in texts {
+            given.push(env.new_string(text)?);
+        }
+        let given: Vec<JValue<'_>> = given.iter().map(|text| JValue::Object(text)).collect();
+        let signature = match given.len() {
+            1 => jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+            _ => jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+        };
+        let answer = env.call_method(activity, method, signature, &given)?.l()?;
         if answer.is_null() {
             return Ok(None);
         }
@@ -96,11 +100,28 @@ fn ask(method: &JNIStr, text: &str) -> Result<Option<String>, String> {
     .map_err(|error| error.to_string())
 }
 
+fn hear(event: Event) {
+    if let Some(tasks) = TASKS.get() {
+        tasks.send(tasks::Event::Apps(event));
+    }
+}
+
+// unsafe(ffi)
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeAsked(
+    _env: EnvUnowned<'_>,
+    _: JClass<'_>,
+    session: jint,
+) {
+    hear(Event::Asked(session));
+}
+
 // unsafe(ffi)
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeAnswered(
     _env: EnvUnowned<'_>,
     _: JClass<'_>,
+    session: jint,
     installed: jboolean,
     error: JString<'_>,
 ) {
@@ -109,7 +130,5 @@ pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeAnswered(
         (false, true) => Answer::Declined,
         (false, false) => Answer::Failed(error.to_string()),
     };
-    if let Some(tasks) = TASKS.get() {
-        tasks.send(tasks::Event::Apps(Event::Answered(answer)));
-    }
+    hear(Event::Answered(session, answer));
 }

@@ -24,13 +24,19 @@ fn a_pull_request_opens_over_the_list_and_back_returns_to_it() {
         let mut png = std::io::Cursor::new(Vec::new());
         let picture = image::RgbImage::from_fn(240, 120, |x, _| image::Rgb([x as u8, 120, 200]));
         picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
-        network.answer("https://images.example/sheet.png", 200, png.into_inner());
-        network.answer("https://avatars.example/ada?s=64", 404, "");
+        network.answer(
+            "https://github.com/user-attachments/assets/sheet",
+            200,
+            png.into_inner(),
+        );
+        network.answer("https://avatars.githubusercontent.com/u/1?s=64", 404, "");
     });
     phone.test.tap("launcher.pull_request.412");
     phone.until(|model| {
         let opened = model.opened.get().expect("the pull request opened");
-        let picture = model.image("https://images.example/sheet.png").get();
+        let picture = model
+            .image("https://github.com/user-attachments/assets/sheet")
+            .get();
         matches!(model.timeline(&opened).get(), Loaded::Ready(_)) && picture != Loaded::Loading
     });
     phone.test.snapshot("a_pull_request_being_read");

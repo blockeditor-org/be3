@@ -30,6 +30,7 @@ impl Network {
         use std::time::Duration;
 
         let agent = ureq::AgentBuilder::new()
+            .https_only(true)
             .timeout_connect(Duration::from_secs(30))
             .timeout_read(Duration::from_secs(60))
             .user_agent("be-launcher")
@@ -78,21 +79,27 @@ impl Http for Network {
     ) -> Result<u16, String> {
         let mut curl = std::process::Command::new("curl");
         curl.args(["--silent", "--show-error", "--location", "--request"])
-            .args([method, "--user-agent", "be-launcher"])
-            .args(["--write-out", "%{stderr}%{http_code}", url]);
+            .args([method, "--user-agent", "be-launcher", "--proto", "=https"])
+            .args(["--write-out", "%{stderr}%{http_code}"]);
         for (name, value) in headers {
             curl.args(["--header", &format!("{name}: {value}")]);
         }
-        let output = curl
-            .output()
+        let mut curl = curl
+            .args(["--", url])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
             .map_err(|error| format!("could not run curl: {error}"))?;
+        let mut body = curl.stdout.take().expect("it is piped");
+        if let Err(error) = std::io::copy(&mut body, into) {
+            let _ = curl.kill();
+            let _ = curl.wait();
+            return Err(format!("{url}: {error}."));
+        }
+        let output = curl.wait_with_output().map_err(|error| error.to_string())?;
         let said = String::from_utf8_lossy(&output.stderr);
         match said.trim().parse() {
-            Ok(status) if output.status.success() => {
-                let written = into.write_all(&output.stdout);
-                written.map_err(|error| error.to_string())?;
-                Ok(status)
-            }
+            Ok(status) if output.status.success() => Ok(status),
             _ => Err(format!("{url}: {}", said.trim())),
         }
     }
