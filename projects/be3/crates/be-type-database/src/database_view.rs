@@ -80,49 +80,16 @@ pub enum FilterCondition {
     #[schema(default)]
     IsSet,
     IsEmpty,
-    Is(DatabaseValue),
-    IsNot(DatabaseValue),
     Contains(String),
-    AnyOf(Vec<DatabaseValue>),
-    NoneOf(Vec<DatabaseValue>),
+    /// Of the filter's `values`.
+    AnyOf,
+    NoneOf,
     IsOpen,
     IsClosed,
 }
 
-impl FilterCondition {
-    pub fn matches(&self, value: Option<&DatabaseValue>, field: Option<&DatabaseField>) -> bool {
-        let closed = || match value {
-            Some(DatabaseValue::Enum(option)) => field.is_some_and(|field| field.closes(*option)),
-            _ => false,
-        };
-        match self {
-            Self::IsSet => value.is_some(),
-            Self::IsEmpty => value.is_none(),
-            Self::Is(wanted) => holds(value, wanted),
-            Self::IsNot(unwanted) => !holds(value, unwanted),
-            Self::AnyOf(wanted) => wanted.iter().any(|wanted| holds(value, wanted)),
-            Self::NoneOf(unwanted) => !unwanted.iter().any(|unwanted| holds(value, unwanted)),
-            Self::IsOpen => !closed(),
-            Self::IsClosed => closed(),
-            Self::Contains(needle) => match value {
-                Some(DatabaseValue::String(text)) => {
-                    text.to_lowercase().contains(&needle.to_lowercase())
-                }
-                _ => false,
-            },
-        }
-    }
-
-    /// Whether a value this build does not read matches: it is set, and is none this build names.
-    fn matches_unread(&self) -> bool {
-        matches!(
-            self,
-            Self::IsSet | Self::IsNot(_) | Self::NoneOf(_) | Self::IsOpen
-        )
-    }
-}
-
-fn holds(value: Option<&DatabaseValue>, wanted: &DatabaseValue) -> bool {
+/// Whether a cell holding `value` is the wanted one, or has a link to it among its links.
+pub fn holds(value: Option<&DatabaseValue>, wanted: &DatabaseValue) -> bool {
     match (value, wanted) {
         (Some(DatabaseValue::Links(targets)), DatabaseValue::Relation(target)) => {
             targets.contains(target)
@@ -133,9 +100,27 @@ fn holds(value: Option<&DatabaseValue>, wanted: &DatabaseValue) -> bool {
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
+pub struct FilterValue {
+    /// Always there, unless this build does not read it.
+    pub wanted: Option<DatabaseValue>,
+}
+
+impl From<DatabaseValue> for FilterValue {
+    fn from(value: DatabaseValue) -> Self {
+        Self {
+            wanted: Some(value),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct ViewFilter {
     pub column: Option<ColumnRef>,
     pub condition: FilterCondition,
+    /// What `AnyOf` and `NoneOf` ask for, kept while another condition is chosen. One this build
+    /// does not read has them hide nothing.
+    pub values: List<FilterValue>,
     /// Why this build does not read all the filter is, if it does not: it hides nothing then.
     #[schema(unknown)]
     pub misread: Option<Misread>,
@@ -148,10 +133,69 @@ impl ViewFilter {
                 let field = column.id();
                 let schema = fields.iter().find(|known| known.id == field);
                 match row.misread(field) {
-                    Some(_) => self.condition.matches_unread(),
-                    None => self.condition.matches(row.get(field).as_ref(), schema),
+                    Some(_) => self.matches_unread(),
+                    None => self.matches_value(row.get(field).as_ref(), schema),
                 }
             })
+    }
+
+    fn matches_value(&self, value: Option<&DatabaseValue>, field: Option<&DatabaseField>) -> bool {
+        let closed = || match value {
+            Some(DatabaseValue::Enum(option)) => field.is_some_and(|field| field.closes(*option)),
+            _ => false,
+        };
+        let unread = || self.values.iter().any(|held| held.wanted.is_none());
+        let held = || {
+            let mut wanted = self.values.iter().filter_map(|held| held.wanted.as_ref());
+            wanted.any(|wanted| holds(value, wanted))
+        };
+        match &self.condition {
+            FilterCondition::IsSet => value.is_some(),
+            FilterCondition::IsEmpty => value.is_none(),
+            FilterCondition::AnyOf => unread() || held(),
+            FilterCondition::NoneOf => unread() || !held(),
+            FilterCondition::IsOpen => !closed(),
+            FilterCondition::IsClosed => closed(),
+            FilterCondition::Contains(needle) => match value {
+                Some(DatabaseValue::String(text)) => {
+                    text.to_lowercase().contains(&needle.to_lowercase())
+                }
+                _ => false,
+            },
+        }
+    }
+
+    /// Whether a value this build does not read matches: it is set, and is none this build names.
+    fn matches_unread(&self) -> bool {
+        matches!(
+            self.condition,
+            FilterCondition::IsSet | FilterCondition::NoneOf | FilterCondition::IsOpen
+        )
+    }
+
+    /// The edit that asks for `value` alone.
+    pub fn set_value(&self, filter: ObjectId, value: DatabaseValue) -> Edit {
+        let mut held = self.values.iter().map(|held| held.id);
+        let first = match held.next() {
+            Some(first) => FilterValue::WANTED.set(first, &Some(value)),
+            None => return Self::add_value(filter, value),
+        };
+        held.map(Change::remove).chain([first]).collect()
+    }
+
+    pub fn add_value(filter: ObjectId, value: DatabaseValue) -> Edit {
+        Self::VALUES
+            .insert(filter, Anchor::End, &value.into())
+            .1
+            .into()
+    }
+
+    pub fn remove_value(&self, value: &DatabaseValue) -> Edit {
+        let held = self
+            .values
+            .iter()
+            .filter(|held| held.wanted.as_ref() == Some(value));
+        held.map(|held| Change::remove(held.id)).collect()
     }
 }
 
@@ -239,10 +283,15 @@ impl DatabaseView {
             .all(|filter| filter.matches(row, fields))
     }
 
-    pub fn add_filter(column: Option<ColumnRef>, condition: FilterCondition) -> (ObjectId, Edit) {
+    pub fn add_filter(
+        column: Option<ColumnRef>,
+        condition: FilterCondition,
+        values: impl IntoIterator<Item = DatabaseValue>,
+    ) -> (ObjectId, Edit) {
         let filter = ViewFilter {
             column,
             condition,
+            values: values.into_iter().map(FilterValue::from).collect(),
             misread: None,
         };
         let (id, change) = Self::FILTERS.insert(ObjectId::ROOT, Anchor::End, &filter);

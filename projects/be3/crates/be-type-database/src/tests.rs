@@ -33,6 +33,7 @@ mod deleting_or_replacing_a_linked_block_rewrites_the_cells_that_link_it;
 mod each_row_answers_its_text_cells_as_a_document_named_by_its_short_id;
 mod enum_options_added_on_both_sides_merge_to_both;
 mod links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at;
+mod values_a_filter_takes_on_both_sides_are_all_asked_for;
 
 fn edited<C: LiveEdit + Clone>(start: &C, edits: impl IntoIterator<Item = C::Op>) -> C {
     let mut content = start.clone();
