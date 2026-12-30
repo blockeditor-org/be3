@@ -59,6 +59,7 @@ fn declared(tab: u64, title: &str) -> DockDeclaredTab {
 fn declaration(main: DockSpecNode, tabs: Vec<DockDeclaredTab>) -> DockDeclaration {
     DockDeclaration {
         closed: Vec::new(),
+        lifted: Vec::new(),
         spec: DockSpec {
             main: Some(main),
             ..DockSpec::default()

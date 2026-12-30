@@ -384,6 +384,13 @@ was made in none. Nothing answers it; the instance decides where the block goes,
 since it owns the tabs, and the child is what tells it which of them the block
 was reached from.
 
+One that numbers what it asks for (`open-request.lifted`) opens nothing yet: an
+instance is dragging that out of itself, under the same number
+(`drag-start.opens`, below). The instance that owns the tabs says which tab it
+is in its dock's declaration (`dock-declaration.lifted`: the number, the tab, a
+title and a glyph) - the one that shows it already, or the one it will be - and
+opens it as that once it hears `dock-tab-event.open`.
+
 The host tells every open instance which block the user is looking at - the
 block of the tab that has focus, absent while none has - along with the chain
 of containers that block was opened through, innermost first. It is sent when
@@ -398,8 +405,13 @@ lies in the view, and the pointer that holds a press in that view. The host
 takes the pointer over, cancelling the press, and carries it from there over
 any editor, drawing the label beside the pointer except over the editor it
 came from, which draws it itself. Once it is carried no more the host says so
-(`surface-event.drag-ended`), and whether another editor took it. The editor may
-take back what it dragged, when that is gone.
+(`surface-event.drag-ended`), and whether another editor, or the root's dock,
+took it. The editor may take back what it dragged, when that is gone. If it can be
+opened, the editor numbers it (`drag-start.opens`) and asks for it under that
+number (`open-request.lifted`). The root's dock then has places for its tab, at the
+edges of panes and among the tabs of their bars, ahead of the editors there: dropped
+on one, the tab moves there or, if it is not open, its place is kept until the
+owner's declaration has it, or has neither it nor what was lifted.
 
 An editor instance may ask the host to act on one of the blocks it draws: to
 share it, to replace an occurrence of it inside a named container

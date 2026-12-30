@@ -22,6 +22,7 @@ pub struct DockDeclaration {
     pub hosts: Vec<DockDeclaredHost>,
     /// The tabs closed before that can be opened again (`DockClosedTab`), in the order they show.
     pub closed: Vec<DockDeclaredClosed>,
+    pub lifted: Vec<DockDeclaredLifted>,
     /// The layout the dock takes with the declaration, whatever it was, where whoever declares it
     /// has it from the docks' owners, counted from 1: it takes each once.
     pub arranged: Option<(u64, DockState)>,
@@ -268,9 +269,6 @@ pub enum DockRequest {
     /// Puts the floating window holding the tab at a place, showing it unless the place is
     /// `Hidden`.
     PlaceWindow(TabId, DockWindowPlace),
-    /// Puts a tab where the host was let go of what the tab was opened for, at the place it named
-    /// for it then (`DockHostLayout::landed`).
-    Land(TabId, u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -293,6 +291,15 @@ pub struct DockDeclaredClosed {
     pub icon: Option<Glyph>,
 }
 
+/// The tab of what is dragged as `lifted` (`DockLiftedTab`): one the dock has, or that it is to have.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DockDeclaredLifted {
+    pub lifted: u64,
+    pub tab: TabId,
+    pub title: String,
+    pub icon: Option<Glyph>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DockHostEvent {
     Close(TabId),
@@ -300,8 +307,9 @@ pub enum DockHostEvent {
     Add(TabId),
     /// The person goes from this tab's page to that place of its path (`DockDeclaredTab::path`).
     GoTo(TabId, usize),
-    /// The person opens a tab closed before again (`DockDeclaration::closed`).
-    Reopen(TabId),
+    /// The person opens a tab the dock does not have: one closed before (`DockDeclaration::closed`), or
+    /// one dropped on it (`DockDeclaration::lifted`).
+    Open(TabId),
 }
 
 #[derive(Clone)]
@@ -783,7 +791,6 @@ impl JoinedLink {
             DockRequest::PlaceWindow(tab, place) => {
                 DockRequest::PlaceWindow(self.outer(tab)?, place)
             }
-            DockRequest::Land(tab, place) => DockRequest::Land(self.outer(tab)?, place),
             DockRequest::Restore(mut from) => {
                 from.mark_restored();
                 let registry = &self.registry;

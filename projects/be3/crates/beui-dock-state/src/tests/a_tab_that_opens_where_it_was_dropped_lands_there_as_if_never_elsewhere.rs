@@ -54,4 +54,16 @@ fn a_tab_that_opens_where_it_was_dropped_lands_there_as_if_never_elsewhere() {
     let mut state = opened.clone();
     state.land(coming, into(files, 0));
     assert_eq!(state, opened, "it stays where it opened");
+
+    // The pane made for it is of the area it opened in: it moves back out of that, and others into it.
+    let mut state = opened.clone();
+    state.land(coming, below);
+    let beside = leaf_of(&state, 12);
+    let next = Entry::Tab(TabId::new(11));
+    assert!(state.admits(next, into(beside, 0)));
+    state.drop_entry(next, into(beside, 0));
+    assert_eq!(tabs(&state, state.entries(beside).to_vec()), [11, 12]);
+    assert!(state.admits(coming, into(editors, 0)));
+    state.drop_entry(coming, into(editors, 0));
+    assert_eq!(tabs(&state, state.entries(editors).to_vec()), [12, 10]);
 }

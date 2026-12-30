@@ -181,6 +181,7 @@ impl Held {
                 || declaration.dialog(path).is_some()
                 || declaration.tabs.iter().any(|tab| tab.tab == *path)
                 || (declaration.closed.iter()).any(|closed| closed.tab == *path)
+                || (declaration.lifted.iter()).any(|lifted| lifted.tab == *path)
         });
         let shows = || self.bodies.borrow().iter().any(|body| body.path == *path);
         if !declared && !shows() {
@@ -198,6 +199,7 @@ impl Held {
             there.extend(declaration.dialogs.iter().map(|dialog| &dialog.tab));
             there.extend(declaration.bars.iter().map(|bar| &bar.tab));
             there.extend(declaration.closed.iter().map(|closed| &closed.tab));
+            there.extend(declaration.lifted.iter().map(|lifted| &lifted.tab));
         }
         self.ids.borrow_mut().retain(|path, _| there.contains(path));
     }
@@ -612,20 +614,24 @@ impl RootDock {
 }
 
 impl RootDock {
-    /// Whether what an app's editor drags out of itself, called `label`, would open where `at` is on
-    /// the desktop.
-    fn opens_over(&mut self, label: &str, at: Pos2, modifiers: Modifiers) -> bool {
+    /// Whether the dock takes what an app's editor drags out of itself, numbered `lifted`, where `at` is
+    /// on the desktop.
+    fn opens_over(&mut self, lifted: u64, at: Pos2, modifiers: Modifiers) -> bool {
         let point = DragPoint::at(at - self.at.to_vec2(), modifiers);
         let point = point.in_window(WindowId::MAIN).by(PointerId::Arriving);
         let (layout, held) = (self.layout, self.opening);
         self.opening = self.surface.enter(|| {
             let board = drag_board();
             let carried = held.filter(|carry| board.holds(*carry));
-            let carried =
-                carried.or_else(|| board.lift(layout.carry_new(label.to_owned())?, point));
+            let carried = carried.or_else(|| board.lift(layout.carry_lifted(lifted)?, point));
             board.track(point, &order_of);
             carried
         });
+        self.takes_opening()
+    }
+
+    /// Whether what `opens_over` carries is over a place of the dock's.
+    fn takes_opening(&mut self) -> bool {
         let opening = self.opening;
         self.surface.enter(|| {
             let frame = opening.and_then(|carry| drag_board().frame(carry));
@@ -633,14 +639,15 @@ impl RootDock {
         })
     }
 
-    /// Lets go of what `opens_over` carries, and names the place it was `dropped` on.
-    fn opens_no_more(&mut self, dropped: bool) -> Option<u64> {
-        self.opening.take()?;
-        let layout = self.layout;
-        self.surface.enter(|| {
-            drag_board().release(PointerId::Arriving, !dropped, &order_of);
-            layout.landed()
-        })
+    /// Lets go of what `opens_over` carries: whether it was `dropped` on a place of the dock's.
+    fn opens_no_more(&mut self, dropped: bool) -> bool {
+        let taken = dropped && self.takes_opening();
+        if self.opening.take().is_some() {
+            self.surface.enter(|| {
+                drag_board().release(PointerId::Arriving, !dropped, &order_of);
+            });
+        }
+        taken
     }
 }
 
@@ -653,14 +660,16 @@ fn order_of(node: NodeId) -> (Vec<usize>, WindowId) {
 pub(super) struct DockOpens(pub(super) Rc<RefCell<Option<RootDock>>>);
 
 impl be_sdk_root::Opens for DockOpens {
-    fn over(&self, label: &str, at: Pos2, modifiers: Modifiers) -> bool {
+    fn over(&self, lifted: u64, at: Pos2, modifiers: Modifiers) -> bool {
         let mut dock = self.0.borrow_mut();
         dock.as_mut()
-            .is_some_and(|dock| dock.opens_over(label, at, modifiers))
+            .is_some_and(|dock| dock.opens_over(lifted, at, modifiers))
     }
 
-    fn end(&self, dropped: bool) -> Option<u64> {
-        self.0.borrow_mut().as_mut()?.opens_no_more(dropped)
+    fn end(&self, dropped: bool) -> bool {
+        let mut dock = self.0.borrow_mut();
+        dock.as_mut()
+            .is_some_and(|dock| dock.opens_no_more(dropped))
     }
 }
 

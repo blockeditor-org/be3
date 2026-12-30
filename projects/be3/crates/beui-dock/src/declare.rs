@@ -240,6 +240,11 @@ pub(crate) enum NodeKind {
         id: DockId,
         closed: ClosedParts,
     },
+    Lifted {
+        id: DockId,
+        lifted: u64,
+        parts: ClosedParts,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -471,6 +476,35 @@ where
         kind: NodeKind::Closed {
             id: DockId::of(&id),
             closed: ClosedParts {
+                title: title.memo(),
+                icon: icon.memo(),
+                on_open,
+            },
+        },
+    }
+}
+
+/// The tab of what an editor drags out of itself, which it numbered `lifted`: `id` is that of an open
+/// tab, or of the one it would open. Whoever shows the dock takes it among its tabs
+/// (`DockHostLayout::carry_lifted`). Dropped, an open one moves there; for any other `on_open` asks the
+/// caller to declare that tab, and in the same change this no more: it lands where it was dropped, or,
+/// with no such tab, is let go of.
+#[component]
+pub fn DockLiftedTab<K>(
+    id: K,
+    lifted: u64,
+    title: Prop<String>,
+    #[prop(default = None)] icon: Prop<Option<Glyph>>,
+    on_open: Callback<()>,
+) -> DockNode
+where
+    K: DockKey,
+{
+    DockNode {
+        kind: NodeKind::Lifted {
+            id: DockId::of(&id),
+            lifted,
+            parts: ClosedParts {
                 title: title.memo(),
                 icon: icon.memo(),
                 on_open,

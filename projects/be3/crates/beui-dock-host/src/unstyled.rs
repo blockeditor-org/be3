@@ -23,7 +23,7 @@ mod tests;
 use be_lib_stable_hash::{HashMap, HashSet};
 use beui_view::types::AboveEmbeds;
 use keyboard::Awaiting;
-use landing::{Landing, NEW_TAB};
+use landing::Landing;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -99,9 +99,9 @@ use switch::DockSwitchView;
 use tab_menu::{AskedTabMenu, TabItems};
 
 use beui_dock::{
-    DockDeclaredClosed, DockMenus, DockOpenings, DockPageTops, DockPaneControl, DockPathPlace,
-    DockRequest, DockTabControl, DockTabDriver, DockTabMenu, DockTabOpening, DockTabPageTop,
-    dock_menu_items,
+    DockDeclaredClosed, DockDeclaredLifted, DockMenus, DockOpenings, DockPageTops, DockPaneControl,
+    DockPathPlace, DockRequest, DockTabControl, DockTabDriver, DockTabMenu, DockTabOpening,
+    DockTabPageTop, dock_menu_items,
 };
 use beui_dock_state::*;
 
@@ -172,6 +172,9 @@ pub struct DockTabHandle {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DockDragged {
     Entry(Entry),
+    /// A tab an editor drags out of itself, over what the panes show: one the dock has, or that it asks
+    /// for once that is dropped (`DockHostLayout::carry_lifted`).
+    Lifted(Entry),
     Pane(LeafId),
     Bar(TabId),
 }
@@ -440,7 +443,7 @@ struct State {
     carried: Memo<Option<DockDragged>>,
     on_close: Callback<TabId>,
     on_add: Callback<TabId>,
-    on_reopen: Callback<TabId>,
+    on_open: Callback<TabId>,
     /// This dock among the others in the document, for its carries (`DockCarry`).
     id: u64,
     /// Where a carried tab or pane would land, once `DockTiles` has made its drop site
@@ -449,10 +452,8 @@ struct State {
     /// The place a tab bar parts for a carried tab or pane of this dock, which the rest of
     /// the dock parts for too.
     bar_place: Signal<Option<fluid::DockPlace>>,
-    /// What the tab it has yet to have is called (`NEW_TAB`).
-    new_title: Signal<String>,
-    /// Where that was dropped last, and the number of the place, the next one's then.
-    landing: Stored<RefCell<Landing>>,
+    /// The tab it asked for, as that was dropped on it, until it has that.
+    landing: Signal<Option<Landing>>,
     title: Func<TabId, String>,
     group_title: Func<GroupId, Option<String>>,
     path: Func<TabId, Vec<DockPathPlace>>,
@@ -465,6 +466,7 @@ struct State {
     /// `None` of a tab that isn't declared, as one in a layout just restored may not be yet.
     back_closes: Func<TabId, Option<bool>>,
     closed: Memo<Vec<DockDeclaredClosed>>,
+    lifted: Memo<Vec<DockDeclaredLifted>>,
     menu: RenderFn<PopupHandle, NodeId>,
     drag_modifier: Memo<Option<Modifiers>>,
     menus: Signal<DockMenus>,
@@ -946,9 +948,6 @@ impl State {
 
     /// A tab's title; an untitled one (an editor's stage) is named after the tab it stands in for.
     fn title(&self, tab: TabId) -> String {
-        if tab == NEW_TAB {
-            return self.new_title.get();
-        }
         let title = self.title.call(tab);
         match title.is_empty() {
             true => match self.standing(tab) {
@@ -1060,7 +1059,7 @@ impl State {
 
     fn dragged_icons(&self, dragged: DockDragged) -> Vec<Glyph> {
         match dragged {
-            DockDragged::Entry(entry) => self.entry_icons(entry),
+            DockDragged::Entry(entry) | DockDragged::Lifted(entry) => self.entry_icons(entry),
             DockDragged::Bar(_) => Vec::new(),
             DockDragged::Pane(leaf) => {
                 let shown = self.state.with(|state| state.active_entry(leaf));
@@ -2141,7 +2140,7 @@ impl State {
 
     fn dragged_title(&self, dragged: DockDragged) -> String {
         match dragged {
-            DockDragged::Entry(entry) => self.entry_title(entry),
+            DockDragged::Entry(entry) | DockDragged::Lifted(entry) => self.entry_title(entry),
             DockDragged::Bar(_) => String::new(),
             DockDragged::Pane(leaf) => {
                 let tabs = self.state.with(|state| state.entries(leaf).len());
@@ -2163,7 +2162,7 @@ impl State {
         self.state.with_untracked(|state| {
             let target = DockDrop::Tab { leaf, index: 0 };
             match dragged {
-                DockDragged::Entry(entry) => {
+                DockDragged::Entry(entry) | DockDragged::Lifted(entry) => {
                     !state.contains_leaf(entry, leaf) && state.admits(entry, target)
                 }
                 DockDragged::Pane(pane) => {
@@ -2185,7 +2184,9 @@ impl State {
             let target = DockDrop::Group { leaf, onto };
             let top = matches!(state.tree_of(leaf), Some(Tree::Surface(_)));
             top && match dragged {
-                DockDragged::Entry(entry) => state.admits(entry, target),
+                DockDragged::Entry(entry) | DockDragged::Lifted(entry) => {
+                    state.admits(entry, target)
+                }
                 DockDragged::Pane(pane) => state.admits_leaf(pane, target),
                 DockDragged::Bar(_) => false,
             }
@@ -2226,7 +2227,9 @@ impl State {
         let dragged = moved.payload.dragged;
         let entries = self.state.with_untracked(|state| state.entries(leaf));
         let index = match dragged {
-            DockDragged::Entry(entry) => bar_index(&entries, entry, moved.after),
+            DockDragged::Entry(entry) | DockDragged::Lifted(entry) => {
+                bar_index(&entries, entry, moved.after)
+            }
             _ => moved.after.map_or(Some(0), |after| {
                 let at = entries.iter().position(|entry| *entry == after);
                 at.map(|at| at + 1)
@@ -2476,7 +2479,7 @@ pub(crate) struct DockConfig {
     pub(crate) state: Binding<DockState>,
     pub(crate) on_close: Callback<TabId>,
     pub(crate) on_add: Callback<TabId>,
-    pub(crate) on_reopen: Callback<TabId>,
+    pub(crate) on_open: Callback<TabId>,
     pub(crate) title: Func<TabId, String>,
     pub(crate) group_title: Func<GroupId, Option<String>>,
     pub(crate) hosts: Memo<Vec<TabId>>,
@@ -2492,6 +2495,7 @@ pub(crate) struct DockConfig {
     pub(crate) path: Func<TabId, Vec<DockPathPlace>>,
     pub(crate) on_path: Callback<(TabId, usize)>,
     pub(crate) closed: Memo<Vec<DockDeclaredClosed>>,
+    pub(crate) lifted: Memo<Vec<DockDeclaredLifted>>,
     pub(crate) menu: RenderFn<PopupHandle, NodeId>,
     pub(crate) stack_below: f32,
     pub(crate) short_below: f32,
@@ -2555,7 +2559,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         state,
         on_close,
         on_add,
-        on_reopen,
+        on_open,
         title,
         group_title,
         hosts,
@@ -2571,6 +2575,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         path,
         on_path,
         closed,
+        lifted,
         menu,
         stack_below,
         short_below,
@@ -2673,12 +2678,14 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         state.with(|_| ());
         last.map_or(0, |last| last + 1)
     });
+    let landing = create_signal(None::<Landing>);
     let carried = create_memo(move || {
         carrying::<DockCarry>()
             .into_iter()
             .filter(|carry| carry.dock == id)
             .map(|carry| carry.dragged)
             .find(|dragged| !matches!(dragged, DockDragged::Bar(_)))
+            .or_else(|| Some(landing.get()?.dragged()))
     });
     let dock = State {
         state,
@@ -2699,12 +2706,11 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         owner: store(owner_scope()),
         on_close,
         on_add,
-        on_reopen,
+        on_open,
         id,
         place_now: create_signal(None),
         bar_place: create_signal(None),
-        new_title: create_signal(String::new()),
-        landing: store(RefCell::default()),
+        landing,
         title,
         group_title,
         icon,
@@ -2716,6 +2722,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         path,
         on_path,
         closed,
+        lifted,
         menu,
         drag_modifier: create_memo(move || drag_modifier.get()),
         menus,
@@ -3710,7 +3717,7 @@ fn switcher_handle(
                 menu: create_memo(Vec::new),
                 pick: Callback::new(move |()| {
                     switching.set(false);
-                    dock.on_reopen.call(tab);
+                    dock.on_open.call(tab);
                 }),
                 close: Callback::new(|()| {}),
                 carry: None,
@@ -5728,20 +5735,12 @@ impl DockApi {
         self.0.open(tab, from);
     }
 
-    pub(crate) fn carry_new(&self, title: String) -> Carry {
-        self.0.carry_new(title)
+    pub(crate) fn carry_lifted(&self, lifted: u64) -> Option<Carry> {
+        self.0.carry_lifted(lifted)
     }
 
-    pub(crate) fn landed(&self) -> Option<u64> {
-        self.0.landed()
-    }
-
-    pub(crate) fn land(&self, tab: TabId, place: u64) {
-        self.0.land(tab, place);
-    }
-
-    pub(crate) fn land_in(&self, state: &mut DockState) {
-        self.0.land_in(state);
+    pub(crate) fn land_in(&self, state: &mut DockState, lifted: &[TabId]) {
+        self.0.land_in(state, lifted);
     }
 
     pub(crate) fn leave_awaited_for(&self, tab: TabId) {

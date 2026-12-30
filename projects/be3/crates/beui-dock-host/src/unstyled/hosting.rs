@@ -88,6 +88,8 @@ struct Structure {
     /// The bars that start out placed as another (`DockState::adopt_bars`).
     likes: Vec<(TabId, TabId)>,
     arranged: Option<(u64, DockState)>,
+    /// The tabs of what is dragged, open or not (`DockDeclaration::lifted`).
+    lifted: Vec<TabId>,
 }
 
 impl Structure {
@@ -105,6 +107,7 @@ impl Structure {
                 .iter()
                 .filter_map(|bar| Some((bar.tab, bar.like?)))
                 .collect(),
+            lifted: declaration.lifted.iter().map(|lifted| lifted.tab).collect(),
             arranged: declaration.arranged.clone(),
         }
     }
@@ -307,17 +310,10 @@ impl DockHostLayout {
         }
     }
 
-    /// A carry of a tab the dock has yet to have, called `title`, whose places are those of the
-    /// dock's panes and rows of tabs. Dropped there, `landed` names the place, and the tab opened
-    /// for it goes there (`DockRequest::Land`).
-    pub fn carry_new(&self, title: String) -> Option<beui_view::drag::Carry> {
-        let dock = self.inner().dock.get()?.try_get()?;
-        Some(dock.carry_new(title))
-    }
-
-    /// The place a carry of `carry_new` was dropped on, once.
-    pub fn landed(&self) -> Option<u64> {
-        self.inner().dock.get()?.try_get()?.landed()
+    /// A carry of the tab declared as what is dragged as `lifted` (`DockLiftedTab`), if one is, whose
+    /// places are those of the dock's panes and rows of tabs.
+    pub fn carry_lifted(&self, lifted: u64) -> Option<beui_view::drag::Carry> {
+        self.inner().dock.get()?.try_get()?.carry_lifted(lifted)
     }
 
     fn edit(&self, change: impl FnOnce(&mut DockState)) {
@@ -388,8 +384,7 @@ impl DockHostLayout {
             | DockRequest::GiveKeyboard(_)
             | DockRequest::Restore(_)
             | DockRequest::Fullscreen(_)
-            | DockRequest::PlaceWindow(..)
-            | DockRequest::Land(..) => None,
+            | DockRequest::PlaceWindow(..) => None,
         };
         if let Some(bar) = bar {
             let own = self.state.with_untracked(|state| state.is_dock_bar(bar));
@@ -434,11 +429,6 @@ impl DockHostLayout {
                 self.edit(|state| state.set_bar_hidden(bar, hidden));
             }
             DockRequest::PlaceWindow(tab, place) => self.put_window(tab, place),
-            DockRequest::Land(tab, place) => {
-                if let Some(dock) = self.inner().dock.get().and_then(|dock| dock.try_get()) {
-                    dock.land(tab, place);
-                }
-            }
             DockRequest::PlaceBar(_, None) | DockRequest::MoveBar(..) => {}
         }
     }
@@ -456,7 +446,7 @@ impl DockHostLayout {
             next.reconcile(&structure.spec);
         }
         if let Some(dock) = self.inner().dock.get().and_then(|dock| dock.try_get()) {
-            dock.land_in(&mut next);
+            dock.land_in(&mut next, &structure.lifted);
         }
         let windows = structure.spec.windows.iter();
         let added = windows.filter(|window| current.surface_by_key(&window.key).is_none());
@@ -757,11 +747,25 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let placed = inner.placed;
     let (bars_hosted, bars_taken) = (inner.bars_hosted, inner.bars_taken);
     let bars_joined = inner.bars_link.borrow().is_some();
+    let lifted = create_memo(move || {
+        declared.with(|declared| {
+            let declared = declared.as_ref();
+            declared.map_or_else(Vec::new, |declared| declared.declaration.lifted.clone())
+        })
+    });
+    let lifted_as = move |tab: TabId| {
+        lifted.with(|lifted| lifted.iter().find(|lifted| lifted.tab == tab).cloned())
+    };
     let title = Func::new(move |tab: TabId| {
         let title = layout.declared_tab(tab, |tab| tab.title.clone());
-        title.unwrap_or_default()
+        title
+            .or_else(|| Some(lifted_as(tab)?.title))
+            .unwrap_or_default()
     });
-    let icon = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.icon)?);
+    let icon = Func::new(move |tab: TabId| {
+        let icon = layout.declared_tab(tab, |tab| tab.icon);
+        icon.unwrap_or_else(|| lifted_as(tab)?.icon)
+    });
     let picture =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.picture.clone())?);
     let unread =
@@ -919,11 +923,12 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         <Dock
             config={DockConfig {
                 closed,
+                lifted,
                 api,
                 state: Binding::from(layout.state),
                 on_close: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Close(tab))),
                 on_add: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Add(tab))),
-                on_reopen: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Reopen(tab))),
+                on_open: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Open(tab))),
                 title,
                 group_title,
                 hosts,

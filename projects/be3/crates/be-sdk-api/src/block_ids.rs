@@ -259,7 +259,7 @@ impl OpenRequest {
             at: None,
             keyboard: false,
             page: None,
-            place: None,
+            lifted: None,
         }
     }
 

@@ -5,9 +5,10 @@ use beui::Image;
 use beui::dock::{
     DockAlign, DockBand, DockBarMove, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost,
-    DockDeclaredTab, DockDragStage, DockEdge, DockGoingBack, DockHosted, DockHostedArea, DockMode,
-    DockOpener, DockPathPlace, DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry,
-    DockSpecNode, DockSpecPane, DockState, DockWindowOpening, DockWindowPlace, TabId, joined_host,
+    DockDeclaredLifted, DockDeclaredTab, DockDragStage, DockEdge, DockGoingBack, DockHosted,
+    DockHostedArea, DockMode, DockOpener, DockPathPlace, DockRequest, DockSnap, DockSpec,
+    DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockState, DockWindowOpening,
+    DockWindowPlace, TabId, joined_host,
 };
 use beui::icons::Glyph;
 
@@ -88,6 +89,17 @@ pub fn declaration_to_api(
                 tab: own(closed.tab),
                 title: closed.title.clone(),
                 glyph: closed
+                    .icon
+                    .map(|icon| icon.as_str().to_owned())
+                    .unwrap_or_default(),
+            })
+            .collect(),
+        lifted: (declaration.lifted.iter())
+            .map(|lifted| api::DockLiftedTab {
+                lifted: lifted.lifted,
+                tab: own(lifted.tab),
+                title: lifted.title.clone(),
+                glyph: lifted
                     .icon
                     .map(|icon| icon.as_str().to_owned())
                     .unwrap_or_default(),
@@ -283,6 +295,14 @@ pub(crate) fn declaration_from_api(
                 tab: paths.tab(&closed.tab),
                 title: closed.title.clone(),
                 icon: Glyph::from_codepoint(&closed.glyph),
+            })
+            .collect(),
+        lifted: (declaration.lifted.iter())
+            .map(|lifted| DockDeclaredLifted {
+                lifted: lifted.lifted,
+                tab: paths.tab(&lifted.tab),
+                title: lifted.title.clone(),
+                icon: Glyph::from_codepoint(&lifted.glyph),
             })
             .collect(),
         arranged: None,
@@ -606,10 +626,6 @@ pub fn request_to_api(request: &DockRequest) -> Option<api::DockRequest> {
                 place: place_to_api(*place),
             })
         }
-        DockRequest::Land(tab, place) => api::DockRequest::Land(api::DockLand {
-            tab: own(*tab),
-            place: *place,
-        }),
         DockRequest::MoveBar(bar, moved) => api::DockRequest::MoveBar(api::DockBarMove {
             bar: own(*bar),
             at: moved.at,
@@ -644,7 +660,6 @@ pub(crate) fn request_from_api(
         api::DockRequest::PlaceWindow(window) => {
             DockRequest::PlaceWindow(paths.tab(&window.tab), place_from_api(window.place))
         }
-        api::DockRequest::Land(land) => DockRequest::Land(paths.tab(&land.tab), land.place),
         api::DockRequest::MoveBar(moved) => DockRequest::MoveBar(
             paths.tab(&moved.bar),
             DockBarMove {

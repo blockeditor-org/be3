@@ -1039,7 +1039,7 @@ impl DockHostLink for ProtocolLink {
                     let event = match event {
                         api::DockTabEvent::Close(_) => DockHostEvent::Close(tab),
                         api::DockTabEvent::Add(_) => DockHostEvent::Add(tab),
-                        api::DockTabEvent::Reopen(_) => DockHostEvent::Reopen(tab),
+                        api::DockTabEvent::Open(_) => DockHostEvent::Open(tab),
                         api::DockTabEvent::GoTo(to) => DockHostEvent::GoTo(tab, to.place as usize),
                     };
                     untrack(|| events.call(event));
