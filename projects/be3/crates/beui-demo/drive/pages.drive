@@ -11,6 +11,9 @@ key Down Enter
 wait 'focused #demo.catalog.Dock bars'
 wait '#bars.tools'
 key Down Enter
+wait 'focused #demo.catalog.Dock pages'
+wait '#pages.folder.1'
+key Down Enter
 wait 'focused #demo.catalog.Window manager'
 wait '#wm.menu'
 key Down Enter
