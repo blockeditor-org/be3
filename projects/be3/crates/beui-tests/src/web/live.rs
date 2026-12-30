@@ -454,7 +454,7 @@ fn hydrating_for_a_finger() -> Checked {
     system.set(beui::PreferenceLayer::EMPTY);
     hydrated?;
     expect(
-        html.contains("font-size: 16px") && !html.contains("font-size: 12px"),
+        html.contains("font: 16px ") && !html.contains("font: 14px "),
         || format!("text is not as large as for a finger: {html}"),
     )?;
     expect(!html.contains("pointer: coarse"), || {
