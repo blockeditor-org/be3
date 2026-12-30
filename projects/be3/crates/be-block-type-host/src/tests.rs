@@ -122,6 +122,7 @@ mod a_submission_heard_after_its_replica_rejoined_lands_once;
 mod a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash;
 mod a_type_module_runs_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel;
 mod a_version_that_does_not_read_is_told_in_words_as_what_waits_meets_it;
+mod a_version_the_server_lost_is_told_of_once_it_is_named_again;
 mod a_write_on_a_head_whose_root_does_not_open_fails;
 mod an_edit_and_a_definition_kept_beside_another_devices_head_both_reach_the_server;
 mod an_edit_carried_over_a_restart_goes_again_as_it_was_carried_after_a_crash;
@@ -247,7 +248,12 @@ impl Host for Quiet {
         Self::report(shared, format!("not taken: {code}"));
     }
 
-    fn uncombined(_: &Peer<Self::Store>, shared: &Arc<Mutex<Self>>, _: Uuid, misread: Misread) {
+    fn uncombined(
+        _: &Peer<Self::Store>,
+        shared: &Arc<Mutex<Self>>,
+        _: Uuid,
+        misread: Option<Misread>,
+    ) {
         Self::report(shared, be_block_content::uncombined("a block", misread));
     }
 

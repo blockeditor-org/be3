@@ -2180,6 +2180,9 @@ pub struct Replicas<H: Host> {
     /// journal that rests on it, or names it, is opened without its entries on the head
     /// (`openable`), and no blank is written over the block for it (`take_status`).
     gone: HashMap<Uuid, CommitId>,
+    /// The server's head that a block diverged from as what waits of it was last sent, which the
+    /// server did not have whole (`settle_outbox`).
+    pub(crate) unheld: HashMap<Uuid, CommitId>,
     /// Submissions refused for a missing key, submitted again once keys arrive (`unlock`).
     refused: Vec<Refused>,
     /// How many of the order's entries the replicas dropped as heard already
@@ -2347,6 +2350,7 @@ impl<H: Host> Replicas<H> {
             retried: HashMap::new(),
             load_retries: HashMap::new(),
             gone: HashMap::new(),
+            unheld: HashMap::new(),
             refused: Vec::new(),
             dropped: 0,
             held_relays: Vec::new(),

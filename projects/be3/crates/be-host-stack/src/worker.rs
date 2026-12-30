@@ -3241,12 +3241,12 @@ pub(super) fn not_taken(
 }
 
 /// What waits of `block` does not combine with what the server has of it, as one of the two does
-/// not read, for `misread`.
+/// not read, for `misread`, or as part of the server's is gone for good.
 pub(super) fn uncombined(
     peer: &Peer<Store>,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
-    misread: Misread,
+    misread: Option<Misread>,
 ) {
     keep_back(peer, shared, block, Kept::Unread, |named| {
         be_block_content::uncombined(named, misread)
