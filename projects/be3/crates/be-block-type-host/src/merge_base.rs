@@ -42,9 +42,14 @@ impl Base {
         ours: CommitId,
         shared: &SharedEntries,
     ) -> Result<Option<(Replay, Scope)>, ClientError> {
-        let Some(shared) = peer.shared_journal(self.block, tag, self.on, ours, shared)? else {
+        let counted = shared;
+        let Some(mut shared) = peer.shared_journal(self.block, tag, self.on, ours, counted)? else {
             return Ok(None);
         };
+        shared
+            .journal
+            .entries
+            .retain(|entry| entry.sequence <= counted.through.1 || held_unanswered(counted, entry));
         match self.gathered(peer, kind, shared).await {
             Err(ClientError::MissingObject(_)) => Ok(None),
             gathered => gathered.map(Some),
@@ -135,6 +140,17 @@ impl Base {
         .described(content.references, content.derived);
         peer.merge_base_of(self.block, write).await.map(Some)
     }
+}
+
+/// Whether `entry`, which only one side counts, holds edits the other side holds unanswered.
+fn held_unanswered(shared: &SharedEntries, entry: &be_block_protocol::JournalEntry) -> bool {
+    let held = shared.unanswered.iter().any(|edits| {
+        edits.origin == entry.origin
+            && Submitted::decode(&entry.payload).is_some_and(|sent| {
+                matches!(sent.entry, Entry::Operation(_)) && sent.through <= edits.through
+            })
+    });
+    held
 }
 
 impl Replay {
