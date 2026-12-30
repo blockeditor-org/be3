@@ -20,7 +20,7 @@ fn names_what_it_shows_to_drive() {
     );
     host.click("#file-tree.host-menu");
     host.run(&["settle"]);
-    host.snapshot("be_root_draws_the_hosts_menu_panel");
+    host.snapshot("be_root_names_what_it_shows_to_drive");
     // A surface of the root's own opened since is named too, and gone once it closes.
     host.key("ctrl+shift+p");
     host.wait("#root.palette.search");
