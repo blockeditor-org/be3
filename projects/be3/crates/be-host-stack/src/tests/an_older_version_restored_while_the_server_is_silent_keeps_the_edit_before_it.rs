@@ -37,19 +37,5 @@ fn an_older_version_restored_while_the_server_is_silent_keeps_the_edit_before_it
     wait_for_count(block, 5);
     assert_eq!(runtime().block_on(restored), Ok(()));
     flush_and_send();
-    let history = runtime()
-        .block_on(revisions::list(block))
-        .expect("history is listed");
-    let kept = history.into_iter().any(|entry| {
-        let shown = runtime()
-            .block_on(revisions::preview(block, entry.commit))
-            .expect("a kept version is shown");
-        let shown = content(shown).expect("it has content");
-        CounterContent::decode(shown.bytes())
-            .unwrap()
-            .root()
-            .value()
-            == 7
-    });
-    assert!(kept, "the edit made before the restore is in no version");
+    assert!(a_version_holds(block, 7));
 }
