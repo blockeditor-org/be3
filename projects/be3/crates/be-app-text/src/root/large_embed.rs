@@ -50,6 +50,7 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
     });
     let editable = create_memo(move || {
         available.get()
+            && !state.previewing
             && child.get().interaction == Some(InteractionMode::Preview)
             && active.get().is_none()
     });

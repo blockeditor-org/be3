@@ -15,16 +15,43 @@ use super::position::bring_unplaced_caret_in_view;
 use super::state::{FocusedEmbed, State};
 use beui::{Align, PickedFile, Pos2};
 
+/// The blocks the text embeds, which follow what it says.
+fn widgets_of(state: State) -> Memo<Vec<TextWidget>> {
+    create_effect(move || {
+        state.text.content().track();
+        state.refresh_embeds();
+    });
+    let embeds = state.embeds;
+    create_memo(move || {
+        let embeds = embeds.get();
+        embeds.iter().map(ResolvedEmbed::widget).collect()
+    })
+}
+
+/// The text as `TextSurface` shows it, with nothing in it to press.
+#[component]
+pub(crate) fn PreviewSurface(state: State) -> NodeId {
+    let widgets = widgets_of(state);
+    let embed_row = move |widget: usize| {
+        view! {
+            <LargeEmbed state widget />
+        }
+    };
+    view! {
+        <TextArea
+            state={state.text}
+            widgets={widgets}
+            read_only=true
+            line_numbers={state.line_numbers}
+            keyboard_on_focus=false
+            block={embed_row}
+        />
+    }
+}
+
 #[component]
 pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
-    let embeds = state.embeds;
-    let widgets = create_memo(move || {
-        embeds
-            .get()
-            .iter()
-            .map(ResolvedEmbed::widget)
-            .collect::<Vec<TextWidget>>()
-    });
+    let widgets = widgets_of(state);
     let cursors = state.text.cursors();
     let remote_cursors = create_memo(move || {
         cursors.track();
@@ -62,10 +89,6 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
         }
     };
 
-    create_effect(move || {
-        state.text.content().track();
-        state.refresh_embeds();
-    });
     let visible = state.editor.visible().signal();
     create_effect_on(
         move || {
