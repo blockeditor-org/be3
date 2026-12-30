@@ -12,6 +12,6 @@ fn a_search_of_some_types_finds_their_blocks_alone() {
     let row = names.rows.get_mut(&Uuid::from_u128(1_000));
     row.expect("it was put").content_type = picture;
     let pictures = names.find("beach", &[picture], |_| None);
-    let pictures: Vec<_> = pictures.iter().map(|found| &*found.name).collect();
+    let pictures: Vec<_> = pictures.blocks.iter().map(|found| &*found.name).collect();
     assert_eq!(pictures, ["Dunes"]);
 }

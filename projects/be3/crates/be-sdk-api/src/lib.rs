@@ -1042,7 +1042,8 @@ pub mod types {
         /// Where its focus is.
         pub focus: Option<Focus>,
         /// Shown as a dialog, whether it answers a dismissal itself
-        /// (`surface-event.dismiss`) by asking to close with `close-dialog`.
+        /// (`surface-event.dismiss`) by asking to close with `close-dialog`; a
+        /// picker does while it makes a block, by its `picked` once that is there.
         /// Until it says so, the host answers a `dismiss-child` for it at once,
         /// with `dismissed`.
         pub handles_dismiss: bool,
@@ -3861,6 +3862,8 @@ pub mod blocks {
         /// The blocks whose names match, the best first and 50 at most, which are answered at once;
         /// none for a search within a block.
         pub names: Vec<NamedBlock>,
+        /// Whether names that are not answered match too.
+        pub more: bool,
         /// Whether more names may yet come: this device has still to learn of all the blocks the
         /// account may view, or some of them do not open yet.
         pub listing: bool,
