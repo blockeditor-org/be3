@@ -20,6 +20,8 @@ const SPACING: Vec2 = Vec2::new(80.0, 60.0);
 const FRAMES: usize = 240;
 const WARMUP: usize = 20;
 const STROKES: usize = 8;
+/// How many shapes a frame of all of them shows whole, as far as the canvas zooms out.
+const MOST_FRAMED: usize = 1_000;
 const STROKE_MOVES: usize = 60;
 const LONG_STROKE_MOVES: usize = 2000;
 const LONG_STROKE_ENDS: usize = 200;
@@ -458,7 +460,7 @@ fn drag_frame(count: usize, held: bool) -> Vec<Frame> {
             let was = shows(&test);
             // Its right edge, between the handles it has once it is selected.
             let from = was.right_bottom() - Vec2::new(0.0, was.height() * 0.2);
-            let at = |along: f32| from + Vec2::new(60.0 * along * way, 20.0 * (along * 6.0).sin());
+            let at = |along: f32| from + Vec2::new(60.0 * along, 20.0 * (along * 6.0).sin()) * way;
             frame(
                 &mut test,
                 vec![Input::PointerMoved(from), button(from, true)],
@@ -537,6 +539,7 @@ fn main() {
             );
         }
         if wanted("frame") {
+            let count = count.min(MOST_FRAMED);
             for (name, held) in [("frame-of", true), ("frame-beside", false)] {
                 report(
                     &format!("drag {name} {count}"),
