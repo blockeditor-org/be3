@@ -14,10 +14,7 @@ fn a_flush_counts_an_edit_that_waits_behind_a_command_on_a_silent_server() {
     assert_eq!(lost_now(), 0);
 
     harness.relay().stall();
-    let (listed, answered) = std::sync::mpsc::channel();
-    list_access(counter, move |access| {
-        let _ = listed.send(access.is_ok());
-    });
+    let listed = list_access(counter);
     wait_until("the lane holds the counter", |shared| shared.serving > 0);
     // It needs the counter, which the lane holds, so it waits there.
     add(counter, 2);
@@ -27,7 +24,7 @@ fn a_flush_counts_an_edit_that_waits_behind_a_command_on_a_silent_server() {
     );
 
     harness.relay().cut();
-    let _ = answered.recv();
+    let _ = runtime().block_on(listed);
     wait_for_count(counter, 3);
     assert_eq!(
         lost_now(),

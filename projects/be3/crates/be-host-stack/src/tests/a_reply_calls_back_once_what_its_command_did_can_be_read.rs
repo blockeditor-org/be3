@@ -1,7 +1,7 @@
 use super::*;
 use be_block_protocol::NotifyMode;
 
-/// What a reply calls back reads what the worker did before it answered: a block set to notify of
+/// Whoever waited for an answer reads what the worker did before it answered: a block set to notify of
 /// nothing is among the mutes as the setting is said to be made.
 #[test]
 fn a_reply_calls_back_once_what_its_command_did_can_be_read() {
@@ -13,12 +13,9 @@ fn a_reply_calls_back_once_what_its_command_did_can_be_read() {
         shared.reads.mutes.stored > 0 && shared.connected && shared.waiting == 0 && !shared.draining
     });
 
-    let (heard, hearing) = std::sync::mpsc::channel();
-    crate::set_mute(block, NotifyMode::Off, move |set| {
-        let _ = heard.send((set, crate::mutes()));
-    });
+    let set = runtime().block_on(set_mute(block, NotifyMode::Off));
     assert_eq!(
-        hearing.recv(),
-        Ok((Ok(()), Some(vec![(block, NotifyMode::Off)])))
+        (set, crate::mutes()),
+        (Ok(()), Some(vec![(block, NotifyMode::Off)]))
     );
 }

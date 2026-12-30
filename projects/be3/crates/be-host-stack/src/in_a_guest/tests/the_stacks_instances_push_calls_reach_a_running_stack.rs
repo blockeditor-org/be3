@@ -28,7 +28,7 @@ fn the_stacks_instances_push_calls_reach_a_running_stack() {
     let mut served = Served::new(directory.clone());
     start_and_open(&mut served, config);
     // A local account's stack has no server to ask: its worker says so.
-    let refused = || crate::worker::NEEDS_CONNECTION.to_owned();
+    let refused = || crate::calls::NEEDS_CONNECTION.to_owned();
 
     let key = stack::push_key(&mut served.connection);
     assert_eq!(served.answer(key), Err(refused()));

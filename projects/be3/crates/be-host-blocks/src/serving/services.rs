@@ -20,6 +20,7 @@ use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
 use be_sdk_api::{BlockAgent, SecretText};
+use futures_util::TryFutureExt;
 use uuid::Uuid;
 
 use crate::transfers::{Changes, UNLISTED_WAIT};
@@ -197,7 +198,12 @@ impl<T: be_wasm_schema::Encode> Answering<T> {
     }
 }
 
-impl<T: be_wasm_schema::Encode> Answering<Result<T, Failure>> {
+impl<T: be_wasm_schema::Encode + 'static> Answering<Result<T, Failure>> {
+    /// Sends what `asked` answers, once it does.
+    fn send_once(self, asked: impl be_host_stack::Request<Result<T, String>>) {
+        be_host_stack::spawn_request(async move { self.send_or_fail(asked.await) });
+    }
+
     fn send_or_fail(self, answer: Result<T, String>) {
         self.send(answer.map_err(Failure::Failed));
     }
@@ -438,12 +444,11 @@ impl Serving {
                 Made::Lost => opening.answering.send(Err(Failure::Denied)),
                 Made::Taken => {
                     let answering = opening.answering;
-                    be_host_stack::set_access(
+                    answering.send_once(be_host_stack::calls::set_access(
                         opening.block,
                         be_block_graph::ANYONE_INSIDE,
                         opening.access,
-                        move |set| answering.send_or_fail(set),
-                    );
+                    ));
                 }
             }
         }
@@ -894,7 +899,9 @@ impl Serving {
                 let levels = be_host_stack::node(block)
                     .map(|node| be_host_stack::apps::offered_levels(node.content_type))
                     .unwrap_or_default();
-                be_host_stack::list_access(block, move |listed| {
+                let listed = be_host_stack::calls::list_access(block);
+                be_host_stack::spawn_request(async move {
+                    let listed = listed.await;
                     answering.listed(be_host_stack::app_graph::grants_of(listed, levels));
                 });
             }
@@ -925,31 +932,24 @@ impl Serving {
                         Made::Lost => return answering.send(Err(Failure::Denied)),
                     }
                 }
-                be_host_stack::set_access(block, account, access, move |set| {
-                    answering.send_or_fail(set)
-                });
+                answering.send_once(be_host_stack::calls::set_access(block, account, access));
             }
             Call::TransferOwnership {
                 reply,
                 block,
                 account,
             } => {
-                let answering = self.answering(instance, reply);
-                be_host_stack::transfer_ownership(block, account, move |set| {
-                    answering.send_or_fail(set)
-                });
+                self.answering(instance, reply)
+                    .send_once(be_host_stack::calls::transfer_ownership(block, account));
             }
             Call::AcceptOwnership { reply, block } => {
-                let answering = self.answering(instance, reply);
-                be_host_stack::accept_ownership(block, move |set| answering.send_or_fail(set));
+                self.answering(instance, reply)
+                    .send_once(be_host_stack::calls::accept_ownership(block));
             }
             Call::SetMute { reply, block, mode } => {
-                let answering = self.answering(instance, reply);
-                be_host_stack::set_mute(
-                    block,
-                    be_host_stack::app_graph::mute_of(mode),
-                    move |set| answering.send_or_fail(set),
-                );
+                let mode = be_host_stack::app_graph::mute_of(mode);
+                self.answering(instance, reply)
+                    .send_once(be_host_stack::calls::set_mute(block, mode));
             }
             Call::SetPhoneLayout { reply, on } => {
                 let answering = self.answering(instance, reply);
@@ -975,16 +975,15 @@ impl Serving {
                 block,
                 access,
             } => {
-                let answering = self.answering(instance, reply);
                 let offer = (block, be_host_stack::app_graph::access_of(access));
-                be_host_stack::make_contact_link(Some(offer), move |made| {
-                    answering.send_or_fail(made.map(SecretText::from))
-                });
+                let made = be_host_stack::calls::make_contact_link(Some(offer));
+                self.answering(instance, reply)
+                    .send_once(made.map_ok(SecretText::from));
             }
             Call::ListShareLinks { reply, block } => {
-                let answering = self.answering(instance, reply);
-                be_host_stack::list_share_links(block, move |listed| {
-                    answering.send_or_fail(listed.map(|links| {
+                let listed = be_host_stack::calls::list_share_links(block);
+                self.answering(instance, reply)
+                    .send_once(listed.map_ok(|links| {
                         links
                             .into_iter()
                             .map(|(row, url)| be_sdk_api::ShareLink {
@@ -997,8 +996,7 @@ impl Serving {
                                 opened_by: row.opened_by.map(|_| row.opened_by_name),
                             })
                             .collect::<Vec<_>>()
-                    }))
-                });
+                    }));
             }
             Call::MakeShareLink {
                 reply,
@@ -1006,27 +1004,27 @@ impl Serving {
                 access,
                 admits,
             } => {
-                let answering = self.answering(instance, reply);
-                be_host_stack::make_share_link(
+                let made = be_host_stack::calls::make_share_link(
                     block,
                     be_host_stack::app_graph::access_of(access),
                     be_host_stack::app_graph::link_admits(admits),
-                    move |made| answering.send_or_fail(made.map(SecretText::from)),
                 );
+                self.answering(instance, reply)
+                    .send_once(made.map_ok(SecretText::from));
             }
             Call::RevokeShareLink { reply, block, link } => {
                 let answering = self.answering(instance, reply);
                 match Uuid::parse_str(&link) {
-                    Ok(link) => be_host_stack::revoke_share_link(block, link, move |revoked| {
-                        answering.send_or_fail(revoked)
-                    }),
+                    Ok(link) => {
+                        answering.send_once(be_host_stack::calls::revoke_share_link(block, link))
+                    }
                     Err(_) => answering.send_or_fail(Err("That is not a share link.".to_owned())),
                 }
             }
             Call::CreateBlockAgent { reply, block, name } => {
-                let answering = self.answering(instance, reply);
-                be_host_stack::create_block_agent(block, name, move |made| {
-                    answering.send_or_fail(made.map(|(agent, credentials)| {
+                let made = be_host_stack::calls::create_agent(name, Some(block));
+                self.answering(instance, reply)
+                    .send_once(made.map_ok(|(agent, credentials)| {
                         BlockAgent {
                             agent,
                             credentials: credentials
@@ -1036,20 +1034,16 @@ impl Serving {
                                 .to_owned()
                                 .into(),
                         }
-                    }))
-                });
+                    }));
             }
             Call::RotateAgentToken { reply, agent } => {
-                let answering = self.answering(instance, reply);
-                be_host_stack::rotate_agent_token(agent, move |rotated| {
-                    answering.send_or_fail(rotated.map(SecretText::from))
-                });
+                let rotated = be_host_stack::calls::rotate_agent_token(agent);
+                self.answering(instance, reply)
+                    .send_once(rotated.map_ok(SecretText::from));
             }
             Call::RemoveAgent { reply, agent } => {
-                let answering = self.answering(instance, reply);
-                be_host_stack::remove_block_agent(agent, move |removed| {
-                    answering.send_or_fail(removed)
-                });
+                self.answering(instance, reply)
+                    .send_once(be_host_stack::calls::remove_block_agent(agent));
             }
             Call::TerminalHostBinary { reply, arch } => {
                 let answering = self.answering(instance, reply);

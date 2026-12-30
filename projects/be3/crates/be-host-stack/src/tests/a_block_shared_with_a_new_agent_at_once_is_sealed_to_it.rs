@@ -10,7 +10,7 @@ fn a_block_shared_with_a_new_agent_at_once_is_sealed_to_it() {
 
     let runtime = runtime();
     runtime
-        .block_on(create_agent("Helper".to_owned()))
+        .block_on(create_agent("Helper".to_owned(), None))
         .expect("the agent is made");
     let agent = with_shared(|shared| {
         shared
@@ -22,15 +22,10 @@ fn a_block_shared_with_a_new_agent_at_once_is_sealed_to_it() {
     .flatten()
     .expect("the new agent is a contact with its key as soon as it is made");
 
-    set_access(block, agent, be_block_graph::Access::Edit, |_| {});
+    drop(set_access(block, agent, be_block_graph::Access::Edit));
     flush_and_send();
-    let (reply, listed) = std::sync::mpsc::channel();
-    list_access(block, move |entries| {
-        let _ = reply.send(entries);
-    });
-    let entries = listed
-        .recv()
-        .expect("the access is listed")
+    let entries = runtime
+        .block_on(list_access(block))
         .expect("the access list loads");
     let entry = entries
         .entries
