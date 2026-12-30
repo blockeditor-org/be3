@@ -1085,19 +1085,15 @@ fn row_drops(tools: RowTools) -> Vec<RowDrops<RowKey>> {
 
 /// The containers the one whose page this is lies in.
 fn containers_above(editor: Editor, tree: FileTree) -> Memo<HashSet<Uuid>> {
-    let root = tree.root();
+    let page = match tree.root() {
+        Some(RowKey::Block(path)) => path.last().copied(),
+        _ => None,
+    };
+    let above = store(page.map(|id| editor.blocks(BlockQuery::Parents(id))));
     create_memo(move || {
-        let mut above = HashSet::default();
-        let mut within = match &root {
-            Some(RowKey::Block(path)) => path.first().copied(),
-            _ => None,
-        };
-        while let Some(id) = within {
-            let parent = editor.info(id).get().and_then(|info| info.parent);
-            within = parent.and_then(BlockParent::block);
-            within = within.filter(|parent| above.insert(*parent));
-        }
-        above
+        let known = above.with(|above| above.as_ref().and_then(|above| above.get().ok()));
+        let known = known.into_iter().flatten();
+        known.map(|block| block.id).collect()
     })
 }
 
@@ -1275,12 +1271,16 @@ fn places(
             DropAction::Reference => lists(row.id),
             DropAction::Move => row.source == BlockParent::Block(id),
         };
-        // Not into itself, nor into what is in it.
+        // Not into itself, nor a block into what is in it, where a link to it may lie.
         let may = |row: &CarriedRow| {
-            folder.can_add
-                && !holds(&folder.key, row.id)
-                && above.with(|above| !above.contains(&row.id))
-                && !there(row)
+            let links = match action {
+                DropAction::Copy => false,
+                DropAction::Reference => true,
+                DropAction::Move => row.is_reference,
+            };
+            let within =
+                || holds(&folder.key, row.id) || above.with(|above| above.contains(&row.id));
+            folder.can_add && row.id != id && (links || !within()) && !there(row)
         };
         let after = match drop {
             RowDrop::Among { after, .. }
