@@ -2,7 +2,7 @@ use be_block_protocol::{Member, OrganizationRole};
 use be_host_base::host::{Mailbox, Post};
 use uuid::Uuid;
 
-type Reply = Result<be_host_stack::MemberList, String>;
+type Reply = Result<be_host_stack::calls::MemberList, String>;
 
 /// The organization's members as the block stack's state deals with them. The host shows them
 /// (be-host's `stack_views::members`).
@@ -35,16 +35,16 @@ impl Default for Members {
 }
 
 impl Members {
-    fn answer(&self) -> Box<dyn FnOnce(Reply) + Send> {
+    fn hear(&self, asked: impl be_host_stack::Request<Reply>) {
         let post = self.replies.1.clone();
-        Box::new(move |reply| post.send(reply))
+        be_host_stack::spawn_request(async move { post.send(asked.await) });
     }
 
     pub fn show(&mut self) {
         self.open = true;
         self.error = None;
         self.busy = true;
-        be_host_stack::list_members(self.answer());
+        self.hear(be_host_stack::calls::list_members());
     }
 
     pub fn close(&mut self) {
@@ -54,7 +54,7 @@ impl Members {
     pub fn set_role(&mut self, account: Uuid, role: OrganizationRole) {
         self.busy = true;
         self.error = None;
-        be_host_stack::set_role(account, role, self.answer());
+        self.hear(be_host_stack::calls::set_role(account, role));
     }
 
     pub fn ask_remove(&mut self, account: Uuid) {
@@ -69,7 +69,7 @@ impl Members {
         if let Some(account) = self.removing.take() {
             self.busy = true;
             self.error = None;
-            be_host_stack::remove_member(account, self.answer());
+            self.hear(be_host_stack::calls::remove_member(account));
         }
     }
 

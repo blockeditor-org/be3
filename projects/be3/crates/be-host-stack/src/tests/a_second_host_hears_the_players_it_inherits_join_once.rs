@@ -26,13 +26,16 @@ fn a_second_host_hears_the_players_it_inherits_join_once() {
         false,
     );
     flush();
-    set_access(block, first.account(), be_block_graph::Access::Edit, |_| {});
-    set_access(
+    drop(set_access(
+        block,
+        first.account(),
+        be_block_graph::Access::Edit,
+    ));
+    drop(set_access(
         block,
         player.account(),
         be_block_graph::Access::Join,
-        |_| {},
-    );
+    ));
     flush_and_send();
     assert_eq!(status().error, None);
     let mut first_events = first.join_as_editor(block, true);

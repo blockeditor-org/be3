@@ -40,13 +40,16 @@ fn a_device_hosts_only_once_its_component_claims_the_lease() {
     );
     flush();
     open(block, CounterContent::CONTENT_TYPE);
-    set_access(
+    drop(set_access(
         block,
         player.account(),
         be_block_graph::Access::Join,
-        |_| {},
-    );
-    set_access(block, other.account(), be_block_graph::Access::Edit, |_| {});
+    ));
+    drop(set_access(
+        block,
+        other.account(),
+        be_block_graph::Access::Edit,
+    ));
     flush_and_send();
     assert_eq!(status().error, None);
     wait_until("joined the world's session", |shared| {

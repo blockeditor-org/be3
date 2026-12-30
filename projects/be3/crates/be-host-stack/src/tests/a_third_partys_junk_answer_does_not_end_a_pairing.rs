@@ -17,7 +17,7 @@ fn a_third_partys_junk_answer_does_not_end_a_pairing() {
     wait_until("heard the new device", |shared| !shared.pairing.is_empty());
     junk_answers(&harness, 1);
     let request = pairing_requests().remove(0);
-    approve_pairing(request.from, code, |_| {});
+    drop(approve_pairing(request.from, code));
     let secret = paired.join().unwrap().expect("the real answer pairs");
     assert_eq!(secret, harness.identity());
 }

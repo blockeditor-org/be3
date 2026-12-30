@@ -1,5 +1,5 @@
-//! The lane of server work beside the worker's loop (projects/be3/guides/blocks/host.md, Commands that need
-//! the server): commands that need only the server (`Command::served`), and version commands
+//! The lane of server work beside the worker's loop (projects/be3/guides/blocks/host.md, Calls to the
+//! server): what is asked of it (`crate::calls`), and version commands
 //! after the loop's part of them (`version`), run one at a time in the order sent, each in a
 //! task, so a server that stopped answering holds up only the lane, not the loop and the edits
 //! queued in it.
@@ -22,6 +22,7 @@ use std::sync::Mutex;
 use uuid::Uuid;
 
 use super::{Command, Peer, Shared, Store, Tasks};
+use crate::calls::{At, Call};
 use crate::version::{Context, LoopCalls, Objects, Reach, Versions};
 
 #[derive(Default)]
@@ -46,28 +47,25 @@ impl Served {
         self.objects.clone()
     }
 
-    /// Hands `command` to the lane; it counts as unsynced (`Shared::serving`) until it ends.
-    pub(super) fn start(
-        &mut self,
-        peer: &Arc<Peer<Store>>,
-        shared: &Arc<Mutex<Shared>>,
-        tasks: &Tasks,
-        command: Command,
-    ) {
-        let needs = command.needs();
-        let served_tasks = tasks.clone();
-        self.run(shared, tasks, needs, {
-            let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
-            async move {
-                let (asked, sent) = (command.asked_for(), peer.is_attached());
-                let unanswered = super::serve_command(&peer, &shared, &served_tasks, command).await;
-                if unanswered {
-                    super::not_done(&shared, asked, sent);
-                }
-                // What it changed (a revoke's rotation, the keys it asked for) may let a
-                // change a drain beside it failed to send go now.
-                served_tasks.drain_missed(&peer, &shared);
+    /// Hands `call` to the lane; it counts as unsynced (`Shared::serving`) until it ends.
+    pub(super) fn call(&mut self, Call { ask, work }: Call, at: At) {
+        let (peer, shared, tasks) = (
+            Arc::clone(&at.peer),
+            Arc::clone(&at.shared),
+            at.tasks.clone(),
+        );
+        let needs = ask.block.into_iter().collect();
+        self.run(&at.shared.clone(), &at.tasks.clone(), needs, async move {
+            if let Some(block) = ask.block {
+                tasks.sent(&peer, &shared, Some(block)).await;
             }
+            let sent = peer.is_attached();
+            if work(Ok(at)).await {
+                super::not_done(&shared, ask.asked_for, sent);
+            }
+            // What it changed (a revoke's rotation, the keys it asked for) may let a change a
+            // drain beside it failed to send go now.
+            tasks.drain_missed(&peer, &shared);
         });
     }
 

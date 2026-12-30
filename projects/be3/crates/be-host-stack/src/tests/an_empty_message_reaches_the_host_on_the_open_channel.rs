@@ -19,7 +19,11 @@ fn an_empty_message_reaches_the_host_on_the_open_channel() {
         false,
     );
     flush();
-    set_access(block, host.account(), be_block_graph::Access::Edit, |_| {});
+    drop(set_access(
+        block,
+        host.account(),
+        be_block_graph::Access::Edit,
+    ));
     flush_and_send();
     assert_eq!(status().error, None);
 
