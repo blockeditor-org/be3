@@ -318,6 +318,8 @@ impl Glazed {
         }
         if let Some(lowest) = drawn.first() {
             glass.clear(encoder, picture, &lowest.drawn);
+            // Where glass is the lowest, it shows that there is nothing under it.
+            glass.clear(encoder, picture, &lowest.seen);
         }
         stale.extend(spoilt);
         let mut areas = drawn.iter();
