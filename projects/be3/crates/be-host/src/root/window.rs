@@ -1053,9 +1053,12 @@ impl Composited {
         keep_glass(&self.drawn.borrow(), &mut layers, eye);
         let changed = changed_area(&self.drawn.borrow(), &layers, eye);
         // A frame drawn at the window's new size before this has laid them as the eye saw them before.
-        let relaid = self.eye != eye || !slabs(&self.drawn.borrow()).eq(slabs(&layers));
-        match &changed {
-            Some(changed) if !relaid => self.glazed.borrow_mut().changed(changed.glazed),
+        let kept = match self.eye == eye {
+            true => slabs_kept(&self.drawn.borrow(), &layers),
+            false => None,
+        };
+        match (&changed, kept) {
+            (Some(changed), Some(all)) => self.glazed.borrow_mut().changed(changed, all),
             _ => self.glazed.borrow_mut().moved(),
         }
         let damage = changed.map(|changed| changed.shown);
@@ -1273,8 +1276,10 @@ pub(super) fn keep_glass(drawn: &[(Layer, Shown)], layers: &mut [(Layer, Shown)]
 pub(crate) struct Changed {
     /// What it shows.
     pub(crate) shown: beui::native::Region,
-    /// What its topmost glass shows, or what is under that.
-    pub(crate) glazed: beui::native::Region,
+    /// What is under its topmost glass, or shows through that.
+    pub(super) under: beui::native::Region,
+    /// That or its topmost glass.
+    pub(super) glazed: beui::native::Region,
 }
 
 /// Where showing `layers` in place of `drawn` changes a window `eye` sees, in its points: each layer
@@ -1291,7 +1296,7 @@ pub(crate) fn changed_area(
     }
     let held = |among: &[(Layer, Shown)], id| among.iter().any(|(layer, _)| layer.id == id);
     let mut damage = beui::native::Region::NOTHING;
-    let mut glazed = damage;
+    let (mut under, mut glazed) = (damage, damage);
     // Whether a slab under this one came or went, or its layer began or ceased to be one, which has
     // each over it lie nearer or further.
     let mut relaid = false;
@@ -1309,6 +1314,7 @@ pub(crate) fn changed_area(
             false => None,
         };
         if let Some(glass) = shown.glass() {
+            under = damage;
             damage = through_glass(damage, layer, glass, eye);
             if relaid {
                 damage = damage.union(around(shown.bounds(layer, eye)));
@@ -1327,6 +1333,7 @@ pub(crate) fn changed_area(
     leave(&mut damage, &mut relaid);
     Some(Changed {
         shown: damage,
+        under,
         glazed,
     })
 }
@@ -1618,6 +1625,17 @@ fn slabs(
     layers: &[(Layer, Shown)],
 ) -> impl Iterator<Item = (&Layer, &be_lib_ui_types::effect::EffectSlab)> {
     glass(layers).filter_map(|(layer, _)| Some((layer, layer.effect.as_ref()?)))
+}
+
+/// Whether the slabs of `layers` are those of `drawn`, all of them, or all under the topmost, which
+/// is another now. None if others changed.
+fn slabs_kept(drawn: &[(Layer, Shown)], layers: &[(Layer, Shown)]) -> Option<bool> {
+    let (was, is): (Vec<_>, Vec<_>) = (slabs(drawn).collect(), slabs(layers).collect());
+    if was == is {
+        return Some(true);
+    }
+    let ((was, under), (is, same)) = (was.split_last()?, is.split_last()?);
+    (was.0.id == is.0.id && under == same).then_some(false)
 }
 
 impl ShownLayers {

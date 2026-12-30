@@ -136,6 +136,7 @@ impl Bench {
         let laid = self.glass.lay(slabs, SIZE, 1.0);
         for slab in 0..slabs.len() {
             let seen = damage.expand(REACH).intersect(EVERYWHERE);
+            self.glass.keep(&mut encoder, &picture, &[seen]);
             self.glass
                 .draw(&mut encoder, &picture, &laid, slab, &[damage], &[seen]);
         }

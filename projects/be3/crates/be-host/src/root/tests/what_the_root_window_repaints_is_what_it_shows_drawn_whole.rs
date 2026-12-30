@@ -270,14 +270,21 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
     let mut partly = 0;
     for step in 0..steps {
         let mut done = Vec::new();
-        // Half the time what lies on the glass is scrolled, as the rows of a sheet are, and the page
-        // under it changes now and then.
+        // Half the time what lies on the glass is scrolled, as the rows of a sheet are, or the glass
+        // moves with it, as a sheet between its stops does, and the page under it changes now and
+        // then.
         let scrolled = glass && step / 10 % 2 == 1;
         if scrolled {
             (laid[1], turned[1]) = (true, false);
             let rows = [20, step as u32 % 10 * 3, pixels.0 - 60, pixels.1 - 80];
             presented[3].present(&gpu, rows, [40, 40, 90, 130]);
             done.push("scrolled".to_owned());
+            if step / 10 % 4 == 3 {
+                for pane in &mut panes[3..] {
+                    pane.rect = pane.rect.translate(vec2(0.0, 3.0));
+                }
+                done.push("with its glass".to_owned());
+            }
             if step % 4 == 0 {
                 presented[0].present_part(&gpu, &mut random);
                 done.push(format!("under it {:?}", presented[0].changed));
