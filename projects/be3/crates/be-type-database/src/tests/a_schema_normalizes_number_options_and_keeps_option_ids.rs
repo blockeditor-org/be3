@@ -11,16 +11,9 @@ fn a_schema_normalizes_number_options_and_keeps_option_ids() {
             add_count,
             add_status,
             add_open,
-            DatabaseSchema::set_number_options(
-                &DatabaseSchemaContent::default(),
-                count,
-                DatabaseNumberOptions {
-                    minimum: Some(20.0),
-                    maximum: Some(10.0),
-                    step: Some(-1.0),
-                    scale: DatabaseNumberScale::Linear,
-                },
-            ),
+            DatabaseSchema::set_minimum(count, Some(20.0)),
+            DatabaseSchema::set_maximum(count, Some(10.0)),
+            DatabaseSchema::set_step(count, Some(-1.0)),
             DatabaseSchema::rename_enum_option(open, "Opened"),
             DatabaseSchema::rename_field(status, "State"),
         ],
@@ -41,6 +34,15 @@ fn a_schema_normalizes_number_options_and_keeps_option_ids() {
     assert_eq!(fields[1].name, "State");
     assert_eq!(fields[1].enum_options[0].id, open);
     assert_eq!(fields[1].enum_options[0].name, "Opened");
+
+    // A bound that another scale has no use for is there again with the scale that has.
+    let set = |schema, scale| edited(schema, [DatabaseSchema::set_scale(count, scale)]);
+    let minimum = |schema: &DatabaseSchemaContent| schema.root().fields()[0].number_options.minimum;
+    let schema = edited(&schema, [DatabaseSchema::set_minimum(count, Some(0.0))]);
+    let logarithmic = set(&schema, DatabaseNumberScale::Logarithmic);
+    assert_eq!(minimum(&logarithmic), None);
+    let linear = set(&logarithmic, DatabaseNumberScale::Linear);
+    assert_eq!(minimum(&linear), Some(0.0));
 
     let schema = edited(&schema, [DatabaseSchema::remove_enum_option(open)]);
     assert!(schema.root().fields()[1].enum_options.is_empty());

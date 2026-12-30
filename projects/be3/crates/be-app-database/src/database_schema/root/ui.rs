@@ -388,9 +388,7 @@ fn NumberOptions(
         let Some(scale) = selected else {
             return;
         };
-        let mut next = options.get_untracked();
-        next.scale = scale;
-        schema.edit(|content| DatabaseSchema::set_number_options(content, id, next));
+        schema.operate(DatabaseSchema::set_scale(id, scale));
     };
     view! {
         <List spacing=ROW_SPACING>
@@ -484,11 +482,11 @@ impl Bound {
         }
     }
 
-    fn write(self, options: &mut DatabaseNumberOptions, value: Option<f64>) {
+    fn set(self, field: Uuid, value: Option<f64>) -> Edit {
         match self {
-            Bound::Minimum => options.minimum = value,
-            Bound::Maximum => options.maximum = value,
-            Bound::Step => options.step = value,
+            Bound::Minimum => DatabaseSchema::set_minimum(field, value),
+            Bound::Maximum => DatabaseSchema::set_maximum(field, value),
+            Bound::Step => DatabaseSchema::set_step(field, value),
         }
     }
 }
@@ -508,11 +506,7 @@ fn OptionalNumber(
             .read(options)
             .unwrap_or_else(|| bound.fallback(options))
     });
-    let write = move |value: Option<f64>| {
-        let mut next = options.get_untracked();
-        bound.write(&mut next, value);
-        schema.edit(|content| DatabaseSchema::set_number_options(content, id, next));
-    };
+    let write = move |value: Option<f64>| schema.operate(bound.set(id, value));
     let toggled = move |enabled: bool| {
         let fallback = bound.fallback(options.get_untracked());
         write(enabled.then_some(fallback));

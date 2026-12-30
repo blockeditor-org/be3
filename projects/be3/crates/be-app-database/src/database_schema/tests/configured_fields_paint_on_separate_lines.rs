@@ -1,7 +1,5 @@
 use super::*;
-use be_type_database::database_schema::{
-    DatabaseFieldType, DatabaseNumberOptions, DatabaseNumberScale,
-};
+use be_type_database::database_schema::{DatabaseFieldType, DatabaseNumberScale};
 
 #[test]
 fn configured_fields_paint_on_separate_lines() {
@@ -17,16 +15,10 @@ fn configured_fields_paint_on_separate_lines() {
         add_ready,
         add_blocked,
         add_estimate,
-        DatabaseSchema::set_number_options(
-            &DatabaseSchemaContent::default(),
-            estimate,
-            DatabaseNumberOptions {
-                minimum: Some(1.0),
-                maximum: Some(100.0),
-                step: Some(1.1),
-                scale: DatabaseNumberScale::Logarithmic,
-            },
-        ),
+        DatabaseSchema::set_minimum(estimate, Some(1.0)),
+        DatabaseSchema::set_maximum(estimate, Some(100.0)),
+        DatabaseSchema::set_step(estimate, Some(1.1)),
+        DatabaseSchema::set_scale(estimate, DatabaseNumberScale::Logarithmic),
         add_attachment,
         DatabaseSchema::set_block_type(attachment, Some(Uuid::from_u128(7))),
     ] {

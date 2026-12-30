@@ -325,18 +325,6 @@ pub struct EnumOption {
     pub misread: Option<Misread>,
 }
 
-impl SchemaField {
-    /// As they were set, which two people may have done at once to bounds that cross.
-    fn number_options(&self) -> DatabaseNumberOptions {
-        DatabaseNumberOptions {
-            minimum: self.minimum,
-            maximum: self.maximum,
-            step: self.step,
-            scale: self.scale,
-        }
-    }
-}
-
 impl DatabaseSchema {
     pub fn fields(&self) -> Vec<DatabaseField> {
         self.fields
@@ -358,7 +346,14 @@ impl DatabaseSchema {
                         misread: option.misread,
                     })
                     .collect(),
-                number_options: field.number_options().normalized(),
+                // As they were set, which two people may have done at once to bounds that cross.
+                number_options: DatabaseNumberOptions {
+                    minimum: field.minimum,
+                    maximum: field.maximum,
+                    step: field.step,
+                    scale: field.scale,
+                }
+                .normalized(),
                 block_type: field.block_type,
                 relation_options: DatabaseRelationOptions {
                     database: field.links_to.map(|database| database.0),
@@ -430,31 +425,28 @@ impl DatabaseSchema {
         kept.into_iter().chain([change]).collect()
     }
 
-    /// The edit that sets those of `options` that are others than `field` has.
-    pub fn set_number_options(
-        content: &DatabaseSchemaContent,
-        field: Uuid,
-        options: DatabaseNumberOptions,
-    ) -> Edit {
-        let field = ObjectId::from_uuid(field);
-        let held = content.read::<SchemaField>(field).unwrap_or_default();
-        let (held, options) = (held.number_options(), options.normalized());
-        let mut edit = Edit::default();
-        if held.minimum != options.minimum {
-            edit.0
-                .push(SchemaField::MINIMUM.set(field, &options.minimum));
-        }
-        if held.maximum != options.maximum {
-            edit.0
-                .push(SchemaField::MAXIMUM.set(field, &options.maximum));
-        }
-        if held.step != options.step {
-            edit.0.push(SchemaField::STEP.set(field, &options.step));
-        }
-        if held.scale != options.scale {
-            edit.0.push(SchemaField::SCALE.set(field, &options.scale));
-        }
-        edit
+    pub fn set_minimum(field: Uuid, minimum: Option<f64>) -> Edit {
+        SchemaField::MINIMUM
+            .set(ObjectId::from_uuid(field), &minimum)
+            .into()
+    }
+
+    pub fn set_maximum(field: Uuid, maximum: Option<f64>) -> Edit {
+        SchemaField::MAXIMUM
+            .set(ObjectId::from_uuid(field), &maximum)
+            .into()
+    }
+
+    pub fn set_step(field: Uuid, step: Option<f64>) -> Edit {
+        SchemaField::STEP
+            .set(ObjectId::from_uuid(field), &step)
+            .into()
+    }
+
+    pub fn set_scale(field: Uuid, scale: DatabaseNumberScale) -> Edit {
+        SchemaField::SCALE
+            .set(ObjectId::from_uuid(field), &scale)
+            .into()
     }
 
     pub fn set_block_type(field: Uuid, block_type: Option<Uuid>) -> Edit {
