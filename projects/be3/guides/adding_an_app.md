@@ -167,7 +167,7 @@ An editor that lists `Preview` among its manifest views writes
 `BeuiRoot::Preview`, which the host asks for wherever it paints the block
 rather than opening it: a canvas entity, a slide, a block embedded in text.
 The host maps that screen onto the quad it paints, so Preview fills its
-screen, has no background (what is behind the block shows through) and lets
+screen, says nothing of who sees it (no presence, no view state kept), has no background (what is behind the block shows through) and lets
 the host place, rotate and fade it. It gets an `Editor` of its own, so its
 children are placed apart from the main view's. A frame, unlike a preview, is
 cleared to its `Root`'s `clear_color`.

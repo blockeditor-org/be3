@@ -157,6 +157,10 @@ const PICTURE_IDS: u64 = (1 << 48) - 1;
 /// `preview_scale` caps it.
 const PREVIEW_PIXELS: f32 = 2048.0;
 
+/// The least a preview is laid out at along its longer side, in points: a page in small in a tile of
+/// the files, and not its first word.
+const PREVIEW_POINTS: f32 = 320.0;
+
 /// Said of a child whose block is open in an editor that places it, which would show itself
 /// without end: the words be-host says it in.
 pub const ALREADY_OPEN_ABOVE: &str = "the block is already open above this editor";
@@ -4850,7 +4854,8 @@ fn placed_content(placement: &ChildPlacement, framing: bool) -> Rect {
 /// The screen a child placed as a preview, as `placement`, asks of its editor `editor`: its
 /// preview view the size of its place, at its placer's `raster` but no more than
 /// `PREVIEW_PIXELS` along its longer side, in no frame. Placed with an intrinsic size it is laid out
-/// at that, so a zoom of its placer changes only its pixels.
+/// at that, so a zoom of its placer changes only its pixels; without one, at `PREVIEW_POINTS`
+/// along its longer side at the least, drawn smaller in a smaller place.
 pub fn preview_screen(
     placement: &ChildPlacement,
     editor: EditorInstanceId,
@@ -4863,9 +4868,14 @@ pub fn preview_screen(
         insets: Insets::default(),
         ..placement.clone()
     };
-    let zoom = placed_zoom(placement, false).map_or(1.0, |(_, zoom)| zoom);
     let size = placement.rect.size();
-    let longest = size.x.max(size.y) * raster;
+    let longest = size.x.max(size.y);
+    let zoom = match placed_zoom(placement, false) {
+        Some((_, zoom)) => zoom,
+        None if longest > 0.0 => (longest / PREVIEW_POINTS).min(1.0),
+        None => 1.0,
+    };
+    let longest = longest * raster;
     let raster = match longest > PREVIEW_PIXELS {
         true => raster * PREVIEW_PIXELS / longest,
         false => raster,

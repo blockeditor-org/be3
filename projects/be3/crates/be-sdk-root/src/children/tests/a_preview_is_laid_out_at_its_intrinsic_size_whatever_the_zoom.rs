@@ -17,4 +17,14 @@ fn a_preview_is_laid_out_at_its_intrinsic_size_whatever_the_zoom() {
         assert_eq!((metrics.logical.x, metrics.logical.y), (300.0, 200.0));
         assert_eq!((metrics.pixel_width, metrics.pixel_height), pixels);
     }
+
+    // Without one it is as large as its place, and a page in small in one smaller than a page.
+    let screen = |size: (f32, f32)| {
+        let place = placed(rect((0.0, 0.0), size), ChildMode::Preview);
+        let metrics = preview_screen(&place, EditorInstanceId(3), 2.0).metrics;
+        let points = (metrics.logical.x, metrics.logical.y);
+        (points, (metrics.pixel_width, metrics.pixel_height))
+    };
+    assert_eq!(screen((400.0, 300.0)), ((400.0, 300.0), (800, 600)));
+    assert_eq!(screen((64.0, 32.0)), ((320.0, 160.0), (128, 64)));
 }
