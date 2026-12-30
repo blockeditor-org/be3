@@ -16,7 +16,9 @@ long it took on the person's device, the frames in and out by method and size, a
 host. Start with the report's `picture.png`, `text.txt` and `performance.txt` in the zip.
 Under each `be3:root/input#deliver` it says what the person did: every touch, move and press with its
 finger, phase, place in points and time on the frame clock, but of keys, typed text and pastes no more
-than that they came and how long they were.
+than that they came and how long they were. Under each item of an app's `input` it says the
+same of what the root handed the app: the screen it is for, and the one it is over instead, if any,
+with where in it.
 
 Run it from the commit the report is of (the second command names its tree; `git log --all
 --format='%H %T' | grep TREE` finds the commit once its branch is fetched): how a guest and its host
