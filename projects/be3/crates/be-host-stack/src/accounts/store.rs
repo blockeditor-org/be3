@@ -59,10 +59,9 @@ pub struct SavedAccount {
 
     pub token: String,
     pub last_organization_id: Option<Uuid>,
-    pub authorization: Option<String>,
 }
 
-/// Leaves out the token and authorization, so no log ever holds them.
+/// Leaves out the token, so no log ever holds it.
 impl std::fmt::Debug for SavedAccount {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -73,7 +72,6 @@ impl std::fmt::Debug for SavedAccount {
             .field("name", &self.name)
             .field("token", &"..")
             .field("last_organization_id", &self.last_organization_id)
-            .field("authorization", &self.authorization.as_ref().map(|_| ".."))
             .finish()
     }
 }
@@ -152,13 +150,26 @@ fn encoded<T: Encode>(value: &T) -> Result<Vec<u8>, HostStateError> {
 }
 
 /// What `accounts.sqlite3` holds that the stack reads: its saved accounts (in the order they
-/// are listed: by name, ignoring ASCII case, then id), its settings (the open account, how
+/// are listed: by name, ignoring ASCII case, then id), the token of the gateway in front of each
+/// of their servers that has one, by the server's key, its settings (the open account, how
 /// often in a row its run ended mid-work, and this device's id) and the identity secrets.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct AccountsHeld {
     accounts: Vec<SavedAccount>,
+    gateways: BTreeMap<String, String>,
     settings: BTreeMap<String, Vec<u8>>,
     identities: BTreeMap<(String, Uuid), [u8; 32]>,
+}
+
+/// Leaves out the gateways' tokens, the settings and the identity secrets, so no log ever holds
+/// them.
+impl std::fmt::Debug for AccountsHeld {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AccountsHeld")
+            .field("accounts", &self.accounts)
+            .finish_non_exhaustive()
+    }
 }
 
 impl AccountsHeld {
@@ -179,11 +190,17 @@ impl AccountsHeld {
             }
             AccountWrite::RemoveAccount(saved) => {
                 self.accounts.retain(|held| !same(held, saved));
+                if !(self.accounts.iter()).any(|held| held.server == saved.server) {
+                    self.gateways.remove(saved.server.key());
+                }
                 self.identities
                     .remove(&(saved.server.key().to_owned(), saved.id));
                 if self.settings.get(ACTIVE) == active(saved).ok().as_ref() {
                     self.settings.remove(ACTIVE);
                 }
+            }
+            AccountWrite::SetGateway(server, token) => {
+                self.gateways.insert(server.key().to_owned(), token.clone());
             }
             AccountWrite::SetSetting(key, value) => {
                 self.settings.insert(key.clone(), value.clone());
@@ -214,16 +231,19 @@ fn same(held: &SavedAccount, saved: &SavedAccount) -> bool {
 #[derive(Clone)]
 pub enum AccountWrite {
     SaveAccount(SavedAccount),
-    /// Also forgets its identity, and stops it being the active one.
+    /// Also forgets its identity, and stops it being the active one; and with the last account at
+    /// a server, the token of its gateway.
     RemoveAccount(SavedAccount),
+    /// The token of the gateway in front of a server an account is kept at.
+    SetGateway(ServerLocation, String),
     SetSetting(String, Vec<u8>),
     RemoveSettings(Vec<String>),
     SetLastOrganization(SavedAccount, Option<Uuid>),
     SetIdentity(SavedAccount, [u8; 32]),
 }
 
-/// Leaves out the identity secret and what a setting holds (a sign-in's secret), so no log ever
-/// holds them.
+/// Leaves out the identity secret, a gateway's token and what a setting holds (a sign-in's
+/// secret), so no log ever holds them.
 impl std::fmt::Debug for AccountWrite {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -231,6 +251,11 @@ impl std::fmt::Debug for AccountWrite {
             Self::RemoveAccount(saved) => {
                 formatter.debug_tuple("RemoveAccount").field(saved).finish()
             }
+            Self::SetGateway(server, _) => formatter
+                .debug_tuple("SetGateway")
+                .field(server)
+                .field(&"..")
+                .finish(),
             Self::SetSetting(key, _) => formatter
                 .debug_tuple("SetSetting")
                 .field(key)
@@ -256,13 +281,14 @@ impl std::fmt::Debug for AccountWrite {
 impl AccountWrite {
     /// What the change keeps, in words for the person, for a change that could not be kept.
     pub fn what(&self) -> String {
-        let server = |saved: &SavedAccount| match &saved.server {
+        let named = |server: &ServerLocation| match server {
             ServerLocation::Local => "this device's own server".to_owned(),
             ServerLocation::Remote(url) => url.clone(),
         };
         match self {
-            Self::SaveAccount(saved) => format!("signing in to {}", server(saved)),
-            Self::RemoveAccount(saved) => format!("signing out of {}", server(saved)),
+            Self::SaveAccount(saved) => format!("signing in to {}", named(&saved.server)),
+            Self::RemoveAccount(saved) => format!("signing out of {}", named(&saved.server)),
+            Self::SetGateway(server, _) => format!("the gateway token of {}", named(server)),
             Self::SetSetting(key, _) if key == ACTIVE => "switching accounts".to_owned(),
             Self::RemoveSettings(keys) if keys.iter().any(|key| key == ACTIVE) => {
                 "switching accounts".to_owned()
@@ -349,6 +375,23 @@ impl AccountStore {
 
     pub fn remove_account(&self, saved: &SavedAccount) -> Result<(), HostStateError> {
         self.write(AccountWrite::RemoveAccount(saved.clone()))
+    }
+
+    /// Has the requests to come of this device carry the tokens it keeps for its servers' gateways.
+    pub fn authorize_gateways(&self) {
+        for (server, token) in &self.held.borrow().gateways {
+            be_block_client::authorize(server, token);
+        }
+    }
+
+    /// The token this device keeps for the gateway in front of `server`.
+    pub fn gateway(&self, server: &ServerLocation) -> Option<String> {
+        self.held.borrow().gateways.get(server.key()).cloned()
+    }
+
+    /// Keeps `token` for the gateway in front of `server`, which an account is kept at.
+    pub fn set_gateway(&self, server: &ServerLocation, token: &str) -> Result<(), HostStateError> {
+        self.write(AccountWrite::SetGateway(server.clone(), token.to_owned()))
     }
 
     /// Makes `saved` the active account.
@@ -521,6 +564,7 @@ impl AccountKeeper {
     pub fn read(&self) -> Result<AccountsHeld, HostStateError> {
         Ok(AccountsHeld {
             accounts: self.accounts()?,
+            gateways: self.gateways()?,
             settings: settings(&self.connection, "account_settings")?,
             identities: self.identities()?,
         })
@@ -528,8 +572,7 @@ impl AccountKeeper {
 
     fn accounts(&self) -> Result<Vec<SavedAccount>, HostStateError> {
         let mut statement = self.connection.prepare(
-            "SELECT server_key, account_id, email, display_name, token, last_organization_id,
-                    authorization
+            "SELECT server_key, account_id, email, display_name, token, last_organization_id
              FROM saved_accounts ORDER BY display_name COLLATE NOCASE, account_id",
         )?;
         let accounts = statement
@@ -547,11 +590,23 @@ impl AccountKeeper {
                     name: row.get(3)?,
                     token: row.get(4)?,
                     last_organization_id,
-                    authorization: row.get(6)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(accounts)
+    }
+
+    /// Each of a server's accounts holds its gateway's token (`authorization`). Builds that kept one
+    /// an account may have left several: any of them, as the person is asked for one refused.
+    fn gateways(&self) -> Result<BTreeMap<String, String>, HostStateError> {
+        let mut statement = self.connection.prepare(
+            "SELECT server_key, authorization FROM saved_accounts
+             WHERE trim(authorization) <> ''",
+        )?;
+        let gateways = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        Ok(gateways)
     }
 
     fn identities(&self) -> Result<BTreeMap<(String, Uuid), [u8; 32]>, HostStateError> {
@@ -610,21 +665,21 @@ impl AccountKeeper {
                     "INSERT INTO saved_accounts
                      (server_key, account_id, email, display_name, token, last_organization_id,
                       authorization)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+                        (SELECT authorization FROM saved_accounts
+                         WHERE server_key = ?1 AND trim(authorization) <> ''))
                      ON CONFLICT(server_key, account_id) DO UPDATE SET
                         email = excluded.email,
                         display_name = excluded.display_name,
                         token = excluded.token,
-                        last_organization_id = excluded.last_organization_id,
-                        authorization = excluded.authorization",
+                        last_organization_id = excluded.last_organization_id",
                     params![
                         saved.server.key(),
                         saved.id.to_string(),
                         &saved.email,
                         &saved.name,
                         &saved.token,
-                        saved.last_organization_id.map(|id| id.to_string()),
-                        &saved.authorization
+                        saved.last_organization_id.map(|id| id.to_string())
                     ],
                 )?;
             }
@@ -640,6 +695,12 @@ impl AccountKeeper {
                 if self.setting(ACTIVE)? == Some(active(saved)?) {
                     self.remove_setting(ACTIVE)?;
                 }
+            }
+            AccountWrite::SetGateway(server, token) => {
+                self.connection.execute(
+                    "UPDATE saved_accounts SET authorization = ?2 WHERE server_key = ?1",
+                    params![server.key(), token],
+                )?;
             }
             AccountWrite::SetSetting(key, value) => self.set_setting(key, value)?,
             AccountWrite::RemoveSettings(keys) => {

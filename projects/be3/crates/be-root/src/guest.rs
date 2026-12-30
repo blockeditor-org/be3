@@ -29,10 +29,10 @@ use be_wasm_root_api::{
 };
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
-    CoreView, CoreWait, HostTask, HostedBlock, HostingStands, InvitationRow, InvitationState,
-    Keeps, MemberRole, MemberRow, NewAccount, OpenableBlock, OrganizationRow, OrganizationsListed,
-    PairingApproval, ProfileRow, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside,
-    ShareAccess, SharePreview, SyncState, UnsentEdit,
+    CoreView, CoreWait, GatewayToken, HostTask, HostedBlock, HostingStands, InvitationRow,
+    InvitationState, Keeps, MemberRole, MemberRow, NewAccount, OpenableBlock, OrganizationRow,
+    OrganizationsListed, PairingApproval, ProfileRow, RoleChange, SavingState, SecretCommand,
+    ServerAccount, SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -2080,8 +2080,8 @@ impl Root {
             let core = self.core.borrow();
             let dismissed = self.pairing_dismissed.borrow();
             (
-                (core.stack.reauthenticating.as_ref()).is_some_and(|asked| !asked.gateway),
-                (core.stack.reauthenticating.as_ref()).is_some_and(|asked| asked.gateway),
+                (core.stack.reauthenticating.as_ref()).is_some_and(|asked| asked.gateway.is_none()),
+                (core.stack.reauthenticating.as_ref()).is_some_and(|asked| asked.gateway.is_some()),
                 core.stack.signing_in.is_some(),
                 core.stack.sign_in_error.is_some(),
                 core.stack.leaving.as_ref().map(|leaving| leaving.block),

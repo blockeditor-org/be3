@@ -22,7 +22,6 @@ fn a_dev_workspace_shows_a_new_accounts_phrase_unless_a_token_signed_it_in() {
             name: "Ada".to_owned(),
             token: token.unwrap_or("the browser's").to_owned(),
             last_organization_id: None,
-            authorization: None,
         };
         let keys = Keys {
             account: account.id,

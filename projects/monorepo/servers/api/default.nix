@@ -28,6 +28,10 @@ let
       "location.href = next.startsWith(\"/\") && !next.startsWith(\"//\") ? next : \"https://be3.pfg.pw/\";"
     ];
   };
+  caddyVariables = {
+    API_HOST = host;
+    API_SITE = "${site}";
+  };
 in
 {
   imports = [
@@ -136,15 +140,12 @@ in
 
   services.caddy = {
     enable = true;
-    configFile = ./Caddyfile;
+    configFile = common.caddyfile pkgs caddyVariables ./Caddyfile;
   };
   systemd.services.caddy = {
     after = [ "api-data.service" ];
     requires = [ "api-data.service" ];
-    environment = {
-      API_HOST = host;
-      API_SITE = "${site}";
-    };
+    environment = caddyVariables;
     serviceConfig.EnvironmentFile = "${data}/secrets/gateway.env";
   };
 

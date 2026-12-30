@@ -119,13 +119,16 @@ where
 
 static AUTHORIZATION: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
 
-pub fn authorize(server_url: &str, header: Option<String>) {
-    let origin = origin(server_url);
+/// Holds `token` for the gateway in front of the server at `server_url`, in place of the one held
+/// for it: an empty one replaces none.
+pub fn authorize(server_url: &str, token: &str) {
+    let (origin, token) = (origin(server_url), token.trim());
+    if token.is_empty() {
+        return;
+    }
     let mut held = AUTHORIZATION.lock().unwrap();
     held.retain(|(known, _)| *known != origin);
-    if let Some(header) = header.filter(|header| !header.trim().is_empty()) {
-        held.push((origin, header.trim().to_owned()));
-    }
+    held.push((origin, token.to_owned()));
 }
 
 /// The header a request to `url` carries for the gateway in front of its server, when this device

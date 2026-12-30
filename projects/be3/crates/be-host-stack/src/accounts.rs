@@ -28,7 +28,7 @@ impl std::fmt::Debug for Session {
 pub struct AccountError {
     pub message: String,
     pub invalid_token: bool,
-    /// The gateway in front of the server refused the token this device holds for it.
+    /// The gateway in front of the server refused this device's token for it, or wants one.
     pub gateway: bool,
 }
 
@@ -41,7 +41,7 @@ impl From<ClientError> for AccountError {
                 _
             )
         );
-        let gateway = matches!(error, ClientError::Gateway { token: true });
+        let gateway = matches!(error, ClientError::Gateway { .. });
         let message = match error {
             ClientError::Refused(_, message) => message,
             ClientError::Gateway { .. } => told(error),
@@ -721,19 +721,11 @@ pub async fn pair(
     }
 }
 
-pub fn authorize(saved: &[SavedAccount]) {
-    for account in saved {
-        if let ServerLocation::Remote(url) = &account.server {
-            be_block_client::authorize(url, account.authorization.clone());
-        }
-    }
-}
-
 mod book;
 pub mod notices;
 mod store;
 
-pub use book::{Answered, Book, Request, SigningIn, account_key};
+pub use book::{Answered, Book, Request, SigningIn, account_key, not_kept};
 pub use store::{
     ACCOUNTS_FILE, AccountKeeper, AccountStore, AccountWrite, AccountsHeld, PendingSignIn,
     SavedAccount, ServerLocation,

@@ -73,10 +73,10 @@ fn a_kept_account_gets_past_a_gateway_with_no_cookie() {
         name: "Ada".to_owned(),
         token: server.token(ada.id),
         last_organization_id: None,
-        authorization: Some("an-old-token".to_owned()),
     };
     let store = AccountStore::open(directory.join("accounts.sqlite3")).expect("a store opens");
     store.save_account(&account).expect("the account is kept");
+    (store.set_gateway(&account.server, "an-old-token")).expect("with its gateway's token");
     store.set_active_account(&account).expect("and open");
     drop(store);
 
@@ -85,7 +85,7 @@ fn a_kept_account_gets_past_a_gateway_with_no_cookie() {
     while !view
         .reauthenticating
         .as_ref()
-        .is_some_and(|asked| asked.gateway)
+        .is_some_and(|asked| asked.gateway.is_some())
     {
         view = served.core(&view);
     }
@@ -100,9 +100,8 @@ fn a_kept_account_gets_past_a_gateway_with_no_cookie() {
     drop(served);
 
     let store = AccountStore::open(directory.join("accounts.sqlite3")).expect("a store opens");
-    let kept = store.accounts().expect("the accounts are read");
     assert_eq!(
-        kept[0].authorization.as_deref(),
+        store.gateway(&account.server).as_deref(),
         Some(TOKEN),
         "the device keeps it"
     );

@@ -1,7 +1,7 @@
 # api.be3.pfg.pw's front door (default.nix). be-server is not yet trusted to face the internet, so a request reaches it
 # only with the gateway key API_GATEWAY_KEY (/mnt/data/secrets/gateway.env): native clients send it as
-# Be3-Gateway-Authorization, browsers as the cookie be3_gateway that the page at /, or an answer to the web build's own
-# request with that header, sets (projects/be3/guides/hosting.md, Routes, the proxy and the gateway). The matchers below exclude each other, so their order does not matter.
+# Be3-Gateway-Authorization, browsers as the cookie be3_gateway that the page at /, or an answer to a request with that
+# header, sets (projects/be3/guides/hosting.md, Routes, the proxy and the gateway). The matchers below exclude each other, so their order does not matter.
 
 {
 	# The error log prints a failed request's headers and, unlike Cookie and Authorization, does not hide the key.
@@ -70,8 +70,9 @@
 	}
 	handle @key {
 		import be_server
-		# The web build's sockets can carry no header, so it gets the cookie the page at / sets.
-		header @web +Set-Cookie "be3_gateway={env.API_GATEWAY_KEY}; Path=/; Max-Age=31536000; Secure; SameSite=Lax"
+		# The web build's sockets can carry no header, so it gets the cookie the page at / sets. A native client
+		# is shown it, which tells it that its own did carry the header (be-block-client's fetched_cookie).
+		header +Set-Cookie "be3_gateway={env.API_GATEWAY_KEY}; Path=/; Max-Age=31536000; Secure; SameSite=Lax"
 	}
 
 	@cookie {

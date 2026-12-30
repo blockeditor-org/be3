@@ -44,7 +44,6 @@ fn kept_account_at(harness: &be_host_testing::Harness, url: String) -> std::path
         name: "Counter".to_owned(),
         token: harness.token().to_owned(),
         last_organization_id: Some(harness.organization()),
-        authorization: None,
     };
     kept(&account, harness.identity())
 }
@@ -81,7 +80,6 @@ fn local() -> (SavedAccount, std::path::PathBuf) {
         name: "Local".to_owned(),
         token: String::new(),
         last_organization_id: Some(id),
-        authorization: None,
     };
     let data = kept(&account, IDENTITY);
     (account, data)
