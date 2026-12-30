@@ -44,7 +44,9 @@ enum NewerFieldType
   6 Color
   7 Datetime
   8 Relation
-  9 Formula
+  9 Date
+  10 LocalDateTime
+  11 Formula
 
 struct NewerRow
   1 values
@@ -62,7 +64,9 @@ enum NewerValue
   7 Datetime
   8 Relation
   9 Links
-  10 Duration
+  10 Date
+  11 LocalDateTime
+  12 Duration
 
 struct PaintedField
   1 name

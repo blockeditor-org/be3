@@ -15,7 +15,7 @@ fn color_datetime_and_boolean_text_round_trip() {
     );
     assert_eq!(parse_cell_value("#10203040", &color_field), Some(color));
 
-    let datetime_field = field(DatabaseFieldType::Datetime);
+    let datetime_field = field(DatabaseFieldType::LocalDateTime);
     let datetime = parse_cell_value("2024-02-29 23:45", &datetime_field).unwrap();
     assert_eq!(
         database_value_text(&datetime, &datetime_field, &ValueLabels::new()),

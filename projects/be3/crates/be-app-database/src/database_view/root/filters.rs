@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use be_sdk_beui::be_block_content::{Edit, Misread, ObjectId, unread};
 use be_sdk_beui::beui::NodeId;
+use be_sdk_beui::beui::clock;
 use be_sdk_beui::beui::icons::{ICON_LIST_FILTER, ICON_PLUS, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::popover::PANEL_PADDING;
@@ -127,7 +128,10 @@ fn starting_value(field: &DatabaseField) -> Option<DatabaseValue> {
         DatabaseFieldType::Number => Some(DatabaseValue::Number(0.0)),
         DatabaseFieldType::Boolean => Some(DatabaseValue::Boolean(true)),
         DatabaseFieldType::Color => Some(DatabaseValue::Color(DatabaseColor::default())),
-        DatabaseFieldType::Datetime => Some(DatabaseValue::Datetime(0)),
+        DatabaseFieldType::Date => Some(DatabaseValue::Date(clock::today().days())),
+        DatabaseFieldType::LocalDateTime => {
+            Some(DatabaseValue::LocalDateTime(clock::now().to_minutes()))
+        }
         _ => None,
     }
 }

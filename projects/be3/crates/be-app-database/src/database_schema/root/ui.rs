@@ -12,9 +12,9 @@ use be_type_database::database_schema::{
 };
 
 use be_sdk_beui::beui::icons::{
-    ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_BLOCKS, ICON_CALENDAR, ICON_CIRCLE_CHEVRON_DOWN,
-    ICON_HASH, ICON_LINK, ICON_PALETTE, ICON_PLUS, ICON_SQUARE_CHECK, ICON_TEXT_ALIGN_START,
-    ICON_TRASH,
+    ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_BLOCKS, ICON_CALENDAR, ICON_CALENDAR_CLOCK,
+    ICON_CIRCLE_CHEVRON_DOWN, ICON_HASH, ICON_LINK, ICON_PALETTE, ICON_PLUS, ICON_SQUARE_CHECK,
+    ICON_TEXT_ALIGN_START, ICON_TRASH,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
@@ -49,14 +49,19 @@ const NUMBER_WIDTH: Size = Size::Custom(120.0);
 const INTRINSIC_WIDTH: f32 = 600.0;
 const ROW_HEIGHT: f32 = 40.0;
 
-const FIELD_TYPES: [(DatabaseFieldType, &str, Glyph); 8] = [
+const FIELD_TYPES: [(DatabaseFieldType, &str, Glyph); 9] = [
     (DatabaseFieldType::String, "Text", ICON_TEXT_ALIGN_START),
     (DatabaseFieldType::Number, "Number", ICON_HASH),
     (DatabaseFieldType::Enum, "Choice", ICON_CIRCLE_CHEVRON_DOWN),
     (DatabaseFieldType::Block, "Block", ICON_BLOCKS),
     (DatabaseFieldType::Boolean, "Checkbox", ICON_SQUARE_CHECK),
     (DatabaseFieldType::Color, "Color", ICON_PALETTE),
-    (DatabaseFieldType::Datetime, "Date and time", ICON_CALENDAR),
+    (DatabaseFieldType::Date, "Date", ICON_CALENDAR),
+    (
+        DatabaseFieldType::LocalDateTime,
+        "Date and time",
+        ICON_CALENDAR_CLOCK,
+    ),
     (DatabaseFieldType::Relation, "Link to rows", ICON_LINK),
 ];
 

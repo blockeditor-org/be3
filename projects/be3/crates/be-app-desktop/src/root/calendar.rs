@@ -4,14 +4,13 @@ use std::collections::BTreeMap;
 use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::be_block_content::{ViewRef, ViewStateKind};
 use be_sdk_beui::beui::NodeId;
-use be_sdk_beui::beui::datetime::{Date, HourCycle, SECONDS_PER_DAY, Time};
+use be_sdk_beui::beui::clock;
+use be_sdk_beui::beui::datetime::{Date, DateTime, HourCycle, Time};
 use be_sdk_beui::beui::icons::ICON_CALENDAR_DAYS;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::calendar::use_calendar_width;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{
-    BlockParent, BlockQuery, Editor, EditorExt, LiveExt, NewBlock, RelatedContent, utc_offset,
-};
+use be_sdk_beui::{BlockParent, BlockQuery, Editor, EditorExt, LiveExt, NewBlock, RelatedContent};
 use be_sdk_shell::Workspace;
 use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 use be_type_database::database_schema::{DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent};
@@ -36,20 +35,16 @@ const TIME_WIDTH: Size = Size::Xl;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct DayEvent {
-    starts: i64,
+    /// None for one on the whole day.
+    starts: Option<Time>,
     title: String,
-}
-
-fn today() -> Date {
-    let unix = i64::try_from(be_sdk_beui::wall_clock().as_secs()).unwrap_or(0);
-    Date::from_days((unix + i64::from(utc_offset())).div_euclid(SECONDS_PER_DAY))
 }
 
 #[component]
 pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopupHandle) -> NodeId {
     let editor = workspace.editor();
     let block = calendar_block(editor);
-    let today = create_memo(today);
+    let today = create_memo(clock::today);
     let picked = create_signal(Some(today.get_untracked()));
     let day = create_memo(move || picked.get().unwrap_or_else(|| today.get()));
     let heading = create_memo(move || match day.get() == today.get() {
@@ -103,8 +98,10 @@ pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopupHandle) -> Nod
 
 #[component]
 fn EventRow(event: DayEvent) -> NodeId {
-    let minutes = event.starts.rem_euclid(SECONDS_PER_DAY) / 60;
-    let at = Time::from_minutes(u32::try_from(minutes).unwrap_or(0)).format(HourCycle::H24);
+    let at = event.starts.map_or_else(
+        || "All day".to_owned(),
+        |starts| starts.format(HourCycle::H24),
+    );
     view! {
         <List direction=Direction::Horizontal align=Align::Baseline spacing=SPACING>
             <Frame width={use_text_room(TIME_WIDTH)}>
@@ -146,14 +143,13 @@ fn day_events(editor: Editor, block: Memo<Option<Uuid>>, day: Memo<Date>) -> Mem
             return Vec::new();
         };
         let title = title.get();
-        let first = day.get().days() * SECONDS_PER_DAY;
-        let day = first..first + SECONDS_PER_DAY;
+        let day = day.get();
         let mut events: Vec<DayEvent> = rows.with(|rows| {
             rows.iter()
                 .filter_map(|values| {
-                    let Some(DatabaseValue::Datetime(starts)) = values.get(&start) else {
-                        return None;
-                    };
+                    let starts = values.get(&start)?;
+                    let at = DateTime::from_minutes(starts.minutes()?);
+                    let timed = matches!(starts, DatabaseValue::LocalDateTime(_));
                     let title = title
                         .and_then(|title| match values.get(&title) {
                             Some(DatabaseValue::String(text)) if !text.trim().is_empty() => {
@@ -162,8 +158,8 @@ fn day_events(editor: Editor, block: Memo<Option<Uuid>>, day: Memo<Date>) -> Mem
                             _ => None,
                         })
                         .unwrap_or_else(|| UNTITLED.to_owned());
-                    day.contains(starts).then_some(DayEvent {
-                        starts: *starts,
+                    (at.date == day).then_some(DayEvent {
+                        starts: timed.then_some(at.time),
                         title,
                     })
                 })
@@ -224,8 +220,8 @@ fn create_calendar(editor: Editor) -> Uuid {
         id
     };
     add("Name", DatabaseFieldType::String);
-    let start = add("Starts", DatabaseFieldType::Datetime);
-    let end = add("Ends", DatabaseFieldType::Datetime);
+    let start = add("Starts", DatabaseFieldType::LocalDateTime);
+    let end = add("Ends", DatabaseFieldType::LocalDateTime);
     let schema = editor.create(&schema, BlockParent::Detached);
     let database = editor.create_block(
         NewBlock::of(

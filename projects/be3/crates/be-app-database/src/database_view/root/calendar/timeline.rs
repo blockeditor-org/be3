@@ -1,12 +1,15 @@
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::TextAlign;
 use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
-use be_sdk_beui::beui::datetime::{Date, SECONDS_PER_DAY};
+use be_sdk_beui::beui::datetime::Date;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, PointerPress, Pos2, Vec2};
 
-use super::{Event, ITEM_PADDING, assign_lanes, events_on, forward, today, weekday_abbreviation};
+use super::{
+    DAY, Event, EventLine, ITEM_PADDING, assign_lanes, events_on, forward, today,
+    weekday_abbreviation,
+};
 use beui::{Direction, Overflow, WrapAt};
 
 const HEADER_HEIGHT: Size = Size::Custom(22.0);
@@ -49,7 +52,11 @@ pub(super) fn Timeline(
                 <Frame width={use_text_room(GUTTER)} />
                 <ForEach value={columns}>|day: i64|
                     <ListItem grow=1.0>
-                        <DayHeader day={day} />
+                        <DayHeader
+                            day={day}
+                            events={events}
+                            on_pick_event={forward(on_pick_event)}
+                        />
                     </ListItem>
                 </ForEach>
             </List>
@@ -70,16 +77,34 @@ pub(super) fn Timeline(
 }
 
 #[component]
-fn DayHeader(day: i64) -> NodeId {
+fn DayHeader(day: i64, events: Memo<Vec<Event>>, on_pick_event: Callback<ObjectId>) -> NodeId {
+    let whole = create_memo(move || {
+        let mut events = events.with(|events| events_on(events, day));
+        events.retain(|event| event.whole_days);
+        events
+    });
+    let rows = create_memo(move || {
+        whole.with(|events| {
+            events
+                .iter()
+                .map(|event| event.row)
+                .collect::<Vec<ObjectId>>()
+        })
+    });
     let label = format!("{} {}", weekday_abbreviation(day), Date::from_days(day).day);
     let color = move || match day == today() {
         true => TextColor::Accent,
         false => TextColor::Default,
     };
     view! {
-        <Frame height={use_text_room(HEADER_HEIGHT)}>
-            <Text align=TextAlign::Center color={color}>{label}</Text>
-        </Frame>
+        <List spacing=Space::Xs2>
+            <Frame height={use_text_room(HEADER_HEIGHT)}>
+                <Text align=TextAlign::Center color={color}>{label}</Text>
+            </Frame>
+            <ForEach value={rows}>|row: ObjectId|
+                <EventLine row={row} events={whole} on_pick={forward(on_pick_event)} />
+            </ForEach>
+        </List>
     }
 }
 
@@ -226,9 +251,10 @@ fn placements(
         let mut placed = Vec::new();
         for offset in 0..days as i64 {
             let day = first + offset;
-            let day_start = day * SECONDS_PER_DAY;
-            let day_end = day_start + SECONDS_PER_DAY;
-            let day_events = events.with(|events| events_on(events, day));
+            let day_start = day * DAY;
+            let day_end = day_start + DAY;
+            let mut day_events = events.with(|events| events_on(events, day));
+            day_events.retain(|event| !event.whole_days);
             let (lanes, lane_count) = assign_lanes(&day_events);
             let column = gutter + offset as f32 * width;
             let lane_width = (width - 2.0) / lane_count as f32;
@@ -251,6 +277,6 @@ fn placements(
     })
 }
 
-fn fraction(seconds: i64) -> f32 {
-    (seconds as f32 / SECONDS_PER_DAY as f32).clamp(0.0, 1.0)
+fn fraction(minutes: i64) -> f32 {
+    (minutes as f32 / DAY as f32).clamp(0.0, 1.0)
 }

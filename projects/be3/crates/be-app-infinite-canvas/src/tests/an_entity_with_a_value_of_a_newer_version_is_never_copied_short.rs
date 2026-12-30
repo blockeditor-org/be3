@@ -43,6 +43,8 @@ enum TimedValue {
     Datetime(i64),
     Relation(u32),
     Links(u32),
+    Date(i64),
+    LocalDateTime(i64),
     Duration(u32),
 }
 

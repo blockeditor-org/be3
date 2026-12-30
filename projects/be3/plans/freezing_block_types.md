@@ -28,9 +28,6 @@ Freezing a root freezes all it holds, so they are more than their names say:
    is and how a formula is stored.
    Before the freeze, as each could later only be added to by a
    second way of saying the same:
-   - **A date is `Date` (days) or `LocalDateTime`** (no zone, the minutes as typed), and "now" and
-     "today" are at the device's offset. `Datetime` holds local time as typed and UTC as "now". An
-     instant in UTC is added when something needs it.
    - **What an edit writes back whole keeps the fields it does not know**: of what is left then,
      `DatabaseColor` and the `RowRef` of a filter's value.
    - **A short id's alphabet and derivation are recorded** by a test, and named in

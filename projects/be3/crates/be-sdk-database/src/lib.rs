@@ -257,8 +257,12 @@ fn DatabaseValueControl(
                         on_change={on_change}
                     />
                 },
-                Control::Of(DatabaseFieldType::Datetime) => view! {
-                    <DatetimeValue
+                Control::Of(kind @ (DatabaseFieldType::Date | DatabaseFieldType::LocalDateTime)) => view! {
+                    <DateValue
+                        parts={match kind {
+                            DatabaseFieldType::Date => DateTimeParts::Date,
+                            _ => DateTimeParts::DateTime,
+                        }}
                         field={field}
                         value={value}
                         disabled={disabled}
@@ -556,7 +560,8 @@ fn ColorValue(
 }
 
 #[component]
-fn DatetimeValue(
+fn DateValue(
+    parts: DateTimeParts,
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<CellValue>>,
     disabled: Memo<bool>,
@@ -564,9 +569,7 @@ fn DatetimeValue(
     on_change: Callback<DatabaseValueChange>,
 ) -> NodeId {
     let moment = create_memo(move || match value.get() {
-        Some(CellValue::Value(DatabaseValue::Datetime(seconds))) => {
-            Some(DateTime::from_unix(seconds))
-        }
+        Some(CellValue::Value(value)) => value.minutes().map(DateTime::from_minutes),
         _ => None,
     });
     let label = create_memo(move || {
@@ -584,12 +587,18 @@ fn DatetimeValue(
         };
         on_change.call(DatabaseValueChange {
             field_id,
-            value: next.map(|next| DatabaseValue::Datetime(next.to_unix()).into()),
+            value: next.map(|next| {
+                let value = match parts {
+                    DateTimeParts::Date => DatabaseValue::Date(next.date.days()),
+                    _ => DatabaseValue::LocalDateTime(next.to_minutes()),
+                };
+                value.into()
+            }),
             continuous: true,
         });
     };
     view! {
-        <DateTimePicker value={Binding::new(moment, edited)} label disabled @test_id={id} />
+        <DateTimePicker value={Binding::new(moment, edited)} parts label disabled @test_id={id} />
     }
 }
 
