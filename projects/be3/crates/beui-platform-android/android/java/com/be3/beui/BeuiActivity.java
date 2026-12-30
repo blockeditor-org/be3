@@ -18,6 +18,7 @@ import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.MimeTypeMap;
 import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedCallback;
@@ -296,7 +297,7 @@ public class BeuiActivity extends Activity {
                 ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r");
                 if (file == null) throw new IllegalStateException("it could not be opened");
                 if (file.getStatSize() < 0) file = copied(file);
-                BeuiView.nativeFilePicked(id, displayName(uri), file.detachFd(), null);
+                BeuiView.nativeFilePicked(id, fileName(uri), file.detachFd(), null);
             } catch (Throwable error) {
                 BeuiView.nativeFilePicked(id, null, -1, "Could not read the chosen file: " + error);
             }
@@ -318,6 +319,20 @@ public class BeuiActivity extends Activity {
         } finally {
             copy.delete();
         }
+    }
+
+    /**
+     * Its display name, which a provider may give without an extension: then with the one of the
+     * type it says the file is, as what takes the file goes by its name.
+     */
+    private String fileName(Uri uri) {
+        String name = displayName(uri);
+        String type = getContentResolver().getType(uri);
+        // A file of a type nobody knows would be called .bin.
+        boolean typed = type != null && !type.equals("application/octet-stream");
+        if (name.isEmpty() || name.lastIndexOf('.') > 0 || !typed) return name;
+        String extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type);
+        return extension == null ? name : name + "." + extension;
     }
 
     private String displayName(Uri uri) {
