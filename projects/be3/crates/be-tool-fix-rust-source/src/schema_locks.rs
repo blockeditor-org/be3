@@ -7,7 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use be_wasm_schema_lock::{
-    FILE, FROZEN_FILE, INTERFACES_FILE, Lock, Source, interfaces_in, update, update_interfaces,
+    FILE, FROZEN_FILE, INTERFACES_FILE, Lock, Source, interfaces_in, locked_frozen, update,
+    update_interfaces,
 };
 
 use crate::{collect_rust_files, crate_directories, relative};
@@ -57,10 +58,10 @@ fn plan(root: &Path) -> Result<Vec<Planned>, Box<dyn Error>> {
         let shown = relative(root, &path);
         let result = Lock::parse(old.as_deref().unwrap_or_default())
             .map_err(|error| vec![error])
-            .and_then(|old| update(&sources, &old));
-        if let Ok(lock) = &result {
+            .and_then(|old| Ok((update(&sources, &old)?, old)));
+        if let Ok((lock, old)) = &result {
             failures.extend(
-                orphaned_records(&directory, lock)?
+                refused_records(&directory, lock, old)?
                     .into_iter()
                     .map(|error| {
                         format!("{}: {error}", relative(root, &directory.join(FROZEN_FILE)))
@@ -68,7 +69,7 @@ fn plan(root: &Path) -> Result<Vec<Planned>, Box<dyn Error>> {
             );
         }
         match result {
-            Ok(lock) => planned.push(Planned {
+            Ok((lock, _)) => planned.push(Planned {
                 path,
                 old,
                 new: (!lock.types.is_empty()).then(|| lock.to_text()),
@@ -88,10 +89,17 @@ fn plan(root: &Path) -> Result<Vec<Planned>, Box<dyn Error>> {
     Ok(planned)
 }
 
-/// The records in the crate's `schema.frozen` (be-wasm-schema's frozen.rs) of no frozen type of
-/// the crate: a frozen type is never removed or unfrozen, so it was renamed or moved, and its
-/// record is renamed with it, from what its test prints.
-fn orphaned_records(directory: &Path, lock: &Lock) -> Result<Vec<String>, Box<dyn Error>> {
+/// The records in the crate's `schema.frozen` (be-wasm-schema's frozen.rs) that `lock`, its new
+/// lockfile, does not go with. One is of no frozen type of the crate: a frozen type is never removed
+/// or unfrozen, so it was renamed or moved, and its record is renamed with it, from what its test
+/// prints. Another is of a type that `old`, the lockfile as it is, does not call frozen: a record is
+/// made after that is written, so the line was lost, and one written now would take the fields added
+/// since for ones that were always there.
+fn refused_records(
+    directory: &Path,
+    lock: &Lock,
+    old: &Lock,
+) -> Result<Vec<String>, Box<dyn Error>> {
     let text = match fs::read_to_string(directory.join(FROZEN_FILE)) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -100,14 +108,16 @@ fn orphaned_records(directory: &Path, lock: &Lock) -> Result<Vec<String>, Box<dy
     Ok(text
         .lines()
         .filter_map(|line| line.strip_prefix("frozen "))
-        .filter(|path| {
+        .filter_map(|path| {
             let name = path.rsplit("::").next().unwrap_or(path);
-            !lock.types.get(name).is_some_and(|entry| entry.is_frozen())
-        })
-        .map(|path| {
-            format!(
-                "a record of {path}, which is no frozen type of the crate: if it was renamed or moved, replace the record with the one its test prints"
-            )
+            if !locked_frozen(lock, name) {
+                return Some(format!(
+                    "a record of {path}, which is no frozen type of the crate: if it was renamed or moved, replace the record with the one its test prints"
+                ));
+            }
+            (!locked_frozen(old, name)).then(|| format!(
+                "a record of {path}, whose entry in {FILE} has lost its `frozen from` line: put back the one main has"
+            ))
         })
         .collect())
 }

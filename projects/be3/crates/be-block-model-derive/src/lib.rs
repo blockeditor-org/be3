@@ -4,7 +4,9 @@
 //! `Option<Misread>`, is not stored: it says why this build does not read all the object holds, if
 //! it does not, so that it takes no change (`Tree::misread`).
 
-use be_wasm_schema_lock::{FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered};
+use be_wasm_schema_lock::{
+    FROZEN_FILE, Lock, frozen_record, has_schema_word, locked_frozen, numbered,
+};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
 use syn::{Data, DeriveInput, Fields, parse_macro_input};
@@ -147,6 +149,7 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                     Some(record) => quote!(Some(#record)),
                     None => quote!(None),
                 };
+            let locked = locked_frozen(&lock, &type_name);
             let test = format_ident!("schema_frozen_{}", name);
             // Beside the type: a test within an item of another is never run.
             Some(quote! {
@@ -154,7 +157,7 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                 #[test]
                 #[allow(non_snake_case)]
                 fn #test() {
-                    ::be_block_model::schema::be_wasm_schema::frozen::check::<#name>(#recorded);
+                    ::be_block_model::schema::be_wasm_schema::frozen::check::<#name>(#locked, #recorded);
                 }
             })
         }

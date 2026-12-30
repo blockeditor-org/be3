@@ -1,8 +1,8 @@
 //! One encoding for everything be3 saves or sends, defined once, by the Rust type.
 //!
 //! What it leaves out, and why, is in
-//! projects/be3/decisions/everything_saved_or_signed_uses_one_format.md. No type is
-//! frozen yet; projects/be3/plans/freezing_block_types.md says what comes before the first is.
+//! projects/be3/decisions/everything_saved_or_signed_uses_one_format.md. Which
+//! types are frozen is in projects/be3/guides/frozen_formats.md.
 //!
 //! `#[derive(Schema)]` on a struct or enum implements `Encode` and `Decode`. Every type says
 //! whether it is `#[schema(frozen)]` (no breaking changes: older builds must keep reading what
