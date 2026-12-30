@@ -297,6 +297,7 @@ struct Catalog {
     embedders: HashSet<Uuid>,
     frames: Vec<CanvasEntity>,
     embedding: Vec<Embedding>,
+    /// How many entities were looked at, by it or by a walk of what holds them.
     visited: usize,
 }
 
@@ -721,9 +722,16 @@ impl Entities {
         })
     }
 
+    /// What `holder`, or the canvas itself, holds, in the order it is drawn.
+    pub(crate) fn held_by(&self, holder: Option<Uuid>) -> Vec<Uuid> {
+        let held = self.read(|content| Canvas::held_by(content, holder));
+        self.slots.value().catalog.borrow_mut().visited += held.len();
+        held
+    }
+
     /// What the canvas itself holds, in the order it is drawn, the draft last.
     pub(crate) fn outermost_untracked(&self) -> Vec<Uuid> {
-        let mut held = self.read(|content| Canvas::held_by(content, None));
+        let mut held = self.held_by(None);
         held.extend(self.drafted_untracked());
         held
     }
