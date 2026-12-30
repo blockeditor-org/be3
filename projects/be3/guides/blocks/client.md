@@ -121,7 +121,9 @@ each `due()` until it gives up. The fault relay (projects/be3/guides/blocks/serv
   writes the same content again over whatever head another write left. `reset`
   writes a blank over the head that does not open, and over no other. What that head holds and
   references cannot be read to tell a change from, so the commit is told whole
-  (`NewCommit::whole`). No other write goes on a head whose nodes do not open: it fails. The CLI's
+  (`NewCommit::whole`). Refused from the outbox, as another device wrote over that head first, it is
+  let go of, and what was made on it set aside: no merge can be made without the head. No other write
+  goes on a head whose nodes do not open: it fails. The CLI's
   edits, a sync pass listing a folder's children and the host's replacing a
   block's bytes all go through these.
 - `read_contents` reads many heads at once, asking for up to `CONTENTS_BLOCKS`
