@@ -369,8 +369,7 @@ pub struct Escrowed {
     pub root: Option<EntryHash>,
     /// The log heads its epoch was made under, as the wrap carries them.
     pub heads: Heads,
-    /// From an escrow wrap; else sealed to this account by a member who is not a contact,
-    /// which is never trusted.
+    /// From an escrow wrap; else sealed to this account by a member who is not a contact.
     pub escrow: bool,
 }
 
@@ -682,8 +681,10 @@ impl KeyBook {
             .is_some_and(|administrators| administrators.contains_key(&account))
     }
 
-    /// The keys opened from escrow wraps that wait for their sender's grant to be checked.
+    /// The keys opened from escrow wraps, or sealed by members who are no contacts, that wait for
+    /// their sender's grant to be checked. One trusted since waits no more.
     pub fn escrowed(&self) -> Vec<Escrowed> {
+        (self.escrowed.lock().unwrap()).retain(|key, _| !self.trusted(*key));
         let mut found: Vec<Escrowed> = self
             .escrowed
             .lock()
@@ -707,20 +708,17 @@ impl KeyBook {
     }
 
     /// Takes a key opened from an escrow wrap, or sealed by a member who is not a contact, once
-    /// its sender is found granted Edit or above in the block's log rooted at `root`. `weak`
-    /// when that root came from the wrap alone, from a member: it is taken weakly
-    /// (`Roots::weak`) and the key untrusted, so it vouches for nothing, pins nothing it opens,
-    /// and is handed on by no one; a key a non-contact sealed directly is untrusted always.
-    pub fn take_escrowed(&self, key: Uuid, root: EntryHash, weak: bool) {
-        let escrow = self
-            .escrowed
-            .lock()
-            .unwrap()
-            .get(&key)
-            .is_some_and(|(escrowed, _)| escrowed.escrow);
+    /// its sender is found granted Edit or above in the block's log rooted at `root`: to read
+    /// with, untrusted, unless an `administrator` of the organization wrapped it. `absorb` trusts
+    /// it once the log vouches for it (`open_by_log`). `weak` when that root came from the wrap
+    /// alone, from a member (`Roots::weak`). A key held already stays as it is.
+    pub fn take_escrowed(&self, key: Uuid, root: EntryHash, weak: bool, administrator: bool) {
         let Some((escrowed, secret)) = self.escrowed.lock().unwrap().remove(&key) else {
             return;
         };
+        if self.trusted(key) || (self.has(key) && !administrator) {
+            return;
+        }
         {
             let mut roots = self.roots.lock().unwrap();
             roots.blocks.insert(key, escrowed.block);
@@ -729,12 +727,11 @@ impl KeyBook {
                 true => roots.pin_weak(escrowed.block, root),
                 false => roots.pin(escrowed.block, root),
             }
-            roots.heads.entry(key).or_insert(escrowed.heads);
+            roots.heads.insert(key, escrowed.heads);
         }
         self.ring
             .insert(key, ContentKey::from_bytes(secret), escrowed.block);
-        // A key a member who is no contact sealed to this account is read, never vouched by.
-        if !weak && escrow {
+        if administrator {
             self.trusted.lock().unwrap().insert(key);
         }
         self.told_opened();
@@ -1565,9 +1562,11 @@ impl KeyBook {
     /// administrator the organization's log names at its head as this device checked it: never as
     /// of a head the sender names, since a demoted administrator would name one from before. Any
     /// other key from a sender the block's log gives Edit or above, or the organization's log has
-    /// administer it, as of the head the key names, or as of the log's head here when this
-    /// device's log does not reach that head (or the key names none). A sender the block's log
-    /// names, but not as of that head, held nothing then. A key from one it never names is taken
+    /// administer it, as of the head the key names, or as of the log's head here when the key
+    /// names none. One that names a head this device's log does not reach is opened to read
+    /// with by the log's head here, but not `vouched` for until the log reaches it: a lowering
+    /// of its sender may lie before that head, and the key would count as made after it. A
+    /// sender the block's log names, but not as of that head, held nothing then. A key from one it never names is taken
     /// only once this device found, as that key arrived, that its sender held Edit or above on
     /// a block the signed parent records place the block under (`vouch`, projects/be3/guides/blocks/keys.md,
     /// "Parent records"); any key of a block whose log this device never checked is taken (its
@@ -1612,6 +1611,46 @@ impl KeyBook {
         (*level >= Level::Edit).then_some(identity.public)
     }
 
+    /// What `open` opens as sealed by `sender`, who is no contact, when `row`'s block's log vouches
+    /// for it as a contact check would: that log is checked from the root this device pinned,
+    /// this run or an earlier one, holds the head the key names, grants `sender` Edit or above as
+    /// of that head, and names the identity key that opened the seal as theirs now. One lowered
+    /// since made a key that log outdates (`outdated`), so it only opens. A log that hides a
+    /// lowering or a retirement (`Checked::hides_lowering`) may hide the sender's own, and vouches
+    /// for nothing. A key it doesn't vouch for is judged again at each `absorb`, so as
+    /// more of the log is read, or its root is pinned.
+    fn open_by_log(
+        &self,
+        row: KeyRow,
+        sender: Uuid,
+        open: impl FnOnce(&Party) -> Option<Vec<u8>>,
+    ) -> Option<Vec<u8>> {
+        if row.kind != KeyKind::Scope {
+            return None;
+        }
+        let account = sender.into_bytes();
+        let within = |judge: &dyn Fn(&Checked) -> Option<Party>| {
+            let roots = self.roots.lock().unwrap();
+            let kept = || roots.kept.get(&row.block)?.checked.as_ref();
+            let log = roots.logs.get(&row.block).or_else(kept)?;
+            let whole = !log.hides_lowering && !log.hides_retirement;
+            let pinned = roots.pinned.get(&row.block) == Some(&log.root);
+            (whole && pinned).then(|| judge(log)).flatten()
+        };
+        let from = within(&|log| {
+            let public = log.grants.get(&account)?.1.public;
+            Some(Party { account, public })
+        })?;
+        let plain = open(&from)?;
+        let carried = CarriedKey::decode(&plain).ok()?;
+        within(&|log| {
+            let edited = log.level_as_of(account, &carried.heads.block?)? >= Level::Edit;
+            let rooted = carried.root.is_none_or(|root| root == log.root);
+            (edited && rooted).then_some(from)
+        })?;
+        Some(plain)
+    }
+
     /// Whether the organization's log, as this device checked it, names `account` a member.
     pub fn member_named(&self, account: Uuid) -> bool {
         self.escrow.lock().unwrap().members.contains_key(&account)
@@ -1637,6 +1676,7 @@ impl KeyBook {
         sealed: &[u8],
         carried: &CarriedKey,
         kind: KeyKind,
+        vouched: bool,
     ) -> bool {
         if sender == self.account {
             return true;
@@ -1675,26 +1715,33 @@ impl KeyBook {
         // a refused or short read, offline): judged by the levels kept at the head then, so a
         // sender revoked by then is refused whatever head the key names.
         let wrap = (key.into_bytes(), account, sealed_digest(sealed));
-        let vouched = roots
+        let from_above = roots
             .kept
             .get(&block)
             .is_some_and(|kept| kept.vouched.contains(&wrap));
         let Some(log) = roots.logs.get(&block) else {
             return roots.kept.get(&block).is_none_or(|kept| {
+                let reached = |head: EntryHash| match &kept.checked {
+                    Some(checked) => checked.holds(&head),
+                    None => kept.current.contains(&head),
+                };
                 match kept.levels.iter().find(|(named, _)| *named == account) {
-                    Some((_, level)) => *level >= Level::Edit,
-                    None => vouched,
+                    Some((_, level)) => {
+                        *level >= Level::Edit
+                            && (!vouched || carried.heads.block.is_none_or(reached))
+                    }
+                    None => from_above,
                 }
             });
         };
         if !log.levels.contains_key(&account) {
-            return vouched;
+            return from_above;
         }
-        let head = carried
-            .heads
-            .block
-            .filter(|head| log.holds(head))
-            .unwrap_or(log.head);
+        let head = match carried.heads.block {
+            Some(head) if log.holds(&head) => head,
+            Some(_) if vouched => return false,
+            _ => log.head,
+        };
         log.level_as_of(account, &head)
             .is_some_and(|level| level >= Level::Edit)
     }
@@ -1928,7 +1975,8 @@ impl KeyBook {
             roots.pin(row.block, root);
         }
         if vouched {
-            roots.heads.entry(row.id).or_insert(carried.heads);
+            // Over what a wrap no one vouched for carried under the same id (`take_escrowed`).
+            roots.heads.insert(row.id, carried.heads);
         }
         Some(Opened {
             bytes: carried.key,
@@ -2059,9 +2107,14 @@ impl KeyBook {
                     // the block's own log grants (a share link's opener reaches the block only
                     // so, and in the personal organization there is no organization log):
                     // opened with the keys the log names, then held for
-                    // `Peer::settle_escrowed`, as an escrow wrap is.
+                    // `Peer::settle_escrowed`, as an escrow wrap is, unless that log vouches for
+                    // the key.
                     if vouched {
-                        return None;
+                        let plain = self.open_by_log(row?, wrap.sender, |from| {
+                            let opened = self.open_sealed(from, wrap.key.as_bytes(), &wrap.sealed);
+                            opened.map(|(plain, _)| plain)
+                        })?;
+                        return self.opened(row, &plain, true);
                     }
                     let member = self
                         .escrow
@@ -2093,6 +2146,7 @@ impl KeyBook {
                         &wrap.sealed,
                         &CarriedKey::decode(&plain).ok()?,
                         row.map_or(KeyKind::Data, |row| row.kind),
+                        vouched,
                     )
                 {
                     return None;
@@ -2102,8 +2156,18 @@ impl KeyBook {
             WrappedBy::Account(_) => return None,
             // Opened only from a member the organization's log names, with the keys it names,
             // then held until `Peer::settle_escrowed` finds them granted in the block's log.
+            // It is trusted once that log vouches for it.
             WrappedBy::Key(by) if self.escrow_secret(by).is_some() => {
-                if vouched || self.escrowed.lock().unwrap().contains_key(&wrap.key) {
+                if vouched {
+                    let secret = self.escrow_secret(by)?;
+                    let plain = self.open_by_log(row?, wrap.sender, |from| {
+                        let key = wrap.key.as_bytes();
+                        let opened = secret.open_from(from, by.into_bytes(), key, &wrap.sealed);
+                        opened.ok()
+                    })?;
+                    return self.opened(row, &plain, true);
+                }
+                if self.escrowed.lock().unwrap().contains_key(&wrap.key) {
                     return None;
                 }
                 let row = row?;
