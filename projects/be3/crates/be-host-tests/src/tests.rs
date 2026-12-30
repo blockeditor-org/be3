@@ -875,10 +875,14 @@ fn choose_file_type(host: &mut HostTest, label: &str, path: &str) {
 /// More kinds shows.
 fn kind_of_block(host: &mut HostTest, label: &str) -> String {
     host.wait("#picker.search");
-    let named = format!("ListBoxOption \"{label}\" ");
+    // What an update loses says so after its name where something is typed.
+    let names = ["", ", Lost when the app updates"];
+    let names = names.map(|said| format!("ListBoxOption \"{label}{said}\" "));
     let row = |host: &mut HostTest| {
         let tree = host.tree();
-        let mut named = tree.lines().filter(|line| line.contains(&named));
+        let mut named = tree
+            .lines()
+            .filter(|line| names.iter().any(|name| line.contains(name)));
         named.find_map(|line| {
             let mut words = line.split_whitespace();
             let makes = |word: &&str| {

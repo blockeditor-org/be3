@@ -1340,3 +1340,65 @@ pub(crate) fn empty_of(trees: &[ChildTree], names: &Names, key: &str) -> Option<
         tab: stack.empty?,
     })
 }
+
+/// Whether the tab `path` leads to stands aside of its document's page in the dock made of `trees`:
+/// a panel beside the stage (the first bare pane) or, where there is none, in a locked pane beside
+/// others, whose tabs are each a page. The same goes for each dock it is joined through.
+pub(crate) fn stands_aside(trees: &[ChildTree], path: &DockTabPath) -> bool {
+    let (mut via, mut view) = (&path.via[..], path.tab);
+    while let Some(held) = trees.iter().find(|held| held.joined.owner == via) {
+        if aside_in(&held.tree, view) {
+            return true;
+        }
+        let Some((_, outer)) = via.split_last() else {
+            break;
+        };
+        (via, view) = (outer, held.joined.tab);
+    }
+    false
+}
+
+fn aside_in(tree: &api::HeldTree, view: u64) -> bool {
+    let up = |node: &DockTreeNode| {
+        let parent = node.parent.as_ref().filter(|parent| parent.up == 0)?;
+        tree.node(&parent.id)
+    };
+    let stack = |node: &DockTreeNode| match &node.kind {
+        DockNodeKind::Stack(stack) => {
+            // Pages laid over each other are in a bare stack too, in the tab they share.
+            let over = |on: &DockTreeNode| on.kind == DockNodeKind::Tab(DockTabHold::Over);
+            (!up(node).is_some_and(over)).then(|| stack.clone())
+        }
+        _ => None,
+    };
+    let is_locked = |stack: &DockStack| stack.area.as_ref().is_some_and(|area| area.locked);
+    // Where a node lies from the top, by which the panes come in order.
+    let place = |node: &DockTreeNode| {
+        let above = std::iter::successors(Some(node), |node| up(node));
+        let mut places: Vec<u32> = above
+            .map(|node| match node.place {
+                DockNodePlace::At(at) => at,
+                DockNodePlace::Side(side) => u32::from(side.second),
+                DockNodePlace::Body | DockNodePlace::Free(_) => 0,
+            })
+            .collect();
+        places.reverse();
+        places
+    };
+    let Some(shown) = tree
+        .nodes()
+        .find(|node| node.kind == DockNodeKind::View(view))
+    else {
+        return false;
+    };
+    let mut around = std::iter::successors(Some(shown), |node| up(node));
+    let stacks = || tree.nodes().filter_map(|node| Some((node, stack(node)?)));
+    let stages = stacks().filter(|(_, stack)| stack.bare);
+    match stages.min_by_key(|(node, _)| place(node)) {
+        Some((stage, _)) => around.all(|node| node.id != stage.id),
+        None => {
+            let locked = around.any(|node| stack(node).is_some_and(|stack| is_locked(&stack)));
+            locked && stacks().any(|(_, stack)| !is_locked(&stack))
+        }
+    }
+}

@@ -41,14 +41,16 @@ fn a_tab_keeps_its_view_through_a_resize() {
 
     let (_, stage) = resize(&mut host, "1300x600");
     let fitted = pan_zoom_world(&mut host);
-    let (artwork, middle) = (centre(fitted), centre(stage));
+    let said = host.place("#workspace.lost").3;
+    let clear = (stage.0, stage.1 + said, stage.2, stage.3 - said);
+    let (artwork, middle) = (centre(fitted), centre(clear));
     assert!(
         (artwork.0 - middle.0).abs() < 2.0 && (artwork.1 - middle.1).abs() < 2.0,
-        "a world kept fitted stays centred in its stage, {fitted:?} in {stage:?}"
+        "a world kept fitted stays centred in what is clear of its stage, {fitted:?} in {clear:?}"
     );
     assert!(
-        fitted.2 <= stage.2 + 2.0 && fitted.3 <= stage.3 + 2.0,
-        "and stays inside it, {fitted:?} in {stage:?}"
+        fitted.2 <= stage.2 + 2.0 && fitted.3 <= clear.3 + 2.0,
+        "and stays inside it, {fitted:?} in {clear:?}"
     );
     host.snapshot("a_tab_keeps_its_view_through_a_resize_fitted");
 

@@ -33,7 +33,7 @@ pub use place::{Placed, keyboard_asks, stacked};
 pub use tree::{TabKeys, kept_nodes, own_edit, own_state, tab_node};
 
 use convert::{arrange_root, declaration_from_api, hosted_to_api, request_from_api};
-use tree::{Names, Trees, empty_of};
+use tree::{Names, Trees, empty_of, stands_aside};
 
 /// A child's tab paths as the beui dock's tab ids.
 #[derive(Default)]
@@ -97,6 +97,8 @@ pub struct ChildBody {
     pub of: BodyOf,
     /// The block of the child the tab is of, where that is one placed within `child`.
     pub owner: Option<uuid::Uuid>,
+    /// The tab stands aside of its document's page, as a panel beside an editor's stage does.
+    pub aside: bool,
 }
 
 /// The dock `host_child` hosts of a child.
@@ -346,7 +348,16 @@ pub fn host_child(
                 Some((_, path)) => (BodyOf::Tab, owner(path)),
                 None => (BodyOf::Tab, None),
             };
-            body.call(ChildBody { shown, of, owner })
+            let aside = of == BodyOf::Tab
+                && (shown.as_ref()).is_some_and(|(child, path)| {
+                    stands_aside(&declaring.borrow().trees(*child), path)
+                });
+            body.call(ChildBody {
+                shown,
+                of,
+                owner,
+                aside,
+            })
         });
         let declaring = Rc::clone(&docks);
         let empty = RenderFn::new(move |key: String| {
@@ -360,6 +371,7 @@ pub fn host_child(
                 shown: Some((child, path)),
                 of: BodyOf::Empty,
                 owner: None,
+                aside: false,
             }))
         });
         link.place(DockBodies {
