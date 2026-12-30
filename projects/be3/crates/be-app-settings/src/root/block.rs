@@ -9,7 +9,6 @@ use be_sdk_beui::{
     AccessLevel, AccessListing, BlockParent, BlockQuery, Editor, EditorExt, LiveExt, OpenRequest,
     PagePlace, SetKind, SettingsExt,
 };
-use beui::{Align, Direction};
 use uuid::Uuid;
 
 use super::pages::{PageButton, open_page};
@@ -196,32 +195,30 @@ fn KindHere(editor: Editor, kind: Uuid, block: Memo<Uuid>, manages: Memo<bool>) 
             description={"Set here".to_owned()}
             note={refused}
         >||
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Select
-                    label="Who can read it"
-                    options={view! {
-                        <ChoiceItem value=true label={ANYONE_INSIDE_LABEL.to_owned()} />
-                        <ChoiceItem value=false label={MEMBERS_ONLY_LABEL.to_owned()} />
-                    }}
-                    selected={Binding::new(selected, choose)}
-                    disabled={move || !manages.get() || open_inside.get().is_none()}
-                    @test_id={format!("settings.kind.{kind}.visibility")}
-                />
-                <PageButton
-                    glyph={Some(ICON_EXTERNAL_LINK)}
-                    label="Open"
-                    id={format!("settings.kind.{kind}.open")}
-                    on_open={open}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_TRASH
-                    label="Remove"
-                    disabled={move || !manages.get()}
-                    @test_id={format!("settings.kind.{kind}.remove")}
-                    on_click={remove}
-                />
-            </List>
+            <Select
+                label="Who can read it"
+                options={view! {
+                    <ChoiceItem value=true label={ANYONE_INSIDE_LABEL.to_owned()} />
+                    <ChoiceItem value=false label={MEMBERS_ONLY_LABEL.to_owned()} />
+                }}
+                selected={Binding::new(selected, choose)}
+                disabled={move || !manages.get() || open_inside.get().is_none()}
+                @test_id={format!("settings.kind.{kind}.visibility")}
+            />
+            <PageButton
+                glyph={Some(ICON_EXTERNAL_LINK)}
+                label="Open"
+                id={format!("settings.kind.{kind}.open")}
+                on_open={open}
+            />
+            <Button
+                icon_only=true
+                glyph=ICON_TRASH
+                label="Remove"
+                disabled={move || !manages.get()}
+                @test_id={format!("settings.kind.{kind}.remove")}
+                on_click={remove}
+            />
         </SettingsRow>
     }
 }

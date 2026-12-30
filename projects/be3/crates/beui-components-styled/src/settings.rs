@@ -11,7 +11,7 @@ use beui_view::reactive::NodeId;
 use crate::list::List;
 use crate::tokens::{Padding, Size, Space};
 use beui_view::reactive::*;
-use beui_view::types::{Align, Align2, Direction, Justify};
+use beui_view::types::{Align, Align2, Direction, ItemSize, Justify, Sizing};
 
 const ROW_PADDING_VERTICAL: Space = Space::Lg;
 const CONTROL_SPACING: Space = Space::Md;
@@ -59,6 +59,11 @@ pub fn SettingsRow(
             </Frame>
         }
     });
+    let controls = children.map_or_else(Children::default, Build::call);
+    let controls = controls.map(|control| ListItem {
+        data: control.data.map(yielding),
+        ..control
+    });
     let narrow = unstyled::narrower_than(STACK_BELOW);
     let stacked = create_memo(move || !compact && narrow.get());
     let weights = match compact {
@@ -77,7 +82,7 @@ pub fn SettingsRow(
                                 justify=Justify::End
                                 spacing=CONTROL_SPACING
                             >
-                                {children.map_or_else(Children::default, Build::call)}
+                                {controls}
                             </List>
                         </Labelled>
                     </Frame>
@@ -85,6 +90,19 @@ pub fn SettingsRow(
                 {menu_button}
             </List>
         </Marked>
+    }
+}
+
+/// A control of a row gives up width where the row has too little, as far as what it holds allows: a
+/// field gets narrower, a button keeps its size.
+fn yielding(control: Sizing) -> Sizing {
+    match control.size {
+        ItemSize::Intrinsic => Sizing {
+            shrink: 1.0,
+            whole: true,
+            ..control
+        },
+        _ => control,
     }
 }
 
