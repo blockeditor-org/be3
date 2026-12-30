@@ -15,8 +15,8 @@ use be_type_database::database::DatabaseValue;
 use be_type_infinite_canvas::Canvas;
 use be_type_infinite_canvas::{
     CanvasArrowhead, CanvasColor, CanvasComponent, CanvasEntity, CanvasFill, CanvasLook,
-    CanvasPoint, CanvasProfile, CanvasShape, CanvasStrokeStyle, CanvasTextSize, CanvasTransform,
-    InfiniteCanvasOperation,
+    CanvasPoint, CanvasProfile, CanvasSample, CanvasShape, CanvasStrokeStyle, CanvasTextSize,
+    CanvasTransform, InfiniteCanvasOperation,
 };
 use be_type_infinite_canvas::{CanvasPixel, CanvasPixelUpdate, CanvasRaster};
 use uuid::Uuid;
@@ -74,6 +74,7 @@ mod a_hand_drawn_shape_stays_within_its_reach;
 mod a_held_finger_opens_the_context_menu_in_every_tool;
 mod a_held_resize_relays_one_small_message_a_frame;
 mod a_hovering_pen_draws_nothing_with_any_tool;
+mod a_kind_of_group_a_newer_version_has_is_a_box_around_what_it_holds;
 mod a_layer_carried_up_the_panel_parts_the_layers_it_passes;
 mod a_letter_typed_into_a_field_picks_no_tool;
 mod a_line_is_bound_while_it_is_drawn_onto_a_shape;
@@ -311,12 +312,9 @@ fn every_shape(look: CanvasLook) -> Vec<CanvasEntity> {
         Uuid::from_u128(5),
         &[CanvasPoint::new(0.0, 20.0), CanvasPoint::new(0.0, 100.0)],
     );
-    let mut world = curve.world_points();
-    world[0].handle_out = Some(CanvasPoint::new(80.0, 20.0));
-    world[1].handle_in = Some(CanvasPoint::new(-80.0, 100.0));
-    let points = (world.iter())
-        .map(|point| point.map(|at| curve.inside(at)))
-        .collect();
+    let mut points = curve.points().to_vec();
+    points[0].handle_out = Some(CanvasPoint::new(80.0, 0.0));
+    points[1].handle_in = Some(CanvasPoint::new(-80.0, 0.0));
     curve.set_points(points);
     curve.text = "curve".into();
     curve.style.text_size = CanvasTextSize::Small;
@@ -374,7 +372,10 @@ fn path(id: Uuid, world: &[CanvasPoint]) -> CanvasEntity {
 }
 
 fn stroke(id: Uuid, world: &[CanvasPoint], pressures: Vec<f32>) -> CanvasEntity {
-    let mut stroke = CanvasEntity::pen(world, pressures).with_id(id);
+    let samples: Vec<CanvasSample> = (world.iter().zip(pressures))
+        .map(|(at, pressure)| CanvasSample::new(*at, pressure))
+        .collect();
+    let mut stroke = CanvasEntity::pen(&samples).with_id(id);
     stroke.style.seed = id.as_u128() as u32;
     stroke
 }
