@@ -16,8 +16,7 @@ use be_type_database::database::{
     CellValue, Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, RowRef,
 };
 use be_type_database::database_schema::{
-    DatabaseField, DatabaseFieldType, DatabaseRelationOptions, DatabaseSchema,
-    DatabaseSchemaContent,
+    DatabaseField, DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent,
 };
 use be_type_database::database_view::{
     ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind, SortDirection, Wanted,
@@ -158,6 +157,17 @@ impl Fixture {
         self.harness
             .edit::<DatabaseSchemaContent>(Some(self.schema), &edit);
         id
+    }
+
+    fn links(&mut self, field: Uuid, database: Uuid, multiple: bool, inverse: &str) {
+        for edit in [
+            DatabaseSchema::set_links_to(field, Some(database)),
+            DatabaseSchema::set_multiple(field, multiple),
+            DatabaseSchema::set_inverse(field, inverse),
+        ] {
+            self.harness
+                .edit::<DatabaseSchemaContent>(Some(self.schema), &edit);
+        }
     }
 
     fn sort_by(&mut self, column: Option<Uuid>, direction: SortDirection) {
@@ -315,7 +325,7 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         field_type,
         enum_options: Vec::new(),
         number_options: Default::default(),
-        block_options: Default::default(),
+        block_type: None,
         relation_options: Default::default(),
         default: None,
         misread: None,

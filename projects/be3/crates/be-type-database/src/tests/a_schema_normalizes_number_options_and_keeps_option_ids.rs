@@ -12,6 +12,7 @@ fn a_schema_normalizes_number_options_and_keeps_option_ids() {
             add_status,
             add_open,
             DatabaseSchema::set_number_options(
+                &DatabaseSchemaContent::default(),
                 count,
                 DatabaseNumberOptions {
                     minimum: Some(20.0),

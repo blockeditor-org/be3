@@ -1,6 +1,6 @@
 use super::*;
 use be_type_database::database_schema::{
-    DatabaseBlockOptions, DatabaseFieldType, DatabaseNumberOptions, DatabaseNumberScale,
+    DatabaseFieldType, DatabaseNumberOptions, DatabaseNumberScale,
 };
 
 #[test]
@@ -18,6 +18,7 @@ fn configured_fields_paint_on_separate_lines() {
         add_blocked,
         add_estimate,
         DatabaseSchema::set_number_options(
+            &DatabaseSchemaContent::default(),
             estimate,
             DatabaseNumberOptions {
                 minimum: Some(1.0),
@@ -27,12 +28,7 @@ fn configured_fields_paint_on_separate_lines() {
             },
         ),
         add_attachment,
-        DatabaseSchema::set_block_options(
-            attachment,
-            DatabaseBlockOptions {
-                block_type: Some(Uuid::from_u128(7)),
-            },
-        ),
+        DatabaseSchema::set_block_type(attachment, Some(Uuid::from_u128(7))),
     ] {
         harness.edit::<DatabaseSchemaContent>(None, &edit);
     }

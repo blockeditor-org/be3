@@ -7,9 +7,8 @@ use be_sdk_database::{ChoiceMark, choice_color_label, choice_glyph, choice_icon_
 use be_type_database::database::DatabaseContent;
 use be_type_database::database::DatabaseValue;
 use be_type_database::database_schema::{
-    ChoiceColor, ChoiceIcon, DatabaseBlockOptions, DatabaseEnumOption, DatabaseField,
-    DatabaseFieldType, DatabaseNumberOptions, DatabaseNumberScale, DatabaseRelationOptions,
-    DatabaseSchema, DatabaseSchemaContent,
+    ChoiceColor, ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType,
+    DatabaseNumberOptions, DatabaseNumberScale, DatabaseSchema, DatabaseSchemaContent,
 };
 
 use be_sdk_beui::beui::icons::{
@@ -386,7 +385,7 @@ fn NumberOptions(
         };
         let mut next = options.get_untracked();
         next.scale = scale;
-        schema.operate(DatabaseSchema::set_number_options(id, next));
+        schema.edit(|content| DatabaseSchema::set_number_options(content, id, next));
     };
     view! {
         <List spacing=ROW_SPACING>
@@ -507,7 +506,7 @@ fn OptionalNumber(
     let write = move |value: Option<f64>| {
         let mut next = options.get_untracked();
         bound.write(&mut next, value);
-        schema.operate(DatabaseSchema::set_number_options(id, next));
+        schema.edit(|content| DatabaseSchema::set_number_options(content, id, next));
     };
     let toggled = move |enabled: bool| {
         let fallback = bound.fallback(options.get_untracked());
@@ -764,13 +763,8 @@ fn BlockOptions(
         });
         known
     });
-    let wanted = create_memo(move || {
-        field.with(|field| {
-            field
-                .as_ref()
-                .and_then(|field| field.block_options.block_type)
-        })
-    });
+    let wanted =
+        create_memo(move || field.with(|field| field.as_ref().and_then(|field| field.block_type)));
     let entries = create_memo(move || {
         let mut entries: Vec<(Option<Uuid>, String)> = vec![(None, "Any block".to_owned())];
         let known = known.get();
@@ -788,10 +782,7 @@ fn BlockOptions(
         let Some(block_type) = selected else {
             return;
         };
-        schema.operate(DatabaseSchema::set_block_options(
-            id,
-            DatabaseBlockOptions { block_type },
-        ));
+        schema.operate(DatabaseSchema::set_block_type(id, block_type));
     };
     view! {
         <Frame padding={Padding::ZERO.left(Space::Xl3)}>
@@ -855,7 +846,6 @@ fn RelationOptions(
     });
     let button = NodeRef::new();
     let choose = move || {
-        let current = options.get_untracked();
         editor.pick_block(
             BlockFilter {
                 name: "Linked database".to_owned(),
@@ -864,35 +854,17 @@ fn RelationOptions(
             },
             button,
             move |picked| {
-                schema.operate(DatabaseSchema::set_relation_options(
-                    id,
-                    DatabaseRelationOptions {
-                        database: Some(picked.block_id),
-                        ..current.clone()
-                    },
-                ));
+                schema.operate(DatabaseSchema::set_links_to(id, Some(picked.block_id)));
             },
         );
     };
     let multiple = create_memo(move || options.get().multiple);
     let inverse = create_memo(move || options.get().inverse);
     let remultiplied = move |multiple: bool| {
-        schema.operate(DatabaseSchema::set_relation_options(
-            id,
-            DatabaseRelationOptions {
-                multiple,
-                ..options.get_untracked()
-            },
-        ));
+        schema.operate(DatabaseSchema::set_multiple(id, multiple));
     };
     let renamed = move |inverse: String| {
-        schema.operate(DatabaseSchema::set_relation_options(
-            id,
-            DatabaseRelationOptions {
-                inverse,
-                ..options.get_untracked()
-            },
-        ));
+        schema.operate(DatabaseSchema::set_inverse(id, inverse));
     };
     view! {
         <Frame padding={Padding::ZERO.left(Space::Xl3)}>
