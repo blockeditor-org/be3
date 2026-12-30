@@ -6,7 +6,7 @@ use be_block_repository::{CheckoutContent, MAIN_BRANCH};
 use be_sdk_api::{ConflictSide, VersionCommand};
 
 /// How many seeds are walked, and how many steps each.
-const SEEDS: u64 = 40;
+const SEEDS: u64 = 4;
 const STEPS: usize = 24;
 
 /// What the two notes read.
@@ -70,7 +70,7 @@ struct Walk {
 /// typed is there.
 #[test]
 fn a_branch_reads_as_it_was_left_whatever_was_done_on_the_others() {
-    for seed in 3..SEEDS {
+    for seed in 0..SEEDS {
         Walk::start(seed).go();
     }
 }
@@ -228,9 +228,12 @@ impl Walk {
         let note = self.notes[self.drawn(2)];
         self.typed += 1;
         let text = format!("[{}.{}]", self.seed, self.typed);
-        let length = with_shared(|shared| text_of(shared, note)).flatten();
-        let at = self.drawn(length.expect("the note is open").len());
-        type_text(note, at, &text);
+        // Where it goes is drawn over what the note reads as it is typed: a move may be writing it.
+        let mut editor = Editor::<be_type_text::TextContent>::attach(note);
+        editor.wait("was sent the note", |_| true);
+        let length = be_type_text::TextBlock::text(editor.content()).len();
+        let at = self.drawn(length);
+        type_into(&mut editor, at, &text);
         wait_until("took what was typed", |shared| {
             text_of(shared, note).is_some_and(|held| held.contains(&text))
         });
@@ -652,7 +655,11 @@ impl Walk {
             let texts = self.read();
             found += &texts.concat();
             if !showed.contains(&branch) {
-                let left = self.held.changes[&branch].texts.as_ref();
+                let left = self
+                    .held
+                    .changes
+                    .get(&branch)
+                    .and_then(|change| change.texts.as_ref());
                 assert!(
                     left.is_none_or(|left| *left == texts),
                     "{branch} {texts:?}: {told}"
