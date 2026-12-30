@@ -9,10 +9,11 @@ fn nothing_is_made_beside_settings_that_may_open_later() {
     let (account, data) = local();
     let mut core = started(&data, String::new());
     let newer = settings_of(&mut core);
-    stopped_over(core, &harness, &account, newer, &Newer);
+    stopped_over(core, &harness, &data, &account, newer, &Newer);
     let other = Uuid::now_v7();
     saved(
         &harness,
+        &data,
         &account,
         other,
         &be_block::SettingsContent::default(),

@@ -30,6 +30,8 @@ use crate::{StackEvent, StackState, device_settings, workspaces};
 
 /// The stack's state the instance serves, and the secrets a root asked it for.
 pub struct InstanceCore {
+    /// The directory it was opened in, which the block stack keeps its data in too.
+    data: std::path::PathBuf,
     stack: StackState,
     secrets: Secrets,
     /// The browser sign-in pages the stack's state asked to open, until the instance takes them
@@ -126,9 +128,6 @@ impl Marks {
     }
 }
 
-/// The directory the instance was granted, which the block stack keeps its data in.
-const DATA: &str = "/data";
-
 impl InstanceCore {
     /// Registers the endpoint the distributor gave this device (`keep_push_address`) with the
     /// server the block stack just connected to: the server keeps one per organization, so
@@ -146,7 +145,7 @@ impl InstanceCore {
     }
 
     /// Opens the accounts kept in `data` (`accounts.sqlite3`), and the organizations each last
-    /// listed (the refs database there), for a run without a UI if `background`
+    /// listed (the refs database there, which the block stack goes on keeping), for a run without a UI if `background`
     /// (`StackState::open`).
     pub fn open(data: &str, background: bool) -> Result<Box<dyn Core>, OpeningFailure> {
         let data = Path::new(data);
@@ -163,6 +162,7 @@ impl InstanceCore {
             })?;
         stack.workspaces = workspaces::WorkspaceCache::open(data, stack.book.accounts());
         Ok(Box::new(Self {
+            data: data.to_owned(),
             stack,
             secrets: Secrets::default(),
             pages: Vec::new(),
@@ -259,7 +259,7 @@ impl InstanceCore {
         state.awaited = None;
         if let Some(task) = &self.hosts {
             self.dirty |= !self.changes.take().is_empty();
-            if let Some(config) = hosting_config(task) {
+            if let Some(config) = hosting_config(task, &self.data) {
                 be_host_stack::start(config);
             }
             return;
@@ -284,7 +284,7 @@ impl InstanceCore {
         if !state.events.is_empty() {
             return;
         }
-        if let Some(config) = state.stack_config(DATA.into()) {
+        if let Some(config) = state.stack_config(self.data.clone()) {
             state.publish_open();
             be_host_stack::start(config);
         }
@@ -368,7 +368,7 @@ impl Core for InstanceCore {
                     // None is started over what is left but by the root's next instance.
                     self.running = false;
                     be_host_stack::stop();
-                    if let Some(config) = self.stack.stack_config(DATA.into())
+                    if let Some(config) = self.stack.stack_config(self.data.clone())
                         && let Err(error) = be_host_stack::start_over(&config, keeps)
                     {
                         notices::report(format!(
@@ -517,7 +517,7 @@ impl Core for InstanceCore {
     ) -> be_host_stack::device_push::Shown {
         be_host_stack::device_push::open_offline(
             &self.stack.store,
-            std::path::Path::new(be_host_stack::instance::DATA),
+            &self.data,
             message,
         )
     }
@@ -536,7 +536,7 @@ impl Core for InstanceCore {
 }
 
 /// The block stack that hosts `task`'s block, unless it runs already.
-fn hosting_config(task: &HostTask) -> Option<be_host_stack::Config> {
+fn hosting_config(task: &HostTask, data: &Path) -> Option<be_host_stack::Config> {
     let account = task.account;
     let organization = task.organization;
     if be_host_stack::installed_for(account, organization) {
@@ -565,7 +565,7 @@ fn hosting_config(task: &HostTask) -> Option<be_host_stack::Config> {
             .expect("an identity's secret keys are 32 bytes"),
         display_name: String::new(),
         email: String::new(),
-        data_dir: DATA.into(),
+        data_dir: data.to_owned(),
         clock: be_block_client::Clock::real(),
     })
 }
