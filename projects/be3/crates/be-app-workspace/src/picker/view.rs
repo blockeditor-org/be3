@@ -48,7 +48,7 @@ pub fn PickerView(picker: Picker) -> NodeId {
             }
         });
         // What placed it takes it away once it has answered and no sheet of it is in sight,
-        // whichever comes last: a block may take longer to make than the list to slide out.
+        // whichever comes last.
         let sheeted = create_signal(false);
         create_effect(move || {
             if surface.get() {

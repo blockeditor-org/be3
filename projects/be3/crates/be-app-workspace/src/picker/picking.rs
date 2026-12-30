@@ -250,7 +250,9 @@ impl Picker {
     }
 
     pub(crate) fn act(&self, action: PickAction) {
-        let Some(mut held) = self.held.get_untracked() else {
+        let held = self.held.get_untracked();
+        // What is being made is made whatever is pressed.
+        let Some(mut held) = held.filter(|held| held.creating.is_none()) else {
             return;
         };
         let action = match action {
