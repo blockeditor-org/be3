@@ -144,13 +144,14 @@ pub trait Host: Sized + 'static {
     /// How many open replicas have edits not yet committed, which owe a seal (`Owing`), and how
     /// many hold edits not yet durable (`Replicas::counts`). A host that can exit while some are
     /// not durable must keep this and wait on them before it stops, or those edits are lost: the
-    /// default forgets it, which only a host that never stops with edits open may.
+    /// default forgets it, which only a host that never stops with edits open may. `unwritten` is
+    /// asked for where it is kept, so nothing is written in between unnoticed.
     fn counted(
         _shared: &Arc<Mutex<Self>>,
         _unsealed: Vec<Owing>,
         _owing: Vec<Owing>,
         _undurable: Vec<Owing>,
-        _unwritten: usize,
+        _unwritten: impl FnOnce() -> usize,
     ) {
     }
 
