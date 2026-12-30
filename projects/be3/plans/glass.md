@@ -16,10 +16,10 @@ shifts as a window moves. It is for every host that draws with wgpu: the desktop
 turned off, the same components paint solid colours.
 
 The root's dock is glass already: its windows, title bars, tabs and menus, on the desktop and in the app window, and a phone's bar.
-So are the menus of every app and, over a phone's page, the bars of the apps' docks that are joined to it
+So are the menus, popovers, sheets and dialogs of every app and, over a phone's page, the bars of the apps' docks that are joined to it
 (projects/be3/guides/apps/runtime.md, The layer list; `Material` and `Pane` in projects/be3/guides/beui/components.md;
-projects/be3/decisions/the_host_draws_the_glass_under_a_view_which_only_says_where_it_is.md). What is left is cards, sheets,
-dialogs and popovers, what lies on a panel, the apps' bars in wide windows, a wallpaper to see through it, the desktop's bars, the rest of a phone, and Space.
+projects/be3/decisions/the_host_draws_the_glass_under_a_view_which_only_says_where_it_is.md). What is left is cards,
+what lies on a panel, the apps' bars in wide windows, a wallpaper to see through it, the desktop's bars, the rest of a phone, and Space.
 
 **A view reports its glass panes, and what composites the view draws them under its surface.** Text and
 content stay pixels on a surface that is transparent where the panes are. Only the host holds
@@ -77,7 +77,7 @@ tilt, which leans the eye with the device, is not part of this plan.
 - A field, tile or button lying on a `Panel` is to be filled with `ColorRole::OnPanel`, which is see-through so the
   colour behind the panel reaches it too: white at 8% in dark themes and 42% in light ones, hovered 17% and 63%, and the
   ordinary control colour in E-paper. It is the same with glass on or off.
-- `Card`, dialogs and sheets are still plain `Frame`s. They choose a `Material` in steps 6 and 10.
+- `Card` is still a plain `Frame`. It chooses a `Material` in step 10.
 
 ### The desktop's bars and popovers
 
@@ -87,7 +87,7 @@ In points, in every theme and with glass on or off:
   band they share is 38 high and 8 from the display's edges, with outer corners of radius 10, and reads as one slab:
   `Chrome` tiles (the focused window's chip and an open popup's button `Active`, a hidden window's `Faint`) with
   `Bar` between, 0.5 apart.
-- A popover is one `Panel` of radius 12.
+- What opens from them is one `Panel` each (`PanelFace`).
 
 ### How a phone is laid out
 
@@ -100,8 +100,6 @@ whole window, and the stacked bar floats over it at the top. Still to come:
   of the icon, name and actions, and a tiled pane shows it as a band along its top, as the `Toolbar` is
   now. Its second row (Up and the path, `Location`) becomes the first row of the page and scrolls with it.
 - A chat's message box becomes a `DockBar` along the bottom, which floats as a tab's other bars do.
-- A sheet is a `Panel` of radius 22, 8 from the window's sides and bottom, with the stops sheets have
-  today, and a scrim under it, so its glass shows the dimmed page.
 - An editor's gathered side panels stay one foldable panel below its stage: a plate with its row of tabs, parted
   from the stage by a seam, as a tiled panel is.
 - The compact dock and the tiled dock on a wide phone or tablet are laid out as a tiled window.
@@ -238,11 +236,12 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    Crates: be-sdk-api, be-sdk-beui-dock, beui-dock-host, beui-dock, be-app-workspace, beui-dock-state, be-app-file-tree.
 5. **The chat's message box.** The chat's message box as a `DockBar`. Done when: paintings of a chat at a phone's size and of a
    sheet over it. Depends on: none. Crates: be-sdk-root, be-app-chat.
-6. **Sheets and dialogs.** Both choose a `Material`, and every sheet takes the shape above at once (`ModalSheet`). The user
-   picks from pictures before any of it is built. Done when: a host test at a
+6. **Sheets and dialogs.** Both are a `Panel` now (projects/be3/guides/beui/components.md, Sheets). Still to do: the
+   user looks at pictures of both in every theme; a host test at a
    phone's size finds the format bar's panes over the page and a sheet's over both; lavapipe images of a page scrolled under both bars and
-   under a sheet in the light, dark and OLED themes; and the Android build compiles with it. Record here, from lavapipe, a frame of scrolling
-   against the same with glass off. Depends on: steps 1, 4 and 5. Crates: beui-components-styled, be-sdk-root, be-host.
+   under a sheet in the light, dark and OLED themes; and the Android build compiles with it. Record here, from lavapipe, a frame of a sheet
+   raised over a page and of what it holds scrolled, against the same with glass off. What lies on them (fields, tiles, chosen rows) gets its colours in step 1. Depends on:
+   none. Crates: beui-components-styled, be-sdk-root, be-host.
 7. **Glass in Space.** The host composites an offscreen window with its lowest glass layer left out and hands back
    that layer's panes with the texture. Any glass above it in the same window is drawn into the
    texture as from the front, since a window's layers are not drawn apart in 3D

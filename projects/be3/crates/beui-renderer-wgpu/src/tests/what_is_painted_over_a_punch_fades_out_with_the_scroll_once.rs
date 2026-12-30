@@ -9,6 +9,7 @@ fn what_is_painted_over_a_punch_fades_out_with_the_scroll_once() {
             part: EffectPart::Pane {
                 params: [].into(),
                 reach: Sides::ZERO,
+                rim: None,
             },
         });
         let mut document = build(move || {

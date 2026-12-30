@@ -156,6 +156,7 @@ fn page(fade: f32, radius: f32, height: f32) -> (Document, Page) {
                                             glass(EffectPart::Pane {
                                                 params: Rc::new([u8::from(page.held.get() == Some(tool))]),
                                                 reach: Sides::ZERO,
+                                                rim: None,
                                             })
                                         });
                                         view! {

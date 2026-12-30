@@ -86,7 +86,8 @@ impl Document {
         // How far the frames above each node translate it, and the overlay it is in,
         // so a clip is checked moved with whatever moved its content under it: a toast
         // or page sliding under a clip is in motion, not cut off. An overlay is placed
-        // afresh, so what moves the page it is anchored in does not move it.
+        // afresh, so what moves the page it is anchored in does not move it. An edge moved to where
+        // it shows is not cut off either.
         let mut shifts: HashMap<NodeId, Moved> = HashMap::default();
         let mut pending = vec![(root, false, viewport, Moved::default())];
         while let Some((id, parent_cut, viewport, shift)) = pending.pop() {
@@ -98,7 +99,12 @@ impl Document {
                 continue;
             };
             let bounds = self.reachable(id, viewport, shift, &shifts);
-            let cut = rect.is_positive() && !within(rect, bounds);
+            let cut = rect.is_positive() && !within(rect, bounds) && {
+                let window = viewport.map(|viewport| viewport.translate(-shift.by));
+                let shown = self.shown_area(id);
+                let shown = window.map_or(shown, |window| shown.intersect(window));
+                !within(rect, bounds.union(shown))
+            };
             if cut && !parent_cut {
                 found.push(self.overflow(id, OverflowKind::CutOff, rect, bounds));
             }

@@ -4,11 +4,12 @@ use beui_view::types::Overflow;
 
 use crate::form::in_form;
 use crate::list::List;
+use crate::material::PanelFace;
 use crate::place::Placed;
 use crate::scroll::Scroll;
 use crate::search_list::SearchField;
 use crate::sheet::AnchoredSheet;
-use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, use_text_room};
+use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_on_glass, use_text_room};
 use crate::theme::{field_border, use_tap_height, use_theme};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
@@ -227,6 +228,7 @@ fn SelectList(popup: PopupHandle) -> NodeId {
 /// wider, or in a sheet.
 #[component]
 fn SelectPanel(popup: PopupHandle) -> NodeId {
+    provide_on_glass(|| true);
     if popup.sheet {
         return view! {
             <AnchoredSheet
@@ -240,16 +242,14 @@ fn SelectPanel(popup: PopupHandle) -> NodeId {
     }
     let width = popup.width(POPUP_WIDTH.px());
     view! {
-        <Frame
+        <PanelFace
             @test_id="select.list"
             width={move || Length::Size(Size::Custom(width.get()))}
-            fill=ColorRole::Surface
-            border={Border::DEFAULT}
             radius=Radius::Md
             padding=POPUP_PADDING
         >
             <SelectList popup />
-        </Frame>
+        </PanelFace>
     }
 }
 

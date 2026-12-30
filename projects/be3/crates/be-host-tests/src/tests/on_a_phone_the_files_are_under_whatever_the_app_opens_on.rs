@@ -19,6 +19,7 @@ fn on_a_phone_the_files_are_under_whatever_the_app_opens_on() {
     };
 
     host.click("#dock.switch");
+    host.pause(600);
     host.click("#dock.switcher.tab.1");
     host.pause(600);
     host.wait("Pane \"Files\"");

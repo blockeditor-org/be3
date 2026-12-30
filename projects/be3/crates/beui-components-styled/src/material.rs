@@ -1,10 +1,10 @@
-use be_lib_glass_look::{GlassHang, GlassLook, GlassSide, GlassStain, NAME};
-use beui_components_unstyled::Beside;
+use be_lib_glass_look::{GlassHang, GlassLook, GlassSide, GlassStain, NAME, ONLY};
+use beui_components_unstyled::{Beak, Beside};
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::{
-    Child, Get, Memo, Prop, component, create_memo, provide_context, resolve_color, use_context,
-    view,
+    Child, Get, Memo, Prop, component, create_memo, node_ref, provide_context, resolve_color,
+    use_context, view,
 };
 use beui_view::types::{Align2, Color32, Effect, EffectPart, Sides, ThemeKind};
 
@@ -12,7 +12,7 @@ use crate::frame::{Border, ColorRole, Radius, filled, focus_outline, over_insets
 use crate::state_shade::StateShade;
 use crate::text::TextColor;
 use crate::theme::use_theme;
-use crate::tokens::{CornerSet, Length, Padding, Stroke};
+use crate::tokens::{CornerSet, Length, Padding, Space, Stroke};
 
 /// What a piece of a window's frame, bar or menu is made of: glass where the window's host draws
 /// glass, and else a plain fill. The layout is the same either way.
@@ -30,7 +30,7 @@ pub enum Material {
     Active,
     /// One of them that has a notice, or is carried.
     Marked,
-    /// Menus and popovers.
+    /// Menus, popovers, sheets and dialogs.
     Panel,
     /// What closes a window.
     Danger,
@@ -131,6 +131,7 @@ impl Material {
                 Some(EffectPart::Pane {
                     params: look.params().into(),
                     reach,
+                    rim: None,
                 })
             }
         }
@@ -248,6 +249,10 @@ pub(crate) fn page_edge(beside: Beside) -> Prop<Option<Effect>> {
             part: EffectPart::Pane {
                 params: look.params().into(),
                 reach: Sides::ZERO,
+                rim: Some(match beside {
+                    Beside::Before => Sides::ZERO.left(ONLY),
+                    Beside::After => Sides::ZERO.right(ONLY),
+                }),
             },
         })
     })
@@ -337,6 +342,70 @@ fn encoded(part: f32, toward: f32) -> u8 {
     match toward > 0.5 {
         true => part.ceil() as u8,
         false => part.floor() as u8,
+    }
+}
+
+/// What a menu, a popover or a dialog lies on: one [`Material::Panel`]. A `pointer` has its beak only
+/// where the panel is not glass.
+#[component]
+pub(crate) fn PanelFace(
+    #[prop(default = Radius::Lg)] radius: Prop<Radius>,
+    #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
+    #[prop(default = Length::INTRINSIC)] width: Prop<Length>,
+    #[prop(default = Beak::new())] pointer: Beak,
+    children: Child,
+) -> NodeId {
+    view! {
+        <Pane
+            @node_ref={&pointer.frame(BEAK)}
+            material=Material::Panel
+            border={Border::DEFAULT}
+            corners=CornerSet::ALL
+            radius
+            padding
+            width
+        >
+            {children}
+        </Pane>
+    }
+}
+
+/// How far a beak reaches from its panel's edge to what it points at.
+pub const BEAK: f32 = Space::Custom(10.0).px();
+
+/// What lies on a [`Material::Panel`] over something else on it, such as the handle of a sheet over
+/// what scrolls under it: `solid`, it has the panel's fill, which hides that, and where the panel is
+/// glass it cuts that away instead, so the same glass shows there. Not `solid` it hides nothing. Its
+/// border shows only where the panel is not glass, whose edge is border enough.
+#[component]
+pub(crate) fn PanelCover(
+    #[prop(default = true)] solid: Prop<bool>,
+    #[prop(default = None)] border: Prop<Option<Border>>,
+    #[prop(default = Radius::None)] radius: Prop<Radius>,
+    #[prop(default = CornerSet::ALL)] corners: Prop<CornerSet>,
+    #[prop(default = false)] clip: Prop<bool>,
+    children: Option<Child>,
+) -> NodeId {
+    let theme = use_theme();
+    let role = solid.map(|solid| match solid {
+        true => Material::Panel.fill(false),
+        false => ColorRole::None,
+    });
+    let (fill, _, outline) = filled(role, border, theme);
+    let effect = Prop::dynamic(move || {
+        has_glass(theme.kind.get()).then_some(Effect {
+            name: NAME,
+            part: EffectPart::Gap,
+        })
+    });
+    let radius = rounded(radius, corners);
+    match children {
+        Some(child) => view! {
+            <primitives::Frame fill effect radius outline clip>{child}</primitives::Frame>
+        },
+        None => view! {
+            <primitives::Frame fill effect radius outline clip />
+        },
     }
 }
 

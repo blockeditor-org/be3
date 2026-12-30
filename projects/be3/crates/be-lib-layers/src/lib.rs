@@ -359,8 +359,19 @@ impl Layer {
     }
 
     /// The slab `effect`, numbered `slab` of those `layer`'s surface lies on, which lies in the
-    /// window as that surface does and is in its pixels. It takes no input.
-    pub fn effect(layer: &Layer, slab: usize, effect: EffectSlab) -> Self {
+    /// window as that surface does and is in its pixels. It takes no input. A pane in a round corner
+    /// of `layer` is rounded as that is.
+    pub fn effect(layer: &Layer, slab: usize, mut effect: EffectSlab) -> Self {
+        let scale = layer.transform.across().length().max(f32::EPSILON);
+        let (around, radii) = (Affine::IDENTITY.corners(layer.clip), layer.radii());
+        for pane in &mut effect.panes {
+            let own = Affine::IDENTITY.corners(pane.rect);
+            for corner in 0..4 {
+                if own[corner].distance(around[corner]) < 0.5 {
+                    pane.radii[corner] = pane.radii[corner].max(radii[corner] / scale);
+                }
+            }
+        }
         let whole = effect
             .panes
             .iter()

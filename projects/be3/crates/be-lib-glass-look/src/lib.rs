@@ -7,6 +7,9 @@ use be_wasm_schema::Schema;
 /// What a host that draws glass calls it.
 pub const NAME: &str = "glass";
 
+/// How much of what it is the edge of shows in from there (`GlassLook::only`), in points.
+pub const ONLY: f32 = 2.0;
+
 /// How bright what is behind a pane may show through it, as linear light, so that what is
 /// written on it can be read. Its hue is kept.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]

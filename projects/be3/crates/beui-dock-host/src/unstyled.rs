@@ -3541,7 +3541,8 @@ fn stack_page(
         title,
         notice,
         icon,
-    back, badge,
+        back,
+        badge,
         menu,
         marks,
     }

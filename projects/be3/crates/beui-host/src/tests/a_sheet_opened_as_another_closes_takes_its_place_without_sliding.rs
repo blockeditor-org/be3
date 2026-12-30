@@ -34,7 +34,7 @@ fn a_sheet_opened_as_another_closes_takes_its_place_without_sliding() {
     };
     first.set(true);
     harness.settle();
-    assert_eq!(top(&harness, first_content), Some(480.0));
+    assert_eq!(top(&harness, first_content), Some(472.0));
 
     first.set(false);
     second.set(true);
@@ -47,7 +47,7 @@ fn a_sheet_opened_as_another_closes_takes_its_place_without_sliding() {
     );
     let mut was = top(&harness, second_content).expect("the next sheet is laid out at once");
     assert!(
-        was <= 480.5 && was > 320.0,
+        was <= 472.5 && was > 312.0,
         "the next sheet starts where the closing one stood and grows from there rather than sliding up from below, its content at {was}"
     );
     let mut frames = 0;
@@ -63,7 +63,7 @@ fn a_sheet_opened_as_another_closes_takes_its_place_without_sliding() {
     harness.settle();
     assert_eq!(
         top(&harness, second_content),
-        Some(350.0),
+        Some(342.0),
         "it rests at its own height"
     );
 }

@@ -45,6 +45,7 @@ fn close(one: Pos2, other: Pos2) -> bool {
 mod a_layer_only_to_be_looked_at_takes_no_press_and_has_no_keyboard;
 mod a_layer_that_captures_presses_hands_those_outside_it_to_its_placer;
 mod a_layers_placers_lead_out_from_it_and_stop_at_one_met_twice;
+mod a_pane_of_glass_in_a_round_corner_is_rounded_with_it;
 mod a_point_lands_on_the_topmost_layer_that_takes_it_there;
 mod a_press_on_an_apps_tool_bar_leaves_the_keyboard_with_that_app_alone;
 mod a_transform_and_its_inverse_take_a_point_there_and_back;
