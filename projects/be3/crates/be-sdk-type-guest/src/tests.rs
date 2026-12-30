@@ -1875,7 +1875,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         let theirs = self.ancestors(remote);
         let Some(local) = local.filter(|local| !theirs.contains(local)) else {
             let Some((sealed, run)) = counted else {
-                return Resume::FastForward { to: remote };
+                return Resume::FastForward {
+                    to: remote,
+                    unanswered: Vec::new(),
+                };
             };
             let reach = self.reach();
             let from = self.goes_on_from(on);
@@ -1891,7 +1894,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     through,
                     numbered_here: false,
                 },
-                None => Resume::FastForward { to: remote },
+                None => Resume::FastForward {
+                    to: remote,
+                    unanswered: Vec::new(),
+                },
             };
         };
         let ours = self.ancestors(local);
@@ -1917,6 +1923,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             base,
             ours: local,
             theirs: remote,
+            unanswered: Vec::new(),
         }
     }
 

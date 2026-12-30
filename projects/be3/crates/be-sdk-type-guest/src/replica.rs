@@ -604,8 +604,9 @@ pub(crate) struct HeardSeal {
 struct Logged<Op> {
     sequence: u64,
     operation: Op,
-    /// This replica made it.
-    mine: bool,
+    /// The replica that made it, and the first of its local edits it holds.
+    origin: u64,
+    first: u64,
 }
 
 enum Then {
@@ -958,6 +959,10 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// Each origin's highest `through` in an entry the order passed over (below a barrier):
     /// a peer's layer committing as those edits leaves, as one the order holds does.
     passed_origins: BTreeMap<u64, u64>,
+    /// How far the heads being merged hold edits the server never answered, by their origin
+    /// (`Resume::Merge`): once merged the order holds them as if it had numbered them, and passes
+    /// over a copy that comes.
+    merging_unanswered: Vec<(u64, u64)>,
     /// The seals heard and not taken yet, in the order they came: past what this replica
     /// applied, or while the state's part or the content of the first is read.
     heard_seals: VecDeque<HeardSeal>,
@@ -1605,6 +1610,7 @@ where
             origins: BTreeMap::new(),
             origins_before: Vec::new(),
             passed_origins: BTreeMap::new(),
+            merging_unanswered: Vec::new(),
             visible: empty.clone(),
             confirmed: empty,
             pending: VecDeque::new(),
@@ -2069,20 +2075,9 @@ where
         origins
     }
 
-    /// Whether every replica passes over `entry` of `origin`, for holding local edits from
-    /// `first` that the order holds already, some at least: a copy its replica sent before its
-    /// device stopped came late, or came before what the replica sent since. Known of the
-    /// origins a base would name alone (`BaseState::KEPT_ORIGINS`), so a replica that opened on
-    /// one passes over the same.
+    /// Whether every replica passes over `entry` of `origin` (`held_by`).
     fn holds_already(&self, origin: u64, first: u64, entry: &Entry) -> bool {
-        let Some((through, at)) = self.origins.get(&origin) else {
-            return false;
-        };
-        let later = |(other, (_, noted)): (&u64, &(u64, u64))| (*noted, *other) > (*at, origin);
-        matches!(entry, Entry::Operation(_))
-            && first <= *through
-            && self.origins.iter().filter(|noted| later(*noted)).count()
-                < crate::wire::BaseState::KEPT_ORIGINS
+        held_by(&self.origins, origin, first, entry)
     }
 
     /// Whether some local edit through `through` waits here to be sent or numbered.
@@ -2152,10 +2147,20 @@ where
     }
 
     /// `content`, the type's session state, with how far the order holds each origin as of
-    /// `sequence`: the most recently numbered `BaseState::KEPT_ORIGINS` of them.
-    fn base_state(&self, content: Vec<u8>, part: Option<PartRef>, sequence: u64) -> Vec<u8> {
-        let mut origins: Vec<(u64, u64, u64)> = self
-            .origins_at(sequence)
+    /// `sequence`, and `unanswered`: the most recently numbered `BaseState::KEPT_ORIGINS` of them.
+    fn base_state(
+        &self,
+        content: Vec<u8>,
+        part: Option<PartRef>,
+        sequence: u64,
+        unanswered: &[(u64, u64)],
+    ) -> Vec<u8> {
+        let mut origins = self.origins_at(sequence);
+        for (origin, held) in unanswered {
+            let noted = origins.entry(*origin).or_default();
+            *noted = (*noted).max((*held, sequence));
+        }
+        let mut origins: Vec<(u64, u64, u64)> = origins
             .into_iter()
             .map(|(origin, (through, at))| (origin, through, at))
             .collect();
@@ -2217,16 +2222,20 @@ where
         &mut self,
         state: Vec<u8>,
         sequence: u64,
+        unanswered: &[(u64, u64)],
     ) -> Result<(Vec<u8>, Vec<PartRef>), Hash> {
         if state.len() <= largest_inline() {
-            return Ok((self.base_state(state, None, sequence), Vec::new()));
+            return Ok((
+                self.base_state(state, None, sequence, unanswered),
+                Vec::new(),
+            ));
         }
         let hash = Hash::of(&state);
         match self.state_parts.get(&hash) {
             Some(Upload::Put(part)) => {
                 let part = *part;
                 Ok((
-                    self.base_state(Vec::new(), Some(part), sequence),
+                    self.base_state(Vec::new(), Some(part), sequence, unanswered),
                     vec![part],
                 ))
             }
@@ -2302,7 +2311,7 @@ where
     /// Starts the journal from this holder's base: its last commit, the sequence it holds, and
     /// the session state as of it.
     fn rebase_journal(&mut self) {
-        let (state, parts) = match self.journal_state(self.sealed_state.clone(), self.sealed) {
+        let (state, parts) = match self.journal_state(self.sealed_state.clone(), self.sealed, &[]) {
             Ok(base) => base,
             Err(hash) => {
                 self.rebase_putting = Some(hash);
@@ -2823,7 +2832,7 @@ where
             // commit afresh and the order starts over.
             // It counts as a restart, and keeps how far the order holds each origin's edits.
             self.restarted();
-            let state = self.base_state(Vec::new(), None, self.sealed);
+            let state = self.base_state(Vec::new(), None, self.sealed, &[]);
             self.out.push(Effect::Rebase {
                 replica: self.id,
                 epoch: self.epoch,
@@ -3154,10 +3163,24 @@ where
     }
 
     /// The content becomes `content`, `head`'s, which holds the order through `through`, with
-    /// what was numbered after that applied again on top.
-    fn take_sealed(&mut self, head: CommitId, through: u64, state: Vec<u8>, content: C) {
+    /// what was numbered after that applied again on top, but for what `content` holds of it: the
+    /// edits of the origins `held` through the number there, one of which the order may number as
+    /// a merge that holds it unanswered is on its way.
+    fn take_sealed(
+        &mut self,
+        head: CommitId,
+        through: u64,
+        held: &[(u64, u64)],
+        state: Vec<u8>,
+        content: C,
+    ) {
         let shown = self.leave_shown(false);
         let mut content = content;
+        self.log.retain(|logged| {
+            let holds =
+                |(origin, held): &(u64, u64)| *origin == logged.origin && logged.first <= *held;
+            logged.sequence <= through || !held.iter().any(holds)
+        });
         for logged in self.log.iter().filter(|logged| logged.sequence > through) {
             content.apply(&logged.operation);
         }
@@ -3441,6 +3464,9 @@ where
                 self.seal_read_retry.settled();
                 self.run = seal.run;
                 let state = seal.state.as_deref();
+                let origins = state.and_then(crate::wire::BaseState::decode);
+                let origins = origins.map(|state| state.origins).unwrap_or_default();
+                let held: Vec<_> = origins.iter().map(|(of, held, _)| (*of, *held)).collect();
                 match state.map(|state| self.adopt_base_state(state, seal.through, Some(seal.head)))
                 {
                     Some(Some(state)) if !state.is_empty() => {
@@ -3452,7 +3478,7 @@ where
                     Some(Some(_)) | None => {}
                 }
                 let state = content.session_state();
-                self.take_sealed(seal.head, seal.through, state, content);
+                self.take_sealed(seal.head, seal.through, &held, state, content);
             }
             Then::FastForwardMerge { from, to } => {
                 let ancestor = next();
@@ -3781,7 +3807,7 @@ where
         };
         let numbered = numbered
             .map(|numbered| {
-                let (state, parts) = self.journal_state(numbered.state, numbered.through)?;
+                let (state, parts) = self.journal_state(numbered.state, numbered.through, &[])?;
                 Ok(JournalStart {
                     commit: Some(numbered.commit),
                     sequence: numbered.through,
@@ -3796,8 +3822,12 @@ where
             number: self.run.number + u64::from(merges),
             ..self.run
         };
+        let unanswered = match merges {
+            true => self.merging_unanswered.clone(),
+            false => Vec::new(),
+        };
         let journal = self
-            .journal_state(state, through)
+            .journal_state(state, through, &unanswered)
             .map(|(state, parts)| JournalStart {
                 commit: None,
                 sequence: through,
@@ -3951,7 +3981,7 @@ where
                 self.uncombined = true;
             }
             // Asked for again as the head was heard of: refused for good, it would be the same.
-            Resume::FastForward { to: onto } | Resume::Merge { theirs: onto, .. }
+            Resume::FastForward { to: onto, .. } | Resume::Merge { theirs: onto, .. }
                 if self.seal_refused_at == Some(self.applied)
                     && self.merge_refused_onto == Some(onto) => {}
             // Answered as the session ended, a seal past the server's entries it holds says
@@ -3988,11 +4018,18 @@ where
             // The head is made into what the order holds by a merge into it, unsealed work or
             // none: loaded as it is, everything in it would be new, and what the order numbers
             // after it (edits on their way here, and peers') would name nothing in it.
-            Resume::FastForward { to } => {
+            Resume::FastForward { to, unanswered } => {
+                self.merging_unanswered = unanswered;
                 let from = self.ordered.map(|ordered| ordered.commit).or(self.base);
                 self.read(vec![from, Some(to)], Then::FastForwardMerge { from, to });
             }
-            Resume::Merge { base, ours, theirs } => {
+            Resume::Merge {
+                base,
+                ours,
+                theirs,
+                unanswered,
+            } => {
+                self.merging_unanswered = unanswered;
                 let commits = match unsealed {
                     true => vec![base, Some(theirs)],
                     false => vec![base, Some(ours), Some(theirs)],
@@ -4156,8 +4193,15 @@ where
                 self.uncombined = false;
                 let state = value.session_state();
                 self.run.number += 1;
+                let unanswered = std::mem::take(&mut self.merging_unanswered);
+                for (origin, held) in &unanswered {
+                    self.note_origin(*origin, *held, through, through);
+                    if *origin == self.origin {
+                        self.own_through = self.own_through.max(*held);
+                    }
+                }
                 self.merge_kept = (!held).then_some(head);
-                self.take_sealed(head, through, state, value);
+                self.take_sealed(head, through, &unanswered, state, value);
                 self.lacking.sealed(through, held, head);
                 self.prune_state_parts();
                 self.owes_since = None;
@@ -4673,7 +4717,7 @@ where
                                 );
                             }
                             self.confirmed.apply(&operation);
-                            self.log_operation(sequence, operation, mine);
+                            self.log_operation(sequence, operation, (op.id.origin, first));
                         } else if payload
                             .part()
                             .is_none_or(|part| part.length() <= LARGEST_PART)
@@ -4787,14 +4831,15 @@ where
         }
     }
 
-    fn log_operation(&mut self, sequence: u64, operation: C::Op, mine: bool) {
+    fn log_operation(&mut self, sequence: u64, operation: C::Op, (origin, first): (u64, u64)) {
         if self.log.len() >= LOG_LIMIT {
             self.log.pop_front();
         }
         self.log.push_back(Logged {
             sequence,
             operation,
-            mine,
+            origin,
+            first,
         });
     }
 
@@ -4896,7 +4941,7 @@ where
         }
         match entry {
             Entry::Operation(payload) => {
-                self.apply_operation(op, mine, payload, passed);
+                self.apply_operation(op, first, payload, passed);
                 // The edit may have brought what does not read, or taken away the last of it.
                 self.misread = self.confirmed.misread();
             }
@@ -4996,8 +5041,9 @@ where
         self.diverged = true;
     }
 
-    fn apply_operation(&mut self, op: SessionOp, mine: bool, payload: Payload, passed: bool) {
+    fn apply_operation(&mut self, op: SessionOp, first: u64, payload: Payload, passed: bool) {
         let id = op.id;
+        let mine = id.origin == self.origin;
         let sequence = op.sequence;
         let readable = payload
             .part()
@@ -5013,7 +5059,7 @@ where
             return self.passed(&op, mine);
         };
         self.applied = sequence;
-        self.log_operation(sequence, operation.clone(), mine);
+        self.log_operation(sequence, operation.clone(), (id.origin, first));
         if mine && let Some(sent) = self.forget_sent(id) {
             let unchanged = sent.operation.as_ref().is_some_and(|submitted| {
                 C::encode_operation(submitted) == C::encode_operation(&operation)
@@ -5162,7 +5208,7 @@ where
             // a stash. The replacement's own replica keeps what anyone had numbered since, as
             // whoever made it may be gone.
             let after_base = (self.log.iter())
-                .any(|logged| (mine || logged.mine) && logged.sequence > op.base)
+                .any(|logged| (mine || logged.origin == self.origin) && logged.sequence > op.base)
                 || mine && replaced_before > op.base;
             let unsaved = !self.pending.is_empty() || !self.unsent.is_empty() || after_base;
             // The tentative layer was never written, so is not kept.
@@ -5646,7 +5692,7 @@ where
         let reload = PendingReload {
             commit,
             replaced,
-            state: self.base_state(state, None, self.applied),
+            state: self.base_state(state, None, self.applied, &[]),
             reply,
             through,
         };
@@ -7548,6 +7594,22 @@ fn replayed_part(entry: &be_sdk_type_api::JournalEntry) -> Option<PartRef> {
     needed_part(entry.base, entry.floor, &submitted.entry)
 }
 
+/// Whether every replica passes over `entry` of `origin`, for holding local edits from
+/// `first` that the order holds already by `origins`, some at least: a copy its replica sent before
+/// its device stopped came late, or came before what the replica sent since. Known of the
+/// origins a base would name alone (`BaseState::KEPT_ORIGINS`), so a replica that opened on
+/// one passes over the same.
+fn held_by(origins: &BTreeMap<u64, (u64, u64)>, origin: u64, first: u64, entry: &Entry) -> bool {
+    let Some((through, at)) = origins.get(&origin) else {
+        return false;
+    };
+    let later = |(other, (_, noted)): (&u64, &(u64, u64))| (*noted, *other) > (*at, origin);
+    matches!(entry, Entry::Operation(_))
+        && first <= *through
+        && origins.iter().filter(|noted| later(*noted)).count()
+            < crate::wire::BaseState::KEPT_ORIGINS
+}
+
 /// What `replay` replays: `journal` past `held`, the last of its numbers the content holds
 /// already, with the commits it needs.
 pub(crate) struct Replay {
@@ -7591,15 +7653,31 @@ pub(crate) fn replay<C: LiveEdit + Clone + Default>(
                 parts: &parts,
                 log: Vec::new(),
             };
+            let state = crate::wire::BaseState::decode(&base.state);
+            let mut origins: BTreeMap<u64, (u64, u64)> = state
+                .into_iter()
+                .flat_map(|state| state.origins)
+                .map(|(origin, through, at)| (origin, (through, at)))
+                .collect();
             let mut entries = Vec::new();
             for entry in &journal.entries {
-                let Some(Submitted { entry: ordered, .. }) = Submitted::decode(&entry.payload)
+                let Some(Submitted {
+                    first,
+                    through,
+                    entry: ordered,
+                }) = Submitted::decode(&entry.payload)
                 else {
                     return Err("a journal entry this build cannot read".into());
                 };
-                if entry.sequence <= base.sequence || below_floor(entry.base, entry.floor, &ordered)
+                if entry.sequence <= base.sequence
+                    || below_floor(entry.base, entry.floor, &ordered)
+                    || held_by(&origins, entry.origin, first, &ordered)
                 {
                     continue;
+                }
+                let noted = origins.entry(entry.origin).or_default();
+                if through >= noted.0 {
+                    *noted = (through, entry.sequence);
                 }
                 if let Some(commit) = replaying.reloads(entry, &ordered)
                     && !commits.contains_key(&commit)
