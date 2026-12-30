@@ -124,19 +124,17 @@ fn a_thumbnail_drawn_again_with_the_same_picture_uploads_only_its_header_and_rea
             .iter()
             .any(|contact| contact.account == guest.session.account && contact.record.is_some())
     });
-    set_access(
+    drop(set_access(
         block,
         guest.session.account,
         be_block_graph::Access::Edit,
-        |_| {},
-    );
+    ));
     flush_and_send();
-    set_access(
+    drop(set_access(
         block,
         guest.session.account,
         be_block_graph::Access::None,
-        |_| {},
-    );
+    ));
     flush_and_send();
     assert_eq!(status().error, None);
 

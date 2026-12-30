@@ -302,9 +302,8 @@ impl StackState {
         if let Some(block) = confirmed_leave(self.leaving, shown)
             && self.leave_answers.is_none()
         {
-            let (answers, post) = crate::desk().mailbox(StackState::left);
-            be_host_stack::leave(block, move |left| post.send(left));
-            self.leave_answers = Some(answers);
+            let left = be_host_stack::calls::leave(block);
+            self.leave_answers = Some(crate::request(left, StackState::left));
             self.leave_refused = None;
         }
     }
@@ -344,10 +343,10 @@ impl StackState {
     /// Approves the pairing request `from` with the `code` the other device shows.
     pub fn approve_pairing(&mut self, from: u64, code: String) {
         self.pairing_refused.remove(&from);
-        let (answers, post) = crate::desk().mailbox(move |stack: &mut StackState, approved| {
+        let approved = be_host_stack::calls::approve_pairing(from, code);
+        let answers = crate::request(approved, move |stack, approved| {
             stack.pairing_approved(from, approved)
         });
-        be_host_stack::approve_pairing(from, code, move |approved| post.send(approved));
         self.pairing_answers.insert(from, answers);
     }
 

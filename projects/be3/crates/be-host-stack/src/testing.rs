@@ -248,7 +248,7 @@ impl Harness {
     pub fn invite(&self, sign_in: SignIn, name: &str) -> Member {
         let runtime = runtime();
         let link = runtime
-            .block_on(crate::invite())
+            .block_on(crate::calls::create_invitation())
             .expect("the stack makes an invitation");
         let code = crate::invite_link::InviteLink::parse(&link)
             .expect("the invitation parses")

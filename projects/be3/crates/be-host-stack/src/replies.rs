@@ -13,6 +13,9 @@ pub(crate) struct Reply<T: 'static>(Option<Box<dyn FnOnce(T) + Send>>);
 /// Why a command carrying a reply is refused at once: no stack runs to answer it.
 pub(crate) const NO_STACK: &str = "Open an organization first.";
 
+/// What a caller that waits hears of a command dropped unanswered (`pair`).
+const STOPPED: &str = "The organization was closed before this was answered.";
+
 /// What a command's reply is answered with when no stack runs to answer it.
 pub(crate) trait Refusal {
     fn refused() -> Self;
@@ -67,6 +70,20 @@ pub(crate) fn expect_or<T>(
         return Reply(None);
     }
     Reply::new(reply)
+}
+
+/// A reply and what it is answered with, for a caller that waits: an error too once it is dropped
+/// unanswered.
+pub(crate) fn pair<T: Send + 'static>() -> (
+    Reply<Result<T, String>>,
+    impl crate::Request<Result<T, String>>,
+) {
+    let (sender, answer) = tokio::sync::oneshot::channel();
+    let reply = expect(move |answer| {
+        let _ = sender.send(answer);
+    });
+    let answered = async move { answer.await.unwrap_or_else(|_| Err(STOPPED.to_owned())) };
+    (reply, answered)
 }
 
 impl<T: Send> Reply<T> {

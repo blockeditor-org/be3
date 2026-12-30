@@ -15,7 +15,7 @@ fn a_flush_that_runs_ahead_of_an_edit_waiting_behind_a_revoke_seals_it_once_it_r
     wait_for_count(block, 1);
     flush_and_send();
     runtime()
-        .block_on(crate::create_agent("Helper".to_owned()))
+        .block_on(create_agent("Helper".to_owned(), None))
         .expect("the agent is made");
     let agent = crate::wait_until("the agent is a contact", |shared| {
         shared
@@ -24,12 +24,12 @@ fn a_flush_that_runs_ahead_of_an_edit_waiting_behind_a_revoke_seals_it_once_it_r
             .find(|contact| contact.display_name == "Helper" && contact.record.is_some())
             .map(|contact| contact.account)
     });
-    set_access(block, agent, be_block_graph::Access::Edit, |_| {});
+    drop(set_access(block, agent, be_block_graph::Access::Edit));
     flush_and_send();
     let before = crate::node(block).and_then(|node| node.head);
 
     harness.relay().hold_answers(true);
-    set_access(block, agent, be_block_graph::Access::None, |_| {});
+    drop(set_access(block, agent, be_block_graph::Access::None));
     add(block, 2);
     flush();
     harness.relay().hold_answers(false);

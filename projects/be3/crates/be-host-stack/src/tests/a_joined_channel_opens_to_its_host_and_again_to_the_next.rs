@@ -27,7 +27,11 @@ fn a_joined_channel_opens_to_its_host_and_again_to_the_next() {
     );
     flush();
     for host in [&first, &second] {
-        set_access(block, host.account(), be_block_graph::Access::Edit, |_| {});
+        drop(set_access(
+            block,
+            host.account(),
+            be_block_graph::Access::Edit,
+        ));
     }
     flush_and_send();
     assert_eq!(status().error, None);
