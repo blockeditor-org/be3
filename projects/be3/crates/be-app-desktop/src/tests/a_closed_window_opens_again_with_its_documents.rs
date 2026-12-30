@@ -33,7 +33,12 @@ fn a_closed_window_opens_again_with_its_documents() {
         fixture.test.store().add_block(info);
     }
     show(&mut fixture, (letter, SHOWN_TYPE), None, None);
-    show(&mut fixture, (reply, SHOWN_TYPE), None, Some(letter));
+    let children = fixture.test.children();
+    let placed = children.iter().find(|placed| {
+        matches!(placed.content, ChildContent::Block { block_id, .. } if block_id == letter)
+    });
+    let from = placed.expect("the letter is placed").child;
+    show(&mut fixture, (reply, SHOWN_TYPE), None, Some(from));
     let was = fixture.placed_blocks();
     assert_eq!(was.len(), 1, "a link opens in the window it is in");
     assert_eq!(closes(&fixture, "dock.tab.").len(), 2);

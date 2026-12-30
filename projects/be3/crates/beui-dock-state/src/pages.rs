@@ -64,8 +64,8 @@ impl DockState {
         beneath.filter_map(|entry| self.shown_tab(entry)).collect()
     }
 
-    /// The pages of the tab `tab` is in, from the first to the one shown, each by the tab it is named
-    /// after: `tab` alone where none lies over it, and none once the one shown lies beneath it.
+    /// The pages that lie over one another where `tab` is among them, from the first to the one
+    /// shown, each by the tab it goes by: `tab` alone where it lies among none.
     pub fn pages_with(&self, tab: TabId) -> Vec<TabId> {
         let Some((leaf, _)) = self.layer(tab) else {
             return vec![tab];
