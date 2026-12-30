@@ -205,7 +205,7 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
   rest is laid out below it. On a phone the page fills the screen, as what the system covers at its
   edges is offered with the bar's: the page fades out from beneath the bar's edge to the screen's, so
   that the clock is read over it (on e-paper, which fades nothing, it ends above the bar). The bar comes before the page for the keyboard, and has
-  back and the page's icon and title, which opens the switcher, a sheet. Beside the title there is room
+  back and the page's icon and title, with an arrow behind it, which opens the switcher, a sheet. Beside the title there is room
   for one pinned icon, the menu's first (Undo); the rest are in the menu (`ToolbarRoom::Named`). As a page
   slides, held or by itself, the bar goes with it all the way (`BarEnds`): the pieces beside the title grow
   and shrink from those of one page to those of the other, and one title is gone before the other comes. On e-paper it is of one page
