@@ -245,7 +245,7 @@ fn thing(index: usize) -> CanvasEntity {
                     CanvasSample::new(world(along - 0.5, (along * 9.0).sin() * 0.5), 0.5)
                 })
                 .collect::<Vec<_>>();
-            CanvasEntity::pen(&points)
+            CanvasEntity::pen(&points, 1.0)
         }
     };
     entity = entity.with_id(Uuid::from_u128(index as u128 + 1));

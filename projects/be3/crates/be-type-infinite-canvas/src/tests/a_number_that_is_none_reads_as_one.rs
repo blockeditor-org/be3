@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::{CanvasArea, CanvasSample, Entity, PathPoint};
+use crate::{CanvasArea, Entity, PathPoint, PenStep};
 use be_block_model::{List, ObjectId, Placed};
 
 /// Another build, or a damaged one, may store anything: what is read of it can be drawn.
@@ -21,6 +21,11 @@ fn a_number_that_is_none_reads_as_one() {
             handle_in: Some(odd),
             handle_out: None,
         };
+        let far = PenStep {
+            x: i32::MAX,
+            y: i32::MIN,
+            pressure: i16::MAX,
+        };
         let id = Uuid::new_v4();
         let entity = Entity {
             shape: Some(shape),
@@ -31,7 +36,7 @@ fn a_number_that_is_none_reads_as_one() {
                 size: odd,
             },
             path: [point.clone(), point].into_iter().collect(),
-            stroke: vec![CanvasSample::new(odd, bad), CanvasSample::default()].into(),
+            stroke: vec![far; 3].into(),
             stroke_width: bad,
             opacity: bad,
             ..Entity::default()

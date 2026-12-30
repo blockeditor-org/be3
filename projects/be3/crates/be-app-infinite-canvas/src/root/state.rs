@@ -244,6 +244,8 @@ pub(crate) enum Gesture {
     Pen {
         id: Uuid,
         samples: Vec<CanvasSample>,
+        /// The camera's scale as it began, which says how finely it is kept.
+        zoom: f32,
         predicted: Option<CanvasPoint>,
         ink: Option<crate::freehand::Ink>,
     },
@@ -1638,7 +1640,9 @@ impl CanvasState {
                 }
                 None => {}
             },
-            Gesture::Pen { id, samples, .. } => {
+            Gesture::Pen {
+                id, samples, zoom, ..
+            } => {
                 let written = &self.cells.value().written_points;
                 let from = written.get();
                 if from >= 2 && self.holds(*id) {
@@ -1649,7 +1653,7 @@ impl CanvasState {
                         });
                     }
                 } else if let [start, _, ..] = samples[..] {
-                    let entity = pen_entity(samples, self.default_style());
+                    let entity = pen_entity(samples, *zoom, self.default_style());
                     self.put_live(vec![seeded(entity, *id, start.at())], &Rasters::new());
                 }
                 written.set(samples.len());
@@ -3590,9 +3594,11 @@ impl CanvasState {
                     self.selection.set(HashSet::from([created]));
                 }
             }
-            Gesture::Pen { id, samples, .. } => {
+            Gesture::Pen {
+                id, samples, zoom, ..
+            } => {
                 if let Some(start) = samples.first() {
-                    let entity = pen_entity(&samples, self.default_style());
+                    let entity = pen_entity(&samples, zoom, self.default_style());
                     self.put_live(vec![seeded(entity, id, start.at())], &Rasters::new());
                     self.select_added(id, CanvasShape::Freehand);
                 }

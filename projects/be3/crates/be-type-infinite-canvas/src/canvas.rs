@@ -249,6 +249,91 @@ impl CanvasSample {
     }
 }
 
+const PEN_STEPS_A_POINT: f32 = 32.0;
+const PEN_PRESSURES: f32 = 255.0;
+
+/// How far a pen went since the sample before, the first since where the stroke began, in whole
+/// steps, whose size is the stroke's `stretch`: a third of the bytes that its places would take.
+/// It never gains a field, as a `Series` can't say what a build does not know: whatever else a pen
+/// tells is a series of its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct PenStep {
+    pub x: i32,
+    pub y: i32,
+    /// How much harder it pressed, in 255ths.
+    pub pressure: i16,
+}
+
+/// The place that some steps lead to.
+#[derive(Clone, Copy, Default)]
+struct PenPlace {
+    x: i64,
+    y: i64,
+    pressure: i64,
+}
+
+impl PenPlace {
+    fn of(sample: CanvasSample) -> Self {
+        Self {
+            x: sample.x.round() as i64,
+            y: sample.y.round() as i64,
+            pressure: (sample.pressure.clamp(0.0, 1.0) * PEN_PRESSURES).round() as i64,
+        }
+    }
+
+    fn after(self, step: PenStep) -> Self {
+        Self {
+            x: self.x.saturating_add(step.x.into()),
+            y: self.y.saturating_add(step.y.into()),
+            pressure: self.pressure.saturating_add(step.pressure.into()),
+        }
+    }
+
+    fn sample(self) -> CanvasSample {
+        CanvasSample {
+            x: self.x as f32,
+            y: self.y as f32,
+            pressure: (self.pressure as f32 / PEN_PRESSURES).clamp(0.0, 1.0),
+        }
+    }
+}
+
+impl PenStep {
+    fn between(from: PenPlace, to: PenPlace) -> Self {
+        let by =
+            |from: i64, to: i64, least: i64, most: i64| to.saturating_sub(from).clamp(least, most);
+        let far = |from, to| by(from, to, i32::MIN.into(), i32::MAX.into()) as i32;
+        Self {
+            x: far(from.x, to.x),
+            y: far(from.y, to.y),
+            pressure: by(from.pressure, to.pressure, i16::MIN.into(), i16::MAX.into()) as i16,
+        }
+    }
+
+    /// The steps through `samples`, which are in steps, on from what `held` lead to.
+    fn through(held: &[Self], samples: &[CanvasSample]) -> Vec<Self> {
+        let last = (held.iter()).fold(PenPlace::default(), |at, step| at.after(*step));
+        (samples.iter())
+            .scan(last, |at, sample| {
+                let step = Self::between(*at, PenPlace::of(*sample));
+                *at = at.after(step);
+                Some(step)
+            })
+            .collect()
+    }
+
+    /// Where `steps` lead, in steps from where the stroke began.
+    fn samples(steps: &[Self]) -> Vec<CanvasSample> {
+        (steps.iter())
+            .scan(PenPlace::default(), |at, step| {
+                *at = at.after(*step);
+                Some(at.sample())
+            })
+            .collect()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct CanvasBinding {
@@ -881,7 +966,7 @@ pub struct Entity {
     pub block: Option<BlockRef>,
     pub scale: f32,
     pub path: List<PathPoint>,
-    pub stroke: Series<CanvasSample>,
+    pub stroke: Series<PenStep>,
     /// Where the points of `path` and `stroke` lie in its own space.
     pub stretch: CanvasStretch,
     pub start_binding: Option<CanvasBinding>,
@@ -967,7 +1052,7 @@ impl Entity {
                 (entity.path.iter())
                     .map(|point| (ObjectId::from_uuid(point.id), PathPoint::of(*point))),
             ),
-            stroke: entity.stroke.clone().into(),
+            stroke: PenStep::through(&[], &entity.stroke).into(),
             stretch: entity.stretch,
             start_binding: entity.bindings[0],
             end_binding: entity.bindings[1],
@@ -1052,7 +1137,7 @@ impl Entity {
         let Some(shape) = self.shape else {
             let made = CanvasEntity {
                 path: path.collect(),
-                stroke: self.stroke.to_vec(),
+                stroke: PenStep::samples(&self.stroke),
                 stretch: self.stretch,
                 ..CanvasEntity::blank(id.as_uuid(), CanvasShape::Path)
             }
@@ -1088,7 +1173,7 @@ impl Entity {
             block: self.block.map(|block| block.0),
             scale: self.scale,
             path: path.collect(),
-            stroke: self.stroke.to_vec(),
+            stroke: PenStep::samples(&self.stroke),
             stretch: self.stretch,
             bindings: [self.start_binding, self.end_binding],
             text: self.text.clone(),
@@ -1673,7 +1758,8 @@ impl Canvas {
         let added: Vec<CanvasSample> = (samples.iter())
             .map(|sample| sample.moved_to(stroke.inside(sample.at())))
             .collect();
-        (Entity::STROKE.append(object, held, &added))
+        let steps = content.fields_of(object).field(Entity::STROKE);
+        (Entity::STROKE.append(object, held, &PenStep::through(&steps, &added)))
             .into_iter()
             .collect()
     }
@@ -1767,9 +1853,9 @@ fn update_entity(
         changes.extend(path_changes(id, &stored.path, &update.path));
     }
     if shown.stroke != update.stroke
-        && let Some(change) = content
-            .series(id, Entity::STROKE)
-            .and_then(|stroke| Entity::STROKE.update(id, stroke, &update.stroke))
+        && let Some(change) = content.series(id, Entity::STROKE).and_then(|stroke| {
+            Entity::STROKE.update(id, stroke, &PenStep::through(&[], &update.stroke))
+        })
     {
         changes.push(change);
     }
@@ -2138,12 +2224,20 @@ impl CanvasEntity {
         self
     }
 
-    /// What a pen that went through `samples` of the canvas leaves.
-    pub fn pen(samples: &[CanvasSample]) -> Self {
+    /// What a pen that went through `samples` of the canvas leaves, seen as large as `zoom` when it
+    /// was drawn. It is kept to the 32nd of a point of what was seen, or finer.
+    pub fn pen(samples: &[CanvasSample], zoom: f32) -> Self {
         let first = samples.first().map(|first| first.at());
         let mut stroke = Self::blank_at(CanvasShape::Freehand, first);
+        // A power of two, so whole units stay whole.
+        let step = (-(zoom * PEN_STEPS_A_POINT).log2().ceil()).exp2();
+        stroke.stretch = CanvasStretch {
+            by: CanvasPoint::new(step, step),
+            ..CanvasStretch::default()
+        }
+        .told();
         stroke.stroke = (samples.iter())
-            .map(|sample| sample.moved_to(stroke.inside(sample.at())))
+            .map(|sample| PenPlace::of(sample.moved_to(stroke.inside(sample.at()))).sample())
             .collect();
         stroke.surround_points();
         stroke

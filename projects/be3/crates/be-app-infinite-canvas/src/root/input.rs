@@ -155,6 +155,7 @@ impl CanvasState {
                 self.begin_gesture(Some(Gesture::Pen {
                     id: Uuid::new_v4(),
                     samples: vec![CanvasSample::new(world, pressure)],
+                    zoom: self.scale(),
                     predicted: None,
                     ink,
                 }));
