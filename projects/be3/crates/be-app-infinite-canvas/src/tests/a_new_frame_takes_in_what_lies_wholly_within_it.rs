@@ -62,6 +62,11 @@ fn a_new_frame_takes_in_what_lies_wholly_within_it() {
         holders(&editor, [members[0].id, crossing.id, locked.id, deeper.id]),
         [Some(group.id), Some(around.id), Some(around.id), None]
     );
+    let place = |id| framed.iter().position(|held| held.id == id);
+    assert!(
+        place(frame.id) < place(crossing.id),
+        "what lay over the lowest of them still does"
+    );
     for held in &before {
         let now = framed.iter().find(|now| now.id == held.id).unwrap();
         assert_eq!(now.transform(), held.transform());
