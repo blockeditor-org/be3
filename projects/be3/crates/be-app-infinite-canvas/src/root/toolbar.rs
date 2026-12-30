@@ -59,13 +59,8 @@ pub(crate) const STAGE: &str = "stage";
 pub(crate) const TOOLS: &str = "tools";
 pub(crate) const ZOOM: &str = "zoom";
 
-pub(crate) fn tools_open(state: CanvasState, shown: Memo<bool>) -> Memo<bool> {
-    let previewing = state.previewing();
-    create_memo(move || shown.get() && !previewing)
-}
-
 #[component]
-pub(crate) fn ToolBar(state: CanvasState, open: Memo<bool>, size: Signal<Vec2>) -> NodeId {
+pub(crate) fn ToolBar(state: CanvasState, size: Signal<Vec2>) -> NodeId {
     let bar = use_dock_bar();
     let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
     let actions = use_context::<CanvasActions>().expect("the canvas provides its actions");
@@ -75,70 +70,48 @@ pub(crate) fn ToolBar(state: CanvasState, open: Memo<bool>, size: Signal<Vec2>) 
             .filter(|index| TOOLS_SHOWN[*index].0.belongs_to(profile))
             .collect::<Vec<usize>>()
     });
+    let tools = actions.clone();
     let block_button = NodeRef::new();
     let add_block = move || state.open_block_picker_at(block_button);
+    let pill = view! {
+        <DockBarSurface label="Tools" @test_id={"infinite-canvas.dock"}>||
+            <Frame @test_id={"infinite-canvas.dock.grip"}>
+                <DockBarGrip />
+            </Frame>
+            <ToggleButton
+                icon_only=true
+                action={actions.tool_lock.clone()}
+                @test_id={"infinite-canvas.dock.tool-lock"}
+            />
+            <ForEach value={tool_keys}>|index: usize| {
+                let actions = tools.clone();
+                view! {
+                    <ToolChoice state actions index />
+                }
+            }</ForEach>
+            <Button
+                icon_only=true
+                @node_ref={&block_button}
+                label="Block"
+                glyph={actions.add_block.glyph()}
+                disabled={actions.add_block.disabled()}
+                @test_id={"infinite-canvas.dock.block"}
+                on_click={add_block}
+            />
+            <Separator direction={move || direction.get().across()} length=Size::Md />
+            <ToggleButton
+                icon_only=true
+                action={actions.ignore_touch.clone()}
+                @test_id={"infinite-canvas.dock.ignore-touch"}
+            />
+        </DockBarSurface>
+    };
+    let measured = measure(pill);
     create_effect(move || {
-        if !open.get() {
-            size.set(Vec2::ZERO);
-        }
+        let measured = measured.get();
+        size.set(measured.map_or(Vec2::ZERO, |measured| measured.size()));
     });
-    let content = Render::new(move |()| {
-        let tools = actions.clone();
-        let pill = view! {
-            <DockBarSurface label="Tools" @test_id={"infinite-canvas.dock"}>||
-                <Frame @test_id={"infinite-canvas.dock.grip"}>
-                    <DockBarGrip />
-                </Frame>
-                <ToggleButton
-                    icon_only=true
-                    action={actions.tool_lock.clone()}
-                    @test_id={"infinite-canvas.dock.tool-lock"}
-                />
-                <ForEach value={tool_keys}>|index: usize| {
-                    let actions = tools.clone();
-                    view! {
-                        <ToolChoice state actions index />
-                    }
-                }</ForEach>
-                <Button
-                    icon_only=true
-                    @node_ref={&block_button}
-                    label="Block"
-                    glyph={actions.add_block.glyph()}
-                    disabled={actions.add_block.disabled()}
-                    @test_id={"infinite-canvas.dock.block"}
-                    on_click={add_block}
-                />
-                <Separator direction={move || direction.get().across()} length=Size::Md />
-                <ToggleButton
-                    icon_only=true
-                    action={actions.ignore_touch.clone()}
-                    @test_id={"infinite-canvas.dock.ignore-touch"}
-                />
-            </DockBarSurface>
-        };
-        let measured = measure(pill);
-        create_effect(move || {
-            let shown = match open.get() {
-                true => measured
-                    .get()
-                    .map_or(Vec2::ZERO, |measured| measured.size()),
-                false => Vec2::ZERO,
-            };
-            size.set(shown);
-        });
-        pill
-    })
-    .once();
-    view! {
-        <Layers>
-            <KeepAlive>
-                <Show value={open}>
-                    <Kept>{content.call(())}</Kept>
-                </Show>
-            </KeepAlive>
-        </Layers>
-    }
+    pill
 }
 
 #[component]
@@ -211,26 +184,6 @@ pub(crate) fn SelectionDock(
                 <SelectionTools state layout direction />
             </Show>
         </Frame>
-    }
-}
-
-#[component]
-pub(crate) fn ZoomBar(state: CanvasState, open: Memo<bool>) -> NodeId {
-    let editor = state.editor();
-    let content = Render::new(move |()| {
-        view! {
-            <be_sdk_beui::ZoomBar editor />
-        }
-    })
-    .once();
-    view! {
-        <Layers>
-            <KeepAlive>
-                <Show value={open}>
-                    <Kept>{content.call(())}</Kept>
-                </Show>
-            </KeepAlive>
-        </Layers>
     }
 }
 

@@ -202,6 +202,9 @@ pub mod types {
         #[default]
         None,
         Drawn,
+        /// A child of the view draws it instead: the view keeps its bars declared with what is in
+        /// them, unseen, and has them back in the frame the child leaves.
+        Held,
     }
 
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]

@@ -1,3 +1,4 @@
+use be_sdk_beui::FrameChrome;
 use be_sdk_beui::testing::Host;
 use std::collections::{BTreeMap, HashSet};
 
@@ -31,6 +32,7 @@ use be_type_infinite_canvas::CanvasContent;
 mod a_block_a_few_pixels_wide_is_shown_as_its_card;
 mod a_block_picker_opened_at_a_point_of_the_canvas_moves_with_it;
 mod a_canvas_copy_names_its_blocks_only_in_refs;
+mod a_canvas_hides_its_tools_while_a_child_holds_its_chrome;
 mod a_canvas_paste_refuses_refs_that_do_not_match_its_blocks;
 mod a_canvas_placed_in_another_block_shows_the_whole_of_its_drawing;
 mod a_canvas_placed_to_work_in_before_it_loads_shows_the_whole_of_its_drawing_once_it_has;

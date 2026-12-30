@@ -596,11 +596,12 @@ impl State {
         })
     }
 
-    /// Whether the dock draws `bar`: not one hidden, nor one it lends that the host shows.
-    fn draws(&self, state: &DockState, bar: TabId) -> bool {
+    /// Whether the dock draws `bar`: not one hidden, nor one of chrome that doesn't show, nor one it
+    /// lends that the host shows.
+    pub(super) fn draws(&self, state: &DockState, bar: TabId) -> bool {
         let taken =
             (self.bars_lent).is_some_and(|lent| lent.taken.with(|taken| taken.contains(&bar)));
-        !state.is_bar_hidden(bar) && !taken
+        !state.is_bar_hidden(bar) && !taken && self.bar_shown.call(bar)
     }
 
     fn keeps_beside(&self, state: &DockState, bar: TabId) -> bool {

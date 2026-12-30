@@ -1,4 +1,5 @@
 use be_sdk_beui::Editor;
+use be_sdk_beui::FrameChrome;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::Key;
 use be_sdk_beui::testing::Host;

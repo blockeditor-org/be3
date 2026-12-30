@@ -67,7 +67,10 @@ shortcut or the palette with `DialogAnchor::Rect` points at its tab.
 An editor draws its own chrome inside the frame. `editor.chrome_shown()` says
 whether the host is showing this instance's chrome at all; a sidebar hides
 when it reads false. That keeps one code path right for a tab, a block edited
-live inside a canvas and a slide inside a deck.
+live inside a canvas and a slide inside a deck. Mark panes and bars `chrome`
+for it (below). The PDF and the deterministic game leave out their whole dock
+instead, as no child takes their frame, and the presentation lays its stage out
+in another way without it.
 
 Name the node your content is in once with `editor.content(&node_ref)`. The
 framework reports its rectangle after every layout; the host pans, zooms and
@@ -93,7 +96,7 @@ view! {
 ```
 
 The stage is bare and focused, every pane of a dock with a stage is locked, a
-`chrome` pane leaves while the frame hides the chrome, the split gives the
+`chrome` pane leaves and a `chrome` `DockBar` stays declared but doesn't show while the frame hides the chrome, the split gives the
 panel `SIDE_PANEL_WIDTH` so the stage takes what the frame gains, and the
 panel's body is the standard panel (a `Scroll`, padding). Give an id
 only to what the code names: the stage's tab when a `DockBar` hangs from it, a
