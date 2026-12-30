@@ -443,7 +443,7 @@ struct ChildPlacement
   4 clip
   5 own_frame
   6 top_bar
-  7 corner_radius
+  7 retired corner_radius
   8 layer
   9 mode
   10 intrinsic
@@ -458,6 +458,7 @@ struct ChildPlacement
   19 keyboard_ask
   20 stands
   21 insets
+  22 corner_radii
 
 struct ChildPlacements
   1 instance
