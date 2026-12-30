@@ -230,14 +230,20 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
     .expect("a GPU draws the window");
     let gpu = window.setup();
     let (mut document, mut surfaces) = Surfaces::document(false, Some([12, 14, 20, 255]));
+    // The same layers in a window that keeps nothing of its frames.
+    let (mut anew, mut unkept) = Surfaces::document(false, Some([12, 14, 20, 255]));
     let mut setup =
         be_lib_window_system::app::Setup::new(be_lib_window_system::app::Waker::new(|| {}));
     window.provide(&mut setup);
     let display = be_wasm_host::Display::pending();
     display.connect(gpu.device.clone(), gpu.queue.clone());
     surfaces.connect(&setup, &display);
-    let context = beui_host::native::context();
-    context.set_pixels_per_point(scale);
+    unkept.connect(&setup, &display);
+    let [context, beside] = std::array::from_fn(|_| {
+        let context = beui_host::native::context();
+        context.set_pixels_per_point(scale);
+        context
+    });
     let screen = Rect::from_min_size(Pos2::ZERO, vec2(pixels.0 as f32, pixels.1 as f32) / scale);
     let mut random = Random(0x51ed_270b);
     // An app's screen, the header over it, a second app's small view and the root's own surface.
@@ -259,12 +265,26 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
     let (mut open, mut laid) = ([true; 3], [true; 2]);
     // The first three surfaces from the bottom up, and which slabs are turned, so not glass.
     let (mut order, mut turned) = ([0, 1, 2], [false; 2]);
-    let steps = 150;
+    let steps = 300;
     let mut wrong = Vec::new();
     let mut partly = 0;
     for step in 0..steps {
         let mut done = Vec::new();
-        for _ in 0..1 + random.below(3) {
+        // Half the time what lies on the glass is scrolled, as the rows of a sheet are, and the page
+        // under it changes now and then.
+        let scrolled = glass && step / 10 % 2 == 1;
+        if scrolled {
+            (laid[1], turned[1]) = (true, false);
+            let rows = [20, step as u32 % 10 * 3, pixels.0 - 60, pixels.1 - 80];
+            presented[3].present(&gpu, rows, [40, 40, 90, 130]);
+            done.push("scrolled".to_owned());
+            if step % 4 == 0 {
+                presented[0].present_part(&gpu, &mut random);
+                done.push(format!("under it {:?}", presented[0].changed));
+            }
+        }
+        let changes = if scrolled { 0 } else { 1 + random.below(3) };
+        for _ in 0..changes {
             let index = random.below(4);
             let at = index as usize;
             match random.below(if glass { 17 } else { 12 }) {
@@ -372,9 +392,10 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
             Surface::Root(index) => Some(presented[index as usize].shown()),
             _ => None,
         };
-        surfaces.show(false, shown, list, &mut document);
-        // What it draws glass into is new, holding nothing of the frame before.
-        surfaces.hide();
+        surfaces.show(false, shown, list.clone(), &mut document);
+        unkept.show(false, shown, list, &mut anew);
+        unkept.hide();
+        let whole_output = beside.run(|context| anew.show(context, screen));
         let output = context.run(|context| document.show(context, screen));
         let output = output.main();
         if output.damaged().is_none() {
@@ -382,6 +403,7 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
         }
         if glass && step == 0 {
             surfaces.glass_made(&gpu.device);
+            unkept.glass_made(&gpu.device);
         }
         partly += usize::from(!output.unmoved().rects().iter().any(|rect| *rect == screen));
         let mut whole = window
@@ -403,7 +425,7 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
             done.push(format!("{ahead} drew ahead {:?}", presented[ahead].changed));
         }
         window.present(BACKGROUND);
-        whole.prepare(output, scale, BACKGROUND);
+        whole.prepare(whole_output.main(), scale, BACKGROUND);
         whole.present(BACKGROUND);
         let drawn = [
             &mut window as &mut dyn beui_runner::renderer::Renderer,
@@ -413,9 +435,11 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
         let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > 1;
         let differs: Vec<usize> = (0..drawn[0].len()).filter(apart).collect();
         if let (Some(first), Some(last)) = (differs.first(), differs.last()) {
+            let by = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]);
+            let most = differs.iter().map(by).max().unwrap_or_default();
             let place = |at: usize| (at / 4 % pixels.0 as usize, at / 4 / pixels.0 as usize);
             wrong.push(format!(
-                "step {step} ({}): {} bytes from {:?} to {:?}",
+                "step {step} ({}): {} bytes up to {most} apart from {:?} to {:?}",
                 done.join(", "),
                 differs.len(),
                 place(*first),

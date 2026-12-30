@@ -32,29 +32,41 @@ pub(crate) struct Glazier {
 /// painted, so one serves all windows, and there is none while no window shows glass.
 #[derive(Default)]
 struct Pool {
-    free: RefCell<Vec<Picture>>,
+    /// Each with the window that drew into it last.
+    free: RefCell<Vec<(Picture, Weak<Cell<(u32, u32)>>)>>,
     /// The pixels of each window that draws into them.
     windows: RefCell<Vec<Weak<Cell<(u32, u32)>>>>,
 }
 
 impl Pool {
-    /// A picture of `glass`'s device for a frame of `size` pixels, the smallest one free if any
-    /// holds that, letting go of those that no window needs any more.
-    fn take(&self, glass: &Glass, size: (u32, u32)) -> Picture {
+    /// A picture of `glass`'s device for a frame of `size` pixels of `window`, letting go of those
+    /// that no window needs any more: the one that window drew into last, which it says, if no other
+    /// has since, or the smallest one free if any holds that.
+    fn take(
+        &self,
+        glass: &Glass,
+        size: (u32, u32),
+        window: &Rc<Cell<(u32, u32)>>,
+    ) -> (Picture, bool) {
         let mut windows = self.windows.borrow_mut();
         windows.retain(|window| window.strong_count() > 0);
         let windows = windows.iter().filter_map(Weak::upgrade);
         let needed: Vec<(u32, u32)> = windows.map(|of| glass.rounded(of.get())).collect();
         let mut free = self.free.borrow_mut();
-        free.retain(|free| glass.made(free) && needed.contains(&free.size()));
-        let holding = free.iter().enumerate().filter(|(_, free)| free.holds(size));
-        if let Some((at, _)) = holding.min_by_key(|(_, free)| free.bytes()) {
-            return free.swap_remove(at);
+        free.retain(|(free, _)| glass.made(free) && needed.contains(&free.size()));
+        let own = |last: &Weak<_>| last.as_ptr() == Rc::as_ptr(window);
+        let holding = free.iter().enumerate();
+        let holding = holding.filter(|(_, (free, _))| free.holds(size));
+        if let Some((at, _)) =
+            holding.min_by_key(|(_, (free, last))| (!own(last), free.bytes()))
+        {
+            let (picture, last) = free.swap_remove(at);
+            return (picture, own(&last));
         }
         let made = glass.picture(size);
         // It serves for those too.
-        free.retain(|free| !made.holds(free.size()));
-        made
+        free.retain(|(free, _)| !made.holds(free.size()));
+        (made, false)
     }
 }
 
@@ -114,7 +126,8 @@ impl Glazier {
     pub(crate) fn bytes(&self) -> u64 {
         let pool = self.pool.borrow().upgrade();
         pool.map_or(0, |pool| {
-            pool.free.borrow().iter().map(Picture::bytes).sum()
+            let free = pool.free.borrow();
+            free.iter().map(|(free, _)| free.bytes()).sum()
         })
     }
 }
@@ -131,6 +144,33 @@ pub(crate) struct Glazed {
     laid: Option<(Laid, (u32, u32), f32)>,
     /// The quads between one slab and the next.
     runs: Vec<Quads>,
+    /// What the picture keeps of the frame prepared last, unless its slabs moved since.
+    kept: Option<Kept>,
+    /// Where the topmost slab or what is under it changed since, in the window's points.
+    changed: Region,
+}
+
+/// What a picture keeps (`Glass::keep`): all that shows up to and with the topmost slab.
+struct Kept {
+    /// But here, in whole pixels.
+    stale: Vec<Rect>,
+}
+
+impl Kept {
+    fn of(stale: Vec<Rect>) -> Self {
+        // More than it is does no harm, and a list that grows would.
+        let stale = match stale.len() > Region::MOST {
+            true => {
+                let mut region = Region::NOTHING;
+                stale.iter().for_each(|part| region.add(*part));
+                region.rects().to_vec()
+            }
+            false => stale,
+        };
+        Self {
+            stale: disjoint(&stale),
+        }
+    }
 }
 
 /// Something a window draws, bottom first.
@@ -152,10 +192,11 @@ fn sides(rect: Rect) -> [f32; 4] {
 }
 
 /// Where each step of `steps`, whose glass is laid as `laid`, is drawn for `damage`, in whole
-/// pixels, to show rightly in the window `whole`. A slab shows what is under it within `reach` of
+/// pixels and no part over another, to show rightly in the window `whole`. A slab shows what is under it within `reach` of
 /// itself, so all under it is drawn anew that far around where the slab is.
-fn areas(steps: &[Step], laid: &Laid, damage: Region, whole: Rect, reach: f32) -> Vec<Area> {
-    let mut drawn = damage;
+fn areas(steps: &[Step], laid: &Laid, damage: &[Rect], whole: Rect, reach: f32) -> Vec<Area> {
+    let mut drawn = Region::NOTHING;
+    damage.iter().for_each(|part| drawn.add(*part));
     let mut slab = steps
         .iter()
         .filter(|step| matches!(step, Step::Glass))
@@ -185,13 +226,20 @@ fn areas(steps: &[Step], laid: &Laid, damage: Region, whole: Rect, reach: f32) -
 }
 
 impl Glazed {
-    /// Its slabs are no longer as they were laid.
+    /// Its slabs are no longer as they were laid, or what lies under them may be another altogether.
     pub(super) fn moved(&mut self) {
         self.laid = None;
+        self.kept = None;
     }
 
-    /// Takes a picture for a frame of `size` pixels, until it is `shown`.
-    pub(crate) fn take(&mut self, glazier: &Glazier, glass: &Glass, size: (u32, u32)) {
+    /// The topmost slab, or what is under it, changed within `under`, in the window's points.
+    pub(super) fn changed(&mut self, under: Region) {
+        self.changed = self.changed.union(under);
+    }
+
+    /// Takes a picture for a frame of `size` pixels, until it is `shown`: says whether it is the one
+    /// it drew into last, as it left it.
+    pub(crate) fn take(&mut self, glazier: &Glazier, glass: &Glass, size: (u32, u32)) -> bool {
         self.shown();
         let pool = self.pool.get_or_insert_with(|| {
             let pool = glazier.pool();
@@ -199,11 +247,16 @@ impl Glazed {
             pool
         });
         self.size.set(size);
-        self.picture = Some(pool.take(glass, size));
+        let (picture, same) = pool.take(glass, size, &self.size);
+        self.picture = Some(picture);
+        same
     }
 
     /// Draws `steps`, which show `layers`, bottom first into a picture, since glass is drawn over
     /// what is drawn so far. The quad of it that shows that is right within `at.damage`.
+    ///
+    /// What the steps up to the topmost slab show is kept once a frame changed none of it, so that a
+    /// list scrolled on still glass draws neither the glass anew nor what is under it.
     pub(super) fn draw(
         &mut self,
         (glazier, glass): (&Glazier, &Glass),
@@ -215,7 +268,7 @@ impl Glazed {
     ) -> Step {
         let size = (at.screen.x as u32, at.screen.y as u32);
         let scale = at.pixels_per_point;
-        self.take(glazier, glass, size);
+        let same = self.take(glazier, glass, size);
         if self
             .laid
             .as_ref()
@@ -230,52 +283,84 @@ impl Glazed {
                 .filter_map(|(layer, shown)| Some(shown.glass()?.of(layer, eye).slab.clone()))
                 .collect();
             self.laid = Some((glass.lay(&slabs, size, scale), size, scale));
+            self.kept = None;
         }
         let (laid, ..) = self.laid.as_ref().expect("the slabs are laid");
         let picture = self.picture.as_ref().expect("a picture is taken");
         let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(size.0 as f32, size.1 as f32));
         let [left, top, right, bottom] = at.clip;
         let clip = Rect::from_min_max(pos2(left, top), pos2(right, bottom)).intersect(whole);
-        let mut damage = Region::NOTHING;
-        for part in at.damage.rects() {
-            let part = pixels(part.intersect(clip), 1.0);
-            if part.is_positive() {
-                damage.add(part);
-            }
+        let within = |parts: &Region, clip: Rect, scale: f32| {
+            let parts = parts.rects().iter();
+            let parts = parts.map(|part| pixels(part.scaled(scale).intersect(clip), 1.0));
+            disjoint(&parts.filter(Rect::is_positive).collect::<Vec<_>>())
+        };
+        let damage = within(&at.damage, clip, 1.0);
+        let changed = within(&std::mem::take(&mut self.changed), whole, scale);
+
+        let topmost = steps.iter().rposition(|step| matches!(step, Step::Glass));
+        let (under, over) = steps.split_at(topmost.map_or(0, |slab| slab + 1));
+        let known = self.kept.take().filter(|_| same);
+        // While it changes, keeping it would only cost a copy.
+        let still = known.is_some() && shared(&damage, &changed).is_empty();
+        let mut stale = known.map_or_else(|| vec![whole], |kept| kept.stale);
+        stale.extend(changed);
+
+        let reach = REACH * scale;
+        let mut anew = shared(&damage, &disjoint(&stale));
+        let mut drawn = areas(under, laid, &anew, whole, reach);
+        let seen = |areas: &[Area]| areas.iter().flat_map(|area| area.seen.clone()).collect();
+        let mut spoilt: Vec<Rect> = seen(&drawn);
+        if !shared(&spoilt, &without(&damage, &anew)).is_empty() {
+            anew.clone_from(&damage);
+            drawn = areas(under, laid, &anew, whole, reach);
+            spoilt = seen(&drawn);
         }
-        let areas = areas(steps, laid, damage, whole, REACH * scale);
-        if let Some(lowest) = areas.first() {
+        if let Some(lowest) = drawn.first() {
             glass.clear(encoder, picture, &lowest.drawn);
         }
-        let mut areas = areas.iter();
-        for (slab, run) in steps
+        stale.extend(spoilt);
+        let mut areas = drawn.iter();
+        let mut runs = under
             .split_inclusive(|step| matches!(step, Step::Glass))
-            .enumerate()
-        {
-            let quads: Vec<(&Bound, Quad)> = run
-                .iter()
-                .filter_map(|step| match step {
-                    Step::Quad(bound, quad) => Some((bound, quad)),
-                    Step::Glass => None,
-                })
-                .zip(&mut areas)
-                .flat_map(|((bound, quad), area)| {
-                    let parts = area.drawn.iter().map(|part| sides(*part));
-                    parts.map(move |clip| (bound, Quad { clip, ..*quad }))
-                })
-                .collect();
-            if self.runs.len() == slab {
-                self.runs.push(Quads::default());
+            .enumerate();
+        let paint = |runs: &mut Vec<Quads>,
+                     run: usize,
+                     encoder: &mut wgpu::CommandEncoder,
+                     quads: Vec<(&Bound, Quad)>| {
+            if runs.len() == run {
+                runs.push(Quads::default());
             }
             let pixels = [picture.size().0 as f32, picture.size().1 as f32];
-            self.runs[slab].prepare(pipelines, queue, be_lib_glass::FORMAT, pixels, quads);
-            self.runs[slab].paint(&mut picture.pass(encoder));
-            if let Some(Step::Glass) = run.last()
-                && let Some(area) = areas.next()
-            {
-                glass.draw(encoder, picture, laid, slab, &area.drawn, &area.seen);
+            runs[run].prepare(pipelines, queue, be_lib_glass::FORMAT, pixels, quads);
+            runs[run].paint(&mut picture.pass(encoder));
+        };
+        if !anew.is_empty() {
+            for (slab, run) in &mut runs {
+                let quads = quads(run).zip(&mut areas);
+                let quads = quads.flat_map(|(quad, area)| clipped(quad, &area.drawn));
+                paint(&mut self.runs, slab, encoder, quads.collect());
+                if let Some(area) = areas.next() {
+                    glass.draw(encoder, picture, laid, slab, &area.drawn, &area.seen);
+                }
             }
         }
+        glass.put_back(encoder, picture, &without(&damage, &anew));
+        if still {
+            glass.keep(encoder, picture, &anew);
+            stale = without(&stale, &anew);
+        }
+        self.kept = Some(Kept::of(stale));
+
+        let last = under
+            .iter()
+            .filter(|step| matches!(step, Step::Glass))
+            .count();
+        while self.runs.len() < last {
+            self.runs.push(Quads::default());
+        }
+        let quads = quads(over).flat_map(|quad| clipped(quad, &damage));
+        paint(&mut self.runs, last, encoder, quads.collect());
         let (width, height) = picture.size();
         let shown = Quad {
             rect: sides(whole),
@@ -294,9 +379,39 @@ impl Glazed {
     /// The frame prepared last is painted, so its picture may serve another.
     pub(crate) fn shown(&mut self) {
         if let (Some(pool), Some(picture)) = (&self.pool, self.picture.take()) {
-            pool.free.borrow_mut().push(picture);
+            let left = (picture, Rc::downgrade(&self.size));
+            pool.free.borrow_mut().push(left);
         }
     }
+}
+
+fn quads(steps: &[Step]) -> impl Iterator<Item = (&Bound, &Quad)> {
+    steps.iter().filter_map(|step| match step {
+        Step::Quad(bound, quad) => Some((bound, quad)),
+        Step::Glass => None,
+    })
+}
+
+/// A quad in each of `parts` alone.
+fn clipped<'a>(
+    (bound, quad): (&'a Bound, &'a Quad),
+    parts: &'a [Rect],
+) -> impl Iterator<Item = (&'a Bound, Quad)> {
+    parts.iter().map(move |part| {
+        let clip = sides(*part);
+        (bound, Quad { clip, ..*quad })
+    })
+}
+
+/// Where both `these` and `those` are, of which neither has a part over another.
+fn shared(these: &[Rect], those: &[Rect]) -> Vec<Rect> {
+    let both = |this: &Rect| those.iter().map(|that| that.intersect(*this)).collect();
+    let both: Vec<Rect> = these.iter().flat_map(|this| -> Vec<Rect> { both(this) }).collect();
+    both.into_iter().filter(Rect::is_positive).collect()
+}
+
+fn without(these: &[Rect], those: &[Rect]) -> Vec<Rect> {
+    these.iter().flat_map(|this| this.subtract(those)).collect()
 }
 
 /// Whether `layer` is glass and lies upright. Turned, or with a pane whose parameters are no look, it

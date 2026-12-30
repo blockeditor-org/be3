@@ -1051,11 +1051,14 @@ impl Composited {
         // what that present changed. Layers in the order they were in are redrawn there alone,
         // so an app's frame recomposites what it drew of its own layer and not the whole window.
         keep_glass(&self.drawn.borrow(), &mut layers, eye);
-        let damage = changed_area(&self.drawn.borrow(), &layers, eye);
+        let changed = changed_area(&self.drawn.borrow(), &layers, eye);
         // A frame drawn at the window's new size before this has laid them as the eye saw them before.
-        if self.eye != eye || !slabs(&self.drawn.borrow()).eq(slabs(&layers)) {
-            self.glazed.borrow_mut().moved();
+        let relaid = self.eye != eye || !slabs(&self.drawn.borrow()).eq(slabs(&layers));
+        match &changed {
+            Some(changed) if !relaid => self.glazed.borrow_mut().changed(changed.glazed),
+            _ => self.glazed.borrow_mut().moved(),
         }
+        let damage = changed.map(|changed| changed.shown);
         self.eye = eye;
         // Kept even when nothing shows anew: a present that changed nothing is still the one the
         // next present's changes follow, which would otherwise redraw its layer whole.
@@ -1265,6 +1268,15 @@ pub(super) fn keep_glass(drawn: &[(Layer, Shown)], layers: &mut [(Layer, Shown)]
     }
 }
 
+/// Where a frame changes a window, in its points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Changed {
+    /// What it shows.
+    pub(crate) shown: beui::native::Region,
+    /// What its topmost glass shows, or what is under that.
+    pub(crate) glazed: beui::native::Region,
+}
+
 /// Where showing `layers` in place of `drawn` changes a window `eye` sees, in its points: each layer
 /// that came, went or moved, where it was and where it is, and of each in its place what it shows anew (`Shown::change`). Glass shows anew what changed under it near it. None
 /// when the layers of both are not in the same order, or either is empty, which redraws the whole
@@ -1273,12 +1285,13 @@ pub(crate) fn changed_area(
     drawn: &[(Layer, Shown)],
     layers: &[(Layer, Shown)],
     eye: Eye,
-) -> Option<beui::native::Region> {
+) -> Option<Changed> {
     if drawn.is_empty() != layers.is_empty() {
         return None;
     }
     let held = |among: &[(Layer, Shown)], id| among.iter().any(|(layer, _)| layer.id == id);
     let mut damage = beui::native::Region::NOTHING;
+    let mut glazed = damage;
     // Whether a slab under this one came or went, or its layer began or ceased to be one, which has
     // each over it lie nearer or further.
     let mut relaid = false;
@@ -1307,9 +1320,15 @@ pub(crate) fn changed_area(
             Some(was) => changed_layer(damage, was, (layer, shown), eye),
             None => damage.union(around(shown.bounds(layer, eye))),
         };
+        if shown.glass().is_some() {
+            glazed = damage;
+        }
     }
     leave(&mut damage, &mut relaid);
-    Some(damage)
+    Some(Changed {
+        shown: damage,
+        glazed,
+    })
 }
 
 /// `damage` and where `layer`, which was `was`, changed.
