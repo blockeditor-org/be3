@@ -5,12 +5,14 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 
+use be_block_client::peer::Listed;
 use be_block_client::transfer::SavedBlock;
 use be_block_client::{BlockRead, ClientError, Peer};
-use be_block_content::{Entries, Misread};
-use be_block_graph::BlockParent;
+use be_block_content::Misread;
+use be_block_graph::{BlockParent, UNFILED_TYPE, Unplaced};
 use be_block_protocol::{BlockSummary, ErrorCode, Listing};
 use be_block_store::ObjectStore;
+use be_sdk_type_api::Description;
 use uuid::Uuid;
 
 use crate::Modules;
@@ -31,6 +33,8 @@ pub enum NotCollected {
     OwnerOnly,
     /// This device does not read which block lies in it (`Listed::lacks`).
     Unread(Misread),
+    /// Blocks were moved, added or deleted in it each time it was read.
+    Moving,
     Failed(ClientError),
 }
 
@@ -52,6 +56,7 @@ impl std::fmt::Display for NotCollected {
             Self::Unread(Misread::Damaged) => {
                 formatter.write_str("some of it is damaged on this device")
             }
+            Self::Moving => formatter.write_str("it kept changing while it was read"),
             Self::Failed(error) => error.fmt(formatter),
         }
     }
@@ -73,8 +78,7 @@ pub struct Collected {
 pub type Asked<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
 
 /// What the exporter holds beside what is stored: the type modules, the replicas it keeps open,
-/// whose content is newer than what they saved, and the metadata it derived from content.
-/// `Modules` alone holds nothing open and derives nothing.
+/// whose content is newer than what they saved. `Modules` alone holds nothing open.
 pub trait Open {
     /// Whether blocks of `content_type` keep a signed log.
     fn logged(&mut self, content_type: Uuid) -> Asked<'_, bool>;
@@ -91,8 +95,14 @@ pub trait Open {
         read: BlockRead,
     ) -> Asked<'a, Result<Option<Vec<u8>>, ClientError>>;
 
-    /// The metadata the exporter derived from `block`'s content, in place of what was saved.
-    fn derived(&self, block: Uuid) -> Option<Entries>;
+    /// What `content`, of a block of `content_type`, says of itself in `organization`: none when no
+    /// type module reads it.
+    fn describe(
+        &mut self,
+        content_type: Uuid,
+        content: Vec<u8>,
+        organization: Uuid,
+    ) -> Asked<'_, Option<Description>>;
 }
 
 impl Open for Modules {
@@ -112,8 +122,16 @@ impl Open for Modules {
         Box::pin(Modules::readable(self, peer, read))
     }
 
-    fn derived(&self, _: Uuid) -> Option<Entries> {
-        None
+    fn describe(
+        &mut self,
+        content_type: Uuid,
+        content: Vec<u8>,
+        organization: Uuid,
+    ) -> Asked<'_, Option<Description>> {
+        Box::pin(async move {
+            let described = Modules::describe(self, content_type, &content, organization);
+            described.await.ok()
+        })
     }
 }
 
@@ -124,8 +142,9 @@ impl Open for Modules {
 /// (a database view with its database), the export starts from that parent, if this account
 /// may view it; otherwise, or when this account may not know of the parent, from `top` alone.
 /// A block above that cannot be read for any other reason, a block listed inside itself, or one
-/// below whose summary does not read fails it all. Each block carries its content as `open` holds it, or else as readers outside its session see it,
-/// and its signed log when its type keeps one. A type that keeps parts after its first, which
+/// below whose summary does not read fails it all. What lies in the trash is left out. Each block
+/// carries its content as `open` holds it, or else as readers outside its session see it, and its
+/// signed log when its type keeps one. A tree whose blocks move while it is read is read again. A type that keeps parts after its first, which
 /// bytes do not carry, is refused until a block file carries parts.
 pub async fn collect<S: ObjectStore>(
     peer: &Peer<S>,
@@ -171,23 +190,64 @@ pub async fn collect<S: ObjectStore>(
         Some(whole) if whole.access.can_view() && exported_whole(whole.content_type) => whole,
         _ => picked,
     };
-    let mut found: Vec<(BlockSummary, Option<usize>)> = vec![(top.clone(), None)];
+    let mut before = None;
+    for _ in 0..ATTEMPTS {
+        let Some(read) = below(peer, &top, collected_for, open).await? else {
+            before = None;
+            continue;
+        };
+        if read.sure || before.as_ref() == Some(&read.shape) {
+            return Ok(read.collected);
+        }
+        before = Some(read.shape);
+    }
+    Err(NotCollected::Moving)
+}
+
+/// `top` and what lies in it (`collect`), none when a block was moved, added or deleted there
+/// while it was read, so that what was read of one block and of another do not go together.
+///
+/// Each block's content is read before its children are listed. One it neither names nor holds is
+/// in the trash.
+async fn below<S: ObjectStore>(
+    peer: &Peer<S>,
+    top: &BlockSummary,
+    collected_for: For,
+    open: &mut impl Open,
+) -> Result<Option<Reading>, NotCollected> {
+    let mut blocks: Vec<SavedBlock> = Vec::new();
+    let mut listed: Vec<(Uuid, Below)> = Vec::new();
+    let mut sure = true;
     let mut held = HashSet::from([top.id]);
     let mut unseen = false;
-    let mut level = vec![(top.id, 0)];
+    // Per type, once: whether it keeps a signed log.
+    let mut kinds: HashMap<Uuid, bool> = HashMap::new();
+    let mut level = vec![(top.clone(), None)];
     while !level.is_empty() {
-        let below = futures_util::future::try_join_all(
-            level
-                .iter()
-                .map(|(parent, _)| peer.listing(Listing::Children(BlockParent::Block(*parent)))),
-        )
-        .await?;
-        let mut next = Vec::new();
-        for ((_, position), children) in level.into_iter().zip(below) {
+        let first = blocks.len();
+        let summaries: Vec<BlockSummary> =
+            level.iter().map(|(summary, _)| summary.clone()).collect();
+        blocks.extend(read(peer, level, &mut kinds, open).await?);
+        let below = list(peer, summaries.iter().map(|summary| summary.id)).await?;
+        level = Vec::new();
+        for (position, (summary, children)) in (first..).zip(summaries.iter().zip(below)) {
             if let Some(why) = children.lacks {
                 return Err(NotCollected::Unread(why));
             }
+            listed.push((summary.id, places(&children.blocks)));
+            let named: HashSet<Uuid> = blocks[position].references.iter().copied().collect();
             for child in children.blocks {
+                // Unfiled names none of what lies in it, and one just put in is yet to be named.
+                let over = summary.head;
+                let lies_there = named.contains(&child.id)
+                    || summary.content_type == UNFILED_TYPE
+                    || child.unplaced == Some(Unplaced { over });
+                // The server says that it lies there, so the content was read too early, or holds
+                // what is yet to be saved.
+                sure &= lies_there || !child.held;
+                if !lies_there && !child.held {
+                    continue;
+                }
                 // What only another account reads.
                 if !child.access.can_view() {
                     unseen = true;
@@ -200,19 +260,78 @@ pub async fn collect<S: ObjectStore>(
                 let left_out =
                     child.owner_only || child.content_type == be_block_graph::THUMBNAIL_TYPE;
                 if !left_out && held.insert(child.id) {
-                    next.push((child.id, found.len()));
-                    found.push((child, Some(position)));
+                    level.push((child, Some(position)));
                 }
             }
         }
-        level = next;
     }
-    let summaries: Vec<BlockSummary> = found.iter().map(|(summary, _)| summary.clone()).collect();
+    let now = list(peer, listed.iter().map(|(block, _)| *block)).await?;
+    let same = (listed.iter().zip(&now)).all(|((_, then), now)| *then == places(&now.blocks));
+    let references = blocks.iter().map(|block| block.references.clone());
+    let shape = (listed, references.collect());
+    Ok(same.then_some(Reading {
+        shape,
+        sure,
+        collected: Collected { blocks, unseen },
+    }))
+}
+
+/// A tree read once.
+struct Reading {
+    /// What was listed in each block, and what each references.
+    shape: (Vec<(Uuid, Below)>, Vec<Vec<Uuid>>),
+    /// Whether each block names what it holds. One that does not as often as it is read, as a newer
+    /// version names it, is copied as it is.
+    sure: bool,
+    collected: Collected,
+}
+
+/// How often a tree that changes while it is read is read again.
+const ATTEMPTS: usize = 4;
+
+/// The children of a block, and whether it holds each.
+type Below = HashMap<Uuid, (bool, Option<Unplaced>)>;
+
+fn places(children: &[BlockSummary]) -> Below {
+    let place = |child: &BlockSummary| (child.id, (child.held, child.unplaced));
+    children.iter().map(place).collect()
+}
+
+async fn list<S: ObjectStore>(
+    peer: &Peer<S>,
+    blocks: impl Iterator<Item = Uuid>,
+) -> Result<Vec<Listed>, ClientError> {
+    let listing = |block| peer.listing(Listing::Children(BlockParent::Block(block)));
+    futures_util::future::try_join_all(blocks.map(listing)).await
+}
+
+/// Each block of `level`, with its parent's position.
+async fn read<S: ObjectStore>(
+    peer: &Peer<S>,
+    level: Vec<(BlockSummary, Option<usize>)>,
+    kinds: &mut HashMap<Uuid, bool>,
+    open: &mut impl Open,
+) -> Result<Vec<SavedBlock>, ClientError> {
+    let summaries: Vec<BlockSummary> = level.iter().map(|(summary, _)| summary.clone()).collect();
     peer.learn(&summaries).await?;
-    // Per type, once: whether it keeps a signed log.
-    let mut kinds: HashMap<Uuid, bool> = HashMap::new();
-    let mut blocks = Vec::with_capacity(found.len());
-    for (summary, parent) in found {
+    let mut contents = Vec::with_capacity(level.len());
+    for summary in &summaries {
+        contents.push(open.content(summary.id).await?);
+    }
+    let wanted: Vec<_> = summaries
+        .iter()
+        .zip(&contents)
+        .filter(|(_, content)| content.is_none())
+        .map(|(summary, _)| (summary.id, summary.head))
+        .collect();
+    let mut stored = peer.read_contents(&wanted).await?.into_iter();
+    let mut blocks = Vec::with_capacity(level.len());
+    for ((summary, parent), mut content) in level.into_iter().zip(contents) {
+        if content.is_none()
+            && let Some(stored) = stored.next()
+        {
+            content = open.readable(peer, stored).await?;
+        }
         let logged = match kinds.get(&summary.content_type) {
             Some(kind) => *kind,
             None => {
@@ -227,40 +346,33 @@ pub async fn collect<S: ObjectStore>(
             true => peer.export_log(summary.id).await?,
             false => Vec::new(),
         };
-        let content = open.content(summary.id).await?;
-        blocks.push((
-            summary.head,
-            SavedBlock {
-                id: summary.id,
-                block_type: summary.content_type,
-                parent,
-                metadata: peer.metadata(&summary)?,
-                references: peer.content_references(&summary).await?,
-                content,
-                log,
-            },
-        ));
+        let mut metadata = peer.metadata(&summary)?;
+        let described = match &content {
+            Some(content) => {
+                let (kind, organization) = (summary.content_type, peer.organization());
+                open.describe(kind, content.clone(), organization).await
+            }
+            None => None,
+        };
+        let references = match described {
+            Some(described) => {
+                metadata.derived = described.derived;
+                let mut references = described.references;
+                references.extend(metadata.references());
+                peer.resolve(summary.id, references, &[])
+            }
+            // No type module reads it, so it is as it was stored.
+            None => peer.content_references(&summary).await?,
+        };
+        blocks.push(SavedBlock {
+            id: summary.id,
+            block_type: summary.content_type,
+            parent,
+            metadata,
+            references,
+            content,
+            log,
+        });
     }
-    let wanted: Vec<_> = blocks
-        .iter()
-        .filter(|(_, block)| block.content.is_none())
-        .map(|(head, block)| (block.id, *head))
-        .collect();
-    let mut read = peer.read_contents(&wanted).await?.into_iter();
-    let mut saved = Vec::with_capacity(blocks.len());
-    for (_, mut block) in blocks {
-        if block.content.is_none()
-            && let Some(read) = read.next()
-        {
-            block.content = open.readable(peer, read).await?;
-        }
-        if let Some(derived) = open.derived(block.id) {
-            block.metadata.derived = derived;
-        }
-        saved.push(block);
-    }
-    Ok(Collected {
-        blocks: saved,
-        unseen,
-    })
+    Ok(blocks)
 }

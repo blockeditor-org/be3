@@ -698,7 +698,9 @@ are refused to the caller, who shows it where the person acted; they are not
 kept for later and are not the host's error. Order: a loop command waits while
 the lane holds a block it needs (`Command::needs`); one that is not order-safe
 (`Command::order_safe`: it may reach blocks it does not name, as a version
-command or an import reaches a tree) waits until the lane is empty; and none
+command or an import reaches a tree) waits until all that is in the lane only
+reads (a copy, an export); a change to what a block holds (`ChangeChild`) waits
+for the version commands there; and none
 overtakes a command deferred before it. An open block whose key the lane
 rotates is resealed once that command ends. A version command (merging
 included) is split: the loop seals the open replicas, and the rest runs in the
@@ -1264,10 +1266,12 @@ manifest (a database view with its database) and this account may view it,
 from the block alone otherwise, and lists the tree a level at a time, leaving
 out what this account cannot view and, of a file, what only its owner can read, which refuses a
 copy. A block below whose summary does not read (`Listed::lacks`), or whose metadata does not open,
-refuses both. Each
+refuses both. What lies in the trash is left out. A tree that others move blocks in, add to or
+delete from as it is read is read again, and refused if it does not rest, so no block of it is of
+another time than the rest. What a block references is what the content read says
+(`Open::describe`). Each
 block's bytes come from what the caller holds open (`transfer::Open`: the
-host's open sessions, and the derived metadata its graph keeps; `Modules`
-alone holds nothing open), or its head with the journal replayed
+host's open sessions; `Modules` alone holds nothing open), or its head with the journal replayed
 (`Modules::readable`), so it works for types the host does not know (they
 read the head alone). An open replica that does not answer exports what was
 last saved, as readers outside its session see it, not its unsaved state. A type with a signed
@@ -1325,7 +1329,7 @@ parent waits for the graph to list it and checks it then. Unlink
 into the container (`be_host_stack::copy_alone`), then asks the container's type to put the copy in
 the block's place. The copy is all kept on the device before the container is asked, so the
 container never names a block that does not exist. Until it names the copy, that is held as any
-block being placed (`be_block_graph::Unplaced`): one it never comes to name is in the trash once the
+block being placed (`placing`, and `be_block_graph::Unplaced` for other devices): one it never comes to name is in the trash once the
 container is saved, or at once where its type refuses. The host then shows the copy; an editor of
 the container never takes part. An editor asks for a reorder with
 `Editor::reorder_block(block, parent, from, after)` (`BlockCommand::Reorder`);
@@ -1334,7 +1338,7 @@ it is queued behind any move of the same block still under way
 says `children.reorder`. `be_host_stack::copy`
 is the one way a block is copied: Unlink and host-services' `copy-blocks` (a drag with Copy, a
 template, a slide) both take it. The worker collects the tree in the lane, as an export does, so
-edits go on meanwhile; a drag's from the
+edits, moves and deletes go on meanwhile (`Served::read`); a drag's from the
 parent it goes only whole with, Unlink's from the block itself; gives it new ids as an import
 does, with what the account cannot view still a link, which the person is told; and answers once
 the outbox keeps it, whole or not at all (`Peer::queue_import`), so it works offline as far as this device holds the tree and its listings. A

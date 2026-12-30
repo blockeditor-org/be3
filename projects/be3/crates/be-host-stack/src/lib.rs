@@ -1759,7 +1759,7 @@ pub fn copy_alone(block: Uuid, container: Uuid) -> Copying {
     let copied = Arc::new(OnceLock::new());
     let answering = Answering {
         page: Arc::clone(&copied),
-        answer: Err("be-host stopped before it was copied.".to_owned()),
+        answer: Err(STOPPED_COPYING.to_owned()),
     };
     let parent = be_block_graph::BlockParent::Block(container);
     send_copy(block, parent, true, None, move |copied| {
@@ -1778,6 +1778,8 @@ impl Copying {
         self.0.get().cloned()
     }
 }
+
+const STOPPED_COPYING: &str = "be-host stopped before it was copied.";
 
 /// How long a copy may take before the person is told of it: as long as what loads may before it
 /// says so (beui's `LOADING_GRACE`).

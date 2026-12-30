@@ -427,7 +427,11 @@ impl Transfers {
             be_host_stack::placing(transfer.child, false);
         }
         self.reorders.clear();
-        self.copies.clear();
+        for copy in self.copies.drain(..) {
+            if let CopyStage::Replacing { copy_id, .. } = copy.stage {
+                be_host_stack::placing(copy_id, false);
+            }
+        }
         self.steps.clear();
         for group in self.groups.drain(..) {
             (group.reply)(Stepped::Never);
@@ -1673,6 +1677,7 @@ impl Transfers {
                     }
                     Some(Ok(copied)) => copied,
                 };
+                be_host_stack::placing(copy_id, true);
                 let replace = ChildChange::Replace {
                     old: copy.source,
                     new: copy_id,
@@ -1692,10 +1697,14 @@ impl Transfers {
             else {
                 unreachable!("copy stage was just set to Replacing")
             };
-            match answer.answer() {
-                None => self.copies.push(copy),
+            let Some(answer) = answer.answer() else {
+                self.copies.push(copy);
+                continue;
+            };
+            be_host_stack::placing(*copy_id, false);
+            match answer {
                 // It goes to the trash.
-                Some(ChildAnswer::Refused(why)) => {
+                ChildAnswer::Refused(why) => {
                     be_host_stack::set_parent(*copy_id, BlockParent::Detached);
                     match why {
                         Refusal::Type => refuse_copy(copy.container),
@@ -1706,14 +1715,14 @@ impl Transfers {
                 }
                 // The container may name the copy, so it is not deleted: one that is not named is
                 // in the trash once the container is saved (`Unplaced`).
-                Some(ChildAnswer::Lost) => {
+                ChildAnswer::Lost => {
                     let container = name_of(copy.container, "That block");
                     be_host_base::notices::refuse(format!(
                         "{container} may still link to the original. If it does, the copy is in \
                          the trash."
                     ));
                 }
-                Some(ChildAnswer::Made) => {
+                ChildAnswer::Made => {
                     host.show_copy(copy.container, *copy_id, *block_type);
                 }
             }

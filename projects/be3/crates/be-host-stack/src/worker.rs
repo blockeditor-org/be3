@@ -13,7 +13,7 @@ use be_block_content::{BlockMetadata, ChildChange, Misread, unopened};
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{AccessList, BlockSummary};
 use be_block_type_host::transfer::{Asked, Collected, For, NotCollected};
-use be_sdk_type_api::{Change, Changed, EditorId, Status};
+use be_sdk_type_api::{Change, Changed, Description, EditorId, Status};
 use be_sdk_type_guest::editor::{FromEditor, PeerMessage, PeerPresence};
 use futures_util::future::{Either, select};
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -587,8 +587,8 @@ impl Command {
     }
 
     /// Whether the command reaches only the blocks it names (`needs`), so it may run while the
-    /// lane holds others (`Served`). The rest, which may reach a whole tree (a version command,
-    /// an import), wait for the lane to be empty.
+    /// lane holds others (`Served`), or changes none. The rest, which may reach a whole tree (a
+    /// version command, an import), wait until all that is in the lane only reads.
     fn order_safe(&self) -> bool {
         if let Command::Close(_) = self {
             return true;
@@ -617,6 +617,9 @@ impl Command {
                 | Command::Create { .. }
                 | Command::SetParent { .. }
                 | Command::Define { .. }
+                | Command::ChangeChild { .. }
+                | Command::Copy { .. }
+                | Command::Export { .. }
         ) || self.served()
     }
 
@@ -4343,16 +4346,27 @@ impl Ran<'_> {
             } => {
                 let whole = move |kind| !alone && crate::apps::exported_whole(kind);
                 let (peer, uploads) = (Arc::clone(self.peer), self.uploads.adding());
+                let shared = Arc::clone(self.shared);
                 self.collect(block, whole, For::Copy, move |collected| {
+                    let stopping = shared
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .stopping;
                     match collected {
+                        // The block that is to name it is saved no more.
+                        Ok(_) if stopping => {
+                            reply.send(Err(crate::STOPPED_COPYING.to_owned()));
+                        }
                         Ok(Collected { blocks, unseen }) => {
-                            if unseen {
-                                let named = named_block(&peer, block);
-                                refused(format!(
-                                    "The copy of {named} still links to some of the original, \
-                                     which you can't open."
-                                ));
-                            }
+                            let named = named_block(&peer, block);
+                            let reply = reply.telling(move |copied| {
+                                if unseen && copied.is_ok() {
+                                    refused(format!(
+                                        "The copy of {named} still links to some of the \
+                                         original, which you can't open."
+                                    ));
+                                }
+                            });
                             let author = peer.account();
                             let by = created_by.as_deref();
                             uploads.add(crate::placed(blocks, parent, author, by), Some(reply));
@@ -4413,15 +4427,10 @@ impl Ran<'_> {
             return then(Err(ClientError::NotYet(block).into()));
         }
         self.replicas.seal_all((self.peer, self.shared)).await;
-        let (peer, shared) = (Arc::clone(self.peer), Arc::clone(self.shared));
-        let calls = self.calls.clone();
-        // Blocks no command: edits go on, and the copy or the file has them or not.
+        let (peer, calls) = (Arc::clone(self.peer), self.calls.clone());
         self.served
-            .read(self.peer, self.shared, self.tasks, Vec::new(), async move {
-                let mut open = Exporting {
-                    calls: &calls,
-                    shared: &shared,
-                };
+            .read(self.peer, self.shared, self.tasks, async move {
+                let mut open = Exporting(&calls);
                 let collect = be_block_type_host::transfer::collect;
                 then(collect(&peer, block, whole, collected_for, &mut open).await);
             });
@@ -6179,7 +6188,7 @@ async fn imported(
             .sealed(block),
         Err(_) if quiet => {}
         Err(error) => {
-            not_made_for("Some of what was added was not kept".to_owned(), &error);
+            not_made_for("What was just added was not kept".to_owned(), &error);
         }
     }
     remember_head(peer, shared, block);
@@ -6273,27 +6282,25 @@ fn not_copied(error: &NotCollected) -> String {
         NotCollected::Unread(Misread::Damaged) => {
             "Some of it is damaged on this device.".to_owned()
         }
+        NotCollected::Moving => "It kept changing while it was being copied. Try again.".to_owned(),
         NotCollected::Failed(error) => format!("{}.", sentence(&crate::why(error))),
     }
 }
 
 /// What a copy or an export reads beside what is stored: the replicas the host holds open, through
-/// the loop, and the metadata the graph derived.
-struct Exporting<'a> {
-    calls: &'a LoopCalls,
-    shared: &'a Arc<Mutex<Shared>>,
-}
+/// the loop.
+struct Exporting<'a>(&'a LoopCalls);
 
 impl be_block_type_host::transfer::Open for Exporting<'_> {
     fn logged(&mut self, content_type: Uuid) -> Asked<'_, bool> {
-        let kind = self.calls.call(move |replicas, _| {
+        let kind = self.0.call(move |replicas, _| {
             Box::pin(async move { replicas.modules.kind(content_type).await })
         });
         Box::pin(async move { kind.await.ok().flatten().is_some_and(|kind| kind.log) })
     }
 
     fn content(&mut self, block: Uuid) -> Asked<'_, Result<Option<Vec<u8>>, ClientError>> {
-        let content = self.calls.call(move |replicas, ctx| {
+        let content = self.0.call(move |replicas, ctx| {
             Box::pin(async move {
                 // Not asked at all when not to be had, and checked again after, as it may find out
                 // only as it is asked.
@@ -6315,19 +6322,25 @@ impl be_block_type_host::transfer::Open for Exporting<'_> {
         _: &'a Peer<S>,
         read: be_block_client::BlockRead,
     ) -> Asked<'a, Result<Option<Vec<u8>>, ClientError>> {
-        let content = self.calls.call(move |replicas, (peer, _)| {
+        let content = self.0.call(move |replicas, (peer, _)| {
             Box::pin(async move { replicas.modules.readable(peer, read).await })
         });
         Box::pin(async move { content.await.map_err(ClientError::Disconnected)? })
     }
 
-    fn derived(&self, block: Uuid) -> Option<be_block_content::Entries> {
-        self.shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .graph
-            .get(block)
-            .map(|node| node.metadata.derived.clone())
+    fn describe(
+        &mut self,
+        content_type: Uuid,
+        content: Vec<u8>,
+        organization: Uuid,
+    ) -> Asked<'_, Option<Description>> {
+        let described = self.0.call(move |replicas, _| {
+            Box::pin(async move {
+                let described = (replicas.modules).describe(content_type, &content, organization);
+                described.await.ok()
+            })
+        });
+        Box::pin(async move { described.await.ok().flatten() })
     }
 }
 

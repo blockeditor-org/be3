@@ -7,7 +7,10 @@
 //! Order. A command the loop carries out waits (`defer`) while:
 //! - the lane holds a block it needs (`Command::needs`), until the lane is done with it;
 //! - it is not order-safe (`Command::order_safe`: it may reach blocks it does not name, as a
-//!   version command reaches a whole tree), until the lane is empty;
+//!   version command reaches a whole tree), until all that is in the lane only reads (a copy, an
+//!   export);
+//! - it changes what a block holds (`Command::ChangeChild`), which a version command in the lane may
+//!   be doing too, until that is done;
 //! - a command deferred before it needs one of its blocks, or is not order-safe: so nothing
 //!   overtakes what was sent first.
 
@@ -30,6 +33,10 @@ pub(super) struct Served {
     lane: Rc<tokio::sync::Mutex<()>>,
     /// Commands in the lane, running or waiting their turn.
     in_lane: Rc<Cell<usize>>,
+    /// Those of them that change nothing (a copy, an export).
+    reading: Rc<Cell<usize>>,
+    /// Version commands in the lane.
+    versions: Rc<Cell<usize>>,
     /// The blocks the lane's commands need, counted, until each command ends.
     holding: Rc<RefCell<HashMap<Uuid, usize>>>,
     /// Commands for the loop that wait (see the module's doc).
@@ -71,9 +78,26 @@ impl Served {
         });
     }
 
-    /// Hands `work` to the lane, which reads a whole tree from the server: it waits for the outbox
-    /// to be sent, then runs, holding the blocks it `needs`.
+    /// Hands `work` to the lane, which only reads a whole tree from the server (`sent`). It holds
+    /// no block, so what is edited meanwhile it has or not.
     pub(super) fn read(
+        &mut self,
+        peer: &Arc<Peer<Store>>,
+        shared: &Arc<Mutex<Shared>>,
+        tasks: &Tasks,
+        work: impl Future<Output = ()> + 'static,
+    ) {
+        let reading = Rc::clone(&self.reading);
+        reading.set(reading.get() + 1);
+        self.sent(peer, shared, tasks, Vec::new(), async move {
+            work.await;
+            reading.set(reading.get() - 1);
+        });
+    }
+
+    /// Hands `work` to the lane, which waits for the outbox to be sent, then runs, holding the
+    /// blocks it `needs`.
+    fn sent(
         &mut self,
         peer: &Arc<Peer<Store>>,
         shared: &Arc<Mutex<Shared>>,
@@ -100,11 +124,12 @@ impl Served {
         command: be_sdk_api::VersionCommand,
     ) {
         let (held, calls, objects) = (Arc::clone(shared), calls.clone(), self.objects.clone());
-        let peered = Arc::clone(peer);
+        let (peered, versions) = (Arc::clone(peer), Rc::clone(&self.versions));
+        versions.set(versions.get() + 1);
         // The busy flag set by `Ran::version` lives in this stack's `Shared`: a task dropped
         // with the stack (stopped or restarted) cannot leave it set on the next, which starts
         // from a fresh `Shared`.
-        self.read(peer, shared, tasks, vec![block], async move {
+        self.sent(peer, shared, tasks, vec![block], async move {
             let outcome = Versions::sharing(objects)
                 .run(
                     &mut Context {
@@ -117,6 +142,7 @@ impl Served {
                 )
                 .await;
             super::set_busy(&held, block, false, outcome.err());
+            versions.set(versions.get() - 1);
         });
     }
 
@@ -237,7 +263,10 @@ impl Served {
     }
 
     fn waits(&self, command: &Command) -> bool {
-        if !command.order_safe() && self.in_lane.get() > 0 {
+        if !command.order_safe() && self.in_lane.get() > self.reading.get() {
+            return true;
+        }
+        if matches!(command, Command::ChangeChild { .. }) && self.versions.get() > 0 {
             return true;
         }
         let holding = self.holding.borrow();
