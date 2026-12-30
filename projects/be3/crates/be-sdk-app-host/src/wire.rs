@@ -98,8 +98,9 @@ impl Wire {
     }
 
     /// Closes the editor `instance`, heard once the app sent the last of what the editor had to
-    /// say (`Heard::Closed`).
+    /// say (`Heard::Closed`). Input held for it (`holds_input`) is not waited for.
     pub fn close(&mut self, instance: EditorInstanceId) {
+        self.input.tell(&mut self.connection);
         self.shown.remove(&instance);
         if let Some(editor) = self.editors.remove(&instance) {
             self.closing.insert(editor.op(), instance);

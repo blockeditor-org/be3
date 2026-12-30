@@ -234,6 +234,10 @@ struct State {
     /// The editors the root closed that the app has yet to answer for, by when on the frame clock
     /// the root gives up on each.
     closing: HashMap<EditorInstanceId, Duration>,
+    /// Those of them the app is yet to be told to close, as it has yet to take what the person did
+    /// in them (`State::leave`), and whether what it is asked to show waits with them.
+    leaving: Vec<EditorInstanceId>,
+    screens_wait: bool,
     /// How many closes the root gave up on (`Embedded::give_up_closes`).
     given_up: usize,
     /// What the instance was last granted (`Embedded::regrant`).
@@ -574,6 +578,8 @@ impl Embedded {
             kinds: HashMap::default(),
             served: HashMap::default(),
             closing: HashMap::default(),
+            leaving: Vec::new(),
+            screens_wait: false,
             given_up: 0,
             grants: GrantsHeld {
                 audio: true,
@@ -805,8 +811,15 @@ impl Embedded {
 
     /// Closes its editor `editor`: the app is asked for none of its screens, and closes it, which
     /// the stack hears once the app sent the last of what the editor had to say
-    /// (`Heard::Closed`). The app keeps running its other editors.
+    /// (`Heard::Closed`). The app keeps running its other editors. What the person did in it
+    /// before, which may wait for the app, goes first.
     pub fn close_editor(&self, editor: EditorInstanceId) {
+        {
+            let mut state = self.state.quietly();
+            if state.wire.holds_input() {
+                state.leaving.push(editor);
+            }
+        }
         self.show_editor(editor, Vec::new());
         {
             // One that presented presents no more, which no host is told: it is gone, and what
@@ -836,8 +849,10 @@ impl Embedded {
             false => {
                 let due = crate::now() + crate::children::IDLE_TIMEOUT;
                 state.closing.insert(editor, due);
-                state.wire.close(editor);
-                state.flush();
+                if !state.leaving.contains(&editor) {
+                    state.wire.close(editor);
+                    state.flush();
+                }
             }
         }
     }
@@ -1145,6 +1160,7 @@ impl Embedded {
         state.given_up += late.len();
         if !late.is_empty() {
             changed();
+            state.leave();
         }
         for editor in &late {
             state.closed(*editor);
@@ -3001,8 +3017,25 @@ impl State {
         }
     }
 
-    /// Tells the app of the screens it is asked for.
+    /// Closes the editors that waited for the input before to go out (`close_editor`).
+    fn leave(&mut self) {
+        let leaving = std::mem::take(&mut self.leaving);
+        if std::mem::take(&mut self.screens_wait) {
+            self.send_screens();
+        }
+        for editor in leaving {
+            self.wire.close(editor);
+        }
+        self.flush();
+    }
+
+    /// Tells the app of the screens it is asked for, once no editor waits to close (`leave`): it
+    /// ignores what the person did on a screen it no longer shows.
     fn send_screens(&mut self) {
+        if !self.leaving.is_empty() {
+            self.screens_wait = true;
+            return;
+        }
         let screens = self.run.screens.clone();
         self.places.sent();
         self.retold = true;
@@ -3121,6 +3154,9 @@ impl State {
         self.take_in(heard, presents_late());
         self.failed_session();
         self.flush();
+        if !self.leaving.is_empty() && !self.wire.holds_input() {
+            self.leave();
+        }
         self.wake();
     }
 
