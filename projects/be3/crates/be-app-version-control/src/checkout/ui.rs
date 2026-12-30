@@ -7,8 +7,8 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    BlockLink, ChildTarget, ConflictSide, Editor, EditorExt, LiveExt, VersionChangeKind,
-    VersionCommand, VersionHistory, VersionSteps, short_id,
+    BlockLink, ChildTarget, ConflictSide, Editor, EditorExt, LiveExt, VersionBranch,
+    VersionChangeKind, VersionCommand, VersionHistory, VersionSteps, short_id,
 };
 use beui::Overflow;
 use beui::{Align, Direction};
@@ -20,6 +20,9 @@ use crate::NAME_LEAST;
 const SENTENCE_LEAST: f32 = 160.0;
 
 type ChangeRow = (Uuid, Uuid, Option<String>, &'static str);
+
+/// A branch, and whether it is the one shown.
+type BranchRow = (VersionBranch, bool);
 
 type ConflictRow = (
     Uuid,
@@ -130,7 +133,7 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
             status
                 .branches
                 .iter()
-                .map(|branch| (branch.name.clone(), branch.name == current))
+                .map(|branch| (branch.clone(), branch.name == current))
                 .collect::<Vec<_>>()
         })
     });
@@ -158,10 +161,10 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
             <ConflictLine editor blocked row />
         }
     };
-    let branch_rows = move |(name, current): (String, bool)| {
+    let branch_rows = move |row: ReadSignal<BranchRow>| {
         let blocked = blocked;
         view! {
-            <BranchLine editor blocked name current />
+            <BranchLine editor blocked row />
         }
     };
 
@@ -247,8 +250,15 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
                     />
                 </List>
             </Section>
-            <Section title="Branches">
-                <ForEach value={branches} view={branch_rows} />
+            <Section
+                title="Branches"
+                description="Edits you have not saved stay on their branch when you move to another. Making a new branch takes them along."
+            >
+                <ForEach
+                    value={branches}
+                    key={|(branch, _): &BranchRow| branch.name.clone()}
+                    view={branch_rows}
+                />
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <ListItem grow=1.0>
                         <TextInput
@@ -383,15 +393,25 @@ fn ConflictLine(editor: Editor, blocked: Memo<bool>, row: ConflictRow) -> NodeId
 }
 
 #[component]
-fn BranchLine(editor: Editor, blocked: Memo<bool>, name: String, current: bool) -> NodeId {
+fn BranchLine(editor: Editor, blocked: Memo<bool>, row: ReadSignal<BranchRow>) -> NodeId {
+    let name = row.with_untracked(|(branch, _)| branch.name.clone());
+    let current = create_memo(move || row.with(|(_, current)| *current));
+    let mergeable = create_memo(move || row.with(|(of, current)| of.head.is_some() && !current));
+    let unsaved = create_memo(move || row.with(|(branch, _)| branch.unsaved));
+    let left = create_memo(move || match unsaved.get() {
+        1 => "1 changed file not saved as a version".to_owned(),
+        count => format!("{count} changed files not saved as a version"),
+    });
     let (switched, merged) = (name.clone(), name.clone());
-    let label = match current {
-        true => "You are here",
-        false => "Move here",
+    let merge = move || {
+        editor.version(VersionCommand::Merge {
+            branch: merged.clone(),
+        });
     };
     let branch_test_id = format!("checkout.branch.{name}");
     let switch_test_id = format!("checkout.switch.{name}");
     let merge_test_id = format!("checkout.merge.{name}");
+    let unsaved_test_id = format!("checkout.unsaved.{name}");
     view! {
         <List
             direction=Direction::Horizontal
@@ -401,21 +421,31 @@ fn BranchLine(editor: Editor, blocked: Memo<bool>, name: String, current: bool) 
             @test_id=branch_test_id
         >
             <ListItem grow=1.0 min=NAME_LEAST>
-                <Text overflow=Overflow::Ellipsis>{name}</Text>
+                <List spacing=Space::None>
+                    <Text overflow=Overflow::Ellipsis>{name}</Text>
+                    <Show value={move || unsaved.get() > 0}>
+                        <Text style=TextStyle::CAPTION @test_id={unsaved_test_id.clone()}>
+                            {left}
+                        </Text>
+                    </Show>
+                </List>
             </ListItem>
             <Toolbar label="Branch" wrap=true>||
-                {(!current).then(|| view! {
+                <Show value={mergeable}>
                     <Button
                         label="Combine into this"
                         glyph=ICON_GIT_MERGE
                         disabled={blocked}
-                        @test_id=merge_test_id
-                        on_click={move || editor.version(VersionCommand::Merge { branch: merged.clone() })}
+                        @test_id={merge_test_id.clone()}
+                        on_click={merge.clone()}
                     />
-                })}
+                </Show>
                 <Button
-                    label={label}
-                    disabled={move || blocked.get() || current}
+                    label={move || match current.get() {
+                        true => "You are here".to_owned(),
+                        false => "Move here".to_owned(),
+                    }}
+                    disabled={move || blocked.get() || current.get()}
                     @test_id=switch_test_id
                     on_click={move || editor.version(VersionCommand::Switch { branch: switched.clone() })}
                 />

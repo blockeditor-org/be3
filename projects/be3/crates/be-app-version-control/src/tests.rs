@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::checkout::CheckoutRoot;
 use crate::repository::RepositoryRoot;
 
+mod a_branch_says_how_much_on_it_is_not_saved;
 mod a_change_is_saved_with_its_description;
 mod a_change_with_clashing_edits_can_still_be_saved;
 mod a_checkout_waits_for_its_version_status;
@@ -51,7 +52,8 @@ fn checkout(checkout: Checkout, status: VersionStatus) -> BeuiTest<CheckoutRoot>
 fn branches() -> Vec<VersionBranch> {
     vec![VersionBranch {
         name: "main".into(),
-        head: [7; 32],
+        head: Some([7; 32]),
+        unsaved: 0,
     }]
 }
 

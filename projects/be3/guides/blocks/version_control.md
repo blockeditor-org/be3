@@ -24,16 +24,25 @@ rewritten, conflicts are data, and every operation can be undone.
 - A **checkout** (`be_block_repository::Checkout`) is the parent of a working tree of
   ordinary blocks, edited by every editor and session as usual. Sharing the
   checkout block is working together; two checkouts are working apart. It
-  records its repository, branch, `working` snapshot, root, each block's head
-  at that snapshot (so status compares against the mirror, not a download), and
-  views of conflicts. There is no staging area: edits are the working change,
+  records its repository, the branch it shows, the working change of each branch gone to in it
+  (`changes`, a snapshot by branch name), root, each block's head
+  at the shown branch's change (so status compares against the mirror, not a download), and
+  views of conflicts. There is no staging area: edits are the shown branch's working change,
   every operation first snapshots it, and `Finish` describes it, moves the
   branch by compare-and-swap and starts a new empty change.
+- **A change stays on its branch** (projects/be3/decisions/a_change_stays_on_its_branch.md). A
+  switch seals the working change where it is and writes the other branch's own into the blocks,
+  or its newest version where that has none or an empty one: nothing is merged. A branch that
+  moved meanwhile is shown as it was left, and is behind (`VersionStatus::behind`) until
+  `Update`. A new branch takes the change along. Undoing a step acts on the branch its change is
+  on, shown or not. A change whose branch is gone (its making was undone) stays listed with no
+  version (`VersionBranch::head`), and `Finish` makes the branch again. Two devices that rewrote
+  one branch's change apart keep both, the second as `main-2`, as `Repository::merge_in` keeps
+  branches; it is listed once the two hold different things.
 - **Conflicts are data.** `be_block_vcs::merge` records each conflict in the
   merged tree with each side's entry and carries existing ones until resolved.
-  Bringing changes in, switching branch (rebasing the working change) and
-  combining a branch (a second parent) never refuse and never leave anything
-  in progress. `Tree::resolve` is an ordinary rewrite.
+  Bringing changes in and combining a branch (a second parent, of what is saved on it) never
+  refuse and never leave anything in progress. `Tree::resolve` is an ordinary rewrite.
 - **The operation log** (`Repository::operations`, the latest
   `OPERATION_LIMIT`) records each operation's action, checkout and before/after
   views. Undo is an operation: it puts back branches that have not moved since

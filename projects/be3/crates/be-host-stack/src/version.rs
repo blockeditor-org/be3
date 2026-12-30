@@ -423,11 +423,14 @@ impl Snapshot {
     }
 }
 
+/// The working change and the branch a step left a checkout on.
+type Place = (Option<CommitId>, String);
+
 struct Step {
     checkout: Option<Uuid>,
     action: Action,
-    before: (Option<CommitId>, String),
-    after: (Option<CommitId>, String),
+    before: Place,
+    after: Place,
 }
 
 pub(super) struct Context<'a> {
@@ -671,7 +674,7 @@ impl Versions {
         checkout: Uuid,
         state: &Checkout,
     ) -> Result<(Tree, Working), Failure> {
-        let saved = self.tree(context.peer, state.working).await?;
+        let saved = self.tree(context.peer, state.working()).await?;
         let scanned = with_graph(context.shared, |graph| scan(graph, checkout, state, &saved));
         let root = state.root.map(|root| {
             with_graph(context.shared, |graph| {
@@ -692,7 +695,7 @@ impl Versions {
         repository: Uuid,
     ) -> Result<Snapshot, String> {
         let (saved, working) = self.live(context, checkout, state).await?;
-        if let Some(id) = state.working
+        if let Some(id) = state.working()
             && working.tree == saved
         {
             let commit = self.commit_of(context.peer, id).await?;
@@ -702,7 +705,7 @@ impl Versions {
                 working,
             });
         }
-        let (parents, identity, description) = match state.working {
+        let (parents, identity, description) = match state.working() {
             Some(id) => {
                 let commit = self.commit_of(context.peer, id).await?;
                 let description = be_block_vcs::message_of(&commit)
@@ -724,13 +727,14 @@ impl Versions {
             )
             .await?;
         let clean = clean_heads(&working, &working.tree);
+        let branch = state.branch.clone();
         change::<Checkout>(context, checkout, |held| {
-            held.working = Some(id);
+            held.set_change(&branch, Some(id));
             held.clean = clean.clone().into_iter().collect();
             Ok(())
         })
         .await?;
-        state.working = Some(id);
+        state.set_change(&branch, Some(id));
         state.clean = clean.into_iter().collect();
         let commit = self.commit_of(context.peer, id).await?;
         Ok(Snapshot {
@@ -867,7 +871,7 @@ impl Versions {
             .and_then(|root| real.get(&root).copied().map(BlockRef));
         let branch = branch.to_owned();
         change::<Checkout>(context, checkout, |held| {
-            held.working = Some(to);
+            held.set_change(&branch, Some(to));
             held.branch = branch.clone();
             held.clean = heads.clone().into_iter().collect();
             held.root = root.or(held.root);
@@ -927,16 +931,14 @@ impl Versions {
             .await?
             .0
             .branch(&state.branch);
-        if head != parent {
+        // One whose branch is gone makes it again.
+        if head.is_some() && head != parent {
             return Err(format!(
                 "Newer changes arrived on {}. Bring them in first.",
                 state.branch
             ));
         }
-        let unchanged = current.commit.parents.len() < 2
-            && parent.is_some()
-            && self.tree(context.peer, parent).await? == current.working.tree;
-        if unchanged {
+        if self.is_empty(context.peer, current.id).await? {
             return Err("Nothing has changed yet.".into());
         }
         let newest = self
@@ -965,7 +967,7 @@ impl Versions {
                 after: (Some(next), branch.clone()),
             },
             |held| {
-                if held.branch(&branch) != parent {
+                if held.branch(&branch) != head {
                     return Err(format!(
                         "Newer changes arrived on {branch} while saving. Bring them in first."
                     ));
@@ -976,10 +978,47 @@ impl Versions {
         )
         .await?;
         change::<Checkout>(context, checkout, |held| {
-            held.working = Some(next);
+            held.set_change(&branch, Some(next));
             Ok(())
         })
         .await
+    }
+
+    /// Whether the working change `id` holds nothing its branch's version does not.
+    async fn is_empty(&mut self, peer: &Peer<Store>, id: CommitId) -> Result<bool, Failure> {
+        match self.commit_of(peer, id).await?.parents[..] {
+            [parent] => {
+                Ok(self.tree(peer, Some(parent)).await? == self.tree(peer, Some(id)).await?)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    /// Whether the change kept as `name`, which no branch has, holds nothing that would be lost:
+    /// nothing at all, or what another branch's form of the same change holds, as where two
+    /// devices sealed one change apart (`Checkout::merge_in`).
+    async fn is_spare(
+        &mut self,
+        peer: &Peer<Store>,
+        state: &Checkout,
+        name: &str,
+        change: CommitId,
+    ) -> Result<bool, Failure> {
+        if self.is_empty(peer, change).await? {
+            return Ok(true);
+        }
+        let of = self.commit_of(peer, change).await?;
+        let tree = self.tree(peer, Some(change)).await?;
+        for (_, other) in state.changes.iter().filter(|(of, _)| of.as_str() < name) {
+            let held = self.commit_of(peer, *other).await?;
+            if held.change_id(*other) == of.change_id(change)
+                && held.parents == of.parents
+                && self.tree(peer, Some(*other)).await? == tree
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     async fn adopt(
@@ -1071,7 +1110,7 @@ impl Versions {
         let state = Checkout {
             repository: Some(BlockRef(repository)),
             branch: branch.to_owned(),
-            working: Some(working),
+            changes: [(branch.to_owned(), working)].into_iter().collect(),
             root: tree
                 .root
                 .and_then(|root| real.get(&root).copied().map(BlockRef)),
@@ -1097,67 +1136,21 @@ impl Versions {
         Ok(checkout)
     }
 
+    /// Brings what the shown branch gained since into its working change.
     async fn update(&mut self, context: &mut Context<'_>, checkout: Uuid) -> Result<(), String> {
-        let state = read::<Checkout>(context.peer, checkout).await?.0;
-        let repository = attached(&state)?;
-        let head = read::<Repository>(context.peer, repository)
-            .await?
-            .0
-            .branch(&state.branch)
-            .ok_or("The branch this checkout follows is gone.")?;
-        let branch = state.branch.clone();
-        self.rebase(
-            context,
-            checkout,
-            head,
-            &branch,
-            Action::BroughtIn {
-                branch: branch.clone(),
-            },
-        )
-        .await
-    }
-
-    async fn switch(
-        &mut self,
-        context: &mut Context<'_>,
-        checkout: Uuid,
-        branch: &str,
-    ) -> Result<(), String> {
-        let state = read::<Checkout>(context.peer, checkout).await?.0;
-        let repository = attached(&state)?;
-        let head = read::<Repository>(context.peer, repository)
-            .await?
-            .0
-            .branch(branch)
-            .ok_or_else(|| format!("There is no branch named {branch}."))?;
-        self.rebase(
-            context,
-            checkout,
-            head,
-            branch,
-            Action::Switched {
-                branch: branch.to_owned(),
-            },
-        )
-        .await
-    }
-
-    async fn rebase(
-        &mut self,
-        context: &mut Context<'_>,
-        checkout: Uuid,
-        onto: CommitId,
-        branch: &str,
-        action: Action,
-    ) -> Result<(), String> {
         let mut state = read::<Checkout>(context.peer, checkout).await?.0;
         let repository = attached(&state)?;
+        let branch = state.branch.clone();
+        let onto = read::<Repository>(context.peer, repository)
+            .await?
+            .0
+            .branch(&branch)
+            .ok_or("The branch this checkout follows is gone.")?;
         let current = self
             .snapshot(context, checkout, &mut state, repository)
             .await?;
         let parent = current.parent();
-        if parent == Some(onto) && state.branch == branch {
+        if parent == Some(onto) {
             return Ok(());
         }
         let base = self.tree(context.peer, parent).await?;
@@ -1189,7 +1182,7 @@ impl Versions {
             &current.working,
             id,
             &tree,
-            branch,
+            &branch,
         )
         .await?;
         self.operate(
@@ -1197,13 +1190,89 @@ impl Versions {
             repository,
             Step {
                 checkout: Some(checkout),
-                action,
-                before: (Some(current.id), state.branch.clone()),
-                after: (Some(id), branch.to_owned()),
+                action: Action::BroughtIn {
+                    branch: branch.clone(),
+                },
+                before: (Some(current.id), branch.clone()),
+                after: (Some(id), branch),
             },
             |_| Ok(()),
         )
         .await
+    }
+
+    async fn switch(
+        &mut self,
+        context: &mut Context<'_>,
+        checkout: Uuid,
+        branch: &str,
+    ) -> Result<(), String> {
+        let state = read::<Checkout>(context.peer, checkout).await?.0;
+        if state.branch == branch {
+            return Ok(());
+        }
+        let repository = attached(&state)?;
+        let (before, after) = self.go_to(context, checkout, state, branch).await?;
+        self.operate(
+            context,
+            repository,
+            Step {
+                checkout: Some(checkout),
+                action: Action::Switched {
+                    branch: branch.to_owned(),
+                },
+                before,
+                after,
+            },
+            |_| Ok(()),
+        )
+        .await
+    }
+
+    /// Shows `branch`, as its working change here left it, or without one as its newest version
+    /// is. What was edited stays on the branch shown until now, as that one's working change.
+    /// Answers where the checkout was and is.
+    async fn go_to(
+        &mut self,
+        context: &mut Context<'_>,
+        checkout: Uuid,
+        mut state: Checkout,
+        branch: &str,
+    ) -> Result<(Place, Place), String> {
+        let repository = attached(&state)?;
+        let head = read::<Repository>(context.peer, repository)
+            .await?
+            .0
+            .branch(branch);
+        let current = self
+            .snapshot(context, checkout, &mut state, repository)
+            .await?;
+        let mut to = state.change(branch);
+        if let (Some(change), Some(_)) = (to, head)
+            && self.is_empty(context.peer, change).await?
+        {
+            to = None;
+        }
+        let to = match (to, head) {
+            (Some(change), _) => change,
+            (None, Some(head)) => self.start_change(context, repository, head).await?,
+            (None, None) => return Err(format!("There is no branch named {branch}.")),
+        };
+        let tree = self.tree(context.peer, Some(to)).await?;
+        self.apply(
+            context,
+            checkout,
+            &state,
+            &current.working,
+            to,
+            &tree,
+            branch,
+        )
+        .await?;
+        Ok((
+            (Some(current.id), state.branch),
+            (Some(to), branch.to_owned()),
+        ))
     }
 
     async fn merge_branch(
@@ -1304,8 +1373,13 @@ impl Versions {
         let state = read::<Checkout>(context.peer, checkout).await?.0;
         let repository = attached(&state)?;
         let working = state
-            .working
+            .working()
             .ok_or("Save a change before making a branch.")?;
+        if let Some(change) = state.change(&name)
+            && !self.is_spare(context.peer, &state, &name, change).await?
+        {
+            return Err(format!("There is already a branch named {name}."));
+        }
         let base = self
             .commit_of(context.peer, working)
             .await?
@@ -1331,11 +1405,7 @@ impl Versions {
             },
         )
         .await?;
-        change::<Checkout>(context, checkout, |state| {
-            state.branch = name.clone();
-            Ok(())
-        })
-        .await
+        move_change(context, checkout, &state.branch, &name).await
     }
 
     async fn resolve(
@@ -1439,14 +1509,34 @@ impl Versions {
             && (target.before.working != target.after.working
                 || target.before.branch != target.after.branch)
         {
-            match target.before.working {
-                None => set_parent(context, checkout, BlockParent::Detached).await?,
-                Some(_) => {
-                    let (from, to) = self.revert(context, checkout, repository, &target).await?;
-                    step.checkout = Some(checkout);
-                    step.before = from;
-                    step.after = to;
+            let went = match target.before.working {
+                None => {
+                    set_parent(context, checkout, BlockParent::Detached).await?;
+                    None
                 }
+                Some(_) if target.before.branch == target.after.branch => {
+                    self.revert(context, checkout, repository, &target).await?
+                }
+                // It made or removed a branch, and took the change along.
+                working if working == target.after.working => {
+                    self.move_back(context, checkout, repository, &target)
+                        .await?
+                }
+                Some(_) => {
+                    let state = read::<Checkout>(context.peer, checkout).await?.0;
+                    match state.branch == target.before.branch {
+                        true => None,
+                        false => {
+                            let to = &target.before.branch;
+                            Some(self.go_to(context, checkout, state, to).await?)
+                        }
+                    }
+                }
+            };
+            if let Some((before, after)) = went {
+                step.checkout = Some(checkout);
+                step.before = before;
+                step.after = after;
             }
         }
         let names: BTreeSet<&String> = target
@@ -1486,72 +1576,140 @@ impl Versions {
         }
     }
 
+    /// Undoes what `target` did to a working change, on the branch the change is on now, which
+    /// need not be the one shown. None where the change is gone.
     async fn revert(
         &mut self,
         context: &mut Context<'_>,
         checkout: Uuid,
         repository: Uuid,
         target: &Operation,
-    ) -> Result<((Option<CommitId>, String), (Option<CommitId>, String)), String> {
+    ) -> Result<Option<(Place, Place)>, String> {
         let (before, after) = (&target.before, &target.after);
-        let then_id = before.working.ok_or("That step cannot be undone.")?;
+        let (Some(then_id), Some(later_id)) = (before.working, after.working) else {
+            return Err("That step cannot be undone.".into());
+        };
+        let then = self.commit_of(context.peer, then_id).await?;
+        let later = self.commit_of(context.peer, later_id).await?;
         let mut state = read::<Checkout>(context.peer, checkout).await?.0;
-        let current = self
-            .snapshot(context, checkout, &mut state, repository)
-            .await?;
-        let from = (Some(current.id), state.branch.clone());
-        let branch = pick(&after.branch, &state.branch, &before.branch);
+        let mut on = after.branch.clone();
+        for (branch, change) in state.changes.iter() {
+            let held = self.commit_of(context.peer, *change).await?;
+            if held.change_id(*change) == later.change_id(later_id) {
+                on = branch.clone();
+            }
+        }
+        let shown = on == state.branch;
+        let current = match (shown, state.change(&on)) {
+            (true, _) => {
+                self.snapshot(context, checkout, &mut state, repository)
+                    .await?
+            }
+            (false, Some(id)) => Snapshot {
+                id,
+                commit: self.commit_of(context.peer, id).await?,
+                working: Working {
+                    tree: self.tree(context.peer, Some(id)).await?,
+                    ..Working::default()
+                },
+            },
+            (false, None) => return Ok(None),
+        };
         let restored = self.tree(context.peer, Some(then_id)).await?;
-        let (id, tree) = if Some(current.id) == after.working {
+        let (id, tree) = if current.id == later_id {
             (then_id, restored)
         } else {
-            let undone = self.tree(context.peer, after.working).await?;
+            let undone = self.tree(context.peer, Some(later_id)).await?;
             let tree = self
                 .merged(context, checkout, &undone, &current.working.tree, &restored)
                 .await?;
-            let then = self.commit_of(context.peer, then_id).await?;
-            let later = match after.working {
-                Some(id) => self.commit_of(context.peer, id).await?,
-                None => then.clone(),
+            let described = |commit: &Commit| {
+                be_block_vcs::message_of(commit)
+                    .unwrap_or_default()
+                    .to_owned()
             };
-            let later_change = after
-                .working
-                .map_or(then.change_id(then_id), |id| later.change_id(id));
-            let parents = pick(&later.parents, &current.commit.parents, &then.parents);
-            let change = pick(&later_change, &current.change(), &then.change_id(then_id));
-            let description = pick(
-                &be_block_vcs::message_of(&later)
-                    .unwrap_or_default()
-                    .to_owned(),
-                &current.description(),
-                &be_block_vcs::message_of(&then)
-                    .unwrap_or_default()
-                    .to_owned(),
-            );
             let id = self
                 .write_snapshot(
                     context,
                     repository,
                     &tree,
                     &current.working.tree,
-                    parents,
-                    change,
-                    &description,
+                    pick(&later.parents, &current.commit.parents, &then.parents),
+                    pick(
+                        &later.change_id(later_id),
+                        &current.change(),
+                        &then.change_id(then_id),
+                    ),
+                    &pick(
+                        &described(&later),
+                        &current.description(),
+                        &described(&then),
+                    ),
                 )
                 .await?;
             (id, tree)
         };
-        self.apply(
-            context,
-            checkout,
-            &state,
-            &current.working,
-            id,
-            &tree,
-            &branch,
-        )
-        .await?;
-        Ok((from, (Some(id), branch)))
+        match shown {
+            true => {
+                self.apply(context, checkout, &state, &current.working, id, &tree, &on)
+                    .await?;
+            }
+            false => {
+                change::<Checkout>(context, checkout, |held| {
+                    held.set_change(&on, Some(id));
+                    Ok(())
+                })
+                .await?;
+            }
+        }
+        Ok(Some(((Some(current.id), on.clone()), (Some(id), on))))
+    }
+
+    /// Takes the change `target` moved from one branch to another back. It stays where the
+    /// first has a change of its own by now, or either branch has moved.
+    async fn move_back(
+        &mut self,
+        context: &mut Context<'_>,
+        checkout: Uuid,
+        repository: Uuid,
+        target: &Operation,
+    ) -> Result<Option<(Place, Place)>, String> {
+        let (to, from) = (&target.before.branch, &target.after.branch);
+        let held = read::<Repository>(context.peer, repository).await?.0;
+        let mut state = read::<Checkout>(context.peer, checkout).await?.0;
+        // What was typed since the last step counts as a change too.
+        let current = self
+            .snapshot(context, checkout, &mut state, repository)
+            .await?;
+        let taken = match state.change(to) {
+            Some(change) => !self.is_empty(context.peer, change).await?,
+            None => false,
+        };
+        let moved = [to, from].into_iter().any(|name| {
+            let (before, after) = (&target.before.branches, &target.after.branches);
+            before.get(name) != after.get(name) && held.branch(name) != after.get(name).copied()
+        });
+        let Some(change) = state.change(from).filter(|_| !taken && !moved) else {
+            return Ok(None);
+        };
+        if state.branch == *to {
+            let tree = self.tree(context.peer, Some(change)).await?;
+            self.apply(
+                context,
+                checkout,
+                &state,
+                &current.working,
+                change,
+                &tree,
+                to,
+            )
+            .await?;
+        }
+        move_change(context, checkout, from, to).await?;
+        Ok(Some((
+            (Some(change), from.clone()),
+            (Some(change), to.clone()),
+        )))
     }
 
     async fn fork(&mut self, context: &mut Context<'_>, repository: Uuid) -> Result<Uuid, String> {
@@ -1884,7 +2042,7 @@ impl Versions {
             content_of::<Repository>(&held, repository_id)
         };
         let (_, working) = self.live(context, block, &state).await?;
-        let commit = match state.working {
+        let commit = match state.working() {
             Some(id) => Some(self.commit_of(context.peer, id).await?),
             None => None,
         };
@@ -1899,12 +2057,34 @@ impl Versions {
             .as_ref()
             .and_then(|repository| repository.branch(&state.branch));
         let current = state
-            .working
+            .working()
             .zip(commit)
             .map(|(id, commit)| version_commit(id, &commit, !working.tree.conflicts.is_empty()));
+        let mut branches = repository.as_ref().map(branches).unwrap_or_default();
+        for (name, change) in state.changes.iter() {
+            let unsaved = match *name == state.branch {
+                true => changes.len(),
+                false => {
+                    let of = self.commit_of(context.peer, *change).await?;
+                    let base = self.tree(context.peer, of.parents.first().copied()).await?;
+                    let tree = self.tree(context.peer, Some(*change)).await?;
+                    be_block_vcs::diff(&base, &tree).len()
+                }
+            };
+            let unsaved = u32::try_from(unsaved).unwrap_or(u32::MAX);
+            match branches.iter_mut().find(|branch| branch.name == *name) {
+                Some(branch) => branch.unsaved = unsaved,
+                None if self.is_spare(context.peer, &state, name, *change).await? => {}
+                None => branches.push(VersionBranch {
+                    name: name.clone(),
+                    head: None,
+                    unsaved,
+                }),
+            }
+        }
         Ok(VersionStatus {
             behind: repository.is_some() && head.is_some() && head != parent,
-            branches: repository.as_ref().map(branches).unwrap_or_default(),
+            branches,
             changes,
             working: current,
             log: self.log(context.peer, head.into_iter().collect()).await,
@@ -2008,7 +2188,8 @@ fn branches(repository: &Repository) -> Vec<VersionBranch> {
         .iter()
         .map(|(name, head)| VersionBranch {
             name: name.clone(),
-            head: *head.hash().as_bytes(),
+            head: Some(*head.hash().as_bytes()),
+            unsaved: 0,
         })
         .collect()
 }
@@ -2264,6 +2445,26 @@ async fn change<R: Root + Model + Default>(
         }
     }
     Err("Someone else kept changing it at the same time. Try again.".into())
+}
+
+/// Puts `checkout`'s working change of the branch `from` on `to`, and shows `to` where `from` was
+/// shown.
+async fn move_change(
+    context: &mut Context<'_>,
+    checkout: Uuid,
+    from: &str,
+    to: &str,
+) -> Result<(), String> {
+    change::<Checkout>(context, checkout, |held| {
+        let change = held.change(from);
+        held.set_change(to, change);
+        held.set_change(from, None);
+        if held.branch == from {
+            held.branch = to.to_owned();
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// A change to what a container lists, made through its type.

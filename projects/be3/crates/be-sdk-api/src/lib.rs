@@ -3630,7 +3630,10 @@ pub mod blocks {
     #[schema(unfrozen)]
     pub struct VersionBranch {
         pub name: String,
-        pub head: CommitId,
+        /// Its newest version; none for a branch that is gone, whose changes are kept.
+        pub head: Option<CommitId>,
+        /// How many blocks were changed on it in this checkout since that no version holds.
+        pub unsaved: u32,
     }
 
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]

@@ -2534,6 +2534,7 @@ struct ValueSplice
 struct VersionBranch
   1 name
   2 head
+  3 unsaved
 
 struct VersionChange
   1 block_id
