@@ -2496,7 +2496,7 @@ impl Children {
     /// the docks, which show it on a joined dock's tab, and its state to the statuses of the
     /// children whose frame its editor draws; an ask for its details goes to the docks hosting its dock, else to its placer as its child's
     /// (`child-details`); a command it runs of what it placed goes to the editor
-    /// whose menu names it (`app.run-action`); and an ask to leave the frame it takes gives the frame back to its
+    /// whose menu names it (`app-input.run-action`); and an ask to leave the frame it takes gives the frame back to its
     /// placer, as Escape there does. The root draws no details of its own: an editor that asks
     /// with no placer hears nothing.
     fn hear_told(&mut self, parent: &Embedded, docks: &mut Docks) {
