@@ -4,7 +4,7 @@
 
 use be_block_keys::InviteCode;
 use be_host_base::host::{Mailbox, Post};
-use be_host_stack::SharePreview;
+use be_host_stack::calls::SharePreview;
 use be_host_stack::invite_link::InviteLink;
 use uuid::Uuid;
 
@@ -106,8 +106,9 @@ impl ShareLinks {
         let code = link.code.clone();
         self.busy = true;
         self.error = None;
-        be_host_stack::preview_share_link(link.code, move |previewed| {
-            post.send(Reply::Previewed(code, previewed));
+        let previewed = be_host_stack::calls::preview_share_link(link.code);
+        be_host_stack::spawn_request(async move {
+            post.send(Reply::Previewed(code, previewed.await));
         });
     }
 
@@ -117,8 +118,9 @@ impl ShareLinks {
     pub fn follow_invitation(&mut self, code: InviteCode) {
         let post = self.replies.1.clone();
         let carried = code.clone();
-        be_host_stack::preview_share_link(code, move |previewed| {
-            post.send(Reply::Invited(carried, previewed));
+        let previewed = be_host_stack::calls::preview_share_link(code);
+        be_host_stack::spawn_request(async move {
+            post.send(Reply::Invited(carried, previewed.await));
         });
     }
 
@@ -128,9 +130,8 @@ impl ShareLinks {
         };
         let post = self.replies.1.clone();
         self.busy = true;
-        be_host_stack::open_share_link(code, (shown.block, shown.access), move |opened| {
-            post.send(Reply::Opened(opened))
-        });
+        let opened = be_host_stack::calls::open_share_link(code, (shown.block, shown.access));
+        be_host_stack::spawn_request(async move { post.send(Reply::Opened(opened.await)) });
     }
 
     pub fn decline(&mut self) {

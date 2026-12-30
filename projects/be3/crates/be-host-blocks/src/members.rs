@@ -1,5 +1,5 @@
 //! Who may view an editor's own block, named (`block-subject.members`): the server names the
-//! accounts (`be_host_stack::list_names`), and each answer names them afresh from the contacts'
+//! accounts (`be_host_stack::calls::list_names`), and each answer names them afresh from the contacts'
 //! cards (`be_host_stack::app_graph::members_of`), so a contact's new card reaches the editor
 //! without asking the server again.
 
@@ -65,11 +65,12 @@ impl Members {
         }
         self.asking = true;
         let post = reads.clone();
-        be_host_stack::list_names(block, move |read| {
+        let named = be_host_stack::calls::list_names(block);
+        be_host_stack::spawn_request(async move {
             post.send(NamesRead {
                 epoch,
                 instance,
-                read,
+                read: named.await,
             });
         });
     }

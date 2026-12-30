@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use super::*;
 
 use be_type_example_counter::CounterContent;
@@ -52,22 +50,7 @@ fn an_editor_hears_the_author_go_when_they_are_removed_from_the_organization() {
         [ada.account()]
     );
 
-    // The worker's answer reaches the reply as the stack's updates are taken.
-    let removed = Arc::new(std::sync::Mutex::new(None));
-    let answer = Arc::clone(&removed);
-    be_host_stack::remove_member(
-        ada.account(),
-        Box::new(move |listed| {
-            *answer.lock().unwrap() = Some(listed.map(|_| ()));
-        }),
-    );
-    let answered = || removed.lock().unwrap().is_some();
-    while !answered() {
-        be_host_stack::take_updates_or_wait("Ada's removal", answered);
-    }
-    let removed = removed.lock().unwrap().take();
-    removed
-        .expect("the worker answered")
+    pollster::block_on(be_host_stack::calls::remove_member(ada.account()))
         .expect("Ada is removed from the organization");
     // Her removal moves the block's change, though nothing of it was revoked or rotated.
     let taken = || be_host_stack::node(block).is_some_and(|node| node.changed > shared);

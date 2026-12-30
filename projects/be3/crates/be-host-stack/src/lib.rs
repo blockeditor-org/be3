@@ -15,6 +15,7 @@ pub mod accounts;
 pub mod app_graph;
 pub mod apps;
 mod asks;
+pub mod calls;
 mod changes;
 pub mod conflicts;
 pub mod device_push;
@@ -62,10 +63,7 @@ pub use changes::{ChangeWatch, Changes};
 pub use graph::{Graph, Node, Owner, Query, Scope};
 pub use search::SearchAsk;
 pub use seen::{EVENTS_KEPT, Frame, Part, Seen};
-pub use worker::{
-    History, OFFLINE_LEAVING, OFFLINE_PAIRING, OFFLINE_SHARING, PairingRequest, SharePreview,
-    Shared,
-};
+pub use worker::{History, PairingRequest, Shared};
 
 use be_block_store::StoreError;
 use seen::Edit;
@@ -1885,20 +1883,6 @@ pub fn pairing_requests() -> Vec<PairingRequest> {
     with_seen(|shared| shared.pairing.clone()).unwrap_or_default()
 }
 
-/// Approves a device asking to pair; `reply` hears whether it was, or the refusal to show where
-/// the person approved (offline, it needs the server).
-pub fn approve_pairing(
-    from: u64,
-    code: String,
-    reply: impl FnOnce(Result<(), String>) + Send + 'static,
-) {
-    send(Command::ApprovePairing {
-        from,
-        code,
-        reply: replies::expect(reply),
-    });
-}
-
 pub fn dismiss_pairing(from: u64) {
     send(Command::DismissPairing(from));
 }
@@ -1927,66 +1911,6 @@ pub fn watch_storage(on: bool) {
     if changed {
         send(Command::Storage(on));
     }
-}
-
-pub fn make_contact_link(
-    offer: Option<(Uuid, be_block_graph::Access)>,
-    reply: impl FnOnce(Result<String, String>) + Send + 'static,
-) {
-    send(Command::Contact(worker::ContactCommand::Link {
-        offer,
-        reply: replies::expect(reply),
-    }));
-}
-
-pub fn open_contact_link(
-    code: be_block_keys::InviteCode,
-    reply: impl FnOnce(Result<be_block_keys::ContactCard, String>) + Send + 'static,
-) {
-    send(Command::Contact(worker::ContactCommand::Open {
-        code,
-        reply: replies::expect(reply),
-    }));
-}
-
-pub fn accept_contact_link(
-    code: be_block_keys::InviteCode,
-    reply: impl FnOnce(Result<be_block_keys::ContactCard, String>) + Send + 'static,
-) {
-    send(Command::Contact(worker::ContactCommand::Accept {
-        code,
-        reply: replies::expect(reply),
-    }));
-}
-
-/// Reads the share link with `code` before it is opened: the block it shares and its name, its
-/// organization, and whether opening it joins that organization as a guest. None when no share
-/// link has the code, as a contact link that carries none.
-pub fn preview_share_link(
-    code: be_block_keys::InviteCode,
-    reply: impl FnOnce(Result<Option<worker::SharePreview>, String>) + Send + 'static,
-) {
-    send(Command::Contact(worker::ContactCommand::PreviewShare {
-        code,
-        reply: replies::expect(reply),
-    }));
-}
-
-/// Opens the share link with `code` as the signed-in account.
-pub fn open_share_link(
-    code: be_block_keys::InviteCode,
-    expected: (Uuid, be_block_graph::Access),
-    reply: impl FnOnce(Result<worker::SharePreview, String>) + Send + 'static,
-) {
-    send(Command::Contact(worker::ContactCommand::OpenShare {
-        code,
-        expected,
-        reply: replies::expect(reply),
-    }));
-}
-
-pub fn remove_contact(account: Uuid) {
-    send(Command::Contact(worker::ContactCommand::Remove(account)));
 }
 
 pub fn escrow_warning() -> Option<String> {
@@ -3171,56 +3095,6 @@ pub fn describe_implicitly(block: Uuid, derived: be_block_content::Entries) {
     edit(vec![Edit::Derive { block, derived }]);
 }
 
-/// Gives `account` `access` to `block`; `reply` hears whether the server did, or the refusal
-/// to show where the person shared (offline, it needs the server).
-pub fn set_access(
-    block: Uuid,
-    account: Uuid,
-    access: be_block_graph::Access,
-    reply: impl FnOnce(Result<(), String>) + Send + 'static,
-) {
-    send(Command::SetAccess {
-        block,
-        account,
-        access,
-        reply: replies::expect(reply),
-    });
-}
-
-/// Bars `account` from joining `block`'s host (projects/be3/guides/blocks/hosted.md, "Hosting"); `reply`
-/// hears whether the server took it. A member of what this device hosts that it bars goes.
-pub fn ban(block: Uuid, account: Uuid, reply: impl FnOnce(Result<(), String>) + Send + 'static) {
-    send(Command::Ban {
-        block,
-        account,
-        reply: replies::expect(reply),
-    });
-}
-
-/// Offers ownership of `block`, which the account owns, to `account`, or withdraws the offer
-/// when `account` is the signed-in one (`Peer::transfer`); `reply` hears whether the server took
-/// it, or the refusal to show (offline, it needs the server).
-pub fn transfer_ownership(
-    block: Uuid,
-    account: Uuid,
-    reply: impl FnOnce(Result<(), String>) + Send + 'static,
-) {
-    send(Command::TransferOwnership {
-        block,
-        account,
-        reply: replies::expect(reply),
-    });
-}
-
-/// Accepts ownership of `block`, which its owner offered the account (`Peer::accept_ownership`);
-/// `reply` hears as for `transfer_ownership`.
-pub fn accept_ownership(block: Uuid, reply: impl FnOnce(Result<(), String>) + Send + 'static) {
-    send(Command::AcceptOwnership {
-        block,
-        reply: replies::expect(reply),
-    });
-}
-
 /// Every block whose notification mode the account set to other than `all`, once the server
 /// has said: read when the host connects and again whenever another device changes one.
 pub fn mutes() -> Option<Vec<(Uuid, be_block_protocol::NotifyMode)>> {
@@ -3233,155 +3107,13 @@ pub fn mutes() -> Option<Vec<(Uuid, be_block_protocol::NotifyMode)>> {
     .flatten()
 }
 
-/// Sets how the signed-in account is notified about `block`.
-pub fn set_mute(
-    block: Uuid,
-    mode: be_block_protocol::NotifyMode,
-    reply: impl FnOnce(Result<(), String>) + Send + 'static,
-) {
-    send(Command::SetMute {
-        block,
-        mode,
-        reply: replies::expect(move |set: Result<be_block_protocol::NotifyMode, String>| {
-            reply(set.map(|_| ()));
-        }),
-    });
-}
-
-/// The server's VAPID public key, which a browser subscribes with.
-pub fn push_key(reply: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static) {
-    send(Command::Push(worker::PushCommand::Key(replies::expect(
-        reply,
-    ))));
-}
-
-/// Registers this device's push endpoint for the signed-in account.
-pub fn register_push_endpoint(
-    endpoint: be_block_protocol::PushEndpoint,
-    reply: impl FnOnce(Result<(), String>) + Send + 'static,
-) {
-    send(Command::Push(worker::PushCommand::Register {
-        endpoint,
-        reply: replies::expect(reply),
-    }));
-}
-
-pub fn unregister_push_endpoint(
-    address: String,
-    reply: impl FnOnce(Result<(), String>) + Send + 'static,
-) {
-    send(Command::Push(worker::PushCommand::Unregister {
-        address,
-        reply: replies::expect(reply),
-    }));
-}
-
 /// Opens a push a device received (`Peer::open_notification`), with no network.
 pub fn open_push(
     message: be_block_protocol::PushMessage,
-    reply: impl FnOnce(Result<be_block_client::OpenedNotification, String>) + Send + 'static,
-) {
-    send(Command::Push(worker::PushCommand::Open {
-        message,
-        reply: replies::expect(reply),
-    }));
-}
-
-/// Leaves a block shared with this account; `reply` hears whether it did, or the refusal to show
-/// where the person left (offline, it needs the server).
-pub fn leave(block: Uuid, reply: impl FnOnce(Result<(), String>) + Send + 'static) {
-    send(Command::Leave {
-        block,
-        reply: replies::expect(reply),
-    });
-}
-
-type MembersReply = Box<dyn FnOnce(Result<MemberList, String>) + Send>;
-
-/// The organization's members, and those of them no record in its log signed in
-/// (`Peer::unsigned_members`): every such member, to an administrator. A person signs in as they
-/// accept an invitation, so one listed here is a member the server added on its own.
-#[derive(Clone, Debug, Default)]
-pub struct MemberList {
-    pub members: Vec<be_block_protocol::Member>,
-    pub unsigned: Vec<Uuid>,
-}
-
-pub fn list_members(reply: MembersReply) {
-    send(Command::Members(worker::MembersCommand::List(
-        replies::expect(reply),
-    )));
-}
-
-pub fn set_role(account: Uuid, role: be_block_protocol::OrganizationRole, reply: MembersReply) {
-    send(Command::Members(worker::MembersCommand::SetRole {
-        account,
-        role,
-        reply: replies::expect(reply),
-    }));
-}
-
-pub fn remove_member(account: Uuid, reply: MembersReply) {
-    send(Command::Members(worker::MembersCommand::Remove {
-        account,
-        reply: replies::expect(reply),
-    }));
-}
-
-/// The person's own agents in the organization open: the members it made, bound to no block.
-pub async fn agents() -> Result<Vec<be_block_protocol::Agent>, String> {
-    let (reply, listed) = tokio::sync::oneshot::channel();
-    list_members(Box::new(move |listed| {
-        let _ = reply.send(listed);
-    }));
-    own_agents(listed.await.unwrap_or_else(|_| Err(NOT_OPEN.to_owned()))?)
-}
-
-/// Removes one of the person's own agents (`Op::DeleteAgent`); answers those left. Anything else
-/// is refused here, before the server is asked: an administrator removes any member.
-pub async fn remove_agent(agent: Uuid) -> Result<Vec<be_block_protocol::Agent>, String> {
-    let own = agents().await?;
-    if own.iter().all(|listed| listed.account != agent) {
-        return Err("That is not one of your agents.".to_owned());
-    }
-    let (reply, listed) = tokio::sync::oneshot::channel();
-    remove_member(
-        agent,
-        Box::new(move |listed| {
-            let _ = reply.send(listed);
-        }),
-    );
-    own_agents(listed.await.unwrap_or_else(|_| Err(NOT_OPEN.to_owned()))?)
-}
-
-fn own_agents(listed: MemberList) -> Result<Vec<be_block_protocol::Agent>, String> {
-    let me = account().ok_or_else(|| NOT_OPEN.to_owned())?;
-    Ok(listed
-        .members
-        .into_iter()
-        .filter(|member| member.created_by == Some(me) && member.bound_to.is_none())
-        .map(|member| be_block_protocol::Agent {
-            account: member.account,
-            name: member.display_name,
-            email: member.email,
-        })
-        .collect())
-}
-
-/// Makes an invitation into the organization open, as an editor, and answers its link.
-pub async fn invite() -> Result<String, String> {
-    let (reply, made) = tokio::sync::oneshot::channel();
-    create_invitation(Box::new(move |made| {
-        let _ = reply.send(made);
-    }));
-    made.await.unwrap_or_else(|_| Err(NOT_OPEN.to_owned()))
-}
-
-/// `invite`, answering through `reply`.
-pub fn create_invitation(reply: Box<dyn FnOnce(Result<String, String>) + Send>) {
-    send(Command::Invitations(worker::InvitationsCommand::Create(
-        replies::expect(reply),
-    )));
+) -> impl Request<Result<be_block_client::OpenedNotification, String>> {
+    let (reply, opened) = replies::pair();
+    send(Command::OpenPush { message, reply });
+    opened
 }
 
 /// Invitation codes earlier stacks made or listed (`Seen::own_invitations`), kept by the page
@@ -3457,150 +3189,6 @@ impl std::fmt::Debug for Invite {
             .field("ended", &self.ended)
             .finish()
     }
-}
-
-type InvitationsReply = Box<dyn FnOnce(Result<Vec<Invite>, String>) + Send>;
-
-/// The organization's invitations, newest first; an administrator's only.
-pub fn list_invitations(reply: InvitationsReply) {
-    send(Command::Invitations(worker::InvitationsCommand::List(
-        replies::expect(reply),
-    )));
-}
-
-/// Revokes an invitation still outstanding, and answers the list after.
-pub fn revoke_invitation(link: Uuid, reply: InvitationsReply) {
-    send(Command::Invitations(worker::InvitationsCommand::Revoke {
-        link,
-        reply: replies::expect(reply),
-    }));
-}
-
-/// Makes an agent of the organization named `name`: its account and the credentials it signs in
-/// with, which cannot be had again.
-pub async fn create_agent(
-    name: String,
-) -> Result<(Uuid, crate::accounts::AgentCredentials), String> {
-    let (reply, made) = tokio::sync::oneshot::channel();
-    send(Command::CreateAgent {
-        name,
-        reply: replies::expect(move |made| {
-            let _ = reply.send(made);
-        }),
-    });
-    made.await.unwrap_or_else(|_| Err(NOT_OPEN.to_owned()))
-}
-
-/// An agent bound to `block` (an app's `create-block-agent`): its account and the credentials
-/// `be` signs in as it with.
-pub fn create_block_agent(
-    block: Uuid,
-    name: String,
-    reply: impl FnOnce(Result<(Uuid, crate::accounts::AgentCredentials), String>) + Send + 'static,
-) {
-    send(Command::CreateBlockAgent {
-        block,
-        name,
-        reply: replies::expect(reply),
-    });
-}
-
-/// A new token for a block's agent; every older one stops signing it in.
-pub fn rotate_agent_token(
-    agent: Uuid,
-    reply: impl FnOnce(Result<String, String>) + Send + 'static,
-) {
-    send(Command::BlockAgent {
-        agent,
-        change: worker::AgentChange::Rotate(replies::expect(reply)),
-    });
-}
-
-pub fn remove_block_agent(agent: Uuid, reply: impl FnOnce(Result<(), String>) + Send + 'static) {
-    send(Command::BlockAgent {
-        agent,
-        change: worker::AgentChange::Remove(replies::expect(reply)),
-    });
-}
-
-const NOT_OPEN: &str = "Open the organization first.";
-
-pub fn list_access(
-    block: Uuid,
-    reply: impl FnOnce(Result<be_block_protocol::AccessList, String>) + Send + 'static,
-) {
-    send(Command::ListAccess {
-        block,
-        reply: replies::expect(reply),
-    });
-}
-
-/// The share links on `block`, each with the link to send when this account keeps its code.
-pub fn list_share_links(
-    block: Uuid,
-    reply: impl FnOnce(Result<worker::ShareLinks, String>) + Send + 'static,
-) {
-    send(Command::ShareLink {
-        block,
-        change: worker::ShareLinkCommand::List(replies::expect(reply)),
-    });
-}
-
-/// Makes a share link on `block` granting `access` to whoever `admits` lets open it; `reply`
-/// hears the link to send.
-pub fn make_share_link(
-    block: Uuid,
-    access: be_block_graph::Access,
-    admits: be_block_keys::Admits,
-    reply: impl FnOnce(Result<String, String>) + Send + 'static,
-) {
-    send(Command::ShareLink {
-        block,
-        change: worker::ShareLinkCommand::Make {
-            access,
-            admits,
-            reply: replies::expect(reply),
-        },
-    });
-}
-
-/// Revokes share link `link` on `block`.
-pub fn revoke_share_link(
-    block: Uuid,
-    link: Uuid,
-    reply: impl FnOnce(Result<(), String>) + Send + 'static,
-) {
-    send(Command::ShareLink {
-        block,
-        change: worker::ShareLinkCommand::Revoke {
-            link,
-            reply: replies::expect(reply),
-        },
-    });
-}
-
-/// The accounts that may view `block`, and its author, with the names they gave the server
-/// (`Query::Names`); an editor shows them through `app_graph::members_of`.
-pub fn list_names(
-    block: Uuid,
-    reply: impl FnOnce(Result<Vec<be_block_protocol::AccountName>, String>) + Send + 'static,
-) {
-    send(Command::ListNames {
-        block,
-        reply: replies::expect(reply),
-    });
-}
-
-pub fn read_head(
-    block: Uuid,
-    commit: be_block_commit::CommitId,
-    reply: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
-) {
-    send(Command::ReadHead {
-        block,
-        commit,
-        reply: replies::expect(reply),
-    });
 }
 
 type Exported = Result<(String, Vec<u8>), String>;

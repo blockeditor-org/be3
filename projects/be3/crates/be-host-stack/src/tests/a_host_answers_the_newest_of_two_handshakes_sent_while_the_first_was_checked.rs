@@ -36,12 +36,11 @@ fn a_host_answers_the_newest_of_two_handshakes_sent_while_the_first_was_checked(
     );
     flush();
     open(block, CounterContent::CONTENT_TYPE);
-    set_access(
+    drop(set_access(
         block,
         viewer.account(),
         be_block_graph::Access::View,
-        |_| {},
-    );
+    ));
     flush_and_send();
     assert_eq!(status().error, None);
     wait_until("joined the world's session", |shared| {
