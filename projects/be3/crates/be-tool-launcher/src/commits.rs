@@ -88,7 +88,9 @@ pub(crate) fn BuildNote(model: Model) -> NodeId {
             "A commit is installed beside be-host and cannot sync with the deployed server.";
         match model.apps.installed(App::Build) {
             Some(_) => {
-                format!("{beside} It replaces the one installed now. If an older one cannot open its data, uninstall it in Android's settings.")
+                format!(
+                    "{beside} It replaces the one installed now. If an older one cannot open its data, uninstall it in Android's settings."
+                )
             }
             None => beside.to_owned(),
         }
@@ -272,6 +274,9 @@ fn KeyForm(model: Model) -> NodeId {
     let give = move || model.builds.unlock(&key.get_untracked());
     view! {
         <List spacing=Space::Md>
+            <Show value={model.builds.refused}>
+                <Text color=TextColor::Danger>"The build service refused that key."</Text>
+            </Show>
             <TextInput
                 value={key}
                 kind=InputKind::Password
