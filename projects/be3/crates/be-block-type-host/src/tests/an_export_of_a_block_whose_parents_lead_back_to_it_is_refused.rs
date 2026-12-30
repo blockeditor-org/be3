@@ -2,6 +2,9 @@ use be_type_example_counter::CounterContent;
 
 use super::*;
 
+use crate::transfer::{For, NotCollected, collect};
+use be_block_client::ClientError;
+
 /// Offline, this device moves the outer block into the inner one, which it last heard was at the
 /// root, while another device moved the inner block into the outer one. Online again before its
 /// move is sent, it hears the inner block's new parent, and keeps its own move laid over what
@@ -35,9 +38,8 @@ fn an_export_of_a_block_whose_parents_lead_back_to_it_is_refused() {
             .expect("it hears where the inner block is now");
         peer.detach();
 
-        let exported =
-            crate::transfer::collect(&peer, inner, |_| false, &mut replicas.modules).await;
-        let Err(be_block_client::ClientError::Refused(_, why)) = exported else {
+        let exported = collect(&peer, inner, |_| false, For::File, &mut replicas.modules).await;
+        let Err(NotCollected::Failed(ClientError::Refused(_, why))) = exported else {
             panic!("an export through a cycle is refused: {exported:?}");
         };
         assert!(why.contains("listed inside itself"), "it says why: {why}");

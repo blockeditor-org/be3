@@ -14,7 +14,7 @@ pub(crate) struct Reply<T: 'static>(Option<Box<dyn FnOnce(T) + Send>>);
 pub(crate) const NO_STACK: &str = "Open an organization first.";
 
 /// What a caller that waits hears of a command dropped unanswered (`pair`).
-const STOPPED: &str = "The organization was closed before this was answered.";
+pub(crate) const STOPPED: &str = "The organization was closed before this was answered.";
 
 /// What a command's reply is answered with when no stack runs to answer it.
 pub(crate) trait Refusal {
