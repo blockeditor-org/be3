@@ -21,7 +21,7 @@ use be_type_database::database::Inverse;
 use be_type_database::database::{Database, DatabaseContent, DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseField, DatabaseSchemaContent};
 use be_type_database::database_view::{
-    DatabaseView, DatabaseViewContent, DatabaseViewKind, DatabaseViewSort, ViewFilter,
+    ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind, DatabaseViewSort, ViewFilter,
 };
 use uuid::Uuid;
 
@@ -147,21 +147,25 @@ impl ViewData {
         let sort = view.field(ObjectId::ROOT, DatabaseView::SORT);
         let sort = create_memo(move || sort.get());
         let group_by = view.field(ObjectId::ROOT, DatabaseView::GROUP_BY);
-        let group_by = create_memo(move || group_by.get());
-        let hidden_fields = view.field(ObjectId::ROOT, DatabaseView::HIDDEN_FIELDS);
-        let hidden_fields = create_memo(move || hidden_fields.get());
+        let group_by = create_memo(move || group_by.get().map(ColumnRef::id));
+        let hidden = view.field(ObjectId::ROOT, DatabaseView::HIDDEN);
+        let hidden_fields = create_memo(move || {
+            let hidden = hidden.get();
+            let hidden = hidden.iter().filter(|(_, hidden)| **hidden);
+            hidden.map(|(column, _)| column.id()).collect::<Vec<Uuid>>()
+        });
         let show_empty_groups = view.field(ObjectId::ROOT, DatabaseView::SHOW_EMPTY_GROUPS);
         let show_empty_groups = create_memo(move || show_empty_groups.get());
         let defaults = schema.project(|schema| schema.root().defaults());
         let defaults = create_memo(move || defaults.get());
         let scatter_x = view.field(ObjectId::ROOT, DatabaseView::SCATTER_X);
-        let scatter_x = create_memo(move || scatter_x.get());
+        let scatter_x = create_memo(move || scatter_x.get().map(ColumnRef::id));
         let scatter_y = view.field(ObjectId::ROOT, DatabaseView::SCATTER_Y);
-        let scatter_y = create_memo(move || scatter_y.get());
+        let scatter_y = create_memo(move || scatter_y.get().map(ColumnRef::id));
         let calendar_start = view.field(ObjectId::ROOT, DatabaseView::CALENDAR_START);
-        let calendar_start = create_memo(move || calendar_start.get());
+        let calendar_start = create_memo(move || calendar_start.get().map(ColumnRef::id));
         let calendar_end = view.field(ObjectId::ROOT, DatabaseView::CALENDAR_END);
-        let calendar_end = create_memo(move || calendar_end.get());
+        let calendar_end = create_memo(move || calendar_end.get().map(ColumnRef::id));
         let filter_items = view.objects(ObjectId::ROOT, DatabaseView::FILTERS);
         let filter_items = create_memo(move || {
             filter_items.with(|items| {
@@ -211,7 +215,7 @@ impl ViewData {
                 let field = |id: Uuid| fields.iter().find(|field| field.id == id).cloned();
                 let sort = sort
                     .get()
-                    .and_then(|sort| Some((sort.direction, field(sort.field_id)?)));
+                    .and_then(|sort| Some((sort.direction, field(sort.column.id())?)));
                 let group = group_by
                     .get()
                     .filter(|_| !table)
@@ -221,7 +225,9 @@ impl ViewData {
                 let reads = |id: Uuid| {
                     sort.as_ref().is_some_and(|(_, field)| field.id == id)
                         || group.as_ref().is_some_and(|field| field.id == id)
-                        || filters.iter().any(|filter| filter.field == Some(id))
+                        || filters
+                            .iter()
+                            .any(|filter| filter.column.map(ColumnRef::id) == Some(id))
                 };
                 Arrangement {
                     reads_inverses: inverses
@@ -462,7 +468,7 @@ impl ViewData {
             .and_then(BlockParent::block);
         let mut view = DatabaseView::of(database);
         view.kind = DatabaseViewKind::List;
-        view.group_by = self.group_by.get_untracked();
+        view.group_by = self.column(self.group_by.get_untracked());
         let count = self.views.with_untracked(Vec::len);
         let created = editor.create_placed(
             NewBlock::of(
@@ -622,6 +628,11 @@ impl ViewData {
             let current = before(ids.iter().position(|id| *id == row)?);
             (current != wanted).then(|| Database::move_row(row, wanted))
         })
+    }
+
+    /// What a view stores to name `field`, if it is shown.
+    pub fn column(&self, field: Option<Uuid>) -> Option<ColumnRef> {
+        self.with_field(field?, DatabaseField::column)
     }
 
     fn is_inverse(&self, field: Uuid) -> bool {

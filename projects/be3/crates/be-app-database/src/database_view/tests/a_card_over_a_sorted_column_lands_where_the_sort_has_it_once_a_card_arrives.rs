@@ -12,7 +12,7 @@ fn a_card_over_a_sorted_column_lands_where_the_sort_has_it_once_a_card_arrives()
     } = board(&[("D", false), ("B", true), ("F", true), ("C", false)]);
     let name = fixture.fields[1];
     fixture.edit_view(DatabaseView::set_sort(Some(DatabaseViewSort {
-        field_id: name,
+        column: name.into(),
         direction: SortDirection::Ascending,
     })));
     fixture.harness.settle();

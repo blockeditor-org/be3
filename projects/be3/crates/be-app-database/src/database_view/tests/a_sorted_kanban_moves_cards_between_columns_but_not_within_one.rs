@@ -12,7 +12,7 @@ fn a_sorted_kanban_moves_cards_between_columns_but_not_within_one() {
     } = board(&[("A", false), ("B", false), ("C", true)]);
     let name = fixture.fields[1];
     fixture.edit_view(DatabaseView::set_sort(Some(DatabaseViewSort {
-        field_id: name,
+        column: name.into(),
         direction: SortDirection::Descending,
     })));
     fixture.settle();
