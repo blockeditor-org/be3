@@ -52,7 +52,8 @@ pub(crate) struct ImageExport {
     /// The canvas's background is drawn behind the items.
     #[schema(default = true)]
     pub(crate) background: bool,
-    /// The items drawn: every item for none, or what one frame frames.
+    /// The items drawn, each with what it holds: every item for none. Of a frame alone what it
+    /// holds, clipped to it.
     pub(crate) items: Vec<Uuid>,
     /// The theme the export draws in: the host's when the Export dialog opened. It is stored
     /// with the settings, never read from the device making the export, so an artifact made
@@ -127,15 +128,16 @@ impl Scene {
             .cloned()
             .collect();
         let (entities, area, clipped, background, name) = match selected.as_slice() {
-            [frame] if frame.is_frame() => {
+            [frame, held @ ..] if frame.is_frame() && items.len() == 1 => {
                 let area = entity_bounds(frame).rect();
-                let inside = all
-                    .into_iter()
+                let inside = held
+                    .iter()
                     .filter(|entity| {
                         !entity.is_frame()
                             && !entity.is_group()
                             && drawn_bounds(entity).rect().intersects(area)
                     })
+                    .cloned()
                     .collect();
                 let background = frame.style.filled().map_or(theme.background, |fill| {
                     resolve_color(fill, theme.background)
