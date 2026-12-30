@@ -21,8 +21,8 @@ fn a_calendar_lays_rows_out_by_their_date_and_opens_one_clicked() {
         DatabaseValue::Datetime(day + 2 * SECONDS_PER_DAY + 14 * 3600),
     );
     fixture.set(2, name, DatabaseValue::String("Someday".into()));
-    fixture.edit_view(DatabaseView::set_calendar_start(Some(starts)));
-    fixture.edit_view(DatabaseView::set_calendar_end(Some(ends)));
+    fixture.edit_view(DatabaseView::set_calendar_start(Some(starts.into())));
+    fixture.edit_view(DatabaseView::set_calendar_end(Some(ends.into())));
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Calendar));
     fixture.settle();
 

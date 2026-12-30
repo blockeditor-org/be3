@@ -18,7 +18,7 @@ fn clicking_a_day_in_the_calendar_adds_a_row_on_it() {
     assert_eq!(fixture.view_state().kind, DatabaseViewKind::Calendar);
     assert_eq!(
         fixture.view_state().calendar_start,
-        Some(starts),
+        Some(starts.into()),
         "the calendar picks the first date field"
     );
     fixture.harness.key(Key::Escape, Modifiers::NONE);
