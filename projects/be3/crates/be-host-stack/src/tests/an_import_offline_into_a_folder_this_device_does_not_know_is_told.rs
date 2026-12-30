@@ -20,6 +20,6 @@ fn an_import_offline_into_a_folder_this_device_does_not_know_is_told() {
         log: Vec::new(),
     }]);
     import(&file, BlockParent::Block(Uuid::new_v4()), None).expect("the file imports");
-    let told = noticed("imported");
+    let told = noticed("not kept");
     assert!(told.contains("no connection"), "{told}");
 }

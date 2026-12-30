@@ -181,7 +181,14 @@ impl<R: Root> LiveEdit for Document<R> {
                 }
             }
         }
-        own.map(|edit| vec![edit])
+        // Nothing in it is to be replaced, so the block that was to go in is not: it does not make
+        // the change. Where something it does not read names the block, that is the reason
+        // (`refuses_child`).
+        let absent = |edit: &Edit| {
+            let unread = |block| self.unread_naming(block).is_some();
+            replaces && edit.0.is_empty() && !leaving.is_some_and(unread)
+        };
+        own.filter(|edit| !absent(edit)).map(|edit| vec![edit])
     }
 
     fn absorb_operation(operation: &mut Self::Op, next: Self::Op) -> Option<Self::Op> {
