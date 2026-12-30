@@ -40,8 +40,8 @@ pub(crate) struct Page {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Importing {
     pub(crate) ask: u64,
-    /// The kind a file is chosen for (`tile_key`), none for a copy or a file of any kind.
-    pub(crate) kind: Option<String>,
+    /// The row it was asked with, by what that is in its section (`RowKey`).
+    pub(crate) row: String,
     pub(crate) place: Option<BlockParent>,
 }
 

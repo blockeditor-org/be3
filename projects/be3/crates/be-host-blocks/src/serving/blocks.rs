@@ -436,11 +436,11 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         let created_by = self.serving.created_by();
         be_host_stack::import_stored(
             block,
-            name,
-            &stored,
+            (name, stored),
             None,
             parent,
             created_by.as_deref(),
+            || true,
             |made| {
                 if let Err(why) = made {
                     eprintln!("be-host: a dropped file made no block: {why}");

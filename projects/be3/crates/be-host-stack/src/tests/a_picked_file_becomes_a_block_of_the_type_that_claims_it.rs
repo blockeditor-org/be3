@@ -2,7 +2,12 @@ use super::*;
 
 /// Stores `bytes` for an editor of `holder`, as a file picked for it or dropped on it is
 /// (`store_dropped`), and makes a block of it under the root (`import_stored`), of `kind`.
-fn imported(holder: Uuid, name: &str, bytes: &[u8], kind: Option<Uuid>) -> (Uuid, Uuid) {
+fn import(
+    holder: Uuid,
+    name: &str,
+    bytes: &[u8],
+    kind: Option<Uuid>,
+) -> Result<(Uuid, Uuid), String> {
     let (sender, receiver) = std::sync::mpsc::channel();
     store_dropped(holder, 1, bytes.to_vec(), true, move |stored| {
         let _ = sender.send(stored);
@@ -17,20 +22,21 @@ fn imported(holder: Uuid, name: &str, bytes: &[u8], kind: Option<Uuid>) -> (Uuid
     let block = Uuid::now_v7();
     import_stored(
         block,
-        name.to_owned(),
-        &stored,
+        (name.to_owned(), stored),
         kind,
         be_block_graph::BlockParent::Root,
         None,
+        || true,
         move |imported| {
             let _ = sender.send(imported);
         },
     );
-    let block_type = receiver
-        .recv()
-        .expect("the import answers")
-        .expect("the import succeeds");
-    (block, block_type)
+    let imported = receiver.recv().expect("the import answers");
+    imported.map(|block_type| (block, block_type))
+}
+
+fn imported(holder: Uuid, name: &str, bytes: &[u8], kind: Option<Uuid>) -> (Uuid, Uuid) {
+    import(holder, name, bytes, kind).expect("the import succeeds")
 }
 
 fn read(block: Uuid) -> be_block_type_host::PlainFile {
@@ -113,5 +119,12 @@ fn a_picked_file_becomes_a_block_of_the_type_that_claims_it() {
         Some(chosen_type),
         file,
         "a file chosen for a kind of block is made one, whichever type claims it"
+    );
+
+    let image = Some(be_type_image::ImageContent::CONTENT_TYPE);
+    assert_eq!(
+        import(holder, "notes.md", b"# Notes\n", image),
+        Err("notes.md can't be read as this kind of block.".to_owned()),
+        "one chosen for a kind that does not claim it makes no block"
     );
 }

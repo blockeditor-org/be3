@@ -245,9 +245,10 @@ impl ServingHost for InstanceHost {
         &self,
         instance: EditorInstanceId,
         filter: be_sdk_api::FileFilter,
+        withdrawn: Box<dyn Fn() -> bool>,
         deliver: Box<dyn FnOnce(be_sdk_api::StoredPick)>,
     ) {
-        self.services.pick(instance, filter, deliver);
+        self.services.pick(instance, filter, withdrawn, deliver);
     }
 
     fn file_saver(&self, instance: EditorInstanceId) -> FileSaver {

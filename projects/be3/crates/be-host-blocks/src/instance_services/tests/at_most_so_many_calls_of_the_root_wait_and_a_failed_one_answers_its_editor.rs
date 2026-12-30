@@ -18,6 +18,7 @@ fn at_most_so_many_calls_of_the_root_wait_and_a_failed_one_answers_its_editor() 
         services.pick(
             EditorInstanceId(editor),
             FileFilter::default(),
+            waits(),
             hear(editor),
         );
     }
@@ -35,7 +36,7 @@ fn at_most_so_many_calls_of_the_root_wait_and_a_failed_one_answers_its_editor() 
         ["2 Err(\"the root answered Denied\")"],
         "only the editor whose call failed hears"
     );
-    services.pick(EditorInstanceId(2), FileFilter::default(), hear(2));
+    services.pick(EditorInstanceId(2), FileFilter::default(), waits(), hear(2));
     assert_eq!(
         services.take(usize::MAX).len(),
         1,

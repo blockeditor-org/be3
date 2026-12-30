@@ -250,8 +250,8 @@ and shows nothing. The host asks it to commit, and
 the instance creates the block through its own client and answers with the
 block's id, or with why it could not be created; the host then opens the block
 it was given. A template made of a file (`template-descriptor.file`) needs no
-instance: the picker asks the host for such a file (`import-blocks` with a
-`file-kind`), which makes the block.
+instance: the picker asks the host for such a file (`import-blocks` with the
+block type), which makes the block.
 
 An instance shown as a dialog (its frame's `dialog` is set, which an editor
 asks for by placing a child with `dialog` set) gets the whole area inside the

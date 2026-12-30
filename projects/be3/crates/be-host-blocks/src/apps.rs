@@ -10,6 +10,30 @@ use uuid::Uuid;
 
 use crate::serving::{AppCatalog, EditorBlock};
 
+/// The files a chooser offers for a block of `block_type`, as its template says; none for a type
+/// that is not made of a file.
+pub fn files_of(
+    manifests: &[Arc<AppManifest>],
+    block_type: Uuid,
+) -> Option<be_sdk_api::FileFilter> {
+    let editors = manifests
+        .iter()
+        .flat_map(|manifest| manifest.editors.iter());
+    editors
+        .flat_map(|editor| editor.templates.iter())
+        .filter(|template| template.block_type == block_type)
+        .find_map(|template| template.file.as_ref())
+        .map(filter)
+}
+
+fn filter(files: &be_sdk_manifest::FilesDocument) -> be_sdk_api::FileFilter {
+    be_sdk_api::FileFilter {
+        name: files.name.clone(),
+        extensions: files.extensions.clone(),
+        mime_types: files.mime_types.clone(),
+    }
+}
+
 impl AppCatalog {
     /// What an app is told of `manifests`: their block types, their editors' templates and
     /// their editors, in the order the manifests list them, with the templates offered for
@@ -39,11 +63,7 @@ impl AppCatalog {
                     name: template.name.clone(),
                     icon_codepoint: template.icon.clone(),
                     category: template.category,
-                    file: template.file.as_ref().map(|files| be_sdk_api::FileFilter {
-                        name: files.name.clone(),
-                        extensions: files.extensions.clone(),
-                        mime_types: files.mime_types.clone(),
-                    }),
+                    file: template.file.as_ref().map(filter),
                 });
             }
         }

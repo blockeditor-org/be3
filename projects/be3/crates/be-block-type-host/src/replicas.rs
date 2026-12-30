@@ -6308,10 +6308,10 @@ impl<H: Host> Replicas<H> {
     }
 
     /// The type that takes a file named `name` the host stored as `part` (one dropped on or picked
-    /// for an editor), `kind` where the file was chosen for one, else by its name and first bytes,
-    /// the types that take any file last, and the block's first content made of it: the part reused
-    /// where the type keeps a file's bytes in the store (`of-stored-file`), else made of the file's
-    /// whole bytes (`Change::FromFile`).
+    /// for an editor), by its name and first bytes, the types that take any file last, or `kind`
+    /// where the file was chosen for one, which claims it so too unless it claims none, and the
+    /// block's first content made of it: the part reused where the type keeps a file's bytes in the
+    /// store (`of-stored-file`), else made of the file's whole bytes (`Change::FromFile`).
     pub async fn of_stored_file(
         &mut self,
         ctx: Ctx<'_, H>,
@@ -6325,21 +6325,35 @@ impl<H: Host> Replicas<H> {
                 .await
                 .map_err(|error| error.to_string())
         };
-        let mut claimed = kind.and_then(|kind| Some((self.modules.module_of(kind)?, kind)));
-        if kind.is_none() {
+        let chosen = kind.and_then(|kind| Some((self.modules.module_of(kind)?, kind)));
+        let claims = match kind {
+            Some(kind) => {
+                self.modules.kind(kind).await.map(|kind| kind.plain)
+                    == Some(be_sdk_type_api::Plain::File)
+            }
+            None => true,
+        };
+        let mut claimed = chosen.filter(|_| !claims);
+        if claimed.is_none() {
             let first = read(part.length().min(crate::modules::CLAIMED_BYTES as u64)).await?;
             for (module, claim) in self.modules.claim_requests(name, &first, false) {
+                if chosen.is_some_and(|(of, _)| of != module) {
+                    continue;
+                }
                 if let Ok(Some(content_type)) = self
                     .ask(ctx, module, |connection| claim.call(connection))
                     .await
+                    && kind.is_none_or(|kind| kind == content_type)
                 {
                     claimed = Some((module, content_type));
                     break;
                 }
             }
         }
-        let (module, content_type) =
-            claimed.ok_or_else(|| format!("No block type takes {name}."))?;
+        let (module, content_type) = claimed.ok_or_else(|| match kind {
+            Some(_) => format!("{name} can't be read as this kind of block."),
+            None => format!("No block type takes {name}."),
+        })?;
         let stored = match self
             .ask(ctx, module, |connection| {
                 replicas::of_stored_file(connection, content_type, name.to_owned(), part)

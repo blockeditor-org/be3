@@ -5,7 +5,7 @@
 // shows something. drive's `paint`
 // reads the frame as the root and its apps painted it, placed where its layers show them. Then,
 // with nothing left to do, the page under the root runs no frames: the host asks the root for
-// none while nothing wants one.
+// none while nothing wants one. Last, a file chooser the browser does not open is told of.
 //
 // The idle part keeps the program's clock running and waits in real time on purpose, as the
 // shown-again script's does: with the clock stopped, each step a `pause` takes is itself a frame.
@@ -67,6 +67,19 @@ export default async function (test) {
                 `runner ${runnerFrames} frame(s), more than the ${MEASURING_FRAMES} measuring it takes:\n${ran}`,
         );
     }
+
+    // A browser whose last press is used up opens no file chooser and tells the page nothing: the
+    // picker says so rather than waiting for one. A call of the page's counts as a press, so here
+    // the browser is made to say that none is left.
+    await test.page.evaluate(() =>
+        Object.defineProperty(navigator, "userActivation", { value: { isActive: false } }),
+    );
+    await drive("click", "#file-tree.new");
+    await drive("click", 'MenuItem "New in My files…"');
+    await drive("wait", "#picker.new.every");
+    await drive("click", "#picker.new.every");
+    await drive("click", 'ListBoxOption "Image"');
+    await drive("wait", "The browser opens a file chooser only right after a press");
 }
 
 // What the window's painting of the root's frame holds at least, in bytes: its glyphs alone are

@@ -634,9 +634,11 @@ impl Serving {
             }
             Call::PickFile { reply, filter } => {
                 let answering = self.answering(instance, reply);
+                let aborted = answering.aborted.clone();
                 host.pick_file(
                     instance,
                     filter,
+                    Box::new(move || aborted.aborted()),
                     Box::new(move |picked| answering.send(picked)),
                 );
             }
@@ -707,11 +709,11 @@ impl Serving {
                     return self.answer_now(reply, Err(Failure::Denied));
                 }
                 let answering = self.answering(instance, reply);
+                let aborted = answering.aborted.clone();
                 let created_by = self.created_by();
-                let (kind, files) = match kind {
-                    Some(kind) => (Some(kind.block_type), kind.files),
-                    None => (None, be_sdk_api::FileFilter::default()),
-                };
+                let files = kind.and_then(|kind| {
+                    crate::apps::files_of(be_host_stack::apps::apps().manifests(), kind)
+                });
                 let imported = |imported: Result<(Uuid, Uuid), String>, name: String| {
                     imported.map(|(block, block_type)| {
                         Some(ImportedBlock {
@@ -738,20 +740,17 @@ impl Serving {
                     {
                         let block = Uuid::now_v7();
                         let name = file.name.clone();
+                        let aborted = answering.aborted.clone();
                         return be_host_stack::import_stored(
                             block,
-                            file.name,
-                            &file.stored,
+                            (file.name, file.stored),
                             kind,
                             parent,
                             created_by.as_deref(),
+                            move || !aborted.aborted(),
                             move |made| {
-                                if !answering.withdrawn() {
-                                    answering.imported(imported(
-                                        made.map(|block_type| (block, block_type)),
-                                        name,
-                                    ));
-                                }
+                                let made = made.map(|block_type| (block, block_type));
+                                answering.imported(imported(made, name));
                             },
                         );
                     }
@@ -768,7 +767,12 @@ impl Serving {
                         }
                     });
                 };
-                host.pick_file(instance, files, Box::new(pick));
+                host.pick_file(
+                    instance,
+                    files.unwrap_or_default(),
+                    Box::new(move || aborted.aborted()),
+                    Box::new(pick),
+                );
             }
             Call::CutBlocks {
                 reply,

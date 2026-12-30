@@ -3713,25 +3713,25 @@ pub fn import(
     Ok(top)
 }
 
-/// Makes `block`, under `parent`, of `kind`, or without one of the type that takes a file named
-/// `name` the host stored for an editor (`StoreDropped`: one dropped on it or picked for it;
-/// `stored` is its part as be-sdk-api's `StoredFile` names it), named after the file. Its content
-/// reuses the part where its type keeps a file's bytes in the store, so a large file is never read
-/// whole here. `created_by` is the app that asked (`CREATED_BY`); `reply` hears the block's type,
-/// or why none was made.
+/// Makes `block`, under `parent`, of `kind`, which must take it, or without one of the type that
+/// takes a file named `name`, one the host stored for an editor (`StoreDropped`: dropped on it or
+/// picked for it; `stored` is its part as be-sdk-api's `StoredFile` names it), named after the file.
+/// Its content reuses the part where its type keeps a file's bytes in the store, so a large file is
+/// never read whole here. `created_by` is the app that asked (`CREATED_BY`); `reply` hears the block's type,
+/// or why none was made; none is made, and it hears nothing, once what asked is no longer `wanted`.
 pub fn import_stored(
     block: Uuid,
-    name: String,
-    stored: &[u8],
+    (name, stored): (String, Vec<u8>),
     kind: Option<Uuid>,
     parent: be_block_graph::BlockParent,
     created_by: Option<&str>,
+    wanted: impl Fn() -> bool + Send + 'static,
     reply: impl FnOnce(Result<Uuid, String>) + Send + 'static,
 ) {
     if account().is_none() {
         return reply(Err("Sign in to import files.".to_owned()));
     }
-    let Some(part) = be_sdk_api::ops::decode(stored) else {
+    let Some(part) = be_sdk_api::ops::decode(&stored) else {
         return reply(Err("the stored file names no part".to_owned()));
     };
     let mut metadata = be_block_content::BlockMetadata::named(&name);
@@ -3745,6 +3745,9 @@ pub fn import_stored(
         kind,
         reply: replies::expect(
             move |made: Result<(Uuid, be_lib_parts::WrittenContent), String>| {
+                if !wanted() {
+                    return;
+                }
                 reply(made.map(|(content_type, content)| {
                     create(block, content_type, parent, metadata, Some(content), false);
                     content_type
