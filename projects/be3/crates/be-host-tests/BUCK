@@ -180,6 +180,7 @@ APPS = {
     "a_second_finger_turns_a_pen_stroke_into_a_pinch": ["infinite-canvas"],
     "a_second_session_beside_one_with_a_text_open_settles": ["desktop", "text"],
     "a_server_slow_to_answer_keeps_the_host_busy_until_it_does": ["settings"],
+    "a_server_whose_gateway_takes_another_token_asks_for_it": [],
     "a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions": ["desktop", "infinite-canvas"],
     "a_settings_page_of_the_same_block_lies_over_the_list": ["settings"],
     "a_shape_dragged_onto_another_canvas_moves_there_and_with_ctrl_is_copied": ["infinite-canvas"],

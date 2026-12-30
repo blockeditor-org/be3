@@ -92,6 +92,7 @@ struct Marks {
     pairing: Vec<be_host_stack::PairingRequest>,
     connected: bool,
     signed_out: bool,
+    gateway_refusals: u64,
     showing: Option<Uuid>,
     clock_ahead: Option<i64>,
     opening: Option<Opening>,
@@ -105,6 +106,7 @@ impl Marks {
             pairing: be_host_stack::pairing_requests(),
             connected: status.connected,
             signed_out: status.signed_out,
+            gateway_refusals: status.gateway_refusals,
             showing: stack.showing,
             clock_ahead: be_host_stack::clock_ahead(),
             opening: stack.opening(),
@@ -122,6 +124,7 @@ impl Marks {
             && self.pairing == other.pairing
             && self.connected == other.connected
             && self.signed_out == other.signed_out
+            && self.gateway_refusals == other.gateway_refusals
             && self.clock_ahead == other.clock_ahead
             && self.showing == other.showing
             && self.opening == other.opening
@@ -401,6 +404,7 @@ impl Core for InstanceCore {
         let status = be_host_stack::status();
         let was = std::mem::replace(&mut self.connected, status.connected);
         if self.connected && !was {
+            self.stack.gateway_passed();
             self.register_kept_push();
         }
         // What it does of its own it does on what it heard, or on what the block stack told: the
@@ -408,6 +412,7 @@ impl Core for InstanceCore {
         if !heard
             && self.connected == was
             && !status.signed_out
+            && !self.stack.gateway_refused(&status)
             && !self.changes.any()
             && self.stack.events.is_empty()
             && self.secrets.waiting() == (0, 0)

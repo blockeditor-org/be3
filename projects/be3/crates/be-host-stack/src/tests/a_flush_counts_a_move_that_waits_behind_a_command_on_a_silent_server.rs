@@ -25,7 +25,9 @@ fn a_flush_counts_a_move_that_waits_behind_a_command_on_a_silent_server() {
 
     harness.relay().cut();
     let _ = runtime().block_on(listed);
-    wait_until("the move waits no more", |shared| shared.held_for_server == 0);
+    wait_until("the move waits no more", |shared| {
+        shared.held_for_server == 0
+    });
     assert_eq!(
         lost_now(),
         0,

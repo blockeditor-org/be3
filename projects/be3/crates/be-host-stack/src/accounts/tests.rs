@@ -1,5 +1,7 @@
 use super::*;
 
+mod a_sign_in_ends_at_once_when_the_gateway_refuses_it;
+mod a_sign_in_out_of_time_ends;
 mod browser_approval_finishes_the_hosts_login;
 mod one_connection_carries_sign_in_and_account_requests;
 
@@ -24,4 +26,17 @@ pub(crate) fn approve(url: &str, cookie: &str, code: &str) {
         .set("Cookie", cookie)
         .send_form(&[("csrf", csrf), ("code", code)])
         .unwrap();
+}
+
+/// A sign-in begun, asked about until `until`.
+fn begun(until: i64) -> Begun {
+    Begun {
+        login: be_block_protocol::BrowserLogin {
+            code: "code".to_owned(),
+            secret: be_block_protocol::Secret("secret".to_owned()),
+            interval: 1,
+            expires: 600,
+        },
+        until,
+    }
 }

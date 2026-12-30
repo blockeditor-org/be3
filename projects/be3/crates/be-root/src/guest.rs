@@ -50,12 +50,12 @@ use beui::{
 use crate::{
     ADD_ACCOUNT_TITLE, AGENTS_TITLE, CARRIED_LAYER, CARRIED_SURFACE, CLOCK_AHEAD_TOAST,
     CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE, DISCARD_UNSENT_TITLE, DOCK_LAYER,
-    DOCK_SURFACE, FAILURE_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE, MEMBERS_TITLE, MENU_BUTTON,
-    MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE, ORGANIZATIONS_TITLE,
-    PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE, RECOVERY_TITLE, REMOVE_CONTACT_TITLE,
-    REMOVE_MEMBER_TITLE, ROOT_LAYER, SESSION_NOTICE_SURFACE, SHARE_LINK_TITLE, SIGN_IN_TITLE,
-    SLOW_SAVE_TITLE, SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER, TOAST_SURFACE, UNSENT_TITLE,
-    lock_layer, lock_surface,
+    DOCK_SURFACE, FAILURE_TITLE, GATEWAY_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE,
+    MEMBERS_TITLE, MENU_BUTTON, MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE,
+    ORGANIZATIONS_TITLE, PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE, RECOVERY_TITLE,
+    REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE, ROOT_LAYER, SESSION_NOTICE_SURFACE,
+    SHARE_LINK_TITLE, SIGN_IN_TITLE, SLOW_SAVE_TITLE, SLOW_SAVE_TOAST, STATISTICS_TITLE,
+    TOAST_LAYER, TOAST_SURFACE, UNSENT_TITLE, lock_layer, lock_surface,
 };
 
 mod arguments;
@@ -214,8 +214,8 @@ struct Root {
     /// A dialog one of its documents asked for (the accounts' add or remove), opened with the
     /// next frame unless another dialog is open.
     wanted: Rc<RefCell<Option<Asking>>>,
-    /// Whether the host's question of keeping display settings replaced the dialog adding an
-    /// account mid sign-in, which reopens once no dialog is open if the sign-in goes on.
+    /// Whether a sign-in waits for its dialog, which opens once it can: the host's question of
+    /// keeping display settings replaced it, or a lock or another dialog kept it from opening.
     resuming: Rc<Cell<bool>>,
     /// Whether the stack was signing in an account at the last frame, so a sign-in it begins
     /// by itself (the dev workspace's on the web, through the browser) shows its dialog once.
@@ -452,6 +452,8 @@ enum Closed {
 enum HostAsks {
     /// Signing in again to an account whose sign-in ended.
     Reauth,
+    /// The token a server's gateway wants in place of the one it refused.
+    Gateway,
     /// Closing the host before what it waits for was done (`ask_close`).
     Closing,
     /// Closing the host though it discards changes not saved to this device yet (`ask_close`).
@@ -2073,12 +2075,14 @@ impl Root {
                 self.close_discards.set(true);
             }
         }
-        let (reauthenticating, signing_in, leaving, pairing) = {
+        let (reauthenticating, gateway, signing_in, sign_in_failed, leaving, pairing) = {
             let core = self.core.borrow();
             let dismissed = self.pairing_dismissed.borrow();
             (
-                core.stack.reauthenticating.is_some(),
+                (core.stack.reauthenticating.as_ref()).is_some_and(|asked| !asked.gateway),
+                (core.stack.reauthenticating.as_ref()).is_some_and(|asked| asked.gateway),
                 core.stack.signing_in.is_some(),
+                core.stack.sign_in_error.is_some(),
                 core.stack.leaving.as_ref().map(|leaving| leaving.block),
                 core.stack
                     .pairing
@@ -2088,6 +2092,11 @@ impl Root {
             )
         };
         let began_signing_in = !self.signing_seen.replace(signing_in) && signing_in;
+        if began_signing_in && !signs_in {
+            self.resuming.set(true);
+        } else if !signing_in && !sign_in_failed {
+            self.resuming.set(false);
+        }
         // The host's question, closing it first, then leaving: each answers what the person
         // just did.
         let host_asks = self
@@ -2096,7 +2105,8 @@ impl Root {
             .or((self.close_discards.get()).then_some(HostAsks::Discard))
             .or(leaving.map(HostAsks::Leave))
             .or(pairing.map(HostAsks::Pairing))
-            .or(reauthenticating.then_some(HostAsks::Reauth));
+            .or(reauthenticating.then_some(HostAsks::Reauth))
+            .or(gateway.then_some(HostAsks::Gateway));
         if let (Some(dialog), Some(shown)) =
             (&mut *self.dialog.borrow_mut(), self.closing_shown.get())
         {
@@ -2165,13 +2175,11 @@ impl Root {
             {
                 Some(Asking::Host(asks))
             }
-            // A sign-in resumed, or one the stack began by itself, shows its dialog: once, as it
-            // begins, so one dismissed (which cancels it) does not show again meanwhile.
-            _ if !locked
-                && self.dialog.borrow().is_none()
-                && (self.resuming.take() || began_signing_in) =>
-            {
-                signing_in.then_some(Asking::AddAccount { resumed: true })
+            // A sign-in resumed, or one the stack began by itself, shows its dialog once, so one
+            // dismissed (which cancels it) does not show again meanwhile: as soon as nothing keeps
+            // it from opening, though the sign-in failed by then.
+            _ if !locked && self.dialog.borrow().is_none() && self.resuming.get() => {
+                Some(Asking::AddAccount { resumed: true })
             }
             _ if !locked && self.dialog.borrow().is_none() => wanted,
             _ => None,
@@ -2194,6 +2202,7 @@ impl Root {
                 Some(HostAsks::Leave(_)) => ask_core(CoreCommand::CancelLeave),
                 // Not now: the root asks about that request no more.
                 Some(HostAsks::Pairing(id)) => self.pairing_dismissed.borrow_mut().push(id),
+                Some(HostAsks::Gateway) => ask_core(CoreCommand::AuthorizeGateway(None)),
                 Some(HostAsks::Reauth) if !matches!(opening, Some(Asking::AddAccount { .. })) => {
                     ask_core(CoreCommand::SwitchAccount)
                 }
@@ -2294,8 +2303,13 @@ impl Root {
         let signs_in = matches!(opening, Asking::AddAccount { .. });
         // Adding an account starts afresh, unless resumed: whatever was being added, and why it
         // failed, goes.
-        if matches!(opening, Asking::AddAccount { resumed: false }) {
-            ask_core(CoreCommand::CancelSignIn);
+        match opening {
+            Asking::AddAccount { resumed: false } => ask_core(CoreCommand::CancelSignIn),
+            Asking::AddAccount { resumed: true } => {
+                self.resuming.set(false);
+                ask_core(CoreCommand::SignInShown);
+            }
+            _ => {}
         }
         let core = self.core.borrow().clone();
         let core_shown = Rc::clone(&self.core_shown);
@@ -2345,6 +2359,13 @@ impl Root {
                                 keep_storage={keep_storage}
                                 done={done}
                             />
+                        }
+                    }
+                    Asking::Host(HostAsks::Gateway) => {
+                        let core = create_signal(core);
+                        core_shown.set(Some(core));
+                        view! {
+                            <GatewayDialog core={core} done={done} />
                         }
                     }
                     Asking::Host(HostAsks::Reauth) => {

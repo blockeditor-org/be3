@@ -1120,7 +1120,7 @@ async fn first_connect<S: Fn() -> Result<Store, String>>(
             }
             Err(error) => error,
         };
-        note_signed_out(shared, &error);
+        note_refused(shared, &error);
         let delay = reconnect_delay(failures, jitter());
         fail(shared, config, &error, Some(delay));
         failures = failures.saturating_add(1);
@@ -1529,7 +1529,7 @@ impl Session<'_> {
                 }
                 Woken::Reached(Err(error)) => {
                     let failures = self.failures();
-                    note_signed_out(shared, &error);
+                    note_refused(shared, &error);
                     let delay = self.depart(failures + 1);
                     fail(shared, self.config, &error, Some(delay));
                     false
@@ -6024,8 +6024,15 @@ pub(super) fn record_sync(shared: &Arc<Mutex<Shared>>, error: ClientError) {
 }
 
 /// Notes that the server refused the account's token as the stack connected, if `error` says so:
-/// its sign-in ended (`Seen::signed_out`), which no try again mends.
-fn note_signed_out(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
+/// its sign-in ended (`Seen::signed_out`), which no try again mends. Or that its gateway refused
+/// this device's (`Seen::gateway_refusals`).
+fn note_refused(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
+    if matches!(error, ClientError::Gateway { token: true }) {
+        shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .gateway_refusals += 1;
+    }
     if matches!(
         error,
         ClientError::Refused(

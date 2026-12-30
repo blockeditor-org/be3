@@ -10,7 +10,7 @@ use be_block_protocol::{Organization, OrganizationRole};
 use be_host_base::host;
 use be_host_base::host_state::HostStateError;
 use be_host_stack::accounts::{self, AccountError, Session};
-use be_host_stack::accounts::{AccountStore, SavedAccount, ServerLocation};
+use be_host_stack::accounts::{AccountStore, Request, SavedAccount, ServerLocation, SigningIn};
 use be_host_stack::invite_link::InviteLink;
 use be_host_stack::keys;
 use uuid::Uuid;
@@ -118,6 +118,11 @@ pub struct StackState {
     pub organization_error: Option<String>,
 
     pub reauth: Option<ReauthState>,
+    /// How many of the gateway's refusals the person answered (`Status::gateway_refusals`): all to
+    /// come too, once they go on without the server.
+    gateway_answered: u64,
+    /// Whether the token the gateway refuses is one the person gave in answer.
+    gateway_given: bool,
     pub removing_account: Option<Account>,
     pub invitations: invitations::Invitations,
     pub agents_open: bool,
@@ -209,7 +214,9 @@ pub enum OrganizationResult {
     /// The organizations listed, the account's keys, and the server and account they were
     /// listed for, under which they are cached (`workspaces::WorkspaceCache`).
     Loaded(Vec<Organization>, accounts::Keys, (String, Uuid)),
-    Cached(Vec<Organization>),
+    /// Those kept, for a server that did not list them, and whether the gateway in front of it
+    /// refused the token this device holds.
+    Cached(Vec<Organization>, bool),
     Created(Organization),
     Invitation(accounts::Invited),
     Joined(Uuid),
@@ -224,6 +231,8 @@ pub type OrganizationRequestError = AccountError;
 pub struct ReauthState {
     pub account: Account,
     pub error: Option<String>,
+    /// Whether only the gateway's token is refused, and the account's sign-in stands.
+    pub gateway: bool,
 }
 
 /// How many runs in a row that ended mid-work with an account open keep the next from opening it.
@@ -297,6 +306,8 @@ impl StackState {
             organization_created: 0,
             organization_error: None,
             reauth: None,
+            gateway_answered: 0,
+            gateway_given: false,
             removing_account: None,
             invitations: invitations::Invitations::default(),
             agents_open: false,
@@ -422,8 +433,14 @@ impl StackState {
     }
 
     /// Signs in: as a new local account made on this device, or at the form's server with
-    /// `token` when given, and through the browser otherwise.
-    pub fn begin_account_request(&mut self, form: AccountForm, token: Option<String>) {
+    /// `token` when given, and through the browser otherwise; to the account under the key `again`
+    /// when it is one signed in to again.
+    pub fn begin_account_request(
+        &mut self,
+        form: AccountForm,
+        token: Option<String>,
+        again: Option<String>,
+    ) {
         if !form.remote {
             if let Some(saved) = self.book.add_local(&self.store, form.display_name) {
                 self.server_url = String::new();
@@ -436,6 +453,7 @@ impl StackState {
             &form.remote_url,
             Some(form.authorization),
             token,
+            again,
             desk().mailbox(StackState::account_answered),
         );
     }
@@ -450,8 +468,8 @@ impl StackState {
             Some(accounts::Answered::Finished(result, request)) => (result, request),
             None => return,
         };
-        if self.reauth.is_some() {
-            self.finish_reauth_request(result);
+        if request.again.is_some() && request.again == self.reauth_key() {
+            self.finish_reauth_request(result, &request);
             return;
         }
         match result {
@@ -461,7 +479,7 @@ impl StackState {
                     self.switch_account(saved);
                 }
             }
-            Err(error) => self.book.sign_in_error = Some(error),
+            Err(error) => self.book.sign_in_ended(&self.store, Some(error)),
         }
     }
 
@@ -471,11 +489,25 @@ impl StackState {
             .resume(&self.store, desk().mailbox(StackState::account_answered));
     }
 
+    /// The key of the account to sign in to again, if one is.
+    fn reauth_key(&self) -> Option<String> {
+        self.reauth
+            .as_ref()
+            .map(|reauth| accounts::account_key(&reauth.account))
+    }
+
+    /// Whether the sign-in in flight is to the account to sign in to again.
+    fn signing_in_again(&self) -> bool {
+        let again = self.book.signing_in().and_then(SigningIn::again);
+        again.is_some() && again == self.reauth_key().as_deref()
+    }
+
     pub fn begin_reauth_request(&mut self) {
         let Some(reauth) = &self.reauth else {
             return;
         };
         let account = reauth.account.clone();
+        let again = Some(accounts::account_key(&account));
         if self.book.signing_in().is_some() {
             return;
         }
@@ -493,17 +525,20 @@ impl StackState {
                 display_name: String::new(),
             },
             None,
+            again,
         );
     }
 
-    pub fn finish_reauth_request(&mut self, result: Result<Session, String>) {
+    /// Takes in what the server `request` asked answered the account to sign in to again.
+    fn finish_reauth_request(&mut self, result: Result<Session, String>, request: &Request) {
         let Some(mut reauth) = self.reauth.take() else {
             return;
         };
         match result {
             Ok(session) => {
                 if session.account != reauth.account.id {
-                    let url = self.server_url.clone();
+                    self.book.sign_in_ended(&self.store, None);
+                    let url = request.url.clone();
                     let token = session.token;
                     be_host_stack::spawn_request(async move {
                         let _ = accounts::logout(url, token, None).await;
@@ -523,6 +558,7 @@ impl StackState {
                     self.reauth = Some(reauth);
                     return;
                 }
+                self.book.sign_in_ended(&self.store, None);
                 self.book.update(&updated);
                 if self.account.server == updated.server && self.account.id == updated.id {
                     self.account.token = updated.token;
@@ -533,11 +569,52 @@ impl StackState {
                 self.begin_organization_request(OrganizationOperation::Load);
             }
             Err(error) => {
+                self.book.sign_in_ended(&self.store, None);
                 reauth.error = Some(error);
                 self.reauth = Some(reauth);
             }
         }
     }
+
+    /// Whether the gateway refused this device's token since the person last answered that.
+    fn gateway_refused(&self, status: &be_host_stack::Status) -> bool {
+        status.gateway_refusals > self.gateway_answered
+    }
+
+    /// The block stack connected, so the gateway takes the token this device holds: a refusal of an
+    /// earlier one heard late asks for none.
+    pub fn gateway_passed(&mut self) {
+        self.reauth.take_if(|reauth| reauth.gateway);
+        self.gateway_answered = be_host_stack::status().gateway_refusals;
+        self.gateway_given = false;
+    }
+
+    /// Asks the server of the account whose gateway token was refused again with `token`, which
+    /// the device keeps in place of that one; without one goes on without the server.
+    pub fn authorize_gateway(&mut self, token: Option<String>) {
+        let Some(mut reauth) = self.reauth.take_if(|reauth| reauth.gateway) else {
+            return;
+        };
+        let Some(token) = token.filter(|token| !token.trim().is_empty()) else {
+            self.gateway_answered = u64::MAX;
+            return;
+        };
+        let mut updated = reauth.account.clone();
+        updated.authorization = Some(token.trim().to_owned());
+        if let Err(error) = self.store.save_account(&updated) {
+            reauth.error = Some(error.to_string());
+            self.reauth = Some(reauth);
+            return;
+        }
+        self.gateway_answered = be_host_stack::status().gateway_refusals;
+        self.gateway_given = true;
+        self.book.update(&updated);
+        accounts::authorize(std::slice::from_ref(&updated));
+        self.account.authorization = updated.authorization;
+        self.reload_organizations();
+        be_host_stack::retry_now();
+    }
+
     pub fn resume_organization(&mut self) {
         if !self.signed_in || self.identity.is_none() || self.organization.is_some() {
             return;
@@ -634,6 +711,7 @@ impl StackState {
                     _ => Err(AccountError {
                         message: "A local account has no server to do that with.".to_owned(),
                         invalid_token: false,
+                        gateway: false,
                     }),
                 };
             }
@@ -641,6 +719,7 @@ impl StackState {
                 me.clone().ok_or_else(|| AccountError {
                     message: "Unlock this account with its recovery phrase first.".to_owned(),
                     invalid_token: false,
+                    gateway: false,
                 })
             };
             match operation {
@@ -662,7 +741,7 @@ impl StackState {
                         }
                         Err(error) if !error.invalid_token => match cached.is_empty() {
                             true => Err(error),
-                            false => Ok(OrganizationResult::Cached(cached)),
+                            false => Ok(OrganizationResult::Cached(cached, error.gateway)),
                         },
                         Err(error) => Err(error),
                     }
@@ -686,6 +765,7 @@ impl StackState {
                     .map_err(|message| AccountError {
                         message,
                         invalid_token: false,
+                        gateway: false,
                     }),
                 OrganizationOperation::CreateAgent(name) => {
                     let created = be_host_stack::calls::create_agent(name, None)
@@ -693,6 +773,7 @@ impl StackState {
                         .map_err(|message| AccountError {
                             message,
                             invalid_token: false,
+                            gateway: false,
                         })?;
                     let agents = be_host_stack::calls::agents().await.ok();
                     Ok(OrganizationResult::Agents(agents, Some(created)))
@@ -704,6 +785,7 @@ impl StackState {
                         .map_err(|message| AccountError {
                             message,
                             invalid_token: false,
+                            gateway: false,
                         })
                 }
             }
@@ -721,11 +803,14 @@ impl StackState {
         }
         self.pending_organization_request = None;
         match result {
-            Ok(OrganizationResult::Cached(organizations)) => {
+            Ok(OrganizationResult::Cached(organizations, gateway)) => {
                 self.organizations = organizations;
                 self.organizations_loaded = true;
                 self.organizations_load_failed = false;
                 self.organizations_cached = true;
+                if gateway && self.gateway_answered != u64::MAX {
+                    self.begin_reauth(true);
+                }
                 if self.organization.is_some() || self.joining.is_some() {
                     return;
                 }
@@ -825,7 +910,7 @@ impl StackState {
                     self.agent_created = created;
                 }
             }
-            Err(error) if error.invalid_token => self.begin_reauth(),
+            Err(error) if error.invalid_token => self.begin_reauth(false),
             // A preview read is kept: the account signed in can't take the invitation, and is
             // told whose it is and offered another account.
             Err(error)
@@ -845,7 +930,12 @@ impl StackState {
                 if !self.organizations_loaded {
                     self.organizations_load_failed = true;
                 }
-                self.organization_error = Some(error.message);
+                // The question of the gateway's token says it, unless the person put it aside.
+                if error.gateway && self.gateway_answered != u64::MAX {
+                    self.begin_reauth(true);
+                } else {
+                    self.organization_error = Some(error.message);
+                }
             }
         }
     }
@@ -967,7 +1057,9 @@ impl StackState {
         // The server ended the account's sign-in: the person is asked to sign in again, as an
         // organization request refused for its token asks.
         if status.signed_out && self.signed_in {
-            self.begin_reauth();
+            self.begin_reauth(false);
+        } else if self.gateway_refused(&status) && self.signed_in {
+            self.begin_reauth(true);
         }
         let connected = status.connected;
         if connected && !self.connected {
@@ -1137,6 +1229,7 @@ impl StackState {
                 display_name: "Dev".to_owned(),
             },
             token,
+            None,
         );
     }
 
@@ -1201,6 +1294,8 @@ impl StackState {
         self.pending_organization_request = None;
         self.organization_error = None;
         self.reauth = None;
+        self.gateway_answered = 0;
+        self.gateway_given = false;
         self.invitations = invitations::Invitations::default();
         self.agents_open = false;
         self.agent_created = None;
@@ -1316,13 +1411,17 @@ impl StackState {
         self.identity.is_none() || self.keys.needs_unlock(self.identity)
     }
 
-    pub fn begin_reauth(&mut self) {
+    /// Asks the person to sign in again to the account, or, for `gateway`, for the token its
+    /// server's gateway wants.
+    pub fn begin_reauth(&mut self, gateway: bool) {
         if self.reauth.is_some() {
             return;
         }
+        let wrong = gateway && self.gateway_given;
         self.reauth = Some(ReauthState {
             account: self.account.clone(),
-            error: None,
+            error: wrong.then(|| "The gateway token isn’t right.".to_owned()),
+            gateway,
         });
     }
 

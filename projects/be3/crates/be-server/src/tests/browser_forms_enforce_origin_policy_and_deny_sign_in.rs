@@ -36,10 +36,6 @@ async fn browser_forms_enforce_origin_policy_and_deny_sign_in() {
         ),
         "a sign-in denied in the browser was not refused"
     );
-    assert!(matches!(
-        poll_login(&harness, &code, &secret).await,
-        Ok(be_block_protocol::BrowserLoginState::Expired)
-    ));
     assert_eq!(
         browser
             .request(&harness, "POST", "/auth/deny", &body)

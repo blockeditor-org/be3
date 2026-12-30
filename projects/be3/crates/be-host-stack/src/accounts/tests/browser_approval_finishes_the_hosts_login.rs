@@ -30,7 +30,7 @@ async fn browser_approval_finishes_the_hosts_login() {
         Box::pin(std::future::pending()),
     ));
     let begun = notified.await.unwrap();
-    approve(&url, cookie, &begun.code);
+    approve(&url, cookie, &begun.login.code);
     // Checking now polls as soon as the server allows, rather than at the next turn of
     // `LOGIN_POLL_EVERY`.
     check_now.send(()).unwrap();

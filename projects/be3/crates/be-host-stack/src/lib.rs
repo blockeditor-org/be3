@@ -218,6 +218,9 @@ pub struct Status {
     /// The server refused the account's token as the stack connected: its sign-in ended
     /// (`Seen::signed_out`).
     pub signed_out: bool,
+    /// How many times the server's gateway refused the token this device holds for it
+    /// (`Seen::gateway_refusals`).
+    pub gateway_refusals: u64,
     pub connecting: bool,
     pub blocks: usize,
     pub wakes: u64,
@@ -1830,6 +1833,7 @@ pub fn status() -> Status {
         running: true,
         connected: shared.connected,
         signed_out: shared.signed_out,
+        gateway_refusals: shared.gateway_refusals,
         connecting: shared.connecting(),
         blocks: shared.blocks.len(),
         wakes: shared.progress.wakes,

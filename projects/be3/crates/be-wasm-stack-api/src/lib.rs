@@ -409,6 +409,9 @@ pub mod types {
         pub busy: bool,
         /// Why signing in again failed, in words.
         pub error: Option<String>,
+        /// Whether its sign-in stands and only the gateway in front of its server refused the
+        /// token this device holds for it, which `authorize-gateway` gives anew.
+        pub gateway: bool,
     }
 
     /// How an invitation into the organization stands.
@@ -1220,6 +1223,12 @@ pub mod types {
         /// Sign in again to the account `reauthenticating` names, which
         /// `signing-in` shows until it is done.
         Reauthenticate,
+        /// Reach the server of the account `reauthenticating` names through its gateway with this
+        /// token, or with none go on without the server.
+        AuthorizeGateway(Option<Password>),
+        /// The sign-in `signing-in` names is on screen: one the last run left in flight asks for
+        /// its answer from then on, as its answer opens the account it adds.
+        SignInShown,
         /// List the organization's invitations.
         ListInvitations,
         /// Revoke the invitation of this id.

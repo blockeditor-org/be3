@@ -153,7 +153,11 @@ async fn read_body(
     }
 }
 
-pub(crate) async fn connect(url: &str) -> Result<(Writer, Reader), String> {
+pub(crate) async fn connect(url: &str) -> Result<(Writer, Reader), ClientError> {
+    open(url).await.map_err(ClientError::Disconnected)
+}
+
+async fn open(url: &str) -> Result<(Writer, Reader), String> {
     if !url.starts_with("ws://") && !url.starts_with("wss://") {
         return Err(format!(
             "the browser build speaks only websockets, not {url}"

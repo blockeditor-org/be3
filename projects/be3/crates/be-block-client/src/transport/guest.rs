@@ -117,7 +117,41 @@ pub(crate) async fn request(
     ))
 }
 
-pub(crate) async fn connect(url: &str) -> Result<(Writer, Reader), String> {
+/// Opens a socket to `url`. A browser's carries no header, only the cookie the gateway gives for the
+/// token this device holds (projects/be3/guides/hosting.md): refused, it is opened again once a post
+/// with the token fetched that cookie, unless the gateway refuses the token too.
+pub(crate) async fn connect(url: &str) -> Result<(Writer, Reader), ClientError> {
+    let opened = match open(url).await {
+        Err(_) if passes_gateway(url).await? => open(url).await,
+        opened => opened,
+    };
+    opened.map_err(ClientError::Disconnected)
+}
+
+/// Whether the server of the socket's `url` is past its gateway with the token this device holds for
+/// it: false with none, or with the server out of reach.
+async fn passes_gateway(url: &str) -> Result<bool, ClientError> {
+    let headers = gateway(url);
+    if headers.is_empty() {
+        return Ok(false);
+    }
+    let answered = fetch(Request {
+        method: "POST".to_owned(),
+        url: crate::call_url(url.trim_end_matches("/api/be")),
+        headers,
+        body: Vec::new(),
+        limit: REFUSAL_BYTES as u64,
+        cookies: true,
+    })
+    .await;
+    match answered {
+        Ok(answered) if answered.status == 401 => Err(ClientError::Gateway { token: true }),
+        Ok(_) => Ok(true),
+        Err(_) => Ok(false),
+    }
+}
+
+async fn open(url: &str) -> Result<(Writer, Reader), String> {
     if !url.starts_with("ws://") && !url.starts_with("wss://") {
         return Err(format!("a guest speaks only websockets, not {url}"));
     }

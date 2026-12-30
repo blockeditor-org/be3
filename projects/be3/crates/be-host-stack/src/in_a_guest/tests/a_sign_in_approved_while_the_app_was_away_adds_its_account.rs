@@ -131,6 +131,14 @@ fn a_sign_in_approved_while_the_app_was_away_adds_its_account() {
         served.answer(told);
     };
     came_back(&mut served);
+    // Nor does it ask before its page shows: the account it adds is opened at once.
+    served.report("stepped");
+    assert!(
+        relay.loses.load(Ordering::SeqCst),
+        "it asked before it was shown"
+    );
+    let shown = stack::ask_core(&mut served.connection, CoreCommand::SignInShown);
+    served.answer(shown);
     let _held = relay
         .lost
         .recv_timeout(Duration::from_secs(120))
@@ -153,7 +161,7 @@ fn a_sign_in_approved_while_the_app_was_away_adds_its_account() {
 }
 
 /// The stack's instance over `directory`, started, and what it shows first.
-fn started(directory: &std::path::Path) -> (Served, CoreView) {
+pub(super) fn started(directory: &std::path::Path) -> (Served, CoreView) {
     let mut served = Served::reaching(
         directory.to_owned(),
         Some(Arc::new(be_lib_net::Native::default())),
