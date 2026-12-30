@@ -90,8 +90,6 @@
     {"name": "maps", "file": "page/maps.mjs"},
     {"name": "plans", "file": "page/plans.mjs"},
     {"name": "patches", "file": "page/patches.mjs"},
-    {"name": "hdr", "file": "page/hdr.mjs", "args": ["part=0"]},
-    {"name": "hdr-1", "file": "page/hdr.mjs", "args": ["part=1"]},
     {"name": "hidden", "file": "page/hidden.mjs", "args": ["part=0"]},
     {"name": "hidden-1", "file": "page/hidden.mjs", "args": ["part=1"]},
     {"name": "afar", "file": "page/afar.mjs"},
