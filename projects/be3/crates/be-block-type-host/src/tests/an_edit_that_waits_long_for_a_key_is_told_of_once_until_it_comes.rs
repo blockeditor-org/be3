@@ -5,7 +5,8 @@ use super::*;
 /// An edit refused for a key this device lacks waits for it. The person is told once it waited
 /// longer than a change of keys takes, and not again though keys come that are not the one, until
 /// it goes. One that goes sooner is told of never, nor is one while the device is offline, whose
-/// time does not count: a replica that joins again gives its edits again, and none waits as before.
+/// time does not count: a replica that joins again gives its edits again, and none waits as before,
+/// but anew if the join fails for the key too.
 #[test]
 fn an_edit_that_waits_long_for_a_key_is_told_of_once_until_it_comes() {
     let clock = be_block_client::Clock::manual();
@@ -72,9 +73,17 @@ fn an_edit_that_waits_long_for_a_key_is_told_of_once_until_it_comes() {
         peer.attach(connection, token)
             .await
             .expect("the device is connected again");
+        shared.lock().unwrap().locked.clear();
+        replicas.failing_joins = Some(|| ClientError::Locked(Uuid::nil()));
         replicas.reconnect((&peer, &shared));
+        step_until_replicas(&peer, &shared, &mut replicas, "refused the join", refused).await;
         replicas.keys_late((&peer, &shared));
         assert_eq!(told(), [Uuid::nil(); 0], "what it waited offline");
+        pass(10);
+        replicas.keys_late((&peer, &shared));
+        assert_eq!(told(), [block], "the join failed for the key too");
+        replicas.failing_joins = None;
+        replicas.unlock((&peer, &shared)).await;
         journaled_counting(&peer, &shared, &mut replicas, block, 7).await;
 
         shared.lock().unwrap().locked.clear();
