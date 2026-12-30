@@ -94,11 +94,12 @@ impl RevisionHistory {
         // None until the host answers, so that what it lists is what the head names.
         let head = create_memo(move || {
             let block = listed.get()?.id;
-            Some((block, editor.history(block).get()?.head))
+            let history = editor.history(block).get()?;
+            Some((block, history.head, history.versions_read))
         });
         let state = store(Requests::default());
         let listing = create_async_memo(move || {
-            let asked = head.get().map(|(block, _)| {
+            let asked = head.get().map(|(block, ..)| {
                 let since = state
                     .value()
                     .taken
@@ -201,7 +202,7 @@ impl RevisionHistory {
                 return;
             };
             // The rows of a listing before may lack it.
-            let listed = head.get().is_some_and(|(listed, _)| listed == block)
+            let listed = head.get().is_some_and(|(listed, ..)| listed == block)
                 && !listing.pending()
                 && shown.get() == Some(block);
             let found = listed.then(|| {

@@ -219,6 +219,9 @@ pub struct Seen {
     pub quiet_done: usize,
     pub uploading: usize,
     pub listing_revisions: usize,
+    /// How often this device came by more of a block's versions than it had listed
+    /// (`revisions::list`).
+    pub versions_read: Part<HashMap<Uuid, u64>>,
     /// Commands in the lane beside the loop that need only the server (`Served`).
     pub serving: usize,
     pub importing: usize,

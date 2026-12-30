@@ -1,7 +1,7 @@
 use super::*;
 
 /// The server names a block's head; a commit sealed in another block is refused as its head and
-/// as its metadata, or as a revision, rather than shown as this block's and written back under its key.
+/// as its metadata, or as a revision or its name, rather than shown as this block's and written back under its key.
 #[tokio::test]
 async fn another_blocks_commit_served_as_a_head_is_refused() {
     let harness = Harness::start().await;
@@ -29,5 +29,10 @@ async fn another_blocks_commit_served_as_a_head_is_refused() {
         matches!(opened, Err(ClientError::Forged(block)) if block == secret),
         "nor its content, as a revision the server lists in the secret note's history: {}",
         opened.is_ok()
+    );
+    assert!(owner.held_commit(open, open_head).is_some());
+    assert!(
+        owner.held_commit(secret, open_head).is_none(),
+        "nor is it one of the secret note's versions, whose name shows there"
     );
 }

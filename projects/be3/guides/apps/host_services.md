@@ -149,7 +149,9 @@ Notes on particular calls:
   `take_revision_previews` and `take_closed_previews`. `list_revisions` marks the head the server read
   with the list, and history keeps one state a minute (projects/be3/guides/blocks/server.md).
   A version kept under a name lists with it (`Revision::name`): the name is sealed in its commit, so
-  the host reads the few commits the server lists as pinned.
+  the host reads the few commits the server lists as pinned. A listing answers with those on this
+  device; the others are fetched at once after it, and `BlockHistory::versions_read` goes up when any
+  came, for the editor to list again.
   Asked with `since`, the sequence of the last `revisions-page` this instance
   took of the block, the host sends only the revisions new or changed and the
   commits gone (`ListedRevisions`, held per instance and block, at most 8

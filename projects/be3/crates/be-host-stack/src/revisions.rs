@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, PoisonError};
 
 use std::sync::Mutex;
@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use be_block_client::{ClientError, Peer};
 use be_block_commit::{CommitId, CommitKind};
 use be_block_content::unopened;
-use be_block_protocol::BlockSummary;
+use be_block_protocol::{BlockSummary, HistoryEntry};
 use be_sdk_api::Revision;
 use uuid::Uuid;
 
@@ -175,7 +175,16 @@ pub fn list(block: Uuid) -> impl Request<Result<Vec<Revision>, String>> {
             .listing_revisions += 1;
         here.loops.tasks.spawn(async move {
             // Counted as out of step (`listing_revisions`), not awaited.
-            reply.send(be_block_client::out_of_step(history(&peer, block)).await);
+            be_block_client::out_of_step(async {
+                let (listed, lacking) = match history(&peer, block).await {
+                    Ok((listed, lacking)) => (Ok(listed), lacking),
+                    Err(error) => (Err(error), Vec::new()),
+                };
+                reply.send(listed);
+                crate::changes::wake();
+                more_read(&peer, &shared, block, lacking).await;
+            })
+            .await;
             shared
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -316,7 +325,30 @@ fn restore_step(block: Uuid, step: Restore) -> impl Request<Result<Option<Restor
     })
 }
 
-async fn history(peer: &Arc<Peer<Store>>, block: Uuid) -> Result<Vec<Revision>, String> {
+/// Reads `lacking`, what a listing of `block` left out (`history`), and says so once any of it came
+/// (`Shared::versions_read`), for who shows the listing to ask again.
+async fn more_read(
+    peer: &Peer<Store>,
+    shared: &Mutex<Shared>,
+    block: Uuid,
+    lacking: Vec<CommitId>,
+) {
+    let hashes: Vec<_> = lacking.iter().map(|commit| commit.hash()).collect();
+    // What does not come is asked for by the next listing.
+    let _ = peer.try_fetch_all(&hashes).await;
+    if (lacking.into_iter()).any(|commit| peer.held_commit(block, commit).is_some()) {
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        *held.versions_read.entry(block).or_default() += 1;
+        held.touch(block);
+    }
+}
+
+/// `block`'s versions as far as this device can tell, and the commits it lacks that say more of
+/// them: names, and versions no listing of the server's names.
+async fn history(
+    peer: &Peer<Store>,
+    block: Uuid,
+) -> Result<(Vec<Revision>, Vec<CommitId>), String> {
     let summary = peer
         .summary(block)
         .await
@@ -335,26 +367,69 @@ async fn history(peer: &Arc<Peer<Store>>, block: Uuid) -> Result<Vec<Revision>, 
         }
     }
     let mut revisions = listed(&server, &kept, peer.local_head(block));
+    let mut lacking = HashSet::new();
+    let mut held = |commit| {
+        let held = peer.held_commit(block, commit);
+        if held.is_none() {
+            lacking.insert(commit);
+        }
+        held
+    };
+    let mut names: HashMap<CommitId, String> = HashMap::new();
     // A commit's name is sealed in it. The server prunes none that has one, so only those it keeps
-    // so are read, once each: they stay on this device.
-    let pinned: HashSet<_> = (server.iter().filter(|entry| entry.pinned))
-        .map(|entry| entry.commit)
+    // so are read.
+    let pinned: Vec<_> = server.iter().filter(|entry| entry.pinned).collect();
+    let listed: HashSet<CommitId> = (server.iter().map(|entry| entry.commit))
         .chain(kept.iter().map(|(commit, _)| *commit))
-        .map(|commit| *commit.hash().as_bytes())
         .collect();
-    let named = revisions
-        .iter_mut()
-        .filter(|revision| pinned.contains(&revision.commit))
-        .map(async |revision| {
-            let commit = CommitId::from_hash(be_lib_parts::Hash::from_bytes(revision.commit));
-            if let Ok(commit) = peer.load_reached(commit).await
-                && let CommitKind::Bookmark(name) = commit.kind
+    let mut sides = HashMap::new();
+    for commit in (pinned.iter().map(|entry| entry.commit)).chain(kept.iter().map(|kept| kept.0)) {
+        if let Some(CommitKind::Bookmark(name)) = held(commit).map(|commit| commit.kind) {
+            names.insert(commit, name);
+        }
+    }
+    // The server lists no commit another keeps beside the one it goes on, as what a replacement
+    // replaced, which is a version too where it holds something of its own.
+    for entry in pinned {
+        let Some((before, beside)) = entry.parents.split_first() else {
+            continue;
+        };
+        for side in beside.iter().filter(|side| !listed.contains(side)) {
+            let read = (held(*side), held(*before), held(entry.commit));
+            if let (Some(side_of), Some(before), Some(after)) = read
+                && ![&before, &after]
+                    .map(|other| &other.manifest)
+                    .contains(&&side_of.manifest)
             {
-                revision.name = Some(name).filter(|name| !name.is_empty());
+                sides.insert(*side, side_of.time);
             }
-        });
-    futures_util::future::join_all(named).await;
-    Ok(revisions)
+        }
+    }
+    for (commit, time) in sides {
+        insert(&mut revisions, commit, time, false);
+    }
+    for revision in &mut revisions {
+        let name = names.remove(&commit_of(revision.commit));
+        revision.name = name.filter(|name| !name.is_empty());
+    }
+    Ok((revisions, lacking.into_iter().collect()))
+}
+
+fn commit_of(commit: [u8; 32]) -> CommitId {
+    CommitId::from_hash(be_lib_parts::Hash::from_bytes(commit))
+}
+
+/// Lists a commit this device knows of beside the server's, ahead of what shares its time, as it was
+/// made after it.
+fn insert(revisions: &mut Vec<Revision>, commit: CommitId, time: i64, current: bool) {
+    let newer = revisions.partition_point(|revision| revision.time > time);
+    let revision = Revision {
+        commit: *commit.hash().as_bytes(),
+        time,
+        current,
+        name: None,
+    };
+    revisions.insert(newer, revision);
 }
 
 /// A block's version history to show: the server's (`server`), and the commits this device
@@ -367,7 +442,7 @@ async fn history(peer: &Arc<Peer<Store>>, block: Uuid) -> Result<Vec<Revision>, 
 /// once it is sent, below the server's head if this device's clock was behind. `kept` is as they were
 /// made, the oldest first.
 pub(crate) fn listed(
-    server: &[be_block_protocol::HistoryEntry],
+    server: &[HistoryEntry],
     kept: &[(CommitId, i64)],
     local: Option<CommitId>,
 ) -> Vec<Revision> {
@@ -388,17 +463,7 @@ pub(crate) fn listed(
     for (commit, time) in kept {
         let id = *commit.hash().as_bytes();
         if !revisions.iter().any(|revision| revision.commit == id) {
-            // Ahead of what shares its time, as it was made after it.
-            let newer = revisions.partition_point(|revision| revision.time > *time);
-            revisions.insert(
-                newer,
-                Revision {
-                    commit: id,
-                    time: *time,
-                    current: is_current(*commit, false),
-                    name: None,
-                },
-            );
+            insert(&mut revisions, *commit, *time, is_current(*commit, false));
         }
     }
     revisions
@@ -418,7 +483,7 @@ async fn read(
     if !summary.access.can_view() {
         return Err("You do not have permission to view this file.".into());
     }
-    let commit = CommitId::from_hash(be_lib_parts::Hash::from_bytes(commit));
+    let commit = commit_of(commit);
     let conflicted = {
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         super::conflicts::is_side(&held, block, commit)
@@ -428,7 +493,8 @@ async fn read(
     if !held {
         let history = peer.history(block).await;
         let listed = history.map_err(|error| error.to_string())?;
-        if !listed.iter().any(|entry| entry.commit == commit) {
+        let keeps = |entry: &HistoryEntry| entry.pinned && entry.parents.contains(&commit);
+        if !(listed.iter()).any(|entry| entry.commit == commit || keeps(entry)) {
             return Err("This revision is no longer available.".into());
         }
     }

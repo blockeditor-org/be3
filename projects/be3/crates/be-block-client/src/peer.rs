@@ -4861,6 +4861,12 @@ impl<S: ObjectStore> Peer<S> {
         Ok(loaded)
     }
 
+    /// `commit` where this device has it, and one of `block`'s keys sealed it (`sealed_in`).
+    pub fn held_commit(&self, block: Uuid, commit: CommitId) -> Option<Commit> {
+        let held = self.commits.try_get(commit).ok()??;
+        self.sealed_in(block, commit).ok().map(|()| held)
+    }
+
     /// Whether `commit`, held, was sealed under one of `block`'s keys, as this device placed
     /// them (`KeyBook::block_of`); a commit's subtree is sealed under its key.
     pub fn sealed_in(&self, block: Uuid, commit: CommitId) -> Result<(), ClientError> {
