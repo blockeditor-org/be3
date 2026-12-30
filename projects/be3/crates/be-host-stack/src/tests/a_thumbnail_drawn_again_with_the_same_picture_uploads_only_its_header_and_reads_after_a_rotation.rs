@@ -1,37 +1,21 @@
 use super::*;
 use be_block_content::THUMBNAIL;
-use thumbnails::{ThumbnailAnswer, ThumbnailAsk};
-
-fn request(block: Uuid, request: ThumbnailAsk) -> ThumbnailAnswer {
-    let (send, receive) = std::sync::mpsc::channel();
-    thumbnails::request(block, request, move |reply| {
-        send.send(reply).unwrap();
-    });
-    receive.recv().expect("thumbnail request answers")
-}
 
 fn read(block: Uuid) -> thumbnails::Read {
-    match request(block, ThumbnailAsk::Read) {
-        ThumbnailAnswer::Read(Ok(read)) => read,
-        other => panic!("the thumbnail is read: {other:?}"),
-    }
+    let read = runtime().block_on(thumbnails::read(block));
+    read.expect("the thumbnail is read")
 }
 
 fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) {
-    let written = request(
-        block,
-        ThumbnailAsk::Write {
-            source,
-            app: "be3.text".to_owned(),
-            width: 2,
-            height: 1,
-            picture: picture.to_vec(),
-        },
-    );
-    assert!(
-        matches!(written, ThumbnailAnswer::Written(Ok(()))),
-        "the thumbnail is written: {written:?}"
-    );
+    let header = be_block::ThumbnailHeader {
+        source,
+        nested: Vec::new(),
+        app: "be3.text".to_owned(),
+        width: 2,
+        height: 1,
+    };
+    let written = runtime().block_on(thumbnails::keep(block, header, picture.to_vec()));
+    assert_eq!(written, Ok(()), "the thumbnail is written");
     flush_and_send();
 }
 

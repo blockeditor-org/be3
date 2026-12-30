@@ -25,37 +25,21 @@ A sheet stays with whoever draws what scrolls in it, so Rename and the picker ke
 
 ### 7. be-host-stack: one way from a call to the store
 
-A read from the core or an editor goes through a public function, one of the `Command`s, some ten functions
-that sort commands by a list of their names, and the worker's match, which unpacks it and calls a function of
-the same name. A call to the server is one function already (be-host-stack/src/calls.rs).
+What is asked of the server, and what is read with the open replicas, is one function that answers a future
+(be-host-stack/src/calls.rs). What only changes something (`Operate`, `Create`, `Edit`, `Attach`) stays a
+`Command`: the worker holds it back, puts it back and lets it wait by looking into it. What is left:
 
-At the end every read is too: a function that says what the worker must know of it and holds what runs there,
-and returns a future. What only changes something (`Operate`, `Create`, `Edit`, `Attach`) stays a
-`Command`: the worker holds it back, puts it back and lets it wait by looking into it. What the reader sees at
-once stays apart from what the worker keeps, as now.
-
-Two landings, each by itself, about 580 lines without tests and locks. What goes was counted in be-host-stack
-on Dec 29; what is put in was tried for landing 1 and estimated for landing 2. No frozen format changes.
+**A lock is taken by one word.** 440 lines go (325 put in, 765 removed, by a trial over the crate).
 Depends on: the storage steps of projects/be3/plans/freezing_block_types.md.
 
-1. **A lock is taken by one word.** 440 lines go (325 put in, 765 removed, by a trial over the crate).
-   - Goes: `.lock().unwrap_or_else(PoisonError::into_inner)`, 325 times in 19 files, on lines of its own in most.
-   - Stays: one method of the crate's own that does the same. The other crates write it about 250 times; the
-     same script can take them after.
-   - Tests first: none, since no behaviour can change.
-   - Meets every open branch that touches the crate, since it is everywhere: made by a script on the tip it
-     lands on, when the fewest are open. Of b/damaged-bytes-4-wip and b/lost-access-5 it meets worker.rs
-     (`drain_outbox`, the arm of `RestoreUnsent`). No landing touches peer.rs, which is where most of theirs is.
-
-2. **A read is one function too.** About 140 lines go, by estimate: draft it first, and leave it out under 100.
-   - Goes: `Export`, `PlainFile`, `FileOfContent`, `ReadStored`, `OfStoredFile`, `StoreDropped`, `Revision`,
-     `Thumbnail` and the opening of a push, with `Asked` and `Answered`, `ThumbnailAsk` and `ThumbnailAnswer`, whose
-     every caller unpacks the one answer it can get.
-   - Stays: the same `call`, with a word in `Ask` for one that runs in the loop with the replicas, as `LoopCall`s
-     do. The push runs beside both, so a silent server never holds up a notification.
-   - Tests first: a read asked after an edit answers with the edit; restoring an older version waits until the
-     server ordered what was edited (`seals_first`); a thumbnail is written while the lane is held up.
-   - Meets none of what those two branches change.
+- Goes: `.lock().unwrap_or_else(PoisonError::into_inner)`, 325 times in 19 files, on lines of its own in most.
+- Stays: one method of the crate's own that does the same. The other crates write it about 250 times; the
+  same script can take them after.
+- Tests first: none, since no behaviour can change.
+- Meets every open branch that touches the crate, since it is everywhere: made by a script on the tip it
+  lands on, when the fewest are open. Of b/damaged-bytes-4-wip and b/lost-access-5 it meets worker.rs
+  (`drain_outbox`, the arm of `RestoreUnsent`). It doesn't touch peer.rs, which is where
+  most of theirs is.
 
 Left out, as they don't pay:
 

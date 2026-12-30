@@ -1,35 +1,19 @@
 use super::*;
-use thumbnails::{ThumbnailAnswer, ThumbnailAsk};
-
-fn request(block: Uuid, request: ThumbnailAsk) -> ThumbnailAnswer {
-    let (send, receive) = std::sync::mpsc::channel();
-    thumbnails::request(block, request, move |reply| {
-        send.send(reply).unwrap();
-    });
-    receive.recv().expect("thumbnail request answers")
-}
 
 fn read(block: Uuid) -> thumbnails::Read {
-    let ThumbnailAnswer::Read(Ok(read)) = request(block, ThumbnailAsk::Read) else {
-        panic!("the thumbnail is read");
-    };
-    read
+    let read = runtime().block_on(thumbnails::read(block));
+    read.expect("the thumbnail is read")
 }
 
 fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) -> Result<(), String> {
-    let ThumbnailAnswer::Written(written) = request(
-        block,
-        ThumbnailAsk::Write {
-            source,
-            app: "be3.counter".to_owned(),
-            width: 2,
-            height: 1,
-            picture: picture.to_vec(),
-        },
-    ) else {
-        panic!("the thumbnail is written");
+    let header = be_block::ThumbnailHeader {
+        source,
+        nested: Vec::new(),
+        app: "be3.counter".to_owned(),
+        width: 2,
+        height: 1,
     };
-    written
+    runtime().block_on(thumbnails::keep(block, header, picture.to_vec()))
 }
 
 #[test]

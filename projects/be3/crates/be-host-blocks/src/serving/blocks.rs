@@ -417,7 +417,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
     }
 
     /// Makes a block of a file the host stored for the editor, as `create_block` makes one, of
-    /// the type the host's types say takes it (`be_host_stack::import_stored`), once they said:
+    /// the type the host's types say takes it (`be_host_stack::files::import_stored`), once they said:
     /// a file no type takes makes no block.
     fn create_block_of_file(
         &mut self,
@@ -434,19 +434,14 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             return Err(OpError::Denied);
         };
         let created_by = self.serving.created_by();
-        be_host_stack::import_stored(
-            block,
-            (name, stored),
-            None,
-            parent,
-            created_by.as_deref(),
-            || true,
-            |made| {
-                if let Err(why) = made {
-                    eprintln!("be-host: a dropped file made no block: {why}");
-                }
-            },
-        );
+        let stored = (name, stored);
+        let made =
+            be_host_stack::files::import_stored(block, stored, None, parent, created_by, || true);
+        be_host_stack::spawn_request(async move {
+            if let Err(why) = made.await {
+                eprintln!("be-host: a dropped file made no block: {why}");
+            }
+        });
         if let Some(entry) = self.serving.blocks.get_mut(&instance) {
             entry.made.insert(block);
         }

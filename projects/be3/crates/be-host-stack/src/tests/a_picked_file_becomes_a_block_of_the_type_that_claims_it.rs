@@ -8,30 +8,20 @@ fn import(
     bytes: &[u8],
     kind: Option<Uuid>,
 ) -> Result<(Uuid, Uuid), String> {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    store_dropped(holder, 1, bytes.to_vec(), true, move |stored| {
-        let _ = sender.send(stored);
-    });
-    let part = receiver
-        .recv()
-        .expect("the store answers")
+    let part = runtime()
+        .block_on(files::store_dropped(holder, 1, bytes.to_vec(), true))
         .expect("the file is stored")
         .expect("its last chunk names its part");
     let stored = be_sdk_api::ops::encode(&part);
-    let (sender, receiver) = std::sync::mpsc::channel();
     let block = Uuid::now_v7();
-    import_stored(
+    let imported = runtime().block_on(files::import_stored(
         block,
         (name.to_owned(), stored),
         kind,
         be_block_graph::BlockParent::Root,
         None,
         || true,
-        move |imported| {
-            let _ = sender.send(imported);
-        },
-    );
-    let imported = receiver.recv().expect("the import answers");
+    ));
     imported.map(|block_type| (block, block_type))
 }
 
@@ -39,14 +29,9 @@ fn imported(holder: Uuid, name: &str, bytes: &[u8], kind: Option<Uuid>) -> (Uuid
     import(holder, name, bytes, kind).expect("the import succeeds")
 }
 
-fn read(block: Uuid) -> be_block_type_host::PlainFile {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    plain_file(block, move |read| {
-        let _ = sender.send(read);
-    });
-    receiver
-        .recv()
-        .expect("the read answers")
+fn read(block: Uuid) -> be_sdk_api::SavedFile {
+    runtime()
+        .block_on(files::plain_file(block))
         .expect("the block reads as a file")
 }
 
@@ -75,7 +60,7 @@ fn a_picked_file_becomes_a_block_of_the_type_that_claims_it() {
         be_type_image::ImageContent::CONTENT_TYPE,
         "the image type claims a picture, whatever it is called"
     );
-    assert_eq!(read(photo).bytes, picture);
+    assert_eq!(read(photo).data, picture);
 
     let (book, book_type) = imported(
         holder,
@@ -95,12 +80,11 @@ fn a_picked_file_becomes_a_block_of_the_type_that_claims_it() {
     );
     let file = read(book);
     assert_eq!(
-        file.name.as_deref(),
-        Some("Moby Dick.epub"),
+        file.name, "Moby Dick.epub",
         "the file block keeps its file's name, whose extension picks the program that opens it"
     );
-    assert_eq!(file.media_type, "application/epub+zip");
-    assert_eq!(file.bytes, b"PK\x03\x04\x14\x00\x00\x00book");
+    assert_eq!(file.mime_type, "application/epub+zip");
+    assert_eq!(file.data, b"PK\x03\x04\x14\x00\x00\x00book");
 
     let (notes, notes_type) = imported(holder, "notes.md", b"# Notes\n\nA second line.\n", None);
     assert_eq!(
@@ -109,7 +93,7 @@ fn a_picked_file_becomes_a_block_of_the_type_that_claims_it() {
         "the text type claims a .md"
     );
     assert_eq!(
-        read(notes).bytes,
+        read(notes).data,
         b"# Notes\n\nA second line.\n",
         "the text block holds the file's text"
     );

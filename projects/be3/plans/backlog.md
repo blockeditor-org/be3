@@ -431,3 +431,11 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
   (`STEP_TIMEOUT`, 10 s). Read, not seen. A flush, a kept batch and an owed seal no longer do. Done when:
   each lets the loop go on, with a test as
   `a_flush_a_hung_type_module_does_not_answer_holds_up_no_other_block` is one.
+
+## 110. An older version restored as the connection drops
+
+- **An edit made just before is in no version afterwards.** The edit waits for a server that takes nothing in,
+  an older version is restored, and the connection drops: once online again the block holds the older version,
+  and no version in its history has the edit. With a server that is only late, one has it
+  (`an_older_version_restored_while_the_server_is_silent_keeps_the_edit_before_it`). Seen, with that test and a
+  relay that drops what it is sent (`stall`, then `cut`). Done when: that passes too.

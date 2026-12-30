@@ -20,35 +20,11 @@ use be_block_graph::{BlockParent, THUMBNAIL_TYPE};
 use uuid::Uuid;
 
 use super::{
-    Shared,
-    replicas::Replicas,
-    worker::{Command, Store, Tasks},
+    Request, Shared,
+    calls::{LoopAsk, from_loop, in_loop},
+    version::Here,
+    worker::Store,
 };
-
-/// What is asked of a block's thumbnail.
-#[derive(Clone, Debug)]
-pub enum ThumbnailAsk {
-    /// Its picture, if it has one, whether it still shows the block's content, and that
-    /// content's `source` now, which a picture drawn from here on shows at least.
-    Read,
-    /// Keeps `picture` (PNG, `width` by `height`), which the editor of the app `app` drew of
-    /// the block's content from `source` (as a read before the drawing began answered it, so
-    /// edits made while it was drawn leave it stale rather than wrongly current), as the
-    /// block's thumbnail.
-    Write {
-        source: Vec<u8>,
-        app: String,
-        width: u32,
-        height: u32,
-        picture: Vec<u8>,
-    },
-}
-
-#[derive(Debug)]
-pub enum ThumbnailAnswer {
-    Read(Result<Read, String>),
-    Written(Result<(), String>),
-}
 
 /// What a read of a block's thumbnail answers.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -81,68 +57,30 @@ pub const MAY_NOT_READ: &str = "only someone who may read a block keeps a thumbn
 /// would land under; the picture shown meanwhile is the live one.
 pub const BEING_EDITED: &str = "the block has edits not saved yet";
 
-pub fn request(
-    block: Uuid,
-    request: ThumbnailAsk,
-    reply: impl FnOnce(ThumbnailAnswer) + Send + 'static,
-) {
-    let refused = crate::replies::NO_STACK.to_owned();
-    let refusal = match &request {
-        ThumbnailAsk::Read => ThumbnailAnswer::Read(Err(refused)),
-        ThumbnailAsk::Write { .. } => ThumbnailAnswer::Written(Err(refused)),
-    };
-    super::send(Command::Thumbnail {
-        block,
-        request,
-        reply: crate::replies::expect_or(reply, move || refusal),
-    });
+/// `block`'s picture, if it has one, whether it still shows the block's content, and that content's
+/// `source` now, which a picture drawn from here on shows at least. It needs only the peer, so it
+/// waits on the server beside the loop.
+pub fn read(block: Uuid) -> impl Request<Result<Read, String>> {
+    from_loop(LoopAsk::on("thumbnail", block), async move |here, reply| {
+        let (peer, shared) = (Arc::clone(here.peer), Arc::clone(here.shared));
+        here.tasks.spawn(async move {
+            reply.send(kept_and_source(&peer, &shared, block).await);
+            crate::changes::wake();
+        });
+    })
 }
 
-/// Answers a read (`ThumbnailAsk::Read`), which needs only the peer, beside the loop.
-pub(super) async fn read_only(
-    peer: &Peer<Store>,
-    shared: &Arc<Mutex<Shared>>,
+/// Keeps `picture` (PNG), which the editor of the app `header` names drew of the block's content
+/// from the header's `source` (as a read before the drawing began answered it, so edits made while
+/// it was drawn leave it stale rather than wrongly current), as the block's thumbnail.
+pub fn keep(
     block: Uuid,
-    request: ThumbnailAsk,
-) -> ThumbnailAnswer {
-    match request {
-        ThumbnailAsk::Read => ThumbnailAnswer::Read(read(peer, shared, block).await),
-        ThumbnailAsk::Write { .. } => {
-            ThumbnailAnswer::Written(Err("a write is no read".to_owned()))
-        }
-    }
-}
-
-/// Answers any request in the loop: a write, which may define the block.
-pub(super) async fn run(
-    peer: &Arc<Peer<Store>>,
-    replicas: &mut Replicas,
-    shared: &Arc<Mutex<Shared>>,
-    tasks: &Tasks,
-    block: Uuid,
-    request: ThumbnailAsk,
-) -> ThumbnailAnswer {
-    match request {
-        ThumbnailAsk::Write {
-            source,
-            app,
-            width,
-            height,
-            picture,
-        } => {
-            let header = ThumbnailHeader {
-                source,
-                nested: Vec::new(),
-                app,
-                width,
-                height,
-            };
-            ThumbnailAnswer::Written(
-                write(peer, replicas, shared, tasks, block, header, picture).await,
-            )
-        }
-        read => read_only(peer, shared, block, read).await,
-    }
+    header: ThumbnailHeader,
+    picture: Vec<u8>,
+) -> impl Request<Result<(), String>> {
+    in_loop(LoopAsk::on("thumbnail", block), async move |here| {
+        write(here, block, header, picture).await
+    })
 }
 
 /// The hash of the manifest root of `block`'s newest commit on this device (one waiting in the
@@ -238,7 +176,7 @@ const MAX_SOURCE: usize = 64;
 /// Why a picture is not written: it is larger than a thumbnail may be.
 pub const TOO_LARGE: &str = "the picture is larger than a thumbnail may be";
 
-async fn read(
+async fn kept_and_source(
     peer: &Peer<Store>,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
@@ -358,14 +296,17 @@ async fn kept(
 }
 
 async fn write(
-    peer: &Arc<Peer<Store>>,
-    replicas: &mut Replicas,
-    shared: &Arc<Mutex<Shared>>,
-    tasks: &Tasks,
+    here: Here<'_>,
     block: Uuid,
     header: ThumbnailHeader,
     picture: Vec<u8>,
 ) -> Result<(), String> {
+    let Here {
+        peer,
+        replicas,
+        shared,
+        tasks,
+    } = here;
     let may_edit = {
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         held.graph

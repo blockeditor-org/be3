@@ -1,6 +1,7 @@
 //! What the server is asked: each call is one function, which says what the worker must know of it
 //! before it runs (`Ask`), holds what runs there, and answers a future. They run in the lane beside
-//! the worker's loop (`Served`), one at a time in the order they were made.
+//! the worker's loop (`Served`), one at a time in the order they were made. What needs the open
+//! replicas, or only the device, is a function of the same shape that runs in the loop (`in_loop`).
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -11,6 +12,8 @@ use be_wasm_ops::guest::LocalFuture;
 use uuid::Uuid;
 
 use crate::accounts::AgentCredentials;
+use crate::replies::Reply;
+use crate::version::Here;
 use crate::worker::{Command, Shared, Store, Tasks, reach_may_change, tend};
 use crate::{Config, Invite, Request, replies, send};
 
@@ -92,6 +95,69 @@ fn call<T: Send + 'static, F: Future<Output = Result<T, Unmade>> + 'static>(
             })
         }),
     }));
+    answer
+}
+
+/// What work in the worker's loop waits for before it runs, beside its turn behind the commands
+/// sent before it.
+pub(crate) enum After {
+    /// Nothing: it reads what the device keeps.
+    Nothing,
+    /// The lane to be empty, as it may reach a whole tree.
+    Lane,
+    /// That, and the server to have ordered what the open replicas submitted (`order_pending`).
+    Order,
+    /// That, and the outbox to be sent.
+    Outbox,
+}
+
+/// What the worker must know of work in its loop without running it.
+pub(crate) struct LoopAsk {
+    /// What it is, for a busy reason (`Command::name`).
+    pub(crate) name: &'static str,
+    /// The block it is about (`Command::subject`).
+    pub(crate) block: Option<Uuid>,
+    /// What a person asked for with it (`Command::asked_for`).
+    pub(crate) asked_for: Option<(&'static str, &'static str)>,
+    pub(crate) after: After,
+}
+
+impl LoopAsk {
+    pub(crate) fn of(name: &'static str) -> Self {
+        Self {
+            name,
+            block: None,
+            asked_for: None,
+            after: After::Lane,
+        }
+    }
+
+    pub(crate) fn on(name: &'static str, block: Uuid) -> Self {
+        Self {
+            block: Some(block),
+            ..Self::of(name)
+        }
+    }
+}
+
+/// Has the worker's loop, which holds the open replicas, do `work`, sent as a `call` is.
+pub(crate) fn in_loop<T: Send + 'static>(
+    ask: LoopAsk,
+    work: impl AsyncFnOnce(Here<'_>) -> Result<T, String> + Send + 'static,
+) -> impl Request<Result<T, String>> {
+    from_loop(ask, async move |here, reply| reply.send(work(here).await))
+}
+
+/// `in_loop` for work whose answer comes after its turn in the loop: it goes to the `Reply`.
+pub(crate) fn from_loop<T: Send + 'static>(
+    ask: LoopAsk,
+    work: impl AsyncFnOnce(Here<'_>, Reply<Result<T, String>>) + Send + 'static,
+) -> impl Request<Result<T, String>> {
+    let (reply, answer) = replies::pair();
+    send(Command::Loop(
+        ask,
+        Box::new(move |here| Box::pin(work(here, reply))),
+    ));
     answer
 }
 

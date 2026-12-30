@@ -20,7 +20,7 @@ fn what_a_flush_writes_is_told_while_the_worker_waits_for_a_type_module() {
         (shared.unwritten == 1).then_some(())
     });
     crate::types::hang(true);
-    plain_file(block, |_| {});
+    drop(files::plain_file(block));
     crate::wait_until("the worker waits for the module", |shared| {
         (!shared.progress.asking.is_empty()).then_some(())
     });
