@@ -12,7 +12,7 @@ fn deleting_or_replacing_a_linked_block_rewrites_the_cells_that_link_it() {
         (0, other, Some(DatabaseValue::Number(2.0).into())),
         (1, field, link(old)),
     ] {
-        let edit = Database::set_cell(&database, row, field, value);
+        let edit = Database::set_cell(&database, Made::default(), row, field, value);
         database.apply(&edit);
     }
 

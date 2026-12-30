@@ -21,4 +21,7 @@ fn a_new_row_takes_each_choices_default() {
         row.value(tracker.status),
         Some(&DatabaseValue::Enum(tracker.backlog))
     );
+    let made = row.made.as_ref().expect("a row says who made it");
+    assert_eq!(made.by, Some(tracker.fixture.harness.host().account_id()));
+    assert!(made.at > 0, "{made:?}");
 }

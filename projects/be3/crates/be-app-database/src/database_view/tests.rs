@@ -13,7 +13,7 @@ use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_database::database::{
-    CellValue, Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, RowRef,
+    CellValue, Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, Made, RowRef,
 };
 use be_type_database::database_schema::{
     DatabaseField, DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent,
@@ -148,8 +148,10 @@ impl Fixture {
         let held = rows
             .get(row)
             .map_or_else(DatabaseRow::default, |held| (**held).clone());
-        edit.0
-            .extend(held.set_cell(row, field, Some(value.into())).0);
+        edit.0.extend(
+            held.set_cell(row, field, Some(value.into()), Made::default())
+                .0,
+        );
         self.harness
             .edit::<DatabaseContent>(Some(self.database), &edit);
     }

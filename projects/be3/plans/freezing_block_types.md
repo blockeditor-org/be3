@@ -27,6 +27,8 @@ Freezing a root freezes all it holds, so they are more than their names say:
    Depends on: step 0 of projects/be3/plans/sheets_in_the_canvas.md, which settles how many blocks a table
    is and how a formula is stored.
 
+   Done: a row says when it was made and by whom (`DatabaseRow::made`); no column shows it yet.
+
    Text cells stay plain strings, whole at each edit: a row's page is for long text. The other
    blocks a stored type names by a plain UUID stay so, as they are no references: a setting about a
    block (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was open

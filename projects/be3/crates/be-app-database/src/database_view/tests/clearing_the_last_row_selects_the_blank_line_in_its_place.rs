@@ -1,6 +1,7 @@
 use super::*;
 use be_sdk_beui::be_block_content::Undo;
 use be_sdk_beui::beui::Modifiers;
+use be_type_database::database::Made;
 
 #[test]
 fn clearing_the_last_row_selects_the_blank_line_in_its_place() {
@@ -50,7 +51,7 @@ fn clearing_the_last_row_selects_the_blank_line_in_its_place() {
     let store = fixture.harness.store();
     let database = Some(fixture.database);
     let held = store.content::<DatabaseContent>(database);
-    let clearing = Database::set_cell(&held, 3, name, None);
+    let clearing = Database::set_cell(&held, Made::default(), 3, name, None);
     let step = held.step(&clearing).expect("it can be undone");
     data.set_cell(Line::Row(last), name, None);
     fixture.settle();
