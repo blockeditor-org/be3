@@ -25,7 +25,7 @@ pub(crate) struct Waiting {
 
 /// An announcement as this device keeps it: its text sealed with the block's key.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub(crate) struct Made {
     pub(crate) key: String,
     pub(crate) sealed: Vec<u8>,
@@ -86,7 +86,7 @@ impl Refs {
                     sent: false,
                     made,
                 };
-                rows.push(row(Table::Announcement, &key, &waiting));
+                rows.push(row!(Table::Announcement, &key, &waiting));
                 state
                     .announcements
                     .entry(block)
@@ -109,7 +109,7 @@ impl Refs {
                         continue;
                     }
                     waiting.sent = true;
-                    rows.push(row(Table::Announcement, &key_of(*block, key), &*waiting));
+                    rows.push(row!(Table::Announcement, &key_of(*block, key), &*waiting));
                     taken.push((
                         waiting.order,
                         Announcing {
@@ -159,7 +159,7 @@ impl Refs {
                 for (key, waiting) in held.iter_mut() {
                     if waiting.sent && keys.contains(key) {
                         waiting.sent = false;
-                        rows.push(row(Table::Announcement, &key_of(block, key), &*waiting));
+                        rows.push(row!(Table::Announcement, &key_of(block, key), &*waiting));
                     }
                 }
             }

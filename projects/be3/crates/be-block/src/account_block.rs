@@ -1,6 +1,6 @@
 //! The account's own block (projects/be3/guides/blocks/keys.md, "Contacts"): what the account keeps for
 //! itself (its contacts' records, its links' codes, what it pins per organization), owner-only, in the personal organization, at an id derived from the account. Each
-//! record is the bytes its keeper encodes (`be_block_client::contacts::OwnContact`), sealed only
+//! record is the bytes its keeper encodes (`be_block_client`'s frozen `KeptContact`, `KeptLink`, `Pinned`, `KeptShare` and `SharedHead`), sealed only
 //! by the block's own keys, which no one but the account opens.
 
 use be_block_model::{Document, Edit, Map, Model, ObjectId};
@@ -22,9 +22,9 @@ pub fn account_block_of(organization: Uuid, block: Uuid) -> Uuid {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct AccountBlock {
-    /// The account's record of each contact, by the contact's account.
+    /// What the account keeps of each contact, a removed one too, by the contact's account.
     pub contacts: Map<Uuid, Vec<u8>>,
     /// The code of each link the account made and what it does, by link, until it is finished.
     pub links: Map<Uuid, Vec<u8>>,

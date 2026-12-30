@@ -7,8 +7,8 @@ use be_block_store::StoreError;
 use uuid::Uuid;
 
 use super::{
-    KeptLog, Listing, Op, Refs, Row, State, Table, WrapKey, kept_logs, kept_ops::KeptKey,
-    kept_rows::KeptWrapped, outbox_row, row, row_as,
+    KeptLog, Listing, Op, Refs, Row, State, Table, WrapKey, kept_as, kept_logs, kept_ops::KeptKey,
+    kept_rows::KeptWrapped, outbox_row, row,
 };
 
 /// Changes to what `Refs` holds, written to the database in one commit however many they are
@@ -87,7 +87,7 @@ impl Batch<'_> {
                 let before = restore(key.id, held, |state| &mut state.keys);
                 self.before.push(before);
                 self.rows
-                    .push(row_as::<KeptKey, _>(Table::Key, &key.id, key));
+                    .push(row!(Table::Key, &key.id, &kept_as::<KeptKey, _>(key)));
             }
         }
         for wrap in &set.wrapped {
@@ -105,7 +105,7 @@ impl Batch<'_> {
                 sequence,
                 wrap: wrap.clone(),
             };
-            self.rows.push(row(Table::Wrap, &key, &kept));
+            self.rows.push(row!(Table::Wrap, &key, &kept));
             let held = state.wraps.insert(slot, (sequence, wrap));
             self.before
                 .push(restore(slot, held, |state| &mut state.wraps));
@@ -154,7 +154,7 @@ impl Batch<'_> {
         if held != Some(head) {
             self.before
                 .push(restore(block, held, |state| &mut state.heads));
-            self.rows.push(row(Table::Head, &block, &head));
+            self.rows.push(row!(Table::Head, &block, &head));
         }
     }
 

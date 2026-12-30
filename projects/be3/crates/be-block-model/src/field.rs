@@ -133,7 +133,10 @@ impl Field for Count {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(
+    frozen,
+    drops_unknown = "an item is its object, whose fields are kept where that is read"
+)]
 pub struct Item<T> {
     pub id: ObjectId,
     pub value: T,

@@ -3,14 +3,18 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct FileHeader
+  frozen from 3
   1 source_name
   2 media_type
 
 struct Folder
+  frozen from 2
   1 entries
 
 struct FolderEntry
+  frozen from 2
   1 block
 
 struct Workspace
+  frozen from 2
   1 entries

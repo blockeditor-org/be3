@@ -28,7 +28,7 @@ pub trait Ledger: Send + Sync {
 
 /// Who sealed a noted object, and for which block.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct Noted {
     /// The block whose key sealed it.
     pub block: Uuid,

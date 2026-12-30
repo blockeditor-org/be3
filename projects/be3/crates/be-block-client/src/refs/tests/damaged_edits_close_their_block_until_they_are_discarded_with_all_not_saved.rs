@@ -19,14 +19,14 @@ fn damaged_edits_close_their_block_until_they_are_discarded_with_all_not_saved()
             payload: vec![1],
         };
         let places = |at: u64| place_key(block, at);
-        let edits = (1..4).map(|at| row(Table::OpenEdit, &places(at), &vec![1_u8]));
-        let entries = (1..4).map(|at| row(Table::JournalEntry, &places(at), &entry(at)));
+        let edits = (1..4).map(|at| row!(Table::OpenEdit, &places(at), &vec![1_u8]));
+        let entries = (1..4).map(|at| row!(Table::JournalEntry, &places(at), &entry(at)));
         let carried = OpenEdits {
             carried: vec![vec![1], vec![2]],
             ..OpenEdits::default()
         };
         let mut rows = vec![
-            row(Table::OpenEdits, &block, &carried),
+            row!(Table::OpenEdits, &block, &carried),
             base_row(block, &head),
         ];
         rows.extend(edits.chain(entries));

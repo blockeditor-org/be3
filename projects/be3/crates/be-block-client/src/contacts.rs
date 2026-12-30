@@ -59,7 +59,7 @@ impl Contact {
 /// cannot read or make one; what it can do is serve an older version of the block, so each device
 /// pins the newest record it has seen and refuses any older (projects/be3/guides/blocks/keys.md, "Contacts").
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct OwnContact {
     pub card: ContactCard,
     pub verified: u64,
@@ -132,7 +132,7 @@ impl OwnContact {
 /// Open: a later build may keep a contact another way, which this one keeps as it is and never
 /// replaces (`replaces`), so neither the entry nor the rollback floor it holds is lost.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub enum KeptContact {
     Record(OwnContact),
     Removed {
@@ -334,7 +334,7 @@ pub fn card(
 /// sequence that only grows: the server keeps every pin a letter brought and can send an old one
 /// again, so a device takes a pin only over an older one.
 #[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct Pinned {
     pub root: Option<be_block_keys::EntryHash>,
     pub escrow: Option<EscrowKey>,
@@ -390,7 +390,7 @@ impl Pinned {
 /// variable time.
 #[derive(Clone, be_wasm_schema::Schema)]
 #[schema(
-    unfrozen,
+    frozen,
     drops_unknown = "it is written once, and replaced or removed whole"
 )]
 pub struct KeptLink {
@@ -435,7 +435,7 @@ fn now_milliseconds() -> u64 {
 /// What accepting a kept link does, as the account's block keeps it: the protocol's `LinkKind`,
 /// in a type of the block's own.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub enum KeptKind {
     Contact,
     Invitation {

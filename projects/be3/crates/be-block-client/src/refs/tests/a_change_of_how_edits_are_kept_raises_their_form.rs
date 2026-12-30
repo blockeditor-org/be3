@@ -18,7 +18,7 @@ fn a_change_of_how_edits_are_kept_raises_their_form() {
         (EDITS_FORM, Hash::of(&types).to_string().as_str()),
         (
             1,
-            "4029d7c176f2d3b2fdf4e86d20d7c7bf108c237d4a1f3aac46ff0c14dabd13e1"
+            "1ba6ce73d4e6f62f5dd3ed57c54b89d821be14fb7c6447e22c2a423c80b1fe92"
         )
     );
 }
