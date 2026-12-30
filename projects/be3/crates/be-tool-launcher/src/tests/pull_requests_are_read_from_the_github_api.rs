@@ -36,10 +36,12 @@ fn pull_requests_are_read_from_the_github_api() {
     assert_eq!(draft.state, State::Draft);
     assert_eq!(draft.author.login, "ada");
     assert_eq!(draft.branch, "ada/thing");
+    assert_eq!((draft.head.as_str(), draft.fork), ("abc", false));
     assert_eq!(draft.labels[0].name, "bug");
     assert_eq!(draft.labels[0].color, hex_color("d73a4a"));
     assert_eq!((draft.created, draft.updated), (60, 120));
     let merged = &pull_requests[1];
     assert_eq!(merged.state, State::Merged);
     assert_eq!(merged.body, "");
+    assert!(merged.fork);
 }

@@ -9,8 +9,9 @@ use be_lib_sha256::sha256_read;
 use be_lib_window_system::app::Waker;
 
 use crate::apps::{self, App};
+use crate::builds;
 use crate::device::Device;
-use crate::github::{self, Entry, Filter, PullRequest};
+use crate::github::{self, Commit, Entry, Filter, PullRequest};
 use crate::net::Http;
 use crate::pictures::{Pixels, Queue};
 
@@ -18,7 +19,10 @@ pub(crate) enum Event {
     PullRequests(Filter, Result<Vec<PullRequest>, String>),
     Timeline(u64, Result<Vec<Entry>, String>),
     Image(String, Result<Pixels, String>),
+    Branches(Result<Vec<String>, String>),
+    Commits(String, Result<Vec<Commit>, String>),
     Apps(apps::Event),
+    Builds(builds::Event),
 }
 
 /// What the launcher does beside its frames: each task runs on a thread of its own and sends the
@@ -126,6 +130,17 @@ impl Tasks {
     pub(crate) fn list(&self, filter: Filter) {
         self.background(move |tasks| {
             Event::PullRequests(filter, github::pull_requests(tasks.http(), filter))
+        });
+    }
+
+    pub(crate) fn branches(&self) {
+        self.background(|tasks| Event::Branches(github::branches(tasks.http())));
+    }
+
+    pub(crate) fn commits(&self, reference: String) {
+        self.background(move |tasks| {
+            let commits = github::commits(tasks.http(), &reference);
+            Event::Commits(reference, commits)
         });
     }
 

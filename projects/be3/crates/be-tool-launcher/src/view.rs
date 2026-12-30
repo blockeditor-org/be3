@@ -1,21 +1,27 @@
+use be_tool_build_helper_protocol::is_hex;
 use beui::icons::{
     Glyph, ICON_ARROW_LEFT, ICON_CIRCLE_X, ICON_DOWNLOAD, ICON_EXTERNAL_LINK, ICON_FILE,
-    ICON_MERGE, ICON_REFRESH_CW, ICON_SPLIT,
+    ICON_GIT_BRANCH, ICON_GIT_COMMIT_HORIZONTAL, ICON_MERGE, ICON_REFRESH_CW, ICON_SPLIT,
 };
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{Align, Color32, Direction, NodeId, TextAlign};
 
 use crate::apps::{App, Apps, Stage, Standing};
+use crate::commits::{BuildCard, Commits};
 use crate::detail::Detail;
 use crate::github::{Filter, Label, PullRequest, State};
-use crate::model::{Loaded, Model};
+use crate::model::{Loaded, Model, Opened};
 use crate::time::{now, relative};
 use crate::viewer::ImageViewer;
 
 pub(crate) const PADDING: Space = Space::Xl;
 const ROW_SPACING: Space = Space::Xs;
 pub(crate) const MERGED: Color32 = Color32::from_rgb(163, 113, 247);
+/// How many of the branches found are listed.
+const BRANCHES: usize = 20;
+/// The least of a commit's hash that is looked for as one.
+const LEAST_HASH: usize = 7;
 const MEGABYTE: f64 = 1_000_000.0;
 
 #[component]
@@ -42,13 +48,13 @@ pub(crate) fn Launcher(model: Model) -> NodeId {
     }
 }
 
-/// The pull request that is open, over the page it was opened from.
+/// The pull request or the commits that are open, over the page it was opened from.
 #[component]
 fn Reader(model: Model) -> NodeId {
     let first = model.opened.get_untracked();
-    let first = first.expect("it is shown while a pull request is open");
+    let first = first.expect("it is shown while something is open");
     // What it shows stays as it closes.
-    let pull_request = create_memo(move || model.opened.get().unwrap_or_else(|| first.clone()));
+    let shown = create_memo(move || model.opened.get().unwrap_or_else(|| first.clone()));
     let slide = ComponentRef::<BackSlideApi>::new();
     create_effect(move || slide.get().arrive());
     view! {
@@ -65,7 +71,7 @@ fn Reader(model: Model) -> NodeId {
                         <Button
                             icon_only=true
                             glyph=ICON_ARROW_LEFT
-                            label="Back to the pull requests"
+                            label="Back"
                             @test_id="launcher.back"
                             on_click={move || {
                                 slide.get().go_back();
@@ -75,7 +81,20 @@ fn Reader(model: Model) -> NodeId {
                     </List>
                 </Frame>
                 <ListItem grow=1.0>
-                    <Detail model={model} pull_request />
+                    {match shown.get_untracked() {
+                        Opened::PullRequest(first) => {
+                            let pull_request = create_memo(move || match shown.get() {
+                                Opened::PullRequest(pull_request) => pull_request,
+                                Opened::Commits(_) => first.clone(),
+                            });
+                            view! {
+                                <Detail model pull_request />
+                            }
+                        }
+                        Opened::Commits(reference) => view! {
+                            <Commits model reference />
+                        },
+                    }}
                 </ListItem>
             </List>
         </BackSlide>
@@ -110,9 +129,17 @@ fn Home(model: Model) -> NodeId {
                 </Show>
                 <AppRow apps app=App::Host label="be-host" />
             </Section>
+            <BuildCard model />
             <Show value={move || !error.with(String::is_empty)}>
                 <Text color=TextColor::Danger>{error}</Text>
             </Show>
+            <TextInput
+                value={Binding::new(model.query, move |query: String| model.search(query))}
+                placeholder="Pull request, branch or commit"
+                label="Find a pull request, a branch or a commit"
+                @test_id="launcher.search"
+            />
+            <Branches model />
             <PullRequests model />
         </Page>
     }
@@ -134,32 +161,26 @@ fn AppRow(apps: Apps, app: App, label: &'static str) -> NodeId {
         })
     });
     let caption = create_memo(move || {
+        if let Some(stage) = work.get() {
+            return stage_text(&stage);
+        }
         let size = download.get().map(|download| megabytes(download.size));
-        match (work.get(), standing.get(), size) {
-            (Some(Stage::Downloading { done, total }), _, _) => {
-                format!("Downloading {} of {}", megabytes(done), megabytes(total))
-            }
-            (Some(Stage::Waiting(_) | Stage::Installing(_)), _, _) => {
-                "Waiting for Android to install it".to_owned()
-            }
-            (None, Standing::Looking, _) => String::new(),
-            (None, _, None) if matches!(apps.deployed.get(), Loaded::Ready(_)) => {
+        match (standing.get(), size) {
+            (Standing::Looking, _) => String::new(),
+            (_, None) if matches!(apps.deployed.get(), Loaded::Ready(_)) => {
                 "This version has no Android app.".to_owned()
             }
-            (None, Standing::Absent, Some(size)) => format!("Not installed · {size}"),
-            (None, Standing::Absent, None) => "Not installed".to_owned(),
-            (None, Standing::Installed { behind: true }, Some(size)) => match app {
-                App::Host => format!("Another build is deployed · {size}"),
+            (Standing::Absent, Some(size)) => format!("Not installed · {size}"),
+            (Standing::Absent, None) => "Not installed".to_owned(),
+            (Standing::Installed { behind: true }, Some(size)) => match app {
                 App::Launcher => format!("{size}. The launcher closes as Android replaces it."),
+                _ => format!("Another build is deployed · {size}"),
             },
-            (None, Standing::Installed { .. }, Some(_)) => "The deployed build".to_owned(),
-            (None, Standing::Installed { .. }, None) => "Installed".to_owned(),
+            (Standing::Installed { .. }, Some(_)) => "The deployed build".to_owned(),
+            (Standing::Installed { .. }, None) => "Installed".to_owned(),
         }
     });
-    let progress = create_memo(move || match work.get() {
-        Some(Stage::Downloading { done, total }) => Some(done as f32 / total.max(1) as f32),
-        _ => None,
-    });
+    let progress = create_memo(move || work.with(|work| work.as_ref().and_then(downloaded)));
     let problem = create_memo(move || match apps.problem.get() {
         Some((failed, problem)) if failed == app => problem,
         _ => String::new(),
@@ -217,8 +238,97 @@ fn AppRow(apps: Apps, app: App, label: &'static str) -> NodeId {
     }
 }
 
+pub(crate) fn stage_text(stage: &Stage) -> String {
+    match stage {
+        Stage::Downloading { done, total } => {
+            format!("Downloading {} of {}", megabytes(*done), megabytes(*total))
+        }
+        Stage::Removing(_) => "Waiting for Android to remove the installed build".to_owned(),
+        Stage::Waiting(_) | Stage::Installing(_) => "Waiting for Android to install it".to_owned(),
+    }
+}
+
+/// How much of a download is there, from 0 to 1.
+pub(crate) fn downloaded(stage: &Stage) -> Option<f32> {
+    match stage {
+        Stage::Downloading { done, total } => Some(*done as f32 / (*total).max(1) as f32),
+        _ => None,
+    }
+}
+
 fn megabytes(bytes: u64) -> String {
     format!("{:.0} MB", bytes as f64 / MEGABYTE)
+}
+
+/// main, or what is looked for among the branches and the commits, each of which opens to the
+/// commits that can be installed.
+#[component]
+fn Branches(model: Model) -> DynamicSegment<ListItem> {
+    let query = create_memo(move || model.query.get().trim().to_lowercase());
+    let hash = create_memo(move || {
+        query.with(|query| (LEAST_HASH..=40).contains(&query.len()) && is_hex(query))
+    });
+    let found = create_memo(move || {
+        let query = query.get();
+        if query.is_empty() {
+            return vec!["main".to_owned()];
+        }
+        let branches = match model.branches.get() {
+            Some(Loaded::Ready(branches)) => branches,
+            _ => Vec::new(),
+        };
+        let found = branches.into_iter();
+        let found = found.filter(|branch| branch.to_lowercase().contains(&query));
+        let commit = hash.get().then(|| query.clone());
+        commit.into_iter().chain(found.take(BRANCHES)).collect()
+    });
+    let failed = create_memo(move || match model.branches.get() {
+        Some(Loaded::Failed(error)) => format!("The branches are not known. {error}"),
+        _ => String::new(),
+    });
+    let shown = create_memo(move || !found.with(Vec::is_empty) || !failed.with(String::is_empty));
+    let glyph = move |name: &str| match hash.get() && query.with(|query| query == name) {
+        true => ICON_GIT_COMMIT_HORIZONTAL,
+        false => ICON_GIT_BRANCH,
+    };
+    view! {
+        <Show value={shown}>
+            <Section title="Branches">
+                <Show value={move || !failed.with(String::is_empty)}>
+                    <Text color=TextColor::Danger>{failed}</Text>
+                </Show>
+                <Collection
+                    label="Branches"
+                    item={move |name: String| CollectionItem {
+                        label: name,
+                        ..CollectionItem::default()
+                    }}
+                    on_open={move |open: CollectionOpen<String>| model.open_commits(open.key)}
+                >||
+                    <CollectionList
+                        keys={found}
+                        entry_test_id={|name: String| format!("launcher.branch.{name}")}
+                    >|row: CollectionEntryHandle<String>| {
+                        let name = row.key;
+                        view! {
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::Md
+                            >
+                                <Text color=TextColor::Muted>
+                                    <Icon glyph={move || glyph(&name.get()).to_owned()} />
+                                </Text>
+                                <ListItem grow=1.0>
+                                    <Text>{name}</Text>
+                                </ListItem>
+                            </List>
+                        }
+                    }</CollectionList>
+                </Collection>
+            </Section>
+        </Show>
+    }
 }
 
 #[component]
@@ -263,11 +373,6 @@ fn PullRequests(model: Model) -> NodeId {
                     on_click={move || model.refresh()}
                 />
             </List>
-            <TextInput
-                value={model.query}
-                placeholder="Title, author, branch or number"
-                label="Filter pull requests"
-            />
             <Show value={loading}>
                 <LoadingState label="Loading pull requests" />
             </Show>

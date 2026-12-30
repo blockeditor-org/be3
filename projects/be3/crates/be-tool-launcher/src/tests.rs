@@ -12,20 +12,25 @@ use beui::Vec2;
 use beui::reactive::{Get as _, Set as _, untrack};
 use serde_json::{Value, json};
 
+use be_tool_build_helper_protocol::{Manifest, PUBLIC, State as BuildState, Status, file_url};
+
 use crate::LauncherProgram;
 use crate::apps::{self, Answer, App, MIRROR, Stage, Work};
+use crate::builds::{self, Progress, SERVICE};
 use crate::device::Device;
 use crate::github::{
     Entry, InlineComment, Person, PullRequest, State, Tone, hex_color, parse_pull_requests,
     parse_timeline, timeline_images,
 };
 use crate::markdown::{Block, blocks};
-use crate::model::{Loaded, Model};
+use crate::model::{Loaded, Model, Opened};
 use crate::net::Http;
 use crate::pictures::{decode, githubs};
 use crate::tasks::{Event, Tasks};
 use crate::time::{now, parse_timestamp, relative};
 
+mod a_build_is_waited_for_and_replaces_the_one_installed;
+mod a_build_that_failed_says_why_and_is_asked_for_again;
 mod a_conversation_too_long_to_read_here_goes_on_on_github;
 mod a_download_that_is_not_what_was_deployed_is_not_installed;
 mod a_finger_has_48_points_for_everything_it_presses;
@@ -35,12 +40,14 @@ mod a_version_without_an_android_app_says_so;
 mod an_answer_about_an_earlier_question_changes_nothing;
 mod an_apk_stays_until_it_is_installed;
 mod android_is_asked_only_while_the_launcher_is_seen;
+mod branches_and_commits_are_found_and_open_to_their_commits;
 mod github_is_asked_for_the_list_once_until_it_is_old;
 mod images_and_links_of_strangers_are_held_to_github_and_to_limits;
 mod images_in_comments_and_tables_are_gathered_in_order;
 mod markdown_becomes_paragraphs_lists_code_images_and_tables;
 mod pull_requests_are_read_from_the_github_api;
 mod the_app_counts_as_installed_when_android_says_so;
+mod the_build_service_is_asked_with_its_key_which_is_asked_for_once;
 mod the_deployed_app_is_downloaded_installed_and_opened;
 mod the_image_viewer_keeps_its_close_button_on_a_narrow_screen;
 mod the_launcher_says_when_a_newer_one_is_deployed;
@@ -48,6 +55,8 @@ mod timestamps_read_as_relative_times;
 mod what_failed_without_a_network_is_asked_for_when_it_is_back;
 
 const PHONE: Vec2 = Vec2::new(390.0, 844.0);
+const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+const API: &str = "https://api.github.com/repos/blockeditor-org/be3";
 const DAY: i64 = 24 * 60 * 60;
 const LIVE: &str = "https://be3.pfg.pw/live/downloads.json";
 const OPEN: &str = "https://api.github.com/repos/blockeditor-org/be3/pulls?state=open&sort=updated&direction=desc&per_page=100";
@@ -63,6 +72,13 @@ impl Network {
     fn answer(&self, url: &str, status: u16, body: impl Into<Vec<u8>>) {
         let mut answers = self.answers.lock().unwrap();
         answers.insert(url.to_owned(), (status, body.into()));
+    }
+
+    /// Answers whoever asks for the build of `commit`, or for its log from byte `from`, `status`.
+    fn build(&self, commit: &str, from: u64, status: &Status) {
+        let body = serde_json::to_vec(status).unwrap();
+        self.answer(&format!("{SERVICE}/{commit}"), 200, body.clone());
+        self.answer(&format!("{SERVICE}/{commit}?from={from}"), 200, body);
     }
 
     fn asked(&self, url: &str) -> usize {
@@ -94,10 +110,14 @@ impl Http for Network {
         &self,
         _method: &str,
         url: &str,
-        _headers: &[(&str, &str)],
+        headers: &[(&str, &str)],
         into: &mut dyn Write,
     ) -> Result<u16, String> {
         self.asked.lock().unwrap().push(url.to_owned());
+        let key = ("Authorization", "Bearer the key");
+        if url.starts_with(SERVICE) && !headers.contains(&key) {
+            return Ok(401);
+        }
         let answers = self.answers.lock().unwrap();
         let (status, body) = answers.get(url).cloned().unwrap_or((404, Vec::new()));
         into.write_all(&body).map_err(|error| error.to_string())?;
@@ -110,6 +130,7 @@ struct Android {
     root: PathBuf,
     packages: Mutex<HashMap<String, PathBuf>>,
     asked: Mutex<Sender<Vec<u8>>>,
+    removed: Mutex<Sender<String>>,
     opened: Mutex<Vec<String>>,
 }
 
@@ -127,12 +148,19 @@ impl Device for Android {
         self.packages.lock().unwrap().get(package).cloned()
     }
 
-    fn install(&self, apk: &Path, _package: &str) -> Result<(), String> {
+    fn install(&self, apk: &Path, _package: &str, _certificate: &str) -> Result<(), String> {
         let apk = std::fs::read(apk).map_err(|error| error.to_string())?;
         self.asked
             .lock()
             .unwrap()
             .send(apk)
+            .map_err(|error| error.to_string())
+    }
+
+    fn uninstall(&self, package: &str) -> Result<(), String> {
+        let removed = self.removed.lock().unwrap();
+        removed
+            .send(package.to_owned())
             .map_err(|error| error.to_string())
     }
 
@@ -155,8 +183,10 @@ struct Phone {
     android: Arc<Android>,
     /// The APKs that Android was asked to install.
     asked: Receiver<Vec<u8>>,
-    /// The session that Android asks in.
-    session: i32,
+    /// How many questions Android was given, which numbers the last one.
+    questions: i32,
+    /// The packages that Android was asked to remove.
+    removed: Receiver<String>,
 }
 
 impl Phone {
@@ -175,10 +205,12 @@ impl Phone {
         std::fs::create_dir_all(&root).unwrap();
         let network = Arc::new(Network::default());
         let (asking, asked) = channel();
+        let (removing, removed) = channel();
         let android = Arc::new(Android {
             root: root.clone(),
             packages: Mutex::default(),
             asked: Mutex::new(asking),
+            removed: Mutex::new(removing),
             opened: Mutex::default(),
         });
         network.answer(OPEN, 200, "[]");
@@ -206,7 +238,8 @@ impl Phone {
             network,
             android,
             asked,
-            session: 0,
+            questions: 0,
+            removed,
         };
         phone.until(|model| {
             model.listing.get() != Loaded::Loading
@@ -234,14 +267,37 @@ impl Phone {
     fn asked(&mut self) -> Vec<u8> {
         self.until(|model| matches!(stage(model), Some(Stage::Installing(_))));
         let apk = self.asked.recv().expect("the phone holds the sender");
-        self.session += 1;
-        self.hear(Event::Apps(apps::Event::Asked(self.session)));
+        self.number();
         apk
+    }
+
+    /// The package that Android is asked to remove next.
+    fn removed(&mut self) -> String {
+        self.until(|model| matches!(stage(model), Some(Stage::Removing(_))));
+        let package = self.removed.recv().expect("the phone holds the sender");
+        self.number();
+        package
+    }
+
+    fn number(&mut self) {
+        self.questions += 1;
+        self.hear(Event::Apps(apps::Event::Asked(self.questions)));
     }
 
     /// Hears what came of what Android was asked last.
     fn answer(&mut self, answer: Answer) {
-        self.hear(Event::Apps(apps::Event::Answered(self.session, answer)));
+        self.hear(Event::Apps(apps::Event::Answered(self.questions, answer)));
+    }
+
+    fn press(&mut self, button: &str) {
+        self.test.tap(button);
+        self.test.settle();
+    }
+
+    /// Hears `heard` as what the build service says now.
+    fn told(&mut self, heard: Result<Status, builds::Trouble>) {
+        let asked = self.model.builds.times.get_untracked();
+        self.hear(Event::Builds(builds::Event::Heard { asked, heard }));
     }
 
     fn caption(&self, app: App) -> String {
@@ -265,6 +321,56 @@ fn large(name: &str) -> Download {
         },
         sha256: String::new(),
     }
+}
+
+fn status(state: BuildState, log: &str) -> Status {
+    Status {
+        state,
+        position: None,
+        manifest: None,
+        error: None,
+        log: log.to_owned(),
+        length: log.len() as u64,
+    }
+}
+
+/// The build of `apk`, which the CDN then has.
+fn published(network: &Network, apk: &[u8]) -> Status {
+    let sha256 = sha256(apk);
+    network.answer(&file_url(PUBLIC, &sha256), 200, apk);
+    Status {
+        manifest: Some(Manifest {
+            sha256,
+            size: large(APP_APK).size,
+        }),
+        ..status(BuildState::Succeeded, "")
+    }
+}
+
+/// Commits as GitHub lists them, the newest first.
+fn some_commits() -> String {
+    let titles = [
+        (COMMIT, "fix: a sheet is thrown at the finger's speed"),
+        (
+            "89abcdef0123456789abcdef0123456789abcdef",
+            "feat: the canvas keeps a drag it has begun",
+        ),
+        (
+            "fedcba9876543210fedcba9876543210fedcba98",
+            "docs: how a drag is latched",
+        ),
+    ];
+    let commits = titles.map(|(sha, title)| {
+        json!({
+            "sha": sha,
+            "commit": {
+                "message": format!("{title}\n\nWhy."),
+                "author": { "name": "ada" },
+                "committer": { "date": timestamp(now() - DAY) },
+            },
+        })
+    });
+    json!(commits).to_string()
 }
 
 fn stage(model: Model) -> Option<Stage> {

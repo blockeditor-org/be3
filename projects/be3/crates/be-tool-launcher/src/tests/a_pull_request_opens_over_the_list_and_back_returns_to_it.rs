@@ -6,7 +6,7 @@ fn a_pull_request_opens_over_the_list_and_back_returns_to_it() {
     let mut phone = Phone::start(PHONE, |network, _| {
         network.answer(OPEN, 200, some_pull_requests());
         let events = json!([
-            { "event": "committed", "sha": "0123456789", "message": "fix: a sheet is thrown at a speed" },
+            { "event": "committed", "sha": COMMIT, "message": "fix: a sheet is thrown at a speed" },
             { "event": "reviewed", "id": 7, "state": "approved", "user": { "login": "grace", "avatar_url": "" }, "body": "Feels right now.", "submitted_at": timestamp(now() - DAY) },
             { "event": "labeled", "actor": { "login": "ada" }, "label": { "name": "touch" }, "created_at": timestamp(now() - DAY) },
         ]);
@@ -33,7 +33,9 @@ fn a_pull_request_opens_over_the_list_and_back_returns_to_it() {
     });
     phone.test.tap("launcher.pull_request.412");
     phone.until(|model| {
-        let opened = model.opened.get().expect("the pull request opened");
+        let Some(Opened::PullRequest(opened)) = model.opened.get() else {
+            panic!("the pull request opened");
+        };
         let picture = model
             .image("https://github.com/user-attachments/assets/sheet")
             .get();
@@ -48,6 +50,8 @@ fn a_pull_request_opens_over_the_list_and_back_returns_to_it() {
 
     phone.test.tap("launcher.pull_request.409");
     phone.test.settle();
-    let opened = phone.model.opened.get_untracked().expect("another opens");
+    let Some(Opened::PullRequest(opened)) = phone.model.opened.get_untracked() else {
+        panic!("another opens");
+    };
     assert_eq!(opened.number, 409);
 }

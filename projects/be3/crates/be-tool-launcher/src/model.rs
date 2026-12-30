@@ -5,7 +5,8 @@ use beui::Image;
 use beui::reactive::*;
 
 use crate::apps::Apps;
-use crate::github::{Entry, Filter, PullRequest, timeline_images};
+use crate::builds::Builds;
+use crate::github::{Commit, Entry, Filter, PullRequest, timeline_images};
 use crate::pictures::{HELD_PIXELS, MAX_PICTURES, Pixels, githubs};
 use crate::tasks::{Event, Tasks};
 use crate::time::now;
@@ -18,6 +19,14 @@ pub(crate) enum Loaded<T> {
     Loading,
     Ready(T),
     Failed(String),
+}
+
+/// What the page over the first one shows.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Opened {
+    PullRequest(PullRequest),
+    /// The commits of a branch, or those up to the commit of a hash.
+    Commits(String),
 }
 
 pub(crate) type Cache<K, T> = Stored<RefCell<HashMap<K, Signal<Loaded<T>>>>>;
@@ -36,8 +45,10 @@ pub(crate) struct Model {
     pub(crate) listing: Signal<Loaded<()>>,
     pub(crate) pull_requests: KeyedStore<u64, PullRequest>,
     pub(crate) query: Signal<String>,
-    /// The pull request being read.
-    pub(crate) opened: Signal<Option<PullRequest>>,
+    pub(crate) opened: Signal<Option<Opened>>,
+    /// The repository's branches, which are asked for once something is looked for.
+    pub(crate) branches: Signal<Option<Loaded<Vec<String>>>>,
+    commits: Cache<String, Vec<Commit>>,
     timelines: Cache<u64, Vec<Entry>>,
     /// Those of the conversation read last.
     images: Cache<String, Image>,
@@ -47,12 +58,14 @@ pub(crate) struct Model {
     read: Signal<Option<u64>>,
     pub(crate) viewer: Signal<Option<Viewer>>,
     pub(crate) apps: Apps,
+    pub(crate) builds: Builds,
     pub(crate) asked: Signal<i64>,
 }
 
 impl Model {
     pub(crate) fn new(tasks: Tasks) -> Self {
         let apps = Apps::new(tasks.clone());
+        let builds = Builds::new(tasks.clone(), apps);
         Self {
             tasks: store(tasks),
             owner: store(owner_scope()),
@@ -61,12 +74,15 @@ impl Model {
             pull_requests: KeyedStore::new(),
             query: create_signal(String::new()),
             opened: create_signal(None),
+            branches: create_signal(None),
+            commits: store(RefCell::default()),
             timelines: store(RefCell::default()),
             images: store(RefCell::default()),
             held: create_signal(0),
             read: create_signal(None),
             viewer: create_signal(None),
             apps,
+            builds,
             asked: create_signal(0),
         }
     }
@@ -82,6 +98,9 @@ impl Model {
     pub(crate) fn refresh(&self) {
         self.asked.set(now());
         self.apps.refresh();
+        if self.branches.with_untracked(Option::is_some) {
+            self.list_branches();
+        }
         self.list();
     }
 
@@ -90,26 +109,79 @@ impl Model {
         self.tasks.value().list(self.filter.get_untracked());
     }
 
+    fn list_branches(&self) {
+        self.branches.set(Some(Loaded::Loading));
+        self.tasks.value().branches();
+    }
+
+    /// Looks for `query` among the pull requests and the branches.
+    pub(crate) fn search(&self, query: String) {
+        if !query.is_empty() && self.branches.with_untracked(Option::is_none) {
+            self.list_branches();
+        }
+        self.query.set(query);
+    }
+
     /// Hears whether the person sees the launcher.
     pub(crate) fn seen(&self, seen: bool) {
         self.apps.seen(seen);
+        if seen {
+            self.builds.seen();
+        }
         if seen && now() - self.asked.get_untracked() > STALE {
             self.refresh();
         }
     }
 
+    pub(crate) fn open_commits(&self, reference: String) {
+        self.opened.set(Some(Opened::Commits(reference)));
+    }
+
+    pub(crate) fn commits(&self, reference: &str) -> ReadSignal<Loaded<Vec<Commit>>> {
+        if let Some(slot) = self.commits.value().borrow().get(reference) {
+            return slot.read_only();
+        }
+        let loaded = self.owned(|| create_signal(Loaded::Loading));
+        self.commits
+            .value()
+            .borrow_mut()
+            .insert(reference.to_owned(), loaded);
+        self.tasks.value().commits(reference.to_owned());
+        loaded.read_only()
+    }
+
+    pub(crate) fn refresh_commits(&self, reference: &str) {
+        let loaded = self.commits.value().borrow().get(reference).copied();
+        if let Some(loaded) = loaded {
+            loaded.set(Loaded::Loading);
+            self.tasks.value().commits(reference.to_owned());
+        }
+    }
+
     /// Asks again for what could not be had while there was no network.
     pub(crate) fn reconnected(&self) {
+        self.builds.reconnected();
         if let Loaded::Failed(_) = self.apps.deployed.get_untracked() {
             self.apps.refresh();
         }
         if let Loaded::Failed(_) = self.listing.get_untracked() {
             self.list();
         }
-        if let Some(opened) = self.opened.get_untracked()
-            && let Loaded::Failed(_) = self.timeline(&opened).get_untracked()
-        {
-            self.refresh_timeline(&opened);
+        if let Some(Loaded::Failed(_)) = self.branches.get_untracked() {
+            self.list_branches();
+        }
+        match self.opened.get_untracked() {
+            Some(Opened::PullRequest(opened)) => {
+                if let Loaded::Failed(_) = self.timeline(&opened).get_untracked() {
+                    self.refresh_timeline(&opened);
+                }
+            }
+            Some(Opened::Commits(reference)) => {
+                if let Loaded::Failed(_) = self.commits(&reference).get_untracked() {
+                    self.refresh_commits(&reference);
+                }
+            }
+            None => {}
         }
     }
 
@@ -125,7 +197,8 @@ impl Model {
             self.held.set(0);
             self.tasks.value().forget_images();
         }
-        self.opened.set(Some(pull_request.get_untracked()));
+        let pull_request = pull_request.get_untracked();
+        self.opened.set(Some(Opened::PullRequest(pull_request)));
     }
 
     pub(crate) fn deselect(&self) {
@@ -240,12 +313,11 @@ impl Model {
                 }
                 match listed {
                     Ok(listed) => {
-                        let held = self.opened.get_untracked();
-                        let read = held.and_then(|held| {
-                            listed.iter().find(|listed| listed.number == held.number)
-                        });
-                        if let Some(read) = read {
-                            self.opened.set(Some(read.clone()));
+                        if let Some(Opened::PullRequest(held)) = self.opened.get_untracked()
+                            && let Some(read) =
+                                listed.iter().find(|listed| listed.number == held.number)
+                        {
+                            self.opened.set(Some(Opened::PullRequest(read.clone())));
                         }
                         self.pull_requests.reconcile_owned(
                             listed
@@ -258,12 +330,9 @@ impl Model {
                 }
             }
             Event::Timeline(number, timeline) => {
-                let loaded = self.timelines.value().borrow().get(&number).copied();
-                if let Some(loaded) = loaded {
-                    loaded.set(match timeline {
-                        Ok(entries) => Loaded::Ready(entries),
-                        Err(error) => Loaded::Failed(error),
-                    });
+                let slot = self.timelines.value().borrow().get(&number).copied();
+                if let Some(slot) = slot {
+                    slot.set(loaded(timeline));
                 }
             }
             Event::Image(url, pixels) => {
@@ -275,7 +344,15 @@ impl Model {
                     });
                 }
             }
+            Event::Branches(branches) => self.branches.set(Some(loaded(branches))),
+            Event::Commits(reference, commits) => {
+                let slot = self.commits.value().borrow().get(&reference).copied();
+                if let Some(slot) = slot {
+                    slot.set(loaded(commits));
+                }
+            }
             Event::Apps(event) => self.apps.receive(event),
+            Event::Builds(event) => self.builds.receive(event),
         }
     }
 }
@@ -283,4 +360,11 @@ impl Model {
 /// Whether a link to `url` can be opened.
 pub(crate) fn is_web(url: &str) -> bool {
     url.starts_with("https://")
+}
+
+fn loaded<T>(result: Result<T, String>) -> Loaded<T> {
+    match result {
+        Ok(value) => Loaded::Ready(value),
+        Err(error) => Loaded::Failed(error),
+    }
 }
