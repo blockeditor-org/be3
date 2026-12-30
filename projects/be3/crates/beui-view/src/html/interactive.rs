@@ -19,6 +19,7 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
         press_focus,
         focused,
         ime,
+        caret,
         masked,
         keyboard,
         ime_cursor,
@@ -100,6 +101,7 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
     });
     let held = switches.clone();
     bind(ime, move |ime| held.ime.set(ime));
+    switches.caret.set(caret);
     let held = switches.clone();
     bind(hit_area, move |area| *held.hit_area.borrow_mut() = area);
     let held = switches.clone();

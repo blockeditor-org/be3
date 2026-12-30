@@ -1949,8 +1949,7 @@ pub(super) fn DockRowAfter(
                             dragged: no,
                             closable: create_memo(move || dock.entry_closable(entry)),
                             waiting: no,
-                            host: None,
-                            test_key: None,
+                            test_key: create_memo(|| None),
                             notice: create_memo(|| None),
                             close: Callback::new(|()| {}),
                             close_label: "Close document",
@@ -1992,7 +1991,7 @@ pub(super) fn DockRowAfter(
         })),
         tabs: Some(tabs),
         title: create_memo(String::new),
-        path: None,
+        path: Some(dock.path_handle(leaf, Some(after))),
         closable: create_memo(move || {
             entries.with(|entries| entries.iter().all(|entry| dock.entry_closable(*entry)))
         }),

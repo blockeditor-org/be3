@@ -33,6 +33,8 @@ pub struct Handlers {
 pub struct Switches {
     pub press_focus: Cell<bool>,
     pub ime: Cell<bool>,
+    /// Whether it is a text with a caret (`KeyTarget::caret`).
+    pub caret: Cell<bool>,
     pub hit_area: RefCell<Area>,
     pub capture_presses: RefCell<Area>,
     /// Whether it leaves a primary or middle press on a control inside it to that control.
@@ -1005,9 +1007,10 @@ mod web {
             }
             let at = placed(element, event.client_x().into(), event.client_y().into());
             let held = modifiers(event);
+            let button = button(event.button()).unwrap_or(PointerButton::Primary);
             claims
                 .iter()
-                .any(|claim| held.holds(claim.modifiers) && super::covers(&claim.area, at.local))
+                .any(|claim| claim.takes(held, button) && super::covers(&claim.area, at.local))
         }
 
         fn takes_text(&self) -> bool {
@@ -1380,6 +1383,7 @@ mod web {
                         let sink = held.clone();
                         crate::ime::begin(
                             held.node,
+                            held.switches.caret.get(),
                             Rc::new(move |events| sink.ime_events(events)),
                         );
                     }
@@ -1388,7 +1392,11 @@ mod web {
                 held.handlers.on_focus_change.call(true);
                 if held.takes_text() {
                     let sink = held.clone();
-                    crate::ime::begin(held.node, Rc::new(move |events| sink.ime_events(events)));
+                    crate::ime::begin(
+                        held.node,
+                        held.switches.caret.get(),
+                        Rc::new(move |events| sink.ime_events(events)),
+                    );
                     crate::ime::keyboard(held.node, held.switches.keyboard.get());
                 }
                 beui_reactive::flush();
@@ -1895,7 +1903,11 @@ mod web {
                 state.handlers.on_focus_change.call(true);
                 if state.takes_text() {
                     let sink = state.clone();
-                    crate::ime::begin(state.node, Rc::new(move |events| sink.ime_events(events)));
+                    crate::ime::begin(
+                        state.node,
+                        state.switches.caret.get(),
+                        Rc::new(move |events| sink.ime_events(events)),
+                    );
                     crate::ime::keyboard(state.node, state.switches.keyboard.get());
                 }
             }

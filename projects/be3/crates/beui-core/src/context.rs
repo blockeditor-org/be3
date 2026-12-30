@@ -499,13 +499,11 @@ impl Context {
         Painter::new(self.clone(), Rect::EVERYTHING)
     }
 
-    pub(crate) fn take_clipboard_keys(&self, keys: bool) {
-        self.inner
-            .windows
-            .window
-            .borrow_mut()
-            .requests
-            .clipboard_keys = keys;
+    /// Says what has the keyboard keeps of the keys: the clipboard's, and those that move a caret.
+    pub(crate) fn keep_keys(&self, clipboard: bool, caret: bool) {
+        let requests = &mut self.inner.windows.window.borrow_mut().requests;
+        requests.clipboard_keys = clipboard;
+        requests.caret = caret;
     }
 
     /// What the program asks of the platform's clipboard, share sheet and file dialogs, and

@@ -169,7 +169,7 @@ impl Document {
 
         self.requests.send_clipboard(ctx);
         ctx.requests().accept_pastes(&self.paste_formats());
-        ctx.take_clipboard_keys(self.clipboard_keys());
+        ctx.keep_keys(self.clipboard_keys(), self.focus_has_caret());
         let window_resized = std::mem::take(&mut self.windows.focus_resized);
         if (resized || window_resized) && self.focus_takes_text() {
             self.reveal_focus();

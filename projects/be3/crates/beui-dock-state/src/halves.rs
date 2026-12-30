@@ -4,7 +4,7 @@
 use be_lib_geometry::{Direction, Side};
 
 use super::{
-    DockDrop, DockShape, DockState, DockStep, Entry, GroupId, LeafId, SplitId, SplitSize,
+    DockDrop, DockMode, DockShape, DockState, DockStep, Entry, GroupId, LeafId, SplitId, SplitSize,
     TabDocuments, TabId, Tree,
 };
 
@@ -120,7 +120,7 @@ impl DockState {
 
     /// Where back goes from `tab`, shown now: nowhere while the other half shows that page.
     pub fn back_beside(&self, tab: TabId) -> Option<DockStep> {
-        let step = self.back_from(tab)?;
+        let step = self.back_from(tab, DockMode::Stacked)?;
         (!self.stacked_tabs().contains(&step.from)).then_some(step)
     }
 

@@ -491,7 +491,8 @@ where
 /// the program). `opens_in` names the open document whose tab this one is added to, after it, beside
 /// it or over it, rather than as a tab of its own; it counts only as the tab is added.
 /// `path` is the places above this one, from the outermost, which a bar with room and the switcher
-/// show before its name; left out, they are the pages it lies over. A pick of one tells `on_path` which.
+/// show before its name; left out, they are the pages it lies over. A pick of one tells `on_path` which, which may
+/// be gone by then.
 /// `see_through` shows what is drawn under the dock, so nothing fills behind it and it never floats
 /// into a window. `group` names which tabs are one app's, for `next_of_group`.
 /// `unread` shows beside the title as a badge (`CountBadge`, "3 unread" to a pointer or a screen

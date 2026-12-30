@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use be_lib_stable_hash::HashSet;
 
-use super::{DockState, Entry, TabId, Tree, joined_key};
+use super::{DockMode, DockState, Entry, TabId, Tree, joined_key};
 
 /// A step back: from the tab shown, `to`, to the one it was opened from, `from`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -107,7 +107,7 @@ impl DockState {
     }
 
     /// `tab` and the tabs whose places the docks around it took, innermost first.
-    fn pages_of(&self, tab: TabId) -> Vec<TabId> {
+    pub(super) fn pages_of(&self, tab: TabId) -> Vec<TabId> {
         let mut pages = vec![tab];
         let mut within = self.locate(Entry::Tab(tab));
         while let Some((leaf, _)) = within {
@@ -154,26 +154,40 @@ impl DockState {
                 return true;
             }
             if passed.insert(tab) {
-                next.extend(self.opened_from(tab).chain(self.beneath(tab)));
+                next.extend(self.opened_from(tab).chain(self.pages_beneath(tab).pop()));
             }
         }
         false
     }
 
-    /// Where back goes, as a dock showing one tab at a time goes back: to the page the one shown
-    /// was opened from, or the one it lies over. One that shows together with it, as a pane beside
-    /// its stage does, is no page to go to.
+    /// Where back goes, as a dock showing one tab at a time goes back (`back_from`).
     pub fn back(&self) -> Option<DockStep> {
-        self.back_from(self.stacked_tab()?)
+        self.back_from(self.stacked_tab()?, DockMode::Stacked)
     }
 
-    /// `back`, from the page `to`.
-    pub fn back_from(&self, to: TabId) -> Option<DockStep> {
-        let shows_with = self.compact_tree_of(to);
-        let from = self
-            .opened_from(to)
-            .chain(self.beneath(to))
-            .find(|from| shows_with.is_none() || self.compact_tree_of(*from) != shows_with)?;
+    /// Where back goes from the page `to`: to the one it was opened from, or the one it lies over.
+    /// One that shows with it is no page to go to unless it lies beneath it. Where panes show beside
+    /// one another, only a page over another goes back, and stays in its tab.
+    pub fn back_from(&self, to: TabId, mode: DockMode) -> Option<DockStep> {
+        let beneath = self.pages_beneath(to);
+        let leads = |from: &TabId| {
+            if beneath.contains(from) {
+                return true;
+            }
+            match mode {
+                DockMode::Stacked => {
+                    let tree = self.compact_tree_of(to);
+                    tree.is_none() || self.compact_tree_of(*from) != tree
+                }
+                DockMode::Compact | DockMode::Tiled => {
+                    !beneath.is_empty()
+                        && self.tab_of(*from) == self.tab_of(to)
+                        && !self.is_shown(*from, mode)
+                }
+            }
+        };
+        let mut from = self.opened_from(to).chain(beneath.last().copied());
+        let from = from.find(leads)?;
         Some(DockStep { from, to })
     }
 
@@ -183,7 +197,7 @@ impl DockState {
         let page = self.page_beside(tab, shown);
         let mut steps: Vec<DockStep> = Vec::new();
         let mut at = shown;
-        while let Some(visit) = self.back_from(at) {
+        while let Some(visit) = self.back_from(at, DockMode::Stacked) {
             if steps.contains(&visit) {
                 return None;
             }
@@ -238,7 +252,7 @@ impl DockState {
     /// there, or both are documents of one tab. A document's side pane is none, and no switcher
     /// lists it or a page over another, so those close.
     pub fn stays_going_back(&self, step: DockStep) -> bool {
-        if self.beneath(step.to).is_some() {
+        if !self.pages_beneath(step.to).is_empty() {
             return false;
         }
         let mut pages = self.pages_of(step.to).into_iter();
@@ -265,7 +279,7 @@ impl DockState {
         Some(step)
     }
 
-    /// Goes back as `step` says (`back`, `pane_back`), from a page that `closes` as `go_back`'s does.
+    /// Goes back as `step` says (`back_from`), from a page that `closes` as `go_back`'s does.
     pub fn go_back_by(&mut self, step: DockStep, closes: bool) {
         self.uncover(step.to);
         self.show_again(step.from);
@@ -275,14 +289,15 @@ impl DockState {
     }
 
     /// The pages going back as `visit` says leaves, and the tabs in each: the page it goes from and
-    /// those between it and one beneath it that it goes to, then those opened from them, and from
-    /// these, that are still in its tab.
+    /// those opened from it, and from these, that are still in its tab. What lies over the page gone
+    /// to, all of `left_pages` once it shows, is none of them, but what was opened from there is.
     pub fn left_going_back(&self, visit: DockStep) -> Vec<(TabId, Vec<TabId>)> {
         let page = self.page_beside(visit.to, visit.from);
         let tab_of = |page| self.tab_of(self.shown_of(page));
         let tab = tab_of(page);
         let mut pages = self.pages_above(visit);
-        if pages.is_empty() {
+        let over = pages.len();
+        if over == 0 {
             pages.push(page);
         }
         let mut next = 0;
@@ -302,7 +317,8 @@ impl DockState {
             Some(group) => self.group_tabs(group),
             None => vec![page],
         };
-        pages.into_iter().map(|page| (page, tabs(page))).collect()
+        let left = pages.into_iter().skip(over);
+        left.map(|page| (page, tabs(page))).collect()
     }
 
     /// Has the pages opened from `page`, which leaves the dock, opened from what it was itself.

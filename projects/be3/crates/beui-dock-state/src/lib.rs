@@ -1403,7 +1403,7 @@ impl DockState {
 
     pub fn close(&mut self, tab: TabId) -> bool {
         let shown = self.stacked_tab() == Some(tab);
-        let beneath = self.beneath(tab);
+        let beneath = self.pages_beneath(tab).pop();
         // The rest of its pane, or of the tab it was a document of.
         let beside: Vec<TabId> = self.find(tab).map_or_else(Vec::new, |position| {
             let entries = self.entries(self.standing_leaf(position.leaf));
@@ -2096,6 +2096,12 @@ impl DockState {
     pub fn admits(&self, entry: Entry, target: DockDrop) -> bool {
         if let DockDrop::Half { side } = target {
             return self.admits_half(entry, side);
+        }
+        // Pages lie over one another in one pane, whose place their tab has around it.
+        if let DockDrop::Split { leaf, .. } = target
+            && self.pages_in(leaf).is_some()
+        {
+            return false;
         }
         if let DockDrop::Tab { leaf, .. }
         | DockDrop::Group { leaf, .. }

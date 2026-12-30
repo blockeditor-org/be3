@@ -206,6 +206,7 @@ mod web {
             target: KeyTarget {
                 node,
                 typing,
+                caret: typing && crate::ime::has_caret(),
                 program: false,
             },
         });

@@ -395,11 +395,7 @@ impl<A: BeuiRoot> Parts<A> {
             marks: document.mark_rects(window),
             marks_painted: document.mark_painted_rects(window),
             drawing: document.drawing_rects(window),
-            claims: document
-                .press_claims(window)
-                .into_iter()
-                .map(|(modifiers, rect)| be_sdk::Claim { modifiers, rect })
-                .collect(),
+            claims: document.press_claims(window),
             keeps_focus: document.press_keeps_focus(window),
             fitted: document.fitted_window_size(window),
             shows_through: false,

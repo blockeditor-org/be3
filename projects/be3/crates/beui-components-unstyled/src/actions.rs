@@ -92,9 +92,9 @@ impl Chord {
             KeyInput::Tap(key) => self.tap && key == self.key,
             KeyInput::Press(press) => {
                 let target = event.target;
-                let by_word = !target.program && press.moves_by_word();
-                let kept = target.typing && (self.typed() || by_word);
-                self.matches(press) && !kept
+                let typed = target.typing && self.typed();
+                let by_word = target.caret && press.moves_by_word();
+                self.matches(press) && !typed && !by_word
             }
         }
     }

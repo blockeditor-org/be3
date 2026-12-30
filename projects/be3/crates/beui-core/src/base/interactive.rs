@@ -1,4 +1,5 @@
 use beui_types::WindowId;
+use beui_types::input::PressClaim;
 use std::any::Any;
 
 use be_lib_stable_hash::{HashMap, HashSet};
@@ -322,6 +323,7 @@ impl Element for InteractiveNode {
                     (focus.yields_tab_stop, "yields tab stop"),
                     (self.press_focus, "press"),
                     (focus.ime, "ime"),
+                    (focus.caret, "caret"),
                     (focus.masked, "masked"),
                     (
                         focus.keyboard != beui_types::input::SoftKeyboard::OnPress,
@@ -789,7 +791,7 @@ impl Document {
         None
     }
 
-    pub fn press_claims(&self, window: WindowId) -> Vec<(Modifiers, Rect)> {
+    pub fn press_claims(&self, window: WindowId) -> Vec<PressClaim> {
         self.press_claimants
             .iter()
             .filter(|id| self.arena.contains(**id) && self.window_of(**id) == window)
@@ -802,17 +804,21 @@ impl Document {
                 Some(
                     node.claims
                         .iter()
-                        .filter(|claim| claim.modifiers.any())
+                        .filter(|claim| claim.modifiers.any() || claim.button.is_some())
                         .flat_map(|claim| {
                             self.area_rects(*id, &claim.area)
                                 .into_iter()
-                                .map(|rect| (claim.modifiers, rect))
+                                .map(|rect| PressClaim {
+                                    modifiers: claim.modifiers,
+                                    button: claim.button,
+                                    rect,
+                                })
                         })
                         .collect::<Vec<_>>(),
                 )
             })
             .flatten()
-            .filter(|(_, rect)| rect.is_positive())
+            .filter(|claim| claim.rect.is_positive())
             .collect()
     }
 }

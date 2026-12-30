@@ -11,7 +11,7 @@ fn escape_puts_down_what_is_carried_past_a_view_that_wants_every_key() {
         at: Some((PROGRAM, PROGRAM_SURFACE)),
         every_key: true,
         keeps_chords: false,
-        types: false,
+        caret: false,
         holds_pointer: false,
     };
     let mut escape = |carries| {

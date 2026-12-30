@@ -308,6 +308,11 @@ struct PointerSetup
 struct Pointing
   1 automatic
 
+struct PressClaim
+  1 modifiers
+  2 button
+  3 rect
+
 enum PushDevice
   1 Unsupported
   2 Off
@@ -530,6 +535,7 @@ struct WindowRequests
   14 unheard_keys
   15 keeps_finger
   16 masked
+  17 caret
 
 enum WindowRole
   1 Normal
