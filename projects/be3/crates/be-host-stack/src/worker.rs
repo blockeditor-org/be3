@@ -3121,8 +3121,7 @@ pub(crate) fn moved_back(
             refused(not);
             continue;
         };
-        // A reply is asked for under the stack's lock, which comes before the shared one.
-        let reply = crate::replies::expect(move |answer: ChildAnswer| {
+        let reply = Reply::new(move |answer: ChildAnswer| {
             let listed = crate::with_seen(|seen| seen.graph.get(container)?.refers_to(block));
             let listed = listed.flatten();
             let wrong = match answer {

@@ -2151,7 +2151,7 @@ pub struct Replicas<H: Host> {
     /// reconnected or keys arrived (`unlock`): a message still sealed with one is let go.
     searched: HashSet<Uuid>,
     /// Per block not open yet, what this device shows in its session as its replica opens
-    /// (`show_on_opening`).
+    /// (`show_on_opening`, and `FromEditor::ShowPresence` till then).
     showing: HashMap<Uuid, Shown>,
     /// Blocks a read or a submission here found locked (`H::set_locked`), until keys arrive
     /// (`unlock`).
@@ -4678,6 +4678,15 @@ impl<H: Host> Replicas<H> {
         }
         if let Some(opening) = self.opening.get_mut(&block) {
             opening.editors.remove(&editor);
+            opening.sent.retain(|(from, _, bytes, _)| {
+                let shows = || {
+                    matches!(
+                        FromEditor::decode(bytes),
+                        Some(FromEditor::ShowPresence { .. })
+                    )
+                };
+                *from != editor || !shows()
+            });
             return opening.editors.is_empty();
         }
         let Some(replica) = self.blocks.get(&block).copied() else {
@@ -4771,6 +4780,12 @@ impl<H: Host> Replicas<H> {
             return;
         }
         let Some(replica) = self.blocks.get(&block).copied() else {
+            if let Some(FromEditor::ShowPresence { kind, value }) = FromEditor::decode(&bytes) {
+                self.showing
+                    .entry(block)
+                    .or_default()
+                    .say(editor, kind, value);
+            }
             return;
         };
         let Some(open) = self.open.get(&replica) else {
@@ -4786,11 +4801,8 @@ impl<H: Host> Replicas<H> {
         };
         let message = FromEditor::decode(&bytes);
         if let Some(FromEditor::ShowPresence { kind, value }) = message {
-            // One that left while the replica opened shows nothing.
-            if open.editors.contains_key(&editor) {
-                open.shown.say(editor, kind, value);
-                self.show(replica, editor, kind, at);
-            }
+            open.shown.say(editor, kind, value);
+            self.show(replica, editor, kind, at);
             return;
         }
         let took = open.holds.message(editor, message.as_ref());
