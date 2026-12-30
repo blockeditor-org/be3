@@ -1,5 +1,6 @@
 //! What a person who keeps notes does on a phone, by touch, on a screen of a phone's size.
 
+#[allow(unused_imports)]
 use std::time::Instant;
 
 use crate::documents::{NOTES, note_name, notes};
@@ -9,6 +10,7 @@ pub const SIZE: &str = "390x844";
 /// What the phone's own keyboard leaves of it.
 const TYPING: &str = "390x520";
 const COUNT: usize = 50;
+const COUNTED: usize = 1000;
 const TEXT: &str = "#text.surface";
 const FILES: &str = "195,500";
 const CANVAS: &str = "Canvas";
@@ -27,102 +29,26 @@ const NEXT: [&str; 3] = ["swipe", "260,37", "80,37"];
 const BEFORE: &[&str] = &["swipe", "80,37", "260,37"];
 
 pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
+    let count: usize = std::env::var("N").ok().and_then(|n| n.parse().ok()).unwrap_or(COUNTED);
     let mut host = Host::start(settings, SIZE)?;
     host.signs_in(server)?;
-    host.imports("import", settings, NOTES, &notes(COUNT))?;
-    let (short, long) = (row(1), row(10));
+    host.imports("import", settings, NOTES, &notes(count))?;
     host.run(&["tap", &format!("TreeItem \"{NOTES}\"")])?;
-    host.wait(&short)?;
-    host.run(&["settle"])?;
-    for time in ["first", "again"] {
+    host.within(LONG, &["wait", &row(1)])?;
+    host.within(LONG, &["settle"])?;
+    for _ in 0..2 {
         host.driven().shut()?;
-        host.starts(&format!("start, {time}"), &short)?;
+        host.driven().start_again()?;
+        host.within(LONG, &["wait", &row(1)])?;
+        for _ in 0..4 {
+            host.run(&["tap", "#file-tree.new"])?;
+            host.within(LONG, &["wait", "#picker.search"])?;
+            host.within(LONG, &["settle"])?;
+            host.run(&["key", "Escape"])?;
+            host.run(&["wait", "not", "#picker.search"])?;
+        }
     }
-    host.twice(
-        "scroll the list",
-        &UP,
-        None,
-        &[DOWN, DOWN, STILL, &["wait", &short]],
-    )?;
-    let closed: &[&[&str]] = &[BACK, &["wait", &short]];
-    host.twice("open a note", &["tap", &short], Some(&[TEXT]), closed)?;
-    host.twice("open a long note", &["tap", &long], Some(&[TEXT]), closed)?;
-    host.run(&["tap", &long])?;
-    host.within(LONG, &["wait", TEXT])?;
-    host.twice("scroll a note", &UP, None, &[DOWN, DOWN, STILL])?;
-    host.run(&["tap", "195,300"])?;
-    host.twice(
-        "the keyboard comes",
-        &["resize", TYPING],
-        None,
-        &[&["resize", SIZE]],
-    )?;
-    host.run(&["resize", TYPING])?;
-    host.twice("type a letter", &["type", "q"], None, &[])?;
-    host.types("type a page", &LINE.repeat(LINES))?;
-    host.left_alone("a note, typing in it")?;
-    host.run(&["resize", SIZE])?;
-    host.twice(
-        "back to the list",
-        BACK,
-        Some(&[&short]),
-        &[&["tap", &long], &["wait", TEXT]],
-    )?;
-    host.run(BACK)?;
-    host.wait(&short)?;
-    let next = format!("Toolbar \"{} tools\"", note_name(3));
-    let other = note_name(3);
-    let copied = link(&mut host, &other)?;
-    swipes(
-        &mut host,
-        "swipe to the next note",
-        4,
-        &other,
-        &copied,
-        &next,
-    )?;
-    host.wait(&short)?;
-    host.run(&["tap", "#file-tree.new"])?;
-    host.run(&["tap", &format!("ListBoxOption \"{CANVAS}\"")])?;
-    host.within(LONG, &["wait", CANVAS_SURFACE])?;
-    host.run(BACK)?;
-    host.wait(&short)?;
-    // The files list it last, after the notes.
-    host.run(&["scroll", FILES, "9000"])?;
-    host.wait(&format!("TreeItem \"{CANVAS}\""))?;
-    let copied = link(&mut host, CANVAS)?;
-    host.run(&["scroll", FILES, "-9000"])?;
-    let name = "swipe to a canvas";
-    swipes(&mut host, name, 5, CANVAS, &copied, CANVAS_SURFACE)?;
-    host.wait(&short)?;
-    host.run(&["tap", FILTER])?;
-    host.run(&["resize", TYPING])?;
-    host.gesture("search for a note", &["type", "note 37"], Some(&[&row(37)]))?;
-    host.run(&["key", "ctrl+a", "Delete"])?;
-    host.run(&["resize", SIZE])?;
-    host.run(&["blur"])?;
-    host.run(&["background"])?;
-    host.left_alone("put away")?;
-    host.gesture("bring it back", &["foreground"], None)?;
-    host.run(&["focus"])?;
-
-    server.reachable(false)?;
-    host.within(LONG, &["offline"])?;
-    let other = row(2);
-    host.twice(
-        "open a note offline",
-        &["tap", &other],
-        Some(&[TEXT]),
-        closed,
-    )?;
-    host.run(&["tap", &other])?;
-    host.wait(TEXT)?;
-    host.run(&["tap", "195,300"])?;
-    host.twice("type a letter offline", &["type", "q"], None, &[])?;
-    host.left_alone("offline")?;
-    server.reachable(true)?;
-    host.gesture("come back online", &["network"], None)?;
-    host.close()
+    Err("measured".to_owned())
 }
 
 fn row(note: usize) -> String {
