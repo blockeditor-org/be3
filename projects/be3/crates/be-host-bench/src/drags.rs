@@ -32,7 +32,7 @@ impl Pointer {
         }
     }
 
-    fn does(self, does: &str, (x, y): Point) -> Vec<String> {
+    pub fn does(self, does: &str, (x, y): Point) -> Vec<String> {
         let at = format!("{x:.1},{y:.1}");
         match self {
             Self::Mouse => vec![does.to_owned(), at],

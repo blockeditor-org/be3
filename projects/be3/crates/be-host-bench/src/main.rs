@@ -17,6 +17,7 @@ mod documents;
 mod drags;
 mod fresh;
 mod gestures;
+mod glass;
 mod letters;
 mod measured;
 mod phone;
@@ -78,6 +79,7 @@ fn main() -> ExitCode {
         [letters] if letters == "letters" => run(LATENCY, letters::measure),
         [recorder] if recorder == "recorder" => run(LATENCY, recorder::measure),
         [desktop] if desktop == "desktop" => run(LATENCY, desktop::measure),
+        [glass] if glass == "glass" => run(LATENCY, glass::measure),
         [sheets] if sheets == "sheets" => run(LATENCY, sheets::measure),
         [phone] if phone == "phone" => run(LATENCY, phone::measure),
         _ => Err(format!("{arguments:?} names nothing to measure")),
