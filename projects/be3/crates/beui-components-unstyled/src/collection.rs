@@ -88,8 +88,12 @@ pub(crate) struct CollectionRoot<K: 'static> {
     label: Memo<String>,
     item: Func<K, CollectionItem>,
     current: Memo<Option<K>>,
-    selected: Signal<HashSet<K>>,
-    /// The same two, for each entry to hear of itself alone.
+    selected: Memo<HashSet<K>>,
+    /// Has the items of these keys be what is selected.
+    selects: Callback<HashSet<K>>,
+    /// Whether the caller holds what is selected.
+    held: bool,
+    /// `selected` and `current`, for each entry to hear of itself alone.
     chosen: Selector<K, HashSet<K>>,
     opened: Selector<Option<K>>,
     highlighted: Selector<Option<K>>,
@@ -343,7 +347,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
     }
 
     fn select(self, selected: HashSet<K>, from: &K, to: &K) {
-        self.selected.set(selected);
+        self.selects.call(selected);
         self.range.set(Some(Range {
             from: from.clone(),
             to: to.clone(),
@@ -407,7 +411,13 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
     fn rest(self) {
         let current = self.current.get_untracked();
         self.selecting.set(false);
-        self.selected.set(HashSet::from_iter(current.clone()));
+        self.selects.call(HashSet::from_iter(current));
+        self.start_from_current();
+    }
+
+    /// Has Shift select from the item that is open.
+    fn start_from_current(self) {
+        let current = self.current.get_untracked();
         self.range.set(current.map(|key| Range {
             from: key.clone(),
             to: key,
@@ -444,8 +454,8 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
     fn select_all(self) {
         if let Some(arrangement) = self.arranged.get_untracked() {
             let keys = arrangement.roving.keys().get_untracked();
-            self.selected
-                .set(keys.into_iter().filter(|key| self.joins(key)).collect());
+            let joining = keys.into_iter().filter(|key| self.joins(key));
+            self.selects.call(joining.collect());
         }
     }
 
@@ -580,7 +590,9 @@ fn commanded(held: Modifiers) -> bool {
 /// which changes nothing of what is.
 ///
 /// One given `on_select` selects several, and reports what is selected of the items shown, in
-/// their order. A click with Ctrl (Command) and Ctrl+Space add an item to what is selected or take
+/// their order. A caller whose selection it is, such as a canvas whose layers the items are, gives
+/// it as `selected`, and is asked for another by `on_select`.
+/// A click with Ctrl (Command) and Ctrl+Space add an item to what is selected or take
 /// it out, a click with Shift selects from the item last chosen up to it, Shift with the keys that
 /// move the focus selects as far as they move it, and Ctrl+A selects all: none of them opens
 /// anything. A finger held still on an item selects it, and from then on a tap does what one with
@@ -612,6 +624,8 @@ pub fn Collection<K>(
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
     on_open: Callback<CollectionOpen<K>>,
+    /// What is selected, for a caller that holds it: `on_select` then says what is to be.
+    selected: Option<Memo<Vec<K>>>,
     on_select: Callback<Vec<K>>,
     on_edit: Callback<K>,
     on_rename: Callback<(K, String)>,
@@ -622,7 +636,12 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let current = current.memo();
-    let selected = create_signal(HashSet::from_iter(current.get_untracked()));
+    let held = selected;
+    let own = create_signal(HashSet::from_iter(current.get_untracked()));
+    let selected = create_memo(move || match held {
+        Some(held) => held.with(|held| held.iter().cloned().collect()),
+        None => own.get(),
+    });
     let (range, selecting) = (create_signal(None), create_signal(false));
     let arranged = create_signal(None::<Arrangement<K>>);
     let picked = create_memo(move || {
@@ -639,7 +658,16 @@ where
         })
     });
     let many = !on_select.is_empty();
-    if many {
+    let selects = Callback::new(move |selected: HashSet<K>| match held {
+        None => own.set(selected),
+        Some(_) => {
+            let shown = arranged.get_untracked().map(|shown| shown.roving.keys());
+            let mut keys = shown.map_or_else(Vec::new, |keys| keys.get_untracked());
+            keys.retain(|key| selected.contains(key));
+            on_select.call(keys);
+        }
+    });
+    if many && held.is_none() {
         create_effect(move || on_select.call(picked.get()));
     }
     let root = CollectionRoot {
@@ -647,6 +675,8 @@ where
         item,
         current,
         selected,
+        selects,
+        held: held.is_some(),
         chosen: create_set_selector(move || selected.get()),
         opened: create_selector(move || current.get()),
         highlighted: create_selector(move || highlighted.get()),
@@ -669,7 +699,11 @@ where
     };
     create_effect(move || {
         current.track();
-        untrack(|| root.rest());
+        untrack(|| match root.held {
+            // The caller changes both.
+            true => root.start_from_current(),
+            false => root.rest(),
+        });
     });
     if many {
         create_effect(move || {
