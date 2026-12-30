@@ -545,15 +545,13 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
     let badge = create_memo(move || row.with(|row| row.badge.clone()));
     let theme = use_theme();
     let color = create_memo(move || block_icon_color(&theme, row.with(|row| row.color)));
-    let spoken = create_memo(move || {
-        let marked = badge.get().map(|badge| badge.label).unwrap_or_default();
-        let said = [name.get(), detail.get(), marked];
-        let said = said.into_iter().filter(|said| !said.is_empty());
-        said.collect::<Vec<_>>().join(", ")
+    let spoken = create_memo(move || match detailed.get() {
+        true => format!("{}, {}", name.get(), detail.get()),
+        false => name.get(),
     });
     let row_id = format!("picker.{}.{id}", kind.id());
     let unread_id = format!("{row_id}.unread");
-    view! {
+    let row = view! {
         <SearchResult key={RowKey(kind, id)} label={spoken} @test_id={row_id}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Text color align=TextAlign::Center>
@@ -595,7 +593,12 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
                 </Show>
             </List>
         </SearchResult>
-    }
+    };
+    bind_description(
+        row,
+        create_memo(move || badge.get().map(|badge| badge.label).unwrap_or_default()),
+    );
+    row
 }
 
 /// What makes the block pressed, out of sight.
