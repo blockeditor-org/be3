@@ -1,7 +1,7 @@
 //! What happens around one editor, on the watch it reads it from (`shell.editor-events`), and
 //! what it was asked there and has yet to answer.
 
-use be_sdk_api::Watch;
+use be_sdk_api::ops::watch::Watch;
 use be_sdk_api::ops::{Connection, OpId};
 use be_sdk_api::shell_types::EditorEvent;
 

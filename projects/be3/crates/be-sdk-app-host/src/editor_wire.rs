@@ -27,9 +27,9 @@ use be_sdk_api::ops::Producer;
 use be_sdk_api::ops::Reply;
 use be_sdk_api::ops::Side;
 use be_sdk_api::ops::Started;
+use be_sdk_api::ops::watch::{Encoded, Watch};
 use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::EditorEvent;
-use be_sdk_api::{Encoded, Watch};
 
 mod events;
 

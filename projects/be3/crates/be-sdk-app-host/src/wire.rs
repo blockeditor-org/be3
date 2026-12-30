@@ -12,7 +12,6 @@ use be_sdk_api::EditorInstanceId;
 use be_sdk_api::Fonts;
 use be_sdk_api::HelloAccepted;
 use be_sdk_api::Surroundings;
-use be_sdk_api::Watch;
 use be_sdk_api::app::embed as app;
 use be_sdk_api::app::embed::Editor;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
@@ -28,6 +27,7 @@ use be_sdk_api::ops::Reply;
 use be_sdk_api::ops::Side;
 use be_sdk_api::ops::Started;
 use be_sdk_api::ops::Ticket;
+use be_sdk_api::ops::watch::Watch;
 use be_sdk_api::shell::embed::Call as ShellCall;
 
 pub struct Wire {

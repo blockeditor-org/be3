@@ -63,9 +63,9 @@ be-wasm-schema's format, stable only within one source tree. A stream or a resou
 well ends with `Outcome::ended()`, no bytes, as nothing decodes an end.
 
 Streams are back-pressured by a window of items and bytes; out of credit the
-producer's send answers `WouldBlock` and the producer keeps the item. A host
-serving many streams routes items through `Outlets`, choosing per stream
-whether to keep only the latest value or a bounded queue.
+producer's send answers `WouldBlock` and the producer keeps the item: in an `Outlet`, a
+queue bounded in items and bytes, or, for a value of which only the latest counts, in a host's
+`watch::Watch`.
 
 `be_wasm_ops::guest` is the guest's single-threaded executor: a step takes the
 host's frames, runs every task they wake until none is ready, and returns

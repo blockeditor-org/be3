@@ -46,8 +46,6 @@ pub const MAX_SESSIONS_PER_CONNECTION: usize = 1_024;
 /// Entry points one connection may follow at once (`Query::Tree`'s `follow`): the top-level
 /// blocks and shared blocks whose trees hold what it shows.
 pub const MAX_FOLLOWS_PER_CONNECTION: usize = 4_096;
-/// Streams (watches, session events, change feeds) one connection may have open at once.
-pub const MAX_STREAMS_PER_CONNECTION: usize = 16_384;
 
 /// An organization name, an agent's name, an account's display name: the portal's limit
 /// on display names.
