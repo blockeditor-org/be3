@@ -200,8 +200,7 @@ fn Notice(text: String, #[prop(default = false)] good: bool) -> Option<NodeId> {
 
 #[component]
 fn Body(page: Shown) -> Children<ListItem> {
-    let screen = page.read(|page| page.screen.clone());
-    let content: NodeId = match &screen {
+    let content: NodeId = match page.read(|page| page.screen.clone()) {
         Screen::SignIn => view! {
             <SignIn page />
         },
