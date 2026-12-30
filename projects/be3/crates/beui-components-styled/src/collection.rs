@@ -58,6 +58,7 @@ pub fn Collection<K>(
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
     on_open: Callback<unstyled::CollectionOpen<K>>,
+    selected: Option<Memo<Vec<K>>>,
     on_select: Callback<Vec<K>>,
     on_edit: Callback<K>,
     on_rename: Callback<(K, String)>,
@@ -88,6 +89,7 @@ where
             pastes
             on_paste={on_paste}
             on_open={on_open}
+            selected
             on_select={on_select}
             on_edit={on_edit}
             on_rename={on_rename}
