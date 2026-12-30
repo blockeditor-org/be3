@@ -77,10 +77,17 @@ Every block must:
 - take part in version control: two versions that grew apart from a common one can be compared and
   merged, even if for some kinds of block merging only means choosing a side.
 
-Other abilities are for each app to offer or not. Being shown live and editable inside another block
-is one, so that a drawing in a note is the drawing and not a picture of it. Having its contents
-searched is another, which a password manager would rightly refuse. BE3's own apps should offer
-nearly all of them wherever they make sense.
+Other abilities are for each app to offer or not. For example:
+
+- an editor, to work on the block in a tab or a window;
+- a preview, a picture of the block as it is now, shown wherever the block is placed or listed, such
+  as in a note or on a canvas, and one step from opening it;
+- an experience in virtual reality, to be in the block or around it with a headset;
+- commands, offered as subcommands of the `be` tool, so that scripts and agents can work on the block
+  without a screen;
+- having its contents searched, which a password manager would rightly refuse.
+
+BE3's own apps should offer nearly all of them wherever they make sense.
 
 ### 4.1 What the platform provides
 
