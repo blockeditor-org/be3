@@ -40,7 +40,7 @@ fn changed_by_an_edit(count: usize, kind: DatabaseViewKind) -> (usize, usize) {
     let renamed = DatabaseValue::String("Renamed".to_owned());
     fixture.harness.store().edit::<DatabaseContent>(
         Some(database),
-        &Database::set_value(fixture.row(0), name, Some(&renamed)),
+        &Database::set_value(fixture.row(0), name, Some(&renamed.clone().into())),
     );
     fixture.harness.step(Vec::new());
     let after = held(data);

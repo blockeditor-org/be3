@@ -13,4 +13,7 @@ fn enum_value_formats_as_option_name() {
         database_value_text(&DatabaseValue::Enum(option.id), &field, &ValueLabels::new()),
         option.name
     );
+    let gone = DatabaseValue::Enum(Uuid::new_v4());
+    let shown = database_value_text(&gone, &field, &ValueLabels::new());
+    assert_eq!(shown, "Deleted choice");
 }

@@ -3,10 +3,12 @@ use be_sdk_beui::beui::icons::{ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_SQUARE, ICON
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, Key, KeyPress, NodeId, TextAlign};
+use be_sdk_database::use_choice_colors;
 use be_sdk_ui_database::cell_text;
-use be_type_database::database::{DatabaseColor, DatabaseRow, DatabaseValue};
+use be_type_database::database::{CellValue, DatabaseColor, DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use be_type_database::database_view::{ColumnRef, SortDirection};
+use be_type_database::style::{CellAlign, CellStyle};
 use beui::Overflow;
 use std::rc::Rc;
 use uuid::Uuid;
@@ -17,6 +19,8 @@ use beui::{Align, Direction};
 
 const CELL_PADDING: Space = Space::Sm;
 const SWATCH_WIDTH: f32 = 18.0;
+/// How much of a cell's background is the color chosen for it, for the text to be read on it.
+const BACKGROUND_SHARE: f32 = 0.25;
 const SWATCH_HEIGHT: Size = Size::Custom(14.0);
 
 #[component]
@@ -223,11 +227,33 @@ fn Cell(
     let value = create_memo(move || {
         entry.with(|entry| entry.as_ref().and_then(|entry| entry.value(id).cloned()))
     });
+    let style = create_memo(move || {
+        entry.with(|entry| {
+            field.with(|field| {
+                let shown = entry.as_ref().zip(field.as_ref());
+                shown.map_or_else(CellStyle::default, |(entry, field)| entry.style(field))
+            })
+        })
+    });
+    let boolean = create_memo(move || {
+        field.with(|field| {
+            let field = field.as_ref();
+            let field = field.filter(|field| field.field_type == DatabaseFieldType::Boolean);
+            field.is_some_and(|field| {
+                entry.with(|entry| {
+                    entry.as_ref().is_none_or(|entry| {
+                        let formula = matches!(entry.cell(field), Some(CellValue::Formula(_)));
+                        entry.misread(id).is_none() && !formula
+                    })
+                })
+            })
+        })
+    });
     let text = create_memo(move || {
         let (Some(entry), Some(field)) = (entry.get(), field.get()) else {
             return String::new();
         };
-        if field.field_type == DatabaseFieldType::Boolean && entry.misread(id).is_none() {
+        if boolean.get() {
             return String::new();
         }
         data.labels.with(|labels| cell_text(&entry, &field, labels))
@@ -236,17 +262,6 @@ fn Cell(
         data.selected
             .get()
             .is_some_and(|selection| selection.line == line.get() && selection.field == Some(id))
-    });
-    let boolean = create_memo(move || {
-        field.with(|field| {
-            field
-                .as_ref()
-                .is_some_and(|field| field.field_type == DatabaseFieldType::Boolean)
-        }) && !entry.with(|entry| {
-            entry
-                .as_ref()
-                .is_some_and(|entry| entry.misread(id).is_some())
-        })
     });
     let checked = create_memo(move || matches!(value.get(), Some(DatabaseValue::Boolean(true))));
     let check_glyph = move || match checked.get() {
@@ -264,11 +279,27 @@ fn Cell(
                 .as_ref()
                 .is_some_and(|field| field.field_type == DatabaseFieldType::Number)
         });
-        match numeric {
-            true => TextAlign::End,
-            false => TextAlign::Start,
+        match style.with(|style| style.align) {
+            Some(CellAlign::Start) => TextAlign::Start,
+            Some(CellAlign::Center) => TextAlign::Center,
+            Some(CellAlign::End) => TextAlign::End,
+            None if numeric => TextAlign::End,
+            None => TextAlign::Start,
         }
     });
+    let colors = use_choice_colors();
+    let theme = use_theme();
+    let weight = move || match style.with(|style| style.bold) {
+        Some(true) => Weight::Bold,
+        _ => Weight::Normal,
+    };
+    let italic = move || style.with(|style| style.italic) == Some(true);
+    let color = move || {
+        let chosen = style.with(|style| style.color);
+        chosen.map_or(TextColor::Default, |color| {
+            TextColor::Custom(colors.get(color))
+        })
+    };
     let element_test_id =
         create_memo(move || format!("database-view.cell.{}.{id}", position.get()));
     let click = move || {
@@ -290,7 +321,13 @@ fn Cell(
     let glyph_color = TextColor::Default;
     let fill = move || match selected.get() {
         true => ColorRole::Picked,
-        false => ColorRole::Background,
+        false => match style.with(|style| style.background) {
+            Some(color) => {
+                let ground = theme.background.get();
+                ColorRole::Custom(ground.mix(colors.get(color), BACKGROUND_SHARE))
+            }
+            None => ColorRole::Background,
+        },
     };
     let outline = move || match selected.get() {
         true => ColorRole::Accent,
@@ -328,7 +365,15 @@ fn Cell(
                             </ListItem>
                         </Show>
                         <ListItem grow=1.0>
-                            <Text align={align} overflow=Overflow::Ellipsis>{text}</Text>
+                            <Text
+                                align={align}
+                                overflow=Overflow::Ellipsis
+                                weight={weight}
+                                italic={italic}
+                                color={color}
+                            >
+                                {text}
+                            </Text>
                         </ListItem>
                     </List>
                 </Frame>

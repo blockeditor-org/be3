@@ -30,8 +30,7 @@ fn block_values_sort_by_resolved_label_then_reference() {
     ]);
     let labels = BlockLabels {
         blocks: blocks.clone(),
-        rows: Default::default(),
-        unreachable: Default::default(),
+        ..BlockLabels::default()
     };
     assert_eq!(
         order(
@@ -51,8 +50,7 @@ fn block_values_sort_by_resolved_label_then_reference() {
                 (reference, label)
             })
             .collect(),
-        rows: Default::default(),
-        unreachable: Default::default(),
+        ..BlockLabels::default()
     };
     assert_eq!(
         order(

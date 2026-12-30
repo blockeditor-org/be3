@@ -41,6 +41,7 @@ mod a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit;
 mod a_damaged_cell_says_so_and_is_cleared_or_written_over;
 mod a_filter_hides_the_rows_it_rejects;
 mod a_filter_on_a_checkbox_asks_for_the_value_it_holds;
+mod a_formula_is_shown_as_its_text_and_no_click_writes_over_it;
 mod a_list_groups_rows_by_status_and_folds_the_closed_ones;
 mod a_list_shows_each_row_by_its_short_id_and_opens_it_beside_the_list;
 mod a_list_waits_for_the_rows_its_relations_name;
@@ -66,6 +67,7 @@ mod an_edit_costs_what_it_touches_whatever_the_number_of_rows;
 mod arrow_keys_walk_the_spreadsheet_and_enter_steps_down;
 mod block_values_sort_by_resolved_label_then_reference;
 mod cards_sit_in_the_kanban_column_their_status_names;
+mod cells_look_as_their_styles_say;
 mod changing_one_row_of_many_derives_and_lays_out_only_that_row;
 mod clearing_the_last_row_selects_the_blank_line_in_its_place;
 mod clicking_a_day_in_the_calendar_adds_a_row_on_it;
@@ -328,6 +330,8 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         block_type: None,
         relation_options: Default::default(),
         default: None,
+        formula: None,
+        style: Default::default(),
         misread: None,
     }
 }
