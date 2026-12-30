@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use be_sdk_beui::be_block_content::{Misread, ObjectId, unread};
+use be_sdk_beui::be_block_content::{Edit, Misread, ObjectId, unread};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{ICON_LIST_FILTER, ICON_PLUS, ICON_X};
 use be_sdk_beui::beui::reactive::*;
@@ -11,7 +11,7 @@ use be_sdk_database::{ChoiceMark, DatabaseBlockPickRequest, DatabaseValueEditor}
 use be_sdk_ui_database::{DatabaseValueChange, ValueLabels, database_value_text};
 use be_type_database::database::{DatabaseColor, DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseEnumOption, DatabaseField, DatabaseFieldType};
-use be_type_database::database_view::{DatabaseView, FilterCondition, ViewFilter};
+use be_type_database::database_view::{DatabaseView, FilterCondition, ViewFilter, holds};
 use uuid::Uuid;
 
 use crate::database_view::root::controls::MARK;
@@ -32,16 +32,23 @@ pub enum Kind {
     Closed,
     Set,
     Empty,
-    Is,
-    IsNot,
     Contains,
+}
+
+/// What a filter asks for besides its condition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Asks {
+    Nothing,
+    Choices,
+    Value,
+    Text,
 }
 
 impl Kind {
     fn label(self) -> &'static str {
         match self {
-            Self::AnyOf | Self::Is => "is",
-            Self::NoneOf | Self::IsNot => "is not",
+            Self::AnyOf => "is",
+            Self::NoneOf => "is not",
             Self::Open => "is open",
             Self::Closed => "is closed",
             Self::Set => "is set",
@@ -52,15 +59,37 @@ impl Kind {
 
     fn of(condition: &FilterCondition) -> Self {
         match condition {
-            FilterCondition::AnyOf(_) => Self::AnyOf,
-            FilterCondition::NoneOf(_) => Self::NoneOf,
+            FilterCondition::AnyOf => Self::AnyOf,
+            FilterCondition::NoneOf => Self::NoneOf,
             FilterCondition::IsOpen => Self::Open,
             FilterCondition::IsClosed => Self::Closed,
             FilterCondition::IsSet => Self::Set,
             FilterCondition::IsEmpty => Self::Empty,
-            FilterCondition::Is(_) => Self::Is,
-            FilterCondition::IsNot(_) => Self::IsNot,
             FilterCondition::Contains(_) => Self::Contains,
+        }
+    }
+
+    fn condition(self) -> FilterCondition {
+        match self {
+            Self::AnyOf => FilterCondition::AnyOf,
+            Self::NoneOf => FilterCondition::NoneOf,
+            Self::Open => FilterCondition::IsOpen,
+            Self::Closed => FilterCondition::IsClosed,
+            Self::Set => FilterCondition::IsSet,
+            Self::Empty => FilterCondition::IsEmpty,
+            Self::Contains => FilterCondition::Contains(String::new()),
+        }
+    }
+
+    fn asks(self, field: Option<&DatabaseField>) -> Asks {
+        match (self, field.map(|field| field.field_type)) {
+            (
+                Self::AnyOf | Self::NoneOf,
+                Some(DatabaseFieldType::Enum | DatabaseFieldType::Relation),
+            ) => Asks::Choices,
+            (Self::AnyOf | Self::NoneOf, _) => Asks::Value,
+            (Self::Contains, _) => Asks::Text,
+            _ => Asks::Nothing,
         }
     }
 }
@@ -75,68 +104,30 @@ pub fn kinds_for(field: &DatabaseField) -> Vec<Kind> {
             Kind::Set,
             Kind::Empty,
         ],
-        DatabaseFieldType::Relation => vec![Kind::AnyOf, Kind::NoneOf, Kind::Set, Kind::Empty],
         DatabaseFieldType::String => vec![Kind::Contains, Kind::Set, Kind::Empty],
-        _ => vec![Kind::Is, Kind::IsNot, Kind::Set, Kind::Empty],
+        DatabaseFieldType::Block => vec![Kind::Set, Kind::Empty],
+        _ => vec![Kind::AnyOf, Kind::NoneOf, Kind::Set, Kind::Empty],
     }
 }
 
-pub fn starting_condition(field: &DatabaseField) -> FilterCondition {
-    match field.field_type {
-        DatabaseFieldType::Enum | DatabaseFieldType::Relation => FilterCondition::AnyOf(Vec::new()),
-        DatabaseFieldType::String => FilterCondition::Contains(String::new()),
-        DatabaseFieldType::Boolean => FilterCondition::Is(DatabaseValue::Boolean(true)),
-        _ => FilterCondition::IsSet,
-    }
-}
-
-fn converted(
-    kind: Kind,
-    current: &FilterCondition,
-    field: &DatabaseField,
-    labels: &ValueLabels,
-) -> FilterCondition {
-    let chosen = match current {
-        FilterCondition::AnyOf(values) | FilterCondition::NoneOf(values) => values.clone(),
-        _ => Vec::new(),
+fn add_filter(field: &DatabaseField) -> (ObjectId, Edit) {
+    let (condition, value) = match field.field_type {
+        DatabaseFieldType::Enum | DatabaseFieldType::Relation => (FilterCondition::AnyOf, None),
+        DatabaseFieldType::String => (FilterCondition::Contains(String::new()), None),
+        DatabaseFieldType::Boolean => (FilterCondition::AnyOf, starting_value(field)),
+        _ => (FilterCondition::IsSet, None),
     };
-    let single = match current {
-        FilterCondition::Is(value) | FilterCondition::IsNot(value) => Some(value.clone()),
-        _ => None,
-    }
-    .or_else(|| starting_value(field, labels));
-    match kind {
-        Kind::AnyOf => FilterCondition::AnyOf(chosen),
-        Kind::NoneOf => FilterCondition::NoneOf(chosen),
-        Kind::Open => FilterCondition::IsOpen,
-        Kind::Closed => FilterCondition::IsClosed,
-        Kind::Set => FilterCondition::IsSet,
-        Kind::Empty => FilterCondition::IsEmpty,
-        Kind::Is => single.map_or(FilterCondition::IsSet, FilterCondition::Is),
-        Kind::IsNot => single.map_or(FilterCondition::IsEmpty, FilterCondition::IsNot),
-        Kind::Contains => FilterCondition::Contains(String::new()),
-    }
+    DatabaseView::add_filter(Some(field.column()), condition, value)
 }
 
-fn starting_value(field: &DatabaseField, labels: &ValueLabels) -> Option<DatabaseValue> {
+/// What a filter whose value is typed asks for at first.
+fn starting_value(field: &DatabaseField) -> Option<DatabaseValue> {
     match field.field_type {
-        DatabaseFieldType::String => Some(DatabaseValue::String(String::new())),
         DatabaseFieldType::Number => Some(DatabaseValue::Number(0.0)),
-        DatabaseFieldType::Enum => field
-            .enum_options
-            .first()
-            .map(|option| DatabaseValue::Enum(option.id)),
         DatabaseFieldType::Boolean => Some(DatabaseValue::Boolean(true)),
         DatabaseFieldType::Color => Some(DatabaseValue::Color(DatabaseColor::default())),
         DatabaseFieldType::Datetime => Some(DatabaseValue::Datetime(0)),
-        DatabaseFieldType::Relation => {
-            let database = field.relation_options.database?;
-            labels
-                .rows_of(database)
-                .first()
-                .map(|(link, _)| DatabaseValue::Relation(*link))
-        }
-        DatabaseFieldType::Block => None,
+        _ => None,
     }
 }
 
@@ -152,17 +143,16 @@ pub fn summary(filter: &ViewFilter, fields: &[DatabaseField], labels: &ValueLabe
     }
     let kind = Kind::of(&filter.condition);
     let detail = match &filter.condition {
-        FilterCondition::AnyOf(values) | FilterCondition::NoneOf(values) if values.is_empty() => {
+        FilterCondition::AnyOf | FilterCondition::NoneOf if filter.values.is_empty() => {
             "…".to_owned()
         }
-        FilterCondition::AnyOf(values) | FilterCondition::NoneOf(values) => values
-            .iter()
-            .map(|value| value_name(value, field, labels))
+        FilterCondition::AnyOf | FilterCondition::NoneOf => (filter.values.iter())
+            .map(|held| match &held.wanted {
+                Some(wanted) => value_name(wanted, field, labels),
+                None => unread(Misread::Newer).to_owned(),
+            })
             .collect::<Vec<_>>()
             .join(", "),
-        FilterCondition::Is(value) | FilterCondition::IsNot(value) => {
-            value_name(value, field, labels)
-        }
         FilterCondition::Contains(text) => format!("“{text}”"),
         _ => String::new(),
     };
@@ -177,13 +167,6 @@ fn value_name(value: &DatabaseValue, field: &DatabaseField, labels: &ValueLabels
     match value {
         DatabaseValue::Relation(link) => labels.row(link),
         value => database_value_text(value, field, labels),
-    }
-}
-
-fn values_of(condition: &FilterCondition) -> Vec<DatabaseValue> {
-    match condition {
-        FilterCondition::AnyOf(values) | FilterCondition::NoneOf(values) => values.clone(),
-        _ => Vec::new(),
     }
 }
 
@@ -309,8 +292,7 @@ fn FieldChoices(data: Data, on_pick: be_sdk_beui::beui::reactive::Callback<Objec
                     }) else {
                         return;
                     };
-                    let (id, edit) =
-                        DatabaseView::add_filter(Some(known.column()), starting_condition(&known));
+                    let (id, edit) = add_filter(&known);
                     data.operate_view(edit);
                     on_pick.call(id);
                 };
@@ -354,6 +336,7 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
         create_memo(move || field.with(|field| field.as_ref().map(kinds_for).unwrap_or_default()));
     let kind = create_memo(move || filter.with(|filter| Kind::of(&filter.condition)));
     let selected = create_memo(move || Some(kind.get()));
+    let asks = create_memo(move || field.with(|field| kind.get().asks(field.as_ref())));
     let recondition = move |chosen: Option<Kind>| {
         let Some(kind) = chosen else {
             return;
@@ -361,11 +344,13 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
         let Some(field) = field.get_untracked() else {
             return;
         };
-        let current = filter.get_untracked().condition;
-        let next = data
-            .labels
-            .with_untracked(|labels| converted(kind, &current, &field, labels));
-        data.operate_view(DatabaseView::set_filter_condition(id, &next));
+        let mut edit = DatabaseView::set_filter_condition(id, &kind.condition());
+        let asked = filter.with_untracked(|filter| filter.values.is_empty())
+            && kind.asks(Some(&field)) == Asks::Value;
+        if let Some(value) = starting_value(&field).filter(|_| asked) {
+            edit.0.extend(ViewFilter::add_value(id, value).0);
+        }
+        data.operate_view(edit);
     };
     let needle = create_memo(move || match filter.get().condition {
         FilterCondition::Contains(text) => text,
@@ -379,22 +364,16 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
     };
     let values = create_memo(move || {
         let filter = filter.get();
-        match (filter.column, filter.condition) {
-            (Some(column), FilterCondition::Is(value) | FilterCondition::IsNot(value)) => {
-                BTreeMap::from([(column.id(), value)])
-            }
-            _ => BTreeMap::new(),
-        }
+        let first = filter.values.iter().find_map(|held| held.wanted.clone());
+        (filter.column.zip(first).into_iter())
+            .map(|(column, wanted)| (column.id(), wanted))
+            .collect::<BTreeMap<Uuid, DatabaseValue>>()
     });
     let revalue = move |change: DatabaseValueChange| {
         let Some(value) = change.value else {
             return;
         };
-        let next = match filter.get_untracked().condition {
-            FilterCondition::IsNot(_) => FilterCondition::IsNot(value),
-            _ => FilterCondition::Is(value),
-        };
-        data.operate_view(DatabaseView::set_filter_condition(id, &next));
+        data.operate_view(filter.with_untracked(|filter| filter.set_value(id, value)));
     };
     let picked = |_: DatabaseBlockPickRequest| {};
     let off = create_memo(move || {
@@ -423,11 +402,11 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
                         </Frame>
                     </ListItem>
                 </List>
-                <Match value={kind}>
-                    <Case when={|kind: &Kind| matches!(kind, Kind::AnyOf | Kind::NoneOf)}>
+                <Match value={asks}>
+                    <Case is={Asks::Choices}>
                         <ValueChoices data={data} id={id} filter={filter} field={field} />
                     </Case>
-                    <Case when={|kind: &Kind| matches!(kind, Kind::Is | Kind::IsNot)}>
+                    <Case is={Asks::Value}>
                         <DatabaseValueEditor
                             fields={move || field.get().into_iter().collect::<Vec<_>>()}
                             values={values}
@@ -439,7 +418,7 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
                             on_pick={picked}
                         />
                     </Case>
-                    <Case is={Kind::Contains}>
+                    <Case is={Asks::Text}>
                         <TextInput
                             value={Binding::new(needle, searched_for)}
                             placeholder="Text"
@@ -506,8 +485,8 @@ fn ValueChoices(
                 let count = |value: &DatabaseValue| {
                     kept.iter()
                         .filter(|row| {
-                            FilterCondition::AnyOf(vec![value.clone()])
-                                .matches(row.get(field.id).as_ref(), Some(&field))
+                            row.misread(field.id).is_none()
+                                && holds(row.get(field.id).as_ref(), value)
                         })
                         .count()
                 };
@@ -580,21 +559,14 @@ fn ValueChoices(
                         let marked = create_memo(move || option.with(Option::is_some));
                         let checked = create_memo(move || {
                             let value = choice.with(|choice| choice.value.clone());
-                            values_of(&filter.get().condition).contains(&value)
+                            filter.with(|filter| filter.values.iter().any(|held| held.wanted.as_ref() == Some(&value)))
                         });
                         let toggle = move |on: bool| {
                             let choice = choice.get_untracked();
-                            let current = filter.get_untracked().condition;
-                            let mut values = values_of(&current);
-                            values.retain(|held| *held != choice.value);
-                            if on {
-                                values.push(choice.value);
-                            }
-                            let next = match current {
-                                FilterCondition::NoneOf(_) => FilterCondition::NoneOf(values),
-                                _ => FilterCondition::AnyOf(values),
-                            };
-                            data.operate_view(DatabaseView::set_filter_condition(id, &next));
+                            data.operate_view(match on {
+                                true => ViewFilter::add_value(id, choice.value),
+                                false => filter.with_untracked(|filter| filter.remove_value(&choice.value)),
+                            });
                         };
                         let element_test_id = move || format!("database-view.filter.{}.choice.{}", id.as_uuid(), index.get());
                         view! {
@@ -638,9 +610,7 @@ pub fn FilterList(data: Data) -> NodeId {
         }) else {
             return;
         };
-        data.operate_view(
-            DatabaseView::add_filter(Some(field.column()), starting_condition(&field)).1,
-        );
+        data.operate_view(add_filter(&field).1);
     };
     let read_only = data.read_only;
     view! {
