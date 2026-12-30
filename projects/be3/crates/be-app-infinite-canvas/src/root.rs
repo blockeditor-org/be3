@@ -150,7 +150,7 @@ fn CanvasEditor(editor: Editor) -> NodeId {
                             </DockTab>
                         </DockPane>
                         <DockPane chrome=true>
-                            <DockTab title="Layers">
+                            <DockTab title="Layers" bare=true>
                                 <CanvasLayers state={state} />
                             </DockTab>
                         </DockPane>

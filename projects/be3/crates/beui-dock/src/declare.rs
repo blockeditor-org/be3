@@ -525,8 +525,8 @@ where
 /// pane's tabs of that title. Give one to a tab the code shows, reads or saves by key.
 ///
 /// In a dock with a stage, the body of a tab outside a bare pane is the standard panel: a
-/// `Surface` fill, a `Scroll` filling it and padding inside that, around the content. `bare` opts
-/// out, for a body that fills the panel itself.
+/// `Scroll` filling it and padding inside that, around the content. `bare` opts
+/// out, for a body that fills the panel itself, as one that scrolls its own rows does.
 ///
 /// `back_closes=false` keeps back from closing the tab as it leaves it (a program's window, whose
 /// close ends the program, or asks first). `opens_in` names the open document whose tab this one is added to, after it, beside

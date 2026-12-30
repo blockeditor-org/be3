@@ -1362,31 +1362,37 @@ impl Canvas {
 
     /// The name of every entity, in the order they are drawn: what one holds follows it.
     pub fn ids(content: &CanvasContent) -> Vec<Uuid> {
-        let mut ids = Vec::new();
+        let nested = Self::nested(content);
+        nested.into_iter().map(|(id, _)| id).collect()
+    }
+
+    /// The same, each with how many others hold it.
+    pub fn nested(content: &CanvasContent) -> Vec<(Uuid, usize)> {
+        let mut nested = Vec::new();
         for id in Self::held_by(content, None) {
-            Self::add(content, id, &mut ids);
+            Self::add(content, id, 0, &mut nested);
         }
-        ids
+        nested
     }
 
     /// The names of `entity` and of all it holds, at any depth, in the order they are drawn.
     pub fn with_held(content: &CanvasContent, entity: Uuid) -> Vec<Uuid> {
-        let mut ids = Vec::new();
-        Self::add(content, entity, &mut ids);
-        ids
+        let mut nested = Vec::new();
+        Self::add(content, entity, 0, &mut nested);
+        nested.into_iter().map(|(id, _)| id).collect()
     }
 
     /// Adds `entity` and all it holds, or nothing for a group that holds nothing: people who group
     /// the same things at once, or each take one of its last two out, leave one, and the next edit
     /// of what lies beside it removes it (`gone`).
-    fn add(content: &CanvasContent, entity: Uuid, ids: &mut Vec<Uuid>) {
-        let at = ids.len();
-        ids.push(entity);
+    fn add(content: &CanvasContent, entity: Uuid, depth: usize, nested: &mut Vec<(Uuid, usize)>) {
+        let at = nested.len();
+        nested.push((entity, depth));
         for id in Self::held_by(content, Some(entity)) {
-            Self::add(content, id, ids);
+            Self::add(content, id, depth + 1, nested);
         }
-        if ids.len() == at + 1 && Self::is_group(content, entity) {
-            ids.pop();
+        if nested.len() == at + 1 && Self::is_group(content, entity) {
+            nested.pop();
         }
     }
 

@@ -9,7 +9,7 @@ fn what_a_peer_reorders_updates_the_order_buttons() {
         })
         .collect();
     let mut editor = vector_editor(&shapes);
-    editor.click(format!("infinite-canvas.layer.{}", shapes[0].id));
+    editor.click(format!("infinite-canvas.layer.{}.row", shapes[0].id));
     let order = |editor: &BeuiTest<CanvasRoot>| {
         let ids = entities(editor).into_iter().map(|entity| entity.id);
         ids.collect::<Vec<_>>()
