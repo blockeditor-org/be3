@@ -83,6 +83,10 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
             remote_cursors={remote_cursors}
             drop_caret={drop_caret}
             read_only={move || !state.editable().get()}
+            placeholder={move || match state.editable().get() {
+                true => "Start writing".to_owned(),
+                false => String::new(),
+            }}
             line_numbers={state.line_numbers}
             scroll_past_end=true
             @node_ref={&surface}
