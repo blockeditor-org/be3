@@ -1,5 +1,5 @@
 use super::*;
-use crate::ops::{Carried, Connection, Incoming, Method, OpKind, Side};
+use crate::watch::Watch;
 
 /// What `from` has sent reaches `to`.
 fn pass(from: &mut Connection, to: &mut Connection) {
@@ -11,7 +11,7 @@ fn pass(from: &mut Connection, to: &mut Connection) {
 fn told(guest: &mut Connection) -> Vec<u32> {
     std::iter::from_fn(|| guest.next_event())
         .filter_map(|event| match event {
-            Incoming::Yielded { item, .. } => Some(crate::ops::decode(&item).unwrap()),
+            Incoming::Yielded { item, .. } => Some(decode(&item).unwrap()),
             _ => None,
         })
         .collect()

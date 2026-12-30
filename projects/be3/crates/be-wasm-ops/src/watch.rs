@@ -1,7 +1,7 @@
-use crate::ops::{Carried, Connection, OpId};
+use crate::{Carried, Connection, OpId};
 
 /// What a host has yet to tell a watch (an `fn` answering `Watch<T>`), which has room for one: what
-/// comes while the app is busy is held and changed here, and told once the app asks for more.
+/// comes while the guest is busy is held and changed here, and told once the guest asks for more.
 pub struct Watch<T> {
     open: Option<OpId>,
     held: Option<T>,
@@ -53,7 +53,7 @@ impl<T: Told> Watch<T> {
         self.open == Some(op)
     }
 
-    /// Whether the app took in what it was last told, and waits for more.
+    /// Whether the guest took in what it was last told, and waits for more.
     pub fn has_room(&self, connection: &Connection) -> bool {
         self.open.is_some_and(|op| connection.ready(op))
     }
@@ -75,7 +75,7 @@ impl<T: Told> Watch<T> {
         self.held = Some(change(self.held.take()));
     }
 
-    /// Tells what is held, if the app has room for it.
+    /// Tells what is held, if the guest has room for it.
     pub fn tell(&mut self, connection: &mut Connection) {
         if let Some(op) = self.open
             && connection.ready(op)
@@ -89,29 +89,5 @@ impl<T: Told> Watch<T> {
 impl Watch<Encoded> {
     pub fn set(&mut self, connection: &mut Connection, value: Vec<u8>) {
         self.change(connection, |_| Encoded(Carried::encoded(value)));
-    }
-}
-
-impl crate::shell_types::EditorEvent {
-    /// Adds `event` to the `events` an editor has yet to take. Of a kind where only the latest
-    /// matters (the place revealed, the settings an artifact is made again with) the one waiting
-    /// goes, and any other is kept once, at its latest place; only what a host channel carried is
-    /// never replaced. The stack keeps a channel's news back while any
-    /// waits here.
-    pub fn queue(events: &mut Vec<Self>, event: Self) {
-        events.retain(|waiting| match (waiting, &event) {
-            (Self::Reveal(_), Self::Reveal(_))
-            | (Self::RegenerateArtifact(_), Self::RegenerateArtifact(_)) => false,
-            (Self::Member(_) | Self::Channel(_), _) => true,
-            (waiting, event) => waiting != event,
-        });
-        events.push(event);
-    }
-}
-
-impl crate::blocks::ShowRequest {
-    pub fn queue(requests: &mut Vec<Self>, request: Self) {
-        requests.retain(|waiting| *waiting != request);
-        requests.push(request);
     }
 }

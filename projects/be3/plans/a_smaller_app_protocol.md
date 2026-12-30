@@ -28,7 +28,7 @@ change that replaces a decision there.
 
 ## Steps
 
-In the order 5, 7, 6, 9; 10 whenever nobody else changes the root, 11 whenever. Steps 6 and 9 wait for the tabs, so 5 does not wait for them:
+In the order 5, 7, 6, 9; 10 whenever nobody else changes the root. Steps 6 and 9 wait for the tabs, so 5 does not wait for them:
 what they remove later leaves the grants as 5 sorted them.
 
 ### 5. A core every app gets, and grants for the rest
@@ -152,12 +152,6 @@ tests that count them, and nothing compares a declaration, a hosted dock or a li
 becomes a `Watch<T>`, and the generations go on both sides.
 
 Done when no method takes a generation.
-
-### 11. The type modules' clock
-
-A type module's clock (`Stream<u64>`, be-sdk-type-api) is a second kind of latest value, for whose
-sake be-wasm-ops' `Outlets` know `Backlog::Latest`. It becomes a `Watch<u64>`, and `Backlog` goes: an
-outlet then queues up to its limit.
 
 ### 8. Close the plan
 
