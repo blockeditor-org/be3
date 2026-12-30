@@ -387,9 +387,9 @@ pub(crate) fn finalize(
     input: &Path,
     output: &Path,
     key: &Path,
-    metadata: &Path,
+    metadata: Option<&Path>,
 ) -> Result<(), String> {
-    sign(input, output, key, Some(metadata), "android")
+    sign(input, output, key, metadata, "android")
 }
 
 fn sign(

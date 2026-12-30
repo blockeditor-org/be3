@@ -4,12 +4,14 @@ use super::*;
 fn download_pages_discourage_crawlers() {
     let html = download_page(
         "build",
-        &[Download {
-            label: "Linux",
-            name: "app.zip".into(),
-            size: 100,
-            sha256: "hash".into(),
-        }],
+        &[(
+            "Linux",
+            Download {
+                name: "app.zip".into(),
+                size: 100,
+                sha256: "hash".into(),
+            },
+        )],
         "/data/build/app/",
     );
     assert!(html.contains("<meta name=\"robots\" content=\"noindex, nofollow\">"));

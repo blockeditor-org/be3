@@ -5,6 +5,9 @@ use std::{
     process::{Command, ExitCode},
 };
 
+use be_lib_build_id::{
+    APP_APK, Download, Downloads, LAUNCHER_APK, LIVE_DOWNLOADS, downloads_directory,
+};
 use be_lib_sha256::sha256;
 use be_tool_storage::{Body, Put, Storage};
 
@@ -22,11 +25,13 @@ mutable files. --skip-be needs --skip-server, since the server refuses a be
 from another build.
 
 The downloads are the app with its apps for Linux, macOS and Windows on
-x86_64 and arm64 and the web bundle, each zipped, and the APK, signed with the
-release keystore under the id and label be3.android_id and be3.android_label give
-(com.be3.host and be-host), so it installs beside CI's com.be3.host.ci. They go
-to data/BUILD/app/ beside a page linking them, and once the server runs the build,
-live/downloads.html is that unlinked page. It is not
+x86_64 and arm64 and the web bundle, each zipped, and two APKs signed with the
+release keystore: the app's, under the id and label be3.android_id and
+be3.android_label give (com.be3.host and be-host), so it installs beside CI's
+com.be3.host.ci, and the launcher's (com.be3.launcher), which installs and
+updates both. They go to data/BUILD/app/ beside a page linking them, and once
+the server runs the build, live/downloads.html is that unlinked page and
+live/downloads.json names the same files for the launcher. Neither is
 read back from the mirror, whose CDN may hold the last one for a few seconds.
 
   --dry-run      print what it would do, uploading and changing nothing
@@ -36,7 +41,7 @@ read back from the mirror, whose CDN may hold the last one for a few seconds.
   --skip-web     leave the web bundle as it is
 
 :deploy-without-downloads builds and uploads none of the app's downloads (it passes
---skip-downloads), and :deploy-without-android every download but the APK, which needs no
+--skip-downloads), and :deploy-without-android every download but the APKs, which needs no
 keystore.
 
 ./scripts/deploy asks at a terminal for any key it lacks and saves it in
@@ -203,25 +208,7 @@ fn run(options: &mut Options) -> Result<(), String> {
         downloads: Some(format!("{mirror}/{DOWNLOADS}")),
     };
     if !options.skip_downloads && !options.dry_run {
-        for (platform, file) in &mut options.downloads {
-            if platform == "android" {
-                if read_build(&options.apk_metadata)? != build {
-                    return Err("APK metadata and native bundles have different build ids".into());
-                }
-                let key = crate::apk_sign::release_key()?;
-                let output = options.repository.join("target/deploy/be-host-android.apk");
-                let metadata = options.repository.join("target/deploy/build-info.json");
-                let read = std::fs::read(&options.apk_metadata).map_err(|error| {
-                    format!("cannot read {}: {error}", options.apk_metadata.display())
-                })?;
-                std::fs::create_dir_all(options.repository.join("target/deploy"))
-                    .map_err(|error| format!("cannot make target/deploy: {error}"))?;
-                std::fs::write(&metadata, with_release(&read, &release)?)
-                    .map_err(|error| format!("cannot write {}: {error}", metadata.display()))?;
-                crate::apk_sign::finalize(file, &output, &key, &metadata)?;
-                *file = output;
-            }
-        }
+        sign_apks(options, &build, &release)?;
     }
 
     let needs_storage = !options.dry_run
@@ -287,48 +274,50 @@ fn run(options: &mut Options) -> Result<(), String> {
 
     let mut page = None;
     if !options.skip_downloads && !options.downloads.is_empty() {
+        let directory = downloads_directory(&build);
         let mut listed = Vec::new();
         for (platform, file) in &options.downloads {
-            if platform == "android" && options.dry_run {
-                println!(
-                    "would finalize and sign the Android template locally, then upload be-host-android.apk"
-                );
+            let apk = apk_name(platform);
+            if let Some(apk) = apk
+                && options.dry_run
+            {
+                println!("would finalize and sign the Android template locally, then upload {apk}");
                 continue;
             }
-            let extension = file.extension().and_then(|extension| extension.to_str());
-            let name = format!("be-host-{platform}.{}", extension.unwrap_or("zip"));
+            let name = apk.map_or_else(|| format!("be-host-{platform}.zip"), str::to_owned);
             let bytes = std::fs::read(file)
                 .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
             without_recorder(&bytes).map_err(|why| format!("{}: {why}", file.display()))?;
-            let bytes = match platform.as_str() {
-                "android" => bytes,
-                _ => archive_with_release(&bytes, &release)?,
+            let bytes = match apk {
+                Some(_) => bytes,
+                None => archive_with_release(&bytes, &release)?,
             };
             let sha256 = store.put(
                 &file.display().to_string(),
-                &format!("data/{build}/app/{name}"),
+                &format!("{directory}/{name}"),
                 &bytes,
                 "application/octet-stream",
                 true,
             )?;
-            listed.push(Download {
-                label: label(platform),
-                name,
-                size: bytes.len(),
-                sha256,
-            });
+            listed.push((
+                label(platform),
+                Download {
+                    name,
+                    size: bytes.len() as u64,
+                    sha256,
+                },
+            ));
         }
         store.put(
             "the download page",
-            &format!("data/{build}/app/index.html"),
+            &format!("{directory}/index.html"),
             download_page(&build, &listed, "").as_bytes(),
             "text/html; charset=utf-8",
             true,
         )?;
-        page = Some(download_page(
-            &build,
-            &listed,
-            &format!("/data/{build}/app/"),
+        page = Some((
+            download_page(&build, &listed, &format!("/{directory}/")),
+            downloads_list(&build, listed)?,
         ));
     }
 
@@ -395,9 +384,17 @@ fn run(options: &mut Options) -> Result<(), String> {
     if page.is_some() && options.skip_server {
         println!(
             "the server still runs its last build, so {mirror}/{DOWNLOADS} still offers that one's \
-             downloads; this build's are at {mirror}/data/{build}/app/"
+             downloads; this build's are at {mirror}/{}/",
+            downloads_directory(&build)
         );
-    } else if let Some(page) = page {
+    } else if let Some((page, list)) = page {
+        store.put(
+            "the list of the latest downloads",
+            LIVE_DOWNLOADS,
+            &list,
+            "application/json",
+            false,
+        )?;
         store.put(
             "the latest download page",
             DOWNLOADS,
@@ -646,11 +643,57 @@ impl Store<'_> {
     }
 }
 
-struct Download {
-    label: &'static str,
-    name: String,
-    size: usize,
-    sha256: String,
+/// What the APK of the download `platform` is called, if it is one: buck2 builds it unsigned, and
+/// it is finalized and signed on this machine.
+fn apk_name(platform: &str) -> Option<&'static str> {
+    match platform {
+        "android" => Some(APP_APK),
+        "launcher-android" => Some(LAUNCHER_APK),
+        _ => None,
+    }
+}
+
+/// Puts the signed APKs in the place of the templates among the downloads. The app's says which
+/// build it is. The launcher's says none, so that a deployment that did not change it uploads the
+/// very file the last one did, by which an installed launcher knows that it is the newest.
+fn sign_apks(options: &mut Options, build: &str, release: &Release) -> Result<(), String> {
+    let directory = options.repository.join("target/deploy");
+    for (platform, file) in &mut options.downloads {
+        let Some(name) = apk_name(platform) else {
+            continue;
+        };
+        std::fs::create_dir_all(&directory)
+            .map_err(|error| format!("cannot make target/deploy: {error}"))?;
+        let metadata = match name {
+            APP_APK => {
+                if read_build(&options.apk_metadata)? != build {
+                    return Err("APK metadata and native bundles have different build ids".into());
+                }
+                let metadata = directory.join("build-info.json");
+                let read = std::fs::read(&options.apk_metadata).map_err(|error| {
+                    format!("cannot read {}: {error}", options.apk_metadata.display())
+                })?;
+                std::fs::write(&metadata, with_release(&read, release)?)
+                    .map_err(|error| format!("cannot write {}: {error}", metadata.display()))?;
+                Some(metadata)
+            }
+            _ => None,
+        };
+        let output = directory.join(name);
+        let key = crate::apk_sign::release_key()?;
+        crate::apk_sign::finalize(file, &output, &key, metadata.as_deref())?;
+        *file = output;
+    }
+    Ok(())
+}
+
+/// What `live/downloads.json` becomes.
+fn downloads_list(build: &str, listed: Vec<(&'static str, Download)>) -> Result<Vec<u8>, String> {
+    let downloads = Downloads {
+        build: build.to_owned(),
+        files: listed.into_iter().map(|(_, download)| download).collect(),
+    };
+    serde_json::to_vec(&downloads).map_err(|error| error.to_string())
 }
 
 fn label(platform: &str) -> &'static str {
@@ -662,6 +705,7 @@ fn label(platform: &str) -> &'static str {
         "windows-x86_64" => "Windows (x86_64)",
         "windows-arm64" => "Windows (arm64)",
         "android" => "Android",
+        "launcher-android" => "Android launcher",
         "web" => "Web (to serve yourself)",
         _ => "Other",
     }
@@ -692,15 +736,15 @@ td, th {
 }
 ";
 
-fn download_page(build: &str, downloads: &[Download], prefix: &str) -> String {
+fn download_page(build: &str, downloads: &[(&'static str, Download)], prefix: &str) -> String {
     use beui_html::{Children, Node, Stylesheet, render, view};
     render(|| {
         let rows: Children<Node> = downloads
             .iter()
-            .map(|download| {
+            .map(|(label, download)| {
                 view! {
                     <html::Tr>
-                        <html::Td>{download.label}</html::Td>
+                        <html::Td>{*label}</html::Td>
                         <html::Td>
                             <html::A href={format!("{prefix}{}", download.name)}>
                                 {download.name.as_str()}

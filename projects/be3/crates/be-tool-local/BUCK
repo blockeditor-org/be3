@@ -51,6 +51,7 @@ released(
             },
             "program_id": "be-host",
         }),
+        launcher_android = "//projects/be3/crates/be-tool-launcher:android-release" if android else None,
         server = "//projects/be3/crates/be-server-bin:bin",
         tool = ":bin",
         web = "//projects/be3/crates/be-host:web",

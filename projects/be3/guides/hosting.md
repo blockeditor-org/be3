@@ -306,7 +306,7 @@ repository's settings limit to main. `./scripts/deploy` still runs from a checko
 keys, but nothing needs it to.
 
 `./scripts/deploy //projects/be3/crates/be-tool-local:deploy` (be-tool-local's `deploy`; the
-target `:deploy-without-android` leaves out the APK and `:deploy-without-downloads` every download)
+target `:deploy-without-android` leaves out the APKs and `:deploy-without-downloads` every download)
 builds be-server, `be` and be-host for every
 platform in release in one buck2 command, which also runs the thorough tests (`./scripts/verify
 --thorough`, projects/monorepo/guides/buck2.md); if any fails it deploys nothing. Then it:
@@ -316,7 +316,8 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    (`terminal_hosts`), so the host installs a terminal host of its own build
    (projects/be3/guides/terminal.md, A terminal host in a boat.dev sandbox);
 2. uploads be-host's downloads (every desktop platform, the web bundle, and the release-signed
-   Android APK, id `com.be3.host`) to `data/BUILD/app/` with an index page, and the unpacked
+   Android APK, id `com.be3.host`) and the launcher's APK (`com.be3.launcher`,
+   projects/be3/guides/running/android.md, The launcher) to `data/BUILD/app/` with an index page, and the unpacked
    web bundle to `data/BUILD/web/`, whose apps are also where a deployed `be` downloads the
    manifests, type modules and host apps it uses from: every `build-info.json` the deploy ships, `be`'s too, names that directory
    and the SHA-256 of its `hashes.json` (`apps`), which `be` checks the apps against
@@ -328,7 +329,8 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    goes on with what its device keeps, says so, and offers the page its `build-info.json` names
    (`downloads`), or a page its Reload;
 4. then publishes the mutable files, which the CDN keeps for 10 seconds, so nothing is purged: `/index.html` with a
-   `<base href="/data/BUILD/web/">`, and under `live/` the unlinked `live/downloads.html` and
+   `<base href="/data/BUILD/web/">`, and under `live/` the unlinked `live/downloads.html`,
+   the same list for programs, `live/downloads.json` (`be_lib_build_id::Downloads`), and
    `live/be-release`, the build id `./projects/be3/scripts/be` downloads `be` for (projects/be3/guides/tracker.md). Nothing
    else outside `data/` changes. The page registers the bundle's own `data/BUILD/web/sw.js` with
    scope `/`, so a new build is a new worker.
@@ -347,7 +349,7 @@ isolation headers or its service worker lacks `Service-Worker-Allowed`.
 
 After the build, a Rust step loads `BUNNY_STORAGE_KEY` (the `be-app` zone's password) and the
 Android release keystore (`BE3_ANDROID_RELEASE_KEYSTORE`, a path), asking at a terminal for any that are missing and saving them in `~/.config/be3`. It
-signs the APK locally; no key enters a remote build action. Keep a backup of the keystore:
+signs the APKs locally; no key enters a remote build action. Keep a backup of the keystore:
 installed apps accept updates only with the same certificate.
 
 The workflow's `deploy` environment holds them as `BE3_DEPLOY_BUNNY_STORAGE_KEY` and

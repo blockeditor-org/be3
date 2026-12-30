@@ -205,7 +205,7 @@ signed with APK Signature Scheme v2 alone (projects/be3/decisions/android_apks_s
 builds only aligned, unsigned templates without build metadata; `buck build --out` gives one of
 those, which cannot be installed. `buck run` adds `assets/build-info.json` and signs on this
 machine with `be-tool-local apk-sign` (its doc comment has the key sources and flags), writing
-`target/android/be-host.apk` or `target/android/be-launcher.apk`. The build helper
+`target/android/be-host.apk` or `target/android/be-tool-launcher.apk`. The build helper
 (projects/be3/guides/build_helper.md) and `./scripts/deploy` sign through the same tool, so no key is ever an
 action input.
 
