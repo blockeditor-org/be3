@@ -38,7 +38,7 @@ fn a_copy_made_while_blocks_move_in_it_links_to_none_of_the_original() {
                         }
                     })),
                 };
-                let collected = collect(&peer, top, |_| false, For::Copy, &mut open).await;
+                let collected = collect(&peer, top, For::Copy, &mut open).await;
                 meddled = open.change.is_none();
                 let Collected { blocks, unseen } = collected.expect("it is collected");
                 assert!(!unseen);

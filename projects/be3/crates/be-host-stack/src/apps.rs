@@ -170,14 +170,6 @@ pub fn block_type(content_type: Uuid) -> Option<BlockTypeDescriptor> {
     apps().types.get(&content_type).cloned()
 }
 
-pub fn exported_whole(content_type: Uuid) -> bool {
-    apps()
-        .manifests
-        .iter()
-        .flat_map(|manifest| &manifest.block_types)
-        .any(|block_type| block_type.exported_whole && block_type.content_type() == content_type)
-}
-
 /// Whether an app's manifest says `content_type` counts what is unread (`counts_unread`), so the
 /// stack starts its module to count it (`unread`).
 pub fn counts_unread(content_type: Uuid) -> bool {
