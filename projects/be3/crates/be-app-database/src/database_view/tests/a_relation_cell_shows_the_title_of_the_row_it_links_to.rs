@@ -1,5 +1,4 @@
 use be_type_database::database::RowRef;
-use be_type_database::database_schema::DatabaseRelationOptions;
 
 use super::*;
 
@@ -22,13 +21,7 @@ fn a_relation_cell_shows_the_title_of_the_row_it_links_to() {
     let schema_id = fixture.schema;
     fixture.harness.edit::<DatabaseSchemaContent>(
         Some(schema_id),
-        &DatabaseSchema::set_relation_options(
-            project,
-            DatabaseRelationOptions {
-                database: Some(projects),
-                ..Default::default()
-            },
-        ),
+        &DatabaseSchema::set_links_to(project, Some(projects)),
     );
     fixture.set(0, title, DatabaseValue::String("Write the guide".into()));
     fixture.set(
