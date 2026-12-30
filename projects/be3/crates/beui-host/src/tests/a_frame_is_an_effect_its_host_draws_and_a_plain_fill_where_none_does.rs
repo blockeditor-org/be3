@@ -48,6 +48,7 @@ fn a_frame_is_an_effect_its_host_draws_and_a_plain_fill_where_none_does() {
                         effect={ripples(EffectPart::Pane {
                             params: [7, 8].into(),
                             reach: Sides::ZERO,
+                            edge: false,
                         })}
                         radius={Corners::top(6.0)}
                     />

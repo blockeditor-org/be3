@@ -109,7 +109,8 @@ pub fn BackSlide(
 /// The edge of a page sliding over another, on the side where that shows `beside` it: where the
 /// theme tells pieces apart by lines a line, and else that of a slab of glass, as high as the page
 /// with what covers the window's edges, where the window's host draws glass. It draws nothing where
-/// that doesn't.
+/// that doesn't. The page's whole width is of the pane (`EffectPart::Pane`'s `edge`), so a bar over
+/// the page is over it wherever the edge is.
 #[component]
 pub fn PageEdge(
     beside: Beside,

@@ -21,6 +21,10 @@ pub enum EffectPart {
         /// How far past the frame's own edges the pane goes, to be one with the pane it meets
         /// there.
         reach: Sides,
+        /// Whether it is the edge of what the frame around it holds, all of which is glass, though
+        /// only its edge is drawn: what lies over any of that lies over this pane, however far from
+        /// the edge.
+        edge: bool,
     },
     /// What shows between the panes the frame holds: what is behind them all, where its fill shows
     /// without the effect.

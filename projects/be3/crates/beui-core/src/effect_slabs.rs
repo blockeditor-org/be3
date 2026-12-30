@@ -5,6 +5,7 @@ use be_lib_stable_hash::HashMap;
 use be_lib_ui_types::effect::{EffectPane, EffectSlab};
 use beui_types::{HostTransform, NodeId, Rect, WindowId};
 
+use crate::base::frame::FrameNode;
 use crate::base::overlay::OverlayNode;
 use crate::document::Document;
 use crate::node::NodeOf;
@@ -96,6 +97,16 @@ impl Document {
             .collect()
     }
 
+    /// What shows of the pane that the frame `node` is, with all it is the edge of.
+    fn shows_of_pane(&self, node: NodeId) -> Option<Rect> {
+        let shown = self.rects.visible(&node)?;
+        let frame = self.arena.kind_of::<FrameNode>(node)?;
+        let edge = self.arena.get_as::<FrameNode>(frame).is_edge();
+        let around = edge.then(|| self.arena.parent(node)).flatten();
+        let around = around.and_then(|around| self.rects.visible(&around));
+        Some(around.map_or(shown, |around| shown.union(around)))
+    }
+
     fn slabs_of(
         &self,
         effect: &str,
@@ -116,8 +127,7 @@ impl Document {
             .map(|((node, order), pane)| Piece {
                 // As much of the frame as shows, without how far its pane reaches past its edges.
                 own: self
-                    .rects
-                    .visible(node)
+                    .shows_of_pane(*node)
                     .map_or(Rect::NOTHING, |shown| shown.shrink(OVERLAP)),
                 order,
                 pane,

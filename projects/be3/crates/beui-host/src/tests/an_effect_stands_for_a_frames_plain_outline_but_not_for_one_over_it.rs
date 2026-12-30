@@ -18,6 +18,7 @@ fn an_effect_stands_for_a_frames_plain_outline_but_not_for_one_over_it() {
                     part: EffectPart::Pane {
                         params: [].into(),
                         reach: Sides::ZERO,
+                        edge: false,
                     },
                 })}
                 outline={move || Some(Outline::new(RING, 2.0).over_effect(over.get()))}

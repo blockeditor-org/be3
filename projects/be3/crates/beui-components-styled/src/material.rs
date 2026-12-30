@@ -133,6 +133,7 @@ impl Material {
                 Some(EffectPart::Pane {
                     params: look.params().into(),
                     reach,
+                    edge: false,
                 })
             }
         }
@@ -250,6 +251,7 @@ pub(crate) fn page_edge(beside: Beside) -> Prop<Option<Effect>> {
             part: EffectPart::Pane {
                 params: look.params().into(),
                 reach: Sides::ZERO,
+                edge: true,
             },
         })
     })

@@ -121,6 +121,12 @@ impl FrameNode {
             })
     }
 
+    /// Whether it is a pane that is the edge of what the frame around it holds.
+    pub(crate) fn is_edge(&self) -> bool {
+        let effect = self.style.effect.as_ref();
+        effect.is_some_and(|effect| matches!(effect.part, EffectPart::Pane { edge: true, .. }))
+    }
+
     /// Whether it draws nothing, itself or what it holds.
     pub(crate) fn shows_nothing(&self) -> bool {
         self.opacity <= 0.0 || self.collapsed
@@ -807,7 +813,7 @@ impl Document {
             if effect.name != hosted {
                 return None;
             }
-            let EffectPart::Pane { params, reach } = &effect.part else {
+            let EffectPart::Pane { params, reach, .. } = &effect.part else {
                 return None;
             };
             let rect = self.node_rect(node)?;

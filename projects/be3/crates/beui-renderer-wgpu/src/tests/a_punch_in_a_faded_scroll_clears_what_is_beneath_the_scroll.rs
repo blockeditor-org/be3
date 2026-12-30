@@ -8,6 +8,7 @@ fn a_punch_in_a_faded_scroll_clears_what_is_beneath_the_scroll() {
         part: EffectPart::Pane {
             params: [].into(),
             reach: Sides::ZERO,
+            edge: false,
         },
     });
     let mut document = build(move || {
