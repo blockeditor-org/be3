@@ -21,7 +21,7 @@ and ICMP, and the DNS records name its addresses.
 
 ## Deploying a change
 
-From any machine with Nix (flakes enabled) and the agents' SSH key:
+From any machine with Nix (flakes enabled) and an SSH key `common.nix` lists:
 
 ```
 nix run nixpkgs#nixos-rebuild -- switch --flake ./projects/monorepo/servers#api --target-host root@api.be3.pfg.pw
@@ -55,7 +55,7 @@ configuration's call to `common.disk` says (never the volume) and keeping its SS
 
 ```
 nix run github:nix-community/nixos-anywhere/1.13.0 -- --flake ./projects/monorepo/servers#api \
-  --target-host root@ADDRESS -i ~/.ssh/hetzner_be3 --copy-host-keys
+  --target-host root@ADDRESS --copy-host-keys
 ```
 
 Give the configuration the new machine's disk and volume ids (`ls -l /dev/disk/by-id`) and IPv6 address first.
