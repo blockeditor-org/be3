@@ -25,8 +25,14 @@ impl BlobKind for GameModuleFile {
 
 pub type GameModuleContent = Blob<GameModuleFile>;
 
+impl be_sdk_type_guest::ChosenFile for GameModuleFile {
+    fn of_chosen(name: &str, part: be_block_content::PartRef) -> GameModuleContent {
+        Self::from_stored(name, part)
+    }
+}
+
 /// Not a `BlobFile`: a game module has no plain-file form, so "Import a file…" never makes one
-/// of a `.wasm` (most are not game modules); the game's editor picks one with these.
+/// of a `.wasm` (most are not game modules): the picker's Game Module kind asks for one of these.
 impl GameModuleFile {
     pub const FILE_EXTENSIONS: &'static [&'static str] = &["wasm"];
     pub const MIME_TYPES: &'static [&'static str] = &["application/wasm"];

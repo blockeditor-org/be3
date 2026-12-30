@@ -2,9 +2,9 @@ use be_sdk_beui::beui::styled::Root;
 use std::time::Duration;
 
 use be_sdk_beui::Loaded;
+use be_sdk_beui::beui::Vec2;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{ContentFileCreation, Creation, Editor, FileFilter, StoredFile};
+use be_sdk_beui::{Editor, FileFilter, StoredFile};
 use be_type_audio::{AudioContent, AudioFile, BlobFile};
 
 mod ui;
@@ -25,19 +25,6 @@ impl be_sdk_beui::BeuiRoot for AudioRoot {
                     <AudioView editor={editor} />
                 </Loaded>
             </Root>
-        }
-    }
-
-    #[component]
-    fn Creation(creation: Creation) -> NodeId {
-        view! {
-            <ContentFileCreation
-                creation
-                title="New Audio"
-                id_prefix="audio"
-                filter={filter()}
-                import={decode}
-            />
         }
     }
 

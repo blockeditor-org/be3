@@ -10,7 +10,11 @@
       "icon": "\ue329",
       "templates": {
         "main": {
-          "dialog": true
+          "file": {
+            "name": "PDF",
+            "extensions": ["pdf"],
+            "mime_types": ["application/pdf"]
+          }
         }
       },
       "interaction": "Preview",

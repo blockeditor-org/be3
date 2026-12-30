@@ -8,11 +8,6 @@
       "edits": "6465742d-6761-6d65-2d62-6c6f636b0001",
       "display_name": "Game",
       "icon": "\ue0e9",
-      "templates": {
-        "main": {
-          "dialog": true
-        }
-      },
       "interaction": "Live",
       "capabilities": {
         "rotation": false,
@@ -32,7 +27,11 @@
       "icon": "\ue29c",
       "templates": {
         "main": {
-          "dialog": true
+          "file": {
+            "name": "Game modules",
+            "extensions": ["wasm"],
+            "mime_types": ["application/wasm"]
+          }
         }
       },
       "views": [

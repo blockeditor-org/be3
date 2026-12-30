@@ -11,7 +11,6 @@ fn a_creation_whose_app_stopped_has_failed_unless_it_made_its_block() {
             editor: Uuid::nil(),
             template: "canvas".into(),
             name: "Canvas".into(),
-            dialog: false,
         };
         let creation = Creation {
             progress: Some(progress),

@@ -149,7 +149,8 @@ The platform's side:
                             first to open it
   save FILE [TARGET]        answer the save dialog by writing what it saves to FILE once one
                             opens, clicking TARGET first to open it
-  dismiss                   cancel the oldest open file or save dialog
+  dismiss [TARGET]          cancel the oldest file or save dialog once one opens, clicking TARGET
+                            first to open it
   grab FILE...              drag FILEs in from outside, over where the pointer is; move carries them
   drop [TARGET]             drop the grabbed files; ungrab takes them away again. These too may end
                             with in WINDOW, for the window they are over
@@ -512,6 +513,7 @@ enum Phase {
     Uploading {
         file: PathBuf,
     },
+    Dismissing,
     Saving {
         file: PathBuf,
     },
@@ -550,6 +552,7 @@ impl Phase {
                 | Self::Acting { .. }
                 | Self::Uploading { .. }
                 | Self::Saving { .. }
+                | Self::Dismissing
                 | Self::Revealing { .. }
         )
     }
@@ -1310,6 +1313,24 @@ impl Session {
                 None => {}
             }
         }
+        if let Phase::Dismissing = &active.phase {
+            let pick = self.picks.first().map(|(opened, ..)| *opened);
+            let save = self.saves.first().map(|(opened, ..)| *opened);
+            match (pick, save) {
+                (None, None) if quiet => {
+                    failed = Some("no file or save dialog opened".to_owned());
+                }
+                (None, None) => {}
+                (pick, save) => {
+                    match pick.is_some_and(|pick| save.is_none_or(|save| pick < save)) {
+                        true => self.picks.remove(0).2.send(Ok(None)),
+                        false => self.saves.remove(0).2.send(FileSave::Cancelled),
+                    };
+                    active.phase = Phase::Settling;
+                    return;
+                }
+            }
+        }
         let immediate = active.immediate;
         let reply = match failed {
             Some(error) => Some(Reply::Error(error)),
@@ -2022,57 +2043,33 @@ impl Session {
                     })),
                 }
             }
-            "upload" => {
-                let file = PathBuf::from(argument(0)?);
-                match arguments.get(1) {
-                    Some(target) => {
-                        let at = at(target)?;
-                        Ok(Started::Phase(Phase::Input {
-                            steps: entering(points(self.gestures[gesture].click(
-                                at,
-                                PointerButton::Primary,
-                                1,
-                            ))),
-                            then: Some(Box::new(Phase::Uploading { file })),
-                        }))
-                    }
-                    // A dialog an earlier input asked for may open later still: answered once
-                    // it does, or failing once the program goes quiet without one.
-                    None => Ok(Started::Phase(Phase::Uploading { file })),
-                }
-            }
-            "save" => {
-                let file = PathBuf::from(argument(0)?);
-                match arguments.get(1) {
-                    Some(target) => {
-                        let at = at(target)?;
-                        Ok(Started::Phase(Phase::Input {
-                            steps: entering(points(self.gestures[gesture].click(
-                                at,
-                                PointerButton::Primary,
-                                1,
-                            ))),
-                            then: Some(Box::new(Phase::Saving { file })),
-                        }))
-                    }
-                    None => Ok(Started::Phase(Phase::Saving { file })),
-                }
-            }
-            "dismiss" => {
-                let pick = self.picks.first().map(|(opened, ..)| *opened);
-                let save = self.saves.first().map(|(opened, ..)| *opened);
-                match (pick, save) {
-                    (None, None) => return Err("no file or save dialog is open".to_owned()),
-                    (Some(pick), save) if save.is_none_or(|save| pick < save) => {
-                        let (_, _, answer) = self.picks.remove(0);
-                        answer.send(Ok(None));
-                    }
-                    _ => {
-                        let (_, _, answer) = self.saves.remove(0);
-                        answer.send(FileSave::Cancelled);
-                    }
-                }
-                input(vec![Vec::new()])
+            "upload" | "save" | "dismiss" => {
+                // A dialog an earlier input asked for may open later still: answered once it
+                // does, or failing once the program goes quiet without one.
+                let (phase, target) = match command.as_str() {
+                    "upload" => (
+                        Phase::Uploading {
+                            file: argument(0)?.into(),
+                        },
+                        arguments.get(1),
+                    ),
+                    "save" => (
+                        Phase::Saving {
+                            file: argument(0)?.into(),
+                        },
+                        arguments.get(1),
+                    ),
+                    _ => (Phase::Dismissing, arguments.first()),
+                };
+                let Some(target) = target else {
+                    return Ok(Started::Phase(phase));
+                };
+                let at = at(target)?;
+                let click = self.gestures[gesture].click(at, PointerButton::Primary, 1);
+                Ok(Started::Phase(Phase::Input {
+                    steps: entering(points(click)),
+                    then: Some(Box::new(phase)),
+                }))
             }
             "grab" => {
                 if arguments.is_empty() {

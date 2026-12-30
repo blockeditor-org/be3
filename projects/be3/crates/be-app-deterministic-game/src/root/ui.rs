@@ -9,7 +9,7 @@ use be_sdk_beui::beui::icons::{ICON_CHECK, ICON_FLAG, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{Creation, CreationDialog, Editor, EditorExt, LiveExt, LoadingPane};
+use be_sdk_beui::{Editor, EditorExt, LiveExt, LoadingPane};
 use tabletop_api::{Board, Control, GameActionOption, GameScreen, Gesture, Spot};
 
 mod annotations;
@@ -586,109 +586,5 @@ fn ChoiceButtons(play: Play) -> NodeId {
             }</ForEach>
             <Button label="Cancel" @test_id={"game.choice.cancel"} on_click={cancel} />
         </DockBarTools>
-    }
-}
-
-pub(crate) trait GameCreationModel {
-    fn choose_staged(&self, index: usize);
-    fn choose_module(&self);
-}
-
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(crate) enum StagedState {
-    Loading,
-    Ready { chosen: bool },
-    Failed(String),
-}
-
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(crate) struct StagedChoice {
-    pub(crate) index: usize,
-    pub(crate) name: String,
-    pub(crate) state: StagedState,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct CreationSnapshot {
-    pub(crate) games: Vec<StagedChoice>,
-    pub(crate) listing: bool,
-    pub(crate) module: Option<String>,
-    pub(crate) error: Option<String>,
-    pub(crate) ready: bool,
-}
-
-#[component]
-pub(crate) fn GameCreation(
-    creation: Creation,
-    model: Stored<Rc<dyn GameCreationModel>>,
-    snapshot: ReadSignal<CreationSnapshot>,
-) -> NodeId {
-    let games = create_memo(move || snapshot.get().games);
-    let status = create_memo(move || {
-        let snapshot = snapshot.get();
-        if let Some(error) = snapshot.error {
-            return error;
-        }
-        if let Some(module) = snapshot.module {
-            return module;
-        }
-        if snapshot.listing {
-            return "Looking for the games this app has".to_owned();
-        }
-        if snapshot.games.is_empty() {
-            return "This app has no games of its own".to_owned();
-        }
-        String::new()
-    });
-    let status_color = create_memo(move || match snapshot.get().error.is_some() {
-        true => TextColor::Danger,
-        false => TextColor::Muted,
-    });
-    let ready = move || snapshot.with(|snapshot| snapshot.ready);
-    view! {
-        <CreationDialog creation title="New Game" ready>
-            <List spacing=Space::Md align=Align::Start>
-                <ForEach value={games}>|game: StagedChoice| {
-                    let index = game.index;
-                    let (role, disabled, caption) = match &game.state {
-                        StagedState::Loading => (ButtonRole::Secondary, true, String::new()),
-                        StagedState::Ready { chosen: true } => {
-                            (ButtonRole::Primary, false, String::new())
-                        }
-                        StagedState::Ready { chosen: false } => {
-                            (ButtonRole::Secondary, false, String::new())
-                        }
-                        StagedState::Failed(error) => (ButtonRole::Secondary, true, error.clone()),
-                    };
-                    let failed = !caption.is_empty();
-                    view! {
-                        <List spacing=Space::Xs2 align=Align::Start>
-                            <Button
-                                label={game.name.clone()}
-                                role
-                                disabled
-                                @test_id={format!("game.staged.{index}")}
-                                on_click={move || model.value().choose_staged(index)}
-                            />
-                            {failed.then(|| view! {
-                                <Text style=TextStyle::CAPTION color=TextColor::Danger>
-                                    {caption}
-                                </Text>
-                            })}
-                        </List>
-                    }
-                }</ForEach>
-                <Button
-                    label="Choose game module…"
-                    @test_id={"game.choose"}
-                    on_click={move || model.value().choose_module()}
-                />
-                <Show value={move || !status.with(String::is_empty)}>
-                    <Text style=TextStyle::CAPTION color={status_color} @test_id={"game.selection"}>
-                        {status}
-                    </Text>
-                </Show>
-            </List>
-        </CreationDialog>
     }
 }

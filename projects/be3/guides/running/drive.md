@@ -393,8 +393,8 @@ them off, to time what a person waits for:
   `drive resize screen 1920x1080` sets the screen a fullscreen window fills.
 - `focus` and `blur`; `blur` cancels every pointer and releases every held key, as winit does.
 - `clipboard [TEXT]` reads or sets the window's clipboard.
-- File and save dialogs wait for drive: `upload FILE TARGET`, `save FILE TARGET`, `dismiss`. The
-  first two click TARGET with the mouse, which then hovers what comes there: `leave` on a phone.
+- File and save dialogs wait for drive: `upload FILE TARGET`, `save FILE TARGET`, `dismiss TARGET`. They
+  click TARGET with the mouse, which then hovers what comes there: `leave` on a phone.
 - `grab FILE...`, then `move`, `drop [TARGET]` or `ungrab`, drags files in from outside.
 - `close` asks the window to close, as its close button does.
 

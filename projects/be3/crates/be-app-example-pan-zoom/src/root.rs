@@ -21,7 +21,7 @@ impl be_sdk_beui::BeuiRoot for PanZoomRoot {
         }
     }
 
-    fn create_block(creation: &Creation) -> Result<uuid::Uuid, String> {
+    async fn create_block(creation: Creation) -> Result<uuid::Uuid, String> {
         Ok(creation.create(&PanZoomContent::default()))
     }
 

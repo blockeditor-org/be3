@@ -299,8 +299,8 @@ the host's, is rooted in a transparent `Root`; an app dialog in `Surface`, like 
 - Work on another thread takes its `Waker` from `editor.woken()`, whose `Trigger`
   notifies once the work has woken the editor.
 
-A template the manifest marks `"dialog": true` shows `BeuiRoot::Creation` in
-the picker's creation dialog, and `BeuiRoot::create_block` makes the block.
+`BeuiRoot::create_block`, an `async fn`, makes a block of one of the manifest's
+templates, out of sight (projects/be3/guides/apps/editor.md, Making a new block).
 
 An app's `Window` (a dock's floating window) is an overlay inside its region's
 window, except where the host shows windows as its own (the screen request's

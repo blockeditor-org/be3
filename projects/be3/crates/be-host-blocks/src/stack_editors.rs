@@ -218,7 +218,7 @@ impl StackEditors {
     }
 
     /// The block a file picked for the editor `key` is stored in (`services.pick-file`), as one
-    /// dropped on it is: its own, or for an editor of no block (a creation's dialog) the
+    /// dropped on it is: its own, or for an editor of no block (the picker) the
     /// nearest of its placers' that has one, which the block it makes goes into.
     fn staging_block(&self, mut key: (u64, u64)) -> Option<Uuid> {
         for _ in 0..=self.placed.placers.len() {
