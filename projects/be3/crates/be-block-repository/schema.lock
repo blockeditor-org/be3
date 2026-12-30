@@ -45,7 +45,7 @@ struct Action#Undid
 struct Checkout
   1 repository
   2 branch
-  3 working
+  3 changes
   4 root
   5 clean
   6 conflicts

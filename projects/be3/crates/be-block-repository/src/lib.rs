@@ -137,7 +137,7 @@ impl Repository {
     pub fn view(&self, checkout: Option<&Checkout>) -> View {
         View {
             branches: (*self.branches).clone(),
-            working: checkout.and_then(|checkout| checkout.working),
+            working: checkout.and_then(Checkout::working),
             branch: checkout
                 .map(|checkout| checkout.branch.clone())
                 .unwrap_or_default(),
@@ -189,36 +189,47 @@ impl Root for Repository {
         ours: &Document<Self>,
         theirs: &Document<Self>,
     ) -> (Document<Self>, usize) {
-        let (merged, mut conflicts) = Document::merge(base, ours, theirs);
-        let (base, ours, theirs) = (base.root(), ours.root(), theirs.root());
+        let (merged, conflicts) = Document::merge(base, ours, theirs);
+        let forked = forked(
+            &base.root().branches,
+            &ours.root().branches,
+            &theirs.root().branches,
+        );
+        if forked.is_empty() {
+            return (merged, conflicts);
+        }
         let mut root = merged.root();
-        let mut forked = false;
-        for (name, mine) in ours.branches.iter() {
-            let (before, other) = (base.branch(name), theirs.branch(name));
-            let Some(other) = other else {
-                continue;
-            };
-            if before == Some(*mine) || before == Some(other) || *mine == other {
-                continue;
-            }
-            root = root.with_branch(name, Some(other));
-            let beside = kept_beside(&root, name);
+        for (name, mine, other) in &forked {
+            root = root.with_branch(name, Some(*other));
+            let beside = kept_beside(&root.branches, name);
             root = root.with_branch(&beside, Some(*mine));
-            conflicts = conflicts.saturating_sub(1);
-            forked = true;
         }
-        match forked {
-            true => (Document::new(&root), conflicts),
-            false => (merged, conflicts),
-        }
+        (Document::new(&root), conflicts.saturating_sub(forked.len()))
     }
 }
 
-/// The first free name for a branch kept beside `name` by a merge: `name-2`, `name-3` and so on.
-pub fn kept_beside(repository: &Repository, name: &str) -> String {
+/// The names both sides moved since `base`, each to a commit of its own: ours, then theirs.
+fn forked(
+    base: &BTreeMap<String, CommitId>,
+    ours: &BTreeMap<String, CommitId>,
+    theirs: &BTreeMap<String, CommitId>,
+) -> Vec<(String, CommitId, CommitId)> {
+    ours.iter()
+        .filter_map(|(name, mine)| Some((name, *mine, *theirs.get(name)?)))
+        .filter(|(name, mine, other)| {
+            let before = base.get(*name);
+            before != Some(mine) && before != Some(other) && mine != other
+        })
+        .map(|(name, mine, other)| (name.clone(), mine, other))
+        .collect()
+}
+
+/// The first name of a branch `held` lacks for what a merge keeps beside `name`: `name-2`,
+/// `name-3` and so on.
+pub fn kept_beside(held: &BTreeMap<String, CommitId>, name: &str) -> String {
     (2..)
         .map(|count| format!("{name}-{count}"))
-        .find(|beside| repository.branch(beside).is_none())
+        .find(|beside| !held.contains_key(beside))
         .expect("a free name")
 }
 
@@ -239,8 +250,12 @@ pub enum ConflictKind {
 #[schema(unfrozen)]
 pub struct Checkout {
     pub repository: Option<BlockRef>,
+    /// The branch its blocks show.
     pub branch: String,
-    pub working: Option<CommitId>,
+    /// The working change of each branch gone to here, the shown one's among them: edits no
+    /// version holds yet stay on their branch while another is shown. One whose branch is gone
+    /// stays too.
+    pub changes: Map<String, CommitId>,
     pub root: Option<BlockRef>,
     pub clean: Map<Uuid, CommitId>,
     pub conflicts: List<CheckoutConflict>,
@@ -264,8 +279,53 @@ impl CheckoutConflict {
     }
 }
 
+impl Checkout {
+    /// The working change of the branch shown.
+    pub fn working(&self) -> Option<CommitId> {
+        self.change(&self.branch)
+    }
+
+    pub fn change(&self, branch: &str) -> Option<CommitId> {
+        self.changes.get(branch).copied()
+    }
+
+    pub fn set_change(&mut self, branch: &str, change: Option<CommitId>) {
+        let mut changes: BTreeMap<String, CommitId> = (*self.changes).clone();
+        match change {
+            Some(change) => changes.insert(branch.to_owned(), change),
+            None => changes.remove(branch),
+        };
+        self.changes = changes.into_iter().collect();
+    }
+}
+
 impl Root for Checkout {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6be3_7c5e_0a1d_4f6e_9c20_636b_6f75_0001);
+
+    /// A change both sides rewrote keeps both, as a branch both moved does
+    /// (`Repository::merge_in`), and beside the same name.
+    fn merge_in(
+        base: &Document<Self>,
+        ours: &Document<Self>,
+        theirs: &Document<Self>,
+    ) -> (Document<Self>, usize) {
+        let (merged, conflicts) = Document::merge(base, ours, theirs);
+        let forked = forked(
+            &base.root().changes,
+            &ours.root().changes,
+            &theirs.root().changes,
+        );
+        if forked.is_empty() {
+            return (merged, conflicts);
+        }
+        let mut root = merged.root();
+        for (name, mine, other) in &forked {
+            root.set_change(name, Some(*other));
+            let beside = kept_beside(&root.changes, name);
+            root.set_change(&beside, Some(*mine));
+        }
+        (Document::new(&root), conflicts.saturating_sub(forked.len()))
+    }
 }
 
 pub type CheckoutContent = Document<Checkout>;
