@@ -173,6 +173,7 @@ APPS = {
     "a_root_that_never_ends_a_step_marks_itself_and_the_reports_outlive_it": ["//projects/be3/crates/be-wasm-root-testing"],
     "a_root_that_stops_marks_itself_and_its_report_can_be_written_in": ["//projects/be3/crates/be-wasm-root-testing"],
     "a_run_that_ends_by_itself_in_front_is_a_report_at_the_next_start": [],
+    "a_second_click_on_new_closes_the_picker_it_opened": [],
     "a_second_finger_leaves_a_drag_on_a_canvass_card_alone": ["checklist", "infinite-canvas"],
     "a_second_finger_pinches_a_canvas_only_before_the_first_drags": ["infinite-canvas"],
     "a_second_finger_turns_a_pen_stroke_into_a_pinch": ["infinite-canvas"],

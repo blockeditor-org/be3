@@ -699,17 +699,15 @@ one of its child's say so the same way, `shell-message.run-action`, naming the
 tab or the child; the host finds the view and calls its app, so the owner knows
 which tab asked (and presents what the command opens, such as its command
 palette, over that tab's body, not in its frame).
-`run-action` carries `anchor`, in host coordinates, what the menu it was picked
-from belongs to: the tab that shows the view, or the rect a parent placed the
-editor at when it has no tab; a dialog the command opens points at it, and
-`none` (nothing of it visible, as in a fullscreen tab, or not picked from a
-menu) opens it at the top centre of the frame. The placer fills it in from its
-own placement of what it showed (`child-placement.anchor`: the tab a child
-fills, or the child's own rect), and the host passes it on unchanged; one the
-host routes to a child that took the frame over carries `none`, so that child
-points at its own rect. The same rect reaches a view as `frame-spec.anchor`, in
-the view's points, so a dialog opened from a shortcut or the palette points at
-the tab too.
+`run-action` carries `anchor`, in host coordinates, the control pressed to run
+it, where that stays in sight: a button of the tab's bar, but no menu's row, nor
+a key or the palette, which carry `none`. A view the action opens may hang from
+it and name it as its `trigger`, so that a press on it closes nothing: the action
+comes again with the same `anchor`, and the app closes the view. With `none` what
+it opens points at the tab that shows the view, or the rect a parent placed the
+editor at when it has no tab, which reaches a view as `frame-spec.anchor`, in the
+view's points (`none` when nothing of it is visible, as in a fullscreen tab: that
+opens at the top centre of the frame).
 A docked child whose dock the host spliced (its frame is not shown) asking
 for its details (`details`) reaches its placer as a `child-details`, as if
 from its frame's bar.

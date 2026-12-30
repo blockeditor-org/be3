@@ -2894,8 +2894,8 @@ impl Children {
     }
 
     /// Runs a command of what the editor `placer` placed, which it shows the menu of: of the
-    /// editor drawing its child's frame (`chrome_owner`), with the anchor only when that is the
-    /// child's own editor, or of the editor whose view a tab of its dock is.
+    /// editor drawing its child's frame (`chrome_owner`), or of the editor whose view a tab of its
+    /// dock is.
     fn run_action_of(
         &self,
         apps: &[Embedded],
@@ -2911,7 +2911,6 @@ impl Children {
                 let owner = chrome_owner(&placed);
                 if let Some((app, instance)) = owner.hosted() {
                     let view = menu_view(&owner);
-                    let anchor = anchor.filter(|_| Rc::ptr_eq(&owner, &placed));
                     app.pick_menu(ViewRef { instance, view }, id, anchor);
                 }
             }
@@ -2927,14 +2926,20 @@ impl Children {
     }
 
     /// Runs the command `id` the person picked from the menu of the tab `tab` of the root's dock,
-    /// `parent` running the session's editor.
-    pub fn pick_docked(&self, parent: &Embedded, tab: be_sdk_api::DockTabPath, id: String) {
+    /// by the control at `anchor` if one, `parent` running the session's editor.
+    pub fn pick_docked(
+        &self,
+        parent: &Embedded,
+        tab: be_sdk_api::DockTabPath,
+        id: String,
+        anchor: Option<Rect>,
+    ) {
         let Some((key, view)) = self.docks.outermost_view(tab) else {
             return;
         };
         let apps = self.every_app(parent);
         if let Some(app) = apps.iter().find(|app| app_key(app.instance()) == key) {
-            app.pick_menu(view, id, None);
+            app.pick_menu(view, id, anchor);
         }
     }
 

@@ -3,13 +3,16 @@ use std::rc::{Rc, Weak};
 
 use std::any::Any;
 
+use beui_view::measure::window_rect;
 use beui_view::reactive::{
     Get, IntoPropValue, KeyAt, KeyEvent, KeyInput, Memo, NodeId, NodeRef, OwnedTrigger, Prop,
-    create_effect, create_memo, on_cleanup, provide_context, untrack, use_context,
+    create_effect, create_memo, on_cleanup, provide_context, untrack, use_context, window_of,
 };
 use beui_view::types::icons::Glyph;
 use beui_view::types::input::KeyChord;
-use beui_view::types::{ActionGroup, ActionInfo, Key, KeyPhase, KeyPress, Modifiers, WindowId};
+use beui_view::types::{
+    ActionGroup, ActionInfo, Key, KeyPhase, KeyPress, Modifiers, Rect, WindowId,
+};
 
 type KeyHandler = dyn Fn(KeyEvent) -> bool;
 
@@ -153,6 +156,35 @@ struct ActionData {
     window: Cell<Option<WindowId>>,
 }
 
+/// What stays in sight as it is pressed to run an action: a bar's button, not a menu's row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Control {
+    /// In the points of `window`, past its edges where whoever shows that has the control.
+    pub rect: Rect,
+    pub window: WindowId,
+}
+
+impl Control {
+    pub(crate) fn of(node: &NodeRef) -> Option<Self> {
+        let node = node.try_get()?;
+        Some(Self {
+            rect: window_rect(node)?,
+            window: window_of(node),
+        })
+    }
+}
+
+thread_local! {
+    static RUN_BY: Cell<Option<Control>> = const { Cell::new(None) };
+}
+
+/// The control pressed to run the action that is running, if one was: none for one run from a
+/// menu, the palette or by its keys. What the action opens hangs from it, and a press on it again
+/// closes that (`OverlayAnchor::Control`).
+pub fn run_by() -> Option<Control> {
+    RUN_BY.get()
+}
+
 #[derive(Clone)]
 pub struct Action(Rc<ActionData>);
 
@@ -289,10 +321,17 @@ impl Action {
     }
 
     pub fn run(&self) -> bool {
+        self.run_from(None)
+    }
+
+    /// Runs it by a press on `control`, which what it opens may hang from ([`run_by`]).
+    pub fn run_from(&self, control: Option<Control>) -> bool {
         if !self.is_enabled() {
             return false;
         }
+        let before = RUN_BY.replace(control);
         (self.0.run)();
+        RUN_BY.set(before);
         true
     }
 }

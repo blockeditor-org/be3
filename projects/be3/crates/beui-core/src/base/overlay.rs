@@ -303,7 +303,7 @@ impl OverlayNode {
         self.anchored = anchored;
         let target = match self.anchor.clone() {
             OverlayAnchor::Pinned { rect, .. } => Some(self.pinned_rect(rect, anchored)),
-            OverlayAnchor::Node(_) | OverlayAnchor::Point(_) | OverlayAnchor::Rect(_) => anchored,
+            _ => anchored,
         };
         let space = doc.escape_space(self.placement, doc.viewport_window());
         let outer = space.map_or(viewport, |space| space.area());
@@ -314,7 +314,7 @@ impl OverlayNode {
             OverlayAnchor::Node(_) => anchored.unwrap_or(outer),
             OverlayAnchor::Pinned { .. } => target.unwrap_or(outer),
             OverlayAnchor::Point(pos) => Rect::from_min_size(*pos, Vec2::ZERO),
-            OverlayAnchor::Rect(rect) => *rect,
+            OverlayAnchor::Rect(rect) | OverlayAnchor::Control(rect) => *rect,
         };
         self.anchor_rect = Some(window_anchor);
         let zoomed;
@@ -628,7 +628,7 @@ impl Element for OverlayNode {
                         rect.min.x, rect.min.y, rect.max.x, rect.max.y
                     ),
                     OverlayAnchor::Point(point) => format!("{}, {}", point.x, point.y),
-                    OverlayAnchor::Rect(rect) => format!(
+                    OverlayAnchor::Rect(rect) | OverlayAnchor::Control(rect) => format!(
                         "{}, {} to {}, {}",
                         rect.min.x, rect.min.y, rect.max.x, rect.max.y
                     ),
@@ -974,11 +974,11 @@ impl Document {
     }
 
     pub(crate) fn overlay_trigger_rect(&self, overlay: NodeOf<OverlayNode>) -> Option<Rect> {
-        self.arena
-            .get_as::<OverlayNode>(overlay)
-            .trigger
-            .as_ref()
-            .and_then(NodeRef::try_get)
-            .and_then(|trigger| self.node_rect(trigger))
+        let held = self.arena.get_as::<OverlayNode>(overlay);
+        if let OverlayAnchor::Control(rect) = held.anchor {
+            return Some(rect);
+        }
+        let trigger = held.trigger.as_ref().and_then(NodeRef::try_get)?;
+        self.node_rect(trigger)
     }
 }

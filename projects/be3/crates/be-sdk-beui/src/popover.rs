@@ -60,6 +60,7 @@ pub(crate) fn ChildPopover(
     let ready = create_memo(move || shown == Shown::Sheet || sized.get());
     let asked_in = match anchor {
         PickAnchor::Node(node) => node.try_get().map(window_of),
+        PickAnchor::Control(control) => Some(control.window),
         PickAnchor::Centre | PickAnchor::Rect(_) | PickAnchor::Point(_) => None,
     };
     // An editor whose dock is joined in another is in sight only in its tabs, and what it opens
@@ -219,6 +220,11 @@ fn AnchoredPopover(
         match anchor {
             PickAnchor::Node(node) => (OverlayAnchor::Node(node), placement, carded.get()),
             PickAnchor::Rect(rect) => (OverlayAnchor::Rect(rect), placement, carded.get()),
+            PickAnchor::Control(control) => (
+                OverlayAnchor::Control(control.rect),
+                placement,
+                carded.get(),
+            ),
             PickAnchor::Point(point) => {
                 (OverlayAnchor::Point(point.get()), placement, carded.get())
             }
@@ -237,6 +243,7 @@ fn AnchoredPopover(
         let anchored = match anchor {
             PickAnchor::Node(node) => crate::editor::node_anchor(&node),
             PickAnchor::Rect(rect) => Some(rect),
+            PickAnchor::Control(control) => Some(control.rect),
             PickAnchor::Point(point) => Some(Rect::from_min_size(point.get(), Vec2::ZERO)),
             PickAnchor::Centre => None,
         };

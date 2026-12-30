@@ -59,9 +59,11 @@ root's router hands it to the topmost screen whose window asks for it
 (`window-requests.handles-back`), or to the surface of the root's own that captures presses over
 them all, if one does (`Embedding::hand_back`).
 
-A pick, and `use_frame_anchor()`, carry the rectangle the menu belongs to (the
-tab, or the child's rect on a canvas), so a dialog opened from the menu, a
-shortcut or the palette with `DialogAnchor::Rect` points at its tab.
+`use_frame_anchor()` is the editor's tab, or the child's rect on a canvas, which a
+dialog opened with `DialogAnchor::Rect` points at. What an action opens beside where
+it was run from (a picker, the host's menu) takes `PickAnchor::of_action`: the button
+pressed to run it, in the tab's bar or the app's own (`run_by`), which closes it as it
+is pressed again, else the tab.
 
 ## Chrome and side panels
 
@@ -275,7 +277,7 @@ compares a view's state with what it last sent only once its actions or menu
 changed, so a keystroke costs nothing here. The root keeps what each view last
 said until its editor closes (`Embedded::actions_of`) and runs one only while
 the view still offers it (`Embedded::run_action`). In the app, an id the view's
-menu names runs as a pick from the menu, with its anchor; any other resolves
+menu names runs as a pick from the menu, with the button pressed if one was; any other resolves
 through `Actions::request_in`; both run it only if it is still enabled.
 `BeuiTest::described_actions`, `menu_entry` and `run_action` do what the host
 does.

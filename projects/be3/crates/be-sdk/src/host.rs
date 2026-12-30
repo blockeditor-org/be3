@@ -458,7 +458,6 @@ pub struct Fields {
     pub(crate) chrome: Cell<Option<bool>>,
     pub(crate) placed_content: Cell<Option<Rect>>,
     pub(crate) frame_anchor: Cell<Option<Rect>>,
-    pub(crate) spec_anchor: Cell<Option<Option<Rect>>>,
     pub(crate) next_frame: RefCell<HashMap<Option<ViewId>, Duration>>,
     pub(crate) content_updates: RefCell<HashMap<Option<Uuid>, Vec<ToEditor>>>,
     /// The projection of each block other than the instance's own, while one is held: every
@@ -1309,21 +1308,13 @@ impl Host {
     }
 
     pub(crate) fn set_frame_anchor(&self, anchor: Option<Rect>) {
-        if self.spec_anchor.replace(Some(anchor)) == Some(anchor) {
-            return;
-        }
         if self.frame_anchor.replace(anchor) != anchor {
             self.changed();
         }
     }
 
     pub(crate) fn push_menu_pick(&self, view: ViewId, id: String, anchor: Option<Rect>) {
-        if let Some(anchor) = anchor
-            && self.frame_anchor.replace(Some(anchor)) != Some(anchor)
-        {
-            self.changed();
-        }
-        self.happened.menu_picks.came((view, id));
+        self.happened.menu_picks.came((view, id, anchor));
         self.changed();
     }
 

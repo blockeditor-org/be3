@@ -5,8 +5,10 @@ use be_lib_stable_hash::HashMap;
 use be_sdk_api as api;
 use be_sdk_api::shell_types::{ActionOf, DockedTab};
 use be_sdk_api::{ChildDocks, ChildId, DockTabPath, KeyChord, MenuEntry, MenuPin, ViewState};
+use beui::Rect;
 use beui::dock::use_dock_tab;
 use beui::icons::Glyph;
+use beui::native::try_with_document;
 use beui::reactive::*;
 use beui::styled::*;
 
@@ -35,8 +37,16 @@ struct Mirrored {
     checked: OwnedSignal<bool>,
 }
 
-/// Runs the action named of what something shown has a menu of.
-pub type RunAction = Rc<dyn Fn(ActionOf, String)>;
+/// Runs the action named of what something shown has a menu of, with where in the host the control
+/// pressed to run it is, if one was.
+pub type RunAction = Rc<dyn Fn(ActionOf, String, Option<Rect>)>;
+
+/// Where in the host the control pressed to run the action that is running is, if one was.
+fn run_by_in_host() -> Option<Rect> {
+    let Control { rect, window } = run_by()?;
+    let space = try_with_document(|document| document.layer_space(window)).flatten();
+    Some(space.map_or(rect, |space| space.to_host.rect(rect)))
+}
 
 /// The menu of something shown, as nodes of the menus of whoever shows it, whose actions run
 /// there.
@@ -138,10 +148,11 @@ impl MenuMirror {
                         ActionOf::Child(_) => format!("child.{id}"),
                         ActionOf::DockTab(_) => id.clone(),
                     };
-                    let mut action =
-                        Action::new(named, label, move || run(of.clone(), picked.clone()))
-                            .glyph(*glyph)
-                            .enabled(enabled);
+                    let mut action = Action::new(named, label, move || {
+                        run(of.clone(), picked.clone(), run_by_in_host());
+                    })
+                    .glyph(*glyph)
+                    .enabled(enabled);
                     action = match check {
                         None => action,
                         Some(false) => action.checked(checked),
@@ -188,11 +199,11 @@ pub fn tab_menu(
 ) -> Memo<Vec<MenuNode>> {
     let nodes = create_signal(Vec::<MenuNode>::new());
     let tab = use_dock_tab();
-    let run: RunAction = Rc::new(move |of, id| {
+    let run: RunAction = Rc::new(move |of, id, anchor| {
         if let Some(tab) = tab {
             tab.take_keyboard();
         }
-        run(of, id);
+        run(of, id, anchor);
     });
     let mirror = RefCell::new(MenuMirror::new(run));
     create_effect(move || {

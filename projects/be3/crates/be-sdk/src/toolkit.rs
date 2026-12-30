@@ -180,20 +180,22 @@ impl Toolkit {
         host.changed();
     }
 
-    /// Runs `run` with the view whose menu the person picked from, and the id of what they picked.
-    pub fn on_menu_pick(&self, run: impl Fn((ViewId, String)) + 'static) -> Subscription {
+    /// Runs `run` with the view whose menu the person picked from, the id of what they picked and,
+    /// in the view's points, the control outside it they pressed to, if one
+    /// (`app-input.run-action`).
+    pub fn on_menu_pick(
+        &self,
+        run: impl Fn((ViewId, String, Option<Rect>)) + 'static,
+    ) -> Subscription {
         self.0.host().happened.menu_picks.on(run)
     }
 
     /// Runs the command `id` of what the editor placed, which it shows a menu of: a child's, or
-    /// a tab's of its dock.
-    pub fn run_action_of(&self, of: ActionOf, id: String) {
-        // The session says where that is (`EditorSession::outbound`).
-        self.0.host().tell(ShellMessage::RunAction(ActionRun {
-            of,
-            id,
-            anchor: None,
-        }));
+    /// a tab's of its dock. `anchor`, in host coordinates, is the control pressed to run it, if one.
+    pub fn run_action_of(&self, of: ActionOf, id: String, anchor: Option<Rect>) {
+        self.0
+            .host()
+            .tell(ShellMessage::RunAction(ActionRun { of, id, anchor }));
         self.0.host().changed();
     }
 

@@ -1,4 +1,6 @@
-use crate::actions::{Action, action_disabled, action_glyph, action_label, action_tooltip};
+use crate::actions::{
+    Action, Control, action_disabled, action_glyph, action_label, action_tooltip,
+};
 use crate::menu_popup::{MenuRoot, on_menu_key};
 use crate::popover::PopoverRoot;
 use accesskit::{HasPopup, Node, Role, Toggled};
@@ -203,6 +205,7 @@ pub fn Button(
 
     let form = crate::form::form_submit().filter(|_| submit && CORE != Core::Html);
     let acts = action.is_some() || !on_click.is_empty();
+    let node = trigger.map_or_else(NodeRef::new, |trigger| trigger.node);
     let click = move || {
         if disabled.get_untracked() {
             return;
@@ -211,7 +214,7 @@ pub fn Button(
             trigger.open.update(|open| *open = !*open);
         }
         if let Some(action) = &action {
-            action.run();
+            action.run_from(Control::of(&node));
         }
         on_click.call(());
         if let Some(form) = form {
@@ -275,7 +278,7 @@ pub fn Button(
     let gesture = press.on_pressed_change(by_pointer);
     view! {
         <Interactive
-            @node_ref={&trigger.map_or_else(NodeRef::new, |trigger| trigger.node)}
+            @node_ref={&node}
             presses={gesture.presses()}
             on_pointer={gesture.on_pointer()}
             focusable=true

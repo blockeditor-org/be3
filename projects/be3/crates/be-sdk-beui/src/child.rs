@@ -505,7 +505,7 @@ fn PreviewLabel(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
 /// Runs an action of what `editor` placed, for a menu mirrored of it.
 pub(crate) fn run_actions(editor: Editor) -> RunAction {
     let toolkit = be_sdk::toolkit::Toolkit::of(editor);
-    Rc::new(move |of, id| toolkit.run_action_of(of, id))
+    Rc::new(move |of, id, anchor| toolkit.run_action_of(of, id, anchor))
 }
 
 fn framing_key() -> u64 {
