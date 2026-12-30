@@ -240,7 +240,9 @@ def cargo_library(name = None, extra_deps = [], extra_features = [], extra_srcs 
 # env added to run_env: projects/be3/crates/be-host-tests runs the tests that stage the same
 # apps against one be-host (projects/be3/guides/testing_a_gui.md, 6, Shared starts). A group
 # whose entry has `thorough` is a thorough test of its own (THOROUGH in
-# projects/monorepo/buck/dev/test.bzl), not one of :test's. Each
+# projects/monorepo/buck/dev/test.bzl), not one of :test's, and each snapshot a
+# file of it makes has the file's name first, so that verify knows whose it is
+# without running it. Each
 # file still has its :test-<file>, which runs it alone, and which ./scripts/test
 # NAME runs; :test, which ./scripts/verify and buck2 test run, is then its
 # groups, and every file must be in one.
@@ -326,8 +328,8 @@ def cargo_test(
             for part in entry["parts"]:
                 if part not in parts:
                     fail("group {} names {}, which is not a file under src/tests/".format(group, part))
-            # A thorough group is a test of its own, which verify leaves out (THOROUGH). It
-            # makes nothing, so no accepted snapshot is kept for it alone.
+            # A thorough group is a test of its own, which verify leaves out (THOROUGH) and keeps
+            # the accepted snapshots of: those named after its files.
             apart = entry.get("thorough", False)
             be_test(
                 name = "{}-{}".format(name, group),
@@ -336,7 +338,12 @@ def cargo_test(
                 part_of = None if apart else ":" + name,
                 **(
                     _own_sources(test, [files[part] for part in entry["parts"]])
-                    | ({"labels": test["labels"] + [THOROUGH], "snapshot_sources": [], "snapshots": []} if apart else {})
+                    | (
+                        {
+                            "labels": test["labels"] + [THOROUGH],
+                            "snapshots": native.glob(["snapshots/{}*".format(files[part].split("/")[-1].removesuffix(".rs")) for part in entry["parts"]]),
+                        } if apart else {}
+                    )
                 ),
             )
             if not apart:

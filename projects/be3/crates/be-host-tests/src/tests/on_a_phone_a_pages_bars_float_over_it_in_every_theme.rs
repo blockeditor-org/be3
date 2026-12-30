@@ -33,7 +33,7 @@ fn on_a_phone_a_pages_bars_float_over_it_in_every_theme() {
             host.run(&["resize", "390x500"]);
             host.pause(900);
             host.run(&["settle"]);
-            host.snapshot(&format!("on_a_phone_a_{name}s_bars_in_the_{named}_theme"));
+            host.snapshot(&format!("on_a_phone_a_pages_bars_float_over_it_in_every_theme_{name}_{named}"));
             host.run(&["resize", WIDE]);
             host.pause(600);
         }

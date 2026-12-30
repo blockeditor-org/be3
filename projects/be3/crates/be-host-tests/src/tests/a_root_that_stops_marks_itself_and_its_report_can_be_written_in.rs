@@ -13,7 +13,7 @@ fn a_root_that_stops_marks_itself_and_its_report_can_be_written_in() {
     host.key("F7");
     host.wait("The app stopped");
     host.wait("#reports.save");
-    host.snapshot("the_reports_outlive_a_root_that_stopped");
+    host.snapshot("a_root_that_stops_marks_itself_and_its_report_can_be_written_in_listed");
     let log = host.stops_after(&["click", "#reports.close"]);
     assert!(
         log.contains("the root root_testing.wasm stopped: it described its window"),

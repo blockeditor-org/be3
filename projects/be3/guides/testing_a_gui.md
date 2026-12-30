@@ -423,10 +423,12 @@ every module it compiled, and each pure guest's check, in the group's process
   libtest runs them in the order of their names.
 - A group fails as a whole and keeps none of its paintings, and a painting that changed reruns
   the whole group (`_again` in projects/monorepo/buck/dev/test.bzl), so groups stay small.
-- A test that stays costly however it is written is named in `THOROUGH` in
+- A test that stays costly however it is written, or of what few changes touch, is named in `THOROUGH` in
   projects/be3/crates/be-host-tests/BUCK: it runs in a group of its own, `:test-thorough-<apps>-<n>`, a
-  thorough test (projects/monorepo/guides/buck2.md) that `./scripts/verify` leaves out. Such a group keeps no
-  accepted paintings, so a thorough host test paints nothing.
+  thorough test (projects/monorepo/guides/buck2.md) that `./scripts/verify` leaves out. The name of
+  each painting it makes begins with the test's own, by which verify knows not to delete it as
+  unused. A change that alters one shows only under `./scripts/verify --thorough`, or
+  `./scripts/test --update NAME`, which accept it.
 
 ### The test host or be-host
 

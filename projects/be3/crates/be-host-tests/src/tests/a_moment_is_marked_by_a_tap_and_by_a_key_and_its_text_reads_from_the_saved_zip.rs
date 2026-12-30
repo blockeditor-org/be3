@@ -13,10 +13,10 @@ fn a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zi
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
     host.type_text("Notes");
-    host.snapshot("the_strip_marks_a_moment_over_the_whole_host");
+    host.snapshot("a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zip_strip");
     host.click("#reports.open");
     host.wait("No reports yet");
-    host.snapshot("the_list_of_reports_is_empty");
+    host.snapshot("a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zip_none_listed");
     host.click("#reports.back");
     host.wait("#reports.mark");
 
@@ -24,7 +24,7 @@ fn a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zi
     host.wait("Marked ");
     host.key("ctrl+shift+f12");
     host.wait("Reports (2)");
-    host.snapshot("the_strip_says_a_moment_was_marked");
+    host.snapshot("a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zip_marked");
     // The text keeps the keyboard: neither took it.
     host.type_text(" on");
     host.wait("Notes on");
@@ -48,7 +48,7 @@ fn a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zi
     host.click(&format!("#reports.{}.text", ids[1]));
     host.type_text("it froze as I typed");
     host.wait("it froze as I typed");
-    host.snapshot("the_list_of_reports_holds_what_was_marked");
+    host.snapshot("a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zip_listed");
 
     host.click("#reports.save");
     let zip = std::env::temp_dir().join(format!("reports-{}.zip", std::process::id()));
@@ -79,7 +79,7 @@ fn a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zi
     host.wait(&format!("#reports.{}.undo", ids[0]));
     host.click(&format!("#reports.{}.undo", ids[1]));
     host.wait(&format!("#reports.{}.delete", ids[1]));
-    host.snapshot("a_report_deleted_can_be_brought_back_until_the_list_closes");
+    host.snapshot("a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zip_deleted");
     host.click("#reports.back");
     host.wait("Reports (1)");
     host.gone("Marked ");
