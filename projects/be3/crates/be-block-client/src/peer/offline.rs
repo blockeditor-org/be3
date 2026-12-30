@@ -5,7 +5,7 @@ use be_block_commit::{CommitId, now_milliseconds};
 use be_block_content::Misread;
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{BlockSummary, ErrorCode, KeyKind, Listing, PublishOutcome};
-use be_block_store::{Descent, MergeBase, ObjectStore};
+use be_block_store::{Descent, MergeBase, ObjectStore, StoreError};
 use be_lib_parts::Hash;
 use uuid::Uuid;
 
@@ -1742,8 +1742,37 @@ impl<S: ObjectStore> Peer<S> {
                 self.withheld_drains.lock().unwrap().remove(&block);
                 self.set_edit_aside(sequence, block, why).await
             }
-            Err(error) => Err(error),
+            Err(error) => {
+                let why = self.unread_waiting(&pending, error).await?;
+                if why == Misread::Damaged {
+                    self.refs.found_damaged(sequence);
+                }
+                Ok(Drained::Unread { block, why })
+            }
         }
+    }
+
+    /// Why what `pending` holds does not read here, so that it is never sent, where that is what
+    /// `error` is of, and `error` otherwise. A damaged object may read as missing (`FileStore`), and
+    /// the server may have it, the answer to an earlier send lost: it is asked first.
+    async fn unread_waiting(
+        &self,
+        pending: &Pending,
+        error: ClientError,
+    ) -> Result<Misread, ClientError> {
+        if let ClientError::MissingObject(hash)
+        | ClientError::Store(StoreError::MissingObject(hash)) = error
+            && (hash == pending.commit.hash() || pending.chunks.contains(&hash))
+        {
+            return match self.try_fetch(hash).await? {
+                true => Err(error),
+                false => Ok(Misread::Damaged),
+            };
+        }
+        let content = (self.commits.get(pending.commit))
+            .and_then(|commit| self.commits.vault().objects(&commit.manifest));
+        let why = content.err().map(ClientError::from);
+        why.and_then(|why| why.misread()).ok_or(error)
     }
 
     /// Whether sending the same change again cannot get past the refusal `code`: the change itself
