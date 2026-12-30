@@ -17,7 +17,6 @@ pub(crate) const HANDLE_REACH: f32 = HANDLE_RADIUS + 3.0;
 pub(crate) const TOUCH_HANDLE_REACH: f32 = 22.0;
 pub(crate) const ROTATE_OFFSET: f32 = 28.0;
 pub(crate) const IMPORT_CASCADE_OFFSET: f32 = 24.0;
-pub(crate) const FRAME_LABEL_HEIGHT: f32 = 20.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct WorldRect {
@@ -271,12 +270,12 @@ pub(crate) fn embedded_region(frame: Option<WorldRect>, extent: Option<WorldRect
     }
 }
 
-pub(crate) fn frame_label_hit(entity: &CanvasEntity, point: CanvasPoint, scale: f32) -> bool {
+/// Whether `point` is on the name over a frame, `height` high on the canvas.
+pub(crate) fn frame_label_hit(entity: &CanvasEntity, point: CanvasPoint, height: f32) -> bool {
     if !entity.is_frame() {
         return false;
     }
     let bounds = entity_bounds(entity);
-    let height = FRAME_LABEL_HEIGHT / scale.max(f32::EPSILON);
     point.x >= bounds.min.x
         && point.x <= bounds.max.x
         && point.y >= bounds.min.y - height

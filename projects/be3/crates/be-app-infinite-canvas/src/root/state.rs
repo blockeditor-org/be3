@@ -19,7 +19,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::ValueDrag;
+use be_sdk_beui::beui::styled::{Size, ValueDrag, use_text_room};
 use be_sdk_beui::beui::{Color32, PointerId, PointerPress, Pos2, Rect, Thumbhash, Vec2, pos2};
 use be_sdk_beui::{
     Arrival, BlockFilter, ChildState, Editor, EditorExt, Entered, InteractionMode, LiveExt,
@@ -637,6 +637,8 @@ pub(crate) fn selection_of(block: Uuid) -> Vec<Uuid> {
         .unwrap_or_default()
 }
 
+const FRAME_LABEL_HEIGHT: Size = Size::Custom(20.0);
+
 #[derive(Clone, Copy)]
 pub(crate) struct CanvasState {
     cells: Stored<CanvasCells>,
@@ -681,6 +683,8 @@ pub(crate) struct CanvasState {
     pub(crate) people: Memo<Vec<(Person, CanvasCursor)>>,
     own_stroke: Memo<Option<Uuid>>,
     strokes: Memo<Vec<Uuid>>,
+    /// How high the name over each frame is, on the screen.
+    pub(crate) frame_label: Memo<Size>,
 }
 
 impl CanvasState {
@@ -890,6 +894,7 @@ impl CanvasState {
             people: editor.people(),
             own_stroke,
             strokes,
+            frame_label: use_text_room(FRAME_LABEL_HEIGHT),
         };
         content.on_gesture_ended(move |ended| state.gesture_ended(ended));
         state
@@ -2227,10 +2232,11 @@ impl CanvasState {
             .find(|entity| hit_entity(entity, point, radius))
             .map(|entity| entity.id)
             .or_else(|| {
+                let label = self.frame_label.get_untracked().px() / scale;
                 self.entities.frames().with_untracked(|frames| {
                     let hit = |entity: &&CanvasEntity| {
                         !entity.hidden
-                            && (frame_label_hit(entity, point, scale)
+                            && (frame_label_hit(entity, point, label)
                                 || hit_entity(entity, point, radius))
                     };
                     frames.iter().rev().find(hit).map(|entity| entity.id)

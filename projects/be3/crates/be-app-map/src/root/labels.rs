@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Color32, FontId, Pos2, Rect, TextAlign, TextLayout, Vec2};
+use be_sdk_beui::beui::{Color32, FontId, Pos2, Rect, TextAlign, TextLayout, TextScale, Vec2};
 
 use crate::geo::MapView;
 use crate::tiles::TileId;
@@ -101,7 +101,7 @@ pub(crate) fn candidates(
     sources: &[TileId],
     view: MapView,
     measures: &Measures,
-    pixels_per_point: f32,
+    (text_scale, pixels_per_point): (TextScale, f32),
 ) -> Vec<Label> {
     let mut found = Vec::new();
     for source in sources {
@@ -129,14 +129,15 @@ pub(crate) fn candidates(
         .map(|(label, at)| {
             let occurrence = occurrences.entry(label.text.as_str()).or_default();
             *occurrence += 1;
+            let font_size = label.font_size * text_scale.get();
             Label {
                 key: LabelKey {
                     text: label.text.clone(),
                     occurrence: *occurrence,
                 },
                 at,
-                size: measures.size(&label.text, label.font_size, pixels_per_point),
-                font_size: label.font_size,
+                size: measures.size(&label.text, font_size, pixels_per_point),
+                font_size,
                 color: Color32::from_rgb(label.color[0], label.color[1], label.color[2]),
             }
         })
