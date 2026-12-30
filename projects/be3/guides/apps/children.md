@@ -452,7 +452,9 @@ nothing but its `Docking`.
   has that size (`DockHosted::unturned`), and the root's dock hears of each body how it is
   drawn as a settle finds that changed (`Children::take_turned_bars`, which `DockBarRoom` says:
   `DockBarControl::body_drawn`), so until it is drawn turned the bar
-  shows where and as it did, for `LATE_PICTURE` at most.
+  shows where and as it did, for `LATE_PICTURE` at most. One of a page behind another, whose place
+  turned with the bar of the page in front, is drawn ahead: the root places it out of sight until it is
+  drawn turned (`turned_ahead` in be-root's `guest/dock.rs`), so it is right from its page's first frame.
 - A child keeps its child id while its body moves between views, and one
   placed in a dock tab's body, with a dock of its own or not, stays open while
   its placer holds the tab (`DockHold`), hidden or shown, and while the placer
