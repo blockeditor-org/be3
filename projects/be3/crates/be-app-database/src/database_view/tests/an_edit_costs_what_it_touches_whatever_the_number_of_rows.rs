@@ -1,6 +1,6 @@
 use super::*;
 use crate::database_view::groups::PLACED;
-use be_type_database::database_view::{DatabaseViewSort, FilterCondition, SortDirection};
+use be_type_database::database_view::FilterCondition;
 
 const EDITS: [&str; 6] = ["letter", "sorted", "hidden", "grouped", "added", "deleted"];
 
@@ -49,11 +49,8 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
     fixture
         .harness
         .edit::<DatabaseContent>(Some(database), &edit);
+    fixture.sort_by(Some(rank), SortDirection::Ascending);
     for edit in [
-        DatabaseView::set_sort(Some(DatabaseViewSort {
-            column: rank.into(),
-            direction: SortDirection::Ascending,
-        })),
         DatabaseView::set_group_by(Some(status.into())),
         DatabaseView::add_filter(Some(name.into()), FilterCondition::Contains("Row".into())).1,
         DatabaseView::set_kind(kind),
