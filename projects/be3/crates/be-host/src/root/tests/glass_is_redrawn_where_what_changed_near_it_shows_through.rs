@@ -32,6 +32,7 @@ fn glass_is_redrawn_where_what_changed_near_it_shows_through() {
         ];
         changed_area(&drawn, &shown, EYE)
             .expect("the same order")
+            .shown
             .bounds()
     };
     let near = changed(glass(pane(300.0, 600.0, false)), 280.0);

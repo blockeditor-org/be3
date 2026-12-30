@@ -479,7 +479,8 @@ pub struct Glass {
 }
 
 /// Where a frame is drawn as far as glass is drawn over it, and the copy of that which glass reads.
-/// It holds nothing between frames: whatever is shown of it is drawn first.
+/// Between frames it holds only what was kept (`Glass::keep`): whatever else is shown of it is drawn
+/// first.
 pub struct Picture {
     device: wgpu::Device,
     size: (u32, u32),
@@ -739,13 +740,13 @@ impl Glass {
             "a picture with glass",
             size,
             1,
-            drawn | wgpu::TextureUsages::COPY_SRC,
+            drawn | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
         );
         let behind = texture(
             "behind glass",
             size,
             levels,
-            drawn | wgpu::TextureUsages::COPY_DST,
+            drawn | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
         );
         let part = |side: u32| side.div_ceil(SOFT);
         let soft = texture("behind frost", (part(size.0), part(size.1)), 1, drawn);
@@ -979,9 +980,21 @@ impl Glass {
         }
     }
 
+    /// Has what is drawn so far within `areas`, in whole pixels, be what is behind the slab drawn
+    /// next. It stays that until something else is kept there, so a later frame may draw another slab
+    /// over it, or have it `put_back`.
+    pub fn keep(&self, encoder: &mut wgpu::CommandEncoder, picture: &Picture, areas: &[Rect]) {
+        copy(encoder, &picture.texture, &picture.behind, areas);
+    }
+
+    /// Has `picture` show within `areas` what was kept there last.
+    pub fn put_back(&self, encoder: &mut wgpu::CommandEncoder, picture: &Picture, areas: &[Rect]) {
+        copy(encoder, &picture.behind, &picture.texture, areas);
+    }
+
     /// Draws slab `slab` of `laid` over what `picture` holds, within `damage`, in whole pixels of
-    /// it, no part over another. All that lies under the slab is drawn already there and in `seen`,
-    /// which is as far around what is behind it shows through it there.
+    /// it, no part over another. What lies under the slab is drawn there and kept in `seen`, which is
+    /// as far around what is behind it shows through it there.
     pub fn draw(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -991,7 +1004,7 @@ impl Glass {
         damage: &[Rect],
         seen: &[Rect],
     ) {
-        self.copy_behind(encoder, picture, laid, seen);
+        self.halve(encoder, picture, laid, seen);
         let parts = &laid.slabs[slab];
         if let Some(aside) = parts.softened {
             self.soften(encoder, picture, laid, slab, damage, aside);
@@ -1065,8 +1078,8 @@ impl Glass {
         }
     }
 
-    /// Copies what is drawn so far of `areas` for glass to read, and halves it over and over.
-    fn copy_behind(
+    /// Halves what is kept of `areas` over and over.
+    fn halve(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         picture: &Picture,
@@ -1075,27 +1088,6 @@ impl Glass {
     ) {
         if areas.is_empty() {
             return;
-        }
-        for area in areas {
-            let part = |texture| wgpu::TexelCopyTextureInfo {
-                texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d {
-                    x: area.min.x as u32,
-                    y: area.min.y as u32,
-                    z: 0,
-                },
-                aspect: wgpu::TextureAspect::All,
-            };
-            encoder.copy_texture_to_texture(
-                part(&picture.texture),
-                part(&picture.behind),
-                wgpu::Extent3d {
-                    width: area.width() as u32,
-                    height: area.height() as u32,
-                    depth_or_array_layers: 1,
-                },
-            );
         }
         for (level, pair) in picture.levels.windows(2).take(laid.levels).enumerate() {
             let [(_, larger), (view, _)] = pair else {
@@ -1120,6 +1112,36 @@ impl Glass {
                 }
             }
         }
+    }
+}
+
+/// Copies `areas`, in whole pixels, of one texture to where they are in another.
+fn copy(
+    encoder: &mut wgpu::CommandEncoder,
+    from: &wgpu::Texture,
+    to: &wgpu::Texture,
+    areas: &[Rect],
+) {
+    for area in areas {
+        let part = |texture| wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d {
+                x: area.min.x as u32,
+                y: area.min.y as u32,
+                z: 0,
+            },
+            aspect: wgpu::TextureAspect::All,
+        };
+        encoder.copy_texture_to_texture(
+            part(from),
+            part(to),
+            wgpu::Extent3d {
+                width: area.width() as u32,
+                height: area.height() as u32,
+                depth_or_array_layers: 1,
+            },
+        );
     }
 }
 

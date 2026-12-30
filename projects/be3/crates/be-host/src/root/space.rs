@@ -399,7 +399,7 @@ impl Pictured {
         window::keep_glass(&was, &mut layers, eye);
         let changed = window::changed_area(&was, &layers, eye);
         drop(was);
-        let changed = glazed || changed.is_none_or(|area| !area.is_empty());
+        let changed = glazed || changed.is_none_or(|changed| !changed.shown.is_empty());
         *self.drawn.borrow_mut() = layers;
         let gpu = gpu?;
         let largest = gpu.device.limits().max_texture_dimension_2d;
