@@ -2403,6 +2403,7 @@ fn finds(text: &str, paths: &[&str]) {
     };
     crate::wait_until(&format!("found {paths:?} for {text}"), |shared| {
         let mut found: Vec<String> = crate::names::found(shared, &ask)
+            .blocks
             .into_iter()
             .map(|block| [block.folders, vec![block.name]].concat().join("/"))
             .collect();

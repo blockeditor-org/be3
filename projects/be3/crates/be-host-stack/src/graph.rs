@@ -1734,7 +1734,9 @@ impl Graph {
             }
         }
         self.placed(block, &references);
-        self.referenced.insert(block, references);
+        if self.referenced.insert(block, references).is_none() {
+            self.nodes.holds_anew();
+        }
     }
 
     /// Notes the children `parent` listed and does not in `now` though its head, from before they
@@ -1759,6 +1761,7 @@ impl Graph {
         self.let_go
             .retain(|(from, child)| *from != parent || !now.contains(child));
         self.let_go.extend(gone);
+        self.nodes.holds_anew();
     }
 
     fn placed(&mut self, parent: Uuid, references: &[Uuid]) {
@@ -1775,6 +1778,7 @@ impl Graph {
             !placed
         });
         for child in taken {
+            self.nodes.holds_anew();
             self.listings.check(child);
             if self.placed_recently.len() == PLACED_REMEMBERED {
                 self.placed_recently.pop_front();
@@ -1850,6 +1854,7 @@ impl Graph {
     /// read again.
     pub fn forget_references(&mut self, block: Uuid) {
         if self.referenced.remove(&block).is_some() {
+            self.nodes.holds_anew();
             self.to_read_changed = true;
             if let Some(node) = self.nodes.get(&block)
                 && let (Some(head), Some(references)) = (node.head, node.references.clone())
@@ -1973,6 +1978,9 @@ impl Graph {
         self.unreadable.remove(&block);
         self.retrying.remove(&block);
         self.read.insert(block, (head, references.clone()));
+        if self.nodes.holds_some(block) {
+            self.nodes.holds_anew();
+        }
         if self.referenced.contains_key(&block) {
             return;
         }
@@ -2416,8 +2424,14 @@ impl Graph {
             }
         };
         if changed {
+            self.nodes.holds_anew();
             self.moved();
         }
+    }
+
+    /// Counts what changes which blocks are deleted (`deletions`).
+    pub fn holdings(&self) -> u64 {
+        self.nodes.holdings()
     }
 
     /// Tells which blocks are deleted: one for all that are asked about together.

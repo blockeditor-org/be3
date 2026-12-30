@@ -245,9 +245,10 @@ fn AnchoredPopover(
         false => ColorRole::None,
     };
     let border = move || drawn.get().then_some(Border::DEFAULT);
-    // Every dismissal closes it. `Dismiss::WithParent` cannot come: the layer it hangs in
+    // Every dismissal asks for it to close, and it goes away with what asked for it.
+    // `Dismiss::WithParent` cannot come: the layer it hangs in
     // (`ChildPopover`'s inert holder) is never dismissed and closes only by going away.
-    let open = Binding::new(true, move |open: bool| {
+    let open = Binding::new(move || true, move |open: bool| {
         if !open {
             on_dismiss.call(());
         }

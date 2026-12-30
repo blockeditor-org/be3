@@ -1104,8 +1104,8 @@ index and search it locally.
 
 `be-host-stack/src/names.rs` finds a block by name among all this account may
 view, shown here or not. Each search wanted that is within no block is answered from it
-(`Seen::named`, made again as the table or the graph moves), of its `types` alone if it names some: at most 50
-(`NamedBlock`), each with the names of the blocks it lies in, the outermost
+(`Seen::named`), of its `types` alone if it names some: at most 50
+(`NamedBlock`), and whether there are `more`, each with the names of the blocks it lies in, the outermost
 first. Each word of the text must start a word of the block's name or of one
 above it ("bud coast" finds Coast/Budget); words are cut and folded as the
 search index's are. Whole names come first, then blocks with every word in
@@ -1119,6 +1119,8 @@ opened here.
   refs note each summary kept or dropped (`Refs::take_touched`), and the worker
   reads those into the table, 500 a pass and only once the listings it shows
   are in. A row whose key is not here is read again as keys arrive.
+- **When a search is answered again.** As a row changes, or which blocks are deleted, all it reads of
+  the graph (`Graph::holdings`). What a block holds is neither, so an edit runs no search again.
 - **Whether it is whole.** A search says it is `listing` while a tree is still to be listed or
   what was listed to be read, so more names may come; offline it holds all this device knows.
 - **What fills it.** The server is asked once for the whole tree of each entry

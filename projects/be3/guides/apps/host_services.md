@@ -301,7 +301,9 @@ closed as its page goes out of sight, as when what was picked opens over it on a
 hears nothing of its children then. The view takes the keyboard as it opens, so typing reaches the
 picker at once. `picked` gets the block, or nothing when cancelled; a pick
 that failed is reported to the host (Reporting a failure) and `picked` hears
-nothing of it either. A new pick replaces the one before.
+nothing of it either. A new pick replaces the one before. One that makes a block as it is closed
+or replaced goes out of sight and still answers once the block is there: the picker says so with
+`EditorState::handles_dismiss`, and is asked to close instead of being taken away.
 Tests:
 `BeuiTest::placed_picker()` and `answer_picker(pick)`.
 
