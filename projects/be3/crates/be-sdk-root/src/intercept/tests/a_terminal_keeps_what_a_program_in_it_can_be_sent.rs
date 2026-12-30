@@ -75,14 +75,14 @@ fn a_terminal_keeps_what_a_program_in_it_can_be_sent() {
         assert_eq!(hears(false, true, chord), Some(SESSION), "{chord:?}");
     }
 
-    // It goes by a word where text is typed too.
+    // It goes by a word in a text with a caret too.
     let word = (Key::ArrowLeft, ALT);
-    let types = Hearer {
+    let text = Hearer {
         at: Some((PROGRAM, PROGRAM_SURFACE)),
-        types: true,
+        caret: true,
         ..Hearer::default()
     };
     assert_eq!(hears(true, false, word), Some(DOCK));
     assert_eq!(hears(true, true, word), Some(PROGRAM));
-    assert_eq!(heard_with(true, types, word), Some(PROGRAM));
+    assert_eq!(heard_with(true, text, word), Some(PROGRAM));
 }

@@ -7,11 +7,17 @@ use crate::node::NodeId;
 
 pub type ImeSink = Rc<dyn Fn(Vec<Input>)>;
 
-pub fn begin(node: NodeId, sink: ImeSink) {
+pub fn begin(node: NodeId, caret: bool, sink: ImeSink) {
     #[cfg(target_arch = "wasm32")]
-    web::begin(node, sink);
+    web::begin(node, caret, sink);
     #[cfg(not(target_arch = "wasm32"))]
-    let _ = (node, sink);
+    let _ = (node, caret, sink);
+}
+
+/// Whether the node a text session runs for is a text with a caret.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn has_caret() -> bool {
+    web::has_caret()
 }
 
 pub fn end(node: NodeId) {
@@ -83,10 +89,16 @@ mod web {
         _listeners: Vec<Listener>,
     }
 
+    struct Session {
+        node: NodeId,
+        caret: bool,
+        sink: ImeSink,
+    }
+
     thread_local! {
         static AGENT: RefCell<Option<Agent>> = const { RefCell::new(None) };
         static MIRROR: RefCell<ImeMirror> = RefCell::new(ImeMirror::default());
-        static SESSION: RefCell<Option<(NodeId, ImeSink)>> = const { RefCell::new(None) };
+        static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
     }
 
     fn deliver(change: impl FnOnce(&mut ImeMirror, &mut Vec<Input>)) {
@@ -95,7 +107,7 @@ mod web {
         if events.is_empty() {
             return;
         }
-        let sink = SESSION.with(|session| session.borrow().as_ref().map(|(_, sink)| sink.clone()));
+        let sink = SESSION.with(|session| session.borrow().as_ref().map(|held| held.sink.clone()));
         if let Some(sink) = sink {
             sink(events);
             beui_reactive::flush();
@@ -180,14 +192,18 @@ mod web {
         }
     }
 
-    pub(super) fn begin(node: NodeId, sink: ImeSink) {
+    pub(super) fn has_caret() -> bool {
+        SESSION.with(|session| session.borrow().as_ref().is_some_and(|held| held.caret))
+    }
+
+    pub(super) fn begin(node: NodeId, caret: bool, sink: ImeSink) {
         let (Some(agent), Some(host)) = (agent(), crate::dom::dom(node)) else {
             return;
         };
         let moved = SESSION.with(|session| {
             let mut session = session.borrow_mut();
-            let moved = session.as_ref().is_none_or(|(held, _)| *held != node);
-            *session = Some((node, sink));
+            let moved = session.as_ref().is_none_or(|held| held.node != node);
+            *session = Some(Session { node, caret, sink });
             moved
         });
         if moved {
@@ -211,7 +227,7 @@ mod web {
             session
                 .borrow()
                 .as_ref()
-                .is_some_and(|(held, _)| *held == node)
+                .is_some_and(|held| held.node == node)
         });
         let Some(agent) = agent().filter(|_| current) else {
             return;
@@ -244,7 +260,7 @@ mod web {
     pub(super) fn end(node: NodeId) {
         let ended = SESSION.with(|session| {
             let mut session = session.borrow_mut();
-            if session.as_ref().is_some_and(|(held, _)| *held == node) {
+            if session.as_ref().is_some_and(|held| held.node == node) {
                 *session = None;
                 true
             } else {

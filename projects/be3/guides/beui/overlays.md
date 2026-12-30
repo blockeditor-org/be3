@@ -580,9 +580,10 @@ along it, the finger scrolls. Where a hold selects, moving on from it lifts all 
 `capture_presses` on an `Interactive` around a control wins its presses from a
 pressable surface around it (a tab's close cross); a surface with
 `leaves_controls` leaves every control inside it its own (a collection's entry). An `Interactive` with `claims` takes every
-press in an area while given modifiers are held, before `capture_presses` and
+press in an area while given modifiers are held, or every one of a given button, before `capture_presses` and
 outermost first, and the press never reaches a forwarding catcher beneath: that
-is how the window manager takes Super+drag from apps and Wayland programs.
+is how the window manager takes Super+drag from apps and Wayland programs, and a dock the mouse's
+back button over a page it goes back from.
 `on_press_outside` hears a press outside an `Interactive` at the moment a press
 outside asks layers to close (`Document::pressed_outside` does both). An
 `Interactive` with `drawing` is a pen canvas a finger can't reach while

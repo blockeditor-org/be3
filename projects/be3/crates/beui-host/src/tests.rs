@@ -542,6 +542,7 @@ mod a_page_switched_to_is_there_at_once_and_goes_back_where_it_did;
 mod a_page_taken_by_a_back_gesture_on_its_way_back_goes_on_from_where_it_is;
 mod a_page_takes_no_press_while_it_is_covered;
 mod a_page_tells_the_places_above_it_and_hears_which_is_picked;
+mod a_page_that_does_not_close_going_back_is_never_out_of_sight;
 mod a_page_that_opens_is_covered_until_its_bars_are_there_too;
 mod a_page_that_stays_lies_on_glass_of_its_own;
 mod a_page_that_turns_whole_as_it_slides_in_is_there_and_slides_on;
@@ -854,6 +855,7 @@ mod a_tab_closed_while_a_pane_shows_what_it_left_gives_the_keyboard_back;
 mod a_tab_dragged_from_one_hosted_dock_window_onto_anothers_bar_joins_it;
 mod a_tab_dragged_from_one_window_onto_another_windows_bar_joins_it;
 mod a_tab_dragged_into_another_pane_hears_its_content_take_the_keyboard;
+mod a_tab_dropped_at_an_edge_of_a_page_over_another_lands_beside_its_whole_tab;
 mod a_tab_dropped_in_the_frame_it_last_moved_lands_where_it_was_let_go;
 mod a_tab_dropped_where_windows_overlap_joins_the_one_on_top;
 mod a_tab_given_the_keyboard_takes_it_whether_the_dock_has_it_yet;
@@ -861,6 +863,7 @@ mod a_tab_held_still_keeps_the_place_it_shows;
 mod a_tab_hidden_while_it_has_the_focus_hands_the_focus_to_the_tab_shown;
 mod a_tab_let_go_on_the_middle_of_another_goes_into_it;
 mod a_tab_let_go_while_the_page_parts_for_it_goes_on_from_there;
+mod a_tab_of_pages_over_one_another_is_named_after_the_one_shown;
 mod a_tab_opened_from_a_menu_takes_the_keyboard_once_it_shows;
 mod a_tab_past_the_edge_of_a_narrow_inspectors_strip_scrolls_into_view_and_opens;
 mod a_tab_picked_from_the_switcher_takes_the_keyboard_once_it_shows;
@@ -1013,6 +1016,7 @@ mod accessibility_exposes_and_operates_a_button;
 mod accessibility_reports_and_steps_a_slider;
 mod accessibility_updates_leave_the_tree_a_fresh_build_would_make;
 mod activation_requires_a_matching_release_and_escape_cancels_it;
+mod alt_and_an_arrow_go_by_a_word_in_a_text_only_read;
 mod alt_arrows_walk_the_simulated_screen_reader_through_the_document;
 mod alt_dragging_a_tab_floats_it_in_a_window_over_the_pane_it_left;
 mod an_action_placed_at_a_node_answers_only_while_the_focus_is_inside_it;
@@ -1563,6 +1567,7 @@ mod the_simulated_mouse_opens_the_on_screen_keyboard_and_fingers_type_on_it;
 mod the_software_keyboard_covers_the_share_of_the_screen_it_is_set_to;
 mod the_switch_between_tabs_names_the_document_of_an_editor_that_joined;
 mod the_switcher_lists_the_documents_of_the_tab_shown_then_the_other_tabs;
+mod the_systems_back_goes_back_a_page_beside_other_panes_too;
 mod the_theme_follows_the_preferences_after_the_first_component_that_asked_for_it_goes;
 mod the_top_layer_takes_a_click_over_the_layer_below;
 mod the_window_follows_the_title_and_clear_color_of_its_root;
@@ -4618,6 +4623,9 @@ struct Stack {
     whole: Signal<Vec<u64>>,
     /// The pages that hold a dock of their own, which joins.
     joins: Signal<Vec<u64>>,
+    /// The pages that do not close when asked, and those that back does not close.
+    keeps: Signal<Vec<u64>>,
+    stays: Signal<Vec<u64>>,
     /// Which page's tab the next one opens in.
     opens_in: Signal<Option<dock::DockOpensIn<u64>>>,
     /// The places each page says it is in, and those of them picked.
@@ -4647,6 +4655,8 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
     let open = create_signal(open);
     let whole = create_signal(Vec::<u64>::new());
     let joins = create_signal(Vec::<u64>::new());
+    let keeps = create_signal(Vec::<u64>::new());
+    let stays = create_signal(Vec::<u64>::new());
     let opens_in = create_signal(None::<dock::DockOpensIn<u64>>);
     let paths = create_signal(HashMap::<u64, Vec<dock::DockPathPlace>>::default());
     let went = create_signal(Vec::new());
@@ -4679,10 +4689,13 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
                                 .get_untracked()
                                 .map(|opens| opens.map(|from| dock::DockId::of(&from)))}
                                 path={move || paths.with(|paths| paths.get(&id).cloned().unwrap_or_default())}
+                                back_closes={!stays.with_untracked(|stays| stays.contains(&id))}
                                 on_path={move |place| went.update(|went| went.push((id, place)))}
                                 on_close={move || {
                                     closed.update(|closed| closed.push(TabId::new(id)));
-                                    open.update(|open| open.retain(|other| *other != id));
+                                    if !keeps.with(|keeps| keeps.contains(&id)) {
+                                        open.update(|open| open.retain(|other| *other != id));
+                                    }
                                 }}
                             >
                                 <OpeningPage id whole joins pressed typed />
@@ -4702,6 +4715,8 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
         open,
         whole,
         joins,
+        keeps,
+        stays,
         opens_in,
         paths,
         went,

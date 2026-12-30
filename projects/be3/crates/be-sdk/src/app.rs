@@ -173,7 +173,7 @@ pub struct Frame {
     pub marks: Vec<Rect>,
     pub marks_painted: Vec<Rect>,
     pub drawing: Vec<Rect>,
-    pub claims: Vec<Claim>,
+    pub claims: Vec<be_sdk_api::PressClaim>,
     pub keeps_focus: Vec<Rect>,
     pub window: WindowRequests,
     pub description: Option<be_sdk_api::Description>,
@@ -199,12 +199,6 @@ pub struct Frame {
 pub struct Anchored {
     pub view: ViewId,
     pub placement: AnchoredPlacement,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Claim {
-    pub modifiers: be_sdk_api::Modifiers,
-    pub rect: Rect,
 }
 
 #[cfg(target_arch = "wasm32")]

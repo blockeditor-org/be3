@@ -1,7 +1,7 @@
 use be_lib_geometry::{Pos2, Rect, Vec2};
 use beui_tree::reactive::{IntoProp, Memo, Prop, ReadSignal, Signal};
 
-use crate::input::Modifiers;
+use crate::input::{Modifiers, PointerButton};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HitRegion(Vec<Rect>);
@@ -143,6 +143,8 @@ impl IntoProp<Area> for ReadSignal<bool> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Claim {
     pub modifiers: Modifiers,
+    /// The button whose presses it takes: any for none.
+    pub button: Option<PointerButton>,
     pub area: Area,
 }
 
@@ -150,6 +152,7 @@ impl Claim {
     pub fn always(area: impl Into<Area>) -> Self {
         Self {
             modifiers: Modifiers::NONE,
+            button: None,
             area: area.into(),
         }
     }
@@ -157,7 +160,19 @@ impl Claim {
     pub fn holding(modifiers: Modifiers, area: impl Into<Area>) -> Self {
         Self {
             modifiers,
+            button: None,
             area: area.into(),
         }
+    }
+
+    pub fn of_button(button: PointerButton, area: impl Into<Area>) -> Self {
+        Self {
+            button: Some(button),
+            ..Self::always(area)
+        }
+    }
+
+    pub fn takes(&self, held: Modifiers, button: PointerButton) -> bool {
+        held.holds(self.modifiers) && self.button.is_none_or(|taken| taken == button)
     }
 }

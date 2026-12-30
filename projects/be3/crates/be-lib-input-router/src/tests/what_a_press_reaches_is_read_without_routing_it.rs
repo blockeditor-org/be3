@@ -10,13 +10,13 @@ fn what_a_press_reaches_is_read_without_routing_it() {
     let mut router = Router::new(ROOT);
     let at = pos2(250.0, 250.0);
     assert_eq!(
-        router.reaches(&test, Pointer::Mouse, at),
+        router.reaches(&test, Pointer::Mouse, PointerButton::Primary, at),
         Some(EDITOR),
         "the surface under it"
     );
     router.route(&test, Input::Modifiers(Modifiers::LOGO));
     assert_eq!(
-        router.reaches(&test, Pointer::Mouse, at),
+        router.reaches(&test, Pointer::Mouse, PointerButton::Primary, at),
         Some(CANVAS),
         "the placer claiming it with Super held"
     );
@@ -24,11 +24,14 @@ fn what_a_press_reaches_is_read_without_routing_it() {
     router.route(&test, press(50.0, 50.0, true));
     let held = router.pressed();
     assert_eq!(
-        router.reaches(&test, Pointer::Mouse, at),
+        router.reaches(&test, Pointer::Mouse, PointerButton::Primary, at),
         held,
         "the surface the mouse's held press is for, wherever it lands"
     );
     assert_eq!(router.pressed(), held, "reading it routes nothing");
     router.route(&test, press(50.0, 50.0, false));
-    assert_eq!(router.reaches(&test, Pointer::Mouse, at), Some(EDITOR));
+    assert_eq!(
+        router.reaches(&test, Pointer::Mouse, PointerButton::Primary, at),
+        Some(EDITOR)
+    );
 }

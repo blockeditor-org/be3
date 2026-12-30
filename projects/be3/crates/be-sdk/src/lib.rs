@@ -47,7 +47,7 @@ pub mod toolkit;
 mod wasm;
 mod wire;
 
-pub use app::{Anchored, App, Claim, Frame, Opening, ShownView, ViewHandler, fitted_pixels};
+pub use app::{Anchored, App, Frame, Opening, ShownView, ViewHandler, fitted_pixels};
 #[cfg(target_arch = "wasm32")]
 pub use app::{PaintTarget, SurfaceGpu, surface_gpu};
 pub use asked::{Asked, Task};
@@ -78,15 +78,15 @@ pub use be_sdk_api::{
     NotificationSignal, NotificationUrgency, NotifyMode, Occluder, OfferedLevel, OpenArtifact,
     OpenExport, OpenPicker, OpenProgram, OpenRename, PastedBlock, PenPhase, PickableWindow,
     PickedBlock, Picture, PlayerCommand, PointerButton, PointerDevice, Pointing, PowerAction,
-    PowerAvailability, Press, PreviewImage, ProgramAction, ProgramCatalog, RemapState, ResizeMode,
-    Revision, RevisionsPage, Rotation, ScreenPlacement, ScrollDelta, SecretText, SessionEnd,
-    ShareLink, ShellDialog, Stepped, Stopped, StoredHead, SurfaceRect, TemplateCategory,
-    TemplateDescriptor, TerminalHostBe, TerminalHostDownload, TerminalHostFile, TerminalHostSource,
-    TimedInput, TopBar, TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest,
-    TrayStatus, TrayToggle, Unreadable, VersionBranch, VersionChange, VersionChangeKind,
-    VersionCommand, VersionCommit, VersionOperation, VersionStatus, ViewChange, ViewState, Watched,
-    WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WindowKind,
-    WindowOrigin, WindowRequests,
+    PowerAvailability, Press, PressClaim, PreviewImage, ProgramAction, ProgramCatalog, RemapState,
+    ResizeMode, Revision, RevisionsPage, Rotation, ScreenPlacement, ScrollDelta, SecretText,
+    SessionEnd, ShareLink, ShellDialog, Stepped, Stopped, StoredHead, SurfaceRect,
+    TemplateCategory, TemplateDescriptor, TerminalHostBe, TerminalHostDownload, TerminalHostFile,
+    TerminalHostSource, TimedInput, TopBar, TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem,
+    TrayRequest, TrayStatus, TrayToggle, Unreadable, VersionBranch, VersionChange,
+    VersionChangeKind, VersionCommand, VersionCommit, VersionOperation, VersionStatus, ViewChange,
+    ViewState, Watched, WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus,
+    WindowKind, WindowOrigin, WindowRequests,
 };
 pub use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, HostTransform, HostView, ParentView, View, ViewAnchor,

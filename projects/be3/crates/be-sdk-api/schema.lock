@@ -1913,10 +1913,6 @@ struct PresentedFrame
   4 loading
   5 effects
 
-struct PressClaim
-  1 modifiers
-  2 rect
-
 struct PreviewImage
   1 image
   2 width

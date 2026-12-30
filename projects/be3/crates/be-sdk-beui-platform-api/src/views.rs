@@ -2,7 +2,7 @@ use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use be_sdk::{Claim, EffectSlab, FrameSpec, ViewId, ViewPlacement, ViewRef};
+use be_sdk::{EffectSlab, FrameSpec, PressClaim, ViewId, ViewPlacement, ViewRef};
 use beui::window::{HostPlacement, WindowPlacement};
 use beui::{Rect, Sides, Vec2};
 use beui_core::context::{Context, WindowOpening};
@@ -52,7 +52,7 @@ pub struct Report {
     pub marks: Vec<Rect>,
     pub marks_painted: Vec<Rect>,
     pub drawing: Vec<Rect>,
-    pub claims: Vec<Claim>,
+    pub claims: Vec<PressClaim>,
     /// Where a press leaves the keyboard with the app's view that has it.
     pub keeps_focus: Vec<Rect>,
     pub fitted: Option<Vec2>,

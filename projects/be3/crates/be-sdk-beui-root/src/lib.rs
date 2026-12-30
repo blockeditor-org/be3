@@ -46,7 +46,7 @@ use std::{
 use be_lib_geometry::Pos2;
 use be_lib_layers::{Area, Layer, LayerId, PressAreas, Surface};
 use be_lib_ui_types::effect::EffectSlab;
-use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
+use be_lib_ui_types::{ClipItem, Fonts, ImeArea, PressClaim};
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
@@ -67,8 +67,7 @@ use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
 use beui_runner::{Incoming, Runner};
 use beui_types::geometry::Region;
 use beui_types::{
-    ActionInfo, Color32, HostTransform, Modifiers, NodeId, Preferences, Rect, Sides, Vec2,
-    WindowId, vec2,
+    ActionInfo, Color32, HostTransform, NodeId, Preferences, Rect, Sides, Vec2, WindowId, vec2,
 };
 
 /// What the surfaces of one root drawn with beui share.
@@ -463,9 +462,8 @@ struct Showing {
 struct Areas {
     /// Its overlays (`BeuiSurface::overlay_area`).
     overlays: Vec<Rect>,
-    /// Where it takes a press while the modifiers are held, ahead of what is placed over it
-    /// (`PressAreas::claims`).
-    claims: Vec<(Modifiers, Rect)>,
+    /// Where it takes a press ahead of what is placed over it (`PressAreas::claims`).
+    claims: Vec<PressClaim>,
     /// Where a press leaves the keyboard where it is (`PressAreas::keeps_focus`).
     keeps_focus: Vec<Rect>,
 }
@@ -640,7 +638,10 @@ impl BeuiSurface {
             handles_back: self.requests().handles_back,
             presses: PressAreas {
                 claims: claims
-                    .map(|(modifiers, rect)| (*modifiers, self.pixels(*rect)))
+                    .map(|claim| PressClaim {
+                        rect: self.pixels(claim.rect),
+                        ..*claim
+                    })
                     .collect(),
                 keeps_focus: keeps.map(|rect| self.pixels(*rect)).collect(),
             },

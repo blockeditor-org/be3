@@ -461,13 +461,6 @@ pub mod types {
         pub card: bool,
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct PressClaim {
-        pub modifiers: Modifiers,
-        pub rect: be_lib_geometry::Rect,
-    }
-
     /// A panel of the host's own that an editor can show or place.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
@@ -838,7 +831,7 @@ pub mod types {
         /// Where the view has surfaces a pen draws on, and a finger only while the person lets
         /// fingers draw (`preferences.canvas-touch`).
         pub drawing: Vec<be_lib_geometry::Rect>,
-        pub claims: Vec<PressClaim>,
+        pub claims: Vec<be_lib_ui_types::PressClaim>,
         /// Where a press leaves the keyboard with the app's view that has it (a tool bar in a view
         /// of its own, beside the text it is for).
         pub keeps_focus: Vec<be_lib_geometry::Rect>,
@@ -2027,7 +2020,8 @@ pub mod types {
         GoTo(DockGoTo),
     }
 
-    /// `place` counts in the `path` of `tab`.
+    /// `place` counts in the `path` of `tab`. The path may have changed since: its owner ignores a
+    /// place that is gone.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockGoTo {
@@ -5469,7 +5463,7 @@ pub use types::{
     ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorShown, EditorState, Failure,
     Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
     HostView, InputBatch, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,
-    OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame, PressClaim,
+    OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame,
     ScreenEffects, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim,
     SurfaceFormat, SurfaceRect, SurfaceSpec, SurfaceSupport, Surroundings, TimedInput, TopBar,
     ViewAnchor, ViewEdge, ViewEffects, ViewFrame, ViewPlacement, ViewReport, ViewSize, ViewState,
@@ -5552,7 +5546,7 @@ pub use be_lib_ui_types::geometry::{Pos2, Rect, Vec2};
 pub use be_lib_ui_types::{
     BackEdge, BackGesture, ClipItem, CursorIcon, FileFilter, FileSave, ImeEvent, ImeText, Input,
     Key, KeyChord, Keyboard, Keystroke, Modifiers, Pen, PenPhase, PickedFile, PointerButton,
-    SavedFile, ScrollDelta, StoredFile, StoredPick, TouchId, TouchPhase,
+    PressClaim, SavedFile, ScrollDelta, StoredFile, StoredPick, TouchId, TouchPhase,
 };
 pub use be_lib_ui_types::{
     CanvasTouch, DisplayMode, HostDevice, InputDevice, MainPointer, Motion, PointerSettings,

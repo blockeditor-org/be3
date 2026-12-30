@@ -8,10 +8,10 @@ use crate::document::Document;
 use crate::layer::LayerKind;
 use crate::node::{NodeOf, Rects};
 use beui_types::FingerMoves;
-use beui_types::Modifiers;
 use beui_types::NodeId;
 use beui_types::WindowId;
 use beui_types::region::Area;
+use beui_types::{Modifiers, PointerButton};
 use beui_types::{Pos2, Rect, Vec2};
 
 use super::TOUCH_REACH;
@@ -97,12 +97,15 @@ pub(crate) fn takes_gestures_at(doc: &Document, rects: &Rects, id: NodeId, pos: 
         .is_some_and(|node| node.takes.pinch && covers(doc, rects, id, &node.takes.within, pos))
 }
 
-fn claims(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2, held: Modifiers) -> bool {
+/// The modifiers held as a button is pressed, and the button.
+pub type Pressed = (Modifiers, PointerButton);
+
+fn claims(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2, (held, button): Pressed) -> bool {
     rects.visible(&id).is_some()
         && interactive(doc, id).is_some_and(|node| {
-            node.claims.iter().any(|claim| {
-                held.holds(claim.modifiers) && covers(doc, rects, id, &claim.area, pos)
-            })
+            node.claims
+                .iter()
+                .any(|claim| claim.takes(held, button) && covers(doc, rects, id, &claim.area, pos))
         })
 }
 
@@ -249,7 +252,7 @@ pub fn claimant(
     rects: &Rects,
     window: WindowId,
     pos: Pos2,
-    held: Modifiers,
+    pressed: Pressed,
 ) -> Option<NodeId> {
     let (layers, root) = window_layers(doc, window)?;
     let mut lines = HashSet::default();
@@ -277,7 +280,7 @@ pub fn claimant(
         let Some(top) = top else {
             continue;
         };
-        if let Some(found) = claiming(doc, rects, top, pos, held, &lines) {
+        if let Some(found) = claiming(doc, rects, top, pos, pressed, &lines) {
             return Some(found);
         }
         let covered = rects
@@ -295,7 +298,7 @@ fn claiming(
     rects: &Rects,
     id: NodeId,
     pos: Pos2,
-    held: Modifiers,
+    pressed: Pressed,
     lines: &HashSet<NodeId>,
 ) -> Option<NodeId> {
     if !doc.arena.contains(id) || doc.is_culled(id) || doc.is_inert(id) {
@@ -304,7 +307,7 @@ fn claiming(
     if !lines.contains(&id) && !bounds(doc, rects, id).contains_half_open(pos) {
         return None;
     }
-    if claims(doc, rects, id, pos, held) {
+    if claims(doc, rects, id, pos, pressed) {
         return Some(id);
     }
     doc.arena
@@ -313,7 +316,7 @@ fn claiming(
         .into_iter()
         .rev()
         .filter(|child| rects.contains_key(child))
-        .find_map(|child| claiming(doc, rects, child, pos, held, lines))
+        .find_map(|child| claiming(doc, rects, child, pos, pressed, lines))
 }
 
 pub fn sink(doc: &Document, rects: &Rects, path: &[NodeId], pos: Pos2) -> Option<NodeId> {

@@ -102,6 +102,16 @@ pub mod types {
         Other(u16),
     }
 
+    /// Where a surface takes a press ahead of what it places, while all of `modifiers` are held: one
+    /// of any button, or of `button` alone.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PressClaim {
+        pub modifiers: Modifiers,
+        pub button: Option<PointerButton>,
+        pub rect: be_lib_geometry::Rect,
+    }
+
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum PenPhase {
@@ -384,6 +394,9 @@ pub mod types {
         /// It then keeps most other chords too from the editors around it
         /// (`intercepted_keys`).
         pub clipboard_keys: bool,
+        /// Whether what has the keyboard is a text with a caret, typed into or only read, which
+        /// Alt+Left and Alt+Right move by a word: the editors around it leave it those.
+        pub caret: bool,
         pub keyboard_toggles: u32,
         /// Whether the window hears every pointer sample the device reports.
         /// Otherwise a frame hears each pointer's moves coalesced into its
@@ -767,13 +780,22 @@ pub use input::{
     Keystroke, Modifiers, Pen, PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,
 };
 pub use types::{
-    FontFace, FontRole, Fonts, ScreenInputState, ScreenRegion, ScreenRegionState, ScreenSide,
-    ScreenWall, ScreenWallState, WatchedScreen,
+    FontFace, FontRole, Fonts, PressClaim, ScreenInputState, ScreenRegion, ScreenRegionState,
+    ScreenSide, ScreenWall, ScreenWallState, WatchedScreen,
 };
 pub use window::{
     HostPlacement, ImeArea, WindowEdge, WindowId, WindowLevel, WindowPlacement, WindowReport,
     WindowRequest, WindowRequests, WindowRole,
 };
+
+impl PressClaim {
+    /// Whether it takes a press of `button` at `at` while `held` are held.
+    pub fn takes(&self, held: Modifiers, button: PointerButton, at: be_lib_geometry::Pos2) -> bool {
+        held.holds(self.modifiers)
+            && self.button.is_none_or(|taken| taken == button)
+            && self.rect.contains(at)
+    }
+}
 
 impl std::fmt::Debug for FontFace {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

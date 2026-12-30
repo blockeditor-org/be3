@@ -74,6 +74,7 @@ fn frame_screens_and_reports_round_trip() {
                     logo: true,
                     ..Modifiers::default()
                 },
+                button: Some(PointerButton::Back),
                 rect: Rect::from_min_size(Pos2::new(0.0, 40.0), Vec2::new(320.0, 440.0)),
             }],
             keeps_focus: vec![Rect::from_min_size(

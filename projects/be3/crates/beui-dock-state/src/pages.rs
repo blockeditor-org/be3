@@ -1,7 +1,7 @@
 //! Pages that lie over one another in one tab (`DockGroupKind::Pages`): the one shown stands for all
 //! of them in every bar, and going back from it shows the one beneath.
 
-use super::{DockGroupKind, DockState, DockStep, Entry, GroupId, LeafId, TabId, Tree};
+use super::{DockGroupKind, DockMode, DockState, DockStep, Entry, GroupId, LeafId, TabId, Tree};
 
 impl DockState {
     /// The page `page`: the dock joined in its place, or itself.
@@ -64,29 +64,11 @@ impl DockState {
         beneath.filter_map(|entry| self.shown_tab(entry)).collect()
     }
 
-    pub(super) fn beneath(&self, tab: TabId) -> Option<TabId> {
-        self.pages_beneath(tab).pop()
-    }
-
-    /// Where back goes from `tab` in its pane, which shows beside what it was opened from: to a
-    /// page of its own tab, the one it was opened from if that is one, else the one beneath.
-    pub fn pane_back(&self, tab: TabId) -> Option<DockStep> {
-        let beneath = self.beneath(tab)?;
-        let within = self.tab_of(tab);
-        let opener = self
-            .opened_from(tab)
-            .find(|from| self.tab_of(*from) == within);
-        Some(DockStep {
-            from: opener.unwrap_or(beneath),
-            to: tab,
-        })
-    }
-
-    /// `pane_back` from the page that `leaf` shows over another.
+    /// Where back goes from the page that `leaf` shows over another, in its pane.
     pub fn back_in_pane(&self, leaf: LeafId) -> Option<DockStep> {
         let pages = self.active_entry(leaf)?;
         let lie = pages.group().is_some_and(|group| self.is_pages(group));
-        self.pane_back(self.shown_tab(pages).filter(|_| lie)?)
+        self.back_from(self.shown_tab(pages).filter(|_| lie)?, DockMode::Tiled)
     }
 
     /// The tab showing in the document that `leaf` shows and its bar names. A pane whose tab holds
@@ -108,11 +90,11 @@ impl DockState {
             _ => top.max(1),
         };
         let pages = self.entries(leaf).into_iter().take(top + 1).skip(bottom);
-        pages.rev().filter_map(|page| self.page_of(page)).collect()
+        pages.rev().filter_map(|page| self.goes_by(page)).collect()
     }
 
     /// Has the page beneath the one of `tab` show in its place.
-    pub(super) fn uncover(&mut self, tab: TabId) {
+    pub fn uncover(&mut self, tab: TabId) {
         if let Some((leaf, index @ 1..)) = self.layer(tab)
             && let Some(pane) = self.leaf_mut(leaf)
         {
@@ -130,7 +112,7 @@ impl DockState {
                 let left = self.active_index(leaf) + 1;
                 self.entries(leaf).into_iter().skip(left)
             })
-            .filter_map(|page| self.page_of(page))
+            .filter_map(|page| self.goes_by(page))
             .collect()
     }
 
@@ -139,13 +121,58 @@ impl DockState {
             .is_some_and(|(leaf, index)| index > self.active_index(leaf))
     }
 
-    /// The tab the page `tab` is in is named after, if it lies among others over one another.
-    pub fn page_named(&self, tab: TabId) -> Option<TabId> {
-        let (leaf, index) = self.layer(tab)?;
-        self.page_of(self.entries(leaf).into_iter().nth(index)?)
+    /// Has the page of `tab`, which was gone back from, show again over those beneath it.
+    pub fn cover_again(&mut self, tab: TabId) {
+        let Some((leaf, index)) = self.layer(tab).filter(|_| self.is_left(tab)) else {
+            return;
+        };
+        let focused = self.focused_tab().and_then(|focused| self.layer(focused));
+        let focused = focused.is_some_and(|(focused, _)| focused == leaf);
+        self.set_active_index(leaf, index);
+        if focused {
+            self.focus_shown(leaf);
+        }
     }
 
-    fn page_of(&self, entry: Entry) -> Option<TabId> {
-        self.joined_entry(entry).tab()
+    /// Has the page of `tab`, which was gone back from and stays open, stand beside the tab it lay in
+    /// as one of its own.
+    pub fn stand_beside(&mut self, tab: TabId) {
+        let Some((leaf, index)) = self.layer(tab).filter(|_| self.is_left(tab)) else {
+            return;
+        };
+        let page = self.entries(leaf).get(index).copied();
+        let pages = self.pages_in(leaf).map(Entry::Group);
+        let holder = pages.and_then(|pages| self.locate(self.documents_of(pages).tab));
+        let (Some(page), Some((holder, at))) = (page, holder) else {
+            return;
+        };
+        for page in self.pages_of(tab) {
+            self.openers.remove(&page);
+        }
+        self.take(page);
+        if let Some(holder) = self.leaf_mut(holder) {
+            holder.entries.insert(at + 1, page);
+        }
+        self.normalize();
+        self.settle_focus();
+    }
+
+    /// The tab that the page or document `tab` is in goes by, which has the name and icon its
+    /// editor's own tabs lack.
+    pub fn page_named(&self, tab: TabId) -> TabId {
+        let page = self.layer(tab);
+        let page = page.and_then(|(leaf, index)| self.entries(leaf).get(index).copied());
+        let page = page.unwrap_or_else(|| self.documents_of(Entry::Tab(tab)).shown());
+        self.goes_by(page).unwrap_or(tab)
+    }
+
+    /// The tab a document goes by: itself, or the one its joined dock took the place of.
+    pub fn goes_by(&self, document: Entry) -> Option<TabId> {
+        match document {
+            Entry::Tab(tab) => Some(tab),
+            Entry::Group(group) => {
+                (self.joined_in_place_of(group)).or_else(|| self.stands_for(group))
+            }
+        }
     }
 }

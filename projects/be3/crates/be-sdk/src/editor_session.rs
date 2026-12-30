@@ -950,14 +950,7 @@ impl EditorSession {
                     marks: frame.marks.clone(),
                     marks_painted: frame.marks_painted.clone(),
                     drawing: frame.drawing.clone(),
-                    claims: frame
-                        .claims
-                        .iter()
-                        .map(|claim| be_sdk_api::PressClaim {
-                            modifiers: claim.modifiers,
-                            rect: claim.rect,
-                        })
-                        .collect(),
+                    claims: frame.claims.clone(),
                     keeps_focus: frame.keeps_focus.clone(),
                     // Merged above, and taken in as the report is sent (`frame_reports`).
                     description: None,

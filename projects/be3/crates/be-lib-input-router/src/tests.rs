@@ -82,7 +82,7 @@ impl HitTest for Rects {
             .is_some_and(|area| area.contains(at))
     }
 
-    fn claims(&self, target: u32, at: Pos2, held: Modifiers) -> bool {
+    fn claims(&self, target: u32, at: Pos2, held: Modifiers, _button: PointerButton) -> bool {
         self.get(target)
             .and_then(|surface| surface.claims)
             .is_some_and(|(modifiers, area)| held.holds(modifiers) && area.contains(at))

@@ -754,11 +754,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         let path = layout.declared_tab(tab, |tab| tab.path.clone());
         path.unwrap_or_default()
     });
-    let group_host = Func::new(move |group: GroupId| {
-        layout
-            .state
-            .with(|state| state.group_key(group).and_then(joined_host))
-    });
     let group_title = Func::new(move |group: GroupId| {
         let key = layout
             .state
@@ -894,7 +889,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 on_reopen: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Reopen(tab))),
                 title,
                 group_title,
-                group_host,
                 hosts,
                 icon,
                 picture,

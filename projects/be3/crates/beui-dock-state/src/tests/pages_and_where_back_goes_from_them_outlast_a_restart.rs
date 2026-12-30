@@ -15,7 +15,9 @@ fn pages_and_where_back_goes_from_them_outlast_a_restart() {
     assert_eq!(restored.pages_beneath(shown), [2, 3].map(TabId::new));
     assert_eq!(restored.back(), state.back());
     assert_eq!(restored.back().map(|back| back.from), Some(TabId::new(1)));
-    let back = restored.pane_back(shown).map(|back| back.from);
+    let back = restored
+        .back_from(shown, DockMode::Tiled)
+        .map(|back| back.from);
     assert_eq!(back, Some(TabId::new(3)));
 
     // A tab closed comes back with those of its pages that are declared.
