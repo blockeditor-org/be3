@@ -278,6 +278,7 @@ fn DockGathered(dock: State, tree: Tree, portrait: bool, folded: bool) -> NodeId
         grip: None,
         tabs: Some(strip),
         title: create_memo(String::new),
+        path: None,
         closable: create_memo(|| false),
         menu: create_memo(Vec::new),
         close: Callback::new(|()| {}),

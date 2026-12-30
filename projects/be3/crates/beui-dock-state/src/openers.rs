@@ -138,11 +138,11 @@ impl DockState {
     }
 
     /// The tabs the pages `tab` is in were opened from, innermost first.
-    fn opened_from(&self, tab: TabId) -> impl Iterator<Item = TabId> + '_ {
+    pub(super) fn opened_from(&self, tab: TabId) -> impl Iterator<Item = TabId> + '_ {
         let pages = self.pages_of(tab).into_iter();
         let openers = pages.filter_map(|page| self.openers.get(&page));
         let openers = openers.map(|opener| self.shown_of(opener.from));
-        openers.filter(|opener| self.contains(*opener))
+        openers.filter(|opener| self.contains(*opener) && !self.is_left(*opener))
     }
 
     /// Whether going back from `tab` over and over comes to `page`.
@@ -154,15 +154,15 @@ impl DockState {
                 return true;
             }
             if passed.insert(tab) {
-                next.extend(self.opened_from(tab));
+                next.extend(self.opened_from(tab).chain(self.beneath(tab)));
             }
         }
         false
     }
 
     /// Where back goes, as a dock showing one tab at a time goes back: to the page the one shown
-    /// was opened from. One that shows together with it, as a pane beside its stage does, is no
-    /// page to go to.
+    /// was opened from, or the one it lies over. One that shows together with it, as a pane beside
+    /// its stage does, is no page to go to.
     pub fn back(&self) -> Option<DockStep> {
         self.back_from(self.stacked_tab()?)
     }
@@ -172,6 +172,7 @@ impl DockState {
         let shows_with = self.compact_tree_of(to);
         let from = self
             .opened_from(to)
+            .chain(self.beneath(to))
             .find(|from| shows_with.is_none() || self.compact_tree_of(*from) != shows_with)?;
         Some(DockStep { from, to })
     }
@@ -235,8 +236,11 @@ impl DockState {
 
     /// Whether the page `step` goes back from stays open: it was open before it was opened from
     /// there, or both are documents of one tab. A document's side pane is none, and no switcher
-    /// lists it, so it closes.
+    /// lists it or a page over another, so those close.
     pub fn stays_going_back(&self, step: DockStep) -> bool {
+        if self.beneath(step.to).is_some() {
+            return false;
+        }
         let mut pages = self.pages_of(step.to).into_iter();
         let page = pages.find(|page| self.opened_by(*page, step));
         let opener = page.and_then(|page| self.openers.get(&page));
@@ -257,20 +261,30 @@ impl DockState {
     /// Goes back from a page that `closes` as it is left, which its owner sees to, or stays open.
     pub fn go_back(&mut self, closes: bool) -> Option<DockStep> {
         let step = self.back()?;
+        self.go_back_by(step, closes);
+        Some(step)
+    }
+
+    /// Goes back as `step` says (`back`, `pane_back`), from a page that `closes` as `go_back`'s does.
+    pub fn go_back_by(&mut self, step: DockStep, closes: bool) {
+        self.uncover(step.to);
         self.show_again(step.from);
         if !closes {
             self.forget_opener(step);
         }
-        Some(step)
     }
 
-    /// The pages going back as `visit` says leaves, and the tabs in each: the page it goes from, then
-    /// those opened from it, and from them, that are still in its tab.
+    /// The pages going back as `visit` says leaves, and the tabs in each: the page it goes from and
+    /// those between it and one beneath it that it goes to, then those opened from them, and from
+    /// these, that are still in its tab.
     pub fn left_going_back(&self, visit: DockStep) -> Vec<(TabId, Vec<TabId>)> {
         let page = self.page_beside(visit.to, visit.from);
         let tab_of = |page| self.tab_of(self.shown_of(page));
         let tab = tab_of(page);
-        let mut pages = vec![page];
+        let mut pages = self.pages_above(visit);
+        if pages.is_empty() {
+            pages.push(page);
+        }
         let mut next = 0;
         while let Some(from) = pages.get(next).copied() {
             next += 1;

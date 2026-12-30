@@ -11,9 +11,9 @@ use be_sdk_api::{
     DockParent, DockSide, DockStack, DockTabHold, DockTabPath, DockTreeNode,
 };
 use beui::dock::{
-    DockLock, DockOutside, DockOutsidePlace, DockSpec, DockSpecEntry, DockSpecNode, DockSpecPane,
-    DockSpecWindow, DockState, DockWindowOpening, SplitSize, TabId, is_made, joined_host,
-    joined_key, joined_prefix,
+    DockGroupKind, DockLock, DockOutside, DockOutsidePlace, DockSpec, DockSpecEntry, DockSpecNode,
+    DockSpecPane, DockSpecWindow, DockState, DockWindowOpening, SplitSize, TabId, is_made,
+    joined_host, joined_key, joined_prefix,
 };
 
 use crate::Paths;
@@ -307,12 +307,16 @@ impl<'a> Building<'a> {
         match hold {
             DockTabHold::Unlocked => self.unlocked.push(DockLock::Group(group.clone())),
             DockTabHold::Together(share) => self.together.push((group.clone(), share)),
-            DockTabHold::Loose | DockTabHold::Locked => {}
+            DockTabHold::Loose | DockTabHold::Over | DockTabHold::Locked => {}
         }
         match (root, tab) {
             (Some(root), _) => Some(DockSpecEntry::Group {
                 key: group,
-                pinned: matches!(hold, DockTabHold::Locked | DockTabHold::Unlocked),
+                kind: match hold {
+                    DockTabHold::Loose | DockTabHold::Together(_) => DockGroupKind::Documents,
+                    DockTabHold::Over => DockGroupKind::Pages,
+                    DockTabHold::Locked | DockTabHold::Unlocked => DockGroupKind::Pinned,
+                },
                 root: Box::new(root),
             }),
             (None, Some(tab)) => Some(DockSpecEntry::Tab(tab)),
@@ -411,17 +415,20 @@ struct Splitting<'a> {
 }
 
 impl Splitting<'_> {
-    fn hold(&self, key: String, pinned: bool) -> DockTabHold {
-        if !pinned {
-            let mut together = self.together.iter();
-            let share = together.find(|(held, _)| *held == key);
-            return share.map_or(DockTabHold::Loose, |(_, share)| {
-                DockTabHold::Together(*share)
-            });
-        }
-        match self.unlocked.contains(&DockLock::Group(key)) {
-            true => DockTabHold::Unlocked,
-            false => DockTabHold::Locked,
+    fn hold(&self, key: String, kind: DockGroupKind) -> DockTabHold {
+        match kind {
+            DockGroupKind::Documents => {
+                let mut together = self.together.iter();
+                let share = together.find(|(held, _)| *held == key);
+                share.map_or(DockTabHold::Loose, |(_, share)| {
+                    DockTabHold::Together(*share)
+                })
+            }
+            DockGroupKind::Pages => DockTabHold::Over,
+            DockGroupKind::Pinned if self.unlocked.contains(&DockLock::Group(key)) => {
+                DockTabHold::Unlocked
+            }
+            DockGroupKind::Pinned => DockTabHold::Locked,
         }
     }
 
@@ -596,7 +603,7 @@ impl Splitting<'_> {
             DockSpecEntry::Tab(tab) => {
                 let owned = self.owners.tab(*tab)?;
                 let up = self.up(owned.layer, layer)?;
-                let hold = self.hold(joined_key(*tab), true);
+                let hold = self.hold(joined_key(*tab), DockGroupKind::Pinned);
                 let kind = DockNodeKind::Tab(hold);
                 self.put(owned.layer, owned.id.clone(), within(up), place, kind);
                 if let Some((view, shown)) = owned.view {
@@ -609,9 +616,9 @@ impl Splitting<'_> {
                 }
                 Some((owned.layer, owned.id))
             }
-            DockSpecEntry::Group { key, pinned, root } => {
+            DockSpecEntry::Group { key, kind, root } => {
                 let host = joined_host(key);
-                let kind = DockNodeKind::Tab(self.hold(key.clone(), *pinned));
+                let kind = DockNodeKind::Tab(self.hold(key.clone(), *kind));
                 if let Some(inner) = host.and_then(|host| self.owners.joined(host)) {
                     let owned = self.owners.tab(host?)?;
                     let up = self.up(owned.layer, layer)?;

@@ -183,6 +183,21 @@ impl State {
         self.keyboard_after_move.set(shown);
     }
 
+    /// A page laid over the one with the keyboard takes it, and the one beneath as that goes. Between
+    /// the first two their tab is built again, as it holds several pages or one, so it can't tell
+    /// that the page it shows follows another.
+    pub(super) fn keyboard_between_pages(&self, before: &DockState, after: &DockState) {
+        let (Some(from), Some(to)) = (before.focused_tab(), after.focused_tab()) else {
+            return;
+        };
+        let over = |state: &DockState, page, beneath| state.pages_beneath(page).contains(&beneath);
+        if (over(after, to, from) || over(before, from, to))
+            && untrack(|| self.remember_focus(from))
+        {
+            self.keyboard_after_move.set(Some(to));
+        }
+    }
+
     /// Whether `tab`'s page, shown anew, takes the keyboard its move left it, which it then has.
     pub(super) fn takes_after_move(&self, tab: Option<TabId>) -> bool {
         let carrying = self.carried.get_untracked().is_some();

@@ -15,7 +15,7 @@ fn a_joined_docks_tab_moved_out_closes_with_its_dock() {
     editors.entries = vec![
         DockSpecEntry::Group {
             key: joined_key(host),
-            pinned: true,
+            kind: DockGroupKind::Pinned,
             root: Box::new(pane("joined:10/panels", &[20, 21])),
         },
         DockSpecEntry::Tab(TabId::new(11)),

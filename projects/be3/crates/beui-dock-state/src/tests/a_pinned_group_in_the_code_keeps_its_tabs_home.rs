@@ -5,7 +5,7 @@ fn a_pinned_group_in_the_code_keeps_its_tabs_home() {
     let mut state = DockState::default();
     let tools = DockSpecEntry::Group {
         key: "tools".to_owned(),
-        pinned: true,
+        kind: DockGroupKind::Pinned,
         root: Box::new(pane("tools", &[2, 3])),
     };
     let main = DockSpecNode::Pane(DockSpecPane {

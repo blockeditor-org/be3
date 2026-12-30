@@ -5,9 +5,9 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 use beui_dock_state::{
-    DockBarPlacement, DockMode, DockOpensIn, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode,
-    DockSpecPane, DockSpecWindow, DockState, SIDE_PANEL_WIDTH, SplitSize, TabId, joined_host,
-    joined_key, joined_prefix,
+    DockBarPlacement, DockGroupKind, DockMode, DockOpensIn, DockSpec, DockSpecBar, DockSpecEntry,
+    DockSpecNode, DockSpecPane, DockSpecWindow, DockState, SIDE_PANEL_WIDTH, SplitSize, TabId,
+    joined_host, joined_key, joined_prefix,
 };
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -1118,13 +1118,12 @@ impl AnyDockingLayout {
             EntryKind::Group { .. } => None,
         };
         let tabs = found.tabs.iter();
-        spec.opens_in = tabs
-            .filter_map(|(tab, entry)| Some((*tab, opens_in(entry)?)))
-            .collect();
-        let beside = spec.opens_in.iter();
+        let own = tabs.filter_map(|(tab, entry)| Some((*tab, opens_in(entry)?)));
+        let own: BTreeMap<_, _> = own.collect();
+        let beside = own.iter();
         let beside = beside.filter_map(|(tab, opens)| match opens {
             DockOpensIn::Beside(of) => Some((*tab, *of)),
-            DockOpensIn::After(_) => None,
+            DockOpensIn::After(_) | DockOpensIn::Over(_) => None,
         });
         spec.putting_back = self
             .inner()
@@ -1138,6 +1137,8 @@ impl AnyDockingLayout {
             });
         spec.side_panes = std::mem::take(&mut found.side_panes);
         spec.side_panes.extend(beside);
+        spec.opens_in = std::mem::take(&mut found.opens_in);
+        spec.opens_in.extend(own);
         spec
     }
 
@@ -1316,7 +1317,10 @@ impl AnyDockingLayout {
                 let root = self.root(children, key, found)?;
                 Some(DockSpecEntry::Group {
                     key: key.clone(),
-                    pinned: *pinned,
+                    kind: match pinned {
+                        true => DockGroupKind::Pinned,
+                        false => DockGroupKind::Documents,
+                    },
                     root: Box::new(root),
                 })
             }
@@ -1338,6 +1342,11 @@ impl AnyDockingLayout {
             let pane = self.mint_foreign(host, *pane);
             let of = self.mint_foreign(host, *of);
             found.side_panes.insert(pane, of);
+        }
+        for (tab, opens) in &spec.opens_in {
+            let tab = self.mint_foreign(host, *tab);
+            let opens = opens.map(|from| self.mint_foreign(host, from));
+            found.opens_in.insert(tab, opens);
         }
         let dialogs = joined
             .declaration
@@ -1404,7 +1413,7 @@ impl AnyDockingLayout {
         found.hosts.push((host, root.clone(), focus));
         Some(DockSpecEntry::Group {
             key: joined_key(host),
-            pinned: true,
+            kind: DockGroupKind::Pinned,
             root: Box::new(root),
         })
     }
@@ -1441,7 +1450,7 @@ impl AnyDockingLayout {
                             found.foreign.insert(tab, (Rc::clone(joined), *inner));
                             self.splice(tab, found).unwrap_or(DockSpecEntry::Tab(tab))
                         }
-                        DockSpecEntry::Group { key, pinned, root } => {
+                        DockSpecEntry::Group { key, kind, root } => {
                             let root = self.foreign_node(host, joined, root, found);
                             // A group in place of a tab of the joined dock is keyed by that
                             // tab's id here, so it stands for the tab as any joined dock does.
@@ -1456,7 +1465,7 @@ impl AnyDockingLayout {
                             };
                             DockSpecEntry::Group {
                                 key,
-                                pinned: *pinned,
+                                kind: *kind,
                                 root: Box::new(root),
                             }
                         }
@@ -1488,6 +1497,7 @@ struct Found {
     closed: Vec<(TabId, ClosedParts)>,
     see_through: Vec<TabId>,
     side_panes: BTreeMap<TabId, TabId>,
+    opens_in: BTreeMap<TabId, DockOpensIn<TabId>>,
     /// Whether the dock has a stage, which locks every pane and makes its tabs panels.
     staged: bool,
     /// The stage's pane and its tab.
@@ -1517,6 +1527,7 @@ impl Default for Found {
             parts: HashMap::default(),
             see_through: Vec::new(),
             side_panes: BTreeMap::new(),
+            opens_in: BTreeMap::new(),
             staged: false,
             stage: None,
             chrome_shown: true,
@@ -1610,6 +1621,7 @@ impl Found {
                     on_close,
                     on_add,
                     back_closes,
+                    path,
                     may_fullscreen,
                     may_hide,
                     group,
@@ -1625,6 +1637,7 @@ impl Found {
                     closable: on_close.is_some(),
                     adds: on_add.is_some(),
                     back_closes: *back_closes,
+                    path: path.get(),
                     group: group.get(),
                     notice: notice.get(),
                     may_fullscreen: may_fullscreen.get(),
@@ -1706,6 +1719,13 @@ impl Found {
     fn on_add(&self, tab: TabId) -> Option<Callback<()>> {
         match &self.tabs.get(&tab)?.kind {
             EntryKind::Tab { on_add, .. } => *on_add,
+            EntryKind::Group { .. } => None,
+        }
+    }
+
+    fn on_path(&self, tab: TabId) -> Option<Callback<usize>> {
+        match &self.tabs.get(&tab)?.kind {
+            EntryKind::Tab { on_path, .. } => *on_path,
             EntryKind::Group { .. } => None,
         }
     }
@@ -1881,6 +1901,17 @@ pub fn Docking(
                 None => {
                     if let Some(add) = found.on_add(tab) {
                         add.call(());
+                    }
+                }
+            }
+        }
+        DockHostEvent::GoTo(tab, place) => {
+            let found = found.get_untracked();
+            match found.foreign.get(&tab) {
+                Some((joined, inner)) => joined.tell(DockHostEvent::GoTo(*inner, place)),
+                None => {
+                    if let Some(go) = found.on_path(tab) {
+                        go.call(place);
                     }
                 }
             }

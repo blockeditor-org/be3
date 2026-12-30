@@ -6,7 +6,7 @@ fn joined(inner: &[u64], outer: &[u64]) -> DockSpec {
     let hosting = DockSpecNode::Pane(DockSpecPane {
         entries: vec![DockSpecEntry::Group {
             key: "nested".to_owned(),
-            pinned: true,
+            kind: DockGroupKind::Pinned,
             root: Box::new(pane("x/stage", inner)),
         }],
         ..pane_spec("main")

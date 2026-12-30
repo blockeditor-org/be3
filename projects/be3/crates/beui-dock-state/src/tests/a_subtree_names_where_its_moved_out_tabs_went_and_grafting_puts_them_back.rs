@@ -11,7 +11,7 @@ fn a_subtree_names_where_its_moved_out_tabs_went_and_grafting_puts_them_back() {
         DockSpecNode::Pane(DockSpecPane {
             entries: vec![DockSpecEntry::Group {
                 key: "nested".to_owned(),
-                pinned: true,
+                kind: DockGroupKind::Pinned,
                 root: Box::new(pane("x/inner", &[11, 12])),
             }],
             ..pane_spec("left")

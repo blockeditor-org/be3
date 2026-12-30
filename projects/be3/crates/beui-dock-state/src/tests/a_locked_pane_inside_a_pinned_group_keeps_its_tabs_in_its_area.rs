@@ -15,7 +15,7 @@ fn a_locked_pane_inside_a_pinned_group_keeps_its_tabs_in_its_area() {
             DockSpecEntry::Tab(TabId::new(1)),
             DockSpecEntry::Group {
                 key: "nested".to_owned(),
-                pinned: true,
+                kind: DockGroupKind::Pinned,
                 root: Box::new(inner),
             },
         ],

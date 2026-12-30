@@ -5888,6 +5888,127 @@ pub(crate) fn DockBarsPage() -> NodeId {
     }
 }
 
+/// The folders of the page: the one each is in, and its name. The first is the one it starts with.
+const PAGE_FOLDERS: [(Option<u64>, &str); 6] = [
+    (None, "Home"),
+    (Some(0), "Plans"),
+    (Some(0), "Photos"),
+    (Some(1), "June"),
+    (Some(2), "Lisbon"),
+    (Some(3), "Trip"),
+];
+/// The folder the letter speaks of, and the letter's own tab.
+const LINKED: u64 = 3;
+const LETTER: u64 = 100;
+
+fn folder_name(folder: u64) -> &'static str {
+    PAGE_FOLDERS[folder as usize].1
+}
+
+/// The folders `folder` is in, the outermost first.
+fn folders_above(folder: u64) -> Vec<u64> {
+    let mut above: Vec<u64> = std::iter::successors(PAGE_FOLDERS[folder as usize].0, |at| {
+        PAGE_FOLDERS[*at as usize].0
+    })
+    .collect();
+    above.reverse();
+    above
+}
+
+/// Folders that open over one another in their tab, each naming the ones it is in.
+#[component]
+pub(crate) fn DockPagesPage() -> NodeId {
+    let layout = DockingLayout::<u64>::new();
+    // Each folder gone into, with the page it opened over.
+    let open = create_signal(Vec::<(u64, u64)>::new());
+    let go = Callback::new(move |folder: u64| {
+        let there =
+            folder == 0 || open.with_untracked(|open| open.iter().any(|(id, _)| *id == folder));
+        if !there {
+            let shown = open.with_untracked(|open| open.last().map_or(0, |(id, _)| *id));
+            open.update(|open| open.push((folder, shown)));
+        }
+        layout.show(&folder);
+    });
+    view! {
+        <Docking layout focus=0u64>
+            <DockSplit id="pages" size={SplitSize::Fraction(0.7)}>
+                <DockPane id="folders">
+                    <DockTab id=0u64 title="Home" icon=beui::icons::ICON_FOLDER>
+                        <FolderPage folder=0 go />
+                    </DockTab>
+                    <ForEach value={open}>|(folder, beneath): (u64, u64)| {
+                        let above = folders_above(folder);
+                        let place = |folder: &u64| DockPathPlace {
+                            title: folder_name(*folder).to_owned(),
+                            icon: Some(beui::icons::ICON_FOLDER),
+                        };
+                        view! {
+                            <DockTab
+                                id=folder
+                                title={folder_name(folder)}
+                                icon=beui::icons::ICON_FOLDER
+                                opens_in={DockOpensIn::Over(DockId::of(&beneath))}
+                                path={above.iter().map(place).collect::<Vec<_>>()}
+                                on_path={move |at: usize| go.call(above[at])}
+                                on_close={move || open.update(|open| open.retain(|(id, _)| *id != folder))}
+                            >
+                                <FolderPage folder go />
+                            </DockTab>
+                        }
+                    }</ForEach>
+                </DockPane>
+                <DockPane id="letters">
+                    <DockTab id=LETTER title="Letter" icon=beui::icons::ICON_STICKY_NOTE>
+                        <Frame padding=PAGE_PADDING>
+                            <List spacing=SECTION_SPACING>
+                                <Text color=TextColor::Muted>
+                                    "What a letter links to opens over the folder shown. Its path names the folders it is in all the same, and Back returns to that folder."
+                                </Text>
+                                <Button
+                                    @test_id="pages.link"
+                                    label={folder_name(LINKED)}
+                                    glyph=beui::icons::ICON_FOLDER
+                                    on_click={move || go.call(LINKED)}
+                                />
+                            </List>
+                        </Frame>
+                    </DockTab>
+                </DockPane>
+            </DockSplit>
+        </Docking>
+    }
+}
+
+/// What is in `folder`: a row for each, which goes into it.
+#[component]
+fn FolderPage(folder: u64, go: Callback<u64>) -> NodeId {
+    let within = move |(at, (within, _)): (usize, &(Option<u64>, &str))| {
+        (*within == Some(folder)).then_some(at as u64)
+    };
+    let held: Vec<u64> = PAGE_FOLDERS.iter().enumerate().filter_map(within).collect();
+    let empty = held.is_empty();
+    view! {
+        <Scroll>
+            <Frame padding=PAGE_PADDING>
+                <List spacing=Space::None>
+                    <ForEach value={held}>|held: u64|
+                        <ActionRow
+                            @test_id={format!("pages.folder.{held}")}
+                            label={folder_name(held)}
+                            glyph={Some(beui::icons::ICON_FOLDER)}
+                            on_click={move || go.call(held)}
+                        />
+                    </ForEach>
+                    {empty.then(|| view! {
+                        <Text color=TextColor::Muted>"Nothing is in here."</Text>
+                    })}
+                </List>
+            </Frame>
+        </Scroll>
+    }
+}
+
 const BARS: [u64; 6] = [2, 3, 5, 6, 7, 8];
 
 #[component]

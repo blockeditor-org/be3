@@ -732,6 +732,10 @@ struct DockFree
   3 hidden
   4 order
 
+struct DockGoTo
+  1 tab
+  2 place
+
 enum DockGoingBack
   1 Stays
   2 Closes
@@ -843,6 +847,10 @@ struct DockParent
   1 up
   2 id
 
+struct DockPathPlace
+  1 title
+  2 glyph
+
 struct DockPicture
   1 name
   2 pixels
@@ -915,17 +923,20 @@ struct DockTab
   16 within
   17 side_pane_of
   18 adds
+  19 path
 
 enum DockTabEvent
   1 Close
   2 Reopen
   3 Add
+  4 GoTo
 
 enum DockTabHold
   1 Loose
   2 Locked
   3 Unlocked
   4 Together
+  5 Over
 
 struct DockTabPath
   1 via
