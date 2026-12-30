@@ -41,8 +41,8 @@ fn Running(session: Session, editor: Editor) -> NodeId {
     let connected = create_memo(move || session.host.with(Option::is_some));
     let place = create_memo(move || {
         session.host.with(|host| match host {
-            Some((_, host)) if host.user.is_empty() => format!("On {}", host.machine),
-            Some((_, host)) => format!("{} on {}", host.user, host.machine),
+            Some(host) if host.shown.user.is_empty() => format!("On {}", host.shown.machine),
+            Some(host) => format!("{} on {}", host.shown.user, host.shown.machine),
             None => String::new(),
         })
     });

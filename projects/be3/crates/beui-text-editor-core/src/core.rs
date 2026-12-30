@@ -33,11 +33,15 @@ impl Position {
         )
     }
 
+    /// Where it is, none in a text that has not heard yet of what it is at.
+    fn index(self, document: &dyn DocumentRead) -> Option<usize> {
+        let index = document.anchor_index(self.0);
+        index.or_else(|| document.deleted_anchor_index(self.0))
+    }
+
+    /// Where it is, or else the text's end.
     pub fn resolve(self, document: &dyn DocumentRead) -> usize {
-        document
-            .anchor_index(self.0)
-            .or_else(|| document.deleted_anchor_index(self.0))
-            .unwrap_or(document.len())
+        self.index(document).unwrap_or(document.len())
     }
 }
 
@@ -411,8 +415,9 @@ impl Core {
         Position::at(&*read, byte_index)
     }
 
+    /// Where `position` is, none in a text that has not heard yet of what it is at.
     pub fn position_index(&self, position: Position) -> Option<usize> {
-        self.document.read().map(|read| position.resolve(&*read))
+        position.index(&*self.document.read()?)
     }
 
     pub fn selection_range(&self, cursor: &CursorPosition) -> Option<Range<usize>> {

@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 
+use be_block_content::presence::PresenceKind;
 use be_block_content::{
     EditorView, EditorViewContent, LiveEdit, ObjectId, StateKey, Touched, ViewState,
 };
@@ -160,6 +161,12 @@ pub trait EditorExt {
     /// size it wants or else its content.
     fn fit_to(&self, node: Option<NodeRef>);
 
+    /// Who else looks at the editor's block, each in the colour the editor draws what they show in,
+    /// and what they show there of kind `P`.
+    fn people<P>(&self) -> Memo<Vec<(crate::Person, P)>>
+    where
+        P: PresenceKind + Clone + PartialEq + 'static;
+
     /// Whether one of this editor's views has the keyboard: the host gave it to that view, not
     /// another of the app's. False while the editor is not shown in an app's beui program.
     fn has_keyboard(&self) -> Memo<bool>;
@@ -202,6 +209,13 @@ pub trait EditorExt {
 }
 
 impl EditorExt for Editor {
+    fn people<P>(&self) -> Memo<Vec<(crate::Person, P)>>
+    where
+        P: PresenceKind + Clone + PartialEq + 'static,
+    {
+        crate::people::people(*self)
+    }
+
     fn content_signal<C>(&self, block: Uuid) -> ContentProjection<C>
     where
         C: LiveEdit + Clone + Default + 'static,

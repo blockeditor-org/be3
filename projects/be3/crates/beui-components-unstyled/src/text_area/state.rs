@@ -171,6 +171,15 @@ pub struct Cursors {
     pub composition: Option<std::ops::Range<usize>>,
 }
 
+/// What a text area is asked to bring into view.
+#[derive(Clone, Copy)]
+pub(super) enum Reveal {
+    /// The caret, as little as shows it.
+    Caret,
+    /// A place in the text, to the middle.
+    Middle(Position),
+}
+
 struct Inner {
     core: RefCell<Core>,
     snapshot: RefCell<Snapshot>,
@@ -181,9 +190,9 @@ struct Inner {
     caret_handle: Signal<bool>,
     grab: Cell<Option<Grab>>,
     grab_offset: Cell<Vec2>,
-    reveal_cursor: Cell<bool>,
     tab_released: Cell<bool>,
-    reveal: Cell<Option<Rect>>,
+    /// What was last asked to be brought into view.
+    reveal: Cell<Option<Reveal>>,
     scroll_to: Cell<Option<ScrollAnchor>>,
     scrolled: Signal<Option<ScrollAnchor>>,
     reveals: Trigger,
@@ -248,7 +257,6 @@ impl TextAreaState {
             caret_handle,
             grab: Cell::new(None),
             grab_offset: Cell::new(Vec2::ZERO),
-            reveal_cursor: Cell::new(false),
             tab_released: Cell::new(false),
             reveal: Cell::new(None),
             scroll_to: Cell::new(None),
@@ -483,13 +491,16 @@ impl TextAreaState {
 
     pub fn reveal_cursor(&self) {
         let inner = self.0.value();
-        inner.reveal_cursor.set(true);
+        inner.reveal.set(Some(Reveal::Caret));
         self.request_reveal();
     }
 
-    pub fn reveal(&self, rect: Rect) {
+    /// Brings `position` to the middle of the view, wherever the caret is, or the line it is
+    /// folded away under.
+    pub fn reveal(&self, position: Position) {
         let inner = self.0.value();
-        inner.reveal.set(Some(rect));
+        inner.scroll_to.set(None);
+        inner.reveal.set(Some(Reveal::Middle(position)));
         self.request_reveal();
     }
 
@@ -498,7 +509,7 @@ impl TextAreaState {
     pub fn scroll_to(&self, anchor: ScrollAnchor) {
         let inner = self.0.value();
         inner.scroll_to.set(Some(anchor));
-        inner.reveal_cursor.set(false);
+        inner.reveal.set(None);
         self.request_reveal();
     }
 
@@ -570,14 +581,21 @@ impl TextAreaState {
         inner.canvas
     }
 
-    pub fn take_reveal_cursor(&self) -> bool {
-        let inner = self.0.value();
-        inner.reveal_cursor.replace(false)
-    }
-
-    pub fn take_reveal(&self) -> Option<Rect> {
+    pub(super) fn take_reveal(&self) -> Option<Reveal> {
         let inner = self.0.value();
         inner.reveal.take()
+    }
+
+    /// Where the text shows `position`: in its line, or at the end of the one it is folded away
+    /// under. None in a text that has not heard yet of what it is at.
+    pub(super) fn shown_at(&self, position: Position) -> Option<usize> {
+        let byte = self.with_core(|core| core.position_index(position))?;
+        self.with_snapshot(|snapshot| {
+            let line = snapshot.lines.line_of(byte);
+            let mut folds = snapshot.folds.iter();
+            let over = folds.find(|fold| fold.hidden().contains(&line));
+            Some(over.map_or(byte, |fold| snapshot.lines.range(fold.line).end))
+        })
     }
 
     pub fn with_snapshot<R>(&self, read: impl FnOnce(&Snapshot) -> R) -> R {

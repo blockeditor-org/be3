@@ -75,11 +75,14 @@ impl Membership for SessionState {
                 participant.may_edit = *may_edit;
             }
             (MembershipChange::Joined(JoinedParticipant { tag, may_edit }), None) => {
+                let taken = |seat: &u32| self.participants.iter().any(|held| held.seat == *seat);
+                let seat = (0..).find(|seat| !taken(seat));
                 self.participants.push(Participant {
                     client: entry.client,
                     tag: *tag,
                     may_edit: *may_edit,
                     claimed: None,
+                    seat: seat.expect("a session has fewer participants than seats"),
                 });
             }
             (MembershipChange::Left, Some(at)) => {

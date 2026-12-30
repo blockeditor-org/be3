@@ -11,7 +11,6 @@ use std::rc::Rc;
 
 use crate::presence::{CanvasCaret, CanvasCursor};
 use be_sdk_beui::StoredFile;
-use be_sdk_beui::be_block_content::presence::{PresenceColor, pick_free_color};
 use be_sdk_beui::be_block_content::{BlockMove, DeletedFrom, Edit, Misread, MovedBlock, ObjectId};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::icons::{
@@ -21,10 +20,10 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
-use be_sdk_beui::beui::{PointerId, PointerPress, Pos2, Rect, Thumbhash, Vec2, pos2};
+use be_sdk_beui::beui::{Color32, PointerId, PointerPress, Pos2, Rect, Thumbhash, Vec2, pos2};
 use be_sdk_beui::{
     Arrival, BlockFilter, ChildState, Editor, EditorExt, Entered, InteractionMode, LiveExt,
-    OpenRequest, ResizeMode, keep,
+    OpenRequest, Person, ResizeMode, keep,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
@@ -528,20 +527,22 @@ fn unbound_from_the_rest(
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct RemoteCursor {
     pub(crate) pointer: Option<CanvasPoint>,
-    pub(crate) color: PresenceColor,
+    pub(crate) color: Color32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RemoteSelection {
     pub(crate) frame: SelectionFrame,
-    pub(crate) color: PresenceColor,
+    pub(crate) color: Color32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Presence {
     pub(crate) cursors: Vec<RemoteCursor>,
     pub(crate) selections: Vec<RemoteSelection>,
-    pub(crate) carets: Vec<(CanvasCaret, PresenceColor)>,
+    pub(crate) carets: Vec<(CanvasCaret, Color32)>,
+    /// Where each device's person is: at their pointer, or else what they selected.
+    pub(crate) places: Vec<(u64, CanvasPoint)>,
 }
 
 #[derive(Clone)]
@@ -601,7 +602,6 @@ struct CanvasCells {
     dragging_value: Cell<bool>,
     written_points: Cell<usize>,
     drafting: Cell<Option<Uuid>>,
-    color: Cell<Option<PresenceColor>>,
     /// The stage, clear of what covers its canvas's edges.
     clear: Signal<Rect>,
     /// Where its canvas is laid out.
@@ -676,8 +676,9 @@ pub(crate) struct CanvasState {
     thumbhashes: Memo<HashMap<Uuid, Thumbhash>>,
     pub(crate) child_states: Signal<HashMap<Uuid, ChildState>>,
     pub(crate) presence: Signal<Presence>,
-    peer_carets: Memo<Vec<(CanvasCaret, PresenceColor)>>,
-    peers: Memo<Vec<(u64, CanvasCursor)>>,
+    peer_carets: Memo<Vec<(CanvasCaret, Color32)>>,
+    /// Who else is in the canvas.
+    pub(crate) people: Memo<Vec<(Person, CanvasCursor)>>,
     own_stroke: Memo<Option<Uuid>>,
     strokes: Memo<Vec<Uuid>>,
 }
@@ -832,7 +833,6 @@ impl CanvasState {
             dragging_value: Cell::new(false),
             written_points: Cell::new(0),
             drafting: Cell::new(None),
-            color: Cell::new(None),
             clear: create_signal(Rect::ZERO),
             stage,
             picking_at,
@@ -852,7 +852,7 @@ impl CanvasState {
         let strokes = create_memo(move || {
             let mut strokes: Vec<Uuid> = own_stroke.get().into_iter().collect();
             peers.with(|peers| {
-                strokes.extend(peers.iter().filter_map(|(_, cursor)| cursor.drawing));
+                strokes.extend(peers.iter().filter_map(|peer| peer.shown.drawing));
             });
             strokes
         });
@@ -887,7 +887,7 @@ impl CanvasState {
             child_states,
             presence,
             peer_carets,
-            peers,
+            people: editor.people(),
             own_stroke,
             strokes,
         };
@@ -1906,7 +1906,7 @@ impl CanvasState {
         self.strokes.with(|strokes| strokes.contains(&id))
     }
 
-    pub(crate) fn peer_carets(&self) -> Memo<Vec<(CanvasCaret, PresenceColor)>> {
+    pub(crate) fn peer_carets(&self) -> Memo<Vec<(CanvasCaret, Color32)>> {
         self.peer_carets
     }
 
@@ -3765,7 +3765,7 @@ impl CanvasState {
         create_effect_on(
             move || {
                 state.entities.track_edits();
-                state.peers.track();
+                state.people.track();
             },
             move |_, _| state.read_presence(),
         );
@@ -3893,16 +3893,6 @@ impl CanvasState {
 
     fn publish_presence(&self) {
         let cursor = self.editor.visible().current().then(|| {
-            let color = self.cells.value().color.get().unwrap_or_else(|| {
-                let used = self
-                    .peers
-                    .get_untracked()
-                    .into_iter()
-                    .map(|(_, cursor)| cursor.color);
-                let color = pick_free_color(used);
-                self.cells.value().color.set(Some(color));
-                color
-            });
             // Peers are shown nothing of a text box not written yet.
             let drafted = self.entities.drafted().get_untracked();
             CanvasCursor {
@@ -3919,7 +3909,6 @@ impl CanvasState {
                     .get_untracked()
                     .filter(|caret| Some(caret.entity) != drafted),
                 drawing: self.own_stroke.get_untracked(),
-                color,
             }
         });
         if *self.cells.value().shown.borrow() == cursor {
@@ -3929,11 +3918,34 @@ impl CanvasState {
         self.cells.value().shown.replace(cursor);
     }
 
+    /// The devices whose people said where they are.
+    pub(crate) fn placed(&self) -> Memo<Vec<u64>> {
+        let presence = self.presence;
+        create_memo(move || {
+            presence.with(|presence| presence.places.iter().map(|(client, _)| *client).collect())
+        })
+    }
+
+    /// Brings where the person of `client` is into view.
+    pub(crate) fn go_to(&self, client: u64) {
+        let place = self.presence.with_untracked(|presence| {
+            let mut places = presence.places.iter();
+            Some(places.find(|(person, _)| *person == client)?.1)
+        });
+        let (Some(place), Some(view), Some(camera)) =
+            (place, self.editor.canvas().current(), self.camera())
+        else {
+            return;
+        };
+        let place = view.to_canvas(camera.to_screen(point(place)));
+        self.editor.reveal(Rect::from_min_max(place, place));
+    }
+
     fn read_presence(&self) {
         let mut presence = Presence::default();
-        let peers = self.peers.get_untracked();
-        for (_, cursor) in peers {
-            let color = cursor.color;
+        for (person, cursor) in self.people.get_untracked() {
+            let color = person.color;
+            let mut place = cursor.pointer;
             if !cursor.selection.is_empty()
                 && let Some(bounds) = cursor
                     .selection
@@ -3942,6 +3954,7 @@ impl CanvasState {
                     .map(|entity| entity_bounds(&entity))
                     .reduce(WorldRect::union)
             {
+                place = place.or_else(|| Some(bounds.center()));
                 presence.selections.push(RemoteSelection {
                     frame: SelectionFrame::from_world_rect(bounds),
                     color,
@@ -3955,6 +3968,9 @@ impl CanvasState {
                     pointer: cursor.pointer,
                     color,
                 });
+            }
+            if let Some(place) = place {
+                presence.places.push((person.client, place));
             }
         }
         self.presence.set(presence);

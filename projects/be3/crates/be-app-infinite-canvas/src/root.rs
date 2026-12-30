@@ -10,7 +10,7 @@ use be_sdk_beui::beui::dock::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt};
+use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt, PeopleBar};
 use uuid::Uuid;
 
 pub(crate) mod actions;
@@ -180,6 +180,13 @@ fn CanvasEditor(editor: Editor) -> NodeId {
             >
                 <ZoomBar state open />
             </DockBar>
+            <PeopleBar
+                editor
+                parent=STAGE
+                placement={DockBarPlacement::Over(DockEdge::Right, DockAlign::Center)}
+                placed={state.placed()}
+                go={move |client: u64| state.go_to(client)}
+            />
         </Docking>
     }
 }
