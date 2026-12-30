@@ -1,5 +1,4 @@
 load("@root//projects/be3/buck/wasm:defs.bzl", "web_library", "web_program")
-load("@root//projects/monorepo/buck/platforms:profile.bzl", "released")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
 
 cargo_package()
@@ -38,10 +37,4 @@ export_file(
 export_file(
     name = "Caddyfile",
     src = "web/Caddyfile",
-)
-
-# What CI uploads for a pull request's paint previews (the previews part of projects/monorepo/buck/dev/verify.bxl).
-released(
-    name = "web-release",
-    actual = ":web",
 )

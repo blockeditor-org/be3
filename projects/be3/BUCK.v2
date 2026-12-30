@@ -68,7 +68,7 @@ verify_report(
     args = ["ci"],
     inputs = {
         "browser-rasterizer": "//projects/be3/crates/be-tool-browser-rasterizer:release",
-        "paint-review-site": "//projects/be3/crates/be-tool-paint-review-web:web-release",
+        "paint-review-site": "//projects/be3/crates/be-tool-paint-review-web:web",
     },
     tool = "//projects/be3/crates/be-tool-local:release",
 )
