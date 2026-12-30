@@ -171,3 +171,37 @@ browser_program = rule(
     },
     impl = _browser_program_impl,
 )
+
+# The web host in Firefox (projects/be3/buck/program/web-firefox-test.mjs): a directory with the
+# bundle, the Firefox the pinned Playwright drives, Node and the scripts, which CI makes in one job
+# and runs in another (`run-firefox` in .github/workflows/ci.yml). `./scripts/buck run :<name>`
+# runs it here.
+def _firefox_program_impl(ctx: AnalysisContext) -> list[Provider]:
+    directory = ctx.actions.symlinked_dir(
+        ctx.attrs.name,
+        {
+            "firefox": ctx.attrs._firefox[DefaultInfo].default_outputs[0],
+            "node": ctx.attrs._node[DefaultInfo].default_outputs[0],
+            "node_modules": ctx.attrs._playwright[DefaultInfo].default_outputs[0],
+            "run.sh": ctx.attrs._run,
+            "scripts": ctx.attrs._scripts[DefaultInfo].default_outputs[0],
+            "web": ctx.attrs.bundle[DefaultInfo].default_outputs[0],
+        },
+    )
+    others = ctx.attrs.bundle[DefaultInfo].other_outputs
+    return [
+        DefaultInfo(default_output = directory, other_outputs = others),
+        RunInfo(args = cmd_args("sh", cmd_args(directory, format = "{}/run.sh"), hidden = others)),
+    ]
+
+firefox_program = rule(
+    attrs = {
+        "bundle": attrs.dep(),
+        "_firefox": attrs.default_only(attrs.dep(default = "root//projects/monorepo/buck/tools:firefox")),
+        "_node": attrs.default_only(attrs.dep(default = "root//projects/monorepo/buck/tools:node")),
+        "_playwright": attrs.default_only(attrs.dep(default = "root//projects/monorepo/buck/tools:playwright-modules")),
+        "_run": attrs.default_only(attrs.source(default = "root//projects/be3/buck/program:web-firefox.sh")),
+        "_scripts": attrs.default_only(attrs.dep(default = "root//projects/be3/buck/program:drive-browser")),
+    },
+    impl = _firefox_program_impl,
+)
