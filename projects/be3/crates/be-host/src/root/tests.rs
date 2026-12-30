@@ -39,7 +39,7 @@ fn layer(id: u64, x: f32, size: f32) -> Layer {
             ..Affine::IDENTITY
         },
         clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(size, size)),
-        corner_radius: 0.0,
+        corner_radii: [0.0; 4],
         opacity: 1.0,
         fill: None,
         effect: None,

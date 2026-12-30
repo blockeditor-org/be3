@@ -26,7 +26,7 @@ fn a_painting_placed_with_a_corner_radius_shows_its_corners_rounded() {
         source: [0.0, 0.0, 1.0, 1.0],
         corners: [[10.0, 10.0], [50.0, 10.0], [50.0, 50.0], [10.0, 50.0]],
         clip: [0.0, 0.0, 60.0, 60.0],
-        corner_radius: 8.0,
+        corner_radii: [8.0; 4],
     });
     let frame = Frame {
         size: [60, 60],

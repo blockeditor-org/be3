@@ -11,7 +11,7 @@ use beui_types::Direction;
 use beui_types::NodeId;
 use beui_types::Palette;
 use beui_types::PixelGrid;
-use beui_types::{Rect, Vec2, vec2};
+use beui_types::{Rect, Vec2, pos2, vec2};
 
 use beui_types::insets::FrameInsets;
 use beui_types::{Align2, Extent, InsetSides, Outline, Sides};
@@ -888,6 +888,36 @@ impl Document {
     }
 
     /// Whether `node` is within such a frame.
+    /// The radii of the corners of `node` that lie on a round corner of what clips it (`Frame clip`),
+    /// so that what a host shows there is rounded as what the document paints is.
+    pub fn round_clip_of(&self, node: NodeId) -> Corners {
+        let ends = |rect: Rect| {
+            let Rect { min, max } = rect;
+            [min, pos2(max.x, min.y), max, pos2(min.x, max.y)]
+        };
+        let Some(own) = self.node_rect(node).map(ends) else {
+            return Corners::ZERO;
+        };
+        let mut radii = [0.0_f32; 4];
+        for above in std::iter::successors(self.arena.parent(node), |node| self.arena.parent(*node))
+        {
+            let frame = self.arena.kind_of::<FrameNode>(above);
+            let frame = frame.map(|frame| self.arena.get_as::<FrameNode>(frame));
+            let Some((frame, rect)) = frame.filter(|frame| frame.clip).zip(self.node_rect(above))
+            else {
+                continue;
+            };
+            let clip = frame.style.radius.fitted(rect).to_array();
+            for (corner, at) in ends(rect).into_iter().enumerate() {
+                if own[corner].distance(at) < 0.5 {
+                    radii[corner] = radii[corner].max(clip[corner]);
+                }
+            }
+        }
+        let [top_left, top_right, bottom_right, bottom_left] = radii;
+        Corners::new(top_left, top_right, bottom_right, bottom_left)
+    }
+
     pub fn is_in_inert(&self, node: NodeId) -> bool {
         std::iter::successors(Some(node), |node| self.arena.parent(*node))
             .any(|node| self.is_inert(node))
