@@ -2115,6 +2115,14 @@ impl Session<'_> {
             self.version_failures,
             jitter(),
         );
+        for checkout in std::mem::take(&mut self.versions.unfinished) {
+            set_busy(self.shared, checkout, true, None);
+            self.replicas.seal_all((self.peer, self.shared)).await;
+            let (peer, shared) = (self.peer, self.shared);
+            let (tasks, calls) = (&self.tasks.0, &self.calls.0);
+            self.served
+                .version(peer, shared, tasks, calls, checkout, None);
+        }
     }
 
     /// Writes what waits to be written, answering whether it could (`write_now`).
@@ -3741,6 +3749,7 @@ impl Ran<'_> {
     async fn run(&mut self, command: Command) -> bool {
         if let Command::Version { block, command } = command {
             self.version(block, command).await;
+            self.done(false);
             return true;
         }
         let quiet = command.changes_nothing();
@@ -3799,9 +3808,8 @@ impl Ran<'_> {
             self.tasks,
             self.calls,
             block,
-            command,
+            Some(command),
         );
-        self.done(false);
     }
 
     /// Says whether the worker waits for the outbox to drain (`Shared::outbox_wait`), waking a

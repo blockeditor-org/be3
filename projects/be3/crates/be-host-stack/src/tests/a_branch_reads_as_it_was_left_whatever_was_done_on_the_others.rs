@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 
@@ -6,25 +6,27 @@ use be_block_repository::{CheckoutContent, MAIN_BRANCH};
 use be_sdk_api::{ConflictSide, VersionCommand};
 
 /// How many seeds are walked, and how many steps each.
-const SEEDS: u64 = 4;
-const STEPS: usize = 30;
+const SEEDS: u64 = 40;
+const STEPS: usize = 24;
 
-/// A branch's working change, as far as the test knows it: an undo of an older step merges, and
-/// what came of it is read when the branch is next shown.
+/// What the two notes read.
+type Texts = [String; 2];
+
+/// A branch's working change, as far as the walk knows it. What a step merged into it is read, as
+/// soon as it is shown.
 #[derive(Clone, Debug, Default)]
 struct Change {
-    text: Option<String>,
+    texts: Option<Texts>,
     /// What the version it was made on reads.
-    on: Option<String>,
+    on: Option<Texts>,
     /// Whether it holds what no version does.
-    held: bool,
+    held: Option<bool>,
 }
 
-/// What the repository and the checkout hold: what each branch's newest version reads, each
-/// branch's change, and the branch shown.
+/// What each branch's newest version reads, each branch's change, and the branch shown.
 #[derive(Clone, Debug, Default)]
 struct Held {
-    saved: BTreeMap<String, String>,
+    saved: BTreeMap<String, Option<Texts>>,
     changes: BTreeMap<String, Change>,
     shown: String,
 }
@@ -36,24 +38,41 @@ impl Held {
 
     fn go_to(&mut self, branch: &str) {
         self.shown = branch.to_owned();
-        if !self.changes.get(branch).is_some_and(|change| change.held) {
-            let saved = self.saved[branch].clone();
-            let change = Change {
-                text: Some(saved.clone()),
-                on: Some(saved),
-                held: false,
+        let saved = self.saved[branch].clone();
+        let change = self.shown();
+        if change.held == Some(false) {
+            *change = Change {
+                texts: saved.clone(),
+                on: saved,
+                held: Some(false),
             };
-            self.changes.insert(branch.to_owned(), change);
         }
     }
 }
 
-fn drawn(state: &mut u64, limit: usize) -> usize {
-    *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-    let mut mixed = *state;
-    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    ((mixed ^ (mixed >> 31)) % limit as u64) as usize
+struct Walk {
+    seed: u64,
+    state: u64,
+    harness: Harness,
+    checkout: Uuid,
+    notes: [Uuid; 2],
+    /// Another checkout, which saves to main, and its first note.
+    elsewhere: (Uuid, Uuid),
+    held: Held,
+    typed: usize,
+    told: Vec<String>,
+}
+
+/// Two notes are worked on over three branches of one checkout, while another checkout saves to one
+/// of them, what is typed meets a move to another branch, and the device stops amid one. Whatever is
+/// done on a branch, the others read as they were left when they are shown again, or without
+/// changes as their newest version does. At the end two devices work on it apart, and all they
+/// typed is there.
+#[test]
+fn a_branch_reads_as_it_was_left_whatever_was_done_on_the_others() {
+    for seed in 0..SEEDS {
+        Walk::start(seed).go();
+    }
 }
 
 fn newest_step(checkout: Uuid) -> Option<Uuid> {
@@ -64,328 +83,615 @@ fn newest_step(checkout: Uuid) -> Option<Uuid> {
     .flatten()
 }
 
+fn error(checkout: Uuid) -> Option<String> {
+    with_shared(|shared| version_status(shared, checkout)?.error.clone()).flatten()
+}
+
 /// Runs `command` in `checkout`, and answers the step it was kept as.
 fn done(checkout: Uuid, command: VersionCommand, told: &str) -> Uuid {
     let before = newest_step(checkout);
     version(checkout, command);
+    stepped(checkout, before, told)
+}
+
+/// Waits for a step after `before`, and answers it.
+fn stepped(checkout: Uuid, before: Option<Uuid>, told: &str) -> Uuid {
     wait_until(told, |shared| {
         settled(shared, checkout)
             && version_status(shared, checkout)
                 .is_some_and(|status| status.operations.first().map(|step| step.id) != before)
     });
-    let error = with_shared(|shared| version_status(shared, checkout)?.error.clone()).flatten();
-    assert_eq!(error, None, "{told}");
+    assert_eq!(error(checkout), None, "{told}");
     newest_step(checkout).expect("the step is kept")
 }
 
-/// What `note` reads once nothing is under way.
-fn read(note: Uuid) -> String {
-    rest();
-    with_shared(|shared| text_of(shared, note))
-        .flatten()
-        .expect("the note is open")
-}
-
-fn rest() {
-    wait_until("is at rest", |shared| shared.busy(true).is_empty());
-}
-
-fn conflicts(checkout: Uuid) -> Vec<Uuid> {
-    rest();
-    with_shared(|shared| checkout_state(shared, checkout))
-        .flatten()
-        .map(|state| state.conflicts.iter().map(|item| item.block).collect())
-        .unwrap_or_default()
-}
-
-/// Two notes' worth of work goes on over three branches of one checkout, while another checkout
-/// saves to one of them. Whatever is done on a branch, the others read as they were left when
-/// they are shown again, or without changes as their newest version does.
-#[test]
-fn a_branch_reads_as_it_was_left_whatever_was_done_on_the_others() {
-    for seed in 0..SEEDS {
-        walk(seed);
-    }
-}
-
-/// Reads what became of the change shown as a step merged something into it: that may be what its
-/// version holds already. Where only a clash is left in it, or was in its version, what it is
-/// next shown as is not told.
-fn merged(checkout: Uuid, note: Uuid, change: &mut Change) {
-    let clashes = !conflicts(checkout).is_empty();
-    let held = with_shared(|shared| {
-        let status = version_status(shared, checkout)?;
-        let combines = status.working.as_ref()?.parents.len() > 1;
-        Some(combines || !status.changes.is_empty())
-    });
-    change.held = held.flatten().expect("the status is shown");
-    change.text = (change.held || !clashes).then(|| read(note));
-}
-
-/// A branch that is not the one shown.
-fn other(held: &Held, state: &mut u64) -> String {
-    let others: Vec<&String> = held
-        .saved
-        .keys()
-        .filter(|name| **name != held.shown)
-        .collect();
-    others[drawn(state, others.len())].clone()
-}
-
-fn walk(seed: u64) {
-    let harness = Harness::start();
-    harness.connect();
-    let mut state = seed;
-    let versioned = start_versioning("one two three\n");
-    let second = second_checkout(&versioned);
-    let (checkout, note, theirs) = (
-        versioned.checkout,
-        versioned.note,
-        copy_of(versioned.note, second),
-    );
-    for checkout in [checkout, second] {
+impl Walk {
+    fn start(seed: u64) -> Self {
+        let harness = Harness::relayed();
+        harness.connect();
+        let versioned = start_versioning("one two three\n");
+        let (checkout, second) = (versioned.checkout, Uuid::new_v4());
+        create(
+            second,
+            be_type_text::TextContent::CONTENT_TYPE,
+            be_block_graph::BlockParent::Block(versioned.folder),
+            be_block_content::BlockMetadata::named("Other note"),
+            Some(be_type_text::TextBlock::of("four five six\n").written()),
+            false,
+        );
+        assert!(made(change_child(
+            versioned.folder,
+            be_type_workspace::FolderContent::CONTENT_TYPE,
+            be_block_content::ChildChange::Add(second)
+        )));
+        flush_and_send();
         show_version(checkout, CheckoutContent::CONTENT_TYPE);
-    }
-    for note in [note, theirs] {
-        hold(note, be_type_text::TextContent::CONTENT_TYPE);
-    }
-    wait_until("opened the notes", |shared| {
-        text_of(shared, note).is_some()
-            && text_of(shared, theirs).is_some()
-            && settled(shared, checkout)
-            && settled(shared, second)
-    });
-
-    let mut held = Held::default();
-    held.saved.insert(MAIN_BRANCH.to_owned(), read(note));
-    held.go_to(MAIN_BRANCH);
-    for name in ["a", "b"] {
-        let step = VersionCommand::CreateBranch { name: name.into() };
-        done(checkout, step, "made the branch");
-        held.saved.insert(name.into(), read(note));
-        held.go_to(name);
-    }
-    // The last step, with what was held before it, until something else is done.
-    let mut last: Option<(Uuid, Held)> = None;
-    // Older steps, with the branch each changed the working change of.
-    let mut older: Vec<(Uuid, String)> = Vec::new();
-    let mut told = Vec::new();
-    for step in 0..STEPS {
-        let before = held.clone();
-        let shown = held.shown.clone();
-        let mut made = None;
-        let choice = drawn(&mut state, 14);
-        told.push(format!("{choice} on {shown}"));
-        match choice {
-            0..=3 => {
-                let text = read(note);
-                let at = drawn(&mut state, text.len());
-                type_text(note, at, &format!("[{seed}.{step}]"));
-                flush_and_send();
-                let text = read(note);
-                let change = held.shown();
-                change.text = Some(text);
-                change.held = true;
-                last = None;
-            }
-            4..=6 => {
-                let branch = other(&held, &mut state);
-                let switch = VersionCommand::Switch {
-                    branch: branch.clone(),
-                };
-                made = Some(done(checkout, switch, "moved to the branch"));
-                held.go_to(&branch);
-            }
-            7 | 8 => {
-                rest();
-                let behind = with_shared(|shared| {
-                    version_status(shared, checkout).is_some_and(|status| status.behind)
-                });
-                let command = match behind {
-                    Some(true) => VersionCommand::Update,
-                    _ if held.shown().held => VersionCommand::Finish {
-                        description: format!("Step {step}"),
-                    },
-                    _ => continue,
-                };
-                let finishes = matches!(command, VersionCommand::Finish { .. });
-                let id = done(checkout, command, "saved or brought in");
-                made = Some(id);
-                older.push((id, shown.clone()));
-                let text = read(note);
-                if finishes {
-                    assert_eq!(
-                        Some(&text),
-                        before.changes[&shown].text.as_ref(),
-                        "{told:?}"
-                    );
-                    held.saved.insert(shown.clone(), text);
-                    held.shown().held = false;
-                    held.go_to(&shown);
-                } else {
-                    let on = held.saved[&shown].clone();
-                    held.shown().on = Some(on);
-                    merged(checkout, note, held.shown());
-                }
-            }
-            9 => {
-                // Another checkout saves to main.
-                version(second, VersionCommand::Update);
-                wait_until("the other checkout is up to date", |shared| {
-                    settled(shared, second)
-                        && version_status(shared, second).is_some_and(|status| !status.behind)
-                });
-                let at = drawn(&mut state, read(theirs).len());
-                type_text(theirs, at, &format!("<{seed}.{step}>"));
-                flush_and_send();
-                let finish = VersionCommand::Finish {
-                    description: format!("Elsewhere {step}"),
-                };
-                let id = done(second, finish, "saved elsewhere");
-                held.saved.insert(MAIN_BRANCH.to_owned(), read(theirs));
-                wait_until("heard of the save elsewhere", |shared| {
-                    version_status(shared, checkout).is_some_and(|status| {
-                        status.operations.first().is_some_and(|step| step.id == id)
-                    })
-                });
-                last = None;
-            }
-            10 => {
-                let clashing = conflicts(checkout);
-                if let Some(block) = clashing.first() {
-                    let take = [
-                        ConflictSide::Ours,
-                        ConflictSide::Theirs,
-                        ConflictSide::Merged,
-                    ];
-                    let resolve = VersionCommand::Resolve {
-                        block_id: *block,
-                        take: take[drawn(&mut state, take.len())],
-                    };
-                    let id = done(checkout, resolve, "resolved the clash");
-                    made = Some(id);
-                    older.push((id, shown.clone()));
-                    merged(checkout, note, held.shown());
-                }
-            }
-            11 | 12 => {
-                let branch = other(&held, &mut state);
-                let merge = VersionCommand::Merge { branch };
-                let newest = newest_step(checkout);
-                rest();
-                let told = |shared: &Shared| shared.versions[&checkout].revision;
-                let before_it = with_shared(told).expect("the status is shown");
-                version(checkout, merge);
-                wait_until("combined the branch", |shared| {
-                    settled(shared, checkout)
-                        && version_status(shared, checkout).is_some_and(|status| {
-                            status.operations.first().map(|step| step.id) != newest
-                                // Told as it started and as it ended, so it is not the last one's.
-                                || (status.error.is_some() && told(shared) > before_it + 1)
-                        })
-                });
-                // It says so where everything there is here already.
-                if let Some(id) = newest_step(checkout).filter(|id| Some(*id) != newest) {
-                    made = Some(id);
-                    older.push((id, shown.clone()));
-                    merged(checkout, note, held.shown());
-                }
-            }
-            _ => {
-                if let Some((id, was)) = last.take() {
-                    done(
-                        checkout,
-                        VersionCommand::Undo { operation: id },
-                        "undid the last",
-                    );
-                    older.retain(|(step, _)| *step != id);
-                    held = was;
-                } else if !older.is_empty() {
-                    let (id, branch) = older.remove(drawn(&mut state, older.len()));
-                    version(checkout, VersionCommand::Undo { operation: id });
-                    wait_until("undid an older step", |shared| {
-                        settled(shared, checkout)
-                            && version_status(shared, checkout).is_some_and(|status| {
-                                status
-                                    .operations
-                                    .iter()
-                                    .any(|step| step.id == id && step.undone)
-                            })
-                    });
-                    // What a later step moved is left alone, which the status says. What came of
-                    // the change is read as long as it is shown, and may be nothing: then the
-                    // branch is next shown as its version is.
-                    let text = read(note);
-                    let unsaved = with_shared(|shared| {
-                        let status = version_status(shared, checkout)?;
-                        let row = status.branches.iter().find(|row| row.name == branch)?;
-                        Some(row.unsaved > 0)
-                    });
-                    let change = Change {
-                        held: unsaved.flatten() == Some(true),
-                        text: (branch == shown).then_some(text),
-                        on: None,
-                    };
-                    held.changes.insert(branch, change);
-                    // Its version may have gone back: start over from what the walk can tell.
-                    return finish_walk(checkout, note, &held, &told);
-                }
-            }
-        }
-        if let Some(id) = made {
-            last = Some((id, before));
-        }
-        check(checkout, note, &held, &told);
-    }
-    finish_walk(checkout, note, &held, &told);
-}
-
-/// The branch shown reads as it should, and each branch says whether it has changes. A merge may
-/// leave a text reading as it did and still be one.
-fn check(checkout: Uuid, note: Uuid, held: &Held, told: &[String]) {
-    rest();
-    let text = held.changes[&held.shown].text.as_ref();
-    wait_until(
-        &format!("reads {text:?} on {} after {told:?}", held.shown),
-        |shared| {
-            checkout_state(shared, checkout).is_some_and(|state| state.branch == held.shown)
-                && text.is_none_or(|text| text_of(shared, note).as_ref() == Some(text))
-        },
-    );
-    for (name, change) in &held.changes {
-        let (Some(text), Some(on)) = (&change.text, &change.on) else {
-            continue;
-        };
-        wait_until("each branch says what is not saved", |shared| {
+        wait_until("listed the other note", |shared| {
             settled(shared, checkout)
                 && version_status(shared, checkout).is_some_and(|status| {
-                    let row = status.branches.iter().find(|branch| branch.name == *name);
-                    row.is_some_and(|row| match row.unsaved {
-                        0 => text == on,
-                        _ => change.held,
-                    })
+                    status
+                        .changes
+                        .iter()
+                        .any(|change| change.block_id == second)
+                })
+        });
+        let description = "Another note".to_owned();
+        done(checkout, VersionCommand::Finish { description }, "saved it");
+        let elsewhere = second_checkout(&versioned);
+        let mut walk = Self {
+            seed,
+            state: seed,
+            harness,
+            checkout,
+            notes: [versioned.note, second],
+            elsewhere: (elsewhere, copy_of(versioned.note, elsewhere)),
+            held: Held::default(),
+            typed: 0,
+            told: Vec::new(),
+        };
+        walk.show();
+        let saved = walk.read();
+        walk.held
+            .saved
+            .insert(MAIN_BRANCH.to_owned(), Some(saved.clone()));
+        walk.held.shown = MAIN_BRANCH.to_owned();
+        walk.held.shown().held = Some(false);
+        walk.held.go_to(MAIN_BRANCH);
+        for name in ["a", "b"] {
+            let step = VersionCommand::CreateBranch { name: name.into() };
+            done(checkout, step, "made the branch");
+            walk.held.saved.insert(name.into(), Some(saved.clone()));
+            walk.held.shown = name.into();
+            walk.held.shown().held = Some(false);
+            walk.held.go_to(name);
+        }
+        walk
+    }
+
+    /// Shows the checkouts and their notes, as after a start.
+    fn show(&self) {
+        let checkouts = [self.checkout, self.elsewhere.0];
+        for checkout in checkouts {
+            show_version(checkout, CheckoutContent::CONTENT_TYPE);
+        }
+        let notes = [self.notes[0], self.notes[1], self.elsewhere.1];
+        for note in notes {
+            hold(note, be_type_text::TextContent::CONTENT_TYPE);
+        }
+        wait_until("opened the notes", |shared| {
+            notes.iter().all(|note| text_of(shared, *note).is_some())
+                && checkouts.iter().all(|checkout| {
+                    settled(shared, *checkout) && checkout_state(shared, *checkout).is_some()
                 })
         });
     }
-}
 
-/// Every branch whose change is known is shown once more, as it was left.
-fn finish_walk(checkout: Uuid, note: Uuid, held: &Held, told: &[String]) {
-    let mut held = held.clone();
-    let known: Vec<String> = held
-        .changes
-        .iter()
-        .filter(|(_, change)| change.held && change.text.is_some())
-        .map(|(name, _)| name.clone())
-        .collect();
-    for branch in known {
-        if branch != held.shown {
-            let switch = VersionCommand::Switch {
+    fn drawn(&mut self, limit: usize) -> usize {
+        self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut mixed = self.state;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((mixed ^ (mixed >> 31)) % limit as u64) as usize
+    }
+
+    fn rest(&self) {
+        let checkout = self.checkout;
+        wait_until("is at rest", |shared| {
+            shared.busy(true).is_empty() && settled(shared, checkout)
+        });
+    }
+
+    /// What the notes read once nothing is under way.
+    fn read(&self) -> Texts {
+        self.rest();
+        let read = |note| with_shared(|shared| text_of(shared, note)).flatten();
+        self.notes.map(|note| read(note).expect("the note is open"))
+    }
+
+    fn conflicts(&self) -> Vec<Uuid> {
+        self.rest();
+        let state = with_shared(|shared| checkout_state(shared, self.checkout)).flatten();
+        let state = state.expect("the checkout is open");
+        state.conflicts.iter().map(|clash| clash.block).collect()
+    }
+
+    /// A branch that is not the one shown.
+    fn other(&mut self) -> String {
+        let names = self.held.saved.keys().cloned();
+        let others: Vec<String> = names.filter(|name| *name != self.held.shown).collect();
+        let at = self.drawn(others.len());
+        others[at].clone()
+    }
+
+    /// Types something said nowhere else into one of the notes, and answers what.
+    fn types(&mut self) -> String {
+        let note = self.notes[self.drawn(2)];
+        self.typed += 1;
+        let text = format!("[{}.{}]", self.seed, self.typed);
+        let length = with_shared(|shared| text_of(shared, note)).flatten();
+        let at = self.drawn(length.expect("the note is open").len());
+        type_text(note, at, &text);
+        wait_until("took what was typed", |shared| {
+            text_of(shared, note).is_some_and(|held| held.contains(&text))
+        });
+        text
+    }
+
+    /// Reads what became of the change shown as a step merged something into it: that may be what
+    /// its version holds already. Where only a clash is left in it, or was in its version, what it
+    /// is next shown as is not told.
+    fn learn(&mut self) {
+        let clashes = !self.conflicts().is_empty();
+        let checkout = self.checkout;
+        let holds = with_shared(|shared| {
+            let status = version_status(shared, checkout)?;
+            let combines = status.working.as_ref()?.parents.len() > 1;
+            Some(combines || !status.changes.is_empty())
+        });
+        let holds = holds.flatten().expect("the status is shown");
+        let texts = self.read();
+        let change = self.held.shown();
+        change.held = Some(holds);
+        change.texts = (holds || !clashes).then_some(texts);
+    }
+
+    /// Has the next write of a block by a version command wait: told as it is reached, and let go.
+    fn hold_a_write(
+        &self,
+    ) -> (
+        tokio::sync::oneshot::Receiver<Uuid>,
+        tokio::sync::oneshot::Sender<()>,
+    ) {
+        let (reached, held) = tokio::sync::oneshot::channel();
+        let (go, gone) = tokio::sync::oneshot::channel();
+        crate::hold_next_version_write((reached, gone));
+        (held, go)
+    }
+
+    fn go(mut self) {
+        // The last step, with what was held before it, until something else is done.
+        let mut last: Option<(Uuid, Held)> = None;
+        // Older steps, with the branch each changed the working change of, and whether it saved.
+        let mut older: Vec<(Uuid, String, bool)> = Vec::new();
+        for step in 0..STEPS {
+            let before = self.held.clone();
+            let shown = self.held.shown.clone();
+            let checkout = self.checkout;
+            let mut made = None;
+            let choice = self.drawn(18);
+            self.told.push(format!("{choice} on {shown}"));
+            match choice {
+                0..=3 => {
+                    self.types();
+                    flush_and_send();
+                    let texts = self.read();
+                    let change = self.held.shown();
+                    change.texts = Some(texts);
+                    change.held = Some(true);
+                    last = None;
+                }
+                4..=5 => {
+                    let branch = self.other();
+                    let step = VersionCommand::Switch {
+                        branch: branch.clone(),
+                    };
+                    made = Some(done(checkout, step, "moved to the branch"));
+                    self.arrives(&branch);
+                }
+                6..=8 => {
+                    let branch = self.other();
+                    if self.moves_eventfully(&branch, choice == 8) {
+                        last = None;
+                    }
+                }
+                9 | 10 => {
+                    self.rest();
+                    let behind = with_shared(|shared| {
+                        version_status(shared, checkout).is_some_and(|status| status.behind)
+                    });
+                    let command = match behind {
+                        Some(true) => VersionCommand::Update,
+                        _ if self.held.shown().held == Some(true) => VersionCommand::Finish {
+                            description: format!("Step {step}"),
+                        },
+                        _ => continue,
+                    };
+                    let finishes = matches!(command, VersionCommand::Finish { .. });
+                    let id = done(checkout, command, "saved or brought in");
+                    made = Some(id);
+                    older.push((id, shown.clone(), finishes));
+                    if finishes {
+                        let texts = self.read();
+                        if let Some(before) = &before.changes[&shown].texts {
+                            assert_eq!(&texts, before, "{:?}", self.told);
+                        }
+                        self.held.saved.insert(shown.clone(), Some(texts));
+                        self.held.shown().held = Some(false);
+                        self.held.go_to(&shown);
+                    } else {
+                        self.held.shown().on = self.held.saved[&shown].clone();
+                        self.learn();
+                    }
+                }
+                11 => {
+                    self.saves_elsewhere(step);
+                    last = None;
+                }
+                12 => {
+                    if let Some(block) = self.conflicts().first() {
+                        let take = [
+                            ConflictSide::Ours,
+                            ConflictSide::Theirs,
+                            ConflictSide::Merged,
+                        ];
+                        let resolve = VersionCommand::Resolve {
+                            block_id: *block,
+                            take: take[self.drawn(take.len())],
+                        };
+                        let id = done(checkout, resolve, "resolved the clash");
+                        made = Some(id);
+                        older.push((id, shown.clone(), false));
+                        self.learn();
+                    }
+                }
+                13 | 14 => {
+                    let branch = self.other();
+                    if let Some(id) = self.merges(branch) {
+                        made = Some(id);
+                        older.push((id, shown.clone(), false));
+                        self.learn();
+                    }
+                }
+                _ => {
+                    if let Some((id, was)) = last.take() {
+                        let undo = VersionCommand::Undo { operation: id };
+                        done(checkout, undo, "undid the last");
+                        older.retain(|(step, ..)| *step != id);
+                        self.held = was;
+                    } else if !older.is_empty() {
+                        let at = self.drawn(older.len());
+                        self.undoes(older.remove(at));
+                    }
+                }
+            }
+            if let Some(id) = made {
+                last = Some((id, before));
+            }
+            self.check();
+        }
+        self.visit_known();
+        self.goes_apart();
+    }
+
+    fn arrives(&mut self, branch: &str) {
+        self.held.go_to(branch);
+        if self.held.shown().texts.is_none() {
+            self.learn();
+        }
+    }
+
+    /// Moves to `branch`, where something is typed as the move writes the notes, or the device
+    /// stops amid it, and something is typed as it is back. Whether it could, for what the branch
+    /// reads.
+    fn moves_eventfully(&mut self, branch: &str, stops: bool) -> bool {
+        let checkout = self.checkout;
+        let mut then = self.held.clone();
+        then.go_to(branch);
+        let (Some(wanted), Some(now)) = (then.shown().texts.clone(), Some(self.read())) else {
+            return false;
+        };
+        let differ = (0..2).filter(|note| wanted[*note] != now[*note]).count();
+        if differ == 0 {
+            return false;
+        }
+        let before = newest_step(checkout);
+        let (reached, mut go) = self.hold_a_write();
+        let command = VersionCommand::Switch {
+            branch: branch.to_owned(),
+        };
+        version(checkout, command);
+        reached.blocking_recv().expect("the move writes a note");
+        if differ == 2 && self.drawn(2) == 0 {
+            let (next, after) = self.hold_a_write();
+            go.send(()).expect("the move waits");
+            next.blocking_recv()
+                .expect("the move writes the other note");
+            go = after;
+        }
+        let types = !stops || self.drawn(2) == 0;
+        let mut text = String::new();
+        if stops {
+            kill();
+            drop(go);
+            self.harness.connect();
+            self.show();
+            if types {
+                text = self.types();
+            }
+            wait_until("finished the move", |shared| {
+                settled(shared, checkout)
+                    && checkout_state(shared, checkout).is_some_and(|state| state.branch == branch)
+            });
+        } else {
+            text = self.types();
+            go.send(()).expect("the move waits");
+            stepped(checkout, before, "moved to the branch");
+        }
+        flush_and_send();
+        self.held.go_to(branch);
+        let texts = self.read();
+        for (held, wanted) in texts.iter().zip(&wanted) {
+            let without = match types {
+                true => held.replace(&text, ""),
+                false => held.clone(),
+            };
+            // Typed on a line the two branches write differently, both are kept.
+            let marks = |text: &str| text.matches("<<<<<<<").count();
+            let clashes = marks(held) > marks(wanted);
+            let kept = without == *wanted
+                || types && clashes && wanted.lines().all(|line| without.contains(line));
+            assert!(
+                kept,
+                "{held:?} for {wanted:?}, {text} was typed: {:?}",
+                self.told
+            );
+        }
+        let all = texts.concat();
+        assert_eq!(
+            all.matches(&text).count(),
+            if types { 1 } else { all.len() + 1 }
+        );
+        let change = self.held.shown();
+        change.texts = Some(texts);
+        change.held = Some(change.held == Some(true) || types);
+        true
+    }
+
+    /// Another checkout saves to main.
+    fn saves_elsewhere(&mut self, step: usize) {
+        let (elsewhere, note) = self.elsewhere;
+        version(elsewhere, VersionCommand::Update);
+        wait_until("the other checkout is up to date", |shared| {
+            settled(shared, elsewhere)
+                && version_status(shared, elsewhere).is_some_and(|status| !status.behind)
+        });
+        self.rest();
+        let length = with_shared(|shared| text_of(shared, note)).flatten();
+        let at = self.drawn(length.expect("the note is open").len());
+        type_text(note, at, &format!("<{}.{step}>", self.seed));
+        flush_and_send();
+        let description = format!("Elsewhere {step}");
+        let id = done(
+            elsewhere,
+            VersionCommand::Finish { description },
+            "saved elsewhere",
+        );
+        self.rest();
+        let other = copy_of(self.notes[1], elsewhere);
+        hold(other, be_type_text::TextContent::CONTENT_TYPE);
+        wait_until("opened its other note", |shared| {
+            text_of(shared, other).is_some()
+        });
+        let read = |note| with_shared(|shared| text_of(shared, note)).flatten();
+        let texts = [note, other].map(|note| read(note).expect("the note is open"));
+        self.held.saved.insert(MAIN_BRANCH.to_owned(), Some(texts));
+        let checkout = self.checkout;
+        wait_until("heard of the save elsewhere", |shared| {
+            version_status(shared, checkout)
+                .is_some_and(|status| status.operations.first().is_some_and(|step| step.id == id))
+        });
+    }
+
+    /// Combines `branch` into the one shown. No step where everything there is here already.
+    fn merges(&self, branch: String) -> Option<Uuid> {
+        let checkout = self.checkout;
+        self.rest();
+        let newest = newest_step(checkout);
+        let told = |shared: &Shared| shared.versions[&checkout].revision;
+        let before = with_shared(told).expect("the status is shown");
+        version(checkout, VersionCommand::Merge { branch });
+        wait_until("combined the branch", |shared| {
+            settled(shared, checkout)
+                && version_status(shared, checkout).is_some_and(|status| {
+                    status.operations.first().map(|step| step.id) != newest
+                        // Told as it started and as it ended, so it is not the last one's.
+                        || (status.error.is_some() && told(shared) > before + 1)
+                })
+        });
+        newest_step(checkout).filter(|id| Some(*id) != newest)
+    }
+
+    /// Undoes a step that others came after. What a later step moved is left alone, which the
+    /// status says. What came of the change is read as soon as it is shown.
+    fn undoes(&mut self, (id, branch, saved): (Uuid, String, bool)) {
+        let checkout = self.checkout;
+        version(checkout, VersionCommand::Undo { operation: id });
+        wait_until("undid an older step", |shared| {
+            settled(shared, checkout)
+                && version_status(shared, checkout).is_some_and(|status| {
+                    let mut steps = status.operations.iter();
+                    steps.any(|step| step.id == id && step.undone)
+                })
+        });
+        if saved {
+            self.held.saved.insert(branch.clone(), None);
+        }
+        self.held.changes.insert(branch.clone(), Change::default());
+        if branch == self.held.shown {
+            self.learn();
+        }
+    }
+
+    /// The branch shown reads as it should, and each branch says whether it has changes. A merge
+    /// may leave a text reading as it did and still be one.
+    fn check(&self) {
+        self.rest();
+        let (checkout, held) = (self.checkout, &self.held);
+        let texts = held.changes[&held.shown].texts.as_ref();
+        let told = format!("reads {texts:?} on {} after {:?}", held.shown, self.told);
+        wait_until(&told, |shared| {
+            let reads = self
+                .notes
+                .map(|note| text_of(shared, note).unwrap_or_default());
+            checkout_state(shared, checkout).is_some_and(|state| state.branch == held.shown)
+                && texts.is_none_or(|texts| *texts == reads)
+        });
+        for (name, change) in &held.changes {
+            eprintln!(
+                "ROWS {name} {change:?} {:?} {:?}",
+                with_shared(|s| version_status(s, checkout).map(|s| (
+                    s.branches
+                        .iter()
+                        .map(|b| (b.name.clone(), b.unsaved))
+                        .collect::<Vec<_>>(),
+                    s.changes.len()
+                ))),
+                with_shared(|s| checkout_state(s, checkout))
+            );
+            let (Some(texts), Some(on), Some(holds)) = (&change.texts, &change.on, change.held)
+            else {
+                continue;
+            };
+            let told = format!(
+                "{name} says whether {change:?} is saved, on {} after {:?}",
+                held.shown, self.told
+            );
+            wait_until(&told, |shared| {
+                settled(shared, checkout)
+                    && version_status(shared, checkout).is_some_and(|status| {
+                        let row = status.branches.iter().find(|branch| branch.name == *name);
+                        row.is_some_and(|row| match row.unsaved {
+                            0 => texts == on,
+                            _ => holds,
+                        })
+                    })
+            });
+        }
+    }
+
+    /// Every branch whose change is known is shown once more, as it was left.
+    fn visit_known(&mut self) {
+        for branch in self.held.saved.keys().cloned().collect::<Vec<_>>() {
+            if branch != self.held.shown {
+                let step = VersionCommand::Switch {
+                    branch: branch.clone(),
+                };
+                done(self.checkout, step, "went back to the branch");
+                self.arrives(&branch);
+            }
+            self.check();
+        }
+    }
+
+    /// This device and another work on the checkout apart, and meet. All that was typed is on some
+    /// branch, and a branch neither showed reads as it was left.
+    fn goes_apart(mut self) {
+        self.harness.relay().offline(true);
+        wait_until("noticed the server was gone", |shared| !shared.connected);
+        let mut typed = Vec::new();
+        let mut showed = BTreeSet::from([self.held.shown.clone()]);
+        self.works_apart(&mut typed, &mut showed);
+        let away = self.held.shown.clone();
+        kill();
+
+        self.harness.relay().offline(false);
+        start(
+            self.harness
+                .config(self.harness.directory.join("other device")),
+        );
+        self.held.shown = showed.first().expect("one was shown").clone();
+        self.show();
+        let checkout = self.checkout;
+        let shown = with_shared(|shared| checkout_state(shared, checkout)).flatten();
+        self.held.shown = shown.expect("the checkout is open").branch;
+        showed.insert(self.held.shown.clone());
+        self.works_apart(&mut typed, &mut showed);
+        flush_and_send();
+        self.rest();
+        quit();
+
+        self.harness.connect();
+        self.show();
+        sent_what_was_left();
+        self.rest();
+        let told = format!(
+            "{typed:?} apart, {showed:?} shown, {away} last, {:?}",
+            self.told
+        );
+        let rows = with_shared(|shared| {
+            let status = version_status(shared, checkout)?;
+            Some(
+                status
+                    .branches
+                    .iter()
+                    .map(|row| row.name.clone())
+                    .collect::<Vec<_>>(),
+            )
+        });
+        let mut found = String::new();
+        for branch in rows.flatten().expect("the status is shown") {
+            let shown = with_shared(|shared| checkout_state(shared, checkout)).flatten();
+            if shown.is_none_or(|state| state.branch != branch) {
+                let step = VersionCommand::Switch {
+                    branch: branch.clone(),
+                };
+                done(checkout, step, &format!("showed {branch} after {told}"));
+            }
+            let texts = self.read();
+            found += &texts.concat();
+            if !showed.contains(&branch) {
+                let left = self.held.changes[&branch].texts.as_ref();
+                assert!(
+                    left.is_none_or(|left| *left == texts),
+                    "{branch} {texts:?}: {told}"
+                );
+            }
+        }
+        for text in &typed {
+            assert!(
+                found.contains(text),
+                "{text} is on no branch: {told}: {found}"
+            );
+        }
+        assert_eq!(error(checkout), None, "{told}");
+    }
+
+    fn works_apart(&mut self, typed: &mut Vec<String>, showed: &mut BTreeSet<String>) {
+        let work = self.drawn(4);
+        if work & 1 == 0 {
+            typed.push(self.types());
+        }
+        if work > 0 {
+            let branch = self.other();
+            let step = VersionCommand::Switch {
                 branch: branch.clone(),
             };
-            done(checkout, switch, "went back to the branch");
-            held.go_to(&branch);
+            done(self.checkout, step, "moved to the branch apart");
+            self.held.shown = branch.clone();
+            showed.insert(branch);
         }
-        check(checkout, note, &held, told);
+        if work > 1 {
+            typed.push(self.types());
+        }
     }
 }

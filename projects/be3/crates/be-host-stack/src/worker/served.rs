@@ -71,7 +71,8 @@ impl Served {
 
     /// Hands a version command to the lane, after the loop sealed the open replicas
     /// (`Ran::version`): it waits for the outbox to be sent, since it reads a whole tree from
-    /// the server, then runs, reaching the replicas through the loop (`calls`).
+    /// the server, then runs, reaching the replicas through the loop (`calls`). With no command,
+    /// what one that was stopped left of the checkout `block` is finished.
     pub(super) fn version(
         &mut self,
         peer: &Arc<Peer<Store>>,
@@ -79,7 +80,7 @@ impl Served {
         tasks: &Tasks,
         calls: &LoopCalls,
         block: Uuid,
-        command: be_sdk_api::VersionCommand,
+        command: Option<be_sdk_api::VersionCommand>,
     ) {
         let (peer, shared, served_tasks, calls, objects) = (
             Arc::clone(peer),

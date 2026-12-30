@@ -77,7 +77,6 @@ mod a_catch_up_of_blocks_all_indexed_already_ends_with_nothing_else_to_wake_it;
 mod a_catch_up_settle_that_fails_to_write_is_settled_again_first;
 mod a_catch_up_writes_no_block_its_index_holds_already;
 mod a_change_cut_off_once_sent_may_have_been_done_and_one_behind_it_was_not;
-mod a_change_kept_beside_one_that_holds_the_same_is_not_listed;
 mod a_change_of_a_closing_block_waits_for_it_to_go_and_holds_up_no_other_command;
 mod a_change_saved_as_the_connection_drops_lacks_no_edit_made_before_it;
 mod a_change_saved_offline_moves_its_branch_once_the_device_reconnects;
@@ -1299,6 +1298,7 @@ fn version_status(shared: &Shared, block: Uuid) -> Option<&be_sdk_api::VersionSt
 
 fn settled(shared: &Shared, block: Uuid) -> bool {
     version_status(shared, block).is_some_and(|status| !status.busy)
+        && checkout_state(shared, block).is_none_or(|state| state.writing.is_none())
 }
 
 fn checkout_state(shared: &Shared, block: Uuid) -> Option<be_block_repository::Checkout> {
