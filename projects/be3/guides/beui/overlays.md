@@ -351,7 +351,7 @@ own where a host opens windows, with no beak), or a
 `ModalSheet` on a phone, an overlay on the bottom edge whose scrim fades as it
 rises. Each is one `Material::Panel`, which says so (`Ground::Panel`), so its text is held to be read on glass, and a card
 in it is a plain `Frame`. What opens from a panel, such as a select's list in a dialog, is a panel too but always
-filled, as glass over it would cut away its text; a submenu, which lies beside its menu, is as that is; where the panel is glass a dialog has no beak, which a pane can't have. `unstyled::Modal` is only what is not a window and must never move or be
+filled, as glass over it would cut away its text; a submenu, which lies beside its menu, is as that is, and filled where the window has no room there and it covers its menu's rows; where the panel is glass a dialog has no beak, which a pane can't have. `unstyled::Modal` is only what is not a window and must never move or be
 covered: an overlay over its whole window, on the scrim its content places, which
 `Fullscreen` uses. be-host's other host-level
 dialogs (reauthentication, onboarding, adding a device) are centred `Dialog`s,
