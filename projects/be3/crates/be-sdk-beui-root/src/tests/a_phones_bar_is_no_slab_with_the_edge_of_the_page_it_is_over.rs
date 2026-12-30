@@ -1,5 +1,6 @@
 use super::*;
 use be_lib_glass_look::{GlassLook, NAME};
+use be_lib_ui_types::Modifiers;
 use be_lib_ui_types::input::{BackEdge, BackGesture, Input};
 use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
 use beui::dock_host::styled::DockHost;
