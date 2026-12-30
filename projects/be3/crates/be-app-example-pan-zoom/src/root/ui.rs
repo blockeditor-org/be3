@@ -103,41 +103,41 @@ pub fn PanZoom(editor: Editor) -> NodeId {
     editor.keep_fitted(|| Some(Fit::Area(Rect::from_min_size(pos2(0.0, 0.0), WORLD))));
 
     view! {
-           <Docking>
-               <DockSplit size={SplitSize::First(SIDEBAR_WIDTH)}>
-                   <Show value={open}>
-                       <DockPane id="sidebar" chrome=true>
-                           <DockTab id=CARDS_TAB title="Cards" on_close={move || open.set(false)}>
-                               <Sidebar editor selected />
-                           </DockTab>
-                       </DockPane>
-                   </Show>
-                   <DockPane stage=true>
-                       <DockTab id=STAGE>
-                           <Stage @node_ref={&stage} editor={editor} selected={selected} />
-                       </DockTab>
-                   </DockPane>
-               </DockSplit>
-                   <DockBar
-                       id=ZOOM
-                       parent=STAGE
-                       placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::End)}
-    chrome=true
-                   >
-                       <ZoomBar editor />
-                   </DockBar>
-               <Show value={move || !open.get()}>
-                   <DockBar
-                       id=REOPEN
-                       parent=STAGE
-                       placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::Start)}
-    chrome=true
-                   >
-                       <ReopenBar open />
-                   </DockBar>
-               </Show>
-           </Docking>
-       }
+        <Docking>
+            <DockSplit size={SplitSize::First(SIDEBAR_WIDTH)}>
+                <Show value={open}>
+                    <DockPane id="sidebar" chrome=true>
+                        <DockTab id=CARDS_TAB title="Cards" on_close={move || open.set(false)}>
+                            <Sidebar editor selected />
+                        </DockTab>
+                    </DockPane>
+                </Show>
+                <DockPane stage=true>
+                    <DockTab id=STAGE>
+                        <Stage @node_ref={&stage} editor={editor} selected={selected} />
+                    </DockTab>
+                </DockPane>
+            </DockSplit>
+            <DockBar
+                id=ZOOM
+                parent=STAGE
+                placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::End)}
+                chrome=true
+            >
+                <ZoomBar editor />
+            </DockBar>
+            <Show value={move || !open.get()}>
+                <DockBar
+                    id=REOPEN
+                    parent=STAGE
+                    placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::Start)}
+                    chrome=true
+                >
+                    <ReopenBar open />
+                </DockBar>
+            </Show>
+        </Docking>
+    }
 }
 
 #[component]
