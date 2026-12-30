@@ -95,8 +95,8 @@ crates and modules it lists (`CORE_CHOOSERS`).
 identity, which a project's programs carry (be3's bundles, projects/be3/buck/program), so a new
 build id rebuilds nothing else:
 
-- `id` is the hash of the working tree, untracked files included, not of a commit, so a pull
-  request's head and the merge queue's commit share every cached bundle and test.
+- `id` is the hash of the working tree, untracked files included, not of a commit, so two
+  commits of the same files share every cached bundle and test.
   `./scripts/buck` rewrites it, when it changed, before each command that builds (`build`,
   `run`, `test`, `bxl`, `install`; a query only needs it to exist), which costs a `git add -A`
   into a copy of the index, tens of milliseconds (`MONOREPO_BUILD_ID` overrides).
