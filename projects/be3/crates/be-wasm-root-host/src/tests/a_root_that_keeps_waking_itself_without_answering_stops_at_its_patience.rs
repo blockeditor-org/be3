@@ -9,7 +9,7 @@ fn a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience() {
             time: SPINS,
             wall_clock: 0,
             utc_offset: 0,
-            preferences: Default::default(),
+            device: Default::default(),
             windows: vec![be_wasm_root_api::ShownWindow {
                 window: None,
                 size: window(),
@@ -34,7 +34,7 @@ fn a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience() {
                 time: 1,
                 wall_clock: 0,
                 utc_offset: 0,
-                preferences: Default::default(),
+                device: Default::default(),
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: window(),

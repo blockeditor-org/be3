@@ -577,11 +577,10 @@ impl Screens {
         match delivery {
             Delivery::Accepted(accepted) => {
                 self.surface = accepted.surface;
-                crate::preferences::receive(accepted.preferences);
+                crate::surroundings::receive(accepted.surroundings);
             }
-            Delivery::Preferences(preferences) => crate::preferences::receive(preferences),
+            Delivery::Surroundings(surroundings) => crate::surroundings::receive(surroundings),
             Delivery::Fonts(fonts) => crate::fonts::receive(&fonts),
-            Delivery::UtcOffset(seconds) => crate::clock::receive(seconds),
             Delivery::Configure(serial) => {
                 self.serial = serial;
                 return false;

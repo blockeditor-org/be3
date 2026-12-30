@@ -30,7 +30,6 @@ pub mod network;
 #[cfg(target_arch = "wasm32")]
 mod panes;
 pub mod placer;
-mod preferences;
 #[cfg(target_arch = "wasm32")]
 mod previews;
 pub use be_block::root_settings;
@@ -41,6 +40,7 @@ pub mod session;
 pub mod shell;
 mod staged_files;
 mod state;
+mod surroundings;
 pub mod testing;
 pub mod toolkit;
 #[cfg(target_arch = "wasm32")]
@@ -78,29 +78,29 @@ pub use be_sdk_api::{
     NotificationSignal, NotificationUrgency, NotifyMode, Occluder, OfferedLevel, OpenArtifact,
     OpenExport, OpenPicker, OpenProgram, OpenRename, PastedBlock, PenPhase, PickableWindow,
     PickedBlock, Picture, PlayerCommand, PointerButton, PointerDevice, Pointing, PowerAction,
-    PowerAvailability, Press, PreviewImage, ProgramAction, ProgramCatalog, PushDevice, RemapState,
-    ResizeMode, Revision, RevisionsPage, Rotation, ScreenPlacement, ScrollDelta, SecretText,
-    SessionEnd, ShareLink, ShellDialog, Stepped, Stopped, StoredHead, SurfaceRect,
-    TemplateCategory, TemplateDescriptor, TerminalHostBe, TerminalHostDownload, TerminalHostFile,
-    TerminalHostSource, TimedInput, TopBar, TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem,
-    TrayRequest, TrayStatus, TrayToggle, Unreadable, VersionBranch, VersionChange,
-    VersionChangeKind, VersionCommand, VersionCommit, VersionOperation, VersionStatus, ViewChange,
-    ViewState, Watched, WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus,
-    WindowKind, WindowOrigin, WindowRequests,
+    PowerAvailability, Press, PreviewImage, ProgramAction, ProgramCatalog, RemapState, ResizeMode,
+    Revision, RevisionsPage, Rotation, ScreenPlacement, ScrollDelta, SecretText, SessionEnd,
+    ShareLink, ShellDialog, Stepped, Stopped, StoredHead, SurfaceRect, TemplateCategory,
+    TemplateDescriptor, TerminalHostBe, TerminalHostDownload, TerminalHostFile, TerminalHostSource,
+    TimedInput, TopBar, TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest,
+    TrayStatus, TrayToggle, Unreadable, VersionBranch, VersionChange, VersionChangeKind,
+    VersionCommand, VersionCommit, VersionOperation, VersionStatus, ViewChange, ViewState, Watched,
+    WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WindowKind,
+    WindowOrigin, WindowRequests,
 };
 pub use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, HostTransform, HostView, ParentView, View, ViewAnchor,
     ViewEdge, ViewId, ViewPlacement, ViewRef,
 };
 pub use be_sdk_api::{
-    HostEffects, HostPreferenceSources, Motion, PreferenceLayer, Preferences, ThemeKind,
+    HostDevice, HostEffects, Motion, PreferenceLayer, Preferences, PushDevice, ThemeKind,
 };
 pub use be_sdk_api::{NamedBlock, SearchHit, SearchLocation, SearchResults};
 pub use be_sdk_type_guest::editor::{
     EditorOperation, FromEditor, LackingEdit, PeerMessage, PeerPresence, ToEditor,
 };
 pub use be_sdk_ui;
-pub use clock::{frame_time, instant_at, utc_offset, wall_clock};
+pub use clock::{frame_time, instant_at, wall_clock};
 pub use content::{ContentGesture, LiveContent, Objects, Projected};
 pub use editor::{
     Artifact, ChildState, ChildTarget, Creation, Editor, Entered, Fit, NewBlock, OwnedEditor,
@@ -117,11 +117,11 @@ pub use layered_settings::{
 };
 pub use live::Live;
 pub use module::Module;
-pub use preferences::host_preferences;
 #[cfg(target_arch = "wasm32")]
 pub use previews::preview_texture;
 pub use staged_files::StagedFiles;
 pub use state::Subscription;
+pub use surroundings::{host_preferences, utc_offset};
 #[cfg(target_arch = "wasm32")]
 pub use wgpu;
 

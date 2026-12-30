@@ -86,7 +86,7 @@ impl Root {
 /// no layer at all.
 #[test]
 fn a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it() {
-    let mut run = Run::new(Session::new(HOST_NAME, None), Preferences::default());
+    let mut run = Run::new(Session::new(HOST_NAME, None), Surroundings::default());
     run.screens = vec![main_request()];
     let mut root = Root {
         run,

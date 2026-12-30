@@ -33,9 +33,9 @@ fn an_app_slow_to_draw_is_told_only_the_latest_of_a_dock() {
         },
         surface: SurfaceSupport::None,
     };
-    let mut run = Run::<()>::new(Session::new("Test", None), Preferences::default());
+    let mut run = Run::<()>::new(Session::new("Test", None), Surroundings::default());
     run.session.start(0);
-    run.session.connect(&hello, run.preferences());
+    run.session.connect(&hello, run.surroundings());
     let mut updates = DockUpdates::default();
     let step = |updates: &mut DockUpdates, editor| {
         updates.queue(EditorInstanceId(editor), DockUpdate::Hosted(None));

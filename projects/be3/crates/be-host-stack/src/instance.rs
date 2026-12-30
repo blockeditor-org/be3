@@ -1330,10 +1330,7 @@ impl stack::Guest for Stack {
             Lifecycle::Hurried => self.0.hurried.set(true),
             Lifecycle::Unhurried => self.0.hurried.set(false),
             Lifecycle::Foreground => self.0.away.set(false),
-            Lifecycle::Rest { .. }
-            | Lifecycle::PushDevice(_)
-            | Lifecycle::Preferences { .. }
-            | Lifecycle::SavesHeld(_) => {}
+            Lifecycle::Rest { .. } | Lifecycle::Device(_) | Lifecycle::SavesHeld(_) => {}
         }
         crate::lifecycle(change);
         Box::pin(async {})

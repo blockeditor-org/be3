@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use be_host_base::push_device::{PushDevice, set_state};
+use be_host_base::push_device::set_state;
+use be_lib_ui_types::PushDevice;
 use be_wasm_host_types::ReceivedPush;
 use be_wasm_root_api::{PushAnswer, PushAskKind};
 use beui_host_window::{AndroidApp, on_activity};

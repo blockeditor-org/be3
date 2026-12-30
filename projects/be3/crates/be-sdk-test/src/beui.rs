@@ -553,7 +553,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                     format: SurfaceFormat::Rgba8Unorm,
                     render: true,
                 }),
-                preferences: be_sdk_api::Preferences::default(),
+                surroundings: be_sdk_api::Surroundings::default(),
             },
             "the host's acceptance",
         );
@@ -1366,9 +1366,14 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub fn set_preferences(&mut self, preferences: be_sdk_api::Preferences) {
-        let preferences = roundtrip(preferences, "the host's preferences");
-        self.inbox
-            .push(Inbound::pushed(move |app| app.set_preferences(preferences)));
+        let surroundings = be_sdk_api::Surroundings {
+            preferences,
+            ..Default::default()
+        };
+        let surroundings = roundtrip(surroundings, "the host's surroundings");
+        self.inbox.push(Inbound::pushed(move |app| {
+            app.set_surroundings(surroundings)
+        }));
     }
 
     pub fn set_watched<W: be_sdk_api::Watched>(&mut self, value: &W::Value) {
