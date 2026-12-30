@@ -6,7 +6,6 @@ use be_block_client::{ClientError, Peer};
 use be_block_commit::CommitId;
 use be_block_content::unopened;
 use be_sdk_api::Revision;
-use be_sdk_type_api::Change;
 use uuid::Uuid;
 
 use super::{
@@ -294,15 +293,14 @@ async fn perform(
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         super::conflicts::is_side(&held, block, commit)
     };
-    let entries = match conflicted {
-        true => Vec::new(),
-        false => peer
-            .history(block)
-            .await
-            .map_err(|error| error.to_string())?,
-    };
-    if !conflicted && !entries.iter().any(|entry| entry.commit == commit) {
-        return Err("This revision is no longer available.".into());
+    // What this device has yet to send is listed too (`history`).
+    let held = conflicted || peer.pending_commits(block).contains(&commit);
+    if !held {
+        let history = peer.history(block).await;
+        let listed = history.map_err(|error| error.to_string())?;
+        if !listed.iter().any(|entry| entry.commit == commit) {
+            return Err("This revision is no longer available.".into());
+        }
     }
     let saved = peer
         .load_head(block, commit)
@@ -346,10 +344,7 @@ async fn perform(
     // The state being replaced is kept as a bookmark, so pruning never takes it; what the
     // order does not hold yet the replica stashes under the restore.
     replicas
-        .bookmark((peer, shared), block, "Before restoring")
-        .await;
-    replicas
-        .change((peer, shared), block, Change::Replace(bytes))
-        .await;
+        .replace((peer, shared), block, bytes, Some("Before restoring"))
+        .await?;
     Ok(Uuid::nil())
 }

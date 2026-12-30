@@ -1316,6 +1316,9 @@ fn resend(
     }
 }
 
+/// Why what a block holds isn't written over while it is `Replicas::in_doubt`.
+pub const UNANSWERED: &str = "The connection dropped while your last edit was being sent. Try again once you're back online.";
+
 /// Whether `change` replaces the content whole, which its replica does by a stash and a reload
 /// (`Replayed::Change::deferred`), not as an edit of the order.
 fn is_replacement(change: &Change) -> bool {
@@ -1804,14 +1807,27 @@ impl Open {
         !self.status.clean || self.unreported() || self.leaving
     }
 
+    /// Whether it is cut off from the server while that has yet to answer an edit it was given
+    /// (`went`): a seal made now leaves that edit out.
+    fn in_doubt(&self) -> bool {
+        let dropped = self.sent.saturating_sub(self.kept_edits());
+        let next = self.journaled_taken.saturating_sub(dropped) + 1;
+        self.made_up
+            && !self.joining
+            && self.sent > self.journaled_taken
+            && self.went(self.numbering.number(next))
+    }
+
+    /// How many local edits `replay` holds, the last ones sent: those before them were dropped.
+    fn kept_edits(&self) -> u64 {
+        let kept = self.replay.iter().filter(|replayed| replayed.given_edit());
+        kept.count() as u64
+    }
+
     /// Gives its module again the local edits it holds, as one opened again counts them
     /// from none: those it took before are in what it opens from or in its journal.
     fn resent(&mut self) {
-        self.sent = self
-            .replay
-            .iter()
-            .filter(|replayed| replayed.given_edit())
-            .count() as u64;
+        self.sent = self.kept_edits();
         self.status.taken = 0;
         self.journaled_taken = 0;
     }
@@ -1821,11 +1837,7 @@ impl Open {
     /// which it may not reflect. Once it took them all there is nothing to give again, and what
     /// came between (heads, leases, peers' messages) is had afresh by whatever opens it again.
     fn reported_clean(&mut self, taken: u64) {
-        let local = self
-            .replay
-            .iter()
-            .filter(|replayed| replayed.given_edit())
-            .count() as u64;
+        let local = self.kept_edits();
         // The replay holds the last `local` edits sent: those before it were dropped already.
         let covered = taken.saturating_sub(self.sent.saturating_sub(local));
         // What is kept changes only if something is dropped.
@@ -5261,7 +5273,7 @@ impl<H: Host> Replicas<H> {
             .flatten()
     }
 
-    pub async fn change(&mut self, ctx: Ctx<'_, H>, block: Uuid, change: Change) -> bool {
+    pub(crate) async fn change(&mut self, ctx: Ctx<'_, H>, block: Uuid, change: Change) -> bool {
         let Some(answered) = self.change_owed(block, change) else {
             return false;
         };
@@ -5281,9 +5293,28 @@ impl<H: Host> Replicas<H> {
         }
     }
 
+    /// Replaces all `block` holds with `bytes`, keeping what it held as the bookmark `kept`, if
+    /// one is named; or why not: what is replaced while `in_doubt` would lose the edit in doubt.
+    pub async fn replace(
+        &mut self,
+        ctx: Ctx<'_, H>,
+        block: Uuid,
+        bytes: Vec<u8>,
+        kept: Option<&str>,
+    ) -> Result<(), &'static str> {
+        if self.in_doubt(block) {
+            return Err(UNANSWERED);
+        }
+        if let Some(label) = kept {
+            self.bookmark(ctx, block, label).await;
+        }
+        self.change(ctx, block, Change::Replace(bytes)).await;
+        Ok(())
+    }
+
     /// Seals the block's current state as a bookmark, which history keeps whatever its age,
     /// even when it is already saved: restoring a revision keeps the state it replaces this way.
-    pub async fn bookmark(&mut self, ctx: Ctx<'_, H>, block: Uuid, label: &str) {
+    async fn bookmark(&mut self, ctx: Ctx<'_, H>, block: Uuid, label: &str) {
         self.bookmarks.insert(block, label.to_owned());
         self.seal(ctx, block, true).await;
         self.bookmarks.remove(&block);
@@ -5418,6 +5449,13 @@ impl<H: Host> Replicas<H> {
                         && !open.status.incompatible
                         && !open.status.diverged)
             })
+    }
+
+    /// Whether a seal of `block` made now leaves out an edit made here, as the server had yet to
+    /// answer it when the connection went.
+    pub fn in_doubt(&self, block: Uuid) -> bool {
+        self.replica_of(block)
+            .is_some_and(|(_, open)| open.in_doubt())
     }
 
     pub fn reported(&self) -> bool {
