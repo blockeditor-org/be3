@@ -10,7 +10,7 @@ fn a_row_made_after_one_is_gone_never_takes_its_id() {
         let text = DatabaseValue::String(text.to_owned());
         edited(
             database,
-            [Database::set_cell(database, row, name, Some(text))],
+            [Database::set_cell(database, row, name, Some(text.into()))],
         )
     };
     let mut seen = std::collections::HashSet::new();

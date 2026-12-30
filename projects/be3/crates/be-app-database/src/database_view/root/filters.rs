@@ -9,9 +9,9 @@ use be_sdk_beui::beui::styled::popover::PANEL_PADDING;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_database::{ChoiceMark, DatabaseBlockPickRequest, DatabaseValueEditor};
 use be_sdk_ui_database::{DatabaseValueChange, ValueLabels, database_value_text};
-use be_type_database::database::{DatabaseColor, DatabaseRow, DatabaseValue, RowRef};
+use be_type_database::database::{CellValue, DatabaseColor, DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseEnumOption, DatabaseField, DatabaseFieldType};
-use be_type_database::database_view::{DatabaseView, FilterCondition, ViewFilter, holds};
+use be_type_database::database_view::{DatabaseView, FilterCondition, ViewFilter, Wanted};
 use uuid::Uuid;
 
 use crate::database_view::root::controls::MARK;
@@ -117,7 +117,7 @@ fn add_filter(field: &DatabaseField) -> (ObjectId, Edit) {
         DatabaseFieldType::Boolean => (FilterCondition::AnyOf, starting_value(field)),
         _ => (FilterCondition::IsSet, None),
     };
-    DatabaseView::add_filter(field.column(), condition, value)
+    DatabaseView::add_filter(field.column(), condition, value.map(Wanted::Value))
 }
 
 /// What a filter whose value is typed asks for at first.
@@ -169,10 +169,10 @@ pub fn summary(filter: &ViewFilter, fields: &[DatabaseField], labels: &ValueLabe
         .join(" ")
 }
 
-fn value_name(value: &DatabaseValue, field: &DatabaseField, labels: &ValueLabels) -> String {
-    match value {
-        DatabaseValue::Relation(link) => labels.row(link),
-        value => database_value_text(value, field, labels),
+fn value_name(wanted: &Wanted, field: &DatabaseField, labels: &ValueLabels) -> String {
+    match wanted {
+        Wanted::Row(link) => labels.row(link),
+        Wanted::Value(value) => database_value_text(value, field, labels),
     }
 }
 
@@ -354,15 +354,23 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
         let asked = filter.with_untracked(|filter| filter.values.is_empty())
             && matches!(kind.asks(Some(&field)), Asks::Value | Asks::Text);
         if let Some(value) = starting_value(&field).filter(|_| asked) {
-            edit.0.extend(ViewFilter::add_value(id, value).0);
+            edit.0
+                .extend(ViewFilter::add_value(id, Wanted::Value(value)).0);
         }
         data.operate_view(edit);
     };
     let first = create_memo(move || {
-        filter.with(|filter| filter.values.iter().find_map(|held| held.wanted.clone()))
+        filter.with(|filter| {
+            filter.values.iter().find_map(|held| match &held.wanted {
+                Some(Wanted::Value(value)) => Some(value.clone()),
+                _ => None,
+            })
+        })
     });
     let revalue = move |value: DatabaseValue| {
-        data.operate_view(filter.with_untracked(|filter| filter.set_value(id, value)));
+        data.operate_view(
+            filter.with_untracked(|filter| filter.set_value(id, Wanted::Value(value))),
+        );
     };
     let needle = create_memo(move || match first.get() {
         Some(DatabaseValue::String(text)) => text,
@@ -372,11 +380,11 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
     let values = create_memo(move || {
         let column = filter.with(|filter| filter.column);
         (column.zip(first.get()).into_iter())
-            .map(|(column, wanted)| (column.id(), wanted))
-            .collect::<BTreeMap<Uuid, DatabaseValue>>()
+            .map(|(column, wanted)| (column.id(), wanted.into()))
+            .collect::<BTreeMap<Uuid, CellValue>>()
     });
     let changed = move |change: DatabaseValueChange| {
-        if let Some(value) = change.value {
+        if let Some(CellValue::Value(value)) = change.value {
             revalue(value);
         }
     };
@@ -440,7 +448,7 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
 
 #[derive(Clone, Debug, PartialEq)]
 struct Choice {
-    value: DatabaseValue,
+    value: Wanted,
     label: String,
     option: Option<DatabaseEnumOption>,
     count: usize,
@@ -450,8 +458,8 @@ impl Choice {
     /// What tells choices apart: an option's id, or the row it links to.
     fn key(&self) -> (Option<Uuid>, Option<RowRef>) {
         match self.value {
-            DatabaseValue::Enum(option) => (Some(option), None),
-            DatabaseValue::Relation(row) => (None, Some(row)),
+            Wanted::Value(DatabaseValue::Enum(option)) => (Some(option), None),
+            Wanted::Row(row) => (None, Some(row)),
             _ => (None, None),
         }
     }
@@ -487,11 +495,11 @@ fn ValueChoices(
                     .iter()
                     .filter(|row| others.iter().all(|other| other.matches(row, fields)))
                     .collect();
-                let count = |value: &DatabaseValue| {
+                let count = |wanted: &Wanted| {
                     kept.iter()
                         .filter(|row| {
                             row.misread(field.id).is_none()
-                                && holds(row.get(field.id).as_ref(), value)
+                                && wanted.is_in(row.cell(&field).as_ref())
                         })
                         .count()
                 };
@@ -500,7 +508,7 @@ fn ValueChoices(
                         .enum_options
                         .iter()
                         .map(|option| {
-                            let value = DatabaseValue::Enum(option.id);
+                            let value = Wanted::Value(DatabaseValue::Enum(option.id));
                             Choice {
                                 count: count(&value),
                                 value,
@@ -516,7 +524,7 @@ fn ValueChoices(
                         .unwrap_or_default()
                         .into_iter()
                         .map(|(link, label)| {
-                            let value = DatabaseValue::Relation(link);
+                            let value = Wanted::Row(link);
                             Choice {
                                 count: count(&value),
                                 value,

@@ -9,7 +9,7 @@ fn cells_set_on_both_sides_of_one_row_merge_to_both() {
         &base,
         0,
         name,
-        Some(DatabaseValue::String("Write".to_owned())),
+        Some(DatabaseValue::String("Write".to_owned()).into()),
     );
     base.apply(&edit);
     let ours = edited(
@@ -18,7 +18,7 @@ fn cells_set_on_both_sides_of_one_row_merge_to_both() {
             &base,
             0,
             name,
-            Some(DatabaseValue::String("Rewrite".to_owned())),
+            Some(DatabaseValue::String("Rewrite".to_owned()).into()),
         )],
     );
     let theirs = edited(
@@ -27,7 +27,7 @@ fn cells_set_on_both_sides_of_one_row_merge_to_both() {
             &base,
             0,
             done,
-            Some(DatabaseValue::Boolean(true)),
+            Some(DatabaseValue::Boolean(true).into()),
         )],
     );
 

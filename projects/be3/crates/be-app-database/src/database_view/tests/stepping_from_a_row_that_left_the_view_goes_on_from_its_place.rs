@@ -17,7 +17,7 @@ fn stepping_from_a_row_that_left_the_view_goes_on_from_its_place() {
         data.set_cell(
             Line::Row(gamma),
             name,
-            Some(DatabaseValue::String("hidden".into())),
+            Some(DatabaseValue::String("hidden".into()).into()),
         );
         fixture.settle();
         assert!(

@@ -11,9 +11,10 @@ use be_block_protocol::{BlockSummary, Listing};
 use be_block_store::ObjectStore;
 use be_block_type_host::Modules;
 use be_sdk_type_api::{Change as Edit, Description, FileChange};
-use be_sdk_ui_database::{ValueLabels, database_value_text, parse_cell_value};
+use be_sdk_ui_database::{ValueLabels, parse_cell_value, shown_text};
 use be_type_database::database::{
-    Database, DatabaseContent, DatabaseRow, DatabaseValue, Inverse, RowRef, inverses, short_id,
+    CellValue, Database, DatabaseContent, DatabaseRow, DatabaseValue, Inverse, RowRef, inverses,
+    short_id,
 };
 use be_type_database::database_schema::{
     ChoiceColor, ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType,
@@ -880,25 +881,20 @@ impl<S: ObjectStore> Tracker<S> {
                         links: Vec::new(),
                     });
                 }
-                let value = entry.get(field.id)?;
-                let links = match &value {
-                    DatabaseValue::Links(links) => links.clone(),
-                    DatabaseValue::Relation(link) => vec![*link],
-                    _ => Vec::new(),
-                }
-                .iter()
-                .map(|link| {
-                    let shown = labels.shown.row(link);
+                let cell = entry.cell(&field)?;
+                let text = shown_text(&cell, &field, &labels.shown);
+                let links = cell.links().into_iter();
+                let links = links.map(|link| {
+                    let shown = labels.shown.row(&link);
                     match shown.split_once(' ') {
                         Some((id, title)) => (id.to_owned(), title.to_owned()),
                         None => (shown, String::new()),
                     }
-                })
-                .collect();
+                });
                 Some(FieldView {
                     name: field.name.clone(),
-                    text: database_value_text(&value, &field, &labels.shown),
-                    links,
+                    text,
+                    links: links.collect(),
                 })
             })
             .collect();
@@ -1382,7 +1378,13 @@ impl<S: ObjectStore> Tracker<S> {
                 Writable::Inverse(inverse) => {
                     let field = inverse.field();
                     let wanted = self.wanted_links(&current, &field, assignment, &labels)?;
-                    let edit = inverse.edits(target, &wanted);
+                    let source = match inverse.source == database {
+                        true => loaded.database.clone(),
+                        false => self.load_plain(inverse.source).await?.0,
+                    };
+                    let edit = inverse.edits(target, &wanted, |row| {
+                        Some((**source.rows.get(row)?).clone())
+                    });
                     match inverse.source == database {
                         true => own.push(edit),
                         false => elsewhere.push((inverse.source, edit)),
@@ -1443,9 +1445,9 @@ impl<S: ObjectStore> Tracker<S> {
             Change::Set => self.value(field, &assignment.value, labels)?,
             Change::Remove => {
                 let removed = self.value(field, &assignment.value, labels)?;
-                match current.value(field.id) == removed.as_ref() {
+                match current.cell(field) == removed {
                     true => None,
-                    false => current.value(field.id).cloned(),
+                    false => current.cell(field),
                 }
             }
             Change::Add => {
@@ -1455,7 +1457,7 @@ impl<S: ObjectStore> Tracker<S> {
                 ));
             }
         };
-        Ok(Database::set_value(row, field.id, value.as_ref()))
+        Ok(current.set_cell(row, field.id, value))
     }
 
     fn wanted_links(
@@ -1472,11 +1474,7 @@ impl<S: ObjectStore> Tracker<S> {
             .filter(|item| !item.is_empty())
             .map(|item| self.link(field, item, labels))
             .collect::<Result<Vec<_>, _>>()?;
-        let mut links = match current.get(field.id) {
-            Some(DatabaseValue::Links(links)) => links,
-            Some(DatabaseValue::Relation(link)) => vec![link],
-            _ => Vec::new(),
-        };
+        let mut links = current.links_of(field.id);
         match assignment.change {
             Change::Set => links = named,
             Change::Add => links.extend(
@@ -1541,9 +1539,12 @@ impl<S: ObjectStore> Tracker<S> {
         let loaded = self.load(database).await?;
         let page = loaded.database.rows.get(row).and_then(|row| row.page());
         let title = loaded.database.title(row, loaded.title_field());
+        let fields = loaded.fields();
         self.change::<DatabaseContent>(database, |current| {
             Ok(match current.tree().contains(row) {
-                true => vec![Database::remove_row_and_links(current, database, row)],
+                true => vec![Database::remove_row_and_links(
+                    current, database, &fields, row,
+                )],
                 false => Vec::new(),
             })
         })
@@ -1785,12 +1786,14 @@ impl<S: ObjectStore> Tracker<S> {
                     },
                 }
             }
-            values.insert(title_field, DatabaseValue::String(title.clone()));
+            values.insert(title_field, DatabaseValue::String(title.clone()).into());
             for (field, value) in &defaults {
-                values.entry(*field).or_insert_with(|| value.clone());
+                values.entry(*field).or_insert_with(|| value.clone().into());
             }
-            for (_, text) in values.iter().filter_map(|(field, value)| match value {
-                DatabaseValue::String(text) if !text.trim().is_empty() => Some((field, text)),
+            for text in values.values().filter_map(|value| match value {
+                CellValue::Value(DatabaseValue::String(text)) if !text.trim().is_empty() => {
+                    Some(text)
+                }
                 _ => None,
             }) {
                 labels.aliases.push((
@@ -1840,14 +1843,7 @@ impl<S: ObjectStore> Tracker<S> {
             };
             for item in items.into_iter().filter(|item| !item.is_empty()) {
                 match self.link(&field, item, &labels) {
-                    Ok(link) if field.relation_options.multiple => {
-                        edits.push(Database::link(id, field.id, link));
-                    }
-                    Ok(link) => edits.push(Database::set_value(
-                        id,
-                        field.id,
-                        Some(&DatabaseValue::Relation(link)),
-                    )),
+                    Ok(link) => edits.push(Database::link(id, field.id, link)),
                     Err(error) => imported.problems.push(format!(
                         "row {}, {}: {error}",
                         number + 2,
@@ -1959,7 +1955,7 @@ impl<S: ObjectStore> Tracker<S> {
         field: &DatabaseField,
         text: &str,
         labels: &Labels,
-    ) -> Result<Option<DatabaseValue>, String> {
+    ) -> Result<Option<CellValue>, String> {
         let wanted = text.trim();
         if wanted.is_empty() {
             return Ok(None);
@@ -1973,13 +1969,13 @@ impl<S: ObjectStore> Tracker<S> {
             DatabaseFieldType::Relation => {
                 return self
                     .link(field, wanted, labels)
-                    .map(|link| Some(DatabaseValue::Relation(link)));
+                    .map(|link| Some(CellValue::Links(vec![link])));
             }
             DatabaseFieldType::Block => Uuid::parse_str(wanted).ok().map(DatabaseValue::Block),
             _ => parse_cell_value(wanted, field),
         };
         match value {
-            Some(value) => Ok(Some(value)),
+            Some(value) => Ok(Some(value.into())),
             None => Err(match field.field_type {
                 DatabaseFieldType::Enum => {
                     format!(

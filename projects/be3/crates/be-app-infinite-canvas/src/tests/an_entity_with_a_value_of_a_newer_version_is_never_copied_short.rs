@@ -179,7 +179,7 @@ fn an_entity_with_a_value_of_a_newer_version_is_never_copied_short() {
     // In its own canvas it is edited, and keeps what is not read.
     let mut edited = held[0].clone();
     edited.transform.center.x -= 10.0;
-    (edited.components[0].values).insert(name, DatabaseValue::String("Moon".into()));
+    (edited.components[0].values).insert(name, DatabaseValue::String("Moon".into()).into());
     let update = InfiniteCanvasOperation::Update {
         entities: vec![edited.clone()],
     };
