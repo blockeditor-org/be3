@@ -599,18 +599,19 @@ where
         });
     }
 
+    /// One object as it changes, without what it holds of its own kind (`Document::read_alone`).
     pub fn object<T>(&self, id: ObjectId) -> Memo<Option<T>>
     where
         T: Model + Clone + PartialEq + 'static,
     {
         let live = self.live();
-        let read = create_signal(live.visible(|content| content.read::<T>(id)));
+        let read = create_signal(live.visible(|content| content.read_alone::<T>(id)));
         keep(live.on_touched(
             Touched::Subtree(id),
             move |content: &Document<R>, _: &[Touched]| {
                 let next = match read.get_untracked() {
-                    Some(held) => content.reread(id, held),
-                    None => content.read(id),
+                    Some(held) => content.reread_alone(id, held),
+                    None => content.read_alone(id),
                 };
                 read.set(next);
             },

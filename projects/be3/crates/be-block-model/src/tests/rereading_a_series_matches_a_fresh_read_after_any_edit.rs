@@ -14,7 +14,7 @@ fn rereading_a_series_matches_a_fresh_read_after_any_edit() {
     ] {
         document.apply(&Edit(vec![grown(&document, wanted)]));
         held = document
-            .reread(ObjectId::ROOT, held)
+            .reread_alone(ObjectId::ROOT, held)
             .expect("the trace is the root");
         assert_eq!(*held.points, *wanted);
         assert_eq!(held, document.root());

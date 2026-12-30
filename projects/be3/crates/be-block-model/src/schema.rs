@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use be_wasm_schema::{Decode, Describer, Encode, Error, ErrorKind, ListForm, Reader, Wire, Writer};
 
-use crate::{Field, Misread, Model, ObjectId, Tree, Value, stored};
+use crate::{Field, Misread, Model, ObjectId, Reading, Tree, Value, stored};
 
 #[doc(hidden)]
 pub use be_wasm_schema;
@@ -156,7 +156,7 @@ pub fn decode<M: Model>(value: be_wasm_schema::Value<'_>) -> Result<M, Error> {
             Misread::Newer => ErrorKind::NotUnderstood(0),
         })
     })?;
-    Ok(M::read(&tree, ObjectId::ROOT))
+    Ok(M::read(Reading::whole(&tree), ObjectId::ROOT))
 }
 
 /// What field `F`'s bytes are.
@@ -177,6 +177,6 @@ pub(crate) fn untold_default<T: Encode + for<'a> Decode<'a> + Default>() -> Opti
 pub fn example<F: Field>(depth: u32) -> F {
     match be_wasm_schema::example::<F::Stored>(depth) {
         Some(stored) => F::from_stored(stored),
-        None => F::read(&Tree::default(), &F::blank()),
+        None => F::read(Reading::whole(&Tree::default()), &F::blank()),
     }
 }
