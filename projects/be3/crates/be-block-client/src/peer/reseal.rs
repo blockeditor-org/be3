@@ -47,41 +47,7 @@ impl<S: ObjectStore> Peer<S> {
             }
             return Ok(false);
         }
-        self.seal_waiting_again(block, key, None, &[]).await
-    }
-
-    /// Has the first commit that waits on `damaged` and reads whole sent in its place, as each holds
-    /// all of the content: sealed again on what `damaged` went on, as it and those between leave the
-    /// outbox. Whether one reads.
-    pub(super) async fn pass_over(&self, damaged: &Pending) -> Result<bool, ClientError> {
-        let block = damaged.block;
-        let mut over = vec![damaged.commit];
-        let waiting = self.waiting_publishes(block);
-        for (_, pending) in &waiting {
-            if pending.expected != over.last().copied() {
-                continue;
-            }
-            if self.unread_waiting(block, pending.commit).await?.is_some() {
-                over.push(pending.commit);
-                continue;
-            }
-            // Another beside it on one of those holds changes it does not: neither goes in the place.
-            let beside = |other: &Pending| {
-                !over.contains(&other.commit)
-                    && other.commit != pending.commit
-                    && other.parents.iter().any(|parent| over.contains(parent))
-            };
-            if waiting.iter().any(|(_, other)| beside(other)) {
-                return Err(ClientError::Contended);
-            }
-            let Some(key) = self.key_to_seal_again(block).await? else {
-                return Err(ClientError::Locked(
-                    self.commits.vault().sealed_under(pending.commit.hash())?,
-                ));
-            };
-            return self.seal_waiting_again(block, key, None, &over).await;
-        }
-        Ok(false)
+        self.seal_waiting_again(block, key, None).await
     }
 
     /// The key `sealing_key` gives `block` to seal its waiting edits again under: none when no
@@ -146,7 +112,6 @@ impl<S: ObjectStore> Peer<S> {
                 latest,
                 back: newest - latest,
             }),
-            &[],
         )
         .await
     }
@@ -163,8 +128,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Seals every commit of `block` waiting in the outbox again under `key`, each on the
     /// commits it went on as sealed again and `retime` moving its time (never before a commit it
-    /// follows), but for those of `over`, one after the other, whose place the one on the last of
-    /// them takes (`pass_over`), and puts them in their places in one refs write, which keeps what replaced
+    /// follows), and puts them in their places in one refs write, which keeps what replaced
     /// what. A seal of the block that lands meanwhile is among them next time round: the refs
     /// take the rewrite only while the outbox holds what it read (`Refs::replace_publishes`),
     /// and one that comes after goes on the replacements (`Refs::push_publish`). If seals keep
@@ -175,24 +139,13 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         key: Uuid,
         retime: Option<Retime>,
-        over: &[CommitId],
     ) -> Result<bool, ClientError> {
         for _ in 0..4 {
             let waiting = self.waiting_publishes(block);
             let mut moved: HashMap<CommitId, CommitId> = HashMap::new();
             let mut times: HashMap<CommitId, i64> = HashMap::new();
             let mut rewritten = Vec::with_capacity(waiting.len());
-            let mut passed: Vec<Pending> = Vec::new();
-            for (sequence, mut pending) in waiting {
-                if over.contains(&pending.commit) {
-                    rewritten.push((sequence, pending.commit, None));
-                    passed.push(pending);
-                    continue;
-                }
-                let takes_place = !over.is_empty() && pending.expected == over.last().copied();
-                if takes_place {
-                    pending.take_place_of(&passed);
-                }
+            for (sequence, pending) in waiting {
                 // The commits it follows, as stamped again, or as this device holds them.
                 let mut parents_at = None;
                 for parent in &pending.parents {
@@ -212,15 +165,11 @@ impl<S: ObjectStore> Peer<S> {
                 let again = self.reseal_pending(key, &pending, &moved, time).await?;
                 moved.insert(pending.commit, again.commit);
                 times.insert(again.commit, time);
-                if takes_place {
-                    moved.extend(over.iter().map(|passed| (*passed, again.commit)));
-                }
-                rewritten.push((sequence, pending.commit, Some(again)));
+                rewritten.push((sequence, pending.commit, again));
             }
             let objects: Vec<_> = rewritten
                 .iter()
-                .filter_map(|(_, _, again)| again.as_ref())
-                .flat_map(Pending::objects)
+                .flat_map(|(_, _, again)| again.objects())
                 .collect();
             self.commits.vault().store().sync(&objects)?;
             if self.refs.replace_publishes(block, rewritten, &moved)? {

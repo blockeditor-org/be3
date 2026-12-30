@@ -1748,8 +1748,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// What becomes of `pending`, whose sending met `error` on this device: the error, unless what
     /// it holds does not read here. It is settled then if the server took it, the answer lost. One
-    /// that is damaged is passed over for a later one that reads (`pass_over`), and may be discarded
-    /// with what goes on it only where none does (`Refs::found_damaged`).
+    /// that is damaged may be discarded with what goes on it (`Refs::found_damaged`).
     async fn drain_unreadable(
         &self,
         sequence: u64,
@@ -1774,9 +1773,6 @@ impl<S: ObjectStore> Peer<S> {
             return Ok(Drained::Published { block, head });
         }
         if why == Misread::Damaged {
-            if self.pass_over(pending).await? {
-                return Ok(Drained::Resealed { block });
-            }
             self.refs.found_damaged(sequence);
         }
         Ok(Drained::Unread { block, why })
@@ -1784,7 +1780,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Why `commit`, which waits, or its content does not read, none if all of it does. A damaged
     /// object may read as missing (`FileStore`): it is one the server does not have either.
-    pub(super) async fn unread_waiting(
+    async fn unread_waiting(
         &self,
         block: Uuid,
         commit: CommitId,

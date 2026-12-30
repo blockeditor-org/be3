@@ -1306,7 +1306,7 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
             "Something written in it could not be sent, and you cannot write in it now".to_owned()
         }
         (Some(SetAside::Damaged), _) => format!(
-            "{}: discard those to go on. A file whose making is damaged is deleted",
+            "{}. Changes made after it wait behind it, and discarding takes them too: copy what you want to keep first. A file whose making is damaged is deleted",
             sentence(SetAside::Damaged.why())
         ),
         (Some(aside), _) => sentence(aside.why()),
