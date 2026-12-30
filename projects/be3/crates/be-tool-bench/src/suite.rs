@@ -77,6 +77,12 @@ pub const BENCHMARKS: &[Benchmark] = &[
         about: "be-host dragging tabs, a window and a splitter with a mouse and a finger over a large canvas and text: each move's frame, what stepped for it, and the drop",
     },
     Benchmark {
+        name: "app-glass",
+        program: "host-bench",
+        arguments: &["glass"],
+        about: "what a phone's sheet of glass costs to compose, by the time a software GPU takes, and the same sheet solid: its list scrolled, and itself moved",
+    },
+    Benchmark {
         name: "app-sheets",
         program: "host-bench",
         arguments: &["sheets"],
