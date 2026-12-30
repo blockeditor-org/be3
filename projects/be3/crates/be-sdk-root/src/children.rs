@@ -482,6 +482,8 @@ struct Editor {
     /// Where its preview's picture comes from: its editor, or its block's kept thumbnail
     /// (`thumbnails`).
     thumbnail: Marked<thumbnails::Thumb>,
+    /// The size its preview is drawn at.
+    drawn_at: RefCell<drawn_at::DrawnAt>,
     /// The heads its thumbnail was asked for at.
     heads: RefCell<thumbnails::Heads>,
 }
@@ -598,6 +600,7 @@ impl Editor {
             preview: RefCell::new(None),
             places: RefCell::default(),
             thumbnail: Marked::new(thumbnails::Thumb::Live),
+            drawn_at: RefCell::default(),
             heads: RefCell::default(),
         })
     }
@@ -805,10 +808,17 @@ impl Editor {
             None => None,
         };
         let preview = preview_place.filter(|_| self.draws_preview()).map(|ask| {
+            let place = ask.placement.rect.size();
+            let size = (self.drawn_at.borrow().size()).unwrap_or(drawn_at::Size {
+                points: place,
+                raster: ask.raster.unwrap_or(1.0),
+            });
+            let mut placement = ask.placement.clone();
+            placement.rect = Rect::from_min_size(placement.rect.min, size.points);
             match thumbnails::rendering(self) {
                 // Drawn as a thumbnail, at its size.
-                true => thumbnails::screen(&ask.placement, editor),
-                false => preview_screen(&ask.placement, editor, ask.raster.unwrap_or(1.0)),
+                true => thumbnails::screen(&placement, editor),
+                false => preview_screen(&placement, editor, size.raster),
             }
         });
         let mut screens: Vec<ScreenRequest> = main.iter().chain(&preview).cloned().collect();
@@ -1349,9 +1359,11 @@ pub fn let_go_of_apps(embedding: &mut Embedding) {
 }
 
 /// When the root next gives up on something it waits for an app to draw, on the frame clock
-/// (`give_up`): a preview, which has had its turn, or a picture for a new place (`held`).
+/// (`give_up`): a preview, which has had its turn, or a picture for a new place (`held`). Or when it
+/// next draws a preview anew, whose place's size has stood (`drawn_at`).
 pub fn gives_up_next() -> Option<Duration> {
-    thumbnails::next().into_iter().chain(held::next()).min()
+    let waits = [thumbnails::next(), held::next(), drawn_at::next()];
+    waits.into_iter().flatten().min()
 }
 
 /// Has the settle that follows give up on what has had its time by the frame clock's `now`. Every
@@ -1360,6 +1372,7 @@ pub fn gives_up_next() -> Option<Duration> {
 pub(crate) fn give_up(now: Duration) {
     thumbnails::due(now);
     held::due(now);
+    drawn_at::due(now);
 }
 
 /// Stops the apps the root runs that held no editor for a while, as be-host's runtime stopped
@@ -2359,6 +2372,7 @@ impl Children {
                 });
             }
             child.took = takes;
+            drawn_at::settled(child, settling.now);
             thumbnails::step(
                 child,
                 placer_app,
@@ -4835,7 +4849,8 @@ fn placed_content(placement: &ChildPlacement, framing: bool) -> Rect {
 
 /// The screen a child placed as a preview, as `placement`, asks of its editor `editor`: its
 /// preview view the size of its place, at its placer's `raster` but no more than
-/// `PREVIEW_PIXELS` along its longer side, in no frame.
+/// `PREVIEW_PIXELS` along its longer side, in no frame. Placed with an intrinsic size it is laid out
+/// at that, so a zoom of its placer changes only its pixels.
 pub fn preview_screen(
     placement: &ChildPlacement,
     editor: EditorInstanceId,
@@ -4848,6 +4863,7 @@ pub fn preview_screen(
         insets: Insets::default(),
         ..placement.clone()
     };
+    let zoom = placed_zoom(placement, false).map_or(1.0, |(_, zoom)| zoom);
     let size = placement.rect.size();
     let longest = size.x.max(size.y) * raster;
     let raster = match longest > PREVIEW_PIXELS {
@@ -4859,7 +4875,7 @@ pub fn preview_screen(
         view: ViewId::PREVIEW,
         placement: ViewPlacement::Parent(ParentView::Preview),
         frame: None,
-        ..child_screen(placement, editor, raster, 1.0)
+        ..child_screen(placement, editor, raster, zoom)
     }
 }
 
@@ -5505,6 +5521,7 @@ impl Future for All {
     }
 }
 
+mod drawn_at;
 mod pictures;
 mod root_dock;
 pub(crate) mod stops;

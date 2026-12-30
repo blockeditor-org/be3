@@ -721,6 +721,8 @@ pub struct Keep {
     pub block: be_wasm_ops::ids::BlockId,
     pub app: String,
     pub source: Vec<u8>,
+    /// Whether it is for its place alone, and only offered to its placer.
+    pub own: bool,
 }
 
 impl Stack {
@@ -862,20 +864,22 @@ impl Stack {
                 Err(why) => return Ok(Err(why)),
             };
             let (width, height) = (picture.width, picture.height);
-            let written = stack.ask(|connection| {
-                stack::keep_thumbnail(
-                    connection,
-                    keep.block,
-                    keep.app.clone(),
-                    keep.source.clone(),
-                    width,
-                    height,
-                    picture.picture,
-                )
-            });
-            be_wasm_ops::guest::spawn(async move {
-                let _ = written.await;
-            });
+            if !keep.own {
+                let written = stack.ask(|connection| {
+                    stack::keep_thumbnail(
+                        connection,
+                        keep.block,
+                        keep.app.clone(),
+                        keep.source.clone(),
+                        width,
+                        height,
+                        picture.picture,
+                    )
+                });
+                be_wasm_ops::guest::spawn(async move {
+                    let _ = written.await;
+                });
+            }
             Ok(Ok(KeptThumbnail {
                 width,
                 height,
