@@ -5,7 +5,8 @@ A block's picture for the files' tiles and other previews is a block of
 `THUMBNAIL` metadata reference and held like a search index (projects/be3/guides/blocks/host.md,
 "Thumbnails"). It is current while its header's `source` (the manifest root the block's head
 holds), `nested` blocks and `app` are still the block's, and drawn again only when a place
-shows it and finds it stale.
+shows it and finds it stale. Its header also says whether it was drawn in a light theme: a place in
+a theme of the other kind draws a picture of its own and does not keep it.
 
 ## Why
 
@@ -40,5 +41,8 @@ shows it and finds it stale.
   at its place's size, not the thumbnail's, so keeping one needs a second offscreen render of
   the editor; and a save can land between the frame and the read of its source, marking a
   picture of older content current. A stale thumbnail is drawn again when next shown instead.
+- **A picture for each kind of theme, or a background in it.** Two would double what is kept and
+  synced for the few who look at one block in both; a background would hide what a preview lies
+  on, a canvas or a card.
 - **Thumbnails of artifacts**, until "dynamic artifacts" are decided: an artifact already names
   its source with a metadata reference (`ARTIFACT.source`).

@@ -20,19 +20,7 @@ and other translucent children are shown not to need them.
 
 ## Steps
 
-### 1. Previews everywhere, and sharp
-
-- A preview shows under a root on the web as it does natively. projects/be3/guides/apps/children.md both
-  describes how a picture travels there and says that the web offers none: find out which holds.
-- A preview is drawn again at the size it is shown at once a zoom of its placer rests, up to the cap on a
-  preview's size; until then its last picture is stretched. Many previews on one canvas stay cheap: only
-  those near the view have one, and one that did not change is not drawn again for a pan.
-- A preview follows its block's edits, also those of others, and shows a picture for each kind of block, or
-  its label where the editor draws none.
-
 ### 2. Embeds are previews
-
-Depends on: step 1.
 
 In the canvas and in a text (`be-app-text/src/root/large_embed.rs`) a block is always `ChildMode::Preview`.
 A double-click, Enter while it is selected, or its Open button opens it where a followed link opens. On a phone a tap
