@@ -10,7 +10,16 @@ const ALT: Modifiers = Modifiers {
 
 /// Who hears `key` with `held`, which an editor around the focus takes, or the root's `dock`, while
 /// a terminal has the keyboard, or another view.
-fn hears(dock: bool, terminal: bool, (key, held): (Key, Modifiers)) -> Option<LayerId> {
+fn hears(dock: bool, terminal: bool, chord: (Key, Modifiers)) -> Option<LayerId> {
+    let focus = Hearer {
+        at: Some((PROGRAM, PROGRAM_SURFACE)),
+        keeps_chords: terminal,
+        ..Hearer::default()
+    };
+    heard_with(dock, focus, chord)
+}
+
+fn heard_with(dock: bool, focus: Hearer, (key, held): (Key, Modifiers)) -> Option<LayerId> {
     let mut keys = Intercepting::default();
     match dock {
         true => {
@@ -28,11 +37,6 @@ fn hears(dock: bool, terminal: bool, (key, held): (Key, Modifiers)) -> Option<La
     let hands = HandsTo {
         editors: vec![Some(Handed::Screen(SESSION, SESSION_SURFACE))],
         by: Some(Handed::Screen(DOCK, DOCK_SURFACE)),
-    };
-    let focus = Hearer {
-        at: Some((PROGRAM, PROGRAM_SURFACE)),
-        keeps_chords: terminal,
-        ..Hearer::default()
     };
     let press = Input::Key(Keystroke {
         key: Some(key),
@@ -70,4 +74,15 @@ fn a_terminal_keeps_what_a_program_in_it_can_be_sent() {
     for chord in [switch, back] {
         assert_eq!(hears(false, true, chord), Some(SESSION), "{chord:?}");
     }
+
+    // It goes by a word where text is typed too.
+    let word = (Key::ArrowLeft, ALT);
+    let types = Hearer {
+        at: Some((PROGRAM, PROGRAM_SURFACE)),
+        types: true,
+        ..Hearer::default()
+    };
+    assert_eq!(hears(true, false, word), Some(DOCK));
+    assert_eq!(hears(true, true, word), Some(PROGRAM));
+    assert_eq!(heard_with(true, types, word), Some(PROGRAM));
 }

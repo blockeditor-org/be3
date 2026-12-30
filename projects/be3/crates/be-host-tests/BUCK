@@ -80,6 +80,7 @@ APPS = {
     "a_file_dropped_on_a_zoomed_canvas_lands_where_it_was_dropped": ["image", "infinite-canvas"],
     "a_files_row_menu_escapes_the_files_where_drive_finds_it": ["example-block-debug", "text"],
     "a_fling_paints_only_the_strip_it_uncovers": ["text"],
+    "a_folder_an_apps_dock_opens_over_another_goes_back_by_the_key_and_its_row": ["example-beui-gallery"],
     "a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online": ["infinite-canvas"],
     "a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back": ["deterministic-game", "infinite-canvas"],
     "a_host_panel_over_a_canvas_draws_and_takes_its_presses": ["infinite-canvas"],

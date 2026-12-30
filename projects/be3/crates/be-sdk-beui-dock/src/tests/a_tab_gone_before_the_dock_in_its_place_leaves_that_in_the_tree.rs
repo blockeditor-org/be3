@@ -6,7 +6,7 @@ fn a_tab_gone_before_the_dock_in_its_place_leaves_that_in_the_tree() {
     let host = TabId::new(2);
     let inner = DockSpecEntry::Group {
         key: joined_key(host),
-        pinned: true,
+        kind: DockGroupKind::Pinned,
         root: Box::new(DockSpecNode::Pane(pane("joined:2/inner", vec![tab(5)]))),
     };
     let main = DockSpecNode::Pane(pane("main", vec![tab(1), inner]));

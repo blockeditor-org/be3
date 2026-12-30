@@ -79,7 +79,7 @@ fn a_dock_bar_belongs_to_the_dock_and_shows_with_every_tab() {
             DockSpecEntry::Tab(TabId::new(1)),
             DockSpecEntry::Group {
                 key: joined_key(TabId::new(2)),
-                pinned: true,
+                kind: DockGroupKind::Pinned,
                 root: Box::new(pane("joined:2/stage", &[12, 13])),
             },
         ],
