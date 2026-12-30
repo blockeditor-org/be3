@@ -26,7 +26,7 @@ pub struct DatabaseColor {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, drops_unknown = "it is compared whole, and part of a key")]
+#[schema(unfrozen, gains_critical)]
 pub struct RowRef {
     #[schema(with = BlockRef)]
     pub database: Uuid,
@@ -85,7 +85,7 @@ impl CellValue {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, drops_unknown = "it is a key")]
+#[schema(unfrozen, gains_critical)]
 pub struct RowLink {
     pub field: Uuid,
     pub target: RowRef,
