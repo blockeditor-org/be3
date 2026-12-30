@@ -319,6 +319,51 @@ fn scenes(editor: Editor) -> impl Fn(&ImageExport) -> Ready<(Scene, Images)> {
     }
 }
 
+/// Says how many things lie on the frame an export is of without being in it: the canvas shows them
+/// there, and the export doesn't.
+fn left_out(editor: Editor) -> impl Fn(&ImageExport) -> Option<String> {
+    let entities = Entities::new(editor.content_signal::<CanvasContent>(editor.block_id()));
+    move |settings: &ImageExport| {
+        let [frame] = settings.items[..] else {
+            return None;
+        };
+        let all = entities.all();
+        let framed = all.iter().find(|entity| entity.id == frame)?;
+        let area = framed.is_frame().then(|| entity_bounds(framed))?;
+        let count = entities.read(|content| {
+            let reader = be_type_infinite_canvas::CanvasReader::new(content);
+            let around: HashSet<Uuid> = Canvas::holders(content, frame).collect();
+            let shown = (all.iter())
+                .filter(|entity| !entity.is_hidden() && !entity.is_frame() && !entity.is_group())
+                .filter(|entity| drawn_bounds(entity).touches(area));
+            let apart = shown.filter_map(|entity| {
+                // A group is one thing.
+                let mut thing = entity.id;
+                for holder in Canvas::holders(content, thing).take_while(|id| !around.contains(id))
+                {
+                    if holder == frame {
+                        return None;
+                    }
+                    if reader.is_group(holder) {
+                        thing = holder;
+                    }
+                }
+                Some(thing)
+            });
+            apart.collect::<HashSet<Uuid>>().len()
+        });
+        match count {
+            0 => None,
+            1 => {
+                Some("1 thing lies on this frame without being in it, and is left out.".to_owned())
+            }
+            count => Some(format!(
+                "{count} things lie on this frame without being in it, and are left out."
+            )),
+        }
+    }
+}
+
 /// The settings an export from the open canvas starts from: what is selected, in the theme the
 /// host shows now.
 fn selected(editor: Editor) -> ImageExport {
@@ -362,6 +407,7 @@ pub(crate) fn png_exporter() -> ExporterOf<ImageContent, ImageExport> {
             }
         })
     })
+    .note(left_out)
     .describe(describe)
     .initial(selected)
 }
@@ -389,6 +435,7 @@ pub(crate) fn svg_exporter() -> ExporterOf<FileContent, ImageExport> {
             }
         })
     })
+    .note(left_out)
     .describe(describe)
     .initial(selected)
 }

@@ -204,7 +204,8 @@ block, in a scope that lasts as long as the export and has no document
 `CanvasState` or anything else that needs a window); what `prepare` returns
 makes a `Made<C>` (the content and a name) from the settings, tracked,
 `Loading` until all it read arrived. `.settings(component)` edits an
-`ExportSettings<S>`, `.describe` says what an artifact is made with, and
+`ExportSettings<S>`, `.note` has the Export dialog say what the person would not
+expect of the export, `.describe` says what an artifact is made with, and
 `.initial(editor)` picks the settings an export from the open editor starts
 from (the canvas: what is selected).
 
