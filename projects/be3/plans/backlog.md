@@ -422,6 +422,22 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
 - **A reader can't open such a block offline after a restart.** What is kept of a log served in part
   judges no key by itself, so a key from one who is no contact waits until the server is reached. Done
   when: a test restarts a reader offline and the block opens.
+- **A removed contact's key can come to seal content.** With a server that hides whom a lowering names,
+  they can hand a reader a key naming the head after it, which stays trusted once the whole log is
+  read and is written under when the reader may edit
+  (projects/be3/guides/blocks/keys.md, "Accepted limits"). The branch `b/hidden-lowering-2` let such a
+  key relay presence alone, and was not taken: it opened nearer ways in. A cure holds all of these:
+  - a viewer raised to Edit can still write, after a restart too, so the block's root stays pinned,
+    weakly or kept with its log;
+  - a key good for presence alone is handed to nobody: `Peer::seals` judges its keys after
+    `Peer::sealing_target` read the whole log, for every grantee and administrator alike;
+  - an administrator's key is trusted, and pins a root in full, only while they still are one, not as
+    of the head it names;
+  - such a key that carries another root than the one pinned is no good, rather than the block
+    `ClientError::Forged`;
+  - whatever sorts keys or roots by how they are pinned takes `RootPin::Weak` into account.
+
+  Done when: a test for each of these passes, and one where the reader seals nothing under such a key.
 
 ## 108. The fixer's check
 
