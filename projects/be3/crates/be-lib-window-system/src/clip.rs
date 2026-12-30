@@ -41,6 +41,16 @@ impl Clip {
         Self::new().with(ClipItem::text(text))
     }
 
+    /// Marks it as what opens or signs in to something, which no clipboard history or cloud is
+    /// to keep.
+    pub fn secret(self) -> Self {
+        self.with(ClipItem::new(formats::SECRET, b"secret".to_vec()))
+    }
+
+    pub fn is_secret(&self) -> bool {
+        self.holds(formats::SECRET)
+    }
+
     pub fn png(png: Vec<u8>) -> Self {
         Self::new().with(ClipItem::png(png))
     }

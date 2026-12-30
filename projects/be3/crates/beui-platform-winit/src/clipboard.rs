@@ -111,7 +111,18 @@ impl Clipboard {
         if let Some(text) = clip.plain_text() {
             #[cfg(target_os = "windows")]
             let text = be_lib_window_system::clip::text_with_crlf(&text);
-            let _ = clipboard.set_text(text);
+            let set = clipboard.set();
+            #[cfg(target_os = "windows")]
+            let set = match clip.is_secret() {
+                true => arboard::SetExtWindows::exclude_from_monitoring(set),
+                false => set,
+            };
+            #[cfg(target_os = "macos")]
+            let set = match clip.is_secret() {
+                true => arboard::SetExtApple::exclude_from_history(set),
+                false => set,
+            };
+            let _ = set.text(text);
         } else if let Some(png) = clip.ready(formats::PNG) {
             set_image(clipboard, png);
         } else {

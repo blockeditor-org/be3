@@ -19,6 +19,7 @@ use crate::TextAreaState;
 use crate::TextRowHandle;
 use crate::browser::{self, HeldElement};
 use crate::form::Posted;
+use crate::secrets::Copies;
 use crate::text_menu::TextContextMenu;
 use beui_view::reactive::NodeId;
 
@@ -160,7 +161,8 @@ pub fn TextInput(
     let clear = Callback::new(move |()| {
         state.execute(EditorCommand::ReplaceWholeFile(b""));
     });
-    let copy = Callback::new(move |()| beui_view::reactive::copy(Clip::text(text_of(state))));
+    let copies = Copies::here();
+    let copy = Callback::new(move |()| copies.copy(Clip::text(text_of(state))));
     let content_changed = state.content();
     create_effect(move || {
         content_changed.track();
@@ -205,8 +207,7 @@ pub fn TextInput(
             />
         };
         let clear = Callback::new(move |()| value.set(String::new()));
-        let copy =
-            Callback::new(move |()| beui_view::reactive::copy(Clip::text(value.get_untracked())));
+        let copy = Callback::new(move |()| copies.copy(Clip::text(value.get_untracked())));
         return face.call(TextInputHandle {
             field,
             browser,

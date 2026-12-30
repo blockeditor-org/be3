@@ -283,6 +283,14 @@ where `Xvfb` is installed and skip with a message where it is not, as on the
 build workers. The macOS code has no Mac to run on: only its compiling is
 checked, and the rule it shares with Windows (`beside`) is tested.
 
+A copy of what opens or signs in to something (a recovery phrase, a pairing code, a
+credential) is a `Clip::secret`, which clipboard histories and cloud clipboards are asked
+not to keep: a representation of its own (`formats::SECRET`) says so, under the name Linux
+programs go by, and each platform says it as its system hears it (Windows's and macOS's
+exclusions through arboard, Android's `IS_SENSITIVE`). A browser has no word for it. A page
+that shows such a text calls `provide_secret_text`, and what is copied of the texts and
+fields in it is secret.
+
 Text inside beui has `\n` line breaks. Every read of plain text from a system
 clipboard (each platform, the HTML core's `paste` event, be-host-wayland's
 reads of a program's selection) goes through `clip::text_from_system`, which

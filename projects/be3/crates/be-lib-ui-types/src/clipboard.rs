@@ -29,6 +29,9 @@ pub mod formats {
     pub const TEXT_FRAGMENT: &str = "be3/text-fragment";
     pub const BLOCKS: &str = "be3/blocks";
     pub const CANVAS_ITEMS: &str = "be3/canvas-items";
+    /// Beside a secret, which clipboard histories then leave out: the type Linux programs mark
+    /// one with, holding `secret`. The other platforms say it in their own way (`Clip::secret`).
+    pub const SECRET: &str = "x-kde-passwordManagerHint";
 
     /// Whether `format` is one of be3's own, which other programs see only
     /// where the platform carries custom formats.
