@@ -1148,10 +1148,12 @@ impl RefsFile {
         // it (`be_wasm_schema`).
         let of = value.windows(16).position(|at| at == block.as_bytes());
         let rest = |at: usize| value.len() - at;
-        let starts = |at: &usize| match value[at - 3..*at] {
-            [0xfd, low, high] => usize::from(u16::from_le_bytes([low, high])) == rest(*at),
-            [_, _, length] => length <= 0xfc && usize::from(length) == rest(*at),
-            _ => false,
+        // Before one byte of length may be anything, an id that ends as the longer form starts too.
+        let starts = |at: &usize| {
+            let (before, length) = (value[at - 3], value[at - 1]);
+            let long = usize::from(u16::from_le_bytes([value[at - 2], length]));
+            before == 0xfd && long == rest(*at)
+                || length <= 0xfc && usize::from(length) == rest(*at)
         };
         let operation = (of.unwrap() + 18..value.len())
             .find(starts)
