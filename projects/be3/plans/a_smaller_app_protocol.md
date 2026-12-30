@@ -62,7 +62,9 @@ host until the app asks past the last; what must all arrive is a `Stream<T>`
 is left are the exports the host waits on no answer from, and the records that say one thing
 together:
 
-- `surface_event` becomes the stream of the `surface` resource. Depends on: step 1.
+- `surface_event` becomes the stream of the `surface` resource. Until then, surface events and
+  screens can overtake a command or other input that waits at the host for the app. Depends on:
+  step 1.
 - What the same side serves of one subject becomes one record: the preferences and the UTC offset
   (the root, on the app's connection); the account's role and the link base (the block stack, under
   the editor's grant); the settings app's push device and preference sources. The storage usage stays

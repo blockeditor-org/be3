@@ -1023,7 +1023,7 @@ pub mod input {
         /// An assistive technology's action (a screen reader's, drive's `a11y`)
         /// on a node of the root's accessibility tree for `window`
         /// (`frame-done.accessibility`): be-sdk-api's `accessibility::ActionRequest`
-        /// (AccessKit's, as the app protocol's `node-action` carries it) in
+        /// (AccessKit's, as the app protocol's input carries it) in
         /// be-wasm-ops' encoding, whose target is an id that tree gave. The root
         /// does it where that node is, as the host does an action on a view of an
         /// app of its own: on its own surface, or on the app's view showing it,
