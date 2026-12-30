@@ -1,4 +1,4 @@
-use be_block_model::{BlockRef, Document, List, Map, Misread, Model};
+use be_block_model::{Document, List, Map, Misread, Model};
 use be_wasm_schema::Schema;
 
 use super::*;
@@ -6,7 +6,6 @@ use super::*;
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct DamagedDatabase {
-    schema: Option<BlockRef>,
     prefix: String,
     rows: List<DamagedRow>,
 }
@@ -29,11 +28,8 @@ enum DamagedValue {
 /// is cleared or written over.
 #[test]
 fn a_damaged_cell_says_so_and_is_cleared_or_written_over() {
-    let (name, add_name) = DatabaseSchema::add_field("Name", DatabaseFieldType::String);
-    let (spent, add_spent) = DatabaseSchema::add_field("Spent", DatabaseFieldType::Number);
-    let mut schema = DatabaseSchemaContent::default();
-    schema.apply(&add_name);
-    schema.apply(&add_spent);
+    let (name, add_name) = Database::add_field("Name", DatabaseFieldType::String);
+    let (spent, add_spent) = Database::add_field("Spent", DatabaseFieldType::Number);
     let row = DamagedRow {
         values: [
             (name, DamagedValue::String("Ship it".to_owned())),
@@ -43,20 +39,21 @@ fn a_damaged_cell_says_so_and_is_cleared_or_written_over() {
         .collect(),
     };
     let database = Document::new(&DamagedDatabase {
-        schema: Some(BlockRef(SCHEMA)),
         prefix: "BE".to_owned(),
         rows: List::with_ids([
             (ObjectId::from_uuid(Uuid::from_u128(11)), row.clone()),
             (ObjectId::from_uuid(Uuid::from_u128(12)), row),
         ]),
     });
-    let mut fixture = holding(
-        schema,
-        DatabaseContent::from_bytes(&database.to_bytes()).expect("the database reads"),
-        vec![name, spent],
-        true,
-    );
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Spreadsheet));
+    let mut database =
+        DatabaseContent::from_bytes(&database.to_bytes()).expect("the database reads");
+    database.apply(&add_name);
+    database.apply(&add_spent);
+    let mut fixture = holding(database, vec![name, spent], true);
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::Spreadsheet,
+    ));
     fixture.settle();
     let held = |fixture: &Fixture, row: usize| {
         let database = fixture.database();

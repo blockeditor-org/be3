@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 mod ui;
 
-use ui::SchemaView;
+use ui::ComponentsEditor;
+pub use ui::{Schema, SchemaView};
 
 pub struct DatabaseSchemaRoot;
 
@@ -19,7 +20,7 @@ impl be_sdk_beui::BeuiRoot for DatabaseSchemaRoot {
         view! {
             <Root>
                 <Loaded>
-                    <SchemaView editor={editor} />
+                    <ComponentsEditor editor={editor} />
                 </Loaded>
             </Root>
         }

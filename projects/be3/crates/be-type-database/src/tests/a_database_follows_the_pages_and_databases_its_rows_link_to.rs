@@ -3,7 +3,6 @@ use crate::database::RowRef;
 
 #[test]
 fn a_database_follows_the_pages_and_databases_its_rows_link_to() {
-    let schema = Uuid::new_v4();
     let page = Uuid::new_v4();
     let projects = Uuid::new_v4();
     let field = Uuid::new_v4();
@@ -13,13 +12,13 @@ fn a_database_follows_the_pages_and_databases_its_rows_link_to() {
     };
     let (row, add) = Database::add_row(Made::default(), [(field, CellValue::Links(vec![link]))]);
     let content = edited(
-        &DatabaseContent::new(&Database::with_schema(schema)),
+        &DatabaseContent::default(),
         [add, Database::set_page(row, Some(page))],
     );
     assert_eq!(content.root().rows.get(row).unwrap().page(), Some(page));
     let mut references = BlockContent::references(&content);
     references.sort();
-    let mut expected = vec![schema, page, projects];
+    let mut expected = vec![page, projects];
     expected.sort();
     assert_eq!(references, expected);
 

@@ -35,14 +35,14 @@ fn a_damaged_field_says_so_until_its_type_is_chosen_again() {
         DatabaseSchemaContent::from_bytes(&ruined.to_bytes()).expect("the schema reads"),
     );
     harness.run();
-    assert_eq!(schema(&harness).fields()[0].misread, Some(Misread::Damaged));
+    assert_eq!(fields(&harness)[0].misread, Some(Misread::Damaged));
     harness.snapshot("a_damaged_field_says_so_until_its_type_is_chosen_again");
 
     harness.click(format!("database-schema.type.{spent}"));
     harness.run();
     harness.key(beui::Key::Enter, beui::Modifiers::NONE);
     harness.run();
-    let field = schema(&harness).fields().remove(0);
+    let field = fields(&harness).remove(0);
     assert_eq!(field.field_type, DatabaseFieldType::String);
     assert_eq!(field.misread, None);
 }

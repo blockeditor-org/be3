@@ -28,8 +28,14 @@ fn what_is_chosen_in_a_table_or_a_calendar_is_black_on_e_paper() {
     fixture.settle();
     fixture.harness.snapshot("a_cell_chosen_on_e_paper");
 
-    fixture.edit_view(DatabaseView::set_calendar_start(Some(starts.into())));
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Calendar));
+    fixture.edit(&DatabaseView::set_calendar_start(
+        Database::VIEW_ID,
+        Some(starts.into()),
+    ));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::Calendar,
+    ));
     fixture.settle();
     let review = format!("database-view.calendar.event.{}", fixture.row(1));
     fixture.harness.click(&review);

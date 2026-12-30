@@ -6,14 +6,18 @@ use crate::database_view::{FilterCondition, ViewFilter, Wanted};
 /// unticks a value: the merge asks for what is left. Unticking a value ticked twice takes both.
 #[test]
 fn values_a_filter_takes_on_both_sides_are_all_asked_for() {
-    let (status, add_status) = DatabaseSchema::add_field("Status", DatabaseFieldType::Enum);
-    let fields = edited(&DatabaseSchemaContent::default(), [add_status])
+    let (status, add_status) = Database::add_field("Status", DatabaseFieldType::Enum);
+    let fields = edited(&DatabaseContent::default(), [add_status])
         .root()
         .fields();
     let [first, second, third] =
         [(); 3].map(|()| Wanted::Value(DatabaseValue::Enum(Uuid::new_v4())));
-    let (id, filter) =
-        DatabaseView::add_filter(status.into(), FilterCondition::AnyOf, [first.clone()]);
+    let (id, filter) = DatabaseView::add_filter(
+        ObjectId::ROOT,
+        status.into(),
+        FilterCondition::AnyOf,
+        [first.clone()],
+    );
     let base = edited(&DatabaseViewContent::default(), [filter]);
     let filter = |view: &DatabaseViewContent| view.read::<ViewFilter>(id).unwrap();
     let tick = |value: &Wanted| ViewFilter::add_value(id, value.clone());

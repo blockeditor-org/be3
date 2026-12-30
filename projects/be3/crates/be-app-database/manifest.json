@@ -11,8 +11,16 @@
       "templates": {
         "main": {}
       },
+      "interaction": "Live",
+      "capabilities": {
+        "rotation": false,
+        "preserve_aspect_ratio": true,
+        "pan_and_zoom": false
+      },
+      "resize": "None",
       "views": [
-        "Main"
+        "Main",
+        "Preview"
       ]
     },
     "schema": {
@@ -32,9 +40,6 @@
       "edits": "00006461-7461-6261-7365-2d7669657701",
       "display_name": "Database View",
       "icon": "\ue157",
-      "templates": {
-        "main": {}
-      },
       "interaction": "Live",
       "capabilities": {
         "rotation": false,
