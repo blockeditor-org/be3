@@ -100,6 +100,12 @@ style is its own field, so concurrent restyles of different fields merge.
   its frame is, not even one that comes out the same: all it holds would look
   again in every frame of the drag. What a group holds is on the plane the group is on;
   embeds, the frames' own backgrounds and the overlay are on the canvas itself.
+  A holder never scales what is in it, nor clips it.
+- The layers panel is the same nesting as a tree (`Entities::nested`), what lies on top first. It shows
+  and sets what is selected on the canvas (`select_all_of`): a row in a group enters that. A
+  row dropped among others or into a holder takes what is selected along in one `Place`
+  (`CanvasState::placing` says whether it may), so all of it stays where it shows. Its rows
+  are asked for by the thousand, so they read `Entities::named`, never `watch`.
 - Selected are the things themselves, a group as one (`selected_entities`); its
   members are what is styled, resized and turned (`selected_members`). A click
   takes the outermost group below the one entered, a double click goes one in and

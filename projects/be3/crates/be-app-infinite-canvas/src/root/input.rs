@@ -611,7 +611,13 @@ impl CanvasState {
             self.edit_selected();
             return true;
         }
-        if matches!(press.key, Key::Delete | Key::Backspace)
+        self.delete_key(press)
+    }
+
+    /// Whether `press` deletes what is selected, which it then does: on the canvas and in the layers.
+    pub(crate) fn delete_key(&self, press: KeyPress) -> bool {
+        if press.pressed
+            && matches!(press.key, Key::Delete | Key::Backspace)
             && self.tool.get_untracked().selects()
             && !self.selection.get_untracked().is_empty()
         {

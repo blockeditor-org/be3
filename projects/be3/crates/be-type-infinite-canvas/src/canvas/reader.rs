@@ -97,6 +97,27 @@ impl<'a> CanvasReader<'a> {
         Some(entity.settled())
     }
 
+    /// What the entity `id` is called by: its shape, words and block, for asking of every entity.
+    pub fn named(&self, id: Uuid) -> Option<CanvasEntity> {
+        let object = ObjectId::from_uuid(id);
+        let fields = self.content.fields_of(object);
+        let Some(shape) = fields.field(Entity::SHAPE) else {
+            return self.outline(id);
+        };
+        Some(CanvasEntity {
+            block: fields.field(Entity::BLOCK).map(|block| block.0),
+            text: fields.field(Entity::TEXT),
+            placeholder: fields.field(Entity::PLACEHOLDER),
+            style: CanvasStyle {
+                start_arrowhead: fields.field(Entity::START_ARROWHEAD),
+                end_arrowhead: fields.field(Entity::END_ARROWHEAD),
+                ..CanvasStyle::default()
+            },
+            misread: self.content.tree().misread(object),
+            ..CanvasEntity::blank(id, shape)
+        })
+    }
+
     pub fn is_group(&self, id: Uuid) -> bool {
         Canvas::is_group(self.content, id)
     }
