@@ -288,7 +288,7 @@ vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
   if(m==7)L+=SUNC*uDay*.12*max(dot(-V,uSunD),0.)*shadow1(vW+uSunD*1.2); // sun through leaves
   vec3 col=alb*L+em+spc;
   if(vR==0||m==12){float f=pow(1.-max(dot(V,n),0.),5.);vec3 r=reflect(-V,n);col+=skyRefl(r)*(gl*(.25+.75*f))*(m==12?1.4:.8)*max(oc,s);if(wet>0.)col+=mirrored(vW,n,V,pud)*wet;}
-  col=misted(col,vW,L,vR!=0);
+  col=misted(col,vW);
   o=vec4(min(col,vec3(30.)),1./gl_FragCoord.w);
 }`;
 // Windows: opaque lit panes far away, real transparent glass up close.
@@ -329,9 +329,9 @@ void main(){ vec3 v=vW-uEye; float d=length(v),t=smoothstep(24.,34.,d); v/=d; ve
   float cur=step(.72,fract(vC.a*13.7))*step(.45,y); lit*=1.-.5*cur;
   vec3 fc=lit*mix(1.7,.75,uDay)+r*(.35+f*1.2)+vec3(.015,.025,.035);
 #ifdef FAR
-  o=vec4(misted(fc,vW,vec3(0),false),1./gl_FragCoord.w);
+  o=vec4(misted(fc,vW),1./gl_FragCoord.w);
 #else
-  float al=body+f*.6;o=vec4(mix((r*f*1.5+near*f*2.+bodyC*(.35+body*3.))/al,fc,t),mix(al,1.,t));
+  float al=body+f*.6;o=vec4(misted(mix((r*f*1.5+near*f*2.+bodyC*(.35+body*3.))/al,fc,t),vW),mix(al,1.,t)); // what is seen through it has its own mist already
 #endif
 }`;
 const SVS = GLSL_COMMON + GLSL_RISE + GLSL_STAND + `in vec2 auv; in float em,room; out vec2 vU; out float vE; out vec3 vW; flat out int vR; void main(){STAND vU=auv;vR=int(ROOM+.5);vE=em;vec4 w=stand*vec4(position,1.);vW=w.xyz;
@@ -344,7 +344,7 @@ w.y+=risen(vW,0.).y*uUp;
 #endif
 gl_Position=projectionMatrix*viewMatrix*w;}`;
 const SFS = GLSL_COMMON + GLSL_AIR + GLSL_VOL + `uniform sampler2D uT; uniform highp sampler2D uRooms,uOpen; in vec2 vU; in float vE; in vec3 vW; flat in int vR; out vec4 o;
-void main(){vec3 c=texture(uT,vU).rgb;Vol v=vol(vW+normalize(uEye-vW)*1.);vec3 l=v.a*dayA()+v.b+v.lm*lampC(vW.x)*.5;l=vE>1.01?vec3(vE*mix(1.5,1.3,uDay)):clamp(l,vec3(mix(.3,.42,uDay)),vec3(1.6));if(vR>0&&vE<1.01)l*=mix(.07+(texelFetch(uOpen,ivec2(1,vR),0).w>0.?.28*uDay:0.),1.,texelFetch(uRooms,ivec2(2,vR),0).a);o=vec4(misted(pow(c,vec3(2.2))*l,vW,vec3(0),vR>0),1./gl_FragCoord.w);}`;
+void main(){vec3 c=texture(uT,vU).rgb;Vol v=vol(vW+normalize(uEye-vW)*1.);vec3 l=v.a*dayA()+v.b+v.lm*lampC(vW.x)*.5;l=vE>1.01?vec3(vE*mix(1.5,1.3,uDay)):clamp(l,vec3(mix(.3,.42,uDay)),vec3(1.6));if(vR>0&&vE<1.01)l*=mix(.07+(texelFetch(uOpen,ivec2(1,vR),0).w>0.?.28*uDay:0.),1.,texelFetch(uRooms,ivec2(2,vR),0).a);o=vec4(misted(pow(c,vec3(2.2))*l,vW),1./gl_FragCoord.w);}`;
 const PLANET_FS = GLSL_COMMON + `in vec2 vU; out vec4 o; uniform vec3 uL;
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float z=i.z*57.;return mix(mix(mix(h21(i.xy+z),h21(i.xy+vec2(1,0)+z),f.x),mix(h21(i.xy+vec2(0,1)+z),h21(i.xy+vec2(1,1)+z),f.x),f.y),mix(mix(h21(i.xy+z+57.),h21(i.xy+vec2(1,0)+z+57.),f.x),mix(h21(i.xy+vec2(0,1)+z+57.),h21(i.xy+vec2(1,1)+z+57.),f.x),f.y),f.z);}
 float fb(vec3 p){float s=0.,a=.5;for(int i=0;i<8;i++){s+=a*n3(p);p=p*2.03+7.1;a*=.52;}return s;}

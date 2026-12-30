@@ -14,6 +14,8 @@
     {"name": "weather", "file": "player/weather.js"},
     {"name": "weather-seen", "file": "page/weather.mjs", "args": ["part=0"]},
     {"name": "weather-seen-1", "file": "page/weather.mjs", "args": ["part=1"]},
+    {"name": "mist", "file": "page/mist.mjs", "args": ["part=0"]},
+    {"name": "mist-1", "file": "page/mist.mjs", "args": ["part=1"]},
     {"name": "animals", "file": "player/animals.js"},
     {"name": "gestures", "file": "life/gestures.js"},
     {"name": "power", "file": "life/power.js"},

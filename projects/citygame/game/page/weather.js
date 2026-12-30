@@ -1,8 +1,24 @@
 // The weather of game/days/weather.js to look at and to hear: wet ground, drops round the eye, drips from what juts out, mist in the
 // streets, and everything that hangs or grows moving in the breeze. Where the sky is open is looked up in a picture of the city from above.
 const AIR9 = { n: 1024, lo: -40, span: 300, of: PS.map(() => ({ wet: 0, rain: 0, mist: 0, wind: 0 })), drip: null, slice: 0, top: null, near: 0 };
+/** The mist between the eye and a point w: thick in the streets, thin a few metres up, none below them and none between the platforms, where there is no air. Whatever is drawn asks
+ *  here and nowhere else, the sky too (skyVeil), and all that counts is where it is: otherwise things stand out from what is beside them. Indoors it begins outside the walls of the
+ *  house one is in: uHome is the middle of that and which way it lies, uHalf half its size and from which height to which, uShut how much of that holds, for doorways. */
+const GLSL_MIST = `uniform vec4 uAir[int(PLN)],uHome,uHalf; uniform vec2 uAny; uniform float uShut;
+highp float mistTo(highp vec3 w){highp vec3 d=w-uEye;highp float D=length(d),s=0.,in0=0.;
+  if(uShut>.001){highp vec2 o=uEye.xz-uHome.xy;highp mat2 R=mat2(uHome.z,-uHome.w,uHome.w,uHome.z);highp vec3 e=vec3(R*d.xz,d.y),p=vec3(R*o,uEye.y);e+=vec3(lessThan(abs(e),vec3(1e-3)))*2e-3;
+    highp vec3 k=(mix(vec3(-uHalf.xy,uHalf.z),vec3(uHalf.xy,uHalf.w),greaterThan(e,vec3(0)))-p)/e;in0=clamp(min(k.x,min(k.y,k.z)),0.,1.)*uShut;if(in0>=1.)return 0.;}
+  for(int i=0;i<int(PLN);i++){highp float m=uAir[i].z;if(m<.004)continue;highp vec2 o=uEye.xz-vec2(platX(float(i)),0.);highp float A=dot(d.xz,d.xz)+1e-4,B=dot(o,d.xz),q=B*B-A*(dot(o,o)-1.0e4);if(q<=0.)continue;
+    q=sqrt(q);highp float t0=max((-B-q)/A,in0),t1=min((q-B)/A,1.),y=abs(d.y)<1e-3?1e-3:d.y,k=(-1.2-uEye.y)/y;if(y>0.)t0=max(t0,k);else t1=min(t1,k);if(t1<=t0)continue;
+    highp float a=max(uEye.y+d.y*t0,-1.)*.2,b=max(uEye.y+d.y*t1,-1.)*.2;s+=m*max((t1-t0)*D-2.5,0.)*(abs(a-b)<.02?exp(-a):(exp(-a)-exp(-b))/(b-a));}
+  if(s<=0.)return 0.;highp vec2 u=uEye.xz+d.xz*min(1.,18./max(D,.01));return 1.-exp(-s*.062*(.55+.9*vn(u*.09+vec2(uTime*.03,uTime*.012))));}
+vec3 mistC(){return mix(vec3(.10,.105,.125),vec3(.66,.73,.82),uDay);}
+vec3 misted(vec3 c,highp vec3 w){return uAny.y<.004?c:mix(c,mistC(),mistTo(w));}
+`;
+/** The same for a shader that has nothing to do with the city, whose points are called w: what floats far out. */
+const throughMist = f => GLSL_COMMON + GLSL_MIST + f.replace(/uniform [^;]+;/g, '').replace('void main()', 'void main8()') + '\nvoid main(){main8();o.rgb=misted(o.rgb,w);}';
 /** uAir: for each platform how wet, how hard it rains, how thick the mist is and how strong the breeze. uAny: the most there is of the first and third anywhere. */
-const GLSL_AIR = `uniform vec4 uAir[int(PLN)]; uniform vec2 uAny; uniform float uShut; uniform highp sampler2D uTops;
+const GLSL_AIR = GLSL_MIST + `uniform highp sampler2D uTops;
 /** Where a point hangs that the wind can move by k; leaves are moved as they are. */
 vec3 blown(vec3 w,float k,int m){if(k<=0.&&m!=7)return w;float W=uAir[int(platOf(w.x))].w,t=uTime,a=dot(w.xz,vec2(.7,.9))+w.y*1.3,g=W*(.6+.4*sin(t*.55+dot(w.xz,vec2(.07,.05))));
   if(k>0.){w.xz+=k*g*(vec2(.8,.6)*.2*(.55+.45*sin(t*1.7+a))+.07*vec2(sin(t*4.1+a*2.),cos(t*3.6+a*1.7)));w.y+=k*g*.035*sin(t*3.1+a*2.3);}
@@ -19,9 +35,6 @@ float wetAt(vec3 w,out float pud){vec4 A=uAir[int(platOf(w.x))];pud=0.;if(A.x<=.
 float wetOn(vec3 w,vec3 n){float x=uAir[int(platOf(w.x))].x;if(x<.3)return 0.;vec3 u=w+vec3(n.x,0.,n.z)*.3;return openTo(u)*smoothstep(.3,.9,x)*(.55+.45*vn(vec2(dot(w.xz,vec2(-n.z,n.x))*4.+w.x,w.y*.35)));}
 /** Rings where drops fall into it, as a tilt of the surface. */
 vec2 rings(vec2 q){float R=uAir[int(platOf(uEye.x))].y;vec2 s=vec2(0);if(R<=.01)return s;for(int i=0;i<2;i++){vec2 u=q*(i==0?7.3:10.7)+float(i)*3.7,c=floor(u);float t=uTime*1.7+h21(c)*7.,k=floor(t),h=h21(c+k*1.7);if(h>R*.5)continue;t-=k;vec2 d=fract(u)-.5-(vec2(h21(c+k),h21(c+k+5.))-.5)*.4;float l=length(d),r=t*.45;s+=d/(l+.01)*sin((l-r)*38.)*smoothstep(.1,.0,abs(l-r))*(1.-t)*.5;}return s;}
-/** What mist there is between the eye and a point: thick in the streets, thin a few metres up. L: the light there. */
-vec3 misted(vec3 c,vec3 w,vec3 L,bool in9){if(uAny.y<.004||in9&&uShut>.5)return c;float m=uAir[int(platOf(w.x))].z;if(m<.004)return c;float D=distance(w,uEye),a=max(uEye.y,-1.)*.2,b=max(w.y,-1.)*.2,e=abs(a-b)<.02?exp(-a):(exp(-a)-exp(-b))/(b-a);
-  float f=1.-exp(-m*.062*max(D-2.5,0.)*e*(.55+.9*vn(w.xz*.045+vec2(uTime*.02,0.))));return mix(c,mix(vec3(.085,.095,.12),vec3(.62,.70,.80),uDay)+L*mix(.3,.12,uDay),f);}
 `;
 /** What wet ground mirrors, on top of the lamps themselves: the light that hangs in the street along the mirrored ray, so that lit walls and shop fronts stand on their heads in it.
     In a puddle that ray is followed through the picture from above until it meets a house; where it meets none there is black sky. */
@@ -29,6 +42,11 @@ const GLSL_WET = `vec3 mirrored(vec3 w,vec3 n,vec3 V,float pud){vec3 r=reflect(-
   if(pud>0.){vec2 u=w.xz*7.;r.xz+=(vec2(vn(u+uTime*.9),vn(u.yx-uTime*.8+5.))-.5)*.09;float t=.5,a=0.;vec3 k=vec3(0);for(int i=0;i<14;i++){vec3 q=w+r*t;if(topAt(topP(q))>q.y){for(int j=0;j<4;j++){float h=(a+t)*.5;q=w+r*h;if(topAt(topP(q))>q.y)t=h;else a=h;}Vol v=vol(w+r*a*.96);k=(v.a*dayA()*1.2+v.b*lampK()+v.lm*lampC(w.x)*lampK())*.34*(1.-openTo(w+r*(t+.32)-vec3(0,.35,0)));break;}a=t;t*=1.28;}s=mix(s,s*.6+k,pud);}
   return s*(pud>0.?mix(f*.6,.03+.95*f,pud):f*.6);}
 `;
+/** The mist before the sky: a shell further out than all else, of which only what nothing stands before is drawn. */
+function skyVeil() {
+  const m = AIR9.veil = new THREE.Mesh(new THREE.SphereGeometry(1700, 24, 16), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: { ...U }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    vertexShader: 'out vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}', fragmentShader: GLSL_COMMON + GLSL_AIR + 'in vec3 vW;out vec4 o;void main(){float f=mistTo(vW);o=vec4(mistC()*f,f);}' })); m.frustumCulled = false; m.renderOrder = -7; m.visible = false; sky.add(m);
+}
 /** Looks at the city from above, once. What is seen of each place is only how high it lies. Leaves let the rain through, and so does whatever is
     narrower than half a metre, such as a rail or a lamp: each point takes the lowest of those round it. */
 function lookDownOn() {
@@ -67,9 +85,16 @@ function rainMesh() {
 /** The edges nearby that something may drip from. */
 function dripsNear(x, z) { const D = AIR9.mesh.geometry.attributes.dr, A = D.array, o = []; if (AIR9.drip) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const L = AIR9.drip.get((Math.floor(x / 8) + a) * 4096 + Math.floor(z / 8) + b); if (L) for (let i = 0; i < L.length; i += 4) { const d = (L[i] - x) ** 2 + (L[i + 2] - z) ** 2; if (d < 170) o.push([d, L, i]); } } o.sort((p, q) => p[0] - q[0]); for (let i = 0; i < 200; i++) { const q = o[Math.floor(i * Math.max(1, o.length / 200))], k = (3200 + i) * 4; if (q && i < o.length) for (let j = 0; j < 4; j++) A[k + j] = q[1][q[2] + j]; else A[k + 3] = -99; } D.needsUpdate = true; }
 // ---------- once a picture
+/** Tells the mist which walls keep it out; going through a door takes a moment. */
+function shutIn(shut, dt) {
+  const v = U.uShut.value; U.uShut.value = dt > .2 ? +shut : shut ? Math.min(1, v + dt * 2.5) : Math.max(0, v - dt * 2.5); if (!shut) return; const b = P.in, h = P.house, C = U.uHome.value, H = U.uHalf.value;
+  if (b) { const F = b.F, E = ext(b, clamp(Math.floor(P.y / FH + .1), b.lo, b.hi - 1)), [ox, oz] = toW(F, 0, 0), [ax, az] = toW(F, 1, 0), [x, z] = toW(F, (E[0] + E[2]) / 2, (E[1] + E[3]) / 2); C.set(x, z, ax - ox, az - oz); H.set((E[2] - E[0]) / 2, (E[3] - E[1]) / 2, b.lo * FH - 1, b.hi * FH + 1); }
+  else if (h && !P.train) { let a = 1e9, c = 1e9, d = -1e9, e = -1e9; for (const [x, z] of h.fp) { a = Math.min(a, x); d = Math.max(d, x); c = Math.min(c, z); e = Math.max(e, z); } C.set((a + d) / 2, (c + e) / 2, 1, 0); H.set((d - a) / 2, (e - c) / 2, h.y - .5, h.y + h.n * h.fh + 1); }
+  else { const q = camera.position, r = P.train ? 9 : 25; C.set(q.x, q.z, 1, 0); H.set(r, r, q.y - 6, q.y + 6); }
+}
 function weatherStep(dt) {
-  const A = AIR9, x = camera.position.x, z = camera.position.z, y = camera.position.y, p = platAt(x); let any = 0, fog = 0; if (!A.mesh) rainMesh(); topsHome();
-  for (const q of PS) { const w = A.of[q]; Object.assign(w, airOf(q)); U.uAir.value[q].set(w.wet, w.rain, Math.max(w.mist, w.rain * .1 /* the veil of the rain itself */), w.wind); any = Math.max(any, w.wet); fog = Math.max(fog, w.mist, w.rain * .1); } U.uAny.value.set(any, fog); const N = A.of[p], shut = !!(P.in || P.house || P.train || y < -1 || roomBelow(x, y - 1.5, z)); U.uShut.value = shut ? 1 : 0;
+  const A = AIR9, x = camera.position.x, z = camera.position.z, y = camera.position.y, p = platAt(x); let any = 0, fog = 0; if (!A.mesh) rainMesh(); if (!A.veil) skyVeil(); topsHome();
+  for (const q of PS) { const w = A.of[q]; Object.assign(w, airOf(q)); U.uAir.value[q].set(w.wet, w.rain, Math.max(w.mist, w.rain * .1 /* the veil of the rain itself */), w.wind); any = Math.max(any, w.wet); fog = Math.max(fog, w.mist, w.rain * .1); } U.uAny.value.set(any, fog); A.veil.visible = fog > .004; const N = A.of[p], shut = !!(P.in || P.house || P.train || y < -1 || roomBelow(x, y - 1.5, z)); shutIn(shut, dt);
   WETTING.over = inTheRain; WETTING.rain = N.rain > .05; WETTING.wet = N.wet > .35;
   A.mesh.visible = N.wet > .06 && y > -1 && !P.hull; if (A.mesh.visible) { const u = A.uniforms; u.uRight.value.set(1, 0, 0).applyQuaternion(camera.quaternion).setY(0).normalize(); u.uLift.value = game.eyeUp || 0; A.near -= dt; if (A.near <= 0 || Math.hypot(x - A.x, z - A.z) > 3) { A.near = 1; A.x = x; A.z = z; dripsNear(x, z); } }
   // what it sounds like: hissing on stone out of doors, drumming on a roof close above, a murmur behind the wall

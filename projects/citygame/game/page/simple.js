@@ -113,7 +113,7 @@ void main(){vec3 c=ALB;int m=vM&31,id=ROOM9,w9=m-19;if(w9>0)m=0;float lit=1.;
   if(m==8&&abs(vN.y)<.6){highp float b=floor(q0.x/.045);float t=h11(b+floor(q0.y/.4)*17.),h=fract(q0.y/.4);vec3 k=mix(.42+.3*cos(6.28*(t+vec3(0.,.33,.6))+vec3(.4,.2,0.)),vec3(.62,.47,.33)*(.45+.95*h11(b*7.7)),.62);c=mix(c,k*k,step(.09,h)*step(h,.62+.3*h11(b*3.1)));}
   else if(m==10){highp vec2 u=q0*1.7+vC.rg*40.;vec3 k=mix(.5+.4*cos(6.28*(vC.b+vec3(0.,.2,.45))),.5+.45*cos(6.28*(vC.r+vec3(.5,.6,.9))),smoothstep(.01,-.01,length(fract(u*.5)-.5)-.28));c=k*k;}
   c=c*L+(m==14?c*mix(4.5,3.,uDay):m==6||m==9?c*3.4*lit:vec3(0))+sh;
-  c=misted(c,vW,L,id>0);
+  c=misted(c,vW);
 #ifdef FOG
   c=fogged(c,distance(vW,uEye));
 #endif
@@ -125,18 +125,20 @@ const PLAIN_GLASS = GLSL_COMMON + GLSL_AIR + PLAIN_TONE + PLAIN_OUT + `precision
 void main(){highp vec3 v=vW-uEye;highp float d=length(v);float f=.05+.95*pow(1.-abs(dot(v/d,normalize(vN))),4.);vec3 r=vec3(.05,.08,.12)*(.3+uDay);
   float y=fract(vW.y/4.);vec3 l=vC.rgb*vC.rgb*(vC.a>1.-uLit?1.:.12)*(.45+.6*y);l=l*mix(1.7,.75,uDay)+r*(.35+f);
 #ifdef FAR
-  l=misted(l,vW,vec3(0),false);
+  l=misted(l,vW);
 #ifdef FOG
   l=fogged(l,d);
 #endif
   OUT(l,1.)
 #else
-  float t=smoothstep(24.,34.,d);
-#ifdef RAW
-  o=vec4(mix(r*(1.+f),l,t),mix(.06+f*.6,1.,t));
-#else
-  o=vec4(tone(mix(r*(1.+f),l,t)),mix(.06+f*.6,1.,t));
+  float t=smoothstep(24.,34.,d);l=misted(mix(r*(1.+f),l,t),vW);
+#ifdef FOG
+  l=fogged(l,d);
 #endif
+#ifndef RAW
+  l=tone(l);
+#endif
+  o=vec4(l,mix(.06+f*.6,1.,t));
 #endif
 }`;
 const PLAIN_SIGN = GLSL_COMMON + GLSL_AIR + PLAIN_TONE + PLAIN_OUT + PLAIN_LIGHT + GLSL_VOL + `precision mediump float; uniform mediump sampler2D uT; uniform highp sampler2D uRooms; in vec2 vU; in float vE; in highp vec3 vW; flat in int vR; out vec4 o;
@@ -146,7 +148,7 @@ void main(){vec3 c=texture(uT,vU).rgb;c*=c;vec3 l=vec3(vE*1.4);if(vE<=1.01){high
 #else
   l=lightAt(w).rgb;
 #endif
-  l=clamp(l,vec3(mix(.3,.42,uDay)),vec3(1.6));}if(vR>0&&vE<1.01)l*=mix(.2,1.,texelFetch(uRooms,ivec2(2,vR),0).a);OUT(misted(c*l,vW,vec3(0),vR>0),1.)}`;
+  l=clamp(l,vec3(mix(.3,.42,uDay)),vec3(1.6));}if(vR>0&&vE<1.01)l*=mix(.2,1.,texelFetch(uRooms,ivec2(2,vR),0).a);OUT(misted(c*l,vW),1.)}`;
 /** Lays the light of the four volumes that page/light.js has worked out into one, a layer at a time. It is only done again when day turns to night. */
 const PLAIN_LAY = GLSL_COMMON + GLSL_VOL + GLSL_SUN + `uniform float uLayer; in vec2 vU; out vec4 o;
 void main(){float x=vU.x*PLN,p=floor(x);vec3 w=vec3((fract(x)-.5)*208.+platX(p),uLayer*2.+1.-36.,(vU.y-.5)*208.);Vol v=vol(w);
