@@ -9,6 +9,7 @@ use be_sdk_api::{
 };
 use uuid::Uuid;
 
+mod a_bar_declared_again_after_it_went_while_the_host_showed_it_is_the_docks_own;
 mod a_bar_lent_to_the_host_is_declared_with_its_size_at_once;
 mod a_child_block_asks_the_host_for_the_frame_it_will_own;
 mod a_childs_tab_moved_in_its_tree_keeps_the_body_the_root_placed;

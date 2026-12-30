@@ -1007,19 +1007,16 @@ fn join_bars(layout: DockHostLayout, link: Rc<dyn DockHostLink>) {
     let declaring = Rc::clone(&link);
     let declared = layout.declared;
     create_effect(move || {
-        let Some(mut declaration) = declared.with(|declared| {
-            declared
-                .as_ref()
-                .map(|declared| declared.declaration.clone())
-        }) else {
-            return;
-        };
-        declaration.spec.bars.retain(|bar| bar.owner.is_some());
-        declaration.bars.retain(|bar| bar.owner.is_some());
-        if declaration.bars.is_empty() {
-            return;
-        }
-        untrack(|| declaring.declare(declaration));
+        let lent = declared.with(|declared| {
+            let mut declaration = declared.as_ref()?.declaration.clone();
+            declaration.spec.bars.retain(|bar| bar.owner.is_some());
+            declaration.bars.retain(|bar| bar.owner.is_some());
+            (!declaration.bars.is_empty()).then_some(declaration)
+        });
+        untrack(|| match lent {
+            Some(declaration) => declaring.declare(declaration),
+            None => declaring.withdraw(),
+        });
     });
     let dock = move || layout.inner().dock.get().and_then(|dock| dock.try_get());
     let taken = inner.bars_taken;
