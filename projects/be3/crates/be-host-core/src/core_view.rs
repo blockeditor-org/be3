@@ -146,6 +146,7 @@ impl StackState {
             ),
             signing_in: self.book.signing_in_view(),
             account_error: self.book.error.clone(),
+            sign_in_error: self.book.sign_in_error.clone(),
             organizations: OrganizationsArea {
                 listed: match (self.organizations_loaded, self.organizations_load_failed) {
                     (true, _) => OrganizationsListed::Loaded(

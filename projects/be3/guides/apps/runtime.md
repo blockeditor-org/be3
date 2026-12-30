@@ -348,7 +348,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `core` one watch of the rest, a `core-view` with a field per area (`unsent`,
   the blocks whose changes could not be sent, and why, as data the root words;
   what the stack waits for the person to do, `waits-for`; the accounts, the
-  sign-in in progress and why one failed; the organizations and the invitation
+  sign-in in progress, why one failed (for its dialog alone) and why opening or removing one did; the organizations and the invitation
   opened; whether the person is choosing a session, the sessions and profiles,
   and the block of the session it shows). `host.core`, a `host-view`, is what
   only the host knows: its failure, its About and whether it closes

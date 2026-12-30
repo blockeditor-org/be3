@@ -312,7 +312,9 @@ pub(crate) fn why(error: &be_block_client::ClientError) -> String {
         ClientError::Content(_) | ClientError::Encoding(_) | ClientError::Unexpected => {
             "something went wrong with it".to_owned()
         }
-        ClientError::Disconnected(_) => "there is no connection to the server".to_owned(),
+        ClientError::Disconnected(_) | ClientError::Gateway { .. } => {
+            "there is no connection to the server".to_owned()
+        }
         ClientError::TimedOut(_) => "the server did not answer in time".to_owned(),
         ClientError::Incompatible { .. } | ClientError::NoBuild(_) => {
             "this version of be-host and the server's do not go together: update it".to_owned()

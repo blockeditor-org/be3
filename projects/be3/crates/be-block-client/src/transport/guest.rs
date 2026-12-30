@@ -7,6 +7,7 @@ use std::{future::Future, rc::Rc};
 use be_wasm_capabilities_api::net::{Failure, Header, Request, guest as net};
 
 use super::Frame;
+use crate::ClientError;
 
 pub(crate) struct Writer(Rc<net::Socket>);
 
@@ -55,7 +56,7 @@ async fn fetch(request: Request) -> Result<be_wasm_capabilities_api::net::Respon
 /// Posts `body` to `url`, past the server's gateway with the token this device holds for it and
 /// the cookie a browser keeps (projects/be3/guides/hosting.md), and answers the frames of the
 /// answer.
-pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, String> {
+pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, ClientError> {
     let headers = gateway(url);
     let token = !headers.is_empty();
     let answered = fetch(Request {
@@ -67,11 +68,11 @@ pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, St
         cookies: true,
     })
     .await
-    .map_err(|failure| describe(&failure))?;
+    .map_err(|failure| ClientError::Disconnected(describe(&failure)))?;
     if answered.status != 200 {
         return Err(super::refused(answered.status, &answered.body, token));
     }
-    super::frames(&answered.body)
+    super::frames(&answered.body).map_err(ClientError::Disconnected)
 }
 
 /// The longest refusal read to describe a failed request.
