@@ -255,14 +255,21 @@ const PEN_PRESSURES: f32 = 255.0;
 
 /// How far a pen went since the sample before, the first since where the stroke began, in whole
 /// steps, whose size is the stroke's `stretch`: a third of the bytes that its places would take.
-/// It never gains a field, as a `Series` can't say what a build does not know: whatever else a pen
-/// tells is a series of its own.
+/// Only the one who draws a stroke adds to it, at its end, or all of it is replaced: each step is
+/// from the one before, so two people who rewrote some in the middle would shift all after them.
+/// What takes a part out of a stroke makes new strokes of the rest.
+///
+/// It never gains a field, as a `Series` can't say what a build does not know. Whatever else a pen
+/// tells, such as its tilt or the time, is a series of its own beside `Entity::stroke`, matched by
+/// index: an entry it lacks reads as the default and one too many is ignored. With it go the number
+/// of steps it was written for and where the last of them led: a build that does not know it may
+/// have replaced the stroke since, and where those no longer hold, it is of another and not read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct PenStep {
     pub x: i32,
     pub y: i32,
-    /// How much harder it pressed, in 255ths.
+    /// How much harder it pressed, in 255ths, on purpose no finer: a stroke's width shows none.
     pub pressure: i16,
 }
 

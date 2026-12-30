@@ -46,7 +46,9 @@ style is its own field, so concurrent restyles of different fields merge.
   their handles said from the point, and a pen's stroke a series of steps (`PenStep`) that
   `Extend` appends to, each from the sample before, in whole parts of `stretch`:
   `CanvasEntity::pen` picks one no larger than a 32nd of a screen point at the zoom
-  that the stroke is drawn at, so it takes about 4 bytes a sample at rest. `stretch` says where the points lie in that space, so they
+  that the stroke is drawn at, so it takes about 4 bytes a sample at rest. Nothing
+  rewrites steps in the middle: what erases a part of a stroke is to make new strokes of the
+  rest and remove the old one. `PenStep` says how tilt or time would be kept beside them. `stretch` says where the points lie in that space, so they
   stay as they were drawn. So a move writes `position` alone, a resize `area` or
   `stretch`, and a move, a resize and two bends made at once all hold. A turn is
   about the middle of the box, so it writes `position` too, and one of a turn and
@@ -182,7 +184,8 @@ world units, so a stroke scales with the zoom. The stroke being drawn is a
 `LiveStroke`, cut into 48-point pieces so a new sample repaints only the
 tail. A mouse or finger gets pressures from `freehand::Ink`, from speed in
 screen points per millisecond of sample timestamps, so they do not depend on
-the sample rate, frame rate or zoom.
+the sample rate, frame rate or zoom. They are kept like a pen's, and nothing says which they
+were: every stroke is drawn the same way from what it holds, which is decided.
 
 Text draws as read-only rich text areas the renderer scales; the one being
 edited syncs live through `LiveText`. Turned text is drawn upright only while
