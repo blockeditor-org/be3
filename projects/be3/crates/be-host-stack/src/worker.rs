@@ -1763,6 +1763,8 @@ impl Session<'_> {
         // holds.
         let mut after_order: Vec<Command> = Vec::new();
         let mut kept_for_flushes = false;
+        // A `Command::SealOwed` is not carried out until what it asks for is answered.
+        let mut sealing_owed = false;
         let mut keyed: HashMap<Uuid, Uuid> = HashMap::new();
         let mut stopping = false;
         let mut alarm = be_block_client::Alarm::new(self.config.clock.clone());
@@ -1967,7 +1969,15 @@ impl Session<'_> {
                             }
                             Command::Keep(done) => {
                                 keeps.push(done);
-                                ran.done(false);
+                                ran.done(true);
+                            }
+                            Command::SealOwed => {
+                                if std::mem::replace(&mut sealing_owed, true) {
+                                    ran.done(true);
+                                } else {
+                                    ran.replicas.keep_all_later();
+                                    applied = true;
+                                }
                             }
                             command
                                 if seals_first(&command)
@@ -2140,6 +2150,12 @@ impl Session<'_> {
             moved |= pumped;
             step(shared, Some("the open blocks"));
             moved |= self.replicas.pump((peer, shared)).await;
+            if sealing_owed && !self.replicas.keeping() {
+                sealing_owed = false;
+                carried_out(peer, shared, self.replicas, true);
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                held.progress.seals_owed += 1;
+            }
             // The pump wrote what it could of what they were given.
             if !keeps.is_empty()
                 && !self.replicas.keeping()
@@ -4158,10 +4174,9 @@ impl Ran<'_> {
             false => refuse_offline(command, self.shared),
         };
         let Some(command) = command else {
-            self.done_with(false, quiet);
+            self.done(quiet);
             return false;
         };
-        let sealed_owed = matches!(command, Command::SealOwed);
         let asked = command.asked_for();
         let outbox = match &command {
             // An export reads a whole tree from the server.
@@ -4288,7 +4303,7 @@ impl Ran<'_> {
                 .await
             }
         };
-        self.done_with(sealed_owed, quiet);
+        self.done(quiet);
         applied
     }
 
@@ -4321,24 +4336,28 @@ impl Ran<'_> {
         self.changed.notify_all();
     }
 
-    fn done(&self, sealed_owed: bool) {
-        self.done_with(sealed_owed, false);
+    /// Counts a command as carried out, one that changes nothing the person made if `quiet`.
+    fn done(&self, quiet: bool) {
+        carried_out(self.peer, self.shared, self.replicas, quiet);
     }
+}
 
-    /// `done`, for a command that changes nothing the person made if `quiet`.
-    fn done_with(&self, sealed_owed: bool, quiet: bool) {
-        self.replicas.counted((self.peer, self.shared));
-        {
-            let mut held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
-            held.log_dropped();
-            held.done += 1;
-            held.quiet_done += usize::from(quiet);
-            held.progress.seals_owed += u64::from(sealed_owed);
-            held.recounting = true;
-            held.progress.typing = self.replicas.unsettled();
-        }
-        crate::changes::wake();
+fn carried_out(
+    peer: &Arc<Peer<Store>>,
+    shared: &Arc<Mutex<Shared>>,
+    replicas: &Replicas,
+    quiet: bool,
+) {
+    replicas.counted((peer, shared));
+    {
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.log_dropped();
+        held.done += 1;
+        held.quiet_done += usize::from(quiet);
+        held.recounting = true;
+        held.progress.typing = replicas.unsettled();
     }
+    crate::changes::wake();
 }
 
 fn asked_to_pair(shared: &Arc<Mutex<Shared>>, from: u64, payload: &[u8]) {
@@ -5987,16 +6006,10 @@ async fn apply(
             crate::changes::wake();
             false
         }
-        Command::Import(_) | Command::Keep(_) => false,
+        Command::Import(_) | Command::Keep(_) | Command::SealOwed => false,
         Command::Flush(done) => {
             replicas.keep_all_later();
             flushes.push(done);
-            true
-        }
-        Command::SealOwed => {
-            if !replicas.keeping() {
-                replicas.keep_all_later();
-            }
             true
         }
     }
