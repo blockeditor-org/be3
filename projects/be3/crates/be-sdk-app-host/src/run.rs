@@ -2,8 +2,7 @@
 //! its module started (projects/be3/guides/apps/runtime.md, When an app stops). A host keeps one
 //! `Run` per app and drives its pieces; an app that stops starts again as a new run.
 use be_sdk_api::{
-    AppInput, EditorInstanceId, Hello, HelloAccepted, ScreenId, ScreenLayout, ScreenPlacement,
-    ScreenRequest, Surroundings,
+    Hello, HelloAccepted, ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest, Surroundings,
 };
 
 use crate::{
@@ -18,9 +17,6 @@ pub struct Run<A> {
     pub session: Session,
     /// What the host has to send the app once its session runs.
     queued: Vec<AppCall>,
-    /// The editors that opened before the app said hello, which it is told of before anything
-    /// queued.
-    opening: Vec<EditorInstanceId>,
     pub holds: Holds<A>,
     pub shown: Shown,
     pub pacing: Pacing,
@@ -41,7 +37,6 @@ impl<A> Run<A> {
         Self {
             session,
             queued: Vec::new(),
-            opening: Vec::new(),
             holds: Holds::default(),
             shown: Shown::default(),
             pacing: Pacing::default(),
@@ -137,56 +132,6 @@ impl<A> Run<A> {
             true => std::mem::take(&mut self.queued),
             false => Vec::new(),
         }
-    }
-
-    /// Has the app told of the editor `editor` once it says hello (`take_opening`).
-    pub fn open_once_started(&mut self, editor: EditorInstanceId) {
-        self.opening.push(editor);
-    }
-
-    /// The editors to tell the app of as it says hello, before what is queued (`deliverable`),
-    /// which may ask for their screens.
-    pub fn take_opening(&mut self) -> Vec<EditorInstanceId> {
-        std::mem::take(&mut self.opening)
-    }
-
-    /// Closes the editor `editor` if the app has yet to be told of it, and answers whether it
-    /// did. The app is then never told of it, nor sent what was queued for it: an app stops at
-    /// the screen of an editor it does not have.
-    pub fn close_unopened(&mut self, editor: EditorInstanceId) -> bool {
-        let Some(at) = self.opening.iter().position(|opening| *opening == editor) else {
-            return false;
-        };
-        self.opening.remove(at);
-        let mut screens = Vec::new();
-        self.queued.retain_mut(|call| {
-            if let AppCall::Screens(asked) = call {
-                asked.retain(|request| {
-                    let forgotten = request.instance == editor;
-                    if forgotten {
-                        screens.push(request.screen);
-                    }
-                    !forgotten
-                });
-            }
-            // No wildcard: a call added to the protocol says here whether it is an editor's.
-            match call {
-                AppCall::Input(AppInput::Batch(batch)) => !screens.contains(&batch.screen),
-                AppCall::Input(AppInput::NodeAction { screen, .. }) => !screens.contains(screen),
-                AppCall::Input(AppInput::RunAction { view, .. }) => view.instance != editor,
-                AppCall::Input(AppInput::Surface { instance, .. }) => *instance != editor,
-                AppCall::Screens(_)
-                | AppCall::Surroundings(_)
-                | AppCall::Fonts(_)
-                | AppCall::Configure(_)
-                | AppCall::Draw { .. }
-                | AppCall::BlockTypes(_)
-                | AppCall::DebugTemplates(_)
-                | AppCall::PutAway
-                | AppCall::Paintings => true,
-            }
-        });
-        true
     }
 
     /// What to send the app of `surroundings`, those now: nothing while they are as it was told.
