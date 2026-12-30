@@ -3093,11 +3093,7 @@ pub fn mutes() -> Option<Vec<(Uuid, be_block_protocol::NotifyMode)>> {
 pub fn open_push(
     message: be_block_protocol::PushMessage,
 ) -> impl Request<Result<be_block_client::OpenedNotification, String>> {
-    let ask = calls::LoopAsk {
-        after: calls::After::Nothing,
-        ..calls::LoopAsk::of("open push")
-    };
-    calls::in_loop(ask, async move |here| {
+    calls::in_loop(calls::LoopAsk::of("open push"), async move |here| {
         let opened = here.peer.open_notification(&message);
         opened.map_err(|error| error.to_string())
     })

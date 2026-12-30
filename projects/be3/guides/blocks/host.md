@@ -726,8 +726,11 @@ replica gives again over the head the command wrote.
 What is read or written with the open replicas and answered (a block as a file,
 its versions, its thumbnail, a file stored for an editor) is a function of the
 same shape that runs in the loop (`calls::in_loop`): what it says of itself
-(`LoopAsk`) is what it waits for (`After`). `from_loop` is for one that answers
-after its turn, as what waits on the server beside the loop does.
+(`LoopAsk`) is what it waits for (`After`). One that reads no tree and asks the
+server nothing in the loop waits only for what was sent before it about its own
+block (`After::Nothing`), so none is held up by a call elsewhere that a silent
+server doesn't answer. `from_loop` is for one that answers after its turn, as what
+waits on the server beside the loop does.
 
 ## The graph mirror
 
