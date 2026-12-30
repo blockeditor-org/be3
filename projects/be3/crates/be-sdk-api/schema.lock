@@ -1900,6 +1900,7 @@ struct PresentedFrame
   2 retired damage
   3 painted
   4 loading
+  5 effects
 
 struct PressClaim
   1 modifiers
@@ -2150,6 +2151,10 @@ enum Role
   181 ListGrid
   182 Terminal
 
+struct ScreenEffects
+  1 screen
+  2 slabs
+
 newtype ScreenId
 
 struct ScreenLayout
@@ -2185,6 +2190,7 @@ struct ScreenRequest
   13 retired view_frame
   14 shown
   15 insets
+  16 effects
 
 struct ScreenWindow
   1 screen
@@ -2605,6 +2611,10 @@ enum ViewEdge
   2 Bottom
   3 Left
   4 Right
+
+struct ViewEffects
+  1 under
+  2 anchored
 
 struct ViewEnd
   1 view

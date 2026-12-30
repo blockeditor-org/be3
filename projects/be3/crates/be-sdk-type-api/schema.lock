@@ -448,7 +448,7 @@ enum Submitted
   2 Kept
   3 NotTaken
   4 Unanswered
-  5 Refused
+  5 retired Refused
 
 struct TypeInfo
   1 content_type
