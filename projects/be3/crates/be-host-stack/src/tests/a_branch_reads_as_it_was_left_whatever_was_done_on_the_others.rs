@@ -370,7 +370,12 @@ impl Walk {
                         let undo = VersionCommand::Undo { operation: id };
                         done(checkout, undo, "undid the last");
                         older.retain(|(step, ..)| *step != id);
+                        let moved = was.shown != self.held.shown;
                         self.held = was;
+                        if moved {
+                            let back = self.held.shown.clone();
+                            self.arrives(&back);
+                        }
                     } else if !older.is_empty() {
                         let at = self.drawn(older.len());
                         self.undoes(older.remove(at));
