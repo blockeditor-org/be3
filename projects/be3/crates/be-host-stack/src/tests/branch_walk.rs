@@ -740,8 +740,15 @@ impl Walk {
             }
         }
         for text in &typed {
+            // Another may have been typed inside it.
+            let mut left = found.clone();
+            for _ in &typed {
+                for other in typed.iter().filter(|other| *other != text) {
+                    left = left.replace(other, "");
+                }
+            }
             assert!(
-                found.contains(text),
+                left.contains(text),
                 "{text} is on no branch: {told}: {found}"
             );
         }
