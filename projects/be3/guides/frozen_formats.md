@@ -42,8 +42,8 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
 - databases and canvases, which are to be next (projects/be3/plans/freezing_block_types.md), and every
   other block type, terminals, PDFs, audio and video among them: a text keeps its reference to one,
   whose content does not survive an update that changes it. An open document of such a type says so in a
-  line across its top (be-sdk-shell's `LostBar`), and where blocks are made its kind stands under "Lost
-  when the app updates", but for what no one picks, such as settings (`BlockCatalog::early`). How a row's
+  line across its top (be-sdk-shell's `SaidLost`), and where blocks are made its kind stands under "Lost
+  when the app updates", but for what holds nothing a person made, such as settings (`setup` in a type's manifest). How a row's
   short id is made from its id (`be_type_database::database::short_id`) stays all the same, held by a test
   of recorded values: people write short ids down;
 - what an app writes to a block's signed log: `Said::bytes` is that app's own format, so a chat's

@@ -88,7 +88,7 @@ pub(crate) const IMPORT: &str = "import";
 const GAMES: &str = "Games";
 
 /// What the kinds are called whose blocks an update loses, and said of each where no heading does.
-const LOST: &str = "Lost when the app updates";
+pub(crate) const LOST: &str = "Lost when the app updates";
 
 /// What names a row: its section, and what it is in it.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -100,6 +100,8 @@ pub(crate) struct Row {
     pub(crate) name: String,
     /// Said beneath the name: where the block is, or its words that were found.
     pub(crate) detail: String,
+    /// Said beneath that, in full, of what an update loses where no heading says it (`LOST`).
+    pub(crate) lost: bool,
     pub(crate) glyph: Option<Glyph>,
     pub(crate) color: Option<[u8; 3]>,
     /// What the account has not read in the block (`BlockInfo::unread`).
@@ -113,6 +115,7 @@ impl Row {
             key: RowKey(kind, id.to_string()),
             name: name.into(),
             detail: String::new(),
+            lost: false,
             glyph: None,
             color: None,
             unread: 0,
@@ -251,20 +254,9 @@ impl Listing<'_> {
             at: None,
         };
         Row {
-            detail: self.warned(block.block_type, ""),
             unread: block.unread,
             ..Row::new(kind, id, label.name.clone(), PickAction::Choose(found))
                 .glyph(label_glyph(&label), self.catalog.color(block.block_type))
-        }
-    }
-
-    /// What a row says beneath the name of a block of the type: `detail`, after a warning where an
-    /// update loses it.
-    fn warned(&self, block_type: Uuid, detail: &str) -> String {
-        match (self.catalog.early(block_type), detail) {
-            (false, _) => detail.to_owned(),
-            (true, "") => LOST.to_owned(),
-            (true, _) => format!("{LOST} \u{b7} {detail}"),
         }
     }
 
@@ -412,7 +404,8 @@ impl Listing<'_> {
             let known = known.map(|block| self.row(Kind::Named, &block));
             let (glyph, unread) = known.map_or((row.glyph, 0), |known| (known.glyph, known.unread));
             Row {
-                detail: self.warned(block.block_type, &block.folders.join(" / ")),
+                detail: block.folders.join(" / "),
+                lost: self.catalog.early(block.block_type),
                 glyph,
                 unread,
                 ..row
@@ -421,7 +414,10 @@ impl Listing<'_> {
         // A block asked for by its id is named by no other row.
         let by_id = typed.parse().ok().and_then(|id| self.picker.info(id));
         let by_id = by_id.filter(|block| self.shows(block));
-        let by_id = by_id.map(|block| self.row(Kind::Named, &block));
+        let by_id = by_id.map(|block| Row {
+            lost: self.catalog.early(block.block_type),
+            ..self.row(Kind::Named, &block)
+        });
         let names: HashSet<Uuid> = found.names.iter().map(|named| named.block_id).collect();
         let hits = found.hits.iter();
         let hits: Vec<_> = hits.filter(|hit| !names.contains(&hit.block_id)).collect();
@@ -439,7 +435,8 @@ impl Listing<'_> {
             let id = format!("{}{}", hit.block_id, hit.key);
             let mut row = self.row(Kind::Content, &block);
             row.key = RowKey(Kind::Content, id);
-            row.detail = self.warned(block.block_type, &hit.snippet);
+            row.detail = hit.snippet.clone();
+            row.lost = self.catalog.early(block.block_type);
             if let (PickAction::Choose(found), Some(words)) = (&mut row.does, hit.matched().next())
             {
                 found.at = Some(SearchLocation {
@@ -475,7 +472,7 @@ impl Listing<'_> {
 
     /// What may be made here, by the kinds of block there are: with something typed those so
     /// called, and the common ones named so, else the games beneath them, and beneath those the
-    /// kinds an update loses. Nothing while the folder they would go in is not known.
+    /// kinds an update loses, unless no other is offered. Nothing while the folder they would go in is not known.
     fn new(&self, folder: Option<Option<Uuid>>) -> Vec<Section> {
         let held = self.held;
         let into = match (held.filter.recent.is_some(), folder) {
@@ -589,14 +586,25 @@ impl Listing<'_> {
             rows,
             empty: Some(""),
         };
-        if typed.is_some() {
-            for row in rows.iter_mut().filter(|row| is_lost(row)) {
-                row.detail = LOST.to_owned();
+        let games = games.iter().filter(|_| all && typed.is_none());
+        let mut games: Vec<Row> = games.map(|entry| make(Kind::Games, entry, None)).collect();
+        // Where all the kinds offered are lost they keep their places, the first of which Enter makes.
+        let makes = |row: &Row| {
+            matches!(
+                row.does,
+                PickAction::Make(..) | PickAction::CopyTemplate(..)
+            )
+        };
+        let keeps = rows.iter().any(|row| makes(row) && !is_lost(row));
+        if typed.is_some() || !keeps {
+            for row in rows.iter_mut().chain(&mut games) {
+                row.lost = is_lost(row);
             }
-            return vec![section(Kind::New, title, rows)];
+            return vec![
+                section(Kind::New, title, rows),
+                section(Kind::Games, GAMES.to_owned(), games),
+            ];
         }
-        let games = games.iter().filter(|_| all);
-        let games: Vec<Row> = games.map(|entry| make(Kind::Games, entry, None)).collect();
         let (lost, rows): (Vec<_>, Vec<_>) = rows.into_iter().partition(is_lost);
         let (lost_games, games): (Vec<_>, Vec<_>) = games.into_iter().partition(is_lost);
         let mut lost: Vec<Row> = lost.into_iter().chain(lost_games).collect();

@@ -17,7 +17,7 @@ use beui::{Align, Direction};
 
 use super::model::{Pick, PickAction, PickError};
 use super::picking::Picker;
-use super::rows::{Kind, Row, RowKey, Section};
+use super::rows::{Kind, LOST, Row, RowKey, Section};
 
 const SURFACE_SIZE: Vec2 = Vec2::new(520.0, 560.0);
 const PADDING: Space = Space::Md;
@@ -561,20 +561,22 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
     let name = create_memo(move || row.with(|row| row.name.clone()));
     let detail = create_memo(move || row.with(|row| row.detail.clone()));
     let detailed = create_memo(move || !detail.with(String::is_empty));
+    let lost = create_memo(move || row.with(|row| row.lost));
     let unread = create_memo(move || row.with(|row| row.unread));
     let goes_in = create_memo(move || row.with(Row::goes_in));
     let theme = use_theme();
     let color = create_memo(move || block_icon_color(&theme, row.with(|row| row.color)));
-    let spoken = create_memo(move || match detailed.get() {
-        true => format!("{}, {}", name.get(), detail.get()),
-        false => name.get(),
+    let spoken = create_memo(move || {
+        let mut spoken = name.get();
+        for said in [
+            detailed.get().then(|| detail.get()),
+            lost.get().then(|| LOST.to_owned()),
+        ] {
+            spoken.extend(said.map(|said| format!(", {said}")));
+        }
+        spoken
     });
     let row_id = format!("picker.{}.{id}", kind.id());
-    // What a kind says is a warning, which is never cut short.
-    let told = match kind.makes() {
-        true => Overflow::default(),
-        false => Overflow::Ellipsis,
-    };
     let unread_id = format!("{row_id}.unread");
     view! {
         <SearchResult key={RowKey(kind, id)} label={spoken} @test_id={row_id}>
@@ -594,7 +596,12 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
                             {name}
                         </Text>
                         <Show value={detailed}>
-                            <Text style=TextStyle::CAPTION overflow={told}>{detail}</Text>
+                            <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
+                                {detail}
+                            </Text>
+                        </Show>
+                        <Show value={lost}>
+                            <Text style=TextStyle::CAPTION>{LOST}</Text>
                         </Show>
                     </List>
                 </ListItem>

@@ -22,7 +22,7 @@ fn icon_and_color_asks_the_host_from_the_row_and_the_row_shows_what_is_chosen() 
             children: ChildOperations::default(),
             press: be_sdk_beui::Press::Open,
             plain_file: false,
-            frozen: true,
+            early: false,
         }],
         ..Catalog::default()
     });

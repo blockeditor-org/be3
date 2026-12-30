@@ -162,6 +162,7 @@ mod the_share_dialog_says_where_each_persons_access_comes_from;
 mod two_files_show_together_on_a_phone;
 mod what_a_folder_in_a_tab_of_its_own_opens_gets_a_tab_too;
 mod what_is_added_to_a_tab_opens_beside_its_document;
+mod what_is_shown_of_a_block_an_update_loses_says_so_where_it_can_be_read;
 mod what_is_there_already_is_not_offered_by_its_name;
 mod what_is_typed_in_the_picker_finds_files_and_names_new_ones;
 mod widening_the_phone_with_its_switcher_open_keeps_the_workspace;
@@ -746,7 +747,7 @@ fn catalog() -> be_sdk_beui::Catalog {
                 false => be_sdk_api::Press::Open,
             },
             plain_file: false,
-            frozen: true,
+            early: false,
         }
     };
     be_sdk_beui::Catalog {
@@ -915,7 +916,7 @@ fn whole(revisions: Vec<be_sdk_beui::Revision>) -> be_sdk_beui::RevisionsPage {
     }
 }
 
-/// A catalog whose templates' type is not frozen, among types that are.
+/// A catalog whose templates' type an update loses, among types it doesn't.
 fn early_catalog() -> be_sdk_beui::Catalog {
     let mut types = catalog();
     types
@@ -923,6 +924,6 @@ fn early_catalog() -> be_sdk_beui::Catalog {
         .iter_mut()
         .find(|entry| entry.block_type == TEMPLATE_TYPE)
         .expect("the catalog lists it")
-        .frozen = false;
+        .early = true;
     types
 }

@@ -158,10 +158,14 @@ pub struct BlockTypeDocument {
     /// be-tool-cli test holds every manifest to its module.
     #[serde(default)]
     pub counts_unread: bool,
-    /// The type's format is frozen (`#[schema(frozen)]` on its root), so its blocks are not marked as
-    /// ones an update may leave unreadable. A be-tool-cli test holds every manifest to its module.
+    /// The type's format is frozen (`#[schema(frozen)]` on its root), so a person is not
+    /// told that an update loses its blocks. A be-tool-cli test holds every manifest to its module.
     #[serde(default)]
     pub frozen: bool,
+    /// Its blocks hold what a person or a device has set up, or where they left off, and nothing a
+    /// person made: no one is told of them that an update loses them.
+    #[serde(default)]
+    pub setup: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -344,11 +348,12 @@ impl BlockTypeDocument {
                 children: self.children,
                 press: self.press,
                 plain_file: self.plain_file,
-                frozen: self.frozen,
+                early: !self.frozen && !self.setup,
             },
             module: self.module,
             exported_whole: self.exported_whole,
             counts_unread: self.counts_unread,
+            frozen: self.frozen,
         })
     }
 }

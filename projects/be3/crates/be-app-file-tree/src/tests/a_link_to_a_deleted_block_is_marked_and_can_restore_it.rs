@@ -17,7 +17,7 @@ fn a_link_to_a_deleted_block_is_marked_and_can_restore_it() {
             children: ChildOperations::default(),
             press: be_sdk_beui::Press::Open,
             plain_file: false,
-            frozen: true,
+            early: false,
         }],
         templates: Vec::new(),
         editors: Vec::new(),

@@ -17,7 +17,7 @@ mod every_module_that_registers_kinds_tells_the_host;
 fn types(content_type: Uuid) -> Vec<TypeInfo> {
     vec![TypeInfo {
         content_type,
-        frozen: false,
+        early: false,
         tag: be_sdk_type_api::SessionTag::default(),
         undo: false,
         plain: Plain::None,

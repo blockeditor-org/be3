@@ -19,7 +19,7 @@ fn open_with_opens_a_block_in_the_editor_chosen_for_it() {
             children: ChildOperations::default(),
             press: be_sdk_beui::Press::Open,
             plain_file: false,
-            frozen: true,
+            early: false,
         }],
         templates: Vec::new(),
         editors: vec![

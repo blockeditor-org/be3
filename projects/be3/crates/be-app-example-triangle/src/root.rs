@@ -29,6 +29,8 @@ impl App for Triangle {
 #[derive(Default)]
 pub(crate) struct TriangleViews {
     painted: HashMap<ViewRef, bool>,
+    /// What of each view's edges its placer draws over, in pixels, which the triangle keeps clear of.
+    insets: HashMap<ViewRef, [u32; 4]>,
     pipeline: Option<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
     /// The tree each view described to its host (`ShownView::describe`), which later frames
     /// describe nothing new of.
@@ -161,12 +163,20 @@ impl ViewHandler for TriangleViews {
     fn frame(&mut self, regions: &[ShownView]) -> Vec<Frame> {
         self.painted
             .retain(|id, _| regions.iter().any(|region| region.id() == *id));
+        self.insets
+            .retain(|id, _| regions.iter().any(|region| region.id() == *id));
         self.described
             .retain(|id, _| regions.iter().any(|region| region.id() == *id));
         regions
             .iter()
             .map(|region| {
                 let animating = self.animated.contains(&region.id());
+                let edges = region.insets;
+                let edges = [edges.left, edges.top, edges.right, edges.bottom];
+                let insets = edges.map(|edge| (edge * region.raster).ceil() as u32);
+                if self.insets.insert(region.id(), insets) != Some(insets) {
+                    self.painted.remove(&region.id());
+                }
                 let mut frame = Frame {
                     repaint_after: animating.then_some(std::time::Duration::ZERO),
                     animating,
@@ -209,7 +219,9 @@ impl TriangleViews {
         region: ViewRef,
         target: &PaintTarget<'_>,
     ) -> Option<Vec<SurfaceRect>> {
-        let (width, height) = (target.width, target.height);
+        let [left, top, right, bottom] = self.insets.get(&region).copied().unwrap_or_default();
+        let width = target.width.saturating_sub(left + right);
+        let height = target.height.saturating_sub(top + bottom);
         let side = width.min(height);
         if side == 0 {
             return None;
@@ -235,7 +247,7 @@ impl TriangleViews {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -245,8 +257,8 @@ impl TriangleViews {
                 multiview_mask: None,
             });
             pass.set_viewport(
-                ((width - side) / 2) as f32,
-                ((height - side) / 2) as f32,
+                (left + (width - side) / 2) as f32,
+                (top + (height - side) / 2) as f32,
                 side as f32,
                 side as f32,
                 0.0,

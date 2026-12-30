@@ -253,7 +253,7 @@ pub(crate) fn BlockPanel(
         }
     });
     view! {
-        <SaidLost workspace={workspace} info={info.read_only()} shown={!session}>
+        <SaidLost workspace={workspace} of={vec![info.read_only()]} shown={!session}>
             <List spacing=Space::None>
                 {(!session).then(|| view! {
                     <ArtifactBar workspace={workspace} info={info.read_only()} />
@@ -412,13 +412,14 @@ fn DockedBlockTab(
             }),
         }
     }));
-    // A document with a dock of its own says it once, over its page, for all it holds.
+    // A document with a dock of its own says it once, over its page, for all it holds, and one that
+    // is kept for what is shown as its page.
     let lost = match in_session {
-        true => info,
-        false => outer,
+        true => vec![info],
+        false => vec![outer, info],
     };
     view! {
-        <SaidLost workspace={workspace} info={lost} shown={!session && !aside}>
+        <SaidLost workspace={workspace} of={lost} shown={!session && !aside}>
             <List spacing=Space::None>
                 {(!session).then(|| view! {
                     <ArtifactBar workspace={workspace} info={info} />

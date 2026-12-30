@@ -14,7 +14,7 @@ fn icon_overrides_keep_lock_and_deleted_markers() {
             children: ChildOperations::default(),
             press: be_sdk_beui::Press::Open,
             plain_file: false,
-            frozen: true,
+            early: false,
         },
     )]);
     let describe = |info: &BlockInfo| {

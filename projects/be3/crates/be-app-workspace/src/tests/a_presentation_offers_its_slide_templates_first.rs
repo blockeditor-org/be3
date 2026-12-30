@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::{Key, Modifiers};
 use be_sdk_beui::{BlockParent, CreationProgress, PickedBlock};
 
 use super::*;
@@ -5,7 +6,8 @@ use super::*;
 #[test]
 fn a_presentation_offers_its_slide_templates_first() {
     let (mut fixture, _) = editor();
-    let mut slides = catalog();
+    // A slide is a canvas, whose type an update loses, as every kind offered here.
+    let mut slides = early_catalog();
     for (template, name, icon) in [
         ("title", "Title page", "\u{e384}"),
         ("regular", "Regular page", "\u{e185}"),
@@ -45,9 +47,15 @@ fn a_presentation_offers_its_slide_templates_first() {
         .test
         .snapshot("a_presentation_offers_its_slide_templates_first");
 
-    fixture
+    assert!(
+        !fixture.test.shown("picker.lost"),
+        "with nothing to set them apart from, they keep their places"
+    );
+    let title = fixture
         .test
-        .click(format!("picker.new.{TEMPLATE_EDITOR}/title"));
+        .label(&format!("picker.new.{TEMPLATE_EDITOR}/title"));
+    assert!(title.ends_with("Title page Lost when the app updates"));
+    fixture.test.key(Key::Enter, Modifiers::NONE);
     fixture.settle();
     fixture.settle();
     let created = Uuid::new_v4();

@@ -39,7 +39,7 @@ fn a_file_with_no_editor_of_its_own_opens_in_the_program_for_its_extension() {
         children: be_sdk_api::ChildOperations::default(),
         press: be_sdk_api::Press::Open,
         plain_file: true,
-        frozen: true,
+        early: false,
     });
     catalog.editors = vec![be_sdk_beui::EditorDescriptor {
         editor: READER,
