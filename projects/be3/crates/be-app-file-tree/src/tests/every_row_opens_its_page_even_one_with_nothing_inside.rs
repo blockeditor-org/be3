@@ -13,16 +13,23 @@ fn every_row_opens_its_page_even_one_with_nothing_inside() {
     let folder = folder_of(&mut fixture, 4, "Archive", Vec::new());
     my_files(&mut fixture, vec![board.clone(), folder.clone()]);
     fixture.settle();
-    for (block, own_tab) in [(board.id, false), (folder.id, true), (MY_FILES, true)] {
+    let places = [
+        ("Zoom in", PagePlace::Over),
+        ("Open in new tab", PagePlace::Tab),
+    ];
+    let blocks = [board.id, folder.id, MY_FILES];
+    for (block, (label, place)) in blocks
+        .into_iter()
+        .flat_map(|block| places.map(|place| (block, place)))
+    {
         fixture.open_menu(block);
-        assert_eq!(fixture.offers("Open in new tab"), own_tab);
-        fixture.click_item("Zoom in");
+        fixture.click_item(label);
         let opens = fixture.test.take_opens();
         let opens: Vec<_> = opens
             .iter()
             .map(|open| (open.block_id, open.editor, open.page))
             .collect();
-        assert_eq!(opens, [(block, Some(FILES_EDITOR), Some(PagePlace::Over))]);
+        assert_eq!(opens, [(block, Some(FILES_EDITOR), Some(place))]);
     }
 
     let mut fixture = page(board.clone(), Vec::new());

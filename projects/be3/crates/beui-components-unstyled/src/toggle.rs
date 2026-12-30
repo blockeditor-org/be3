@@ -1,4 +1,6 @@
-use crate::actions::{Action, action_disabled, action_glyph, action_label, action_tooltip};
+use crate::actions::{
+    Action, Control, action_disabled, action_glyph, action_label, action_tooltip,
+};
 use crate::form::Posted;
 use accesskit::{Node, Role, Toggled};
 use beui_view::types::icons::Glyph;
@@ -96,6 +98,7 @@ pub fn Toggle(
         })
     });
 
+    let node = NodeRef::new();
     let toggle_checked = move || {
         if disabled.get() {
             return;
@@ -103,7 +106,7 @@ pub fn Toggle(
         let next = mixed.get() || !checked.get();
         checked.set(next);
         if let Some(action) = &action {
-            action.run();
+            action.run_from(Control::of(&node));
         }
     };
     let key_toggle = toggle_checked.clone();
@@ -115,6 +118,7 @@ pub fn Toggle(
     let gesture = press.on_pressed_change(by_pointer);
     let toggle = view! {
         <Interactive
+            @node_ref={&node}
             presses={gesture.presses()}
             on_pointer={gesture.on_pointer()}
             focusable=true

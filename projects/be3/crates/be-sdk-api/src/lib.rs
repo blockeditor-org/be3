@@ -437,11 +437,12 @@ pub mod types {
         Batch(InputBatch),
         /// Runs the action `id` of the view `view` (`view-state.actions`), from
         /// whatever listed it: a menu shown anywhere, the command palette, a
-        /// driver. `anchor`, in host coordinates, is what the menu it was picked
-        /// from belongs to: the tab that shows the view, or the rect a parent
-        /// placed the editor at when it has no tab; `none` when nothing of it is
-        /// visible, or it was not run from a menu. A dialog the command opens
-        /// points at it.
+        /// driver. `anchor`, in host coordinates, is the control pressed to run
+        /// it, where that stays in sight, as a button of the tab's bar does:
+        /// what the action opens may hang from it, naming it as what opens and
+        /// closes that (`anchored-placement.trigger`), and is closed as the
+        /// same action is run from there again. `none` from a menu's row, the
+        /// palette or a key: that hangs from `frame-spec.anchor`.
         RunAction {
             view: crate::ViewRef,
             id: String,

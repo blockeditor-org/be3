@@ -76,9 +76,9 @@ pub mod window;
 
 pub use accessibility::labelled_node;
 pub use actions::{
-    Action, ActionBuilder, ActionScope, Chord, MenuNode, Pin, Submenu, action_checked,
+    Action, ActionBuilder, ActionScope, Chord, Control, MenuNode, Pin, Submenu, action_checked,
     action_disabled, action_glyph, action_label, action_scope, action_tooltip, active_actions,
-    active_actions_from, add_to_menu, menu_action, menu_scope, tidy_menu,
+    active_actions_from, add_to_menu, menu_action, menu_scope, run_by, tidy_menu,
 };
 pub use anchored::{Anchored, PopupArea, PopupHandle, SheetWhen};
 pub use back_slide::{BackSlide, BackSlideApi, Beside, MovesTo, PageMove, Unpressable};

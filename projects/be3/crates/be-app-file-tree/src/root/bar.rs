@@ -9,7 +9,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Key, KeyPhase, NodeId};
-use be_sdk_beui::{AccountRole, EditorExt, LiveExt, SettingsExt, be_block};
+use be_sdk_beui::{AccountRole, EditorExt, LiveExt, PickAnchor, SettingsExt, be_block};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
@@ -35,8 +35,9 @@ pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
         if let Some(id) = adds.get_untracked() {
             query.set(String::new());
             let excluded: HashSet<Uuid> = [editor.block_id(), id].into_iter().collect();
-            let anchor = editor.frame_anchor().current();
-            tools.picker.open(editor, id, excluded, anchor);
+            tools
+                .picker
+                .open(editor, id, excluded, PickAnchor::of_action(editor));
         }
     })
     .glyph(ICON_FILE_PLUS_CORNER)
@@ -65,7 +66,7 @@ pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
     .glyph(ICON_BOXES)
     .register();
     let account = Action::new("file-tree.host-menu", "Account and settings", move || {
-        editor.show_host_menu(editor.frame_anchor().current());
+        editor.show_host_menu(PickAnchor::of_action(editor));
     })
     .glyph(ICON_CIRCLE_USER_ROUND)
     .pin(Pin::Icon)

@@ -14,7 +14,7 @@ use beui::icons::{
 use beui::native::{Embed, EmbedSlot};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{Key, KeyAt, KeyPhase, Pos2, Rect, Vec2, pos2};
+use beui::{Key, KeyAt, KeyPhase, Pos2, Rect, Vec2, WindowId, pos2};
 
 use crate::chrome::ChromeRoot;
 use crate::docked::DockedTabs;
@@ -207,9 +207,13 @@ pub(crate) fn FrameChrome(
     create_effect(move || {
         let (picked, picking) = (Rc::clone(&picked), Rc::clone(&picking));
         keep(
-            Toolkit::of(editor).on_menu_pick(move |(view, id)| match view.is_main() {
-                true => run_menu_pick(&picked, &id),
-                false => picking.pick(TabId::new(view.0), &id),
+            Toolkit::of(editor).on_menu_pick(move |(view, id, rect)| match view.is_main() {
+                true => {
+                    let window = state(editor).content_window().unwrap_or(WindowId::MAIN);
+                    let by = rect.map(|rect| Control { rect, window });
+                    run_menu_pick(&picked, &id, by);
+                }
+                false => picking.pick(TabId::new(view.0), &id, rect),
             }),
         );
     });
@@ -218,10 +222,10 @@ pub(crate) fn FrameChrome(
         .holding(frame)
 }
 
-pub(crate) fn run_menu_pick(menu: &RefCell<Vec<MenuNode>>, id: &str) {
+pub(crate) fn run_menu_pick(menu: &RefCell<Vec<MenuNode>>, id: &str, by: Option<Control>) {
     let picked = menu_action(&menu.borrow(), id);
     if let Some(action) = picked {
-        untrack(|| action.run());
+        untrack(|| action.run_from(by));
     }
 }
 
@@ -529,8 +533,7 @@ fn frame_actions(
         .enabled(can(|state| state.can_redo))
         .register(),
         rename: Action::new("editor.rename", "Rename", move || {
-            let tab = editor.frame_anchor().current();
-            editor.rename_block(id, crate::PickAnchor::from(tab))
+            editor.rename_block(id, crate::PickAnchor::of_action(editor))
         })
         .glyph(ICON_PENCIL_LINE)
         .enabled(can(|state| state.can_rename))

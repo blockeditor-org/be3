@@ -47,7 +47,7 @@ fn a_childs_action_and_its_placers_of_one_name_stay_two() {
         panic!("both are listed: {:?}", published.menu);
     };
     host.take_told();
-    crate::beui_frame::run_menu_pick(&RefCell::new(nodes), &childs.id);
+    crate::beui_frame::run_menu_pick(&RefCell::new(nodes), &childs.id, None);
     let runs: Vec<_> = host
         .take_told()
         .into_iter()

@@ -1208,7 +1208,7 @@ impl Drop for StackEditors {
 }
 
 /// The app and editor that show `shown`'s block, and the block as it opens: the editor its
-/// placement names if that edits it, else the `shell` for the session's block, which views
+/// placement names, else the `shell` for the session's block, which views
 /// itself, else its type's default. Why not, when the block is not listed, the person may
 /// neither view nor join it, or no app edits its type.
 fn editor_of(
