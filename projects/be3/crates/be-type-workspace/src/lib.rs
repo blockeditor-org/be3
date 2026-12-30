@@ -22,7 +22,7 @@ impl BlobFile for AnyFile {
         }
     }
 
-    fn media_type(header: &FileHeader) -> String {
+    fn media_type(header: &FileHeader, _: &[u8]) -> String {
         header.media_type.clone()
     }
 

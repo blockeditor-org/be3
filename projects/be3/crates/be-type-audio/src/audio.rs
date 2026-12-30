@@ -9,7 +9,6 @@ use be_sdk_type_guest::BlobFile;
 #[schema(unfrozen)]
 pub struct AudioHeader {
     pub source_name: String,
-    pub media_type: String,
     #[schema(unknown)]
     pub rest: Unknown,
 }
@@ -32,36 +31,49 @@ impl BlobFile for AudioFile {
     const FILE_EXTENSIONS: &'static [&'static str] = &["mp3", "wav", "ogg", "oga", "flac", "m4a"];
     const MIME_TYPES: &'static [&'static str] = &["audio/*"];
 
-    /// Its media type by its extension; one with none of its extensions is taken as MP3, the
-    /// commonest.
     fn header(name: &str) -> AudioHeader {
-        let media_type = match Self::FILE_EXTENSIONS.contains(&extension(name).as_str()) {
-            true => media_type_of(name),
-            false => "audio/mpeg",
-        };
         AudioHeader {
             source_name: name.to_owned(),
-            media_type: media_type.to_owned(),
             ..AudioHeader::default()
         }
     }
 
-    fn media_type(header: &AudioHeader) -> String {
-        header.media_type.clone()
+    fn media_type(header: &AudioHeader, first: &[u8]) -> String {
+        let name = &header.source_name;
+        sound_of(name, first)
+            .unwrap_or_else(|| media_type_of(name))
+            .to_owned()
     }
 
-    /// By how the file begins, whatever it is called. An MP3 may begin with anything before its first
-    /// frame, and an MP4 with sound alone like one with a picture, so those go by the name too.
     fn claims(name: &str, first: &[u8]) -> bool {
-        match first {
-            [b'R', b'I', b'F', b'F', _, _, _, _, kind @ ..] => kind.starts_with(b"WAVE"),
-            [_, _, _, _, b'f', b't', b'y', b'p', kind @ ..] => {
-                kind.starts_with(b"M4A ") || extension(name) == "m4a"
-            }
-            _ if extension(name) == "mp3" => !first.is_empty(),
-            _ => [&b"ID3"[..], b"fLaC", b"OggS"]
-                .iter()
-                .any(|begins| first.starts_with(begins)),
-        }
+        sound_of(name, first).is_some()
     }
+}
+
+/// The media type of a sound by how its file begins, whatever it is called; none for a file that is
+/// no sound. An MP3 may begin with anything before its first frame, and an MP4 with sound alone like
+/// one with a picture, so those go by the name too.
+fn sound_of(name: &str, first: &[u8]) -> Option<&'static str> {
+    let named = |of: &str| extension(name) == of;
+    match first {
+        [] => None,
+        [b'R', b'I', b'F', b'F', _, _, _, _, kind @ ..] => {
+            kind.starts_with(b"WAVE").then_some("audio/wav")
+        }
+        [_, _, _, _, b'f', b't', b'y', b'p', kind @ ..] => {
+            (kind.starts_with(b"M4A ") || named("m4a")).then_some("audio/mp4")
+        }
+        [b'f', b'L', b'a', b'C', ..] => Some("audio/flac"),
+        [b'O', b'g', b'g', b'S', ..] => ogg_plays(first).then_some("audio/ogg"),
+        [b'I', b'D', b'3', 2..=4, ..] => Some("audio/mpeg"),
+        _ => named("mp3").then_some("audio/mpeg"),
+    }
+}
+
+/// Whether an Ogg file holds what be-lib-audio-play decodes, by its first page: an Opus or a video
+/// is one too.
+fn ogg_plays(first: &[u8]) -> bool {
+    // A page's header ends with how many lengths follow it, one byte each, and then its first packet.
+    let packet = first.get(26).and_then(|&count| first.get(27 + usize::from(count)..));
+    packet.is_some_and(|packet| packet.starts_with(b"\x01vorbis") || packet.starts_with(b"\x7fFLAC"))
 }

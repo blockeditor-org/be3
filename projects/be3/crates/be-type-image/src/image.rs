@@ -75,7 +75,7 @@ impl BlobFile for ImageFile {
         }
     }
 
-    fn media_type(header: &ImageHeader) -> String {
+    fn media_type(header: &ImageHeader, _: &[u8]) -> String {
         header.media_type.clone()
     }
 

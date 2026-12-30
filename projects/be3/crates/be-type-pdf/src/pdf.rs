@@ -45,7 +45,7 @@ impl BlobFile for PdfFile {
         }
     }
 
-    fn media_type(_: &PdfHeader) -> String {
+    fn media_type(_: &PdfHeader, _: &[u8]) -> String {
         "application/pdf".to_owned()
     }
 

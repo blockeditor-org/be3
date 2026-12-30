@@ -73,7 +73,8 @@ pub trait BlobFile: BlobKind {
         Blob::stored(Self::header(name.as_ref()), part)
     }
 
-    fn media_type(header: &Self::Header) -> String;
+    /// The media type of a file of this header that begins with `first`.
+    fn media_type(header: &Self::Header, first: &[u8]) -> String;
 
     fn claims(name: &str, first: &[u8]) -> bool;
 }
@@ -102,7 +103,7 @@ impl<K: BlobFile> FileForm for Blob<K> {
 
     fn to_file(&self) -> Option<PlainFile> {
         let name = K::name(self.header()).trim();
-        let media_type = match K::media_type(self.header()) {
+        let media_type = match K::media_type(self.header(), self.data()) {
             media_type if media_type.is_empty() => media_type_of(name).to_owned(),
             media_type => media_type,
         };
