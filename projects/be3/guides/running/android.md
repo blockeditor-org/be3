@@ -44,7 +44,8 @@ without a `build-info.json`: a launcher that did not change is the same file.
 It installs only an APK of the package it asked for that is signed with its own key, so a launcher
 signed with another, as `:android` is here, cannot install the deployed app. Android answers in
 `InstallerAnswer`, which is not exported, by installer session, and what an earlier session says
-changes nothing. Android may stop the launcher as the person allows it to install apps: the APK
+changes nothing. Android shows no question of an app that nobody sees, so the launcher asks again
+when it is seen. Android may stop the launcher as the person allows it to install apps: the APK
 stays under its hash until it is installed, so it is not downloaded twice.
 
 It lists the repository's pull requests and shows each one's conversation, read from GitHub without an
@@ -56,9 +57,17 @@ traits, which its tests answer.
 
 ## What an APK weighs
 
-Native libraries are compressed in the APK and unpacked by Android as it installs
-(projects/be3/crates/be-tool-package, `apk.rs`), which takes two thirds off them, and a release build links
-without debug sections. The symbols stay: be-host's panic reports read them.
+Native libraries are compressed in the APK (projects/be3/crates/be-tool-package, `apk.rs`), and a release build
+links without debug sections. The symbols stay: be-host's panic reports read them. Android unpacks
+the libraries as it installs and keeps the APK beside them, so the phone holds a little more than
+if they were stored as they are, for much less to download:
+
+| Release APK | Download, was | Download | Phone holds, was | Phone holds |
+| --- | --- | --- | --- | --- |
+| be-host | 335 MB | 192 MB | 335 MB | 347 MB |
+| launcher | 103 MB | 25 MB | 103 MB | 117 MB |
+
+Only the release APKs are not debuggable, so `adb shell run-as` reads the files of the others.
 
 ## Starting it
 

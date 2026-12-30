@@ -43,8 +43,6 @@ pub fn platform() -> &'static str {
 pub enum Product {
     /// be-host's `:android-dist`.
     Android,
-    /// be-launcher's `:android-dist`.
-    LauncherAndroid,
     /// A release build of be-host for one of [`PLATFORMS`].
     Native(&'static str),
     /// A release build of beui-demo for one of [`PLATFORMS`].
@@ -59,7 +57,6 @@ impl Product {
         };
         match name {
             "android" => Some(Self::Android),
-            "launcher-android" => Some(Self::LauncherAndroid),
             _ => platform("native-")
                 .map(Self::Native)
                 .or_else(|| platform("beui-demo-").map(Self::BeuiDemo)),
@@ -69,7 +66,6 @@ impl Product {
     pub fn name(self) -> String {
         match self {
             Self::Android => "android".into(),
-            Self::LauncherAndroid => "launcher-android".into(),
             Self::Native(platform) => format!("native-{platform}"),
             Self::BeuiDemo(platform) => format!("beui-demo-{platform}"),
         }

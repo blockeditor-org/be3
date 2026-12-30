@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn products_are_named_as_they_are_parsed() {
-    let mut products = vec![Product::Android, Product::LauncherAndroid];
+    let mut products = vec![Product::Android];
     for platform in PLATFORMS {
         products.extend([Product::Native(platform), Product::BeuiDemo(platform)]);
     }

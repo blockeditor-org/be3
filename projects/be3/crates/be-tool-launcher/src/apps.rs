@@ -80,6 +80,8 @@ pub(crate) enum Event {
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Asked(i32),
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    /// The person was not asked in this session, since the launcher was not seen.
+    Unasked(i32),
     Answered(i32, Answer),
 }
 
@@ -251,6 +253,14 @@ impl Apps {
         });
     }
 
+    /// Android lets an app that nobody sees ask nothing.
+    fn ask_once_seen(&self, apk: PathBuf) {
+        match self.seen.get_untracked() {
+            true => self.ask(apk),
+            false => self.stage(Stage::Waiting(apk)),
+        }
+    }
+
     fn ask(&self, apk: PathBuf) {
         let Some(app) = self.work.with_untracked(|work| Some(work.as_ref()?.app)) else {
             return;
@@ -299,10 +309,18 @@ impl Apps {
                 self.tidy();
             }
             Event::Downloading { done, total } => self.stage(Stage::Downloading { done, total }),
-            Event::Downloaded(Ok(apk)) => match self.seen.get_untracked() {
-                true => self.ask(apk),
-                false => self.stage(Stage::Waiting(apk)),
-            },
+            Event::Downloaded(Ok(apk)) => self.ask_once_seen(apk),
+            Event::Unasked(session) => {
+                if let Some(Work {
+                    stage: Stage::Installing(apk),
+                    session: Some(asked),
+                    ..
+                }) = self.work.get_untracked()
+                    && asked == session
+                {
+                    self.ask_once_seen(apk);
+                }
+            }
             Event::Downloaded(Err(error)) | Event::Refused(error) => self.fail(error),
             Event::Asked(session) => self.work.update(|work| {
                 if let Some(work) = work {

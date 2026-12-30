@@ -1,7 +1,18 @@
-load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_library", "cargo_package", "cargo_test")
 
 # be3's packaging tools, which its programs' and modules' rules run
 # (projects/be3/buck/program/defs.bzl, projects/be3/buck/android/defs.bzl,
 # projects/be3/buck/wasm/defs.bzl): stage (a program's directory), hashes (the SHA-256 of its files),
 # plan (a module with the plan of its link), apk and archive (the zips ./scripts/deploy uploads).
-cargo_crate()
+cargo_package()
+
+cargo_library()
+
+cargo_test(
+    env = {
+        "ANDROID_BUILD_TOOLS": "$(location //projects/be3/buck/android:build-tools)",
+        "ANDROID_PLATFORM": "$(location //projects/be3/buck/android:platform)",
+    },
+)
+
+cargo_binary()

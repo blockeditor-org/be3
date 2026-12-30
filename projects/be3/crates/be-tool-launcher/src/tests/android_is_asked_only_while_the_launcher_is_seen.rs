@@ -13,6 +13,21 @@ fn android_is_asked_only_while_the_launcher_is_seen() {
     phone.model.seen(true);
     phone.asked();
 
+    // The person left before the question came, which Android then does not show.
+    phone.model.seen(false);
+    phone.hear(Event::Apps(apps::Event::Unasked(phone.session)));
+    assert!(phone.asked.try_recv().is_err());
+    phone.model.seen(true);
+    phone.asked();
+
+    // One that was not shown is asked at once if the launcher is seen again by now, but only once.
+    let unasked = Event::Apps(apps::Event::Unasked(phone.session));
+    phone.hear(unasked);
+    phone.asked();
+    phone.hear(Event::Apps(apps::Event::Unasked(phone.session - 1)));
+    phone.test.settle();
+    assert!(phone.asked.try_recv().is_err());
+
     // Android may never say that the person turned away from its question, so it can be asked again.
     phone.test.tap(button(App::Host, "install"));
     phone.asked();

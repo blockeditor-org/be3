@@ -118,6 +118,16 @@ pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeAsked(
 
 // unsafe(ffi)
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeUnasked(
+    _env: EnvUnowned<'_>,
+    _: JClass<'_>,
+    session: jint,
+) {
+    hear(Event::Unasked(session));
+}
+
+// unsafe(ffi)
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeAnswered(
     _env: EnvUnowned<'_>,
     _: JClass<'_>,

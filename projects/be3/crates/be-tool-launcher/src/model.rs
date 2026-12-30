@@ -6,7 +6,7 @@ use beui::reactive::*;
 
 use crate::apps::Apps;
 use crate::github::{Entry, Filter, PullRequest, timeline_images};
-use crate::pictures::{HELD_PIXELS, MAX_PICTURES, Pixels, is_githubs};
+use crate::pictures::{HELD_PIXELS, MAX_PICTURES, Pixels, githubs};
 use crate::tasks::{Event, Tasks};
 use crate::time::now;
 
@@ -199,7 +199,7 @@ impl Model {
         if let Some(slot) = self.images.value().borrow().get(url) {
             return slot.read_only();
         }
-        let asked = is_githubs(url) && self.images.value().borrow().len() < MAX_PICTURES;
+        let asked = githubs(url).is_some() && self.images.value().borrow().len() < MAX_PICTURES;
         let loaded = self.owned(|| {
             create_signal(match asked {
                 true => Loaded::Loading,

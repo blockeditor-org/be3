@@ -3,11 +3,11 @@ use super::*;
 #[tokio::test]
 async fn the_log_waits_for_new_bytes_and_says_the_final_state() {
     let mut running = start("log").await;
-    let path = format!("/build/products/launcher-android/{COMMIT}/log");
+    let path = format!("/build/products/android/{COMMIT}/log");
 
-    running.product("POST", "launcher-android", COMMIT).await;
+    running.product("POST", "android", COMMIT).await;
     running.started().await;
-    let building = format!("building launcher-android/{COMMIT}\n");
+    let building = format!("building android/{COMMIT}\n");
     let first = running.request("GET", &format!("{path}?from=0")).await;
     assert_eq!(first.status, "HTTP/1.1 200 OK");
     assert_eq!(first.body, building);

@@ -11,8 +11,7 @@ native builds. Its doc comments (`Host`, `Builds`) cover the rules.
   it will not build 422, each with only an `error`. `GET .../log?from=N` streams the build's log
   from byte N. projects/be3/crates/be-tool-build-helper-protocol holds these types, the products and the
   published manifest, for the helper and be-launcher both.
-- Products: `android` and `launcher-android`
-  (`:android-dist`, signed with CI's key), and `native-PLATFORM` and `beui-demo-PLATFORM`, release
+- Products: `android` (be-host's `:android-dist`, signed with CI's key), and `native-PLATFORM` and `beui-demo-PLATFORM`, release
   builds for the six Linux, macOS and Windows platforms.
 - Only commits on a branch of the repository are built (422 otherwise), so a fork's code never
   runs on workers that see credentials.

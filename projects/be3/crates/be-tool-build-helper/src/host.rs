@@ -208,15 +208,8 @@ impl Host {
                 .ok_or_else(|| format!("buck printed no output for {target}"))
         };
         match product {
-            Product::Android | Product::LauncherAndroid => {
-                let (target, apk) = if product == Product::Android {
-                    ("//projects/be3/crates/be-host:android-dist", "be-host.apk")
-                } else {
-                    (
-                        "//projects/be3/crates/be-tool-launcher:android-dist",
-                        "be-launcher.apk",
-                    )
-                };
+            Product::Android => {
+                let (target, apk) = ("//projects/be3/crates/be-host:android-dist", "be-host.apk");
                 let keystore = self.keystore.as_ref().ok_or(
                     "the build helper was started without --keystore, so it cannot sign APKs",
                 )?;
