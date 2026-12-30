@@ -1779,7 +1779,8 @@ impl<S: ObjectStore> Peer<S> {
         // contact sealed a key of that is new here, when this device pinned its root. A key from
         // a sender the log never names is taken only when the sender is found, as it arrives, to
         // hold Edit or above on a block the signed parent records place the block under
-        // (`KeyBook::vouch`).
+        // (`KeyBook::vouch`). A key good for relaying presence alone was judged by that log as far
+        // as this account is shown it: only one who may edit is served it whole, which may settle it.
         // A contact's seal of a block this device has not pinned the root of waits until the
         // rest is taken: this account's own keys pin roots, whose logs are then read first.
         let block_of_key = |key: Uuid| {
@@ -1828,6 +1829,10 @@ impl<S: ObjectStore> Peer<S> {
             .map(|(row, sender, sealed)| (row.block, sender, row.id, sealed))
             .filter(|(block, _, _, _)| {
                 matches!(self.keys.root_pin(*block), crate::keys::RootPin::Pinned(_))
+            })
+            .filter(|(block, _, key, _)| {
+                let edits = |summary: BlockSummary| summary.access.can_edit();
+                !self.keys.relays(*key) || self.refs.summary(*block).is_none_or(edits)
             })
             .collect();
         sealed_by_contacts.sort();

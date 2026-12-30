@@ -104,8 +104,8 @@ struct Roots {
     /// Blocks whose trusted keys carried different roots: one of them was forged, so neither
     /// is used.
     conflicting: HashSet<Uuid>,
-    /// Roots taken only from a member's escrow wrap, for a block this device pinned nothing
-    /// else for: as good as that member, so never passed on (`carried_plain` reads `pinned`
+    /// Roots taken only from a member's escrow wrap, or from a key good for relaying presence
+    /// alone, for a block this device pinned nothing else for: as good as that member, so never passed on (`carried_plain` reads `pinned`
     /// alone), never shown as verified, and pinned in full only once a trusted key carries the
     /// same root.
     weak: HashMap<Uuid, EntryHash>,
@@ -705,16 +705,6 @@ impl KeyBook {
         })
     }
 
-    /// Whether the organization's checked log names `account` an administrator.
-    pub fn is_administrator(&self, account: Uuid) -> bool {
-        self.escrow
-            .lock()
-            .unwrap()
-            .administrators
-            .as_ref()
-            .is_some_and(|administrators| administrators.contains_key(&account))
-    }
-
     /// The keys opened from escrow wraps, or sealed by members who are no contacts, that wait for
     /// their sender's grant to be checked. One trusted since waits no more.
     pub fn escrowed(&self) -> Vec<Escrowed> {
@@ -1249,14 +1239,19 @@ impl KeyBook {
     /// it pinned, so a root it took from nowhere trusted is never passed on as one it vouches
     /// for. A key this device cannot place is not handed on.
     pub fn carried_plain(&self, key: Uuid) -> Result<Vec<u8>, StoreError> {
-        if self.unmade(key) {
-            return Err(StoreError::MissingKey(key));
-        }
         let escrow = self.escrow_secrets.lock().unwrap().get(&key).copied();
         let plain = match escrow {
             Some(secret) if self.trusted(key) => secret,
             _ => *self.trusted_plain(key)?.as_bytes(),
         };
+        self.carried(key, plain)
+    }
+
+    /// `key`, which is `plain`, as `carried_plain` carries it.
+    fn carried(&self, key: Uuid, plain: [u8; 32]) -> Result<Vec<u8>, StoreError> {
+        if self.unmade(key) {
+            return Err(StoreError::MissingKey(key));
+        }
         let roots = self.roots.lock().unwrap();
         let block = roots.blocks.get(&key).ok_or(StoreError::MissingKey(key))?;
         let label = *roots.labels.get(&key).ok_or(StoreError::MissingKey(key))?;
@@ -1377,6 +1372,11 @@ impl KeyBook {
                 true => Vec::new(),
                 false => entries.to_vec(),
             },
+            root: roots
+                .pinned
+                .get(&block)
+                .copied()
+                .filter(|root| *root == checked.root),
         };
         match roots.kept.insert(block, kept.clone()) == Some(kept.clone()) {
             true => None,
@@ -1530,9 +1530,17 @@ impl KeyBook {
         self.roots.lock().unwrap().behind(log)
     }
 
-    /// How far this device checked logs in an earlier run (`note_log`), from the refs.
+    /// How far this device checked logs in an earlier run (`note_log`), from the refs, and the
+    /// roots it had pinned as it did: a key good for relaying presence alone pins none, so
+    /// without them the log of a block it holds only such keys of could be read no more.
     pub fn set_kept_logs(&self, kept: impl IntoIterator<Item = (Uuid, crate::refs::KeptLog)>) {
-        self.roots.lock().unwrap().kept.extend(kept);
+        let mut roots = self.roots.lock().unwrap();
+        for (block, kept) in kept {
+            if let Some(root) = kept.root {
+                roots.pin(block, root);
+            }
+            roots.kept.insert(block, kept);
+        }
     }
 
     /// Keeps `block`, made here, as checked at its root: its log can be read from the server
@@ -1547,6 +1555,7 @@ impl KeyBook {
             vouched: Vec::new(),
             checked: None,
             steps: Vec::new(),
+            root: None,
         };
         self.roots
             .lock()
@@ -1683,8 +1692,9 @@ impl KeyBook {
     }
 
     /// What `open` opens as wrapped under the escrow by `sender`, who administers the organization
-    /// (`administered`), and so holds what the escrow opens: their word, by the identity key its
-    /// log names as theirs, whoever the block's log grants. A key of a block this device pinned
+    /// or did as of the head the key names (`administered`), and so held what the escrow opens:
+    /// their word, by the identity key its log names as theirs, whoever the block's log grants. A
+    /// demotion since outdates the key (`demoted_since`). A key of a block this device pinned
     /// another root of, or none while the key carries none, waits for `Peer::settle_escrowed`.
     fn open_by_organization(
         &self,
@@ -1693,9 +1703,6 @@ impl KeyBook {
         good: Good<'_>,
         open: impl FnOnce(&Party) -> Option<Vec<u8>>,
     ) -> Option<Vec<u8>> {
-        if !self.is_administrator(sender) {
-            return None;
-        }
         let plain = open(&Party {
             account: sender.into_bytes(),
             public: self.escrow.lock().unwrap().members.get(&sender)?.public,
@@ -2058,7 +2065,8 @@ impl KeyBook {
     }
 
     /// The key `bytes` opened to, when they carry the block `row` is a key of. A trusted key
-    /// pins the root it carries; any other pins nothing.
+    /// pins the root it carries, and one good for relaying presence alone pins it weakly
+    /// (`Roots::weak`), so the block's log can be read; one good for reading alone pins nothing.
     fn opened(&self, row: Option<KeyRow>, bytes: &[u8], good: Good<'_>) -> Option<Opened> {
         let row = row?;
         let carried = CarriedKey::decode(bytes).ok()?;
@@ -2068,11 +2076,14 @@ impl KeyBook {
         let mut roots = self.roots.lock().unwrap();
         roots.blocks.insert(row.id, row.block);
         roots.labels.insert(row.id, carried.label);
-        if matches!(good, Good::Sealing)
-            && !roots.unmade.contains(&row.id)
+        if !roots.unmade.contains(&row.id)
             && let Some(root) = carried.root
         {
-            roots.pin(row.block, root);
+            match good {
+                Good::Sealing => roots.pin(row.block, root),
+                Good::Relaying(_) => roots.pin_weak(row.block, root),
+                Good::Reading => {}
+            }
         }
         if !matches!(good, Good::Reading) {
             // Over what a wrap no one vouched for carried under the same id (`take_escrowed`).
@@ -2291,8 +2302,8 @@ impl KeyBook {
                         let opened = secret.open_from(from, by.into_bytes(), key, &wrap.sealed);
                         opened.ok()
                     };
-                    let plain = (self.open_by_organization(row?, wrap.sender, good, open))
-                        .or_else(|| self.open_by_log(row?, wrap.sender, good, open))?;
+                    let plain = (self.open_by_log(row?, wrap.sender, good, open))
+                        .or_else(|| self.open_by_organization(row?, wrap.sender, good, open))?;
                     return self.opened(row, &plain, good);
                 }
                 if self.escrowed.lock().unwrap().contains_key(&wrap.key) {
@@ -2408,13 +2419,38 @@ impl KeyBook {
         })
     }
 
+    /// `key`, which this device trusts, sealed to `account` by `public`.
     pub fn seal_to(
         &self,
         key: Uuid,
         account: Uuid,
         public: &RecoveryPublic,
     ) -> Result<WrappedKey, StoreError> {
-        let plain = self.carried_plain(key)?;
+        self.sealed_to(key, self.carried_plain(key)?, account, public)
+    }
+
+    /// `key`, good for relaying presence alone (`relays`), sealed to `account`, a contact its
+    /// block is open to, by `public`: theirs to judge by the block's log as any contact's seal.
+    /// Never to this account, whose other devices would trust it on this one's word.
+    pub fn offer_to(
+        &self,
+        key: Uuid,
+        account: Uuid,
+        public: &RecoveryPublic,
+    ) -> Result<WrappedKey, StoreError> {
+        let held = (self.ring.get(key))
+            .filter(|_| account != self.account && self.relays(key))
+            .ok_or(StoreError::MissingKey(key))?;
+        self.sealed_to(key, self.carried(key, *held.as_bytes())?, account, public)
+    }
+
+    fn sealed_to(
+        &self,
+        key: Uuid,
+        plain: Vec<u8>,
+        account: Uuid,
+        public: &RecoveryPublic,
+    ) -> Result<WrappedKey, StoreError> {
         let to = Party {
             account: account.into_bytes(),
             public: *public,

@@ -25,6 +25,7 @@ fn kept(checked: &Checked, steps: &[Step]) -> KeptLog {
         vouched: Vec::new(),
         checked: Some(checked.clone()),
         steps: steps.to_vec(),
+        root: Some(checked.root),
     }
 }
 

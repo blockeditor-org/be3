@@ -123,7 +123,11 @@ impl<S: ObjectStore> Peer<S> {
         let mut outdated = Vec::new();
         for unsealed in due {
             // An owner-only block's keys are its author's alone, whoever the server lists.
-            if !self.keys.trusted(unsealed.key) || self.keys.owner_only_covers(unsealed.key) {
+            // One good for relaying presence alone still opens a kind to the contacts inside.
+            let trusted = self.keys.trusted(unsealed.key);
+            if !(trusted || self.keys.relays(unsealed.key))
+                || self.keys.owner_only_covers(unsealed.key)
+            {
                 continue;
             }
             match self
@@ -137,8 +141,11 @@ impl<S: ObjectStore> Peer<S> {
                     if unsealed.account == self.account
                         && public != self.keys.identity().public() => {}
                 Target::Seal(public) => {
-                    keys.wrapped
-                        .push(self.keys.seal_to(unsealed.key, unsealed.account, &public)?)
+                    let (key, account) = (unsealed.key, unsealed.account);
+                    keys.wrapped.push(match trusted {
+                        true => self.keys.seal_to(key, account, &public)?,
+                        false => self.keys.offer_to(key, account, &public)?,
+                    });
                 }
                 Target::Outdated(scope) if !outdated.contains(&scope) => outdated.push(scope),
                 Target::Outdated(_) | Target::Nobody => {}

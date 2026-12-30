@@ -30,6 +30,7 @@ fn a_kept_log_missing_a_place_reads_back_as_never_kept() {
             vouched: Vec::new(),
             checked: Some(checked),
             steps,
+            root: Some(root.hash()),
         }
     };
     {

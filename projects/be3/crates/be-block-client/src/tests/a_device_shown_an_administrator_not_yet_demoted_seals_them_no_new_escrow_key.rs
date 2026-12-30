@@ -57,8 +57,10 @@ async fn a_device_shown_an_administrator_not_yet_demoted_seals_them_no_new_escro
 
     let device = harness.second(&admin).await;
     assert_eq!(device.keys().escrow(), Some(escrow.clone()));
+    let shown = device.checked_organization().await.unwrap().unwrap();
+    let named = deputy.account().into_bytes();
     assert!(
-        device.keys().is_administrator(deputy.account()),
+        shown.administrators.contains_key(&named),
         "the server withheld no demotion"
     );
     let work = || async {

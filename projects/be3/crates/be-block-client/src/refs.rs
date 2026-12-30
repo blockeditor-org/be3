@@ -1462,6 +1462,9 @@ pub struct KeptLog {
     /// names its last and is sent only those after it (`Peer::served_access`). Empty for a
     /// proof path.
     pub steps: Vec<be_block_keys::Step>,
+    /// The log's root, when this device pinned it as it checked the log: pinned again as it
+    /// starts (`KeyBook::set_kept_logs`). None for one checked from a root it held weakly.
+    pub root: Option<[u8; 32]>,
 }
 
 /// The head of a block's signed log this device last verified: a log the server serves later

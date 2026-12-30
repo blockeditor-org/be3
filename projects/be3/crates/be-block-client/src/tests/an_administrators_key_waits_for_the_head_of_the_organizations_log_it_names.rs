@@ -27,6 +27,19 @@ fn an_administrators_key_waits_for_the_head_of_the_organizations_log_it_names() 
     };
     let promoted = with(&[root.clone().into()], OTHER, deputy.identity(), true);
     let demoted = with(&promoted, OTHER, deputy.identity(), false);
+    // Signed in again as a member, their keys are still named.
+    let invitation = be_block_keys::InviteCode::generate();
+    let id = Uuid::from_u128(7).into_bytes();
+    let member = {
+        let record = Record::Invitation(be_block_keys::Invitation {
+            key: invitation.invitation_key(id),
+            open: true,
+        });
+        let next = check(&demoted).next(&case.owner, OWNER.into_bytes(), organization, record);
+        let opened = next.unwrap();
+        let entry = Entry::accepted(&invitation, id, opened.hash(), OTHER.into_bytes(), &deputy);
+        [demoted.clone(), vec![opened.into(), entry.into()]].concat()
+    };
     let restored = with(&demoted, OTHER, deputy.identity(), true);
     let another = RecoveryPhrase::generate().secret().identity();
     let grown = with(&promoted, Uuid::from_u128(8), another, true);
@@ -80,6 +93,12 @@ fn an_administrators_key_waits_for_the_head_of_the_organizations_log_it_names() 
 
         let device = sealed(&restored, head(&demoted));
         assert!(!device.trusted(KEY), "demoted as of its head: {at}");
+
+        let device = sealed(&member, head(&promoted));
+        assert!(device.trusted(KEY), "administered as of its head: {at}");
+        let organization = Uuid::from_u128(7);
+        device.note_log(organization, &check(&member), &member, device.marks());
+        assert!(device.outdated(KEY, BLOCK), "a demotion since: {at}");
 
         let device = sealed(&promoted, head(&grown));
         assert!(!device.trusted(KEY), "its head is not read yet: {at}");

@@ -30,6 +30,7 @@ fn a_kept_log_a_place_of_which_does_not_read_is_had_again() {
             vouched: Vec::new(),
             checked: Some(checked),
             steps,
+            root: Some(root.hash()),
         }
     };
     {

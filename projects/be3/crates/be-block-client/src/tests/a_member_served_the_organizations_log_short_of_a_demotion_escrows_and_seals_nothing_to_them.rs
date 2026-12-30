@@ -28,7 +28,9 @@ async fn a_member_served_the_organizations_log_short_of_a_demotion_escrows_and_s
     let refs = refs::RefsDb::memory();
     let store = MemoryStore::new();
     let before = harness.device(&member, &refs, &store).await;
-    assert!(!before.keys().is_administrator(deputy.account()));
+    let shown = before.checked_organization().await.unwrap().unwrap();
+    let named = deputy.account().into_bytes();
+    assert!(!shown.administrators.contains_key(&named));
     assert_eq!(
         before.keys().escrow(),
         None,

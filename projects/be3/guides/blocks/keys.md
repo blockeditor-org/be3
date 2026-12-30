@@ -245,7 +245,9 @@ and a key sealed by a member who is not a contact, open only from a sender the
 organization's log names, with the keys it names, and are taken only once the
 block's log names that sender with Edit or above (`Peer::settle_escrowed`); a
 root taken that way from a member, for a block the device pinned nothing else
-for, is weak (`RootPin::Weak`): shown unverified, never passed on. A key taken
+for, is weak (`RootPin::Weak`): shown unverified, never passed on. So is the root
+a key good for relaying presence alone carries (below, `KeyBook::relays`), which
+lets that block's log be read. A key taken
 that way is read with but untrusted, so nothing is sealed under it, until the
 block's log vouches for it (`KeyBook::open_by_log`): a log checked from a root
 the device pinned, that hides no lowering or retirement, holds the head the key
@@ -584,7 +586,11 @@ it `partial`. How each check reads one:
   effect that they are a contact or once held Edit ("Accepted limits"). A key
   vouched for by a log that hides a lowering or a retirement, a contact's too, is
   good for relaying presence alone (`KeyBook::relays`, `Peer::relaying_key`):
-  nothing else is sealed or wrapped under it. Each `KeyBook::absorb` judges it
+  nothing else is sealed or wrapped under it. A viewer still offers it to a
+  contact inside a kind its log opens (`KeyBook::offer_to`), who judges it as
+  any contact's seal, but never seals it to its own account, whose devices
+  would trust it. `refresh_keys` reads the block's log again for it only when
+  this account may edit, as a path tells no more. Each `KeyBook::absorb` judges it
   anew, so a log that hides none makes it trusted, or good for reading only.
 - What a path still reveals, accepted: the log's length and where each
   lowering sits; the whole level history of each sealer and of the chain of
@@ -753,7 +759,9 @@ names the organization's head in its signed record (`EscrowKey::head`).
   only as kept. With it, a failed read or offline, an epoch is current only
   if it names one of the kept entries from the last lowering through the head
   (`KeptLog::current`), and a contact's seal is judged by the levels kept at
-  that head (`KeptLog::levels`). A scope neither kept nor readable makes a key opened through
+  that head (`KeptLog::levels`). A root that was pinned as its log was checked
+  is kept too and pinned again at the start (`KeptLog::root`), as the keys a
+  device holds of a block may be good for presence alone and pin none. A scope neither kept nor readable makes a key opened through
   another outdated. A read before a write is given up after `LOG_READ_LIMIT`,
   leaving what was kept, and none is made for a scope whose creation still
   waits in the outbox. A rotation the server refuses fails the save as
@@ -803,7 +811,8 @@ names the organization's head in its signed record (`EscrowKey::head`).
 - **Taking a contact's seal.** An escrow key only from a contact the
   organization's log names an administrator at its head now. Any other key
   only from a contact the block's log gives Edit or above, or the
-  organization's log has administer it, as of the head the key names, or as
+  organization's log has administer it, as of the head the key names (a
+  demotion since outdates it, "Outdated epochs"), or as
   of the log's head here when the key names none (with no log read this run, as
   of the kept head). One naming a head this device's log does not reach is only
   read with until the log reaches it: a withheld revocation of its sender may
@@ -1356,7 +1365,9 @@ who lost access. Cited from code by these names.
   verified contact before any log of it is read (`refresh_keys` reads the log
   of each block whose root it pinned before taking a contact's later seals of
   it), so a contact, with the server, can hand a device new to a block a key
-  of it naming any heads.
+  of it naming any heads. A viewer's offer of an open kind is one such: a key
+  their own device holds for presence alone, as its maker may be one the log
+  hides, is trusted by a contact who never read that kind's log.
 - **A reader below Edit checks a sealer only by its path.** The server picks
   whom a path proves, so it can reduce a sealer's revocation (the reader sees
   that someone was lowered, not whom). A revoked editor, with the server, can

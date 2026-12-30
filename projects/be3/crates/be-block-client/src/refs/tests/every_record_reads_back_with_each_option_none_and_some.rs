@@ -174,6 +174,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 true => vec![be_block_keys::Step::from(root.clone())],
                 false => Vec::new(),
             },
+            root: some.then(|| root.hash()),
         });
         reads_back(&KeptLogHead {
             size: 1,
