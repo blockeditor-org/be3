@@ -4,6 +4,8 @@
 # header, sets (projects/be3/guides/hosting.md, Routes, the proxy and the gateway). The matchers below exclude each other, so their order does not matter.
 
 {
+	# Not a port, which every process on the server could reach (common.nix, caddyAdmin).
+	admin unix//run/caddy/admin.sock
 	# The error log prints a failed request's headers and, unlike Cookie and Authorization, does not hide the key.
 	log {
 		format filter {

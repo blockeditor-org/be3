@@ -146,7 +146,7 @@ in
     after = [ "api-data.service" ];
     requires = [ "api-data.service" ];
     environment = caddyVariables;
-    serviceConfig.EnvironmentFile = "${data}/secrets/gateway.env";
+    serviceConfig = common.caddyAdmin // { EnvironmentFile = "${data}/secrets/gateway.env"; };
   };
 
   environment.systemPackages = [ pkgs.sqlite pkgs.htop ];

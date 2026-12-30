@@ -15,7 +15,10 @@ SSH as root for the keys it lists, a firewall with only SSH open (each server op
 garbage collection. Its `disk` is the partitioning of a server's own disk, given the disk's id, and its `gate` is the
 page Caddy serves a browser without the server's secret, which sets the cookie Caddy checks, given its labels, the
 cookie's name and where it goes next. Its `caddyfile` is a server's Caddyfile once the Caddy it runs validates it, so
-a mistake there fails the build and never reaches the server.
+a mistake there fails the build and never reaches the server. Each Caddyfile puts Caddy's `admin` on
+`/run/caddy/admin.sock`, in the directory that `caddyAdmin` makes for Caddy alone: who reaches it can change what is
+served, and Caddy's default is a port open to every process. `systemctl reload caddy` goes through it, and `caddy`
+commands by hand need `--address unix//run/caddy/admin.sock`.
 
 Outside the configuration, in Hetzner's console: each server's firewall allows inbound TCP 22, 80 and 443, UDP 443
 and ICMP, and the DNS records name its addresses.

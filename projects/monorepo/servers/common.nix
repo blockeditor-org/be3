@@ -1,5 +1,5 @@
-# What every server shares (projects/monorepo/guides/servers.md): `module`, which every configuration imports, and `disk`, `gate`
-# and `caddyfile`, which a server calls with what is its own.
+# What every server shares (projects/monorepo/guides/servers.md): `module`, which every configuration imports, `caddyAdmin`, and
+# `disk`, `gate` and `caddyfile`, which a server calls with what is its own.
 {
   # Key-only SSH for the people and agents that run the servers, a firewall with nothing open but SSH (each server
   # opens what it serves), and Nix kept tidy.
@@ -72,6 +72,13 @@
         };
       };
     };
+  };
+
+  # Where every Caddyfile's `admin` is: a directory that only Caddy's user can enter. Whoever reaches that socket can
+  # change what Caddy serves and read its certificates' keys, and Caddy's own default is a port that every process can.
+  caddyAdmin = {
+    RuntimeDirectory = "caddy";
+    RuntimeDirectoryMode = "0700";
   };
 
   # `file`, a server's Caddyfile, once the Caddy it runs takes it with the `variables` it reads as it is loaded
