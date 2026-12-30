@@ -26,7 +26,7 @@ use super::paint::{EntityPaint, Palette, drawn_bounds, resolve_color};
 use super::raster::{RasterGuideDrawing, raster_image, rastering};
 use super::sketch::{Sketch, SketchKey};
 use super::stand_in::StandIns;
-use super::state::{CanvasState, Gesture, Tool};
+use super::state::{CanvasState, Gesture, Landing, Tool};
 use super::text::{EntityText, text_region, writes};
 use crate::freehand::{self, LiveStroke};
 use crate::raster::PixelTool;
@@ -413,10 +413,11 @@ fn CanvasOverlay(
             _ => None,
         })
     });
-    // The frame that would take what is carried, if it were let go now.
+    // The frames that would hold what is carried, if it were let go now: one it goes out of is not
+    // among them any more.
     let landing = create_memo(move || {
         let landing = (state.gesture).with(|gesture| state.landing(gesture.as_ref()?));
-        landing.and_then(|(frame, _)| frame)
+        landing.map_or_else(Vec::new, Landing::frames)
     });
     create_effect(move || {
         let selected = state.selected_members();
@@ -425,8 +426,10 @@ fn CanvasOverlay(
         };
         let selected_path = state.selected_path();
         let mut outlines = super::state::selected_outlines(&selected);
-        let frame = landing.get().and_then(|frame| state.entities.get(frame));
-        outlines.extend(frame.and_then(|frame| super::state::selection_frame(&[frame])));
+        for frame in landing.get() {
+            let frame = state.entities.get(frame);
+            outlines.extend(frame.and_then(|frame| super::state::selection_frame(&[frame])));
+        }
         let mut overlay = Overlay {
             camera: CanvasView::from_corner(Pos2::ZERO, scale),
             palette: palette(&theme),
