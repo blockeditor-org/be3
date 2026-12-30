@@ -137,20 +137,19 @@ fn CanvasEditor(editor: Editor) -> NodeId {
                 </DockPane>
                 <Show
                     value={move || {
-                        chrome.get()
-                            && state.profile.get() != be_type_infinite_canvas::CanvasProfile::Prototyping
+                        state.profile.get() != be_type_infinite_canvas::CanvasProfile::Prototyping
                     }}
                 >
                     <DockSplit
                         direction=Direction::Vertical
                         size={SplitSize::Second(LAYERS_HEIGHT)}
                     >
-                        <DockPane id="inspector">
+                        <DockPane id="inspector" chrome=true>
                             <DockTab id=INSPECTOR title="Inspector">
                                 <CanvasInspector state={state} />
                             </DockTab>
                         </DockPane>
-                        <DockPane>
+                        <DockPane chrome=true>
                             <DockTab title="Layers">
                                 <CanvasLayers state={state} />
                             </DockTab>

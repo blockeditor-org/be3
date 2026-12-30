@@ -1,3 +1,4 @@
+use be_sdk_beui::FrameChrome;
 use be_sdk_beui::be_block_content::EditorViewContent;
 use be_sdk_beui::beui::native::Document;
 use be_sdk_beui::beui::{Input, Modifiers, NodeId, PointerButton, Pos2, Vec2};
@@ -689,7 +690,7 @@ fn step(fixture: &mut Fixture, key: Key, stepped: Stepped) -> Option<(Vec<Uuid>,
 
 /// Files dragged, deleted and renamed, each an act: what the first two asked for.
 fn acts(fixture: &mut Fixture) -> [Vec<Uuid>; 2] {
-    fixture.test.set_chrome(true);
+    fixture.test.set_chrome(FrameChrome::Drawn);
     containers_hold_blocks(fixture);
     let folder = folder_of(fixture, 4, "Folder", Vec::new());
     let [first, second, third] = [(5, "First"), (6, "Second"), (7, "Third")]

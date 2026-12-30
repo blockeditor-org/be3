@@ -426,7 +426,8 @@ where
 /// host knows that by, until it is moved to another. `like`, a bar of the first display, is the one
 /// it is the counterpart of there, which it starts out placed as.
 ///
-/// `chrome` marks one that is empty while the frame hides its chrome (`provide_dock_chrome`).
+/// `chrome` marks one that shows only while the frame shows its chrome (`provide_dock_chrome`). It
+/// stays declared, so it lies where the person moved it once it is back.
 #[component]
 pub fn DockBar<K>(
     id: K,

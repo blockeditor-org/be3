@@ -532,6 +532,8 @@ struct State {
     bar_placements: Signal<HashMap<TabId, WindowPlacement>>,
     /// Whether a bar was declared beside its tab, wherever it was moved since.
     bar_beside: Func<TabId, bool>,
+    /// Whether a bar shows, as its dock declares it: not one of chrome that doesn't.
+    bar_shown: Func<TabId, bool>,
     tab_key: Func<TabId, Option<String>>,
     /// A bar the dock carries for a press it relays (`PointerId::Relayed`: an app's grip, or a
     /// grip in the window the bar was popped into), and where the bar was laid out at the lift.
@@ -2465,6 +2467,7 @@ pub(crate) struct DockConfig {
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     pub(crate) bars_lent: Option<BarsLent>,
     pub(crate) bar_beside: Func<TabId, bool>,
+    pub(crate) bar_shown: Func<TabId, bool>,
     pub(crate) tab_key: Func<TabId, Option<String>>,
 }
 
@@ -2542,6 +2545,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         lingering,
         bars_lent,
         bar_beside,
+        bar_shown,
         tab_key,
     } = config;
     let dock_rect = dock_rect_held.read_only();
@@ -2673,6 +2677,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         bar_windows: store(RefCell::default()),
         bar_placements: create_signal(HashMap::default()),
         bar_beside,
+        bar_shown,
         tab_key,
         relayed: create_signal(None),
         bar_margin,
@@ -3541,7 +3546,8 @@ fn stack_page(
         title,
         notice,
         icon,
-    back, badge,
+        back,
+        badge,
         menu,
         marks,
     }

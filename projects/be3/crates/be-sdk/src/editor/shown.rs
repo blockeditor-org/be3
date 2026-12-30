@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use be_lib_geometry::{CanvasView, Rect, Vec2};
+use be_sdk_api::FrameChrome;
 
 use super::Editor;
 use crate::host::Host;
@@ -11,7 +12,6 @@ use crate::live::{Live, Subject, Told};
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum ShownValue {
     Chrome,
-    BarsKept,
     PlacedContent,
     FrameAnchor,
     Editable,
@@ -32,8 +32,7 @@ pub(crate) enum ShownValue {
 /// rest, as the editors of one instance (its view, its preview) share their host.
 pub(super) struct ShownEditor {
     told: Rc<Told>,
-    pub(super) chrome: Shown<bool>,
-    pub(super) bars_kept: Shown<bool>,
+    pub(super) chrome: Shown<FrameChrome>,
     pub(super) placed_content: Shown<Option<Rect>>,
     pub(super) frame_anchor: Shown<Option<Rect>>,
     pub(super) editable: Shown<bool>,
@@ -86,8 +85,7 @@ impl ShownEditor {
     pub(super) fn of(host: &Host) -> Self {
         let told = &Rc::<Told>::default();
         Self {
-            chrome: Shown::new(told, ShownValue::Chrome, true),
-            bars_kept: Shown::new(told, ShownValue::BarsKept, true),
+            chrome: Shown::new(told, ShownValue::Chrome, host.chrome()),
             placed_content: Shown::new(told, ShownValue::PlacedContent, None),
             frame_anchor: Shown::new(told, ShownValue::FrameAnchor, None),
             editable: Shown::new(told, ShownValue::Editable, host.editable()),
@@ -133,13 +131,12 @@ impl Editor {
     /// edited inside a canvas, a slide in a deck, or while a child has taken the frame; hide
     /// sidebars and bars when it reads false.
     pub fn chrome_shown(&self) -> Live<bool> {
-        self.state().shown.chrome.live()
+        self.chrome().map(|chrome| chrome == FrameChrome::Drawn)
     }
 
-    /// Whether the bars of its dock have what they show: while its chrome shows, and while a child
-    /// holds that, so they are there again in the frame the child leaves.
-    pub fn bars_kept(&self) -> Live<bool> {
-        self.state().shown.bars_kept.live()
+    /// What the host does with this instance's chrome, which its dock follows by itself.
+    pub fn chrome(&self) -> Live<FrameChrome> {
+        self.state().shown.chrome.live()
     }
 
     /// Whether it lies on a canvas, which everyone sees the same amount of.

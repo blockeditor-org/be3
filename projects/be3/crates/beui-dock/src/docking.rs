@@ -903,14 +903,16 @@ impl AnyDockingLayout {
         spec.bars
             .iter()
             .filter_map(|bar| {
-                let (key, like) = match found.bars.get(&bar.bar) {
-                    Some((key, like, _)) => (key.clone(), *like),
+                let (key, like, shown) = match found.bars.get(&bar.bar) {
+                    Some((key, like, (chrome, _))) => {
+                        (key.clone(), *like, !chrome || found.chrome_shown)
+                    }
                     None => {
                         let (joined, held) = found.foreign.get(&bar.bar)?;
                         let declaration = joined.declaration.borrow();
                         let declared = declaration.as_ref()?.bar(*held)?;
                         let (host, _) = inner.registry.foreign.borrow().inner(bar.bar)?;
-                        (self.path(host, &declared.key)?, None)
+                        (self.path(host, &declared.key)?, None, declared.shown)
                     }
                 };
                 let owner = match bar.owner {
@@ -924,6 +926,7 @@ impl AnyDockingLayout {
                     placement: bar.placement,
                     display: bar.home.clone(),
                     like,
+                    shown,
                 })
             })
             .collect()
@@ -1775,23 +1778,31 @@ fn place_foreign(
     placed
 }
 
-/// Whether the frame around this dock shows its chrome: a pane marked `chrome` is declared only
-/// while it does, and a bar so marked is empty but while `bars_kept`, which may be longer. An
-/// editor's frame provides it; with none, chrome always shows.
-#[derive(Clone, Copy)]
-struct DockChrome {
-    shown: Memo<bool>,
-    bars_kept: Memo<bool>,
+/// What the frame around a dock does with its chrome, the panes and bars marked `chrome`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DockChrome {
+    Shown,
+    /// Another shows its own in its place for now: the panes go, and the bars don't show but keep
+    /// what is in them, so they are whole again at once.
+    Held,
+    /// The panes go, and the bars are empty.
+    Hidden,
 }
 
-pub fn provide_dock_chrome(shown: Memo<bool>, bars_kept: Memo<bool>) {
-    provide_context(DockChrome { shown, bars_kept });
+#[derive(Clone, Copy)]
+struct ProvidedChrome(Memo<DockChrome>);
+
+/// Tells the docks below what the frame around them does with their chrome, as an editor's does;
+/// with none told, chrome always shows.
+pub fn provide_dock_chrome(chrome: Memo<DockChrome>) {
+    provide_context(ProvidedChrome(chrome));
 }
 
 /// The body of a bar that goes with the frame's chrome, kept while that is hidden. The bar stays
 /// declared, so it lies where the person moved it once it is back.
 #[component]
-fn ChromeBar(shown: Memo<bool>, content: BuildFn<NodeId>) -> NodeId {
+fn ChromeBar(chrome: Memo<DockChrome>, content: BuildFn<NodeId>) -> NodeId {
+    let shown = create_memo(move || chrome.get() != DockChrome::Hidden);
     view! {
         <Layers>
             <KeepAlive>
@@ -1813,7 +1824,7 @@ pub fn Docking(
     children: Children<DockNode>,
 ) -> NodeId {
     let layout = layout.unwrap_or_else(AnyDockingLayout::new);
-    let chrome = use_context::<DockChrome>();
+    let chrome = use_context::<ProvidedChrome>();
     let nodes = children.into_run();
     let found = create_signal(Rc::new(Found::default()));
     let on_close = Callback::new(move |tab: TabId| {
@@ -1833,8 +1844,8 @@ pub fn Docking(
         let bar = |found: &Rc<Found>| found.bars.get(&tab).map(|(.., bar)| *bar);
         if let Some((goes, content)) = found.with_untracked(bar) {
             return match chrome.filter(|_| goes) {
-                Some(chrome) => view! {
-                    <ChromeBar shown={chrome.bars_kept} content />
+                Some(ProvidedChrome(chrome)) => view! {
+                    <ChromeBar chrome content />
                 },
                 None => content.call(),
             };
@@ -1895,7 +1906,7 @@ pub fn Docking(
         }
         let items = nodes.items();
         let mut held = Found {
-            chrome_shown: chrome.is_none_or(|chrome| chrome.shown.get()),
+            chrome_shown: chrome.is_none_or(|chrome| chrome.0.get() == DockChrome::Shown),
             ..Found::default()
         };
         let declared = layout.spec(&items, focus.as_ref(), &mut held);

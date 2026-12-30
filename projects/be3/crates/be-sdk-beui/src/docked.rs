@@ -7,7 +7,7 @@ use std::rc::{Rc, Weak};
 
 use crate::LiveExt;
 use be_sdk::toolkit::Toolkit;
-use be_sdk::{ViewId, ViewRef};
+use be_sdk::{FrameChrome, ViewId, ViewRef};
 use be_sdk_api as api;
 use be_sdk_api::{ChildId, DockTabPath, DockTreeNode, ViewState};
 use be_sdk_beui_dock::{
@@ -17,9 +17,9 @@ use be_sdk_beui_dock::{
 };
 use beui::NodeId;
 use beui::dock::{
-    DockBarControl, DockBodies, DockDeclaration, DockHostEvent, DockHostLink, DockHostSlot,
-    DockHosted, DockMenus, DockRequest, DockSpec, DockState, DockTabControl, DockTabMenu,
-    DockingSnapshot, TabId, dock_menu,
+    DockBarControl, DockBodies, DockChrome, DockDeclaration, DockHostEvent, DockHostLink,
+    DockHostSlot, DockHosted, DockMenus, DockRequest, DockSpec, DockState, DockTabControl,
+    DockTabMenu, DockingSnapshot, TabId, dock_menu,
 };
 use beui::reactive::*;
 use beui::styled::OverlaysWithin;
@@ -118,10 +118,12 @@ impl DockedTabs {
             self.kept.handle(),
             Rc::downgrade(&link),
         ));
-        beui::dock::provide_dock_chrome(
-            editor.chrome_shown().signal(),
-            editor.bars_kept().signal(),
-        );
+        let chrome = editor.chrome().signal();
+        beui::dock::provide_dock_chrome(create_memo(move || match chrome.get() {
+            FrameChrome::Drawn => DockChrome::Shown,
+            FrameChrome::Held => DockChrome::Held,
+            FrameChrome::None => DockChrome::Hidden,
+        }));
         self.built.set(Some(docked));
         match docked {
             true => {

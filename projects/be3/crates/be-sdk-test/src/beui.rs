@@ -808,15 +808,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.run_action(id);
     }
 
-    pub fn set_chrome(&mut self, drawn: bool) {
+    pub fn set_chrome(&mut self, chrome: FrameChrome) {
         let frame = self
             .frame
             .as_mut()
             .expect("only an editor's frame has chrome");
-        frame.chrome = match drawn {
-            true => FrameChrome::Drawn,
-            false => FrameChrome::None,
-        };
+        frame.chrome = chrome;
         self.place();
         self.run();
     }
@@ -920,14 +917,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     /// Shows the editor at `place` of its placer's frame, at the scale the size it told fits there,
-    /// taking that frame or not (`taking`), as a root does a child with no frame of its own.
-    pub fn place_in(&mut self, place: Rect, taking: bool) {
+    /// as a root does a child with no frame of its own: taking that frame, giving it on to a child of
+    /// its own or having no part in it, as `chrome` says.
+    pub fn place_in(&mut self, place: Rect, chrome: FrameChrome) {
         self.frame = Some(be_sdk_api::FrameSpec {
-            chrome: match taking {
-                true => FrameChrome::Drawn,
-                false => FrameChrome::None,
-            },
-            content: taking.then_some(place),
+            chrome,
+            content: (chrome != FrameChrome::None).then_some(place),
             ..Default::default()
         });
         let told = self.intrinsic_size().unwrap_or(place.size());

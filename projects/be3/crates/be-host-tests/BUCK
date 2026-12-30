@@ -25,6 +25,7 @@ APPS = {
     "a_block_hosted_with_no_editor_open_draws_no_frame_at_rest": ["example-counter"],
     "a_block_whose_app_keeps_stopping_stays_closed_until_it_is_tried_again": ["infinite-canvas"],
     "a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that_follows_it": ["image", "infinite-canvas"],
+    "a_canvas_in_a_canvas_in_a_text_shows_one_set_of_tools": ["infinite-canvas", "text"],
     "a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside": ["infinite-canvas"],
     "a_canvas_in_a_canvas_leaves_the_tools_as_they_are_in_every_frame": ["infinite-canvas"],
     "a_canvas_in_a_canvas_shows_its_tool_bar_in_place_of_the_outer_ones": ["infinite-canvas"],
