@@ -12,9 +12,10 @@ the host asks for a top bar (`FrameSpec::top_bar`: `Shown` on a desktop,
 placed bare), the framework sends the host the frame's menu: undo, redo,
 rename, share, the command palette, the editor's own commands, file details,
 and Close for a child that took the frame over. An editor draws no undo, redo
-or exit buttons of its own, but for the files pane's: it is placed with no bar, and shows Undo and
-Redo in its toolbar by touch while there is something to step. They step the block's history, or what the
-editor keeps itself (`Editor::keep_history`), as the files pane does.
+or exit buttons of its own. They step the block's history, or what the
+editor keeps itself (`Editor::keep_history`), as the files do: then what the editor adds comes before
+them in the menu, also of what a narrow bar has room to pin. A shell's own view (a session) has
+only what its editor adds, and those two if it keeps a history.
 
 The host hears it as the view's `view-state`: `actions`, each command once
 (`Action`: id, label, glyph name, first shortcut, enabled, checked, live), and
@@ -126,7 +127,7 @@ its bottom edge (`DockBarPlacement::Beside`): in a band of its own on a desktop,
 and on a phone floating over the text above the on-screen keyboard, told to the
 app as insets as the stacked bar is, so the text runs on beneath it and rests
 clear of it. A `Toolbar`
-outside a dock lies on what the app draws under it (the file tree's band). `narrow_chrome()` tests the frame's width, which a desktop pane can be
+outside a dock lies on what the app draws under it. `narrow_chrome()` tests the frame's width, which a desktop pane can be
 too; `phone_layout()` says the shell lays out as on a phone (`Editor::on_phone`, which
 every editor hears as the shell says it, `Shell::set_phone_layout`).
 

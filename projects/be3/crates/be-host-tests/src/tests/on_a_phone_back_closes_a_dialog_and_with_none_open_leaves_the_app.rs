@@ -12,7 +12,7 @@ fn on_a_phone_back_closes_a_dialog_and_with_none_open_leaves_the_app() {
         matches!(host.driven().request(&["back"]), Ok(Reply::Error(_))),
         "nothing goes back from the files, so a phone's back leaves the app"
     );
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.accounts");
     host.click("Button \"Add account\"");
     host.wait("#account.local");

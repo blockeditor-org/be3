@@ -38,33 +38,39 @@ with me alone, holding everything the guest reaches there, and no New button: a 
 nothing in the organization but its own settings (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
 A row whose block has
 something unread (`BlockInfo::unread`, a chat's new messages) carries its count
-as a badge at its end, as a messaging app's conversation list does. Pressing a folder,
-workspace or section zooms into it rather than opening it.
+as a badge at its end, as a messaging app's conversation list does.
 
 A document that is open anywhere is shown where it is. One opened in what a tab shows (a link, a card
-on a canvas) opens in that tab, after it: the request says which of the shell's blocks it was made in
-(be-sdk-api's `ShowBlock::from`), and the shell names that one's tab (`TabItem::opened_in`). One
+on a canvas) opens in that tab, after it: the request says which of the shell's children it was made in
+(be-sdk-api's `ShowBlock::from`), and the shell knows that one's tab (`TabItem::opens_in`). One
 opened from the files or with Ctrl+K is a tab of its own, and one that Add in a phone's switcher picks
 opens in the tab shown (`Workspace::go_to`).
 
 A folder or a workspace block is only a container: it has no editor (its type's `press` is
-`Zoom`, be-sdk-manifest's `BlockTypeDocument`). Opened anywhere without an editor asked for
-(Ctrl+K, a card, a link's row, a picker's answer), the workspace shell (be-sdk-shell's
-`Workspace::reveal`) opens no tab: it brings the files forward and reports the container as
-the focus until another block's tab is shown, and the files reveal its row, selected, and open
-it. Only an editor asked for by id (the debug editor, `be-app-example-block-debug`, from Open
-with) shows one in a tab. The picker makes a folder itself, empty, where an import would land
-(`made_here`), so making one opens nothing and the files name it in place. The files pane is
-also how a person fills one: blocks carried in from a tab or a card drop into a folder's row
-(moved, or linked with the link modifier, or copied), rows are carried between and among
-folders, and a row's menu renames it in place.
+`Zoom`, be-sdk-manifest's `BlockTypeDocument`). What shows it is a page: the block in the files'
+editor (`OpenRequest::page`; projects/be3/guides/apps/host_services.md, Pages), its children under
+its name, over the page it was opened from in the same tab, or with a middle click, Ctrl+Enter or
+Open in new tab in a tab of its own. Any block with children has such a page, from its row's menu.
+Opened anywhere without an editor asked for (Ctrl+K, a card, a link, a picker's answer), the
+workspace shell lays the container's page over what the files' tab shows (`Workspace::set_files`
+names that tab and its editor). The path in the tab is the blocks above it, from their parents, so it
+follows a move (`path_of`). A page is not the focused block: that stays the document shown last. The
+pages of a tab share its view, where how each container is arranged is kept, and the host's undo
+goes by the view, so Undo takes back what was done in a folder since left. Only an editor asked for
+by id (the debug editor, `be-app-example-block-debug`, from Open with) shows a container as a
+document. The picker makes a folder itself, empty, where an import would land (`made_here`), so
+making one opens nothing and the files name it in place. The files are also how a person fills one:
+blocks carried in from a tab or a card drop into a folder's row (moved, or linked with the link
+modifier, or copied), rows are carried between and among folders, and a row's menu renames it in
+place.
 
-Every block with children lists them the same way there, a folder or a text block alike.
-Its View menu (in the row's menu, and in the tool bar zoomed into it) chooses a tree (the
-default), small icons or large icons (a grid of tiles, each the block's thumbhash or icon,
-shown zoomed into it, whose tiles are dragged and dropped on as rows are), and an order: the block's own (the default, the only one rows are
-dragged among) or a sort by name, kind, newest or size, which leaves the stored order alone
-and marks the container's row. Each container's choice is the files' view state
+New, and what else is done in the page as a whole, is in the dock's bar and its More
+(be-app-file-tree's `root/bar.rs`). The View menu (there for the page's container, and in a row's
+menu) lists the children as a tree (the default), small icons or large icons (a grid of tiles, each
+the block's thumbhash or icon, on the container's page, whose tiles are dragged and dropped on as rows are),
+and in an order: the block's own (the default, the only one rows are dragged among) or a sort by
+name, kind, newest or size, which leaves the stored order alone and marks the container's row. Each
+container's choice is the files' view state
 (projects/be3/decisions/file_tree_arrangements_live_in_the_view.md).
 
 A picker places a new block where it is asked. A block made without a place
@@ -227,7 +233,7 @@ most: opening a document of a closed tab, in the editor its view was of
 kept (the text app's scroll position and caret) survives going back on a phone
 or a restart. The views of a tab pushed off the end are detached.
 
-The files list them first, 5 of them, all once zoomed into Recent, reading the
+The files list them first, 5 of them, with a row that unfolds the rest, reading the
 view state of the block their own view is in: on a phone all of them, and
 elsewhere the closed ones, since the tab bar beside the files shows the others
 and the files then stay still as tabs are opened and switched between. While a

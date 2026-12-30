@@ -6,7 +6,7 @@ fn closes_from_its_menu() {
     // asks the login session's power, and the host exits on its own.
     let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     // Not waited on: the host may exit before it answers the click.
     host.run(&["--no-settle", "click", "#host.menu.close"]);
     host.stops();

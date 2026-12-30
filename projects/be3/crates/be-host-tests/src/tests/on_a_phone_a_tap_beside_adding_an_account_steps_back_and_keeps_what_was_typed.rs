@@ -6,7 +6,7 @@ use super::*;
 fn on_a_phone_a_tap_beside_adding_an_account_steps_back_and_keeps_what_was_typed() {
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("390x844");
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.accounts");
     host.click("Button \"Add account\"");
     host.click("#account.custom");

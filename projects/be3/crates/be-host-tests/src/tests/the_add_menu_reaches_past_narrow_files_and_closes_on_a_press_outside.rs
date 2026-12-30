@@ -4,7 +4,7 @@ use super::*;
 fn the_add_menu_reaches_past_narrow_files_and_closes_on_a_press_outside() {
     let mut host = HostTest::start(Options::default());
     host.run(&["resize", "720x640"]);
-    host.wait(NEW);
+    host.wait("#file-tree.filter");
     open_add_to_my_files(&mut host);
     host.wait("#picker.search");
     let (files_x, _, files_width, _) = host.place("#workspace.files");
@@ -15,11 +15,9 @@ fn the_add_menu_reaches_past_narrow_files_and_closes_on_a_press_outside() {
     );
     host.snapshot("the_add_menu_reaches_past_narrow_files_and_closes_on_a_press_outside");
 
-    host.click("SearchInput \"Filter files\"");
+    // The press goes on to what it landed on.
+    host.click("#dock.files.menu");
     host.gone("#picker.search");
-    assert!(
-        host.shown("SearchInput \"Filter files\" focused"),
-        "the press outside that closes the menu goes on to what it landed on"
-    );
+    host.wait("MenuItem \"New workspace\"");
     host.close();
 }

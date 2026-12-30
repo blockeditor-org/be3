@@ -11,75 +11,70 @@ use be_sdk_beui::{
 use super::menu::RowTools;
 use super::rows::{Row, RowKey};
 use super::ui::{PADDING, row_test_id};
-use super::zoom::{Focus, zooms};
 
-/// A container's children as a grid of icons, in place of the tree.
+/// The children of the container a page is of, as a grid of icons in place of the tree, below
+/// `above`.
 #[component]
 pub(crate) fn IconGrid(
     tools: RowTools,
     size: TileSize,
-    focus: Memo<Option<Focus>>,
     shown: Memo<Vec<RowKey>>,
+    above: BuildFn<NodeId>,
 ) -> NodeId {
     // The rows' places, and the one row a note shows: another row's change runs neither.
     let (places, finding) = (tools.tree.outline(), tools.tree);
     // What the container holds directly: a filter keeps a folder holding a match, as the tree
     // does, and the folder is opened to see it.
     let tiles = create_memo(move || {
-        let depth = focus.with(|focus| focus.as_ref().map(|focus| focus.depth + 1));
         shown.with(|shown| {
             let shown: HashSet<&RowKey> = shown.iter().collect();
             places.with(|rows| {
-                rows.iter()
-                    .filter(|row| Some(row.depth) == depth && row.id.is_some())
-                    .filter(|row| shown.contains(&row.key))
-                    .map(|row| row.key.clone())
-                    .collect::<Vec<_>>()
+                let tiles = rows.iter().filter(|row| row.depth == 0 && row.id.is_some());
+                let tiles = tiles.filter(|row| shown.contains(&row.key));
+                tiles.map(|row| row.key.clone()).collect::<Vec<_>>()
             })
         })
     });
     // With nothing to show, what the tree would say in its place: still loading, empty, or
     // why it could not be listed.
     let note = create_memo(move || {
-        let depth = focus.with(|focus| focus.as_ref().map(|focus| focus.depth + 1));
         if !tiles.with(Vec::is_empty) {
             return None;
         }
         let key = places.with(|rows| {
-            rows.iter()
-                .find(|row| Some(row.depth) == depth && row.id.is_none())
-                .map(|row| row.key.clone())
+            let mut notes = rows.iter().filter(|row| row.depth == 0 && row.id.is_none());
+            notes.next().map(|row| row.key.clone())
         })?;
         finding.find(&key).map(|row| row.label)
     });
-    let container =
-        create_memo(move || focus.with(|focus| focus.as_ref().map(|focus| focus.row.key.clone())));
+    let container = tools.tree.root();
     view! {
-        <List spacing=Space::None>
-            <Show value={note}>|note: ReadSignal<String>|
-                <Frame padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}>
-                    <Text style=TextStyle::CAPTION @test_id={"file-tree.icons.note"}>{note}</Text>
-                </Frame>
-            </Show>
-            <ListItem grow=1.0>
-                <CollectionGrid
-                    keys={tiles}
-                    container
+        <CollectionGrid
+            keys={tiles}
+            container
+            size
+            padding=PADDING
+            above={move || view! {
+                <List spacing=Space::None>
+                    {above.call()}
+                    <Show value={note}>|note: ReadSignal<String>|
+                        <Text style=TextStyle::CAPTION @test_id={"file-tree.icons.note"}>
+                            {note}
+                        </Text>
+                    </Show>
+                </List>
+            }}
+            entry_test_id={|key: RowKey| row_test_id(&key)}
+            leading={move |tile: CollectionEntryHandle<RowKey>| view! {
+                <TilePicture
+                    editor={tools.editor}
+                    row={tools.tree.row(move || tile.key.get())}
                     size
-                    padding=PADDING
-                    entry_test_id={|key: RowKey| row_test_id(&key)}
-                    leading={move |tile: CollectionEntryHandle<RowKey>| view! {
-                        <TilePicture
-                            editor={tools.editor}
-                            row={tools.tree.row(move || tile.key.get())}
-                            size
-                        />
-                    }}
-                >|tile: CollectionEntryHandle<RowKey>|
-                    <TileName row={tools.tree.row(move || tile.key.get())} item={tile.item} size />
-                </CollectionGrid>
-            </ListItem>
-        </List>
+                />
+            }}
+        >|tile: CollectionEntryHandle<RowKey>|
+            <TileName row={tools.tree.row(move || tile.key.get())} item={tile.item} size />
+        </CollectionGrid>
     }
 }
 
@@ -128,10 +123,11 @@ fn TilePicture(editor: Editor, row: Memo<Option<Row>>, size: TileSize) -> Childr
     // A kind with no icon of its own still shows as a folder or a file.
     let glyph = create_memo(move || {
         row.get().map(|row| {
-            row.glyph.unwrap_or(match row.expandable || zooms(&row) {
-                true => ICON_FOLDER,
-                false => ICON_FILE,
-            })
+            row.glyph
+                .unwrap_or(match row.expandable || row.is_container() {
+                    true => ICON_FOLDER,
+                    false => ICON_FILE,
+                })
         })
     });
     let theme = use_theme();

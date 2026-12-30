@@ -3191,7 +3191,8 @@ impl Children {
     ///
     /// A view an ask moves the keyboard into hands it on to the child that fills it, as be-host
     /// does (`filling_child` in its `app_view.rs`): its editor asks that child take it, as if
-    /// it had (`Children::hand_on`), which a later frame acts on (a workspace's Files tab whose
+    /// it had (`Children::hand_on`): one drawn takes it at once, so that what the keyboard's move
+    /// then opens (a picker, picked in the tab's menu) finds it there (a workspace's Files tab whose
     /// view is Files alone gives Files the keyboard). A view with no such child yet hands it on
     /// once one is placed, while it still holds the keyboard.
     pub fn keyboard(
@@ -3200,7 +3201,7 @@ impl Children {
         focused: Option<LayerId>,
         drawn: &dyn Fn(LayerId) -> bool,
     ) -> Option<KeyboardMove> {
-        let moved = self
+        let mut moved = self
             .docked_keyboard(focused, drawn)
             .or_else(|| self.keyboard_at(traps, focused, drawn));
         match moved {
@@ -3209,10 +3210,17 @@ impl Children {
             None if self.handing != focused => self.handing = None,
             None => {}
         }
-        if let Some(layer) = self.handing
-            && self.hand_on(layer, traps) != HandOn::Waits
-        {
-            self.handing = None;
+        while let Some(layer) = self.handing {
+            match self.hand_on(layer, traps) {
+                HandOn::Waits => break,
+                _ => self.handing = None,
+            }
+            if let Some(KeyboardMove::Into(within)) = self.keyboard_at(traps, Some(layer), drawn)
+                && within != layer
+            {
+                moved = Some(KeyboardMove::Into(within));
+                self.handing = Some(within);
+            }
         }
         moved
     }

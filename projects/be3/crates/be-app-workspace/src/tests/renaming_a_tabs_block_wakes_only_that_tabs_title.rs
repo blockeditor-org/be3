@@ -67,14 +67,7 @@ fn renaming_a_tabs_block_wakes_only_that_tabs_title() {
         host.set_blocks(BlockQuery::Block(id), vec![info]);
         host.request(be_sdk_beui::ShellRequest::Show(
             be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-                open: be_sdk_beui::OpenRequest {
-                    block_id: id,
-                    block_type: SHOWN_TYPE,
-                    via: None,
-                    editor: None,
-                    at: None,
-                    keyboard: false,
-                },
+                open: be_sdk_beui::OpenRequest::of(id, SHOWN_TYPE),
                 from: None,
             }),
         ));

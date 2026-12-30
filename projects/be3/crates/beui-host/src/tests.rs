@@ -532,6 +532,7 @@ mod a_page_carried_with_the_keyboard_in_it_and_put_back_has_it_again;
 mod a_page_gone_back_from_before_a_restart_closes_as_it_is_declared_again;
 mod a_page_gone_back_from_closes_however_late_and_one_back_leaves_open_stands_beside;
 mod a_page_gone_back_from_closes_whatever_is_pressed_as_it_slides_away;
+mod a_page_gone_back_from_closes_with_its_tab_and_stands_beside_once_it_is_to_stay;
 mod a_page_hidden_before_a_carry_keeps_its_size_at_each_place_it_passes;
 mod a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back;
 mod a_page_not_whole_once_it_slid_in_says_that_it_loads_until_it_is;
@@ -676,6 +677,7 @@ mod a_row_in_use_stays_its_items_however_far_its_list_scrolls;
 mod a_row_let_go_away_from_every_list_glides_home_without_the_list_jumping;
 mod a_row_moved_into_another_list_by_ctrl_shift_is_announced_where_it_lands;
 mod a_row_moved_to_the_same_place_in_another_list_is_still_told_of;
+mod a_row_named_in_the_place_of_a_focused_one_keeps_its_field;
 mod a_row_no_other_list_takes_stays_in_its_list_and_settles_in_its_slot;
 mod a_row_pulled_out_of_its_list_shows_its_preview_under_the_pointer;
 mod a_row_pushed_down_by_the_row_above_it_is_neither_laid_out_nor_painted_again;
@@ -4696,7 +4698,7 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
                                 .get_untracked()
                                 .map(|opens| opens.map(|from| dock::DockId::of(&from)))}
                                 path={move || paths.with(|paths| paths.get(&id).cloned().unwrap_or_default())}
-                                back_closes={!stays.with_untracked(|stays| stays.contains(&id))}
+                                back_closes={move || !stays.with(|stays| stays.contains(&id))}
                                 on_path={move |place| went.update(|went| went.push((id, place)))}
                                 on_close={move || {
                                     closed.update(|closed| closed.push(TabId::new(id)));

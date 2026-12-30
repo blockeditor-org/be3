@@ -18,7 +18,7 @@ fn the_session_shows_in_the_window_itself_once_the_root_over_it_traps() {
         first > 10 && last > 10,
         "both halves of the window show the session: {first} and {last} colors"
     );
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.wait("#host.menu.status");
     host.close();
 }

@@ -12,7 +12,7 @@ fn asks_before_removing_a_local_account() {
     // The root asks before removing an account kept on this device alone, naming what is
     // lost: Keep keeps it, and Remove removes it.
     let mut host = HostTest::start(Options::default());
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.accounts");
     ask_to_remove_dev(&mut host);
     host.crop("AlertDialog \"Remove Dev?\"");

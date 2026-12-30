@@ -95,17 +95,16 @@ impl AppCatalog {
     }
 }
 
-/// Whether an editor that edits `edits` opens `block`: one of its type, any block, or, for an
-/// editor that edits nothing, a block viewed through itself (a session's).
-pub fn edits(edits: Edits, block: EditorBlock) -> bool {
+/// Whether an editor that edits `edits` opens a block of `block_type` it is named for: one of its
+/// type or, where it edits no type of its own, any (a session's, or a page about the block).
+pub fn opens(edits: Edits, block_type: Uuid) -> bool {
     match edits {
-        Edits::Type(edited) => edited == block.block_type,
-        Edits::Any => true,
-        Edits::Nothing => block.view_block == Some(block.id),
+        Edits::Type(edited) => edited == block_type,
+        Edits::Any | Edits::Nothing => true,
     }
 }
 
-/// The app and editor `block` opens in among `manifests`' editors: `named` if it edits it, else
+/// The app and editor `block` opens in among `manifests`' editors: `named` if it opens it, else
 /// the first that edits its type. None when no app edits it.
 pub fn editor_app(
     manifests: &[Arc<AppManifest>],
@@ -135,7 +134,7 @@ pub fn choose<'a>(
         .and_then(|named| {
             editors
                 .clone()
-                .find(|(_, id, kind)| *id == named && edits(*kind, block))
+                .find(|(_, id, kind)| *id == named && opens(*kind, block.block_type))
         })
         .or_else(|| {
             editors

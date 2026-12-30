@@ -32,7 +32,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     for (pass, recording) in PASSES {
         if records != recording {
             records = recording;
-            host.click("#file-tree.host-menu")?;
+            host.files_does("host-menu")?;
             host.click("#host.menu.panel.Performance")?;
             host.click("#performance.record")?;
             host.click(CLOSE)?;

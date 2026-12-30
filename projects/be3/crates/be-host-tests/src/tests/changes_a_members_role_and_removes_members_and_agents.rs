@@ -20,7 +20,7 @@ fn changes_a_members_role_and_removes_members_and_agents() {
     create_organization(&mut host, "Team");
     server.add_member(&dev, "Team", &grace);
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.members");
     host.wait("Label value=\"grace@example.com, Editor\"");
     host.click(&format!("#host.members.role.{}", grace.id));
@@ -45,7 +45,7 @@ fn changes_a_members_role_and_removes_members_and_agents() {
     host.gone("Dialog \"Members\"");
 
     // An agent made in the organization, then removed.
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.agents");
     host.wait("Label value=\"No agents yet.\"");
     host.click("#host.agents.name");
@@ -53,7 +53,7 @@ fn changes_a_members_role_and_removes_members_and_agents() {
     host.click("#host.agents.add");
     host.wait("#host.agents.credentials");
     host.click("#host.agents.cancel");
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.agents");
     host.wait("Label value=\"Indexer\"");
     host.click("Button \"Remove agent\"");
@@ -93,7 +93,7 @@ fn changes_a_members_role_and_removes_members_and_agents() {
     host.type_text(&code);
     host.click("Button \"Approve\"");
     host.gone("Add a device");
-    phone.wait("#file-tree.host-menu");
+    phone.wait("#file-tree.filter");
     phone.close();
     host.close();
 }

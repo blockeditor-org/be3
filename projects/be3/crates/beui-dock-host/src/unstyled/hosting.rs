@@ -91,12 +91,13 @@ struct Structure {
 }
 
 impl Structure {
-    fn of(declaration: &DockDeclaration) -> Self {
+    fn of(declaration: &DockDeclaration, left_behind: &[TabId]) -> Self {
         Self {
-            spec: declaration.spec.clone(),
+            spec: declaration.spec.clone().without(left_behind),
             hosts: declaration
                 .hosts
                 .iter()
+                .filter(|host| !left_behind.contains(&host.tab.tab))
                 .map(|host| (host.tab.tab, host.root.clone(), host.focus))
                 .collect(),
             likes: declaration
@@ -150,6 +151,9 @@ pub struct DockHostLayout {
     /// What the bars leave of each further display, by its place among them; the first's is `area`.
     pub(super) works: Signal<HashMap<usize, Rect>>,
     holding_page: Signal<bool>,
+    /// The pages gone back from that lay over a tab as it was closed: they went with it, though
+    /// their owner has yet to close them.
+    left_behind: Signal<Vec<TabId>>,
     pub(super) lingering: Signal<Vec<TabId>>,
     pointed: Signal<Option<u32>>,
     cleared: Signal<Option<Vec<TabId>>>,
@@ -204,6 +208,7 @@ impl DockHostLayout {
             displays: create_signal(Vec::new()),
             works: create_signal(HashMap::default()),
             holding_page: create_signal(false),
+            left_behind: create_signal(Vec::new()),
             lingering: create_signal(Vec::new()),
             pointed: create_signal(None),
             cleared: create_signal(None),
@@ -956,6 +961,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 works: layout.works,
                 areas: create_memo(move || layout.given_areas()),
                 holding_page: layout.holding_page,
+                left_behind: layout.left_behind,
                 lingering: layout.lingering,
                 bars_lent: bars_joined.then(|| crate::unstyled::BarsLent {
                     hosted: create_memo(move || bars_hosted.get()),
@@ -1148,10 +1154,18 @@ pub fn DockHost(
         bar_margin,
         bar_band,
     };
+    // One whose owner has it stay after all is a tab again.
+    let left_behind = create_memo(move || {
+        let mut left_behind = layout.left_behind.get();
+        left_behind.retain(|tab| layout.declared_tab(*tab, |tab| tab.back_closes) == Some(true));
+        left_behind
+    });
+    create_effect(move || layout.left_behind.set(left_behind.get()));
     let structure = create_memo(move || {
-        layout
-            .declared
-            .with(|declared| Some(Structure::of(&declared.as_ref()?.declaration)))
+        layout.declared.with(|declared| {
+            let declaration = &declared.as_ref()?.declaration;
+            Some(left_behind.with(|left_behind| Structure::of(declaration, left_behind)))
+        })
     });
     create_effect(move || {
         let Some(structure) = structure.get() else {

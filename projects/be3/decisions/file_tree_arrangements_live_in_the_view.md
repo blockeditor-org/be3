@@ -8,12 +8,12 @@ container's choice is kept in the file tree's view state (`Arrangement` in
 choice was made for.
 
 - **Per container, in the view.** It is how this place looks at that container, as which
-  folders are open (`Opened`) and the one zoomed into (`Zoomed`) are: two sessions, or a phone
+  folders are open (`Opened`) is: two sessions, or a phone
   and a desktop, keep their own, and nobody else's files change when one person sorts.
-- **Icons show only zoomed into a container.** The tree above it lists many containers at
+- **Icons show only on a container's page.** The tree above it lists many containers at
   once and nests them; a grid nested in a tree row would be neither. Choosing icons from a
-  row's View menu zooms into it. Sorting applies wherever the container's children are listed,
-  in the tree or zoomed into.
+  row's View menu opens its page. Sorting applies wherever the container's children are listed,
+  in the tree or on its page.
 - **A sort is a view, never an edit.** The block's stored order stays as it was, and while a
   container is sorted nothing is dropped among its children (a row can still be dropped onto
   it); choosing Block order brings reordering back.

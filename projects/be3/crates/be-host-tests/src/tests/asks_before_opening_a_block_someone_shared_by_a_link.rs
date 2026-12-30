@@ -9,8 +9,7 @@ fn asks_before_opening_a_block_someone_shared_by_a_link() {
     let dev = server.account("Dev");
     let ada = server.account("Ada");
     let mut host = HostTest::device(&dev);
-    host.click("#file-tree.new");
-    host.click("#file-tree.new-workspace");
+    files_does(&mut host, "new-workspace");
     host.wait("TextInput \"Name\" value=\"New workspace\" focused");
     host.type_text("Team");
     host.key("Enter");
@@ -26,7 +25,7 @@ fn asks_before_opening_a_block_someone_shared_by_a_link() {
     let dev_device = host;
     let mut host = HostTest::device(&ada);
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.share-link");
     host.click("#host.share-link.paste");
     host.type_text(&link);

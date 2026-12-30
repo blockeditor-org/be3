@@ -1,6 +1,6 @@
 //! A phone's sheets: each opened by a tap, moved by its grip with a finger once a frame at 60 a
-//! second, let go and closed by a tap over it. The host menu is drawn on a surface of the root's
-//! own, the files' New menu by their app.
+//! second, let go and closed by a tap over it. The menu of the page shown is drawn on a
+//! surface of the root's own, the picker of what to make by an app.
 
 use crate::drags::{Pointer, middle};
 use crate::phone::SIZE;
@@ -13,8 +13,8 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     let mut host = Host::start(settings, SIZE)?;
     host.signs_in(server)?;
     for (sheet, button) in [
-        ("host menu", "#file-tree.host-menu"),
-        ("new menu", "#file-tree.new"),
+        ("page's menu", "#dock.menu"),
+        ("new picker", "#dock.pin.child.file-tree.new"),
     ] {
         let open: &[&str] = &["tap", button];
         host.twice(&format!("open the {sheet}"), open, Some(&[GRIP]), &[ABOVE])?;
@@ -22,7 +22,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         host.within(LONG, &["settle"])?;
         let (x, y) = middle(host.place(GRIP)?);
         let around = [(x, y), (x, y + 60.0), (x, y - 30.0), (x, y + 30.0)];
-        let name = sheet.replace(' ', "-");
+        let name = sheet.replace(' ', "-").replace('\'', "");
         host.drags(&name, Pointer::Finger, &around, Pointer::Finger.lifts())?;
         host.gesture(&format!("close the {sheet}"), ABOVE, None)?;
     }

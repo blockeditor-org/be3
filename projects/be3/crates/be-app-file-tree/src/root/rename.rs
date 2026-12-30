@@ -90,7 +90,8 @@ impl Renaming {
     }
 
     pub(crate) fn rename_when_shown(&self, id: Uuid, parent: Option<Uuid>) {
-        if let Some(parent) = parent {
+        let inside = |parent: &Uuid| self.tree.root() != Some(RowKey::Block(vec![*parent]));
+        if let Some(parent) = parent.filter(inside) {
             self.tree.toggle(&RowKey::Block(vec![parent]), false);
         }
         self.editing.set(None);

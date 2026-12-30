@@ -25,8 +25,7 @@ fn typed(run: Run, schedule: Schedule) -> (Vec<u8>, Vec<Stepped>) {
     let mut running = in_host_at(setup, true, None, WALL, true);
     opened(&mut running);
     for words in [
-        &["click", "#file-tree.new"][..],
-        &["click", "MenuItem \"New in My files…\""],
+        &["click", "#dock.files.pin.child.file-tree.new"][..],
         &["click", "ListBoxOption \"Text\""],
         &["wait", "TextInput \"Name\" value=\"Text\" focused"],
         &["key", "Enter"],

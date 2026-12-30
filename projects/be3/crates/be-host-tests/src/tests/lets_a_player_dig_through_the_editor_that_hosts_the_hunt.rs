@@ -47,7 +47,7 @@ fn lets_a_player_dig_through_the_editor_that_hosts_the_hunt() {
     // Ada opens the link and the hunt: she joins, so her editor shows what the host tells it.
     let mut phone = HostTest::device(&ada);
     phone.run(&["settle"]);
-    phone.click("#file-tree.host-menu");
+    files_does(&mut phone, "host-menu");
     phone.click("#host.menu.share-link");
     phone.click("#host.share-link.paste");
     phone.type_text(&link);

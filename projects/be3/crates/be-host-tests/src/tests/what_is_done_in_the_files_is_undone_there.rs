@@ -28,7 +28,7 @@ fn what_is_done_in_the_files_is_undone_there() {
     start_adding_folder_to_my_files(&mut host);
     host.type_text("Archive");
     host.key("Enter");
-    host.wait("TreeItem \"Archive\" selected");
+    host.wait("TreeItem \"Archive\" focused");
     host.synced();
     assert_eq!(rows(&mut host), ["Bread", "Soup", "Archive"]);
 
@@ -38,6 +38,8 @@ fn what_is_done_in_the_files_is_undone_there() {
     host.run(&["keyup", "ctrl"]);
     drag_row(&mut host, "TreeItem \"Soup\"", "TreeItem \"Archive\"");
     host.synced();
+    let unfolds = row_part(&mut host, "Archive", "chevron");
+    host.click(&unfolds);
     assert_eq!(rows(&mut host), ["Archive", "Bread", "Soup"]);
     host.click("TreeItem \"Soup\"");
     host.key("F2");

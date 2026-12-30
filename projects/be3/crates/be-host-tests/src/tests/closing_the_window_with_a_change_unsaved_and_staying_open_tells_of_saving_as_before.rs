@@ -13,7 +13,7 @@ const BESIDE: &str = "1000,300";
 fn closing_the_window_with_a_change_unsaved_and_staying_open_tells_of_saving_as_before() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.BlockStack");
     host.wait(SAVED);
     host.run(&["click", BESIDE]);

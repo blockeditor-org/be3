@@ -10,7 +10,7 @@ fn a_dialog_whose_app_was_ended_opens_again_as_it_is_asked_for() {
     host.run(&["settle"]);
     host.click("Button \"Close tab\"");
     host.gone("#infinite-canvas.canvas");
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");
     host.wait("#debug.apps.kill.be3.infinite-canvas");
     // Off the files, whose menu it would cover.

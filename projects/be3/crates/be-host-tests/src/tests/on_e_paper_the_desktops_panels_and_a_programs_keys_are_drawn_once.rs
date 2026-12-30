@@ -16,7 +16,9 @@ fn on_e_paper_the_desktops_panels_and_a_programs_keys_are_drawn_once() {
         tap(host, "#desktop.status");
     });
     host.settles_at_once("the Status panel closing", |host| host.key("Escape"));
-    host.settles_at_once("a session's New menu opening", |host| tap(host, NEW));
+    host.settles_at_once("a session's menu opening", |host| {
+        tap(host, "#dock.joined:2/files.menu");
+    });
     host.key("Escape");
     host.settles_at_once("a tap into the files' filter", |host| {
         tap(host, "SearchInput \"Filter files\"");

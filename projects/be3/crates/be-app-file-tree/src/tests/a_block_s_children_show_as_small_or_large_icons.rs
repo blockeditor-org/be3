@@ -1,47 +1,28 @@
+use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::Key;
+use be_type_workspace::FolderContent;
 
 use super::*;
 
-/// My files holding a folder that holds a few blocks, zoomed into the folder.
-pub(super) fn zoomed_into_a_folder(fixture: &mut Fixture) -> (Uuid, Vec<Uuid>) {
-    containers_hold_blocks(fixture);
-    let folder = Uuid::from_u128(4);
-    let inside: Vec<_> = ["Plans", "Budget", "Photos", "Notes", "Roadmap"]
+/// A folder, and the few blocks it holds.
+pub(super) fn projects() -> (BlockInfo, Vec<BlockInfo>) {
+    let folder = named_block(4, FolderContent::CONTENT_TYPE, MY_FILES, "Projects");
+    let inside = ["Plans", "Budget", "Photos", "Notes", "Roadmap"]
         .into_iter()
         .enumerate()
-        .map(|(at, name)| named_block(10 + at as u128, PLAIN, folder, name))
+        .map(|(at, name)| named_block(10 + at as u128, PLAIN, folder.id, name))
         .collect();
-    let listed = folder_of(fixture, 4, "Projects", inside.clone());
-    my_files(fixture, vec![listed]);
-    fixture.settle();
-    // A view that kept the folder zoomed into reopens there.
-    if !fixture.test.shown("file-tree.here") {
-        fixture.test.click(format!("file-tree.{folder}.row"));
-    }
-    fixture
-        .host
-        .set_blocks(be_sdk_beui::BlockQuery::References(folder), inside.clone());
-    fixture.settle();
-    assert_eq!(fixture.test.label("file-tree.here"), "Projects");
-    (folder, inside.iter().map(|block| block.id).collect())
-}
-
-fn show(fixture: &mut Fixture, label: &str) {
-    fixture.test.click("file-tree.view");
-    fixture.settle();
-    fixture.click_item(label);
+    (folder, inside)
 }
 
 #[test]
 fn a_block_s_children_show_as_small_or_large_icons() {
-    let mut fixture = editor();
-    let (_, inside) = zoomed_into_a_folder(&mut fixture);
-    let [plans, budget, photos, ..] = inside[..] else {
-        unreachable!()
-    };
+    let (folder, inside) = projects();
+    let [plans, budget, photos] = [0, 1, 2].map(|at: usize| inside[at].id);
+    let mut fixture = page(folder, inside);
     let tree_row = fixture.row(plans);
 
-    show(&mut fixture, "Small icons");
+    fixture.show_as("small-icons");
     let (first, second) = (fixture.row(plans), fixture.row(budget));
     assert!(
         first.top() == second.top() && first.right() < second.left(),
@@ -50,7 +31,7 @@ fn a_block_s_children_show_as_small_or_large_icons() {
     assert_ne!(first, tree_row);
     fixture.test.snapshot("a_folder_s_children_as_small_icons");
 
-    show(&mut fixture, "Large icons");
+    fixture.show_as("large-icons");
     let large = fixture.row(plans);
     assert!(
         large.width() > first.width() && large.height() > first.height(),
@@ -77,7 +58,7 @@ fn a_block_s_children_show_as_small_or_large_icons() {
     fixture.settle();
     assert_eq!(fixture.opened(), vec![photos]);
 
-    show(&mut fixture, "Tree");
+    fixture.show_as("tree");
     assert_eq!(
         fixture.row(plans),
         tree_row,

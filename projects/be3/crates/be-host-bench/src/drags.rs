@@ -103,8 +103,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     let author = Author::of(server.account, &phrase)?;
     let file = settings.out.join("documents.block");
     std::fs::write(&file, large_and_small(ITEMS, &author)).map_err(|error| error.to_string())?;
-    host.click("#file-tree.new")?;
-    host.click("MenuItem \"New in My files…\"")?;
+    host.files_does("new")?;
     host.wait("#picker.new.import")?;
     host.within(
         LONG,

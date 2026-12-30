@@ -264,7 +264,7 @@ pub(crate) enum EntryKind {
         badge: Memo<Option<Badge>>,
         on_close: Option<Callback<()>>,
         on_add: Option<Callback<()>>,
-        back_closes: bool,
+        back_closes: Memo<bool>,
         opens_in: Option<DockOpensIn<DockId>>,
         path: Memo<Vec<DockPathPlace>>,
         on_path: Option<Callback<usize>>,
@@ -477,7 +477,8 @@ where
 /// A tab is closed when it stops being declared, even for a moment (a `Show` that flips, a
 /// `ForEach` rebuilt from new keys), losing its place, history and panel. `on_close` gives it a
 /// close button and has the caller stop declaring it: back leaves a page over another out of sight
-/// until then, however long it takes, so a tab whose caller may refuse says `back_closes=false`. `on_add` has a stacked dock offer to add
+/// until then, however long it takes. A tab whose caller may refuse says `back_closes=false`, also only
+/// once it was asked, and then stands beside. `on_add` has a stacked dock offer to add
 /// another document beside it, in its switcher and to a swipe past the last, and asks the caller for
 /// one.
 ///
@@ -491,8 +492,8 @@ where
 /// `back_closes=false` keeps back from closing the tab as it leaves it (a program's window, whose
 /// close ends the program, or asks first). `opens_in` names the open document whose tab this one is added to, after it, beside
 /// it or over it, rather than as a tab of its own; it counts only as the tab is added.
-/// `path` is the places above this one, from the outermost, which a bar with room and the switcher
-/// show before its name; left out, they are the pages it lies over. A pick of one tells `on_path` which, which may
+/// `path` is the places above this one, from the outermost, which its tab, while it is
+/// shown and there is room, and the switcher show before its name; left out, they are the pages it lies over. A pick of one tells `on_path` which, which may
 /// be gone by then.
 /// `see_through` shows what is drawn under the dock, so nothing fills behind it and it never floats
 /// into a window. `group` names which tabs are one app's, for `next_of_group`.
@@ -514,7 +515,7 @@ pub fn DockTab(
     #[prop(default = None)] badge: Prop<Option<Badge>>,
     on_close: Option<Callback<()>>,
     on_add: Option<Callback<()>>,
-    #[prop(default = true)] back_closes: bool,
+    #[prop(default = true)] back_closes: Prop<bool>,
     opens_in: Option<DockOpensIn<DockId>>,
     #[prop(default = Vec::new())] path: Prop<Vec<DockPathPlace>>,
     on_path: Option<Callback<usize>>,
@@ -537,7 +538,7 @@ pub fn DockTab(
             badge: badge.memo(),
             on_close,
             on_add,
-            back_closes,
+            back_closes: back_closes.memo(),
             opens_in,
             path: path.memo(),
             on_path,

@@ -2,6 +2,7 @@ use be_sdk::wgpu;
 use std::any::Any;
 use std::collections::HashMap;
 
+use be_sdk::be_block_content::BlockContent;
 use be_sdk::{
     App, Frame, Input, Module, Opening, PaintTarget, ShownView, SurfaceRect, TimedInput,
     ViewHandler, ViewRef,
@@ -131,6 +132,16 @@ impl ViewHandler for TriangleViews {
             Input::Key(stroke) if stroke.pressed => {
                 if stroke.key == Some(be_sdk::Key::P) {
                     region.editor.request_paste();
+                }
+                // What the block holds, as a page over it: any app asks for one like this.
+                if stroke.key == Some(be_sdk::Key::O) {
+                    let block = region.editor.block_id();
+                    region.editor.open(be_sdk::OpenRequest {
+                        editor: Some(be_sdk::be_block::FILES_EDITOR),
+                        page: Some(be_sdk::PagePlace::Over),
+                        keyboard: true,
+                        ..be_sdk::OpenRequest::of(block, TriangleContent::CONTENT_TYPE)
+                    });
                 }
                 if stroke.key == Some(be_sdk::Key::A) {
                     self.animated.insert(region.id());

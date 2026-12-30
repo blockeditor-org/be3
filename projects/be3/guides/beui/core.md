@@ -685,6 +685,8 @@ and `html-test`) has no live page and leaves the order as given.
 - Whatever layout decides may come a frame late ([Measurement](#measurement)).
 - On HTML the browser owns focus: `set_focus` and `focused` bindings go through
   DOM focus, so focus has moved only once code hears so.
+- A node built with `focused` leaves the focus to one within it that was built with
+  it too (a row made with the field for its name); set true later, it takes it.
 - Each core does the best its platform allows: the browser's selection, find in
   page and scrolling into view; native's frame-perfect layout.
 - Every feature exists on both. Where HTML cannot do it yet, its body is a

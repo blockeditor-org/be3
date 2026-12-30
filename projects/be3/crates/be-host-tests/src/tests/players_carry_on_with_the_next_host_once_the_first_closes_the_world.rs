@@ -13,12 +13,12 @@ fn players_carry_on_with_the_next_host_once_the_first_closes_the_world() {
     let mut laptop = HostTest::device(&dev);
 
     // An organization whose links admit anyone with an account, as a game's would.
-    laptop.click("#file-tree.host-menu");
+    files_does(&mut laptop, "host-menu");
     laptop.click("#host.menu.switch-organization");
     laptop.click("TextInput \"Organization name\"");
     laptop.type_text("Studio");
     laptop.click("Button \"Create\"");
-    laptop.wait("#file-tree.host-menu");
+    laptop.wait("#file-tree.filter");
     open_settings(&mut laptop);
     laptop.click("#settings.organization");
     laptop.click("#settings.organization.share-links");
@@ -30,10 +30,10 @@ fn players_carry_on_with_the_next_host_once_the_first_closes_the_world() {
     laptop.click("Tab \"Files\"");
     // Paired once the laptop is in the organization, the phone opens it too.
     let mut phone = laptop.another_device();
-    phone.click("#file-tree.host-menu");
+    files_does(&mut phone, "host-menu");
     phone.click("#host.menu.switch-organization");
     phone.click("Button \"Studio\"");
-    phone.wait("#file-tree.host-menu");
+    phone.wait("#file-tree.filter");
     add_to_my_files(&mut laptop, "Counter");
     hosts(&mut laptop, true);
 

@@ -604,10 +604,11 @@ pub(crate) fn FrameMenu(
     let session = create_memo(move || docked.get() && watched.with(Watched::is_session));
     let framed = create_memo(move || bar.get().framed);
     // On a phone the frame draws no bar of its own, whose actions it answers all the same.
-    let live = create_memo(move || {
-        !session.get() && (shown.get() || (on_phone.get() && framed.get()) || docked.get())
-    });
+    let menued =
+        create_memo(move || shown.get() || (on_phone.get() && framed.get()) || docked.get());
+    let live = create_memo(move || !session.get() && menued.get());
     let answering = create_memo(move || live.get() || framed.get());
+    let own_history = state(editor).own_history;
     let state = create_signal(BarState::default());
     let actions = frame_actions(
         editor,
@@ -637,22 +638,36 @@ pub(crate) fn FrameMenu(
         _zoom: _,
     } = actions;
     let menu = create_memo(move || {
-        if !live.get() {
+        if !menued.get() {
             return Vec::new();
         }
-        let mut listed: Vec<MenuNode> = content
-            .iter()
-            .flat_map(|content| {
-                [&content.rename, &content.undo, &content.redo]
-                    .into_iter()
-                    .chain(&content.share)
-            })
-            .chain([&palette])
-            .map(MenuNode::action)
-            .collect();
-        listed.push(MenuNode::Separator);
-        listed.extend(items.get());
-        listed.push(MenuNode::Separator);
+        // A view a shell keeps is no document of the person's to rename or share: what its editor
+        // adds is all there is, and the steps of a history of its own.
+        if session.get() {
+            let mut listed = items.get();
+            listed.push(MenuNode::Separator);
+            let steps = content.iter().filter(|_| own_history.with(Option::is_some));
+            let steps = steps.flat_map(|content| [&content.undo, &content.redo]);
+            listed.extend(steps.map(MenuNode::action));
+            return tidy_menu(listed);
+        }
+        let of_block = content.iter().flat_map(|content| {
+            [&content.rename, &content.undo, &content.redo]
+                .into_iter()
+                .chain(&content.share)
+        });
+        let of_block = of_block.chain([&palette]).map(MenuNode::action).collect();
+        let mut parts = [of_block, items.get()];
+        // One with a history of its own is about more than its block, so what it adds comes first,
+        // also of what a narrow bar has room to pin.
+        if own_history.with(Option::is_some) {
+            parts.reverse();
+        }
+        let mut listed = Vec::new();
+        for part in parts {
+            listed.extend(part);
+            listed.push(MenuNode::Separator);
+        }
         listed.extend(exports.iter().map(MenuNode::action));
         listed.push(MenuNode::Separator);
         listed.push(MenuNode::action(&details));

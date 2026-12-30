@@ -8,28 +8,14 @@ fn a_block_shown_on_the_desktop_opens_in_its_own_window() {
 
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                block_id: first,
-                block_type: SHOWN_TYPE,
-                via: None,
-                editor: None,
-                at: None,
-                keyboard: false,
-            },
+            open: be_sdk_beui::OpenRequest::of(first, SHOWN_TYPE),
             from: None,
         }),
     ));
     fixture.settle();
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                block_id: second,
-                block_type: SHOWN_TYPE,
-                via: None,
-                editor: None,
-                at: None,
-                keyboard: false,
-            },
+            open: be_sdk_beui::OpenRequest::of(second, SHOWN_TYPE),
             from: None,
         }),
     ));
