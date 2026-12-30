@@ -244,8 +244,15 @@ and a key sealed by a member who is not a contact, open only from a sender the
 organization's log names, with the keys it names, and are taken only once the
 block's log names that sender with Edit or above (`Peer::settle_escrowed`); a
 root taken that way from a member, for a block the device pinned nothing else
-for, is weak (`RootPin::Weak`): shown unverified, never passed on, its key
-untrusted. A device hands a key on with a root only when it holds that root
+for, is weak (`RootPin::Weak`): shown unverified, never passed on. A key taken
+that way is read with but untrusted, so nothing is sealed under it, until the
+block's log vouches for it (`KeyBook::open_by_log`): a log checked from a root
+the device pinned, that hides no lowering or retirement, holds the head the key
+names, and grants the sender, by the identity key that opened the seal, Edit or
+above both as of that head and now. It is its managers' word on who edits the
+block, and with which keys, so an editor writes under a key made by one they
+never met. A key the log doesn't vouch for is judged again as more of the log
+is read or its root is pinned. A device hands a key on with a root only when it holds that root
 pinned in full (`KeyBook::carried_plain`).
 
 Records after the root: bans (`Record::Ban`: an account barred from joining a
@@ -569,9 +576,10 @@ it `partial`. How each check reads one:
   and is taken only if `Peer::held_above` finds them holding Edit on a block
   above, by the paths of those blocks the server serves, which for a reader
   below Edit it picks too. So for a reader below Edit the sender check is in
-  effect a verified contact check. Accepted ("Accepted limits"): a reader below Edit seals, wraps and
-  writes content under nothing, though it relays its presence under such a
-  key.
+  effect that they are a contact or once held Edit ("Accepted limits"). A key
+  from one who is no contact only opens what is read: a path that hides a
+  lowering vouches for no such key, so the reader relays no presence under it
+  until they are served the whole log.
 - What a path still reveals, accepted: the log's length and where each
   lowering sits; the whole level history of each sealer and of the chain of
   signers behind them; who signed each opening; of the organization's log, the
@@ -790,8 +798,10 @@ names the organization's head in its signed record (`EscrowKey::head`).
   organization's log names an administrator at its head now. Any other key
   only from a contact the block's log gives Edit or above, or the
   organization's log has administer it, as of the head the key names, or as
-  of the log's head here when this device's log does not reach that head or
-  the key names none (with no log read this run, as of the kept head); a data
+  of the log's head here when the key names none (with no log read this run, as
+  of the kept head). One naming a head this device's log does not reach is only
+  read with until the log reaches it: a withheld revocation of its sender may
+  lie before that head. A data
   key only from an administrator, as only the settings' are sealed to anyone; one the block's log names but not by then held nothing
   (`KeyBook::sender_may`). From a contact the block's log never names, a key
   only once this device found, as that key arrived, the contact holding Edit
@@ -932,8 +942,8 @@ opens it and makes nobody a contact, so it is no `LinkKind` of the contact link 
   was made. Later epochs reach an opener through key work's `unsealed`, as any grantee: their
   grant names their keys, so an editor's `tend` seals to them by the block's log. Their
   device takes that seal by the keys the block's log names for its sender, when no contact or
-  organization log names them (`KeyBook::log_names_editor`, then `Peer::settle_escrowed`
-  checks the sender's Edit in the log); `refresh_keys` reads such a block's log first. An
+  organization log names them (`KeyBook::log_names_editor`, `KeyBook::open_by_log`);
+  `refresh_keys` reads such a block's log for it. An
   opener after a rotation so waits for an editor to come online.
 - **Revoking one** (`Peer::revoke_share_link`): a share link record closing it, by a manager.
   Every grant made through it falls in the log (`check_log`), even where a manager had given
@@ -1339,13 +1349,15 @@ who lost access. Cited from code by these names.
   of each block whose root it pinned before taking a contact's later seals of
   it), so a contact, with the server, can hand a device new to a block a key
   of it naming any heads.
-- **A reader below Edit checks a sealer only as a contact.** The server picks
+- **A reader below Edit checks a sealer only by its path.** The server picks
   whom a path proves, so it can reduce a sealer's revocation (the reader sees
   that someone was lowered, not whom). A revoked editor, with the server, can
-  hand such a reader a made-up key naming the head now: the reader writes
-  content under nothing by a partial log, but relays its presence and cursors
-  under it. Refusing such seals would refuse every honest epoch from an editor
-  granted before any revocation
+  hand such a reader a made-up key naming the head now. From one who is no
+  contact the reader only opens with it. From a contact it is trusted: the
+  reader relays its presence and cursors under it, and the key stays trusted
+  once the whole log is served, so a device shown such a path writes content
+  under it when it may edit. Refusing such seals would refuse every honest
+  epoch from an editor granted before any revocation
   (projects/be3/decisions/editors_are_served_whole_access_logs.md).
 - **Stale heads on making.** A key minted on a device whose logs are stale
   names those stale heads: current only on devices behind as far.

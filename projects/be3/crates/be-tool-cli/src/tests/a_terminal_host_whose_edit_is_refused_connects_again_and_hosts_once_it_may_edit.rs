@@ -80,6 +80,13 @@ async fn refused() {
                 viewer.hosts_present() == 1
             })
             .await;
+        // Either end may have made the key they write under now, and the two are no contacts.
+        viewer.run("echo again-$((1+1))").await;
+        viewer
+            .until("read the shell's answer", |viewer| {
+                viewer.answered("again-2")
+            })
+            .await;
         stop.send(()).unwrap();
     });
     served.unwrap();
