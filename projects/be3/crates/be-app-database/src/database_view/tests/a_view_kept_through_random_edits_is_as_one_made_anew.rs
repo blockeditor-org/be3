@@ -227,12 +227,14 @@ impl Edited {
             _ => match self.fixture.view_state().filters.iter().next() {
                 Some(filter) => DatabaseView::remove_filter(filter.id),
                 None => {
+                    let Some(field) = field else { return };
                     let condition = match self.numbers.below(3) {
                         0 => FilterCondition::IsSet,
                         1 => FilterCondition::IsEmpty,
-                        _ => FilterCondition::Contains("a".into()),
+                        _ => FilterCondition::Contains,
                     };
-                    DatabaseView::add_filter(field, condition, []).1
+                    let value = DatabaseValue::String("a".into());
+                    DatabaseView::add_filter(field, condition, [value]).1
                 }
             },
         };
