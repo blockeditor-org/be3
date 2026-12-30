@@ -192,6 +192,13 @@ impl Walk {
             let held = be_type_workspace::FolderContent::decode(held.bytes());
             let mut notes = [None; 3];
             for block in held.expect("the folder decodes").root().blocks() {
+                let block = match shared.graph.scope_of(folder) {
+                    Some(scope) => {
+                        let role = be_sdk_api::BlockIdRole::Existing;
+                        shared.graph.to_real(scope, block, role)
+                    }
+                    None => block,
+                };
                 let Some(node) = shared.graph.get(block) else {
                     return false;
                 };
@@ -629,10 +636,11 @@ impl Walk {
         self.rest();
         let (checkout, held) = (self.checkout, &self.held);
         let texts = held.changes[&held.shown].texts.as_ref();
-        let state = with_shared(|shared| checkout_state(shared, checkout)).flatten();
-        assert_eq!(state.expect("it is open").branch, held.shown);
+        let told = format!("reads {texts:?} on {} after {:?}", held.shown, self.told);
+        wait_until(&told, |shared| {
+            checkout_state(shared, checkout).is_some_and(|state| state.branch == held.shown)
+        });
         if let Some(texts) = texts {
-            let told = format!("on {} after {:?}", held.shown, self.told);
             assert_eq!(self.read(), *texts, "{told}");
         }
         for (name, change) in &held.changes {
