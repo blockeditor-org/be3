@@ -65,11 +65,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
 
 impl Host {
     fn sets_glass(&mut self, on: &str) -> Result<(), String> {
-        self.run(&["tap", "#dock.menu"])?;
-        let account = "#dock.menu.child.file-tree.host-menu";
-        self.run(&["wait", account])?;
-        self.run(&["pause", "1000"])?;
-        self.run(&["tap", account])?;
+        self.run(&["tap", "#file-tree.host-menu"])?;
         self.run(&["wait", "#host.menu.settings"])?;
         self.run(&["tap", "#host.menu.settings"])?;
         self.run(&["wait", "#settings.display"])?;
