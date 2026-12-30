@@ -32,7 +32,6 @@ struct Database
   1 schema
   2 prefix
   3 rows
-  4 grown
 
 struct DatabaseBlockOptions
   1 block_type

@@ -138,10 +138,10 @@ How the model works:
   `0..len`, list slots in stored order) and ids, so replicas that load the same
   commit apply the same order without them.
 - **Derived ids.** Anything two peers may create at once for the same purpose
-  (a database row past the end, a canvas component for a schema) takes an id
+  (a canvas component for a schema) takes an id
   derived from what it is for, so the second insert is refused and its edits
-  land on the first. Where what had the id may be gone but still named elsewhere, the id also
-  counts what was made (`Database::grown`), or something new would be taken for it.
+  land on the first. What may be gone and still be named elsewhere has a random id instead (a
+  database's row), or something new would be taken for it.
 - **Offline merge** (`Document::merge`) matches objects by id across the three
   versions and merges each field on its own; list order merges like
   `merge_slices` once moved items are taken out and put back after their
