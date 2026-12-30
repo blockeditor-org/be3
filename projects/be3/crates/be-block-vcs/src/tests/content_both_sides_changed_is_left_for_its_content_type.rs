@@ -23,9 +23,7 @@ fn content_both_sides_changed_is_left_for_its_content_type() {
         vec![ContentMerge {
             block: note,
             content_type: CONTENT,
-            base: base.entries[&note].content.clone(),
-            ours: ours.entries[&note].content.clone(),
-            theirs: theirs.entries[&note].content.clone(),
+            sides: Conflict::between(ConflictKind::Content, note, &base, &ours, &theirs),
         }]
     );
     assert_eq!(
