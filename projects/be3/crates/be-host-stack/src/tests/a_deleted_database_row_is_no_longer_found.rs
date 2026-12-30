@@ -4,6 +4,7 @@ use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 use be_type_workspace::WorkspaceContent;
 
 use crate::search::SearchAsk;
+use be_type_database::database::Made;
 
 /// Waits until a search for `text` answers exactly `blocks`, every queued edit indexed.
 fn finds(text: &str, blocks: &[Uuid]) {
@@ -37,7 +38,12 @@ fn a_deleted_database_row_is_no_longer_found() {
         is_known(WorkspaceContent::CONTENT_TYPE)
     });
     let title = Uuid::from_u128(1);
-    let row = |text: &str| Database::add_row([(title, DatabaseValue::String(text.into()))]);
+    let row = |text: &str| {
+        Database::add_row(
+            Made::default(),
+            [(title, DatabaseValue::String(text.into()))],
+        )
+    };
     let (_, plumber) = row("Call the plumber");
     let (_, roof) = row("Patch the roof");
     let mut database = DatabaseContent::default();

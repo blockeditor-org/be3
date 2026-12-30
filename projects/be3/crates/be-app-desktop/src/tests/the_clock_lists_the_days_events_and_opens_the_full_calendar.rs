@@ -5,6 +5,7 @@ use be_type_database::database_view::DatabaseViewContent;
 
 use super::*;
 use be_sdk_beui::be_block_content::be_block_model::BlockRef;
+use be_type_database::database::Made;
 
 #[test]
 fn the_clock_lists_the_days_events_and_opens_the_full_calendar() {
@@ -41,16 +42,22 @@ fn the_clock_lists_the_days_events_and_opens_the_full_calendar() {
     let today = clock::today().days();
     let at = |day: i64, hour: i64| DatabaseValue::LocalDateTime((day * 24 + hour) * 60);
     for (hour, title) in [(14, "Dentist"), (9, "Standup")] {
-        let (_, add) = Database::add_row([
-            (starts, at(today, hour)),
-            (name, DatabaseValue::String(title.to_owned())),
-        ]);
+        let (_, add) = Database::add_row(
+            Made::default(),
+            [
+                (starts, at(today, hour)),
+                (name, DatabaseValue::String(title.to_owned())),
+            ],
+        );
         fixture.test.edit::<DatabaseContent>(Some(database), &add);
     }
-    let (_, tomorrow) = Database::add_row([
-        (starts, at(today + 1, 1)),
-        (name, DatabaseValue::String("Tomorrow's talk".to_owned())),
-    ]);
+    let (_, tomorrow) = Database::add_row(
+        Made::default(),
+        [
+            (starts, at(today + 1, 1)),
+            (name, DatabaseValue::String("Tomorrow's talk".to_owned())),
+        ],
+    );
     fixture
         .test
         .edit::<DatabaseContent>(Some(database), &tomorrow);

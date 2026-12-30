@@ -3,7 +3,9 @@ use super::*;
 #[tokio::test]
 async fn rows_are_added_filtered_changed_and_given_pages() {
     let harness = Harness::start().await;
-    let tracker = Tracker::new(harness.owner().await, sources());
+    let owner = harness.owner().await;
+    let account = owner.account();
+    let tracker = Tracker::new(owner, sources());
     let board = board(&tracker).await;
 
     let made = tracker
@@ -17,6 +19,8 @@ async fn rows_are_added_filtered_changed_and_given_pages() {
         .unwrap();
     assert!(made.id.starts_with("BE-"), "{}", made.id);
     assert_eq!(made.title, "Fix the login");
+    let by = made.made.as_ref().and_then(|made| made.by);
+    assert_eq!(by, Some(account));
     let launch = made.field("Project").unwrap().links[0].0.clone();
     assert!(launch.starts_with("PR-"), "{launch}");
     assert_eq!(
