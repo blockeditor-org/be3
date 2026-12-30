@@ -2147,6 +2147,14 @@ impl Session<'_> {
             self.version_failures,
             jitter(),
         );
+        for checkout in std::mem::take(&mut self.versions.unfinished) {
+            set_busy(self.shared, checkout, true, None);
+            let sealed = self.replicas.seal_all();
+            let (peer, shared) = (self.peer, self.shared);
+            let (tasks, calls) = (&self.tasks.0, &self.calls.0);
+            self.served
+                .version(peer, shared, tasks, calls, checkout, None, sealed);
+        }
     }
 
     /// Writes what waits to be written, answering whether it could (`write_now`).
@@ -3774,6 +3782,7 @@ impl Ran<'_> {
     async fn run(&mut self, command: Command) -> bool {
         if let Command::Version { block, command } = command {
             self.version(block, command);
+            self.done(false);
             return true;
         }
         let quiet = command.changes_nothing();
@@ -3830,9 +3839,9 @@ impl Ran<'_> {
     }
 
     /// A version command: the loop has the open replicas seal, so it reads what they hold, and the
-    /// lane does the rest, which waits for those seals, reads and writes the server between steps; it reaches the
-    /// replicas through the loop (`version::Reach`), so the loop and other blocks never wait on
-    /// the server for it.
+    /// lane does the rest, which waits for those seals, reads and writes the server between steps;
+    /// it reaches the replicas through the loop (`version::Reach`), so the loop and other blocks
+    /// never wait on the server for it.
     fn version(&mut self, block: Uuid, command: be_sdk_api::VersionCommand) {
         set_busy(self.shared, block, true, None);
         crate::changes::wake();
@@ -3843,10 +3852,9 @@ impl Ran<'_> {
             self.tasks,
             self.calls,
             block,
-            command,
+            Some(command),
             sealed,
         );
-        self.done(false);
     }
 
     /// Counts a command as carried out, one that changes nothing the person made if `quiet`.

@@ -3598,6 +3598,10 @@ pub mod blocks {
         CreateBranch {
             name: String,
         },
+        /// Lets go of what was changed on a branch that is gone.
+        Discard {
+            branch: String,
+        },
         Merge {
             branch: String,
         },
@@ -6331,6 +6335,7 @@ impl blocks::embed::Call {
                 VersionCommand::Finish { description: value }
                 | VersionCommand::Switch { branch: value }
                 | VersionCommand::CreateBranch { name: value }
+                | VersionCommand::Discard { branch: value }
                 | VersionCommand::Merge { branch: value }
                 | VersionCommand::NewCheckout { branch: value } => string(value),
                 VersionCommand::Adopt { .. }

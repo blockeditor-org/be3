@@ -402,7 +402,14 @@ fn BranchLine(editor: Editor, blocked: Memo<bool>, row: ReadSignal<BranchRow>) -
         1 => "1 changed file not saved as a version".to_owned(),
         count => format!("{count} changed files not saved as a version"),
     });
-    let (switched, merged) = (name.clone(), name.clone());
+    let (switched, merged, thrown) = (name.clone(), name.clone(), name.clone());
+    let gone = create_memo(move || row.with(|(of, current)| of.head.is_none() && !current));
+    let discard = move || {
+        editor.version(VersionCommand::Discard {
+            branch: thrown.clone(),
+        });
+    };
+    let discard_test_id = format!("checkout.discard.{name}");
     let merge = move || {
         editor.version(VersionCommand::Merge {
             branch: merged.clone(),
@@ -431,6 +438,14 @@ fn BranchLine(editor: Editor, blocked: Memo<bool>, row: ReadSignal<BranchRow>) -
                 </List>
             </ListItem>
             <Toolbar label="Branch" wrap=true>||
+                <Show value={gone}>
+                    <Button
+                        label="Discard"
+                        disabled={blocked}
+                        @test_id={discard_test_id.clone()}
+                        on_click={discard.clone()}
+                    />
+                </Show>
                 <Show value={mergeable}>
                     <Button
                         label="Combine into this"
