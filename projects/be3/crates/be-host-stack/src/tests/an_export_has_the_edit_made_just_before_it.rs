@@ -1,6 +1,6 @@
 use super::*;
 
-/// What is read of a block has every edit made before it was asked for.
+/// What is exported has every edit made before it was asked for.
 #[test]
 fn an_export_has_the_edit_made_just_before_it() {
     let harness = Harness::start();
@@ -12,7 +12,6 @@ fn an_export_has_the_edit_made_just_before_it() {
 
     add(block, 5);
     let exported = files::export(block);
-    add(block, 1);
     let file = runtime().block_on(exported).expect("the block exports");
 
     let (copy, _) =

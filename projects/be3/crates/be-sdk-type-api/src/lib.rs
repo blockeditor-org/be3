@@ -72,6 +72,9 @@ pub mod types {
     pub struct Description {
         pub derived: crate::Entries,
         pub references: Vec<uuid::Uuid>,
+        /// Why the module does not read all of the content (`BlockContent::misread`), which may
+        /// then reference more.
+        pub misread: Option<Misread>,
     }
 
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]

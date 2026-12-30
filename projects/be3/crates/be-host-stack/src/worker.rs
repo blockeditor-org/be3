@@ -33,6 +33,7 @@ mod served;
 mod uploads;
 
 use served::Served;
+pub(crate) use uploads::Adding;
 use uploads::Uploads;
 
 const RECONNECT_FIRST: Duration = Duration::from_millis(500);
@@ -145,9 +146,6 @@ pub(super) enum Command {
         block: Uuid,
         content_type: Uuid,
         change: Change,
-        /// A `Replace` that puts a copy in place (`crate::replace_with_copy`): the source to copy
-        /// into the new id once the type made the change.
-        copying: Option<Uuid>,
         reply: crate::ChildReply,
     },
     Attach {
@@ -195,12 +193,6 @@ pub(super) enum Command {
     Reads {
         kind: Uuid,
         layers: Vec<Vec<u8>>,
-    },
-    Duplicate {
-        from: Uuid,
-        to: Uuid,
-        content_type: Uuid,
-        metadata: BlockMetadata,
     },
     Replace {
         block: Uuid,
@@ -305,7 +297,6 @@ impl Command {
             Command::HoldClock(..) => "hold clock",
             Command::OfflineChoices(..) => "offline choices",
             Command::Reads { .. } => "reads",
-            Command::Duplicate { .. } => "duplicate",
             Command::Replace { .. } => "replace",
             Command::Flush(..) => "flush",
             Command::Keep(..) => "keep",
@@ -345,8 +336,8 @@ impl Command {
     }
 
     /// Whether the command reaches only the blocks it names (`needs`), so it may run while the
-    /// lane holds others (`Served`). The rest, which may reach a whole tree (a version command,
-    /// an import), wait for the lane to be empty.
+    /// lane holds others (`Served`), or changes none. The rest, which may reach a whole tree (a
+    /// version command, an import), wait for the lane to be empty.
     fn order_safe(&self) -> bool {
         if self.stands_alone() {
             return true;
@@ -375,7 +366,7 @@ impl Command {
                 | Command::Create { .. }
                 | Command::SetParent { .. }
                 | Command::Define { .. }
-                | Command::Duplicate { .. }
+                | Command::ChangeChild { .. }
         )
     }
 
@@ -430,7 +421,6 @@ impl Command {
                     .flatten()
                     .collect()
             }
-            Command::Duplicate { from, to, .. } => vec![*from, *to],
             command => command.subject().into_iter().collect(),
         }
     }
@@ -455,7 +445,6 @@ impl Command {
             | Command::UnwatchVersion(block) => Some(*block),
             Command::Call(call) => call.ask.block,
             Command::Loop(ask, _) => ask.block,
-            Command::Duplicate { to, .. } => Some(*to),
             Command::Close(block) => Some(*block),
             #[cfg(test)]
             Command::Presence { block, .. }
@@ -556,11 +545,8 @@ pub struct Shared {
     /// (`after_order`), a change behind a closing replica that waits for it too
     /// (`Wanted::after_closing`), one behind an upload or the lane (`Uploads::defer`,
     /// `Served::defer`), and one waiting for the outbox to drain (`Tasks::sent`). A stopped clock's frame does not
-    /// wait for these (`finish_commands`); while one waits for the outbox, the worker runs nothing
-    /// else, so neither does it wait for the commands behind it (`outbox_wait`).
+    /// wait for these (`finish_commands`).
     pub held_for_server: usize,
-    /// Whether the worker is waiting for the outbox to drain before it carries out a command.
-    pub outbox_wait: bool,
     /// How many commands the page has sent: those the worker has not finished
     /// (`Seen::done`) are pending.
     pub sent: Arc<std::sync::atomic::AtomicUsize>,
@@ -1526,8 +1512,8 @@ impl Session<'_> {
                         flushes: &mut flushes,
                         tasks: &self.tasks.0,
                         served: &mut self.served,
+                        uploads: &mut self.uploads,
                         calls: &self.calls.0,
-                        changed: self.changed,
                     };
                     let mut next = Some(command);
                     let mut applied = false;
@@ -1551,7 +1537,7 @@ impl Session<'_> {
                                 ran.done(false);
                             }
                             Command::Import(blocks) => {
-                                self.uploads.add(blocks);
+                                ran.uploads.adding().add(blocks, None);
                                 ran.done(false);
                             }
                             Command::Keep(done) => {
@@ -1574,8 +1560,7 @@ impl Session<'_> {
                                 after_order.push(command);
                             }
                             command => {
-                                if let Some(command) = admit(&mut self.uploads, ran.served, command)
-                                {
+                                if let Some(command) = admit(ran.uploads, ran.served, command) {
                                     applied |= ran.carry_out(command).await;
                                 }
                             }
@@ -1596,12 +1581,12 @@ impl Session<'_> {
                         flushes: &mut flushes,
                         tasks: &self.tasks.0,
                         served: &mut self.served,
+                        uploads: &mut self.uploads,
                         calls: &self.calls.0,
-                        changed: self.changed,
                     };
                     let mut applied = false;
                     let mut held = Vec::new();
-                    for command in self.uploads.runnable() {
+                    for command in ran.uploads.runnable() {
                         if seals_first(&command) && order_pending(ran.replicas, ran.wanted) {
                             held.push(command);
                         } else if let Some(command) = ran.served.defer(command) {
@@ -1701,8 +1686,8 @@ impl Session<'_> {
                         flushes: &mut flushes,
                         tasks: &self.tasks.0,
                         served: &mut self.served,
+                        uploads: &mut self.uploads,
                         calls: &self.calls.0,
-                        changed: self.changed,
                     };
                     let mut held = Vec::new();
                     for command in runnable {
@@ -1853,11 +1838,6 @@ impl Session<'_> {
             }
             ready.append(&mut self.wanted.closed(self.replicas));
             ready.append(&mut self.tasks.0.outbox.borrow_mut().put_back);
-            let mut answers = Vec::new();
-            for copied in self.wanted.copied.take() {
-                ready.push(copied.command);
-                answers.push((copied.reply, copied.answer));
-            }
             if !ready.is_empty() {
                 let mut ran = Ran {
                     peer,
@@ -1868,18 +1848,15 @@ impl Session<'_> {
                     flushes: &mut flushes,
                     tasks: &self.tasks.0,
                     served: &mut self.served,
+                    uploads: &mut self.uploads,
                     calls: &self.calls.0,
-                    changed: self.changed,
                 };
                 for command in ready {
-                    if let Some(command) = admit(&mut self.uploads, ran.served, command) {
+                    if let Some(command) = admit(ran.uploads, ran.served, command) {
                         step(shared, Some(command.name()));
                         moved |= ran.carry_out(command).await;
                     }
                 }
-            }
-            for (reply, answer) in answers {
-                reply.send(answer);
             }
             if self.served.deferred() == 0 && self.uploads.deferred() == 0 {
                 self.replicas.lane_settled();
@@ -2144,7 +2121,6 @@ impl Session<'_> {
         !self.uploads.is_empty()
             || !self.served.is_empty()
             || !self.wanted.after_closing.is_empty()
-            || self.wanted.copying()
             || !self.tasks.0.outbox.borrow().put_back.is_empty()
             || self.replicas.ordering()
     }
@@ -2756,7 +2732,6 @@ pub(crate) fn moved_back(
             block: container,
             content_type,
             change: Change::Child(change),
-            copying: None,
             reply,
         });
     }
@@ -2764,12 +2739,12 @@ pub(crate) fn moved_back(
 }
 
 /// Tells the person that something they did was refused or not done, as `said`.
-pub(super) fn refused(said: String) {
+pub(crate) fn refused(said: String) {
     crate::seen::notice(crate::seen::Notice::Refused(sentence(&said)));
 }
 
 /// `said` as a sentence begins, which a block with no name may (`named_block`).
-fn sentence(said: &str) -> String {
+pub(crate) fn sentence(said: &str) -> String {
     let mut said = said.chars();
     let first = said.next().into_iter().flat_map(char::to_uppercase);
     first.chain(said).collect()
@@ -2948,7 +2923,7 @@ pub(super) fn tell(
 }
 
 /// A block as a message names it: by its name where this device knows one.
-pub(super) fn named_block(peer: &Peer<Store>, block: Uuid) -> String {
+pub(crate) fn named_block(peer: &Peer<Store>, block: Uuid) -> String {
     match peer
         .known_summary(block)
         .and_then(|summary| peer.metadata(&summary).ok())
@@ -3273,26 +3248,9 @@ pub(super) struct Wanted {
     /// were asked: each is made once it went, by one opened in its place, and holds up no other
     /// command meanwhile.
     after_closing: Vec<Command>,
-    /// What the changes that put a copy in place have the worker do next.
-    copied: std::rc::Rc<std::cell::RefCell<Vec<Copied>>>,
-    /// How many such changes are still to be answered.
-    copying: std::rc::Rc<std::cell::Cell<usize>>,
-}
-
-/// A copy to make once a container's type named it (`crate::copied_in_place`), or the source to
-/// name again, and what whoever asked hears once that is done.
-struct Copied {
-    command: Command,
-    reply: Reply<ChildAnswer>,
-    answer: ChildAnswer,
 }
 
 impl Wanted {
-    /// Whether a change that puts a copy in place is still to be answered, or its copy to be made.
-    fn copying(&self) -> bool {
-        self.copying.get() > 0 || !self.copied.borrow().is_empty()
-    }
-
     fn content_type(&self, block: Uuid) -> Option<Uuid> {
         self.open
             .get(&block)
@@ -3630,8 +3588,8 @@ struct Ran<'a> {
     flushes: &'a mut Vec<Reply<u64>>,
     tasks: &'a Tasks,
     served: &'a mut Served,
+    uploads: &'a mut Uploads,
     calls: &'a LoopCalls,
-    changed: &'a Condvar,
 }
 
 /// Whether the device is signed in and its peer attaches (`Line::Down`): soon it is online, or
@@ -3731,6 +3689,8 @@ impl Ran<'_> {
                     shared: Arc::clone(self.shared),
                     tasks: self.tasks.clone(),
                     config: Arc::clone(self.config),
+                    loops: self.calls.clone(),
+                    uploads: self.uploads.adding(),
                 };
                 self.served.call(call, at);
             }
@@ -3753,12 +3713,7 @@ impl Ran<'_> {
                 self.tasks.storage(self.peer, self.shared);
                 false
             }
-            Command::Loop(ask, work) => {
-                if let After::Outbox = ask.after {
-                    self.outbox_wait(true);
-                    self.tasks.sent(self.peer, self.shared, None).await;
-                    self.outbox_wait(false);
-                }
+            Command::Loop(_, work) => {
                 work(Here {
                     peer: self.peer,
                     replicas: self.replicas,
@@ -3802,16 +3757,6 @@ impl Ran<'_> {
             command,
         );
         self.done(false);
-    }
-
-    /// Says whether the worker waits for the outbox to drain (`Shared::outbox_wait`), waking a
-    /// frame that waits for its commands (`finish_commands`).
-    fn outbox_wait(&self, waiting: bool) {
-        self.shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .outbox_wait = waiting;
-        self.changed.notify_all();
     }
 
     /// Counts a command as carried out, one that changes nothing the person made if `quiet`.
@@ -4345,55 +4290,22 @@ async fn apply(
             block,
             content_type,
             mut change,
-            copying,
             reply,
         } => {
             let hold = open_to_change((peer, shared), wanted, replicas, block, content_type).await;
             // The type's answer is awaited beside the loop, which goes on with other commands.
-            let copy = match (&change, copying) {
-                (Change::Child(ChildChange::Replace { new, .. }), Some(source)) => {
-                    let copied = std::rc::Rc::clone(&wanted.copied);
-                    Some((source, *new, copied, std::rc::Rc::clone(&wanted.copying)))
-                }
-                _ => None,
-            };
             with_graph(shared, |graph| graph.localize(block, &mut change));
             match replicas.change_answered(block, change) {
-                Some(made) => {
-                    if let Some((.., copying)) = &copy {
-                        copying.set(copying.get() + 1);
-                    }
-                    tasks.spawn(async move {
-                        let _hold = hold;
-                        let answer = match made.await {
-                            None => ChildAnswer::Lost,
-                            Some(Changed::Locked(why)) => {
-                                ChildAnswer::Refused(Refusal::Unread(why))
-                            }
-                            Some(Changed::Not) => ChildAnswer::Refused(Refusal::Type),
-                            Some(_) => ChildAnswer::Made,
-                        };
-                        if let Some((.., copying)) = &copy {
-                            copying.set(copying.get() - 1);
-                        }
-                        let Some((source, to, copied, _)) =
-                            copy.filter(|_| answer == ChildAnswer::Made)
-                        else {
-                            return reply.send(answer);
-                        };
-                        let (command, made) =
-                            crate::copied_in_place(block, content_type, source, to);
-                        let answer = match made {
-                            true => answer,
-                            false => ChildAnswer::Refused(Refusal::Type),
-                        };
-                        copied.borrow_mut().push(Copied {
-                            command,
-                            reply,
-                            answer,
-                        });
-                    })
-                }
+                Some(made) => tasks.spawn(async move {
+                    let _hold = hold;
+                    let answer = match made.await {
+                        None => ChildAnswer::Lost,
+                        Some(Changed::Locked(why)) => ChildAnswer::Refused(Refusal::Unread(why)),
+                        Some(Changed::Not) => ChildAnswer::Refused(Refusal::Type),
+                        Some(_) => ChildAnswer::Made,
+                    };
+                    reply.send(answer);
+                }),
                 None => reply.send(ChildAnswer::Refused(Refusal::Type)),
             }
             false
@@ -4491,78 +4403,6 @@ async fn apply(
                 }
                 None => reply.send(None),
             }
-            false
-        }
-        Command::Duplicate {
-            from,
-            to,
-            content_type,
-            metadata,
-        } => {
-            let not = |error: ClientError| {
-                let named = named_block(peer, from);
-                not_made_for(format!("{named} was not copied"), &error);
-            };
-            if !be_block_type_host::is_known(content_type) || replicas.not_yet(from) {
-                if replicas.not_yet(from) {
-                    not(ClientError::NotYet(from));
-                }
-                shared
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .graph
-                    .settle(to);
-                return false;
-            }
-            let created = peer
-                .keep_creation(to, content_type, BlockParent::Detached, &metadata, false)
-                .await;
-            if let Err(error) = settled(peer, shared, Some(tasks), to, created).await {
-                not(error);
-                return false;
-            }
-            let empty = |error: ClientError| {
-                let named = named_block(peer, from);
-                not_made_for(format!("The copy of {named} is empty"), &error);
-            };
-            let shown = match replicas.is_open(from) {
-                true => replicas.content(ctx, from).await,
-                false => None,
-            };
-            if shown.is_none() && replicas.not_yet(from) {
-                empty(ClientError::NotYet(from));
-                return false;
-            }
-            let bytes = match shown {
-                Some(bytes) => Some(bytes),
-                None => stored(peer, from).await.unwrap_or_else(|error| {
-                    empty(error);
-                    None
-                }),
-            };
-            let bytes = match bytes {
-                Some(bytes) => Some(bytes),
-                None => replicas
-                    .modules
-                    .kind(content_type)
-                    .await
-                    .map(|kind| kind.blank),
-            };
-            if let Some(bytes) = bytes
-                && let Err(error) = publish_written(
-                    peer,
-                    replicas,
-                    shared,
-                    to,
-                    content_type,
-                    be_lib_parts::WrittenContent::whole(bytes),
-                )
-                .await
-            {
-                empty(error);
-            }
-            remember_head(peer, shared, to);
-            tasks.sync(peer, shared);
             false
         }
         Command::Replace {
@@ -4798,13 +4638,13 @@ async fn described(
     })
 }
 
-/// `block` was imported, or not: with it `kept` on this device, its outbox sends it once it can.
+/// `block` was imported, or not, which the person is told unless `quiet`.
 async fn imported(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
     imported: be_block_client::peer::Imported,
-    kept: bool,
+    quiet: bool,
 ) {
     match settled(peer, shared, None, block, imported).await {
         // Made here, as `create`'s blocks are: its root's index has yet to take it.
@@ -4813,9 +4653,9 @@ async fn imported(
             .unwrap_or_else(PoisonError::into_inner)
             .search
             .sealed(block),
-        Err(ClientError::Disconnected(_)) if kept => {}
+        Err(_) if quiet => {}
         Err(error) => {
-            not_made_for("Some of what was imported was not kept".to_owned(), &error);
+            not_made_for("What was just added was not kept".to_owned(), &error);
         }
     }
     remember_head(peer, shared, block);
