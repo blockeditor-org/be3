@@ -13,7 +13,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_type_infinite_canvas::{CanvasLayerMove, CanvasProfile};
-use beui::styled::{Action, Chord};
+use beui::styled::{Action, ActionBuilder, Chord};
 use uuid::Uuid;
 
 use super::grid::{GridActions, grid_actions};
@@ -141,9 +141,25 @@ impl CanvasActions {
     }
 }
 
+/// What `run` does to the canvas or its tools, unless an editor in it was entered, whose keys and
+/// tools they are from then on, though the host may not have handed it the frame yet.
+fn command(
+    state: CanvasState,
+    id: &str,
+    label: &'static str,
+    run: impl Fn() + 'static,
+) -> ActionBuilder {
+    Action::new(id, label, move || {
+        if state.focused_editor.get_untracked().is_none() {
+            run();
+        }
+    })
+}
+
 pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     let live = !state.previewing();
-    // Until the editor that was entered has the frame, whose own tools then show in place of these.
+    // They look as before until the editor that was entered has the frame, whose own tools then show
+    // in place of these, but do nothing from when it was entered (`command`).
     let taken =
         move || (state.focused_editor.get()).is_some_and(|editor| state.child_state(editor).active);
     let free = create_memo(move || live && !taken());
@@ -170,17 +186,17 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     let reorder =
         |movement: CanvasLayerMove| create_memo(move || free.get() && state.can_reorder(movement));
     let tool = |id: &str, label: &'static str, tool: Tool| {
-        Action::new(id, label, move || state.set_tool(tool))
+        command(state, id, label, move || state.set_tool(tool))
             .glyph(tool.glyph())
             .radio(create_memo(move || state.tool.get() == tool))
             .enabled(move || free.get() && tool.usable_in(state.profile.get()))
     };
     let rastering = create_memo(move || free.get() && state.profile.get() == CanvasProfile::Raster);
-    let command = |id: &str, label: &'static str, glyph: Glyph, command: CanvasCommand| {
-        Action::new(id, label, move || state.run(command)).glyph(glyph)
+    let run = |id: &str, label: &'static str, glyph: Glyph, runs: CanvasCommand| {
+        command(state, id, label, move || state.run(runs)).glyph(glyph)
     };
     let add = |id: &str, label: &'static str, glyph: Glyph, tool: Tool| {
-        Action::new(id, label, move || {
+        command(state, id, label, move || {
             let at = state
                 .take_context_position()
                 .unwrap_or_else(|| state.viewport_center());
@@ -191,20 +207,20 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     };
     let layer =
         |id: &str, label: &'static str, glyph: Glyph, movement: CanvasLayerMove, chord: Chord| {
-            Action::new(id, label, move || state.reorder(movement))
+            command(state, id, label, move || state.reorder(movement))
                 .glyph(glyph)
                 .shortcut(chord)
                 .enabled(reorder(movement))
         };
-    let cut = command("canvas.cut", "Cut", ICON_SCISSORS, CanvasCommand::Cut)
+    let cut = run("canvas.cut", "Cut", ICON_SCISSORS, CanvasCommand::Cut)
         .shortcut(Chord::ctrl(Key::X))
         .enabled(selected)
         .register();
-    let copy = command("canvas.copy", "Copy", ICON_COPY, CanvasCommand::Copy)
+    let copy = run("canvas.copy", "Copy", ICON_COPY, CanvasCommand::Copy)
         .shortcut(Chord::ctrl(Key::C))
         .enabled(selected)
         .register();
-    let paste = command(
+    let paste = run(
         "canvas.paste",
         "Paste",
         ICON_CLIPBOARD,
@@ -213,7 +229,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .shortcut(Chord::ctrl(Key::V))
     .enabled(free)
     .register();
-    let duplicate = command(
+    let duplicate = run(
         "canvas.duplicate",
         "Duplicate",
         ICON_COPY_PLUS,
@@ -222,10 +238,10 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .shortcut(Chord::ctrl(Key::D))
     .enabled(selected)
     .register();
-    let delete = command("canvas.delete", "Delete", ICON_TRASH, CanvasCommand::Delete)
+    let delete = run("canvas.delete", "Delete", ICON_TRASH, CanvasCommand::Delete)
         .enabled(removable)
         .register();
-    let group = command(
+    let group = run(
         "canvas.group",
         "Group",
         ICON_COMPONENT,
@@ -234,7 +250,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .shortcut(Chord::ctrl(Key::G))
     .enabled(groupable)
     .register();
-    let ungroup = command(
+    let ungroup = run(
         "canvas.ungroup",
         "Ungroup",
         ICON_BOXES,
@@ -243,10 +259,10 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .shortcut(Chord::ctrl(Key::G).shift())
     .enabled(grouped)
     .register();
-    let lock = command("canvas.lock", "Lock", ICON_LOCK, CanvasCommand::Lock)
+    let lock = run("canvas.lock", "Lock", ICON_LOCK, CanvasCommand::Lock)
         .enabled(unlocked)
         .register();
-    let unlock = command(
+    let unlock = run(
         "canvas.unlock",
         "Unlock",
         ICON_LOCK_OPEN,
@@ -254,7 +270,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     )
     .enabled(locked)
     .register();
-    let select_all = command(
+    let select_all = run(
         "canvas.select-all",
         "Select all",
         ICON_SQUARE_DASHED_MOUSE_POINTER,
@@ -263,7 +279,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .shortcut(Chord::ctrl(Key::A))
     .enabled(free)
     .register();
-    let invert = command(
+    let invert = run(
         "canvas.invert-selection",
         "Invert selection",
         ICON_SQUARE_DASHED,
@@ -272,15 +288,18 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .shortcut(Chord::ctrl(Key::A).shift())
     .enabled(free)
     .register();
-    let fit_selection = Action::new("canvas.fit-selection", "Fit selection", move || {
+    let fit_selection = command(state, "canvas.fit-selection", "Fit selection", move || {
         state.request_fit_selection()
     })
     .glyph(ICON_FOCUS)
     .enabled(selected)
     .register();
-    let fit_frame = Action::new("canvas.fit-frame", "Fit the first frame", move || {
-        state.request_fit_frame()
-    })
+    let fit_frame = command(
+        state,
+        "canvas.fit-frame",
+        "Fit the first frame",
+        move || state.request_fit_frame(),
+    )
     .glyph(ICON_SCAN)
     .enabled(framed)
     .register();
@@ -335,21 +354,22 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     let tools = state.raster;
     let toggle = |signal: Signal<bool>| move || signal.update(|on| *on = !*on);
     let raster = RasterActions {
-        larger: Action::new("canvas.brush.larger", "Larger brush", move || {
+        larger: command(state, "canvas.brush.larger", "Larger brush", move || {
             tools.resize_brush(1)
         })
         .glyph(ICON_PLUS)
         .shortcut(Chord::key(Key::BracketRight))
         .enabled(rastering)
         .register(),
-        smaller: Action::new("canvas.brush.smaller", "Smaller brush", move || {
+        smaller: command(state, "canvas.brush.smaller", "Smaller brush", move || {
             tools.resize_brush(-1)
         })
         .glyph(ICON_MINUS)
         .shortcut(Chord::key(Key::BracketLeft))
         .enabled(rastering)
         .register(),
-        filled: Action::new(
+        filled: command(
+            state,
             "canvas.brush.filled",
             "Fill pixel rectangles and ellipses",
             toggle(tools.filled),
@@ -359,7 +379,8 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
         .checked(tools.filled)
         .enabled(rastering)
         .register(),
-        mirror_horizontal: Action::new(
+        mirror_horizontal: command(
+            state,
             "canvas.brush.mirror-horizontal",
             "Mirror left and right",
             toggle(tools.mirror_horizontal),
@@ -369,7 +390,8 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
         .checked(tools.mirror_horizontal)
         .enabled(rastering)
         .register(),
-        mirror_vertical: Action::new(
+        mirror_vertical: command(
+            state,
             "canvas.brush.mirror-vertical",
             "Mirror top and bottom",
             toggle(tools.mirror_vertical),
@@ -379,7 +401,8 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
         .checked(tools.mirror_vertical)
         .enabled(rastering)
         .register(),
-        grid: Action::new(
+        grid: command(
+            state,
             "canvas.pixel-grid",
             "Show the pixel grid",
             toggle(tools.grid),
@@ -428,7 +451,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     let lasso = tool("canvas.tool.lasso", "Lasso select", Tool::Lasso)
         .shortcut(Chord::key(Key::V).shift())
         .register();
-    let select_mode = Action::new("canvas.tool.select-mode", "Select", move || {
+    let select_mode = command(state, "canvas.tool.select-mode", "Select", move || {
         state.switch_select_tool()
     })
     .checked(move || state.tool.get().selects())
@@ -437,7 +460,8 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     let frame = tool("canvas.tool.frame", "Draw a frame", Tool::Frame)
         .shortcut(Chord::key(Key::F))
         .register();
-    let tool_lock = Action::new(
+    let tool_lock = command(
+        state,
         "canvas.tool-lock",
         "Keep the tool after drawing",
         move || state.tool_locked.update(|locked| *locked = !*locked),
@@ -447,7 +471,8 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .checked(state.tool_locked)
     .enabled(free)
     .register();
-    let bind_lines = Action::new(
+    let bind_lines = command(
+        state,
         "canvas.bind-lines",
         "Bind lines and arrows to shapes",
         move || state.binds.update(|binds| *binds = !*binds),
@@ -456,7 +481,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .checked(state.binds)
     .enabled(free)
     .register();
-    let snap = Action::new("canvas.snap", "Snap to whole pixels", move || {
+    let snap = command(state, "canvas.snap", "Snap to whole pixels", move || {
         state.toggle_snapping()
     })
     .glyph(ICON_MAGNET)
@@ -472,7 +497,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .register();
     let add_line = add("canvas.add.line", "Add a line", ICON_SLASH, Tool::Line).register();
     let add_text = add("canvas.add.text", "Add text", ICON_TYPE, Tool::Text).register();
-    let add_image = Action::new("canvas.add.image", "Add an image…", move || {
+    let add_image = command(state, "canvas.add.image", "Add an image…", move || {
         state.open_image_picker(Some(
             state
                 .take_context_position()
@@ -483,17 +508,19 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .shortcut(Chord::key(Key::Nine))
     .enabled(free)
     .register();
-    let add_block = Action::new("canvas.add.block", "Add a block…", move || {
+    let add_block = command(state, "canvas.add.block", "Add a block…", move || {
         state.open_block_picker(state.take_context_position())
     })
     .glyph(ICON_FILE_PLUS_CORNER)
     .enabled(free)
     .register();
-    let edit = Action::new("canvas.edit", "Open / edit", move || state.edit_selected())
-        .glyph(ICON_PENCIL)
-        .enabled(single)
-        .register();
-    let open = Action::new("canvas.open", "Open the block", move || {
+    let edit = command(state, "canvas.edit", "Open / edit", move || {
+        state.edit_selected()
+    })
+    .glyph(ICON_PENCIL)
+    .enabled(single)
+    .register();
+    let open = command(state, "canvas.open", "Open the block", move || {
         if let Some(block) = embedded_block(&state) {
             state.open_referenced_block(block);
         }
@@ -501,7 +528,8 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .glyph(ICON_EXTERNAL_LINK)
     .enabled(block)
     .register();
-    let toggle_mode = Action::new(
+    let toggle_mode = command(
+        state,
         "canvas.toggle-mode",
         "Toggle preview / direct editor",
         move || state.toggle_selected_block_mode(),
