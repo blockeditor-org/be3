@@ -14,9 +14,9 @@ use crate::changes::{self, Marked, changed};
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, PressAreas, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_lib_ui_types::KeyChord;
 use be_lib_ui_types::effect::EffectSlab;
 use be_lib_ui_types::input::{Input, Keystroke, Modifiers, PenPhase, TouchPhase};
+use be_lib_ui_types::{KeyChord, PressClaim};
 use be_sdk_api::AnchorSpace;
 use be_sdk_api::AnchoredPlacement;
 use be_sdk_api::AppInput;
@@ -1847,7 +1847,10 @@ impl Embedded {
             let claims = areas.claims.iter();
             let areas = PressAreas {
                 claims: claims
-                    .map(|(modifiers, rect)| (*modifiers, rect.scaled(pixels)))
+                    .map(|claim| PressClaim {
+                        rect: claim.rect.scaled(pixels),
+                        ..*claim
+                    })
                     .collect(),
                 keeps_focus: areas
                     .keeps_focus
@@ -3521,10 +3524,11 @@ impl State {
                             .collect(),
                     );
                     // Only a press goes by these, so they mark no change.
-                    let claims = report.claims.iter();
-                    let claims = claims.filter(|claim| claim.modifiers.any());
+                    let claims = report.claims.iter().copied();
+                    let claims =
+                        claims.filter(|claim| claim.modifiers.any() || claim.button.is_some());
                     let areas = PressAreas {
-                        claims: claims.map(|claim| (claim.modifiers, claim.rect)).collect(),
+                        claims: claims.collect(),
                         keeps_focus: report.keeps_focus.clone(),
                     };
                     self.press_areas.insert(report.screen, areas);

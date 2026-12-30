@@ -668,7 +668,14 @@ fn down(
     // What claims the press where the finger is, such as a selection's handle, is under it.
     let reaches = kind.reaches
         && role == Role::Press
-        && hit::claimant(doc, frame.rects, event.window, event.pos, event.modifiers).is_none();
+        && hit::claimant(
+            doc,
+            frame.rects,
+            event.window,
+            event.pos,
+            (event.modifiers, button),
+        )
+        .is_none();
     let hit = hit(doc, frame.rects, event.window, event.pos, reaches);
     let role = match role {
         Role::Press
@@ -716,9 +723,13 @@ fn press_down(doc: &mut Document, frame: &Frame, down: Down) {
     let kind = Kind::of(event.pointer);
     let pos = event.pos + hit.shift;
     let claimant = match role {
-        Role::Press | Role::Secondary => {
-            hit::claimant(doc, frame.rects, event.window, pos, event.modifiers)
-        }
+        Role::Press | Role::Secondary | Role::Other => hit::claimant(
+            doc,
+            frame.rects,
+            event.window,
+            pos,
+            (event.modifiers, button),
+        ),
         _ => None,
     };
     let panned = match role {
@@ -1728,7 +1739,9 @@ fn still(doc: &mut Document, frame: &Frame, target: NodeId, event: PointerEvent,
 }
 
 fn catch_wheel(doc: &mut Document, frame: &Frame, event: PointerEvent) {
-    let Some(target) = hit::claimant(doc, frame.rects, event.window, event.pos, event.modifiers)
+    // The wheel is the middle button's.
+    let turned = (event.modifiers, PointerButton::Middle);
+    let Some(target) = hit::claimant(doc, frame.rects, event.window, event.pos, turned)
         .filter(|target| interactive(doc, *target).is_some_and(|node| !node.on_wheel.is_empty()))
     else {
         return;

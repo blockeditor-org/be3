@@ -11,7 +11,7 @@ use beui_view::types::LayerLevel;
 use beui_view::types::Placement;
 use beui_view::types::icons::Glyph;
 
-use super::{DockState, Entry, State, TabId};
+use super::{DockState, State, TabId};
 
 pub struct DockSwitchHandle {
     pub tabs: Memo<Vec<TabId>>,
@@ -25,12 +25,9 @@ pub struct DockSwitchHandle {
 }
 
 impl State {
-    /// The tab of the document `tab` shows, which has the name and icon its editor's own tabs lack.
-    pub(super) fn document_shown_by(&self, tab: TabId) -> TabId {
-        let document = self
-            .state
-            .with(|state| state.documents_of(Entry::Tab(tab)).shown());
-        self.document_tab(document).unwrap_or(tab)
+    /// The tab `tab` goes by where tabs are listed.
+    fn listed_as(&self, tab: TabId) -> TabId {
+        self.state.with(|state| state.page_named(tab))
     }
 
     fn pick_switch(&self, tab: TabId) {
@@ -62,8 +59,8 @@ pub(super) fn DockSwitchView(dock: State) -> NodeId {
             tabs,
             chosen,
             test_key: Func::new(move |tab| dock.test_key(tab)),
-            title: Func::new(move |tab| dock.title(dock.document_shown_by(tab))),
-            icon: Func::new(move |tab| dock.icon(dock.document_shown_by(tab))),
+            title: Func::new(move |tab| dock.title(dock.listed_as(tab))),
+            icon: Func::new(move |tab| dock.icon(dock.listed_as(tab))),
             hidden: Func::new(move |tab| state.with(|state| state.is_tab_hidden(tab))),
             pick: Callback::new(move |tab| dock.pick_switch(tab)),
         }),

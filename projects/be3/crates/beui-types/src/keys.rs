@@ -11,6 +11,8 @@ pub enum KeyInput {
 pub struct KeyTarget {
     pub node: Option<NodeId>,
     pub typing: bool,
+    /// It is a text with a caret, typed into or only read.
+    pub caret: bool,
     pub program: bool,
 }
 

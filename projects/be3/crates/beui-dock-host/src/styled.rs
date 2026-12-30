@@ -297,6 +297,9 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
     } = handle;
     let noticed = create_memo(move || notice.with(Option::is_some));
     let title = create_memo(move || notice.get().unwrap_or_else(|| title.get()));
+    let waiting_test_id =
+        create_memo(move || test_key.with(|key| waiting_test_id(entry, key.as_deref())));
+    let close_test_id = create_memo(move || test_key.with(|key| close_test_id(key.as_deref())));
     view! {
         <List spacing=Space::None>
             <Show
@@ -318,8 +321,8 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                         closable
                         waiting
                         noticed
-                        waiting_test_id={waiting_test_id(entry, test_key.as_deref())}
-                        close_test_id={close_test_id(test_key.as_deref())}
+                        waiting_test_id
+                        close_test_id
                         close={close}
                         close_label
                     />
@@ -535,8 +538,8 @@ fn DockTabChrome(
     closable: Memo<bool>,
     waiting: Memo<bool>,
     noticed: Memo<bool>,
-    waiting_test_id: String,
-    close_test_id: String,
+    waiting_test_id: Memo<String>,
+    close_test_id: Memo<String>,
     close: Callback<()>,
     close_label: &'static str,
 ) -> NodeId {
@@ -575,7 +578,7 @@ fn DockTabChrome(
                     </Show>
                     <Show value={waiting}>
                         <Frame
-                            @test_id={waiting_test_id.clone()}
+                            @test_id={waiting_test_id}
                             width=WAITING_DOT
                             height=WAITING_DOT
                             radius=Radius::Full
@@ -584,7 +587,7 @@ fn DockTabChrome(
                     </Show>
                     <Show value={closable}>
                         <CloseButton
-                            named={close_test_id.clone()}
+                            named={close_test_id}
                             label={close_label}
                             place=Place::Row
                             on_click={close}
@@ -1418,14 +1421,7 @@ fn PieceMenu(
     view! {
         <unstyled::Menu items>||
             <List spacing=Space::None>
-                <PieceButton
-                    named={id}
-                    label
-                    glyph
-                    opens=unstyled::Opens::Menu
-                    corners
-                    height
-                />
+                <PieceButton named={id} label glyph opens=unstyled::Opens::Menu corners height />
                 <unstyled::MenuPopup>|popup: PopupHandle|
                     <MenuFace popup />
                 </unstyled::MenuPopup>
@@ -1457,7 +1453,12 @@ pub(crate) fn DockMenu(
 /// A button that closes the tab, dialog or pane whose bar it is in, without the bar hearing the
 /// press.
 #[component]
-fn CloseButton(named: String, label: &'static str, place: Place, on_click: Callback<()>) -> NodeId {
+fn CloseButton(
+    named: Prop<String>,
+    label: &'static str,
+    place: Place,
+    on_click: Callback<()>,
+) -> NodeId {
     view! {
         <Interactive capture_presses=true>
             <AtPlace place>||

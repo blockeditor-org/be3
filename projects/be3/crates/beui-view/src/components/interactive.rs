@@ -29,6 +29,10 @@ pub fn Interactive(
     #[prop(default = true)] press_focus: Prop<bool>,
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = false)] ime: Prop<bool>,
+    /// Whether it is a text with a caret, typed into or only read: Alt+Left and Alt+Right then go by
+    /// a word in it, whoever else takes them.
+    #[prop(default = false)]
+    caret: bool,
     /// What it types stays hidden, as a password: an input method neither suggests words for it
     /// nor keeps any of it.
     #[prop(default = false)]
@@ -108,6 +112,7 @@ pub fn Interactive(
         press_focus,
         focused,
         ime,
+        caret,
         masked,
         keyboard,
         ime_cursor,
@@ -155,6 +160,7 @@ pub(crate) struct InteractiveProps {
     pub(crate) press_focus: Prop<bool>,
     pub(crate) focused: Prop<bool>,
     pub(crate) ime: Prop<bool>,
+    pub(crate) caret: bool,
     pub(crate) masked: Prop<bool>,
     pub(crate) keyboard: Prop<SoftKeyboard>,
     pub(crate) ime_cursor: Prop<Option<ImeCursor>>,

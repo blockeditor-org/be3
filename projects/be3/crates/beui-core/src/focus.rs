@@ -28,6 +28,8 @@ pub struct Focus {
     pub tab_stop: bool,
     pub yields_tab_stop: bool,
     pub ime: bool,
+    /// It is a text with a caret, which keys move whether it may be typed into or not.
+    pub caret: bool,
     /// Its text is hidden (`ImeArea::masked`).
     pub masked: bool,
     pub keyboard: SoftKeyboard,
@@ -55,6 +57,7 @@ impl Focus {
             tab_stop: true,
             yields_tab_stop: false,
             ime: false,
+            caret: false,
             masked: false,
             keyboard: SoftKeyboard::OnFocus,
             ime_cursor: None,
@@ -235,6 +238,12 @@ impl Document {
             focus_of(self.arena.get(focused))
                 .is_some_and(|node| node.ime && !node.on_text.is_empty())
         })
+    }
+
+    pub(crate) fn focus_has_caret(&self) -> bool {
+        let focused = self.input.focused;
+        focused
+            .is_some_and(|focused| focus_of(self.arena.get(focused)).is_some_and(|node| node.caret))
     }
 
     pub fn focus_takes_text(&self) -> bool {

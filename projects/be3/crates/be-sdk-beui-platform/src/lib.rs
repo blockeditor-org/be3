@@ -12,8 +12,8 @@ use be_lib_window_system::window::WindowState;
 use be_sdk::accesskit::{ActionRequest, Affine, TreeUpdate};
 use be_sdk::driver::{Damage, Driver, Ran, Regions, Surface, Surfaces};
 use be_sdk::{
-    Claim, Description, Editor, EffectSlab, Frame, HostView, Input, Module, ShownView, Stopped,
-    TimedInput, ViewHandler, ViewId, ViewPlacement, ViewRef,
+    Description, Editor, EffectSlab, Frame, HostView, Input, Module, PressClaim, ShownView,
+    Stopped, TimedInput, ViewHandler, ViewId, ViewPlacement, ViewRef,
 };
 #[cfg(target_arch = "wasm32")]
 use be_sdk::{PaintTarget, SurfaceGpu, SurfaceRect};
@@ -691,6 +691,7 @@ impl ModuleRunner {
             state.requests.wants_keyboard = main.wants_keyboard;
             state.requests.pastes.clone_from(&main.pastes);
             state.requests.clipboard_keys = main.clipboard_keys;
+            state.requests.caret = main.caret;
         }
         // The program's, taken ahead of whatever has the keyboard, whichever view that is.
         state
@@ -892,9 +893,9 @@ impl ModuleRunner {
             claims: report
                 .claims
                 .into_iter()
-                .map(|claim| Claim {
-                    modifiers: claim.modifiers,
+                .map(|claim| PressClaim {
                     rect: to_region(claim.rect),
+                    ..claim
                 })
                 .collect(),
             keeps_focus: report.keeps_focus.into_iter().map(to_region).collect(),

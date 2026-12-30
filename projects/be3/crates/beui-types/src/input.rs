@@ -10,6 +10,8 @@ pub use be_lib_ui_types::input::{
     TouchpadGesture, apple_keys, enqueue, set_apple_keys,
 };
 
+pub use be_lib_ui_types::PressClaim;
+
 pub mod typing;
 
 /// How far a mouse or pen moves while pressed before the press is a drag.
