@@ -2133,6 +2133,11 @@ fn with_staged(
             log: parse_uuid(&log)?,
             entry,
         };
+        // One that holds no key of the account since, as an offer withdrawn, takes none, and a
+        // device can't take back what it staged.
+        if !crate::access::holds_key_of(database, &retirement, account)? {
+            continue;
+        }
         logs.insert(
             (retirement.organization, log_kind_name(kind), retirement.log),
             retirement,
