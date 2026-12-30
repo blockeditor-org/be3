@@ -182,7 +182,8 @@ node, so its actions answer only while the focus is inside it, innermost
 first; with no scope, at the root. `.capture()` answers before the focused
 control. A chord without Ctrl, Alt or Super (and not a media key) never reaches
 actions while the target types text or is a program, so typing a letter never
-switches a canvas tool.
+switches a canvas tool. Nor does Alt+Left or Alt+Right while it types text, which goes by a word there
+(`KeyPress::moves_by_word`), so a capturing action may have them elsewhere, as the dock's Back does.
 
 `.at(KeyAt::Window)` hears what nothing in the tree took, dialogs included, and
 the palette lists it everywhere. `.at(KeyAt::Window).capture()` is the opt-in to
@@ -217,7 +218,7 @@ those around it. While the focus is on that screen itself or on a surface of the
 own (its palette, a dialog), the key goes to the focus in order, as if no one had
 intercepted it. A program window, and a view with `WindowRequests::clipboard_keys` (a
 terminal), keep the chords from the editors around them, and lose only Ctrl+Tab, those with Super and
-the media keys. The root's dock takes its other chords from them too (Ctrl+PageDown, Alt+F4), but none
+the media keys. They keep Alt+Left and Alt+Right from the root's dock too, as a view does while text is typed in it. The root's dock takes its other chords from them too (Ctrl+PageDown, Alt+F4), but none
 that types, such as Ctrl+W (`Hearer::keeps`). With no view focused at all (the last document
 closed), a chord with Ctrl, Alt or Super goes to the session's screen, whose own shortcuts so work, and
 Tab goes into the root's dock, which takes the keyboard by it. A document with a focus-trapping layer open reports

@@ -26,7 +26,7 @@ pub struct DockSwitchHandle {
 
 impl State {
     /// The tab of the document `tab` shows, which has the name and icon its editor's own tabs lack.
-    fn document_shown_by(&self, tab: TabId) -> TabId {
+    pub(super) fn document_shown_by(&self, tab: TabId) -> TabId {
         let document = self
             .state
             .with(|state| state.documents_of(Entry::Tab(tab)).shown());

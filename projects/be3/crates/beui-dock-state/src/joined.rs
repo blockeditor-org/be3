@@ -4,8 +4,8 @@ use be_lib_geometry::Rect;
 
 use super::DockOpener;
 use super::{
-    Bar, DockCompact, DockLock, DockSpecNode, DockState, Entry, Group, GroupId, LeafId, Node,
-    Restored, Split, SplitId, TabId, Tree, names::is_made,
+    Bar, DockCompact, DockGroupKind, DockLock, DockSpecNode, DockState, Entry, Group, GroupId,
+    LeafId, Node, Restored, Split, SplitId, TabId, Tree, names::is_made,
 };
 
 const JOINED: &str = "joined:";
@@ -185,7 +185,9 @@ impl DockState {
         let (leaf, index) = self.locate(Entry::Tab(tab))?;
         let focused = self.focused_tab() == Some(tab);
         let held: HashSet<TabId> = self.all_tabs().into_iter().collect();
-        let group = self.build_group(key, true, root, &|inner| !held.contains(&inner))?;
+        let group = self.build_group(key, DockGroupKind::Pinned, root, &|inner| {
+            !held.contains(&inner)
+        })?;
         self.forget_hosting_tab(tab);
         if let Some(holder) = self.leaf_mut(leaf) {
             holder.entries[index] = Entry::Group(group);
@@ -371,8 +373,15 @@ impl DockState {
     }
 
     /// A group of one bare pane stands for its hosting tab: its tab wears the host's title, icon and
-    /// close, and the host's home holds it.
+    /// close, and the host's home holds it. Pages stand for the one shown.
     pub fn stands_for(&self, group: GroupId) -> Option<TabId> {
+        if self.is_pages(group) {
+            let pane = self.last_leaf(group)?;
+            return match self.active_entry(pane)? {
+                Entry::Tab(page) => Some(page),
+                Entry::Group(page) => self.joined_in_place_of(page),
+            };
+        }
         let host = self.joined_in_place_of(group)?;
         let [leaf] = self.tree_leaves(Tree::Group(group))[..] else {
             return None;
@@ -700,7 +709,7 @@ impl DockState {
         self.groups.push(Group {
             id,
             root,
-            pinned: source.pinned,
+            kind: source.kind,
             key,
         });
         copied.groups.insert(group, id);

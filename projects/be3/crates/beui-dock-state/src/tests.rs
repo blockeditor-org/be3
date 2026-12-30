@@ -42,6 +42,7 @@ mod a_locked_tab_dropped_outside_its_area_stays_put;
 mod a_locked_tab_split_off_inside_its_area_takes_the_area_with_it;
 mod a_new_displays_bar_docks_along_the_edge_the_first_ones_window_is_of;
 mod a_page_gone_back_from_that_stays_open_has_no_back_any_more;
+mod a_page_lies_over_a_document_with_a_dock_of_its_own;
 mod a_pane_dropped_beside_a_tabs_only_document_goes_into_the_tab;
 mod a_pane_whose_tabs_were_all_missing_shows_the_one_declared_first;
 mod a_pane_with_an_empty_view_stays_when_its_last_tab_leaves;
@@ -83,6 +84,7 @@ mod a_tab_with_no_open_neighbour_floats_in_a_window;
 mod a_window_declared_hidden_opens_hidden_and_unfocused_until_shown;
 mod a_window_narrower_than_its_chrome_is_widened_to_hold_it;
 mod an_undeclared_tab_is_closed_and_the_one_shown_before_it_takes_its_place;
+mod back_from_a_page_uncovers_the_one_beneath_and_a_jump_goes_back_to_where_it_was_made;
 mod back_goes_to_what_opened_the_tab_and_a_switch_leaves_it;
 mod back_goes_to_where_a_link_was_whatever_has_the_focus_by_then;
 mod bars_of_one_tab_lie_in_the_order_they_were_dropped;
@@ -100,6 +102,8 @@ mod going_back_leaves_the_whole_document_a_tab_is_in_unless_it_stays_there;
 mod next_tab_walks_the_panes_split_beside_but_not_another_area;
 mod next_tab_walks_the_tabs_newest_first_until_it_ends;
 mod opening_what_a_tab_was_opened_from_goes_back_to_it;
+mod pages_and_where_back_goes_from_them_outlast_a_restart;
+mod pages_over_one_another_are_one_document_named_after_the_one_shown;
 mod showing_a_tab_inside_a_group_selects_the_group;
 mod splitting_a_tab_with_the_next_makes_a_group_holding_a_split_view;
 mod splitting_off_a_pane_keeps_its_tabs_and_its_sidebar;
@@ -189,6 +193,30 @@ fn spec(main: DockSpecNode) -> DockSpec {
     }
 }
 
+/// `tabs` in one pane, each of `pages` opened over another.
+fn laid_over(tabs: &[u64], pages: &[(u64, u64)]) -> DockSpec {
+    let pages = pages.iter();
+    DockSpec {
+        opens_in: pages
+            .map(|(tab, over)| (TabId::new(*tab), DockOpensIn::Over(TabId::new(*over))))
+            .collect(),
+        ..spec(pane("editors", tabs))
+    }
+}
+
+/// `tabs`, the last shown, then each of `pages` opened over another in it.
+fn paged(tabs: &[u64], pages: &[(u64, u64)]) -> DockState {
+    let mut state = DockState::default();
+    let mut tabs = tabs.to_vec();
+    state.reconcile(&laid_over(&tabs, &[]));
+    state.show(TabId::new(tabs[tabs.len() - 1]));
+    for (at, (page, _)) in pages.iter().enumerate() {
+        tabs.push(*page);
+        state.reconcile(&laid_over(&tabs, &pages[..=at]));
+    }
+    state
+}
+
 /// `tabs` in one pane, each of `links` opened by a link in another.
 fn linked(tabs: &[u64], links: &[(u64, u64)]) -> DockSpec {
     let links = links.iter();
@@ -230,7 +258,7 @@ fn beside_a_pinned_group(tabs: &[u64]) -> (DockState, LeafId, GroupId) {
         DockSpecEntry::Tab(TabId::new(1)),
         DockSpecEntry::Group {
             key: "nested".to_owned(),
-            pinned: true,
+            kind: DockGroupKind::Pinned,
             root: Box::new(pane("inner", tabs)),
         },
     ];
@@ -268,7 +296,7 @@ fn inner(document: u64) -> DockSpecNode {
 fn joined(others: &[u64]) -> DockSpec {
     let joined = [1, 2].map(|document| DockSpecEntry::Group {
         key: format!("joined:{document}"),
-        pinned: true,
+        kind: DockGroupKind::Pinned,
         root: Box::new(inner(document)),
     });
     let others = others

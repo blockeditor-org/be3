@@ -90,7 +90,12 @@ impl Chord {
     fn heard(self, event: KeyEvent) -> bool {
         match event.input {
             KeyInput::Tap(key) => self.tap && key == self.key,
-            KeyInput::Press(press) => self.matches(press) && !(event.target.typing && self.typed()),
+            KeyInput::Press(press) => {
+                let target = event.target;
+                let by_word = !target.program && press.moves_by_word();
+                let kept = target.typing && (self.typed() || by_word);
+                self.matches(press) && !kept
+            }
         }
     }
 

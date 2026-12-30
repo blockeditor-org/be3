@@ -21,10 +21,15 @@ fn a_docks_layout_is_its_tree_and_back() {
         sidebar: 220.0,
         ..pane("panels", vec![tab(1), tab(2)])
     };
-    let group = |key: &str, pinned, held| DockSpecEntry::Group {
+    let group = |key: &str, kind, held| DockSpecEntry::Group {
         key: key.to_owned(),
-        pinned,
+        kind,
         root: Box::new(DockSpecNode::Pane(held)),
+    };
+    let pages = DockSpecPane {
+        active: 1,
+        bare: true,
+        ..pane("in pages", vec![tab(11), tab(12), tab(13)])
     };
     let editors = DockSpecPane {
         active: 1,
@@ -32,8 +37,13 @@ fn a_docks_layout_is_its_tree_and_back() {
         ..pane(
             "editors",
             vec![
-                group("loose", false, pane("in loose", vec![tab(3), tab(4)])),
-                group("held", true, pane("in held", vec![tab(5)])),
+                group(
+                    "loose",
+                    DockGroupKind::Documents,
+                    pane("in loose", vec![tab(3), tab(4)]),
+                ),
+                group("held", DockGroupKind::Pinned, pane("in held", vec![tab(5)])),
+                group("pages", DockGroupKind::Pages, pages),
             ],
         )
     };
@@ -86,7 +96,7 @@ fn a_docks_layout_is_its_tree_and_back() {
         }],
         ..DockSpec::default()
     };
-    let keys: TabKeys = (1..=10)
+    let keys: TabKeys = (1..=13)
         .map(|tab| (TabId::new(tab), format!("tab {tab}")))
         .collect();
     let state = DockState::from_spec(&spec);

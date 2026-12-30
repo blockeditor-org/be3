@@ -313,6 +313,12 @@ pub fn host_child(
                 DockHostEvent::Close(tab) => paths.path(tab).map(api::DockTabEvent::Close),
                 DockHostEvent::Add(tab) => paths.path(tab).map(api::DockTabEvent::Add),
                 DockHostEvent::Reopen(tab) => paths.path(tab).map(api::DockTabEvent::Reopen),
+                DockHostEvent::GoTo(tab, place) => paths.path(tab).map(|tab| {
+                    api::DockTabEvent::GoTo(api::DockGoTo {
+                        tab,
+                        place: place as u32,
+                    })
+                }),
             };
             if let (Some(child), Some(event)) = (child.get_untracked(), event) {
                 docks.borrow_mut().tell(child, event);

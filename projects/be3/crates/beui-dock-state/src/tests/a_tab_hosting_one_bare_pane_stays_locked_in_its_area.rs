@@ -22,7 +22,7 @@ fn a_tab_hosting_one_bare_pane_stays_locked_in_its_area() {
     editors.area = Some("editors".to_owned());
     editors.entries = vec![DockSpecEntry::Group {
         key: joined_key(TabId::new(2)),
-        pinned: true,
+        kind: DockGroupKind::Pinned,
         root: Box::new(bare),
     }];
     let spliced = spec(split(

@@ -51,6 +51,8 @@ pub(crate) struct Hearer {
     pub(crate) every_key: bool,
     /// It keeps some chords from what is around it (`Hearer::keeps`).
     pub(crate) keeps_chords: bool,
+    /// Text is typed into it.
+    pub(crate) types: bool,
     /// It holds the pointer, locked or within it.
     pub(crate) holds_pointer: bool,
 }
@@ -384,6 +386,7 @@ impl Embedding {
             every_key: asks.as_ref().is_some_and(|asks| asks.every_key),
             keeps_chords: matches!(layer.surface, Surface::Host(_))
                 || asks.as_ref().is_some_and(|asks| asks.clipboard_keys),
+            types: asks.as_ref().is_some_and(|asks| asks.ime.is_some()),
             holds_pointer: self.windows.locked(window).is_some()
                 || asks.is_some_and(|asks| asks.pointer_confined),
         }
@@ -422,8 +425,12 @@ impl Embedding {
 
 impl Hearer {
     /// Whether `press`, a chord the root's dock (`dock`) or an editor around it intercepts, is its own
-    /// all the same: the one place that decides what a terminal or a program's window keeps.
+    /// all the same: the one place that decides what a terminal or a program's window keeps, and
+    /// what a text does.
     fn keeps(&self, press: KeyPress, dock: bool) -> bool {
+        if press.moves_by_word() && (self.types || self.keeps_chords) {
+            return true;
+        }
         let Modifiers {
             ctrl, alt, logo, ..
         } = press.modifiers;

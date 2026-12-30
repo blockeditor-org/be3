@@ -17,6 +17,7 @@ mod joined;
 mod names;
 mod openers;
 mod owned;
+mod pages;
 mod parts;
 mod snapshot;
 mod spec;
@@ -451,8 +452,21 @@ struct Surface {
 struct Group {
     id: GroupId,
     root: Node,
-    pinned: bool,
+    kind: DockGroupKind,
     key: String,
+}
+
+/// What a tab that holds more tabs is to the person.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DockGroupKind {
+    /// A tab of several documents, which they made or a link followed did. One left with a single
+    /// document is that document.
+    Documents,
+    /// One document, whose pages lie over one another (`DockOpensIn::Over`) in one bare pane, from
+    /// the first up to the one shown. Those after it are being left.
+    Pages,
+    /// One document, whose tabs keep to it while it is locked: a dock joined in a tab's place.
+    Pinned,
 }
 
 /// A part of the dock that keeps its tabs in and others out while it is locked: a pane declared
@@ -1389,6 +1403,7 @@ impl DockState {
 
     pub fn close(&mut self, tab: TabId) -> bool {
         let shown = self.stacked_tab() == Some(tab);
+        let beneath = self.beneath(tab);
         // The rest of its pane, or of the tab it was a document of.
         let beside: Vec<TabId> = self.find(tab).map_or_else(Vec::new, |position| {
             let entries = self.entries(self.standing_leaf(position.leaf));
@@ -1403,7 +1418,7 @@ impl DockState {
         }
         let recent = self.recent_tabs();
         let next = recent.iter().find(|recent| beside.contains(recent));
-        if let Some(next) = next.or(recent.first()).copied() {
+        if let Some(next) = beneath.or(next.copied()).or(recent.first().copied()) {
             self.show(next);
         }
         true
@@ -1654,7 +1669,7 @@ impl DockState {
     }
 
     pub fn ungroup(&mut self, group: GroupId) {
-        if self.is_pinned(group) {
+        if !self.holds_documents(group) {
             return;
         }
         let Some((holder, index)) = self.holder(group) else {
@@ -1687,7 +1702,7 @@ impl DockState {
                 Some(landed)
             }
             None => {
-                let inner = self.hold(onto)?;
+                let inner = self.hold(onto, DockGroupKind::Documents)?;
                 self.insert_entries(inner, usize::MAX, entries, shown)?;
                 self.focus_shown(inner);
                 Some(inner)
@@ -1695,8 +1710,8 @@ impl DockState {
         }
     }
 
-    /// Puts `onto` in a tab that can hold several documents, for others to join: its pane.
-    fn hold(&mut self, onto: Entry) -> Option<LeafId> {
+    /// Puts `onto` in a group that takes its place, for others to join: its pane.
+    fn hold(&mut self, onto: Entry, kind: DockGroupKind) -> Option<LeafId> {
         let (leaf, index) = self.locate(onto)?;
         let inner = self.new_leaf(vec![onto]);
         let id = inner.id;
@@ -1706,7 +1721,7 @@ impl DockState {
         self.groups.push(Group {
             id: group,
             root: Node::Leaf(inner),
-            pinned: false,
+            kind,
             key,
         });
         self.leaf_mut(leaf)?.entries[index] = Entry::Group(group);
@@ -1714,7 +1729,7 @@ impl DockState {
     }
 
     fn hold_beside(&mut self, onto: Entry, side: Side, entries: Vec<Entry>) -> Option<LeafId> {
-        let inner = self.hold(onto)?;
+        let inner = self.hold(onto, DockGroupKind::Documents)?;
         self.split_with(inner, side, 0.5, entries, None)
     }
 
@@ -1784,7 +1799,7 @@ impl DockState {
         let groups: Vec<GroupId> = self
             .groups
             .iter()
-            .filter(|group| !group.pinned)
+            .filter(|group| group.kind != DockGroupKind::Pinned)
             .map(|group| group.id)
             .collect();
         for group in groups {
@@ -1793,14 +1808,15 @@ impl DockState {
                 self.groups.retain(|candidate| candidate.id != group);
                 return true;
             };
-            let held = self.held(Entry::Group(group)).len();
+            let held = self.entries_in(group).len();
             if held == 0 {
                 self.take(Entry::Group(group));
                 self.invalidate();
                 self.groups.retain(|candidate| candidate.id != group);
                 return true;
             }
-            if held == 1 || self.document_group_of(holder).is_some() {
+            let nested = self.holds_documents(group) && self.document_group_of(holder).is_some();
+            if held == 1 || nested {
                 self.dissolve(group);
                 return true;
             }
@@ -1812,7 +1828,7 @@ impl DockState {
     /// than the document `leaf` is part of.
     pub fn document_group_of(&self, leaf: LeafId) -> Option<GroupId> {
         match self.tree_of(leaf)? {
-            Tree::Group(group) if !self.is_pinned(group) => Some(group),
+            Tree::Group(group) if self.holds_documents(group) => Some(group),
             _ => None,
         }
     }
@@ -1829,7 +1845,7 @@ impl DockState {
                 break;
             };
             let held = std::mem::replace(&mut within, Entry::Group(group));
-            if !self.is_pinned(group) {
+            if self.holds_documents(group) {
                 let documents = self.documents(within);
                 let place = |of: Entry| documents.iter().position(|held| *held == of);
                 let of = || place(self.side_pane_of(held)?);
@@ -1841,10 +1857,10 @@ impl DockState {
                 };
             }
             // The tabs of one with no stage are each a document of their own.
-            whole &= self
-                .joined_in_place_of(group)
-                .and(self.bare_stage(group))
-                .is_some();
+            whole &= self.is_pages(group)
+                || (self.joined_in_place_of(group))
+                    .and(self.bare_stage(group))
+                    .is_some();
             if whole {
                 document = within;
             }
@@ -1874,22 +1890,23 @@ impl DockState {
     }
 
     /// The document `entry` is a side pane of, which goes by the group in its place while a dock of
-    /// its own is joined.
+    /// its own is joined or pages lie over it.
     fn side_pane_of(&self, entry: Entry) -> Option<Entry> {
         let of = *self.side_panes.get(&entry.tab()?)?;
-        Some(self.hosted_by(of).map_or(Entry::Tab(of), Entry::Group))
+        Some(self.under_pages(self.entry_of(of)))
     }
 
     /// `documents`, and their side panes.
     fn held(&self, entry: Entry) -> Vec<Entry> {
         match entry {
-            Entry::Group(group) if !self.is_pinned(group) => self
-                .tree_leaves(Tree::Group(group))
-                .into_iter()
-                .flat_map(|leaf| self.entries(leaf))
-                .collect(),
+            Entry::Group(group) if self.holds_documents(group) => self.entries_in(group),
             _ => vec![entry],
         }
+    }
+
+    fn entries_in(&self, group: GroupId) -> Vec<Entry> {
+        let leaves = self.tree_leaves(Tree::Group(group)).into_iter();
+        leaves.flat_map(|leaf| self.entries(leaf)).collect()
     }
 
     /// The pane of `group` shown last: the one with the focus, else the one with the tab shown last.
@@ -1912,7 +1929,7 @@ impl DockState {
     /// What a tab shows, or showed last: of a group the person made, a document or a side pane of one.
     fn shown_in(&self, entry: Entry) -> Entry {
         match entry {
-            Entry::Group(group) if !self.is_pinned(group) => self
+            Entry::Group(group) if self.holds_documents(group) => self
                 .last_leaf(group)
                 .and_then(|leaf| self.active_entry(leaf))
                 .unwrap_or(entry),
@@ -1957,8 +1974,11 @@ impl DockState {
             return;
         };
         let leaves = self.tree_leaves(Tree::Group(group));
-        let shown = Some(self.shown_in(Entry::Group(group)));
-        let entries = self.held(Entry::Group(group));
+        let entries = self.entries_in(group);
+        let shown = match entries[..] {
+            [only] => Some(only),
+            _ => Some(self.shown_in(Entry::Group(group))),
+        };
         let offset = entries.iter().position(|entry| Some(*entry) == shown);
         self.invalidate();
         self.groups.retain(|candidate| candidate.id != group);
@@ -1983,7 +2003,20 @@ impl DockState {
     }
 
     pub fn is_pinned(&self, group: GroupId) -> bool {
-        self.group(group).is_some_and(|group| group.pinned)
+        self.is_kind(group, DockGroupKind::Pinned)
+    }
+
+    /// Whether `group` is a tab of several documents.
+    pub(crate) fn holds_documents(&self, group: GroupId) -> bool {
+        self.is_kind(group, DockGroupKind::Documents)
+    }
+
+    pub(crate) fn is_pages(&self, group: GroupId) -> bool {
+        self.is_kind(group, DockGroupKind::Pages)
+    }
+
+    fn is_kind(&self, group: GroupId, kind: DockGroupKind) -> bool {
+        self.group(group).is_some_and(|group| group.kind == kind)
     }
 
     pub fn is_locked(&self, lock: &DockLock) -> bool {
@@ -2077,7 +2110,7 @@ impl DockState {
             DockDrop::Within { .. } => true,
             _ => false,
         };
-        if splits_inside && matches!(entry, Entry::Group(group) if !self.is_pinned(group)) {
+        if splits_inside && matches!(entry, Entry::Group(group) if self.holds_documents(group)) {
             return false;
         }
         let away = target
@@ -2152,12 +2185,13 @@ impl DockState {
             if self.is_bare(leaf) && !self.shows_see_through(leaf))
     }
 
-    /// The group `entries` go into when dropped on `onto`: the one it is, but for a pinned group
-    /// other than their own, which is one document, grouped with as a tab is.
+    /// The group `entries` go into when dropped on `onto`: the one it is, but for pages and a pinned
+    /// group other than their own, which are one document, grouped with as a tab is.
     pub fn joined_by(&self, onto: Entry, entries: &[Entry]) -> Option<GroupId> {
         let group = onto.group()?;
         let own = |entry: &Entry| self.lives_in(*entry, group);
-        (!self.is_pinned(group) || entries.iter().all(own)).then_some(group)
+        let takes = self.holds_documents(group);
+        (takes || self.is_pinned(group) && entries.iter().all(own)).then_some(group)
     }
 
     /// Whether all of `entry` was declared in the pinned group `pinned`: a tab's own dock, joined in
@@ -2170,9 +2204,9 @@ impl DockState {
             Entry::Group(group) if self.is_pinned(group) => {
                 (self.group_key(group).and_then(joined_host)).is_some_and(declared)
             }
-            Entry::Group(group) => (self.tree_leaves(Tree::Group(group)).into_iter())
-                .flat_map(|leaf| self.entries(leaf))
-                .all(|entry| self.lives_in(entry, pinned)),
+            Entry::Group(group) => {
+                (self.entries_in(group).into_iter()).all(|entry| self.lives_in(entry, pinned))
+            }
         }
     }
 

@@ -1991,6 +1991,7 @@ pub(super) fn DockRowAfter(
         })),
         tabs: Some(tabs),
         title: create_memo(String::new),
+        path: None,
         closable: create_memo(move || {
             entries.with(|entries| entries.iter().all(|entry| dock.entry_closable(*entry)))
         }),
