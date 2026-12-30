@@ -58,18 +58,25 @@ pub fn ModuleView(editor: Editor) -> NodeId {
     let bytes = create_memo(move || format!("{} bytes", size.get()));
 
     let holders = store(editor.blocks(BlockQuery::Parents(editor.block_id())));
-    // Pressed before what holds the module is known, it waits for that.
+    // Pressed before what holds the module is known, it waits for that and says so.
     let begun = create_signal(false);
+    let folderless = create_signal(None::<String>);
     create_effect(move || {
         if !begun.get() {
             return;
         }
         let holders = match holders.with(BlockList::get) {
-            Err(Pending::Loading) => return,
-            holders => holders.unwrap_or_default(),
+            Err(Pending::Loading) => return folderless.set(None),
+            holders => holders,
         };
         begun.set(false);
-        untrack(|| new_game(editor, holders));
+        folderless.set(match holders {
+            Ok(holders) => {
+                untrack(|| new_game(editor, holders));
+                None
+            }
+            Err(why) => Some(format!("No game was made, as the folder it goes in can't be known: {why}")),
+        });
     });
     let playable = create_memo(move || loaded.with(|it| matches!(it, Loaded::Named(_))));
     let content = NodeRef::new();
@@ -113,11 +120,24 @@ pub fn ModuleView(editor: Editor) -> NodeId {
                                 <Show value={playable}>
                                     <List spacing=SPACING align=Align::Center>
                                         <Button
-                                            label="New game"
+                                            label={move || match begun.get() {
+                                                true => "Finding its folder\u{2026}",
+                                                false => "New game",
+                                            }}
+                                            busy={begun}
                                             role=ButtonRole::Primary
                                             @test_id={"game-module.new-game"}
                                             on_click={move || begun.set(true)}
                                         />
+                                        <Show value={folderless}>|why: ReadSignal<String>|
+                                            <Text
+                                                align=TextAlign::Center
+                                                color=TextColor::Danger
+                                                @test_id={"game-module.no-game"}
+                                            >
+                                                {why}
+                                            </Text>
+                                        </Show>
                                     </List>
                                 </Show>
                             </List>

@@ -7,9 +7,10 @@ use be_sdk_beui::beui::{
     BackGesture, Key, KeyAt, KeyPhase, NodeId, Overflow, TextAlign, Track, Vec2,
 };
 use be_sdk_beui::placer::Placer;
+use be_sdk_beui::toolkit::Toolkit;
 use be_sdk_beui::{
     ChildMode, ChildState, DialogAnswer, EditorExt, LiveExt, SearchResults as Found, Subregion,
-    SubregionContent, block_icon_color,
+    SubregionContent, block_icon_color, keep,
 };
 use beui::styled::on_back;
 use beui::{Align, Badge, Direction};
@@ -32,6 +33,13 @@ pub fn PickerView(picker: Picker) -> NodeId {
     let act = act_on(picker);
     let error = create_memo(move || held.get().and_then(|held| held.error));
     let failure = NodeRef::new();
+    let making = picker.making();
+    let toolkit = Toolkit::of(picker.editor());
+    create_effect(move || {
+        if making.get() {
+            keep(toolkit.on_dismiss(move |()| act.call(PickAction::Close)));
+        }
+    });
     let listed = opens_listed(picker, held);
     let opened = picker.choosing();
     let surface = create_memo(move || opened.get() && listed.get());
@@ -443,16 +451,19 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, field: NodeRef, act: Act
     }
 }
 
-/// What is still under way of a search, or that it found nothing.
+/// What is still under way of a search, or that it found nothing or not everything.
 fn told(found: &Found) -> String {
     let nothing = found.names.is_empty() && found.hits.is_empty();
     match (found.listing, found.searched) {
-        (true, _) => "Your files are still being listed, so more may be found.",
-        (false, false) => "Searching in your files\u{2026}",
-        (false, true) if nothing => "No file is named so or says so.",
-        (false, true) => "",
+        (true, _) => "Your files are still being listed, so more may be found.".to_owned(),
+        (false, false) => "Searching in your files\u{2026}".to_owned(),
+        (false, true) if nothing => "No file is named so or says so.".to_owned(),
+        (false, true) if found.more => format!(
+            "More files are named so. Type more to find one past the first {}.",
+            found.names.len()
+        ),
+        (false, true) => String::new(),
     }
-    .to_owned()
 }
 
 #[component]

@@ -1,7 +1,8 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use be_sdk::{BlockFilter, BlockParent, BlockPick, Failure, PickedBlock};
+use be_sdk::shell::Shell;
+use be_sdk::{BlockFilter, BlockParent, BlockPick, ChildId, Failure, PickedBlock};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{NodeId, Pos2, Rect, Vec2};
@@ -71,6 +72,10 @@ struct Asked {
     anchor: PickAnchor,
     touch: bool,
     answer: RefCell<Option<Answer>>,
+    /// The picker while it makes a block, which answers a dismissal itself once that is there.
+    making: Cell<Option<ChildId>>,
+    /// Asked to close, it is no longer the open one.
+    closing: Cell<bool>,
 }
 
 impl PartialEq for Picking {
@@ -95,6 +100,8 @@ impl Picking {
             anchor,
             touch,
             answer: RefCell::new(Some(answer)),
+            making: Cell::new(None),
+            closing: Cell::new(false),
         }))
     }
 
@@ -104,6 +111,21 @@ impl Picking {
 
     pub(crate) fn anchor(&self) -> PickAnchor {
         self.0.anchor
+    }
+
+    pub(crate) fn closing(&self) -> bool {
+        self.0.closing.get()
+    }
+
+    /// Asks the picker to close if it makes a block, which it answers with first: whether it does.
+    pub(crate) fn closes_itself(&self, editor: Editor) -> bool {
+        let Some(child) = self.0.making.get() else {
+            return false;
+        };
+        if !self.0.closing.replace(true) {
+            Shell::of(editor).dismiss_child(child);
+        }
+        true
     }
 
     pub(crate) fn asks_for(&self, filter: &BlockFilter) -> bool {
@@ -126,15 +148,12 @@ impl Picking {
 #[component]
 pub(crate) fn Pickers(editor: Editor) -> NodeId {
     let picking = state(editor).picking.read_only();
+    let key = |picking: &Picking| picking.serial();
     view! {
         <Layers>
-            <Keyed
-                value={picking}
-                key={|picking: &Picking| picking.serial()}
-                fallback=()
-            >|picking: ReadSignal<Picking>|
+            <ForEach value={picking} key>|picking: ReadSignal<Picking>|
                 <PickerPopover editor picking={picking.get_untracked()} />
-            </Keyed>
+            </ForEach>
             <Popovers editor />
         </Layers>
     }
@@ -159,6 +178,8 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
     let shown = create_memo(move || size.get());
     let picked = picking.clone();
     let on_state = Callback::new(move |child: ChildState| {
+        let making = child.child.filter(|_| child.said.handles_dismiss);
+        picked.0.making.set(making);
         let wanted = child
             .said
             .intrinsic
@@ -200,7 +221,7 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
             sized={sized}
             testing="picker.child"
             on_state
-            on_dismiss={move || state(editor).finish_pick(serial, Ok(None))}
+            on_dismiss={move || state(editor).dismiss_pick(serial)}
         />
     }
 }

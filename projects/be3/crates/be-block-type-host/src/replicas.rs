@@ -6350,7 +6350,13 @@ impl<H: Host> Replicas<H> {
                 .await
                 .map_err(|error| error.to_string())
         };
-        let chosen = kind.and_then(|kind| Some((self.modules.module_of(kind)?, kind)));
+        let chosen = match kind {
+            Some(kind) => {
+                let module = self.modules.module_of(kind);
+                Some((module.ok_or("No app here has this kind of block.")?, kind))
+            }
+            None => None,
+        };
         let claims = match kind {
             Some(kind) => {
                 self.modules.kind(kind).await.map(|kind| kind.plain)
