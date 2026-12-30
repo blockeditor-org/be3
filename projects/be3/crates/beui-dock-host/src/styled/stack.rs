@@ -58,6 +58,8 @@ const MARK: Space = Space::Xs;
 const MARK_SHOWN: Space = Space::Lg;
 const MARK_ENDS: Space = Space::Xs;
 const MARK_SPACING: Space = Space::Md;
+/// How far the marks are from the bar's edge.
+const MARKS_CLEAR: Space = Space::Xs;
 const CARD_SPACING: Space = Space::Md;
 const CARD_HEIGHT: Size = Size::Custom(96.0);
 const CARD_PADDING: Space = Space::Sm;
@@ -547,14 +549,16 @@ fn DockStackMarks(
     });
     let uncovered = create_memo(move || 1.0 - cover.get());
     view! {
-        <Layers>
-            <Dynamic value={count(marks)} fallback=()>|count: usize|
-                <DockMarkRow test_prefix count at opacity={shown} />
-            </Dynamic>
-            <Dynamic value={below} fallback=()>|count: usize|
-                <DockMarkRow test_prefix count at={beneath} opacity={uncovered} />
-            </Dynamic>
-        </Layers>
+        <Frame padding={Padding::ZERO.bottom(MARKS_CLEAR)}>
+            <Layers>
+                <Dynamic value={count(marks)} fallback=()>|count: usize|
+                    <DockMarkRow test_prefix count at opacity={shown} />
+                </Dynamic>
+                <Dynamic value={below} fallback=()>|count: usize|
+                    <DockMarkRow test_prefix count at={beneath} opacity={uncovered} />
+                </Dynamic>
+            </Layers>
+        </Frame>
     }
 }
 
