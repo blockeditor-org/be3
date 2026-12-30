@@ -286,7 +286,9 @@ it on the server's journal. `Replicas::reconnect` asks the same of every replica
 unsealed work (one opened offline that replayed this device's journal, one
 opened as the outbox drained), and a join's answer waits (`Replicas::settling`) while a seal of the replica is asked, on its way,
 or answered and not yet reported, since its head is moving past the reported
-one, and while a submission of it is unanswered (`Open::submitting`), and
+one, and while a submission of it is unanswered (`Open::submitting`): one answered as held that
+is neither in the journal the join answered nor heard since has the replica join again, or its edit
+would be given again and numbered twice (`Open::held_joining`); and
 when, after a seal was asked of it (by `reconnect` as the join began, or once
 by the join itself), the order holds journaled edits no seal holds and no seal
 would take them (`rejoin_held`: a restart of its own is on its way, its seal
