@@ -2300,6 +2300,7 @@ pub struct Replicas<H: Host> {
     holding: HashSet<ReplicaId>,
     publishes: HashMap<u64, Unanswered>,
     published: u64,
+    /// Whether what is published is kept here rather than waited for (`keep_all_later`).
     keeping: bool,
     kept: bool,
     changed: bool,
@@ -2887,6 +2888,8 @@ impl<H: Host> Replicas<H> {
                 self.changed = true;
             }
             if answers.is_empty() && heard.is_empty() {
+                self.keeping &=
+                    (self.asked.values()).any(|(_, asked)| matches!(asked, Asked::Seal(_)));
                 // A restart settles the replicas it reopened (`settling`).
                 self.release_held(ctx);
                 #[cfg(test)]
@@ -5340,11 +5343,34 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    pub async fn keep_all(&mut self, ctx: Ctx<'_, H>) {
+    /// Has every open block's replica seal what it owes, and what is published until all have
+    /// answered (`keeping`) kept on this device rather than waited for from the server. The host
+    /// goes on meanwhile: one module may take long to answer, or stop.
+    pub fn keep_all_later(&mut self) {
         self.keeping = true;
         self.release();
-        self.seal_all(ctx).await;
-        self.keeping = false;
+        for block in self.open_blocks() {
+            self.seal_later(block, false);
+        }
+    }
+
+    /// Whether a replica has yet to answer the seal `keep_all_later` asked it for.
+    pub fn keeping(&self) -> bool {
+        self.keeping
+    }
+
+    /// `keep_all_later`, waiting for the answers: what a host that ends does.
+    pub async fn keep_all(&mut self, ctx: Ctx<'_, H>) {
+        self.keep_all_later();
+        loop {
+            self.drain(ctx).await;
+            if !self.keeping {
+                H::asking(ctx.1, Vec::new());
+                return;
+            }
+            H::asking(ctx.1, self.asking());
+            self.woken().await;
+        }
     }
 
     /// Keeps on the device each open block's local edits no journal holds yet, as they changed,
