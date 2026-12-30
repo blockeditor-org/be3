@@ -28,10 +28,8 @@ Freezing a root freezes all it holds, so they are more than their names say:
    is and how a formula is stored.
    Before the freeze, as each could later only be added to by a
    second way of saying the same:
-   - **What two people set at once keeps both**: the values a filter matches are a list, and what
-     `DatabaseRelationOptions` and `DatabaseNumberOptions` hold are fields of
+   - **What two people set at once keeps both**: what `DatabaseRelationOptions` and `DatabaseNumberOptions` hold are fields of
      `SchemaField`.
-   - **`Is` and `IsNot` go**, which are `AnyOf` and `NoneOf` of one value.
    - **The schema names its title**, set as its first text field is made. It is the first text
      field, so moving a column renames every row.
    - **A field's default is a value of any type**, not a choice's id.
