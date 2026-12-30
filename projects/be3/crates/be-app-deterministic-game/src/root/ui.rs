@@ -28,7 +28,6 @@ use moves::MoveTable;
 use play::Play;
 
 const STAGE: &str = "stage";
-const CHOICES: &str = "choices";
 const ACTIONS: &str = "actions";
 const BANNER_MARGIN: Space = Space::Lg;
 
@@ -378,25 +377,18 @@ fn GameDock(
             <DockBar
                 id=ACTIONS
                 parent=STAGE
-                placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::Start)}
+                placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
             >
-                <ActionBar panel />
+                <ActionBar panel play />
             </DockBar>
-            <Show value={move || !play.choices.with(Vec::is_empty)}>
-                <DockBar
-                    id=CHOICES
-                    parent=STAGE
-                    placement={DockBarPlacement::Over(DockEdge::Bottom, DockAlign::Center)}
-                >
-                    <ChoiceBar play />
-                </DockBar>
-            </Show>
         </Docking>
     }
 }
 
+/// The game's bar beside the table, which asks which of a move's `choices` is meant in the place of
+/// what else it holds, so that nothing of the table moves or is covered.
 #[component]
-fn ActionBar(panel: Panel) -> NodeId {
+fn ActionBar(panel: Panel, play: Play) -> NodeId {
     let Panel {
         game,
         seat,
@@ -404,15 +396,23 @@ fn ActionBar(panel: Panel) -> NodeId {
         editable,
         ..
     } = panel;
+    let choosing = create_memo(move || !play.choices.with(Vec::is_empty));
     view! {
         <DockBarSurface label="Game" spacing=Space::Sm @test_id={"game.actions"}>||
             <Frame @test_id={"game.actions.grip"}>
                 <DockBarGrip />
             </Frame>
-            <DockBarInset>
-                <SeatPicker game seat />
-            </DockBarInset>
-            <Controls game controls editable />
+            <Show
+                value={choosing}
+                fallback={move || view! {
+                    <DockBarInset>
+                        <SeatPicker game seat />
+                    </DockBarInset>
+                    <Controls game controls editable />
+                }}
+            >
+                <ChoiceButtons play />
+            </Show>
         </DockBarSurface>
     }
 }
@@ -447,15 +447,6 @@ fn SeatPicker(game: Stored<Rc<dyn GameModel>>, seat: Memo<Seat>) -> NodeId {
                 />
             </ListItem>
         </List>
-    }
-}
-
-#[component]
-fn ChoiceBar(play: Play) -> NodeId {
-    view! {
-        <DockBarSurface label="Choices" spacing=Space::Sm @test_id={"game.choices"}>||
-            <ChoiceButtons play />
-        </DockBarSurface>
     }
 }
 

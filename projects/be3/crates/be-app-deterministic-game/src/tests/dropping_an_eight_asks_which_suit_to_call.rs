@@ -22,6 +22,12 @@ fn dropping_an_eight_asks_which_suit_to_call() {
     else {
         panic!("an eight is played by dragging it");
     };
+    asks_beside_the_table(
+        CRAZY_8S,
+        &actions,
+        |editor| on_the_card(editor, &format!("game.card.{pile}.{card}")),
+        "game.pile.1",
+    );
     let mut editor = editor_after(CRAZY_8S.to_vec(), actions.clone());
 
     let from = on_the_card(&editor, &format!("game.card.{pile}.{card}"));

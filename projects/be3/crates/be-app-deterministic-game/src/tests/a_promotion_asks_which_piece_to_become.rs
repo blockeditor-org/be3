@@ -19,6 +19,12 @@ fn a_promotion_asks_which_piece_to_become() {
         .iter()
         .position(|option| option.label == "b8=N")
         .expect("the pawn can become a knight");
+    asks_beside_the_table(
+        CHESS,
+        &actions,
+        |editor| editor.rect_of("game.tile.1.1").center(),
+        "game.tile.1.0",
+    );
     let mut editor = editor_after(CHESS.to_vec(), actions.clone());
 
     let from = editor.rect_of("game.tile.1.1").center();
