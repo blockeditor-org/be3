@@ -6,7 +6,8 @@ use beui::icons::{
     ICON_ARCHIVE_RESTORE, ICON_ARROW_LEFT_RIGHT, ICON_BOT, ICON_BUG, ICON_CLOUD_ALERT,
     ICON_CLOUD_CHECK, ICON_CLOUD_OFF, ICON_CLOUD_SYNC, ICON_CONTACT, ICON_GAUGE, ICON_INFO,
     ICON_KEY, ICON_LAYERS, ICON_LAYOUT_PANEL_LEFT, ICON_LINK, ICON_MAIL, ICON_POWER, ICON_PUZZLE,
-    ICON_RADIO_TOWER, ICON_SETTINGS, ICON_SHIELD_ALERT, ICON_USER_COG, ICON_USER_PLUS, ICON_USERS,
+    ICON_RADIO_TOWER, ICON_REFRESH_CW, ICON_SETTINGS, ICON_SHIELD_ALERT, ICON_USER_COG,
+    ICON_USER_PLUS, ICON_USERS,
 };
 use beui::{ScrollPosition, Vec2};
 
@@ -46,6 +47,7 @@ fn sync_label(sync: &SyncState) -> &'static str {
         SyncState::Connecting => "Connecting…",
         SyncState::Syncing => "Syncing changes…",
         SyncState::Offline(_) => "Offline",
+        SyncState::OtherBuild(_) => UPDATE_TO_SYNC,
         SyncState::Failed(_) => "Changes could not sync",
     }
 }
@@ -65,12 +67,20 @@ pub(super) fn hosting_stands(stands: &HostingStands) -> String {
     }
 }
 
+fn waiting_detail(waiting: u32) -> String {
+    match waiting {
+        0 => "Nothing waiting to sync".to_owned(),
+        1 => "1 change waiting to sync".to_owned(),
+        waiting => format!("{waiting} changes waiting to sync"),
+    }
+}
+
 fn sync_detail(sync: &SyncState) -> String {
     match sync {
         SyncState::Saved | SyncState::Connecting | SyncState::Syncing => String::new(),
-        SyncState::Offline(0) => "Nothing waiting to sync".to_owned(),
-        SyncState::Offline(1) => "1 change kept on this device to sync".to_owned(),
-        SyncState::Offline(waiting) => format!("{waiting} changes kept on this device to sync"),
+        SyncState::Offline(waiting) => waiting_detail(*waiting),
+        SyncState::OtherBuild(0) => "The server runs another version".to_owned(),
+        SyncState::OtherBuild(waiting) => waiting_detail(*waiting),
         SyncState::Failed(error) => error.clone(),
     }
 }
@@ -80,7 +90,7 @@ fn sync_glyph(sync: &SyncState) -> Glyph {
         SyncState::Saved => ICON_CLOUD_CHECK,
         SyncState::Connecting | SyncState::Syncing => ICON_CLOUD_SYNC,
         SyncState::Offline(_) => ICON_CLOUD_OFF,
-        SyncState::Failed(_) => ICON_CLOUD_ALERT,
+        SyncState::OtherBuild(_) | SyncState::Failed(_) => ICON_CLOUD_ALERT,
     }
 }
 
@@ -106,7 +116,8 @@ pub(super) enum MenuShape {
     },
 }
 
-/// The root's menu, the organization's: how its changes sync; its unsent edits while there are
+/// The root's menu, the organization's: how its changes sync, and the update that mends that where
+/// one would; its unsent edits while there are
 /// some; why the escrow key is not trusted yet, while it is not; the blocks it keeps hosting, each
 /// to stop; contacts and opening a share link; inviting a member to a company's organization, and
 /// its members and invitations for an administrator; agents, the account's settings, sessions,
@@ -149,6 +160,12 @@ pub(super) fn HostMenu(
     let sync_label = create_memo(move || sync.with(sync_label).to_owned());
     let sync_detail = create_memo(move || sync.with(sync_detail));
     let sync_glyph = create_memo(move || sync.with(sync_glyph));
+    let update = create_memo(move || {
+        let other_build = sync.with(|sync| matches!(sync, SyncState::OtherBuild(_)));
+        other_build
+            .then(|| core.with(|view| view.host.update.clone()))
+            .flatten()
+    });
     let unsent = create_memo(move || core.with(|view| view.stack.unsent.len()));
     let has_unsent = create_memo(move || unsent.get() > 0);
     let unsent_detail = create_memo(move || match unsent.get() {
@@ -186,6 +203,17 @@ pub(super) fn HostMenu(
             glyph={sync_glyph}
             detail={sync_detail}
         />
+        <Show value={update}>|update: ReadSignal<Update>|
+            <MenuItem
+                @test_id={"host.menu.update".to_owned()}
+                label={move || update.with(update_label).to_owned()}
+                glyph=ICON_REFRESH_CW
+                on_click={move || {
+                    run_update(update.get_untracked());
+                    done.call(());
+                }}
+            />
+        </Show>
         <Show value={has_unsent}>
             <MenuItem
                 @test_id={"host.menu.unsent".to_owned()}

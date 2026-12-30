@@ -1,5 +1,5 @@
-//! Its host's notices and the stack's instance's as toasts, the slow save's toast, and the one
-//! that says this device's clock is ahead.
+//! Its host's notices and the stack's instance's as toasts, the slow save's toast, the one that
+//! says this device's clock is ahead, and the one that says the server runs another build.
 
 use super::*;
 
@@ -73,11 +73,31 @@ fn copy_report(report: String) {
 const OPEN_LINK: &str = "open-link";
 
 /// The ids of the root's own toasts start here, past the host's notices and the stack's
-/// (`STACK_NOTICES`), below `CLOCK_AHEAD_TOAST` and `SLOW_SAVE_TOAST`.
+/// (`STACK_NOTICES`), below `OTHER_BUILD_TOAST`, `CLOCK_AHEAD_TOAST` and `SLOW_SAVE_TOAST`.
 const OWN_TOASTS: u64 = 1 << 63;
 
 /// The key of a toast's action that copies its report.
 const COPY_REPORT: &str = "copy-report";
+
+/// The key of a toast's action that updates the app (`run_update`).
+const UPDATE: &str = "update";
+
+/// How the app is updated once its server runs another build.
+#[derive(Clone, PartialEq)]
+pub(super) struct Updating {
+    by: Option<Update>,
+    /// The page that says why nothing opens says it already (`trouble`).
+    said: bool,
+}
+
+impl Updating {
+    pub(super) fn of(view: &RootView) -> Self {
+        Self {
+            by: view.host.update.clone(),
+            said: view.trouble().is_some(),
+        }
+    }
+}
 
 /// A toast of the root's own, with the report its Copy report copies.
 pub(super) struct OwnToast {
@@ -169,7 +189,8 @@ pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast
 /// at the top right of its surface, each gone at once from here when dismissed,
 /// as whoever showed it lets go of it; and its `own`, which say something of its own failed,
 /// gone when dismissed. `clock_ahead` is what says this device's clock is ahead, while it is,
-/// until it is dismissed.
+/// until it is dismissed. While the server runs another build one says so, with the `update` that
+/// mends it, until it is dismissed for as long as the app runs.
 #[component]
 pub(super) fn Notices(
     notices: Signal<Vec<Notice>>,
@@ -177,7 +198,11 @@ pub(super) fn Notices(
     own: Signal<Vec<OwnToast>>,
     saving: Signal<SavingState>,
     clock_ahead: Signal<Option<String>>,
+    update: Signal<Updating>,
 ) -> NodeId {
+    let other_build =
+        create_memo(move || saving.with(|saving| matches!(saving.sync, SyncState::OtherBuild(_))));
+    let other_build_dismissed = create_signal(false);
     let slow = slow_save(saving);
     let clock_dismissed = create_signal(false);
     create_effect(move || {
@@ -198,6 +223,26 @@ pub(super) fn Notices(
                     message,
                     danger: true,
                     sticky: true,
+                    ..Toast::default()
+                },
+            );
+        }
+        let said = update.with(|update| update.said);
+        if other_build.get() && !other_build_dismissed.get() && !said {
+            let action = |update: &Update| ToastAction {
+                key: UPDATE.to_owned(),
+                label: update_label(update).to_owned(),
+            };
+            shown.insert(
+                0,
+                Toast {
+                    id: OTHER_BUILD_TOAST,
+                    title: UPDATE_TO_SYNC.to_owned(),
+                    message: format!(
+                        "{OTHER_BUILD} Until then, your changes are kept on this device."
+                    ),
+                    sticky: true,
+                    actions: update.with(|update| update.by.iter().map(action).collect()),
                     ..Toast::default()
                 },
             );
@@ -232,6 +277,10 @@ pub(super) fn Notices(
                         slow.dismissed.set(true);
                         return;
                     }
+                    if id == OTHER_BUILD_TOAST {
+                        other_build_dismissed.set(true);
+                        return;
+                    }
                     if id == CLOCK_AHEAD_TOAST {
                         clock_dismissed.set(true);
                         return;
@@ -244,6 +293,12 @@ pub(super) fn Notices(
                     dismiss(id, &dismissing);
                 }}
                 on_action={move |(id, key): (u64, String)| {
+                    if key == UPDATE {
+                        if let Some(update) = update.with_untracked(|update| update.by.clone()) {
+                            run_update(update);
+                        }
+                        return;
+                    }
                     if id < OWN_TOASTS {
                         // Done with its own host, either ends the notice.
                         let Some(notice) = notices.with_untracked(|notices| {

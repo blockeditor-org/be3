@@ -468,6 +468,15 @@ web_host_test(
     test = "web-test/a_page_whose_host_panics_says_so_once_and_reloads.mjs",
 )
 
+# A page whose server was updated says so, and its Reload brings the server's build.
+web_host_test(
+    name = "older-build-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_page_of_an_older_build_than_its_servers_says_so_and_reloads_as_the_new_one.mjs",
+)
+
 # A build whose host settled is kept whole, so its next start asks the network for no module.
 web_host_test(
     name = "kept-web-host-test",

@@ -218,6 +218,8 @@ pub struct Status {
     /// The server refused the account's token as the stack connected: its sign-in ended
     /// (`Seen::signed_out`).
     pub signed_out: bool,
+    /// The server runs another build, so it was not connected to (`Seen::other_build`).
+    pub other_build: bool,
     /// How many times the server's gateway refused this device, with a token for it or none
     /// (`Seen::gateway_refusals`).
     pub gateway_refusals: u64,
@@ -258,9 +260,11 @@ impl Status {
         if let Some(error) = &self.write_error {
             return SyncState::Failed(error.clone());
         }
+        let waiting = u32::try_from(self.waiting).unwrap_or(u32::MAX);
         match (&self.sync_error, self.connected || self.local) {
+            (_, false) if self.other_build => SyncState::OtherBuild(waiting),
             (_, false) if self.connecting => SyncState::Connecting,
-            (_, false) => SyncState::Offline(u32::try_from(self.waiting).unwrap_or(u32::MAX)),
+            (_, false) => SyncState::Offline(waiting),
             (Some(error), true) => SyncState::Failed(error.clone()),
             (None, true) if self.syncing || self.waiting > 0 => SyncState::Syncing,
             (None, true) => SyncState::Saved,
@@ -1833,6 +1837,7 @@ pub fn status() -> Status {
         running: true,
         connected: shared.connected,
         signed_out: shared.signed_out,
+        other_build: shared.other_build,
         gateway_refusals: shared.gateway_refusals,
         connecting: shared.connecting(),
         blocks: shared.blocks.len(),

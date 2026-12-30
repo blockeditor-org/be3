@@ -30,6 +30,10 @@ pub struct Metadata {
     /// which read the apps staged beside them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apps: Option<ReleaseApps>,
+    /// The page a deployed build's downloads are on, those of the newest build once another is
+    /// deployed, which an app whose server runs that one opens to update.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub downloads: Option<String>,
 }
 
 /// A deployed build's apps: the URL of the directory they are staged in (the web bundle's,
@@ -120,6 +124,7 @@ pub fn install(id: &str) {
         default_server: None,
         terminal_hosts: Vec::new(),
         apps: None,
+        downloads: None,
     });
 }
 

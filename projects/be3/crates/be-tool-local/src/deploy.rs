@@ -56,6 +56,9 @@ Environment:
 /// (projects/monorepo/crates/be-tool-bootstrap/src/be.rs reads it), the build the server runs.
 const BE_RELEASE: &str = "live/be-release";
 
+/// The mirror's mutable page of the app's downloads, of the build the server runs.
+const DOWNLOADS: &str = "live/downloads.html";
+
 /// Where the server listens on its own machine (projects/monorepo/servers/api/default.nix).
 const SERVER_ADDRESS: &str = "http://127.0.0.1:9090/";
 
@@ -197,6 +200,7 @@ fn run(options: &mut Options) -> Result<(), String> {
             .as_deref()
             .map(|web| release_apps(web, &build, &mirror))
             .transpose()?,
+        downloads: Some(format!("{mirror}/{DOWNLOADS}")),
     };
     if !options.skip_downloads && !options.dry_run {
         for (platform, file) in &mut options.downloads {
@@ -264,6 +268,7 @@ fn run(options: &mut Options) -> Result<(), String> {
                         &Release {
                             terminal_hosts: Vec::new(),
                             apps: release.apps.clone(),
+                            downloads: None,
                         },
                     )?
                 } else {
@@ -389,18 +394,18 @@ fn run(options: &mut Options) -> Result<(), String> {
 
     if page.is_some() && options.skip_server {
         println!(
-            "the server still runs its last build, so {mirror}/live/downloads.html still offers that one's \
+            "the server still runs its last build, so {mirror}/{DOWNLOADS} still offers that one's \
              downloads; this build's are at {mirror}/data/{build}/app/"
         );
     } else if let Some(page) = page {
         store.put(
             "the latest download page",
-            "live/downloads.html",
+            DOWNLOADS,
             page.as_bytes(),
             "text/html; charset=utf-8",
             false,
         )?;
-        println!("the downloads for build {build} are at {mirror}/live/downloads.html");
+        println!("the downloads for build {build} are at {mirror}/{DOWNLOADS}");
     }
 
     if let Some(release) = be_release(options, &build) {
@@ -447,11 +452,13 @@ fn terminal_hosts(
         .collect()
 }
 
-/// Where this build's `be` and apps are on the mirror, which `./scripts/deploy` writes into
+/// Where this build's `be`, apps and downloads are on the mirror, which `./scripts/deploy` writes into
 /// every `build-info.json` it ships: a deployed executable trusts what its own download names.
 struct Release {
     terminal_hosts: Vec<be_lib_build_id::TerminalHostBinary>,
     apps: Option<be_lib_build_id::ReleaseApps>,
+    /// The page of the downloads, which the newest build's take the place of.
+    downloads: Option<String>,
 }
 
 /// Where the web bundle `web` will be on the mirror, the apps `be` downloads a host app from,
@@ -489,7 +496,7 @@ fn release_apps(
     })
 }
 
-/// A `build-info.json` naming where this build's `be` and apps are, keeping every other field.
+/// A `build-info.json` naming where this build's `be`, apps and downloads are, keeping every other field.
 fn with_release(json: &[u8], release: &Release) -> Result<Vec<u8>, String> {
     let mut metadata: serde_json::Value =
         serde_json::from_slice(json).map_err(|error| format!("invalid build metadata: {error}"))?;
@@ -507,6 +514,9 @@ fn with_release(json: &[u8], release: &Release) -> Result<Vec<u8>, String> {
             "apps".to_owned(),
             serde_json::to_value(apps).map_err(|error| error.to_string())?,
         );
+    }
+    if let Some(downloads) = &release.downloads {
+        object.insert("downloads".to_owned(), downloads.as_str().into());
     }
     let mut written = serde_json::to_vec(&metadata).map_err(|error| error.to_string())?;
     written.push(b'\n');

@@ -38,6 +38,10 @@ use uploads::Uploads;
 
 const RECONNECT_FIRST: Duration = Duration::from_millis(500);
 const RECONNECT_MOST: Duration = Duration::from_secs(30);
+/// How long until a server of another build is asked again at most, shortened as other waits are:
+/// only an update of either mends that. The app asks at once as it comes back to the front
+/// (`retry_now`).
+const OTHER_BUILD_WAIT: Duration = Duration::from_secs(5 * 60);
 pub(super) const OUTBOX_RETRY: Duration = Duration::from_secs(30);
 
 /// How long after the first of the rows that may wait the device writes them all, in one commit
@@ -51,7 +55,20 @@ pub(super) fn reconnect_delay(failures: u32, jitter: f64) -> Duration {
     let ceiling = RECONNECT_FIRST
         .saturating_mul(1 << failures.min(16))
         .min(RECONNECT_MOST);
-    ceiling.mul_f64(0.5 + 0.5 * jitter.clamp(0.0, 1.0))
+    shortened(ceiling, jitter)
+}
+
+fn shortened(wait: Duration, jitter: f64) -> Duration {
+    wait.mul_f64(0.5 + 0.5 * jitter.clamp(0.0, 1.0))
+}
+
+/// How long until the server is tried again after it was not reached for `error`, nor `failures`
+/// times before in a row.
+pub(crate) fn retry_delay(error: &ClientError, failures: u32) -> Duration {
+    match error {
+        ClientError::Incompatible { .. } => shortened(OTHER_BUILD_WAIT, jitter()),
+        _ => reconnect_delay(failures, jitter()),
+    }
 }
 
 /// When to try failed version statuses again (`Versions::refresh`), from the deadline
@@ -778,6 +795,7 @@ impl Shared {
             self.connected = connected;
             if connected {
                 self.signed_out = false;
+                self.other_build = false;
                 self.counting.reconnected();
             }
             self.graph.revision += 1;
@@ -1138,7 +1156,7 @@ async fn first_connect<S: Fn() -> Result<Store, String>>(
             Err(error) => error,
         };
         note_refused(shared, &error);
-        let delay = reconnect_delay(failures, jitter());
+        let delay = retry_delay(&error, failures);
         fail(shared, config, &error, Some(delay));
         failures = failures.saturating_add(1);
         // One moment for the sleep and for the wait that moves a clock to it.
@@ -1363,7 +1381,7 @@ impl Session<'_> {
             Some(open) => self.arrive(open).await,
             None if self.config.is_local() => self.arrive_locally().await,
             None => {
-                self.depart(0);
+                self.depart(0, Duration::ZERO);
                 want_open(shared, &self.wanted.blocks());
                 relist(shared);
                 spawn_listings(peer, shared, &self.tasks.0);
@@ -1536,7 +1554,7 @@ impl Session<'_> {
                     false
                 }
                 Woken::Disconnected => {
-                    self.depart(0);
+                    self.depart(0, Duration::ZERO);
                     true
                 }
                 Woken::Reached(Ok(open)) => {
@@ -1547,7 +1565,8 @@ impl Session<'_> {
                 Woken::Reached(Err(error)) => {
                     let failures = self.failures();
                     note_refused(shared, &error);
-                    let delay = self.depart(failures + 1);
+                    let delay = retry_delay(&error, failures);
+                    self.depart(failures + 1, delay);
                     fail(shared, self.config, &error, Some(delay));
                     false
                 }
@@ -2254,13 +2273,9 @@ impl Session<'_> {
         }
     }
 
-    /// Goes on offline, trying the server again after `failures` in a row: how long until then.
-    fn depart(&mut self, failures: u32) -> Duration {
+    /// Goes on offline, trying the server again after `delay`, `failures` in a row before it.
+    fn depart(&mut self, failures: u32, delay: Duration) {
         let was_up = self.line.is_up();
-        let delay = match failures {
-            0 => Duration::ZERO,
-            failures => reconnect_delay(failures - 1, jitter()),
-        };
         self.line = Line::down(self.config, self.peer, self.shared, failures, delay);
         #[cfg(not(target_arch = "wasm32"))]
         if let Line::Down { at, .. } = &self.line {
@@ -2276,7 +2291,6 @@ impl Session<'_> {
         shared_offline(self.shared);
         self.changed.notify_all();
         crate::changes::wake();
-        delay
     }
 
     /// Keys arrived: the replicas found locked open again, and so does a block still wanted that
@@ -6078,15 +6092,15 @@ pub(super) fn record_sync(shared: &Arc<Mutex<Shared>>, error: ClientError) {
         .sync_error = Some(format!("{}.", crate::why(&error)));
 }
 
-/// Notes that the server refused the account's token as the stack connected, if `error` says so:
-/// its sign-in ended (`Seen::signed_out`), which no try again mends. Or that its gateway refused
-/// this device (`Seen::gateway_refusals`).
+/// Notes what `error` says of the server as the stack did not connect: that it refused the
+/// account's token, so its sign-in ended (`Seen::signed_out`), which no try again mends, that its
+/// gateway refused this device (`Seen::gateway_refusals`), or that it is of another build
+/// (`Seen::other_build`).
 fn note_refused(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
+    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    held.other_build = matches!(error, ClientError::Incompatible { .. });
     if matches!(error, ClientError::Gateway { .. }) {
-        shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .gateway_refusals += 1;
+        held.gateway_refusals += 1;
     }
     if matches!(
         error,
@@ -6096,10 +6110,7 @@ fn note_refused(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
             _
         )
     ) {
-        shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .signed_out = true;
+        held.signed_out = true;
     }
 }
 

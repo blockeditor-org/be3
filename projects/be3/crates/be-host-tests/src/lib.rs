@@ -685,6 +685,18 @@ impl HostTest {
         self.run(&["network"]);
     }
 
+    /// Has the server be of another build than this device from now on, or, not `another`, of its
+    /// own again, as one that is updated, ending the device's connections and telling it so
+    /// (`drive network`).
+    pub fn served_by_another_build(&mut self, another: bool) {
+        self.steps
+            .push(format!("# served by another build: {another}"));
+        let link = self.link("served_by_another_build");
+        link.serve_as_another_build(another);
+        link.cut();
+        self.run(&["network"]);
+    }
+
     /// Waits until the device is connected to its server, has sent everything it kept, and has
     /// asked for what changed while it was away (`drive synced`). What another device changes
     /// arrives as the server pushes it, after that: wait for it to show.
