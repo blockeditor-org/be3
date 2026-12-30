@@ -297,6 +297,16 @@ impl<M, F: Register> FieldRef<M, F> {
         }
     }
 
+    /// Sets the field where it still holds `expected` by the time the change is made.
+    pub fn set_if(self, object: ObjectId, expected: &F, value: &F) -> Change {
+        Change::SetIf {
+            object,
+            field: self.index,
+            expected: encode(expected),
+            value: encode(value),
+        }
+    }
+
     /// Writes `value` into this field of `object` before it is inserted, for content that
     /// settles a field as part of the insert, so the value lands exactly when the insert does.
     /// An object without the field is left as it is.

@@ -6,7 +6,9 @@ use be_block_keys::{RecoveryPhrase, RecoverySecret};
 use be_type_chat::{ChatContent, ChatEntry};
 use be_type_database::{
     Database, DatabaseContent, DatabaseSchema, DatabaseSchemaContent, DatabaseView,
-    DatabaseViewContent, database::DatabaseValue, database_schema::DatabaseFieldType,
+    DatabaseViewContent,
+    database::{DatabaseValue, Made},
+    database_schema::DatabaseFieldType,
 };
 use be_type_deterministic_game::{DeterministicGame, DeterministicGameContent, GameModuleFile};
 use be_type_image::{ImageContent, ImageHeader};
@@ -152,7 +154,7 @@ impl File {
                 (title, DatabaseValue::String(format!("Row {row}"))),
                 (count, DatabaseValue::Number(row as f64)),
             ];
-            held.apply(&Database::add_row(values).1);
+            held.apply(&Database::add_row(Made::default(), values).1);
         }
         let shown = DatabaseViewContent::new(&DatabaseView::of(self.0[database].id));
         self.fill(view, &shown);

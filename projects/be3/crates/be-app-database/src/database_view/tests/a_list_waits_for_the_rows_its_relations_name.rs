@@ -3,6 +3,7 @@ use be_sdk_beui::{BlockInfo, BlockParent};
 use be_type_database::database::RowRef;
 
 use super::*;
+use be_type_database::database::Made;
 
 #[test]
 fn a_list_waits_for_the_rows_its_relations_name() {
@@ -12,7 +13,10 @@ fn a_list_waits_for_the_rows_its_relations_name() {
     let mut project_fields = DatabaseSchemaContent::default();
     let (name, add_name) = DatabaseSchema::add_field("Name", DatabaseFieldType::String);
     project_fields.apply(&add_name);
-    let (launch, add_launch) = Database::add_row([(name, DatabaseValue::String("Launch".into()))]);
+    let (launch, add_launch) = Database::add_row(
+        Made::default(),
+        [(name, DatabaseValue::String("Launch".into()))],
+    );
     let mut project_rows = DatabaseContent::new(&Database::with_schema(projects_schema));
     project_rows.apply(&add_launch);
 
@@ -22,19 +26,22 @@ fn a_list_waits_for_the_rows_its_relations_name() {
     let (project, add_project) = DatabaseSchema::add_field("Project", DatabaseFieldType::Relation);
     fields.apply(&add_project);
     fields.apply(&DatabaseSchema::set_links_to(project, Some(projects)));
-    let (row, add_row) = Database::add_row([
-        (
-            title,
-            DatabaseValue::String("Write the guide".into()).into(),
-        ),
-        (
-            project,
-            CellValue::Links(vec![RowRef {
-                database: projects,
-                row: launch.as_uuid(),
-            }]),
-        ),
-    ]);
+    let (row, add_row) = Database::add_row(
+        Made::default(),
+        [
+            (
+                title,
+                DatabaseValue::String("Write the guide".into()).into(),
+            ),
+            (
+                project,
+                CellValue::Links(vec![RowRef {
+                    database: projects,
+                    row: launch.as_uuid(),
+                }]),
+            ),
+        ],
+    );
     let mut rows = DatabaseContent::new(&Database::with_schema(schema));
     rows.apply(&add_row);
     let mut shown = DatabaseViewContent::new(&DatabaseView::of(database));

@@ -1,7 +1,7 @@
 use super::*;
 
 use be_block_content::block_url::block_url;
-use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
+use be_type_database::database::{Database, DatabaseContent, DatabaseValue, Made};
 use be_type_database::database_schema::{DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent};
 use be_type_database::database_view::{DatabaseView, DatabaseViewContent};
 use be_type_text::{TextBlock, TextContent};
@@ -41,18 +41,19 @@ fn unlinking_a_databases_view_gives_a_database_of_its_own() {
     let [view, database, schema] = [(); 3].map(|()| Uuid::now_v7());
     let (field, column) = DatabaseSchema::add_field("Name", DatabaseFieldType::String);
     let named = DatabaseValue::String("Tent".into());
-    let (row, added) = Database::add_row([(field, named.clone())]);
+    let made = Made::new(std::time::Duration::from_secs(1), Some(Uuid::now_v7()));
+    let (row, added) = Database::add_row(made.clone(), [(field, named.clone())]);
     let mut columns = DatabaseSchemaContent::new(&DatabaseSchema::default());
     columns.apply(&column);
     let mut rows = DatabaseContent::new(&Database::with_schema(schema));
     rows.apply(&added);
     let shown = DatabaseViewContent::new(&DatabaseView::of(database));
-    let made = [
+    let blocks = [
         (view, BlockParent::Root, shown.to_bytes()),
         (database, BlockParent::Block(view), rows.to_bytes()),
         (schema, BlockParent::Block(database), columns.to_bytes()),
     ];
-    for ((block, parent, bytes), kind) in made.into_iter().zip(kinds) {
+    for ((block, parent, bytes), kind) in blocks.into_iter().zip(kinds) {
         be_host_stack::create(
             block,
             kind,
@@ -102,6 +103,7 @@ fn unlinking_a_databases_view_gives_a_database_of_its_own() {
         assert_eq!(rows.schema.map(Uuid::from), Some(copied[2]));
         let held = rows.rows.iter().next().expect("its row came along");
         assert_eq!(held.id, row);
+        assert_eq!(held.made.as_ref(), Some(&made));
         assert_eq!(held.value(field), Some(&named));
         assert!(
             read::<DatabaseSchemaContent>(copied[2])
