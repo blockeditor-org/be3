@@ -1046,11 +1046,8 @@ impl Regions for ModuleRunner {
             }
             self.tell_keyboard();
         } else {
-            let incoming = match anchored_layer(id.view) {
-                Some(layer) => {
-                    let Some(space) = region.anchor_space else {
-                        return;
-                    };
+            let incoming = match anchored_layer(id.view).zip(region.anchor_space) {
+                Some((layer, space)) => {
                     let input = escaped::to_host(event.input.clone(), space.to_host);
                     Incoming::layer(layer, input).at(input::time(event))
                 }

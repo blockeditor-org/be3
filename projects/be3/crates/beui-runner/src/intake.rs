@@ -210,6 +210,8 @@ pub(crate) struct Intake {
     modifiers: Modifiers,
     pointer: Pos2,
     window: WindowId,
+    /// The layer last heard of, and where it showed, as a pointer's press outlives its layer.
+    last_layer: Option<(u64, WindowId, HostTransform)>,
     held: u8,
     left: bool,
     emulated_touch: bool,
@@ -227,6 +229,7 @@ impl Default for Intake {
             modifiers: Modifiers::NONE,
             pointer: Pos2::ZERO,
             window: WindowId::MAIN,
+            last_layer: None,
             held: 0,
             left: false,
             emulated_touch: false,
@@ -343,17 +346,31 @@ impl Intake {
                     over,
                     at,
                 } => {
-                    let Some((window, to_host)) = (drain.layer_target)(layer) else {
-                        continue;
-                    };
                     let over = over.and_then(|over| placed(drain, Units::Logical, over));
+                    // One pressed in a layer that has closed since goes on where that showed, or
+                    // else in what it is over: its press is let go of in any case.
+                    let shown = (drain.layer_target)(layer).or_else(|| {
+                        let last = self.last_layer.filter(|(last, ..)| *last == layer);
+                        last.filter(|_| points_into_window(&input))
+                            .map(|(_, window, to_host)| (window, to_host))
+                    });
+                    let (window, input) = match (shown, over) {
+                        (Some((window, to_host)), _) => {
+                            self.last_layer = Some((layer, window, to_host));
+                            (window, from_host(input, to_host))
+                        }
+                        (None, Some((window, pos))) if points_into_window(&input) => {
+                            (window, input.moved_to(pos))
+                        }
+                        (None, _) => continue,
+                    };
                     enqueue(
                         &mut queue,
                         Queued {
                             entry: Entry::Layer {
                                 layer,
                                 window,
-                                input: from_host(input, to_host),
+                                input,
                                 over,
                             },
                             time: at,

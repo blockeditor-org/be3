@@ -347,6 +347,12 @@ impl<T: Copy + Eq + Debug> Router<T> {
             .find_map(|press| press.target)
     }
 
+    /// Where `pointer`, which has a button down, last was.
+    pub fn pressed_at(&self, pointer: Pointer) -> Option<Pos2> {
+        let press = self.presses.iter().find(|press| press.pointer == pointer)?;
+        Some(press.at)
+    }
+
     /// Whether `pointer` has a button down, whether or not its press landed on a surface.
     pub fn pressing(&self, pointer: Pointer) -> bool {
         self.presses.iter().any(|press| press.pointer == pointer)
