@@ -255,6 +255,7 @@ struct Pinned
   10 wide
   11 block
   12 left_out
+  13 keyed
 
 struct SettingBeside
   1 name
