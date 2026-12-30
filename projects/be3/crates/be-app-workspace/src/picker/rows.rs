@@ -77,6 +77,9 @@ const MORE: usize = 200;
 /// What the row a file or a copy was asked for from says until it is there.
 const IMPORTING: &str = "Importing\u{2026}";
 
+/// What the row of the block being made says once that takes a moment.
+const MAKING: &str = "Making\u{2026}";
+
 /// The row that asks for a file of any kind.
 pub(crate) const IMPORT: &str = "import";
 
@@ -484,9 +487,12 @@ impl Listing<'_> {
             None => name.to_owned(),
         };
         let asked = held.importing.as_ref().map(|importing| &*importing.row);
-        let labelled = |row: &str, label: String| match asked == Some(row) {
-            true => IMPORTING.to_owned(),
-            false => label,
+        let late = held.creating.as_ref().filter(|creating| creating.late);
+        let made = late.map(|creating| tile_key(&creating.template));
+        let labelled = |row: &str, label: String| match () {
+            () if asked == Some(row) => IMPORTING.to_owned(),
+            () if made.as_deref() == Some(row) => MAKING.to_owned(),
+            () => label,
         };
         let make = |kind: Kind, entry: &TemplateEntry, name: Option<String>| {
             let label = match &name {
@@ -546,8 +552,11 @@ impl Listing<'_> {
         rows.extend(templates.into_iter().map(|template| {
             let does = PickAction::CopyTemplate(template, named.clone());
             let label = labelled(&template.to_string(), called(&self.name(template)));
-            Row::new(Kind::New, template, label, does)
-                .glyph(Some(ICON_LAYOUT_TEMPLATE), None)
+            let info = self.picker.info(template);
+            Row {
+                badge: info.and_then(|info| early_badge(self.catalog, info.block_type)),
+                ..Row::new(Kind::New, template, label, does).glyph(Some(ICON_LAYOUT_TEMPLATE), None)
+            }
         }));
         if typed.is_none() {
             let import = labelled(IMPORT, "Import a file\u{2026}".to_owned());

@@ -68,13 +68,14 @@ fn a_picked_file_becomes_a_block_of_the_type_that_claims_it() {
     add(holder, 1);
     wait_for_count(holder, 1);
 
-    let (photo, photo_type) = imported(holder, "beach.png", &[0x89, b'P', b'N', b'G'], None);
+    let picture = b"\x89PNG\r\n\x1a\n";
+    let (photo, photo_type) = imported(holder, "beach", picture, None);
     assert_eq!(
         photo_type,
         be_type_image::ImageContent::CONTENT_TYPE,
-        "an image type claims a .png, as it does for be sync"
+        "the image type claims a picture, whatever it is called"
     );
-    assert_eq!(read(photo).bytes, vec![0x89, b'P', b'N', b'G']);
+    assert_eq!(read(photo).bytes, picture);
 
     let (book, book_type) = imported(
         holder,
@@ -126,5 +127,9 @@ fn a_picked_file_becomes_a_block_of_the_type_that_claims_it() {
         import(holder, "notes.md", b"# Notes\n", image),
         Err("notes.md can't be read as this kind of block.".to_owned()),
         "one chosen for a kind that does not claim it makes no block"
+    );
+    assert_eq!(
+        import(holder, "beach.png", picture, Some(Uuid::new_v4())),
+        Err("No app here has this kind of block.".to_owned())
     );
 }

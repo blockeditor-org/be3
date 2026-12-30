@@ -79,12 +79,15 @@ impl BlobFile for ImageFile {
         header.media_type.clone()
     }
 
-    /// By how the file begins, whatever it is called. Nothing marks a TGA, and a text may begin as a
-    /// PNM does, so those go by the name too.
+    /// By how the file begins, whatever it is called. Nothing marks a TGA, a text may begin as a PNM
+    /// does and a camera's raw begins as a TIFF does, so those go by the name too.
     fn claims(name: &str, first: &[u8]) -> bool {
         match extension(name).as_str() {
             "tga" => !first.is_empty(),
-            "pnm" => matches!(first, [b'P', b'1'..=b'7', space, ..] if space.is_ascii_whitespace()),
+            "pnm" if matches!(first, [b'P', b'1'..=b'7', space, ..] if space.is_ascii_whitespace()) => {
+                true
+            }
+            "tif" | "tiff" if first.starts_with(b"II*\0") || first.starts_with(b"MM\0*") => true,
             _ => begins_as_an_image(first),
         }
     }
@@ -100,8 +103,6 @@ fn begins_as_an_image(first: &[u8]) -> bool {
             b"\xff\xd8\xff",
             b"GIF87a",
             b"GIF89a",
-            b"II*\0",
-            b"MM\0*",
             b"\0\0\x01\0",
         ]
         .iter()

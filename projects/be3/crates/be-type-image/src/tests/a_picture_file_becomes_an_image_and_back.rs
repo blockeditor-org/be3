@@ -12,6 +12,7 @@ fn a_picture_file_becomes_an_image_and_back() {
     assert!(claims("photo.jfif", jpeg) && claims("photo", jpeg) && claims("photo.png", jpeg));
     assert!(claims("scan.bmp", b"BM\x46\0\0\0\0\0\0\0\x36\0"));
     assert!(claims("plain.pnm", b"P6\n1 1") && claims("old.tga", &[0, 0, 2]));
+    assert!(claims("scan.tif", b"II*\0") && !claims("Red.nef", b"II*\0"));
     assert!(!claims("logo.png", b"A text that is called a picture"));
     assert!(!claims("notes.txt", b"BMW, parked") && !claims("tasks", b"P1 first"));
     assert!(!claims("sound.webp", b"RIFF\0\0\0\0WAVE"));
