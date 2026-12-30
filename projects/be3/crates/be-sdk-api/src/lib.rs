@@ -3998,14 +3998,6 @@ pub mod host_services {
     pub use be_wasm_password::SecretText;
     use be_wasm_schema::Schema;
 
-    /// A type of block made of a file, and the files a chooser offers for it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct FileKind {
-        pub block_type: BlockTypeId,
-        pub files: FileFilter,
-    }
-
     /// A saved revision of a block: its commit, when it was saved in
     /// milliseconds since the epoch, and whether it is the block's head.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -4250,11 +4242,13 @@ pub mod host_services {
             name: String,
         ) -> Result<SavedFile, Failure>;
         /// Asks the user for a file and imports it into `parent`, none when they
-        /// cancel: with `kind` a block of that type made of the file, else the
-        /// blocks a block file holds, or a block of the type that takes the file.
+        /// cancel: with `kind` a block of that type made of the file, of those
+        /// its template offers and the type claims, else the blocks a block file holds, or a
+        /// block of the type that takes the file. Withdrawn before the block is
+        /// made, it makes none.
         async fn import_blocks(
             parent: BlockParent,
-            kind: Option<FileKind>,
+            kind: Option<BlockTypeId>,
         ) -> Result<Option<ImportedBlock>, Failure>;
         /// The editor cut references to `blocks` that it holds in `holder`. The
         /// host records the cut, not the clip, and only when `holder` may be
@@ -5441,8 +5435,8 @@ pub use blocks::{
 };
 pub use debug::debug::{DebugTemplate, PerformanceMeasurement};
 pub use host_services::{
-    AccessGrant, AccessListing, BlockAgent, FileKind, ImportedBlock, LinkAdmits, OfferedLevel,
-    PastedBlock, Revision, RevisionsPage, ShareLink, Stepped, TerminalHostBe, TerminalHostDownload,
+    AccessGrant, AccessListing, BlockAgent, ImportedBlock, LinkAdmits, OfferedLevel, PastedBlock,
+    Revision, RevisionsPage, ShareLink, Stepped, TerminalHostBe, TerminalHostDownload,
     TerminalHostFile, TerminalHostSource,
 };
 pub use shell_types::ChildStatus;

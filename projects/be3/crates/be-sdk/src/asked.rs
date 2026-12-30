@@ -160,14 +160,20 @@ struct TaskState {
     canceled: Cell<bool>,
     finished: Cell<bool>,
     waker: RefCell<Option<Waker>>,
+    /// What it runs, but while that is polled.
+    future: RefCell<Option<Pin<Box<dyn Future<Output = ()>>>>>,
 }
 
 #[derive(Clone, Default)]
 pub struct Task(Rc<TaskState>);
 
 impl Task {
+    /// Drops what it runs at once, so the host hears that a call it waits on is withdrawn before
+    /// any call made after.
     pub fn cancel(&self) {
         self.0.canceled.set(true);
+        let future = self.0.future.take();
+        drop(future);
         if let Some(waker) = self.0.waker.borrow_mut().take() {
             waker.wake();
         }
@@ -190,17 +196,21 @@ pub(crate) fn run(task: &Task, future: impl Future<Output = ()> + 'static) {
     if state.canceled.get() {
         return;
     }
-    let mut future = Box::pin(future);
+    *state.future.borrow_mut() = Some(Box::pin(future));
     guest::spawn(std::future::poll_fn(move |context| {
-        if state.canceled.get() {
+        let future = state.future.take();
+        let Some(mut future) = future.filter(|_| !state.canceled.get()) else {
             return Poll::Ready(());
-        }
+        };
         match future.as_mut().poll(context) {
             Poll::Ready(()) => {
                 state.finished.set(true);
                 Poll::Ready(())
             }
+            // Canceled as it ran.
+            Poll::Pending if state.canceled.get() => Poll::Ready(()),
             Poll::Pending => {
+                *state.future.borrow_mut() = Some(future);
                 *state.waker.borrow_mut() = Some(context.waker().clone());
                 Poll::Pending
             }

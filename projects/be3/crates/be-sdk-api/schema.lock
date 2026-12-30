@@ -1079,10 +1079,6 @@ enum Failure
   2 Unavailable
   3 Failed
 
-struct FileKind
-  1 block_type
-  2 files
-
 enum FitArea
   1 World
   2 Centre

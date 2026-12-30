@@ -18,7 +18,7 @@ fn an_editor_that_floods_its_host_fills_no_queue() {
     };
     for at in 0..10_000 {
         services.open_link(flooding, &format!("https://example.com/{at}"));
-        services.pick(flooding, FileFilter::default(), hear());
+        services.pick(flooding, FileFilter::default(), waits(), hear());
     }
     assert_eq!(
         heard.borrow().len(),
@@ -32,14 +32,14 @@ fn an_editor_that_floods_its_host_fills_no_queue() {
             .all(|picked| *picked == Err(ONE_AT_A_TIME.to_owned()))
     );
     let asked = services.take(usize::MAX);
-    assert_eq!(asked.len(), 2, "its last link and its one pick");
-    assert!(matches!(&asked[0].2, Asked::OpenLink(url) if url.ends_with("/9999")));
+    assert_eq!(asked.len(), 2, "its one pick and its last link");
+    assert!(matches!(&asked[1].2, Asked::OpenLink(url) if url.ends_with("/9999")));
 
     // Many editors, each within its own bound, are bounded together.
     for editor in 0..(MAX_SERVICE_REQUESTS as u64 + 10) {
         services.open_link(EditorInstanceId(100 + editor), "https://example.com");
     }
-    services.pick(EditorInstanceId(7), FileFilter::default(), hear());
+    services.pick(EditorInstanceId(7), FileFilter::default(), waits(), hear());
     for editor in 0..(MAX_SERVICE_REQUESTS as u64) {
         services.open_link(EditorInstanceId(1_000 + editor), "https://example.com");
     }
@@ -55,12 +55,12 @@ fn an_editor_that_floods_its_host_fills_no_queue() {
         asked
             .iter()
             .any(|(_, editor, asked)| editor.0 == 7 && matches!(asked, Asked::PickFile(_))),
-        "the pick, queued last, stays"
+        "the pick stays"
     );
 
     // An editor that closes: its pick asked and not yet taken, or taken and not answered.
     let closing = EditorInstanceId(2);
-    services.pick(closing, FileFilter::default(), hear());
+    services.pick(closing, FileFilter::default(), waits(), hear());
     heard.borrow_mut().clear();
     services.closed(closing);
     assert_eq!(
@@ -68,7 +68,7 @@ fn an_editor_that_floods_its_host_fills_no_queue() {
         [Ok(None)],
         "cancelled before the root took it"
     );
-    services.pick(closing, FileFilter::default(), hear());
+    services.pick(closing, FileFilter::default(), waits(), hear());
     assert_eq!(services.take(usize::MAX).len(), 1);
     services.closed(closing);
     assert_eq!(*heard.borrow(), [Ok(None), Ok(None)], "and after");

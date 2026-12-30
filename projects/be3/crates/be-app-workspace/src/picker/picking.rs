@@ -8,13 +8,13 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::sheet_stands_at;
 use be_sdk_beui::placer::Placer;
 use be_sdk_beui::{
-    BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, CreationProgress, Editor, FileKind,
-    ImportedBlock, LiveExt, NewBlock, OpenPicker, Search, SearchResults, SettingsExt,
+    BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, CreationProgress, Editor,
+    ImportedBlock, LiveExt, NewBlock, OpenPicker, Search, SearchResults, SettingsExt, Task,
 };
 use uuid::Uuid;
 
 use super::model::{Importing, Pick, PickAction, PickError, PickOutcome, made_here, tile_key};
-use super::rows::goes_in;
+use super::rows::{IMPORT, goes_in};
 use be_type_workspace::FolderContent;
 
 /// How far up a block's folder is looked for.
@@ -24,6 +24,8 @@ struct State {
     /// What it reads of the blocks, each held while it is open.
     lists: RefCell<HashMap<BlockQuery, BlockList>>,
     next_ask: Cell<u64>,
+    /// The file asked for and not there yet, which goes as the pick ends.
+    file: RefCell<Option<Task>>,
     /// The last answer to what is typed.
     found: RefCell<Option<(Search, SearchResults)>>,
 }
@@ -48,6 +50,7 @@ impl Picker {
             state: store(State {
                 lists: RefCell::new(HashMap::new()),
                 next_ask: Cell::new(0),
+                file: RefCell::new(None),
                 found: RefCell::new(None),
             }),
             editor,
@@ -262,6 +265,13 @@ impl Picker {
             .found
             .clone_from(&self.state.value().found.borrow());
         if let PickAction::Import | PickAction::CopyTemplate(..) | PickAction::Make(..) = action {
+            // A file is asked for until something else is, and a copy is made whatever is pressed.
+            if held.importing.is_some() {
+                if !self.withdraw_file() {
+                    return;
+                }
+                held.importing = None;
+            }
             if held.filter.recent.is_some()
                 && let Some(folder) = untrack(|| self.folder(&held))
             {
@@ -273,53 +283,57 @@ impl Picker {
             }
         }
         // A kind made of a file asks for the file at once, as an import does, and takes no other.
-        let kind = match &action {
-            PickAction::Make(template, _) if template.file.is_some() => Some(tile_key(template)),
+        let row = match &action {
+            PickAction::Make(template, _) => template.file.as_ref().map(|_| tile_key(template)),
+            PickAction::CopyTemplate(template, _) => Some(template.to_string()),
+            PickAction::Import => Some(IMPORT.to_owned()),
             _ => None,
         };
-        if kind.is_some() || matches!(action, PickAction::Import | PickAction::CopyTemplate(..)) {
-            if held.importing.is_none() {
-                let (picker, editor) = (*self, self.editor);
-                let ask = self.ask_number();
-                let parent = held.import_parent();
-                let (asked, name) = match action {
-                    PickAction::CopyTemplate(template, name) => {
-                        let copied = editor.copy_blocks(template, parent);
-                        let copied = copied.map(|copied| {
-                            copied.map(|copied| copied.map(|(block, kind)| made(block, kind, None)))
-                        });
-                        (copied, name)
-                    }
-                    PickAction::Make(template, name) => {
-                        let block_type = template.block_type;
-                        let kind = template.file.map(|files| FileKind { block_type, files });
-                        (editor.import_blocks(parent, kind), name)
-                    }
-                    _ => (editor.import_blocks(parent, None), None),
-                };
-                editor.then(asked, move |imported| {
-                    if let Some(held) = picker.held.get_untracked()
-                        && held.importing.as_ref().is_some_and(|it| it.ask == ask)
-                    {
-                        // One of a file has the file's name unless another was typed.
-                        let named = imported.map(|imported| {
-                            imported.map(|imported| {
-                                let Some(name) = name else { return imported };
-                                // Cut to what a name may be as it was typed.
-                                editor.set_name(imported.block_id, Some(name.clone())).ok();
-                                made(imported.block_id, imported.block_type, Some(name))
-                            })
-                        });
-                        picker.resolve(held.imported(named));
-                    }
-                });
-                held.importing = Some(Importing {
-                    ask,
-                    kind,
-                    place: held.page.place,
-                });
-                self.resolve(PickOutcome::Open(Box::new(held)));
+        if let Some(row) = row {
+            let (picker, editor) = (*self, self.editor);
+            let ask = self.ask_number();
+            let parent = held.import_parent();
+            let files = !matches!(action, PickAction::CopyTemplate(..));
+            let (asked, name) = match action {
+                PickAction::CopyTemplate(template, name) => {
+                    let copied = editor.copy_blocks(template, parent);
+                    let copied = copied.map(|copied| {
+                        copied.map(|copied| copied.map(|(block, kind)| made(block, kind, None)))
+                    });
+                    (copied, name)
+                }
+                PickAction::Make(template, name) => (
+                    editor.import_blocks(parent, Some(template.block_type)),
+                    name,
+                ),
+                _ => (editor.import_blocks(parent, None), None),
+            };
+            let task = editor.then(asked, move |imported| {
+                if let Some(held) = picker.held.get_untracked()
+                    && held.importing.as_ref().is_some_and(|it| it.ask == ask)
+                {
+                    picker.state.value().file.take();
+                    // One of a file has the file's name unless another was typed.
+                    let named = imported.map(|imported| {
+                        imported.map(|imported| {
+                            let Some(name) = name else { return imported };
+                            // Cut to what a name may be as it was typed.
+                            editor.set_name(imported.block_id, Some(name.clone())).ok();
+                            made(imported.block_id, imported.block_type, Some(name))
+                        })
+                    });
+                    picker.resolve(held.imported(named));
+                }
+            });
+            if files {
+                *self.state.value().file.borrow_mut() = Some(task);
             }
+            held.importing = Some(Importing {
+                ask,
+                row,
+                place: held.page.place,
+            });
+            self.resolve(PickOutcome::Open(Box::new(held)));
             return;
         }
         // A folder is made here, empty, where an import would land, and answered as one is.
@@ -346,6 +360,15 @@ impl Picker {
             }
             answered => self.resolve(answered),
         }
+    }
+
+    /// No longer waits for the file asked for: none chosen since makes a block. Whether one was.
+    fn withdraw_file(&self) -> bool {
+        let file = self.state.value().file.take();
+        file.is_some_and(|file| {
+            file.cancel();
+            true
+        })
     }
 
     /// Why nothing can be made where the pick puts it: offline, a block goes into a container by
@@ -398,6 +421,7 @@ impl Picker {
                 }
             }
             PickOutcome::Answered(answer, into) => {
+                self.withdraw_file();
                 self.held.set(None);
                 self.state.value().lists.borrow_mut().clear();
                 if let (Ok(Some(_)), Some((block, block_type, container))) = (&answer, into) {
