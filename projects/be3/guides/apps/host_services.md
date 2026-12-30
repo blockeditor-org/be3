@@ -517,7 +517,8 @@ hosted block's host runs (projects/be3/guides/blocks/hosted.md), in be-host or h
 
 The stack's instance has the root run a block's host component while the device hosts the block
 (`projects/be3/crates/be-host-blocks/src/hosting.rs`'s `Hosts`): an editor of the block is open
-on the device, the account may edit it, and no other device hosts the block's
+on the device (one that only draws a preview does not count), the account may edit it, and no
+other device hosts the block's
 session (`be_host_stack::may_host`, from `Seen::session_hosts`, which follows
 `session-event.host` and the host each join answers); it stops it otherwise.
 Starting it claims the session's lease (`restart_host`), which makes this device
