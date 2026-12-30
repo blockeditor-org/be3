@@ -54,10 +54,35 @@ Freezing a root freezes all it holds, so they are more than their names say:
    block (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was open
    (`SavedDocument`), the picture a thumbnail is of, and a checkout's own bookkeeping (`clean`, a
    conflict's `block`, an operation's `checkout`).
-5. **Freeze the canvas**, with a new snapshot. What an edit writes back whole keeps the fields it
-   does not know, though it is then no longer `Copy`: `CanvasStyle`, `CanvasTextStyle`, `CanvasGrid`,
-   `CanvasTransform`, `CanvasPoint`, `CanvasPathPoint`, `CanvasBinding` and `CanvasPointsFrame`.
-   Depends on: step 4.
+5. **Freeze the canvas**, with a new snapshot.
+   Depends on: step 4 (components hold `DatabaseValue`).
+
+   Before it, each a change of its own:
+   - A frame, and a group, holds what lies in it. The design is with the coordinator.
+   - A path's points are in units of their own, in one form, and the box is worked out from them. Two
+     people who move a line and bend it at once both keep what they did.
+   - A component whose schema is replaced gets the id of the new one (`Component`'s id is made from it).
+   - Pixels are kept in tiles of 64×64, empty ones not at all: now a vertical line on a layer of 2048×2048
+     writes all of its 16 MiB again.
+   - `text_style` is a field for each part, as the rest of the style is, and the raster palette a list:
+     of two parts or colours set at once one is lost now.
+   - A card is written with its child's size after an edit, not as it is shown, if two devices with other
+     text sizes are seen to rewrite it in turns.
+   - A pen's stroke takes about 15 bytes a sample. Measured after compression against 16-bit steps before
+     anything changes.
+
+   What an edit writes back whole keeps the fields it does not know, though it is then no longer `Copy`:
+   `CanvasPoint`, `CanvasPathPoint`, `CanvasBinding`, `CanvasTextStyle`, `CanvasGrid`, `CanvasPixel` and
+   `CanvasPointsFrame`, those of them that are left. `CanvasStyle` and `CanvasTransform` are not saved.
+
+   A test holds what changes old drawings with the same bytes: the text sizes behind S, M, L and XL, the
+   text inset, `BINDING_GAP`, dashes and arrowheads, the outline a stroke gets from its pressures, and the
+   hand-drawn lines a `seed` makes. The colours of the palette may improve, so no test holds them. The
+   units are written at the fields: a point is one at 100 % zoom, rotation is in radians, pressure 0 to 1
+   with 0.5 for a mouse, and a pixel is sRGB with its alpha not multiplied in.
+
+   These wait, as a frozen type takes them later: positions as `f64` (a field may widen), new shapes, fills
+   and arrowheads, and deeper pixels (a field of their own). It also freezes the marks of be-lib-sequence.
 
 Not waiting for the others:
 
