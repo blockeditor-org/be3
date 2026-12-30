@@ -215,25 +215,26 @@ pub fn remaps_input(app: &str) -> bool {
     })
 }
 
-/// A type the host's own settings are kept in.
-fn described(content_type: Uuid, name: &str, icon: &str, color: [u8; 3]) -> BlockTypeDescriptor {
+/// A type of the host's own, which holds what a person made.
+fn described<C: BlockContent>(name: &str, icon: &str, color: [u8; 3]) -> BlockTypeDescriptor {
     BlockTypeDescriptor {
-        block_type: content_type,
+        block_type: C::CONTENT_TYPE,
         display_name: name.to_owned(),
         color: Some(color),
         icon_codepoint: icon.to_owned(),
         children: ChildOperations::default(),
         press: Press::Open,
         plain_file: false,
-        early: false,
+        early: !C::FROZEN,
     }
 }
 
-/// One that holds what a person made.
-fn made(descriptor: BlockTypeDescriptor) -> BlockTypeDescriptor {
+/// One that holds what a person or a device has set up, and nothing a person made (`setup` in an
+/// app's manifest).
+fn setup<C: BlockContent>(name: &str, icon: &str, color: [u8; 3]) -> BlockTypeDescriptor {
     BlockTypeDescriptor {
-        early: true,
-        ..descriptor
+        early: false,
+        ..described::<C>(name, icon, color)
     }
 }
 
@@ -244,63 +245,18 @@ pub fn host_block_types() -> Vec<BlockTypeDescriptor> {
     const TEAL: [u8; 3] = [64, 155, 173];
     const GOLD: [u8; 3] = [172, 145, 47];
     vec![
-        made(described(
-            CheckoutContent::CONTENT_TYPE,
-            "Checkout",
-            "\u{e125}",
-            BLUE,
-        )),
-        described(
-            DisplaySettingsContent::CONTENT_TYPE,
-            "Display",
-            "\u{e603}",
-            BLUE,
-        ),
-        described(
-            InputRemapperContent::CONTENT_TYPE,
-            "Input Remaps",
-            "\u{e284}",
-            PURPLE,
-        ),
-        described(
-            InputSettingsContent::CONTENT_TYPE,
-            "Input",
-            "\u{e284}",
-            GREEN,
-        ),
-        described(
-            OfflineSettingsContent::CONTENT_TYPE,
-            "Offline",
-            "\u{e154}",
-            TEAL,
-        ),
-        described(
-            OrganizationPoliciesContent::CONTENT_TYPE,
-            "Organization policies",
-            "\u{e154}",
-            TEAL,
-        ),
-        made(described(
-            RepositoryContent::CONTENT_TYPE,
-            "Repository",
-            "\u{e40a}",
-            GOLD,
-        )),
-        described(SettingsContent::CONTENT_TYPE, "Settings", "\u{e154}", TEAL),
-        described(
-            PrefixRegistryContent::CONTENT_TYPE,
-            "Database prefixes",
-            "\u{e154}",
-            TEAL,
-        ),
-        described(TagsContent::CONTENT_TYPE, "Tags", "\u{e154}", TEAL),
-        described(TagContent::CONTENT_TYPE, "Tag", "\u{e154}", TEAL),
-        described(HomeContent::CONTENT_TYPE, "Home", "\u{e154}", TEAL),
-        described(
-            SettingsProfileContent::CONTENT_TYPE,
-            "Settings Profile",
-            "\u{e154}",
-            GOLD,
-        ),
+        described::<CheckoutContent>("Checkout", "\u{e125}", BLUE),
+        setup::<DisplaySettingsContent>("Display", "\u{e603}", BLUE),
+        setup::<InputRemapperContent>("Input Remaps", "\u{e284}", PURPLE),
+        setup::<InputSettingsContent>("Input", "\u{e284}", GREEN),
+        setup::<OfflineSettingsContent>("Offline", "\u{e154}", TEAL),
+        setup::<OrganizationPoliciesContent>("Organization policies", "\u{e154}", TEAL),
+        described::<RepositoryContent>("Repository", "\u{e40a}", GOLD),
+        setup::<SettingsContent>("Settings", "\u{e154}", TEAL),
+        setup::<PrefixRegistryContent>("Database prefixes", "\u{e154}", TEAL),
+        described::<TagsContent>("Tag list", "\u{e154}", TEAL),
+        described::<TagContent>("Tag", "\u{e154}", TEAL),
+        setup::<HomeContent>("Home", "\u{e154}", TEAL),
+        setup::<SettingsProfileContent>("Settings Profile", "\u{e154}", GOLD),
     ]
 }

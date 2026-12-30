@@ -3,10 +3,9 @@ use be_sdk_beui::{BlockParent, CreationProgress, PickedBlock};
 
 use super::*;
 
-#[test]
-fn a_presentation_offers_its_slide_templates_first() {
-    let (mut fixture, _) = editor();
-    // A slide is a canvas, whose type an update loses, as every kind offered here.
+/// The kinds a presentation is offered: a slide is a canvas, whose type an update loses, as every
+/// other kind here.
+pub(super) fn slides() -> be_sdk_beui::Catalog {
     let mut slides = early_catalog();
     for (template, name, icon) in [
         ("title", "Title page", "\u{e384}"),
@@ -23,7 +22,13 @@ fn a_presentation_offers_its_slide_templates_first() {
             file: None,
         });
     }
-    fixture.test.catalog(slides);
+    slides
+}
+
+#[test]
+fn a_presentation_offers_its_slide_templates_first() {
+    let (mut fixture, _) = editor();
+    fixture.test.catalog(slides());
     let mut asked = filter();
     asked.name = "Slide".to_owned();
     asked.templates = true;
