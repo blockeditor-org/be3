@@ -654,6 +654,30 @@ pub(crate) fn selection_of(block: Uuid) -> Vec<Uuid> {
 
 const FRAME_LABEL_HEIGHT: Size = Size::Custom(20.0);
 
+/// Which way what is selected can go among what is held with it.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Raises {
+    up: bool,
+    down: bool,
+}
+
+impl Raises {
+    fn of(content: &CanvasContent, selected: &HashSet<Uuid>) -> Self {
+        let holders: HashSet<Option<Uuid>> = (selected.iter())
+            .filter_map(|id| Canvas::holder_of(content, *id))
+            .collect();
+        let mut raises = Self::default();
+        for holder in holders {
+            let held = Canvas::held_by(content, holder);
+            let held = held.iter().map(|id| selected.contains(id));
+            // Whether something that isn't selected lies before the last of them, or past the first.
+            raises.down |= held.clone().rev().skip_while(|is| !is).any(|is| !is);
+            raises.up |= held.skip_while(|is| !is).any(|is| !is);
+        }
+        raises
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct CanvasState {
     cells: Stored<CanvasCells>,
@@ -681,6 +705,7 @@ pub(crate) struct CanvasState {
     styles: Signal<HashMap<CanvasProfile, CanvasStyle>>,
     pub(crate) selection: Signal<HashSet<Uuid>>,
     selected: Memo<Selected>,
+    raises: Memo<Raises>,
     /// The group whose members are selected alone.
     pub(crate) entered_group: Signal<Option<Uuid>>,
     pub(crate) gesture: Signal<Option<Gesture>>,
@@ -755,6 +780,17 @@ impl CanvasState {
             });
         }
         let selected = entities.among(selection);
+        // By their names, which a drag does not change: what lies about them is walked.
+        let unlocked: Memo<HashSet<Uuid>> = create_memo(move || {
+            selected.with(|selected| {
+                let unlocked = selected.whole.iter().filter(|entity| !entity.is_locked());
+                unlocked.map(|entity| entity.id).collect()
+            })
+        });
+        let raises = create_memo(move || {
+            entities.ids().track();
+            unlocked.with(|unlocked| entities.read(|content| Raises::of(content, unlocked)))
+        });
         let entered_group = create_signal(None);
         let gesture = create_signal(None);
         let entered = create_signal(Entered::default());
@@ -896,6 +932,7 @@ impl CanvasState {
             styles,
             selection,
             selected,
+            raises,
             entered_group,
             gesture,
             entered,
@@ -2690,31 +2727,11 @@ impl CanvasState {
     }
 
     pub(crate) fn can_reorder(&self, movement: CanvasLayerMove) -> bool {
-        self.entities.ids().track();
-        let selected: HashSet<Uuid> = self
-            .selected_unlocked()
-            .iter()
-            .map(|entity| entity.id)
-            .collect();
-        self.entities.read(|content| {
-            let holders: HashSet<Option<Uuid>> = (selected.iter())
-                .filter_map(|id| Canvas::holder_of(content, *id))
-                .collect();
-            holders.into_iter().any(|holder| {
-                let held = Canvas::held_by(content, holder);
-                let mut held: Vec<bool> = held.iter().map(|id| selected.contains(id)).collect();
-                if matches!(
-                    movement,
-                    CanvasLayerMove::BackOne | CanvasLayerMove::SendToBack
-                ) {
-                    held.reverse();
-                }
-                // Whether something that isn't selected lies past the first of them.
-                held.into_iter()
-                    .skip_while(|selected| !selected)
-                    .any(|selected| !selected)
-            })
-        })
+        let raises = self.raises.get();
+        match movement {
+            CanvasLayerMove::BringToFront | CanvasLayerMove::ForwardOne => raises.up,
+            CanvasLayerMove::BackOne | CanvasLayerMove::SendToBack => raises.down,
+        }
     }
 
     pub(crate) fn reorder(&self, movement: CanvasLayerMove) {
