@@ -35,6 +35,10 @@ fn a_branch_not_on_this_device_is_not_shown_offline_and_holds_up_nothing() {
     show_version(checkout, CheckoutContent::CONTENT_TYPE);
     hold(note, be_type_text::TextContent::CONTENT_TYPE);
     on(MAIN_BRANCH, "hello\n");
+    let name = "mine".to_owned();
+    version(checkout, VersionCommand::CreateBranch { name });
+    on("mine", "hello\n");
+    flush_and_send();
     // Which files the branch changed is read for its row, what they hold isn't.
     wait_until("lists the draft", |shared| {
         version_status(shared, checkout).is_some_and(|status| {
@@ -53,10 +57,10 @@ fn a_branch_not_on_this_device_is_not_shown_offline_and_holds_up_nothing() {
         settled(shared, checkout)
             && version_status(shared, checkout).is_some_and(|status| status.error.is_some())
     });
-    on(MAIN_BRANCH, "hello\n");
+    on("mine", "hello\n");
     type_text(note, 0, "Oh ");
     flush();
-    wait_until("goes on with main", |shared| {
+    wait_until("goes on with its own", |shared| {
         settled(shared, checkout)
             && version_status(shared, checkout).is_some_and(|status| status.changes.len() == 1)
     });
