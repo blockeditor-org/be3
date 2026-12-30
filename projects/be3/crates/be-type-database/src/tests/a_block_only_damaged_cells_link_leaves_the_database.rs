@@ -13,7 +13,7 @@ struct RuinedDatabase {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct RuinedRow {
-    values: Map<Uuid, RuinedValue>,
+    values: Map<Uuid, RuinedCell>,
     links: Vec<BlockRef>,
 }
 
@@ -25,13 +25,19 @@ enum RuinedValue {
     Number(BlockRef),
 }
 
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+enum RuinedCell {
+    Value(RuinedValue),
+}
+
 /// A cell may be of a column no longer there, and what is damaged is shown nowhere, so no one could
 /// take the block out of either by hand.
 #[test]
 fn a_block_only_damaged_cells_link_leaves_the_database() {
     let (field, old, new) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
     let row = RuinedRow {
-        values: [(field, RuinedValue::Number(BlockRef(old)))]
+        values: [(field, RuinedCell::Value(RuinedValue::Number(BlockRef(old))))]
             .into_iter()
             .collect(),
         links: vec![BlockRef(old)],

@@ -6,6 +6,8 @@ use uuid::Uuid;
 
 use crate::database::{DatabaseRow, DatabaseValue};
 use crate::database_view::ColumnRef;
+use crate::formula::Formula;
+use crate::style::CellStyle;
 use be_block_content::{ChildChange, Root};
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
@@ -220,6 +222,8 @@ pub struct DatabaseField {
     pub block_type: Option<Uuid>,
     pub relation_options: DatabaseRelationOptions,
     pub default: Option<FieldDefault>,
+    pub formula: Option<Formula>,
+    pub style: CellStyle,
     /// Why this build does not read all the field is, such as its type, if it does not: neither
     /// a newer version's nor a cell of it is changed here.
     pub misread: Option<Misread>,
@@ -311,6 +315,10 @@ pub struct SchemaField {
     pub inverse: String,
     /// What a new row has in it, if it fits the field (`DatabaseField::default_value`).
     pub default: Option<FieldDefault>,
+    /// What each of its cells is worked out from that holds nothing of its own.
+    pub formula: Option<Formula>,
+    /// How its cells look (`DatabaseRow::style`).
+    pub style: CellStyle,
     #[schema(unknown)]
     pub misread: Option<Misread>,
 }
@@ -361,6 +369,8 @@ impl SchemaField {
                 inverse: self.inverse.clone(),
             },
             default: self.default.clone(),
+            formula: self.formula.clone(),
+            style: self.style.clone(),
             misread: self.misread,
         }
     }
@@ -526,6 +536,11 @@ pub trait HoldsFields: Root {
             if field.default == Some(FieldDefault::Value(DatabaseValue::Block(old))) {
                 let block = Some(FieldDefault::Value(DatabaseValue::Block(new)));
                 edit.0.push(SchemaField::DEFAULT.set(field.id, &block));
+            }
+            let formula = field.formula.as_ref();
+            if let Some(formula) = formula.and_then(|formula| formula.relinked(old, new)) {
+                edit.0
+                    .push(SchemaField::FORMULA.set(field.id, &Some(formula)));
             }
         }
         edit
