@@ -196,7 +196,7 @@ where
     let (focused, editing) = (handle.focused, handle.editing);
     let (fill, border) = highlight(&handle);
     let size = size.memo();
-    let leads = create_memo(move || Length::Size(size.get().leading()));
+    let leads = RowSize::leading(size);
     let leading = leading.map(|leading| leading.call(handle).into_run());
     view! {
         <unstyled::CollectionEntryArea>

@@ -115,6 +115,9 @@ fn described(screens: &BTreeSet<String>) -> Vec<Described> {
         display(DisplaySettings::scale_setting(), |percent| {
             format!("{percent}%")
         }),
+        display(DisplaySettings::text_size_setting(), |points| {
+            format!("{points} pt")
+        }),
         display(DisplaySettings::keyboard_setting(), |percent| {
             format!("{percent}%")
         }),

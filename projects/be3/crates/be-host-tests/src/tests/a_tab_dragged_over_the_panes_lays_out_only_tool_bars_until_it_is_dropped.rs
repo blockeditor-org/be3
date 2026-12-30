@@ -110,8 +110,9 @@ fn a_tab_dragged_over_the_panes_lays_out_only_tool_bars_until_it_is_dropped() {
     host.key("Escape");
     host.pause(1000);
     // The canvas hears that its tab is back, and where it comes to rest.
-    let taken: u64 = stepping(&mut host).iter().map(|(_, steps)| steps).sum();
-    assert!(taken <= 15, "nothing as it glides back: {taken}");
+    let steps = stepping(&mut host);
+    let taken: u64 = steps.iter().map(|(_, steps)| steps).sum();
+    assert!(taken <= 15, "nothing as it glides back: {steps:?}");
     host.close();
 }
 

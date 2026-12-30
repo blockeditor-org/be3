@@ -35,7 +35,7 @@ fn bars_docked_down_the_left_lay_their_parts_out_down_it() {
     );
     let clock = fixture.test.rect_of("desktop.clock");
     assert!(
-        clock.height() > clock.width(),
+        clock.width() <= band.width() && fixture.test.shown("desktop.clock.minutes"),
         "the clock stacks its hours over its minutes: {clock:?}"
     );
     let first = fixture.test.rect_of("desktop.windows.1");

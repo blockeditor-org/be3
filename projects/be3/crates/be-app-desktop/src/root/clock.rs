@@ -67,7 +67,7 @@ pub(crate) fn ClockButton(
                         fallback={move || view! {
                             <List align=Align::Center spacing=Space::None>
                                 <Text>{hours}</Text>
-                                <Text>{minutes}</Text>
+                                <Text @test_id={"desktop.clock.minutes"}>{minutes}</Text>
                             </List>
                         }}
                     >

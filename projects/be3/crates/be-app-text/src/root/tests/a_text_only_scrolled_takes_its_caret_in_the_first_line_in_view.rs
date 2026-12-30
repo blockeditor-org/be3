@@ -24,12 +24,12 @@ fn a_text_only_scrolled_takes_its_caret_in_the_first_line_in_view() {
     editor.snapshot("a_text_only_scrolled_takes_its_caret_in_the_first_line_in_view");
     read_on(&mut editor, 600.0);
     editor.type_text("a");
-    assert_eq!(line_of(&editor, "a"), "aLine 61", "the first line in view");
+    assert_eq!(line_of(&editor, "a"), "aLine 66", "the first line in view");
     read_on(&mut editor, 600.0);
     editor.type_text("b");
     assert_eq!(
         line_of(&editor, "a"),
-        "abLine 61",
+        "abLine 66",
         "where they typed before"
     );
 }

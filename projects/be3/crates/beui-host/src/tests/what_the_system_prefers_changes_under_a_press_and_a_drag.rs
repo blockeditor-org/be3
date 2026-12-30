@@ -29,7 +29,7 @@ fn what_the_system_prefers_changes_under_a_press_and_a_drag() {
             PreferenceSource::System,
             PreferenceLayer {
                 pointer: Some(pointer),
-                text_scale: Some(TextScale::new(scale)),
+                system_text: Some(TextScale::new(scale)),
                 ..PreferenceLayer::EMPTY
             },
         );
