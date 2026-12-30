@@ -62,7 +62,9 @@ impl DockDeclaration {
 
 /// `owner` is `None` for a dock bar: the root gives it to the hosting tab. `placement` is
 /// where it starts, `display` a dock bar's home
-/// (`DockState::bar_display`), and `like` the bar it starts out as (`DockState::adopt_bars`).
+/// (`DockState::bar_display`), and `like` the bar it starts out as (`DockState::adopt_bars`). It is
+/// not `shown` while it goes with chrome that isn't (`DockChrome`): the dock that draws itself leaves
+/// it out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DockDeclaredBar {
     pub tab: TabId,
@@ -71,6 +73,7 @@ pub struct DockDeclaredBar {
     pub placement: DockBarPlacement,
     pub display: Option<String>,
     pub like: Option<TabId>,
+    pub shown: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

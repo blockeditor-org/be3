@@ -6,7 +6,7 @@ fn a_card_shows_only_the_stage() {
     test.run();
     assert!(test.shown("presentation.toolbar"));
 
-    test.set_chrome(false);
+    test.set_chrome(FrameChrome::None);
     test.run();
     assert!(
         !test.shown("presentation.toolbar") && !test.shown("presentation.filmstrip"),
@@ -14,7 +14,7 @@ fn a_card_shows_only_the_stage() {
     );
     assert_eq!(test.rect_of("presentation.stage"), editor.content_rect());
 
-    test.set_chrome(true);
+    test.set_chrome(FrameChrome::Drawn);
     test.run();
     assert!(test.shown("presentation.toolbar") && test.shown("presentation.filmstrip"));
 }

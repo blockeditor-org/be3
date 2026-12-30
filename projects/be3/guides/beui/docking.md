@@ -76,8 +76,12 @@ differs (an editor's stage and side panel are about ten lines, projects/be3/guid
   what the gathered mode keeps. A dock with a stage is an editor's layout: every pane is locked,
   and the body of each tab outside a bare pane is the standard panel (a `Scroll`
   filling it, padding inside, `DockPanel` in `styled.rs`) unless the tab is `bare`.
-- `chrome` marks a pane declared only while the frame shows its chrome (`provide_dock_chrome`,
-  which be-sdk-beui provides from `Editor::chrome_shown`); a split left with one child is that child.
+- `chrome` marks a pane declared only while the frame shows its chrome (`provide_dock_chrome`, which
+  be-sdk-beui gives `Editor::chrome`); a split left with one child is that child. A `DockBar` so
+  marked stays declared, which keeps where the person moved it, and doesn't show while the chrome
+  doesn't. It is empty while that is `Hidden`, and keeps its body while a child holds the frame
+  (`Held`), so it is there in the frame the child gives that back. Who draws the dock leaves the bar
+  out: the host of a joined one, else its own `DockHost`.
 - A split with no `size` gives `SIDE_PANEL_WIDTH` to the side without the stage, and halves when it
   has none.
 
