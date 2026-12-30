@@ -1,3 +1,4 @@
+use be_sdk_beui::FrameChrome;
 use be_sdk_beui::beui::{Rect, Vec2, pos2};
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
