@@ -1,6 +1,6 @@
 use super::*;
 use be_sdk_beui::be_block_content::Undo;
-use be_type_database::database_view::{DatabaseViewSort, FilterCondition, SortDirection};
+use be_type_database::database_view::FilterCondition;
 
 /// Numbers that look random, the same for a seed.
 struct Numbers(u64);
@@ -206,12 +206,7 @@ impl Edited {
             _ => SortDirection::Descending,
         };
         let field = self.fixture.fields.get(field).copied();
-        let sort = field.map(|field| DatabaseViewSort {
-            column: field.into(),
-            direction,
-        });
-        let store = self.fixture.harness.store();
-        store.edit::<DatabaseViewContent>(None, &DatabaseView::set_sort(sort));
+        self.fixture.sort_by(field, direction);
     }
 
     fn edit_view(&mut self) {
@@ -249,7 +244,7 @@ impl Edited {
         // Not unsorted, filtered or searched for long, which leave little to compare.
         if self.numbers.below(4) == 0 {
             let view = self.fixture.view_state();
-            if view.sort.is_none() {
+            if view.sorts.is_empty() {
                 self.sort_by(1);
             }
             let store = self.fixture.harness.store();

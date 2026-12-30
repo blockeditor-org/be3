@@ -1,5 +1,3 @@
-use be_type_database::database_view::{DatabaseViewSort, SortDirection};
-
 use super::*;
 
 #[test]
@@ -17,10 +15,7 @@ fn a_sorted_view_refuses_manual_ordering() {
     }
     fixture.edit_view(DatabaseView::set_group_by(Some(status.into())));
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Kanban));
-    fixture.edit_view(DatabaseView::set_sort(Some(DatabaseViewSort {
-        column: name.into(),
-        direction: SortDirection::Descending,
-    })));
+    fixture.sort_by(Some(name), SortDirection::Descending);
     fixture.settle();
     let [a, b] = [0, 1].map(|index| fixture.row(index));
     let data = fixture.data();
@@ -39,7 +34,7 @@ fn a_sorted_view_refuses_manual_ordering() {
         "moving to another column still sets its value"
     );
 
-    fixture.edit_view(DatabaseView::set_sort(None));
+    fixture.sort_by(None, SortDirection::Ascending);
     fixture.settle();
     assert!(data.reorderable.get_untracked());
 }
