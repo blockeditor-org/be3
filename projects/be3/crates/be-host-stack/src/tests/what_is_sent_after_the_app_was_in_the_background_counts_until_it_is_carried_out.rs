@@ -14,16 +14,12 @@ fn what_is_sent_after_the_app_was_in_the_background_counts_until_it_is_carried_o
     let kept = background();
     crate::wait_until("the device holds the edit", |_| kept().then_some(()));
 
-    crate::types::hang(true);
-    drop(files::plain_file(block));
-    crate::wait_until("the worker waits for the module", |shared| {
-        (!shared.progress.asking.is_empty()).then_some(())
-    });
+    wait_on_a_hung_module(block);
     add(block, 1);
     take_updates();
     let (sent, counted) =
         with_stack(|stack| (stack.pending(), stack.pending_changes())).expect("a stack runs");
-    assert!(sent >= 2, "the edit waits behind the file: {sent}");
+    assert!(sent >= 1, "the edit waits for the module: {sent}");
     assert_eq!(counted, sent);
 
     crate::types::hang(false);

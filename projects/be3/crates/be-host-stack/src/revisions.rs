@@ -5,14 +5,16 @@ use std::sync::Mutex;
 use be_block_client::{ClientError, Peer};
 use be_block_commit::CommitId;
 use be_block_content::unopened;
+use be_block_protocol::BlockSummary;
 use be_sdk_api::Revision;
 use uuid::Uuid;
 
 use super::{
     Content, Request, Shared,
-    calls::{After, LoopAsk, from_loop, in_loop},
+    calls::{LoopAsk, from_loop, in_loop},
+    files::same_organization,
+    replies::STOPPED,
     seen::{Edit, Unopened},
-    version::Here,
     worker::{Store, reach_may_change},
 };
 
@@ -68,7 +70,7 @@ pub fn load(alias: Uuid, source: Uuid, content_type: Uuid) {
         let ask = LoopAsk::on("preview child", source);
         drop(from_loop(ask, async move |here, reply| {
             let (peer, shared) = (Arc::clone(here.peer), Arc::clone(here.shared));
-            here.tasks.spawn(async move {
+            here.loops.tasks.spawn(async move {
                 load_child(&peer, &shared, alias, source, content_type).await;
                 reply.send(Ok(()));
                 crate::changes::wake();
@@ -170,7 +172,7 @@ pub fn list(block: Uuid) -> impl Request<Result<Vec<Revision>, String>> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .listing_revisions += 1;
-        here.tasks.spawn(async move {
+        here.loops.tasks.spawn(async move {
             // Counted as out of step (`listing_revisions`), not awaited.
             reply.send(be_block_client::out_of_step(history(&peer, block)).await);
             shared
@@ -184,31 +186,83 @@ pub fn list(block: Uuid) -> impl Request<Result<Vec<Revision>, String>> {
 
 /// Shows what `block` held at `commit`: the block whose content it is.
 pub fn preview(block: Uuid, commit: [u8; 32]) -> impl Request<Result<Uuid, String>> {
-    let ask = LoopAsk {
-        after: After::Lane,
-        ..LoopAsk::on("revision", block)
-    };
-    in_loop(ask, async move |here| {
-        let shared = here.shared;
-        let previewed = perform(here, block, commit, false).await;
-        reach_may_change(shared, block);
-        previewed
+    let ask = LoopAsk::on("revision", block);
+    from_loop(ask, async move |here, reply| {
+        let (peer, shared) = (Arc::clone(here.peer), Arc::clone(here.shared));
+        here.loops.tasks.spawn(async move {
+            let read = read(&peer, &shared, block, commit).await;
+            reply.send(read.and_then(|(summary, bytes)| shown(&shared, &summary, bytes)));
+            reach_may_change(&shared, block);
+            crate::changes::wake();
+        });
     })
 }
 
-/// Puts what `block` held at `commit` in place of what it holds, which is kept.
+/// Shows `bytes`, which the block `of` once held: the block whose content they are.
+fn shown(shared: &Mutex<Shared>, of: &BlockSummary, bytes: Vec<u8>) -> Result<Uuid, String> {
+    let content = be_block_type_host::is_known(of.content_type)
+        .then(|| Content::new(of.content_type, bytes))
+        .ok_or("This revision cannot be previewed.")?;
+    let id = Uuid::new_v4();
+    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    held.preview_aliases.insert((id, of.id), id);
+    held.revision_previews.insert(
+        id,
+        Preview {
+            source: of.id,
+            root: id,
+            content: Some(content),
+            released: false,
+            requested: false,
+        },
+    );
+    Ok(id)
+}
+
+/// Puts what `block` held at `commit` in place of what it holds, which is kept, with what is typed
+/// until then: it waits for that to be ordered, and for no other call of the server's.
 pub fn restore(block: Uuid, commit: [u8; 32]) -> impl Request<Result<(), String>> {
-    let ask = LoopAsk {
-        asked_for: Some(("The older version", "restored")),
-        after: After::Order,
-        ..LoopAsk::on("revision", block)
-    };
-    in_loop(ask, async move |here| {
-        let shared = here.shared;
-        let restored = perform(here, block, commit, true).await;
-        reach_may_change(shared, block);
-        restored.map(drop)
-    })
+    // About no block, so the lane may hold this one.
+    let read = from_loop(LoopAsk::of("revision"), async move |here, reply| {
+        let (peer, shared) = (Arc::clone(here.peer), Arc::clone(here.shared));
+        here.loops.tasks.spawn(async move {
+            let read = read(&peer, &shared, block, commit).await;
+            reply.send(
+                read.and_then(|(summary, bytes)| match summary.access.can_edit() {
+                    true => Ok(bytes),
+                    false => Err("You do not have permission to restore this file.".to_owned()),
+                }),
+            );
+            reach_may_change(&shared, block);
+            crate::changes::wake();
+        });
+    });
+    let open = same_organization();
+    async move {
+        let bytes = read.await?;
+        if !open() {
+            return Err(STOPPED.to_owned());
+        }
+        let ask = LoopAsk {
+            asked_for: Some(("The older version", "restored")),
+            after_order: true,
+            ..LoopAsk::on("restore", block)
+        };
+        let replaced = in_loop(ask, async move |here| {
+            let (replicas, ctx) = (here.replicas, (here.peer, here.shared));
+            if !replicas.is_open(block) {
+                return Err("Open this file before restoring a revision.".into());
+            }
+            if replicas.not_yet(block) {
+                return Err(ClientError::NotYet(block).to_string());
+            }
+            // The state being replaced is kept as a bookmark, so pruning never takes it; what the
+            // order does not hold yet the replica stashes under the restore.
+            let replaced = replicas.replace(ctx, block, bytes, Some("Before restoring"));
+            Ok(replaced.await?)
+        });
+        replaced.await
+    }
 }
 
 async fn history(peer: &Arc<Peer<Store>>, block: Uuid) -> Result<Vec<Revision>, String> {
@@ -277,18 +331,13 @@ pub(crate) fn listed(
     revisions
 }
 
-async fn perform(
-    here: Here<'_>,
+/// `block`'s summary and what it held at `commit`, one of its versions.
+async fn read(
+    peer: &Peer<Store>,
+    shared: &Mutex<Shared>,
     block: Uuid,
     commit: [u8; 32],
-    restore: bool,
-) -> Result<Uuid, String> {
-    let Here {
-        peer,
-        replicas,
-        shared,
-        ..
-    } = here;
+) -> Result<(BlockSummary, Vec<u8>), String> {
     let summary = peer
         .summary(block)
         .await
@@ -321,38 +370,5 @@ async fn perform(
         .read_manifest(&saved.manifest)
         .await
         .map_err(|error| error.to_string())?;
-    if !restore {
-        let content = be_block_type_host::is_known(summary.content_type)
-            .then(|| Content::new(summary.content_type, bytes))
-            .ok_or("This revision cannot be previewed.")?;
-        let id = Uuid::new_v4();
-        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        held.preview_aliases.insert((id, block), id);
-        held.revision_previews.insert(
-            id,
-            Preview {
-                source: block,
-                root: id,
-                content: Some(content),
-                released: false,
-                requested: false,
-            },
-        );
-        return Ok(id);
-    }
-    if !summary.access.can_edit() {
-        return Err("You do not have permission to restore this file.".into());
-    }
-    if !replicas.is_open(block) {
-        return Err("Open this file before restoring a revision.".into());
-    }
-    if replicas.not_yet(block) {
-        return Err(ClientError::NotYet(block).to_string());
-    }
-    // The state being replaced is kept as a bookmark, so pruning never takes it; what the
-    // order does not hold yet the replica stashes under the restore.
-    replicas
-        .replace((peer, shared), block, bytes, Some("Before restoring"))
-        .await?;
-    Ok(Uuid::nil())
+    Ok((summary, bytes))
 }

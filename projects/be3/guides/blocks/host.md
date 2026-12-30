@@ -708,10 +708,19 @@ block it needs (`Command::needs`); one that is not order-safe
 command or an import reaches a tree) waits until the lane is empty; a change to
 what a block holds (`ChangeChild`) waits for the version commands there; and none
 overtakes a command deferred before it that needs one of its blocks. An edit from
-an editor or an undo waits for none of that, only for its block to be made and
-opened or replaced: until a replica has it, it is in memory alone. `Keep` (the app
+an editor, an undo or a restore (`Command::types`) waits for none of that, nor for an
+upload of another block, only for its block to be imported or made, and opened (by its
+own editor) or replaced: until a replica has it, it is in memory alone. An undo also goes
+behind a child's change sent before it, which it takes back. `Keep` (the app
 going to the background) is not answered while anything the person made waits
-(`Command::makes`). An open block whose key the lane rotates
+(`Command::makes`) or an import is yet to be kept.
+
+Nothing in the loop asks the server (`in_loop`): one that did not answer would hold up
+all typing. What a call needs of both is read in a task beside the loop, or in the lane
+where two at once would clash (a thumbnail kept), which enters the loop for the replicas'
+part alone (`from_loop`, `LoopCalls`). A restore reads the version so, then waits
+(`LoopAsk::after_order`) for the server to order what was typed, till then too, and
+keeps that as the bookmark. An open block whose key the lane rotates
 is resealed once that command ends. A version command (merging included) is
 split: the loop seals the open replicas, and the rest runs in the lane
 (`Served::version`), which waits for the outbox to be sent and then reads and
@@ -723,7 +732,9 @@ server in the lane first, so the loop finds them on the device. A change is
 not saved while a block of its checkout is `Replicas::in_doubt`
 (`version::Reach::answered`): it would lack an edit the server was sent and had not
 answered as the connection went. Any other command keeps that edit, which the open
-replica gives again over the head the command wrote.
+replica gives again over the head the command wrote. What is typed in the checkout itself
+meanwhile is kept too: the command writes over the newest head, reading it again if it
+moved, and the replica gives what it has not sealed over what the command wrote.
 
 A copy and an export are calls that read a tree (`Ask::tree`, files.rs): each has the loop
 seal the open replicas, sends the outbox, then collects the tree, reaching the replicas

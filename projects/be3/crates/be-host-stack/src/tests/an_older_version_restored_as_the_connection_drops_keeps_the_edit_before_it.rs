@@ -22,17 +22,21 @@ fn an_older_version_restored_as_the_connection_drops_keeps_the_edit_before_it() 
     let first = node(block).unwrap().head.unwrap();
     minutes(1);
 
-    send_unanswered(&harness, || add(block, 2));
+    harness.relay().lose(Some(Arc::new(is_submission)));
+    add(block, 2);
     wait_for_count(block, 7);
-    let restore = || revisions::restore(block, *first.hash().as_bytes());
-    let restored = restore();
+    let restored = restoring(block, first);
     minutes(2);
+    wait_until("the restore waits for the order", |shared| {
+        shared.held_for_server == 1
+    });
     harness.relay().offline(true);
+    harness.relay().lose(None);
     let refused = Err(be_block_type_host::UNANSWERED.to_owned());
-    assert_eq!(runtime().block_on(restored), refused);
+    assert_eq!(restored.join().unwrap(), refused);
     add(block, 1);
     wait_for_count(block, 8);
-    assert_eq!(runtime().block_on(restore()), refused);
+    assert_eq!(restoring(block, first).join().unwrap(), refused);
 
     harness.relay().offline(false);
     retry_now();
@@ -40,7 +44,7 @@ fn an_older_version_restored_as_the_connection_drops_keeps_the_edit_before_it() 
     flush_and_send();
     wait_for_count(block, 8);
     minutes(3);
-    assert_eq!(runtime().block_on(restore()), Ok(()));
+    assert_eq!(restoring(block, first).join().unwrap(), Ok(()));
     wait_for_count(block, 5);
     flush_and_send();
     assert!(a_version_holds(block, 8));

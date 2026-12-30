@@ -6379,23 +6379,19 @@ impl<H: Host> Replicas<H> {
     }
 
     /// The type that takes a file named `name` the host stored as `part` (one dropped on or picked
-    /// for an editor), by its name and first bytes, the types that take any file last, or `kind`
-    /// where the file was chosen for one, which claims it so too unless it claims none, and the
-    /// block's first content made of it: the part reused where the type keeps a file's bytes in the
-    /// store (`of-stored-file`), else made of the file's whole bytes (`Change::FromFile`).
+    /// for an editor), by its name and `first` bytes (`CLAIMED_BYTES` of them), the types that take
+    /// any file last, or `kind` where the file was chosen for one, which claims it so too unless it
+    /// claims none; and the block's first content made of it, the part reused, where the type keeps
+    /// a file's bytes in the store (`of-stored-file`), else none: it is made of the whole file
+    /// (`Change::FromFile`).
     pub async fn of_stored_file(
         &mut self,
         ctx: Ctx<'_, H>,
         name: &str,
+        first: &[u8],
         part: be_lib_parts::PartRef,
         kind: Option<Uuid>,
-    ) -> Result<(Uuid, be_lib_parts::WrittenContent), String> {
-        let read = |length: u64| async move {
-            ctx.0
-                .read_part(part, 0, length)
-                .await
-                .map_err(|error| error.to_string())
-        };
+    ) -> Result<(Uuid, Option<be_lib_parts::WrittenContent>), String> {
         let chosen = match kind {
             Some(kind) => {
                 let module = self.modules.module_of(kind);
@@ -6412,8 +6408,7 @@ impl<H: Host> Replicas<H> {
         };
         let mut claimed = chosen.filter(|_| !claims);
         if claimed.is_none() {
-            let first = read(part.length().min(crate::modules::CLAIMED_BYTES as u64)).await?;
-            for (module, claim) in self.modules.claim_requests(name, &first, false) {
+            for (module, claim) in self.modules.claim_requests(name, first, false) {
                 if chosen.is_some_and(|(of, _)| of != module) {
                     continue;
                 }
@@ -6431,34 +6426,20 @@ impl<H: Host> Replicas<H> {
             Some(_) => format!("{name} can't be read as this kind of block."),
             None => format!("No block type takes {name}."),
         })?;
-        let stored = match self
-            .ask(ctx, module, |connection| {
-                replicas::of_stored_file(connection, content_type, name.to_owned(), part)
-            })
-            .await
-        {
-            Ok(Ok(stored)) => stored,
+        let answered = self.ask(ctx, module, |connection| {
+            replicas::of_stored_file(connection, content_type, name.to_owned(), part)
+        });
+        match answered.await {
+            Ok(Ok(stored)) => Ok((content_type, stored)),
             Ok(Err(
                 be_sdk_type_api::Failure::Malformed(error)
                 | be_sdk_type_api::Failure::Unread { why: error, .. },
-            )) => return Err(error),
+            )) => Err(error),
             Ok(Err(be_sdk_type_api::Failure::UnknownType)) => {
-                return Err(format!("no type module has the block type {content_type}"));
+                Err(format!("no type module has the block type {content_type}"))
             }
-            Err(error) => return Err(format!("the type module answered: {error}")),
-        };
-        if let Some(content) = stored {
-            return Ok((content_type, content));
+            Err(error) => Err(format!("the type module answered: {error}")),
         }
-        let change = Change::FromFile(be_sdk_type_api::FileChange {
-            name: name.to_owned(),
-            bytes: read(part.length()).await?,
-        });
-        let content = self
-            .apply(ctx, content_type, None, 0, change)
-            .await?
-            .ok_or_else(|| format!("{name} has no block form."))?;
-        Ok((content_type, be_lib_parts::WrittenContent::whole(content)))
     }
 
     pub async fn apply(

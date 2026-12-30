@@ -21,22 +21,23 @@ use crate::{
     worker::{Shared, Store, Tasks},
 };
 
-type Ctx<'a> = (&'a Arc<Peer<Store>>, &'a Arc<Mutex<Shared>>);
+pub(crate) type Ctx<'a> = (&'a Arc<Peer<Store>>, &'a Arc<Mutex<Shared>>);
 
 /// What work reaches in the worker's loop.
 pub(crate) struct Here<'a> {
     pub(crate) peer: &'a Arc<Peer<Store>>,
     pub(crate) replicas: &'a mut Replicas,
     pub(crate) shared: &'a Arc<Mutex<Shared>>,
-    pub(crate) tasks: &'a Tasks,
+    /// For what goes on beside the loop, which enters it again through them.
+    pub(crate) loops: &'a LoopCalls,
 }
 
 /// Work for the loop to do with its replicas, handed over by the lane.
 pub(crate) type LoopCall =
     Box<dyn for<'a> FnOnce(Here<'a>) -> Pin<Box<dyn Future<Output = ()> + 'a>>>;
 
-/// Hands calls to the worker's loop, which runs each when it next wakes, and waits on the
-/// outbox's drains as the loop's tasks do.
+/// Hands calls to the worker's loop, which runs each when it next wakes, and spawns tasks beside it
+/// and waits on the outbox's drains as the loop's tasks do.
 #[derive(Clone)]
 pub(crate) struct LoopCalls {
     pub(crate) calls: UnboundedSender<LoopCall>,

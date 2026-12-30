@@ -1,5 +1,3 @@
-use futures_util::FutureExt;
-
 use super::*;
 
 /// The state a restore replaces is kept to go back to with every edit made before it, one the
@@ -26,16 +24,12 @@ fn an_older_version_restored_while_the_server_is_silent_keeps_the_edit_before_it
     harness.relay().hold_requests(true);
     add(block, 2);
     wait_for_count(block, 7);
-    let mut restored = Box::pin(revisions::restore(block, *first.hash().as_bytes()));
+    let restored = restoring(block, first);
     minutes(2);
-    wait_until("the restore waits for the server", |shared| {
-        shared.held_for_server == 1
-    });
-    assert_eq!(restored.as_mut().now_or_never(), None);
 
     harness.relay().hold_requests(false);
+    assert_eq!(restored.join().unwrap(), Ok(()));
     wait_for_count(block, 5);
-    assert_eq!(runtime().block_on(restored), Ok(()));
     flush_and_send();
     assert!(a_version_holds(block, 7));
 }
