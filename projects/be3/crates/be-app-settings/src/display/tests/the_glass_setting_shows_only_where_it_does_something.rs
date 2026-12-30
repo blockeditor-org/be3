@@ -6,7 +6,7 @@ fn the_glass_setting_shows_only_where_it_does_something() {
     assert!(!Harness::new().says("Glass"), "the host draws none");
 
     let host = Host::default();
-    host.set_watched::<PreferenceSourcesWatch>(&HostPreferenceSources {
+    host.set_watched::<DeviceWatch>(&HostDevice {
         effects: HostEffects::Slow,
         ..Default::default()
     });

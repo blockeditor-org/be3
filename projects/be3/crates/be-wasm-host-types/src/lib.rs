@@ -3,8 +3,7 @@
 //!
 //! Its enums are closed, as both interfaces' are.
 
-use be_lib_ui_types::effect::HostEffects;
-use be_lib_ui_types::{DisplayConfig, PreferenceLayer, WindowEdge, WindowRequests};
+use be_lib_ui_types::{DisplayConfig, HostDevice, WindowEdge, WindowRequests};
 use be_wasm_schema::Schema;
 
 /// Something a host, or an instance the root runs, tells the person of its own: that something
@@ -59,35 +58,12 @@ pub enum Lifecycle {
     /// one (the search index's idle compaction): whether the person is away, and whether it runs
     /// on mains power. Until told, both are taken as true.
     Rest { away: bool, on_power: bool },
-    /// Whether this device shows the account's notifications, as its platform says
-    /// (Settings' push switch shows it): until told, it cannot.
-    PushDevice(PushDeviceState),
-    /// What the platform prefers of how it is drawn, and what the host's inspector sets over what
-    /// the person chose (Settings shows what the platform's come to). Until told, neither does.
-    Preferences {
-        system: PreferenceLayer,
-        developer: PreferenceLayer,
-        /// Whether the host draws effects such as glass under its windows.
-        effects: HostEffects,
-    },
+    /// What the host says of the device, which Settings shows. Until told, it prefers and can
+    /// nothing.
+    Device(HostDevice),
     /// Whether the device's storage is held, as a slow disk holds it (drive's `store hold`, a
     /// test's fault): while it is, what the person changes waits unsaved until it is released.
     SavesHeld(bool),
-}
-
-/// Whether a device shows the account's notifications (`Lifecycle::PushDevice`).
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
-pub enum PushDeviceState {
-    /// Its platform cannot show them.
-    #[default]
-    Unsupported,
-    /// It can, and they are off.
-    Off,
-    /// They are on.
-    On,
-    /// The person refused them in the platform's own settings.
-    Denied,
 }
 
 /// How what a guest runs stands, for its host's drive

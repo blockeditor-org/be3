@@ -23,14 +23,10 @@ enum Lifecycle
   3 Hurried
   4 Unhurried
   5 Rest
-  6 PushDevice
+  6 retired PushDevice
   7 SavesHeld
-  8 Preferences
-
-struct Lifecycle#Preferences
-  1 system
-  2 developer
-  3 effects
+  8 retired Preferences
+  9 Device
 
 struct Lifecycle#Rest
   1 away
@@ -46,12 +42,6 @@ struct Notice
 struct PictureSize
   1 width
   2 height
-
-enum PushDeviceState
-  1 Unsupported
-  2 Off
-  3 On
-  4 Denied
 
 struct PushEndpoint
   1 service

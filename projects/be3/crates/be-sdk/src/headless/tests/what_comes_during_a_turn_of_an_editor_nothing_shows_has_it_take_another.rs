@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use be_sdk_api::{
-    EditorContext, EditorInstanceId, HelloAccepted, OpenHost, Opening, OpeningKind, Preferences,
+    EditorContext, EditorInstanceId, HelloAccepted, OpenHost, Opening, OpeningKind, Surroundings,
 };
 use uuid::Uuid;
 
@@ -20,7 +20,7 @@ fn what_comes_during_a_turn_of_an_editor_nothing_shows_has_it_take_another() {
     app.accept(HelloAccepted {
         host_name: "test host".into(),
         surface: None,
-        preferences: Preferences::default(),
+        surroundings: Surroundings::default(),
     })
     .unwrap();
     let turns = Rc::new(Cell::new(0));

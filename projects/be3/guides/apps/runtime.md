@@ -404,8 +404,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   surface edits is `frame-done`'s `ime`. Choosing and saving files are the
   platform's own dialogs, which `be3:root` does not carry yet. `frame-request` carries the frame clock's
   time and the host's wall clock (`wall-clock`), the only clocks a root reads, the host's
-  time zone (`utc-offset`, seconds east of UTC), and its windows (`windows`: the host's own
-  first, then each the root opened, by its id, with its size in points, its pixels per
+  time zone (`utc-offset`, seconds east of UTC), what it says of the device (`device`), and its windows
+  (`windows`: the host's own first, then each the root opened, by its id, with its size in points, its pixels per
   point and its safe area, how far in from each side it is kept clear), which a root lays its
   surfaces out in, resizing them as they change (projects/be3/guides/beui/core.md, Insets).
   A root opens windows of its own beside the host's (be-sdk-root's `OpenedWindows`): it asks

@@ -6,6 +6,7 @@ use beui::{Rect, pos2, vec2};
 use beui_renderer_wgpu::offscreen::OffscreenSurface;
 use beui_renderer_wgpu::present::OpenDevice;
 
+mod a_frame_says_whether_the_device_shows_notifications;
 mod a_host_frame_steps_the_root_again_only_for_answers_within_its_bound_and_deadline;
 mod a_long_first_pass_that_waited_on_apps_still_allows_a_short_re_pass;
 mod a_slab_with_a_pane_no_one_can_read_shows_its_plain_fills;

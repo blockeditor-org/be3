@@ -185,7 +185,7 @@ async fn frame(
                 time,
                 wall_clock: 0,
                 utc_offset: 0,
-                preferences: Default::default(),
+                device: Default::default(),
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: window(),
@@ -436,7 +436,7 @@ async fn a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks() -> Result
                     time: SPINS,
                     wall_clock: 0,
                     utc_offset: 0,
-                    preferences: Default::default(),
+                    device: Default::default(),
                     windows: vec![be_wasm_root_api::ShownWindow {
                         window: None,
                         size: window(),

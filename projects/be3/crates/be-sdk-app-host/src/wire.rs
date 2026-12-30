@@ -11,7 +11,7 @@ use be_sdk_api::DebugTemplate;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::Fonts;
 use be_sdk_api::HelloAccepted;
-use be_sdk_api::Preferences;
+use be_sdk_api::Surroundings;
 use be_sdk_api::Watch;
 use be_sdk_api::app::embed as app;
 use be_sdk_api::app::embed::Editor;
@@ -40,8 +40,7 @@ pub struct Wire {
     closing: HashMap<OpId, EditorInstanceId>,
     answers: BTreeMap<OpId, Awaited>,
     painting: HashMap<OpId, Ticket<Vec<u8>>>,
-    preferences: Watch<Preferences>,
-    utc_offset: Watch<i32>,
+    surroundings: Watch<Surroundings>,
     fonts: Watch<Fonts>,
     input: Watch<Vec<AppInput>>,
     block_types: Watch<Catalog>,
@@ -64,8 +63,7 @@ impl Default for Wire {
             closing: HashMap::default(),
             answers: BTreeMap::new(),
             painting: HashMap::default(),
-            preferences: Watch::default(),
-            utc_offset: Watch::default(),
+            surroundings: Watch::default(),
             fonts: Watch::default(),
             input: Watch::default(),
             block_types: Watch::default(),
@@ -122,10 +120,9 @@ impl Wire {
             self.input.tell(connection);
         }
         match call {
-            AppCall::Preferences(preferences) => {
-                self.preferences.change(connection, |_| preferences);
+            AppCall::Surroundings(surroundings) => {
+                self.surroundings.change(connection, |_| surroundings);
             }
-            AppCall::UtcOffset(seconds) => self.utc_offset.change(connection, |_| seconds),
             AppCall::Fonts(fonts) => self.fonts.change(connection, |held| merged(held, fonts)),
             AppCall::Input(input) => self.input.hold(|held| {
                 let mut waiting = held.unwrap_or_default();
@@ -191,8 +188,7 @@ impl Wire {
                 Incoming::Canceled { op } => {
                     self.block_types.closed(op);
                     self.debug_templates.closed(op);
-                    self.preferences.closed(op);
-                    self.utc_offset.closed(op);
+                    self.surroundings.closed(op);
                     self.fonts.closed(op);
                     self.input.closed(op);
                     self.connection
@@ -210,10 +206,8 @@ impl Wire {
         let connection = &mut self.connection;
         if self.input.is(op) {
             self.input.tell(connection);
-        } else if self.preferences.is(op) {
-            self.preferences.tell(connection);
-        } else if self.utc_offset.is(op) {
-            self.utc_offset.tell(connection);
+        } else if self.surroundings.is(op) {
+            self.surroundings.tell(connection);
         } else if self.fonts.is(op) {
             self.fonts.tell(connection);
         } else if self.block_types.is(op) {
@@ -303,8 +297,7 @@ impl Wire {
             Call::MissingCharacters { characters, .. } => {
                 heard.push(Heard::MissingCharacters(characters));
             }
-            Call::Preferences { .. } => self.preferences.opened(connection, op),
-            Call::UtcOffset { .. } => self.utc_offset.opened(connection, op),
+            Call::Surroundings { .. } => self.surroundings.opened(connection, op),
             Call::Fonts { .. } => self.fonts.opened(connection, op),
             Call::Input { .. } => self.input.opened(connection, op),
         }

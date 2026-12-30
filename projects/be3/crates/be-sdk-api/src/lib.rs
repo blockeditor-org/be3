@@ -182,7 +182,17 @@ pub mod types {
     pub struct HelloAccepted {
         pub host_name: String,
         pub surface: Option<SurfaceSpec>,
+        pub surroundings: Surroundings,
+    }
+
+    /// What every app draws by.
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct Surroundings {
+        /// The person's preferences, resolved.
         pub preferences: Preferences,
+        /// The local time's offset from UTC, in seconds east.
+        pub utc_offset: i32,
     }
 
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -3859,14 +3869,11 @@ pub mod host {
     pub use super::types::HelloAccepted;
     pub use super::types::LayoutCommit;
     pub use super::types::ScreenLayout;
-    pub use be_lib_ui_preferences::types::Preferences;
+    pub use super::types::Surroundings;
 
     pub trait Host {
-        /// The user's preferences each time they differ from the last told, so the first are the
-        /// current ones.
-        fn preferences() -> Watch<Preferences>;
-        /// The local time's offset from UTC in seconds, watched like preferences.
-        fn utc_offset() -> Watch<i32>;
+        /// Each time they differ from the last told, so the first are the current ones.
+        fn surroundings() -> Watch<Surroundings>;
         /// Faces the app draws with, every change since the last merged: faces to add, or with
         /// `replace` the whole set.
         fn fonts() -> Watch<Fonts>;
@@ -4386,21 +4393,20 @@ pub mod network {
 /// watched by any editor.
 #[be_wasm_ops::interface(package = "be3:app")]
 pub mod account {
-    pub use be_lib_ui_preferences::types::PreferenceLayer;
-    pub use be_lib_ui_types::effect::HostEffects;
+    pub use be_lib_ui_types::HostDevice;
     pub use be_wasm_ops::ids::BlockId;
     use be_wasm_schema::Schema;
 
-    /// Where the preferences an editor is drawn with come from, below the
-    /// user's own: the system's and the developer's.
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    /// What the organization open says of the account: what it is there, and the
+    /// base of its links.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct HostPreferenceSources {
-        pub system: PreferenceLayer,
-        pub developer: PreferenceLayer,
-        /// Whether the host draws effects such as glass under its windows, so that a setting of
-        /// theirs does something here.
-        pub effects: HostEffects,
+    pub struct AccountStanding {
+        /// None until the host knows which organization is open and what the
+        /// account is there, so nothing is offered on a guess.
+        pub role: Option<AccountRole>,
+        /// What links to blocks are made from, empty on a local server.
+        pub link_base: String,
     }
 
     /// What the account is in the organization open: an administrator of a
@@ -4445,32 +4451,14 @@ pub mod account {
         pub mode: NotifyMode,
     }
 
-    /// Whether this device shows notifications pushed to it.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum PushDevice {
-        Off,
-        On,
-        /// The person refused the permission to show notifications; only the
-        /// browser's own settings undo that.
-        Denied,
-    }
-
     pub trait Account {
-        /// The account's role in the organization open; none until the host knows
-        /// which organization is open and what the account is there, so nothing is
-        /// offered on a guess.
-        fn role() -> Watch<Option<AccountRole>>;
-        /// The base links to blocks are made from, empty on a local server.
-        fn link_base() -> Watch<String>;
-        /// The system's and the developer's preference layers.
-        fn preference_sources() -> Watch<HostPreferenceSources>;
+        fn standing() -> Watch<AccountStanding>;
+        /// What the host says of the device, whose `push` `host-services.set-push-device`
+        /// changes.
+        fn device() -> Watch<HostDevice>;
         /// The account's storage, none until the server has said (or on a host
         /// with no server).
         fn storage_usage() -> Watch<Option<AccountStorage>>;
-        /// This device's state, which `host-services.set-push-device` changes; none
-        /// on a host that cannot receive pushes (no browser push service).
-        fn push_device() -> Watch<Option<PushDevice>>;
         /// Every block whose mode the account set to other than `all`, which
         /// every other block is; none until the server has said (or on a host with
         /// no server). Changes made on other devices arrive as the server tells
@@ -5429,7 +5417,7 @@ pub use types::{
     HostView, InputBatch, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,
     OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame, PressClaim,
     ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat, SurfaceRect,
-    SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
+    SurfaceSpec, SurfaceSupport, Surroundings, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
     ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
 };
 pub use types::{
@@ -5454,12 +5442,8 @@ pub use types::{
 };
 
 pub use account::AccountStorage;
-pub use account::guest::{
-    LinkBaseWatch, MutesWatch, PreferenceSourcesWatch, PushDeviceWatch, RoleWatch,
-    StorageUsageWatch,
-};
-pub use account::{AccountRole, BlockMute, NotifyMode, PushDevice};
-pub use account::{HostEffects, HostPreferenceSources};
+pub use account::guest::{DeviceWatch, MutesWatch, StandingWatch, StorageUsageWatch};
+pub use account::{AccountRole, AccountStanding, BlockMute, NotifyMode};
 pub use be_wasm_ops::Watched;
 pub use contacts::HostContact;
 pub use contacts::guest::ContactsWatch;
@@ -5508,6 +5492,7 @@ mod nesting;
 pub mod requested;
 mod watch;
 pub use be_lib_ui_types::clipboard;
+pub use be_lib_ui_types::effect::HostEffects;
 pub use be_lib_ui_types::geometry::{Pos2, Rect, Vec2};
 pub use be_lib_ui_types::{
     BackEdge, BackGesture, ClipItem, CursorIcon, FileFilter, FileSave, ImeEvent, ImeText, Input,
@@ -5515,8 +5500,8 @@ pub use be_lib_ui_types::{
     SavedFile, ScrollDelta, StoredFile, StoredPick, TouchId, TouchPhase,
 };
 pub use be_lib_ui_types::{
-    CanvasTouch, DisplayMode, InputDevice, MainPointer, Motion, PointerSettings, PointerSpeed,
-    PreferenceLayer, Preferences, Rotation, ThemeKind,
+    CanvasTouch, DisplayMode, HostDevice, InputDevice, MainPointer, Motion, PointerSettings,
+    PointerSpeed, PreferenceLayer, Preferences, PushDevice, Rotation, ThemeKind,
 };
 pub use be_lib_ui_types::{ImeArea, WindowEdge, WindowLevel, WindowRequests};
 use be_sdk_descriptors::extension_of;
@@ -6092,7 +6077,7 @@ impl ChildPlacements {
 }
 
 pub fn is_published(interface: &str) -> bool {
-    interface == RoleWatch::INTERFACE
+    interface == StandingWatch::INTERFACE
         || interface == ContactsWatch::INTERFACE
         || extension_of(interface).is_some()
 }

@@ -2908,7 +2908,7 @@ impl frames::exports::Guest for Root {
                 Duration::from_nanos(request.wall_clock),
                 request.utc_offset,
             );
-            let preferences = be_sdk_root::settings::preferences(&request.preferences);
+            let preferences = be_sdk_root::settings::preferences(request.device);
             be_sdk_root::set_preferences(preferences);
             root.theme_background
                 .set(Theme::of(preferences.theme).background);

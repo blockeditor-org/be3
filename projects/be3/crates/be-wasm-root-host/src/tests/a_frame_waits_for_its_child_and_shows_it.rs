@@ -10,7 +10,7 @@ fn a_frame_waits_for_its_child_and_shows_it() {
                     time,
                     wall_clock: 0,
                     utc_offset: 0,
-                    preferences: Default::default(),
+                    device: Default::default(),
                     windows: vec![be_wasm_root_api::ShownWindow {
                         window: None,
                         size: window(),

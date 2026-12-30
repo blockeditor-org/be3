@@ -82,7 +82,7 @@ fn a_frame_carries_the_serial_of_the_host_state_it_was_laid_out_against() {
             format: SurfaceFormat::Rgba8Unorm,
             render: true,
         }),
-        preferences: be_sdk_api::Preferences::default(),
+        surroundings: be_sdk_api::Surroundings::default(),
     })
     .unwrap();
     app.adopt(

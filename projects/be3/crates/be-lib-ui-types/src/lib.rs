@@ -739,6 +739,7 @@ pub mod types {
 }
 
 pub mod clipboard;
+pub mod device;
 pub mod devices;
 pub mod effect;
 pub mod files;
@@ -752,6 +753,7 @@ pub use be_lib_ui_preferences::{
 };
 pub use be_wasm_password::Masked;
 pub use clipboard::ClipItem;
+pub use device::{HostDevice, PushDevice};
 pub use devices::{
     DisplayConfig, DisplaySetup, InputConfig, InputRemap, KeyboardConfig, PointerDevice,
     PointerSetup, Pointing,

@@ -166,8 +166,8 @@ impl Root {
     }
 
     /// Follows the person's preferences.
-    fn prefer(&self, preferences: &[u8]) {
-        let preferences = be_sdk_root::settings::preferences(preferences);
+    fn prefer(&self, device: be_lib_ui_types::HostDevice) {
+        let preferences = be_sdk_root::settings::preferences(device);
         if let Some(context) = &*self.0.context.borrow() {
             context
                 .preferences()
@@ -412,7 +412,7 @@ impl Root {
 
     async fn frame(&self, request: FrameRequest) -> Result<FrameDone, String> {
         self.start().await?;
-        self.prefer(&request.preferences);
+        self.prefer(request.device);
         let WindowSize {
             width,
             height,

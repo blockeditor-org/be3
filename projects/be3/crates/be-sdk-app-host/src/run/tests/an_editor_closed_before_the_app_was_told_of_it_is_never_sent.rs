@@ -35,7 +35,7 @@ fn screen(editor: u64) -> ScreenRequest {
 /// would hear of a screen of an editor it was never told of. What was for others stays, in order.
 #[test]
 fn an_editor_closed_before_the_app_was_told_of_it_is_never_sent() {
-    let mut run = Run::<()>::new(Session::new("Test", None), Preferences::default());
+    let mut run = Run::<()>::new(Session::new("Test", None), Surroundings::default());
     run.session.start(0);
     let input =
         |editor: u64| AppCall::Input(AppInput::Batch(InputBatch::new(ScreenId(editor), false)));

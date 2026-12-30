@@ -44,7 +44,7 @@ pub(super) fn serve(shell: &mut super::RootShell) {
     for sync in shell.take_push_syncs() {
         match sync {
             PushSync::Subscribe => {
-                if be_host_base::push_device::state() == be_host_base::push_device::PushDevice::On {
+                if be_host_base::push_device::state() == be_lib_ui_types::PushDevice::On {
                     crate::web_push::sync();
                 }
             }

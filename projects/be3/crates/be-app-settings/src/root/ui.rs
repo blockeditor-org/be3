@@ -69,15 +69,15 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     let roots = store(editor.blocks(BlockQuery::Roots));
     let _children = store(editor.blocks(BlockQuery::Children(block)));
     let shown = page_shown(editor, settings);
-    let push_device = Account::of(editor).push_device().signal();
     let display = LayeredSettings::<DisplaySettings>::this_device(editor).effective();
-    let sources = Account::of(editor).preference_sources().signal();
+    let device = Account::of(editor).device().signal();
+    let push = create_memo(move || device.get().push);
     let kept_offline = kept_offline(editor);
     let summary = move |link: Link| match link {
         Link::Display if own.get() => Some(display.with(|display| {
             let theme = display
                 .theme
-                .unwrap_or_else(|| sources.get().system.resolve().theme);
+                .unwrap_or_else(|| device.get().system.resolve().theme);
             format!("{} · {}%", theme.name(), display.scale_percent())
         })),
         Link::Offline => Some(kept_offline.get()),
@@ -119,8 +119,8 @@ pub fn SettingsView(editor: Editor) -> NodeId {
                             shown={shown}
                             summary={summary}
                         />
-                        <Show value={move || push_device.with(Option::is_some)}>
-                            <PushRow editor={editor} device={push_device} />
+                        <Show value={move || push.get() != PushDevice::Unsupported}>
+                            <PushRow editor={editor} push={push} />
                         </Show>
                     </List>
                 </Section>
@@ -267,9 +267,9 @@ const PUSH_DENIED: &str =
 /// (projects/be3/guides/running/android.md, "Push notifications"), for hosts that can receive pushes; the
 /// host asks for the person's permission when it is turned on, so this runs in their press.
 #[component]
-fn PushRow(editor: Editor, device: Memo<Option<PushDevice>>) -> NodeId {
-    let on = create_memo(move || device.get() == Some(PushDevice::On));
-    let denied = create_memo(move || device.get() == Some(PushDevice::Denied));
+fn PushRow(editor: Editor, push: Memo<PushDevice>) -> NodeId {
+    let on = create_memo(move || push.get() == PushDevice::On);
+    let denied = create_memo(move || push.get() == PushDevice::Denied);
     let failed = create_signal(None::<String>);
     view! {
         <SettingsRow

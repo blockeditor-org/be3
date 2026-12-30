@@ -11,7 +11,7 @@ fn a_root_whose_every_step_outlasts_its_patience_draws_its_frame_late() {
                 time: 1,
                 wall_clock: 0,
                 utc_offset: 0,
-                preferences: Default::default(),
+                device: Default::default(),
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: window(),

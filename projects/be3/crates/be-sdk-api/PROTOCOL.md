@@ -12,8 +12,8 @@ case (`editor-event` is `EditorEvent`, `host-services` is `host_services`). The 
   worker or thread;
 - `host` (`host`): the handshake (`connect`, the app's first call), what a
   frame tells the host besides itself (`layout`, `frame-needed`,
-  `missing-characters`) and the watches of preferences, the UTC offset, fonts
-  and input;
+  `missing-characters`) and the watches of its surroundings (the person's
+  preferences and the UTC offset), fonts and input;
 - `blocks` (`blocks`): the blocks an editor reads and changes, its replicas,
   the graph, history, heads, artifact states, version control and who may
   view the editor's block, named;
@@ -28,9 +28,10 @@ case (`editor-event` is `EditorEvent`, `host-services` is `host_services`). The 
   waits for, files, revisions, access and staged data;
 - `network` (`network`): the app's only network, its fetches and the links
   it opens;
-- `account` and `contacts` (`account`, `contacts`): whether the account administers its
-  company, the base of block links, where preferences come from, and the
-  account's contacts, which the host answers only to the shell;
+- `account` and `contacts` (`account`, `contacts`): the account's standing in the
+  organization open (its role and the base of block links), what the host says
+  of the device (the preferences it has, its effects, whether it shows pushes),
+  and the account's contacts, which the host answers only to the shell;
 - the interfaces of `be3:desktop` (`desktop`), an extension
   beside the core protocol rather than part of it: what a host running a desktop
   (a Linux session, or Windows) offers the editors that draw it, one interface
