@@ -1,5 +1,8 @@
 use super::*;
 
+/// The phone's files listed My files before the phone's seal of its new block reached the server,
+/// so the listing it kept is older than My files' summary: offline, it lists what that summary
+/// references, and what it makes there after.
 #[test]
 fn a_device_restarted_offline_still_lists_a_block_it_made_offline() {
     let server = server();
