@@ -7,8 +7,7 @@ export default async function (test) {
         await drive("wait", target);
         await drive("click", target);
     };
-    await press("#file-tree.new");
-    await press('MenuItem "New in My files…"');
+    await press("#dock.files.pin.child.file-tree.new");
     // The picker's row that makes one.
     await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
     await drive("wait", 'TextInput "Name" value="Text"');

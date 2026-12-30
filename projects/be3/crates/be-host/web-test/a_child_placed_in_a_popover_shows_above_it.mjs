@@ -9,8 +9,7 @@ export default async function (test) {
         await drive("wait", target);
         await drive("click", target, ...rest);
     };
-    await press("#file-tree.new");
-    await press('MenuItem "New in My files…"');
+    await press("#dock.files.pin.child.file-tree.new");
     // The picker's row that makes one.
     await press("#picker.lost.506689a0-b393-49d9-baab-eb6c7c41f449/main");
     await drive("wait", 'Pane "Canvas"');
