@@ -80,7 +80,7 @@ pub const BENCHMARKS: &[Benchmark] = &[
         name: "app-glass",
         program: "host-bench",
         arguments: &["glass"],
-        about: "what a phone's sheet of glass costs to compose, by the time a software GPU takes, and the same sheet solid: its list scrolled, and itself moved",
+        about: "what a phone's sheet of glass costs to compose, by the time a software GPU takes, and a page sliding back under its bar, and the same solid: the sheet's list scrolled, itself moved, and the page",
     },
     Benchmark {
         name: "app-sheets",
