@@ -1,6 +1,6 @@
 use super::*;
 
-/// The box is written with its first keystroke: one whose frame is gone by then goes with it.
+/// The box is written with its first keystroke: one whose frame is gone by then is on the canvas.
 #[test]
 fn a_text_box_and_a_stroke_begun_on_a_frame_are_in_it() {
     let frame = frame(
@@ -42,6 +42,11 @@ fn a_text_box_and_a_stroke_begun_on_a_frame_are_in_it() {
     editor.hold(None, gone);
     editor.run();
     editor.type_text("Hi");
-    assert_eq!(holders(&editor, CanvasShape::Text), []);
-    assert_eq!(edited_text(&editor), None);
+    assert_eq!(holders(&editor, CanvasShape::Text), [None]);
+    let written = entities(&editor);
+    let written = written.iter().find(|held| held.shape == CanvasShape::Text);
+    assert_eq!(
+        written.map(|held| held.text.to_str_lossy()).as_deref(),
+        Some("Hi")
+    );
 }

@@ -50,11 +50,28 @@ use crate::raster::PixelTool;
 use be_type_image::{ImageContent, ImageFile};
 use beui::clipboard::{Blocks, CanvasItems, ClipBlock, ClipFormat as _, formats};
 
-/// What pastes of one clip have added, which is as good as what was copied: no copy goes into another.
+/// What pastes of one clip, and of copies of what they added, have made of what was copied first:
+/// no copy goes into another.
 #[derive(Default)]
 struct Pasted {
     copied: HashSet<Uuid>,
-    added: HashSet<Uuid>,
+    /// It and all its copies, by their outermost.
+    same: HashSet<Uuid>,
+}
+
+impl Pasted {
+    /// Notes that `entities` are pasted.
+    fn copying(&mut self, entities: &[CanvasEntity]) {
+        let copied: HashSet<Uuid> = entities.iter().map(|entity| entity.id).collect();
+        if self.copied == copied {
+            return;
+        }
+        let outermost = outermost(entities);
+        if !outermost.is_subset(&self.same) {
+            self.same = outermost;
+        }
+        self.copied = copied;
+    }
 }
 
 /// Canvas items a paste waits to place until the canvas they came from has
@@ -626,6 +643,8 @@ struct CanvasCells {
     /// What was chosen before the press under way and what the press chose (`choose_again`).
     pressed_choice: Cell<Option<(Chosen, Chosen)>>,
     text_entry: Cell<Option<TextEntry>>,
+    /// The field the text being edited is typed into.
+    text_field: Cell<Option<NodeRef>>,
     client: u64,
     surface: NodeRef,
     /// The select tool the person chose last, which putting another down goes back to.
@@ -910,6 +929,7 @@ impl CanvasState {
             retapped: Cell::new(None),
             pressed_choice: Cell::new(None),
             text_entry: Cell::new(None),
+            text_field: Cell::new(None),
             client: Uuid::new_v4().as_u64_pair().0 | 1 << 63,
             surface: NodeRef::new(),
             select_tool: Cell::new(None),
@@ -2005,6 +2025,18 @@ impl CanvasState {
         self.cells.value().text_entry.take()
     }
 
+    /// Notes that the text being edited is typed into `field`.
+    pub(crate) fn type_into(&self, field: NodeRef) {
+        self.cells.value().text_field.set(Some(field));
+    }
+
+    /// Whether the text being edited is typed into `field`, and not into one built since, as where
+    /// its frame was removed and it is drawn on the canvas itself.
+    pub(crate) fn types_into(&self, field: NodeRef) -> bool {
+        let typed = self.cells.value().text_field.get();
+        typed.is_some_and(|typed| typed.try_get() == field.try_get())
+    }
+
     pub(crate) fn finish_text(&self) {
         self.edit_text(None);
     }
@@ -2702,9 +2734,10 @@ impl CanvasState {
     }
 
     /// What becomes of what a move carries, let go now: it goes into the frame at the pointer, or
-    /// out of the one it is in where there is none. What was pressed beside its frame, over the edge
-    /// of which it hangs, stays in that as long as it touches it, and a member in its group.
-    pub(crate) fn landing(&self, gesture: &Gesture) -> Option<Landing> {
+    /// out of the one it is in where there is none. While that is the frame it was pressed in, as where
+    /// it hangs over the edge of its own, it stays in its own as long as it touches that. A member
+    /// stays in its group.
+    pub(crate) fn landing(&self, gesture: &Gesture) -> Landing {
         let Gesture::Move {
             start,
             current,
@@ -2713,10 +2746,10 @@ impl CanvasState {
             ..
         } = gesture
         else {
-            return None;
+            return Landing::default();
         };
         if start == current {
-            return None;
+            return Landing::default();
         }
         let ids: HashSet<Uuid> = originals.iter().map(|entity| entity.id).collect();
         let frame = self.entities.frame_under(*current, &ids);
@@ -2724,8 +2757,9 @@ impl CanvasState {
             frame,
             ..Landing::default()
         };
-        // The area of each frame something is in that was pressed beside it.
-        let mut hung: HashMap<Uuid, Option<WorldRect>> = HashMap::new();
+        let stays = self.entities.frame_under(*start, &ids) == frame;
+        // The area of each frame something may stay in.
+        let mut areas: HashMap<Uuid, Option<WorldRect>> = HashMap::new();
         let by = CanvasPoint::new(current.x - start.x, current.y - start.y);
         for entity in originals.iter().filter(|entity| !held.contains(&entity.id)) {
             let holder = (self.entities).read(|content| Canvas::holder_of(content, entity.id));
@@ -2733,11 +2767,9 @@ impl CanvasState {
                 None => {}
                 Some(Some(holder)) if self.entities.is_group(holder) => {}
                 Some(holder) if holder == frame => landing.keeping.extend(holder),
-                Some(None) => landing.going.push(entity.id),
-                Some(Some(holder)) => {
-                    let area = hung.entry(holder).or_insert_with(|| {
-                        let area = entity_bounds(&self.entities.get_untracked(holder)?);
-                        (!area.contains(*start)).then_some(area)
+                Some(Some(holder)) if stays => {
+                    let area = areas.entry(holder).or_insert_with(|| {
+                        Some(entity_bounds(&self.entities.get_untracked(holder)?))
                     });
                     let there = entity_bounds(entity).moved(by.x, by.y);
                     match area.is_some_and(|area| area.touches(there)) {
@@ -2747,9 +2779,10 @@ impl CanvasState {
                         false => landing.going.push(entity.id),
                     }
                 }
+                Some(_) => landing.going.push(entity.id),
             }
         }
-        Some(landing)
+        landing
     }
 
     pub(crate) fn selection_can_group(&self) -> bool {
@@ -3198,7 +3231,7 @@ impl CanvasState {
             .map(|block| block.id)
             .collect::<Vec<_>>();
         let state = *self;
-        let (center, holder) = self.paste_place(&[]);
+        let (center, holder) = self.paste_place(&HashSet::new());
         let asked = self
             .editor
             .paste_blocks(&ids, BlockParent::Block(self.block_id()), false);
@@ -3248,16 +3281,10 @@ impl CanvasState {
             })
     }
 
-    /// Where a paste without a place of its own goes, of `copied` if that is of this canvas, and
-    /// what takes it: the holder selected, or the frame there. A copy of a holder goes beside it.
-    fn paste_place(&self, copied: &[CanvasEntity]) -> (CanvasPoint, Option<Uuid>) {
+    /// Where a paste without a place of its own goes, and what takes it: the holder selected, or the
+    /// frame there, but for `copies`, those of what is pasted and that itself, beside which it goes.
+    fn paste_place(&self, copies: &HashSet<Uuid>) -> (CanvasPoint, Option<Uuid>) {
         let at = self.paste_center();
-        let mut copies: HashSet<Uuid> = copied.iter().map(|entity| entity.id).collect();
-        let cells = self.cells.value();
-        let pasted = cells.pasted.borrow();
-        if pasted.copied == copies {
-            copies.extend(&pasted.added);
-        }
         let selected = self.selected_entities();
         if let [holder] = &selected[..]
             && holder.is_holder()
@@ -3271,7 +3298,7 @@ impl CanvasState {
             };
             return (at, Some(holder.id));
         }
-        (at, self.entities.frame_under(at, &copies))
+        (at, self.entities.frame_under(at, copies))
     }
 
     fn place_pasted(
@@ -3284,22 +3311,18 @@ impl CanvasState {
             return;
         };
         let from = bounds.center();
-        let copied: HashSet<Uuid> = entities.iter().map(|entity| entity.id).collect();
+        let cells = self.cells.value();
+        cells.pasted.borrow_mut().copying(&entities);
         let (to, holder) = match at {
             Some(at) => (at, self.frame_for(at, &entities)),
-            None => self.paste_place(&entities),
+            None => self.paste_place(&cells.pasted.borrow().same),
         };
         let (mut duplicates, rasters) = duplicate_entities(
             entities,
             CanvasPoint::new(to.x - from.x, to.y - from.y),
             rasters,
         );
-        let cells = self.cells.value();
-        if cells.pasted.borrow().copied != copied {
-            let added = HashSet::new();
-            cells.pasted.replace(Pasted { copied, added });
-        }
-        (cells.pasted.borrow_mut().added).extend(outermost(&duplicates));
+        (cells.pasted.borrow_mut().same).extend(outermost(&duplicates));
         self.put_into(&mut duplicates, holder);
         self.add_selected(duplicates, &rasters);
         self.put_down_tool();
@@ -3892,9 +3915,8 @@ impl CanvasState {
             }),
             Gesture::Raster { .. } => self.hold_stroke(None),
             Gesture::Move { .. } => {
-                if let Some(landing) = self.landing(&gesture)
-                    && !landing.going.is_empty()
-                {
+                let landing = self.landing(&gesture);
+                if !landing.going.is_empty() {
                     self.hold(InfiniteCanvasOperation::Place {
                         ids: landing.going,
                         holder: landing.frame,
@@ -4258,7 +4280,7 @@ impl CanvasState {
             return self.paste_blocks(blocks);
         }
         if pasted.format == formats::PNG {
-            let (center, holder) = self.paste_place(&[]);
+            let (center, holder) = self.paste_place(&HashSet::new());
             let size = picture_size("", &pasted.data);
             let image = ImageFile::from_file("Pasted Image.png", pasted.data);
             self.add_imported_image(&image, size, center, holder);
