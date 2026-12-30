@@ -386,7 +386,7 @@ fn GameDock(
                 <DockBar
                     id=CHOICES
                     parent=STAGE
-                    placement={DockBarPlacement::Over(DockEdge::Bottom, DockAlign::Center)}
+                    placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Center)}
                 >
                     <ChoiceBar play />
                 </DockBar>
