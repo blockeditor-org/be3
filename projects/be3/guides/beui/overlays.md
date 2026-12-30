@@ -317,7 +317,8 @@ would also take Esc from the layers' own Escape reports.
 
 ## Focus and layers
 
-Every layer gives focus back when it closes, however it closes. It remembers
+Every layer gives focus back when it closes, however it closes, at once though it is
+still on its way out. It remembers
 the node focused when it opened (or the last focused outside it since) and
 refocuses it if it still exists and focus is inside the layer, or nowhere and
 the layer traps. A close that moved focus outside deliberately keeps it there.

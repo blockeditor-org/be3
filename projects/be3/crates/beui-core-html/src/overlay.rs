@@ -366,12 +366,17 @@ impl Layer {
         let node = node
             .and_then(|node| node.try_get())
             .and_then(crate::document::boxed);
+        #[cfg(target_arch = "wasm32")]
+        let leaves = node.is_some();
         for (node, shuts) in [(self.shuts_out.replace(node), false), (node, true)] {
             if let Some(node) = node {
                 set_attribute(node, "data-beui-shuts-out", shuts.then(String::new));
             }
         }
         self.kind_changed();
+        // On its way out it gives the focus back at once, not as it is gone.
+        #[cfg(target_arch = "wasm32")]
+        web::leaves(&mut self.web.borrow_mut(), leaves);
     }
 
     fn kind_changed(&self) {
@@ -722,9 +727,26 @@ mod web {
     /// Gives the focus back to where it was before the layer showed, if the layer is shown and
     /// held the focus (or the focus was lost to the page): the layer is going.
     pub(super) fn let_go(held: &mut Held) {
-        if held.shown.take().is_none() {
-            return;
+        if held.shown.take().is_some() {
+            give_back(held);
         }
+    }
+
+    /// The layer is on its way out, or open again.
+    pub(super) fn leaves(held: &mut Held, leaves: bool) {
+        match leaves {
+            _ if held.shown.is_none() => {}
+            true => give_back(held),
+            false => held.returns_to = active(),
+        }
+    }
+
+    fn active() -> Option<web_sys::HtmlElement> {
+        let active = crate::dom::document()?.active_element()?;
+        crate::ime::holder(active).dyn_into().ok()
+    }
+
+    fn give_back(held: &mut Held) {
         let Some(returns_to) = held
             .returns_to
             .take()
@@ -1115,9 +1137,7 @@ mod web {
             match wanted {
                 Some(modal) => {
                     if held.shown.is_none() && !inside {
-                        held.returns_to = active
-                            .map(crate::ime::holder)
-                            .and_then(|active| active.dyn_into().ok());
+                        held.returns_to = self::active();
                     }
                     listen_globally();
                     show(&dialog, modal);
