@@ -6,7 +6,7 @@ use be_sdk_beui::{BlockInfo, BlockParent};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_video::VideoContent;
-use be_type_video::{Video, VideoClip, VideoFrameRate, VideoOperation};
+use be_type_video::{Video, VideoClip, VideoFrameRate, VideoOperation, VideoProject};
 use uuid::Uuid;
 
 use crate::root::VideoRoot;
@@ -60,11 +60,8 @@ impl Fixture {
             },
             index,
         };
-        let edit = self
-            .editor
-            .content::<VideoContent>(None)
-            .root()
-            .edit_for(&operation);
+        let content = self.editor.content::<VideoContent>(None);
+        let edit = VideoProject::edit_for(&content, &operation);
         self.editor.edit::<VideoContent>(None, &edit);
         id
     }

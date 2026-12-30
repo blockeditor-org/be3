@@ -13,6 +13,7 @@ use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_video::VideoContent;
 use be_type_video::{
     DEFAULT_CLIP_SECONDS, Video, VideoAttachment, VideoClip, VideoFrameRate, VideoOperation,
+    VideoProject,
 };
 use uuid::Uuid;
 
@@ -121,7 +122,10 @@ impl VideoState {
 
     pub(crate) fn operate(&self, operation: VideoOperation) {
         let inner = self.inner.value();
-        if let Ok(edit) = inner.block.read(|video| video.root().edit_for(&operation)) {
+        if let Ok(edit) = inner
+            .block
+            .read(|video| VideoProject::edit_for(video, &operation))
+        {
             inner.hold.operate(edit);
         }
     }

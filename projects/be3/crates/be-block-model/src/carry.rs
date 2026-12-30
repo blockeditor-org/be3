@@ -178,7 +178,7 @@ fn target(change: &Change) -> Option<ObjectId> {
         | Change::PutIf { object, .. }
         | Change::Paint { object, .. }
         | Change::Reshape { object, .. }
-        | Change::Remove { object }
+        | Change::Remove { object, .. }
         | Change::RemoveIf { object, .. }
         | Change::Move { object, .. }
         | Change::Stamp { object, .. } => Some(*object),
