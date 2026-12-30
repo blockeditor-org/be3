@@ -367,6 +367,7 @@ impl DockRequest {
             }
             Self::HideBar(hide) => hide.bar.validate(),
             Self::PlaceWindow(window) => window.validate(),
+            Self::Land(land) => land.tab.validate(),
             Self::MoveBar(moved) => {
                 moved.bar.validate()?;
                 match moved.at.x.is_finite() && moved.at.y.is_finite() {
