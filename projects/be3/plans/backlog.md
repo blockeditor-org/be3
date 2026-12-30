@@ -380,3 +380,8 @@ Done when:
 - **A file found by its words from a dock's Add is opened twice**: once beside the document shown, then once more to go to
   the words (`Workspace::go_to`, projects/be3/crates/be-sdk-shell/src/workspace.rs), as an `OpenRequest` names no document
   to open beside. Done when: one request says both, with a test.
+
+## 105. Banning
+
+- **Nobody can ban from the app**, though the server and `Peer::ban` can (projects/be3/guides/blocks/hosted.md, "Banning").
+  Found by reading. Done when: who may ban can bar an account from a block's host where the block is shared, with a test.
