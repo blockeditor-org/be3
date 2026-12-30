@@ -14,7 +14,7 @@ struct TimedDatabase {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct TimedRow {
-    values: Map<Uuid, DatabaseValue>,
+    values: Map<Uuid, Cell>,
     links: Map<RowLink, TimedLink>,
 }
 

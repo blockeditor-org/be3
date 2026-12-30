@@ -2,6 +2,9 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+enum DamagedCell
+  1 Value
+
 struct DamagedDatabase
   1 prefix
   2 rows
@@ -12,6 +15,9 @@ struct DamagedRow
 enum DamagedValue
   1 String
   2 Number
+
+enum NewerCell
+  1 Value
 
 enum NewerColor
   1 Gray

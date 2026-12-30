@@ -288,6 +288,16 @@ impl ViewData {
             let linked = linked.get();
             labels.update(|labels| labels.blocks = linked);
         });
+        let named = create_memo(move || {
+            fields.with(|fields| {
+                let named = fields.iter().map(|field| (field.id, field.name.clone()));
+                named.collect::<BTreeMap<Uuid, String>>()
+            })
+        });
+        create_binding(move || {
+            let named = named.get();
+            labels.update(|labels| labels.fields = named);
+        });
         let labels = Reader::from(labels);
 
         let selected = create_signal(None::<Selection>);

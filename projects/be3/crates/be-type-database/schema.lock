@@ -2,9 +2,33 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+enum Cell
+  1 Value
+  2 Formula
+
+enum CellAlign
+  1 Start
+  2 Center
+  3 End
+
+struct CellPlace
+  1 field
+  2 row
+  3 field_moves
+  4 row_moves
+
+struct CellStyle
+  1 bold
+  2 italic
+  3 align
+  4 color
+  5 background
+  6 number
+
 enum CellValue
   1 Value
   2 Links
+  3 Formula
 
 enum ChoiceColor
   1 Gray
@@ -69,6 +93,7 @@ struct DatabaseRow
   2 links
   3 page
   4 made
+  5 styles
 
 struct DatabaseSchema
   1 fields
@@ -127,6 +152,15 @@ enum FilterCondition
 
 struct FilterValue
   1 wanted
+
+struct Formula
+  1 pieces
+
+enum FormulaPiece
+  1 Text
+  2 Column
+  3 Cell
+  4 Range
 
 struct InverseRef
   1 database
@@ -187,6 +221,55 @@ struct NewerSort
 struct NewerWanted
   1 wanted
 
+struct NumberFormat
+  1 kind
+  2 decimals
+  3 grouped
+
+enum NumberKind
+  1 Plain
+  2 Percent
+  3 Currency
+
+struct ReferredCell
+  1 table
+  2 at
+
+struct ReferredColumn
+  1 table
+  2 field
+  3 rows
+
+struct ReferredRange
+  1 table
+  2 from
+  3 to
+
+enum ReferredRows
+  1 This
+  2 All
+
+enum ReferringCell
+  1 Value
+  2 Formula
+
+struct ReferringDatabase
+  1 prefix
+  2 rows
+
+struct ReferringFormula
+  1 pieces
+
+enum ReferringPiece
+  1 Text
+  2 Column
+  3 Cell
+  4 Range
+  5 WholeRow
+
+struct ReferringRow
+  1 values
+
 struct RowLink
   1 field
   2 target
@@ -194,6 +277,9 @@ struct RowLink
 struct RowRef
   1 database
   2 row
+
+enum RuinedCell
+  1 Value
 
 struct RuinedDatabase
   1 prefix
@@ -220,6 +306,8 @@ struct SchemaField
   10 multiple
   11 inverse
   12 default
+  13 formula
+  14 style
 
 enum SortDirection
   1 Ascending

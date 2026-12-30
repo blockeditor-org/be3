@@ -19,7 +19,7 @@ fn a_database_grows_rows_to_fill_a_cell_and_drops_trailing_empty_ones() {
         rows[3].value(name).cloned().map(CellValue::Value),
         text("fourth")
     );
-    assert!(rows[1].values().is_empty());
+    assert!(rows[1].values.is_empty());
 
     set(&mut database, 3, None);
     assert_eq!(database.root().rows.len(), 1);

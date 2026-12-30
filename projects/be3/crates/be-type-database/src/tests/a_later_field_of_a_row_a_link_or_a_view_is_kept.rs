@@ -15,7 +15,7 @@ struct LaterDatabase {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct LaterRow {
-    values: Map<Uuid, DatabaseValue>,
+    values: Map<Uuid, Cell>,
     links: Map<RowLink, LaterLinked>,
     page: Option<BlockRef>,
     made: Option<LaterMade>,
