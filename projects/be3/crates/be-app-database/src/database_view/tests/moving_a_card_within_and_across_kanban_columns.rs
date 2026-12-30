@@ -16,7 +16,7 @@ fn moving_a_card_within_and_across_kanban_columns() {
         fixture.set(index, status, DatabaseValue::Enum(state));
         fixture.set(index, name, DatabaseValue::String(title.into()));
     }
-    fixture.edit_view(DatabaseView::set_group_by(Some(status)));
+    fixture.edit_view(DatabaseView::set_group_by(Some(status.into())));
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Kanban));
     fixture.settle();
     let [a, b, c, d] = [0, 1, 2, 3].map(|index| fixture.row(index));

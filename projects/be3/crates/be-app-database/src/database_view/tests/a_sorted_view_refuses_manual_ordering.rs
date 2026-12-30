@@ -15,10 +15,10 @@ fn a_sorted_view_refuses_manual_ordering() {
         fixture.set(index, status, DatabaseValue::Enum(todo));
         fixture.set(index, name, DatabaseValue::String(title.into()));
     }
-    fixture.edit_view(DatabaseView::set_group_by(Some(status)));
+    fixture.edit_view(DatabaseView::set_group_by(Some(status.into())));
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Kanban));
     fixture.edit_view(DatabaseView::set_sort(Some(DatabaseViewSort {
-        field_id: name,
+        column: name.into(),
         direction: SortDirection::Descending,
     })));
     fixture.settle();

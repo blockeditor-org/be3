@@ -152,7 +152,7 @@ fn a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit() {
     // A filter that asks for a value matches it, and one for a number it is not does not.
     let shown = |condition| {
         let filter = ViewFilter {
-            field: Some(spent),
+            column: Some(spent.into()),
             condition,
             misread: None,
         };

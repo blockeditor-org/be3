@@ -108,8 +108,10 @@ fn HeaderRow(data: Data) -> NodeId {
                 });
                 let sorted = sorted_direction(data.sort, id);
                 let resort = move || {
-                    let sort = next_sort(data.sort.get_untracked(), id);
-                    data.operate_view(DatabaseView::set_sort(sort));
+                    if let Some(column) = data.column(Some(id)) {
+                        let sort = next_sort(data.sort.get_untracked(), column);
+                        data.operate_view(DatabaseView::set_sort(sort));
+                    }
                 };
                 view! {
                     <HeaderCell
@@ -352,7 +354,7 @@ fn sorted_direction(
 ) -> Memo<Option<SortDirection>> {
     create_memo(move || {
         sort.get()
-            .filter(|sort| sort.field_id == field_id)
+            .filter(|sort| sort.column.id() == field_id)
             .map(|sort| sort.direction)
     })
 }
