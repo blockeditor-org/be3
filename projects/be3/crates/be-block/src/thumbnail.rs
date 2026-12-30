@@ -28,6 +28,9 @@ pub struct ThumbnailHeader {
     pub nested: Vec<NestedSource>,
     /// The manifest id of the app whose editor drew it.
     pub app: String,
+    /// Whether it was drawn in a light theme: it has no background, so what is written in it is
+    /// read on a page of the same alone.
+    pub light: bool,
     pub width: u32,
     pub height: u32,
 }

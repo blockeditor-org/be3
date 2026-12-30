@@ -5,7 +5,8 @@
 //! the thumbnail's size; once a frame of it has nothing left to load the stack's instance keeps it
 //! (`stack.keep-thumbnail`), the editor closes, and the kept picture shows. A place that goes
 //! drops its editor, and with it its turn in the queue. A thumbnail is of its block's one shape:
-//! a place of another shape has a picture of its own drawn in the same queue, not kept. One in a place larger than a thumbnail,
+//! a place of another shape, or in a light theme where it was drawn in a dark one or the other way
+//! round, has a picture of its own drawn in the same queue, not kept. One in a place larger than a thumbnail,
 //! or whose block the root shows live elsewhere, is drawn live, at its place's size, until
 //! neither is so, its picture showing until its editor has drawn. One whose block's head moves
 //! (`stack.previewed-heads`) is asked for again, its picture showing meanwhile. One whose content
@@ -69,16 +70,21 @@ pub(super) enum Thumb {
     /// Its kept thumbnail is asked for, the picture it had shown meanwhile.
     Asking { stale: Option<u64> },
     /// Its kept thumbnail, current, offered to its placer as this image, for a place `place` pixels
-    /// big: one of another shape has it asked for again.
-    Kept { image: u64, place: Vec2 },
+    /// big, in a theme that is `light` or not: one of another shape, or in another theme, has it
+    /// asked for again.
+    Kept {
+        image: u64,
+        place: Vec2,
+        light: bool,
+    },
     /// Waiting its turn to be drawn from its block's content `source`, showing its stale
     /// thumbnail meanwhile if it has one.
     Queued {
         stale: Option<u64>,
         editor: EditorApp,
         source: Vec<u8>,
-        /// Whether its picture is its place's alone, whose shape is not that of the thumbnail its
-        /// block has: not kept as its block's.
+        /// Whether its picture is its place's alone, whose shape or theme is not that of the
+        /// thumbnail its block has: not kept as its block's.
         own: bool,
     },
     /// Being drawn by its editor, which the host keeps a frame of once nothing in it loads.
@@ -90,6 +96,8 @@ pub(super) enum Thumb {
         source: Vec<u8>,
         /// As `Queued` says.
         own: bool,
+        /// Whether the theme is a light one, as its turn began.
+        light: bool,
         keeping: bool,
         /// Its place among the renders running, freed as it ends or its editor goes, or once it
         /// has waited for `RENDER_TIMEOUT`.
@@ -100,6 +108,7 @@ pub(super) enum Thumb {
     Rendered {
         stale: Option<u64>,
         kept: Option<u64>,
+        light: bool,
     },
     /// What it shows could not be read while the stack was not connected, or had not come when its
     /// render gave up its editor: its stale picture, or its label, until it is asked for `again`, or
@@ -471,9 +480,10 @@ pub(super) fn spawn(
         let ThumbnailAnswer { head, source, kept } = answer;
         held.heads.borrow_mut().read = head;
         let place = drawn_place(&held).unwrap_or(place);
+        let light = crate::settings::light();
         let served = kept
             .as_ref()
-            .is_none_or(|kept| fits(kept.width, kept.height, place));
+            .is_none_or(|kept| kept.light == light && fits(kept.width, kept.height, place));
         let current = kept
             .as_ref()
             .is_some_and(|kept| kept.current && kept.app == app.app);
@@ -482,12 +492,20 @@ pub(super) fn spawn(
         let thumb = match kept {
             // Its editor draws it at its place's size, its thumbnail stretched until it has.
             _ if large(place) => Some(Thumb::Open { stale: picture }),
-            Some(image) if current && served => Some(Thumb::Kept { image, place }),
+            Some(image) if current && served => Some(Thumb::Kept {
+                image,
+                place,
+                light,
+            }),
             // A block with no content (or whose content could not be read) has nothing a kept
             // picture could be current for.
             _ if source.is_empty() => None,
             // Drawn from this content already and failed: its stale picture, or its label.
-            Some(image) if failed(block, &source) => Some(Thumb::Kept { image, place }),
+            Some(image) if failed(block, &source) => Some(Thumb::Kept {
+                image,
+                place,
+                light,
+            }),
             None if failed(block, &source) => {
                 *held.showing.borrow_mut() = Showing::Label;
                 Some(Thumb::Live)
@@ -660,6 +678,7 @@ pub(super) fn start_next(now: Duration) -> Option<(Rc<Editor>, EditorApp)> {
         app: app.app.clone(),
         source,
         own,
+        light: crate::settings::light(),
         keeping: false,
         slot: Some(Slot::taken(now)),
     };
@@ -753,6 +772,7 @@ pub(super) fn step(
     let beside = child.previewed() && child.block.is_some_and(|block| live.contains(&block));
     let place = place_of(child);
     let large = child.previewed() && large(place);
+    let light = crate::settings::light();
     let late = match &*editor.thumbnail.borrow() {
         Thumb::Late { stale, .. } => Some(*stale),
         _ => None,
@@ -780,9 +800,11 @@ pub(super) fn step(
             let stale = picture(child).map(|picture| picture.image);
             return go_live(child, stale, spawning, now);
         }
-        Thumb::Kept { image, place: drawn }
-            if !same_shape(place, *drawn, SHAPE) || moved(child) =>
-        {
+        Thumb::Kept {
+            image,
+            place: drawn,
+            light: drawn_in,
+        } if !same_shape(place, *drawn, SHAPE) || *drawn_in != light || moved(child) => {
             let stale = Some(*image);
             drop(thumbnail);
             *editor.showing.borrow_mut() = Showing::Opening;
@@ -832,6 +854,7 @@ pub(super) fn step(
             app,
             source,
             own,
+            light,
             keeping: keeping @ false,
             ..
         } = &mut *editor.thumbnail.quietly()
@@ -863,6 +886,7 @@ pub(super) fn step(
                     block: block.block,
                     app: app.clone(),
                     source: source.clone(),
+                    light: *light,
                     own: *own,
                 },
                 Rc::clone(&spawning.wake),
@@ -872,7 +896,11 @@ pub(super) fn step(
     if !matches!(&*editor.thumbnail.borrow(), Thumb::Rendered { .. }) {
         return;
     }
-    let Thumb::Rendered { stale, kept } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
+    let Thumb::Rendered {
+        stale,
+        kept,
+        light: drawn_in,
+    } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
     else {
         return;
     };
@@ -882,7 +910,13 @@ pub(super) fn step(
         // Kept: shown from what was kept, as any preview with a current thumbnail is. Not
         // kept (it took too long, or the picture could not be read): its stale picture, or
         // its label, until it is placed again.
-        Some(image) => *editor.thumbnail.borrow_mut() = Thumb::Kept { image, place },
+        Some(image) => {
+            *editor.thumbnail.borrow_mut() = Thumb::Kept {
+                image,
+                place,
+                light: drawn_in,
+            };
+        }
         None => *editor.showing.borrow_mut() = Showing::Label,
     }
 }
@@ -915,7 +949,12 @@ pub(super) fn kept_as(editor: &Editor, kept: Option<u64>) -> bool {
     if !rendering(editor) {
         return false;
     }
-    let Thumb::Rendering { stale, source, .. } =
+    let Thumb::Rendering {
+        stale,
+        source,
+        light,
+        ..
+    } =
         std::mem::take(&mut *editor.thumbnail.borrow_mut())
     else {
         return false;
@@ -927,7 +966,7 @@ pub(super) fn kept_as(editor: &Editor, kept: Option<u64>) -> bool {
             late_again();
         }
     }
-    *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept };
+    *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept, light };
     true
 }
 

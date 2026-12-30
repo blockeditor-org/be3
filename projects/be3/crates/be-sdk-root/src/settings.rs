@@ -18,6 +18,7 @@ use be_lib_ui_types::{GlassUse, PreferenceLayer, Preferences, ThemeKind};
 use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::SessionSettings;
 
+use crate::changes::changed;
 use crate::stack::{Heard, follow, reached, told};
 
 thread_local! {
@@ -31,6 +32,8 @@ struct Session {
     settings: SessionSettings,
     /// The device, as the host last said it (`preferences`).
     device: HostDevice,
+    /// Whether the theme it draws in is a light one (`light`).
+    light: bool,
     /// The tasks waiting for `settings` to change (`when_idle`).
     waiting: Vec<Waker>,
 }
@@ -112,11 +115,22 @@ pub fn preferences(device: HostDevice) -> Preferences {
             let _ = telling.await;
         });
     }
-    device
+    let preferences = device
         .developer
         .over(chosen())
         .over(device.system)
-        .resolve()
+        .resolve();
+    let light = matches!(preferences.theme, ThemeKind::Light | ThemeKind::EPaper);
+    if SESSION.with_borrow_mut(|held| std::mem::replace(&mut held.light, light)) != light {
+        // Pictures kept of blocks are of one or the other.
+        changed();
+    }
+    preferences
+}
+
+/// Whether the theme the root draws in, as its last frame did, is a light one.
+pub(crate) fn light() -> bool {
+    SESSION.with_borrow(|held| held.light)
 }
 
 /// The effect window frames, bars and menus are drawn as, where the theme has it: glass, if the host

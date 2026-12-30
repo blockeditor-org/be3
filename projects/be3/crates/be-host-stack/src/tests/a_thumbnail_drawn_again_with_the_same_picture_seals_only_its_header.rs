@@ -7,6 +7,7 @@ fn header(source: &[u8]) -> ThumbnailHeader {
         source: source.to_vec(),
         nested: Vec::new(),
         app: "be3.canvas".to_owned(),
+        light: false,
         width: 2,
         height: 1,
     }
