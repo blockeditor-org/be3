@@ -91,7 +91,7 @@ struct DatabaseView
   5 scatter_x
   6 scatter_y
   7 filters
-  8 hidden
+  8 columns
   9 show_empty_groups
   10 calendar_start
   11 calendar_end
@@ -158,11 +158,11 @@ struct LaterView
   5 scatter_x
   6 scatter_y
   7 filters
-  8 hidden
+  8 columns
   9 show_empty_groups
   10 calendar_start
   11 calendar_end
-  12 widths
+  12 frozen
 
 struct Linked
 
@@ -235,6 +235,12 @@ struct TimedLink
 struct TimedRow
   1 values
   2 links
+
+struct ViewColumn
+  1 column
+  2 hidden
+  3 width
+  4 total
 
 struct ViewFilter
   1 column
