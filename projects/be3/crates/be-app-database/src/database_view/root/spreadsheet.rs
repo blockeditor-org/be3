@@ -12,9 +12,7 @@ use std::rc::Rc;
 use uuid::Uuid;
 
 use crate::database_view::root::data::{Data, Line};
-use crate::database_view::sort::{
-    ROW_HEADER_WIDTH, ROW_HEIGHT, column_name, column_width, next_sort,
-};
+use crate::database_view::sort::{ROW_HEADER_WIDTH, ROW_HEIGHT, column_name, next_sort};
 use beui::{Align, Direction};
 
 const CELL_PADDING: Space = Space::Sm;
@@ -103,7 +101,7 @@ fn HeaderRow(data: Data) -> NodeId {
                 });
                 let width = create_memo(move || {
                     field.with(|field| {
-                        Size::Custom(field.as_ref().map_or(0.0, |field| column_width(field.field_type)))
+                        Size::Custom(field.as_ref().map_or(0.0, |field| data.width(field)))
                     })
                 });
                 let sorted = sorted_direction(data.sort, id);
@@ -220,13 +218,7 @@ fn Cell(
         .map(|field| field.id)
         .unwrap_or_default();
     let width = create_memo(move || {
-        field.with(|field| {
-            Size::Custom(
-                field
-                    .as_ref()
-                    .map_or(0.0, |field| column_width(field.field_type)),
-            )
-        })
+        field.with(|field| Size::Custom(field.as_ref().map_or(0.0, |field| data.width(field))))
     });
     let value = create_memo(move || {
         entry.with(|entry| entry.as_ref().and_then(|entry| entry.value(id).cloned()))

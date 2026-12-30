@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use be_sdk_beui::BlockInfo;
@@ -32,7 +32,7 @@ use be_type_database::database_view::{
 use uuid::Uuid;
 
 use crate::database_view::groups::{Arrangement, Group, GroupKey, Place, groupable};
-use crate::database_view::sort::BlockLabels;
+use crate::database_view::sort::{BlockLabels, column_width};
 use be_type_text::{TextBlock, TextContent};
 
 pub type Data = ViewData;
@@ -158,6 +158,8 @@ pub struct ViewData {
     pub filter_items: Memo<Vec<(ObjectId, ViewFilter)>>,
     pub group_by: Memo<Option<Uuid>>,
     pub hidden_fields: Memo<Vec<Uuid>>,
+    /// The columns that were drawn wider or narrower than their type says (`column_width`).
+    pub widths: Memo<BTreeMap<Uuid, f32>>,
     pub show_empty_groups: Memo<bool>,
     pub defaults: Memo<Vec<(Uuid, DatabaseValue)>>,
     pub search: Signal<String>,
@@ -227,13 +229,22 @@ impl ViewData {
         });
         let sort = create_memo(move || sorts.with(|sorts| sorts.first().copied()));
         let group_by = view.column(DatabaseView::GROUP_BY);
-        let hidden = view.field(DatabaseView::HIDDEN);
+        let columns = view.objects(DatabaseView::COLUMNS);
         let hidden_fields = create_memo(move || {
-            hidden
-                .get()
-                .values()
-                .map(|column| column.id())
-                .collect::<Vec<Uuid>>()
+            columns.with(|columns| {
+                let hidden = columns.iter().filter(|(_, shown)| shown.hidden);
+                let hidden = hidden.filter_map(|(_, shown)| Some(shown.column?.id()));
+                hidden.collect::<Vec<Uuid>>()
+            })
+        });
+        let widths = create_memo(move || {
+            columns.with(|columns| {
+                let widths = columns.iter().filter_map(|(_, shown)| {
+                    let width = shown.width.filter(|width| *width > 0.0)?;
+                    Some((shown.column?.id(), width as f32))
+                });
+                widths.collect::<BTreeMap<Uuid, f32>>()
+            })
         });
         let show_empty_groups = view.field(DatabaseView::SHOW_EMPTY_GROUPS);
         let defaults = create_memo(move || own_fields.with(|fields| defaults(fields)));
@@ -398,6 +409,7 @@ impl ViewData {
             filter_items,
             group_by,
             hidden_fields,
+            widths,
             show_empty_groups,
             defaults,
             search,
@@ -724,6 +736,12 @@ impl ViewData {
     }
 
     /// What a view stores to name `field`, if it is shown.
+    /// How wide the spreadsheet draws `field`.
+    pub fn width(&self, field: &DatabaseField) -> f32 {
+        let drawn = self.widths.with(|widths| widths.get(&field.id).copied());
+        drawn.unwrap_or_else(|| column_width(field.field_type))
+    }
+
     pub fn column(&self, field: Option<Uuid>) -> Option<ColumnRef> {
         self.with_field(field?, DatabaseField::column)
     }

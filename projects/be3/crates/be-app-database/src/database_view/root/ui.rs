@@ -25,7 +25,7 @@ use crate::database_view::root::kanban::Kanban;
 use crate::database_view::root::list::{ListView, OpenRow};
 use crate::database_view::root::scatter::Scatter;
 use crate::database_view::root::spreadsheet::Spreadsheet;
-use crate::database_view::sort::{ROW_HEADER_WIDTH, ROW_HEIGHT, column_name, column_width};
+use crate::database_view::sort::{ROW_HEADER_WIDTH, ROW_HEIGHT, column_name};
 use beui::{Align, Direction};
 
 const CELL_LABEL_WIDTH: f32 = 56.0;
@@ -344,12 +344,9 @@ fn selected_field(data: Data) -> Memo<Option<DatabaseField>> {
 
 fn spreadsheet_size(data: Data, row: Memo<Size>) -> Vec2 {
     let width = ROW_HEADER_WIDTH
-        + data.fields.with(|fields| {
-            fields
-                .iter()
-                .map(|field| column_width(field.field_type))
-                .sum::<f32>()
-        });
+        + data
+            .fields
+            .with(|fields| fields.iter().map(|field| data.width(field)).sum::<f32>());
     let rows = data.rows.keys().with(Vec::len) + 2;
     Vec2::new(width, row.get().px() * rows as f32)
 }
