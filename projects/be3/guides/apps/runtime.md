@@ -1337,8 +1337,8 @@ switch.
 ## When an app stops
 
 An app that panics stops alone. be-wasm-guest-abi's panic hook hands the
-message to the host through `be3:guest/host`'s `panic` (a guest's stderr does not
-reach the host), and the root logs that it stopped and why. A wasm trap, a failed session, a step not
+message to the host through `be3:guest/host`'s `panic` (a guest's stderr is only
+written on to the host's own, in the web the console, for whoever reads it), and the root logs that it stopped and why. A wasm trap, a failed session, a step not
 finished within `STEP_TIMEOUT`, and an accessibility tree that is not one
 (projects/be3/guides/apps/editor.md, Accessibility) stop that app the same way. A trap
 does not say that the guest's memory ran out; the line Rust's standard library writes
