@@ -6,15 +6,19 @@
 use be_host_base::host::{Mailbox, Post};
 use uuid::Uuid;
 
-use super::{AccountStore, BrowserLogin, LoginEvent, SavedAccount, ServerLocation, Session};
+use super::{
+    AccountStore, BrowserLogin, LoginEvent, PendingSignIn, SavedAccount, ServerLocation, Session,
+};
 
-/// The accounts this device keeps, an account being added, and why adding, opening or removing
-/// one failed last.
+/// The accounts this device keeps, an account being added, and why adding one failed last, and
+/// opening or removing one.
 #[derive(Default)]
 pub struct Book {
     accounts: Vec<SavedAccount>,
     signing_in: Option<SigningIn>,
-    /// Why adding, opening or removing an account failed last, until the next attempt.
+    /// Why adding an account failed last, until the next attempt: for the dialog it is added in.
+    pub sign_in_error: Option<String>,
+    /// Why opening or removing an account failed last.
     pub error: Option<String>,
 }
 
@@ -35,6 +39,20 @@ pub struct Request {
     pub server: ServerLocation,
     pub url: String,
     pub authorization: Option<String>,
+}
+
+impl Request {
+    /// The page to sign in at with `code`.
+    fn page(&self, code: &str) -> BrowserLogin {
+        let page = super::default_server()
+            .filter(|server| server.api_url == self.url)
+            .map(|server| server.auth_url)
+            .unwrap_or_else(|| format!("{}/auth", super::link_base(&self.url)));
+        BrowserLogin {
+            code: code.to_owned(),
+            url: format!("{page}?code={code}"),
+        }
+    }
 }
 
 /// What a sign-in said (`Book::answered`).
@@ -83,7 +101,8 @@ impl Book {
     /// default server): its id, its identity and its one organization are made on this device,
     /// the organization under the account's own id. Its key is kept in plaintext beside its
     /// data, as a device that holds everything it has has nothing a phrase would protect.
-    /// Answers the account, to sign in to at once, or none once it says why not (`error`).
+    /// Answers the account, to sign in to at once, or none once it says why not
+    /// (`sign_in_error`).
     pub fn add_local(&mut self, store: &AccountStore, name: String) -> Option<SavedAccount> {
         let saved = SavedAccount {
             server: ServerLocation::Local,
@@ -101,11 +120,11 @@ impl Book {
             .save_account(&saved)
             .and_then(|()| store.set_identity(&saved, identity));
         if let Err(error) = kept {
-            self.error = Some(error.to_string());
+            self.sign_in_error = Some(error.to_string());
             return None;
         }
         self.refresh(store);
-        self.error = None;
+        self.sign_in_error = None;
         Some(saved)
     }
 
@@ -125,18 +144,74 @@ impl Book {
         }
         let url = url.trim().trim_end_matches('/').to_owned();
         if url.is_empty() {
-            self.error = Some("a server address is required".to_owned());
+            self.sign_in_error = Some("Enter the server’s address.".to_owned());
             return;
         }
         let authorization = authorization
             .map(|header| header.trim().to_owned())
             .filter(|header| !header.is_empty());
-        be_block_client::authorize(&url, authorization.clone());
-        let requested = url.clone();
-        let auth_url = super::default_server()
-            .filter(|server| server.api_url == url)
-            .map(|server| server.auth_url)
-            .unwrap_or_else(|| format!("{}/auth", super::link_base(&url)));
+        self.ask(
+            Request {
+                server: ServerLocation::Remote(url.clone()),
+                url,
+                authorization,
+            },
+            token,
+            None,
+            (mailbox, post),
+        );
+    }
+
+    /// Goes on with the browser sign-in the last run left in flight, if `store` keeps one whose
+    /// server may still answer it: the page was closed, or its browser dropped it, before it
+    /// heard.
+    pub fn resume(&mut self, store: &AccountStore, answers: (Mailbox, Post<LoginEvent>)) {
+        let Ok(Some(kept)) = store.sign_in() else {
+            return;
+        };
+        if self.signing_in.is_some() {
+            return;
+        }
+        if kept.until <= be_block_commit::now_milliseconds() {
+            self.keep_sign_in(store, None);
+            return;
+        }
+        let request = Request {
+            server: ServerLocation::Remote(kept.url.clone()),
+            url: kept.url,
+            authorization: kept.authorization,
+        };
+        let page = request.page(&kept.code);
+        let begun = be_block_protocol::BrowserLogin {
+            code: kept.code,
+            secret: be_block_protocol::Secret(kept.secret),
+            interval: kept.interval,
+            expires: 0,
+        };
+        self.ask(request, None, Some(begun), answers);
+        if let Some(signing_in) = &mut self.signing_in {
+            signing_in.browser = Some(page);
+        }
+        self.check_sign_in();
+    }
+
+    fn keep_sign_in(&mut self, store: &AccountStore, pending: Option<PendingSignIn>) {
+        if let Err(error) = store.set_sign_in(pending) {
+            eprintln!("be-host: the sign-in in flight could not be kept: {error}");
+        }
+    }
+
+    /// Asks `request`'s server to sign in: with `token` when given, and otherwise through the
+    /// browser, going on with `begun` if it is.
+    fn ask(
+        &mut self,
+        request: Request,
+        token: Option<String>,
+        begun: Option<be_block_protocol::BrowserLogin>,
+        (mailbox, post): (Mailbox, Post<LoginEvent>),
+    ) {
+        be_block_client::authorize(&request.url, request.authorization.clone());
+        let requested = request.url.clone();
         let (cancel, cancelled) = tokio::sync::oneshot::channel();
         let (check_now, checks) = tokio::sync::mpsc::unbounded_channel();
         crate::spawn_request(async move {
@@ -148,8 +223,8 @@ impl Book {
                 None => {
                     super::browser_login(
                         requested,
-                        auth_url,
-                        move |browser| notify.send(LoginEvent::Browser(browser)),
+                        begun,
+                        move |begun| notify.send(LoginEvent::Begun(begun)),
                         checks,
                         Box::pin(async {
                             let _ = cancelled.await;
@@ -160,17 +235,13 @@ impl Book {
             };
             post.send(LoginEvent::Finished(result));
         });
-        self.error = None;
+        self.sign_in_error = None;
         self.signing_in = Some(SigningIn {
             _answers: mailbox,
             browser: None,
             _cancel: cancel,
             check_now,
-            request: Request {
-                server: ServerLocation::Remote(url.clone()),
-                url,
-                authorization,
-            },
+            request,
         });
     }
 
@@ -183,20 +254,39 @@ impl Book {
     }
 
     /// Stops the sign-in in flight, if one is.
-    pub fn cancel_sign_in(&mut self) {
-        self.signing_in = None;
-        self.error = None;
+    pub fn cancel_sign_in(&mut self, store: &AccountStore) {
+        self.sign_in_error = None;
+        if self.signing_in.take().is_some() {
+            self.keep_sign_in(store, None);
+        }
     }
 
-    /// Takes in what the sign-in in flight said.
-    pub fn answered(&mut self, event: LoginEvent) -> Option<Answered> {
+    /// Takes in what the sign-in in flight said, which `store` keeps until it is answered.
+    pub fn answered(&mut self, store: &AccountStore, event: LoginEvent) -> Option<Answered> {
         match event {
-            LoginEvent::Browser(browser) => {
-                self.signing_in.as_mut()?.browser = Some(browser.clone());
+            LoginEvent::Begun(begun) => {
+                let signing_in = self.signing_in.as_mut()?;
+                let request = signing_in.request.clone();
+                let browser = request.page(&begun.code);
+                signing_in.browser = Some(browser.clone());
+                // An approval lasts as long again as the sign-in waited for it did.
+                let lasts = 2 * 1000 * i64::from(begun.expires);
+                self.keep_sign_in(
+                    store,
+                    Some(PendingSignIn {
+                        url: request.url,
+                        authorization: request.authorization,
+                        code: begun.code,
+                        secret: begun.secret.0,
+                        interval: begun.interval,
+                        until: be_block_commit::now_milliseconds() + lasts,
+                    }),
+                );
                 Some(Answered::Browser(browser))
             }
             LoginEvent::Finished(result) => {
                 let signing_in = self.signing_in.take()?;
+                self.keep_sign_in(store, None);
                 Some(Answered::Finished(result, signing_in.request))
             }
         }
@@ -204,7 +294,7 @@ impl Book {
 
     /// Keeps the account `session` signed in to at the server `request` asked, with the last
     /// organization it opened if the device kept it before: the account to switch to, or none
-    /// once it says why not (`error`).
+    /// once it says why not (`sign_in_error`).
     pub fn keep(
         &mut self,
         store: &AccountStore,
@@ -225,7 +315,7 @@ impl Book {
             authorization: request.authorization.clone(),
         };
         if let Err(error) = store.save_account(&saved) {
-            self.error = Some(error.to_string());
+            self.sign_in_error = Some(error.to_string());
             return None;
         }
         self.refresh(store);
@@ -291,6 +381,7 @@ impl Book {
             self.error = Some(error.to_string());
             return false;
         }
+        self.error = None;
         self.accounts
             .retain(|saved| saved.server != account.server || saved.id != account.id);
         true

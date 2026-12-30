@@ -22,12 +22,12 @@ pub struct BrowserLogin {
 pub enum BrowserLoginState {
     /// Not yet approved or denied.
     Pending,
-    /// Approved: the account and a token for it, handed out to this one poll; the sign-in is then
-    /// gone.
+    /// Approved: the account and a token for it, which each poll is answered until the sign-in
+    /// expires.
     Approved(Authenticated),
     /// Denied in the browser.
     Denied,
-    /// Expired, already handed out, or never begun with this secret.
+    /// Expired, a denial already answered, or never begun with this secret.
     Expired,
 }
 

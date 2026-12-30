@@ -1172,11 +1172,22 @@ impl Client {
                     browser_auth::Polled::Pending => BrowserLoginState::Pending,
                     browser_auth::Polled::Denied => BrowserLoginState::Denied,
                     browser_auth::Polled::Expired => BrowserLoginState::Expired,
-                    browser_auth::Polled::Approved { account, issuer } => {
-                        let token = connection
-                            .store
-                            .claim_browser_session(account, &issuer)
-                            .await?;
+                    browser_auth::Polled::Approved {
+                        account,
+                        issuer,
+                        token,
+                    } => {
+                        let token = match token {
+                            Some(token) => token,
+                            None => {
+                                let token = connection
+                                    .store
+                                    .claim_browser_session(account, &issuer)
+                                    .await?;
+                                connection.browser_auth.claimed(&code, &token);
+                                token
+                            }
+                        };
                         let profile = connection.store.resolve_token(&token).await?;
                         BrowserLoginState::Approved(Authenticated {
                             account: profile.account,

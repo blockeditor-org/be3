@@ -205,6 +205,8 @@ struct Pending {
     expires: Instant,
     account: Option<Uuid>,
     approved_by: String,
+    /// The token the first poll that found it approved was answered (`claimed`).
+    token: Option<String>,
     /// The fewest seconds between two polls; polling sooner adds `SLOW_DOWN` to it.
     interval: Duration,
     polled: Option<Instant>,
@@ -215,10 +217,12 @@ struct Pending {
 /// Where a pending sign-in stands, as a poll finds it.
 pub(crate) enum Polled {
     Pending,
-    /// Approved by `issuer`, the browser session that approved it; the sign-in is gone.
+    /// Approved by `issuer`, the browser session that approved it, and answered `token` before,
+    /// once a poll was.
     Approved {
         account: Uuid,
         issuer: String,
+        token: Option<String>,
     },
     Denied,
     Expired,
@@ -256,6 +260,7 @@ impl Sessions {
                 expires: Instant::now() + LIFETIME,
                 account: None,
                 approved_by: String::new(),
+                token: None,
                 interval: self.interval,
                 polled: None,
                 address,
@@ -266,8 +271,10 @@ impl Sessions {
     }
 
     /// Where the sign-in begun with `code` and `secret` stands. A poll sooner than its interval
-    /// is refused with `SlowDown`, and the interval grows by `SLOW_DOWN`. An approved or denied
-    /// sign-in is answered once and let go of; a wrong secret reads as expired.
+    /// is refused with `SlowDown`, and the interval grows by `SLOW_DOWN`. An approved sign-in is
+    /// answered the same until it expires, as the device may not hear an answer (a page frozen
+    /// meanwhile, a connection cut); a denied one is answered once. A wrong secret reads as
+    /// expired.
     pub(crate) fn poll(&self, code: &str, secret: &str) -> Result<Polled, ServerError> {
         let mut pending = self.pending.lock().unwrap();
         let now = Instant::now();
@@ -299,9 +306,18 @@ impl Sessions {
         let Some(account) = entry.account else {
             return Ok(Polled::Pending);
         };
-        let issuer = entry.approved_by.clone();
-        pending.remove(code);
-        Ok(Polled::Approved { account, issuer })
+        Ok(Polled::Approved {
+            account,
+            issuer: entry.approved_by.clone(),
+            token: entry.token.clone(),
+        })
+    }
+
+    /// Keeps `token`, made for the approved sign-in `code`, for its later polls to be answered.
+    pub(crate) fn claimed(&self, code: &str, token: &str) {
+        if let Some(entry) = self.pending.lock().unwrap().get_mut(code) {
+            entry.token = Some(token.to_owned());
+        }
     }
 
     /// A page's form token for the session `owner`, holding the passkey ceremony the page
@@ -381,11 +397,22 @@ pub(crate) async fn decide(
     }
     let code = code.trim().to_ascii_lowercase();
     let mut pending = services.browser_auth.pending.lock().unwrap();
-    let entry = pending.get_mut(&code).filter(|entry| entry.expires > Instant::now() && entry.account.is_none() && !entry.denied)
-        .ok_or_else(|| invalid("This code is invalid, expired, denied, or already approved. Start sign-in again in be-host."))?;
+    let open = |entry: &Pending| {
+        entry.expires > Instant::now() && entry.account.is_none() && !entry.denied
+    };
+    if !pending.get(&code).is_some_and(open) {
+        return Err(invalid(
+            "This code is invalid, expired, denied, or already approved. Start sign-in again in be-host.",
+        ));
+    }
+    // It lasts `LIFETIME` from now: the device may hear of it only once its person is back at it.
+    let mut entry = pending.remove(&code).expect("it was just found");
+    entry.expires = Instant::now() + LIFETIME;
     entry.account = account;
     entry.approved_by = issuer.into();
     entry.denied = account.is_none();
+    let address = entry.address;
+    pending.insert(code, entry, address);
     Ok(())
 }
 

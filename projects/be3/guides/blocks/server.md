@@ -313,7 +313,8 @@ counts and records nothing: `Op::ReserveUploads` did before it signed.
   answered and closed with no session, so nothing is held
   while a person approves it. `begin` answers a code, a secret, the poll
   interval and the lifetime; a poll sooner than the interval fails `SlowDown`
-  and grows it by `SLOW_DOWN`; an approval hands its token out to one poll.
+  and grows it by `SLOW_DOWN`; an approval answers each poll the same token
+  until it expires, `LIFETIME` after it was given.
   One-shot calls are limited per address (`MAX_CALLS_PER_ADDRESS` each
   `CALLS_WINDOW`).
 - **The server's side** is a `be_wasm_ops::net::Peer` (`Side::Host`,

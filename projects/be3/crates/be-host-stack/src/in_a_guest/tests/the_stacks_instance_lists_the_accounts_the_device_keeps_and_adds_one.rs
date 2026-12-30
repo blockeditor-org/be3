@@ -47,8 +47,8 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     served.answer(asked);
     let refused = served.core(&added);
     assert_eq!(
-        refused.account_error.as_deref(),
-        Some("a server address is required")
+        refused.sign_in_error.as_deref(),
+        Some("Enter the server’s address.")
     );
     assert_eq!(refused.signing_in, None, "nothing is being signed in to");
 
@@ -62,11 +62,11 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     );
     served.answer(asked);
     let mut failed = refused.clone();
-    while failed.account_error == refused.account_error || failed.signing_in.is_some() {
+    while failed.sign_in_error == refused.sign_in_error || failed.signing_in.is_some() {
         failed = served.core(&failed);
     }
     assert!(
-        failed.account_error.is_some(),
+        failed.sign_in_error.is_some(),
         "the failed sign-in says why, got {failed:?}"
     );
     assert_eq!(failed.accounts.len(), 1, "and keeps no account");

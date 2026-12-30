@@ -107,8 +107,6 @@ pub struct StackState {
     /// stack's instance keeps too (be-host-stack's `accounts::Book`).
     pub book: accounts::Book,
     pub signed_in: bool,
-    pub add_account_open: bool,
-    pub add_account_generation: u64,
     pub organization: Option<Organization>,
     pub organizations: Vec<Organization>,
     pub joining: Option<Joining>,
@@ -289,8 +287,6 @@ impl StackState {
             store,
             book: accounts::Book::new(accounts),
             signed_in,
-            add_account_open: false,
-            add_account_generation: 0,
             organization: None,
             organizations: Vec::new(),
             joining: None,
@@ -431,7 +427,6 @@ impl StackState {
         if !form.remote {
             if let Some(saved) = self.book.add_local(&self.store, form.display_name) {
                 self.server_url = String::new();
-                self.add_account_open = false;
                 self.events.push(StackEvent::LocalAccountAdded);
                 self.switch_account(saved);
             }
@@ -446,7 +441,7 @@ impl StackState {
     }
 
     pub fn account_answered(&mut self, event: accounts::LoginEvent) {
-        let (result, request) = match self.book.answered(event) {
+        let (result, request) = match self.book.answered(&self.store, event) {
             Some(accounts::Answered::Browser(browser)) => {
                 self.events
                     .push(StackEvent::SignInPage(browser.url.clone()));
@@ -456,7 +451,6 @@ impl StackState {
             None => return,
         };
         if self.reauth.is_some() {
-            self.add_account_open = false;
             self.finish_reauth_request(result);
             return;
         }
@@ -464,12 +458,17 @@ impl StackState {
             Ok(session) => {
                 if let Some(saved) = self.book.keep(&self.store, session, &request) {
                     self.server_url = request.url;
-                    self.add_account_open = false;
                     self.switch_account(saved);
                 }
             }
-            Err(error) => self.book.error = Some(error),
+            Err(error) => self.book.sign_in_error = Some(error),
         }
+    }
+
+    /// Goes on with the sign-in the last run left in flight (`Book::resume`).
+    pub fn resume_sign_in(&mut self) {
+        self.book
+            .resume(&self.store, desk().mailbox(StackState::account_answered));
     }
 
     pub fn begin_reauth_request(&mut self) {
@@ -486,7 +485,6 @@ impl StackState {
             );
             return;
         };
-        self.add_account_open = true;
         self.begin_account_request(
             AccountForm {
                 remote: true,
@@ -1130,7 +1128,6 @@ impl StackState {
             self.switch_account(account);
             return;
         }
-        self.add_account_open = remote_url.is_some() && token.is_none();
         self.dev_token.clone_from(&token);
         self.begin_account_request(
             AccountForm {
