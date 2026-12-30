@@ -8,6 +8,8 @@ use uuid::Uuid;
 
 use be_block_content::{ChildChange, Root, unread};
 
+use crate::database_view::ColumnRef;
+
 const ROWS: Uuid = Uuid::from_u128(0x7a1c_52e0_9b4d_4f36_8d2a_6c1e_0f93_b5d7);
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
@@ -151,16 +153,13 @@ impl DatabaseRow {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Inverse {
+    /// What its column goes by while it is shown (`ColumnRef::id`).
     pub id: Uuid,
     pub name: String,
     pub source: Uuid,
     pub field: Uuid,
     pub multiple: bool,
     pub rows: BTreeMap<Uuid, Vec<RowRef>>,
-}
-
-pub fn inverse_id(source: Uuid, field: Uuid) -> Uuid {
-    Uuid::from_u128(source.as_u128().rotate_left(17) ^ field.as_u128() ^ 0x696e_7665_7273_6501)
 }
 
 pub fn inverses(
@@ -218,7 +217,7 @@ pub fn inverses_of<'a>(
                 }
             }
             Inverse {
-                id: inverse_id(source, field.id),
+                id: ColumnRef::inverse(source, field.id).id(),
                 name: field.relation_options.inverse.trim().to_owned(),
                 source,
                 field: field.id,
@@ -233,6 +232,7 @@ impl Inverse {
     pub fn field(&self) -> crate::database_schema::DatabaseField {
         crate::database_schema::DatabaseField {
             id: self.id,
+            inverse: Some(ColumnRef::inverse(self.source, self.field)),
             name: self.name.clone(),
             field_type: crate::database_schema::DatabaseFieldType::Relation,
             enum_options: Vec::new(),
