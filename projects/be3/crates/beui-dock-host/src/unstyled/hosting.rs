@@ -754,8 +754,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let closable =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.closable) == Some(true));
     let adds = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.adds) == Some(true));
-    let back_closes =
-        Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.back_closes) != Some(false));
+    let back_closes = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.back_closes));
     let path = Func::new(move |tab: TabId| {
         let path = layout.declared_tab(tab, |tab| tab.path.clone());
         path.unwrap_or_default()

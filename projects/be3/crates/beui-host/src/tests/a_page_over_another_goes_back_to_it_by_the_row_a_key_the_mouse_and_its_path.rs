@@ -47,16 +47,7 @@ fn a_page_over_another_goes_back_to_it_by_the_row_a_key_the_mouse_and_its_path()
     stack.harness.settle();
     assert_eq!(stack.stands(), (vec![10], vec![11], back_to("Files")));
 
-    let at = stack.harness.center(stack.harness.find("content.10"));
-    let button = PointerButton::Back;
-    for pressed in [true, false] {
-        stack.harness.frame(vec![Input::PointerButton {
-            pos: at,
-            button,
-            pressed,
-        }]);
-    }
-    stack.harness.settle();
+    stack.back_button(10);
     assert_eq!(stack.stands(), (vec![FILES], vec![10], None));
     assert_eq!(focused(&stack), Some(FILES));
 

@@ -288,18 +288,32 @@ impl DockState {
         }
     }
 
-    /// The pages going back as `visit` says leaves, and the tabs in each: the page it goes from and
-    /// those opened from it, and from these, that are still in its tab. What lies over the page gone
-    /// to, all of `left_pages` once it shows, is none of them, but what was opened from there is.
-    pub fn left_going_back(&self, visit: DockStep) -> Vec<(TabId, Vec<TabId>)> {
+    /// The page that `step` goes back from, by the tab whose owner closes it.
+    pub fn page_left(&self, step: DockStep) -> TabId {
+        let over = self.pages_above(step).into_iter().next();
+        over.unwrap_or_else(|| self.page_beside(step.to, step.from))
+    }
+
+    /// The pages that close as `visit` goes back, and the tabs in each: the page it goes from and
+    /// those opened from it, and from these, that are still in its tab. One that going back doesn't
+    /// close (`closes`) stays with what was opened from it. What lies over the page gone to, all of
+    /// `left_pages` once it shows, is none of them, but what was opened from there is; one left
+    /// before is closing already.
+    pub fn left_going_back(
+        &self,
+        visit: DockStep,
+        closes: impl Fn(TabId) -> bool,
+    ) -> Vec<(TabId, Vec<TabId>)> {
         let page = self.page_beside(visit.to, visit.from);
         let tab_of = |page| self.tab_of(self.shown_of(page));
         let tab = tab_of(page);
         let mut pages = self.pages_above(visit);
-        let over = pages.len();
-        if over == 0 {
+        let lies_over = !pages.is_empty();
+        if !lies_over {
             pages.push(page);
         }
+        pages.retain(|page| closes(*page));
+        let over = if lies_over { pages.len() } else { 0 };
         let mut next = 0;
         while let Some(from) = pages.get(next).copied() {
             next += 1;
@@ -308,6 +322,8 @@ impl DockState {
                     && opener.going_back != DockGoingBack::Stays
                     && tab_of(*opened) == tab
                     && !pages.contains(opened)
+                    && !self.is_left(*opened)
+                    && closes(*opened)
                 {
                     pages.push(*opened);
                 }

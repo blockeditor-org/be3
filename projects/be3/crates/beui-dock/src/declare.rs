@@ -475,8 +475,9 @@ where
 }
 
 /// A tab is closed when it stops being declared, even for a moment (a `Show` that flips, a
-/// `ForEach` rebuilt from new keys), losing its place, history and panel. `on_close` only gives it a
-/// close button and asks the caller to stop declaring it. `on_add` has a stacked dock offer to add
+/// `ForEach` rebuilt from new keys), losing its place, history and panel. `on_close` gives it a
+/// close button and has the caller stop declaring it: back leaves a page over another out of sight
+/// until then, however long it takes, so a tab whose caller may refuse says `back_closes=false`. `on_add` has a stacked dock offer to add
 /// another document beside it, in its switcher and to a swipe past the last, and asks the caller for
 /// one.
 ///
@@ -487,8 +488,8 @@ where
 /// `Surface` fill, a `Scroll` filling it and padding inside that, around the content. `bare` opts
 /// out, for a body that fills the panel itself.
 ///
-/// `back_closes=false` keeps back from closing the tab as it leaves it (a program's window, whose close ends
-/// the program). `opens_in` names the open document whose tab this one is added to, after it, beside
+/// `back_closes=false` keeps back from closing the tab as it leaves it (a program's window, whose
+/// close ends the program, or asks first). `opens_in` names the open document whose tab this one is added to, after it, beside
 /// it or over it, rather than as a tab of its own; it counts only as the tab is added.
 /// `path` is the places above this one, from the outermost, which a bar with room and the switcher
 /// show before its name; left out, they are the pages it lies over. A pick of one tells `on_path` which, which may

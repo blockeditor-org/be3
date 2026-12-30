@@ -65,10 +65,10 @@ impl DockState {
     }
 
     /// Where back goes from the page that `leaf` shows over another, in its pane.
-    pub fn back_in_pane(&self, leaf: LeafId) -> Option<DockStep> {
+    pub fn back_in_pane(&self, leaf: LeafId, mode: DockMode) -> Option<DockStep> {
         let pages = self.active_entry(leaf)?;
         let lie = pages.group().is_some_and(|group| self.is_pages(group));
-        self.back_from(self.shown_tab(pages).filter(|_| lie)?, DockMode::Tiled)
+        self.back_from(self.shown_tab(pages).filter(|_| lie)?, mode)
     }
 
     /// The tab showing in the document that `leaf` shows and its bar names. A pane whose tab holds
@@ -119,19 +119,6 @@ impl DockState {
     pub(super) fn is_left(&self, tab: TabId) -> bool {
         self.layer(tab)
             .is_some_and(|(leaf, index)| index > self.active_index(leaf))
-    }
-
-    /// Has the page of `tab`, which was gone back from, show again over those beneath it.
-    pub fn cover_again(&mut self, tab: TabId) {
-        let Some((leaf, index)) = self.layer(tab).filter(|_| self.is_left(tab)) else {
-            return;
-        };
-        let focused = self.focused_tab().and_then(|focused| self.layer(focused));
-        let focused = focused.is_some_and(|(focused, _)| focused == leaf);
-        self.set_active_index(leaf, index);
-        if focused {
-            self.focus_shown(leaf);
-        }
     }
 
     /// Has the page of `tab`, which was gone back from and stays open, stand beside the tab it lay in
