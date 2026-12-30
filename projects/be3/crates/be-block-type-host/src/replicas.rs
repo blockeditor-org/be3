@@ -4338,6 +4338,7 @@ impl<H: Host> Replicas<H> {
         commits_kept: Kept,
         parked: Vec<Parked>,
     ) -> bool {
+        self.wait_no_more(shared, replica);
         let Some(open) = self.open.get_mut(&replica) else {
             return false;
         };
@@ -4360,8 +4361,6 @@ impl<H: Host> Replicas<H> {
             open.made_up_until = Some(open.epoch);
         }
         open.epoch += 1;
-        // What the earlier joining held waiting for a key goes with it (`HeldRelay`).
-        self.held_relays.retain(|held| held.replica != replica);
         open.publishing = 0;
         open.moved.clear();
         open.drained.clear();
@@ -6887,6 +6886,14 @@ impl<H: Host> Replicas<H> {
         H::keys_late(peer, shared, &late);
     }
 
+    /// `replica` ends or opens again: what waits for a key as it was open goes with that. The opening
+    /// in its place shows what it holds afresh (`HeldRelay`), and gives its edits again (`Refused`).
+    fn wait_no_more(&mut self, shared: &Arc<Mutex<H>>, replica: ReplicaId) {
+        self.held_relays.retain(|held| held.replica != replica);
+        self.refused.retain(|refused| refused.replica != replica);
+        self.keys_came(shared);
+    }
+
     /// Lets go of the waits of the blocks none of whose edits are among `refused` any more.
     fn keys_came(&mut self, shared: &Arc<Mutex<H>>) {
         let refused = &self.refused;
@@ -7532,7 +7539,14 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    pub fn reconnect(&mut self, (peer, _): Ctx<'_, H>) {
+    pub fn reconnect(&mut self, (peer, shared): Ctx<'_, H>) {
+        // No key could come meanwhile: what waited for one is given again as each rejoins, and
+        // waits anew if it has not come.
+        for (block, wait) in std::mem::take(&mut self.key_waits) {
+            if let KeyWait::Told = wait {
+                H::key_came(shared, block);
+            }
+        }
         self.read_not_yet(peer, None, Moved::Reconnected);
         self.rejoins += 1;
         let rejoin = self.rejoins;
@@ -8005,13 +8019,12 @@ impl<H: Host> Replicas<H> {
             }
         }
         for replica in restarted {
+            self.wait_no_more(shared, replica);
             let Some(open) = self.open.get_mut(&replica) else {
                 continue;
             };
             let tag = open.tag;
             open.epoch += 1;
-            // What the module held waiting for a key goes with it (`HeldRelay`).
-            self.held_relays.retain(|held| held.replica != replica);
             open.publishing = 0;
             open.moved.clear();
             open.drained.clear();
@@ -8490,12 +8503,7 @@ impl<H: Host> Replicas<H> {
             untaken(&mut self.forwarded, open.block, (sent, held), &open.replay);
         }
         self.asked.retain(|_, (to, _)| *to != replica);
-        // What it relayed that waits for a key goes with it: an opening in its place shows
-        // what it holds afresh.
-        self.held_relays.retain(|held| held.replica != replica);
-        // So do the edits of it that wait for one, which an opening in its place gives again.
-        self.refused.retain(|refused| refused.replica != replica);
-        self.keys_came(shared);
+        self.wait_no_more(shared, replica);
         // Its writers end with it (the connection cancels them as its children too).
         self.writers.retain(|_, writing| writing.replica != replica);
         self.blocks.remove(&open.block);

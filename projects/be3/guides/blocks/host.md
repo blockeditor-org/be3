@@ -540,7 +540,8 @@ the connection a stopping stack closed.
 - **An edit refused for a missing key** (`Refused`) waits for it and goes once keys arrive
   (`Replicas::unlock`). Every change of keys leaves others' edits waiting for a moment, so the person
   is told only after `KEY_LATE`, while connected (`Replicas::keys_late`): once, and in the menu until
-  the block's edits went (`Kept::Keyless`). A relayed message that waits so (`HeldRelay`) is said
+  the block's edits went (`Kept::Keyless`). A replica that joins or opens again gives them
+  again, and the wait starts anew. A relayed message that waits so (`HeldRelay`) is said
   nowhere.
 - **A module that restarts** has its replicas opened again on this device's
   journal and, in a live session, joined again before it is given their edits
