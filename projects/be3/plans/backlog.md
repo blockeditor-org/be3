@@ -376,10 +376,11 @@ Done when:
 - **A bar over all of a stacked dock doesn't tell a joined dock's pages what it covers**, as it tells the page of
   its own tab, so a page there has no room kept clear of the bar. Done when: they are told, with a test.
 
-- **A menu's button in a bar in pieces lights up and goes dark at once under its own sheet**, while the scrim over
-  it fades. Found by reading: `Button` (beui-components-styled) is held while what it opens is open, and only the popup
-  (`AnchoredLayer`) knows whether that is a sheet, which covers the button. Done when: a button is not held under a sheet
-  it or a select opened, for every button and with no option, with a test over the frames of opening and closing.
+- **A bar docked beside the page of an editor in another stands too far in for four frames** (seen, December 2026). Enter a
+  canvas in a text, dock its tool bar along the left from its grip's menu, leave the canvas and enter it again: the bar
+  stands 48 points too far in, beside an empty band. The root's dock gives the band of a bar an app lends it its room before it has the bar's
+  picture, while the app still draws that band itself. Cure: it gives it room only once the picture is there. Done
+  when: a host test that enters such a canvas again finds the bar at the edge in every frame.
 
 ## 102. A link copied before the workspace's address is known
 
