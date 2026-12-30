@@ -1,4 +1,3 @@
-use be_type_workspace::{FolderContent, WorkspaceContent};
 use std::{
     fmt::Display,
     fs,
@@ -7,14 +6,11 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use be_block::{
-    Allowance, OrganizationPolicies, OrganizationPoliciesContent, Settings, SettingsContent,
-};
 use be_block_client::{Credentials, Peer, PeerConfig, RefsDb};
-use be_block_content::{Along, BlockContent, BlockMetadata, MY_FILES, NAME, Root};
-use be_block_graph::{Access, BlockParent};
-use be_block_keys::RecoveryPhrase;
-use be_block_protocol::{OrganizationKind, OrganizationRole};
+use be_block_content::{Along, BlockContent, BlockMetadata, MY_FILES, NAME};
+use be_block_graph::{Access, BlockParent, PREFIXES_TYPE};
+use be_block_keys::{Admits, RecoveryPhrase};
+use be_block_protocol::{NotifyMode, OrganizationKind, OrganizationRole};
 use be_block_store::{FileStore, MemoryStore, ObjectStore};
 use be_lib_parts::ChunkerConfig;
 use be_server::store::codes::{CodePurpose, CodeRequest};
@@ -22,8 +18,9 @@ use be_server::{
     ServerConfig,
     backup::{self, BackupKey, Directory},
 };
-use be_tool_cli::{cli, tracker::Tracker};
+use be_type_image::{ImageContent, ImageHeader};
 use be_type_text::{TextBlock, TextContent, TextIndentation, TextLanguage};
+use be_type_workspace::{FileContent, FileHeader, FolderContent, WorkspaceContent};
 use tokio::{net::TcpListener, sync::oneshot};
 use uuid::Uuid;
 
@@ -180,7 +177,51 @@ async fn text_block(peer: &Peer<MemoryStore>, parent: Uuid, body: &str) -> Resul
     Ok(block)
 }
 
-async fn folder(
+/// The scene's image.
+pub(crate) fn picture() -> ImageContent {
+    ImageContent::new(
+        ImageHeader {
+            source_name: scene::PICTURE.to_owned(),
+            media_type: "image/png".to_owned(),
+            width: 640,
+            height: 480,
+            thumbhash: Some(scene::THUMBHASH.to_vec()),
+            ..ImageHeader::default()
+        },
+        scene::payload(1),
+    )
+}
+
+/// The scene's file.
+pub(crate) fn file() -> FileContent {
+    FileContent::new(
+        FileHeader {
+            source_name: scene::FILE.to_owned(),
+            media_type: "application/zip".to_owned(),
+            ..FileHeader::default()
+        },
+        scene::payload(2),
+    )
+}
+
+pub(crate) async fn blob<T: BlockContent>(
+    peer: &Peer<MemoryStore>,
+    parent: Uuid,
+    content: &T,
+) -> Result<Uuid, String> {
+    let block = peer
+        .create::<T>(BlockParent::Block(parent))
+        .await
+        .map_err(text)?;
+    peer.save(block, content, None)
+        .await
+        .map_err(text)?
+        .published()
+        .ok_or("a save was rejected")?;
+    Ok(block)
+}
+
+pub(crate) async fn folder(
     peer: &Peer<impl ObjectStore>,
     parent: BlockParent,
     name: &str,
@@ -200,7 +241,11 @@ async fn folder(
         .id)
 }
 
-async fn fill(peer: &Peer<impl ObjectStore>, block: Uuid, children: &[Uuid]) -> Result<(), String> {
+pub(crate) async fn fill(
+    peer: &Peer<impl ObjectStore>,
+    block: Uuid,
+    children: &[Uuid],
+) -> Result<(), String> {
     let mut content = FolderContent::default();
     for child in children {
         let add = content.root().add(*child);
@@ -230,40 +275,6 @@ async fn fill_workspace(
         .map_err(text)?
         .published()
         .ok_or("a save was rejected")?;
-    Ok(())
-}
-
-async fn set_policies(owner: &Peer<MemoryStore>) -> Result<(), String> {
-    let settings = owner.organization_settings();
-    let block = owner
-        .create::<OrganizationPoliciesContent>(BlockParent::Block(settings))
-        .await
-        .map_err(text)?;
-    let mut policies = OrganizationPoliciesContent::default();
-    policies.apply(&OrganizationPolicies::set_outside_sharing(Some(
-        Allowance::Blocked,
-    )));
-    policies.apply(&OrganizationPolicies::set_storage_quota(Some(
-        scene::STORAGE_QUOTA,
-    )));
-    owner
-        .save(block, &policies, None)
-        .await
-        .map_err(text)?
-        .published()
-        .ok_or("the policies were not saved")?;
-    let mut content = SettingsContent::default();
-    content.apply(&Settings::set_policy(
-        OrganizationPolicies::CONTENT_TYPE,
-        block,
-    ));
-    let head = owner.summary(settings).await.map_err(text)?.head;
-    owner
-        .save(settings, &content, head)
-        .await
-        .map_err(text)?
-        .published()
-        .ok_or("the organization's settings were not saved")?;
     Ok(())
 }
 
@@ -411,6 +422,56 @@ fn card(peer: &Peer<MemoryStore>, name: &str, email: &str) -> be_block_keys::Con
     be_block_client::contacts::card(peer.account(), peer.keys().identity(), name, email)
 }
 
+/// Makes an agent of the owner's whose keys `phrase` makes: its account and its token.
+async fn make_agent(
+    owner: &Peer<MemoryStore>,
+    owner_card: &be_block_keys::ContactCard,
+    name: &str,
+    phrase: &RecoveryPhrase,
+) -> Result<(Uuid, String), String> {
+    let secret = phrase.secret();
+    let account = Uuid::from_bytes(be_block_keys::agent_account(
+        owner.account().into_bytes(),
+        &secret.identity(),
+    ));
+    let card = be_block_keys::ContactCard {
+        account: account.into_bytes(),
+        public: secret.public(),
+        signing: secret.signing(),
+        display_name: name.into(),
+        email: be_block_protocol::agent_email(account),
+        rest: Default::default(),
+    };
+    let made = ask(
+        be_block_protocol::write::<be_block_protocol::CreatedAgent, _>(
+            &owner.connection(),
+            Some(owner.organization()),
+            be_block_protocol::Op::CreateAgent {
+                account,
+                name: name.into(),
+                recovery: secret.public().0,
+                signing: secret.signing().0,
+                contact: be_block_client::contacts::OwnContact::new(owner_card.clone(), 0)
+                    .seal(&secret),
+                record: be_block_client::contacts::OwnContact::new(card, 0)
+                    .seal(owner.keys().identity()),
+                escrow: be_block_client::contacts::seal_pin(
+                    &secret,
+                    owner.organization(),
+                    &owner.keys().pins(),
+                ),
+                bound_to: None,
+                member: owner
+                    .agent_record(account, secret.identity())
+                    .await
+                    .map_err(text)?,
+            },
+        ),
+    )
+    .await?;
+    Ok((account, made.token.0))
+}
+
 async fn write_scene(
     url: &str,
     data: &Path,
@@ -520,49 +581,17 @@ async fn write_scene(
     .map_err(text)?;
 
     let agent_phrase = RecoveryPhrase::generate();
-    let agent_account = Uuid::from_bytes(be_block_keys::agent_account(
-        owner.account().into_bytes(),
-        &agent_phrase.secret().identity(),
-    ));
-    let agent_public = agent_phrase.secret().public();
-    let agent_card = be_block_keys::ContactCard {
-        account: agent_account.into_bytes(),
-        public: agent_public,
-        signing: agent_phrase.secret().signing(),
-        display_name: scene::AGENT_NAME.into(),
-        email: be_block_protocol::agent_email(agent_account),
-        rest: Default::default(),
-    };
-    let be_block_protocol::CreatedAgent {
-        agent,
-        token: be_block_protocol::Secret(agent_token),
-    } = ask(
-        be_block_protocol::write::<be_block_protocol::CreatedAgent, _>(
-            &owner.connection(),
-            Some(organization),
-            be_block_protocol::Op::CreateAgent {
-                account: agent_account,
-                name: scene::AGENT_NAME.into(),
-                recovery: agent_public.0,
-                signing: agent_phrase.secret().signing().0,
-                contact: be_block_client::contacts::OwnContact::new(owner_card.clone(), 0)
-                    .seal(&agent_phrase.secret()),
-                record: be_block_client::contacts::OwnContact::new(agent_card, 0)
-                    .seal(owner.keys().identity()),
-                escrow: be_block_client::contacts::seal_pin(
-                    &agent_phrase.secret(),
-                    organization,
-                    &owner.keys().pins(),
-                ),
-                bound_to: None,
-                member: owner
-                    .agent_record(agent_account, agent_phrase.secret().identity())
-                    .await
-                    .map_err(text)?,
-            },
-        ),
+    let (agent, agent_token) =
+        make_agent(&owner, &owner_card, scene::AGENT_NAME, &agent_phrase).await?;
+    let left = make_agent(
+        &owner,
+        &owner_card,
+        scene::LEFT_AGENT_NAME,
+        &RecoveryPhrase::generate(),
     )
-    .await?;
+    .await?
+    .0;
+    owner.remove_member(left).await.map_err(text)?;
     owner.refresh_contacts().await.map_err(text)?;
 
     let mut mine = BlockMetadata::named(scene::MY_FILES);
@@ -616,6 +645,11 @@ async fn write_scene(
             .published();
     }
     head.ok_or("a save was rejected")?;
+    let said = scene::SHOPPING_LOG.as_bytes();
+    owner
+        .append(shopping, scene::DEVICE_APP, said, Along::default())
+        .await
+        .map_err(text)?;
 
     let program = owner
         .create::<TextContent>(BlockParent::Block(notes))
@@ -645,110 +679,10 @@ async fn write_scene(
     fill(&owner, notes, &[shopping, program, archive]).await?;
     fill_workspace(&owner, my_files, &[notes]).await?;
 
-    let tracker = Tracker::new(
-        reopen(&socket, &owner, organization, ChunkerConfig::DEFAULT).await?,
-        sources(),
-    );
-    let (view, database) = tracker
-        .create_database(scene::DATABASE, scene::PREFIX, BlockParent::Block(team))
-        .await?;
-    let statuses = scene::STATUSES.join(",");
-    let shopping_id = shopping.to_string();
-    let issues = scene::DATABASE;
-    run(
-        &tracker,
-        &[
-            issues,
-            "add-column",
-            "Status",
-            "enum",
-            "--options",
-            &statuses,
-        ],
-    )
-    .await?;
-    run(
-        &tracker,
-        &[
-            issues,
-            "option",
-            "Status",
-            "Done",
-            "closed=yes",
-            "icon=done",
-            "color=blue",
-        ],
-    )
-    .await?;
-    run(
-        &tracker,
-        &[issues, "option", "Status", "To do", "default=yes"],
-    )
-    .await?;
-    for (column, kind) in [
-        ("Estimate", "number"),
-        ("Urgent", "boolean"),
-        ("Tint", "color"),
-        ("Due", "date"),
-        ("Picture", "block"),
-    ] {
-        run(&tracker, &[issues, "add-column", column, kind]).await?;
-    }
-    run(
-        &tracker,
-        &[
-            issues,
-            "add-column",
-            "Blocked by",
-            "relation",
-            "--links",
-            issues,
-            "--multiple",
-            "--inverse",
-            "Blocking",
-        ],
-    )
-    .await?;
-    let first = run(
-        &tracker,
-        &[
-            issues,
-            "new",
-            scene::FIRST_ROW,
-            "Status=Done",
-            "Estimate=3",
-            "Urgent=true",
-            "Tint=#ff8800ff",
-            "Due=2026-10-12 09:30",
-            &format!("Picture={shopping_id}"),
-            "--body",
-            scene::FIRST_PAGE,
-        ],
-    )
-    .await?;
-    let first = first
-        .split_whitespace()
-        .next()
-        .ok_or("the new row printed no id")?
-        .to_owned();
-    run(
-        &tracker,
-        &[
-            issues,
-            "new",
-            scene::SECOND_ROW,
-            "Status=In progress",
-            &format!("Blocked by={first}"),
-        ],
-    )
-    .await?;
+    let picture = blob(&chunked, team, &picture()).await?;
+    let file = blob(&chunked, team, &file()).await?;
     owner
-        .share(
-            team,
-            agent.account,
-            Access::Edit,
-            &agent_phrase.secret().identity(),
-        )
+        .share(team, agent, Access::Edit, &agent_phrase.secret().identity())
         .await
         .map_err(text)?;
     let agent_peer = Peer::connect(
@@ -764,6 +698,39 @@ async fn write_scene(
     .map_err(text)?;
     let agent_note = text_block(&agent_peer, team, scene::AGENT_NOTE).await?;
     drop(agent_peer);
+
+    // The owner manages what is in this only as an administrator of the organization.
+    let shelf = folder(
+        &editor,
+        BlockParent::Root,
+        scene::SHELF,
+        WorkspaceContent::CONTENT_TYPE,
+        None,
+    )
+    .await?;
+    fill_workspace(&editor, shelf, &[]).await?;
+    let owner_public = editor
+        .verified_identity(owner.account())
+        .ok_or("the invitation did not make the owner a contact")?;
+    editor
+        .share(shelf, owner.account(), Access::Edit, &owner_public)
+        .await
+        .map_err(text)?;
+    let prefixes = folder(
+        &editor,
+        BlockParent::Block(shelf),
+        scene::PREFIXES,
+        PREFIXES_TYPE,
+        None,
+    )
+    .await?;
+    // Which gets the owner the key.
+    let held: Option<WorkspaceContent> = owner.open(shelf).await.map_err(text)?;
+    held.ok_or("the owner reads nothing in the shelf")?;
+    owner
+        .open_inside(prefixes, Access::View)
+        .await
+        .map_err(text)?;
 
     owner
         .set_role(editor.account(), OrganizationRole::Editor)
@@ -781,7 +748,7 @@ async fn write_scene(
         .map_err(text)?
         .published()
         .ok_or("a save was rejected")?;
-    fill_workspace(&owner, team, &[view, plan]).await?;
+    fill_workspace(&owner, team, &[picture, file, plan]).await?;
     owner
         .share(team, editor.account(), Access::Edit, &editor_public)
         .await
@@ -797,7 +764,6 @@ async fn write_scene(
         .map_err(text)?
         .published()
         .ok_or("a save after the rotation was rejected")?;
-    set_policies(&owner).await?;
     let (away, away_new) = write_device(&socket, &owner, device, team, notes).await?;
     let local = write_local(local).await?;
 
@@ -873,7 +839,46 @@ async fn write_scene(
             after - before
         ));
     }
+    // The friend owns its note: the owner shares it by the log of the folder above.
+    let held: Option<TextContent> = owner_personal.open(friend_note).await.map_err(text)?;
+    held.ok_or("the owner reads nothing in the friend's note")?;
+    owner_personal
+        .share(friend_note, editor.account(), Access::View, &editor_public)
+        .await
+        .map_err(text)?;
+    let party = text_block(&owner_personal, personal_files, scene::PARTY).await?;
+    let code = owner_personal
+        .make_share_link(party, Access::View, Admits::Members)
+        .await
+        .map_err(text)?;
+    be_block_client::share_links::open_share_link(
+        &friend.connection(),
+        friend.keys().identity(),
+        friend.account(),
+        &code,
+        None,
+    )
+    .await
+    .map_err(text)?;
+    owner_personal
+        .transfer(party, friend.account())
+        .await
+        .map_err(text)?;
+    friend_editing.accept_ownership(party).await.map_err(text)?;
     drop(friend_editing);
+    owner.ban(team, friend.account()).await.map_err(text)?;
+    owner_personal
+        .transfer(holiday_note, friend.account())
+        .await
+        .map_err(text)?;
+    owner_personal
+        .set_mute(holiday, NotifyMode::Mentions)
+        .await
+        .map_err(text)?;
+    let share_code = owner_personal
+        .make_share_link(recipes, Access::View, Admits::Members)
+        .await
+        .map_err(text)?;
     let link_code = be_block_client::contacts::make_link(
         &owner_personal.connection(),
         owner_personal.keys().identity(),
@@ -979,9 +984,10 @@ async fn write_scene(
         program: kept(program),
         archive: kept(archive),
         long: kept(long),
-        view: kept(view),
-        database: kept(database),
+        picture: kept(picture),
+        file: kept(file),
         plan: kept(plan),
+        prefixes: kept(prefixes),
         away: kept(away),
         away_new: kept(away_new),
         local_account: kept(local.account),
@@ -994,6 +1000,8 @@ async fn write_scene(
         holiday: kept(holiday),
         holiday_note: kept(holiday_note),
         recipes: kept(recipes),
+        party: kept(party),
+        share_code: kept(share_code),
         usage,
     })
 }
@@ -1014,22 +1022,6 @@ async fn ask<T>(
     pending: impl Future<Output = Result<Result<T, be_block_protocol::Error>, be_wasm_ops::OpError>>,
 ) -> Result<T, String> {
     be_block_client::ask(pending).await.map_err(text)
-}
-
-async fn run(tracker: &Tracker<MemoryStore>, arguments: &[&str]) -> Result<String, String> {
-    let invocation = cli::parse(
-        arguments
-            .iter()
-            .map(|argument| (*argument).to_owned())
-            .collect(),
-        || Err("no standard input".to_owned()),
-    )?;
-    match cli::run(tracker, &invocation).await? {
-        cli::Outcome::Print(printed) => Ok(printed),
-        cli::Outcome::Edit { .. } | cli::Outcome::Watch { .. } => {
-            Err(format!("{arguments:?} asked for an editor or a watch"))
-        }
-    }
 }
 
 fn settle(database: &Path) -> Result<(), String> {
@@ -1081,10 +1073,6 @@ fn add(
         .map_err(text)
 }
 
-fn text(error: impl Display) -> String {
+pub(crate) fn text(error: impl Display) -> String {
     error.to_string()
-}
-
-fn sources() -> be_tool_cli::tracker::Sources {
-    Box::new(be_type_bundle::sources)
 }
