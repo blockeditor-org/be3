@@ -1,6 +1,7 @@
 use be_lib_stable_hash::HashSet;
 use be_sdk_api::{
-    AppIdentity, EditorInstanceId, Hello, HelloAccepted, ScreenId, SurfaceSpec, SurfaceSupport,
+    AppIdentity, AppInput, EditorInstanceId, Hello, HelloAccepted, ScreenId, SurfaceSpec,
+    SurfaceSupport,
 };
 
 use crate::wire::Delivery;
@@ -95,7 +96,7 @@ impl ClientSession {
                 self.given.extend(self.screens.iter().copied());
                 Ok(())
             }
-            (State::Running, Delivery::Input(input)) => {
+            (State::Running, Delivery::Input(AppInput::Batch(input))) => {
                 match input.screen.is_opened() || self.given.contains(&input.screen) {
                     true => Ok(()),
                     false => Err(format!(

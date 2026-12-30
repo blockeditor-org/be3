@@ -1,6 +1,7 @@
 //! What a host and an app say to each other, in the host's terms: on the app's wire (`Wire`),
 //! `AppCall` and `Heard`; on an editor's (`EditorWire`), `Outbound` and `EditorHeard`; and
 //! visiting the block ids that cross the protocol (`BlockIds`).
+use be_sdk_api::AppInput;
 use be_sdk_api::BlockIdRole;
 use be_sdk_api::BlockParent;
 use be_sdk_api::Catalog;
@@ -11,16 +12,12 @@ use be_sdk_api::EditorState;
 use be_sdk_api::Failure;
 use be_sdk_api::Fonts;
 use be_sdk_api::Hello;
-use be_sdk_api::InputBatch;
 use be_sdk_api::LayoutCommit;
 use be_sdk_api::Opening;
 use be_sdk_api::PickedBlock;
 use be_sdk_api::Preferences;
-use be_sdk_api::Rect;
-use be_sdk_api::ScreenId;
 use be_sdk_api::ScreenLayout;
 use be_sdk_api::ScreenRequest;
-use be_sdk_api::ViewRef;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::shell_types::ChildCreation;
 use be_sdk_api::shell_types::EditorEvent;
@@ -45,22 +42,14 @@ pub enum AppCall {
     Fonts(Fonts),
     Screens(Vec<ScreenRequest>),
     Configure(u64),
-    Input(InputBatch),
+    /// What the person did to it.
+    Input(AppInput),
     Draw {
         now_micros: u64,
         wall_micros: u64,
     },
     BlockTypes(Catalog),
     DebugTemplates(Vec<be_sdk_api::DebugTemplate>),
-    RunAction {
-        view: ViewRef,
-        id: String,
-        anchor: Option<Rect>,
-    },
-    NodeAction {
-        screen: ScreenId,
-        request: be_sdk_api::accessibility::ActionRequest,
-    },
     Paintings,
     PutAway,
     /// What happened to an editor where the host shows it.
@@ -97,12 +86,12 @@ impl Outbound {
 
 impl AppCall {
     /// Whether the app answers it with a frame that the host asks for (`Run::queue`), so the
-    /// app asks none of its own: input, an action and being put away. be-sdk's
+    /// app asks none of its own: what the person does. be-sdk's
     /// `Delivery::comes_with_frame` is the app's side of the same rule.
     pub fn comes_with_frame(&self) -> bool {
         // No wildcard: a call added to the protocol says here whether it comes with one.
         match self {
-            Self::Input(_) | Self::RunAction { .. } | Self::NodeAction { .. } => true,
+            Self::Input(_) => true,
             Self::Preferences(_)
             | Self::UtcOffset(_)
             | Self::Fonts(_)

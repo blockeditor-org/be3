@@ -107,17 +107,21 @@ struct AppEditorNewArgs
   2 instance
   3 grant
 
-struct AppNodeActionArgs
+enum AppInput
+  1 Batch
+  2 RunAction
+  3 NodeAction
+
+struct AppInput#NodeAction
   1 screen
   2 request
 
-struct AppPutAwayArgs
-
-struct AppRunActionArgs
-  1 retired screen
+struct AppInput#RunAction
+  1 view
   2 id
-  3 view
-  4 anchor
+  3 anchor
+
+struct AppPutAwayArgs
 
 struct AppScreensArgs
   1 screens
@@ -2801,8 +2805,8 @@ interface app
   4 retired editor.regenerate_artifact
   5 retired editor.render_clip
   6 retired describe
-  7 run_action
-  8 node_action
+  7 retired run_action
+  8 retired node_action
   9 screens
   10 configure
   11 draw

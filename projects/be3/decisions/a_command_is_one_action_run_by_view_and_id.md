@@ -2,7 +2,7 @@
 
 A view offers its commands as `Action`s in its `ViewState`, and its menu is a tree that names them.
 Every menu, wherever it is shown, the command palette and a driver run one with
-`app.run-action(view, id, anchor)`. An app that shows the menu of something it placed asks the host
+`app-input.run-action` (view, id, anchor). An app that shows the menu of something it placed asks the host
 to (`ShellMessage::RunAction`), naming the child or the dock tab, since it knows no other instance.
 
 ## Why
