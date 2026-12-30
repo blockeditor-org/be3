@@ -799,6 +799,10 @@ struct DockJoinedEdit
   2 tree
   3 edit
 
+struct DockLand
+  1 tab
+  2 place
+
 struct DockLeft
   1 child
   2 tree
@@ -884,6 +888,7 @@ enum DockRequest
   8 Arrange
   9 Open
   10 GiveKeyboard
+  11 Land
 
 struct DockSide
   1 second
@@ -983,6 +988,11 @@ struct DockedTab
   1 child
   2 tab
 
+enum DragEnd
+  1 PutDown
+  2 Taken
+  3 Opens
+
 struct DragOver
   1 view
   2 pos
@@ -1004,6 +1014,7 @@ struct DragStart
   5 items
   6 label
   7 rect
+  8 opens
 
 enum DropAction
   1 Move
@@ -1811,6 +1822,7 @@ struct OpenRequest
   5 at
   6 keyboard
   7 page
+  8 place
 
 struct Opening
   1 instance
@@ -2372,9 +2384,6 @@ enum SurfaceEvent
   6 StopPresenting
   7 retired ChildGrabbed
   8 Docks
-
-struct SurfaceEvent#DragEnded
-  1 taken
 
 enum SurfaceFormat
   1 Rgba8Unorm

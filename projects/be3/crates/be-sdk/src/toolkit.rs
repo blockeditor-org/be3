@@ -4,7 +4,7 @@ use std::rc::Rc;
 use be_lib_geometry::{Rect, Rotation, Vec2};
 use be_lib_parts::WrittenContent;
 use be_sdk_api::shell_types::{
-    ActionOf, ActionRun, CopiedItems, DragOver, DragStart, ShellMessage,
+    ActionOf, ActionRun, CopiedItems, DragEnd, DragOver, DragStart, ShellMessage,
 };
 use be_sdk_api::{
     ChildContent, ChildId, ChildPlacement, ClipItem, EditorCapabilities, EditorInstanceId, View,
@@ -22,9 +22,8 @@ pub enum DragHeard {
     /// Something is dragged over one of its views, or dropped there, which it answers with
     /// `answer_drop` in that frame, if it takes it; none once it left.
     Over(Option<DragOver>),
-    /// What it dragged out of itself (`Toolkit::drag`) is carried no more: another editor
-    /// took it, or it was put down.
-    Ended { taken: bool },
+    /// What it dragged out of itself (`Toolkit::drag`) is carried no more.
+    Ended(DragEnd),
 }
 
 /// A copy an editor started (`Toolkit::copying`).

@@ -76,6 +76,7 @@ mod a_file_dropped_on_a_zoomed_canvas_lands_where_it_was_dropped;
 mod a_files_row_menu_escapes_the_files_where_drive_finds_it;
 mod a_fling_paints_only_the_strip_it_uncovers;
 mod a_folder_an_apps_dock_opens_over_another_goes_back_by_the_key_the_mouse_and_its_row;
+mod a_folder_and_a_document_carried_out_of_the_files_open_where_they_are_dropped;
 mod a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online;
 mod a_folder_open_in_a_tab_of_its_own_follows_its_folder;
 mod a_folders_settings_lead_to_the_tags_above_and_to_a_block_a_tag_is_on;
@@ -954,6 +955,28 @@ fn notes_and_first_in_a_tab_on_a_phone(host: &mut HostTest, first: &str) {
 
 fn row_menu(host: &mut HostTest, title: &str) -> String {
     row_part(host, title, "more")
+}
+
+/// Holds the row `from` of the files carried out of them, at `to`.
+fn carry_to(host: &mut HostTest, from: &str, to: (f32, f32)) {
+    let row = host.place(from);
+    let start = middle([row.0, row.1, row.2, row.3]);
+    host.run(&["down", &format!("{},{}", start.0, start.1)]);
+    for step in 1..=4 {
+        let share = step as f32 / 4.0;
+        let x = start.0 + (to.0 - start.0) * share;
+        let y = start.1 + (to.1 - start.1) * share;
+        host.run(&["move", &format!("{x},{y}")]);
+    }
+    host.wait("#root.carried");
+}
+
+/// Adds a text called `name` in the folder the files show.
+fn adds(host: &mut HostTest, name: &str) {
+    start_adding_to_my_files(host, "Text");
+    host.type_text(name);
+    host.key("Enter");
+    host.wait(&format!("TreeItem \"{name}\""));
 }
 
 /// The row of `title` among the files, not the one that Recent has for its tab.

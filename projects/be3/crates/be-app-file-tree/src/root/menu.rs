@@ -122,15 +122,32 @@ fn PageItems(editor: Editor, row: Memo<Option<Row>>) -> Children<MenuItem> {
 
 /// Opens the page of `row`'s block, in the files' editor.
 pub(crate) fn open_page(editor: Editor, row: &Row, place: PagePlace, keyboard: bool) {
-    if let Some(id) = row.id.filter(|_| row.access.can_view()) {
-        editor.open(OpenRequest {
-            via: row.container,
-            editor: Some(be_block::FILES_EDITOR),
-            page: Some(place),
-            keyboard,
-            ..OpenRequest::of(id, row.block_type)
-        });
+    if let Some(page) = page_of(row, place) {
+        editor.open(OpenRequest { keyboard, ..page });
     }
+}
+
+fn page_of(row: &Row, place: PagePlace) -> Option<OpenRequest> {
+    let id = row.id.filter(|_| row.access.can_view())?;
+    Some(OpenRequest {
+        via: row.container,
+        editor: Some(be_block::FILES_EDITOR),
+        page: Some(place),
+        ..OpenRequest::of(id, row.block_type)
+    })
+}
+
+/// What opens `row` in a tab of its own, if it has one: the page of what holds blocks, and the
+/// document of any other.
+pub(crate) fn tab_of(row: &Row) -> Option<OpenRequest> {
+    if row.is_container() {
+        return page_of(row, PagePlace::Tab);
+    }
+    let id = row.id.filter(|_| row.access.can_join())?;
+    Some(OpenRequest {
+        via: row.container,
+        ..OpenRequest::of(id, row.block_type)
+    })
 }
 
 /// Unfiled's own menu: the one thing to do with the whole section is to move what nothing uses to
