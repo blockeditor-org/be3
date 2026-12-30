@@ -5566,8 +5566,8 @@ mod docking;
 mod fetching;
 mod input;
 mod nesting;
+mod queue;
 pub mod requested;
-mod watch;
 pub use be_lib_ui_types::clipboard;
 pub use be_lib_ui_types::effect::HostEffects;
 pub use be_lib_ui_types::geometry::{Pos2, Rect, Vec2};
@@ -5590,7 +5590,6 @@ pub use block_ids::BlockIdRole;
 pub use docking::{
     ChildDocks, ChildTree, DockRefusal, HeldTree, MAX_DOCK_NESTING, OwnedTree, dock_prefix,
 };
-pub use watch::{Encoded, Watch};
 
 pub const MAX_COLLECTION_ITEMS: usize = 1024;
 pub const MAX_MENU_DEPTH: usize = 8;

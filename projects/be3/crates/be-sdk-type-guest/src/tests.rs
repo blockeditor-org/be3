@@ -16,7 +16,6 @@ use be_sdk_type_api::Description;
 use be_sdk_type_api::EditorId;
 use be_sdk_type_api::Endpoint;
 use be_sdk_type_api::Opening;
-use be_sdk_type_api::Outlets;
 use be_sdk_type_api::Publication;
 use be_sdk_type_api::PublishOutcome;
 use be_sdk_type_api::Recipients;
@@ -25,13 +24,13 @@ use be_sdk_type_api::SessionTag;
 use be_sdk_type_api::Status;
 use be_sdk_type_api::UndoState;
 use be_sdk_type_api::host::embed::Call;
-use be_sdk_type_api::ops::Backlog;
 use be_sdk_type_api::ops::Connection;
 use be_sdk_type_api::ops::Incoming;
 use be_sdk_type_api::ops::OpId;
 use be_sdk_type_api::ops::Outcome;
 use be_sdk_type_api::ops::Side;
 use be_sdk_type_api::ops::guest::Executor;
+use be_sdk_type_api::ops::watch::Watch;
 use be_sdk_type_api::replicas::embed::Replica;
 use uuid::Uuid;
 
@@ -740,7 +739,7 @@ struct Device {
     module: Option<Module>,
     executor: Option<Executor>,
     host: Connection,
-    clock: Option<Outlets<()>>,
+    clock: Watch<u64>,
     replica: Option<Replica>,
     sleeping: Vec<(u64, Reply<()>)>,
     tag: SessionTag,
@@ -906,7 +905,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     module: None,
                     executor: None,
                     host: Connection::new(Side::Host),
-                    clock: None,
+                    clock: Watch::default(),
                     replica: None,
                     sleeping: Vec::new(),
                     tag: TAG,
@@ -1011,6 +1010,12 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         result
     }
 
+    fn with_clock(&mut self, device: usize, call: impl FnOnce(&mut Watch<u64>, &mut Connection)) {
+        let mut clock = std::mem::take(&mut self.devices[device].clock);
+        self.to(device, |host| call(&mut clock, host));
+        self.devices[device].clock = clock;
+    }
+
     fn with_replica<R>(
         &mut self,
         device: usize,
@@ -1087,7 +1092,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         held.executor = Some(module.executor());
         held.module = Some(module);
         held.host = Connection::new(Side::Host);
-        held.clock = None;
+        held.clock = Watch::default();
         held.sleeping.clear();
         held.released = false;
         // As a host keeps one origin per device and block, opening again goes on numbering
@@ -1544,11 +1549,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
 
     /// Yields `device` the clock at `now` and ends the sleeps due by then.
     fn wake(&mut self, device: usize, now: u64) {
-        let Some(mut clock) = self.devices[device].clock.take() else {
-            return;
-        };
-        let _ = self.to(device, |host| clock.send(host, &now, |_| true));
-        self.devices[device].clock = Some(clock);
+        self.with_clock(device, |clock, host| clock.change(host, |_| now));
         let held = std::mem::take(&mut self.devices[device].sleeping);
         let (due, waiting): (Vec<_>, Vec<_>) = held.into_iter().partition(|(at, _)| *at <= now);
         self.devices[device].wake = waiting.iter().map(|(at, _)| *at).min();
@@ -1787,12 +1788,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     });
                 }
             }
-            Incoming::Credited { op } => {
-                if let Some(mut clock) = self.devices[device].clock.take() {
-                    self.to(device, |host| clock.credited(host, op));
-                    self.devices[device].clock = Some(clock);
-                }
-            }
+            Incoming::Credited { .. } => self.with_clock(device, Watch::tell),
             Incoming::Yielded { .. } => {}
         }
     }
@@ -1924,10 +1920,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         match call {
             Call::Clock { stream } => {
                 let now = self.now;
-                let mut clock = Outlets::default();
-                clock.insert(stream, (), Backlog::Latest);
-                let _ = self.to(device, |host| clock.send(host, &now, |_| true));
-                self.devices[device].clock = Some(clock);
+                self.with_clock(device, |clock, host| {
+                    clock.hold(|_| now);
+                    clock.opened(host, stream.op());
+                });
             }
             Call::InStepAt { .. } | Call::LetGoRefused { .. } => {}
             Call::SleepUntil { reply, at } => {

@@ -12,16 +12,14 @@ use be_block_protocol::{
     PushEndpointChange, PutKeys, Query, RecoveryKey, Secret, ServerInfo, SessionEvent, SessionSend,
     SessionState, Target, Topic, UploadUrl, WriteError, server,
 };
-use be_wasm_ops::{Backlog, Incoming, OpError, OpId, Outlets, Reply, Started, net::Peer};
+use be_wasm_ops::{Incoming, OpError, Outlet, Reply, Started, net::Peer};
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::{
     Identity, PublishOutcome, SUMMARY_BYTES, ServerConfig, ServerError, ServerStore, Services,
     SessionRegistry, WatchHub, browser_auth, contacts, contents_room,
-    limits::{
-        MAX_PAIRING_BYTES, MAX_RELAY_BYTES, MAX_SESSIONS_PER_CONNECTION, MAX_STREAMS_PER_CONNECTION,
-    },
+    limits::{MAX_PAIRING_BYTES, MAX_RELAY_BYTES, MAX_SESSIONS_PER_CONNECTION},
     store,
     watch::{Place, Push},
 };
@@ -449,7 +447,7 @@ fn topic_of(query: &Query) -> Option<Topic> {
 #[derive(Default)]
 struct Following {
     /// The `events` stream, once the connection asked for it.
-    events: Option<OpId>,
+    events: Option<Outlet<Event>>,
     topics: HashSet<Followed>,
     /// The live sessions the connection is in, with the build it runs in each.
     sessions: BTreeMap<Place, be_lib_parts::Hash>,
@@ -518,7 +516,6 @@ pub(crate) struct Client {
     pub(crate) pushes: mpsc::Receiver<Push>,
     late: mpsc::UnboundedSender<Late>,
     pub(crate) lates: mpsc::UnboundedReceiver<Late>,
-    outlets: Outlets<()>,
     following: Following,
     /// The storage usage last read or told, and whether a task follows the payer's.
     storage: Option<AccountStorage>,
@@ -660,7 +657,6 @@ impl Client {
             pushes,
             late,
             lates,
-            outlets: Outlets::within(STREAM_BUFFER_BYTES),
             following: Following::default(),
             storage: None,
             following_storage: false,
@@ -681,14 +677,15 @@ impl Client {
             match event {
                 Incoming::Started(started) => self.serve(started).await,
                 Incoming::Canceled { op } => {
-                    if self.following.events == Some(op) {
-                        self.following.events = None;
+                    let events = &mut self.following.events;
+                    if let Some(events) = events.take_if(|events| events.op() == op) {
+                        events.fail(&mut self.peer.lock(), OpError::Canceled);
                     }
-                    self.outlets
-                        .end(&mut self.peer.lock(), op, Some(OpError::Canceled));
                 }
-                Incoming::Credited { op } => {
-                    self.outlets.credited(&mut self.peer.lock(), op);
+                Incoming::Credited { .. } => {
+                    if let Some(events) = &mut self.following.events {
+                        events.credited(&mut self.peer.lock());
+                    }
                 }
                 _ => {}
             }
@@ -798,15 +795,13 @@ impl Client {
 
     /// Sends `event` on the connection's events stream, when it has one.
     fn tell(&mut self, event: Event) -> Result<(), ServerError> {
-        let Some(events) = self.following.events else {
+        let Some(events) = &mut self.following.events else {
             return Ok(());
         };
-        self.outlets
-            .send(&mut self.peer.lock(), &event, |_| true)
-            .map_err(|_| {
-                tracing::debug!(op = ?events, "a client is not reading its events");
-                crate::refused("the client is not reading what it is sent")
-            })
+        events.send(&mut self.peer.lock(), &event).map_err(|_| {
+            tracing::debug!(op = ?events.op(), "a client is not reading its events");
+            crate::refused("the client is not reading what it is sent")
+        })
     }
 
     pub(crate) async fn push(&mut self, push: Push) -> Result<(), ServerError> {
@@ -1050,17 +1045,9 @@ impl Client {
                 if prelude.is_err() || self.connection.account.is_none() {
                     return stream.fail(&mut self.peer.lock(), OpError::Denied);
                 }
-                let mut lock = self.peer.lock();
-                if let Some(before) = self.following.events.take() {
-                    self.outlets.end(&mut lock, before, Some(OpError::Canceled));
-                }
-                match self.outlets.len() < MAX_STREAMS_PER_CONNECTION {
-                    true => {
-                        self.following.events = Some(stream.op());
-                        self.outlets
-                            .insert(stream, (), Backlog::Queue(STREAM_BUFFER));
-                    }
-                    false => stream.fail(&mut lock, OpError::Denied),
+                let events = Outlet::new(stream, STREAM_BUFFER, STREAM_BUFFER_BYTES);
+                if let Some(before) = self.following.events.replace(events) {
+                    before.fail(&mut self.peer.lock(), OpError::Canceled);
                 }
             }
         }

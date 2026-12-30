@@ -1,19 +1,18 @@
 use super::*;
 
 #[test]
-fn a_queued_outlet_holds_back_what_it_cannot_send_and_fails_when_full() {
+fn an_outlet_holds_back_what_it_cannot_send_and_fails_when_full() {
     let mut guest = Connection::new(Side::Guest);
     let mut host = Connection::new(Side::Host);
     let op = guest.start(None, method("test#numbers"), Carried::of(&()));
     deliver(&mut guest, &mut host);
     events(&mut host);
-    let mut numbers = Outlets::default();
-    numbers.insert(Producer::<u32>::new(op), "numbers", Backlog::Queue(2));
+    let mut numbers = Outlet::<u32>::new(Producer::new(op), 2, usize::MAX);
     for number in 0..STREAM_WINDOW + 2 {
-        numbers.send(&mut host, &number, |_| true).unwrap();
+        numbers.send(&mut host, &number).unwrap();
     }
     assert!(
-        numbers.send(&mut host, &0, |_| true).is_err(),
+        numbers.send(&mut host, &0).is_err(),
         "a full queue refuses more"
     );
     deliver(&mut host, &mut guest);
@@ -21,7 +20,7 @@ fn a_queued_outlet_holds_back_what_it_cannot_send_and_fails_when_full() {
     guest.credit(op, STREAM_WINDOW, 0);
     deliver(&mut guest, &mut host);
     events(&mut host);
-    assert_eq!(numbers.end(&mut host, op, None), Some("numbers"));
+    numbers.credited(&mut host);
     deliver(&mut host, &mut guest);
     assert_eq!(
         events(&mut guest),
@@ -34,11 +33,7 @@ fn a_queued_outlet_holds_back_what_it_cannot_send_and_fails_when_full() {
                 op,
                 item: encode(&(STREAM_WINDOW + 1))
             },
-            Incoming::Completed {
-                op,
-                outcome: Outcome::ended()
-            },
         ],
-        "ending flushes what was held back, in order, before it finishes"
+        "what was held back goes, in order, once there is room"
     );
 }
