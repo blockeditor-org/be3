@@ -14,7 +14,7 @@ struct NewerDatabase {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct NewerRow {
-    values: Map<Uuid, NewerValue>,
+    values: Map<Uuid, NewerCell>,
 }
 
 /// As `DatabaseValue`, with one more.
@@ -35,6 +35,12 @@ enum NewerValue {
     Duration(u32),
 }
 
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+enum NewerCell {
+    Value(NewerValue),
+}
+
 #[tokio::test]
 async fn a_cell_of_a_newer_version_says_so_and_is_not_written_over() {
     let harness = Harness::start().await;
@@ -44,7 +50,7 @@ async fn a_cell_of_a_newer_version_says_so_and_is_not_written_over() {
     let held = peer.open::<DatabaseContent>(board.database).await;
     let held = held.unwrap().unwrap();
     let row = NewerRow {
-        values: [(board.status, NewerValue::Duration(90))]
+        values: [(board.status, NewerCell::Value(NewerValue::Duration(90)))]
             .into_iter()
             .collect(),
     };

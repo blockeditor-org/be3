@@ -8,7 +8,7 @@ use be_sdk_beui::{EditorExt, LiveExt, Objects, be_block_content};
 pub use be_sdk_ui_database::ValueLabels;
 use be_sdk_ui_database::{DatabaseValueChange, block_reference_text, field_type_label, shown_text};
 use be_type_database::database::{
-    CellValue, Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, Inverse,
+    Cell, CellValue, Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, Inverse,
     RowRef, inverse_fields, inverses_of, short_id,
 };
 use be_type_database::database_schema::{
@@ -163,7 +163,7 @@ fn DatabaseValueRow(
 enum Control {
     Of(DatabaseFieldType),
     Links,
-    Unread,
+    Fixed,
 }
 
 #[component]
@@ -181,10 +181,10 @@ fn DatabaseValueControl(
     view! {
         <Dynamic
             value={move || {
-                let unread = unread.get().is_some();
+                let fixed = unread.get().is_some() || is_formula(value);
                 field.with(|field| {
                     field.as_ref().map(|field| match field.field_type {
-                        _ if unread => Control::Unread,
+                        _ if fixed => Control::Fixed,
                         DatabaseFieldType::Relation if field.relation_options.multiple => {
                             Control::Links
                         }
@@ -201,8 +201,8 @@ fn DatabaseValueControl(
             let on_pick = forward(on_pick);
             let on_submit = forward(on_submit);
             match control {
-                Control::Unread => view! {
-                    <UnreadValue
+                Control::Fixed => view! {
+                    <FixedValue
                         field={field}
                         value={value}
                         unread={unread}
@@ -322,10 +322,14 @@ fn clearing(
     }
 }
 
-/// A value this build does not read, or of a field it does not: what it reads of it, or why it
-/// reads none, with a button that clears it if it is damaged.
+fn is_formula(value: Memo<Option<CellValue>>) -> bool {
+    value.with(|value| matches!(value, Some(CellValue::Formula(_))))
+}
+
+/// A formula, a value this build does not read, or one of a field it does not: what it reads of it,
+/// or why it reads none, with a button that clears it if it is damaged or the cell's own formula.
 #[component]
-fn UnreadValue(
+fn FixedValue(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<CellValue>>,
     unread: Memo<Option<Misread>>,
@@ -339,9 +343,20 @@ fn UnreadValue(
         _ => (unread.get()).map_or_else(String::new, |misread| unread_words(misread).to_owned()),
     });
     let clears = create_memo(move || {
-        unread.get() == Some(Misread::Damaged)
-            && !disabled.get()
-            && field.with(|field| field.as_ref().is_some_and(|field| !field.is_newer()))
+        let own_formula = |field: &DatabaseField| {
+            let every = field.formula.clone().map(CellValue::Formula);
+            is_formula(value) && value.with(|value| *value != every)
+        };
+        !disabled.get()
+            && field.with(|field| {
+                field.as_ref().is_some_and(|field| {
+                    let cleared = match unread.get() {
+                        Some(misread) => misread == Misread::Damaged,
+                        None => own_formula(field),
+                    };
+                    cleared && !field.is_newer()
+                })
+            })
     });
     let clear = clearing(field, on_change);
     view! {
@@ -1011,7 +1026,7 @@ fn watch_row_titles(editor: be_sdk_beui::Editor, database: Uuid, labels: Signal<
                 content.index_of(ObjectId::ROOT, Database::ROWS, row)?;
                 let values = content.field(row, DatabaseRow::VALUES);
                 match title.and_then(|field| values.get(&field)) {
-                    Some(DatabaseValue::String(text)) if !text.trim().is_empty() => {
+                    Some(Cell::Value(DatabaseValue::String(text))) if !text.trim().is_empty() => {
                         Some(text.clone())
                     }
                     _ => Some(short_id(&prefix, row.as_uuid())),

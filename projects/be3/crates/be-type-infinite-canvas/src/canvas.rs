@@ -833,9 +833,17 @@ impl Entity {
     }
 }
 
+/// A component's cells as they are stored. None is a formula, as its fields are in no table.
+fn stored_component(cells: &BTreeMap<Uuid, CellValue>) -> (Map<Uuid, DatabaseValue>, Links) {
+    let (cells, links) = stored(cells.clone());
+    let values = cells.iter();
+    let values = values.filter_map(|(field, cell)| Some((*field, cell.value()?.clone())));
+    (values.collect(), links)
+}
+
 impl Component {
     fn of(component: &CanvasComponent) -> Self {
-        let (values, links) = stored(component.values.clone());
+        let (values, links) = stored_component(&component.values);
         Self {
             schema: Some(BlockRef(component.schema_id)),
             values,
@@ -1301,7 +1309,7 @@ fn update_components(held: &Item<Entity>, wanted: &[CanvasComponent]) -> Vec<Cha
             changes.push(Change::remove(component.id));
             continue;
         };
-        let (values, links) = stored(update.values.clone());
+        let (values, links) = stored_component(&update.values);
         for (field, value) in component.values.iter() {
             if values.get(field) != Some(value) {
                 changes.push(Component::VALUES.put(component.id, field, values.get(field)));
@@ -1558,7 +1566,7 @@ impl CanvasEntity {
                     CellValue::Links(rows) => {
                         blocks.extend(rows.iter_mut().map(|row| &mut row.database));
                     }
-                    CellValue::Value(_) => {}
+                    CellValue::Value(_) | CellValue::Formula(_) => {}
                 }
             }
         }

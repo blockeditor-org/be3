@@ -61,10 +61,14 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
 
     let named = |text: &str| DatabaseValue::String(text.into());
     let edits = [
-        Database::set_value(rows[0], name, Some(&named("Row 0a"))),
-        Database::set_value(rows[0], rank, Some(&DatabaseValue::Number(4.5))),
-        Database::set_value(rows[2], name, Some(&named("Hidden"))),
-        Database::set_value(rows[4], status, Some(&DatabaseValue::Enum(states[1]))),
+        Database::set_value(rows[0], name, Some(&named("Row 0a").into())),
+        Database::set_value(rows[0], rank, Some(&DatabaseValue::Number(4.5).into())),
+        Database::set_value(rows[2], name, Some(&named("Hidden").into())),
+        Database::set_value(
+            rows[4],
+            status,
+            Some(&DatabaseValue::Enum(states[1]).into()),
+        ),
         Database::add_row(
             Made::default(),
             vec![(name, named("Row new")), (rank, DatabaseValue::Number(2.5))],
@@ -73,7 +77,7 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
         Database::remove_row(rows[6]),
     ];
     // Once for what a first change sets up.
-    let first = Database::set_value(rows[0], name, Some(&named("Row 0")));
+    let first = Database::set_value(rows[0], name, Some(&named("Row 0").into()));
     fixture.edit(&first);
     edits
         .iter()

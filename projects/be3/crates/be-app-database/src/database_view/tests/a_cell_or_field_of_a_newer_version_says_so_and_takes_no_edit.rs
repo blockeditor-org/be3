@@ -17,7 +17,7 @@ struct NewerDatabase {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct NewerRow {
-    values: Map<Uuid, NewerValue>,
+    values: Map<Uuid, NewerCell>,
 }
 
 /// As `DatabaseValue`, with one more.
@@ -36,6 +36,12 @@ enum NewerValue {
     Date(i64),
     LocalDateTime(i64),
     Duration(u32),
+}
+
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+enum NewerCell {
+    Value(NewerValue),
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -80,8 +86,8 @@ fn a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit() {
         field(total, "Total", NewerFieldType::Formula),
         field(done, "Done", NewerFieldType::Boolean),
     ]);
-    let text = |text: &str| NewerValue::String(text.to_owned());
-    let row = |id, values: Vec<(Uuid, NewerValue)>| {
+    let text = |text: &str| NewerCell::Value(NewerValue::String(text.to_owned()));
+    let row = |id, values: Vec<(Uuid, NewerCell)>| {
         let values = values.into_iter().collect();
         (
             ObjectId::from_uuid(Uuid::from_u128(id)),
@@ -95,14 +101,17 @@ fn a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit() {
                 11,
                 vec![
                     (name, text("Write the guide")),
-                    (spent, NewerValue::Duration(90)),
+                    (spent, NewerCell::Value(NewerValue::Duration(90))),
                     (total, text("12 hours")),
-                    (done, NewerValue::Duration(1)),
+                    (done, NewerCell::Value(NewerValue::Duration(1))),
                 ],
             ),
             row(
                 12,
-                vec![(name, text("Ship it")), (spent, NewerValue::Number(3.0))],
+                vec![
+                    (name, text("Ship it")),
+                    (spent, NewerCell::Value(NewerValue::Number(3.0))),
+                ],
             ),
         ]),
         fields,
