@@ -10,10 +10,10 @@ use std::collections::BTreeMap;
 
 use be_sdk_api::{
     ChildId, DockBar, DockBarPlacement, DockChild, DockChildEdit, DockChildRequest,
-    DockDeclaration, DockDeclaredChild, DockEdit, DockHold, DockHosted, DockJoined, DockJoinedEdit,
-    DockLeft, DockMessage, DockPlacedBar, DockRefusal, DockRequest, DockTabPath, DockUpdate,
-    EditorInstanceId, HeldTree, MAX_DOCK_NESTING, OwnedTree, ViewId, ViewRef, ViewState,
-    dock_prefix, shell_types::DockedTab,
+    DockDeclaration, DockDeclaredChild, DockEdge, DockEdit, DockHold, DockHosted, DockJoined,
+    DockJoinedEdit, DockLeft, DockMessage, DockPlacedBar, DockRefusal, DockRequest, DockTabPath,
+    DockUpdate, EditorInstanceId, HeldTree, MAX_DOCK_NESTING, OwnedTree, ViewId, ViewRef,
+    ViewState, dock_prefix, shell_types::DockedTab,
 };
 use uuid::Uuid;
 
@@ -1036,31 +1036,44 @@ impl Docks {
 
     /// Where `instance`'s own bar `bar` comes to lie as the root takes it in: where it last was, or
     /// was declared. One that takes its placer's frame has its bars where the placer's of the same
-    /// key were, and those declared beside its content over it, as its tabs are: a band of their
-    /// own would move what the placer shows, in the middle of the press that took the frame.
+    /// key were. Any other is in a band where the placer had one along that edge, and over the
+    /// content along the rest: a band that came or went would move what the placer shows, in the
+    /// middle of the press that took the frame.
     fn lands(&self, instance: EditorInstanceId, bar: &DockBar) -> DockBarPlacement {
-        let parked = |instance: EditorInstanceId, bar: &DockBar| {
-            let parked = self.parked.get(&(instance, bar.tab.tab));
-            parked.map(|held| held.placement.clone())
-        };
         let last = |instance: EditorInstanceId, bar: &DockBar| {
-            parked(instance, bar).unwrap_or_else(|| bar.placement.clone())
+            let parked = self.parked.get(&(instance, bar.tab.tab));
+            let placement = parked.map_or(&bar.placement, |held| &held.placement);
+            placement.clone()
         };
         let taken = self.placer_of(instance).filter(|(placer, child, _)| {
             let of = self.frame_record(*placer);
             self.frame_record(instance).is_none() && of.is_some_and(|(of, _)| of == *child)
         });
-        let Some((placer, ..)) = taken else {
+        let Some((placer, _, record)) = taken else {
             return last(instance, bar);
         };
-        let mut bars = (self.declared.get(&placer).into_iter()).flat_map(|placer| &placer.bars);
-        if let Some(same) = bars.find(|held| held.tab.is_own() && held.key == bar.key) {
+        let bars = (self.declared.get(&placer).into_iter()).flat_map(|placer| &placer.bars);
+        let bars: Vec<&DockBar> = bars.filter(|held| held.tab.is_own()).collect();
+        if let Some(same) = bars.iter().find(|held| held.key == bar.key) {
             return last(placer, same);
         }
-        parked(instance, bar).unwrap_or_else(|| match &bar.placement {
-            DockBarPlacement::Beside(at) => DockBarPlacement::Over(at.clone()),
-            placement => placement.clone(),
-        })
+        let host = DockTabPath::own(record.tab);
+        let banded = |edge: DockEdge| {
+            bars.iter().any(|held| {
+                let gone = record.tab == ViewId::MAIN.0 || held.owner.as_ref() == Some(&host);
+                let hidden = (self.parked.get(&(placer, held.tab.tab))).is_some_and(|at| at.hidden);
+                let beside =
+                    matches!(last(placer, held), DockBarPlacement::Beside(at) if at.edge == edge);
+                gone && !hidden && beside
+            })
+        };
+        match last(instance, bar) {
+            DockBarPlacement::Over(at) | DockBarPlacement::Beside(at) => match banded(at.edge) {
+                true => DockBarPlacement::Beside(at),
+                false => DockBarPlacement::Over(at),
+            },
+            window => window,
+        }
     }
 
     /// Passes `asker`'s request up to the root.
