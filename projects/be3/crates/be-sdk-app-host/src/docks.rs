@@ -521,6 +521,26 @@ impl Docks {
         self.docked.contains(&instance)
     }
 
+    /// Whether a tab of `instance`'s own dock shows, or without one the tab it is docked in, though
+    /// it may have no room yet, as in a pane that opens.
+    pub fn shown(&self, instance: EditorInstanceId) -> bool {
+        match self.hosted.get(&instance) {
+            Some(hosted) => !hosted.visible.is_empty(),
+            None => (self.placer_of(instance))
+                .is_some_and(|(placer, _, record)| self.shows_tab(placer, record.tab)),
+        }
+    }
+
+    /// Whether the tab `tab` of `placer`'s dock shows its body.
+    fn shows_tab(&self, placer: EditorInstanceId, tab: u64) -> bool {
+        let outermost = self.outermost.as_ref();
+        let visible = match outermost.filter(|held| held.instance == placer) {
+            Some(outermost) => Some(&outermost.visible),
+            None => self.hosted.get(&placer).map(|hosted| &hosted.visible),
+        };
+        visible.is_some_and(|visible| visible.contains(&DockTabPath::own(tab)))
+    }
+
     /// Whether `instance`'s dock is spliced into its placer's, whose tabs show its menu.
     pub fn joined(&self, instance: EditorInstanceId) -> bool {
         self.docked(instance) && self.declared.contains_key(&instance)
@@ -1099,17 +1119,13 @@ impl Docks {
     /// the tab stays without it. One let go as its tab is hidden, whose body goes with it, stays
     /// open for when the tab shows again.
     fn let_go(&mut self, placer: EditorInstanceId, child: ChildId) {
-        let children = self.children.get_mut(&placer);
-        let Some(record) = children.and_then(|children| children.get_mut(&child)) else {
+        let children = self.children.get(&placer);
+        let tab = children.and_then(|children| Some(children.get(&child)?.tab));
+        if !tab.is_some_and(|tab| self.shows_tab(placer, tab)) {
             return;
-        };
-        let tab = DockTabPath::own(record.tab);
-        let outermost = self.outermost.as_ref();
-        let visible = match outermost.filter(|held| held.instance == placer) {
-            Some(outermost) => Some(&outermost.visible),
-            None => self.hosted.get(&placer).map(|hosted| &hosted.visible),
-        };
-        if visible.is_some_and(|visible| visible.contains(&tab)) {
+        }
+        let children = self.children.get_mut(&placer);
+        if let Some(record) = children.and_then(|children| children.get_mut(&child)) {
             record.placed = false;
             record.let_go = true;
             self.refresh();

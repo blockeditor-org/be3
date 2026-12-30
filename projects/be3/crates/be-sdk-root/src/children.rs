@@ -732,11 +732,17 @@ impl Editor {
             .filter(|ask| ask.framing.is_none())
             .and_then(|ask| placed_zoom(&ask.placement, self.pans()))
             .map(|(size, _)| size);
-        // One the docks keep open while no place shows it, as in a hidden tab.
+        // One the docks keep open while no place shows it, as in a hidden tab: not one whose pane
+        // opens, and has no room for it yet.
+        let tabs = self.tab_asks.borrow();
         let hidden = asks.is_none()
             && docks.docked(editor)
-            && self.tab_asks.borrow().iter().all(|ask| ask.stands)
+            && match tabs.is_empty() {
+                true => !docks.shown(editor),
+                false => tabs.iter().all(|ask| ask.stands),
+            }
             && !app.presents(editor);
+        drop(tabs);
         let placement = asks.as_ref().map(|ask| &ask.placement);
         app.set_placed(
             editor,
