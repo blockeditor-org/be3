@@ -56,17 +56,8 @@ impl Refusal for u64 {
 /// A reply whose answer runs `reply` on the page. With no stack running, `reply` is answered at
 /// once with its refusal, and the command it goes with is dropped.
 pub(crate) fn expect<T: Refusal>(reply: impl FnOnce(T) + Send + 'static) -> Reply<T> {
-    expect_or(reply, T::refused)
-}
-
-/// A reply whose answer runs `reply` on the page, which `refused` answers at once with no stack
-/// running: for a reply whose refusal depends on what was asked.
-pub(crate) fn expect_or<T>(
-    reply: impl FnOnce(T) + Send + 'static,
-    refused: impl FnOnce() -> T,
-) -> Reply<T> {
     if crate::with_stack(|_| ()).is_none() {
-        reply(refused());
+        reply(T::refused());
         return Reply(None);
     }
     Reply::new(reply)

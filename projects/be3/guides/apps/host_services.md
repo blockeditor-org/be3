@@ -411,7 +411,7 @@ saved (`host.pick-file`, `host.save-file`; a file picked is stored in the
 editor's block as a dropped one is, and answered as be-sdk's `StoredFile`, of
 which an editor makes a block of the type that takes it with
 `Editor::create_child_of_file`, as an import the stack makes of one does,
-`be_host_stack::import_stored`), the device's notifications turned
+`be_host_stack::files::import_stored`), the device's notifications turned
 on or off (`set-push-device`; `host.set-push-device`, which the host does with
 its platform's handler), and the app's staged data read
 (`list-data`, `read-data`, which the root reads among the files shipped with

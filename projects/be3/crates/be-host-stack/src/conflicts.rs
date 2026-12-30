@@ -63,25 +63,16 @@ pub fn compare(block: Uuid) {
         (Side::Ours, conflicted.ours),
         (Side::Theirs, conflicted.theirs),
     ] {
-        super::revisions::request(
-            block,
-            super::revisions::Asked::Preview(*commit.hash().as_bytes()),
-            move |reply| previewed(block, side, reply),
-        );
+        let previewed = super::revisions::preview(block, *commit.hash().as_bytes());
+        super::spawn_request(async move {
+            super::edit(vec![Edit::Compared {
+                block,
+                theirs: side == Side::Theirs,
+                shown: previewed.await,
+            }]);
+            crate::changes::wake();
+        });
     }
-    crate::changes::wake();
-}
-
-fn previewed(block: Uuid, side: Side, reply: super::revisions::Answered) {
-    let shown = match reply {
-        super::revisions::Answered::Previewed(previewed) => previewed,
-        _ => Err("This version could not be shown.".to_owned()),
-    };
-    super::edit(vec![Edit::Compared {
-        block,
-        theirs: side == Side::Theirs,
-        shown,
-    }]);
     crate::changes::wake();
 }
 
@@ -99,16 +90,14 @@ pub fn keep(block: Uuid, side: Side) {
         Side::Ours => conflicted.ours,
         Side::Theirs => conflicted.theirs,
     };
-    super::revisions::request(
-        block,
-        super::revisions::Asked::Restore(*commit.hash().as_bytes()),
-        move |reply| match reply {
-            super::revisions::Answered::Restored(Ok(())) => dismiss(block),
-            super::revisions::Answered::Restored(Err(error)) => {
+    let restored = super::revisions::restore(block, *commit.hash().as_bytes());
+    super::spawn_request(async move {
+        match restored.await {
+            Ok(()) => dismiss(block),
+            Err(error) => {
                 super::edit(vec![Edit::KeepFailed { block, error }]);
                 crate::changes::wake();
             }
-            _ => {}
-        },
-    );
+        }
+    });
 }

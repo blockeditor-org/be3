@@ -1178,15 +1178,7 @@ impl stack::Guest for Stack {
     }
 
     fn thumbnail(&self, block: Uuid) -> LocalFuture<Result<ThumbnailRead, String>> {
-        use crate::thumbnails::{ThumbnailAnswer, ThumbnailAsk};
-        let read = answered(&self.0, |reply| {
-            crate::thumbnails::request(block, ThumbnailAsk::Read, move |answer| {
-                reply(match answer {
-                    ThumbnailAnswer::Read(read) => read,
-                    ThumbnailAnswer::Written(_) => Err("a write answered a read".to_owned()),
-                });
-            });
-        });
+        let read = waited(&self.0, crate::thumbnails::read(block));
         Box::pin(async move {
             let read = read.await?;
             Ok(ThumbnailRead {
@@ -1214,22 +1206,14 @@ impl stack::Guest for Stack {
         height: u32,
         picture: Vec<u8>,
     ) -> LocalFuture<Result<(), String>> {
-        use crate::thumbnails::{ThumbnailAnswer, ThumbnailAsk};
-        let asked = ThumbnailAsk::Write {
+        let header = be_block::ThumbnailHeader {
             source,
+            nested: Vec::new(),
             app,
             width,
             height,
-            picture,
         };
-        answered(&self.0, |reply| {
-            crate::thumbnails::request(block, asked, move |answer| {
-                reply(match answer {
-                    ThumbnailAnswer::Written(written) => written,
-                    ThumbnailAnswer::Read(_) => Err("a read answered a write".to_owned()),
-                });
-            });
-        })
+        waited(&self.0, crate::thumbnails::keep(block, header, picture))
     }
 
     fn store_dropped(
@@ -1239,10 +1223,9 @@ impl stack::Guest for Stack {
         chunk: Vec<u8>,
         last: bool,
     ) -> LocalFuture<Result<Option<Vec<u8>>, String>> {
-        answered(&self.0, |reply| {
-            crate::store_dropped(block, writer, chunk, last, move |stored| {
-                reply(stored.map(|part| part.map(|part| be_wasm_ops::encode(&part))));
-            });
+        let stored = crate::files::store_dropped(block, writer, chunk, last);
+        waited(&self.0, async move {
+            Ok(stored.await?.map(|part| be_wasm_ops::encode(&part)))
         })
     }
 
@@ -1520,22 +1503,6 @@ impl stack::Guest for Stack {
             .show_panel(instance, editor, panel);
         Box::pin(async {})
     }
-}
-
-/// What the running stack answers `ask` with, or why not; `served` is held while it waits.
-fn answered<T: Send + 'static>(
-    served: &Rc<Served>,
-    ask: impl FnOnce(Box<dyn FnOnce(Result<T, String>) + Send>),
-) -> LocalFuture<Result<T, String>> {
-    let (reply, answer) = oneshot::channel();
-    ask(Box::new(move |result| {
-        let _ = reply.send(result);
-    }));
-    waited(served, async {
-        answer
-            .await
-            .unwrap_or_else(|_| Err("the stack stopped".to_owned()))
-    })
 }
 
 /// What `answer` comes to; `served` is held while it waits.

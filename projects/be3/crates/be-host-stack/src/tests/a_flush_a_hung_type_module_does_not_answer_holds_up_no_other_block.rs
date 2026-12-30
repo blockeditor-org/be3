@@ -20,12 +20,8 @@ fn a_flush_a_hung_type_module_does_not_answer_holds_up_no_other_block() {
 
     crate::types::hang(true);
     let kept = background();
-    let (read, answered) = std::sync::mpsc::channel();
-    plain_file(other, move |file| {
-        let _ = read.send(file.map(|_| ()));
-    });
-    let answer = crate::wait_for_answer(&answered, FLUSH_TIMEOUT);
-    assert_eq!(answer, Some(Ok(())), "the other block is read as a file");
+    let read = runtime().block_on(files::plain_file(other));
+    assert!(read.is_ok(), "the other block is read as a file: {read:?}");
     assert!(!kept(), "the hung block's edit is not known to be sealed");
 
     crate::types::hang(false);

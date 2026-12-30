@@ -60,13 +60,8 @@ fn a_block_whose_replica_waits_for_its_heads_objects_does_not_export() {
     wait_until("the replica waits for its head's objects", |shared| {
         shared.not_yet.contains(&block)
     });
-    let (sender, receiver) = std::sync::mpsc::channel();
-    export(block, move |exported| {
-        let _ = sender.send(exported);
-    });
-    let exported = receiver
-        .recv()
-        .expect("the export answers")
+    let exported = runtime()
+        .block_on(files::export(block))
         .expect_err("the export fails");
     assert!(exported.contains("not available yet"), "{exported}");
 }

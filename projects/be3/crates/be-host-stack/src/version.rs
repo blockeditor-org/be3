@@ -31,7 +31,7 @@ use super::graph::{Graph, Owner, Query, Scope};
 mod reach;
 
 use super::worker::{Shared, Store, node_of};
-pub(super) use reach::{LoopCall, LoopCalls, Reach};
+pub(super) use reach::{Here, LoopCall, LoopCalls, Reach};
 
 const LOG_LENGTH: usize = 100;
 /// How many levels of a block's history on each side a write of a block that moved walks to

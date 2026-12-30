@@ -49,12 +49,6 @@ fn a_file_still_duplicates_and_exports_though_it_saves_in_parts() {
             .get(copy)
             .is_some_and(|node| node.head.is_some())
     });
-    let (sender, receiver) = std::sync::mpsc::channel();
-    export(block, move |exported| {
-        let _ = sender.send(exported);
-    });
-    receiver
-        .recv()
-        .expect("the export answers")
-        .expect("a file exports");
+    let exported = self::runtime().block_on(files::export(block));
+    exported.expect("a file exports");
 }

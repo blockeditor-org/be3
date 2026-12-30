@@ -18,11 +18,12 @@ use futures_util::future::{Either, select};
 use tokio::sync::mpsc::UnboundedReceiver;
 use uuid::Uuid;
 
+use super::calls::{After, LoopAsk};
 use super::graph::{Answer, Listing, Node, Owner, Query};
 use super::replicas::Replicas;
 use super::seen::Unopened;
 use super::types::{self, Modules};
-use super::version::{Context, LoopCall, LoopCalls, Reach, Versions, with_graph};
+use super::version::{Context, Here, LoopCall, LoopCalls, Reach, Versions, with_graph};
 use super::{Config, StoreError, platform};
 use crate::calls::{At, Call};
 use crate::replies::Reply;
@@ -98,9 +99,9 @@ pub(super) struct Inbox {
     pub(super) handover: Arc<crate::seen::Handover>,
 }
 
-type ExportReply = Reply<Result<(String, Vec<u8>), String>>;
-
-type PlainReply = Reply<Result<be_block_type_host::PlainFile, String>>;
+/// `LoopCall` as the page hands it over.
+type LoopWork =
+    Box<dyn for<'a> FnOnce(Here<'a>) -> std::pin::Pin<Box<dyn Future<Output = ()> + 'a>> + Send>;
 
 pub(super) enum Command {
     RestoreUnsent(Uuid),
@@ -114,41 +115,6 @@ pub(super) enum Command {
         alias: Uuid,
         source: Uuid,
         content_type: Uuid,
-    },
-    Revision {
-        block: Uuid,
-        request: super::revisions::Asked,
-        reply: Reply<super::revisions::Answered>,
-    },
-    Thumbnail {
-        block: Uuid,
-        request: super::thumbnails::ThumbnailAsk,
-        reply: Reply<super::thumbnails::ThumbnailAnswer>,
-    },
-    /// The next chunk of a file dropped on an editor of `block`, which `writer` numbers,
-    /// written into a part of the block (`Replicas::write_dropped`): answered once sealed, the
-    /// last with the part.
-    StoreDropped {
-        block: Uuid,
-        writer: u64,
-        chunk: Vec<u8>,
-        last: bool,
-        reply: Reply<Result<Option<be_lib_parts::PartRef>, String>>,
-    },
-    /// The bytes of `part`, a file stored for an editor (`StoreDropped`), read whole: a file
-    /// picked to import, which the import parses.
-    ReadStored {
-        part: be_lib_parts::PartRef,
-        reply: Reply<Result<Vec<u8>, String>>,
-    },
-    /// The type that takes a file named `name` stored for an editor as `part`, `kind` or else by
-    /// its name and first bytes, and the first content of a block of it
-    /// (`Replicas::of_stored_file`).
-    OfStoredFile {
-        name: String,
-        part: be_lib_parts::PartRef,
-        kind: Option<Uuid>,
-        reply: Reply<Result<(Uuid, be_lib_parts::WrittenContent), String>>,
     },
     Open {
         block: Uuid,
@@ -305,20 +271,6 @@ pub(super) enum Command {
         block: Uuid,
         changes: Vec<be_block_content::Definition>,
     },
-    Export {
-        block: Uuid,
-        reply: ExportReply,
-    },
-    PlainFile {
-        block: Uuid,
-        reply: PlainReply,
-    },
-    FileOfContent {
-        content_type: Uuid,
-        content: Vec<u8>,
-        name: String,
-        reply: PlainReply,
-    },
     Import(Vec<(be_block_client::transfer::SavedBlock, BlockParent)>),
     Version {
         block: Uuid,
@@ -329,11 +281,8 @@ pub(super) enum Command {
     DismissPairing(u64),
     /// Asks the server (`crate::calls`).
     Call(crate::calls::Call),
-    /// Opens a push notification a device received, offline, from the keys the device keeps.
-    OpenPush {
-        message: be_block_protocol::PushMessage,
-        reply: Reply<Result<be_block_client::OpenedNotification, String>>,
-    },
+    /// Work with the open replicas, answered (`crate::calls::in_loop`).
+    Loop(LoopAsk, LoopWork),
     Sync,
 }
 
@@ -344,11 +293,6 @@ impl Command {
             Command::RestoreUnsent(_) => "restore unsent",
             Command::DiscardUnsent { .. } => "discard unsent",
             Command::PreviewChild { .. } => "preview child",
-            Command::Revision { .. } => "revision",
-            Command::Thumbnail { .. } => "thumbnail",
-            Command::StoreDropped { .. } => "store dropped",
-            Command::OfStoredFile { .. } => "of stored file",
-            Command::ReadStored { .. } => "read stored",
             Command::Open { .. } => "open",
             Command::Close(..) => "close",
             Command::Storage(_) => "storage",
@@ -385,16 +329,13 @@ impl Command {
             Command::Create { .. } => "create",
             Command::SetParent { .. } => "set parent",
             Command::Define { .. } => "define",
-            Command::Export { .. } => "export",
-            Command::PlainFile { .. } => "plain file",
-            Command::FileOfContent { .. } => "file of content",
             Command::Import(..) => "import",
             Command::Version { .. } => "version",
             Command::WatchVersion(..) => "watch version",
             Command::UnwatchVersion(..) => "unwatch version",
             Command::DismissPairing(..) => "dismiss pairing",
             Command::Call(call) => call.ask.name,
-            Command::OpenPush { .. } => "open push",
+            Command::Loop(ask, _) => ask.name,
             Command::Sync => "sync",
         }
     }
@@ -404,11 +345,8 @@ impl Command {
     fn asked_for(&self) -> Option<(&'static str, &'static str)> {
         match self {
             Command::Call(call) => call.ask.asked_for,
+            Command::Loop(ask, _) => ask.asked_for,
             Command::Version { .. } => Some(("The version change", "made")),
-            Command::Revision {
-                request: super::revisions::Asked::Restore(_),
-                ..
-            } => Some(("The older version", "restored")),
             _ => None,
         }
     }
@@ -440,7 +378,13 @@ impl Command {
                 | Command::UnwatchVersion(_)
                 | Command::DismissPairing(_)
                 | Command::Call(_)
-                | Command::OpenPush { .. }
+                | Command::Loop(
+                    LoopAsk {
+                        after: After::Nothing,
+                        ..
+                    },
+                    _
+                )
                 | Command::Create { .. }
                 | Command::SetParent { .. }
                 | Command::Define { .. }
@@ -485,7 +429,6 @@ impl Command {
                     .collect()
             }
             Command::Duplicate { from, to, .. } => vec![*from, *to],
-            Command::Export { block, .. } => vec![*block],
             command => command.subject().into_iter().collect(),
         }
     }
@@ -493,10 +436,7 @@ impl Command {
     fn subject(&self) -> Option<Uuid> {
         match self {
             Command::PreviewChild { source, .. } => Some(*source),
-            Command::Revision { block, .. }
-            | Command::Thumbnail { block, .. }
-            | Command::StoreDropped { block, .. }
-            | Command::Open { block, .. }
+            Command::Open { block, .. }
             | Command::Operate { block, .. }
             | Command::Replace { block, .. }
             | Command::History { block, .. }
@@ -509,11 +449,11 @@ impl Command {
             | Command::Create { block, .. }
             | Command::SetParent { block, .. }
             | Command::Define { block, .. }
-            | Command::PlainFile { block, .. }
             | Command::Version { block, .. }
             | Command::WatchVersion(block)
             | Command::UnwatchVersion(block) => Some(*block),
             Command::Call(call) => call.ask.block,
+            Command::Loop(ask, _) => ask.block,
             Command::Duplicate { to, .. } => Some(*to),
             Command::Close(block) => Some(*block),
             #[cfg(test)]
@@ -521,18 +461,13 @@ impl Command {
             | Command::SendToPeers { block, .. }
             | Command::HearHead { block, .. }
             | Command::HearHost { block, .. } => Some(*block),
-            Command::Export { .. }
-            | Command::ReadStored { .. }
-            | Command::OfStoredFile { .. }
-            | Command::RestoreUnsent(_)
+            Command::RestoreUnsent(_)
             | Command::DiscardUnsent { .. }
             | Command::Import(_)
-            | Command::FileOfContent { .. }
             | Command::Flush(_)
             | Command::Keep(_)
             | Command::SealOwed
             | Command::DismissPairing(_)
-            | Command::OpenPush { .. }
             | Command::Sync
             | Command::Storage(_)
             | Command::WantSearches { .. }
@@ -1741,9 +1676,16 @@ impl Session<'_> {
                     false
                 }
                 Woken::Call(call) => {
-                    call(&mut *self.replicas, peer, shared).await;
-                    while let Ok(call) = self.calls.1.try_recv() {
-                        call(&mut *self.replicas, peer, shared).await;
+                    let mut next = Some(call);
+                    while let Some(call) = next {
+                        call(Here {
+                            peer,
+                            replicas: &mut *self.replicas,
+                            shared,
+                            tasks: &self.tasks.0,
+                        })
+                        .await;
+                        next = self.calls.1.try_recv().ok();
                     }
                     false
                 }
@@ -3729,10 +3671,13 @@ fn seals_first(command: &Command) -> bool {
     matches!(
         command,
         Command::Version { .. }
-            | Command::Revision {
-                request: super::revisions::Asked::Restore(_),
-                ..
-            }
+            | Command::Loop(
+                LoopAsk {
+                    after: After::Order,
+                    ..
+                },
+                _
+            )
     )
 }
 
@@ -3799,12 +3744,6 @@ impl Ran<'_> {
             return true;
         }
         let quiet = command.changes_nothing();
-        // An export reads a whole tree from the server.
-        if let Command::Export { .. } = command {
-            self.outbox_wait(true);
-            self.tasks.sent(self.peer, self.shared, None).await;
-            self.outbox_wait(false);
-        }
         let applied = match command {
             Command::Storage(on) => {
                 self.shared
@@ -3814,11 +3753,20 @@ impl Ran<'_> {
                 self.tasks.storage(self.peer, self.shared);
                 false
             }
-            Command::OpenPush { message, reply } => {
-                let opened = self.peer.open_notification(&message);
-                reply.send(opened.map_err(|error| error.to_string()));
-                crate::changes::wake();
-                false
+            Command::Loop(ask, work) => {
+                if let After::Outbox = ask.after {
+                    self.outbox_wait(true);
+                    self.tasks.sent(self.peer, self.shared, None).await;
+                    self.outbox_wait(false);
+                }
+                work(Here {
+                    peer: self.peer,
+                    replicas: self.replicas,
+                    shared: self.shared,
+                    tasks: self.tasks,
+                })
+                .await;
+                true
             }
             command => {
                 apply(
@@ -4129,7 +4077,7 @@ async fn apply(
             true
         }
         Command::Call(_)
-        | Command::OpenPush { .. }
+        | Command::Loop(..)
         | Command::Storage(_)
         | Command::WantSearches { .. }
         | Command::Edit { .. } => false,
@@ -4279,101 +4227,6 @@ async fn apply(
                 tasks.outbox.borrow_mut().put_back.extend(back);
             }
             unsent_changed(peer, shared, block, error);
-            true
-        }
-        Command::Revision {
-            block,
-            request: super::revisions::Asked::List,
-            reply,
-        } => {
-            shared
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .listing_revisions += 1;
-            let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
-            tasks.spawn(async move {
-                // Counted as out of step (`listing_revisions`), not awaited.
-                let listed =
-                    be_block_client::out_of_step(super::revisions::list(&peer, block)).await;
-                reply.send(super::revisions::Answered::Listed(listed));
-                shared
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .listing_revisions -= 1;
-                crate::changes::wake();
-            });
-            true
-        }
-        Command::Revision {
-            block,
-            request,
-            reply,
-        } => {
-            let result = super::revisions::run(peer, replicas, shared, block, request).await;
-            reach_may_change(shared, block);
-            reply.send(result);
-            true
-        }
-        // Reading needs only the peer, so it waits on the server beside the loop; writing
-        // defines the block, which waits for its replica, in the loop.
-        Command::StoreDropped {
-            block,
-            writer,
-            chunk,
-            last,
-            reply,
-        } => {
-            replicas.write_dropped(
-                peer,
-                block,
-                writer,
-                be_block_type_host::DroppedChunk {
-                    bytes: chunk,
-                    last,
-                    answer: Box::new(move |written| {
-                        reply.send(written);
-                        crate::changes::wake();
-                    }),
-                },
-            );
-            false
-        }
-        Command::ReadStored { part, reply } => {
-            let read = peer.read_part(part, 0, part.length()).await;
-            reply.send(read.map_err(|error| error.to_string()));
-            crate::changes::wake();
-            false
-        }
-        Command::OfStoredFile {
-            name,
-            part,
-            kind,
-            reply,
-        } => {
-            reply.send(replicas.of_stored_file(ctx, &name, part, kind).await);
-            crate::changes::wake();
-            false
-        }
-        Command::Thumbnail {
-            block,
-            request: request @ super::thumbnails::ThumbnailAsk::Read,
-            reply,
-        } => {
-            let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
-            tasks.spawn(async move {
-                reply.send(super::thumbnails::read_only(&peer, &shared, block, request).await);
-                crate::changes::wake();
-            });
-            true
-        }
-        Command::Thumbnail {
-            block,
-            request,
-            reply,
-        } => {
-            let result =
-                super::thumbnails::run(peer, replicas, shared, tasks, block, request).await;
-            reply.send(result);
             true
         }
         Command::Open {
@@ -4865,40 +4718,6 @@ async fn apply(
             tasks.sync(peer, shared);
             true
         }
-        Command::Export { block, reply } => {
-            let exported = export(peer, replicas, shared, block).await;
-            reply.send(exported.map_err(|error| error.to_string()));
-            crate::changes::wake();
-            false
-        }
-        Command::PlainFile { block, reply } => {
-            reply.send(plain_file(peer, replicas, shared, block).await);
-            crate::changes::wake();
-            false
-        }
-        Command::FileOfContent {
-            content_type,
-            content,
-            name,
-            reply,
-        } => {
-            let file = replicas
-                .to_file((peer, shared), content_type, content)
-                .await
-                .and_then(|file| {
-                    file.ok_or_else(|| "This block has no plain-file form.".to_owned())
-                })
-                .map(|mut file| {
-                    if file.name.is_none() {
-                        file.name =
-                            Some(be_block_content::plain::export_name(&name, &file.extension));
-                    }
-                    file
-                });
-            reply.send(file);
-            crate::changes::wake();
-            false
-        }
         Command::Import(_) | Command::Keep(_) | Command::SealOwed => false,
         Command::Flush(done) => {
             replicas.keep_all_later();
@@ -4908,56 +4727,10 @@ async fn apply(
     }
 }
 
-async fn plain_file(
-    peer: &Arc<Peer<Store>>,
-    replicas: &mut Replicas,
-    shared: &Arc<Mutex<Shared>>,
+pub(super) async fn stored(
+    peer: &Peer<Store>,
     block: Uuid,
-) -> Result<be_block_type_host::PlainFile, String> {
-    let (content_type, name) = shared
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .graph
-        .get(block)
-        .map(|node| (node.content_type, node.metadata.name().unwrap_or_default()))
-        .ok_or("This block isn't known yet.")?;
-    let not_yet = || ClientError::NotYet(block).to_string();
-    if replicas.not_yet(block) {
-        return Err(not_yet());
-    }
-    let content = match replicas.is_open(block) {
-        true => replicas.content((peer, shared), block).await,
-        false => None,
-    };
-    if content.is_none() && replicas.not_yet(block) {
-        return Err(not_yet());
-    }
-    let content = match content {
-        Some(content) => Some(content),
-        None => stored(peer, block)
-            .await
-            .map_err(|error| error.to_string())?,
-    };
-    let bytes = match content {
-        Some(bytes) => bytes,
-        None => replicas
-            .modules
-            .kind(content_type)
-            .await
-            .map(|kind| kind.blank)
-            .ok_or("This block's type isn't known.")?,
-    };
-    let mut file = replicas
-        .to_file((peer, shared), content_type, bytes)
-        .await?
-        .ok_or("This block has no plain-file form.")?;
-    if file.name.is_none() {
-        file.name = Some(be_block_content::plain::export_name(&name, &file.extension));
-    }
-    Ok(file)
-}
-
-async fn stored(peer: &Peer<Store>, block: Uuid) -> Result<Option<Vec<u8>>, ClientError> {
+) -> Result<Option<Vec<u8>>, ClientError> {
     let Some(head) = peer.newest_head(block).await? else {
         return Ok(None);
     };
@@ -5134,73 +4907,6 @@ async fn heard(
                 .names
                 .keys_changed();
         }
-    }
-}
-
-async fn export(
-    peer: &Arc<Peer<Store>>,
-    replicas: &mut Replicas,
-    shared: &Arc<Mutex<Shared>>,
-    block: Uuid,
-) -> Result<(String, Vec<u8>), ClientError> {
-    // At once, before asking the server for anything: what it holds is not to be had yet.
-    if replicas.not_yet(block) {
-        return Err(ClientError::NotYet(block));
-    }
-    let blocks = be_block_type_host::transfer::collect(
-        peer,
-        block,
-        crate::apps::exported_whole,
-        &mut Exporting {
-            peer,
-            replicas,
-            shared,
-        },
-    )
-    .await?;
-    let name = blocks[0].metadata.name().unwrap_or_default();
-    Ok((
-        be_block_client::transfer::file_name(&name),
-        be_block_client::transfer::encode(blocks),
-    ))
-}
-
-/// What an export reads beside what is stored: the replicas the host holds open, and the
-/// metadata the graph derived.
-struct Exporting<'a> {
-    peer: &'a Arc<Peer<Store>>,
-    replicas: &'a mut Replicas,
-    shared: &'a Arc<Mutex<Shared>>,
-}
-
-impl be_block_type_host::transfer::Open for Exporting<'_> {
-    fn modules(&mut self) -> &mut Modules {
-        &mut self.replicas.modules
-    }
-
-    fn content(
-        &mut self,
-        block: Uuid,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<Vec<u8>>> + '_>> {
-        Box::pin(async move {
-            match self.replicas.is_open(block) {
-                true => self.replicas.content((self.peer, self.shared), block).await,
-                false => None,
-            }
-        })
-    }
-
-    fn not_yet(&self, block: Uuid) -> bool {
-        self.replicas.not_yet(block)
-    }
-
-    fn derived(&self, block: Uuid) -> Option<be_block_content::Entries> {
-        self.shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .graph
-            .get(block)
-            .map(|node| node.metadata.derived.clone())
     }
 }
 
