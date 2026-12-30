@@ -46,7 +46,7 @@ fn news_an_app_of_no_screens_hears_with_a_draw_has_its_next_frame_drawn() {
         screens,
         Surfaces::new(spec).expect("the test runner has a gpu"),
         crate::Waker::default(),
-        &[accepted(spec), Delivery::New(INSTANCE)],
+        &[accepted(spec)],
     );
     executor
         .enter(|| runtime.step(vec![opening()], &wire))

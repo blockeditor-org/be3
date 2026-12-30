@@ -94,8 +94,9 @@ merge, whatever the app draws with: a pointer's (the mouse's, a finger's, the pe
 takes the place of the last one it made since anything but a move came, unless the
 screen's window requests ask for every sample; a scroll straight after one in the same unit
 adds to it, a zoom straight after a zoom multiplies it, and modifiers straight after the same
-ones are left out; everything else is kept, all in order. A command, or a screen
-reader's action, keeps the batches before it and after it apart. A watch of a list
+ones are left out; everything else is kept, all in order. A command, a screen
+reader's action, or something that happened to an editor (`surface-event`) keeps the batches
+before it and after it apart. A watch of a list
 of events has a merge rule that keeps it bounded: show requests keep
 each request once, at its latest place, and an editor's events the latest of each
 kind that a later one replaces (`EditorEvent::queue`). What a host channel carried
@@ -117,8 +118,8 @@ content: `blocks`, `host-services`, `network`, `debug` but the paintings, the ex
 `held`), and what they say to each other passes no one else. An app needs no more than what
 follows, whatever draws it.
 
-**Opening.** The host makes the app an `editor` (`editor.constructor`) with its `instance`, by
-which it names the editor from then on, and the name of its `grant`, which the app holds by then.
+**Opening.** The host makes the app an `editor` (`editor.constructor`) with the name of its
+`grant`, which the app holds by then.
 The app:
 1. starts `held.constructor` with that name, on its own connection. The call is not answered: it
    is what the editor's other calls are made under, and it ends when they do;
@@ -127,10 +128,13 @@ The app:
    device are read from (`opening.settings`), so an editor that reads settings reads them all at
    once rather than each to learn of the next.
 
-The app draws the editor once it has the `opening`, and until then answers a `draw` with what else
-it shows.
+`opening.instance` is the number both hosts say the editor by in the records of the app's one frame
+loop (its screens, input, states); no call takes it. The app draws the editor once it has the
+`opening`, and until then, though its screens may come before, answers a `draw` with what else it
+shows.
 
-**Reading.** Every call of the interfaces above is made with the `held` as its parent, or a
+**Reading.** `shell.tell` is made with the `editor` as its parent. Every call of the interfaces
+above is made with the `held` as its parent, or a
 resource made under it (a replica's `send`): that is how the host knows which
 editor asks. One made anywhere else is refused. The app numbers its ops, those under every
 `held` with the rest, so no two editors' ops are ever the same. The host answers and starts
@@ -171,7 +175,7 @@ The protocol has no version and the handshake checks none: the host and its
 apps are built together, so a change to a function needs no bookkeeping. A
 call the other side does not know is answered `unsupported`. The app checks
 the order of what the host asks of it (no screens before the handshake, input
-only for screens it was given, an editor opened once and closed once) and stops
+only for screens it was given) and stops
 when it is broken; the host gives an app a few seconds to say hello and to
 shut down, and stops one that takes longer.
 
@@ -1155,8 +1159,8 @@ it was given) comes with the screens it is shown on, as `screen-request.shown`.
 What is left to `shell-message`, `editor-event` and `surface-event` happens once.
 
 What an editor edits and how it is shown reach it as two streams: the first from
-what serves it over its grant, the second (its screens and input, and
-`app.surface-event`: a drag over it, a dismissal, its child focused or asking for
+what serves it over its grant, the second (its screens and input, with
+`app-input.surface`: a drag over it, a dismissal, its child focused or asking for
 its details, the end of its presentation) from the host that shows it. Nothing
 orders one against the other. An editor the host shows nowhere has only the
 first: it is given no screens, and what it tells a shell (`shell.tell`) is

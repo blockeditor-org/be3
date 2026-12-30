@@ -426,7 +426,8 @@ pub mod types {
     }
 
     /// What a person does to an app (`host.input`), in the order they did it. What waits for the
-    /// app stays in that order: a batch merges only with one just before it.
+    /// app stays in that order: a batch merges only with one just before it, and nothing else
+    /// merges.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum AppInput {
@@ -447,6 +448,11 @@ pub mod types {
         NodeAction {
             screen: crate::ScreenId,
             request: super::accessibility::ActionRequest,
+        },
+        /// Something happened to the editor `instance` where the host shows it.
+        Surface {
+            instance: crate::EditorInstanceId,
+            event: super::shell_types::SurfaceEvent,
         },
     }
 
@@ -3169,7 +3175,7 @@ pub mod shell_types {
     }
 
     /// Something that happened to an editor where the host shows it
-    /// (`app.surface-event`).
+    /// (`app-input.surface`).
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum SurfaceEvent {
@@ -3256,9 +3262,9 @@ pub mod shell {
         /// join its block or stopped being so: another `held`, asked this, says as what. It
         /// fails `denied` once the editor is closed.
         async fn opening() -> Opening;
-        /// What the editor tells the shell: one pass's messages, in the order the
-        /// guest sends them.
-        fn tell(instance: crate::EditorInstanceId, messages: Vec<ShellMessage>);
+        /// What an editor tells the shell: one pass's messages, in the order the guest sends
+        /// them. Its parent is the `editor` that tells it.
+        fn tell(messages: Vec<ShellMessage>);
         /// The block an editor asked to make it (`editor-event.commit-creation`)
         /// made, or why it made none.
         async fn creation_committed(created: Result<BlockId, Failure>);
@@ -3957,24 +3963,21 @@ pub mod host {
 /// What an app offers its host.
 #[be_wasm_ops::interface(package = "be3:app", export)]
 pub mod app {
-    pub use super::shell_types::SurfaceEvent;
     pub use super::types::PresentCommit;
     pub use super::types::ScreenRequest;
 
     /// An editor instance, whose content the block stack serves the app through the grant
     /// `grant` (`be3:sandbox`'s `held`): the app holds it, asks what to open (`shell.opening`)
-    /// and makes every call about the editor's content under it. Dropping this closes the
+    /// and makes every call about the editor's content under it. What it tells the shell
+    /// (`shell.tell`) it tells under this. Dropping this closes the
     /// editor, which it answers once the editor sent the last of what it had to say.
     #[resource]
     pub trait Editor {
         #[constructor]
-        fn new(instance: crate::EditorInstanceId, grant: String);
+        fn new(grant: String);
     }
 
     pub trait App {
-        /// Tells an editor the host shows what happened to it there. A `draw` that follows is
-        /// laid out with it.
-        async fn surface_event(instance: crate::EditorInstanceId, event: SurfaceEvent);
         /// The screens the host shows, replacing the ones it showed before.
         async fn screens(screens: Vec<ScreenRequest>);
         /// Numbers the screens and views sent since the last configure; the frame

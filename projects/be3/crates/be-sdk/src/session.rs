@@ -1,7 +1,6 @@
 use be_lib_stable_hash::HashSet;
 use be_sdk_api::{
-    AppIdentity, AppInput, EditorInstanceId, Hello, HelloAccepted, ScreenId, SurfaceSpec,
-    SurfaceSupport,
+    AppIdentity, AppInput, Hello, HelloAccepted, ScreenId, SurfaceSpec, SurfaceSupport,
 };
 
 use crate::wire::Delivery;
@@ -21,7 +20,6 @@ pub struct ClientSession {
     /// that dropped it, and is ignored rather than refused.
     given: HashSet<ScreenId>,
     app: AppIdentity,
-    instances: HashSet<EditorInstanceId>,
     surface: Option<SurfaceSpec>,
 }
 
@@ -42,7 +40,6 @@ impl ClientSession {
                 name: name.into(),
                 version: version.into(),
             },
-            instances: HashSet::default(),
             surface: None,
         }
     }
@@ -83,15 +80,6 @@ impl ClientSession {
                 if self.surface.is_none() {
                     return Err("the host sent screens to an app it gave no surface".into());
                 }
-                if let Some(request) = screens
-                    .iter()
-                    .find(|screen| !self.instances.contains(&screen.instance))
-                {
-                    return Err(format!(
-                        "a screen referenced editor instance {}, which is not open",
-                        request.instance.0
-                    ));
-                }
                 self.screens = screens.iter().map(|screen| screen.screen).collect();
                 self.given.extend(self.screens.iter().copied());
                 Ok(())
@@ -105,18 +93,6 @@ impl ClientSession {
                     )),
                 }
             }
-            (State::Running, Delivery::New(instance)) => match self.instances.insert(*instance) {
-                true => Ok(()),
-                false => Err(format!("editor instance {} was opened twice", instance.0)),
-            },
-            (State::Running, Delivery::Close(instance, _)) => match self.instances.remove(instance)
-            {
-                true => Ok(()),
-                false => Err(format!(
-                    "editor instance {} was closed without being open",
-                    instance.0
-                )),
-            },
             (State::Running, Delivery::Draw { .. }) => match self.surface.is_some() {
                 true => Ok(()),
                 false => Err("the host asked an app it gave no surface to draw a frame".into()),

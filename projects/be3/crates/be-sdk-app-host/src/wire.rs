@@ -1,7 +1,7 @@
 //! One app's connection, from the host that runs it: what the host sends it (`AppCall`, the
 //! editors it opens and closes) and what it hears back (`Heard`), with the watches it serves the
 //! app itself. What the app asks for an editor is on that editor's own (`EditorWire`).
-use be_lib_stable_hash::{HashMap, HashSet};
+use be_lib_stable_hash::HashMap;
 use std::collections::BTreeMap;
 
 use crate::calls::{AppCall, Heard};
@@ -34,8 +34,9 @@ pub struct Wire {
     connection: Connection,
     connecting: Option<Reply<be_sdk_api::HelloAccepted>>,
     editors: HashMap<EditorInstanceId, Editor>,
-    /// The editors open in it that the host shows, whose calls of the shell it answers.
-    shown: HashSet<EditorInstanceId>,
+    /// The editors open in it that the host shows, whose calls of the shell it answers, each by
+    /// the op it is open by.
+    shown: HashMap<OpId, EditorInstanceId>,
     /// The editors it closed whose close the app has yet to answer (`Heard::Closed`).
     closing: HashMap<OpId, EditorInstanceId>,
     answers: BTreeMap<OpId, Awaited>,
@@ -59,7 +60,7 @@ impl Default for Wire {
             connection: Connection::new(Side::Host),
             connecting: None,
             editors: HashMap::default(),
-            shown: HashSet::default(),
+            shown: HashMap::default(),
             closing: HashMap::default(),
             answers: BTreeMap::new(),
             painting: HashMap::default(),
@@ -84,14 +85,14 @@ impl Wire {
         self.answers.insert(done.op(), Awaited::Shutdown);
     }
 
-    /// Opens an editor in the app as `instance`, which reads what it opens as from what serves
+    /// Opens the editor `instance` in the app, which reads what it opens as from what serves
     /// it under the grant `grant`. One the host shows nowhere (`shown` false) has no shell
     /// around it, and what it tells one is refused.
     pub fn open(&mut self, instance: EditorInstanceId, grant: String, shown: bool) {
+        let editor = Editor::new(&mut self.connection, grant);
         if shown {
-            self.shown.insert(instance);
+            self.shown.insert(editor.op(), instance);
         }
-        let editor = Editor::new(&mut self.connection, instance, grant);
         self.editors.insert(instance, editor);
     }
 
@@ -99,8 +100,8 @@ impl Wire {
     /// say (`Heard::Closed`). Input held for it (`holds_input`) is not waited for.
     pub fn close(&mut self, instance: EditorInstanceId) {
         self.input.tell(&mut self.connection);
-        self.shown.remove(&instance);
         if let Some(editor) = self.editors.remove(&instance) {
+            self.shown.remove(&editor.op());
             self.closing.insert(editor.op(), instance);
             editor.resource_drop(&mut self.connection);
         }
@@ -145,9 +146,6 @@ impl Wire {
             AppCall::BlockTypes(catalog) => self.block_types.change(connection, |_| catalog),
             AppCall::DebugTemplates(templates) => {
                 self.debug_templates.change(connection, |_| templates)
-            }
-            AppCall::Surface(instance, event) => {
-                app::surface_event(connection, instance, event);
             }
             AppCall::PutAway => {
                 let put_away = app::put_away(connection);
@@ -254,14 +252,15 @@ impl Wire {
 
     fn started(&mut self, started: Started, heard: &mut Vec<Heard>) -> Result<(), String> {
         let op = started.op;
+        let shown = started.parent.and_then(|editor| self.shown.get(&editor));
         let connection = &mut self.connection;
         let call = match embed::Call::accept(connection, started) {
             None => return Ok(()),
             Some(embed::Call::Host(call)) => call,
-            Some(embed::Call::Shell(ShellCall::Tell {
-                instance, messages, ..
-            })) if self.shown.contains(&instance) => {
-                heard.push(Heard::Told(instance, messages));
+            Some(embed::Call::Shell(ShellCall::Tell { messages, .. }))
+                if let Some(instance) = shown =>
+            {
+                heard.push(Heard::Told(*instance, messages));
                 return Ok(());
             }
             Some(embed::Call::Shell(ShellCall::BlockTypes { .. })) => {

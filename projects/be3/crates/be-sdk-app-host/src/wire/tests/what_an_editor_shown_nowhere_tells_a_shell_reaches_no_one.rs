@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use be_sdk_api::ops::guest::{Executor, Serve};
+use be_sdk_api::ops::guest::{Executor, Serve, with_parent};
 use be_sdk_api::shell::guest as shell;
 use be_sdk_api::shell_types::ShellMessage;
 
@@ -16,15 +16,13 @@ fn what_an_editor_shown_nowhere_tells_a_shell_reaches_no_one() {
     let mut wire = Wire::default();
     wire.open(SHOWN, "shown".to_owned(), true);
     wire.open(HEADLESS, "headless".to_owned(), false);
-    let guest = Executor::new(Box::new(|_, _| Serve::Resource {
-        instance: Rc::new(()),
-        on_drop: Box::new(|| Box::pin(async {})),
-    }));
-    guest.enter(|| {
-        for editor in [HEADLESS, SHOWN] {
-            shell::tell(editor, vec![ShellMessage::Details]);
+    let guest = Executor::new(Box::new(|_, editor| {
+        with_parent(editor.op, || shell::tell(vec![ShellMessage::Details]));
+        Serve::Resource {
+            instance: Rc::new(()),
+            on_drop: Box::new(|| Box::pin(async {})),
         }
-    });
+    }));
     let mut heard = Vec::new();
     for _ in 0..3 {
         let mut sent = Vec::new();

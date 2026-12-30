@@ -22,7 +22,6 @@ use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::shell_types::ChildCreation;
 use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::shell_types::ShellMessage;
-use be_sdk_api::shell_types::SurfaceEvent;
 use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -51,8 +50,6 @@ pub enum AppCall {
     DebugTemplates(Vec<be_sdk_api::DebugTemplate>),
     Paintings,
     PutAway,
-    /// What happened to an editor where the host shows it.
-    Surface(EditorInstanceId, SurfaceEvent),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -98,7 +95,6 @@ impl AppCall {
             | Self::Draw { .. }
             | Self::BlockTypes(_)
             | Self::DebugTemplates(_)
-            | Self::Surface(..)
             | Self::PutAway
             | Self::Paintings => false,
         }

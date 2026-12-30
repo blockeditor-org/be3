@@ -50,7 +50,6 @@ fn an_app_asked_to_put_away_answers_once_its_editors_sent_what_they_held() {
                 format: SurfaceFormat::Rgba8Unorm,
                 render: true,
             }),
-            Delivery::New(INSTANCE),
             opening(),
         ],
     );

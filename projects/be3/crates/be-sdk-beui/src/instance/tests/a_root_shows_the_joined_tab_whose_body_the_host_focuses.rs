@@ -1,10 +1,12 @@
 use super::*;
+use be_sdk_api::shell_types::SurfaceEvent;
 
 #[test]
 fn a_root_shows_the_joined_tab_whose_body_the_host_focuses() {
     let (mut session, layout) = joined_then_away();
 
-    session.child_focused(joined_body(&session, 5));
+    let body = joined_body(&session, 5);
+    session.surface_event(SurfaceEvent::ChildFocused(body));
     show_docked(&mut session, WIDE, false);
     assert_eq!(
         layout.focused(),

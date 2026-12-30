@@ -4,8 +4,7 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::accesskit::{ActionRequest, NodeId, TreeUpdate};
 use be_sdk_api::debug::debug::guest as debug;
 use be_sdk_api::ops::guest::Sender;
-use be_sdk_api::shell::guest as shell;
-use be_sdk_api::shell_types::{ActionOf, ShellMessage, ViewEnd};
+use be_sdk_api::shell_types::{ActionOf, ShellMessage, SurfaceEvent, ViewEnd};
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildId, ChildPlacement, ChildPlacements,
     ChildStatus, DockTabPath, EditorContext, EditorInstanceId, EditorReport, EditorShown,
@@ -26,7 +25,7 @@ use crate::app::PaintTarget;
 use crate::app::{Frame, Opening, ShownView, ViewHandler};
 use crate::editor::OwnedEditor;
 use crate::host::Host;
-use crate::toolkit::Toolkit;
+use crate::toolkit::{DragHeard, Toolkit};
 use crate::{Artifact, Creation, Editor, Module, ShellRequest};
 use be_sdk_api::{Insets, ViewRef};
 
@@ -195,10 +194,6 @@ impl EditorSession {
             .unwrap_or_else(|| self.child_anchor(child))
     }
 
-    pub fn dismiss(&self) {
-        self.host.request_dismiss();
-    }
-
     pub(crate) fn set_block_types(&self, catalog: Rc<BlockCatalog>) {
         self.host.set_block_types(catalog);
     }
@@ -295,10 +290,22 @@ impl EditorSession {
         self.shown.hidden
     }
 
-    /// The person ended the full screen it asked for.
-    pub(crate) fn stop_presenting(&mut self) {
-        self.editor.present(false);
-        self.stopped_presenting = true;
+    /// Something happened to it where the host shows it.
+    pub fn surface_event(&mut self, event: SurfaceEvent) {
+        match event {
+            SurfaceEvent::Dismiss => self.host.request_dismiss(),
+            SurfaceEvent::StopPresenting => {
+                self.editor.present(false);
+                self.stopped_presenting = true;
+            }
+            SurfaceEvent::ChildDetails(child) => self.host.push_child_details(child),
+            SurfaceEvent::ChildFocused(child) => self.host.push_child_focus(child),
+            SurfaceEvent::Docks(updates) => self.host.receive_dock_updates(updates),
+            SurfaceEvent::Drag(drag) => self.host.drag_heard(DragHeard::Over(drag)),
+            SurfaceEvent::DragEnded { taken } => {
+                self.host.drag_heard(DragHeard::Ended { taken });
+            }
+        }
     }
 
     pub(crate) fn reveal(&self, at: be_sdk_api::SearchLocation) {
@@ -332,10 +339,6 @@ impl EditorSession {
             let value = looking.then(|| UserActive.encoded());
             self.host.show_presence(None, UserActive::ID, value);
         }
-    }
-
-    pub(crate) fn drag_heard(&self, heard: crate::toolkit::DragHeard) {
-        self.host.drag_heard(heard);
     }
 
     /// Opens it as `kind`, of which the host says `context`.
@@ -613,7 +616,7 @@ impl EditorSession {
         let mut tell: Vec<ShellMessage> = self.take_told();
         self.report_stopped(&mut tell);
         if !tell.is_empty() {
-            shell::tell(instance, tell);
+            crate::asked::tell(instance, tell);
         }
         for opening in self.host.take_watch_openings() {
             opening(&self.host, instance);
@@ -731,14 +734,6 @@ impl EditorSession {
         };
         let used = content.max.to_vec2().max(Vec2::ZERO);
         state.used = Some(vec2(used.x.round(), used.y.round()));
-    }
-
-    pub(crate) fn child_details(&self, child: ChildId) {
-        self.host.push_child_details(child);
-    }
-
-    pub fn child_focused(&self, child: ChildId) {
-        self.host.push_child_focus(child);
     }
 
     pub(crate) fn set_child_statuses(&self, statuses: Vec<ChildStatus>) {

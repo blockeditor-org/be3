@@ -40,7 +40,12 @@ fn an_editor_closed_before_the_app_was_told_of_it_is_never_sent() {
     run.session.start(0);
     let input =
         |editor: u64| AppCall::Input(AppInput::Batch(InputBatch::new(ScreenId(editor), false)));
-    let dismiss = |editor| AppCall::Surface(EditorInstanceId(editor), SurfaceEvent::Dismiss);
+    let dismiss = |editor| {
+        AppCall::Input(AppInput::Surface {
+            instance: EditorInstanceId(editor),
+            event: SurfaceEvent::Dismiss,
+        })
+    };
     run.open_once_started(EditorInstanceId(7));
     run.open_once_started(EditorInstanceId(8));
     let queued = run.queue([

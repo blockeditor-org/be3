@@ -31,7 +31,7 @@ impl GuestEditor for Open {
 impl Guest for App {
     type Editor = Open;
 
-    fn new_editor(&self, _: OpId, _: EditorInstanceId, _: String) -> Open {
+    fn new_editor(&self, _: OpId, _: String) -> Open {
         Open(Rc::clone(&self.0))
     }
 
@@ -40,10 +40,6 @@ impl Guest for App {
             .borrow_mut()
             .push(format!("{} screens", screens.len()));
         Box::pin(std::future::ready(()))
-    }
-
-    fn surface_event(&self, _: EditorInstanceId, _: SurfaceEvent) -> LocalFuture<()> {
-        unreachable!("nothing happens to it")
     }
 
     fn configure(&self, _: u64) -> LocalFuture<()> {
