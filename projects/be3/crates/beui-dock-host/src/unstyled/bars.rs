@@ -1037,17 +1037,6 @@ impl Look {
         }
     }
 
-    /// Where it is, over what it would lie beside.
-    fn over(self) -> Self {
-        match self {
-            Look::At(place) if place.placement.is_beside() => Look::At(BarPlace {
-                placement: DockBarPlacement::Over(place.placement.edge(), place.placement.align()),
-                ..place
-            }),
-            look => look,
-        }
-    }
-
     /// Whether a bar lies along another direction here than it is `drawn` along.
     fn turns(self, drawn: Option<&BarDrawn>) -> bool {
         match (drawn, self.placement()) {
@@ -1175,12 +1164,7 @@ impl Lifting {
                 if bodies.with(|bodies| bodies.get(&bar) == Some(&BarDrawn::Unmeasured)) {
                     return Some(Look::Nowhere);
                 }
-                let look =
-                    names.with(|displays| state.with(|state| Look::of(state, bar, displays)));
-                match bodies.with(|bodies| bodies.get(&bar) == Some(&BarDrawn::Lent)) {
-                    true => look.map(Look::over),
-                    false => look,
-                }
+                names.with(|displays| state.with(|state| Look::of(state, bar, displays)))
             };
             let looks = bars.into_iter().filter_map(|bar| Some((bar, look(bar)?)));
             looks.collect::<Vec<(TabId, Look)>>()
