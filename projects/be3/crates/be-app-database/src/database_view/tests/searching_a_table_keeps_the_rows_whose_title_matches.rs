@@ -11,7 +11,10 @@ fn searching_a_table_keeps_the_rows_whose_title_matches() {
         fixture.set(row, name, DatabaseValue::String(title.into()));
         fixture.set(row, count, DatabaseValue::Number(row as f64));
     }
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Spreadsheet));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::Spreadsheet,
+    ));
     let (apples, pineapples) = (fixture.row(0), fixture.row(2));
 
     fixture.harness.click("database-view.search");

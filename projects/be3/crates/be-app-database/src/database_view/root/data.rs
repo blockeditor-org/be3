@@ -8,21 +8,24 @@ use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block::{PrefixRegistry, PrefixRegistryContent, normal_prefix};
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::Edit;
+use be_sdk_beui::be_block_content::be_block_model::{FieldRef, List, Model, ReadWhole};
 use be_sdk_beui::be_block_content::{Misread, ObjectId};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
-    BlockFilter, ContentProjection, Editor, EditorExt, LiveExt, NewBlock, OpenRequest,
+    BlockFilter, ContentProjection, Editor, EditorExt, LiveExt, NewBlock, Objects, OpenRequest,
     RelatedContent, SettingsExt,
 };
 use be_sdk_database::DatabaseBlockPickRequest;
-use be_sdk_database::{relation_targets, watch_inverses, watch_row_labels};
+use be_sdk_database::{
+    relation_targets, watch_fields, watch_inverses, watch_row_labels, watch_title,
+};
 use be_type_database::database::Inverse;
 use be_type_database::database::{
     CellValue, Database, DatabaseContent, DatabaseRow, DatabaseValue, Made, RowRef, cells_of,
     stored,
 };
-use be_type_database::database_schema::{DatabaseField, DatabaseSchemaContent};
+use be_type_database::database_schema::{DatabaseField, defaults};
 use be_type_database::database_view::{
     ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind, SortDirection, ViewFilter,
 };
@@ -76,12 +79,69 @@ impl Placing {
     }
 }
 
+/// Where the view shown is kept: the table's own in the table, any other in a block of its own.
+#[derive(Clone, Copy)]
+enum Kept {
+    Table(ContentProjection<DatabaseContent>),
+    Block(ContentProjection<DatabaseViewContent>),
+}
+
+impl Kept {
+    fn id(self) -> ObjectId {
+        match self {
+            Self::Table(_) => Database::VIEW_ID,
+            Self::Block(_) => ObjectId::ROOT,
+        }
+    }
+
+    fn field<F>(self, field: FieldRef<DatabaseView, F>) -> Memo<F>
+    where
+        F: ReadWhole + Clone + PartialEq + 'static,
+    {
+        match self {
+            Self::Table(table) => table.field(self.id(), field),
+            Self::Block(view) => view.field(self.id(), field),
+        }
+    }
+
+    fn column(self, field: FieldRef<DatabaseView, Option<ColumnRef>>) -> Memo<Option<Uuid>> {
+        let column = self.field(field);
+        create_memo(move || column.get().map(ColumnRef::id))
+    }
+
+    fn objects<T: Model + 'static>(
+        self,
+        field: FieldRef<DatabaseView, List<T>>,
+    ) -> Memo<Objects<T>> {
+        match self {
+            Self::Table(table) => table.objects(self.id(), field),
+            Self::Block(view) => view.objects(self.id(), field),
+        }
+    }
+
+    fn operate(self, edit: Edit) {
+        match self {
+            Self::Table(table) => table.operate(edit),
+            Self::Block(view) => view.operate(edit),
+        }
+    }
+
+    fn edit(self, edit: impl FnOnce(&DatabaseView) -> Edit) {
+        let view = match self {
+            Self::Table(table) => table.read(|table| table.read::<DatabaseView>(self.id())),
+            Self::Block(view) => view.read(|view| view.read::<DatabaseView>(self.id())),
+        };
+        if let Ok(Some(view)) = view {
+            self.operate(edit(&view));
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct ViewData {
     editor: Editor,
-    view: ContentProjection<DatabaseViewContent>,
+    view: Kept,
     database: RelatedContent<DatabaseContent>,
-    pub schema_id: Memo<Option<Uuid>>,
     pub database_id: Memo<Option<Uuid>>,
     pub inverses: Memo<Vec<Inverse>>,
     /// Each row as the database's content holds it, under a signal of its own.
@@ -118,17 +178,28 @@ pub struct ViewData {
     pub read_only: Memo<bool>,
     pub reorderable: Memo<bool>,
     pub sharing_prefix: Memo<Vec<Uuid>>,
+    /// Whether the table's fields are shown beside it, to change them.
+    pub fields_open: Signal<bool>,
 }
 
 impl ViewData {
-    pub fn new(editor: Editor) -> Data {
-        let view = editor.content_signal::<DatabaseViewContent>(editor.block_id());
-        let database_ref = view.field(ObjectId::ROOT, DatabaseView::DATABASE);
-        let database_id = create_memo(move || database_ref.get().map(Uuid::from));
+    /// The view of its own of the table `editor` is of.
+    pub fn of_table(editor: Editor) -> Data {
+        let table = editor.block_id();
+        let view = Kept::Table(editor.content_signal(table));
+        Self::new(editor, view, create_memo(move || Some(table)))
+    }
+
+    /// The view that is the block `editor` is of.
+    pub fn of_view(editor: Editor) -> Data {
+        let view = Kept::Block(editor.content_signal(editor.block_id()));
+        let database = view.field(DatabaseView::DATABASE);
+        let database = create_memo(move || database.get().map(Uuid::from));
+        Self::new(editor, view, database)
+    }
+
+    fn new(editor: Editor, view: Kept, database_id: Memo<Option<Uuid>>) -> Data {
         let database = RelatedContent::<DatabaseContent>::following(editor, database_id);
-        let schema_ref = database.field(ObjectId::ROOT, Database::SCHEMA);
-        let schema_id = create_memo(move || schema_ref.get().map(Uuid::from));
-        let schema = RelatedContent::<DatabaseSchemaContent>::following(editor, schema_id);
 
         let rows = database.keyed(ObjectId::ROOT, Database::ROWS);
         let found_inverses = watch_inverses(editor, database_id);
@@ -136,19 +207,18 @@ impl ViewData {
         let prefix = database.field(ObjectId::ROOT, Database::PREFIX);
         let prefix = create_memo(move || prefix.get());
         let sharing_prefix = keep_registered(editor, database_id, prefix);
-        let title_field = schema.project(|schema| schema.root().title_field());
-        let title_field = create_memo(move || title_field.get());
-        let fields = schema.project(|schema| schema.root().fields());
+        let own_fields = watch_fields(database.objects(ObjectId::ROOT, Database::FIELDS));
+        let named = database.field(ObjectId::ROOT, Database::TITLE);
+        let title_field = watch_title(own_fields, named);
         let fields = create_memo(move || {
-            let mut fields = fields.get();
+            let mut fields = own_fields.get();
             fields.extend(
                 inverses.with(|inverses| inverses.iter().map(Inverse::field).collect::<Vec<_>>()),
             );
             fields
         });
-        let kind = view.field(ObjectId::ROOT, DatabaseView::KIND);
-        let kind = create_memo(move || kind.get());
-        let sorts = view.objects(ObjectId::ROOT, DatabaseView::SORTS);
+        let kind = view.field(DatabaseView::KIND);
+        let sorts = view.objects(DatabaseView::SORTS);
         let sorts = create_memo(move || {
             sorts.with(|sorts| {
                 let sorts = sorts.iter().filter_map(|(_, sort)| sort.read());
@@ -156,9 +226,8 @@ impl ViewData {
             })
         });
         let sort = create_memo(move || sorts.with(|sorts| sorts.first().copied()));
-        let group_by = view.field(ObjectId::ROOT, DatabaseView::GROUP_BY);
-        let group_by = create_memo(move || group_by.get().map(ColumnRef::id));
-        let hidden = view.field(ObjectId::ROOT, DatabaseView::HIDDEN);
+        let group_by = view.column(DatabaseView::GROUP_BY);
+        let hidden = view.field(DatabaseView::HIDDEN);
         let hidden_fields = create_memo(move || {
             hidden
                 .get()
@@ -166,19 +235,13 @@ impl ViewData {
                 .map(|column| column.id())
                 .collect::<Vec<Uuid>>()
         });
-        let show_empty_groups = view.field(ObjectId::ROOT, DatabaseView::SHOW_EMPTY_GROUPS);
-        let show_empty_groups = create_memo(move || show_empty_groups.get());
-        let defaults = schema.project(|schema| schema.root().defaults());
-        let defaults = create_memo(move || defaults.get());
-        let scatter_x = view.field(ObjectId::ROOT, DatabaseView::SCATTER_X);
-        let scatter_x = create_memo(move || scatter_x.get().map(ColumnRef::id));
-        let scatter_y = view.field(ObjectId::ROOT, DatabaseView::SCATTER_Y);
-        let scatter_y = create_memo(move || scatter_y.get().map(ColumnRef::id));
-        let calendar_start = view.field(ObjectId::ROOT, DatabaseView::CALENDAR_START);
-        let calendar_start = create_memo(move || calendar_start.get().map(ColumnRef::id));
-        let calendar_end = view.field(ObjectId::ROOT, DatabaseView::CALENDAR_END);
-        let calendar_end = create_memo(move || calendar_end.get().map(ColumnRef::id));
-        let filter_items = view.objects(ObjectId::ROOT, DatabaseView::FILTERS);
+        let show_empty_groups = view.field(DatabaseView::SHOW_EMPTY_GROUPS);
+        let defaults = create_memo(move || own_fields.with(|fields| defaults(fields)));
+        let scatter_x = view.column(DatabaseView::SCATTER_X);
+        let scatter_y = view.column(DatabaseView::SCATTER_Y);
+        let calendar_start = view.column(DatabaseView::CALENDAR_START);
+        let calendar_end = view.column(DatabaseView::CALENDAR_END);
+        let filter_items = view.objects(DatabaseView::FILTERS);
         let filter_items = create_memo(move || {
             filter_items.with(|items| {
                 items
@@ -321,7 +384,6 @@ impl ViewData {
             editor,
             view,
             database,
-            schema_id,
             database_id,
             inverses,
             rows,
@@ -354,6 +416,7 @@ impl ViewData {
             read_only,
             reorderable,
             sharing_prefix,
+            fields_open: create_signal(false),
         }
     }
 
@@ -429,24 +492,22 @@ impl ViewData {
         self.selected.set(None);
     }
 
+    /// The view in the content `operate_view` edits.
+    pub fn view_id(&self) -> ObjectId {
+        self.view.id()
+    }
+
     pub fn operate_view(&self, edit: Edit) {
         self.view.operate(edit);
     }
 
     pub fn sort_by(&self, sort: Option<(ColumnRef, SortDirection)>) {
-        let edit = self.view.read(|view| view.root().set_sort(sort));
-        if let Ok(edit) = edit {
-            self.view.operate(edit);
-        }
+        self.view.edit(|view| view.set_sort(self.view_id(), sort));
     }
 
     pub fn set_hidden(&self, column: ColumnRef, hidden: bool) {
-        let edit = self
-            .view
-            .read(|view| view.root().set_hidden(column, hidden));
-        if let Ok(edit) = edit {
-            self.view.operate(edit);
-        }
+        self.view
+            .edit(|view| view.set_hidden(self.view_id(), column, hidden));
     }
 
     pub fn set_search(&self, query: String) {
@@ -510,17 +571,17 @@ impl ViewData {
     }
 
     pub fn open_view(&self, view: Uuid) {
+        let shown = match self.database_id.get_untracked() == Some(view) {
+            true => DatabaseContent::CONTENT_TYPE,
+            false => DatabaseViewContent::CONTENT_TYPE,
+        };
         if view != self.editor.block_id() {
-            self.editor
-                .open(OpenRequest::of(view, DatabaseViewContent::CONTENT_TYPE));
+            self.editor.open(OpenRequest::of(view, shown));
         }
     }
 
-    pub fn open_schema(&self) {
-        if let Some(schema) = self.schema_id.get_untracked() {
-            self.editor
-                .open(OpenRequest::of(schema, DatabaseSchemaContent::CONTENT_TYPE));
-        }
+    pub fn table(&self) -> RelatedContent<DatabaseContent> {
+        self.database
     }
 
     pub fn open_page(&self, row: ObjectId) {
@@ -910,28 +971,29 @@ fn watch_database_blocks<T: Clone + PartialEq + Default + 'static>(
     create_memo(move || found.get())
 }
 
+/// The table, which shows its own view, then the views of it that are blocks.
 fn watch_views(editor: Editor, database_id: Memo<Option<Uuid>>) -> Memo<Vec<(Uuid, String)>> {
     let own = editor.block_id();
-    watch_database_blocks(editor, database_id, BlockQuery::Backrefs, move |backrefs| {
-        let mut found: Vec<(Uuid, String)> = backrefs
-            .into_iter()
-            .filter(|info| info.block_type == DatabaseViewContent::CONTENT_TYPE)
-            .map(|info| (info.id, info.name().unwrap_or_default()))
-            .collect();
-        if found.iter().all(|(id, _)| *id != own) {
-            found.insert(0, (own, String::new()));
+    let blocks = watch_database_blocks(editor, database_id, BlockQuery::Backrefs, |backrefs| {
+        let views = backrefs.into_iter();
+        let views = views.filter(|info| info.block_type == DatabaseViewContent::CONTENT_TYPE);
+        let named = views.map(|info| (info.id, info.name().unwrap_or_default()));
+        named.collect::<Vec<(Uuid, String)>>()
+    });
+    create_memo(move || {
+        let table = database_id.get();
+        let mut views: Vec<(Uuid, String)> = Vec::new();
+        views.extend(table.map(|table| (table, "All".to_owned())));
+        views.extend(blocks.get());
+        if views.iter().all(|(id, _)| *id != own) {
+            views.push((own, String::new()));
         }
-        found.sort_by_key(|(id, _)| *id != own);
-        let count = found.len();
-        for (index, (_, name)) in found.iter_mut().enumerate() {
+        for (index, (_, name)) in views.iter_mut().enumerate() {
             if name.trim().is_empty() {
-                *name = match count {
-                    1 => "All".to_owned(),
-                    _ => format!("View {}", index + 1),
-                };
+                *name = format!("View {}", index + 1);
             }
         }
-        found
+        views
     })
 }
 

@@ -79,7 +79,7 @@ another holds. Block data can name a block of
 another type than it is held as: asked for so, it reads as failed (`Pending::Failed`),
 held by no cache, and the projection held goes on taking the block's updates.
 `RelatedContent::<C>::following(editor, memo)` follows whichever block a memo names (a
-database view follows its database and schema). Revision previews and blocks
+database view follows its table). Revision previews and blocks
 still uploading are answered with a host-made `Snapshot` with no session
 state. An exporter reads its source through `OwnedEditor::reading`, an editor
 on a block not its instance's own, and an artifact instance writes what it
