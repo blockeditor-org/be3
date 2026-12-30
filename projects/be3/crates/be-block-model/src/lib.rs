@@ -355,7 +355,8 @@ impl Change {
     pub fn remove_if<M: Model>(object: ObjectId, expected: &M) -> Self {
         let mut written = Vec::new();
         expected.write(object, None, &mut written);
-        let (_, expected) = written.swap_remove(0);
+        assert_eq!(written.len(), 1, "it holds no other object");
+        let (_, expected) = written.remove(0);
         Self::RemoveIf {
             object,
             expected: expected.fields,

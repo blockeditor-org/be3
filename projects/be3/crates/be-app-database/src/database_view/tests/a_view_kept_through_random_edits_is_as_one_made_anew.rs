@@ -97,7 +97,7 @@ impl Edited {
         let held = content.rows.get(row).map(|held| (**held).clone());
         // One put in by the same edit is not there yet.
         let held = held.unwrap_or_default();
-        held.set_cell(row, self.fixture.fields[field], value)
+        held.set_cell(row, self.fixture.fields[field], value, Made::default())
     }
 
     /// Cells set, and no row put in, moved or removed, which would sort them all again.

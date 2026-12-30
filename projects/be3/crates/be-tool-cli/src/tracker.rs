@@ -1444,7 +1444,8 @@ impl<S: ObjectStore> Tracker<S> {
         }
         if field.field_type == DatabaseFieldType::Relation && field.relation_options.multiple {
             let wanted = self.wanted_links(current, field, assignment, labels)?;
-            return Ok(current.set_links(row, field.id, &wanted));
+            let links = Some(CellValue::Links(wanted));
+            return Ok(current.set_cell(row, field.id, links, self.made()));
         }
         let value = match assignment.change {
             Change::Set => self.value(field, &assignment.value, labels)?,
@@ -1462,7 +1463,7 @@ impl<S: ObjectStore> Tracker<S> {
                 ));
             }
         };
-        Ok(current.set_cell(row, field.id, value))
+        Ok(current.set_cell(row, field.id, value, self.made()))
     }
 
     fn wanted_links(
@@ -1937,7 +1938,13 @@ impl<S: ObjectStore> Tracker<S> {
                     first = content.field(row, DatabaseRow::PAGE).map(|page| page.0);
                     Ok(match first {
                         Some(_) => Vec::new(),
-                        None => vec![Database::set_page(row, Some(page))],
+                        None => {
+                            let held = content.read::<DatabaseRow>(row).unwrap_or_default();
+                            vec![
+                                Database::set_page(row, Some(page)),
+                                held.filled(row, self.made()),
+                            ]
+                        }
                     })
                 })
                 .await?;

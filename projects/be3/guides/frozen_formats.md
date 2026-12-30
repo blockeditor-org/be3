@@ -112,6 +112,10 @@ A frozen format changes only by adding to it:
   `#[schema(critical)]` field, which a `Model`'s field may be too: an older build then says that it
   does not read the object, and locks it. A `Model` takes no `gains_critical`, as it keeps what it
   does not know, so nothing but this rule holds one to it.
+- **An entry of a `Map` is a key and a value only**: an older build drops a field beside them, so
+  what an entry gains comes as a variant of its value or as a second map, and a key's struct is
+  `#[schema(gains_critical)]`, or two keys could become one. An entry that is malformed, or a key
+  given twice, leaves the whole map unread, not that entry alone.
 - **What a new field says is checked as it is read**, never taken as checked when it was accepted:
   an older build keeps and passes on a field it does not know, and could not check it.
 - **Keys and sealing.** Never change how an existing key is derived, a nonce

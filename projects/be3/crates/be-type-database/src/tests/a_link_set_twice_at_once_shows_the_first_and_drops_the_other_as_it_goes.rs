@@ -16,7 +16,12 @@ fn a_link_set_twice_at_once_shows_the_first_and_drops_the_other_as_it_goes() {
         let held = content.read::<DatabaseRow>(row).unwrap();
         edited(
             content,
-            [held.set_cell(row, parent, Some(CellValue::Links(vec![link])))],
+            [held.set_cell(
+                row,
+                parent,
+                Some(CellValue::Links(vec![link])),
+                Made::default(),
+            )],
         )
     };
     let shown = |content: &DatabaseContent| {

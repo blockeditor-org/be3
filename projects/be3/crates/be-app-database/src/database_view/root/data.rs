@@ -713,7 +713,7 @@ impl ViewData {
         let held = self
             .database
             .read(|database| database.read::<DatabaseRow>(row))??;
-        Some(held.set_cell(row, field, value))
+        Some(held.set_cell(row, field, value, self.made()))
     }
 
     pub fn set_prefix(&self, prefix: String) {
@@ -731,7 +731,14 @@ impl ViewData {
         let page = self.editor.create_block(
             NewBlock::of(&TextBlock::new("").content(), BlockParent::Block(database)).named(name),
         );
-        self.database.operate(Database::set_page(row, Some(page)));
+        let mut edit = Database::set_page(row, Some(page));
+        let held = self
+            .database
+            .read(|database| database.read::<DatabaseRow>(row));
+        if let Some(held) = held.flatten() {
+            edit.0.extend(held.filled(row, self.made()).0);
+        }
+        self.database.operate(edit);
         Some(page)
     }
 

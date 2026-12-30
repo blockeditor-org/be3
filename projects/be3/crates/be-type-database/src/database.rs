@@ -26,7 +26,7 @@ pub struct DatabaseColor {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, drops_unknown = "it is compared whole, and part of a key")]
+#[schema(unfrozen, gains_critical)]
 pub struct RowRef {
     #[schema(with = BlockRef)]
     pub database: Uuid,
@@ -85,7 +85,7 @@ impl CellValue {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, drops_unknown = "it is a key")]
+#[schema(unfrozen, gains_critical)]
 pub struct RowLink {
     pub field: Uuid,
     pub target: RowRef,
@@ -173,11 +173,15 @@ pub struct DatabaseRow {
     pub values: Map<Uuid, DatabaseValue>,
     pub links: Links,
     pub page: Option<BlockRef>,
-    /// No edit changes it. None if whoever made the row did not say.
+    /// Set as the row is first filled (`DatabaseRow::filled`), and changed by no edit since. None
+    /// for a blank row, or if whoever filled it did not say.
     pub made: Option<Made>,
 }
 
 /// When and by whom a row was made, as whoever made it says. A copy of the row keeps it.
+///
+/// The account is one of the organization the row was made in: an imported file, or a copy in
+/// another organization, may name one that nobody there knows.
 #[derive(Clone, Debug, Default, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Made {
@@ -244,16 +248,38 @@ impl DatabaseRow {
             .collect()
     }
 
-    /// The edit that has `field` of this row, `row`, hold `cell`.
-    pub fn set_cell(&self, row: ObjectId, field: Uuid, cell: Option<CellValue>) -> Edit {
-        match cell {
-            Some(CellValue::Value(value)) => Database::set_value(row, field, Some(&value)),
-            Some(CellValue::Links(links)) => self.set_links(row, field, &links),
-            None => {
-                let mut edit = Database::set_value(row, field, None);
-                edit.0.extend(self.set_links(row, field, &[]).0);
-                edit
+    /// The edit that has `field` of this row, `row`, hold `cell`, which makes a blank row as `made`
+    /// says.
+    pub fn set_cell(
+        &self,
+        row: ObjectId,
+        field: Uuid,
+        cell: Option<CellValue>,
+        made: Made,
+    ) -> Edit {
+        let (mut edit, more) = match cell {
+            Some(CellValue::Value(value)) => (
+                Database::set_value(row, field, Some(&value)),
+                self.filled(row, made),
+            ),
+            Some(CellValue::Links(links)) => {
+                (self.set_links(row, field, &links), self.filled(row, made))
             }
+            None => (
+                Database::set_value(row, field, None),
+                self.set_links(row, field, &[]),
+            ),
+        };
+        edit.0.extend(more.0);
+        edit
+    }
+
+    /// The edit, along with one that fills this row, `row`, that says it was `made`: none unless it
+    /// is blank.
+    pub fn filled(&self, row: ObjectId, made: Made) -> Edit {
+        match *self == Self::default() {
+            true => Self::MADE.set(row, &Some(made)).into(),
+            false => Edit::default(),
         }
     }
 
@@ -596,8 +622,8 @@ impl Database {
         edit
     }
 
-    /// The edit that sets `field` of the row at `row`: a row past the end is made, with those
-    /// before it, as `made` says, and a cell emptied takes the blank rows it leaves at the end
+    /// The edit that sets `field` of the row at `row`: a row past the end is made as `made` says,
+    /// with those before it blank, and a cell emptied takes the blank rows it leaves at the end
     /// with it.
     pub fn set_cell(
         content: &DatabaseContent,
@@ -610,7 +636,7 @@ impl Database {
         if let Some(existing) = rows.get(row).copied() {
             let held = content.read::<DatabaseRow>(existing).unwrap_or_default();
             let emptied = cell.is_none();
-            let mut edit = held.set_cell(existing, field, cell);
+            let mut edit = held.set_cell(existing, field, cell, made);
             if emptied {
                 let empty_after = |id: ObjectId| {
                     let values = content.field(id, DatabaseRow::VALUES);
@@ -631,10 +657,7 @@ impl Database {
         let Some(cell) = cell else {
             return Edit::default();
         };
-        let blank = DatabaseRow {
-            made: Some(made),
-            ..DatabaseRow::default()
-        };
+        let blank = DatabaseRow::default();
         let mut changes = Vec::new();
         let mut last = rows.last().copied();
         for _ in rows.len()..=row {
@@ -644,7 +667,7 @@ impl Database {
             last = Some(id);
         }
         if let Some(id) = last {
-            let filled = DatabaseRow::default().set_cell(id, field, Some(cell));
+            let filled = blank.set_cell(id, field, Some(cell), made);
             changes.extend(filled.0);
         }
         changes.into_iter().collect()
