@@ -903,14 +903,14 @@ impl AnyDockingLayout {
         spec.bars
             .iter()
             .filter_map(|bar| {
-                let (key, like) = match found.bars.get(&bar.bar) {
-                    Some((key, like, _)) => (key.clone(), *like),
+                let (key, like, lent) = match found.bars.get(&bar.bar) {
+                    Some((key, like, _)) => (key.clone(), *like, false),
                     None => {
                         let (joined, held) = found.foreign.get(&bar.bar)?;
                         let declaration = joined.declaration.borrow();
                         let declared = declaration.as_ref()?.bar(*held)?;
                         let (host, _) = inner.registry.foreign.borrow().inner(bar.bar)?;
-                        (self.path(host, &declared.key)?, None)
+                        (self.path(host, &declared.key)?, None, declared.lent)
                     }
                 };
                 let owner = match bar.owner {
@@ -924,6 +924,7 @@ impl AnyDockingLayout {
                     placement: bar.placement,
                     display: bar.home.clone(),
                     like,
+                    lent,
                 })
             })
             .collect()

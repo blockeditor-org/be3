@@ -51,12 +51,15 @@ pub fn DockBarRoom(
     drawn: Option<Memo<Option<Direction>>>,
 ) -> NodeId {
     let (child, path) = shown;
+    let bar = create_memo(move || {
+        heard.track();
+        let docks = untrack(|| docks.borrow().declared(child));
+        docks.and_then(|declaration| declaration.bar(&path).cloned())
+    });
     // The bar's size as it measured, the direction it did along, and whether something opened from it
     // shows.
     let declared = create_memo(move || {
-        heard.track();
-        let bar = untrack(|| docks.borrow().declared(child))
-            .and_then(|declaration| declaration.bar(&path).cloned());
+        let bar = bar.get();
         let size = bar
             .as_ref()
             .map(|bar| bar.size)
@@ -72,10 +75,13 @@ pub fn DockBarRoom(
     let placement = create_memo(move || Some(control.as_ref()?.placement()));
     let direction = create_memo(move || Some(control.as_ref()?.direction()));
     let measured = create_memo(move || declared.get().0.is_some());
+    let lent = create_memo(move || bar.with(|bar| bar.as_ref().is_some_and(|bar| bar.lent)));
     create_effect(move || {
-        let drawn = match measured.get() {
-            true => drawn.and_then(|drawn| drawn.get()).map(BarDrawn::Along),
-            false => Some(BarDrawn::Unmeasured),
+        let along = drawn.map(|drawn| drawn.get());
+        let drawn = match (measured.get(), along) {
+            (false, _) => Some(BarDrawn::Unmeasured),
+            (true, Some(None)) => lent.get().then_some(BarDrawn::Lent),
+            (true, along) => along.flatten().map(BarDrawn::Along),
         };
         if let Some(control) = control {
             untrack(|| control.body_drawn(drawn));
