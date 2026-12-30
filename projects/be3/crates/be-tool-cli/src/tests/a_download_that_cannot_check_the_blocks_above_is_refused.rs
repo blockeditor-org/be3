@@ -70,12 +70,16 @@ async fn a_download_that_cannot_check_the_blocks_above_is_refused() {
         tracker.peer(),
         database,
         be_host_stack::apps::exported_whole,
+        be_block_type_host::transfer::For::File,
         &mut *tracker.types().await,
     )
     .await;
     match collected {
-        Err(error) => assert!(error.is_unreachable(), "{error}"),
-        Ok(blocks) => panic!("{} blocks were exported", blocks.len()),
+        Err(be_block_type_host::transfer::NotCollected::Failed(error)) => {
+            assert!(error.is_unreachable(), "{error}")
+        }
+        Err(error) => panic!("{error}"),
+        Ok(read) => panic!("{} blocks were exported", read.blocks.len()),
     }
     harness.stop().await;
 }

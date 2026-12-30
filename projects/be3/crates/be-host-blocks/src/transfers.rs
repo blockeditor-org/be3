@@ -8,7 +8,7 @@
 
 use be_block_content::{BlockMove, ChildChange, DeletedFrom, Misread, MoveStep, MovedBlock};
 use be_block_graph::BlockParent;
-use be_host_stack::{ChildAnswer, ChildChanged, Refusal};
+use be_host_stack::{ChildAnswer, ChildChanged, Copying, Refusal};
 use be_sdk_api::Stepped;
 use uuid::Uuid;
 
@@ -91,19 +91,6 @@ fn reorder_child(host: &impl TransferHost, order: Reordering) -> Option<ChildCha
         after: order.after,
     };
     change_child(host, order.parent, change)
-}
-
-/// Puts a new copy of the child `source` in its place in `container` (Unlink), answering the
-/// copy's id and what the type did (`be_host_stack::replace_with_copy`), none while the type or
-/// the source is not known yet.
-fn copy_in_place(
-    host: &impl TransferHost,
-    container: Uuid,
-    source: Uuid,
-) -> Option<(Uuid, ChildChanged)> {
-    let copy = Uuid::now_v7();
-    be_host_stack::replace_with_copy(container, host.block_type_of(container)?, source, copy)
-        .map(|answer| (copy, answer))
 }
 
 /// The account's Unfiled once the graph has it at the root.
@@ -440,7 +427,11 @@ impl Transfers {
             be_host_stack::placing(transfer.child, false);
         }
         self.reorders.clear();
-        self.copies.clear();
+        for copy in self.copies.drain(..) {
+            if let CopyStage::Replacing { copy_id, .. } = copy.stage {
+                be_host_stack::placing(copy_id, false);
+            }
+        }
         self.steps.clear();
         for group in self.groups.drain(..) {
             (group.reply)(Stepped::Never);
@@ -541,7 +532,8 @@ impl Transfers {
     pub fn stages(&self) -> String {
         let copies = self.copies.iter().map(|copy| {
             match copy.stage {
-                CopyStage::Duplicate => "a copy to duplicate",
+                CopyStage::Asked => "a copy to make",
+                CopyStage::Copying(_) => "a copy being made",
                 CopyStage::Replacing { .. } => "a copy replacing",
             }
             .to_owned()
@@ -1606,9 +1598,9 @@ impl Transfers {
     }
 
     /// Queues putting a copy of `source` in its place in `container` (Unlink). Only the
-    /// container is checked: not that it holds `source`, nor that the account may view
-    /// `source`, which its type and the stack's `duplicate` answer for. Acceptable while apps are
-    /// trusted (projects/be3/guides/apps/host_services.md).
+    /// container is checked, that it can be edited and still names `source`: the stack's `copy`
+    /// answers for whether the account may view that. Acceptable while apps are trusted
+    /// (projects/be3/guides/apps/host_services.md).
     pub(crate) fn queue_copy(
         &mut self,
         host: &mut impl TransferHost,
@@ -1634,7 +1626,7 @@ impl Transfers {
         self.copies.push(PendingCopy {
             source,
             container,
-            stage: CopyStage::Duplicate,
+            stage: CopyStage::Asked,
             stalled_since: None,
         });
     }
@@ -1642,71 +1634,97 @@ impl Transfers {
     fn process_copies_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {
         let pending = std::mem::take(&mut self.copies);
         for mut copy in pending {
-            if let CopyStage::Duplicate = copy.stage {
-                // Until the source and the container's type are known, it waits, but not for
-                // ever.
-                let known =
-                    ensure_container(host, copy.source) && ensure_container(host, copy.container);
-                let replace = known
-                    .then(|| children_of(host, copy.container).map(|children| children.replace))
+            if let CopyStage::Asked = copy.stage {
+                // Until the container's type is known, it waits, but not for ever.
+                let known = ensure_container(host, copy.container)
+                    .then(|| children_of(host, copy.container))
                     .flatten();
-                if replace.is_none() {
-                    if stalled(&mut copy.stalled_since, now) {
-                        refuse_copy(copy.container);
-                    } else {
+                match known.map(|children| children.replace) {
+                    None if !stalled(&mut copy.stalled_since, now) => {
                         self.copies.push(copy);
+                        continue;
                     }
-                    continue;
-                }
-                match replace {
-                    None => unreachable!("an unknown type waited above"),
-                    Some(false) => {
+                    None | Some(false) => {
                         refuse_copy(copy.container);
                         continue;
                     }
                     Some(true) => {}
                 }
-                // The stack makes the copy as the container takes it, before it answers.
-                let replacing = copy_in_place(host, copy.container, copy.source);
-                let Some((copy_id, answer)) = replacing else {
-                    if stalled(&mut copy.stalled_since, now) {
-                        refuse_copy(copy.container);
-                    } else {
-                        self.copies.push(copy);
-                    }
-                    continue;
-                };
-                copy.stage = CopyStage::Replacing { copy_id, answer };
-            }
-            let CopyStage::Replacing { copy_id, answer } = &copy.stage else {
-                unreachable!("copy stage was just set to Replacing")
-            };
-            let copy_id = *copy_id;
-            match answer.answer() {
-                None => {
-                    self.copies.push(copy);
+                let names = be_host_stack::node(copy.container)
+                    .and_then(|container| container.refers_to(copy.source));
+                if names == Some(false) {
+                    let container = name_of(copy.container, "That block");
+                    be_host_base::notices::refuse(format!(
+                        "{container} no longer links to that block, so it wasn't copied."
+                    ));
                     continue;
                 }
-                // Refused before any copy was made: nothing is left behind.
-                Some(ChildAnswer::Refused(why)) => {
+                let copied = be_host_stack::copy_alone(copy.source, copy.container);
+                copy.stage = CopyStage::Copying(copied);
+            }
+            if let CopyStage::Copying(copied) = &copy.stage {
+                let (copy_id, block_type) = match copied.answer() {
+                    None => {
+                        self.copies.push(copy);
+                        continue;
+                    }
+                    Some(Err(why)) => {
+                        let container = name_of(copy.container, "That block");
+                        be_host_base::notices::refuse(format!(
+                            "{container} still links to the original. {why}"
+                        ));
+                        continue;
+                    }
+                    Some(Ok(copied)) => copied,
+                };
+                be_host_stack::placing(copy_id, true);
+                let replace = ChildChange::Replace {
+                    old: copy.source,
+                    new: copy_id,
+                };
+                copy.stage = CopyStage::Replacing {
+                    copy_id,
+                    block_type,
+                    answer: change_child(host, copy.container, replace)
+                        .unwrap_or_else(ChildChanged::refused),
+                };
+            }
+            let CopyStage::Replacing {
+                copy_id,
+                block_type,
+                answer,
+            } = &copy.stage
+            else {
+                unreachable!("copy stage was just set to Replacing")
+            };
+            let Some(answer) = answer.answer() else {
+                self.copies.push(copy);
+                continue;
+            };
+            be_host_stack::placing(*copy_id, false);
+            match answer {
+                // It goes to the trash.
+                ChildAnswer::Refused(why) => {
+                    be_host_stack::set_parent(*copy_id, BlockParent::Detached);
                     match why {
                         Refusal::Type => refuse_copy(copy.container),
                         Refusal::Unread(why) => {
                             refuse_unread(copy.container, "that block", "copied", why);
                         }
                     }
-                    continue;
                 }
-                Some(ChildAnswer::Lost) => continue,
-                Some(ChildAnswer::Made) => {}
-            }
-            // Made: the copy exists, detached, and goes in the container now. A host stopped
-            // before this leaves it detached, and the container still names it.
-            // Placed whether or not its type is known yet: only showing it needs the type.
-            be_host_stack::set_parent(copy_id, BlockParent::Block(copy.container));
-            let made = be_host_stack::node(copy_id).map(|node| node.content_type);
-            if let Some(block_type) = made.or_else(|| host.block_type_of(copy.source)) {
-                host.show_copy(copy.container, copy_id, block_type);
+                // The container may name the copy, so it is not deleted: one that is not named is
+                // in the trash once the container is saved (`Unplaced`).
+                ChildAnswer::Lost => {
+                    let container = name_of(copy.container, "That block");
+                    be_host_base::notices::refuse(format!(
+                        "{container} may still link to the original. If it does, the copy is in \
+                         the trash."
+                    ));
+                }
+                ChildAnswer::Made => {
+                    host.show_copy(copy.container, *copy_id, *block_type);
+                }
             }
         }
     }
@@ -2034,12 +2052,15 @@ struct PendingCopy {
 
 #[derive(Clone)]
 enum CopyStage {
-    Duplicate,
-    /// The container's type was asked to put a copy, `copy_id`, in the original's place: the
-    /// stack makes the copy as the type takes it (`be_host_stack::replace_with_copy`), so a
-    /// refusal leaves no copy behind, and the host places it in the container once it answers.
+    Asked,
+    /// The stack copies the original and what is in it into the container, which does not name
+    /// the copy yet (`be_block_graph::Unplaced`).
+    Copying(Copying),
+    /// All of the copy is kept, and the container's type was asked to put it, `copy_id`, in the
+    /// original's place, so a stop never leaves a container that names a block nowhere.
     Replacing {
         copy_id: Uuid,
+        block_type: Uuid,
         answer: ChildChanged,
     },
 }

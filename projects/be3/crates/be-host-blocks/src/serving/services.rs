@@ -872,20 +872,20 @@ impl Serving {
                 }
                 let answering = self.answering(instance, reply);
                 let created_by = self.created_by();
-                be_host_stack::export(source, move |exported| {
+                be_host_stack::copy(source, parent, created_by, move |copied| {
                     if answering.withdrawn() {
+                        // Nobody is left to place it.
+                        if let Ok((copy, _)) = copied {
+                            be_host_stack::set_parent(copy, be_block_graph::BlockParent::Detached);
+                        }
                         return;
                     }
-                    answering.imported(exported.and_then(|(_, bytes)| {
-                        be_host_stack::import(&bytes, parent, created_by.as_deref()).map(
-                            |(block, block_type)| {
-                                Some(ImportedBlock {
-                                    block_id: block,
-                                    block_type,
-                                    name: None,
-                                })
-                            },
-                        )
+                    answering.imported(copied.map(|(block, block_type)| {
+                        Some(ImportedBlock {
+                            block_id: block,
+                            block_type,
+                            name: None,
+                        })
                     }));
                 });
             }
