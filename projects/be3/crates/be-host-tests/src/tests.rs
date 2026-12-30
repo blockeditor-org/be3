@@ -159,6 +159,7 @@ mod a_second_finger_pinches_a_canvas_only_before_the_first_drags;
 mod a_second_finger_turns_a_pen_stroke_into_a_pinch;
 mod a_second_session_beside_one_with_a_text_open_settles;
 mod a_server_of_another_build_is_said_with_the_update_to_get;
+mod a_server_of_another_build_keeps_nobody_from_what_is_on_the_device;
 mod a_server_slow_to_answer_keeps_the_host_busy_until_it_does;
 mod a_server_whose_gateway_takes_another_token_asks_for_it;
 mod a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions;
@@ -469,6 +470,7 @@ mod under_the_strip_the_root_is_as_in_a_window_that_much_shorter;
 mod unlinking_a_reference_in_a_text_puts_a_copy_in_its_place;
 mod warns_of_a_member_no_invitation_signed_in;
 mod warns_of_an_unverified_escrow_key_and_offers_a_new_recovery_phrase;
+mod what_a_device_lacks_is_said_in_its_place_while_the_server_runs_another_build;
 mod what_a_host_records_of_its_guests_replays_in_a_process_of_its_own;
 mod what_a_keystroke_sends_across_does_not_grow_with_the_texts_length;
 mod what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times;
@@ -1123,6 +1125,9 @@ fn pan_zoom_world(host: &mut HostTest) -> (f32, f32, f32, f32) {
     let scale = (right.0 + right.2 - origin.0) / 820.0;
     (origin.0, origin.1, 880.0 * scale, 580.0 * scale)
 }
+
+/// The toast that says the server runs another build (be-root's `OTHER_BUILD_TOAST`).
+const OTHER_BUILD_TOAST: &str = "#toast.18446744073709551613";
 
 /// Makes an organization named `name` from be-host's own host menu, which opens it.
 fn create_organization(host: &mut HostTest, name: &str) {

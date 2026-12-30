@@ -216,9 +216,8 @@ pub enum OrganizationResult {
     /// The organizations listed, the account's keys, and the server and account they were
     /// listed for, under which they are cached (`workspaces::WorkspaceCache`).
     Loaded(Vec<Organization>, accounts::Keys, (String, Uuid)),
-    /// Those kept, for a server that did not list them, and whether the gateway in front of it
-    /// refused the token this device holds.
-    Cached(Vec<Organization>, bool),
+    /// Those kept, for a server that did not list them, and why it did not.
+    Cached(Vec<Organization>, AccountError),
     Created(Organization),
     Invitation(accounts::Invited),
     Joined(Uuid),
@@ -756,7 +755,7 @@ impl StackState {
                         }
                         Err(error) if !error.invalid_token => match cached.is_empty() {
                             true => Err(error),
-                            false => Ok(OrganizationResult::Cached(cached, error.gateway)),
+                            false => Ok(OrganizationResult::Cached(cached, error)),
                         },
                         Err(error) => Err(error),
                     }
@@ -818,13 +817,16 @@ impl StackState {
         }
         self.pending_organization_request = None;
         match result {
-            Ok(OrganizationResult::Cached(organizations, gateway)) => {
+            Ok(OrganizationResult::Cached(organizations, error)) => {
                 self.organizations = organizations;
                 self.organizations_loaded = true;
                 self.organizations_load_failed = false;
                 self.organizations_cached = true;
-                if gateway && !self.gateway_aside {
+                if error.gateway && !self.gateway_aside {
                     self.begin_reauth(true);
+                }
+                if error.message == be_wasm_stack_api::OTHER_BUILD {
+                    self.organization_error = Some(error.message);
                 }
                 if self.organization.is_some() || self.joining.is_some() {
                     return;

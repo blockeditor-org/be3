@@ -47,7 +47,7 @@ fn sync_label(sync: &SyncState) -> &'static str {
         SyncState::Connecting => "Connecting…",
         SyncState::Syncing => "Syncing changes…",
         SyncState::Offline(_) => "Offline",
-        SyncState::OtherBuild(_) => UPDATE_TO_SYNC,
+        SyncState::OtherBuild(_) => "Different versions",
         SyncState::Failed(_) => "Changes could not sync",
     }
 }
@@ -78,9 +78,7 @@ fn waiting_detail(waiting: u32) -> String {
 fn sync_detail(sync: &SyncState) -> String {
     match sync {
         SyncState::Saved | SyncState::Connecting | SyncState::Syncing => String::new(),
-        SyncState::Offline(waiting) => waiting_detail(*waiting),
-        SyncState::OtherBuild(0) => "The server runs another version".to_owned(),
-        SyncState::OtherBuild(waiting) => waiting_detail(*waiting),
+        SyncState::Offline(waiting) | SyncState::OtherBuild(waiting) => waiting_detail(*waiting),
         SyncState::Failed(error) => error.clone(),
     }
 }
@@ -157,14 +155,15 @@ pub(super) fn HostMenu(
         done.call(());
     };
     let sync = create_memo(move || saving.with(|saving| saving.sync.clone()));
-    let sync_label = create_memo(move || sync.with(sync_label).to_owned());
     let sync_detail = create_memo(move || sync.with(sync_detail));
     let sync_glyph = create_memo(move || sync.with(sync_glyph));
     let update = create_memo(move || {
         let other_build = sync.with(|sync| matches!(sync, SyncState::OtherBuild(_)));
-        other_build
-            .then(|| core.with(|view| view.host.update.clone()))
-            .flatten()
+        other_build.then(|| core.with(RootView::update)).flatten()
+    });
+    let sync_label = create_memo(move || match update.with(Option::is_some) {
+        true => UPDATE_TO_SYNC.to_owned(),
+        false => sync.with(sync_label).to_owned(),
     });
     let unsent = create_memo(move || core.with(|view| view.stack.unsent.len()));
     let has_unsent = create_memo(move || unsent.get() > 0);

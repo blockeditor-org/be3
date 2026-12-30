@@ -446,8 +446,28 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
             <Section title="Create an organization">
                 <CreateOrganization busy={busy} />
             </Section>
-            <be_root_accounts_ui::ErrorText text={error} />
+            <WhyNot error update={create_memo(move || core.with(RootView::update))} />
         </Page>
+    }
+}
+
+/// Why something was not done, with the `update` of the app where that is for the versions.
+#[component]
+fn WhyNot(error: Memo<Option<String>>, update: Memo<Option<Update>>) -> NodeId {
+    let mends = create_memo(move || {
+        let other_build = error.with(|error| error.as_deref() == Some(OTHER_BUILD));
+        other_build.then(|| update.get()).flatten()
+    });
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+            <be_root_accounts_ui::ErrorText text={error} />
+            <Show value={mends}>|mends: ReadSignal<Update>|
+                <Button
+                    label={create_memo(move || mends.with(update_label).to_owned())}
+                    on_click={move || run_update(mends.get_untracked())}
+                />
+            </Show>
+        </List>
     }
 }
 
@@ -973,6 +993,11 @@ pub(super) fn AddAccountDialog(
     let link = create_memo(move || {
         browser.with(|it| it.as_ref().map(|it| it.url.clone()).unwrap_or_default())
     });
+    let update = create_memo(move || {
+        (selection.get() == Some(Keeping::Default))
+            .then(|| core.with(|view| view.host.update.clone()))
+            .flatten()
+    });
     let choose = Callback::new(move |()| selection.set(None));
     view! {
         <Dialog
@@ -1160,7 +1185,7 @@ pub(super) fn AddAccountDialog(
                     <Text color=TextColor::Muted>"Connecting to the server…"</Text>
                 </Show>
                 <Show value={move || error.with(Option::is_some)}>
-                    <be_root_accounts_ui::ErrorText text={error} />
+                    <WhyNot error update />
                 </Show>
             </List>
         </Dialog>

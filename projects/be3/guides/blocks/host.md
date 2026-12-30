@@ -270,7 +270,8 @@ command.
 
 A dropped connection (`Connection::closed`, not the broadcast, which outlives
 the socket) leaves content on screen; the worker backs off (`retry_delay`: seconds, but minutes
-where the server is of another build, `Seen::other_build`, which the root says with how to update,
+where the server is of another build, `Seen::other_build`: it is otherwise offline like any other
+(`ClientError::is_unreachable`), and the root says so in a notice, with how to update where the server is the build's own,
 cut short by `retry_now`, which the host calls as the app comes back to the
 foreground, takes the focus or finds the network changed; a root that reaches
 the stack through its instance relays these, with going to the background and a

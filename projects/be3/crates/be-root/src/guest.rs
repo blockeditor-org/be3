@@ -31,9 +31,9 @@ use be_wasm_root_api::{
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
     CoreView, CoreWait, GatewayToken, HostTask, HostedBlock, HostingStands, InvitationRow,
-    InvitationState, Keeps, MemberRole, MemberRow, NewAccount, OpenableBlock, OrganizationRow,
-    OrganizationsListed, PairingApproval, ProfileRow, RoleChange, SavingState, SecretCommand,
-    ServerAccount, SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit,
+    InvitationState, Keeps, MemberRole, MemberRow, NewAccount, OTHER_BUILD, OpenableBlock,
+    OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, RoleChange, SavingState,
+    SecretCommand, ServerAccount, SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -170,7 +170,7 @@ struct Root {
     /// (`session::clock_ahead_toast`).
     clock_ahead: Rc<Cell<Option<Signal<Option<String>>>>>,
     /// How its host is updated, which the toasts' document offers.
-    update: Rc<Cell<Option<Signal<notices::Updating>>>>,
+    update: Rc<Cell<Option<Signal<Option<notices::Updating>>>>>,
     /// The display settings its host asks to keep, as it said last: kept while the session is
     /// locked, so the question shows once it is unlocked if the host still asks it.
     keep_asking: Rc<RefCell<Option<DisplayQuestion>>>,
@@ -2690,9 +2690,8 @@ async fn hear_opened_links() {
     }
 }
 
-/// What the person is told while the server runs another build (`SyncState::OtherBuild`), and why.
+/// What has this device sync again where its server runs another build (`RootView::update`).
 const UPDATE_TO_SYNC: &str = "Update the app to sync";
-const OTHER_BUILD: &str = "The server runs another version.";
 
 /// What the person presses to `update`.
 fn update_label(update: &Update) -> &'static str {
@@ -2777,7 +2776,7 @@ async fn tell_sync_failures(stack: be_sdk_root::stack::Stack) {
                 told = Some(why);
             }
             SyncState::OtherBuild(_) if told.as_deref() != Some(OTHER_BUILD) => {
-                say_task(TaskSaid::Told(format!("{UPDATE_TO_SYNC}. {OTHER_BUILD}")));
+                say_task(TaskSaid::Told(OTHER_BUILD.to_owned()));
                 told = Some(OTHER_BUILD.to_owned());
             }
             SyncState::Saved => told = None,

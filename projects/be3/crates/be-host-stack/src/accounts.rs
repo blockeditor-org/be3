@@ -44,7 +44,7 @@ impl From<ClientError> for AccountError {
         let gateway = matches!(error, ClientError::Gateway { .. });
         let message = match error {
             ClientError::Refused(_, message) => message,
-            ClientError::Gateway { .. } => told(error),
+            ClientError::Gateway { .. } | ClientError::Incompatible { .. } => told(error),
             other => other.to_string(),
         };
         Self {
@@ -122,8 +122,8 @@ fn told(error: ClientError) -> String {
         }
         ClientError::Gateway { token: false } => "This server needs a gateway token.".to_owned(),
         ClientError::Incompatible { .. } | ClientError::NoBuild(_) => {
-            "This app and the server are different versions. Update them, then try again."
-                .to_owned()
+            eprintln!("be-host: {error}");
+            be_wasm_stack_api::OTHER_BUILD.to_owned()
         }
         ClientError::Refused(_, message) => message,
         error if error.is_unreachable() => {
