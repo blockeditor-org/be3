@@ -86,7 +86,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         })
     });
     create_effect(move || {
-        let Some(id) = container.get() else {
+        let Some(id) = container.get().filter(|_| !tree.loading.get()) else {
             return;
         };
         untrack(|| {

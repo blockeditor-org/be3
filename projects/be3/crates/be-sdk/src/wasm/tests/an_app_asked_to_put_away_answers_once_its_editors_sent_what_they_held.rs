@@ -32,9 +32,9 @@ fn an_app_asked_to_put_away_answers_once_its_editors_sent_what_they_held() {
     let _ = editor.view_content().map(|view| view.pump());
     editor_host.set_content_of(view, HostContent::of(&EditorView::document(None)));
     Toolkit::of(*editor).begin_frame();
-    editor.set_view_state(Some(&Stood(1)));
+    editor.set_view_state(None, Some(&Stood(1)));
     editor_host.settle_view_state();
-    editor.set_view_state(Some(&Stood(2)));
+    editor.set_view_state(None, Some(&Stood(2)));
     assert!(editor_host.holds_view_state());
     let session = layered(editor_host.clone(), Rc::default());
     screens.adopt(INSTANCE, session);

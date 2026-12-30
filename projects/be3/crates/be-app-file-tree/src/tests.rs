@@ -47,6 +47,7 @@ mod a_phone_reaches_the_account_s_system_blocks;
 mod a_phone_walks_into_folders_and_opens_files;
 mod a_phrase_hit_marks_and_opens_at_its_words_in_a_row;
 mod a_pinned_block_is_listed_first_in_its_workspace;
+mod a_press_before_the_view_is_read_replaces_nothing_it_kept;
 mod a_rename_ends_as_left_once_the_keyboard_goes_to_another_block;
 mod a_row_carried_among_its_siblings_parts_them_and_is_reordered_on_drop;
 mod a_row_dragged_out_is_a_block_elsewhere_and_is_taken_back_once_its_row_is_gone;
@@ -62,6 +63,7 @@ mod a_tree_whose_view_block_cannot_be_read_still_shows;
 mod a_tree_whose_view_block_never_loads_still_shows;
 mod a_workspace_header_adds_into_that_workspace;
 mod a_workspace_is_shown_with_what_it_holds_already_listed;
+mod a_workspace_opened_or_closed_is_kept_as_it_is;
 mod a_workspace_s_rows_follow_the_order_it_lists_its_children_in;
 mod an_imported_file_opens_without_renaming_its_row;
 mod an_opened_folder_is_kept_open_in_the_view_and_reopens_open;
@@ -156,7 +158,7 @@ impl Fixture {
         let mut kept = EditorView::document(None);
         let edit = kept
             .root()
-            .set_view_state(Some(&recent), 1, Uuid::nil())
+            .set_view_state(None, Some(&recent), 1, Uuid::nil())
             .expect("it is written");
         kept.apply(&edit.expect("it is new"));
         self.test.hold(Some(SHELL), kept);

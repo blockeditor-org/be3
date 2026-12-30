@@ -57,7 +57,7 @@ impl Fixture {
         crate::clock::step(after);
         Toolkit::of(*self.editor).begin_frame();
         if let Some(scrolled) = scrolled {
-            self.editor.set_view_state(Some(&Scrolled(scrolled)));
+            self.editor.set_view_state(None, Some(&Scrolled(scrolled)));
         }
         self.editor.host().settle_view_state()
     }
