@@ -3,15 +3,15 @@ use crate::database::{DatabaseRow, RowRef};
 
 #[test]
 fn a_link_set_twice_at_once_shows_the_first_and_drops_the_other_as_it_goes() {
-    let (parent, add_parent) = DatabaseSchema::add_field("Parent", DatabaseFieldType::Relation);
-    let schema = edited(&DatabaseSchemaContent::default(), [add_parent]).root();
-    let field = &schema.fields()[0];
+    let (parent, add_parent) = Database::add_field("Parent", DatabaseFieldType::Relation);
     let [one, two, three] = [1, 2, 3].map(|row| RowRef {
         database: Uuid::from_u128(9),
         row: Uuid::from_u128(row),
     });
     let (row, add) = Database::add_row::<CellValue>(Made::default(), []);
-    let base = edited(&DatabaseContent::default(), [add]);
+    let base = edited(&DatabaseContent::default(), [add_parent, add]);
+    let fields = Database::fields_of(&base);
+    let field = &fields[0];
     let set = |content: &DatabaseContent, link: RowRef| {
         let held = content.read::<DatabaseRow>(row).unwrap();
         edited(
@@ -33,7 +33,6 @@ fn a_link_set_twice_at_once_shows_the_first_and_drops_the_other_as_it_goes() {
     assert_eq!(shown(&both), (Some(CellValue::Links(vec![one])), 2));
 
     // The other does not come up as the row shown is deleted, whose own link goes alone.
-    let fields = schema.fields();
     let removed = |gone: RowRef| {
         let gone = ObjectId::from_uuid(gone.row);
         let edit = Database::remove_row_and_links(&both, Uuid::from_u128(9), &fields, gone);

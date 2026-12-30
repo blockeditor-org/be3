@@ -1287,7 +1287,6 @@ instance runs each exporter as a headless editor its root opens
   commit before any later command for the block; with none the worker writes
   the type's blank content (`Kind::blank`), so a host or app can make a block of
   a type whose format it does not own. Apps pick the new id themselves.
-  `be_sdk_database::create_database` makes a schema and a database together.
 - **Replacing.** `editor.replace_content` (`write-content`)
   becomes the replica's `Change::Replace`, or a direct publish when nothing has
   the block open. The replica stashes it as a commit (the bytes take the chunked

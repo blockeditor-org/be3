@@ -13,8 +13,14 @@ fn dragging_a_kanban_card_moves_it_to_the_column_it_lands_in() {
     fixture.set(0, name, DatabaseValue::String("Write it".into()));
     fixture.set(1, status, DatabaseValue::Enum(done));
     fixture.set(1, name, DatabaseValue::String("Ship it".into()));
-    fixture.edit_view(DatabaseView::set_group_by(Some(status.into())));
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Kanban));
+    fixture.edit(&DatabaseView::set_group_by(
+        Database::VIEW_ID,
+        Some(status.into()),
+    ));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::Kanban,
+    ));
     fixture.settle();
 
     let waiting = fixture.harness.rect_of(&fixture.card(0));

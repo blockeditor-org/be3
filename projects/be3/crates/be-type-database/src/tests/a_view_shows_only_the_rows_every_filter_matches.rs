@@ -3,9 +3,9 @@ use crate::database_view::{FilterCondition, Wanted};
 
 #[test]
 fn a_view_shows_only_the_rows_every_filter_matches() {
-    let (title, add_title) = DatabaseSchema::add_field("Title", DatabaseFieldType::String);
-    let (status, add_status) = DatabaseSchema::add_field("Status", DatabaseFieldType::Enum);
-    let fields = edited(&DatabaseSchemaContent::default(), [add_title, add_status])
+    let (title, add_title) = Database::add_field("Title", DatabaseFieldType::String);
+    let (status, add_status) = Database::add_field("Status", DatabaseFieldType::Enum);
+    let fields = edited(&DatabaseContent::default(), [add_title, add_status])
         .root()
         .fields();
     let (open, done) = (Uuid::new_v4(), Uuid::new_v4());
@@ -24,11 +24,13 @@ fn a_view_shows_only_the_rows_every_filter_matches() {
         }),
     );
     let (status_filter, not_done) = DatabaseView::add_filter(
+        ObjectId::ROOT,
         status.into(),
         FilterCondition::NoneOf,
         [Wanted::Value(DatabaseValue::Enum(done))],
     );
     let (contains, fixes) = DatabaseView::add_filter(
+        ObjectId::ROOT,
         title.into(),
         FilterCondition::Contains,
         [Wanted::Value(DatabaseValue::String("FIX".into()))],

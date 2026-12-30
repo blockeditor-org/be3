@@ -16,10 +16,22 @@ fn a_week_and_a_plot_have_room_for_large_text() {
     for (row, value) in [1.0, 1200.0].into_iter().enumerate() {
         fixture.set(row, hours, DatabaseValue::Number(value));
     }
-    fixture.edit_view(DatabaseView::set_calendar_start(Some(starts.into())));
-    fixture.edit_view(DatabaseView::set_scatter_x(Some(hours.into())));
-    fixture.edit_view(DatabaseView::set_scatter_y(Some(hours.into())));
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Calendar));
+    fixture.edit(&DatabaseView::set_calendar_start(
+        Database::VIEW_ID,
+        Some(starts.into()),
+    ));
+    fixture.edit(&DatabaseView::set_scatter_x(
+        Database::VIEW_ID,
+        Some(hours.into()),
+    ));
+    fixture.edit(&DatabaseView::set_scatter_y(
+        Database::VIEW_ID,
+        Some(hours.into()),
+    ));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::Calendar,
+    ));
     fixture.harness.body_text(24.0);
     fixture.settle();
     fixture.harness.click("database-view.calendar.layout");
@@ -31,7 +43,10 @@ fn a_week_and_a_plot_have_room_for_large_text() {
     );
     fixture.harness.snapshot("a_week_has_room_for_large_text");
 
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Scatter));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::Scatter,
+    ));
     fixture.settle();
     fixture.harness.snapshot("a_plot_has_room_for_large_text");
 }

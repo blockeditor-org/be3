@@ -41,7 +41,7 @@ pub fn DisplayOptions(data: Data) -> NodeId {
     let prefix = data.prefix;
     let prefix_off = data.read_only;
     let reprefix = move |text: String| data.set_prefix(text);
-    let fields_open = move || data.open_schema();
+    let fields_open = move || data.fields_open.set(true);
     let shared = create_memo(move || !data.sharing_prefix.with(Vec::is_empty));
     let sharing = create_memo(move || {
         format!(
@@ -127,18 +127,18 @@ fn KindSwitch(data: Data) -> NodeId {
                 let pressed = create_memo(move || data.kind.get() == wanted);
                 let choose = move |_: bool| {
                     if data.kind.get_untracked() != wanted {
-                        data.operate_view(DatabaseView::set_kind(wanted));
+                        data.operate_view(DatabaseView::set_kind(data.view_id(), wanted));
                     }
                     let first = |fits: fn(DatabaseFieldType) -> bool| data.fields.with_untracked(|fields| {
                         fields.iter().find(|field| fits(field.field_type)).map(DatabaseField::column)
                     });
                     if wanted == DatabaseViewKind::Kanban && data.group_by.get_untracked().is_none()
                         && let Some(status) = first(|kind| kind == DatabaseFieldType::Enum) {
-                            data.operate_view(DatabaseView::set_group_by(Some(status)));
+                            data.operate_view(DatabaseView::set_group_by(data.view_id(), Some(status)));
                         }
                     if wanted == DatabaseViewKind::Calendar && data.calendar_start.get_untracked().is_none()
                         && let Some(date) = first(DatabaseFieldType::is_date) {
-                            data.operate_view(DatabaseView::set_calendar_start(Some(date)));
+                            data.operate_view(DatabaseView::set_calendar_start(data.view_id(), Some(date)));
                         }
                 };
                 view! {
@@ -172,7 +172,10 @@ fn GroupPicker(data: Data) -> NodeId {
     let chosen = data.group_by;
     let picked = move |field: Option<Uuid>| {
         let _ = &options;
-        data.operate_view(DatabaseView::set_group_by(data.column(field)));
+        data.operate_view(DatabaseView::set_group_by(
+            data.view_id(),
+            data.column(field),
+        ));
     };
     let label = move || match data.kind.get() {
         DatabaseViewKind::Kanban => "Columns".to_owned(),
@@ -270,10 +273,16 @@ fn AxisPickers(data: Data) -> NodeId {
         })
     });
     let pick_x = move |field: Option<Uuid>| {
-        data.operate_view(DatabaseView::set_scatter_x(data.column(field)));
+        data.operate_view(DatabaseView::set_scatter_x(
+            data.view_id(),
+            data.column(field),
+        ));
     };
     let pick_y = move |field: Option<Uuid>| {
-        data.operate_view(DatabaseView::set_scatter_y(data.column(field)));
+        data.operate_view(DatabaseView::set_scatter_y(
+            data.view_id(),
+            data.column(field),
+        ));
     };
     let (x_chosen, y_chosen) = (data.scatter_x, data.scatter_y);
     view! {
@@ -314,10 +323,16 @@ fn DatePickers(data: Data) -> NodeId {
         })
     });
     let pick_start = move |field: Option<Uuid>| {
-        data.operate_view(DatabaseView::set_calendar_start(data.column(field)));
+        data.operate_view(DatabaseView::set_calendar_start(
+            data.view_id(),
+            data.column(field),
+        ));
     };
     let pick_end = move |field: Option<Uuid>| {
-        data.operate_view(DatabaseView::set_calendar_end(data.column(field)));
+        data.operate_view(DatabaseView::set_calendar_end(
+            data.view_id(),
+            data.column(field),
+        ));
     };
     view! {
         <List spacing=SPACING>
@@ -348,7 +363,8 @@ fn DatePickers(data: Data) -> NodeId {
 #[component]
 fn EmptyGroups(data: Data) -> NodeId {
     let on = data.show_empty_groups;
-    let toggle = move |on: bool| data.operate_view(DatabaseView::set_show_empty_groups(on));
+    let toggle =
+        move |on: bool| data.operate_view(DatabaseView::set_show_empty_groups(data.view_id(), on));
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
             <ListItem grow=1.0>
