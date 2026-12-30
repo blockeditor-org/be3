@@ -4,7 +4,7 @@ use be_lib_sequence::marks::{Mark, MarkId, Rich, Seed};
 use be_wasm_schema::{Error, Via};
 
 use crate::{
-    Change, FieldRef, Object, ObjectId, ReadWhole, SeqOp, Sequence, Shape, Tree, Value,
+    Change, FieldRef, Object, ObjectId, ReadWhole, Reading, SeqOp, Sequence, Shape, Tree, Value,
     field::Field,
 };
 
@@ -60,7 +60,7 @@ impl Field for Text {
         Shape::Text
     }
 
-    fn read(_tree: &Tree, value: &Value) -> Self {
+    fn read(_reading: Reading<'_>, value: &Value) -> Self {
         match value {
             Value::Text(sequence) => Self::new(sequence.items()),
             _ => Self::default(),
@@ -148,7 +148,10 @@ impl Field for RichText {
     type Stored = Rich;
 
     fn from_stored(rich: Rich) -> Self {
-        Self::read(&Tree::default(), &Value::Rich(Box::new(rich)))
+        Self::read(
+            Reading::whole(&Tree::default()),
+            &Value::Rich(Box::new(rich)),
+        )
     }
 
     fn blank() -> Value {
@@ -159,7 +162,7 @@ impl Field for RichText {
         Shape::Rich
     }
 
-    fn read(_tree: &Tree, value: &Value) -> Self {
+    fn read(_reading: Reading<'_>, value: &Value) -> Self {
         match value {
             Value::Rich(rich) => Self {
                 bytes: rich.text.items(),

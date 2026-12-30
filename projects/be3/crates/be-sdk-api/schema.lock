@@ -1111,6 +1111,7 @@ struct Focus
 enum FrameChrome
   1 None
   2 Drawn
+  3 Held
 
 struct FrameReport
   1 screen

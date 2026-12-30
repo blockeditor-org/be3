@@ -504,11 +504,16 @@ impl Tree {
         Some(self.objects.get(&object)?.parent?.object)
     }
 
-    /// The item of the list at `place` that `object` is, or is inside.
-    pub(crate) fn item_of(&self, object: ObjectId, place: Place) -> Option<ObjectId> {
+    /// The nearest object of the kind `name` that `object` is, or is in.
+    pub(crate) fn within(
+        &self,
+        root: fn() -> Kind,
+        object: ObjectId,
+        name: &str,
+    ) -> Option<ObjectId> {
         std::iter::successors(Some(object), |id| self.parent(*id)).find(|id| {
-            self.object(*id)
-                .is_some_and(|held| held.parent == Some(place))
+            self.kind_of(root, *id)
+                .is_some_and(|kind| kind.name == name)
         })
     }
 
