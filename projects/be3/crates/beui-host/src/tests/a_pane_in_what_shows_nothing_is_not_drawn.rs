@@ -17,6 +17,7 @@ fn a_pane_in_what_shows_nothing_is_not_drawn() {
                         part: EffectPart::Pane {
                             params: [].into(),
                             reach: Sides::ZERO,
+                            rim: None,
                         },
                     })}
                 />

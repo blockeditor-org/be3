@@ -36,5 +36,9 @@ fn a_lowered_sheet_whose_content_gets_shorter_ends_where_it_does() {
     harness.touch(TouchPhase::End, from + vec2(0.0, 30.0));
     harness.settle();
     assert_eq!(harness.rect(handle).top(), top, "it is back at its top");
-    assert_eq!(harness.rect(last.get()).bottom(), 600.0);
+    assert_eq!(
+        harness.rect(last.get()).bottom(),
+        592.0,
+        "what it holds ends where it does, off the screen's foot"
+    );
 }

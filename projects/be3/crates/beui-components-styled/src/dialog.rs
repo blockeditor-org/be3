@@ -1,5 +1,5 @@
-use crate::card::Card;
 use crate::frame::Frame;
+use crate::material::PanelFace;
 use crate::place::{AtPlace, Place};
 use beui_view::types::LayerLevel;
 use beui_view::types::icons::ICON_X;
@@ -9,7 +9,7 @@ use crate::backdrop::Backdrop;
 use crate::button::{Button, ButtonRole};
 use crate::scroll::Scroll;
 use crate::sheet::{Detent, ModalSheet};
-use crate::text::{Text, TextColor, TextStyle};
+use crate::text::{Text, TextColor, TextStyle, provide_on_glass};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ActionRole, DialogAction, DialogAnchor, DialogContentHandle, DialogHandle, DialogKind,
@@ -19,9 +19,9 @@ use beui_view::primitives::{KeepAlive, Kept, Spacer};
 use beui_view::reactive::NodeId;
 
 use crate::list::List;
-use crate::tokens::{Padding, Size, Space};
+use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::reactive::*;
-use beui_view::types::{Align, Direction, Justify};
+use beui_view::types::{Align, Direction, Extent, Justify};
 
 const PADDING: Padding = Padding::symmetric(Space::Xl2, Space::Xl);
 const SPACING: Space = Space::Lg;
@@ -83,6 +83,7 @@ pub fn DialogFrame(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     Place::Page.provide();
+    provide_on_glass(|| true);
     view! {
         <unstyled::Dialog
             open
@@ -108,9 +109,9 @@ pub fn DialogFrame(
                 false => view! {
                     <Backdrop>
                         <Frame padding=MARGIN>
-                            <Card padding=Space::None max_width={Some(width)} pointer>
+                            <PanelFace pointer width={Length::Extent(Extent::at_most(width.px()))}>
                                 {body.call()}
-                            </Card>
+                            </PanelFace>
                         </Frame>
                     </Backdrop>
                 },

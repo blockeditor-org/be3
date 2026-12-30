@@ -49,7 +49,7 @@ const ASIDE: f32 = 8.0;
 /// The format of a picture, which holds sRGB-encoded values.
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-pub use be_lib_glass_look::{GlassHang, GlassLook, GlassSide, GlassStain, NAME};
+pub use be_lib_glass_look::{GlassHang, GlassLook, GlassSide, GlassStain, NAME, ONLY};
 
 /// How far away at most the face of a slab that hangs so is, in a picture this high.
 fn furthest(hang: GlassHang, height: f32) -> f32 {
@@ -131,8 +131,8 @@ pub fn panes(panes: impl Iterator<Item = EffectPane>) -> Vec<GlassPane> {
         let look = GlassLook::of(&pane.params)?;
         let mut rect = pane.rect;
         match look.only {
-            Some(GlassSide::Left) => rect.max.x = rect.max.x.min(rect.min.x + SIDE),
-            Some(GlassSide::Right) => rect.min.x = rect.min.x.max(rect.max.x - SIDE),
+            Some(GlassSide::Left) => rect.max.x = rect.max.x.min(rect.min.x + ONLY),
+            Some(GlassSide::Right) => rect.min.x = rect.min.x.max(rect.max.x - ONLY),
             None => {}
         }
         Some(GlassPane {
@@ -147,8 +147,6 @@ pub fn panes(panes: impl Iterator<Item = EffectPane>) -> Vec<GlassPane> {
     glass.flat_map(|at| cut(&whole, at)).collect()
 }
 
-/// How much of a page its edge shows (`GlassLook::only`), in points.
-const SIDE: f32 = 2.0;
 /// How far apart the pieces of a pane are, in points.
 const CUT: f32 = 0.5;
 /// How far a piece may fall short of a side it is meant to reach.

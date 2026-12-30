@@ -6,14 +6,18 @@ use beui_view::reactive::*;
 use beui_view::types::{AboveEmbeds, Align, Align2, InsetSides};
 
 use crate::frame::{ColorRole, Frame};
-use crate::material::page_edge;
+use crate::material::{PanelCover, page_edge};
 use crate::theme::use_theme;
 use crate::tokens::{Movement, Stroke};
 
 /// What the pages of a `BackSlide` lie on, where that is not the window's background: provided by
-/// what fills it.
+/// what draws it.
 #[derive(Clone, Copy)]
-pub struct Ground(pub ColorRole);
+pub enum Ground {
+    Filled(ColorRole),
+    /// A `Material::Panel`, as in a sheet.
+    Panel,
+}
 
 /// `unstyled::BackSlide` moving on the theme's movements, with the page `behind` dimmed as far as
 /// the moving one covers it, and its edge drawn as `PageEdge` has it.
@@ -39,12 +43,22 @@ pub fn BackSlide(
             </unstyled::BackSlide>
         };
     };
-    let ground = use_context::<Ground>().map_or(ColorRole::Background, |ground| ground.0);
     let moves = create_signal(false);
-    let fill = create_memo(move || match moves.get() {
-        true => ground,
-        false => ColorRole::None,
-    });
+    let ground = use_context::<Ground>().unwrap_or(Ground::Filled(ColorRole::Background));
+    let page = match ground {
+        Ground::Panel => view! {
+            <PanelCover solid={moves}>{children}</PanelCover>
+        },
+        Ground::Filled(ground) => {
+            let fill = create_memo(move || match moves.get() {
+                true => ground,
+                false => ColorRole::None,
+            });
+            view! {
+                <Frame fill={fill} fill_insets=true>{children}</Frame>
+            }
+        }
+    };
     view! {
         <unstyled::BackSlide
             enabled
@@ -72,7 +86,7 @@ pub fn BackSlide(
                 }
             }}
         >
-            <Frame fill={fill} fill_insets=true>{children}</Frame>
+            {page}
         </unstyled::BackSlide>
     }
 }

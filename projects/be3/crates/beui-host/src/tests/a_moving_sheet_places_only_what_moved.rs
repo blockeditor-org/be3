@@ -3,7 +3,7 @@ use crate::primitives::Frame;
 use crate::reactive::*;
 use crate::styled::*;
 
-/// What it scrolls, and the surface beneath that follows it: its scrim's strength follows it too,
+/// What it scrolls, and the surface and its line, which follow it: its scrim's strength follows it too,
 /// which only paints.
 #[test]
 fn a_moving_sheet_places_only_what_moved() {
@@ -25,6 +25,6 @@ fn a_moving_sheet_places_only_what_moved() {
     for frame in 0..4 {
         harness.frame(Vec::new());
         let work = harness.document().performance().latest().work;
-        assert_eq!(work.placed, 2, "frame {frame}: {work:?}");
+        assert_eq!(work.placed, 3, "frame {frame}: {work:?}");
     }
 }

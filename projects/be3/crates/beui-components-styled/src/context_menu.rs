@@ -9,7 +9,7 @@ use beui_view::types::icons::Glyph;
 use crate::back_slide::BackSlide;
 use crate::button::ButtonFace;
 use crate::list::{Grid, List};
-use crate::material::{Material, Pane, unavailable};
+use crate::material::{PanelFace, unavailable};
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
@@ -17,7 +17,7 @@ use crate::text::{
     Icon, Text, TextColor, TextSize, Weight, provide_on_glass, use_icon_size, use_text_room,
 };
 use crate::theme::{use_tap_height, use_tap_room};
-use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
+use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ButtonHandle, MenuItem, MenuMark, MenuPages, MenuRowHandle, MenuRowKind, PopupHandle, SheetWhen,
@@ -253,9 +253,10 @@ fn MenuDropdown(on_scroll: Callback<ScrollPosition>) -> NodeId {
 
 #[component]
 fn SelectionToolbar() -> DynamicSegment<ListItem> {
+    provide_on_glass(|| true);
     view! {
         <unstyled::MenuToolbar>||
-            <ToolbarPanel>
+            <PanelFace radius=Radius::Md padding=MENU_PADDING>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                     <unstyled::MenuToolbarItems>|handle: ButtonHandle|
                         <ToolbarButton handle />
@@ -264,7 +265,7 @@ fn SelectionToolbar() -> DynamicSegment<ListItem> {
                         <ToolbarButton handle />
                     </unstyled::MenuToolbarMore>
                 </List>
-            </ToolbarPanel>
+            </PanelFace>
         </unstyled::MenuToolbar>
     }
 }
@@ -275,20 +276,6 @@ fn ToolbarButton(handle: ButtonHandle) -> NodeId {
         <AtPlace place=Place::Line>||
             <ButtonFace handle />
         </AtPlace>
-    }
-}
-
-#[component]
-fn ToolbarPanel(children: Child) -> NodeId {
-    view! {
-        <Frame
-            fill=ColorRole::Surface
-            border={Border::DEFAULT}
-            radius=Radius::Md
-            padding=MENU_PADDING
-        >
-            {children}
-        </Frame>
     }
 }
 
@@ -689,12 +676,7 @@ fn MenuCard(on_scroll: Callback<ScrollPosition>, children: Child) -> NodeId {
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
             <ListItem min={Size::Menu.px()} max=MENU_MAX_WIDTH shrink=1.0>
-                <Pane
-                    material=Material::Panel
-                    border={Border::DEFAULT}
-                    radius=MENU_RADIUS
-                    corners=CornerSet::ALL
-                >
+                <PanelFace radius=MENU_RADIUS>
                     <List spacing=Space::None>
                         <ListItem shrink=1.0>
                             <Scroll fit=true on_change={on_scroll}>
@@ -702,7 +684,7 @@ fn MenuCard(on_scroll: Callback<ScrollPosition>, children: Child) -> NodeId {
                             </Scroll>
                         </ListItem>
                     </List>
-                </Pane>
+                </PanelFace>
             </ListItem>
         </List>
     }

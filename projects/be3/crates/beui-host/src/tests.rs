@@ -152,6 +152,7 @@ mod a_dialog_gives_the_focus_back_to_the_forwarding_catcher_that_had_it;
 mod a_dialog_held_far_below_the_view_still_opens;
 mod a_dialog_is_modal_to_accessibility_and_a_popover_is_not;
 mod a_dialog_of_a_dock_dialog_stacks_over_it;
+mod a_dialog_on_glass_has_no_beak_and_is_where_it_is_without;
 mod a_dialog_opened_by_a_finger_is_a_sheet_and_by_a_pen_a_card;
 mod a_dialog_opened_from_a_context_menu_stays_open_when_the_menu_closes;
 mod a_dialog_opened_from_a_menu_row_hangs_from_what_the_menu_was_opened_on;
@@ -594,6 +595,7 @@ mod a_pointer_lock_reports_motion_only_while_it_holds_the_pointer;
 mod a_pointer_that_leaves_while_pressed_and_comes_back_is_not_gone_after_the_release;
 mod a_pointer_that_leaves_while_pressed_is_gone_after_the_release;
 mod a_pointers_lift_over_many_rows_asks_only_of_the_places_under_it;
+mod a_popover_and_a_selects_list_are_one_pane_of_glass_each;
 mod a_popover_closed_and_focus_moved_outside_in_either_order_leaves_the_focus_outside;
 mod a_popover_opens_beside_its_trigger_when_measurement_comes_late;
 mod a_popover_panel_stops_at_its_max_width_rather_than_spanning_the_window;
@@ -607,6 +609,7 @@ mod a_press_beside_the_owner_of_a_window_that_blocks_it_reaches_what_is_there;
 mod a_press_cancelled_after_the_pointer_left_does_not_wait_for_its_release;
 mod a_press_claimed_by_its_modifiers_goes_to_the_claimant_and_not_the_catcher_beneath;
 mod a_press_held_in_one_window_is_forwarded_in_its_coordinates_once_the_pointer_crosses_into_another;
+mod a_press_in_a_sheets_margin_lands_outside_it;
 mod a_press_in_a_zoomed_text_area_places_the_caret_where_it_lands;
 mod a_press_inside_a_color_wheels_triangle_picks_saturation_and_value;
 mod a_press_is_reported_in_the_coordinates_of_the_interactive_it_lands_on;
@@ -758,6 +761,7 @@ mod a_sheet_a_mouse_pulls_down_past_the_screens_edge_closes;
 mod a_sheet_dragged_by_its_grip_as_a_menu_page_leaves_it_still_shows_the_list_as_it_was;
 mod a_sheet_escapes_attached_to_the_bottom_of_its_layer_space;
 mod a_sheet_is_never_taller_than_what_it_holds;
+mod a_sheet_is_one_pane_of_glass_whose_handle_hides_what_scrolls_under_it;
 mod a_sheet_let_go_by_a_quick_back_gesture_slides_away_at_its_speed;
 mod a_sheet_on_its_way_out_gives_the_focus_back_at_once;
 mod a_sheet_on_its_way_out_lets_a_tap_through_to_what_it_lands_on;
@@ -1633,6 +1637,7 @@ mod what_a_pane_still_shows_follows_its_size;
 mod what_an_invisible_frame_holds_is_no_overflow;
 mod what_grows_in_a_canvas_seen_small_is_painted_to_its_edge;
 mod what_is_chosen_in_a_menu_page_leaves_it_up_as_the_sheet_goes;
+mod what_is_moved_into_full_view_is_not_cut_off;
 mod what_is_paused_asks_for_no_frames_and_goes_on_after;
 mod what_is_typed_before_a_group_never_shown_is_seen_reaches_its_page_once_it_is;
 mod what_is_typed_on_a_phone_before_a_page_is_seen_reaches_neither_it_nor_the_one_it_covers;
@@ -2282,7 +2287,8 @@ impl Harness {
     }
 
     pub(crate) fn show_inspector_tab(&mut self, tab: crate::inspector::InspectorTab) {
-        if self.inspector().tools_stacked() {
+        let stacked = self.inspector().tools_stacked();
+        if stacked {
             self.click(self.inspector_center("dock.switch"));
             self.settle();
         }
@@ -2290,6 +2296,8 @@ impl Harness {
             .inspector()
             .panel_rect()
             .expect("the inspector is open");
+        // The sheet the tabs are in then floats off the foot.
+        let foot = panel.bottom() - if stacked { 8.0 } else { 0.0 };
         for _ in 0..4 {
             let row = self.inspector().tab_node(tab);
             let rect = self
@@ -2297,16 +2305,12 @@ impl Harness {
                 .document
                 .node_rect(row)
                 .expect("the tab is laid out");
-            if rect.bottom() <= panel.bottom() {
+            if rect.bottom() <= foot {
                 break;
             }
             let at = self.node_center(row);
-            let at = pos2(at.x, panel.bottom() - 8.0);
-            self.scroll_at(
-                at,
-                Vec2::new(0.0, panel.bottom() - rect.bottom()),
-                Modifiers::NONE,
-            );
+            let at = pos2(at.x, foot - 8.0);
+            self.scroll_at(at, Vec2::new(0.0, foot - rect.bottom()), Modifiers::NONE);
             self.settle();
         }
         let inspector = self.inspector();

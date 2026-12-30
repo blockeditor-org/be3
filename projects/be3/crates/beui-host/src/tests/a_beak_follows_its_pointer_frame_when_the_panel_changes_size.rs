@@ -26,7 +26,7 @@ fn a_beak_follows_its_pointer_frame_when_the_panel_changes_size() {
                     on_dismiss={|_: Dismiss| {}}
                 >
                     <Frame
-                        @node_ref={&pointer.frame(styled::card::BEAK)}
+                        @node_ref={&pointer.frame(styled::material::BEAK)}
                         width={move || beui::Extent::px(width.get())}
                         height=30.0
                     />
@@ -48,7 +48,7 @@ fn a_beak_follows_its_pointer_frame_when_the_panel_changes_size() {
         width.set(grown);
         harness.frame(Vec::new());
         let (node, at) = beak(&harness);
-        let panel = harness.rect(pointer.frame(styled::card::BEAK).get());
+        let panel = harness.rect(pointer.frame(styled::material::BEAK).get());
         assert_eq!(
             harness.rect(node),
             panel,

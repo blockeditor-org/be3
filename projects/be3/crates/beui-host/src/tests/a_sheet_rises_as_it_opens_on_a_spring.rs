@@ -50,7 +50,7 @@ fn a_sheet_rises_as_it_opens_on_a_spring() {
     );
     assert_eq!(
         tops.last().copied(),
-        Some(480.0),
+        Some(472.0),
         "where it rests: {tops:?}"
     );
 }

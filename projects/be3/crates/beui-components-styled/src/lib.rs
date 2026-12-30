@@ -123,7 +123,7 @@ pub use beui_view::window::{WindowHandle, opens_windows, use_window};
 pub use border::Separator;
 pub use button::{Button, ButtonRole};
 pub use calendar::Calendar;
-pub use card::{BEAK, Card};
+pub use card::Card;
 pub use checkbox::Checkbox;
 pub use chip::Chip;
 pub use collection::{
@@ -147,7 +147,7 @@ pub use fullscreen::Fullscreen;
 pub use key_cap::KeyCap;
 pub use link::Link;
 pub use list::{Grid, List, Spacer};
-pub use material::{Material, Pane, has_glass};
+pub use material::{BEAK, Material, Pane, has_glass};
 pub use number_input::NumberInput;
 pub use page::{Page, Section};
 pub use picture::Picture;

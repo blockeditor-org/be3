@@ -36,7 +36,7 @@ fn a_fitted_sheet_taller_than_half_the_screen_opens_at_the_middle_and_rises_befo
         "a fitted sheet holding more than half the screen opens at the middle stop"
     );
     assert!(
-        (top - 325.0).abs() < 1.0,
+        (top - 324.0).abs() < 1.0,
         "leaving its content starting under its grip, at {top}"
     );
 

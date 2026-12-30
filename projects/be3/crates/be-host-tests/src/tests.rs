@@ -1193,6 +1193,8 @@ fn work_in_a_text(host: &mut HostTest) {
     host.settles_at_once("the wheel over the text", |host| {
         host.run(&["wheel", "#text.surface", "3"]);
     });
+    // The wheel's scroll bar goes, which shows beside the menu's sheet.
+    host.pause(1000);
     host.settles_at_once("the text's menu opening", |host| tap(host, MORE));
     // The menu closed the keyboard, which moved the text: its scroll bar shows for a while.
     host.pause(1000);

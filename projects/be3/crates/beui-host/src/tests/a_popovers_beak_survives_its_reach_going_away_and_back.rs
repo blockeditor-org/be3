@@ -26,7 +26,7 @@ fn a_popovers_beak_survives_its_reach_going_away_and_back() {
                             on_dismiss={|_: Dismiss| {}}
                         >
                             <Frame
-                                @node_ref={&pointer.frame(styled::card::BEAK)}
+                                @node_ref={&pointer.frame(styled::material::BEAK)}
                                 width=50.0
                                 height=50.0
                             />
