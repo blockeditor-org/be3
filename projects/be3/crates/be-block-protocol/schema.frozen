@@ -1,0 +1,45 @@
+# What each frozen Schema type of this crate was (be-wasm-schema's frozen.rs): its golden bytes,
+# which every later build must still decode, and its descriptor, which every later build's is
+# checked against. Written only by hand, from what a frozen type's test prints.
+
+frozen be_block_protocol::EscrowKey
+  golden 1872150102030405060708090a0b0c0d0e0f1024ffffffffffffffff3720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5550102030405060708090a0b0c0d0e0f106701a5
+struct be_block_protocol::EscrowKey
+  1 id: uuid
+  2 epoch: u64
+  3 public: [u8; 32]
+  4 head: [u8; 32]
+  5 maker: uuid
+  6 signature: [u8]
+
+frozen be_block_protocol::account::Letter
+  golden 1806170474657874
+  golden 18162814150102030405060708090a0b0c0d0e0f102701a5
+  golden 18033701a5
+  golden 18034701a5
+  golden 180150
+  golden 18166814150102030405060708090a0b0c0d0e0f102701a5
+enum be_block_protocol::account::Letter
+  open
+  1 Notice: text
+  2 Accepted: be_block_protocol::account::Letter#Accepted
+  3 KeyChange: [u8]
+  4 Contact: [u8]
+  5 Removed: ()
+  6 Pinned: be_block_protocol::account::Letter#Pinned
+struct be_block_protocol::account::Letter#Accepted
+  1 link: uuid
+  2 card: [u8]
+struct be_block_protocol::account::Letter#Pinned
+  1 organization: uuid
+  2 sealed: [u8]
+
+frozen be_block_protocol::types::KeyKind
+  golden 180110
+  golden 180120
+  golden 180130
+enum be_block_protocol::types::KeyKind
+  closed
+  1 Data: ()
+  2 Scope: ()
+  3 Escrow: ()
