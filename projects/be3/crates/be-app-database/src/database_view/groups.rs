@@ -7,7 +7,7 @@ use be_type_database::database_schema::{DatabaseEnumOption, DatabaseField, Datab
 use be_type_database::database_view::{SortDirection, ViewFilter};
 use uuid::Uuid;
 
-use crate::database_view::sort::{BlockLabels, SortPlace, SortValue, sort_place};
+use crate::database_view::sort::{BlockLabels, SortPlace, sort_place};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum GroupKey {
@@ -56,7 +56,7 @@ thread_local! {
 pub struct Arrangement {
     pub fields: Vec<DatabaseField>,
     pub filters: Vec<ViewFilter>,
-    pub sort: Option<(SortDirection, DatabaseField)>,
+    pub sorts: Vec<(SortDirection, DatabaseField)>,
     pub group: Option<DatabaseField>,
     pub search: String,
     pub title: Option<Uuid>,
@@ -71,7 +71,7 @@ pub struct Arrangement {
 pub struct Place {
     pub hidden: bool,
     pub group: GroupPlace,
-    pub sort: SortPlace,
+    pub sort: Vec<SortPlace>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -83,7 +83,7 @@ pub enum GroupPlace {
 
 impl Arrangement {
     pub fn reads_labels(&self) -> bool {
-        let sorted = self.sort.iter().map(|(_, field)| field);
+        let sorted = self.sorts.iter().map(|(_, field)| field);
         sorted.chain(&self.group).any(|field| {
             matches!(
                 field.field_type,
@@ -101,15 +101,14 @@ impl Arrangement {
             .iter()
             .all(|filter| filter.matches(row, &self.fields))
             || !matches_search(row, self.title, code, &self.search);
-        let sort = self.sort.as_ref().filter(|_| !hidden);
+        let sorts = self.sorts.iter().filter(|_| !hidden);
         let group = self.group.as_ref().filter(|_| !hidden);
         Place {
             hidden,
             group: group.map_or(GroupPlace::Rest, |field| group_place(row, field, labels)),
-            sort: sort.map_or(
-                SortPlace::Ascending(SortValue::None),
-                |(direction, field)| sort_place(row, *direction, field, labels),
-            ),
+            sort: sorts
+                .map(|(direction, field)| sort_place(row, *direction, field, labels))
+                .collect(),
         }
     }
 
