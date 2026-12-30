@@ -16,6 +16,8 @@ pub(crate) struct Creating {
     /// The name typed for it, if one was.
     pub(crate) name: Option<String>,
     pub(crate) sent: bool,
+    /// It takes longer than what comes at once, so its row says that it is being made.
+    pub(crate) late: bool,
 }
 
 /// A page of the picker: what it shows, which back returns to as it was left.
@@ -238,6 +240,7 @@ impl Pick {
                     template,
                     name,
                     sent: false,
+                    late: false,
                 });
             }
             PickAction::Choose(found) => {

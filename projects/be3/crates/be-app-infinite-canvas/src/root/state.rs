@@ -3839,9 +3839,7 @@ impl CanvasState {
             created
                 .map(|(index, file)| {
                     let block = self.editor.create_of_file(file, self.editor.here());
-                    // A camera's raw starts as a picture does, and is a file.
-                    let image = ImageFile::claims(&file.name, &[]);
-                    (block, cascaded(index), file.picture.filter(|_| image))
+                    (block, cascaded(index), file.picture)
                 })
                 .collect(),
         );
@@ -3885,7 +3883,7 @@ impl CanvasState {
         }
         if pasted.format == formats::PNG {
             let center = self.paste_center();
-            let size = picture_size(&pasted.data);
+            let size = picture_size("", &pasted.data);
             let image = ImageFile::from_file("Pasted Image.png", pasted.data);
             self.add_imported_image(&image, size, center);
         }

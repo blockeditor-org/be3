@@ -618,9 +618,7 @@ pub async fn store_file(
         stored.get()
     });
     let stored = match file.size {
-        Some(size) => {
-            (stream_file(block, writer, file.id, size).await).map(|stored| (size, stored))
-        }
+        Some(size) => (stream_file(block, writer, file, size).await).map(|stored| (size, stored)),
         None => Err("the host cannot read it".to_owned()),
     };
     let _ = host::let_go_dropped(file.id).await;
@@ -638,17 +636,17 @@ pub async fn store_file(
 async fn stream_file(
     block: Uuid,
     writer: u64,
-    file: u64,
+    file: &be_wasm_root_api::input::DroppedFile,
     size: u64,
 ) -> Result<(Option<(u32, u32)>, Vec<u8>), String> {
     let mut offset = 0;
     let mut picture = None;
     loop {
-        let chunk = host::read_dropped(file, offset, STORED_CHUNK)
+        let chunk = host::read_dropped(file.id, offset, STORED_CHUNK)
             .await
             .map_err(|error| error.to_string())??;
         if offset == 0 {
-            picture = be_lib_picture_size::picture_size(&chunk);
+            picture = be_lib_picture_size::picture_size(&file.name, &chunk);
         }
         offset += chunk.len() as u64;
         let last = chunk.len() < STORED_CHUNK as usize || offset >= size;

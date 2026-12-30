@@ -72,6 +72,15 @@ impl Picker {
         create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::making)))
     }
 
+    /// The block being made takes longer than what comes at once.
+    pub(crate) fn late(&self) {
+        self.held.update(|held| {
+            if let Some(creating) = held.as_mut().and_then(|held| held.creating.as_mut()) {
+                creating.late = true;
+            }
+        });
+    }
+
     /// Whether its list shows.
     pub(crate) fn choosing(&self) -> Memo<bool> {
         let held = self.held;

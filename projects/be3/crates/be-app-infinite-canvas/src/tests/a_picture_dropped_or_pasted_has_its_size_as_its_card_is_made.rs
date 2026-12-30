@@ -36,11 +36,18 @@ fn a_picture_dropped_or_pasted_has_its_size_as_its_card_is_made() {
     editor.run();
     assert_eq!(size(&editor), picture);
 
+    let mut tiff = Vec::new();
+    image::RgbImage::new(300, 200)
+        .write_to(
+            &mut std::io::Cursor::new(&mut tiff),
+            image::ImageFormat::Tiff,
+        )
+        .expect("a picture is encoded");
     let raw = |data: &[u8]| {
         let mut editor = super::editor(&[]);
         editor.drag_files(Pos2::new(300.0, 300.0), &[("Red.nef", data)], true);
         editor.run();
         size(&editor)
     };
-    assert_eq!(raw(&png), raw(b"no picture"));
+    assert_eq!(raw(&tiff), raw(b"no picture"));
 }
