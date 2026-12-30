@@ -188,7 +188,9 @@ pub async fn connect_live(settings: &Settings) -> Result<Peer<FileStore>, String
 }
 
 async fn connect_to(settings: &Settings, url: String) -> Result<Peer<FileStore>, String> {
-    authorize(&url, settings.authorization.clone());
+    if let Some(token) = &settings.authorization {
+        authorize(&url, token);
+    }
     if !secure_or_local(&url) {
         return Err(format!(
             "{} is not https, so BE3_TOKEN would cross the network unencrypted",
@@ -242,7 +244,9 @@ pub async fn host_task(
     block_type: Uuid,
 ) -> Result<(be_wasm_stack_api::HostTask, PathBuf), String> {
     let url = be_block_client::socket_url(&settings.server);
-    authorize(&url, settings.authorization.clone());
+    if let Some(token) = &settings.authorization {
+        authorize(&url, token);
+    }
     if !secure_or_local(&url) {
         return Err(format!(
             "{} is not https, so BE3_TOKEN would cross the network unencrypted",

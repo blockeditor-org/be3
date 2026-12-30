@@ -117,24 +117,23 @@ pub(crate) async fn request(
     ))
 }
 
-/// Opens a socket to `url`. A browser's carries no header, only the cookie the gateway gives for the
-/// token this device holds (projects/be3/guides/hosting.md): refused, it is opened again once a post
-/// with the token fetched that cookie, unless the gateway refuses the token too.
+/// Opens a socket to `url`. One that does not open says nothing of why, so a post asks whether the
+/// gateway refuses this device. A browser's socket carries no header, only the cookie the gateway
+/// gives for the token this device holds (projects/be3/guides/hosting.md): it is opened again once
+/// that post fetched it.
 pub(crate) async fn connect(url: &str) -> Result<(Writer, Reader), ClientError> {
     let opened = match open(url).await {
-        Err(_) if passes_gateway(url).await? => open(url).await,
+        Err(_) if fetched_cookie(url).await? => open(url).await,
         opened => opened,
     };
     opened.map_err(ClientError::Disconnected)
 }
 
-/// Whether the server of the socket's `url` is past its gateway with the token this device holds for
-/// it: false with none, or with the server out of reach.
-async fn passes_gateway(url: &str) -> Result<bool, ClientError> {
+/// Whether a post to the server of the socket's `url` may have fetched the cookie its gateway gives a
+/// browser for the token this device holds, or that the gateway refuses this device.
+async fn fetched_cookie(url: &str) -> Result<bool, ClientError> {
     let headers = gateway(url);
-    if headers.is_empty() {
-        return Ok(false);
-    }
+    let token = !headers.is_empty();
     let answered = fetch(Request {
         method: "POST".to_owned(),
         url: crate::call_url(url.trim_end_matches("/api/be")),
@@ -145,8 +144,13 @@ async fn passes_gateway(url: &str) -> Result<bool, ClientError> {
     })
     .await;
     match answered {
-        Ok(answered) if answered.status == 401 => Err(ClientError::Gateway { token: true }),
-        Ok(_) => Ok(true),
+        Ok(answered) if answered.status == 401 => Err(ClientError::Gateway { token }),
+        // A browser keeps a cookie to itself. A host that shows it sent the token with the socket,
+        // which failed for another reason, as it did where the server is down (a 5xx).
+        Ok(answered) => Ok(token
+            && answered.status < 500
+            && !(answered.headers.iter())
+                .any(|header| header.name.eq_ignore_ascii_case("set-cookie"))),
         Err(_) => Ok(false),
     }
 }

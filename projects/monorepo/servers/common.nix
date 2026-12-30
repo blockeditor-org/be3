@@ -1,5 +1,5 @@
-# What every server shares (projects/monorepo/guides/servers.md): `module`, which every configuration imports, and `disk` and `gate`,
-# which a server calls with what is its own.
+# What every server shares (projects/monorepo/guides/servers.md): `module`, which every configuration imports, and `disk`, `gate`
+# and `caddyfile`, which a server calls with what is its own.
 {
   # Key-only SSH for the people and agents that run the servers, a firewall with nothing open but SSH (each server
   # opens what it serves), and Nix kept tidy.
@@ -73,6 +73,14 @@
       };
     };
   };
+
+  # `file`, a server's Caddyfile, once the Caddy it runs takes it with the `variables` it reads as it is loaded
+  # ({$NAME}): a mistake in it fails the build, and never takes down the only way in to a server.
+  caddyfile = pkgs: variables: file:
+    pkgs.runCommand "Caddyfile" (variables // { nativeBuildInputs = [ pkgs.caddy ]; }) ''
+      HOME=$TMPDIR caddy validate --adapter caddyfile --config ${file}
+      cp ${file} $out
+    '';
 
   # A directory holding gate.html, the only page a server's Caddyfile serves to a browser without its secret: it
   # stores what is typed into `field` as the cookie Caddy checks, then runs `next`, lines of JavaScript that go on.

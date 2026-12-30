@@ -14,7 +14,8 @@ its configuration here and deploying it; nothing is changed by hand on the machi
 SSH as root for the keys it lists, a firewall with only SSH open (each server opens what it serves) and a weekly Nix
 garbage collection. Its `disk` is the partitioning of a server's own disk, given the disk's id, and its `gate` is the
 page Caddy serves a browser without the server's secret, which sets the cookie Caddy checks, given its labels, the
-cookie's name and where it goes next.
+cookie's name and where it goes next. Its `caddyfile` is a server's Caddyfile once the Caddy it runs validates it, so
+a mistake there fails the build and never reaches the server.
 
 Outside the configuration, in Hetzner's console: each server's firewall allows inbound TCP 22, 80 and 443, UDP 443
 and ICMP, and the DNS records name its addresses.

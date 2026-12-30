@@ -250,18 +250,23 @@ pub(super) fn ReauthDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
     }
 }
 
-/// The question of the token the gateway in front of an account's server wants, which refused the
-/// one this device holds. Closing it goes on without the server.
+/// The question of the token the gateway in front of an account's server wants, which refused this
+/// device. Closing it goes on without the server.
 #[component]
 pub(super) fn GatewayDialog(core: Signal<RootView>, done: Callback<Closed>) -> NodeId {
     let asked = create_memo(move || core.with(|view| view.stack.reauthenticating.clone()));
     let lead = create_memo(move || {
         asked.with(|asked| {
-            let name = asked.as_ref().map(|asked| asked.name.as_str());
-            format!(
-                "The server didn’t accept this device’s gateway token for {}. Enter the current one to connect. Until then you can work offline.",
-                name.unwrap_or_default()
-            )
+            let name = asked.as_ref().map_or("", |asked| &asked.name);
+            let why = match asked.as_ref().and_then(|asked| asked.gateway) {
+                Some(GatewayToken::Missing) => {
+                    format!("The server needs a gateway token for {name}. Enter it to connect.")
+                }
+                _ => format!(
+                    "The server didn’t accept this device’s gateway token for {name}. Enter the current one to connect."
+                ),
+            };
+            format!("{why} Until then you can work offline.")
         })
     });
     let error = create_memo(move || asked.with(|asked| asked.as_ref()?.error.clone()));

@@ -18,7 +18,6 @@ fn two_runs_in_a_row_ended_mid_work_start_on_the_account_list() {
         name: "Ada".to_owned(),
         token: String::new(),
         last_organization_id: None,
-        authorization: None,
     };
     let accounts = store();
     accounts

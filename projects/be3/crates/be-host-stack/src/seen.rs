@@ -162,8 +162,8 @@ pub struct Seen {
     /// The server refused the account's token as the stack connected: its sign-in ended, which
     /// its host asks to sign in again for. Until it connects again.
     pub signed_out: bool,
-    /// How many times the gateway in front of the server refused the token this device holds for
-    /// it as the stack connected.
+    /// How many times the gateway in front of the server refused this device, with a token for it
+    /// or none, as the stack connected.
     pub gateway_refusals: u64,
     /// A local account's stack, which has no server (`Config::is_local`): what it makes is saved
     /// as it is made, and nothing waits to reach a server.

@@ -9,8 +9,8 @@ use be_host_stack::accounts::SavedAccount;
 pub use be_wasm_stack_api::CoreWait;
 use be_wasm_stack_api::Invitation;
 use be_wasm_stack_api::{
-    AgentRow, AgentsArea, CoreView, DefaultServer, Leaving, NotOpened, OpenableBlock, Opening,
-    OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    AgentRow, AgentsArea, CoreView, DefaultServer, GatewayToken, Leaving, NotOpened, OpenableBlock,
+    Opening, OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingRequest, ProfileRow, Reauthenticating, RecoveryArea, SessionKind, SessionRow,
     SessionsArea, UnlockArea, UnsentEdit,
 };
@@ -170,7 +170,12 @@ impl StackState {
                 name: reauth.account.name.clone(),
                 busy: self.signing_in_again(),
                 error: reauth.error.clone(),
-                gateway: reauth.gateway,
+                gateway: reauth
+                    .gateway
+                    .then(|| match self.store.gateway(&reauth.account.server) {
+                        Some(_) => GatewayToken::Refused,
+                        None => GatewayToken::Missing,
+                    }),
             }),
             invitations: self.invitations.root_area(),
             members: self.members.root_area(self.account.id),

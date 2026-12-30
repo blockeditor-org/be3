@@ -68,6 +68,13 @@ impl Request {
     }
 }
 
+/// What the person is told as the device could not keep an account, for `error`, which only the log
+/// says.
+pub fn not_kept(error: &be_host_base::host_state::HostStateError) -> String {
+    eprintln!("be-host: an account could not be kept: {error}");
+    "The account couldn’t be saved on this device. Try again.".to_owned()
+}
+
 /// What a sign-in said (`Book::answered`).
 pub enum Answered {
     /// The page to sign in at, which the person's host opens.
@@ -82,10 +89,8 @@ pub fn account_key(account: &SavedAccount) -> String {
 }
 
 impl Book {
-    /// Keeps `accounts`, as the device's `AccountStore` read them, authorized at their
-    /// servers' gateways.
+    /// Keeps `accounts`, as the device's `AccountStore` read them.
     pub fn new(accounts: Vec<SavedAccount>) -> Self {
-        super::authorize(&accounts);
         Self {
             accounts,
             ..Self::default()
@@ -124,7 +129,6 @@ impl Book {
             name,
             token: String::new(),
             last_organization_id: None,
-            authorization: None,
         };
         let identity = be_block_keys::RecoveryPhrase::generate()
             .secret()
@@ -240,7 +244,9 @@ impl Book {
         begun: Option<Begun>,
         (mailbox, post): (Mailbox, Post<LoginEvent>),
     ) {
-        be_block_client::authorize(&request.url, request.authorization.clone());
+        if let Some(token) = &request.authorization {
+            be_block_client::authorize(&request.url, token);
+        }
         let requested = request.url.clone();
         let (cancel, cancelled) = tokio::sync::oneshot::channel();
         let (check_now, checks) = tokio::sync::mpsc::unbounded_channel();
@@ -290,21 +296,21 @@ impl Book {
     pub fn cancel_sign_in(&mut self, store: &AccountStore) {
         self.sign_in_error = None;
         if self.signing_in.take().is_some() {
-            self.keep_sign_in(store, None);
+            self.sign_in_ended(store, None);
         }
     }
 
     /// The sign-in in flight ended for good, with why it failed if it did: `store` forgets it.
     pub fn sign_in_ended(&mut self, store: &AccountStore, error: Option<String>) {
+        // A token given for it that got nowhere takes the place of none kept.
+        store.authorize_gateways();
         self.sign_in_error = error;
         self.keep_sign_in(store, None);
     }
 
     /// Says that the device could not keep the account, for `error`.
     fn not_kept(&mut self, error: &be_host_base::host_state::HostStateError) {
-        eprintln!("be-host: an account could not be kept: {error}");
-        self.sign_in_error =
-            Some("The account couldn’t be saved on this device. Try again.".to_owned());
+        self.sign_in_error = Some(not_kept(error));
     }
 
     /// Takes in what the sign-in in flight said, which `store` keeps until its account is kept
@@ -357,9 +363,12 @@ impl Book {
                 .iter()
                 .find(|account| account.server == request.server && account.id == session.account)
                 .and_then(|account| account.last_organization_id),
-            authorization: request.authorization.clone(),
         };
-        if let Err(error) = store.save_account(&saved) {
+        let kept = store.save_account(&saved).and_then(|()| {
+            (request.authorization.as_deref())
+                .map_or(Ok(()), |token| store.set_gateway(&request.server, token))
+        });
+        if let Err(error) = kept {
             self.not_kept(&error);
             return None;
         }

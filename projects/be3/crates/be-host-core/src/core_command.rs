@@ -58,7 +58,10 @@ impl StackState {
             CoreCommand::CheckSignIn => self.book.check_sign_in(),
             CoreCommand::CancelSignIn => self.book.cancel_sign_in(&self.store),
             CoreCommand::SwitchAccount => self.choose_account(),
-            CoreCommand::ReloadOrganizations => self.reload_organizations(),
+            CoreCommand::ReloadOrganizations => {
+                self.gateway_aside = false;
+                self.reload_organizations();
+            }
             CoreCommand::OpenOrganization(organization) => {
                 self.open_listed(organization);
             }
