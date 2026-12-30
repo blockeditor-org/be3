@@ -94,6 +94,40 @@ fn placed(
     harness
 }
 
+const PHONE: Vec2 = Vec2::new(390.0, 844.0);
+
+/// Has the editor ask which of a move's choices is meant, by carrying what is at `from` to `to`, in
+/// a wide window and a phone's. The table is where it was, and the game's bar clear of it.
+fn asks_beside_the_table(
+    module: &[u8],
+    actions: &[GameAction],
+    from: impl Fn(&BeuiTest<DeterministicGameRoot>) -> Pos2,
+    to: &str,
+) {
+    for size in [Vec2::new(800.0, 600.0), PHONE] {
+        let mut editor = editor_after(module.to_vec(), actions.to_vec()).with_size(size);
+        editor.settle();
+        let table = |editor: &BeuiTest<DeterministicGameRoot>| {
+            ["game.board", "game.hand"]
+                .into_iter()
+                .filter(|part| editor.shown(part))
+                .map(|part| editor.rect_of(part))
+                .collect::<Vec<_>>()
+        };
+        let before = table(&editor);
+        let (from, to) = (from(&editor), editor.rect_of(to).center());
+        editor.drag(from, to);
+        editor.settle();
+        assert!(editor.shown("game.choice.cancel"), "asked in {size:?}");
+        assert_eq!(table(&editor), before, "the table moved in {size:?}");
+        let bar = editor.rect_of("game.actions");
+        assert!(
+            before.iter().all(|part| !part.shrink(0.5).intersects(bar)),
+            "the bar {bar:?} lies on {before:?} in {size:?}"
+        );
+    }
+}
+
 fn moves(harness: &BeuiTest<DeterministicGameRoot>) -> Vec<GameAction> {
     harness
         .content::<DeterministicGameContent>(None)

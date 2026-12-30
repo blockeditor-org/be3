@@ -1,6 +1,5 @@
 use super::*;
 
-const PHONE: Vec2 = Vec2::new(390.0, 844.0);
 const LANDSCAPE_PHONE: Vec2 = Vec2::new(844.0, 390.0);
 
 fn fitted(editor: &BeuiTest<DeterministicGameRoot>) {
