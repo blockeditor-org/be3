@@ -347,6 +347,7 @@ mod blocks_moved_renamed_and_deleted_offline_reach_the_server_on_reconnect;
 mod blocks_renamed_moved_and_deleted_in_folders_offline_stay_so_after_restarts;
 mod blocks_set_aside_together_are_told_in_one_notice_and_each_once;
 mod blocks_that_stay_queued_for_search_hold_up_none_behind_them;
+mod branch_walk;
 mod calls_reach_the_server_in_the_order_they_were_made;
 mod closing_a_block_while_the_server_is_silent_holds_up_no_edit;
 mod content_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass;
@@ -420,14 +421,15 @@ mod what_is_written_offline_is_found_by_search;
 mod what_keeps_edits_back_for_two_reasons_is_told_once_of_each;
 mod what_only_its_owner_reads_is_not_copied;
 mod what_only_moves_how_much_is_left_to_save_is_told_from_what_the_page_shows;
+#[cfg(not(target_os = "android"))]
+#[cfg(not(target_os = "android"))]
+mod what_two_devices_do_on_branches_apart_is_all_there;
 mod what_waits_behind_a_silent_server_as_the_stack_stops_is_kept_in_order;
 mod what_waits_behind_an_import_as_the_stack_stops_is_kept;
 mod what_waits_is_written_as_the_app_goes_away_whatever_the_worker_waits_for;
 mod what_waits_to_be_restored_in_a_workspace_not_kept_outlives_a_stop;
 mod what_was_made_offline_stays_shown_when_the_connection_goes_again_mid_merge;
 mod who_hosts_a_block_this_device_left_is_not_taken;
-#[cfg(not(target_os = "android"))]
-#[cfg(not(target_os = "android"))]
 
 struct Editor<C: LiveEdit> {
     block: Uuid,

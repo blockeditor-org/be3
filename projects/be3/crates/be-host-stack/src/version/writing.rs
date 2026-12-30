@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_block_client::{ClientError, Saved, Write};
 use be_block_commit::CommitId;
-use be_block_content::{BlockMetadata, Entries, be_block_model::BlockRef};
+use be_block_content::{BlockMetadata, ChildChange, Entries, be_block_model::BlockRef};
 use be_block_graph::BlockParent;
 use be_block_repository::{Checkout, CheckoutConflict, ConflictKind, masked, scope_mask};
 use be_block_store::{Descent, MergeBase, MergeBaseWalk};
@@ -16,8 +16,8 @@ use be_sdk_api::BlockIdRole;
 use uuid::Uuid;
 
 use super::{
-    Context, MERGE_BASE_DEPTH, create, failed, head_here, put_summary, scope, set_parent, settle,
-    stored, tagged, with_graph,
+    Context, MERGE_BASE_DEPTH, create, failed, head_here, put_summary, relist, scope, set_parent,
+    settle, stored, tagged, takes, with_graph,
 };
 
 /// What a block is to hold.
@@ -162,11 +162,16 @@ pub(super) async fn write_blocks(
             continue;
         }
         let entries = over.iter().filter_map(|tree| tree.entries.get(local));
-        // What someone typed since stays, as an added block.
-        let parent = match edited(context, state, *block, entries.collect()).await? {
-            true => BlockParent::Block(target.root.map_or(checkout, real_of)),
-            false => BlockParent::Detached,
-        };
+        let mut parent = BlockParent::Detached;
+        if edited(context, state, *block, entries.collect()).await? {
+            // What someone typed since stays, as an added block, where the root can list it.
+            let root = BlockParent::Block(target.root.map_or(checkout, real_of));
+            let listing = ChildChange::Add(*block);
+            if takes(context, root, listing).await.is_ok() {
+                relist(context, root, listing).await?;
+                parent = root;
+            }
+        }
         set_parent(context, *block, parent).await?;
     }
     Ok((heads, real))
