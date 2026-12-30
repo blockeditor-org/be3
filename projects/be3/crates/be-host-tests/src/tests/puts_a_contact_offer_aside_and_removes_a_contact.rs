@@ -23,10 +23,12 @@ fn puts_a_contact_offer_aside_and_removes_a_contact() {
         waiting.contains("Dialog \"Contacts\"") && !waiting.contains("#host.contacts.link "),
         "Escape waits while the link is made:\n{waiting}"
     );
-    // Back online, the request cut is answered with why no link was made, which shows: the
+    // Back online, the request cut is answered with what became of it, which shows: the
     // Escape pressed meanwhile closed nothing. Now Escape closes them.
     dev_device.online();
-    dev_device.wait("Label value=\"the connection is gone: the connection closed\"");
+    dev_device.wait(
+        "Label value=\"The connection was lost before the server answered, so this may have been done.\"",
+    );
     dev_device.wait("Dialog \"Contacts\"");
     dev_device.key("Escape");
     dev_device.pause(500);
