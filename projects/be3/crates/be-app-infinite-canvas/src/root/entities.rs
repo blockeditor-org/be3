@@ -103,6 +103,10 @@ pub(crate) struct Entities {
     slots: Stored<Slots>,
     /// Every entity, in the order they are drawn: what one holds follows it.
     ids: Memo<Vec<Uuid>>,
+    /// The same but for the draft, each with how many others hold it.
+    nested: Memo<Vec<(Uuid, usize)>>,
+    /// Counts the changes to what entities are called by.
+    renamed: Signal<u64>,
     frames: Signal<Vec<CanvasEntity>>,
     embedding: Signal<Vec<Embedding>>,
     extent: Signal<Option<WorldRect>>,
@@ -386,8 +390,8 @@ struct Catalogued {
     /// Whether an entity came into the window or left it, or some changed their order.
     crossed: bool,
     changed: HashSet<Uuid>,
-    /// The entities in the order they are drawn, if it changed.
-    reordered: Option<Vec<Uuid>>,
+    /// The entities in the order they are drawn, each with how many others hold it, if that changed.
+    reordered: Option<Vec<(Uuid, usize)>>,
 }
 
 /// What is drawn on each plane, as it is put together (`Entities::pieces`).
@@ -494,6 +498,22 @@ fn touched_itself(touched: &Touched) -> Option<Uuid> {
             Some(object.as_uuid())
         }
         _ => None,
+    }
+}
+
+/// Whether it is something an entity is called by (`CanvasReader::named`).
+fn is_name(touched: &Touched) -> bool {
+    let fields = [
+        Entity::SHAPE.index(),
+        Entity::TEXT.index(),
+        Entity::PLACEHOLDER.index(),
+        Entity::BLOCK.index(),
+        Entity::START_ARROWHEAD.index(),
+        Entity::END_ARROWHEAD.index(),
+    ];
+    match touched {
+        Touched::Field(_, field) => fields.contains(field),
+        Touched::Everything | Touched::Subtree(_) => true,
     }
 }
 
@@ -757,7 +777,7 @@ impl Catalog {
             extent: extents.reduce(WorldRect::union),
             crossed,
             changed,
-            reordered: reordered.then(|| Canvas::ids(content)),
+            reordered: reordered.then(|| Canvas::nested(content)),
         }
     }
 }
@@ -768,10 +788,14 @@ impl Entities {
         let draft: Signal<Option<CanvasEntity>> = create_signal(None);
         let drafted = create_memo(move || draft.with(|draft| draft.as_ref().map(|draft| draft.id)));
         let listed = create_signal(Vec::new());
-        let ids = create_memo(move || {
+        let nested = create_memo(move || {
             // That the content arrived.
             objects.track();
-            let mut ids: Vec<Uuid> = listed.get();
+            listed.get()
+        });
+        let ids = create_memo(move || {
+            let mut ids: Vec<Uuid> =
+                nested.with(|nested| nested.iter().map(|(id, _)| *id).collect());
             if let Some(drafted) = drafted.get()
                 && !ids.contains(&drafted)
             {
@@ -794,6 +818,8 @@ impl Entities {
         let entities = Self {
             slots,
             ids,
+            nested,
+            renamed: create_signal(0),
             frames: create_signal(Vec::new()),
             embedding: create_signal(Vec::new()),
             extent: create_signal(None),
@@ -807,6 +833,9 @@ impl Entities {
             let Some(slots) = entities.slots.try_value() else {
                 return;
             };
+            if touched.iter().any(is_name) {
+                entities.renamed.update(|renamed| *renamed += 1);
+            }
             let window = entities.window.get_untracked();
             let mut catalogued = slots.catalog.borrow_mut().refresh(content, touched, window);
             let reordered = catalogued.reordered.take();
@@ -874,6 +903,20 @@ impl Entities {
 
     pub(crate) fn ids(&self) -> Memo<Vec<Uuid>> {
         self.ids
+    }
+
+    /// Every entity written, in the order they are drawn, each with how many others hold it.
+    pub(crate) fn nested(&self) -> Memo<Vec<(Uuid, usize)>> {
+        self.nested
+    }
+
+    /// The entity `id` with what it is called by, and no more: cheap to ask of every entity.
+    pub(crate) fn named(&self, id: Uuid) -> Option<CanvasEntity> {
+        self.renamed.track();
+        if self.drafted.get() == Some(id) {
+            return self.draft.get();
+        }
+        self.read(|content| CanvasReader::new(content).named(id))
     }
 
     /// The draft entity's id, when there is one (`draft`).
@@ -1098,6 +1141,13 @@ impl Entities {
                 .take_while(|holder| reader.is_group(*holder))
                 .collect()
         })
+    }
+
+    /// What `id` is in, from the outermost down.
+    pub(crate) fn holders_untracked(&self, id: Uuid) -> Vec<Uuid> {
+        let mut holders: Vec<Uuid> = self.read(|content| Canvas::holders(content, id).collect());
+        holders.reverse();
+        holders
     }
 
     /// `ids` without what another of them holds.

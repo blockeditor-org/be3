@@ -62,6 +62,7 @@ mod a_duplicating_move_writes_its_copies_as_it_goes;
 mod a_file_lands_where_it_is_dropped_not_where_it_was_last_dragged_over;
 mod a_finger_drags_a_transform_field_in_the_unfolded_inspector;
 mod a_finger_drops_a_shape_into_a_frame_but_not_a_locked_one;
+mod a_finger_held_on_a_layer_carries_it_into_a_frame;
 mod a_finger_held_on_a_shape_beside_the_selected_one_acts_on_it;
 mod a_finger_just_outside_a_corner_resizes_the_selection;
 mod a_finger_on_the_pen_tool_draws_before_it_moves;
@@ -85,6 +86,7 @@ mod a_held_resize_relays_one_small_message_a_frame;
 mod a_hovering_pen_draws_nothing_with_any_tool;
 mod a_kind_of_group_a_newer_version_has_is_a_box_around_what_it_holds;
 mod a_layer_carried_up_the_panel_parts_the_layers_it_passes;
+mod a_layer_dragged_into_a_frame_or_out_of_it_stays_where_it_shows;
 mod a_letter_typed_into_a_field_picks_no_tool;
 mod a_line_is_bound_while_it_is_drawn_onto_a_shape;
 mod a_line_resized_along_itself_gets_no_thicker;
@@ -247,6 +249,7 @@ mod the_frame_a_drop_goes_into_is_outlined;
 mod the_grid_is_a_setting_of_the_canvas_drawn_behind_it;
 mod the_intrinsic_size_follows_the_first_frame;
 mod the_lasso_selects_only_what_it_encloses;
+mod the_layers_panel_folds_what_a_thing_holds_and_shows_the_selected_one_there;
 mod the_layers_panel_selects_reorders_and_hides;
 mod the_letters_and_numbers_pick_every_tool;
 mod the_mode_dock_switches_the_profile;
@@ -418,6 +421,11 @@ fn on_screen(
     let there = editor.rect_of(&format!("infinite-canvas.entity.{}", shown.id));
     let center = shown.transform().center;
     move |x, y| there.center() + Vec2::new(x - center.x, y - center.y)
+}
+
+/// Where the layers panel shows the row of `id`.
+fn layer(editor: &BeuiTest<CanvasRoot>, id: Uuid) -> be_sdk_beui::beui::Rect {
+    editor.rect_of(&format!("infinite-canvas.layer.{id}.row"))
 }
 
 /// The holder of each of `ids`.

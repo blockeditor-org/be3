@@ -822,7 +822,7 @@ impl CanvasState {
             })
         });
         let raises = create_memo(move || {
-            entities.ids().track();
+            entities.nested().track();
             unlocked.with(|unlocked| Raises::of(entities, unlocked))
         });
         let entered_group = create_signal(None);
@@ -2296,6 +2296,22 @@ impl CanvasState {
         self.selection.set(selection);
     }
 
+    /// Selects `ids` alone, in the nearest group all of them are in, which is entered: one that is
+    /// in another there is selected with that.
+    pub(crate) fn select_all_of(&self, ids: &[Uuid]) {
+        let groups = ids.iter().map(|id| self.entities.groups_untracked(*id));
+        let shared = groups.reduce(|mut shared, groups| {
+            shared.retain(|group| groups.contains(group));
+            shared
+        });
+        let entered = shared.and_then(|shared| shared.first().copied());
+        if self.entered_group.get_untracked() != entered {
+            self.entered_group.set(entered);
+        }
+        self.selection
+            .set(ids.iter().filter_map(|id| self.selection_of(*id)).collect());
+    }
+
     /// Enters the group `member` is selected with, one level in, and selects what `member` is
     /// selected with there. Answers whether there was one.
     pub(crate) fn enter_group(&self, member: Uuid) -> bool {
@@ -2634,33 +2650,46 @@ impl CanvasState {
         self.record_update(vec![held], vec![updated]);
     }
 
-    /// Puts `moved` right below `behind`, into what holds that, or on top of the canvas.
-    pub(crate) fn move_layer(&self, moved: Uuid, behind: Option<Uuid>) {
-        let (holder, locked, inside) = self.entities.read(|content| {
-            let holder = behind.and_then(|behind| Canvas::holder_of(content, behind).flatten());
-            let reader = CanvasReader::new(content);
-            let is_locked = |id| (reader.outline(id)).is_none_or(|entity| entity.is_locked());
-            let locked = is_locked(moved) || holder.is_some_and(is_locked);
-            let inside = behind.is_some_and(|behind| {
-                behind == moved || Canvas::holders(content, behind).any(|id| id == moved)
-            });
-            (holder, locked, inside)
-        });
+    /// What puts `moved`, in the order they are drawn, into `holder` or onto the canvas itself,
+    /// right below `below` or on top of what is there: None where they may not go, or are.
+    pub(crate) fn placing(
+        &self,
+        moved: &[Uuid],
+        holder: Option<Uuid>,
+        below: Option<Uuid>,
+    ) -> Option<InfiniteCanvasOperation> {
         let held = self.entities.held_by(holder);
-        let at = held.iter().position(|id| *id == moved);
-        let there = at.is_some_and(|at| held.get(at + 1).copied() == behind);
-        if locked || there || inside {
-            return;
-        }
-        self.hold(InfiniteCanvasOperation::Place {
-            ids: vec![moved],
-            holder,
-            below: behind,
-        });
+        let taken: HashSet<Uuid> = moved.iter().copied().collect();
+        self.entities.read(|content| {
+            let reader = CanvasReader::new(content);
+            let holds = |id| Canvas::holders(content, id).any(|holder| taken.contains(&holder));
+            let takes = |holder| {
+                let outline = reader.outline(holder);
+                outline.is_some_and(|outline| outline.is_holder() && !outline.is_locked())
+                    && !taken.contains(&holder)
+                    && !holds(holder)
+            };
+            let stays = |id: &Uuid| reader.outline(*id).is_none_or(|moved| moved.is_locked());
+            if !holder.is_none_or(takes) || moved.iter().any(stays) {
+                return None;
+            }
+            // What another of them holds goes along with that.
+            let ids: Vec<Uuid> = moved.iter().copied().filter(|id| !holds(*id)).collect();
+            let above = below.and_then(|below| held.iter().position(|id| *id == below));
+            let (under, over) = held.split_at(above.unwrap_or(held.len()));
+            let others = |held: &[Uuid]| -> Vec<Uuid> {
+                held.iter()
+                    .copied()
+                    .filter(|id| !taken.contains(id))
+                    .collect()
+            };
+            let there = [others(under), ids.clone(), others(over)].concat() == held;
+            (!there).then_some(InfiniteCanvasOperation::Place { ids, holder, below })
+        })
     }
 
     /// Does `operation`, which puts things into others, or says why it can't.
-    fn hold(&self, operation: InfiniteCanvasOperation) {
+    pub(crate) fn hold(&self, operation: InfiniteCanvasOperation) {
         if (self.entities).read(|content| Canvas::too_deep(content, &operation)) {
             self.report_too_deep();
         }
