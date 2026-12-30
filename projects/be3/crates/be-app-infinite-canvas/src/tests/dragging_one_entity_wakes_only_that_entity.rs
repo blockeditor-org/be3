@@ -25,7 +25,7 @@ fn CountingCanvas(editor: be_sdk_beui::Editor, ids: Vec<Uuid>) -> NodeId {
     provide_context(canvas_actions(state));
     for id in ids {
         let signals = state.entities.watch(id);
-        let stored = signals.stored();
+        let stored = signals.drawn();
         create_effect(move || {
             stored.track();
             WOKEN.with_borrow_mut(|woken| *woken.entry(id).or_default() += 1);

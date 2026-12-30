@@ -61,10 +61,14 @@ fn shape(index: usize) -> CanvasEntity {
 }
 
 fn open(count: usize) -> BeuiTest<CanvasRoot> {
+    open_with((0..count).map(shape))
+}
+
+fn open_with(entities: impl IntoIterator<Item = CanvasEntity>) -> BeuiTest<CanvasRoot> {
     let mut test = BeuiTest::<CanvasRoot>::editing(Uuid::new_v4())
         .timed()
         .in_viewport();
-    let canvas = Canvas::with_entities((0..count).map(shape));
+    let canvas = Canvas::with_entities(entities);
     test.hold(None, CanvasContent::new(&canvas));
     test.store().keep_history::<CanvasContent>(None);
     test.run();
@@ -413,6 +417,68 @@ fn drag(count: usize) -> Vec<Frame> {
     moves
 }
 
+/// Drags a frame with `count` shapes in view, which it holds or which lie beside it.
+fn drag_frame(count: usize, held: bool) -> Vec<Frame> {
+    let columns = (count as f32).sqrt().ceil() as usize;
+    let world = SPACING * columns as f32;
+    // The view is told from the first frame's middle.
+    let (size, up) = match held {
+        true => (world + SPACING * 2.0, 0.0),
+        false => (world * 0.4, world.y * 0.75),
+    };
+    let transform = CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(size.x, size.y),
+        0.0,
+    );
+    let frame_of = CanvasEntity::new(CanvasShape::Frame, transform);
+    let shapes = (0..count).map(|index| {
+        let mut shape = shape(index);
+        shape.center_at(CanvasPoint::new(
+            (index % columns) as f32 * SPACING.x - (world.x - SPACING.x) * 0.5,
+            (index / columns) as f32 * SPACING.y - (world.y - SPACING.y) * 0.5 - up,
+        ));
+        if held {
+            shape.name_holder(frame_of.id);
+        }
+        shape
+    });
+    let mut test = open_with(std::iter::once(frame_of.clone()).chain(shapes));
+    let shown = shown(&test);
+    let scale = test.rect().width() * 0.4 / world.x;
+    let mut moves = Vec::new();
+    for _ in 0..STROKES {
+        for way in [1.0, -1.0] {
+            camera(&mut test, shown, Pos2::ZERO, scale);
+            test.run();
+            test.settle();
+            let shows = |test: &BeuiTest<CanvasRoot>| {
+                test.rect_of(&format!("infinite-canvas.backdrop.{}", frame_of.id))
+            };
+            let was = shows(&test);
+            // Its right edge, between the handles it has once it is selected.
+            let from = was.right_bottom() - Vec2::new(0.0, was.height() * 0.2);
+            let at = |along: f32| from + Vec2::new(60.0 * along * way, 20.0 * (along * 6.0).sin());
+            frame(
+                &mut test,
+                vec![Input::PointerMoved(from), button(from, true)],
+            );
+            for step in 1..=STROKE_MOVES {
+                let pointer = at(step as f32 / STROKE_MOVES as f32);
+                moves.push(frame(&mut test, vec![Input::PointerMoved(pointer)]));
+            }
+            frame(&mut test, vec![button(at(1.0), false)]);
+            let moved = shows(&test).min - was.min;
+            assert!(
+                (moved - (at(1.0) - from)).length() < 1.0,
+                "the drag moves the frame by {:?}, not {moved:?}",
+                at(1.0) - from
+            );
+        }
+    }
+    moves
+}
+
 fn main() {
     let only = std::env::args().nth(1);
     let wanted = |name: &str| only.as_deref().is_none_or(|only| name.contains(only));
@@ -469,6 +535,15 @@ fn main() {
                 &format!("{count}-shapes.drag"),
                 &drag(count),
             );
+        }
+        if wanted("frame") {
+            for (name, held) in [("frame-of", true), ("frame-beside", false)] {
+                report(
+                    &format!("drag {name} {count}"),
+                    &format!("{count}-shapes.drag-{name}"),
+                    &drag_frame(count, held),
+                );
+            }
         }
         if wanted("ink") {
             let ink = ink(count);
