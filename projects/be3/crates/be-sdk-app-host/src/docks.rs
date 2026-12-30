@@ -115,8 +115,16 @@ struct Outermost {
     instance: EditorInstanceId,
     declared: Option<DockDeclaration>,
     updates: Vec<DockUpdate>,
-    /// The tabs of its dock whose bodies show.
+    /// The tabs of its dock whose bodies show, as that last said.
     visible: Vec<DockTabPath>,
+    /// Those whose bodies are placed now (`Docks::place_outermost`).
+    placed: Vec<DockTabPath>,
+}
+
+impl Outermost {
+    fn shows(&self, tab: &DockTabPath) -> bool {
+        self.visible.contains(tab) || self.placed.contains(tab)
+    }
 }
 
 impl Sent {
@@ -162,8 +170,17 @@ impl Docks {
                 declared: None,
                 updates: Vec::new(),
                 visible: Vec::new(),
+                placed: Vec::new(),
             });
             self.declare_outermost();
+        }
+    }
+
+    /// The bodies of the tabs `placed` of the outermost instance's dock have their places now, which
+    /// the dock hosting it says only a frame later (`DockHosted::visible`).
+    pub fn place_outermost(&mut self, placed: Vec<DockTabPath>) {
+        if let Some(outermost) = &mut self.outermost {
+            outermost.placed = placed;
         }
     }
 
@@ -534,11 +551,11 @@ impl Docks {
     /// Whether the tab `tab` of `placer`'s dock shows its body.
     fn shows_tab(&self, placer: EditorInstanceId, tab: u64) -> bool {
         let outermost = self.outermost.as_ref();
-        let visible = match outermost.filter(|held| held.instance == placer) {
-            Some(outermost) => Some(&outermost.visible),
-            None => self.hosted.get(&placer).map(|hosted| &hosted.visible),
-        };
-        visible.is_some_and(|visible| visible.contains(&DockTabPath::own(tab)))
+        let tab = DockTabPath::own(tab);
+        match outermost.filter(|held| held.instance == placer) {
+            Some(outermost) => outermost.shows(&tab),
+            None => (self.hosted.get(&placer)).is_some_and(|hosted| hosted.visible.contains(&tab)),
+        }
     }
 
     /// Whether `instance`'s dock is spliced into its placer's, whose tabs show its menu.
@@ -579,7 +596,7 @@ impl Docks {
     pub fn shows_soon(&self, placer: EditorInstanceId, view: ViewId) -> bool {
         let outermost = self.outermost.as_ref();
         outermost.is_some_and(|outermost| {
-            outermost.instance == placer && outermost.visible.contains(&DockTabPath::own(view.0))
+            outermost.instance == placer && outermost.shows(&DockTabPath::own(view.0))
         })
     }
 
