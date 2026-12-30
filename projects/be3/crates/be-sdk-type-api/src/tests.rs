@@ -1,1 +1,1 @@
-mod a_type_modules_clock_and_sleeps_are_standing;
+mod a_type_modules_clock_is_a_watch_and_its_sleeps_are_standing;
