@@ -1294,13 +1294,16 @@ read-only history (projects/be3/guides/blocks/client.md, "Imports").
 
 `import-blocks(parent)` takes any file, stored for the editor as a dropped one
 is; given a type, one its template's `file` offers, which the type must claim too
-(one that claims none, as a Game Module, takes any). Withdrawn before the block is made, it makes none. A non-`.block` file goes to `be_host_stack::files::import_stored`, as one an editor
+(one that claims none, as a Game Module, takes any). Withdrawn before the block is
+made, or with its organization closed or another opened by then (`files::made`, as
+for a copy), it makes none and fails. A non-`.block` file goes to
+`be_host_stack::files::import_stored`, as one an editor
 makes a block of (`blocks.create-block-of-file`, a file dropped on a canvas)
 does: the type that claims its name and first bytes, the way `be sync` picks
 one (projects/be3/guides/sync.md), makes its content (`Replicas::of_stored_file`), reusing
 the stored part where it keeps a file's bytes in the store (a blob's
 `FileForm::of_stored_file`) and of the whole file otherwise (`from_file`). A
-`.block` file is read back whole and `be_host_stack::import`ed with fresh ids
+`.block` file is read back whole and imported (`files::import_block_file`) with fresh ids
 swapped into content and references. The tree is in the mirror at once and
 uploads in a task beside the loop (`worker/uploads.rs`): `Peer::queue_import`
 mints keys and writes commits into the outbox (so an offline or interrupted

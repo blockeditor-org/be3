@@ -44,23 +44,32 @@ fn part_of(stored: &[u8]) -> Result<PartRef, String> {
     be_sdk_api::ops::decode(stored).ok_or_else(|| "the stored file names no part".to_owned())
 }
 
-/// The bytes of a file stored for an editor (`store_dropped`) as `stored`, read whole: a file
-/// picked to import, which the import parses.
-pub fn read_stored(stored: Vec<u8>) -> impl Request<Result<Vec<u8>, String>> {
-    let read = part_of(&stored).map(|part| {
-        in_loop(LoopAsk::of("read stored"), async move |here| {
-            let read = here.peer.read_part(part, 0, part.length()).await;
-            read.map_err(|error| error.to_string())
-        })
-    });
-    async move { read?.await }
+/// What `read` answers, given to `make` to make blocks of: only in the organization it was asked in,
+/// and only while what asked still wants them (`wanted`).
+fn made<T, U>(
+    read: impl Request<Result<T, String>>,
+    wanted: impl Fn() -> bool + Send + 'static,
+    make: impl FnOnce(T) -> Result<U, String>,
+) -> impl Future<Output = Result<U, String>> {
+    let open = || crate::account().zip(crate::running_organization());
+    let asked_in = open();
+    async move {
+        let read = read.await?;
+        if asked_in != open() {
+            return Err("The organization was closed before the import was done.".to_owned());
+        }
+        if !wanted() {
+            return Err("The import was canceled.".to_owned());
+        }
+        make(read)
+    }
 }
 
 /// Makes `block`, under `parent`, of `kind`, which must take it, or without one of the type that
 /// takes a file named `name`, one stored for an editor (`store_dropped`) as `stored`, named after
 /// the file. Its content reuses the part where its type keeps a file's bytes in the store, so a
 /// large file is never read whole here. `created_by` is the app that asked (`CREATED_BY`). Answers
-/// the block's type, or why none was made; none is, once what asked is no longer `wanted`.
+/// the block's type, or why none was made (`made`).
 pub fn import_stored(
     block: Uuid,
     (name, stored): (String, Vec<u8>),
@@ -71,20 +80,46 @@ pub fn import_stored(
 ) -> impl Request<Result<Uuid, String>> {
     let mut metadata = be_block_content::BlockMetadata::named(&name);
     metadata.put(&be_block_content::CREATED_BY, created_by.as_ref());
-    let signed_in = crate::account().ok_or_else(|| "Sign in to import files.".to_owned());
-    let made = signed_in.and_then(|_| part_of(&stored)).map(|part| {
-        in_loop(LoopAsk::of("of stored file"), async move |here| {
-            let ctx = (here.peer, here.shared);
-            here.replicas.of_stored_file(ctx, &name, part, kind).await
-        })
+    let content = in_loop(LoopAsk::of("of stored file"), async move |here| {
+        let ctx = (here.peer, here.shared);
+        let part = part_of(&stored)?;
+        here.replicas.of_stored_file(ctx, &name, part, kind).await
     });
-    async move {
-        let (content_type, content) = made?.await?;
-        if wanted() {
-            crate::create(block, content_type, parent, metadata, Some(content), false);
-        }
+    made(content, wanted, move |(content_type, content)| {
+        crate::create(block, content_type, parent, metadata, Some(content), false);
         Ok(content_type)
-    }
+    })
+}
+
+/// Brings in, under `parent`, the blocks of a block file stored as `import_stored` takes one,
+/// which is read whole to parse. Answers the top one and its type, or why none was made (`made`).
+pub fn import_block_file(
+    stored: Vec<u8>,
+    parent: BlockParent,
+    created_by: Option<String>,
+    wanted: impl Fn() -> bool + Send + 'static,
+) -> impl Request<Result<(Uuid, Uuid), String>> {
+    let file = in_loop(LoopAsk::of("read stored"), async move |here| {
+        let part = part_of(&stored)?;
+        let read = here.peer.read_part(part, 0, part.length()).await;
+        read.map_err(|error| error.to_string())
+    });
+    made(file, wanted, move |file| {
+        crate::import(&file, parent, created_by.as_deref())
+    })
+}
+
+/// Makes a copy of `source`, with everything under it, under `parent`, answered as
+/// `import_block_file` is.
+pub fn import_copy(
+    source: Uuid,
+    parent: BlockParent,
+    created_by: Option<String>,
+    wanted: impl Fn() -> bool + Send + 'static,
+) -> impl Request<Result<(Uuid, Uuid), String>> {
+    made(export(source), wanted, move |file| {
+        crate::import(&file.data, parent, created_by.as_deref())
+    })
 }
 
 /// `block` with everything under it, as a block file.

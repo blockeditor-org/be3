@@ -178,6 +178,11 @@ impl<T> Answering<T> {
         self.aborted.aborted()
     }
 
+    fn wanted(&self) -> impl Fn() -> bool + Send + 'static {
+        let aborted = self.aborted.clone();
+        move || !aborted.aborted()
+    }
+
     fn deliver(self, answer: Answer) {
         self.sender.send(Delivered {
             epoch: self.epoch,
@@ -718,14 +723,13 @@ impl Serving {
                     {
                         let block = Uuid::now_v7();
                         let name = file.name.clone();
-                        let aborted = answering.aborted.clone();
                         let made = files::import_stored(
                             block,
                             (file.name, file.stored),
                             kind,
                             parent,
                             created_by,
-                            move || !aborted.aborted(),
+                            answering.wanted(),
                         );
                         return be_host_stack::spawn_request(async move {
                             let made = made.await.map(|block_type| (block, block_type));
@@ -734,16 +738,14 @@ impl Serving {
                     }
                     let name = std::path::Path::new(&file.name).file_stem();
                     let name = name.unwrap_or_default().to_string_lossy().into_owned();
-                    let read = files::read_stored(file.stored);
+                    let made = files::import_block_file(
+                        file.stored,
+                        parent,
+                        created_by,
+                        answering.wanted(),
+                    );
                     be_host_stack::spawn_request(async move {
-                        let data = match read.await {
-                            Ok(data) => data,
-                            Err(error) => return answering.imported(Err(error)),
-                        };
-                        if !answering.withdrawn() {
-                            let made = be_host_stack::import(&data, parent, created_by.as_deref());
-                            answering.imported(imported(made, name));
-                        }
+                        answering.imported(imported(made.await, name));
                     });
                 };
                 host.pick_file(
@@ -851,22 +853,14 @@ impl Serving {
                 }
                 let answering = self.answering(instance, reply);
                 let created_by = self.created_by();
-                let exported = files::export(source);
+                let made = files::import_copy(source, parent, created_by, answering.wanted());
                 be_host_stack::spawn_request(async move {
-                    let exported = exported.await;
-                    if answering.withdrawn() {
-                        return;
-                    }
-                    answering.imported(exported.and_then(|file| {
-                        be_host_stack::import(&file.data, parent, created_by.as_deref()).map(
-                            |(block, block_type)| {
-                                Some(ImportedBlock {
-                                    block_id: block,
-                                    block_type,
-                                    name: None,
-                                })
-                            },
-                        )
+                    answering.imported(made.await.map(|(block, block_type)| {
+                        Some(ImportedBlock {
+                            block_id: block,
+                            block_type,
+                            name: None,
+                        })
                     }));
                 });
             }

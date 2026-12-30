@@ -3192,7 +3192,7 @@ pub fn from_file(block: Uuid, content_type: Uuid, name: String, bytes: Vec<u8>) 
 
 /// Brings in the blocks of a block file under `parent`. `created_by` is the app that asked
 /// (`CREATED_BY`), set on the top block; what the file says made each block is dropped.
-pub fn import(
+pub(crate) fn import(
     bytes: &[u8],
     parent: be_block_graph::BlockParent,
     created_by: Option<&str>,
