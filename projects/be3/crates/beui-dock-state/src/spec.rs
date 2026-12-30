@@ -6,8 +6,8 @@ use be_lib_geometry::Direction;
 use be_lib_geometry::{Pos2, Rect, Vec2};
 
 use super::{
-    Bar, DockBand, DockBarPlacement, DockCompact, DockLock, DockOutside, DockState, Entry,
-    FLOATING_SIZE, Group, GroupId, Leaf, LeafId, MIN_SIDEBAR_WIDTH, Node, Restored,
+    Bar, DockBand, DockBarPlacement, DockCompact, DockGroupKind, DockLock, DockOutside, DockState,
+    Entry, FLOATING_SIZE, Group, GroupId, Leaf, LeafId, MIN_SIDEBAR_WIDTH, Node, Restored,
     SIDE_PANEL_WIDTH, Side, Split, SplitId, SplitSize, Surface, SurfaceId, TabId, Tree,
     joined_host,
     names::{is_made, made_key},
@@ -22,6 +22,8 @@ pub enum DockOpensIn<T> {
     After(T),
     /// In a side pane at the document's right, as what is about it does.
     Beside(T),
+    /// Over the document, whose tab shows and is named after this one until back uncovers it.
+    Over(T),
 }
 
 impl<T> DockOpensIn<T> {
@@ -29,12 +31,13 @@ impl<T> DockOpensIn<T> {
         match self {
             Self::After(document) => DockOpensIn::After(to(document)),
             Self::Beside(document) => DockOpensIn::Beside(to(document)),
+            Self::Over(document) => DockOpensIn::Over(to(document)),
         }
     }
 
     pub fn document(self) -> T {
         match self {
-            Self::After(document) | Self::Beside(document) => document,
+            Self::After(document) | Self::Beside(document) | Self::Over(document) => document,
         }
     }
 }
@@ -150,7 +153,7 @@ pub enum DockSpecEntry {
     Tab(TabId),
     Group {
         key: String,
-        pinned: bool,
+        kind: DockGroupKind,
         root: Box<DockSpecNode>,
     },
 }
@@ -273,9 +276,10 @@ fn pinned_tabs(node: &DockSpecNode, within: Option<&str>, tabs: &mut BTreeMap<Ta
                     DockSpecEntry::Tab(tab) => {
                         tabs.extend(within.map(|key| (*tab, key.to_owned())));
                     }
-                    DockSpecEntry::Group { key, pinned, root } => {
+                    DockSpecEntry::Group { key, kind, root } => {
                         let host = within.zip(joined_host(key));
                         tabs.extend(host.map(|(key, host)| (host, key.to_owned())));
+                        let pinned = *kind == DockGroupKind::Pinned;
                         let within = pinned.then_some(key.as_str()).or(within);
                         pinned_tabs(root, within, tabs);
                     }
@@ -460,7 +464,7 @@ impl DockState {
     }
 
     /// A tab just declared that came to the front was opened from the document it opens in, else
-    /// from the tab shown before.
+    /// from the tab shown before. So was one that opens over a page, which need not have asked.
     fn count_opened(&mut self, spec: &DockSpec, known: &HashSet<TabId>, before: Option<TabId>) {
         if let (Some(tab), Some(before)) = (self.stacked_tab(), before) {
             let mut page = self.page_beside(tab, before);
@@ -470,8 +474,10 @@ impl DockState {
             {
                 page = opener.from;
             }
-            let from = spec.opens_in.get(&page);
-            let from = from.map(|opens| self.shown_of(opens.document()));
+            let from = spec.opens_in.get(&page).and_then(|opens| match opens {
+                DockOpensIn::After(from) | DockOpensIn::Beside(from) => Some(self.shown_of(*from)),
+                DockOpensIn::Over(_) => None,
+            });
             let from = from.filter(|from| self.contains(*from)).unwrap_or(before);
             if !known.contains(&page) {
                 self.opened(self.shown_of(page), from, super::DockGoingBack::Closes);
@@ -606,8 +612,8 @@ impl DockState {
                     match entry {
                         DockSpecEntry::Tab(tab) if wanted(*tab) => entries.push(Entry::Tab(*tab)),
                         DockSpecEntry::Tab(_) => {}
-                        DockSpecEntry::Group { key, pinned, root } => {
-                            if let Some(group) = self.build_group(key, *pinned, root, wanted) {
+                        DockSpecEntry::Group { key, kind, root } => {
+                            if let Some(group) = self.build_group(key, *kind, root, wanted) {
                                 entries.push(Entry::Group(group));
                             }
                         }
@@ -648,7 +654,7 @@ impl DockState {
     pub(super) fn build_group(
         &mut self,
         key: &str,
-        pinned: bool,
+        kind: DockGroupKind,
         root: &DockSpecNode,
         wanted: &dyn Fn(TabId) -> bool,
     ) -> Option<GroupId> {
@@ -659,10 +665,10 @@ impl DockState {
         self.groups.push(Group {
             id: group,
             root,
-            pinned,
+            kind,
             key: named,
         });
-        if pinned {
+        if kind == DockGroupKind::Pinned {
             for tab in self.group_tabs(group) {
                 self.declared_in.insert(tab, key.to_owned());
             }
@@ -990,7 +996,7 @@ impl DockState {
                         }
                         self.settle_entry(sites, index, position, Entry::Tab(*tab));
                     }
-                    DockSpecEntry::Group { key, pinned, root } => {
+                    DockSpecEntry::Group { key, kind, root } => {
                         if self.group_by_key(key).is_some() {
                             continue;
                         }
@@ -1005,7 +1011,7 @@ impl DockState {
                             continue;
                         }
                         let Some(group) =
-                            self.build_group(key, *pinned, root, &|tab| missing.contains(&tab))
+                            self.build_group(key, *kind, root, &|tab| missing.contains(&tab))
                         else {
                             continue;
                         };
@@ -1100,8 +1106,7 @@ impl DockState {
 
     /// Puts `tab` in the tab of the document `opens` names, unless that is gone.
     fn place_in_tab_of(&mut self, tab: TabId, opens: DockOpensIn<TabId>) {
-        let from = opens.document();
-        let from = self.hosted_by(from).map_or(Entry::Tab(from), Entry::Group);
+        let from = self.under_pages(self.entry_of(opens.document()));
         let Some((leaf, at)) = self.locate(from) else {
             return;
         };
@@ -1111,10 +1116,11 @@ impl DockState {
             DockOpensIn::After(_) => {
                 self.join(from, vec![Entry::Tab(tab)], Some(Entry::Tab(tab)));
             }
+            DockOpensIn::Over(page) => self.lay_over(page, tab),
             DockOpensIn::Beside(_) => {
                 let pane = match nested {
                     true => Some(leaf),
-                    false => self.hold(from),
+                    false => self.hold(from, DockGroupKind::Documents),
                 };
                 let added = self.new_leaf(vec![Entry::Tab(tab)]);
                 let id = added.id;
@@ -1181,7 +1187,7 @@ impl DockState {
             if own.contains(&tab) {
                 return None;
             }
-            let (leaf, at) = self.locate(Entry::Tab(tab))?;
+            let (leaf, at) = self.locate(self.under_pages(Entry::Tab(tab)))?;
             if self.pinned_group_of(leaf).is_some() {
                 return None;
             }

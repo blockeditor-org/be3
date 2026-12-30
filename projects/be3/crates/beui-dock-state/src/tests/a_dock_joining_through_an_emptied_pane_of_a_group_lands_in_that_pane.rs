@@ -8,7 +8,7 @@ fn deck(stage: Vec<DockSpecEntry>) -> DockSpec {
     editors.keep = true;
     editors.entries = vec![DockSpecEntry::Group {
         key: "joined:2".to_owned(),
-        pinned: true,
+        kind: DockGroupKind::Pinned,
         root: Box::new(split(
             "joined:2/deck",
             Direction::Horizontal,
@@ -49,7 +49,7 @@ fn a_dock_joining_through_an_emptied_pane_of_a_group_lands_in_that_pane() {
     inner.entries = vec![DockSpecEntry::Tab(TabId::new(12))];
     let mut joining = deck(vec![DockSpecEntry::Group {
         key: "joined:2/stage/slide".to_owned(),
-        pinned: true,
+        kind: DockGroupKind::Pinned,
         root: Box::new(DockSpecNode::Pane(inner)),
     }]);
     joining.bars = vec![

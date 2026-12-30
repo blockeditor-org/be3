@@ -1402,7 +1402,10 @@ pub mod types {
     /// alone. So do a `together` one's, of which a stacked dock shows the two
     /// panes shown last, the first with that share of the room. A `locked`
     /// one's are held in it and no other tab comes in, until the user unlocks
-    /// it.
+    /// it. An `over` one holds pages in one bare stack, each over the one before it:
+    /// the bars name it after the active one, which the user goes back from to
+    /// the one before. Those after the active one were gone back from, and
+    /// their owner is asked to close them.
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockTabHold {
@@ -1410,6 +1413,7 @@ pub mod types {
         Together(f32),
         Locked,
         Unlocked,
+        Over,
     }
 
     /// What a node is: a view (`view-id`) of its owner's, a tab, a stack of
@@ -1511,6 +1515,11 @@ pub mod types {
         /// Whether Back closes the tab it leaves. False for a tab whose closing can lose work, such as
         /// a program's window: Back then returns from it and leaves it open.
         pub back_closes: bool,
+        /// The places above what the tab shows, from the outermost, such as
+        /// the folders it is in: shown before its title where there is room,
+        /// for the user to pick one (`dock-tab-event.go-to`). Empty for the
+        /// pages it lies over (`dock-tab-hold.over`).
+        pub path: Vec<DockPathPlace>,
         /// What is unread in the tab's block, which the tab shows beside its
         /// title as a badge; zero shows none.
         pub unread: u32,
@@ -1537,6 +1546,14 @@ pub mod types {
         /// declaration; a declaring instance leaves it empty. The root runs one
         /// with `shell-message.run-action`.
         pub view: ViewState,
+    }
+
+    /// A place above what a tab shows, which its bar names.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockPathPlace {
+        pub title: String,
+        pub glyph: String,
     }
 
     /// A dialog of the dock, which the root presents as it presents its own,
@@ -2010,14 +2027,23 @@ pub mod types {
     }
 
     /// What the user does with a tab, which its owner carries out: closes one
-    /// that is open, asks for a document to add beside one, or opens again one of
-    /// `dock-declaration.closed`.
+    /// that is open, asks for a document to add beside one, opens again one of
+    /// `dock-declaration.closed`, or goes from one to a place above it.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockTabEvent {
         Close(DockTabPath),
         Add(DockTabPath),
         Reopen(DockTabPath),
+        GoTo(DockGoTo),
+    }
+
+    /// `place` counts in the `path` of `tab`.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockGoTo {
+        pub tab: DockTabPath,
+        pub place: u32,
     }
 
     /// `event` is in the child's paths; the host tells the tab's owner.
@@ -5483,10 +5509,11 @@ pub use types::{
     DockBarMove, DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockCarriedBar,
     DockChild, DockChildEdit, DockChildEvent, DockChildHosted, DockChildRequest, DockClosedTab,
     DockCompact, DockCover, DockDeclaration, DockDeclare, DockDeclaredChild, DockDialog,
-    DockDirection, DockDragStage, DockEdge, DockEdit, DockFree, DockGoingBack, DockGroupTitle,
-    DockHold, DockHosted, DockHostedArea, DockInstanceEdit, DockInstanceRequest, DockJoined,
-    DockJoinedEdit, DockLeft, DockLength, DockMessage, DockMode, DockNodeId, DockNodeKind,
-    DockNodePlace, DockOpen, DockOpener, DockParent, DockPicture, DockPlacedBar, DockPlacedWindow,
+    DockDirection, DockDragStage, DockEdge, DockEdit, DockFree, DockGoTo, DockGoingBack,
+    DockGroupTitle, DockHold, DockHosted, DockHostedArea, DockInstanceEdit, DockInstanceRequest,
+    DockJoined, DockJoinedEdit, DockLeft, DockLength, DockMessage, DockMode, DockNodeId,
+    DockNodeKind, DockNodePlace, DockOpen, DockOpener, DockParent, DockPathPlace, DockPicture,
+    DockPlacedBar, DockPlacedWindow,
     DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab, DockTabEvent, DockTabHold,
     DockTabPath, DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening, DockWindowPlace,
 };

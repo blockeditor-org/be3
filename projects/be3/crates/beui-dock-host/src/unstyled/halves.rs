@@ -434,10 +434,8 @@ fn DockPageOpened(dock: State, leaf: LeafId, entry: Option<Entry>) -> NodeId {
     let tab = entry.and_then(|entry| dock.state.with_untracked(|state| state.shown_tab(entry)));
     let bar = dock.stack.zip(tab).map(|(stack, tab)| {
         let marks = create_memo(move || after.with(|after| marks_of(after.as_deref()?, leaf, tab)));
-        let backward = after
-            .with_untracked(|after| after.as_ref()?.back_in(leaf))
-            .is_some();
-        let page = page_once(dock, tab, backward, marks);
+        let back = after.with_untracked(|after| after.as_ref()?.back_in(leaf));
+        let page = page_once(dock, tab, back, marks);
         stack.call(DockStackHandle {
             test_prefix: create_memo(|| "dock.drop".to_owned()),
             page,

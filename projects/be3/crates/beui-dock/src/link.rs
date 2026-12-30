@@ -84,6 +84,8 @@ pub struct DockDeclaredTab {
     /// Another document may be added beside it (`DockTab`'s `on_add`).
     pub adds: bool,
     pub back_closes: bool,
+    /// The places above the tab's page (`DockTab`'s `path`).
+    pub path: Vec<DockPathPlace>,
     /// An unread count shown beside the title as a badge; zero shows none.
     pub unread: u32,
     /// What marks the tab beside its title.
@@ -96,6 +98,13 @@ pub struct DockDeclaredTab {
     pub may_fullscreen: bool,
     /// The menu offers to hide the tab's floating window, as something lists it then.
     pub may_hide: bool,
+}
+
+/// A place above a tab's page, such as the folder it is in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DockPathPlace {
+    pub title: String,
+    pub icon: Option<Glyph>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -276,6 +285,8 @@ pub enum DockHostEvent {
     Close(TabId),
     /// The person asks to add a document beside this one (`DockDeclaredTab::adds`).
     Add(TabId),
+    /// The person goes from this tab's page to that place of its path (`DockDeclaredTab::path`).
+    GoTo(TabId, usize),
     /// The person opens a tab closed before again (`DockDeclaration::closed`).
     Reopen(TabId),
 }

@@ -1,8 +1,8 @@
 use super::*;
 use be_sdk_api::{ChildTree, DockNodeId};
 use beui::dock::{
-    DockDeclaredTab, DockSpec, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
-    DockWindowOpening, SplitSize, joined_key,
+    DockDeclaredTab, DockGroupKind, DockSpec, DockSpecEntry, DockSpecNode, DockSpecPane,
+    DockSpecWindow, DockWindowOpening, SplitSize, joined_key,
 };
 use beui::{Rect, pos2, vec2};
 
@@ -46,6 +46,7 @@ fn declared(tab: u64, title: &str) -> DockDeclaredTab {
         closable: true,
         adds: false,
         back_closes: true,
+        path: Vec::new(),
         unread: 0,
         badge: None,
         group: None,

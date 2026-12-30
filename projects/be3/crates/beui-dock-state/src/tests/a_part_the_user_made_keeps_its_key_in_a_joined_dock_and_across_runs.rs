@@ -23,7 +23,7 @@ fn a_part_the_user_made_keeps_its_key_in_a_joined_dock_and_across_runs() {
     let main = DockSpecNode::Pane(DockSpecPane {
         entries: vec![DockSpecEntry::Group {
             key: "joined:9".to_owned(),
-            pinned: true,
+            kind: DockGroupKind::Pinned,
             root: Box::new(pane("joined:9/main", &[1, 2, 3])),
         }],
         ..pane_spec("main")

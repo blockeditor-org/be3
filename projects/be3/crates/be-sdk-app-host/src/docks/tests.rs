@@ -76,6 +76,7 @@ fn declaration(tabs: &[(u64, &str)]) -> DockDeclaration {
                 closable: true,
                 adds: false,
                 back_closes: true,
+                path: Vec::new(),
                 unread: 0,
                 side_pane_of: None,
                 badge: None,

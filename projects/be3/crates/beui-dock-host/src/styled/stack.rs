@@ -6,7 +6,7 @@ use beui_components_styled::material::{Material, Pane, provide_over_page};
 use beui_components_styled::place::Place;
 use beui_view::types::{AboveEmbeds, DragGesture, InsetSides, Overflow, Sides, Vec2, vec2};
 
-use crate::styled::{DockMenu, PLATE_REACH};
+use crate::styled::{DockMenu, PLATE_REACH, back_label, is_location};
 use crate::unstyled::{
     DockCarriedCard, DockCoverHandle, DockMarks, DockStackHandle, DockStackPage,
     DockSwitcherCardHandle, DockSwitcherHandle,
@@ -23,7 +23,7 @@ use beui_components_styled::tokens::{CornerSet, Padding, Size, Space, Stroke};
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::gestures::scroll_drag;
-use beui_dock::{Entry, TabId};
+use beui_dock::{DockPathPlace, Entry, TabId};
 use beui_view::primitives::{self, Interactive, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -135,7 +135,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
         size: lefts.below,
         there: arrow(0.0, named_below),
         moved: create_memo(move || vec2(left.get() - lefts.below.get().x, 0.0)),
-        cuts: create_memo(move || !page.backward.get()),
+        cuts: create_memo(move || page.back.with(Option::is_none)),
     };
     let menu_there = BarEnd {
         size: rights.page,
@@ -311,12 +311,13 @@ fn DockStackFace(
 ) -> NodeId {
     let DockStackPage {
         title,
-        backward,
+        back: beneath,
         menu,
         ..
     } = page;
     // How far the piece after the title reaches over where that ends, which is cut off there.
     let over = create_memo(move || (nudge.get().x - end.moved.get().x).max(0.0));
+    let backward = create_memo(move || beneath.with(Option::is_some));
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
             <DockStackEnd end={start} side=Align::Start holds={backward}>
@@ -325,7 +326,7 @@ fn DockStackFace(
                         icon_only=true
                         @test_id={named_in(test_prefix, "back")}
                         glyph=ICON_ARROW_LEFT
-                        label="Back"
+                        label={back_label(beneath)}
                         on_click={back}
                     />
                 </Show>
@@ -433,13 +434,13 @@ fn DockTitleButton(
         icon,
         badge,
         marks,
-        backward,
+        back,
         menu,
         ..
     } = page;
     // It is the piece at an end of the bar where nothing else is.
     let padding = create_memo(move || {
-        let (left, right) = (!backward.get(), menu.with(Vec::is_empty));
+        let (left, right) = (back.with(Option::is_none), menu.with(Vec::is_empty));
         let side = |at_end: bool| if at_end { TITLE_AT_END } else { TITLE_PADDING };
         Padding::new(side(left), Space::None, side(right), Space::None)
     });
@@ -664,6 +665,8 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
     let DockSwitcherHandle {
         open,
         close,
+        places,
+        go_to,
         documents,
         adds,
         add,
@@ -680,6 +683,12 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
     view! {
         <ModalSheet open on_dismiss={close}>
             <List spacing=Space::None>
+                <Dynamic
+                    value={move || Some(places.call(())).filter(|places| !places.is_empty())}
+                    fallback=()
+                >
+                    |places: Vec<DockPathPlace>| <DockSwitcherPlaces places go_to />
+                </Dynamic>
                 <Show value={none}>
                     <Frame padding=SHEET_PADDING>
                         <EmptyState title="Nothing else is open." />
@@ -709,6 +718,29 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
                 </Show>
             </List>
         </ModalSheet>
+    }
+}
+
+/// The places above the page shown, from the outermost.
+#[component]
+fn DockSwitcherPlaces(places: Vec<DockPathPlace>, go_to: Callback<usize>) -> NodeId {
+    is_location();
+    view! {
+        <Frame padding=SHEET_PADDING>
+            <List spacing=Space::None>
+                <ForEach value={(0..places.len()).collect::<Vec<_>>()}>|at: usize| {
+                    let DockPathPlace { title, icon } = places[at].clone();
+                    view! {
+                        <ActionRow
+                            @test_id={format!("dock.switcher.place.{at}")}
+                            label={title}
+                            glyph={icon}
+                            on_click={move || go_to.call(at)}
+                        />
+                    }
+                }</ForEach>
+            </List>
+        </Frame>
     }
 }
 

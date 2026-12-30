@@ -532,6 +532,7 @@ mod a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back;
 mod a_page_not_whole_once_it_slid_in_says_that_it_loads_until_it_is;
 mod a_page_on_its_way_out_hears_no_key_but_escape;
 mod a_page_on_its_way_out_is_not_pressed_nor_read;
+mod a_page_over_another_goes_back_to_it_by_the_row_a_key_the_mouse_and_its_path;
 mod a_page_scrolls_under_what_covers_its_windows_edges;
 mod a_page_slid_over_another_has_a_glass_edge_and_none_at_rest;
 mod a_page_slid_over_another_hides_it_to_the_edges;
@@ -540,6 +541,7 @@ mod a_page_swiped_back_goes_on_at_the_speed_the_finger_has_as_it_lets_go;
 mod a_page_switched_to_is_there_at_once_and_goes_back_where_it_did;
 mod a_page_taken_by_a_back_gesture_on_its_way_back_goes_on_from_where_it_is;
 mod a_page_takes_no_press_while_it_is_covered;
+mod a_page_tells_the_places_above_it_and_hears_which_is_picked;
 mod a_page_that_opens_is_covered_until_its_bars_are_there_too;
 mod a_page_that_stays_lies_on_glass_of_its_own;
 mod a_page_that_turns_whole_as_it_slides_in_is_there_and_slides_on;
@@ -1353,6 +1355,7 @@ mod optional_props_respect_explicit_defaults;
 mod overlays_within_hears_every_open_overlay_beneath_it_but_inert_ones;
 mod overscrolling_a_sheet_moves_the_whole_of_it_and_springs_back;
 mod overscrolling_squishes_the_scrollbar_thumb_against_the_end;
+mod pages_over_one_another_go_back_at_either_size_and_after_a_restart;
 mod painting_never_has_to_move_a_rect_onto_the_pixel_grid;
 mod painting_skips_the_elements_outside_the_damaged_region;
 mod panes_that_overlap_are_of_slabs_in_the_order_they_are_painted;
@@ -4617,6 +4620,9 @@ struct Stack {
     joins: Signal<Vec<u64>>,
     /// Which page's tab the next one opens in.
     opens_in: Signal<Option<dock::DockOpensIn<u64>>>,
+    /// The places each page says it is in, and those of them picked.
+    paths: Signal<HashMap<u64, Vec<dock::DockPathPlace>>>,
+    went: Signal<Vec<(u64, usize)>>,
     closed: Signal<Vec<TabId>>,
     pressed: Signal<usize>,
     /// What was typed into each page's field.
@@ -4642,6 +4648,8 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
     let whole = create_signal(Vec::<u64>::new());
     let joins = create_signal(Vec::<u64>::new());
     let opens_in = create_signal(None::<dock::DockOpensIn<u64>>);
+    let paths = create_signal(HashMap::<u64, Vec<dock::DockPathPlace>>::default());
+    let went = create_signal(Vec::new());
     let closed = create_signal(Vec::new());
     let pressed = create_signal(0);
     let typed = create_signal(HashMap::<u64, String>::default());
@@ -4670,6 +4678,8 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
                                 opens_in={opens_in
                                 .get_untracked()
                                 .map(|opens| opens.map(|from| dock::DockId::of(&from)))}
+                                path={move || paths.with(|paths| paths.get(&id).cloned().unwrap_or_default())}
+                                on_path={move |place| went.update(|went| went.push((id, place)))}
                                 on_close={move || {
                                     closed.update(|closed| closed.push(TabId::new(id)));
                                     open.update(|open| open.retain(|other| *other != id));
@@ -4693,6 +4703,8 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
         whole,
         joins,
         opens_in,
+        paths,
+        went,
         closed,
         pressed,
         typed,
@@ -4808,6 +4820,37 @@ impl Stack {
             self.harness.settle();
         }
         self.opens_in.set(None);
+    }
+
+    /// Opens the pages 10, 11 and 12 over the files, each over the one before.
+    fn over_the_files(&mut self) {
+        self.whole.update(|whole| whole.extend(10..13));
+        for page in 10..13 {
+            let beneath = if page == 10 { FILES } else { page - 1 };
+            self.opens_in.set(Some(dock::DockOpensIn::Over(beneath)));
+            self.change(|stack| stack.open.update(|open| open.push(page)));
+            self.harness.settle();
+        }
+        self.opens_in.set(None);
+    }
+
+    fn presses(&mut self, test_id: &str) {
+        let at = self.harness.center(self.harness.find(test_id));
+        self.harness.click(at);
+        self.harness.settle();
+    }
+
+    /// The page shown, those closed since this was read last, and what back is named.
+    fn stands(&self) -> (Vec<u64>, Vec<u64>, Option<String>) {
+        let shown = [FILES, 10, 11, 12].into_iter();
+        let shown = shown.filter(|page| self.left(*page).is_some()).collect();
+        let closed = self.closed.get_untracked();
+        self.closed.set(Vec::new());
+        let nodes = self.harness.accessible();
+        let named = nodes.iter().filter_map(|node| node.label());
+        let mut back = named.filter(|label| label.starts_with("Back"));
+        let back = back.next().map(str::to_owned);
+        (shown, closed.into_iter().map(TabId::value).collect(), back)
     }
 
     /// Moves a finger that lies on `from` by `steps`, each over a frame.
