@@ -13,7 +13,9 @@ pub struct Triangle;
 impl App for Triangle {
     fn open(opening: Opening) -> Box<dyn Any> {
         if let Opening::Creation(creation) = opening {
-            creation.on_create(|creation| Ok(creation.create(&TriangleContent::default())));
+            creation.on_create(|creation| async move {
+                Ok(creation.create(&TriangleContent::default()))
+            });
         }
         Box::new(())
     }

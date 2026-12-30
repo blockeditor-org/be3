@@ -13,7 +13,7 @@ pub use be_sdk_api::{PickedBlock, requested};
 
 /// A reply to the app's call, in the app protocol's format.
 pub type Reply<T> = be_sdk_api::ops::Reply<T>;
-pub use beui::{AskedPreview, BeuiTest, HostCall};
+pub use beui::{AskedPreview, BeuiTest, HostCall, files_made_of};
 pub use sound::{Recorded, Sound};
 
 /// A manifest of one editor, `test`, with no camera limits of its own: what a root a test

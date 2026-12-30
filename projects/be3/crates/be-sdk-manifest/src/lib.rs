@@ -10,7 +10,7 @@ mod document;
 pub mod staged;
 
 pub use document::{
-    EditorDocument, ExporterDocument, InOrder, ManifestDocument, TemplateDocument,
+    EditorDocument, ExporterDocument, FilesDocument, InOrder, ManifestDocument, TemplateDocument,
     manifest_from_json,
 };
 use uuid::Uuid;
@@ -151,7 +151,7 @@ pub struct TemplateManifest {
     pub icon: String,
     pub category: TemplateCategory,
     pub debug: bool,
-    pub dialog: bool,
+    pub file: Option<FilesDocument>,
     pub block_type: Uuid,
 }
 

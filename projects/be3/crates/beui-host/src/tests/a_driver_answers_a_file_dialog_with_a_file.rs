@@ -49,5 +49,9 @@ fn a_driver_answers_a_file_dialog_with_a_file() {
         driven.ask(&["dismiss"]).is_err(),
         "no dialog is left open to dismiss"
     );
+    driven
+        .ask(&["dismiss", "\"Open\""])
+        .expect("the dialog the click opened is cancelled");
+    assert!(driven.ask(&["dismiss"]).is_err());
     let _ = std::fs::remove_dir_all(&directory);
 }

@@ -464,24 +464,13 @@ impl ViewData {
         view.kind = DatabaseViewKind::List;
         view.group_by = self.group_by.get_untracked();
         let count = self.views.with_untracked(Vec::len);
-        let created = editor.create_block(
+        let created = editor.create_placed(
             NewBlock::of(
                 &DatabaseViewContent::new(&view),
-                match container {
-                    Some(_) => BlockParent::Detached,
-                    None => BlockParent::Unfiled,
-                },
+                container.map_or(BlockParent::Unfiled, BlockParent::Block),
             )
             .named(format!("View {}", count + 1)),
         );
-        if let Some(container) = container {
-            self.editor.place_block(
-                created,
-                DatabaseViewContent::CONTENT_TYPE,
-                BlockParent::Block(container),
-                false,
-            );
-        }
         self.editor
             .open(OpenRequest::of(created, DatabaseViewContent::CONTENT_TYPE));
     }

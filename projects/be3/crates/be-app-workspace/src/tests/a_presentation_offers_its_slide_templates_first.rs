@@ -18,7 +18,7 @@ fn a_presentation_offers_its_slide_templates_first() {
             name: name.to_owned(),
             icon_codepoint: icon.to_owned(),
             category: be_sdk_beui::TemplateCategory::Template,
-            dialog: false,
+            file: None,
         });
     }
     fixture.test.catalog(slides);

@@ -19,7 +19,7 @@ use be_type_workspace::FolderContent;
 use std::collections::HashSet;
 use uuid::Uuid;
 
-use super::model::{Found, Pick, PickAction, common, every, tile_key};
+use super::model::{Found, Pick, PickAction, common, every, games, tile_key};
 use super::picking::Picker;
 
 /// What a section of the list holds.
@@ -34,6 +34,8 @@ pub(crate) enum Kind {
     Named,
     Content,
     New,
+    /// The games there are to make, beneath the other kinds.
+    Games,
 }
 
 impl Kind {
@@ -48,7 +50,7 @@ impl Kind {
 
     /// Whether its rows make blocks.
     pub(crate) fn makes(self) -> bool {
-        matches!(self, Self::Kinds | Self::New)
+        matches!(self, Self::Kinds | Self::New | Self::Games)
     }
 
     pub(crate) fn id(self) -> &'static str {
@@ -61,6 +63,7 @@ impl Kind {
             Self::Named => "named",
             Self::Content => "content",
             Self::New => "new",
+            Self::Games => "games",
         }
     }
 }
@@ -68,6 +71,9 @@ impl Kind {
 /// How many more rows a section shows each time it is asked to: one file among more is found by
 /// its name.
 const MORE: usize = 200;
+
+/// What the row a file was asked for from says until it is there.
+const IMPORTING: &str = "Importing\u{2026}";
 
 /// What names a row: its section, and what it is in it.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -155,26 +161,29 @@ impl Picker {
         };
         // A pick to put something in the block that asked mostly makes it, so that comes first: with
         // something typed the kinds so called, before all files but one of just that name.
-        match (listing.new(folder), &held.filter.recent, self.typed()) {
-            (Some(new), None, None) => sections.insert(0, new),
-            (Some(mut new), None, Some(typed)) => {
-                let (named, mut kinds): (Vec<_>, Vec<_>) =
-                    new.rows.into_iter().partition(Row::makes_named);
-                new.rows = named;
-                for row in &mut kinds {
-                    row.key.0 = Kind::Kinds;
+        let new = listing.new(folder);
+        match (&held.filter.recent, self.typed()) {
+            (Some(_), _) => sections.extend(new),
+            (None, None) => drop(sections.splice(0..0, new)),
+            (None, Some(typed)) => {
+                for mut new in new {
+                    let (named, mut kinds): (Vec<_>, Vec<_>) =
+                        new.rows.into_iter().partition(Row::makes_named);
+                    new.rows = named;
+                    for row in &mut kinds {
+                        row.key.0 = Kind::Kinds;
+                    }
+                    let named = found.is_some_and(|found| listing.names_one(&typed, found));
+                    let kinds = Section {
+                        kind: Kind::Kinds,
+                        title: new.title.clone(),
+                        rows: kinds,
+                        empty: Some(""),
+                    };
+                    sections.insert(usize::from(named), kinds);
+                    sections.push(new);
                 }
-                let named = found.is_some_and(|found| listing.names_one(&typed, found));
-                let kinds = Section {
-                    kind: Kind::Kinds,
-                    title: new.title.clone(),
-                    rows: kinds,
-                    empty: Some(""),
-                };
-                sections.insert(usize::from(named), kinds);
-                sections.push(new);
             }
-            (new, _, _) => sections.extend(new),
         }
         sections.retain(|section| !section.rows.is_empty() || section.kind == Kind::Folder);
         sections
@@ -432,12 +441,14 @@ impl Listing<'_> {
     }
 
     /// What may be made here, by the kinds of block there are: with something typed those so
-    /// called, and the common ones named so. None while the folder they would go in is not known.
-    fn new(&self, folder: Option<Option<Uuid>>) -> Option<Section> {
+    /// called, and the common ones named so, else the games beneath them. Nothing while the folder
+    /// they would go in is not known.
+    fn new(&self, folder: Option<Option<Uuid>>) -> Vec<Section> {
         let held = self.held;
-        let into = match held.filter.recent.is_some() {
-            true => folder?,
-            false => held.page.place.unwrap_or(held.parent).block(),
+        let into = match (held.filter.recent.is_some(), folder) {
+            (true, None) => return Vec::new(),
+            (true, Some(folder)) => folder,
+            (false, _) => held.page.place.unwrap_or(held.parent).block(),
         };
         let title = match into {
             Some(into) if self.picker.info(into).is_none() => "New here".to_owned(),
@@ -446,7 +457,7 @@ impl Listing<'_> {
         };
         let takes = into.and_then(|into| self.picker.info(into));
         if held.page.place.is_some() && takes.is_some_and(|folder| !folder.access.can_edit()) {
-            return None;
+            return Vec::new();
         }
         let typed = self.picker.typed();
         let named = typed.as_deref().map(|typed| clip_name(typed).to_owned());
@@ -454,15 +465,24 @@ impl Listing<'_> {
             Some(named) => format!("{name} \u{201c}{named}\u{201d}"),
             None => name.to_owned(),
         };
-        let make = |id: String, entry: &TemplateEntry, name: Option<String>| {
+        let asked = held.importing.as_ref().map(|importing| &importing.kind);
+        let make = |kind: Kind, entry: &TemplateEntry, name: Option<String>| {
             let label = match &name {
+                _ if asked.is_some_and(|kind| kind.as_ref() == Some(&tile_key(entry))) => {
+                    IMPORTING.to_owned()
+                }
                 Some(_) => called(&entry.name),
                 None => entry.name.clone(),
             };
-            Row::new(Kind::New, id, label, PickAction::Make(entry.clone(), name))
+            let id = match &name {
+                Some(_) => format!("named.{}", tile_key(entry)),
+                None => tile_key(entry),
+            };
+            Row::new(kind, id, label, PickAction::Make(entry.clone(), name))
                 .glyph(entry.icon, entry.color)
         };
         let every = every(self.catalog, held);
+        let games = games(self.catalog, held);
         let first = common(self.catalog, held);
         // With few kinds, or once asked for, they are all there.
         let all =
@@ -472,21 +492,20 @@ impl Listing<'_> {
             let typed = typed.to_lowercase();
             let so_called = every
                 .iter()
+                .chain(&games)
                 .filter(|entry| starts_a_word(&entry.name.to_lowercase(), &typed));
-            rows.extend(so_called.map(|entry| make(tile_key(entry), entry, None)));
+            rows.extend(so_called.map(|entry| make(Kind::New, entry, None)));
         }
         let shown = if all && typed.is_none() {
             &every
         } else {
             &first
         };
-        rows.extend(shown.iter().map(|entry| {
-            let id = match &named {
-                Some(_) => format!("named.{}", tile_key(entry)),
-                None => tile_key(entry),
-            };
-            make(id, entry, named.clone())
-        }));
+        rows.extend(
+            shown
+                .iter()
+                .map(|entry| make(Kind::New, entry, named.clone())),
+        );
         if !all && typed.is_none() {
             rows.push(
                 Row::new(
@@ -505,20 +524,30 @@ impl Listing<'_> {
                 .glyph(Some(ICON_LAYOUT_TEMPLATE), None)
         }));
         if typed.is_none() {
-            let import = match held.importing {
-                Some(_) => "Importing\u{2026}",
-                None => "Import a file\u{2026}",
+            let import = match asked {
+                Some(None) => IMPORTING,
+                _ => "Import a file\u{2026}",
             };
             rows.push(
                 Row::new(Kind::New, "import", import, PickAction::Import)
                     .glyph(Some(ICON_FILE_UP), None),
             );
         }
-        Some(Section {
+        let mut sections = vec![Section {
             kind: Kind::New,
             title,
             rows,
             empty: Some(""),
-        })
+        }];
+        if all && typed.is_none() {
+            let games = games.iter().map(|entry| make(Kind::Games, entry, None));
+            sections.push(Section {
+                kind: Kind::Games,
+                title: "Games".to_owned(),
+                rows: games.collect(),
+                empty: Some(""),
+            });
+        }
+        sections
     }
 }

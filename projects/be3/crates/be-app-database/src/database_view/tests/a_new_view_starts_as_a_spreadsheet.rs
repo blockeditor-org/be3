@@ -1,14 +1,14 @@
 use super::*;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::testing::Host;
-use be_sdk_beui::testing::{GraphCommand, creation};
+use be_sdk_beui::testing::{GraphCommand, at_once, creation};
 
 #[test]
 fn a_new_view_starts_as_a_spreadsheet() {
     let host = Host::default();
     let (creation, _open) = creation(&host, Creation::MAIN);
 
-    let id = DatabaseViewRoot::create_block(&creation).unwrap();
+    let id = at_once(DatabaseViewRoot::create_block(creation)).unwrap();
 
     let created: Vec<(Uuid, Option<Vec<u8>>)> = host
         .take_graph_commands()

@@ -418,11 +418,19 @@ impl EditorSession {
         }
     }
 
-    pub(crate) fn commit_creation(&self) -> Result<Uuid, Failure> {
-        let creation = self.creation.as_ref();
-        let creation = creation
-            .ok_or_else(|| Failure::Failed("this editor is not creating a block".to_owned()))?;
-        creation.create_block().map_err(Failure::Failed)
+    /// Makes the block it was opened to make, and answers `created` once that is on its way to
+    /// the host.
+    pub(crate) fn commit_creation(&self, created: Sender<Result<Uuid, Failure>>) {
+        let Some(creation) = self.creation.clone() else {
+            let why = "this editor is not creating a block".to_owned();
+            return created.send(Err(Failure::Failed(why)));
+        };
+        let (instance, host) = (self.instance, self.host.clone());
+        crate::asked::spawn(async move {
+            let made = creation.create_block().await;
+            crate::link::send_graph(Some(instance), &host);
+            created.send(made.map_err(Failure::Failed));
+        });
     }
 
     pub fn place(&mut self, placements: &[ScreenPlacement], requests: &[ScreenRequest]) {

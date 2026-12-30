@@ -1,6 +1,6 @@
 //! The dialogs an editor the root embeds places (`be_sdk_api::ChildContent`): which app and
 //! editor runs each and what it opens with, as be-host's root serving and the stack's instance
-//! both choose them from the apps staged. A creation's dialog is chosen from the templates, which
+//! both choose them from the apps staged. What makes a block is chosen from the templates, which
 //! each host keeps itself.
 
 use std::sync::Arc;
