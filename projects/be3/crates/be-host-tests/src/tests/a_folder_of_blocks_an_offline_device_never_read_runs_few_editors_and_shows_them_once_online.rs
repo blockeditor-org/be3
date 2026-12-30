@@ -38,9 +38,7 @@ fn a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_th
 
     phone.offline();
     phone.click("TreeItem \"My files\"");
-    phone.wait("#file-tree.view");
-    phone.click("#file-tree.view");
-    phone.click("#file-tree.display.large-icons");
+    files_arranged(&mut phone, "display.large-icons");
     phone.wait("ListBoxOption \"Hazel\"");
     for _ in 0..4 {
         phone.pause(11_000);

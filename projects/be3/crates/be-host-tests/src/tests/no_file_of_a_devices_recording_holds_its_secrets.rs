@@ -15,7 +15,7 @@ fn no_file_of_a_devices_recording_holds_its_secrets() {
     let mut host = HostTest::recorded_device(&server.account("Ada"));
     host.wait("Not recorded: root (a secret)");
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.recovery-phrase");
     host.wait("Heading \"Check that you saved them\"");
     let tree = host.tree();
@@ -31,7 +31,7 @@ fn no_file_of_a_devices_recording_holds_its_secrets() {
     assert_eq!(words.len(), 12, "twelve words show: {words:?}");
 
     host.restart();
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.contacts");
     host.click("#host.contacts.paste");
     paste(&mut host, &link);
@@ -42,8 +42,7 @@ fn no_file_of_a_devices_recording_holds_its_secrets() {
     host.key("Escape");
     host.gone("Dialog \"Contacts\"");
 
-    host.click("#file-tree.new");
-    host.click("#file-tree.new-workspace");
+    files_does(&mut host, "new-workspace");
     host.wait("TextInput \"Name\" value=\"New workspace\" focused");
     host.key("Enter");
     host.run(&["click", "TreeItem \"New workspace\"", "right"]);

@@ -45,7 +45,7 @@ fn a_long_run_replays_from_copies_of_its_guests_memories_and_none_holds_a_secret
         println!("{guest}: {steps} steps");
     }
 
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.accounts");
     host.click("Button \"Add account\"");
     host.click("#account.custom");

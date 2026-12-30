@@ -8,14 +8,15 @@ fn on_e_paper_a_press_beside_a_sheet_closes_it_and_nothing_beneath_hears_it() {
         epaper: true,
         ..Options::default()
     });
-    tap(&mut host, NEW);
-    host.wait(NEW_IN_MY_FILES);
-    host.run(&["tap", "#file-tree.host-menu"]);
-    host.gone(NEW_IN_MY_FILES);
+    let menu = row_menu(&mut host, "My files");
+    tap(&mut host, &menu);
+    host.wait("#file-tree.section.add");
+    tap(&mut host, "#dock.files.menu");
+    host.gone("#file-tree.section.add");
     host.run(&["settle"]);
     let tree = host.tree();
     assert!(
-        !tree.contains("#host.menu.switch-session"),
+        !tree.contains("#dock.files.menu.child"),
         "the button beneath the press opened its menu\n{tree}"
     );
     host.close();

@@ -58,6 +58,22 @@ pub fn set_focus(node: Option<NodeId>) {
     crate::frame::request_frame();
 }
 
+/// Whether the node waiting to take the focus is within `node`, as one built with it is until
+/// the page shows it.
+pub fn wanted_within(node: NodeId) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let wanted = WANTED.with(Cell::get).and_then(crate::dom::dom);
+        crate::dom::dom(node)
+            .is_some_and(|dom| wanted.is_some_and(|wanted| dom.contains(Some(wanted.as_ref()))))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = node;
+        false
+    }
+}
+
 /// Gives the focus up if `node` holds it itself, or is still waiting to take it: the page's
 /// focus goes back to its body. Focus inside `node` stays, as on the native core.
 pub fn release_focus(node: NodeId) {

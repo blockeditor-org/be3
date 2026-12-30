@@ -17,6 +17,7 @@ fn a_type_that_is_not_frozen_is_marked_in_its_tab_and_where_it_is_offered() {
                 editor: None,
                 at: None,
                 keyboard: false,
+                page: None,
             },
             from: None,
         }),

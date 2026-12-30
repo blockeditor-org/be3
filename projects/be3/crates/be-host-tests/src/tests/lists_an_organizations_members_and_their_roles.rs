@@ -9,7 +9,7 @@ fn lists_an_organizations_members_and_their_roles() {
     let mut host = HostTest::device(&dev);
     create_organization(&mut host, "Team");
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.members");
     host.wait("Dialog \"Members\"");
     host.wait("Label value=\"dev@example.com, Administrator\"");

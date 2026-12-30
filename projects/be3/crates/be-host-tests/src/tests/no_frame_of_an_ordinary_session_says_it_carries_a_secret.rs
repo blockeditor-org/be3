@@ -13,7 +13,7 @@ fn no_frame_of_an_ordinary_session_says_it_carries_a_secret() {
     host.type_text("Typed");
     host.run(&["clipboard", " and pasted"]);
     host.key("ctrl+v");
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.accounts");
     host.wait("Button \"Add account\"");
     host.key("Escape");

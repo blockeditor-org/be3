@@ -19,8 +19,8 @@ fn a_file_chosen_once_the_picker_closed_makes_no_block_nor_does_one_of_another_k
     host.run(&["--no-settle", "click", &image]);
     host.run(&["--no-settle", "key", "Escape"]);
     host.gone("#picker.search");
-    host.run(&["upload", &red, NEW]);
-    host.click(NEW_IN_MY_FILES);
+    let new = files_button(&mut host, "new");
+    host.run(&["upload", &red, &new]);
     host.wait("#picker.search");
     host.run(&["settle"]);
     assert!(!host.shown("TreeItem \"Red.png\""), "{}", host.tree());

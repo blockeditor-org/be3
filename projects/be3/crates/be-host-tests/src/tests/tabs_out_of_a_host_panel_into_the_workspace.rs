@@ -7,14 +7,7 @@ fn tabs_out_of_a_host_panel_into_the_workspace() {
     // dock's tabs, over the workspace's view it fills, rather than wrapping within the panel's
     // document.
     let mut host = HostTest::start(Options::default());
-    let button = host.place("#file-tree.host-menu");
-    let button = format!(
-        "{:.0},{:.0}",
-        button.0 + button.2 / 2.0,
-        button.1 + button.3 / 2.0
-    );
-    host.run(&["settle"]);
-    host.run(&["click", &button]);
+    files_does(&mut host, "host-menu");
     host.run(&["settle"]);
     host.click("#host.menu.panel.Performance");
     host.gone("#host.menu.status");

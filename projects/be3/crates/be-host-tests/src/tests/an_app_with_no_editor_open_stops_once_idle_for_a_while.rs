@@ -9,7 +9,7 @@ fn an_app_with_no_editor_open_stops_once_idle_for_a_while() {
     add_to_my_files(&mut host, "Text");
     host.click("Button \"Close tab\"");
     host.wait("No file open");
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");
     host.wait("#debug.apps.kill.be3.text");
     host.pause(20_000);

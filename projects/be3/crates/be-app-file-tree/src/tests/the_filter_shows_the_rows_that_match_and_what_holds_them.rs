@@ -37,7 +37,7 @@ fn the_filter_shows_the_rows_that_match_and_what_holds_them() {
         .host
         .set_blocks(BlockQuery::References(folder), vec![plan, looked]);
     fixture.settle();
-    fixture.test.snapshot("the_files_toolbar_at_rest");
+    fixture.test.snapshot("the_files_at_rest");
 
     fixture.test.click("file-tree.filter");
     fixture.settle();

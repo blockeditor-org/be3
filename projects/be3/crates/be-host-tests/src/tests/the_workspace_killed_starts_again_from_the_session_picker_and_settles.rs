@@ -7,7 +7,7 @@ fn the_workspace_killed_starts_again_from_the_session_picker_and_settles() {
     // opens the block's editor in a new one, which describes itself again, settles and works.
     let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");
     host.wait("#debug.apps.kill.be3.workspace-ui");
     host.run(&["settle"]);

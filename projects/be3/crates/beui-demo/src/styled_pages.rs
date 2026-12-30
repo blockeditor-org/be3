@@ -5916,9 +5916,10 @@ const PAGE_FOLDERS: [(Option<u64>, &str); 6] = [
     (Some(2), "Lisbon"),
     (Some(3), "Trip"),
 ];
-/// The folder the letter speaks of, and the letter's own tab.
+/// The folder the letter speaks of, the letter's own tab, and that of what is open beside the folders.
 const LINKED: u64 = 3;
 const LETTER: u64 = 100;
+const BUDGET: u64 = 101;
 
 fn folder_name(folder: u64) -> &'static str {
     PAGE_FOLDERS[folder as usize].1
@@ -5976,6 +5977,13 @@ pub(crate) fn DockPagesPage() -> NodeId {
                             </DockTab>
                         }
                     }</ForEach>
+                    <DockTab id=BUDGET title="Budget" icon=beui::icons::ICON_STICKY_NOTE>
+                        <Frame padding=PAGE_PADDING>
+                            <Text color=TextColor::Muted>
+                                "The folders beside this lie in a tab of their own, which has their path while it is shown."
+                            </Text>
+                        </Frame>
+                    </DockTab>
                 </DockPane>
                 <DockPane id="letters">
                     <DockTab id=LETTER title="Letter" icon=beui::icons::ICON_STICKY_NOTE>

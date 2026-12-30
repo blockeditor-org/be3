@@ -33,14 +33,7 @@ fn the_windows_bar_shows_a_chip_per_window_and_shows_hides_or_closes_it() {
     ]);
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                block_id: Uuid::new_v4(),
-                block_type: SHOWN_TYPE,
-                via: None,
-                editor: None,
-                at: None,
-                keyboard: false,
-            },
+            open: be_sdk_beui::OpenRequest::of(Uuid::new_v4(), SHOWN_TYPE),
             from: None,
         }),
     ));

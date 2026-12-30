@@ -23,7 +23,7 @@ fn keeps_the_key_it_saw_of_a_contact_the_server_rolls_back() {
     host.offline();
     host.online();
     host.synced();
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.contacts");
     host.wait("Label value=\"Dev\"");
     host.wait("The server's copy of this contact can't be read here");

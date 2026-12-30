@@ -5,6 +5,7 @@ use be_lib_stable_hash::HashMap;
 use be_sdk_api as api;
 use be_sdk_api::shell_types::{ActionOf, DockedTab};
 use be_sdk_api::{ChildDocks, ChildId, DockTabPath, KeyChord, MenuEntry, MenuPin, ViewState};
+use beui::dock::use_dock_tab;
 use beui::icons::Glyph;
 use beui::reactive::*;
 use beui::styled::*;
@@ -176,7 +177,9 @@ impl MenuMirror {
     }
 }
 
-/// The menu of the tab `shown` of a child's dock, as the child declares it.
+/// The menu of the tab `shown` of a child's dock, as the child declares it. What is picked goes on
+/// in that tab (a name to be typed there), so the tab takes the keyboard, which the row or the menu
+/// it was picked in had.
 pub fn tab_menu(
     docks: Rc<RefCell<ChildDocks>>,
     heard: Trigger,
@@ -184,6 +187,13 @@ pub fn tab_menu(
     shown: Option<(ChildId, DockTabPath)>,
 ) -> Memo<Vec<MenuNode>> {
     let nodes = create_signal(Vec::<MenuNode>::new());
+    let tab = use_dock_tab();
+    let run: RunAction = Rc::new(move |of, id| {
+        if let Some(tab) = tab {
+            tab.take_keyboard();
+        }
+        run(of, id);
+    });
     let mirror = RefCell::new(MenuMirror::new(run));
     create_effect(move || {
         heard.track();

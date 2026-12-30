@@ -3,14 +3,7 @@ use uuid::Uuid;
 
 fn shown(block: u8) -> ShowRequest {
     ShowRequest::Block(ShowBlock {
-        open: OpenRequest {
-            block_id: Uuid::from_bytes([block; 16]),
-            block_type: Uuid::nil(),
-            via: None,
-            editor: None,
-            at: None,
-            keyboard: false,
-        },
+        open: OpenRequest::of(Uuid::from_bytes([block; 16]), Uuid::nil()),
         from: None,
     })
 }

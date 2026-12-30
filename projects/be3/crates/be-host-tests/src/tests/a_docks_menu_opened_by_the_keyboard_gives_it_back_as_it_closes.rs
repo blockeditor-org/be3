@@ -7,7 +7,7 @@ fn a_docks_menu_opened_by_the_keyboard_gives_it_back_as_it_closes() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Performance");
     host.wait("Tab \"Performance\" selected");
     host.run(&["settle"]);

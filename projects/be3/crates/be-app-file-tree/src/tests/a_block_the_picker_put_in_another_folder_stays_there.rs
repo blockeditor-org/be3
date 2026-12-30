@@ -6,8 +6,6 @@ use super::*;
 
 #[test]
 fn a_block_the_picker_put_in_another_folder_stays_there() {
-    let mut fixture = editor();
-    containers_hold_blocks(&mut fixture);
     let folder = Uuid::from_u128(2);
     let mut projects = BlockInfo::new(
         folder,
@@ -15,12 +13,8 @@ fn a_block_the_picker_put_in_another_folder_stays_there() {
         BlockParent::Block(MY_FILES),
     );
     projects.set_intrinsic_name("Projects".to_owned());
-    my_files(&mut fixture, vec![projects]);
-    fixture.settle();
-    fixture.test.click(format!("file-tree.{folder}.row"));
-    fixture.settle();
-    fixture.test.click("file-tree.new");
-    fixture.settle();
+    let mut fixture = page(projects, Vec::new());
+    fixture.new();
     fixture.test.take_block_commands();
 
     fixture.test.answer_picker(Ok(Some(PickedBlock {
@@ -44,6 +38,6 @@ fn a_block_the_picker_put_in_another_folder_stays_there() {
     assert_eq!(
         placed,
         [BlockParent::Block(MY_FILES)],
-        "not in the folder New was pressed in, which the person went out of"
+        "not in the folder New was pressed in, which the person went out of in the picker"
     );
 }

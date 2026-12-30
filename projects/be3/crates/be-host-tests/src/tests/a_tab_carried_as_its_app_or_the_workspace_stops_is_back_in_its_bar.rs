@@ -11,7 +11,7 @@ fn a_tab_carried_as_its_app_or_the_workspace_stops_is_back_in_its_bar() {
     host.wait("#infinite-canvas.canvas");
     // Running Apps goes beside the canvas: a finger stops the apps there while the mouse holds
     // the tab.
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");
     host.wait("#debug.apps.crash.be3.infinite-canvas");
     host.run(&["drag", "#dock.window.grip.panel.Apps", "164,260"]);

@@ -21,6 +21,19 @@ fn pages_over_one_another_are_one_document_named_after_the_one_shown() {
         [2, 3].map(TabId::new),
         "from the first"
     );
+    let mut back = state.clone();
+    back.uncover(TabId::new(4));
+    for (state, pages, left) in [
+        (&state, vec![2, 3, 4], vec![]),
+        (&back, vec![2, 3], vec![4]),
+    ] {
+        let ids = |tabs: Vec<TabId>| tabs.into_iter().map(TabId::value).collect::<Vec<_>>();
+        for page in [2, 3] {
+            assert_eq!(ids(state.pages_with(TabId::new(page))), pages);
+            assert_eq!(ids(state.left_over(TabId::new(page))), left);
+        }
+        assert_eq!(state.pages_with(TabId::new(1)), [TabId::new(1)]);
+    }
 
     state.begin_switch(false);
     let switch = state.switch().expect("two to switch between");

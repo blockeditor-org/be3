@@ -5,12 +5,15 @@ use be_sdk_beui::beui::clipboard::Blocks;
 use be_sdk_beui::beui::icons::{
     ICON_CLIPBOARD_PASTE, ICON_COPY, ICON_EYE, ICON_FILE_PLUS_CORNER, ICON_INFO, ICON_LOG_OUT,
     ICON_PALETTE, ICON_PENCIL_LINE, ICON_ROTATE_CCW_CLOCK, ICON_SCISSORS, ICON_SETTINGS,
-    ICON_SHARE_2, ICON_TRASH, ICON_UNLINK, ICON_ZOOM_IN,
+    ICON_SHARE_2, ICON_SQUARE_PLUS, ICON_TRASH, ICON_UNLINK, ICON_ZOOM_IN,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::block_menu::{DeleteBlocks, ExportAs, Exporter, MenuBlock, MoveTo};
-use be_sdk_beui::{BlockParent, Editor, EditorExt, LiveExt, OpenRequest, SettingsExt};
+use be_sdk_beui::{
+    BlockParent, BlockQuery, Editor, EditorExt, LiveExt, OpenRequest, PagePlace, SettingsExt,
+    sections,
+};
 use uuid::Uuid;
 
 use super::arrange::{ArrangeItems, Arrangements, Display};
@@ -19,7 +22,6 @@ use super::kinds::{HomeItems, OpensIn, TagsMenu};
 use super::rename::Renaming;
 use super::rows::{Inspection, Row, RowKey, Tree as FileTree, inspect};
 use super::ui::{OpenWith, Picker, add_to_section, each_once, leavable, topmost};
-use super::zoom::{Zoom, zooms};
 
 #[derive(Clone, Copy)]
 pub(crate) struct RowTools {
@@ -29,7 +31,6 @@ pub(crate) struct RowTools {
     pub(crate) exporter: Exporter,
     pub(crate) inspecting: Signal<Option<Inspection>>,
     pub(crate) inspected_from: NodeRef,
-    pub(crate) zoom: Zoom,
     pub(crate) renaming: Renaming,
     pub(crate) history: History,
     pub(crate) collection: ComponentRef<CollectionApi<RowKey>>,
@@ -49,8 +50,7 @@ impl RowTools {
 
 /// Whether the row of `key` has a menu (`RowMenu`).
 pub(crate) fn has_menu(tree: FileTree, key: &RowKey) -> bool {
-    untrack(|| tree.find(key))
-        .is_some_and(|shown| shown.id.is_some() || shown.section || *key == RowKey::Unfiled)
+    untrack(|| tree.find(key)).is_some_and(|shown| shown.id.is_some() || *key == RowKey::Unfiled)
 }
 
 /// The menu of the row of `key`: what can be done to it, or to all the rows selected where it is one
@@ -69,46 +69,69 @@ pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Children<MenuItem> {
         let key = key.clone();
         move || key.clone()
     });
-    let zoom = tools.zoom;
-    let entered = key.clone();
-    let zoom_in = Callback::new(move |()| zoom.enter(entered.clone()));
     if key == RowKey::Unfiled {
         return view! {
-            <UnfiledMenu tools zoom_in />
+            <UnfiledMenu tools />
         };
     }
     match row.get_untracked() {
         Some(shown) if shown.is_workspace() => view! {
-            <SectionMenu tools row zoom_in />
+            <SectionMenu tools row />
         },
-        Some(shown) if shown.id.is_some() => {
+        _ => {
             let rows = create_memo(move || row.get().into_iter().collect::<Vec<_>>());
             view! {
-                <BlockMenu tools rows one={Some(One { row, zoom_in })} />
+                <BlockMenu tools rows one={Some(row)} />
             }
         }
-        _ => Children::from([into_segment(view! {
-            <ZoomIn on_click={zoom_in} />
-        })]),
     }
 }
 
+/// Opens the page of the row's block, which lists what that holds: of a container, all there is to
+/// open.
 #[component]
-fn ZoomIn(on_click: Callback<()>) -> MenuItem {
+fn PageItems(editor: Editor, row: Memo<Option<Row>>) -> Children<MenuItem> {
+    let open = move |place: PagePlace| {
+        if let Some(shown) = row.get_untracked() {
+            open_page(editor, &shown, place, false);
+        }
+    };
+    let container = move || row.with(|row| row.as_ref().is_some_and(Row::is_container));
     view! {
         <MenuItem
             label="Zoom in"
             glyph=ICON_ZOOM_IN
             @test_id={"file-tree.zoom-in".to_owned()}
-            on_click
+            on_click={move || open(PagePlace::Over)}
         />
+        <Show value={container}>
+            <MenuItem
+                label="Open in new tab"
+                glyph=ICON_SQUARE_PLUS
+                @test_id={"file-tree.open-in-new-tab".to_owned()}
+                on_click={move || open(PagePlace::Tab)}
+            />
+        </Show>
     }
 }
 
-/// Unfiled's own menu: besides zooming in, the one thing to do with the whole section is to
-/// move what nothing uses to Recently Deleted. Nothing there is deleted automatically.
+/// Opens the page of `row`'s block, in the files' editor.
+pub(crate) fn open_page(editor: Editor, row: &Row, place: PagePlace, keyboard: bool) {
+    if let Some(id) = row.id.filter(|_| row.access.can_view()) {
+        editor.open(OpenRequest {
+            via: row.container,
+            editor: Some(be_block::FILES_EDITOR),
+            page: Some(place),
+            keyboard,
+            ..OpenRequest::of(id, row.block_type)
+        });
+    }
+}
+
+/// Unfiled's own menu: the one thing to do with the whole section is to move what nothing uses to
+/// Recently Deleted. Nothing there is deleted automatically.
 #[component]
-fn UnfiledMenu(tools: RowTools, zoom_in: Callback<()>) -> Children<MenuItem> {
+fn UnfiledMenu(tools: RowTools) -> Children<MenuItem> {
     let RowTools {
         editor,
         tree,
@@ -140,8 +163,7 @@ fn UnfiledMenu(tools: RowTools, zoom_in: Callback<()>) -> Children<MenuItem> {
         let delete = |(id, kind)| editor.delete_block(id, kind, BlockParent::Unfiled);
         history.changed(unused.get_untracked().into_iter().map(delete).collect());
     };
-    view! {
-        <ZoomIn on_click={zoom_in} />
+    Children::from([into_segment(view! {
         <MenuItem
             label="Move unused to Recently Deleted"
             glyph=ICON_TRASH
@@ -149,15 +171,11 @@ fn UnfiledMenu(tools: RowTools, zoom_in: Callback<()>) -> Children<MenuItem> {
             @test_id={"file-tree.unfiled.move-unused".to_owned()}
             on_click={move_unused}
         />
-    }
+    })])
 }
 
 #[component]
-fn SectionMenu(
-    tools: RowTools,
-    row: Memo<Option<Row>>,
-    zoom_in: Callback<()>,
-) -> Children<MenuItem> {
+fn SectionMenu(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
     let RowTools {
         editor,
         picker,
@@ -209,7 +227,7 @@ fn SectionMenu(
         }
     };
     view! {
-        <ZoomIn on_click={zoom_in} />
+        <PageItems editor row />
         <ViewMenu tools row />
         <MenuItem
             label="Add"
@@ -258,21 +276,15 @@ fn SectionMenu(
     }
 }
 
-/// The row a menu is for, while it is for one alone.
-#[derive(Clone, Copy)]
-struct One {
-    row: Memo<Option<Row>>,
-    zoom_in: Callback<()>,
-}
-
 /// What can be done to all of `rows`, and to `one` where it is the only one.
 #[component]
-fn BlockMenu(tools: RowTools, rows: Memo<Vec<Row>>, one: Option<One>) -> Children<MenuItem> {
+fn BlockMenu(
+    tools: RowTools,
+    rows: Memo<Vec<Row>>,
+    one: Option<Memo<Option<Row>>>,
+) -> Children<MenuItem> {
     let RowTools {
-        editor,
-        tree,
-        history,
-        ..
+        editor, history, ..
     } = tools;
     let changed = move |changes| history.changed(changes);
     let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
@@ -289,10 +301,10 @@ fn BlockMenu(tools: RowTools, rows: Memo<Vec<Row>>, one: Option<One>) -> Childre
     // Those that may go only together: none where one of them stays.
     let movable = blocks_where(|row, _| row.is_workspace(), once);
     let deletable = blocks_where(|row, my_files| row.id == Some(my_files), rows);
-    let destinations = workspaces(tree);
+    let destinations = destinations(editor);
     view! {
         {one.map(|one| view! {
-            <OpenItems tools one />
+            <OpenItems tools row={one} />
         })}
         <MoveTo
             editor
@@ -302,21 +314,21 @@ fn BlockMenu(tools: RowTools, rows: Memo<Vec<Row>>, one: Option<One>) -> Childre
             on_changed={changed}
         />
         {one.map(|one| view! {
-            <RenameItem tools row={one.row} />
+            <RenameItem tools row={one} />
         })}
         <CopyRows editor rows={once} />
         <CutRows editor rows={once} movable />
         {one.map(|one| view! {
-            <PasteAndShare tools row={one.row} />
+            <PasteAndShare tools row={one} />
         })}
         <UnlinkRows editor rows />
         <DeleteBlocks editor blocks={deletable} on_changed={changed} />
         {one.map(|one| view! {
-            <InspectAndExport tools row={one.row} />
+            <InspectAndExport tools row={one} />
         })}
         <RestoreRows editor history rows={once} />
         {one.map(|one| view! {
-            <BlockItems tools row={one.row} />
+            <BlockItems tools row={one} />
         })}
     }
 }
@@ -423,9 +435,8 @@ fn RestoreRows(editor: Editor, history: History, rows: Memo<Vec<Row>>) -> Dynami
 
 /// What opens one row's block or adds into it.
 #[component]
-fn OpenItems(tools: RowTools, one: One) -> Children<MenuItem> {
+fn OpenItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
     let RowTools { editor, picker, .. } = tools;
-    let One { row, zoom_in } = one;
     let unaddable = move || !row.with(|row| row.as_ref().is_some_and(|row| row.can_add));
     let add_into = move || {
         if let Some(shown) = row.get_untracked()
@@ -440,7 +451,7 @@ fn OpenItems(tools: RowTools, one: One) -> Children<MenuItem> {
         }
     };
     view! {
-        <ZoomIn on_click={zoom_in} />
+        <PageItems editor row />
         <Show value={move || row.with(|row| row.as_ref().is_some_and(holds_others))}>
             <ViewMenu tools row />
         </Show>
@@ -608,6 +619,12 @@ fn Appearance(editor: Editor, picker: Picker, row: Memo<Option<Row>>) -> MenuIte
     }
 }
 
+pub(crate) fn open_settings(editor: Editor, block: Uuid) {
+    if let Some(settings) = editor.ensure_settings_block(block) {
+        editor.open(OpenRequest::of(settings, SettingsContent::CONTENT_TYPE));
+    }
+}
+
 #[component]
 fn BlockSettings(editor: Editor, row: Memo<Option<Row>>, row_test_id: String) -> MenuItem {
     let shown = create_memo(move || row.get().and_then(|row| row.id));
@@ -617,10 +634,8 @@ fn BlockSettings(editor: Editor, row: Memo<Option<Row>>, row_test_id: String) ->
             && !row.with(|row| row.as_ref().is_some_and(|row| row.access.can_manage()))
     };
     let open = move || {
-        if let Some(id) = shown.get_untracked()
-            && let Some(settings) = editor.ensure_settings_block(id)
-        {
-            editor.open(OpenRequest::of(settings, SettingsContent::CONTENT_TYPE));
+        if let Some(id) = shown.get_untracked() {
+            open_settings(editor, id);
         }
     };
     view! {
@@ -685,44 +700,37 @@ fn menu_block(row: &Row) -> Option<MenuBlock> {
 }
 
 /// The workspaces a block may be moved to, by id and name.
-fn workspaces(tree: FileTree) -> Memo<Vec<(Uuid, String)>> {
-    // The sections' rows alone (a workspace is a section): another row's change runs it not.
-    let outline = tree.outline();
+fn destinations(editor: Editor) -> Memo<Vec<(Uuid, String)>> {
+    let roots = editor.blocks(BlockQuery::Roots);
     create_memo(move || {
-        let sections: Vec<RowKey> = outline.with(|outline| {
-            outline
-                .iter()
-                .filter(|row| row.depth == 0 && row.id.is_some())
-                .map(|row| row.key.clone())
-                .collect()
-        });
-        sections
-            .iter()
-            .filter_map(|key| tree.find(key))
-            .filter(|other| other.is_workspace())
-            .filter_map(|other| Some((other.id?, other.label.clone())))
-            .collect::<Vec<_>>()
+        let types = editor.block_types().get();
+        let (organization, account) = (editor.organization_id(), editor.account_id());
+        let roots = roots.get().unwrap_or_default();
+        let workspaces = sections::workspaces(roots, organization, account, types.as_ref());
+        let named = workspaces.into_iter();
+        let named = named.map(|block| (block.id, block.label(types.as_ref()).name));
+        named.collect::<Vec<_>>()
     })
 }
 
 /// Whether a row's block holds others, or can: what has children gets a View menu.
 fn holds_others(row: &Row) -> bool {
-    row.expandable || row.can_add || zooms(row)
+    row.expandable || row.can_add || row.is_container()
 }
 
-/// How the row's block lists its children: as a tree or icons, and in what order. Icons show
-/// zoomed into the block, so choosing them zooms in.
+/// How the row's block lists its children: as a tree or icons, and in what order. Icons show on
+/// the block's own page, so choosing them opens it.
 #[component]
 fn ViewMenu(tools: RowTools, row: Memo<Option<Row>>) -> MenuItem {
     let RowTools {
-        zoom, arrangements, ..
+        editor,
+        arrangements,
+        ..
     } = tools;
-    let shown = row.get_untracked();
     let id = create_memo(move || row.with(|row| row.as_ref().and_then(|row| row.id)));
-    let key = shown.map(|row| row.key);
     let displayed = move |display: Display| {
-        if let Some(key) = key.clone().filter(|_| display != Display::Tree) {
-            zoom.enter(key);
+        if let Some(shown) = row.get_untracked().filter(|_| display != Display::Tree) {
+            open_page(editor, &shown, PagePlace::Over, false);
         }
     };
     view! {

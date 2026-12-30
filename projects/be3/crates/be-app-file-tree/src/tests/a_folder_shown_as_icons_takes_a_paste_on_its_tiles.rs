@@ -9,24 +9,13 @@ use super::*;
 /// the keyboard on a tile.
 #[test]
 fn a_folder_shown_as_icons_takes_a_paste_on_its_tiles() {
-    let mut fixture = editor();
-    containers_hold_blocks(&mut fixture);
     let outer = Uuid::from_u128(4);
     let note = named_block(5, PLAIN, outer, "Note");
     let inbox = named_block(6, FolderContent::CONTENT_TYPE, outer, "Inbox");
-    let listed = folder_of(&mut fixture, 4, "Outer", vec![note.clone(), inbox.clone()]);
+    let listed = named_block(4, FolderContent::CONTENT_TYPE, MY_FILES, "Outer");
     let copied = named_block(9, PLAIN, MY_FILES, "Copied");
-    my_files(&mut fixture, vec![listed, copied.clone()]);
-    fixture.settle();
-    fixture.test.click(format!("file-tree.{outer}.row"));
-    fixture.host.set_blocks(
-        be_sdk_beui::BlockQuery::References(outer),
-        vec![note.clone(), inbox.clone()],
-    );
-    fixture.settle();
-    fixture.test.click("file-tree.view");
-    fixture.settle();
-    fixture.click_item("Large icons");
+    let mut fixture = page(listed, vec![note.clone(), inbox.clone()]);
+    fixture.show_as("large-icons");
     fixture.test.take_requests();
     fixture.asked();
 

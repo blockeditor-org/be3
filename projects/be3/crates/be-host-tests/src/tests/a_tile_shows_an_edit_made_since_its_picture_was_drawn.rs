@@ -12,9 +12,7 @@ fn a_tile_shows_an_edit_made_since_its_picture_was_drawn() {
     draw(&mut host, "Rectangle", (0.2, 0.2), (0.4, 0.5));
     host.run(&["settle"]);
     host.click("TreeItem \"My files\"");
-    host.wait("#file-tree.view");
-    host.click("#file-tree.view");
-    host.click("#file-tree.display.large-icons");
+    files_arranged(&mut host, "display.large-icons");
     host.run(&["settle"]);
 
     draw(&mut host, "Ellipse", (0.55, 0.4), (0.8, 0.7));

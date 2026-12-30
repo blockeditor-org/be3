@@ -1,6 +1,6 @@
 use super::*;
 
-/// The block picker's sheet takes the place of the New menu's, which stands until it shows: the
+/// The block picker's sheet takes the place of a row's menu, which stands until it shows: the
 /// page under both is as dark as under one. It is judged as an e-paper panel would show it, in a
 /// theme that dims.
 #[test]
@@ -14,9 +14,10 @@ fn a_sheet_taking_anothers_place_dims_the_page_once() {
     host.click("Button \"Close tab\"");
     host.gone("#display.theme");
     host.gone("Theme now applies on");
-    host.settles_at_once("the New menu opening", |host| tap(host, NEW));
+    let menu = row_menu(&mut host, "My files");
+    host.settles_at_once("the row's menu opening", |host| tap(host, &menu));
     host.settles_at_once("the block picker opening", |host| {
-        tap(host, NEW_IN_MY_FILES);
+        tap(host, "#file-tree.section.add");
     });
     host.close();
 }

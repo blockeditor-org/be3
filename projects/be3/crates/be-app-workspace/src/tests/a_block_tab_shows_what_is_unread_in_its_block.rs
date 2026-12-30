@@ -10,14 +10,7 @@ fn a_block_tab_shows_what_is_unread_in_its_block() {
     let chat = unread_chat(&mut fixture, BlockParent::Root, "Lunch", 3);
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                block_id: chat,
-                block_type: be_type_chat::ChatContent::CONTENT_TYPE,
-                via: None,
-                editor: None,
-                at: None,
-                keyboard: false,
-            },
+            open: be_sdk_beui::OpenRequest::of(chat, be_type_chat::ChatContent::CONTENT_TYPE),
             from: None,
         }),
     ));

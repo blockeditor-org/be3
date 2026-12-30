@@ -3,7 +3,7 @@ use super::*;
 /// Opens Add account from Manage accounts in the files' menu: where to keep it, with no
 /// default server in a dev build, then another server's address.
 fn add_an_account(host: &mut HostTest, painted: &str) {
-    host.click("#file-tree.host-menu");
+    files_does(host, "host-menu");
     host.click("#host.menu.accounts");
     host.click("Button \"Add account\"");
     assert!(!host.tree().contains("#account.default"));

@@ -2,7 +2,7 @@ use super::*;
 
 /// The accounts, from the files' host menu.
 fn accounts(host: &mut HostTest) {
-    host.click("#file-tree.host-menu");
+    files_does(host, "host-menu");
     host.click("#host.menu.accounts");
     host.wait("Button \"Add account\"");
 }
@@ -19,12 +19,12 @@ fn signs_in_to_a_server_through_the_browser_and_opens_an_account() {
     accounts(&mut host);
     host.snapshot("be_root_shows_its_accounts");
     host.click("#account.open.Dev");
-    host.wait("#file-tree.host-menu");
+    host.wait("#file-tree.filter");
     accounts(&mut host);
     host.click("#account.choose.Dev");
     host.wait("Heading \"Open an organization\"");
     host.click("Button \"Personal\"");
-    host.wait("#file-tree.host-menu");
+    host.wait("#file-tree.filter");
 
     accounts(&mut host);
     host.click("Button \"Add account\"");

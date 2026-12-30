@@ -10,8 +10,7 @@ fn makes_a_block_in_my_files() {
     // files open it in a tab and offer to name it in its row.
     let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
-    host.click(NEW);
-    host.click(NEW_IN_MY_FILES);
+    files_does(&mut host, "new");
     host.wait("#picker.search");
     choose_type(&mut host, "Canvas");
     // The root names the canvas's pane after its app, as be-host does.

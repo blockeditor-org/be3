@@ -67,6 +67,9 @@ pub struct TabInfo {
     pub backrefs: Refs,
     pub artifact: Option<ArtifactState>,
     pub deleted: Option<Deleted>,
+    /// It is shown in an editor of something else, which says what it can about the block (a folder
+    /// in the files): the block's own content is not what is shown.
+    pub about: bool,
     /// The host is offline and holds no version of the block's content, so it cannot open it.
     pub out_of_reach: bool,
     /// What the block holds that cannot be read here (`BlockInfo::unreadable`).
@@ -173,6 +176,8 @@ fn read_item_info(
     let type_name = types
         .display_name(item.block_type)
         .map_or_else(|| item.block_type.to_string(), str::to_owned);
+    let about = item.page
+        && (item.editor).is_some_and(|editor| !types.edits(editor, item.block_type, None));
     Some(TabInfo {
         editor: workspace.editor_of(&item),
         item,
@@ -191,6 +196,7 @@ fn read_item_info(
             .then(|| workspace.editor().artifact(item.id).get())
             .flatten(),
         deleted,
+        about,
         out_of_reach,
         unreadable,
     })
@@ -263,7 +269,7 @@ pub(crate) fn BlockPanel(
                                     value={move || match info.get() {
                                         // A Join member's editor opens with no content.
                                         Some(info) if !info.access.can_join() => Content::Denied,
-                                        Some(info) if info.out_of_reach => Content::OutOfReach,
+                                        Some(info) if info.out_of_reach && !info.about => Content::OutOfReach,
                                         Some(_) | None => Content::Block,
                                     }}
                                 >|content: Content| {
@@ -276,7 +282,8 @@ pub(crate) fn BlockPanel(
                                         },
                                         Content::Block => view! {
                                             <BlockChild
-                                                editor={editor}
+                                                workspace
+                                                tab
                                                 info={info.read_only()}
                                                 menu={child_menu}
                                                 docked_tab
@@ -321,13 +328,15 @@ fn RevisionPreview(editor: Editor, preview: Prop<Option<ChildTarget>>) -> NodeId
 
 #[component]
 fn BlockChild(
-    editor: Editor,
+    workspace: Workspace,
+    tab: TabId,
     info: ReadSignal<Option<TabInfo>>,
     menu: Signal<Vec<MenuNode>>,
     docked_tab: RenderFn<ChildDockTab, NodeId>,
     top_bar: Memo<TopBar>,
     on_details: be_sdk_beui::beui::reactive::Callback<()>,
 ) -> NodeId {
+    let editor = workspace.editor();
     let target = create_memo(move || {
         info.with(|info| {
             info.as_ref().map(|info| {
@@ -351,6 +360,7 @@ fn BlockChild(
             docked_tab={docked_tab}
             @test_id={"workspace.block"}
         >|handle: ChildBlockHandle| {
+            workspace.follow_child(tab, handle.state);
             let own = handle.menu;
             create_effect(move || menu.set(own.get()));
             on_cleanup(move || menu.set(Vec::new()));

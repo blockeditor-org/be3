@@ -62,7 +62,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
             &format!("into {size} folder"),
             &["click", &row],
             Some(&["TreeItem \"Item "]),
-            &[&["click", "#file-tree.back"], &["wait", &row]],
+            &[&["click", crate::FILES_BACK], &["wait", &row]],
         )?;
     }
     host.around()?;
@@ -186,13 +186,15 @@ impl Host {
             Some(&[KINDS[0].1]),
             &[&["click", canvas], &["wait", KINDS[1].1]],
         )?;
-        let menu: &[&str] = &["click", "#file-tree.host-menu"];
+        let more: &[&str] = &["click", "#dock.files.menu"];
+        let menu: &[&str] = &["click", "#dock.files.menu.child.file-tree.host-menu"];
+        self.run(more)?;
         self.run(menu)?;
         self.twice(
             "open the settings",
             &["click", "#host.menu.settings"],
             None,
-            &[&["click", canvas], menu],
+            &[&["click", canvas], more, menu],
         )?;
         self.run(&["key", "Escape"])?;
         let escape: &[&str] = &["key", "Escape"];
@@ -216,11 +218,12 @@ impl Host {
         self.run(&["wait", PICKER])?;
         self.twice("type in the picker", &["type", "s"], None, &[])?;
         self.run(escape)?;
+        let new = self.files_button("new")?;
         self.twice(
-            "open the new menu",
-            &["click", "#file-tree.new"],
-            Some(&["MenuItem "]),
-            &[escape, &["wait", "not", "MenuItem "]],
+            "open the new picker",
+            &["click", &new],
+            Some(&[PICKER]),
+            &[escape, &["wait", "not", PICKER]],
         )?;
         self.twice(
             "drag the splitter",

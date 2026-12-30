@@ -1,9 +1,11 @@
 use super::*;
 
+const MENU: &str = "#file-tree.6d792d66-696c-6573-2d6f-662d61636374.more";
+
 /// Frames the other app may take to show its sheet.
 const FRAMES: usize = 60;
 
-/// The files' New menu opens the picker, and a row's menu the rename form: both are sheets the
+/// A row's menu opens the picker and the rename form: both are sheets the
 /// workspace draws, and open while the files' own sheet closes. A sheet shows in every frame
 /// between.
 #[test]
@@ -11,20 +13,17 @@ fn on_a_phone_a_sheet_a_menus_row_opens_in_another_app_takes_its_place() {
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("390x844");
     host.wait("TreeItem \"My files\"");
-    host.run(&["tap", NEW]);
+    host.run(&["tap", MENU]);
     host.wait_still("#sheet.handle");
     host.run(&["step", "on"]);
-    host.run(&["--no-settle", "tap", NEW_IN_MY_FILES]);
+    host.run(&["--no-settle", "tap", "#file-tree.section.add"]);
     shows_in_its_place(&mut host, "#picker.search");
     host.record();
     host.key("Escape");
     host.pause(600);
     host.gone("#sheet.handle");
 
-    host.run(&[
-        "tap",
-        "#file-tree.6d792d66-696c-6573-2d6f-662d61636374.more",
-    ]);
+    host.run(&["tap", MENU]);
     host.wait_still("#sheet.handle");
     host.run(&["step", "on"]);
     host.run(&["--no-settle", "tap", "MenuItem \"Icon and color…\""]);

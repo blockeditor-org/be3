@@ -25,7 +25,7 @@ fn an_app_ended_from_running_apps_stays_closed_until_it_is_opened_again() {
 }
 
 fn end(host: &mut HostTest, app: &str) {
-    host.click("#file-tree.host-menu");
+    files_does(host, "host-menu");
     host.click("#host.menu.panel.Apps");
     let end = format!("#debug.apps.kill.{app}");
     host.wait(&end);

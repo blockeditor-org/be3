@@ -20,7 +20,7 @@ fn a_block_whose_app_keeps_stopping_stays_closed_until_it_is_tried_again() {
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
-    host.click("#file-tree.host-menu");
+    files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");
     for _ in 0..3 {
         crash(&mut host);

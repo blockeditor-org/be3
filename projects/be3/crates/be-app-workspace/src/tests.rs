@@ -34,6 +34,7 @@ mod a_block_tabs_menu_previews_its_access_and_comes_back;
 mod a_block_that_has_yet_to_open_has_its_menu;
 mod a_closed_tab_keeps_its_views_until_its_document_is_opened_again;
 mod a_closed_tab_opens_as_it_was_also_after_a_restart;
+mod a_container_opens_over_the_files_and_its_path_leads_up_from_it;
 mod a_copy_goes_on_once_the_picker_closes_and_answers_the_pick;
 mod a_damaged_block_says_so_above_it_and_can_be_deleted;
 mod a_deleted_block_says_so_above_it_and_can_be_restored;
@@ -59,6 +60,7 @@ mod a_new_file_beside_a_workspace_on_a_phone_goes_to_unfiled;
 mod a_page_a_block_opens_of_itself_is_a_document_of_its_own;
 mod a_page_of_a_block_opens_again_beside_the_block;
 mod a_page_of_changes_to_rows_not_held_is_asked_again_whole;
+mod a_page_over_another_shares_its_view_and_is_in_none_of_the_tabs_shown_last;
 mod a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches;
 mod a_pick_closed_before_its_block_is_begun_makes_none;
 mod a_pick_into_unfiled_says_it_makes_the_block_there;
@@ -78,7 +80,6 @@ mod a_save_adds_one_revision_row_from_what_changed;
 mod a_share_refused_offline_says_why_in_the_dialog;
 mod a_sheet_answers_once_however_it_is_pressed_on_its_way_out;
 mod a_shown_block_is_reported_as_focused;
-mod a_shown_folder_takes_no_tab_and_is_reported_as_focused_in_the_files;
 mod a_tab_another_device_wrote_over_is_kept_as_it_is_closed;
 mod a_tab_closed_as_soon_as_it_opened_leaves_no_view;
 mod a_template_copied_with_no_place_is_made_in_unfiled;
@@ -517,12 +518,8 @@ fn show(fixture: &mut Fixture, id: Uuid, via: Option<Uuid>) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
             open: be_sdk_beui::OpenRequest {
-                block_id: id,
-                block_type: SHOWN_TYPE,
                 via,
-                editor: None,
-                at: None,
-                keyboard: false,
+                ..be_sdk_beui::OpenRequest::of(id, SHOWN_TYPE)
             },
             from: None,
         }),
@@ -530,19 +527,43 @@ fn show(fixture: &mut Fixture, id: Uuid, via: Option<Uuid>) {
     fixture.settle();
 }
 
+/// The child the workspace shows `block` in, the topmost of its pages.
+fn child_of(fixture: &Fixture, block: Uuid) -> be_sdk_beui::ChildId {
+    let children = fixture.test.children();
+    let mut shown = children.iter().rev().filter(|placed| {
+        matches!(placed.content, ChildContent::Block { block_id, .. } if block_id == block)
+    });
+    shown.next().expect("the block is shown").child
+}
+
+/// Opens the page of `block` in `editor` that `child` asks for.
+fn show_page(
+    fixture: &mut Fixture,
+    block: Uuid,
+    editor: Uuid,
+    place: be_sdk_beui::PagePlace,
+    child: Option<be_sdk_beui::ChildId>,
+) {
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
+            open: be_sdk_beui::OpenRequest {
+                editor: Some(editor),
+                page: Some(place),
+                ..be_sdk_beui::OpenRequest::of(block, SHOWN_TYPE)
+            },
+            from: child,
+        }),
+    ));
+    fixture.settle();
+    fixture.test.settle();
+}
+
 /// Opens `to` as a link in `from` does.
 fn follow(fixture: &mut Fixture, from: Uuid, to: Uuid) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
         be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                block_id: to,
-                block_type: SHOWN_TYPE,
-                via: None,
-                editor: None,
-                at: None,
-                keyboard: false,
-            },
-            from: Some(from),
+            open: be_sdk_beui::OpenRequest::of(to, SHOWN_TYPE),
+            from: Some(child_of(fixture, from)),
         }),
     ));
     fixture.settle();
