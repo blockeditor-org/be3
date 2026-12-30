@@ -200,12 +200,9 @@ projects/monorepo/guides/servers.md), deployed like any other server; Buildbarn'
   with the fewest actions running, each command's share weighed by its priority, lower first: 2^0.01 a step. So an
   agent that runs several commands at once takes several shares. CI's builds send 1000 and everything else,
   `./scripts/verify` too, sends 0 (`REMOTE_PRIORITY`, projects/monorepo/buck/platforms/profile.bzl), so a
-  `./scripts/test` started during a verify, or during a merge queue's build, still gets slots as soon as some free. The
+  `./scripts/test` started during a verify still gets slots as soon as some free. The
   priority is in the request, not the action, so it changes no cache key. When two commands ask for one action, it
   runs once for both.
-- **Only the merge queue's last entry is built.** Every merge queue run shares one concurrency group in
-  `.github/workflows/ci.yml`, and the newest cancels the rest: its merge group holds every entry ahead of it. The
-  queue is set not to require every entry's checks to pass, so when it passes, the entries ahead merge with it.
 - **Speed**, measured when it was set up:
   - `./scripts/verify` with everything cached: 23 s on Buildbarn, 56 s on NativeLink. From a fresh checkout behind a
     proxy with 160 ms to the server (no daemon, no `buck-out`, new relays): 21 s, 47 s without preloading.

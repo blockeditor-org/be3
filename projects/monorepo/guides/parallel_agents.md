@@ -30,7 +30,8 @@ agents share four cores.
   change to projects/monorepo/crates/be-tool-bootstrap lands through one of its own
   (projects/monorepo/guides/bootstrap.md).
 - Only the coordinator moves and pushes it, and only with work that passed review and a
-  `./scripts/verify`.
+  `./scripts/verify`. There is no merge queue, so it also merges the pull requests the user names:
+  their commits rebased onto main's tip, verified there, then pushed as they were verified.
 - The coordinator keeps its running state in a file in its scratchpad: the pool's session
   ids, each one's task and branch, the queue, branches in review, and changes of plan waiting
   for a builder to finish. It reads that file rather than old transcripts.

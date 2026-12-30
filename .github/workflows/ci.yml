@@ -10,19 +10,13 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  merge_group:
 
 concurrency:
-  # Every merge queue run shares one group, and the newest cancels the rest:
-  # each entry's merge group holds every entry ahead of it, so the last one's
-  # run checks them all. The queue is set not to require every entry's checks
-  # to pass, so when the last passes, the entries ahead of it, whose runs were
-  # cancelled, merge with it. If it fails, they all leave the queue.
-  group: ${{ github.workflow }}-${{ github.event_name == 'merge_group' && 'merge-queue' || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   # A superseded pull request run is work on a commit nobody is waiting for any
-  # more, as is a merge queue run a later entry's run covers. A run on main is
-  # not: it is the one that fills the caches, so it is not cancelled.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+  # more. A run on main is not: it is the one that fills the caches, so it is not
+  # cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -34,8 +28,8 @@ env:
 
 # One job does the work: ci is ./scripts/ci, which verifies and on a pull
 # request renders the paint previews, and uploads what each of those produced.
-# It is also the gate: ci is the one check the ruleset on main requires, on
-# the pull request and on the merge group GitHub's merge queue builds from it.
+# It is also the gate: a pull request is merged once ci passes on it, though
+# no rule of the repository's holds anyone to that.
 # It builds nothing for a device: android does that beside it, so nobody waits
 # for an APK to merge. Both run the pull request's code, so they hold no
 # credential beyond the build server's token (BE3_NL_TOKEN) and the tracker's
@@ -55,9 +49,9 @@ jobs:
   # accepted paintings in each crate's snapshots/ among them. On a pull request it fixes and
   # accepts instead of only reporting, and anything that leaves the checkout
   # changed is uploaded as a patch for the autofix job to push, and fails this
-  # job. Everywhere else nothing may be written: main, the merge queue and a
-  # manual run are asking whether what is there is right, and a fix on any of
-  # them has nowhere to go.
+  # job. Everywhere else nothing may be written: main and a manual
+  # run are asking whether what is there is right, and a fix on either has
+  # nowhere to go.
   #
   # Accepting a painting that changed, or one that is new, is on purpose:
   # the commit that carries it is what a reviewer looks at in the paintings on
@@ -86,9 +80,7 @@ jobs:
     steps:
       # A pull request is checked out at its head rather than at the merge
       # GitHub makes of it, because what this job fixes is pushed back to that
-      # head and has to apply there. What is merged is checked again as it will
-      # land: GitHub's merge queue runs this workflow on the merge group's
-      # commit, which is the pull request on top of main as it will be. The
+      # head and has to apply there. main is checked again after each push. The
       # whole history, since what a pull request changed in its paintings is
       # measured from where it left its base rather than from wherever the base
       # is now.
