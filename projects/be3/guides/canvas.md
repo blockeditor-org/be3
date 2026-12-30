@@ -84,7 +84,8 @@ style is its own field, so concurrent restyles of different fields merge.
   the topmost unlocked one there): what is drawn where the press began, what is
   dropped where it ends (`landing`), what is pasted or added where it goes, and with
   one holder selected a paste into that (`paste_place`). It lands on top of what is
-  held there. A member of a group stays in that, and the arrow keys and a resize
+  held there. A new one takes in what lies wholly within it (`Entities::lying_in`)
+  of what it is drawn in itself. A member of a group stays in that, and the arrow keys and a resize
   change no holder. A copy goes beside what it is of, but into no group. Ungroup lets
   out what a frame holds. Resizing a frame leaves what it holds in place; among
   others that are resized with it, that goes along with its top left corner.
