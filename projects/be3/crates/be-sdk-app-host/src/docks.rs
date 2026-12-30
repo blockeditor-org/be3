@@ -1034,28 +1034,33 @@ impl Docks {
         Some(within.unwrap_or(DockTabPath::own(first)))
     }
 
-    /// Where `instance`'s own bar `bar` comes to lie as the root takes it in: where its placer's bar
-    /// of its key was if it takes that one's frame, else where it last was itself.
+    /// Where `instance`'s own bar `bar` comes to lie as the root takes it in: where it last was, or
+    /// was declared. One that takes its placer's frame has its bars where the placer's of the same
+    /// key were, and those declared beside its content over it, as its tabs are: a band of their
+    /// own would move what the placer shows, in the middle of the press that took the frame.
     fn lands(&self, instance: EditorInstanceId, bar: &DockBar) -> DockBarPlacement {
-        let last = |instance: EditorInstanceId, bar: &DockBar| {
+        let parked = |instance: EditorInstanceId, bar: &DockBar| {
             let parked = self.parked.get(&(instance, bar.tab.tab));
-            parked
-                .map_or(&bar.placement, |held| &held.placement)
-                .clone()
+            parked.map(|held| held.placement.clone())
         };
-        let taking = |(placer, child, _): &(EditorInstanceId, ChildId, Placed)| {
+        let last = |instance: EditorInstanceId, bar: &DockBar| {
+            parked(instance, bar).unwrap_or_else(|| bar.placement.clone())
+        };
+        let taken = self.placer_of(instance).filter(|(placer, child, _)| {
             let of = self.frame_record(*placer);
             self.frame_record(instance).is_none() && of.is_some_and(|(of, _)| of == *child)
+        });
+        let Some((placer, ..)) = taken else {
+            return last(instance, bar);
         };
-        let replaced = self
-            .placer_of(instance)
-            .filter(taking)
-            .and_then(|(placer, ..)| {
-                let mut bars = self.declared.get(&placer)?.bars.iter();
-                let same = bars.find(|held| held.tab.is_own() && held.key == bar.key)?;
-                Some(last(placer, same))
-            });
-        replaced.unwrap_or_else(|| last(instance, bar))
+        let mut bars = (self.declared.get(&placer).into_iter()).flat_map(|placer| &placer.bars);
+        if let Some(same) = bars.find(|held| held.tab.is_own() && held.key == bar.key) {
+            return last(placer, same);
+        }
+        parked(instance, bar).unwrap_or_else(|| match &bar.placement {
+            DockBarPlacement::Beside(at) => DockBarPlacement::Over(at.clone()),
+            placement => placement.clone(),
+        })
     }
 
     /// Passes `asker`'s request up to the root.
