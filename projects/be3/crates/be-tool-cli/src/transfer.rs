@@ -1,6 +1,7 @@
 use be_block_client::transfer::{SavedBlock, renumber};
 use be_block_graph::BlockParent;
 use be_block_store::ObjectStore;
+use be_block_type_host::transfer::{For, NotCollected};
 use uuid::Uuid;
 
 use crate::blocks::Entry;
@@ -20,10 +21,14 @@ impl<S: ObjectStore> Tracker<S> {
             self.peer(),
             entry.id,
             be_host_stack::apps::exported_whole,
+            For::File,
             &mut *self.types().await,
         )
         .await
-        .map_err(explain)?;
+        .map_err(|error| match error {
+            NotCollected::Failed(error) => explain(error),
+            refused => refused.to_string(),
+        })?;
         Ok((self.entry(blocks[0].id).await?, blocks))
     }
 

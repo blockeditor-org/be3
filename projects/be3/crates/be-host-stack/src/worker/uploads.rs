@@ -7,7 +7,7 @@ use std::{
 
 use std::sync::Mutex;
 
-use be_block_client::transfer::SavedBlock;
+use be_block_client::{ClientError, transfer::SavedBlock};
 use be_block_graph::BlockParent;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use uuid::Uuid;
@@ -52,7 +52,13 @@ impl Uploads {
         self.queue.borrow_mut().peer = Some(Arc::clone(peer));
     }
 
-    pub(super) fn add(&mut self, blocks: Vec<(SavedBlock, BlockParent)>) {
+    /// Keeps `blocks` and sends them. `reply` hears the first once they are kept, or why some are
+    /// not, which the person is told where there is none.
+    pub(super) fn add(
+        &mut self,
+        blocks: Vec<(SavedBlock, BlockParent)>,
+        reply: Option<super::CopyReply>,
+    ) {
         let peer = {
             let mut queue = self.queue.borrow_mut();
             let ids: Vec<Uuid> = blocks.iter().map(|(block, _)| block.id).collect();
@@ -86,25 +92,39 @@ impl Uploads {
                 let peer = Arc::clone(&peer);
                 async move {
                     let (failed, pace) = (sender.clone(), Pace::new());
+                    let mut why = None;
                     let queued = peer
                         .queue_import(
                             &blocks,
                             |block, imported| {
-                                let _ = failed.send((block, imported, false));
+                                if let Err(error) = &imported {
+                                    why.get_or_insert_with(|| crate::why(error));
+                                }
+                                let _ = failed.send((block, imported, reply.is_some()));
                             },
                             async || pace.pause().await,
                         )
                         .await;
                     queue.borrow_mut().kept(&blocks);
+                    if let Some(reply) = reply {
+                        let (top, _) = &blocks[0];
+                        reply.send(match why {
+                            None => Ok((top.id, top.block_type)),
+                            Some(why) => Err(format!("{}.", super::sentence(&why))),
+                        });
+                        crate::changes::wake();
+                    }
                     peer.upload_import(queued, move |block, imported| {
-                        let _ = sender.send((block, imported, true));
+                        // Kept, the outbox sends it once it can.
+                        let waits = matches!(imported, Err(ClientError::Disconnected(_)));
+                        let _ = sender.send((block, imported, waits));
                     })
                     .await;
                 }
             };
             let settling = async {
-                while let Some((block, imported, kept)) = receiver.recv().await {
-                    super::imported(&peer, &shared, block, imported, kept).await;
+                while let Some((block, imported, quiet)) = receiver.recv().await {
+                    super::imported(&peer, &shared, block, imported, quiet).await;
                     queue.borrow_mut().finish(block);
                     crate::changes::wake();
                 }

@@ -578,9 +578,7 @@ the connection a stopping stack closed.
   (`worker::cut_off`), so what the server was asked fails. The worker takes in every command sent
   before, goes offline for good (`Session::leave_the_server`) and carries out what still waits its
   turn (`Session::waits`), in order, before it keeps the open blocks: nothing a person did is lost,
-  nor waits for the server. A command under way in the lane fails or finishes. A copy put in a child's
-  place (`replace_with_copy`) is made by the worker that heard the container take it, which waits for
-  that answer before it ends (`Wanted::copying`). What only the server
+  nor waits for the server. A command under way in the lane fails or finishes. What only the server
   can do is refused, and a notice says so (`not_done`), as nobody hears the reply; so is a version or
   a restore that waits for the server to order an edit, which no seal here would hold. A notice told
   once the page takes no more updates is shown past the handover (`Handover::put`). Tests stop as a
@@ -1257,14 +1255,15 @@ instance runs each exporter as a headless editor its root opens
 A block file (`be_block_client::transfer`) holds a tree: a magic, then one
 `Schema` message of its blocks, each after its parent. host-services'
 `export-block` and `be download` both collect it with
-`be_block_type_host::transfer::collect`: it refuses a block only its owner can
-read, or one inside such a block (a block file opens for anyone; the server
+`be_block_type_host::transfer::collect`, as a copy does (below): it refuses a block only its owner can
+read, or one inside such a block (a block file opens for anyone, and a copy is not owner-only; the server
 marks only the block made owner-only, so `collect` asks each block above, up
 to one this account may not know of, and fails if it cannot ask),
 starts from the parent when that parent's type is `exported_whole` in its
 manifest (a database view with its database) and this account may view it,
 from the block alone otherwise, and lists the tree a level at a time, leaving
-out what this account cannot view and what only its owner can read. Each
+out what this account cannot view and, of a file, what only its owner can read, which refuses a
+copy. A block below whose summary does not read (`Listed::lacks`) refuses both. Each
 block's bytes come from what the caller holds open (`transfer::Open`: the
 host's open sessions, and the derived metadata its graph keeps; `Modules`
 alone holds nothing open), or its head with the journal replayed
@@ -1320,20 +1319,24 @@ container the graph has not listed yet reads as not editable, so it is refused.
 A block an editor just made can be placed before the stack has made it
 (`commit_child` answers later), so a transfer that gives an unlisted block a
 parent waits for the graph to list it and checks it then. Unlink
-(`BlockCommand::Unlink`, `Transfers::queue_copy`) asks the container's type to
-put a new copy in the block's place (`be_host_stack::replace_with_copy`), only
-for a type whose manifest says `children.replace`. The stack's worker makes the
-copy (`duplicate(from, to)`) as soon as the type takes it, before it answers, and
-gives the container its source back if the copy cannot be made, so the
-container never names a copy that does not exist; a refusal leaves none behind.
+(`BlockCommand::Unlink`, `Transfers::queue_copy`), only for a container whose manifest says
+`children.replace`, has the stack copy the block and what is in it, detached
+(`be_host_stack::copy_alone`), then asks the container's type to put the copy in the block's
+place. The copy is all kept on the device before the container is asked, so the container never
+names a block that does not exist: a stop or a refusal in between leaves the copy detached, as a
+deleted block is, and the container as it was.
 The host then places the copy in the container and shows it; an editor of the
 container never takes part. An editor asks for a reorder with
 `Editor::reorder_block(block, parent, from, after)` (`BlockCommand::Reorder`);
 it is queued behind any move of the same block still under way
 (`Transfers::queue_reorder`) and sent only to a type whose manifest
-says `children.reorder`. `be_host_stack::duplicate`
-copies what the source's replica shows (or its head) into a new id before
-anything opens the copy. `be_host_stack::hold` keeps a block open for the host
+says `children.reorder`. `be_host_stack::copy`
+is the one way a block is copied: Unlink and host-services' `copy-blocks` (a drag with Copy, a
+template, a slide) both take it. The worker collects the tree as an export does, a drag's from the
+parent it goes only whole with, Unlink's from the block itself; gives it new ids as an import
+does, with what the account cannot view still a link; and answers once the outbox keeps it
+(`Uploads::add`), so it works offline as far as this device holds the tree and its listings. A
+copy of an artifact alone no longer follows its source (`renumber`), which would write over it. One that takes longer than `COPYING_GRACE` is told until it is made. `be_host_stack::hold` keeps a block open for the host
 (settings, the shell's session).
 
 A block being placed counts as held by its parent (`Graph::placing`) until the parent's

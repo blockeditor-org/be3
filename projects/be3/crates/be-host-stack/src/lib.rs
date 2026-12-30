@@ -1285,21 +1285,15 @@ fn change_container(block: Uuid, content_type: Uuid, change: Change) -> Option<C
     if out_of_reach(block) {
         return Some(ChildChanged::refused());
     }
-    Some(send_child_change(block, content_type, change, None))
+    Some(send_child_change(block, content_type, change))
 }
 
-fn send_child_change(
-    block: Uuid,
-    content_type: Uuid,
-    change: Change,
-    copying: Option<Uuid>,
-) -> ChildChanged {
+fn send_child_change(block: Uuid, content_type: Uuid, change: Change) -> ChildChanged {
     let answer = Arc::new(OnceLock::new());
     send(Command::ChangeChild {
         block,
         content_type,
         change,
-        copying,
         reply: {
             let answering = Answering {
                 page: Arc::clone(&answer),
@@ -1309,64 +1303,6 @@ fn send_child_change(
         },
     });
     ChildChanged(answer)
-}
-
-/// Asks `block`'s type to put a new copy of its child `source`, `copy` (a fresh id,
-/// `Uuid::now_v7`), in the child's place (Unlink), answering what the type did. The copy is made
-/// where the type's answer is heard, before the answer reaches the caller, so the container never
-/// names a copy that is not made: one that cannot be made after all puts `source` back. The
-/// caller picks `copy`, as for `duplicate`, so it can ask for it (`want`) before it is made: a
-/// detached block nothing asks for leaves the graph as its creation settles. None while the type
-/// is not known yet or the source cannot be copied (`duplicate`); a container out of reach is
-/// refused.
-pub fn replace_with_copy(
-    block: Uuid,
-    content_type: Uuid,
-    source: Uuid,
-    copy: Uuid,
-) -> Option<ChildChanged> {
-    if !is_known(content_type) || !node(source).is_some_and(|node| is_known(node.content_type)) {
-        return None;
-    }
-    if out_of_reach(block) {
-        return Some(ChildChanged::refused());
-    }
-    let change = be_block_content::ChildChange::Replace {
-        old: source,
-        new: copy,
-    };
-    Some(send_child_change(
-        block,
-        content_type,
-        Change::Child(change),
-        Some(source),
-    ))
-}
-
-/// The command that makes the copy `replace_with_copy` put in `block`, once its type did, and
-/// whether it can be made: one that cannot (the source left the graph meanwhile) gives the container
-/// its source back. For the worker that heard the type to carry out itself, as its stack may have
-/// stopped since, and another account's may run in its place.
-pub(crate) fn copied_in_place(
-    block: Uuid,
-    content_type: Uuid,
-    source: Uuid,
-    copy: Uuid,
-) -> (Command, bool) {
-    if let Some(copying) = copying(source, copy) {
-        return (copying, true);
-    }
-    let back = Command::ChangeChild {
-        block,
-        content_type,
-        change: Change::Child(be_block_content::ChildChange::Replace {
-            old: copy,
-            new: source,
-        }),
-        copying: None,
-        reply: replies::Reply::new(|_: ChildAnswer| {}),
-    };
-    (back, false)
 }
 
 pub fn version(block: Uuid, command: be_sdk_api::VersionCommand) {
@@ -1783,54 +1719,78 @@ fn step_history(block: Uuid, redo: bool) -> Stepped {
     Stepped(answer)
 }
 
-/// Copies `from` into a new block `to` (a fresh id, `Uuid::now_v7`), detached, and answers its
-/// type; none when the source is not in the graph or its type is not known. The caller picks
-/// `to`, so it can name the copy before making it (`replace_with_copy` asks the container
-/// first).
-pub fn duplicate(from: Uuid, to: Uuid) -> Option<Uuid> {
-    let content_type = node(from)?.content_type;
-    send(copying(from, to)?);
-    Some(content_type)
+/// Copies `block` and everything in it under `parent` (`transfer::renumber`), and what goes only
+/// whole with it (`apps::exported_whole`) unless it is copied `alone`. `created_by` is the app that
+/// asked, as for `import`. `reply` hears the copy's id and type once all of it is kept on this
+/// device, or a sentence that says why nothing was copied. The person is told of one that takes
+/// longer than `COPYING_GRACE`.
+pub fn copy(
+    block: Uuid,
+    parent: be_block_graph::BlockParent,
+    alone: bool,
+    created_by: Option<String>,
+    reply: impl FnOnce(Result<(Uuid, Uuid), String>) + Send + 'static,
+) {
+    let told = Arc::new(Told::default());
+    send(Command::Copy {
+        block,
+        parent,
+        alone,
+        created_by,
+        told: Arc::downgrade(&told),
+        reply: replies::expect(move |copied| {
+            drop(told);
+            reply(copied);
+        }),
+    });
 }
 
-/// Shows a copy of `from` as `to` (`duplicate`), and the command that makes it.
-fn copying(from: Uuid, to: Uuid) -> Option<Command> {
-    let source = node(from)?;
-    if !is_known(source.content_type) {
-        return None;
+/// `block` and everything in it copied, detached, to be placed by the caller: as `copy` answers.
+pub fn copy_alone(block: Uuid) -> Copying {
+    let copied = Arc::new(OnceLock::new());
+    let answering = Answering {
+        page: Arc::clone(&copied),
+        answer: Err("be-host stopped before it was copied.".to_owned()),
+    };
+    let parent = be_block_graph::BlockParent::Detached;
+    copy(block, parent, true, None, move |copied| {
+        answering.answer(copied)
+    });
+    Copying(copied)
+}
+
+/// What `copy_alone` came to, none while it goes on. Polled on a frame; the host is woken when
+/// it answers.
+#[derive(Clone, Debug)]
+pub struct Copying(Arc<OnceLock<Result<(Uuid, Uuid), String>>>);
+
+impl Copying {
+    pub fn answer(&self) -> Option<Result<(Uuid, Uuid), String>> {
+        self.0.get().cloned()
     }
-    let mut metadata = source.metadata.clone();
-    metadata.remove(&be_block_content::ARTIFACT);
-    // The source's thumbnail stays its own: the copy draws one of its own.
-    metadata.remove(&be_block_content::THUMBNAIL);
-    let references = source.contents();
-    let author = account().unwrap_or_default();
-    edit(vec![Edit::Node(Node {
-        id: to,
-        content_type: source.content_type,
-        author: Some(author),
-        parent: Some(be_block_graph::BlockParent::Detached),
-        access: be_block_graph::Access::Manage,
-        references: Some(references),
-        metadata: metadata.clone(),
-        head: None,
-        locked: false,
-        held: true,
-        unplaced: None,
-        sets_access: false,
-        size: 0,
-        tree_size: 0,
-        // Its tree is the server's word, once the drain sends it.
-        changed: 0,
-        entry: None,
-        unread: 0,
-    })]);
-    Some(Command::Duplicate {
-        from,
-        to,
-        content_type: source.content_type,
-        metadata,
-    })
+}
+
+/// How long a copy may take before the person is told of it: as long as what loads may before it
+/// says so (beui's `LOADING_GRACE`).
+const COPYING_GRACE: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The notice that a copy is under way, once there is one, let go of with it.
+#[derive(Default)]
+struct Told(OnceLock<u64>);
+
+impl Told {
+    fn say(&self, name: &str) {
+        let notice = be_host_base::notices::tell(format!("Copying {name}…"));
+        let _ = self.0.set(notice);
+    }
+}
+
+impl Drop for Told {
+    fn drop(&mut self) {
+        if let Some(notice) = self.0.get() {
+            be_host_base::notices::dismiss(*notice);
+        }
+    }
 }
 
 /// Writes the next chunk of a file dropped on an editor of `block`, which `writer` numbers,
@@ -3673,7 +3633,26 @@ pub fn import(
     parent: be_block_graph::BlockParent,
     created_by: Option<&str>,
 ) -> Result<(Uuid, Uuid), String> {
-    let mut blocks = be_block_client::transfer::renumber(be_block_client::transfer::decode(bytes)?);
+    let author = account().ok_or("Sign in to import blocks.")?;
+    let blocks = be_block_client::transfer::decode(bytes)?;
+    let imported = placed(blocks, parent, author, created_by);
+    let top = (imported[0].0.id, imported[0].0.block_type);
+    send(Command::Import(imported));
+    Ok(top)
+}
+
+/// `blocks` as new ones under `parent`, which the page shows at once, for the worker to keep
+/// (`Uploads::add`).
+fn placed(
+    blocks: Vec<be_block_client::transfer::SavedBlock>,
+    parent: be_block_graph::BlockParent,
+    author: Uuid,
+    created_by: Option<&str>,
+) -> Vec<(
+    be_block_client::transfer::SavedBlock,
+    be_block_graph::BlockParent,
+)> {
+    let mut blocks = be_block_client::transfer::renumber(blocks);
     for block in &mut blocks {
         block.metadata.remove(&be_block_content::CREATED_BY);
         if block.parent.is_none() {
@@ -3683,8 +3662,6 @@ pub fn import(
             );
         }
     }
-    let author = account().ok_or("Sign in to import blocks.")?;
-    let top = (blocks[0].id, blocks[0].block_type);
     let mut imported = Vec::with_capacity(blocks.len());
     let mut edits = Vec::with_capacity(blocks.len());
     for block in blocks.iter().cloned() {
@@ -3722,8 +3699,7 @@ pub fn import(
         imported.push((block, placed));
     }
     edit(edits);
-    send(Command::Import(imported));
-    Ok(top)
+    imported
 }
 
 /// Makes `block`, under `parent`, of `kind`, which must take it, or without one of the type that
