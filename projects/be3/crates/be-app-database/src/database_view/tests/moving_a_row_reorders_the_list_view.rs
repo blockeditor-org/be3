@@ -21,7 +21,8 @@ fn moving_a_row_reorders_the_list_view() {
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
     let (_, filter) = DatabaseView::add_filter(
         Some(status.into()),
-        FilterCondition::IsNot(DatabaseValue::Enum(done)),
+        FilterCondition::NoneOf,
+        [DatabaseValue::Enum(done)],
     );
     fixture.edit_view(filter);
     fixture.settle();

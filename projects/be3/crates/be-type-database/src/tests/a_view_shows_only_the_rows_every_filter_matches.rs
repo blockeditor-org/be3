@@ -21,11 +21,15 @@ fn a_view_shows_only_the_rows_every_filter_matches() {
     );
     let (status_filter, not_done) = DatabaseView::add_filter(
         Some(status.into()),
-        FilterCondition::IsNot(DatabaseValue::Enum(done)),
+        FilterCondition::NoneOf,
+        [DatabaseValue::Enum(done)],
     );
-    let (contains, fixes) =
-        DatabaseView::add_filter(Some(title.into()), FilterCondition::Contains("FIX".into()));
-    let (_, unfinished) = DatabaseView::add_filter(None, FilterCondition::IsEmpty);
+    let (contains, fixes) = DatabaseView::add_filter(
+        Some(title.into()),
+        FilterCondition::Contains("FIX".into()),
+        [],
+    );
+    let (_, unfinished) = DatabaseView::add_filter(None, FilterCondition::IsEmpty, []);
     let view = edited(
         &DatabaseViewContent::default(),
         [not_done, fixes, unfinished],

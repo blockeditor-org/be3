@@ -232,7 +232,7 @@ impl Edited {
                         1 => FilterCondition::IsEmpty,
                         _ => FilterCondition::Contains("a".into()),
                     };
-                    DatabaseView::add_filter(field, condition).1
+                    DatabaseView::add_filter(field, condition, []).1
                 }
             },
         };
