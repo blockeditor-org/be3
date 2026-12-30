@@ -104,18 +104,6 @@ pub(crate) fn call<T: Send + 'static, F: Future<Output = Result<T, Unmade>> + 's
     answer
 }
 
-/// What work in the worker's loop waits for before it runs, beside what was sent before it about
-/// its own block (`LoopAsk::block`).
-pub(crate) enum After {
-    /// Nothing more: it reads no tree, and asks the server nothing in the loop.
-    Nothing,
-    /// The lane to be empty: it may ask the server in the loop, which one that answers no call
-    /// would hold up.
-    Lane,
-    /// The lane, and the server to have ordered what the open replicas submitted (`order_pending`).
-    Order,
-}
-
 /// What the worker must know of work in its loop without running it.
 pub(crate) struct LoopAsk {
     /// What it is, for a busy reason (`Command::name`).
@@ -124,7 +112,9 @@ pub(crate) struct LoopAsk {
     pub(crate) block: Option<Uuid>,
     /// What a person asked for with it (`Command::asked_for`).
     pub(crate) asked_for: Option<(&'static str, &'static str)>,
-    pub(crate) after: After,
+    /// Whether it waits for the server to have ordered what the open replicas submitted
+    /// (`order_pending`).
+    pub(crate) after_order: bool,
 }
 
 impl LoopAsk {
@@ -133,7 +123,7 @@ impl LoopAsk {
             name,
             block: None,
             asked_for: None,
-            after: After::Nothing,
+            after_order: false,
         }
     }
 
@@ -145,7 +135,9 @@ impl LoopAsk {
     }
 }
 
-/// Has the worker's loop, which holds the open replicas, do `work`, sent as a `call` is.
+/// Has the worker's loop, which holds the open replicas, do `work`, sent as a `call` is. It asks the
+/// server nothing: one that does not answer would hold up all typing. What does is read beside the
+/// loop (`from_loop`), which it enters again for the replicas (`LoopCalls::call`).
 pub(crate) fn in_loop<T: Send + 'static>(
     ask: LoopAsk,
     work: impl AsyncFnOnce(Here<'_>) -> Result<T, String> + Send + 'static,
@@ -167,7 +159,7 @@ pub(crate) fn from_loop<T: Send + 'static>(
 }
 
 impl Ask {
-    fn of(name: &'static str) -> Self {
+    pub(crate) fn of(name: &'static str) -> Self {
         Self {
             name,
             block: None,

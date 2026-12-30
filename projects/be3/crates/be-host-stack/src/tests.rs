@@ -384,6 +384,7 @@ mod two_accounts_become_contacts_by_a_link_and_share_a_block;
 mod two_devices_that_edit_one_note_offline_merge_once_both_reconnect;
 mod two_peers_of_one_organization_share_a_counter;
 mod typing_goes_on_while_a_past_versions_child_is_read;
+mod typing_goes_on_while_the_server_is_asked_about_its_block;
 mod typing_is_kept_while_a_copy_waits_for_the_server;
 mod typing_shows_while_the_server_is_silent_and_stopping_does_not_wait_on_it;
 mod undo_leaves_the_hosts_own_edits_alone;
@@ -1169,6 +1170,25 @@ fn send_unanswered(harness: &Harness, edit: impl FnOnce()) {
     edit();
     let went = runtime().block_on(sent.wait_for(|sent| *sent > 0)).is_ok();
     assert!(went, "the edit went to the server");
+}
+
+/// Has the worker wait for a type module that hangs, asked for what `block` holds. It says nothing
+/// from then on, so nothing tells the test that it does.
+fn wait_on_a_hung_module(block: Uuid) {
+    crate::types::hang(true);
+    drop(files::plain_file(block));
+    while with_shared(|shared| shared.progress.asking.is_empty()).unwrap_or_default() {
+        std::thread::yield_now();
+    }
+}
+
+/// Restores what `block` held at `commit` beside the test, as the page does (`spawn_request`).
+fn restoring(
+    block: Uuid,
+    commit: be_block_commit::CommitId,
+) -> std::thread::JoinHandle<Result<(), String>> {
+    let restored = revisions::restore(block, *commit.hash().as_bytes());
+    std::thread::spawn(|| runtime().block_on(restored))
 }
 
 /// A flush made while the server is silent (`wait_out`).

@@ -18,7 +18,7 @@ use futures_util::future::{Either, select};
 use tokio::sync::mpsc::UnboundedReceiver;
 use uuid::Uuid;
 
-use super::calls::{After, LoopAsk};
+use super::calls::LoopAsk;
 use super::graph::{Answer, Listing, Node, Owner, Query};
 use super::replicas::Replicas;
 use super::seen::Unopened;
@@ -360,13 +360,7 @@ impl Command {
                 | Command::Define { .. }
                 | Command::ChangeChild { .. }
                 | Command::Replace { .. }
-                | Command::Loop(
-                    LoopAsk {
-                        after: After::Nothing,
-                        ..
-                    },
-                    _
-                )
+                | Command::Loop(..)
                 | Command::Sync
                 | Command::WantChannels(_)
                 | Command::TellMember { .. }
@@ -376,12 +370,22 @@ impl Command {
         )
     }
 
-    /// Whether it is an edit from an editor or an undo, which goes to the block's replica and so to
-    /// the device. An undo left waiting would undo what is typed after it.
+    /// Whether it is an edit from an editor, an undo or a restore, which goes to the block's replica
+    /// and so to the device. An undo left waiting would undo what is typed after it, and a restore
+    /// would replace it.
     fn types(&self) -> bool {
         matches!(
             self,
-            Command::Operate { .. } | Command::FromEditor { .. } | Command::History { .. }
+            Command::Operate { .. }
+                | Command::FromEditor { .. }
+                | Command::History { .. }
+                | Command::Loop(
+                    LoopAsk {
+                        after_order: true,
+                        ..
+                    },
+                    _
+                )
         )
     }
 
@@ -1700,7 +1704,7 @@ impl Session<'_> {
                             peer,
                             replicas: &mut *self.replicas,
                             shared,
-                            tasks: &self.tasks.0,
+                            loops: &self.calls.0,
                         })
                         .await;
                         next = self.calls.1.try_recv().ok();
@@ -3666,7 +3670,7 @@ fn seals_first(command: &Command) -> bool {
         Command::Version { .. }
             | Command::Loop(
                 LoopAsk {
-                    after: After::Order,
+                    after_order: true,
                     ..
                 },
                 _
@@ -3753,7 +3757,7 @@ impl Ran<'_> {
                     peer: self.peer,
                     replicas: self.replicas,
                     shared: self.shared,
-                    tasks: self.tasks,
+                    loops: self.calls,
                 })
                 .await;
                 true

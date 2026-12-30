@@ -11,21 +11,22 @@ use be_block_client::{ClientError, Peer};
 use be_block_content::Misread;
 use be_block_graph::BlockParent;
 use be_block_type_host::{
-    DroppedChunk,
+    CLAIMED_BYTES, DroppedChunk,
     transfer::{self, Asked, Collected, For, NotCollected},
 };
-use be_lib_parts::PartRef;
+use be_lib_parts::{PartRef, WrittenContent};
 use be_sdk_api::SavedFile;
-use be_sdk_type_api::Description;
+use be_sdk_type_api::{Change, Description, FileChange};
 use futures_util::{FutureExt, future::Shared};
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
 use crate::{
     Request,
-    calls::{After, Ask, At, LoopAsk, Unmade, call, from_loop, in_loop},
+    calls::{Ask, At, LoopAsk, Unmade, call, from_loop, in_loop},
+    replicas::Replicas,
     replies::{Reply, STOPPED},
-    version::{Here, LoopCalls},
+    version::{Ctx, LoopCalls},
     worker::{Store, named_block, sentence, stored},
 };
 
@@ -57,6 +58,13 @@ fn part_of(stored: &[u8]) -> Result<PartRef, String> {
     be_sdk_api::ops::decode(stored).ok_or_else(|| "the stored file names no part".to_owned())
 }
 
+/// Whether the organization open now, of the same account, still is.
+pub(crate) fn same_organization() -> impl Fn() -> bool {
+    let open = || crate::account().zip(crate::running_organization());
+    let asked_in = open();
+    move || asked_in == open()
+}
+
 const CANCELED: &str = "The import was canceled.";
 
 /// What `read` answers, given to `make` to make blocks of: only in the organization it was asked in,
@@ -66,11 +74,10 @@ fn made<T, U>(
     wanted: impl Fn() -> bool + Send + 'static,
     make: impl FnOnce(T) -> Result<U, String>,
 ) -> impl Future<Output = Result<U, String>> {
-    let open = || crate::account().zip(crate::running_organization());
-    let asked_in = open();
+    let open = same_organization();
     async move {
         let read = read.await?;
-        if asked_in != open() {
+        if !open() {
             return Err("The organization was closed before the import was done.".to_owned());
         }
         if !wanted() {
@@ -95,20 +102,55 @@ pub fn import_stored(
 ) -> impl Request<Result<Uuid, String>> {
     let mut metadata = be_block_content::BlockMetadata::named(&name);
     metadata.put(&be_block_content::CREATED_BY, created_by.as_ref());
-    // It may read the part from the server.
-    let ask = LoopAsk {
-        after: After::Lane,
-        ..LoopAsk::of("of stored file")
-    };
-    let content = in_loop(ask, async move |here| {
-        let ctx = (here.peer, here.shared);
-        let part = part_of(&stored)?;
-        here.replicas.of_stored_file(ctx, &name, part, kind).await
+    // Read beside the loop, as the part may have to come from the server.
+    let content = from_loop(LoopAsk::of("of stored file"), async move |here, reply| {
+        let (peer, loops) = (Arc::clone(here.peer), here.loops.clone());
+        here.loops.tasks.spawn(async move {
+            reply.send(of_stored(&peer, &loops, name, &stored, kind).await);
+            crate::changes::wake();
+        });
     });
     made(content, wanted, move |(content_type, content)| {
         crate::create(block, content_type, parent, metadata, Some(content), false);
         Ok(content_type)
     })
+}
+
+/// The type that takes the file `stored` names, and the block's first content made of it
+/// (`Replicas::of_stored_file`), of the whole file where the type keeps no part of it.
+async fn of_stored(
+    peer: &Peer<Store>,
+    loops: &LoopCalls,
+    name: String,
+    stored: &[u8],
+    kind: Option<Uuid>,
+) -> Result<(Uuid, WrittenContent), String> {
+    let part = part_of(stored)?;
+    let read = async |length| {
+        let read = peer.read_part(part, 0, length).await;
+        read.map_err(|error| error.to_string())
+    };
+    let first = read(part.length().min(CLAIMED_BYTES as u64)).await?;
+    let named = name.clone();
+    let taken = loops.call(move |replicas, ctx| {
+        Box::pin(async move {
+            let taken = replicas.of_stored_file(ctx, &named, &first, part, kind);
+            taken.await
+        })
+    });
+    let (content_type, content) = taken.await??;
+    if let Some(content) = content {
+        return Ok((content_type, content));
+    }
+    let change = Change::FromFile(FileChange {
+        name: name.clone(),
+        bytes: read(part.length()).await?,
+    });
+    let made = loops
+        .call(move |replicas, ctx| Box::pin(replicas.apply(ctx, content_type, None, 0, change)));
+    let content = made.await??;
+    let content = content.ok_or_else(|| format!("{name} has no block form."))?;
+    Ok((content_type, WrittenContent::whole(content)))
 }
 
 /// Brings in, under `parent`, the blocks of a block file stored as `import_stored` takes one,
@@ -122,7 +164,7 @@ pub fn import_block_file(
     // Read beside the loop, as the part may have to come from the server.
     let file = from_loop(LoopAsk::of("read stored"), async move |here, reply| {
         let peer = Arc::clone(here.peer);
-        here.tasks.spawn(async move {
+        here.loops.tasks.spawn(async move {
             let read = async {
                 let part = part_of(&stored)?;
                 let read = peer.read_part(part, 0, part.length()).await;
@@ -228,7 +270,7 @@ fn tell_of_copy(source: Uuid) -> Arc<Told> {
         async move |here, _: Reply<Result<(), String>>| {
             let named = named_block(here.peer, source);
             let clock = here.peer.connection().clock().clone();
-            here.tasks.spawn(async move {
+            here.loops.tasks.spawn(async move {
                 clock.sleep(COPYING_GRACE).await;
                 crate::seen::hold_answer(Box::new(move || {
                     if let Some(told) = late.upgrade() {
@@ -315,8 +357,8 @@ async fn collected(
 
 /// `block`'s content as its open replica has it, if one is.
 async fn held(
-    replicas: &mut crate::replicas::Replicas,
-    ctx: (&Arc<Peer<Store>>, &Arc<Mutex<crate::worker::Shared>>),
+    replicas: &mut Replicas,
+    ctx: Ctx<'_>,
     block: Uuid,
 ) -> Result<Option<Vec<u8>>, ClientError> {
     // Not asked at all when not to be had, and checked again after, as it may find out only as it
@@ -377,40 +419,48 @@ impl transfer::Open for Exporting<'_> {
 
 /// What `block` holds, as the plain file its type writes it as.
 pub fn plain_file(block: Uuid) -> impl Request<Result<SavedFile, String>> {
-    let ask = LoopAsk {
-        after: After::Lane,
-        ..LoopAsk::on("plain file", block)
-    };
-    in_loop(ask, async move |here| {
-        let (content_type, name) = here
-            .shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .graph
-            .get(block)
-            .map(|node| (node.content_type, node.metadata.name().unwrap_or_default()))
-            .ok_or("This block isn't known yet.")?;
-        let content = held(here.replicas, (here.peer, here.shared), block)
-            .await
-            .map_err(|error| error.to_string())?;
-        let content = match content {
-            Some(content) => Some(content),
-            None => stored(here.peer, block)
-                .await
-                .map_err(|error| error.to_string())?,
-        };
-        let content = match content {
-            Some(content) => content,
-            None => here
-                .replicas
-                .modules
-                .kind(content_type)
-                .await
-                .map(|kind| kind.blank)
-                .ok_or("This block's type isn't known.")?,
-        };
-        as_file(here, content_type, content, &name).await
+    let ask = LoopAsk::on("plain file", block);
+    from_loop(ask, async move |here, reply| {
+        let (peer, shared) = (Arc::clone(here.peer), Arc::clone(here.shared));
+        let loops = here.loops.clone();
+        here.loops.tasks.spawn(async move {
+            reply.send(plain(&peer, &shared, &loops, block).await);
+            crate::changes::wake();
+        });
     })
+}
+
+async fn plain(
+    peer: &Peer<Store>,
+    shared: &Mutex<crate::worker::Shared>,
+    loops: &LoopCalls,
+    block: Uuid,
+) -> Result<SavedFile, String> {
+    let (content_type, name) = shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .graph
+        .get(block)
+        .map(|node| (node.content_type, node.metadata.name().unwrap_or_default()))
+        .ok_or("This block isn't known yet.")?;
+    let said = |error: ClientError| error.to_string();
+    let open = loops.call(move |replicas, ctx| Box::pin(held(replicas, ctx, block)));
+    let content = match open.await?.map_err(said)? {
+        Some(content) => Some(content),
+        None => stored(peer, block).await.map_err(said)?,
+    };
+    let file = loops.call(move |replicas, ctx| {
+        Box::pin(async move {
+            let content = match content {
+                Some(content) => content,
+                None => (replicas.modules.kind(content_type).await)
+                    .map(|kind| kind.blank)
+                    .ok_or("This block's type isn't known.")?,
+            };
+            as_file(replicas, ctx, content_type, content, &name).await
+        })
+    });
+    file.await?
 }
 
 /// `content` of `content_type` as the plain file its type writes it as, named after `name` when
@@ -421,19 +471,20 @@ pub fn file_of_content(
     name: String,
 ) -> impl Request<Result<SavedFile, String>> {
     in_loop(LoopAsk::of("file of content"), async move |here| {
-        as_file(here, content_type, content, &name).await
+        let ctx = (here.peer, here.shared);
+        as_file(here.replicas, ctx, content_type, content, &name).await
     })
 }
 
 async fn as_file(
-    here: Here<'_>,
+    replicas: &mut Replicas,
+    ctx: Ctx<'_>,
     content_type: Uuid,
     content: Vec<u8>,
     name: &str,
 ) -> Result<SavedFile, String> {
-    let file = here
-        .replicas
-        .to_file((here.peer, here.shared), content_type, content)
+    let file = replicas
+        .to_file(ctx, content_type, content)
         .await?
         .ok_or("This block has no plain-file form.")?;
     let named = || be_block_content::plain::export_name(name, &file.extension);

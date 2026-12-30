@@ -21,8 +21,8 @@ use uuid::Uuid;
 
 use super::{
     Request, Shared,
-    calls::{After, LoopAsk, from_loop, in_loop},
-    version::Here,
+    calls::{Ask, At, LoopAsk, Unmade, call, from_loop},
+    version::Reach,
     worker::Store,
 };
 
@@ -63,7 +63,7 @@ pub const BEING_EDITED: &str = "the block has edits not saved yet";
 pub fn read(block: Uuid) -> impl Request<Result<Read, String>> {
     from_loop(LoopAsk::on("thumbnail", block), async move |here, reply| {
         let (peer, shared) = (Arc::clone(here.peer), Arc::clone(here.shared));
-        here.tasks.spawn(async move {
+        here.loops.tasks.spawn(async move {
             reply.send(kept_and_source(&peer, &shared, block).await);
             crate::changes::wake();
         });
@@ -78,13 +78,15 @@ pub fn keep(
     header: ThumbnailHeader,
     picture: Vec<u8>,
 ) -> impl Request<Result<(), String>> {
-    // It asks the server which thumbnail the block has.
-    let ask = LoopAsk {
-        after: After::Lane,
-        ..LoopAsk::on("thumbnail", block)
+    // One at a time, so that no two make one each. Offline the device keeps it; and it holds up no
+    // change of the block's.
+    let ask = Ask {
+        offline: None,
+        ..Ask::of("thumbnail")
     };
-    in_loop(ask, async move |here| {
-        write(here, block, header, picture).await
+    call(ask, async move |at: At| {
+        let written = write(&at, block, header, picture).await;
+        written.map_err(Unmade::Refused)
     })
 }
 
@@ -301,17 +303,12 @@ async fn kept(
 }
 
 async fn write(
-    here: Here<'_>,
+    at: &At,
     block: Uuid,
     header: ThumbnailHeader,
     picture: Vec<u8>,
 ) -> Result<(), String> {
-    let Here {
-        peer,
-        replicas,
-        shared,
-        tasks,
-    } = here;
+    let (peer, shared) = (&at.peer, &at.shared);
     let may_edit = {
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         held.graph
@@ -347,7 +344,9 @@ async fn write(
         None => {
             // A define under edits not saved would lose to them: the live preview shows
             // meanwhile, and the picture is kept once they are saved.
-            if !replicas.settled(block) {
+            let settled = (at.loops)
+                .call(move |replicas, _| Box::pin(std::future::ready(replicas.settled(block))));
+            if !settled.await? {
                 return Err(BEING_EDITED.to_owned());
             }
             let thumbnail = Uuid::now_v7();
@@ -368,7 +367,7 @@ async fn write(
                 .await
                 .map_err(|error| error.to_string())?;
             if let Some(head) = peer.local_head(block).or(defined.head) {
-                replicas.moved_here(block, head);
+                Reach::Loop(&at.loops).moved_here(block, head).await;
             }
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             held.graph.update(block, |node| {
@@ -376,7 +375,7 @@ async fn write(
             });
             held.graph.settle(block);
             drop(held);
-            tasks.sync(peer, shared);
+            at.tasks.sync(peer, shared);
             return Ok(());
         }
     };
@@ -391,7 +390,7 @@ async fn write(
         return Ok(());
     };
     seal(peer, thumbnail, &content, head).await?;
-    tasks.sync(peer, shared);
+    at.tasks.sync(peer, shared);
     Ok(())
 }
 
