@@ -33,7 +33,8 @@ const PLAIN_LIGHT = `uniform mediump sampler3D uSV;
 vec4 lightAt(highp vec3 w){float p=platOf(w.x);highp vec3 q=vec3((clamp((w.x-platX(p))/208.+.5,.003,.997)+p)/PLN,w.z/208.+.5,(w.y+36.)/224.);vec4 c=texture(uSV,q);c.rgb*=c.rgb*10.;return c;}
 `;
 /** Light in rooms, as in page/shaders.js but for windows, which light each point as if all of their light came from their middle. */
-const PLAIN_ROOM = GLSL_FINISH + `highp vec3 gA,gB;int gI;
+/* The finishes in long numbers: they unpack a colour of 24 bits, and a phone's short ones end at 65504. Beyond that is infinity, which came out as bright red walls that no mist could cover. */
+const PLAIN_ROOM = 'precision highp float;' + GLSL_FINISH + `precision mediump float; highp vec3 gA,gB;int gI;
 vec3 roomLight(int id,highp vec3 w,highp vec3 p,vec3 ln,vec3 n,bool loose,out float lit){
   highp vec4 A=texelFetch(uRooms,ivec2(0,id),0),B=texelFetch(uRooms,ivec2(1,id),0),C=texelFetch(uRooms,ivec2(2,id),0);bool own=texelFetch(uOpen,ivec2(0,id),0).w>=0.;int rid=id;
   if(!loose&&abs(B.w)>1.5){highp vec3 at=p+ln*.12;if(!((B.w<0.||fract(B.w)>.1)&&all(greaterThan(at,A.xyz))&&all(lessThan(at,B.xyz)))){int id0=int(abs(B.w)-.5),e=id0,nr=0;highp float nd=.1;
@@ -51,7 +52,7 @@ vec3 roomLight(int id,highp vec3 w,highp vec3 p,vec3 ln,vec3 n,bool loose,out fl
     highp vec3 c=O.xyz-w;float d=max(dot(c.xz,Q.xy),0.),g=4.*O.w*Q.z*Q.w,su=0.;highp float r2=dot(c,c);vec3 to=c*inversesqrt(r2+1e-4),sky;highp vec4 X=i==3?texelFetch(uOpen,ivec2(8,rid),0):vec4(1);
     if(X.w>.5){highp float pl,kk,f;highp vec2 u0,u1;volUV(volP(O.xyz+vec3(Q.x,.2,Q.y)*2.3,pl,kk),u0,u1,f);if(f>.5)u0=u1;highp vec4 va=textureLod(uVA,u0,0.);highp float q=1./max(va.a,.02);sky=max(va.rgb*q*1.5,vec3(.12))*dayA()+(textureLod(uVB,u0,0.).rgb*.7+textureLod(uWB,u0,0.).a*lampC(w.x)*.2)*q*lampK();su=max(dot(uSunD.xz,Q.xy),0.)*uDay;if(su>.02)su*=shadow1(O.xyz);}else sky=X.rgb;
     L+=sky*max(dot(n,to)*.85+.15,0.)*d*inversesqrt(r2+1e-4)*g/(3.14*r2+g)*mix(ao,1.,.35)+(sky+SUNC*.5*su)*vec3(1.,.93,.84)*g/S*(1.1+1.9*exp(-d/z.y))*ao*(.85+.15*n.y);}
-  highp vec4 O=texelFetch(uOpen,ivec2(9,rid),0);if(O.w>0.&&C.a<1.){highp vec4 Q=texelFetch(uOpen,ivec2(10,rid),0);vec3 c=O.xyz-w;float g=4.*O.w*Q.z,r2=dot(c,c);L+=texelFetch(uOpen,ivec2(11,rid),0).rgb*(1.-C.a)*(g*max(dot(n,c),0.)*max(dot(c.xz,Q.xy),0.)/((r2+1e-4)*(3.14*r2+g))+g/S)*ao;}
+  highp vec4 O=texelFetch(uOpen,ivec2(9,rid),0);if(O.w>0.&&C.a<1.){highp vec4 Q=texelFetch(uOpen,ivec2(10,rid),0);highp vec3 c=O.xyz-w;highp float g=4.*O.w*Q.z,r2=dot(c,c);L+=texelFetch(uOpen,ivec2(11,rid),0).rgb*(1.-C.a)*(g*max(dot(n,c),0.)*max(dot(c.xz,Q.xy),0.)/((r2+1e-4)*(3.14*r2+g))+g/S)*ao;}
   return L;}
 `;
 const PLAIN_FS = GLSL_COMMON + GLSL_AIR + GLSL_VOL + GLSL_WET + GLSL_SUN + GLSL_LAMPS + PLAIN_TONE + PLAIN_OUT + PLAIN_LIGHT + `
@@ -122,7 +123,7 @@ void main(){vec3 c=ALB;int m=vM&31,id=ROOM9,w9=m-19;if(w9>0)m=0;float lit=1.;
 }`;
 /** Panes. Near ones let one look through, those further off are as bright as the room behind them. */
 const PLAIN_GLASS = GLSL_COMMON + GLSL_AIR + PLAIN_TONE + PLAIN_OUT + `precision mediump float; in highp vec3 vW,vP; in vec3 vN,vL; in vec4 vC; out vec4 o;
-void main(){highp vec3 v=vW-uEye;highp float d=length(v);float f=.05+.95*pow(1.-abs(dot(v/d,normalize(vN))),4.);vec3 r=vec3(.05,.08,.12)*(.3+uDay);
+void main(){highp vec3 v=vW-uEye;highp float d=length(v);float f=.05+.95*pow(max(1.-abs(dot(v/d,normalize(vN))),0.),4.);vec3 r=vec3(.05,.08,.12)*(.3+uDay);
   float y=fract(vW.y/4.);vec3 l=vC.rgb*vC.rgb*(vC.a>1.-uLit?1.:.12)*(.45+.6*y);l=l*mix(1.7,.75,uDay)+r*(.35+f);
 #ifdef FAR
   l=misted(l,vW);

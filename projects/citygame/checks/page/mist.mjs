@@ -18,5 +18,7 @@ export default async (p, ok, { part = 0 } = {}) => {
     }
     return out;
   }, +part === 1);
+  const long = await p.evaluate(() => { const head = PLAIN_FS.slice(0, PLAIN_FS.indexOf("vec3 paint9(")); return head.lastIndexOf("precision highp float") > head.lastIndexOf("precision mediump float"); });
+  ok("colours of 24 bits are unpacked in long numbers: in a phone's short ones they are infinite, and no mist covers that", long);
   for (const v of r) ok(`${v.name}: nothing shows through thick mist, ${+part === 1 ? "full" : "plain"}`, v.clear > 100 && v.thick < v.clear * 0.16 && v.dark < 0.2 && v.mid[2] > 90 && !v.err, v);
 };
