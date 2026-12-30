@@ -406,3 +406,8 @@ Done when:
   placer, but only the dock's carries call it. Done when: a finger's drag that a dialog's own scrolls don't take goes on
   in its placer's sheet from where it began, with a host test that swipes the Export dialog away by its content. Rename
   and the picker could then open in a sheet their placer draws.
+
+## 106. Banning
+
+- **Nobody can ban from the app**, though the server and `Peer::ban` can (projects/be3/guides/blocks/hosted.md, "Banning").
+  Found by reading. Done when: who may ban can bar an account from a block's host where the block is shared, with a test.

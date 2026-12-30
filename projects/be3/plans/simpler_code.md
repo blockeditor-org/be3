@@ -50,6 +50,8 @@ Depends on: the storage steps of projects/be3/plans/freezing_block_types.md.
    - Tests first: an answer is heard only once the `Seen` with what its command did can be read; one dropped
      unanswered, or waiting as the stack stops, calls back nothing; with no stack it is refused at once
      (`a_reply_travels_as_its_number_and_one_dropped_unanswered_drops_what_waits` has the last two, over bytes).
+   - Check again once the freeze has landed: each of the 45 types is unfrozen, and none is kept on disk or sent
+     between two builds, the recorder's reports included.
    - Meets none of what b/lost-access-5 and b/damaged-bytes-4-wip change.
 
 2. **A lock is taken by one word.** 440 lines go (325 put in, 765 removed, by a trial over the crate).
@@ -72,7 +74,7 @@ Depends on: the storage steps of projects/be3/plans/freezing_block_types.md.
      the call's name, its block, whether it changes who holds the keys, what a person asked for, and what it is
      refused with offline.
    - Changes, as one way needs: contacts, share links, invitations and making agents leave the loop for the lane,
-     so a silent server no longer holds up edits behind them (by reading). Mutes and push endpoints, now beside
+     so a silent server no longer holds up edits behind them (by reading; the test below shows it by failing before). Mutes and push endpoints, now beside
      both, wait their turn in the lane. A server lost midway is told in the words of a refusal offline for every
      call, not only for sharing, leaving and pairing.
    - Tests first: calls reach the server in the order they were made, though their answers are awaited in
