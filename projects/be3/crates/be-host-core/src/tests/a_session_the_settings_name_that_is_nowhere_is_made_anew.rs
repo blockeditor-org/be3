@@ -16,7 +16,7 @@ fn a_session_the_settings_name_that_is_nowhere_is_made_anew() {
         client,
         nowhere,
     ));
-    stopped_over(core, &harness, &account, settings, &content);
+    stopped_over(core, &harness, &data, &account, settings, &content);
 
     let mut core = started(&data, String::new());
     assert_eq!(settings_of(&mut core), settings);

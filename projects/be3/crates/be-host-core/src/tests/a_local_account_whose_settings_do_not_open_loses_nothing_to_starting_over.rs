@@ -9,7 +9,7 @@ fn a_local_account_whose_settings_do_not_open_loses_nothing_to_starting_over() {
     let (account, data) = local();
     let mut core = started(&data, String::new());
     let settings = settings_of(&mut core);
-    stopped_over(core, &harness, &account, settings, &Newer);
+    stopped_over(core, &harness, &data, &account, settings, &Newer);
 
     let mut core = started(&data, String::new());
     let view = opens(&mut core, |view| {
@@ -21,7 +21,7 @@ fn a_local_account_whose_settings_do_not_open_loses_nothing_to_starting_over() {
     assert_eq!(failure.why, NotOpened::Settings, "{}", failure.detail);
 
     let refs =
-        be_host_stack::refs_in(be_host_stack::instance::DATA.as_ref()).expect("the database opens");
+        be_host_stack::refs_in(&data).expect("the database opens");
     for keeps in [
         Keeps::Accounts,
         Keeps::Organizations,

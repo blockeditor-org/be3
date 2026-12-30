@@ -12,8 +12,7 @@ fn a_local_account_whose_settings_are_listed_damaged_gets_no_others() {
     be_host_stack::stop_and_wait();
     drop(core);
 
-    let kept = std::path::Path::new(be_host_stack::instance::DATA);
-    be_host_stack::testing::damage_summary(kept, settings);
+    be_host_stack::testing::damage_summary(&data, settings);
 
     for _ in 0..2 {
         let mut core = started(&data, String::new());
