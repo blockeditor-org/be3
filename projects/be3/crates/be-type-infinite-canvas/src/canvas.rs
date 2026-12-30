@@ -421,15 +421,11 @@ impl CanvasTextSize {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen)]
 pub struct CanvasTextStyle {
-    #[schema(default = CanvasTextWeight::Regular)]
     pub weight: CanvasTextWeight,
-    #[schema(default = CanvasTextAlign::Left)]
     pub alignment: CanvasTextAlign,
-    #[schema(default = CanvasTextVerticalAlign::Top)]
     pub vertical_alignment: CanvasTextVerticalAlign,
-    #[schema(default = 1.2)]
     pub line_height: f32,
     pub wrap: bool,
 }
@@ -1015,7 +1011,11 @@ pub struct Entity {
     pub end_binding: Option<CanvasBinding>,
     pub text: RichText,
     pub placeholder: String,
-    pub text_style: CanvasTextStyle,
+    pub text_weight: CanvasTextWeight,
+    pub text_align: CanvasTextAlign,
+    pub text_vertical_align: CanvasTextVerticalAlign,
+    pub line_height: f32,
+    pub wrap: bool,
     pub stroke_color: CanvasColor,
     pub fill_color: CanvasColor,
     pub fill: CanvasFill,
@@ -1080,7 +1080,7 @@ pub struct Component {
 
 impl Entity {
     fn of(entity: &CanvasEntity) -> Self {
-        let style = entity.style;
+        let (style, text) = (entity.style, entity.text_style);
         Self {
             shape: Some(entity.shape),
             position: Placed(entity.position),
@@ -1101,7 +1101,11 @@ impl Entity {
             end_binding: entity.bindings[1],
             text: entity.text.clone(),
             placeholder: entity.placeholder.clone(),
-            text_style: entity.text_style,
+            text_weight: text.weight,
+            text_align: text.alignment,
+            text_vertical_align: text.vertical_alignment,
+            line_height: text.line_height,
+            wrap: text.wrap,
             stroke_color: style.stroke_color,
             fill_color: style.fill_color,
             fill: style.fill,
@@ -1221,7 +1225,13 @@ impl Entity {
             bindings: [self.start_binding, self.end_binding],
             text: self.text.clone(),
             placeholder: self.placeholder.clone(),
-            text_style: self.text_style,
+            text_style: CanvasTextStyle {
+                weight: self.text_weight,
+                alignment: self.text_align,
+                vertical_alignment: self.text_vertical_align,
+                line_height: self.line_height,
+                wrap: self.wrap,
+            },
             style: CanvasStyle {
                 stroke_color: self.stroke_color,
                 fill_color: self.fill_color,
@@ -2020,7 +2030,16 @@ fn update_entity(
     write!(START_BINDING, shown.bindings[0], update.bindings[0]);
     write!(END_BINDING, shown.bindings[1], update.bindings[1]);
     write!(PLACEHOLDER, shown.placeholder, update.placeholder);
-    write!(TEXT_STYLE, shown.text_style, update.text_style);
+    let (was, text) = (shown.text_style, update.text_style);
+    write!(TEXT_WEIGHT, was.weight, text.weight);
+    write!(TEXT_ALIGN, was.alignment, text.alignment);
+    write!(
+        TEXT_VERTICAL_ALIGN,
+        was.vertical_alignment,
+        text.vertical_alignment
+    );
+    write!(LINE_HEIGHT, was.line_height, text.line_height);
+    write!(WRAP, was.wrap, text.wrap);
     let (was, style) = (shown.style, update.style);
     write!(STROKE_COLOR, was.stroke_color, style.stroke_color);
     write!(FILL_COLOR, was.fill_color, style.fill_color);
