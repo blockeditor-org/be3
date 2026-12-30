@@ -422,3 +422,12 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
 
 - **`be-tool-fix-rust-source --check .` calls the test modules of be-wasm-host and beui-platform-winit unsorted**
   (their `src/tests.rs`), which `./scripts/verify` leaves as they are. Seen. Done when: the two agree.
+
+## 109. A type module that hangs still holds up some commands
+
+- **The loop waits for a module's answer in these** (projects/be3/crates/be-host-stack/src/worker.rs): a
+  block's history, its plain file, an export, the content for a copy, a child's change and a version's
+  `seal_all`. While one waits, every other block's commands do too, until the hung step is ended
+  (`STEP_TIMEOUT`, 10 s). Read, not seen. A flush, a kept batch and an owed seal no longer do. Done when:
+  each lets the loop go on, with a test as
+  `a_flush_a_hung_type_module_does_not_answer_holds_up_no_other_block` is one.
