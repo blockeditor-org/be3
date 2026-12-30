@@ -7,8 +7,12 @@ pub struct Cores {
 }
 
 impl Cores {
+    /// The cores the bench was started with, however often it measures: one that ran before keeps
+    /// this process off the server's.
     pub fn split() -> Result<Self, String> {
-        let allowed = allowed()?;
+        static ALLOWED: std::sync::OnceLock<Result<Vec<usize>, String>> =
+            std::sync::OnceLock::new();
+        let allowed = ALLOWED.get_or_init(allowed).clone()?;
         Ok(match allowed.split_last() {
             Some((server, host)) if !host.is_empty() => Self {
                 server: Some(*server),
