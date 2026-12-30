@@ -223,6 +223,8 @@ impl Host {
                 let outputs = self.buck(
                     log,
                     &[
+                        "-m",
+                        "release",
                         target,
                         "//projects/be3/buck/program:build-info.json",
                         "//projects/be3/crates/be-tool-local:release",
