@@ -12,7 +12,7 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         number_options: Default::default(),
         block_options: Default::default(),
         relation_options: Default::default(),
-        default_option: None,
+        default: None,
         misread: None,
     }
 }

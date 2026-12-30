@@ -237,7 +237,7 @@ impl Inverse {
                 multiple: true,
                 inverse: String::new(),
             },
-            default_option: None,
+            default: None,
             misread: None,
         }
     }
