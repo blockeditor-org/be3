@@ -1,7 +1,7 @@
 use super::*;
 use crate::MainPointer;
 use crate::reactive::*;
-use crate::styled::*;
+use crate::styled::{List, Space, Text, TextSize};
 
 /// Every named size is drawn in whole points, each larger than the one before, and changes with
 /// the main pointer while it is shown.
@@ -15,7 +15,7 @@ fn text_grows_as_a_finger_takes_the_mouses_place() {
     let document = build_node(move || {
         seen.set(Some(use_text_scale()));
         view! {
-            <List>
+            <List spacing=Space::None>
                 <Text @node_ref=&line>"A line of text"</Text>
             </List>
         }

@@ -121,13 +121,7 @@ fn RadioMark(checked: Memo<bool>) -> NodeId {
     let ring_color =
         create_memo(move || Some(Border::new(ring(checked.get())).width(Stroke::Focus)));
     view! {
-        <Frame
-            width=side
-            height=side
-            border={ring_color}
-            radius=Radius::Full
-            align=Align::Center
-        >
+        <Frame width=side height=side border={ring_color} radius=Radius::Full align=Align::Center>
             <Show
                 value={checked}
                 fallback={|| view! {

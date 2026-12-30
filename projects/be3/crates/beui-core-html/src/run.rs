@@ -1,5 +1,5 @@
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use beui_html::Node;
 
@@ -123,7 +123,7 @@ pub fn render_to_string(build: impl FnOnce() -> NodeId) -> String {
             styles
         })
     });
-    let coarse: HashMap<usize, Option<String>> = coarse
+    let coarse: BTreeMap<usize, Option<String>> = coarse
         .into_iter()
         .map(|(node, style)| (node.key(), style))
         .collect();
