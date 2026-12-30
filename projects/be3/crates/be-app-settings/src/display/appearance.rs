@@ -70,10 +70,14 @@ pub(super) fn AppearanceSection(
         Some(points) => format!("Default ({points} pt)"),
         None => automatic(&format!("{} pt", system.get().text_scale.body())),
     };
-    let selected_text = create_memo(move || Some(chosen_text.get()));
-    let custom_text = unlisted(chosen_text, |points| {
-        DisplaySettings::TEXT_SIZES.contains(points)
+    // The inspector's pointer and system size say nothing where a size is chosen.
+    let text_overridden = create_memo(move || {
+        let developer = developer.get();
+        let chosen = chosen_text.get().or(below_text.get()).is_some();
+        developer.chosen_text.is_some()
+            || !chosen && (developer.pointer.is_some() || developer.system_text.is_some())
     });
+    let selected_text = create_memo(move || Some(chosen_text.get()));
     let text_row = settings.row(&text_size);
     let set_text = settings.setter(&text_size);
     let keyboard = DisplaySettings::keyboard_setting();
@@ -196,6 +200,7 @@ pub(super) fn AppearanceSection(
                 label="Text size"
                 description="How large text is, everything else staying as it is. Automatic goes by the system's own text size, and is larger where you touch the screen."
                 locked={read_only}
+                overridden={text_overridden}
                 id={"display.text-size".to_owned()}
             >||
                 <ListItem grow=1.0>
@@ -205,12 +210,6 @@ pub(super) fn AppearanceSection(
                             <ChoiceItem value=None label={inherited_text_label} />
                             <ForEach value={DisplaySettings::TEXT_SIZES.to_vec()}>|points: u32|
                                 <ChoiceItem value={Some(points)} label={format!("{points} pt")} />
-                            </ForEach>
-                            <ForEach value={custom_text}>|points: u32|
-                                <ChoiceItem
-                                    value={Some(points)}
-                                    label={format!("Custom ({points} pt)")}
-                                />
                             </ForEach>
                         }}
                         selected={Binding::new(selected_text, move |chosen: Option<Option<u32>>| {
