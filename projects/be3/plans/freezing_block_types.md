@@ -25,13 +25,11 @@ Freezing a root freezes all it holds, so they are more than their names say:
 4. **The database types, tidied and then frozen**, with a new snapshot whose scene has a tracker
    database in it (be-tool-frozen). Before the freeze, as each could later only be added to by a
    second way of saying the same:
-   - **What two people set at once keeps both**: what `DatabaseRelationOptions` and
-     `DatabaseNumberOptions` hold are fields of `SchemaField`.
    - **A date is `Date` (days) or `LocalDateTime`** (no zone, the minutes as typed), and "now" and
      "today" are at the device's offset. `Datetime` holds local time as typed and UTC as "now". An
      instant in UTC is added when something needs it.
    - **What an edit writes back whole keeps the fields it does not know**: of what is left then,
-     `DatabaseBlockOptions`, `DatabaseColor`, and the `RowRef` of a filter's value.
+     `DatabaseColor` and the `RowRef` of a filter's value.
    - **How `ColumnRef::id` makes an inverse's id is recorded** by a test: a view holds what it
      hides by it.
    - **A short id's alphabet and derivation are recorded** by a test, and named in
