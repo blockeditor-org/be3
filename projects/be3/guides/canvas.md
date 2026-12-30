@@ -80,6 +80,14 @@ style is its own field, so concurrent restyles of different fields merge.
   two out, leave an empty one: nothing that reads the canvas tells of it, and the next
   edit that moves or removes something beside it, or in what is beside it, removes it
   (`Canvas::empty_beside`).
+- A frame holds what lies on it, and takes it by the pointer (`Entities::frame_under`:
+  the topmost unlocked one there): what is drawn where the press began, what is
+  dropped where it ends (`landing`), what is pasted or added where it goes, and with
+  one holder selected a paste into that (`paste_place`). It lands on top of what is
+  held there. A member of a group stays in that, and the arrow keys and a resize
+  change no holder. A copy goes beside what it is of, but into no group. Ungroup lets
+  out what a frame holds. Resizing a frame leaves what it holds in place; among
+  others that are resized with it, that goes along with its top left corner.
 - Selected are the things themselves, a group as one (`selected_entities`); its
   members are what is styled, resized and turned (`selected_members`). A click
   takes the outermost group below the one entered, a double click goes one in and
@@ -89,7 +97,8 @@ style is its own field, so concurrent restyles of different fields merge.
   edit moves out first is named as leaving, so if that is refused, both stay. What is
   locked is never removed, nor what holds it: the rest of a group goes, and only that
   is cut or carried to another canvas (`Entities::leaving`). A document
-  nests 30 deep: a group or a place past that is refused with a notice. Where two
+  nests 30 deep: a group, a drop or a paste past that is refused with a notice, and the
+  thing stays in what held it, or lands on the canvas itself. Where two
   people's edits come to more together, what is too deep lands right above the
   nearest holder it fits beside, its `position` as it was written, so nothing is
   lost but it may show elsewhere.

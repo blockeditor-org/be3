@@ -398,10 +398,8 @@ impl CanvasState {
         };
         if let Some(entity) = created {
             self.open_writes();
-            self.operate(&InfiniteCanvasOperation::Add {
-                entity: Box::new(entity),
-                pixels: None,
-            });
+            let at = entity.transform().center;
+            self.put_live(vec![entity], &crate::geometry::Rasters::new(), Some(at));
         }
         if !pixels.is_empty() {
             self.open_writes();

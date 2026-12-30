@@ -33,7 +33,7 @@ fn a_deleted_group_someone_put_more_in_stays_and_says_so() {
     assert_eq!(entities(&editor).len(), 3);
     assert_eq!(
         editor.take_reported_failures(),
-        ["The group stays: someone put something in it while it was being deleted."]
+        ["What you deleted stays: someone put something in it meanwhile."]
     );
     editor.hold(None, both);
     editor.run();

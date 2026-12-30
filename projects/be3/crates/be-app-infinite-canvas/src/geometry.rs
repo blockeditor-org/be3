@@ -862,14 +862,23 @@ pub(crate) fn resize_entities(
                     resized.min.y + unit_y * resized_size.y
                 },
             );
-            entity.set_transform(CanvasTransform::new(
+            let bounds = entity_bounds(&entity);
+            let transform = CanvasTransform::new(
                 out_of(center),
                 CanvasPoint::new(
                     sized(transform.size.x, scale_x),
                     sized(transform.size.y, scale_y),
                 ),
                 transform.rotation,
-            ));
+            );
+            // What it holds stays where it is, or goes along where others make the frame move.
+            if entity.is_frame() && originals.len() > 1 {
+                entity.shift(CanvasPoint::new(
+                    transform.center.x - transform.size.x * 0.5 - bounds.min.x,
+                    transform.center.y - transform.size.y * 0.5 - bounds.min.y,
+                ));
+            }
+            entity.set_transform(transform);
             let factor = if handle.x == 0 { scale_y } else { scale_x };
             if entity.shape == CanvasShape::Editor && scale_editors {
                 entity.scale = (entity.scale * factor).max(f32::EPSILON);
