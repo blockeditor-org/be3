@@ -106,7 +106,7 @@ fn Home(model: Model) -> NodeId {
         <Page title="be3 launcher">
             <Section grouped=true>
                 <Show value={behind}>
-                    <AppRow apps app=App::Launcher label="A newer launcher" />
+                    <AppRow apps app=App::Launcher label="Another launcher is deployed" />
                 </Show>
                 <AppRow apps app=App::Host label="be-host" />
             </Section>
@@ -130,7 +130,7 @@ fn AppRow(apps: Apps, app: App, label: &'static str) -> NodeId {
     let busy = create_memo(move || {
         apps.work.with(|work| {
             work.as_ref()
-                .is_some_and(|work| work.app != app || !matches!(work.stage, Stage::Installing(_)))
+                .is_some_and(|work| work.app != app || !work.asks())
         })
     });
     let caption = create_memo(move || {
@@ -143,6 +143,9 @@ fn AppRow(apps: Apps, app: App, label: &'static str) -> NodeId {
                 "Waiting for Android to install it".to_owned()
             }
             (None, Standing::Looking, _) => String::new(),
+            (None, _, None) if matches!(apps.deployed.get(), Loaded::Ready(_)) => {
+                "This version has no Android app.".to_owned()
+            }
             (None, Standing::Absent, Some(size)) => format!("Not installed · {size}"),
             (None, Standing::Absent, None) => "Not installed".to_owned(),
             (None, Standing::Installed { behind: true }, Some(size)) => match app {

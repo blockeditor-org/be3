@@ -76,8 +76,11 @@ pub(crate) enum Event {
     Downloaded(Result<PathBuf, String>),
     /// The device could not even ask.
     Refused(String),
+    /// The device asks the person in this session.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    Answered(Answer),
+    Asked(i32),
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    Answered(i32, Answer),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -96,6 +99,8 @@ pub(crate) struct Work {
     pub(crate) app: App,
     sha256: String,
     pub(crate) stage: Stage,
+    /// The session that the device asks the person in.
+    session: Option<i32>,
 }
 
 impl Work {
@@ -107,7 +112,14 @@ impl Work {
                 done: 0,
                 total: download.size,
             },
+            session: None,
         }
+    }
+
+    /// Whether the device asks the person, and can be had to ask again: it may never say that they
+    /// turned away from its question.
+    pub(crate) fn asks(&self) -> bool {
+        self.session.is_some()
     }
 }
 
@@ -124,8 +136,6 @@ pub(crate) struct Apps {
 
 impl Apps {
     pub(crate) fn new(tasks: Tasks) -> Self {
-        // What a launcher that was stopped as it updated itself left.
-        let _ = fs::remove_dir_all(directory(&tasks));
         Self {
             tasks: store(tasks),
             deployed: create_signal(Loaded::Loading),
@@ -199,6 +209,7 @@ impl Apps {
             Some(Work {
                 app: asked,
                 stage: Stage::Installing(apk),
+                session: Some(_),
                 ..
             }) if asked == app => return self.ask(apk),
             Some(_) => return,
@@ -241,13 +252,21 @@ impl Apps {
     }
 
     fn ask(&self, apk: PathBuf) {
-        self.stage(Stage::Installing(apk.clone()));
-        self.tasks
-            .value()
-            .background_if(move |tasks| match tasks.device().install(&apk) {
+        let Some(app) = self.work.with_untracked(|work| Some(work.as_ref()?.app)) else {
+            return;
+        };
+        self.work.update(|work| {
+            if let Some(work) = work {
+                work.stage = Stage::Installing(apk.clone());
+                work.session = None;
+            }
+        });
+        self.tasks.value().background_if(move |tasks| {
+            match tasks.device().install(&apk, app.package()) {
                 Ok(()) => None,
                 Err(error) => Some(tasks::Event::Apps(Event::Refused(error))),
-            });
+            }
+        });
     }
 
     fn fail(&self, error: String) {
@@ -259,10 +278,13 @@ impl Apps {
 
     pub(crate) fn receive(&self, event: Event) {
         match event {
-            Event::Deployed(deployed) => self.deployed.set(match deployed {
-                Ok(deployed) => Loaded::Ready(deployed),
-                Err(error) => Loaded::Failed(error),
-            }),
+            Event::Deployed(deployed) => {
+                self.deployed.set(match deployed {
+                    Ok(deployed) => Loaded::Ready(deployed),
+                    Err(error) => Loaded::Failed(error),
+                });
+                self.tidy();
+            }
             Event::Found(installed) => {
                 let done = self.work.with_untracked(|work| {
                     work.as_ref().is_some_and(|work| {
@@ -273,8 +295,8 @@ impl Apps {
                 self.installed.set(Some(installed));
                 if done {
                     self.work.set(None);
-                    let _ = fs::remove_dir_all(directory(&self.tasks.value()));
                 }
+                self.tidy();
             }
             Event::Downloading { done, total } => self.stage(Stage::Downloading { done, total }),
             Event::Downloaded(Ok(apk)) => match self.seen.get_untracked() {
@@ -282,10 +304,59 @@ impl Apps {
                 false => self.stage(Stage::Waiting(apk)),
             },
             Event::Downloaded(Err(error)) | Event::Refused(error) => self.fail(error),
-            Event::Answered(Answer::Installed) => self.look(),
-            Event::Answered(Answer::Declined) => self.work.set(None),
-            Event::Answered(Answer::Failed(error)) => {
-                self.fail(format!("Android did not install it: {error}"));
+            Event::Asked(session) => self.work.update(|work| {
+                if let Some(work) = work {
+                    work.session = Some(session);
+                }
+            }),
+            Event::Answered(session, answer) => self.answered(session, answer),
+        }
+    }
+
+    fn answered(&self, session: i32, answer: Answer) {
+        let work = self.work.get_untracked();
+        let Some(work) = work.filter(|work| work.session == Some(session)) else {
+            // About something that was asked for before.
+            return self.look();
+        };
+        match answer {
+            Answer::Installed => {
+                self.work.set(None);
+                self.installed.update(|installed| {
+                    let installed = installed.get_or_insert_default();
+                    installed.insert(work.app, work.sha256.clone());
+                });
+                self.tasks.value().background(move |tasks| {
+                    tasks.know(work.app, work.sha256);
+                    tasks::Event::Apps(Event::Found(tasks.installed()))
+                });
+            }
+            Answer::Declined => self.work.set(None),
+            Answer::Failed(error) => self.fail(format!("Android did not install it: {error}")),
+        }
+    }
+
+    /// Deletes what was downloaded, but for what is deployed and not installed: the launcher may have
+    /// been stopped before the device installed it, as Android stops it when the person allows it to
+    /// install apps, and does not download it again.
+    fn tidy(&self) {
+        let (Loaded::Ready(deployed), Some(installed), None) = (
+            self.deployed.get_untracked(),
+            self.installed.get_untracked(),
+            self.work.get_untracked(),
+        ) else {
+            return;
+        };
+        let wanted = |name: &str| {
+            let mut files = deployed.files.iter().map(|file| &file.sha256);
+            files.any(|sha256| {
+                name == apk_name(sha256) && !installed.values().any(|installed| installed == sha256)
+            })
+        };
+        let held = fs::read_dir(directory(&self.tasks.value()));
+        for held in held.into_iter().flatten().flatten() {
+            if !wanted(&held.file_name().to_string_lossy()) {
+                let _ = fs::remove_file(held.path());
             }
         }
     }
@@ -304,6 +375,10 @@ fn deployed(http: &dyn Http) -> Result<Downloads, String> {
     serde_json::from_slice(&body).map_err(|error| format!("{url} is unreadable: {error}."))
 }
 
+fn apk_name(sha256: &str) -> String {
+    format!("{sha256}.apk")
+}
+
 fn directory(tasks: &Tasks) -> PathBuf {
     tasks.root().join("downloads")
 }
@@ -317,11 +392,12 @@ pub(crate) fn fetch(
     into: &Path,
     progress: &mut dyn FnMut(u64),
 ) -> Result<PathBuf, String> {
-    let target = into.join("package.apk");
+    let target = into.join(apk_name(sha256));
     let held = File::open(&target).and_then(sha256_read);
     if held.is_ok_and(|(held, _)| held == sha256) {
         return Ok(target);
     }
+    let _ = fs::remove_dir_all(into);
     fs::create_dir_all(into).map_err(|error| error.to_string())?;
     let mut hashing = Hashing {
         file: File::create(&target).map_err(|error| error.to_string())?,

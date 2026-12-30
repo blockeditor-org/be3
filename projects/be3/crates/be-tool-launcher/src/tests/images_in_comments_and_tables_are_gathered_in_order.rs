@@ -15,22 +15,26 @@ fn images_in_comments_and_tables_are_gathered_in_order() {
         inline,
     };
     let entries = vec![
-        comment("![](https://example.com/a.png)", Vec::new()),
+        comment(
+            "![](https://user-images.githubusercontent.com/a.png)",
+            Vec::new(),
+        ),
         Entry::Commit {
             sha: "0123456".to_owned(),
             message: "fix".to_owned(),
         },
         comment(
-            "| Before | After |\n| --- | --- |\n| ![](https://example.com/b.png) | ![](https://example.com/c.png) |",
+            "| Before | After |\n| --- | --- |\n| ![](https://user-images.githubusercontent.com/b.png) | ![](https://user-images.githubusercontent.com/c.png) |",
             vec![InlineComment {
                 author: "grace".to_owned(),
                 location: "src/lib.rs:1".to_owned(),
-                body: blocks("<img src=\"https://example.com/d.png\">"),
+                body: blocks("<img src=\"https://user-images.githubusercontent.com/d.png\">"),
             }],
         ),
     ];
     assert_eq!(
         timeline_images(&entries),
-        ["a", "b", "c", "d"].map(|name| format!("https://example.com/{name}.png"))
+        ["a", "b", "c", "d"]
+            .map(|name| format!("https://user-images.githubusercontent.com/{name}.png"))
     );
 }

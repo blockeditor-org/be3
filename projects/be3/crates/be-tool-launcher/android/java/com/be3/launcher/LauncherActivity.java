@@ -2,38 +2,37 @@ package com.be3.launcher;
 
 import android.app.PendingIntent;
 import android.content.Intent;
-import android.content.IntentSender;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Bundle;
 import com.be3.beui.BeuiActivity;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Arrays;
 
 public final class LauncherActivity extends BeuiActivity {
-    private static final String ANSWERED = "com.be3.launcher.ANSWERED";
     private static final int COPY_BUFFER_BYTES = 64 * 1024;
 
+    static volatile LauncherActivity running;
+
     @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        if (!ANSWERED.equals(intent.getAction())) return;
-        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm != null) startActivity(confirm);
-        } else if (status == PackageInstaller.STATUS_SUCCESS) {
-            nativeAnswered(true, null);
-        } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
-            nativeAnswered(false, null);
-        } else {
-            nativeAnswered(false, String.valueOf(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)));
-        }
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        running = this;
     }
 
-    // The launcher calls these from its own threads, each with one text.
+    @Override
+    protected void onDestroy() {
+        if (running == this) running = null;
+        super.onDestroy();
+    }
+
+    // The launcher calls these from its own threads.
 
     public String apk(String name) {
         try {
@@ -54,16 +53,24 @@ public final class LauncherActivity extends BeuiActivity {
         return start(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
     }
 
-    public String install(String apk) {
+    /**
+     * Has Android install `apk`, which has to be `name` and signed with the launcher's own key, in
+     * place of what it was asked to install before.
+     */
+    public String install(String apk, String name) {
+        PackageInstaller installer = getPackageManager().getPackageInstaller();
+        abandonSessions(installer);
         try {
-            installPackage(new File(apk));
+            checkSigner(apk, name);
+            installPackage(installer, new File(apk), name);
             return null;
         } catch (Exception error) {
-            return "Could not install it: " + error;
+            abandonSessions(installer);
+            return "Could not install it: " + error.getMessage();
         }
     }
 
-    private String start(Intent intent) {
+    String start(Intent intent) {
         try {
             startActivity(intent);
             return null;
@@ -72,10 +79,34 @@ public final class LauncherActivity extends BeuiActivity {
         }
     }
 
-    private void installPackage(File apk) throws Exception {
-        PackageInstaller installer = getPackageManager().getPackageInstaller();
+    private static void abandonSessions(PackageInstaller installer) {
+        for (PackageInstaller.SessionInfo session : installer.getMySessions()) {
+            try {
+                installer.abandonSession(session.getSessionId());
+            } catch (SecurityException finished) {
+                // Android let go of it meanwhile.
+            }
+        }
+    }
+
+    // Android 9 reads no SigningInfo from a file, so this asks for what every version reads.
+    @SuppressWarnings("deprecation")
+    private void checkSigner(String apk, String name) throws Exception {
+        PackageManager packages = getPackageManager();
+        PackageInfo found = packages.getPackageArchiveInfo(apk, PackageManager.GET_SIGNATURES);
+        if (found == null) throw new IOException("Android cannot read it.");
+        if (!name.equals(found.packageName)) throw new IOException("It is " + found.packageName + ".");
+        PackageInfo own = packages.getPackageInfo(getPackageName(), PackageManager.GET_SIGNATURES);
+        if (found.signatures == null || found.signatures.length == 0
+                || !Arrays.equals(found.signatures, own.signatures)) {
+            throw new IOException("It is signed with another key than the launcher.");
+        }
+    }
+
+    private void installPackage(PackageInstaller installer, File apk, String name) throws Exception {
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(name);
         int id = installer.createSession(params);
         try (PackageInstaller.Session session = installer.openSession(id)) {
             try (InputStream in = new FileInputStream(apk);
@@ -85,16 +116,15 @@ public final class LauncherActivity extends BeuiActivity {
                 while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
                 session.fsync(out);
             }
-            session.commit(answer());
+            nativeAsked(id);
+            // Android fills in what came of it, so the intent is mutable, and names its receiver.
+            PendingIntent answer = PendingIntent.getBroadcast(this, id, new Intent(this, InstallerAnswer.class),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+            session.commit(answer.getIntentSender());
         }
     }
 
-    private IntentSender answer() {
-        Intent intent = new Intent(this, LauncherActivity.class).setAction(ANSWERED);
-        PendingIntent pending = PendingIntent.getActivity(this, 0, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
-        return pending.getIntentSender();
-    }
+    private static native void nativeAsked(int session);
 
-    private static native void nativeAnswered(boolean installed, String error);
+    static native void nativeAnswered(int session, boolean installed, String error);
 }

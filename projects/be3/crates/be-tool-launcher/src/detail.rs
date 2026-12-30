@@ -5,7 +5,7 @@ use beui::styled::*;
 
 use crate::github::{Entry, InlineComment, Person, PullRequest, State, Tone};
 use crate::markdown::Block;
-use crate::model::{Loaded, Model};
+use crate::model::{Loaded, Model, is_web};
 use crate::time::{now, relative};
 use crate::view::{Labels, MERGED, PADDING, readable_on, state_glyph};
 use beui::TextAlign;
@@ -165,6 +165,9 @@ fn TimelineEntry(model: Model, entry: Memo<Option<Entry>>) -> NodeId {
                     },
                     Entry::Event { actor, text, when } => view! {
                         <EventRow actor text when />
+                    },
+                    Entry::More(url) => view! {
+                        <Link label="More on GitHub" on_click={move || model.open(&url)} />
                     },
                 }
             }</Dynamic>
@@ -422,7 +425,8 @@ fn WebImage(model: Model, url: String, alt: String) -> NodeId {
     } else {
         alt
     };
-    let missing = format!("Could not load {described}");
+    let missing = format!("Picture: {described}");
+    let linked = is_web(&url);
     let open = {
         let url = url.clone();
         move || model.open(&url)
@@ -445,7 +449,7 @@ fn WebImage(model: Model, url: String, alt: String) -> NodeId {
                 }
             }</Show>
             <Show value={failed}>
-                <Link label={missing.clone()} on_click={open.clone()} />
+                <Link label={missing.clone()} disabled={!linked} on_click={open.clone()} />
             </Show>
             <Pressable label={enlarge_label} on_click={enlarge}>
                 <Picture

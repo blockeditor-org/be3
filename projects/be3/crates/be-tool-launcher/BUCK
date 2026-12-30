@@ -37,7 +37,6 @@ cargo_binary(name = "native")
     )
     for name, application_id, label, signing in [
         ("android", "com.be3.launcher.dev", "be3 launcher (Dev)", "dev"),
-        ("android-dist", "com.be3.launcher.ci", "be3 launcher (CI)", "ci"),
         ("android-release", "com.be3.launcher", "be3 launcher", "release"),
     ]
 ]
