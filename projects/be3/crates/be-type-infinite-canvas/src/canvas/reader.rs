@@ -111,6 +111,15 @@ impl<'a> CanvasReader<'a> {
         entity.put_within(self.within(Some(holder)));
     }
 
+    /// Has `entity`, not on the canvas yet, be where what is to hold it has come to since.
+    pub fn follow_holder(&self, entity: &mut CanvasEntity) {
+        if let Some(holder) = entity.holder()
+            && Canvas::holder_of(self.content, holder).is_some()
+        {
+            entity.within = self.within(Some(holder));
+        }
+    }
+
     /// Where the place of `holder` is on the canvas.
     pub fn origin(&self, holder: Uuid) -> CanvasPoint {
         self.within(Some(holder)).origin()
