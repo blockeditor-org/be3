@@ -39,8 +39,8 @@ impl TransferHost for Typed {
         self.0.insert(block, block_type);
     }
 
-    fn show_copy(&mut self, _: Uuid, _: Uuid, _: Uuid) {
-        panic!("a placement shows no copy")
+    fn show_copy(&mut self, _: Uuid, copy: Uuid, block_type: Uuid) {
+        self.0.insert(copy, block_type);
     }
 }
 
@@ -149,15 +149,21 @@ fn presentation(name: &str) -> Uuid {
 /// Puts in place an app that says of the type of folders what `be-app-workspace` does, which the
 /// transfers ask before they reorder.
 fn folders_reorder() -> be_host_staged::InstalledForTesting {
+    says_of_children(
+        FolderContent::CONTENT_TYPE,
+        r#"{"add": true, "delete": true, "reorder": true}"#,
+    )
+}
+
+/// Puts in place an app whose manifest says `children` of `block_type`'s.
+fn says_of_children(block_type: Uuid, children: &str) -> be_host_staged::InstalledForTesting {
     be_host_staged::install_for_testing(&[(
-        "folders.json",
+        "container.json",
         &format!(
-            r#"{{"id": "test.folders", "name": "Folders", "version": "0.1.0",
-                "entry_point": "folders.wasm", "block_types": {{"folder": {{"id": "{}",
-                    "display_name": "Folder", "icon": "\ue0cc", "color": [0, 0, 0],
-                    "children": {{"add": true, "delete": true, "reorder": true}},
-                    "module": "folder_types.wasm"}}}}}}"#,
-            FolderContent::CONTENT_TYPE
+            r#"{{"id": "test.container", "name": "Container", "version": "0.1.0",
+                "entry_point": "container.wasm", "block_types": {{"container": {{"id": "{block_type}",
+                    "display_name": "Container", "icon": "\ue0cc", "color": [0, 0, 0],
+                    "children": {children}, "module": "container_types.wasm"}}}}}}"#
         ),
     )])
 }
@@ -205,7 +211,8 @@ fn step_until(
 fn answered(transfers: &Transfers) -> bool {
     let copies = transfers.copies.iter().all(|copy| match &copy.stage {
         CopyStage::Replacing { answer, .. } => answer.answer().is_some(),
-        CopyStage::Duplicate => true,
+        CopyStage::Copying(copied) => copied.answer().is_some(),
+        CopyStage::Asked => true,
     });
     let moves = transfers
         .transfers
@@ -360,6 +367,7 @@ mod a_block_moved_within_its_folder_stays_in_it;
 mod a_block_out_of_a_folder_that_cannot_be_read_goes_on_and_says_so;
 mod a_block_placed_before_the_graph_lists_it_is_checked_once_it_does;
 mod a_block_placed_twice_in_a_row_ends_only_where_it_was_placed_last;
+mod a_copy_goes_to_the_trash_when_its_container_refuses_it;
 mod a_copy_moved_on_is_not_deleted_by_an_undo;
 mod a_deleted_or_placed_block_goes_back_where_it_was;
 mod a_move_its_source_refuses_leaves_the_block_where_it_was;
@@ -390,6 +398,7 @@ mod restore_does_not_put_a_block_back_into_a_container_the_account_may_only_view
 mod restore_puts_a_block_back_only_where_the_account_may_edit;
 mod undoing_a_move_leaves_a_block_that_went_elsewhere_since;
 mod undoing_a_move_out_of_what_is_locked_since_leaves_the_block_where_it_went;
+mod unlinking_a_databases_view_gives_a_database_of_its_own;
 mod what_cannot_ask_a_containers_type_gives_up_after_a_while;
 mod what_is_under_way_is_forgotten_for_another_account;
 mod what_nothing_shows_is_taken_out_of_the_folder_it_was_in;

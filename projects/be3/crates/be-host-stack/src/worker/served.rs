@@ -1,6 +1,6 @@
 //! The lane of server work beside the worker's loop (projects/be3/guides/blocks/host.md, Commands that need
-//! the server): commands that need only the server (`Command::served`), and version commands
-//! after the loop's part of them (`version`), run one at a time in the order sent, each in a
+//! the server): commands that need only the server (`Command::served`), and those that read a whole
+//! tree after the loop's part of them (a version command, a copy, an export: `read`), run one at a time in the order sent, each in a
 //! task, so a server that stopped answering holds up only the lane, not the loop and the edits
 //! queued in it.
 //!
@@ -8,6 +8,8 @@
 //! - the lane holds a block it needs (`Command::needs`), until the lane is done with it;
 //! - it is not order-safe (`Command::order_safe`: it may reach blocks it does not name, as a
 //!   version command reaches a whole tree), until the lane is empty;
+//! - it changes what a block holds (`Command::ChangeChild`), which a version command in the lane may
+//!   be doing too, until that is done;
 //! - a command deferred before it needs one of its blocks, or is not order-safe: so nothing
 //!   overtakes what was sent first.
 
@@ -30,6 +32,8 @@ pub(super) struct Served {
     lane: Rc<tokio::sync::Mutex<()>>,
     /// Commands in the lane, running or waiting their turn.
     in_lane: Rc<Cell<usize>>,
+    /// Version commands in the lane.
+    versions: Rc<Cell<usize>>,
     /// The blocks the lane's commands need, counted, until each command ends.
     holding: Rc<RefCell<HashMap<Uuid, usize>>>,
     /// Commands for the loop that wait (see the module's doc).
@@ -71,9 +75,26 @@ impl Served {
         });
     }
 
+    /// Hands `work` to the lane, which reads a whole tree from the server: it waits for the outbox
+    /// to be sent, then runs, holding the blocks it `needs`: none if it only reads, so what is
+    /// edited meanwhile it has or not.
+    pub(super) fn read(
+        &mut self,
+        peer: &Arc<Peer<Store>>,
+        shared: &Arc<Mutex<Shared>>,
+        tasks: &Tasks,
+        needs: Vec<Uuid>,
+        work: impl Future<Output = ()> + 'static,
+    ) {
+        let (peer, sent, served_tasks) = (Arc::clone(peer), Arc::clone(shared), tasks.clone());
+        self.run(shared, tasks, needs, async move {
+            served_tasks.sent(&peer, &sent, None).await;
+            work.await;
+        });
+    }
+
     /// Hands a version command to the lane, after the loop sealed the open replicas
-    /// (`Ran::version`): it waits for the outbox to be sent, since it reads a whole tree from
-    /// the server, then runs, reaching the replicas through the loop (`calls`).
+    /// (`Ran::version`): it reaches the replicas through the loop (`calls`).
     pub(super) fn version(
         &mut self,
         peer: &Arc<Peer<Store>>,
@@ -83,30 +104,26 @@ impl Served {
         block: Uuid,
         command: be_sdk_api::VersionCommand,
     ) {
-        let (peer, shared, served_tasks, calls, objects) = (
-            Arc::clone(peer),
-            Arc::clone(shared),
-            tasks.clone(),
-            calls.clone(),
-            self.objects.clone(),
-        );
+        let (held, calls, objects) = (Arc::clone(shared), calls.clone(), self.objects.clone());
+        let (peered, versions) = (Arc::clone(peer), Rc::clone(&self.versions));
+        versions.set(versions.get() + 1);
         // The busy flag set by `Ran::version` lives in this stack's `Shared`: a task dropped
         // with the stack (stopped or restarted) cannot leave it set on the next, which starts
         // from a fresh `Shared`.
-        self.run(&shared.clone(), tasks, vec![block], async move {
-            served_tasks.sent(&peer, &shared, None).await;
+        self.read(peer, shared, tasks, vec![block], async move {
             let outcome = Versions::sharing(objects)
                 .run(
                     &mut Context {
-                        peer: &peer,
-                        shared: &shared,
+                        peer: &peered,
+                        shared: &held,
                         replicas: Reach::Loop(&calls),
                     },
                     block,
                     command,
                 )
                 .await;
-            super::set_busy(&shared, block, false, outcome.err());
+            super::set_busy(&held, block, false, outcome.err());
+            versions.set(versions.get() - 1);
         });
     }
 
@@ -228,6 +245,9 @@ impl Served {
 
     fn waits(&self, command: &Command) -> bool {
         if !command.order_safe() && self.in_lane.get() > 0 {
+            return true;
+        }
+        if matches!(command, Command::ChangeChild { .. }) && self.versions.get() > 0 {
             return true;
         }
         let holding = self.holding.borrow();
