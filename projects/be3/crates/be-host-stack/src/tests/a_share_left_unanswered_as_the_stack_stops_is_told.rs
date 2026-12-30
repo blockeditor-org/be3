@@ -9,7 +9,13 @@ fn a_share_left_unanswered_as_the_stack_stops_is_told() {
     let block = Uuid::new_v4();
     make(block, CounterContent::CONTENT_TYPE);
     flush_and_send();
-    let share = || set_access(block, Uuid::new_v4(), be_block_graph::Access::View, |_| {});
+    let share = || {
+        drop(set_access(
+            block,
+            Uuid::new_v4(),
+            be_block_graph::Access::View,
+        ))
+    };
     let told = || -> Vec<String> {
         let shown = be_host_base::notices::shown();
         let messages = shown.into_iter().map(|notice| notice.message);

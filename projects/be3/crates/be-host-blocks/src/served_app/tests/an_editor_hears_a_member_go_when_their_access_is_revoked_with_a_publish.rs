@@ -11,8 +11,11 @@ fn an_editor_hears_a_member_go_when_their_access_is_revoked_with_a_publish() {
     harness.connect();
     let me = be_host_stack::account().expect("signed in");
     let (block, _) = saved_counter();
-    pollster::block_on(be_host_stack::create_agent("Helper".to_owned()))
-        .expect("the agent is made");
+    pollster::block_on(be_host_stack::calls::create_agent(
+        "Helper".to_owned(),
+        None,
+    ))
+    .expect("the agent is made");
     let agent = be_host_stack::wait_until("the agent is a contact", |shared| {
         shared
             .contacts
@@ -23,7 +26,11 @@ fn an_editor_hears_a_member_go_when_their_access_is_revoked_with_a_publish() {
     let made = be_host_stack::wait_until("the block is made", |shared| {
         shared.graph.get(block).map(|node| node.changed)
     });
-    be_host_stack::set_access(block, agent, be_block_graph::Access::Edit, |_| {});
+    drop(be_host_stack::calls::set_access(
+        block,
+        agent,
+        be_block_graph::Access::Edit,
+    ));
     be_host_stack::wait_until("the mirror heard the grant", |shared| {
         shared
             .graph
@@ -61,7 +68,11 @@ fn an_editor_hears_a_member_go_when_their_access_is_revoked_with_a_publish() {
             .filter(|node| node.head.is_some() && node.head != head && node.changed > granted)
             .map(|node| node.changed)
     });
-    be_host_stack::set_access(block, agent, be_block_graph::Access::None, |_| {});
+    drop(be_host_stack::calls::set_access(
+        block,
+        agent,
+        be_block_graph::Access::None,
+    ));
     let revoked = be_host_stack::wait_until("the mirror heard the revoke", |shared| {
         shared
             .graph

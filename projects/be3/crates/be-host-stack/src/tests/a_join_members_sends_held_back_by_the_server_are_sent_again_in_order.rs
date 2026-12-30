@@ -22,7 +22,11 @@ fn a_join_members_sends_held_back_by_the_server_are_sent_again_in_order() {
         false,
     );
     flush();
-    set_access(block, host.account(), be_block_graph::Access::Edit, |_| {});
+    drop(set_access(
+        block,
+        host.account(),
+        be_block_graph::Access::Edit,
+    ));
     flush_and_send();
     assert_eq!(status().error, None);
 

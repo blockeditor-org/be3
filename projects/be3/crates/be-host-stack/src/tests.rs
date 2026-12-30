@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use super::*;
 
+use crate::calls::*;
 use crate::search::Searching;
 use be_block_client::Event;
 
@@ -32,6 +33,7 @@ mod a_block_made_offline_and_damaged_is_offered_to_discard_once_the_server_is_re
 mod a_block_made_while_a_listing_is_answered_stays_listed;
 mod a_block_made_while_the_server_is_silent_shows_and_takes_edits_at_once;
 mod a_block_moved_twice_with_both_refused_is_listed_where_it_was;
+mod a_block_muted_behind_a_silent_server_takes_edits;
 mod a_block_named_before_it_arrives_is_created_with_that_name;
 mod a_block_not_on_this_device_loads_until_the_first_connect_ends;
 mod a_block_of_a_type_without_a_module_is_found_by_its_name_until_a_full_put;
@@ -72,6 +74,7 @@ mod a_catch_up_moves_its_watermark_only_past_blocks_that_were_put;
 mod a_catch_up_of_blocks_all_indexed_already_ends_with_nothing_else_to_wake_it;
 mod a_catch_up_settle_that_fails_to_write_is_settled_again_first;
 mod a_catch_up_writes_no_block_its_index_holds_already;
+mod a_change_cut_off_once_sent_may_have_been_done_and_one_behind_it_was_not;
 mod a_change_of_a_closing_block_waits_for_it_to_go_and_holds_up_no_other_command;
 mod a_change_saved_offline_moves_its_branch_once_the_device_reconnects;
 mod a_chat_first_read_while_the_servers_store_fails_is_read_again;
@@ -236,6 +239,7 @@ mod a_server_gone_silent_while_contacts_sync_holds_up_no_open_or_edit;
 mod a_server_of_another_build_is_said_to_be_one;
 mod a_server_that_says_the_account_has_no_key_never_has_a_device_replace_its_own;
 mod a_share_left_unanswered_as_the_stack_stops_is_told;
+mod a_share_link_asked_of_a_silent_server_holds_up_no_edit;
 mod a_share_made_offline_is_refused_to_the_caller_not_kept_as_an_error;
 mod a_shared_block_listed_before_its_key_is_sealed_unlocks_once_it_is;
 mod a_simulated_access_caps_a_blocks_access_and_tells_the_graphs_watchers;
@@ -327,6 +331,7 @@ mod blocks_moved_renamed_and_deleted_offline_reach_the_server_on_reconnect;
 mod blocks_renamed_moved_and_deleted_in_folders_offline_stay_so_after_restarts;
 mod blocks_set_aside_together_are_told_in_one_notice_and_each_once;
 mod blocks_that_stay_queued_for_search_hold_up_none_behind_them;
+mod calls_reach_the_server_in_the_order_they_were_made;
 mod closing_a_block_while_the_server_is_silent_holds_up_no_edit;
 mod content_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass;
 mod discarding_the_unsent_edits_of_a_block_demoted_mid_edit_leaves_nothing_of_it_kept;
@@ -1517,13 +1522,8 @@ impl Harness {
 }
 
 fn made_link(offer: Option<(Uuid, be_block_graph::Access)>) -> be_block_keys::InviteCode {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    make_contact_link(offer, move |made| {
-        let _ = sender.send(made);
-    });
-    let link = receiver
-        .recv()
-        .expect("the worker answered")
+    let link = runtime()
+        .block_on(make_contact_link(offer))
         .expect("the link was made");
     crate::invite_link::InviteLink::parse_contact(&link)
         .expect("the link parses")
@@ -2192,7 +2192,11 @@ impl Member {
 
     /// Gets Edit on the block and reads it, which leaves its key with the member's peer.
     fn may_edit(&self, block: Uuid) {
-        set_access(block, self.account(), be_block_graph::Access::Edit, |_| {});
+        drop(set_access(
+            block,
+            self.account(),
+            be_block_graph::Access::Edit,
+        ));
         flush_and_send();
         assert_eq!(status().error, None);
         self.reads(block);
@@ -2217,7 +2221,11 @@ impl Member {
     }
 
     fn may_view(&self, block: Uuid) {
-        set_access(block, self.account(), be_block_graph::Access::View, |_| {});
+        drop(set_access(
+            block,
+            self.account(),
+            be_block_graph::Access::View,
+        ));
         flush_and_send();
         assert_eq!(status().error, None);
     }
@@ -2694,12 +2702,11 @@ impl HostedPlayer {
         );
         flush_and_send();
         open(block, CounterContent::CONTENT_TYPE);
-        set_access(
+        drop(set_access(
             block,
             player.account(),
             be_block_graph::Access::Join,
-            |_| {},
-        );
+        ));
         flush_and_send();
         assert_eq!(status().error, None);
         // Its host component starts once the replica is in the session, and claims the lease.
