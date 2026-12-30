@@ -7,7 +7,8 @@ pub use canvas::{
     CanvasLayerMove, CanvasLook, CanvasPathPoint, CanvasPoint, CanvasProfile, CanvasReader,
     CanvasSample, CanvasShape, CanvasStrokeStyle, CanvasStyle, CanvasTextAlign, CanvasTextSize,
     CanvasTextStyle, CanvasTextVerticalAlign, CanvasTextWeight, CanvasTone, CanvasTransform,
-    CanvasWithin, Component, Entity, InfiniteCanvasOperation, PathPoint, normalized_entity,
+    CanvasWithin, Component, Entity, InfiniteCanvasOperation, PathPoint, PenStep,
+    normalized_entity,
 };
 pub use raster::{
     CanvasPixel, CanvasPixelUpdate, CanvasRaster, CanvasRasterAnchor, DEFAULT_RASTER_SIZE,

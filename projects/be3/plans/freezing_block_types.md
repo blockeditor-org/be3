@@ -70,8 +70,6 @@ Freezing a root freezes all it holds, so they are more than their names say:
      of two parts or colours set at once one is lost now.
    - A card is written with its child's size after an edit, not as it is shown, if two devices with other
      text sizes are seen to rewrite it in turns.
-   - A pen's sample takes 12 bytes after compression (made-up handwriting, 120 samples a stroke), and 4 as
-     16-bit steps of a sixteenth of a unit; a mouse's 2.5 and 1. To be decided, on strokes a person drew.
 
    What an edit writes back whole keeps the fields it does not know, though it is then no longer `Copy`:
    `CanvasPoint`, `CanvasArea`, `CanvasStretch`, `CanvasBinding`, `CanvasTextStyle`, `CanvasGrid` and `CanvasPixel`, those of

@@ -45,7 +45,7 @@ fn what_a_newer_build_makes_of_points_or_of_what_it_holds_has_a_box_around_that(
 
     let samples =
         [(0.0, 0.0), (30.0, 40.0)].map(|(x, y)| CanvasSample::new(CanvasPoint::new(x, y), 0.5));
-    let mut stroke = CanvasEntity::pen(&samples);
+    let mut stroke = CanvasEntity::pen(&samples, 1.0);
     stroke.set_size(CanvasPoint::new(60.0, 40.0));
     let id = stroke.id;
     let content = canvas_run(

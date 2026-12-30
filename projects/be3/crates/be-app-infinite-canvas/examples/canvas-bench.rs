@@ -43,7 +43,7 @@ fn shape(index: usize) -> CanvasEntity {
         _ => {
             let pressure = |at: &CanvasPoint| 0.5 + (at.y - center.y) / 80.0;
             let samples = wave.iter().map(|at| CanvasSample::new(*at, pressure(at)));
-            CanvasEntity::pen(&samples.collect::<Vec<_>>())
+            CanvasEntity::pen(&samples.collect::<Vec<_>>(), 1.0)
         }
     };
     entity = entity.with_id(Uuid::from_u128(index as u128 + 1));
