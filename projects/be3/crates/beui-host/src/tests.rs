@@ -1062,6 +1062,7 @@ mod an_embed_that_appears_in_a_rastered_window_is_placed_at_its_raster;
 mod an_emptied_pane_that_hides_its_bar_is_glass_with_no_edge_of_its_own;
 mod an_empty_collection_parts_for_what_is_carried_over_it_and_takes_it;
 mod an_empty_field_shows_its_placeholder_until_something_is_typed;
+mod an_empty_tick_box_and_radio_mark_are_seen_on_every_surface;
 mod an_empty_view_builds_a_children_prop_with_nothing_in_it;
 mod an_error_toast_stays_until_it_is_dismissed;
 mod an_escaped_menu_repaints_the_row_the_pointer_leaves;
@@ -1811,6 +1812,15 @@ pub(crate) fn prompt_and_late<T>(run: impl Fn() -> T) -> (T, T) {
     let prompt = run();
     crate::native::testing::delay_measurement(true);
     (prompt, run())
+}
+
+pub(crate) fn contrast(one: Color32, other: Color32) -> f32 {
+    let [one, other] = [one, other].map(|color| {
+        let [red, green, blue, _] = color.to_array();
+        let [red, green, blue] = [red, green, blue].map(|part| (f32::from(part) / 255.0).powf(2.2));
+        0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
+    });
+    one.max(other) / one.min(other)
 }
 
 pub(crate) fn text_rects(harness: &Harness) -> Vec<(String, Option<Rect>)> {

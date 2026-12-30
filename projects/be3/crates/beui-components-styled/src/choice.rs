@@ -14,7 +14,7 @@ use beui_components_unstyled::{
 use beui_view::reactive::*;
 
 use crate::text::{Text, TextColor, use_text_room};
-use crate::theme::use_tap_height;
+use crate::theme::{mark_border, use_tap_height, use_theme};
 use beui_view::types::{Align, Align2, Direction};
 
 pub(crate) const OPTION_SPACING: Space = Space::Sm;
@@ -118,10 +118,16 @@ pub(super) fn OptionFace(handle: ChoiceOptionHandle) -> NodeId {
 fn RadioMark(checked: Memo<bool>) -> NodeId {
     let side = use_text_room(MARK_BOX);
     let dot = use_text_room(MARK_DOT);
-    let ring_color =
-        create_memo(move || Some(Border::new(ring(checked.get())).width(Stroke::Focus)));
+    let theme = use_theme();
+    let ring = create_memo(move || {
+        let color = match checked.get() {
+            true => ColorRole::Accent,
+            false => mark_border(&theme, false),
+        };
+        Some(Border::new(color).width(Stroke::Focus))
+    });
     view! {
-        <Frame width=side height=side border={ring_color} radius=Radius::Full align=Align::Center>
+        <Frame width=side height=side border={ring} radius=Radius::Full align=Align::Center>
             <Show
                 value={checked}
                 fallback={|| view! {
@@ -131,14 +137,6 @@ fn RadioMark(checked: Memo<bool>) -> NodeId {
                 <Frame width=dot height=dot fill=ColorRole::Accent radius=Radius::Full />
             </Show>
         </Frame>
-    }
-}
-
-fn ring(checked: bool) -> ColorRole {
-    if checked {
-        ColorRole::Accent
-    } else {
-        ColorRole::Border
     }
 }
 

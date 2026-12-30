@@ -636,6 +636,15 @@ pub(crate) fn field_border(
     }
 }
 
+/// The line around an empty tick box or radio mark, which is all there is to see of it: a muted
+/// colour shows on every surface, and a `lined` theme's line does.
+pub(crate) fn mark_border(theme: &ThemeStore, disabled: bool) -> ColorRole {
+    match disabled || theme.lined.get() {
+        true => ColorRole::Border,
+        false => ColorRole::TextMuted,
+    }
+}
+
 pub fn use_theme() -> ThemeStore {
     use_context::<ThemeStore>().unwrap_or_else(tree_theme_store)
 }

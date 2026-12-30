@@ -8,7 +8,7 @@ use beui_view::types::TextAlign;
 
 use crate::list::List;
 use crate::text::{Icon, Text, TextColor, TextSize};
-use crate::theme::use_tap_height;
+use crate::theme::{mark_border, use_tap_height, use_theme};
 use crate::tokens::{Length, Size, Space, Stroke};
 use beui_components_unstyled::{Toggle, ToggleHandle};
 use beui_view::reactive::NodeId;
@@ -65,7 +65,10 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
         false => TextColor::OnAccent,
     });
     let fill_color = create_memo(move || box_fill(disabled.get(), checked.get(), hovered.get()));
-    let border = create_memo(move || (!checked.get()).then_some(Border::DEFAULT));
+    let theme = use_theme();
+    let border = create_memo(move || {
+        (!checked.get()).then(|| Border::new(mark_border(&theme, disabled.get())))
+    });
     let label_color = create_memo(move || match disabled.get() {
         true => TextColor::Muted,
         false => TextColor::Default,
