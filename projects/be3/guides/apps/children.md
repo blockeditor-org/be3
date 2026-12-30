@@ -131,7 +131,8 @@ from `offered`, which be-sdk-beui draws. The root's paintings
 put the preview's own painting where the placer drew the image
 (`Children::pictures`, `with_pictures` in be-root). A present lists the screens
 painted while their view still waited for something it shows
-(`presented-frame.loading`, be-sdk-beui's `Loads`: each `LoadingPane` in that view, not
+(`presented-frame.loading`: any view of an editor that has yet to say its first word, which waits
+for its content (`EditorSession::opening`), and what be-sdk-beui counts by its `Loads`: each `LoadingPane` in that view, not
 one in another view of the same editor, and in a preview each child preview still
 waiting for its picture, the editor's own content and a blob's payload until they
 arrive, and whatever an app holds it for with `hold_picture_while`, as a PDF does until
