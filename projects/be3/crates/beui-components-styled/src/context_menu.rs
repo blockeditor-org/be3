@@ -9,13 +9,11 @@ use beui_view::types::icons::Glyph;
 use crate::back_slide::BackSlide;
 use crate::button::ButtonFace;
 use crate::list::{Grid, List};
-use crate::material::{PanelFace, unavailable};
+use crate::material::{PanelFace, unavailable, within_panel};
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
-use crate::text::{
-    Icon, Text, TextColor, TextSize, Weight, provide_on_glass, use_icon_size, use_text_room,
-};
+use crate::text::{Icon, Text, TextColor, TextSize, Weight, use_icon_size, use_text_room};
 use crate::theme::{use_tap_height, use_tap_room};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
@@ -229,10 +227,14 @@ pub fn MenuFace(popup: PopupHandle) -> NodeId {
 
 /// One level of a menu in its panel, whose submenus open beside their rows.
 #[component]
-fn MenuDropdown(on_scroll: Callback<ScrollPosition>) -> NodeId {
-    provide_on_glass(|| true);
+fn MenuDropdown(
+    on_scroll: Callback<ScrollPosition>,
+    /// As the panel it opens from: a submenu lies beside that, not over it.
+    #[prop(default = within_panel())]
+    solid: bool,
+) -> NodeId {
     view! {
-        <MenuCard on_scroll>
+        <MenuCard on_scroll solid>
             <unstyled::MenuContent>||
                 <List spacing=Space::None>
                     <unstyled::MenuBack>|handle: MenuRowHandle|
@@ -240,7 +242,7 @@ fn MenuDropdown(on_scroll: Callback<ScrollPosition>) -> NodeId {
                     </unstyled::MenuBack>
                     <unstyled::MenuItems
                         sub={BuildFn::new(move || view! {
-                            <MenuDropdown on_scroll />
+                            <MenuDropdown on_scroll solid />
                         })}
                     >|handle: MenuRowHandle|
                         <MenuRow handle />
@@ -253,7 +255,6 @@ fn MenuDropdown(on_scroll: Callback<ScrollPosition>) -> NodeId {
 
 #[component]
 fn SelectionToolbar() -> DynamicSegment<ListItem> {
-    provide_on_glass(|| true);
     view! {
         <unstyled::MenuToolbar>||
             <PanelFace radius=Radius::Md padding=MENU_PADDING>
@@ -672,15 +673,19 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
 }
 
 #[component]
-fn MenuCard(on_scroll: Callback<ScrollPosition>, children: Child) -> NodeId {
+fn MenuCard(
+    on_scroll: Callback<ScrollPosition>,
+    solid: bool,
+    #[prop(children)] content: Build<NodeId>,
+) -> NodeId {
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
             <ListItem min={Size::Menu.px()} max=MENU_MAX_WIDTH shrink=1.0>
-                <PanelFace radius=MENU_RADIUS>
+                <PanelFace radius=MENU_RADIUS solid>
                     <List spacing=Space::None>
                         <ListItem shrink=1.0>
                             <Scroll fit=true on_change={on_scroll}>
-                                <Frame padding=MENU_PADDING>{children}</Frame>
+                                <Frame padding=MENU_PADDING>{content.call()}</Frame>
                             </Scroll>
                         </ListItem>
                     </List>

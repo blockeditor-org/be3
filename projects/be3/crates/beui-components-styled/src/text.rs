@@ -430,14 +430,23 @@ pub fn provide_on_glass(on: impl Fn() -> bool + 'static) {
     provide_context(OnGlass(create_memo(on)));
 }
 
+/// Says that the component's own opaque fill lies under what it holds while it is `filled`, whatever
+/// is around it.
+pub(crate) fn provide_on_fill(filled: impl Fn() -> bool + 'static) {
+    let around = use_context::<OnGlass>();
+    provide_on_glass(move || !filled() && around.is_some_and(|OnGlass(on)| on.get()));
+}
+
 /// The colour what is written in a role is drawn in where it is built, with `least` contrast where
 /// that is on glass.
 pub(crate) fn use_ink(least: f32) -> impl Fn(TextColor) -> Color + Copy + 'static {
     let theme = use_theme();
     let on_glass = use_context::<OnGlass>();
     move |role| match role {
-        // Faint is for what need not be read.
-        TextColor::None | TextColor::Faint => role.resolve(&theme),
+        // Faint is for what need not be read, and these two lie on a fill of their own.
+        TextColor::None | TextColor::Faint | TextColor::OnAccent | TextColor::OnDanger => {
+            role.resolve(&theme)
+        }
         role if on_glass.is_some_and(|OnGlass(on)| on.get()) && has_glass(theme.kind.get()) => {
             let color = resolve_color(role.resolve(&theme));
             Color::literal(held(color, theme.kind.get(), least))

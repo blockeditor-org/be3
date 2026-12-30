@@ -60,7 +60,7 @@ fn a_page_slid_over_another_has_a_glass_edge_and_none_at_rest() {
         let look = GlassLook::of(&edge.params).expect("it is glass");
         assert_eq!(look.only, Some(GlassSide::Left));
         assert!(edge.rect.left() > 50.0, "{edge:?}");
-        assert_eq!(edge.rect.width(), 390.0, "it is the page's");
+        assert_eq!(edge.rect.width(), ONLY);
         assert_eq!((edge.rect.top(), edge.rect.bottom()), (0.0, 600.0));
         let output = harness.frame(Vec::new());
         let cut: Vec<Rect> = output
@@ -75,6 +75,6 @@ fn a_page_slid_over_another_has_a_glass_edge_and_none_at_rest() {
         let [cut] = cut[..] else {
             panic!("only its edge is cut out of the page: {cut:?}");
         };
-        assert_eq!((cut.left(), cut.width()), (edge.rect.left(), 2.0));
+        assert_eq!(cut, edge.rect);
     }
 }

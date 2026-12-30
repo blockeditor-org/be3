@@ -1,3 +1,4 @@
+use crate::back_slide::Ground;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
 use beui_view::reactive::NodeId;
@@ -24,8 +25,9 @@ pub const INNER_RADIUS: Radius = Radius::Custom(RADIUS.px() - BORDER.width.px())
 pub fn Card(
     #[prop(default = Padding::all(PADDING))] padding: Prop<Padding>,
     #[prop(default = None)] max_width: Prop<Option<Size>>,
-    children: Child,
+    #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
+    Ground::Filled(ColorRole::Surface).provide();
     view! {
         <Frame
             fill=ColorRole::Surface
@@ -34,7 +36,7 @@ pub fn Card(
             padding
             width={max_width.map(|max| max.map_or(Length::INTRINSIC, at_most))}
         >
-            {children}
+            {content.call()}
         </Frame>
     }
 }

@@ -1,3 +1,4 @@
+use be_lib_glass_look::ONLY;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::Beside;
 use beui_view::primitives::{self, Layers};
@@ -6,17 +7,30 @@ use beui_view::reactive::*;
 use beui_view::types::{AboveEmbeds, Align, Align2, InsetSides};
 
 use crate::frame::{ColorRole, Frame};
-use crate::material::{PanelCover, page_edge};
+use crate::material::{PanelCover, page_edge, within_panel};
+use crate::text::provide_on_glass;
 use crate::theme::use_theme;
 use crate::tokens::{Movement, Stroke};
 
-/// What the pages of a `BackSlide` lie on, where that is not the window's background: provided by
-/// what draws it.
+/// What the content of a surface lies on, where that is not the window's background: said by what
+/// draws the surface.
 #[derive(Clone, Copy)]
 pub enum Ground {
     Filled(ColorRole),
-    /// A `Material::Panel`, as in a sheet.
+    /// A `Material::Panel`, as in a sheet, whose glass a page over another shows as it does.
     Panel,
+}
+
+impl Ground {
+    /// Says so of what the component holds, and to its text.
+    pub fn provide(self) {
+        provide_context(self);
+        provide_on_glass(move || matches!(self, Ground::Panel));
+    }
+
+    pub(crate) fn here() -> Self {
+        use_context::<Ground>().unwrap_or(Ground::Filled(ColorRole::Background))
+    }
 }
 
 /// `unstyled::BackSlide` moving on the theme's movements, with the page `behind` dimmed as far as
@@ -44,8 +58,9 @@ pub fn BackSlide(
         };
     };
     let moves = create_signal(false);
-    let ground = use_context::<Ground>().unwrap_or(Ground::Filled(ColorRole::Background));
-    let page = match ground {
+    // On a panel its edge would be a second glass over the panel's.
+    let edged = !within_panel();
+    let page = match Ground::here() {
         Ground::Panel => view! {
             <PanelCover solid={moves}>{children}</PanelCover>
         },
@@ -70,8 +85,8 @@ pub fn BackSlide(
                     moves.set(moving.is_some());
                 }
             }}
-            edge={|beside: Beside| view! {
-                <PageEdge beside />
+            edge={move |beside: Beside| view! {
+                <PageEdge beside glass={edged} />
             }}
             behind={move |cover: ReadSignal<f32>| {
                 let shade = create_memo(move || {
@@ -96,34 +111,47 @@ pub fn BackSlide(
 /// with what covers the window's edges, where the window's host draws glass. It draws nothing where
 /// that doesn't.
 #[component]
-pub fn PageEdge(beside: Beside) -> NodeId {
+pub fn PageEdge(
+    beside: Beside,
+    /// Whether it may be glass.
+    #[prop(default = true)]
+    glass: bool,
+) -> NodeId {
     let theme = use_theme();
     let lined = theme.lined;
     let fill = Prop::dynamic(move || match lined.get() {
         true => ColorRole::Border.resolve(&theme),
         false => ColorRole::None.resolve(&theme),
     });
-    let insets = create_memo(move || match lined.get() {
-        true => InsetSides::NONE,
-        false => InsetSides::ALL,
+    let width = create_memo(move || match lined.get() {
+        true => Stroke::Hairline.px(),
+        false => ONLY,
     });
+    // As high as what covers the window's edges too, and at the edge of the page there.
+    let insets = |sides: InsetSides| {
+        create_memo(move || match lined.get() {
+            true => InsetSides::NONE,
+            false => sides,
+        })
+    };
     let along = match beside {
         Beside::Before => Align::Start,
         Beside::After => Align::End,
     };
-    let line = view! {
-        <primitives::Frame width={Stroke::Hairline.px()} fill />
+    let effect = match glass {
+        true => page_edge(beside),
+        false => Prop::Static(None),
     };
-    above_embeds(line, move || lined.get().then_some(AboveEmbeds::Paints));
-    // The glass is all of the page, of which only the edge is drawn: a bar over the page is over that,
-    // however far from the edge.
+    let edge = view! {
+        <primitives::Frame width fill effect takes_insets={insets(InsetSides::VERTICAL)} />
+    };
+    above_embeds(edge, move || lined.get().then_some(AboveEmbeds::Paints));
     view! {
         <primitives::Frame
-            takes_insets={insets}
+            takes_insets={insets(InsetSides::HORIZONTAL)}
             align={Align2::new(along, Align::Stretch)}
-            effect={page_edge(beside)}
         >
-            {line}
+            {edge}
         </primitives::Frame>
     }
 }

@@ -13,7 +13,6 @@ fn an_effect_is_drawn_only_under_the_window_whose_host_draws_it() {
             part: EffectPart::Pane {
                 params: [].into(),
                 reach: Sides::ZERO,
-                rim: None,
             },
         })
     };

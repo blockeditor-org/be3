@@ -240,7 +240,8 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    user looks at pictures of both in every theme; a host test at a
    phone's size finds the format bar's panes over the page and a sheet's over both; lavapipe images of a page scrolled under both bars and
    under a sheet in the light, dark and OLED themes; and the Android build compiles with it. Record here, from lavapipe, a frame of a sheet
-   raised over a page and of what it holds scrolled, against the same with glass off. What lies on them (fields, tiles, chosen rows) gets its colours in step 1. Depends on:
+   raised over a page and of what it holds scrolled, against the same with glass off. What lies on them (fields, tiles, chosen rows) gets its colours in step 1. A dock's dialogs with a title bar
+   are windows and stay solid for now. Depends on:
    none. Crates: beui-components-styled, be-sdk-root, be-host.
 7. **Glass in Space.** The host composites an offscreen window with its lowest glass layer left out and hands back
    that layer's panes with the texture. Any glass above it in the same window is drawn into the

@@ -7,6 +7,7 @@ use crate::Button;
 use crate::Icon;
 use crate::TextInput;
 use crate::ToggleButton;
+use crate::back_slide::Ground;
 use crate::text::{Text, TextColor, TextStyle};
 use beui_components_unstyled::TextAreaState;
 use beui_view::reactive::NodeId;
@@ -48,6 +49,7 @@ pub fn FindBar(state: TextAreaState, #[prop(default = false)] read_only: Prop<bo
 
 #[component]
 fn FindBarRows(state: TextAreaState, read_only: Memo<bool>) -> NodeId {
+    Ground::Filled(ColorRole::Surface).provide();
     let summary = create_memo(move || state.find_summary());
     let no_matches = create_memo(move || !state.find_has_matches());
     let no_current = create_memo(move || !state.find_has_current());

@@ -1,5 +1,6 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
+use crate::back_slide::Ground;
 use crate::list::List;
 use crate::text::{Text, TextColor, TextStyle};
 use crate::tokens::{Padding, Space};
@@ -45,6 +46,7 @@ pub fn Tooltip(
 #[component]
 fn TooltipBubble(handle: TooltipHandle) -> NodeId {
     let TooltipHandle { label, .. } = handle;
+    Ground::Filled(ColorRole::Surface).provide();
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
             <ListItem max=MAX_WIDTH>

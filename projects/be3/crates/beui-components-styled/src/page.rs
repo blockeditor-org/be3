@@ -3,6 +3,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Align, Align2, Extent};
 
+use crate::back_slide::Ground;
 use crate::border::Separator;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
@@ -76,7 +77,7 @@ pub fn Section(
     #[prop(default = String::new())] title: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
     #[prop(default = false)] grouped: bool,
-    children: Children<ListItem>,
+    #[prop(children)] content: Build<Children<ListItem>>,
 ) -> NodeId {
     let inset = match grouped {
         true => GROUPED_HEADING_INSET,
@@ -84,12 +85,10 @@ pub fn Section(
     };
     let content = match grouped {
         true => view! {
-            <Frame fill=ColorRole::Surface border={Border::DEFAULT} radius=Radius::Lg>
-                <Rows rows={children} />
-            </Frame>
+            <Group>{content.call()}</Group>
         },
         false => view! {
-            <List spacing=CONTENT_SPACING>{children}</List>
+            <List spacing=CONTENT_SPACING>{content.call()}</List>
         },
     };
     view! {
@@ -97,6 +96,17 @@ pub fn Section(
             <Heading style=SECTION_TITLE inset title description />
             {content}
         </List>
+    }
+}
+
+/// What a grouped [`Section`] holds, on a fill of its own.
+#[component]
+fn Group(#[prop(children)] content: Build<Children<ListItem>>) -> NodeId {
+    Ground::Filled(ColorRole::Surface).provide();
+    view! {
+        <Frame fill=ColorRole::Surface border={Border::DEFAULT} radius=Radius::Lg>
+            <Rows rows={content.call()} />
+        </Frame>
     }
 }
 

@@ -4,7 +4,6 @@ use crate::material::PanelFace;
 use crate::place::Place;
 use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
-use crate::text::provide_on_glass;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{Anchored, LayerPolicy, PopupHandle};
 use beui_view::reactive::*;
@@ -54,7 +53,6 @@ pub(crate) fn PopupFace(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     Place::Page.provide();
-    provide_on_glass(|| true);
     match popup.sheet {
         true => view! {
             <AnchoredSheet popup padding=PANEL_PADDING content />

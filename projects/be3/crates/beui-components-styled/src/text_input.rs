@@ -18,7 +18,7 @@ use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_view::reactive::*;
 
 use crate::button::Button;
-use crate::text::{Icon, Text, TextColor, TextSize, use_text_room};
+use crate::text::{Icon, Text, TextColor, TextSize, provide_on_fill, use_text_room};
 use beui_view::types::TextAlign;
 use beui_view::types::{Align, Direction};
 
@@ -114,6 +114,7 @@ pub(crate) fn TextInputFrame(
     let keyboard = use_document_keyboard();
     let focused = create_memo(move || focused.get() && keyboard.get());
     let raised = create_memo(move || !plain.get() || focused.get() || hovered.get());
+    provide_on_fill(move || raised.get());
     let theme = use_theme();
     let border = create_memo(move || {
         raised.get().then(|| {

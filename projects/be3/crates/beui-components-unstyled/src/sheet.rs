@@ -833,6 +833,21 @@ pub fn SheetSurface(#[prop(default = 0.0)] pulled: Prop<f32>, children: Child) -
     }
 }
 
+/// How far the sheet stands below its lowest stop, as it is dragged away or goes, which is how far
+/// its [`SheetSurface`] has gone down whole.
+pub fn sheet_lowered() -> Memo<f32> {
+    let SheetRoot {
+        placed,
+        raised,
+        top,
+        ..
+    } = SheetRoot::of("sheet_lowered");
+    create_memo(move || {
+        let stands = raised.get().min(top.get());
+        (placed.with(Stops::lowest) - stands).max(0.0)
+    })
+}
+
 /// As tall as the sheet's highest stop in a face that shows less of it, cut off at its `margin`:
 /// the sheet's [`SheetPanel`] goes in it.
 #[component]

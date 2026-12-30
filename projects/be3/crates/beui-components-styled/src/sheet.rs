@@ -1,14 +1,13 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
-use crate::material::{Material, Pane, PanelCover, SEEN};
+use crate::material::{Material, Pane, PanelCover, SEEN, provide_panel, within_panel};
 use crate::place::Place;
 
-use crate::back_slide::Ground;
 use crate::backdrop::Backdrop;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::overscroll::band;
 use crate::scroll::{AutoscrollMarker, ScrollbarLane, fade_edges};
-use crate::text::{TextColor, provide_on_glass, use_ink};
+use crate::text::{TextColor, use_ink};
 use crate::tokens::{CornerSet, Movement, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
@@ -73,11 +72,12 @@ pub fn ModalSheet(
     on_dismiss: Callback<()>,
     /// A press on the scrim, in place of `on_dismiss` (see `unstyled::ModalSheet`).
     on_outside: Option<Callback<()>>,
+    /// Whether it is filled though its window has glass, as one that opens from another panel is.
+    #[prop(default = within_panel())]
+    solid: bool,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     Place::Page.provide();
-    provide_on_glass(|| true);
-    provide_context(Ground::Panel);
     unstyled::provide_settle(Movement::Sheet.spring());
     view! {
         <unstyled::ModalSheet
@@ -91,7 +91,7 @@ pub fn ModalSheet(
         >|handle: ModalSheetHandle|
             <Backdrop presence={handle.presence}>
                 <unstyled::ModalSheetContent>|scroll: ScrollHandle|
-                    <SheetFace scroll>{content.call()}</SheetFace>
+                    <SheetFace scroll solid>{content.call()}</SheetFace>
                 </unstyled::ModalSheetContent>
             </Backdrop>
         </unstyled::ModalSheet>
@@ -118,7 +118,12 @@ pub(crate) fn AnchoredSheet(
 /// moves the panel, and its grip is one over what scrolls under it. Pulled past its end, what it
 /// holds gives, its grip with it, and the panel reaches from there to where it was.
 #[component]
-fn SheetFace(scroll: ScrollHandle, children: Child) -> NodeId {
+fn SheetFace(
+    scroll: ScrollHandle,
+    solid: bool,
+    #[prop(children)] content: Build<NodeId>,
+) -> NodeId {
+    provide_panel(solid);
     let ScrollHandle {
         position,
         direction,
@@ -127,6 +132,7 @@ fn SheetFace(scroll: ScrollHandle, children: Child) -> NodeId {
     // The grip sticks at the top, so only the bottom fades.
     let faded = fade_edges(direction, position);
     let edges = create_memo(move || faded.get().top(0.0));
+    let lowered = unstyled::sheet_lowered();
     view! {
         <unstyled::ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {
             let band = band(overscroll, position);
@@ -138,14 +144,18 @@ fn SheetFace(scroll: ScrollHandle, children: Child) -> NodeId {
                             border={Border::DEFAULT}
                             radius=RADIUS
                             corners=CornerSet::ALL
+                            solid
                         />
                     </unstyled::SheetSurface>
-                    <primitives::Frame translate={move || vec2(0.0, -band.get())}>
+                    // Lowered past its lowest stop, the panel goes down whole, and the cut with it.
+                    <primitives::Frame translate={move || vec2(0.0, lowered.get() - band.get())}>
                         <Frame padding={Padding::ZERO.bottom(MARGIN)}>
                             <Frame radius=RADIUS clip=true fade_edges={edges}>
-                                <unstyled::SheetWhole>
-                                    <SheetParts direction>{children}</SheetParts>
-                                </unstyled::SheetWhole>
+                                <primitives::Frame translate={move || vec2(0.0, -lowered.get())}>
+                                    <unstyled::SheetWhole>
+                                        <SheetParts direction>{content.call()}</SheetParts>
+                                    </unstyled::SheetWhole>
+                                </primitives::Frame>
                             </Frame>
                         </Frame>
                     </primitives::Frame>

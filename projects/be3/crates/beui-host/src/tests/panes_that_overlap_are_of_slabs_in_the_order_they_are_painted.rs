@@ -20,7 +20,6 @@ fn Across(
         part: EffectPart::Pane {
             params: [pane].into(),
             reach: Sides::ZERO,
-            rim: None,
         },
     });
     let padding = Sides::new(from, 0.0, width - to, 0.0);
