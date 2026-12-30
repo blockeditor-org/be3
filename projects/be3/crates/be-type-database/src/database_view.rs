@@ -19,10 +19,7 @@ pub enum ColumnRef {
 
 /// `field` of `database`, whose rows link to those of the one it is shown in.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
-#[schema(
-    unfrozen,
-    drops_unknown = "it is compared whole, and a key is made of it"
-)]
+#[schema(unfrozen, gains_critical)]
 pub struct InverseRef {
     #[schema(with = BlockRef)]
     pub database: Uuid,
