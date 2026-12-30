@@ -7,7 +7,7 @@ use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt, ZoomBar};
+use be_sdk_beui::{Creation, Editor, EditorExt, ZoomBar};
 use uuid::Uuid;
 
 pub(crate) mod canvas;
@@ -72,7 +72,6 @@ fn MapEditor(editor: Editor) -> NodeId {
 
     editor.keep_fitted(|| Some(Fit::World));
 
-    let chrome = editor.chrome_shown().signal();
     view! {
         <Docking>
             <DockSplit>
@@ -87,11 +86,11 @@ fn MapEditor(editor: Editor) -> NodeId {
                     </DockTab>
                 </DockPane>
             </DockSplit>
-            <Show value={chrome}>
                 <DockBar
                     id=TOOLBAR
                     parent=STAGE
                     placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
+                    chrome=true
                 >
                     <MapToolbar state={state} />
                 </DockBar>
@@ -99,10 +98,10 @@ fn MapEditor(editor: Editor) -> NodeId {
                     id=ZOOM
                     parent=STAGE
                     placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::End)}
+                    chrome=true
                 >
                     <ZoomBar editor />
                 </DockBar>
-            </Show>
         </Docking>
     }
 }

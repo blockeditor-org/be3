@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use be_lib_geometry::{CanvasView, Rect, Vec2};
+use be_sdk_api::FrameChrome;
 
 use super::Editor;
 use crate::host::Host;
@@ -31,7 +32,7 @@ pub(crate) enum ShownValue {
 /// rest, as the editors of one instance (its view, its preview) share their host.
 pub(super) struct ShownEditor {
     told: Rc<Told>,
-    pub(super) chrome: Shown<bool>,
+    pub(super) chrome: Shown<FrameChrome>,
     pub(super) placed_content: Shown<Option<Rect>>,
     pub(super) frame_anchor: Shown<Option<Rect>>,
     pub(super) editable: Shown<bool>,
@@ -84,7 +85,7 @@ impl ShownEditor {
     pub(super) fn of(host: &Host) -> Self {
         let told = &Rc::<Told>::default();
         Self {
-            chrome: Shown::new(told, ShownValue::Chrome, true),
+            chrome: Shown::new(told, ShownValue::Chrome, host.chrome()),
             placed_content: Shown::new(told, ShownValue::PlacedContent, None),
             frame_anchor: Shown::new(told, ShownValue::FrameAnchor, None),
             editable: Shown::new(told, ShownValue::Editable, host.editable()),
@@ -130,6 +131,11 @@ impl Editor {
     /// edited inside a canvas, a slide in a deck, or while a child has taken the frame; hide
     /// sidebars and bars when it reads false.
     pub fn chrome_shown(&self) -> Live<bool> {
+        self.chrome().map(|chrome| chrome == FrameChrome::Drawn)
+    }
+
+    /// What the host does with this instance's chrome, which its dock follows by itself.
+    pub fn chrome(&self) -> Live<FrameChrome> {
         self.state().shown.chrome.live()
     }
 

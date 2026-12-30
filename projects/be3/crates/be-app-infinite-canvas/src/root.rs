@@ -10,7 +10,7 @@ use be_sdk_beui::beui::dock::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt, PeopleBar};
+use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt, PeopleBar, ZoomBar};
 use uuid::Uuid;
 
 pub(crate) mod actions;
@@ -45,7 +45,7 @@ use mode::{MODE, ModeBar};
 use raster::RasterDialogs;
 use sidebar::CanvasInspector;
 use state::CanvasState;
-use toolbar::{STAGE, SelectionDock, TOOLS, ToolBar, ZOOM, ZoomBar, tools_open};
+use toolbar::{STAGE, SelectionDock, TOOLS, ToolBar, ZOOM};
 use touch::TouchSetting;
 
 use crate::geometry::MIN_SIZE;
@@ -120,7 +120,6 @@ fn CanvasEditor(editor: Editor) -> NodeId {
     });
     let touch = actions.touch;
     provide_context(actions);
-    let open = tools_open(state, chrome);
     let bar_size = create_signal(Vec2::ZERO);
     let layout = DockingLayout::<&'static str>::new();
     view! {
@@ -132,26 +131,25 @@ fn CanvasEditor(editor: Editor) -> NodeId {
                             <TouchSetting editor choice={touch} />
                             <RasterDialogs state />
                             <CanvasStage @node_ref={&content} state={state} />
-                            <SelectionDock state layout open bar={bar_size.read_only()} />
+                            <SelectionDock state layout open={chrome} bar={bar_size.read_only()} />
                         </Layers>
                     </DockTab>
                 </DockPane>
                 <Show
                     value={move || {
-                        chrome.get()
-                            && state.profile.get() != be_type_infinite_canvas::CanvasProfile::Prototyping
+                        state.profile.get() != be_type_infinite_canvas::CanvasProfile::Prototyping
                     }}
                 >
                     <DockSplit
                         direction=Direction::Vertical
                         size={SplitSize::Second(LAYERS_HEIGHT)}
                     >
-                        <DockPane id="inspector">
+                        <DockPane id="inspector" chrome=true>
                             <DockTab id=INSPECTOR title="Inspector">
                                 <CanvasInspector state={state} />
                             </DockTab>
                         </DockPane>
-                        <DockPane>
+                        <DockPane chrome=true>
                             <DockTab title="Layers">
                                 <CanvasLayers state={state} />
                             </DockTab>
@@ -163,22 +161,25 @@ fn CanvasEditor(editor: Editor) -> NodeId {
                 id=MODE
                 parent=STAGE
                 placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::Start)}
+                chrome=true
             >
-                <ModeBar open />
+                <ModeBar />
             </DockBar>
             <DockBar
                 id=TOOLS
                 parent=STAGE
                 placement={DockBarPlacement::Over(DockEdge::Bottom, DockAlign::Center)}
+                chrome=true
             >
-                <ToolBar state open size={bar_size} />
+                <ToolBar state size={bar_size} />
             </DockBar>
             <DockBar
                 id=ZOOM
                 parent=STAGE
                 placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::End)}
+                chrome=true
             >
-                <ZoomBar state open />
+                <ZoomBar editor />
             </DockBar>
             <PeopleBar
                 editor

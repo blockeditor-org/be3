@@ -599,8 +599,15 @@ edited in, and an instance has at most one; the app lays its own toolbar
 row, sidebars and content out inside it, in one pass of one context. The host
 says, per frame, whether the instance owns the chrome bands this frame, where
 its content goes inside the main view, and the trail of editors it sits
-under. An instance told it owns no chrome draws its content alone: that is an
-editor embedded in another one or an instance presenting.
+under. `frame-chrome` says which. `drawn`: the instance draws
+its bands, and the bars its dock declares show. `none`: it draws its content
+alone, as an editor embedded in another one or an instance presenting does; its
+bars are empty and show nowhere. `held`: a child of it draws them instead, for
+as long as it has the frame; the instance draws its content alone, and keeps its
+bars declared with what is in them, so they are back in the frame the child
+leaves, however late the instance answers. Whoever draws an instance's dock
+hides its held bars: the host where the dock has joined the root's
+(`dock-message`), and the instance itself where it hasn't.
 An instance told it owns the chrome and given no content rectangle fills its
 own content band, which is what a tab of its own means.
 
@@ -917,9 +924,8 @@ app has it. A tool bar in a view of its own names itself so, and pressing its
 buttons neither takes the caret from the text they act on nor closes a phone's
 keyboard.
 
-An instance whose chrome is only reserved keeps the bands exactly where they
-were and paints nothing in them, so selecting or leaving a child moves neither
-its content nor the view it holds. The instance that draws the chrome also
+Selecting or leaving a child moves neither the content of the instance that
+placed it nor the view it holds. The instance that draws the chrome also
 draws the trail back out of it, and reports that the user asked to leave; the
 host then hands the frame back to the parent.
 
@@ -1005,7 +1011,7 @@ A child the user has selected, or one an instance declares as the whole of
 what it shows, becomes a frame owner of its own: it is handed the same frame
 as the instance that placed it, takes over every chrome band, and draws its
 content at the rectangle the placement gave it. Its parent is told for that
-frame that it owns no chrome, and keeps its content exactly where it was, so
+frame that the child holds its chrome (`held`), and keeps its content exactly where it was, so
 selecting a child moves nothing. Handover is always a replacement: a child's
 chrome is never nested inside its parent's, and the framework, not the app,
 draws the trail back out.

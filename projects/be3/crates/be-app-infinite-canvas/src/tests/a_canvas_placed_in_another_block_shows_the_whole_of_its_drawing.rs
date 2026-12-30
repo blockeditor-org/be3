@@ -13,11 +13,11 @@ fn a_canvas_placed_in_another_block_shows_the_whole_of_its_drawing() {
     };
     let told = editor.intrinsic_size().expect("it tells its size");
     let place = Rect::from_min_size(Pos2::new(40.0, 30.0), told);
-    editor.place_in(place, false);
+    editor.place_in(place, FrameChrome::None);
     editor.run();
     assert_eq!(drawn(&editor).center(), place.center());
 
-    editor.place_in(place, true);
+    editor.place_in(place, FrameChrome::Drawn);
     editor.run();
     let before = drawn(&editor);
     let farther = self::placed(2, CanvasShape::Rectangle, CanvasPoint::new(900.0, 700.0));
@@ -32,7 +32,7 @@ fn a_canvas_placed_in_another_block_shows_the_whole_of_its_drawing() {
     assert_eq!(editor.intrinsic_size(), Some(told));
     assert_eq!(drawn(&editor), before);
 
-    editor.place_in(place, false);
+    editor.place_in(place, FrameChrome::None);
     editor.run();
     let told = editor.intrinsic_size().expect("it tells its size");
     assert!(told.x > 600.0 && told.y > 500.0, "{told:?}");
