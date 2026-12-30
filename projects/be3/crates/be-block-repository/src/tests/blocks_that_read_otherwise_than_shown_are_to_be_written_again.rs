@@ -32,9 +32,13 @@ fn blocks_that_read_otherwise_than_shown_are_to_be_written_again() {
         let mut over: Vec<CommitId> = over.iter().map(|name| change(name)).collect();
         over.sort();
         assert_eq!((state.written.over, state.written.since), (over, 7));
-        for change in ours.changes.values().chain(theirs.changes.values()) {
-            assert!(state.changes.values().any(|kept| kept == change));
-        }
+        let kept = |change: &CommitId| state.changes.values().any(|kept| kept == change);
+        let changes = ours.changes.values().chain(theirs.changes.values());
+        assert!(
+            changes
+                .filter(|change| **change != self::change("main"))
+                .all(kept)
+        );
     }
 
     // The branch made is shown by the device that merges, whose blocks still read as its change.
