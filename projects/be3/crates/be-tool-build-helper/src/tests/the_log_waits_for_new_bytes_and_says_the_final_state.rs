@@ -3,42 +3,25 @@ use super::*;
 #[tokio::test]
 async fn the_log_waits_for_new_bytes_and_says_the_final_state() {
     let mut running = start("log").await;
-    let path = format!("/build/products/android/{COMMIT}/log");
 
-    running.product("POST", "android", COMMIT).await;
+    running.ask(COMMIT).await;
     running.started().await;
-    let building = format!("building android/{COMMIT}\n");
-    let first = running.request("GET", &format!("{path}?from=0")).await;
-    assert_eq!(first.status, "HTTP/1.1 200 OK");
-    assert_eq!(first.body, building);
-    assert_eq!(first.header("build-state"), Some("running"));
-    let length = building.len();
-    assert_eq!(
-        first.header("build-log-length"),
-        Some(length.to_string().as_str())
-    );
+    let building = format!("building {COMMIT}\n");
+    let first = running.news(COMMIT, 0).await;
+    assert_eq!(first["state"], "running");
+    assert_eq!(first["log"], building);
+    assert_eq!(first["length"], building.len());
 
-    let after = format!("{path}?from={length}");
-    let waiting = running.request("GET", &after);
-    let finishing = async {
+    let from = building.len() as u64;
+    let (next, ()) = tokio::join!(running.news(COMMIT, from), async {
         running.finish(Ok(()));
-    };
-    let (next, ()) = tokio::join!(waiting, finishing);
-    assert_eq!(next.body, "done\n");
+    });
+    assert_eq!(next["log"], "done\n");
 
-    let total = length + "done\n".len();
-    let last = running
-        .request("GET", &format!("{path}?from={total}"))
-        .await;
-    assert_eq!(last.header("build-state"), Some("succeeded"));
-    assert_eq!(last.body, "");
-    assert_eq!(
-        last.header("build-log-length"),
-        Some(total.to_string().as_str())
-    );
-
-    let whole = running.request("GET", &path).await;
-    assert_eq!(whole.body, format!("{building}done\n"));
+    let ended = running.ended(COMMIT).await;
+    assert_eq!(ended["state"], "succeeded");
+    let total = running.news(COMMIT, 0).await;
+    assert_eq!(total["log"], format!("{building}done\n"));
 
     running.stop().await;
 }

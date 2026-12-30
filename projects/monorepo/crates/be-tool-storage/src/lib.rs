@@ -45,7 +45,7 @@ const RETRIES: u32 = 3;
 // comes, so its size is ureq's.
 #[allow(clippy::result_large_err)]
 impl Storage {
-    /// A client that sends `key`, the storage zone's password, with every `get` and `put`. Without
+    /// A client that sends `key`, the storage zone's password, with every `get`, `put` and `delete`. Without
     /// one, only [`Storage::head`] and [`Storage::agent`] can be of use.
     pub fn new(key: Option<String>) -> Self {
         let builder = || {
@@ -61,7 +61,7 @@ impl Storage {
         }
     }
 
-    /// Whether it was given a key, without which `get` and `put` fail before sending anything.
+    /// Whether it was given a key, without which `get`, `put` and `delete` fail before sending anything.
     pub fn has_key(&self) -> bool {
         self.key.is_some()
     }
@@ -127,6 +127,17 @@ impl Storage {
         })
         .map_err(|error| format!("uploading to {url} failed: {error}"))?;
         Ok(())
+    }
+
+    /// Deletes what the storage zone holds at `url`, if it holds anything there.
+    pub fn delete(&self, url: &str) -> Result<(), String> {
+        let key = self.key()?;
+        match self.call(url, || {
+            self.agent(url).delete(url).set("AccessKey", key).call()
+        }) {
+            Ok(_) | Err(ureq::Error::Status(404, _)) => Ok(()),
+            Err(error) => Err(format!("deleting {url} failed: {error}")),
+        }
     }
 
     /// Uploads `body` to `url` unless the zone already holds it there, for a path that names one

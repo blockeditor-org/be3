@@ -3,26 +3,17 @@ use super::*;
 #[tokio::test]
 async fn a_published_manifest_answers_succeeded_without_queueing() {
     let running = start("published").await;
-    running
-        .fake
-        .published
-        .lock()
-        .unwrap()
-        .insert(format!("android/{COMMIT}"));
+    let mut published = running.fake.published.lock().unwrap();
+    published.insert(COMMIT.to_owned());
+    drop(published);
 
-    for method in ["GET", "POST"] {
-        let response = running.product(method, "android", COMMIT).await;
-        assert_eq!(response.status, "HTTP/1.1 200 OK");
-        assert_eq!(
-            response.json(),
-            serde_json::json!({
-                "product": "android",
-                "commit": COMMIT,
-                "state": "succeeded",
-                "manifest": format!("https://cdn.example/builds/android/{COMMIT}.json"),
-            })
-        );
-    }
+    let succeeded = serde_json::json!({
+        "state": "succeeded",
+        "manifest": {"sha256": COMMIT, "size": 3},
+        "length": 0,
+    });
+    assert_eq!(running.ask(COMMIT).await, succeeded);
+    assert_eq!(running.news(COMMIT, 0).await, succeeded);
     assert!(running.built().is_empty());
 
     running.stop().await;

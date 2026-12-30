@@ -8,7 +8,7 @@ use tokio::{
 pub mod host;
 pub mod queue;
 
-use be_tool_build_helper_protocol::{Product, Refusal, is_commit};
+use be_tool_build_helper_protocol::{Refusal, is_commit};
 use queue::{Asked, Builds};
 
 const MAX_HEAD_BYTES: usize = 16 * 1024;
@@ -44,34 +44,18 @@ pub async fn serve(
 
 struct Response {
     status: &'static str,
-    content_type: &'static str,
-    headers: String,
     body: Vec<u8>,
 }
 
 impl Response {
-    fn text(status: &'static str, body: impl Into<String>) -> Self {
-        Self {
-            status,
-            content_type: "text/plain; charset=utf-8",
-            headers: String::new(),
-            body: body.into().into_bytes(),
-        }
-    }
-
     fn json(status: &'static str, value: &impl serde::Serialize) -> Self {
         let mut body = serde_json::to_vec(value).unwrap();
         body.push(b'\n');
-        Self {
-            status,
-            content_type: "application/json",
-            headers: String::new(),
-            body,
-        }
+        Self { status, body }
     }
 
-    fn unknown(error: Option<String>) -> Self {
-        Self::json("404 Not Found", &Refusal { error })
+    fn refusal(status: &'static str, error: Option<String>) -> Self {
+        Self::json(status, &Refusal { error })
     }
 }
 
@@ -82,11 +66,10 @@ async fn respond(mut stream: TcpStream, builds: &Arc<Builds>) -> io::Result<()> 
     };
     let response = route(builds, &method, &target).await;
     let head = format!(
-        "HTTP/1.1 {}\r\ncontent-type: {}\r\ncontent-length: {}\r\n{}cache-control: no-store\r\nconnection: close\r\n\r\n",
+        "HTTP/1.1 {}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\
+         cache-control: no-store\r\nconnection: close\r\n\r\n",
         response.status,
-        response.content_type,
         response.body.len(),
-        response.headers,
     );
     stream.write_all(head.as_bytes()).await?;
     stream.write_all(&response.body).await?;
@@ -95,78 +78,34 @@ async fn respond(mut stream: TcpStream, builds: &Arc<Builds>) -> io::Result<()> 
 
 async fn route(builds: &Arc<Builds>, method: &str, target: &str) -> Response {
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    if let Some(rest) = path.strip_prefix("/build/products/") {
-        let parts: Vec<&str> = rest.split('/').collect();
-        match parts[..] {
-            [product, commit] => return products(builds, method, product, commit).await,
-            [product, commit, "log"] if method == "GET" => {
-                let from = query
-                    .split('&')
-                    .find_map(|pair| pair.strip_prefix("from="))
-                    .and_then(|from| from.parse().ok())
-                    .unwrap_or(0);
-                return log(builds, product, commit, from).await;
-            }
-            _ => {}
-        }
-    }
-    Response::text("404 Not Found", "Not found.\n")
-}
-
-fn parse(product: &str, commit: &str) -> Result<Product, Response> {
-    let product = Product::parse(product)
-        .ok_or_else(|| Response::unknown(Some(format!("there is no product named {product}"))))?;
+    let commit = path.strip_prefix("/builds/").unwrap_or_default();
     if !is_commit(commit) {
-        return Err(Response::unknown(Some(format!(
-            "{commit} is not a full lowercase commit SHA"
-        ))));
+        let error = "name a build as /builds/ and a full lowercase commit SHA".to_owned();
+        return Response::refusal("404 Not Found", Some(error));
     }
-    Ok(product)
-}
-
-async fn products(builds: &Arc<Builds>, method: &str, product: &str, commit: &str) -> Response {
-    let product = match parse(product, commit) {
-        Ok(product) => product,
-        Err(response) => return response,
-    };
-    let (builds, commit) = (Arc::clone(builds), commit.to_owned());
     match method {
-        "GET" => match tokio::task::spawn_blocking(move || builds.get(product, &commit)).await {
-            Ok(Some(status)) => Response::json("200 OK", &status),
-            Ok(None) => Response::unknown(None),
-            Err(error) => Response::text("500 Internal Server Error", format!("{error}\n")),
-        },
-        "POST" => match tokio::task::spawn_blocking(move || builds.ask(product, &commit)).await {
-            Ok(Asked::Status(status)) => Response::json("200 OK", &status),
-            Ok(Asked::Refused(error)) => {
-                Response::json("422 Unprocessable Entity", &Refusal { error: Some(error) })
+        "GET" => {
+            let mut pairs = query.split('&');
+            let from = pairs.find_map(|pair| pair.strip_prefix("from="));
+            let from = from.and_then(|from| from.parse().ok()).unwrap_or(0);
+            match builds.wait(commit, from).await {
+                Some(status) => Response::json("200 OK", &status),
+                None => Response::refusal("404 Not Found", None),
             }
-            Err(error) => Response::text("500 Internal Server Error", format!("{error}\n")),
-        },
-        _ => Response::text(
-            "405 Method Not Allowed",
-            "GET reads a build's status and POST asks for it.\n",
-        ),
-    }
-}
-
-async fn log(builds: &Builds, product: &str, commit: &str, from: u64) -> Response {
-    let product = match parse(product, commit) {
-        Ok(product) => product,
-        Err(response) => return response,
-    };
-    let Some(read) = builds.read_log(product, commit, from).await else {
-        return Response::unknown(None);
-    };
-    let state = read.state.map_or("unknown", |state| state.name());
-    Response {
-        status: "200 OK",
-        content_type: "text/plain; charset=utf-8",
-        headers: format!(
-            "build-state: {state}\r\nbuild-log-length: {}\r\n",
-            read.length
-        ),
-        body: read.bytes,
+        }
+        "POST" => {
+            let (builds, commit) = (Arc::clone(builds), commit.to_owned());
+            match tokio::task::spawn_blocking(move || builds.ask(&commit)).await {
+                Ok(Asked::Status(status)) => Response::json("200 OK", &status),
+                Ok(Asked::Refused(error)) => {
+                    Response::refusal("422 Unprocessable Entity", Some(error))
+                }
+                Err(error) => {
+                    Response::refusal("500 Internal Server Error", Some(error.to_string()))
+                }
+            }
+        }
+        _ => Response::refusal("405 Method Not Allowed", None),
     }
 }
 

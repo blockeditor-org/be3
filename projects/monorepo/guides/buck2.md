@@ -419,8 +419,8 @@ the execution platform, so it is always checked.
   assets, and signed afterwards on the requesting machine (projects/be3/guides/running/android.md). Its V8 is
   one we build (scripts/internal/build-rusty-v8-android.sh) and host, as rusty_v8 publishes none
   for Android (third-party/v8/BUCK).
-- CI ships nothing built for a device: the build helper builds APKs and native builds on request
-  for projects/be3/crates/be-tool-launcher (projects/monorepo/guides/build_server.md).
+- CI publishes nothing built for a device but its runs' artifacts: the build helper builds an APK on request
+  for projects/be3/crates/be-tool-launcher (projects/be3/guides/build_helper.md).
 
 ## rust-analyzer
 
@@ -464,7 +464,7 @@ use an editor extension's rust-analyzer: the toolchain's panics on this workspac
 - **Lints** are rustc's, and a warning fails the compile, but verify compiles only
   `linux_x86_64` and the `wasi_guest` its tests build, and runs no clippy
   (projects/monorepo/decisions/verify_compiles_one_configuration_per_target.md). Code behind `cfg(windows)`,
-  `cfg(target_os = "macos")` or the HTML core is first compiled by the build helper's device builds or
+  `cfg(target_os = "macos")` or the HTML core is first compiled by
   `./scripts/deploy`, unless checked by hand (projects/monorepo/guides/build_server.md). Clippy runs
   with `./scripts/buck bxl //projects/monorepo/buck/dev/workspace.bxl:subtarget -- --subtarget clippy.txt`
   (`clippy.toml` must exist). `./scripts/buck bxl --keep-going //projects/monorepo/buck/dev/broad.bxl:main`

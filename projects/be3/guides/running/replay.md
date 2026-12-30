@@ -43,8 +43,9 @@ without the apps between them. A guest that failed or hangs at the end paints no
 that step), and neither does the root of a recording made while `drive` held the clock stopped.
 
 - **The modules** are found by the SHA-256 the recording names: `--build APK|FOLDER`
-  (as many as you like), one found before (`target/replays/modules`), a published native build's file,
-  then the APK published for the commit whose tree the report names. A build of your own is the folder
+  (as many as you like), one found before (`target/replays/modules`),
+  then the APK the build helper published for the commit whose tree the report names, which it keeps
+  only for the builds last asked for (projects/be3/guides/build_helper.md). A build of your own is the folder
   it was built into.
 - **An APK of a pull request** is an artifact of its CI run for 7 days, named by the pull request and
   the first ten digits of the commit. For the commit 89c276806b of pull request 1033:

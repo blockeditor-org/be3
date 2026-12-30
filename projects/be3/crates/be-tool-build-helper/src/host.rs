@@ -1,341 +1,224 @@
 use std::{
+    collections::HashSet,
     fs,
     io::{self, Read as _},
-    os::unix::fs::PermissionsExt as _,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::Mutex,
+    time::SystemTime,
 };
 
 use be_lib_sha256::{sha256, sha256_read};
-use be_tool_build_helper_protocol::{Manifest, ManifestFile, Product, file_url, manifest_url};
-use be_tool_storage::{Body, Put, Storage};
+use be_tool_build_helper_protocol::{Manifest, file_url, manifest_url};
+use be_tool_storage::{Body, Storage};
 
 use crate::queue::{Backend, Log};
 
-pub const STORAGE: &str = "https://storage.bunnycdn.com/be3-ci";
+pub const ZONE: &str = "https://storage.bunnycdn.com/be3-ci";
 
-/// What `git clean -ffdx` keeps at the checkout's root between builds: the caches and the
-/// credentials `./scripts/buck` reads.
-const KEPT: [&str; 3] = ["buck-out", "target", ".nl-token"];
+/// The variable the storage zone's key is read from, which nothing this runs is given.
+pub const STORAGE_KEY: &str = "BUNNY_STORAGE_KEY";
 
-/// Builds a product of a commit in the helper's own checkout and uploads it to the be3-ci zone:
-/// each file once as `files/SHA256`, then the manifest `builds/PRODUCT/COMMIT.json` last, so a
-/// manifest that exists names only files that do. Nothing deletes them. Only commits on a
-/// branch of `origin` are built, so a fork's code never runs on workers that see credentials.
-/// APKs are signed afterwards with `be-tool-local apk-sign --keystore`, so the key never becomes
-/// an action input.
+/// How many builds the zone keeps, about 200 MB each: those last asked for.
+const KEPT_BUILDS: usize = 20;
+
+/// What `git clean -ffdx` keeps at the checkout's root between builds.
+const KEPT: [&str; 2] = ["buck-out", "target"];
+
+const APK: &str = "//projects/be3/crates/be-host:android-dist";
+const BUILD_INFO: &str = "//projects/be3/buck/program:build-info.json";
+const TOOL: &str = "//projects/be3/crates/be-tool-local:release";
+
+/// Builds be-host's APK at a commit in the helper's own checkout and uploads it to the be3-ci
+/// zone: the APK as `files/SHA256`, then the manifest `builds/COMMIT.json`, so a manifest that
+/// exists names a file that does. Only commits on a branch of `origin` are built, whose writers
+/// are trusted with the build server already, so a fork's code never runs here.
 pub struct Host {
     pub checkout: PathBuf,
+    /// Holds `builds/COMMIT.json`, the manifest of each build the zone keeps, last touched when it
+    /// was last asked for.
     pub state: PathBuf,
-    pub keystore: Option<PathBuf>,
-    pub public: String,
-    /// The be3-ci zone, holding BUNNY_STORAGE_KEY when it was given.
+    pub keystore: PathBuf,
+    pub zone: String,
     pub storage: Storage,
     pub max_buck_out: u64,
     pub git: Mutex<()>,
 }
 
-struct Built {
-    files: Vec<(String, PathBuf)>,
-    executable: String,
-}
-
 impl Backend for Host {
-    fn published(&self, product: &str, commit: &str) -> bool {
-        let marker = self.published_marker(product, commit);
-        if marker.exists() {
-            return true;
+    fn published(&self, commit: &str) -> Option<Manifest> {
+        let path = self.kept(commit);
+        let manifest = serde_json::from_slice(&fs::read(&path).ok()?).ok()?;
+        let touched = fs::File::options().append(true).open(&path);
+        if let Err(error) = touched.and_then(|file| file.set_modified(SystemTime::now())) {
+            tracing::warn!("{}: {error}", path.display());
         }
-        let found = match self.storage.has_key() {
-            true => self
-                .storage
-                .get(&format!("{STORAGE}/builds/{product}/{commit}.json"))
-                .map(|stored| stored.is_some()),
-            false => self
-                .storage
-                .head(&manifest_url(&self.public, product, commit)),
-        }
-        .unwrap_or_else(|error| {
-            tracing::warn!("{error}");
-            false
-        });
-        if found {
-            let _ = mark(&marker);
-        }
-        found
+        Some(manifest)
     }
 
     fn allowed(&self, commit: &str) -> Result<(), String> {
         let _git = self.git.lock().unwrap();
-        let fetch = Command::new("git")
-            .current_dir(&self.checkout)
-            .args([
-                "fetch",
-                "--quiet",
-                "--prune",
-                "origin",
-                "+refs/heads/*:refs/remotes/origin/*",
-            ])
-            .output()
-            .map_err(|error| format!("could not run git: {error}"))?;
+        let git = |arguments: &[&str]| {
+            self.command("git")
+                .args(arguments)
+                .output()
+                .map_err(|error| format!("could not run git: {error}"))
+        };
+        let heads = "+refs/heads/*:refs/remotes/origin/*";
+        let fetch = git(&["fetch", "--quiet", "--prune", "origin", heads])?;
         if !fetch.status.success() {
             tracing::warn!(
                 "git fetch failed: {}",
                 String::from_utf8_lossy(&fetch.stderr).trim()
             );
         }
-        let contains = Command::new("git")
-            .current_dir(&self.checkout)
-            .args(["branch", "-r", "--contains", commit])
-            .stderr(Stdio::null())
-            .output()
-            .map_err(|error| format!("could not run git: {error}"))?;
-        if contains.status.success() && !String::from_utf8_lossy(&contains.stdout).trim().is_empty()
-        {
-            Ok(())
-        } else {
-            Err(format!(
-                "{commit} is not on a branch of the repository; only commits on its branches are built"
-            ))
+        let contains = git(&["branch", "-r", "--contains", commit])?;
+        match contains.status.success() && !contains.stdout.trim_ascii().is_empty() {
+            true => Ok(()),
+            false => Err("only commits on a branch of the repository are built".to_owned()),
         }
     }
 
-    fn build(&self, product: Product, commit: &str, log: &Log) -> Result<(), String> {
-        let name = product.name();
-        log.line(&format!("Building {name} at {commit}"));
+    fn build(&self, commit: &str, log: &Log) -> Result<(), String> {
+        log.line(&format!("Building {commit}"));
         {
             let _git = self.git.lock().unwrap();
+            let mut checkout = self.command("git");
             run(
                 log,
-                Command::new("git")
-                    .current_dir(&self.checkout)
-                    .args(["checkout", "--detach", "--force", commit]),
+                checkout.args(["checkout", "--detach", "--force", commit]),
             )?;
-            let mut clean = Command::new("git");
-            clean.current_dir(&self.checkout).args(["clean", "-ffdx"]);
+            let mut clean = self.command("git");
+            clean.args(["clean", "-ffdx"]);
             for kept in KEPT {
                 clean.args(["-e", &format!("/{kept}")]);
             }
             run(log, &mut clean)?;
         }
-        let built = self.build_product(product, log);
+        let built = self.apk(log);
+        // buck2's daemon holds gigabytes of memory, and nothing else builds here.
+        let _ = run(log, self.command("scripts/buck").arg("kill"));
+        let published = built.and_then(|apk| self.publish(commit, &apk, log));
         self.clean_if_large(log);
-        let built = built?;
-        let mut files = Vec::new();
-        for (path, file) in &built.files {
-            let (sha256, size) = fs::File::open(file)
-                .and_then(sha256_read)
-                .map_err(|error| format!("{}: {error}", file.display()))?;
-            let mode = fs::metadata(file)
-                .map_err(|error| format!("{}: {error}", file.display()))?
-                .permissions()
-                .mode();
-            self.upload_file(log, file, &sha256)?;
-            files.push(ManifestFile {
-                path: path.clone(),
-                sha256,
-                size,
-                executable: *path == built.executable || mode & 0o111 != 0,
-            });
-        }
-        files.sort_by(|a, b| a.path.cmp(&b.path));
-        let manifest = Manifest {
-            product: name.clone(),
-            commit: commit.to_owned(),
-            files,
-        };
-        let json = serde_json::to_vec_pretty(&manifest).unwrap();
-        let saved = self
-            .state
-            .join("manifests")
-            .join(&name)
-            .join(format!("{commit}.json"));
-        fs::create_dir_all(saved.parent().unwrap()).map_err(|error| error.to_string())?;
-        fs::write(&saved, &json).map_err(|error| format!("{}: {error}", saved.display()))?;
-        if !self.storage.has_key() {
-            log.line(&format!(
-                "No BUNNY_STORAGE_KEY, so nothing was uploaded; the manifest is at {}",
-                saved.display()
-            ));
-            return Ok(());
-        }
-        self.storage.put(
-            &format!("{STORAGE}/builds/{name}/{commit}.json"),
-            Body::Bytes(&json),
-            &sha256(&json),
-            "application/json",
-        )?;
-        mark(&self.published_marker(&name, commit)).map_err(|error| error.to_string())?;
-        log.line(&format!(
-            "Published {}",
-            manifest_url(&self.public, &name, commit)
-        ));
-        Ok(())
+        published
     }
 }
 
 impl Host {
-    fn published_marker(&self, product: &str, commit: &str) -> PathBuf {
-        self.state.join("published").join(product).join(commit)
+    fn kept(&self, commit: &str) -> PathBuf {
+        self.state.join("builds").join(format!("{commit}.json"))
     }
 
-    fn buck(&self, log: &Log, arguments: &[&str]) -> Result<Vec<(String, PathBuf)>, String> {
-        let mut command = Command::new(self.checkout.join("scripts/buck"));
-        command
-            .current_dir(&self.checkout)
-            .args(["build", "-M", "all", "--show-full-output"])
-            .args(arguments);
-        let stdout = run(log, &mut command)?;
-        Ok(String::from_utf8_lossy(&stdout)
-            .lines()
-            .filter_map(|line| {
-                let (target, path) = line.split_once(' ')?;
-                let target = target.strip_prefix("root").unwrap_or(target);
-                target
-                    .starts_with("//")
-                    .then(|| (target.to_owned(), self.checkout.join(path.trim())))
-            })
-            .collect())
-    }
-
-    fn build_product(&self, product: Product, log: &Log) -> Result<Built, String> {
-        let output = |outputs: &[(String, PathBuf)], target: &str| {
-            outputs
-                .iter()
-                .find(|(built, _)| built == target)
-                .map(|(_, path)| path.clone())
-                .ok_or_else(|| format!("buck printed no output for {target}"))
+    /// `program`, or what is at that path of the checkout, run there.
+    fn command(&self, program: &str) -> Command {
+        let mut command = match program.contains('/') {
+            true => Command::new(self.checkout.join(program)),
+            false => Command::new(program),
         };
-        match product {
-            Product::Android => {
-                let (target, apk) = ("//projects/be3/crates/be-host:android-dist", "be-host.apk");
-                let keystore = self.keystore.as_ref().ok_or(
-                    "the build helper was started without --keystore, so it cannot sign APKs",
-                )?;
-                let outputs = self.buck(
-                    log,
-                    &[
-                        "-m",
-                        "release",
-                        target,
-                        "//projects/be3/buck/program:build-info.json",
-                        "//projects/be3/crates/be-tool-local:release",
-                    ],
-                )?;
-                let template = output(&outputs, target)?;
-                let info = output(&outputs, "//projects/be3/buck/program:build-info.json")?;
-                let tool = output(&outputs, "//projects/be3/crates/be-tool-local:release")?;
-                let signed = self.state.join("work").join(apk);
-                let _ = fs::remove_file(&signed);
-                run(
-                    log,
-                    Command::new(tool)
-                        .current_dir(&self.checkout)
-                        .arg("apk-sign")
-                        .arg("--in")
-                        .arg(template)
-                        .arg("--out")
-                        .arg(&signed)
-                        .arg("--keystore")
-                        .arg(keystore)
-                        .arg("--build-info")
-                        .arg(info),
-                )?;
-                Ok(Built {
-                    files: vec![(apk.to_owned(), signed)],
-                    executable: String::new(),
-                })
-            }
-            Product::Native(platform) | Product::BeuiDemo(platform) => {
-                let target = match product {
-                    Product::Native(_) => "//projects/be3/crates/be-host:native",
-                    _ => "//projects/be3/crates/beui-demo:native",
-                };
-                let platforms = format!("root//projects/monorepo/buck/platforms:{platform}");
-                let outputs = self.buck(
-                    log,
-                    &["-m", "release", "--target-platforms", &platforms, target],
-                )?;
-                let path = output(&outputs, target)?;
-                let windows = platform.starts_with("windows");
-                let mut files = Vec::new();
-                if path.is_dir() {
-                    collect(&path, "", &mut files).map_err(|error| error.to_string())?;
-                    let executable = if windows { "be-host.exe" } else { "be-host" };
-                    if !files.iter().any(|(name, _)| name == executable) {
-                        return Err(format!("{target} staged no {executable}"));
-                    }
-                    Ok(Built {
-                        files,
-                        executable: executable.to_owned(),
-                    })
-                } else {
-                    let executable = if windows {
-                        "beui-demo.exe"
-                    } else {
-                        "beui-demo"
-                    };
-                    files.push((executable.to_owned(), path));
-                    Ok(Built {
-                        files,
-                        executable: executable.to_owned(),
-                    })
-                }
-            }
-        }
+        command.current_dir(&self.checkout).env_remove(STORAGE_KEY);
+        command
     }
 
-    fn upload_file(&self, log: &Log, file: &Path, sha256: &str) -> Result<(), String> {
-        let marker = self.state.join("uploaded").join(sha256);
-        if marker.exists() {
-            return Ok(());
+    /// The signed APK, whose key never becomes an action's input: be-tool-local signs it here.
+    fn apk(&self, log: &Log) -> Result<PathBuf, String> {
+        let mut buck = self.command("scripts/buck");
+        buck.args(["build", "-m", "release", "--show-full-output"])
+            .args([APK, BUILD_INFO, TOOL]);
+        let shown = String::from_utf8_lossy(&run(log, &mut buck)?).into_owned();
+        let output = |target: &str| {
+            let built = shown.lines().filter_map(|line| line.split_once(' '));
+            let mut built = built.filter(|(built, _)| built.strip_prefix("root") == Some(target));
+            built
+                .next()
+                .map(|(_, path)| path.trim().to_owned())
+                .ok_or_else(|| format!("buck2 printed no output of {target}"))
+        };
+        let signed = self.state.join("be-host.apk");
+        let mut sign = self.command(&output(TOOL)?);
+        sign.arg("apk-sign")
+            .args(["--in", &output(APK)?, "--build-info", &output(BUILD_INFO)?])
+            .arg("--out")
+            .arg(&signed)
+            .arg("--keystore")
+            .arg(&self.keystore);
+        run(log, &mut sign)?;
+        Ok(signed)
+    }
+
+    fn publish(&self, commit: &str, apk: &Path, log: &Log) -> Result<(), String> {
+        let told = |error: io::Error| format!("{}: {error}", apk.display());
+        let (sha256, size) = fs::File::open(apk).and_then(sha256_read).map_err(told)?;
+        log.line(&format!("Uploading the APK, {} MB", size / 1_000_000));
+        let kind = "application/octet-stream";
+        let file = file_url(&self.zone, &sha256);
+        (self.storage).put_content_addressed(&file, Body::File(apk), &sha256, kind)?;
+        self.put_manifest(commit, &Manifest { sha256, size })?;
+        log.line("Published");
+        for error in self.prune() {
+            log.line(&format!("An old build was not deleted: {error}"));
         }
-        let public = file_url(&self.public, sha256);
-        if self.storage.head(&public).unwrap_or(false) {
-            let _ = mark(&marker);
-            return Ok(());
-        }
-        if !self.storage.has_key() {
-            log.line(&format!(
-                "Would upload {} as files/{sha256}",
-                file.display()
-            ));
-            return Ok(());
-        }
-        let put = self.storage.put_content_addressed(
-            &format!("{STORAGE}/files/{sha256}"),
-            Body::File(file),
-            sha256,
-            "application/octet-stream",
-        )?;
-        if put == Put::Stored {
-            log.line(&format!("Uploaded files/{sha256}"));
-        }
-        mark(&marker).map_err(|error| error.to_string())
+        Ok(())
+    }
+
+    fn put_manifest(&self, commit: &str, manifest: &Manifest) -> Result<(), String> {
+        let json = serde_json::to_vec(manifest).map_err(|error| error.to_string())?;
+        let (url, kind) = (manifest_url(&self.zone, commit), "application/json");
+        self.storage
+            .put(&url, Body::Bytes(&json), &sha256(&json), kind)?;
+        let kept = self.kept(commit);
+        fs::create_dir_all(self.state.join("builds"))
+            .and_then(|()| fs::write(&kept, &json))
+            .map_err(|error| format!("{}: {error}", kept.display()))
+    }
+
+    /// Deletes all but the builds last asked for from the zone, each one's manifest first. What
+    /// could not be deleted is tried again after the next build.
+    pub(crate) fn prune(&self) -> Vec<String> {
+        let entries = fs::read_dir(self.state.join("builds"))
+            .into_iter()
+            .flatten();
+        let mut builds: Vec<(SystemTime, String, Manifest)> = entries
+            .flatten()
+            .filter_map(|entry| {
+                let asked = entry.metadata().and_then(|file| file.modified()).ok()?;
+                let commit = entry
+                    .file_name()
+                    .to_str()?
+                    .strip_suffix(".json")?
+                    .to_owned();
+                let manifest = serde_json::from_slice(&fs::read(entry.path()).ok()?).ok()?;
+                Some((asked, commit, manifest))
+            })
+            .collect();
+        builds.sort_by_key(|(asked, ..)| std::cmp::Reverse(*asked));
+        let old = builds.split_off(builds.len().min(KEPT_BUILDS));
+        // Two commits of one tree publish one file.
+        let named: HashSet<&str> = (builds.iter())
+            .map(|(.., manifest)| manifest.sha256.as_str())
+            .collect();
+        let deleted = old.iter().map(|(_, commit, manifest)| {
+            self.storage.delete(&manifest_url(&self.zone, commit))?;
+            if !named.contains(manifest.sha256.as_str()) {
+                self.storage
+                    .delete(&file_url(&self.zone, &manifest.sha256))?;
+            }
+            fs::remove_file(self.kept(commit)).map_err(|error| error.to_string())
+        });
+        deleted.filter_map(Result::err).collect()
     }
 
     fn clean_if_large(&self, log: &Log) {
         let size = size(&self.checkout.join("buck-out"));
-        if size <= self.max_buck_out {
-            return;
+        if size > self.max_buck_out {
+            log.line(&format!("buck-out holds {} GB; cleaning it", size >> 30));
+            let _ = run(log, self.command("scripts/buck").arg("clean"));
         }
-        log.line(&format!(
-            "buck-out holds {} GB, more than {} GB; cleaning it",
-            size >> 30,
-            self.max_buck_out >> 30
-        ));
-        let _ = run(
-            log,
-            Command::new(self.checkout.join("scripts/buck"))
-                .current_dir(&self.checkout)
-                .arg("clean"),
-        );
     }
 }
 
+/// Runs `command` with what it says in the log, and returns its standard output.
 fn run(log: &Log, command: &mut Command) -> Result<Vec<u8>, String> {
-    let shown = format!("{command:?}");
+    let shown = command.get_program().to_string_lossy().into_owned();
     let (mut reader, writer) = io::pipe().map_err(|error| error.to_string())?;
     let mut child = command
         .stdin(Stdio::null())
@@ -343,73 +226,33 @@ fn run(log: &Log, command: &mut Command) -> Result<Vec<u8>, String> {
         .stderr(writer)
         .spawn()
         .map_err(|error| format!("could not run {shown}: {error}"))?;
+    // The command holds the pipe's writing end, which would keep the reader waiting.
     command.stderr(Stdio::null());
     let mut stdout = child.stdout.take().unwrap();
-    let collected = std::thread::scope(|scope| {
+    let mut collected = Vec::new();
+    std::thread::scope(|scope| {
         scope.spawn(|| {
             let mut chunk = [0u8; 8192];
-            while let Ok(read) = reader.read(&mut chunk) {
-                if read == 0 {
-                    break;
-                }
+            while let Ok(read @ 1..) = reader.read(&mut chunk) {
                 log.write(&chunk[..read]);
             }
         });
-        let mut collected = Vec::new();
-        let mut chunk = [0u8; 8192];
-        while let Ok(read) = stdout.read(&mut chunk) {
-            if read == 0 {
-                break;
-            }
-            log.write(&chunk[..read]);
-            collected.extend_from_slice(&chunk[..read]);
-        }
-        collected
+        let _ = stdout.read_to_end(&mut collected);
     });
     let status = child.wait().map_err(|error| format!("{shown}: {error}"))?;
-    if !status.success() {
-        return Err(format!("{shown} failed ({status})"));
+    match status.success() {
+        true => Ok(collected),
+        false => Err(format!("{shown} failed ({status})")),
     }
-    Ok(collected)
-}
-
-fn collect(directory: &Path, prefix: &str, files: &mut Vec<(String, PathBuf)>) -> io::Result<()> {
-    for entry in fs::read_dir(directory)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let name = name
-            .to_str()
-            .ok_or_else(|| io::Error::other(format!("{}: not UTF-8", entry.path().display())))?;
-        let relative = if prefix.is_empty() {
-            name.to_owned()
-        } else {
-            format!("{prefix}/{name}")
-        };
-        let path = entry.path();
-        if fs::metadata(&path)?.is_dir() {
-            collect(&path, &relative, files)?;
-        } else {
-            files.push((relative, path));
-        }
-    }
-    Ok(())
 }
 
 fn size(directory: &Path) -> u64 {
-    let Ok(entries) = fs::read_dir(directory) else {
-        return 0;
-    };
+    let entries = fs::read_dir(directory).into_iter().flatten().flatten();
     entries
-        .flatten()
         .map(|entry| match entry.metadata() {
             Ok(metadata) if metadata.is_dir() => size(&entry.path()),
             Ok(metadata) => metadata.len(),
             Err(_) => 0,
         })
         .sum()
-}
-
-fn mark(path: &Path) -> io::Result<()> {
-    fs::create_dir_all(path.parent().unwrap())?;
-    fs::write(path, "")
 }
