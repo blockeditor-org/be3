@@ -132,17 +132,20 @@ pub(super) fn SingleLine(cx: Context) -> NodeId {
     let model = row_model(cx, create_memo(|| 0));
     let laid = create_signal(Vec2::ZERO);
     let geometry = GeometryCell::default();
+    let holds_place = create_memo(move || model.row.with(|row| row.placeholder));
     let text = create_memo(move || {
         let laid = laid.get();
         let (pixels_per_point, _) = cx.metrics.get();
-        let body = lay_out_text(
-            "",
-            FontId::proportional(cx.font_size.get()),
-            TextLayout::DEFAULT,
-            pixels_per_point,
-        )
-        .map_or(0.0, |line| line.line_height());
-        Vec2::new(laid.x, laid.y.max(body))
+        // What a placeholder is laid out in is cut to the room there is, which goes by this.
+        let whole = match holds_place.get() {
+            true => cx.placeholder.get(),
+            false => String::new(),
+        };
+        let whole = lay_out_text(&whole, text_font(cx), TextLayout::DEFAULT, pixels_per_point)
+            .map_or(Vec2::ZERO, |line| {
+                Vec2::new(line.size().x, line.line_height())
+            });
+        laid.max(whole)
     });
     create_effect(move || cx.text_extent.set(text.get()));
     let canvas_height = create_memo(move || {
@@ -159,6 +162,14 @@ pub(super) fn SingleLine(cx: Context) -> NodeId {
         }
     });
     let text_height = create_memo(move || text.get().y);
+    let text_width = create_memo(move || {
+        let whole = text.get().x + cx.geometry.get().caret_width;
+        let padding = cx.padding.get();
+        match holds_place.get() {
+            true => whole.min((cx.view_width.get() - padding.left - padding.right).max(0.0)),
+            false => whole,
+        }
+    });
     view! {
         <Canvas
             @node_ref=&canvas
@@ -172,7 +183,7 @@ pub(super) fn SingleLine(cx: Context) -> NodeId {
             <CanvasItem
                 x={move || cx.padding.get().left - cx.shift.get()}
                 y={y}
-                width={move || text.get().x + cx.geometry.get().caret_width}
+                width={text_width}
                 height={text_height}
             >
                 <AreaText cx={cx} model={model} geometry laid />
@@ -496,6 +507,10 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
     }
 }
 
+fn text_font(cx: Context) -> FontId {
+    FontId::proportional(cx.font_size.get()).bold(cx.prose.get().is_some_and(|prose| prose.bold))
+}
+
 #[component]
 fn RowText(
     cx: Context,
@@ -509,13 +524,11 @@ fn RowText(
         cx.cursors.of(&line, |cursors| cursors.on(line))
     });
     let shown = cx.text.call(TextRowHandle {
-        font: create_memo(move || {
-            FontId::proportional(cx.font_size.get())
-                .bold(cx.prose.get().is_some_and(|prose| prose.bold))
-        }),
+        font: create_memo(move || text_font(cx)),
         overflow: create_memo(move || {
             match wrap && cx.prose.get().is_none_or(|prose| prose.wrap) {
                 true => Overflow::default(),
+                false if !wrap && model.row.with(|row| row.placeholder) => Overflow::Ellipsis,
                 false => Overflow::Visible,
             }
         }),

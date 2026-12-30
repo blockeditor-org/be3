@@ -46,6 +46,12 @@ fn a_narrow_text_input_keeps_its_text_and_placeholder_inside_it() {
         }
     };
     inside(&output, "the placeholder");
+    assert!(
+        output.main().shapes().iter().any(
+            |shape| matches!(shape, Shape::Text { galley, .. } if galley.text().ends_with('\u{2026}'))
+        ),
+        "a placeholder that does not fit ends in an ellipsis"
+    );
 
     harness.click(field.center());
     harness.frame(vec![Input::Text(

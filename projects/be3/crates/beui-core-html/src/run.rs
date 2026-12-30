@@ -26,6 +26,7 @@ const BASE_STYLES: &str = "\
 .beui-root input::placeholder { color: var(--beui-placeholder, GrayText); opacity: 1; }
 .beui-root input::selection { background-color: var(--beui-selection, Highlight); }
 .beui-root input:autofill { -webkit-text-fill-color: currentColor; transition: background-color 86400s; }
+.beui-root input:placeholder-shown { text-overflow: ellipsis; }
 .beui-root input::-webkit-search-cancel-button { display: none; }
 .beui-break::after { content: \"\\A\"; white-space: pre; }
 .beui-icon { display: inline-block; vertical-align: top; }
