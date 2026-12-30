@@ -60,7 +60,7 @@ Frozen formats (projects/be3/guides/frozen_formats.md). Every later build must r
   - the links people keep: `#invite/CODE`, `#contact/CODE`, `#share/CODE` (be-host-stack)
 - Only gains fields and cases, every other type marked `#[schema(frozen)]`:
   - documents: be-type-text; `Folder`, `Workspace` and `FileHeader` in be-type-workspace; `ImageHeader` in be-type-image
-  - be-block-commit, be-block-content's metadata, access logs (be-block-keys, be-block-graph), the account's block (be-block)
+  - be-block-commit, be-block-content's metadata (with `TagColor` in be-block), access logs (be-block-keys, be-block-graph), the account's block (be-block)
   - signed logs and what is said in them (`Said`, `Payload` and `Authored` in be-block-client)
   - what a device keeps (be-block-client, and `Noted` in be-block-store), and `.block` files (be-block-client)
   - `EscrowKey` and `Letter` in be-block-protocol, of which else only `KeyKind` is frozen

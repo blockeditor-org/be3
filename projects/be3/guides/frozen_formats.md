@@ -22,7 +22,7 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
 **What is beneath them.** A document is lost if any of these cannot be read, so they are frozen too:
 
 - the encoding, and how a document splits into parts;
-- commits, manifests, block metadata, and the envelopes of sealed bytes;
+- commits, manifests, block metadata (each key's value too, as a tag's colour, `TagColor`), and the envelopes of sealed bytes;
 - what a key is made from: the recovery phrase, derivation labels and inputs, associated data and
   what is hashed, how parts are packed and sealed, each held by a test of recorded values, as no type
   describes them; a backup's sealing has none, and is held by the snapshot of a server;
@@ -132,11 +132,13 @@ in place:
 4. Test it on rows of the build before, written out in the test. That it leads from `before` to
    `schema` is tested already (`Database::check`, in each crate with a database).
 
-A constraint (a foreign key, `UNIQUE`, `CHECK`) needs a step, also with a column that could be added
-in place without it.
+A constraint (a foreign key, `UNIQUE`, `CHECK`), a unique index on a table that is there, a
+`COLLATE`, `AUTOINCREMENT`, `STRICT` or `WITHOUT ROWID` needs a step, also with a column that could
+be added in place without it. A step that makes rows unique first settles those that are not: every
+check of the databases runs on empty tables, so only its own test tells.
 
-No test tells that a step changed after it was on main. The first one brings that: a hash of its
-`before` and its SQL, recorded beside `KEPT`.
+No test tells that a step changed after it was on main. Whoever writes the first step adds that
+with it: a hash of its `before` and its SQL, recorded beside `KEPT`.
 
 A step that was on main is never changed, moved or removed: databases exist that ran it, and its
 place in the list is its number. A mistake in one is mended by another after it.

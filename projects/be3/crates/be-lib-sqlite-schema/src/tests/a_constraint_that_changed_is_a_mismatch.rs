@@ -40,13 +40,20 @@ fn a_constraint_that_changed_is_a_mismatch() {
          parent TEXT REFERENCES parents (id) ON DELETE CASCADE",
         "kind TEXT NOT NULL CHECK (kind IN ('a', 'b)')), place INTEGER NOT NULL UNIQUE,
          parent TEXT REFERENCES parents (id), owner TEXT REFERENCES parents (id)",
+        "kind TEXT NOT NULL CHECK (kind IN ('a', 'b)')) COLLATE NOCASE,
+         place INTEGER NOT NULL UNIQUE, parent TEXT REFERENCES parents (id)",
+        "kind TEXT NOT NULL CHECK (kind IN ('a', 'b)')), place INTEGER NOT NULL UNIQUE,
+         parent TEXT REFERENCES parents (id)) STRICT; CREATE TABLE more (id TEXT",
     ] {
         let schema = format!("{PARENTS} CREATE TABLE notes ({columns}{changed});");
         let error = ensure(&connection, schema.leak()).unwrap_err();
         let SchemaError::Mismatch(problems) = &error else {
             panic!("{error}");
         };
-        assert_eq!(problems, &["notes has other constraints"]);
+        assert!(
+            problems.contains(&"notes has other constraints".to_owned()),
+            "{changed}: {problems:?}"
+        );
         assert_eq!(dump(&connection), left);
     }
 }
