@@ -1,3 +1,5 @@
+use futures_util::FutureExt;
+
 use super::*;
 
 /// Asked while the device is signed in and attaches, what only the server can answer waits for
@@ -16,20 +18,17 @@ fn a_command_that_asks_the_server_waits_for_an_attach_to_end() {
 
     for (reached, count) in [(true, 3), (false, 5)] {
         harness.reconnect_unanswered();
-        let (listed, answered) = std::sync::mpsc::channel();
-        list_members(Box::new(move |members| {
-            let _ = listed.send(members.is_ok());
-        }));
+        let mut listed = std::pin::pin!(list_members());
         add(block, 2);
         wait_for_count(block, count);
         assert!(
-            answered.try_recv().is_err(),
+            (&mut listed).now_or_never().is_none(),
             "the command behind it is carried out, and this one waits"
         );
         match reached {
             true => harness.relay().hold_requests(false),
             false => harness.relay().offline(true),
         }
-        assert_eq!(answered.recv(), Ok(reached));
+        assert_eq!(runtime().block_on(listed).is_ok(), reached);
     }
 }

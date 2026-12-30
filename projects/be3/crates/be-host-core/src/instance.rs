@@ -134,11 +134,16 @@ impl InstanceCore {
     /// each organization that opens, and each that connects again, has it registered.
     fn register_kept_push(&self) {
         match be_host_stack::device_push::registration(&self.stack.store) {
-            Ok(Some(endpoint)) => be_host_stack::register_push_endpoint(endpoint, |registered| {
-                if let Err(why) = registered {
-                    eprintln!("be-host-core: the push endpoint was not registered again: {why}");
-                }
-            }),
+            Ok(Some(endpoint)) => {
+                let registered = be_host_stack::calls::register_push_endpoint(endpoint);
+                be_host_stack::spawn_request(async move {
+                    if let Err(why) = registered.await {
+                        eprintln!(
+                            "be-host-core: the push endpoint was not registered again: {why}"
+                        );
+                    }
+                });
+            }
             Ok(None) => {}
             Err(why) => eprintln!("be-host-core: the push endpoint cannot be read: {why}"),
         }

@@ -37,18 +37,16 @@ fn a_member_that_handshakes_again_is_admitted_again_and_goes_when_banned() {
     );
     flush();
     open(block, CounterContent::CONTENT_TYPE);
-    set_access(
+    drop(set_access(
         block,
         viewer.account(),
         be_block_graph::Access::View,
-        |_| {},
-    );
-    set_access(
+    ));
+    drop(set_access(
         block,
         editor.account(),
         be_block_graph::Access::Edit,
-        |_| {},
-    );
+    ));
     flush_and_send();
     assert_eq!(status().error, None);
     // Its host component starts once the replica is in the session, and claims the lease.

@@ -194,6 +194,8 @@ struct Editor {
     holds: BTreeMap<EditorInstanceId, Rc<Holds>>,
     /// The replicas the editor made, by block, with what each was sent.
     replicas: BTreeMap<Uuid, (Rc<Replica>, Rc<RefCell<Vec<ToEditor>>>)>,
+    /// Hears the host woken: by a letter posted to it, or by what the stack handed over.
+    woken: std::sync::mpsc::Receiver<()>,
 }
 
 impl Editor {
@@ -226,7 +228,12 @@ impl Editor {
                 Default::default(),
             ),
         );
+        let (wake, woken) = std::sync::mpsc::channel();
+        be_host_base::host::install_waker(move || {
+            let _ = wake.send(());
+        });
         let mut editor = Self {
+            woken,
             instance: EditorInstanceId(0),
             services,
             served,
@@ -469,19 +476,21 @@ impl Editor {
         self.step();
     }
 
-    /// Steps until `done` holds, waiting between tries for the stack to post the host
-    /// something (`letters_posted`), naming `what` for a wait that fails.
+    /// Steps until `done` holds, waiting between tries for the host to be woken, naming `what`
+    /// for a wait that fails.
     fn until(&mut self, what: &str, done: impl Fn(&mut Self) -> bool) {
         loop {
-            let seen = be_host_base::host::letters_posted();
+            // Before the updates are taken, so what comes after is waited for no more.
+            while self.woken.try_recv().is_ok() {}
+            be_host_stack::take_updates();
             be_host_stack::flush_and_send();
             self.step();
             if done(self) {
                 return;
             }
-            be_host_stack::take_updates_or_wait(what, || {
-                be_host_base::host::letters_posted() > seen
-            });
+            self.woken
+                .recv_timeout(be_host_stack::WAIT_LIMIT)
+                .unwrap_or_else(|_| panic!("the host was never woken for {what}"));
         }
     }
 

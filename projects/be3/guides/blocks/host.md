@@ -689,25 +689,29 @@ first for a drain to send what this device made of it (`Tasks::sent`; an
 export, and a version command in the lane, waits for the whole outbox, since it
 reads a tree).
 
-**Commands that need the server.** Those that need only the server and no open
-block (share, list access, read a head, leave, approve pairing, members, block
-agents; `Command::served`) run in a lane beside the loop
-(`worker/served.rs`): one at a time, in the order sent, each in a task, so a
-server that stopped answering holds up only the lane. They count as unsynced,
-not busy (`Shared::serving`). Offline, sharing, leaving and approving a device
-are refused to the caller, who shows it where the person acted; they are not
-kept for later and are not the host's error. Order: a loop command waits while
-the lane holds a block it needs (`Command::needs`); one that is not order-safe
+**Calls to the server.** What is asked of the server and answered (share, list
+access, read a head, leave, members, contacts, links, invitations, agents,
+mutes, push endpoints) is one function in be-host-stack/src/calls.rs: it says
+what the worker must know of the call before it runs (`Ask`: its block, whether
+it changes who holds the keys, what it is refused with offline), holds what runs
+there, and answers a future. A call is sent as it is made, not as its answer is
+first waited on. Calls run in a lane beside the loop (`worker/served.rs`): one
+at a time, in the order sent, each in a task, so a server that stopped answering
+holds up only the lane. They count as unsynced, not busy (`Shared::serving`).
+Offline a call is refused to the caller, who shows it where the person acted,
+and one the server never answers is told in the same words; neither is kept for
+later, and neither is the host's error. Order: a loop command waits while the lane holds a
+block it needs (`Command::needs`); one that is not order-safe
 (`Command::order_safe`: it may reach blocks it does not name, as a version
 command or an import reaches a tree) waits until the lane is empty; and none
-overtakes a command deferred before it. An open block whose key the lane
-rotates is resealed once that command ends. A version command (merging
-included) is split: the loop seals the open replicas, and the rest runs in the
-lane (`Served::version`), which waits for the outbox to be sent and then reads
-and writes the server between steps, reaching the replicas and type modules
-through the loop (`version::Reach`, `LoopCalls`: describing, applying and
-merging content, moving an open replica to a head it published), so a server
-that stopped answering holds up only the lane. A merge reads its sides from the
+overtakes a command deferred before it. An open block whose key the lane rotates
+is resealed once that command ends. A version command (merging included) is
+split: the loop seals the open replicas, and the rest runs in the lane
+(`Served::version`), which waits for the outbox to be sent and then reads and
+writes the server between steps, reaching the replicas and type modules through
+the loop (`version::Reach`, `LoopCalls`: describing, applying and merging
+content, moving an open replica to a head it published), so a server that
+stopped answering holds up only the lane. A merge reads its sides from the
 server in the lane first, so the loop finds them on the device.
 
 ## The graph mirror

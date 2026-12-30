@@ -14,12 +14,11 @@ fn what_is_typed_while_a_log_waits_for_an_update_survives_a_restart() {
     add(block, 1);
     wait_for_count(block, 1);
     flush_and_send();
-    set_access(
+    drop(set_access(
         block,
         member.account(),
         be_block_graph::Access::Edit,
-        |_| {},
-    );
+    ));
     flush_and_send();
     let runtime = runtime();
     let reads = || {

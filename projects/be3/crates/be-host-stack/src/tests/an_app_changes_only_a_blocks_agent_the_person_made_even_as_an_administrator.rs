@@ -14,7 +14,7 @@ fn an_app_changes_only_a_blocks_agent_the_person_made_even_as_an_administrator()
     );
     harness.connect();
     let link = runtime()
-        .block_on(crate::invite())
+        .block_on(create_invitation())
         .expect("the administrator invites the member");
     let parsed = crate::invite_link::InviteLink::parse(&link).expect("the link parses");
     runtime()
@@ -70,30 +70,17 @@ fn an_app_changes_only_a_blocks_agent_the_person_made_even_as_an_administrator()
         .agent
         .account;
     for target in [member.session.account, theirs] {
-        let (reply, removed) = tokio::sync::oneshot::channel();
-        crate::remove_block_agent(target, move |removed| {
-            let _ = reply.send(removed);
-        });
-        let removed = runtime.block_on(removed).expect("the worker answers");
+        let removed = runtime.block_on(remove_block_agent(target));
         assert!(removed.is_err(), "an app removed {target}: {removed:?}");
-        let (reply, rotated) = tokio::sync::oneshot::channel();
-        crate::rotate_agent_token(target, move |rotated| {
-            let _ = reply.send(rotated);
-        });
-        let rotated = runtime.block_on(rotated).expect("the worker answers");
+        let rotated = runtime.block_on(rotate_agent_token(target));
         assert!(
             rotated.is_err(),
             "an app rotated {target}'s token: {rotated:?}"
         );
     }
 
-    let (reply, listed) = tokio::sync::oneshot::channel();
-    crate::list_members(Box::new(move |listed| {
-        let _ = reply.send(listed);
-    }));
     let members = runtime
-        .block_on(listed)
-        .expect("the worker answers")
+        .block_on(list_members())
         .expect("the members list")
         .members;
     for kept in [member.session.account, theirs] {

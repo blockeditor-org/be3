@@ -84,9 +84,8 @@ impl Contacts {
         self.link = None;
         self.making_link = true;
         self.link_error = None;
-        be_host_stack::make_contact_link(None, move |made| {
-            post.send(Reply::Link(made));
-        });
+        let made = be_host_stack::calls::make_contact_link(None);
+        be_host_stack::spawn_request(async move { post.send(Reply::Link(made.await)) });
     }
 
     /// Holds the link the host was opened at (`StackState::open_address`) until the
@@ -116,9 +115,8 @@ impl Contacts {
         let code = link.code.clone();
         self.busy = true;
         self.error = None;
-        be_host_stack::open_contact_link(link.code, move |opened| {
-            post.send(Reply::Opened(code, opened));
-        });
+        let opened = be_host_stack::calls::open_contact_link(link.code);
+        be_host_stack::spawn_request(async move { post.send(Reply::Opened(code, opened.await)) });
     }
 
     pub fn accept(&mut self) {
@@ -128,8 +126,9 @@ impl Contacts {
         let post = self.replies.1.clone();
         let code = offered.code.clone();
         self.busy = true;
-        be_host_stack::accept_contact_link(offered.code, move |accepted| {
-            post.send(Reply::Accepted(code, accepted));
+        let accepted = be_host_stack::calls::accept_contact_link(offered.code);
+        be_host_stack::spawn_request(async move {
+            post.send(Reply::Accepted(code, accepted.await));
         });
     }
 
@@ -147,7 +146,13 @@ impl Contacts {
 
     pub fn confirm_remove(&mut self) {
         if let Some(account) = self.removing.take() {
-            be_host_stack::remove_contact(account);
+            let removed = be_host_stack::calls::remove_contact(account);
+            // Told wherever the person is by then, as they may have closed the dialog.
+            be_host_stack::spawn_request(async move {
+                if let Err(why) = removed.await {
+                    be_host_base::notices::refuse(format!("That contact was not removed. {why}"));
+                }
+            });
         }
     }
 

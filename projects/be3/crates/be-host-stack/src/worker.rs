@@ -6,12 +6,12 @@ use std::{
 
 use std::sync::Mutex;
 
+use be_block_client::Event;
 use be_block_client::{ClientError, Credentials, Peer, PeerConfig};
-use be_block_client::{Event, ask};
 use be_block_commit::CommitId;
 use be_block_content::{BlockMetadata, ChildChange, Misread, unopened};
 use be_block_graph::{Access, BlockParent};
-use be_block_protocol::{AccessList, BlockSummary};
+use be_block_protocol::BlockSummary;
 use be_sdk_type_api::{Change, Changed, EditorId, Status};
 use be_sdk_type_guest::editor::{FromEditor, PeerMessage, PeerPresence};
 use futures_util::future::{Either, select};
@@ -24,6 +24,7 @@ use super::seen::Unopened;
 use super::types::{self, Modules};
 use super::version::{Context, LoopCall, LoopCalls, Reach, Versions, with_graph};
 use super::{Config, StoreError, platform};
+use crate::calls::{At, Call};
 use crate::replies::Reply;
 use crate::{ChildAnswer, Refusal};
 
@@ -97,13 +98,7 @@ pub(super) struct Inbox {
     pub(super) handover: Arc<crate::seen::Handover>,
 }
 
-type AccessReply = Reply<Result<AccessList, String>>;
-type NamesReply = Reply<Result<Vec<be_block_protocol::AccountName>, String>>;
-type MuteReply = Reply<Result<be_block_protocol::NotifyMode, String>>;
-
 type ExportReply = Reply<Result<(String, Vec<u8>), String>>;
-
-type HeadReply = Reply<Result<Vec<u8>, String>>;
 
 type PlainReply = Reply<Result<be_block_type_host::PlainFile, String>>;
 
@@ -310,51 +305,6 @@ pub(super) enum Command {
         block: Uuid,
         changes: Vec<be_block_content::Definition>,
     },
-    SetAccess {
-        block: Uuid,
-        account: Uuid,
-        access: Access,
-        reply: DoneReply,
-    },
-    /// Bars `account` from joining `block`'s host (`Peer::ban`; projects/be3/guides/blocks/hosted.md).
-    Ban {
-        block: Uuid,
-        account: Uuid,
-        reply: DoneReply,
-    },
-    TransferOwnership {
-        block: Uuid,
-        account: Uuid,
-        reply: DoneReply,
-    },
-    AcceptOwnership {
-        block: Uuid,
-        reply: DoneReply,
-    },
-    ListAccess {
-        block: Uuid,
-        reply: AccessReply,
-    },
-    /// Lists, makes or revokes the share links on `block` (projects/be3/guides/blocks/keys.md, "Share
-    /// links").
-    ShareLink {
-        block: Uuid,
-        change: ShareLinkCommand,
-    },
-    ListNames {
-        block: Uuid,
-        reply: NamesReply,
-    },
-    SetMute {
-        block: Uuid,
-        mode: be_block_protocol::NotifyMode,
-        reply: MuteReply,
-    },
-    ReadHead {
-        block: Uuid,
-        commit: CommitId,
-        reply: HeadReply,
-    },
     Export {
         block: Uuid,
         reply: ExportReply,
@@ -376,51 +326,15 @@ pub(super) enum Command {
     },
     WatchVersion(Uuid),
     UnwatchVersion(Uuid),
-    ApprovePairing {
-        from: u64,
-        code: String,
-        reply: DoneReply,
-    },
     DismissPairing(u64),
-    Contact(ContactCommand),
-    Leave {
-        block: Uuid,
-        reply: DoneReply,
-    },
-    Members(MembersCommand),
-    Push(PushCommand),
-    Invitations(InvitationsCommand),
-    CreateAgent {
-        name: String,
-        reply: AgentReply,
-    },
-    /// An app's `create-block-agent`: an agent bound to `block`, its key sealed to it.
-    CreateBlockAgent {
-        block: Uuid,
-        name: String,
-        reply: BlockAgentReply,
-    },
-    /// An app's `rotate-agent-token` or `remove-agent`, refused for anything but a block's agent
-    /// the person made.
-    BlockAgent {
-        agent: Uuid,
-        change: AgentChange,
+    /// Asks the server (`crate::calls`).
+    Call(crate::calls::Call),
+    /// Opens a push notification a device received, offline, from the keys the device keeps.
+    OpenPush {
+        message: be_block_protocol::PushMessage,
+        reply: Reply<Result<be_block_client::OpenedNotification, String>>,
     },
     Sync,
-}
-
-pub(super) enum AgentChange {
-    Rotate(Reply<Result<String, String>>),
-    Remove(Reply<Result<(), String>>),
-}
-
-impl AgentChange {
-    fn fail(self, error: String) {
-        match self {
-            Self::Rotate(reply) => reply.send(Err(error)),
-            Self::Remove(reply) => reply.send(Err(error)),
-        }
-    }
 }
 
 impl Command {
@@ -471,15 +385,6 @@ impl Command {
             Command::Create { .. } => "create",
             Command::SetParent { .. } => "set parent",
             Command::Define { .. } => "define",
-            Command::SetAccess { .. } => "set access",
-            Command::Ban { .. } => "ban",
-            Command::TransferOwnership { .. } => "transfer ownership",
-            Command::AcceptOwnership { .. } => "accept ownership",
-            Command::ListAccess { .. } => "list access",
-            Command::ShareLink { .. } => "share link",
-            Command::ListNames { .. } => "list names",
-            Command::SetMute { .. } => "set mute",
-            Command::ReadHead { .. } => "read head",
             Command::Export { .. } => "export",
             Command::PlainFile { .. } => "plain file",
             Command::FileOfContent { .. } => "file of content",
@@ -487,72 +392,10 @@ impl Command {
             Command::Version { .. } => "version",
             Command::WatchVersion(..) => "watch version",
             Command::UnwatchVersion(..) => "unwatch version",
-            Command::ApprovePairing { .. } => "approve pairing",
             Command::DismissPairing(..) => "dismiss pairing",
-            Command::Contact(..) => "contact",
-            Command::Leave { .. } => "leave",
-            Command::Members(..) => "members",
-            Command::Push(..) => "push",
-            Command::Invitations(..) => "invitations",
-            Command::CreateAgent { .. } => "create agent",
-            Command::CreateBlockAgent { .. } => "create block agent",
-            Command::BlockAgent { .. } => "block agent",
+            Command::Call(call) => call.ask.name,
+            Command::OpenPush { .. } => "open push",
             Command::Sync => "sync",
-        }
-    }
-
-    /// Whether the command needs only the server, so it runs in the lane beside the loop
-    /// (`Served`) while the device is attached.
-    fn served(&self) -> bool {
-        matches!(
-            self,
-            Command::SetAccess { .. }
-                | Command::Ban { .. }
-                | Command::TransferOwnership { .. }
-                | Command::AcceptOwnership { .. }
-                | Command::ListAccess { .. }
-                | Command::ListNames { .. }
-                | Command::ReadHead { .. }
-                | Command::Leave { .. }
-                | Command::ApprovePairing { .. }
-                | Command::Members(_)
-                | Command::BlockAgent { .. }
-        )
-    }
-
-    /// Whether the command asks the server and is not kept for later, so with no connection it is
-    /// refused (`refuse_offline`).
-    fn needs_connection(&self) -> bool {
-        match self {
-            // Opening a push needs only the keys the device kept.
-            Command::Push(command) => !matches!(command, PushCommand::Open { .. }),
-            Command::Contact(command) => matches!(
-                command,
-                ContactCommand::Link { .. }
-                    | ContactCommand::Open { .. }
-                    | ContactCommand::Accept { .. }
-                    | ContactCommand::PreviewShare { .. }
-                    | ContactCommand::OpenShare { .. }
-                    | ContactCommand::Remove(_)
-            ),
-            command => matches!(
-                command,
-                Command::SetAccess { .. }
-                    | Command::Ban { .. }
-                    | Command::TransferOwnership { .. }
-                    | Command::AcceptOwnership { .. }
-                    | Command::Leave { .. }
-                    | Command::ApprovePairing { .. }
-                    | Command::ListAccess { .. }
-                    | Command::ShareLink { .. }
-                    | Command::ListNames { .. }
-                    | Command::SetMute { .. }
-                    | Command::Members(_)
-                    | Command::Invitations(_)
-                    | Command::CreateAgent { .. }
-                    | Command::CreateBlockAgent { .. }
-                    | Command::BlockAgent { .. }
-            ),
         }
     }
 
@@ -560,21 +403,7 @@ impl Command {
     /// and what done.
     fn asked_for(&self) -> Option<(&'static str, &'static str)> {
         match self {
-            Command::SetAccess { .. }
-            | Command::Ban { .. }
-            | Command::ShareLink {
-                change: ShareLinkCommand::Make { .. } | ShareLinkCommand::Revoke { .. },
-                ..
-            } => Some(("Sharing", "changed")),
-            Command::TransferOwnership { .. } | Command::AcceptOwnership { .. } => {
-                Some(("Ownership", "changed"))
-            }
-            Command::Leave { .. } => Some(("The block", "left")),
-            Command::ApprovePairing { .. } => Some(("The device", "added")),
-            Command::Invitations(InvitationsCommand::Create(_)) => Some(("The invitation", "made")),
-            Command::Invitations(InvitationsCommand::Revoke { .. }) => {
-                Some(("The invitation", "revoked"))
-            }
+            Command::Call(call) => call.ask.asked_for,
             Command::Version { .. } => Some(("The version change", "made")),
             Command::Revision {
                 request: super::revisions::Asked::Restore(_),
@@ -610,13 +439,13 @@ impl Command {
                 | Command::WatchVersion(_)
                 | Command::UnwatchVersion(_)
                 | Command::DismissPairing(_)
-                | Command::SetMute { .. }
-                | Command::Push(_)
+                | Command::Call(_)
+                | Command::OpenPush { .. }
                 | Command::Create { .. }
                 | Command::SetParent { .. }
                 | Command::Define { .. }
                 | Command::Duplicate { .. }
-        ) || self.served()
+        )
     }
 
     /// Whether it changes nothing the person made, so it is no change still on its way
@@ -680,25 +509,11 @@ impl Command {
             | Command::Create { block, .. }
             | Command::SetParent { block, .. }
             | Command::Define { block, .. }
-            | Command::SetAccess { block, .. }
-            | Command::Ban { block, .. }
-            | Command::TransferOwnership { block, .. }
-            | Command::AcceptOwnership { block, .. }
-            | Command::ListAccess { block, .. }
-            | Command::ShareLink { block, .. }
-            | Command::ListNames { block, .. }
-            | Command::SetMute { block, .. }
-            | Command::ReadHead { block, .. }
-            | Command::CreateBlockAgent { block, .. }
             | Command::PlainFile { block, .. }
             | Command::Version { block, .. }
             | Command::WatchVersion(block)
-            | Command::UnwatchVersion(block)
-            | Command::Leave { block, .. }
-            | Command::Contact(ContactCommand::Link {
-                offer: Some((block, _)),
-                ..
-            }) => Some(*block),
+            | Command::UnwatchVersion(block) => Some(*block),
+            Command::Call(call) => call.ask.block,
             Command::Duplicate { to, .. } => Some(*to),
             Command::Close(block) => Some(*block),
             #[cfg(test)]
@@ -716,14 +531,8 @@ impl Command {
             | Command::Flush(_)
             | Command::Keep(_)
             | Command::SealOwed
-            | Command::ApprovePairing { .. }
             | Command::DismissPairing(_)
-            | Command::Contact(_)
-            | Command::Members(_)
-            | Command::Invitations(_)
-            | Command::CreateAgent { .. }
-            | Command::BlockAgent { .. }
-            | Command::Push(_)
+            | Command::OpenPush { .. }
             | Command::Sync
             | Command::Storage(_)
             | Command::WantSearches { .. }
@@ -738,173 +547,11 @@ impl Command {
         }
     }
 
-    /// The block a command in the loop asks the server about, which must know what this device
-    /// made of it first (`Tasks::sent`). Those in the lane wait there (`serve_command`).
-    fn asks_server_of(&self) -> Option<Uuid> {
-        match self {
-            Command::Contact(ContactCommand::Link {
-                offer: Some((block, _)),
-                ..
-            })
-            | Command::CreateBlockAgent { block, .. } => Some(*block),
-            _ => None,
-        }
-    }
-
     fn rekeys(&self) -> Option<Uuid> {
         match self {
-            Command::SetParent { block, .. }
-            | Command::SetAccess { block, .. }
-            | Command::TransferOwnership { block, .. }
-            | Command::AcceptOwnership { block, .. }
-            | Command::ShareLink {
-                block,
-                change: ShareLinkCommand::Make { .. },
-            }
-            | Command::CreateBlockAgent { block, .. }
-            | Command::Leave { block, .. }
-            | Command::Contact(ContactCommand::Link {
-                offer: Some((block, _)),
-                ..
-            }) => Some(*block),
+            Command::SetParent { block, .. } => Some(*block),
+            Command::Call(call) => call.ask.block.filter(|_| call.ask.rekeys),
             _ => None,
-        }
-    }
-}
-
-type MembersReply = Reply<Result<crate::MemberList, String>>;
-
-/// A share link on a block, with the link to send when this account keeps its code (empty
-/// otherwise).
-pub type ShareLinks = Vec<(be_block_protocol::ShareLinkRow, String)>;
-
-pub(super) enum ShareLinkCommand {
-    List(Reply<Result<ShareLinks, String>>),
-    Make {
-        access: Access,
-        admits: be_block_keys::Admits,
-        reply: LinkReply,
-    },
-    Revoke {
-        link: Uuid,
-        reply: DoneReply,
-    },
-}
-
-impl ShareLinkCommand {
-    fn refuse(self, why: &str) {
-        match self {
-            ShareLinkCommand::List(reply) => reply.send(Err(why.to_owned())),
-            ShareLinkCommand::Make { reply, .. } => reply.send(Err(why.to_owned())),
-            ShareLinkCommand::Revoke { reply, .. } => reply.send(Err(why.to_owned())),
-        }
-    }
-}
-
-/// What a device does with push notifications; a reply is the peer's error as text.
-pub(super) enum PushCommand {
-    Key(Reply<Result<Vec<u8>, String>>),
-    Register {
-        endpoint: be_block_protocol::PushEndpoint,
-        reply: Reply<Result<(), String>>,
-    },
-    Unregister {
-        address: String,
-        reply: Reply<Result<(), String>>,
-    },
-    /// Opens one a push carried, offline, from the keys the device keeps.
-    Open {
-        message: be_block_protocol::PushMessage,
-        reply: Reply<Result<be_block_client::OpenedNotification, String>>,
-    },
-}
-
-pub(super) enum MembersCommand {
-    List(MembersReply),
-    SetRole {
-        account: Uuid,
-        role: be_block_protocol::OrganizationRole,
-        reply: MembersReply,
-    },
-    Remove {
-        account: Uuid,
-        reply: MembersReply,
-    },
-}
-
-type LinkReply = Reply<Result<String, String>>;
-
-type InvitationsReply = Reply<Result<Vec<crate::Invite>, String>>;
-
-/// The organization's invitations: making one, listing them, revoking one.
-pub(super) enum InvitationsCommand {
-    /// Answers the new invitation's link.
-    Create(LinkReply),
-    List(InvitationsReply),
-    /// Answers the list as it is after.
-    Revoke {
-        link: Uuid,
-        reply: InvitationsReply,
-    },
-}
-
-type AgentReply = Reply<Result<(Uuid, crate::accounts::AgentCredentials), String>>;
-
-type BlockAgentReply = Reply<Result<(Uuid, crate::accounts::AgentCredentials), String>>;
-
-type CardReply = Reply<Result<be_block_keys::ContactCard, String>>;
-
-pub(super) enum ContactCommand {
-    Link {
-        offer: Option<(Uuid, Access)>,
-        reply: LinkReply,
-    },
-    Open {
-        code: be_block_keys::InviteCode,
-        reply: CardReply,
-    },
-    Accept {
-        code: be_block_keys::InviteCode,
-        reply: CardReply,
-    },
-    Remove(Uuid),
-    /// Reads a share link before it is opened (projects/be3/guides/blocks/keys.md, "Share links").
-    /// None when no share link has the code.
-    PreviewShare {
-        code: be_block_keys::InviteCode,
-        reply: Reply<Result<Option<SharePreview>, String>>,
-    },
-    /// Opens a share link as this account, refused if it no longer shares the block, or grants
-    /// the level, that the person was shown (`expected`).
-    OpenShare {
-        code: be_block_keys::InviteCode,
-        expected: (Uuid, Access),
-        reply: Reply<Result<SharePreview, String>>,
-    },
-}
-
-/// A share link as a person is asked to open it: its block and that block's name as its maker
-/// saw it, the organization and whether opening it joins that organization as a guest, and
-/// what it grants.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SharePreview {
-    pub organization: Uuid,
-    pub organization_name: String,
-    pub block: Uuid,
-    pub name: String,
-    pub access: Access,
-    pub guest: bool,
-}
-
-impl SharePreview {
-    fn of(link: &be_block_protocol::ShareLink, name: String) -> Self {
-        Self {
-            organization: link.organization,
-            organization_name: link.organization_name.clone(),
-            block: link.block,
-            name,
-            access: link.access,
-            guest: link.guest,
         }
     }
 }
@@ -913,7 +560,7 @@ impl SharePreview {
 pub struct PairingRequest {
     pub from: u64,
     pub device: String,
-    message: Vec<u8>,
+    pub(crate) message: Vec<u8>,
 }
 
 const PAIRING_REQUEST_LIMIT: usize = 4;
@@ -1341,6 +988,7 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         .unwrap_or_else(PoisonError::into_inner)
         .counting
         .set_all(reads);
+    let config = Arc::new(config);
     let _worker = crate::seen::Worker::enter(&shared, &handover);
     let mut replicas = Replicas::new(Modules::with_kinds_changed(
         types::sources().await,
@@ -1683,7 +1331,7 @@ impl Line {
 }
 
 struct Session<'a> {
-    config: &'a Config,
+    config: &'a Arc<Config>,
     peer: &'a Arc<Peer<Store>>,
     commands: &'a mut UnboundedReceiver<Command>,
     nudged: &'a mut super::nudge::Nudged,
@@ -4012,44 +3660,13 @@ struct Ran<'a> {
     replicas: &'a mut Replicas,
     wanted: &'a mut Wanted,
     shared: &'a Arc<Mutex<Shared>>,
-    config: &'a Config,
+    config: &'a Arc<Config>,
     flushes: &'a mut Vec<Reply<u64>>,
     tasks: &'a Tasks,
     served: &'a mut Served,
     calls: &'a LoopCalls,
     changed: &'a Condvar,
 }
-
-type DoneReply = Reply<Result<(), String>>;
-
-/// What a change to who can read a block answers offline: it needs the server.
-pub const OFFLINE_SHARING: &str =
-    "You're offline. Sharing changes need a connection; try again once you're back online.";
-/// What accepting ownership of a block answers when the account already holds as many blocks
-/// as one account may make in the organization, which a block it takes counts against.
-pub const TOO_MANY_TO_ACCEPT: &str = "You already have as many blocks as one account can hold \
-     here, so you can't take this one yet. The offer stands until you make room.";
-
-/// What accepting ownership of a block answers when `error` refused it, in the host's words.
-pub(crate) fn acceptance_failed(error: &ClientError) -> String {
-    match error {
-        error if error.is_unreachable() => OFFLINE_SHARING.to_owned(),
-        ClientError::Refused(be_block_protocol::ErrorCode::OverQuota, _) => {
-            TOO_MANY_TO_ACCEPT.to_owned()
-        }
-        error => error.to_string(),
-    }
-}
-
-/// What leaving a block answers offline.
-pub const OFFLINE_LEAVING: &str =
-    "You're offline. Leaving needs a connection; try again once you're back online.";
-/// What approving another device answers offline.
-pub const OFFLINE_PAIRING: &str =
-    "You're offline. Adding a device needs a connection; try again once you're back online.";
-
-pub(crate) const NEEDS_CONNECTION: &str =
-    "This needs a connection to the server. Try again once be-host is back online.";
 
 /// Whether the device is signed in and its peer attaches (`Line::Down`): soon it is online, or
 /// it failed and tries again later.
@@ -4080,65 +3697,6 @@ fn not_done(shared: &Mutex<Shared>, asked: Option<(&str, &str)>, sent: bool) {
     be_host_base::notices::refuse(format!(
         "{what} {how} {done}: the server did not answer in time."
     ));
-}
-
-/// Answers a command that asks the server (`Command::needs_connection`) that there is none, and
-/// hands any other back.
-fn refuse_offline(command: Command, shared: &Arc<Mutex<Shared>>) -> Option<Command> {
-    if !command.needs_connection() {
-        return Some(command);
-    }
-    not_done(shared, command.asked_for(), false);
-    match command {
-        Command::Push(PushCommand::Key(reply)) => reply.send(Err(NEEDS_CONNECTION.to_owned())),
-        Command::Push(
-            PushCommand::Register { reply, .. } | PushCommand::Unregister { reply, .. },
-        ) => reply.send(Err(NEEDS_CONNECTION.to_owned())),
-        // These need the server's say, so they are refused, not kept for later: the caller
-        // shows the refusal where the person acted.
-        Command::SetAccess { reply, .. }
-        | Command::Ban { reply, .. }
-        | Command::TransferOwnership { reply, .. }
-        | Command::AcceptOwnership { reply, .. } => reply.send(Err(OFFLINE_SHARING.to_owned())),
-        Command::Leave { reply, .. } => reply.send(Err(OFFLINE_LEAVING.to_owned())),
-        Command::ApprovePairing { reply, .. } => reply.send(Err(OFFLINE_PAIRING.to_owned())),
-        Command::ListAccess { reply, .. } => reply.send(Err(NEEDS_CONNECTION.to_owned())),
-        Command::ShareLink { change, .. } => change.refuse(NEEDS_CONNECTION),
-        Command::ListNames { reply, .. } => reply.send(Err(NEEDS_CONNECTION.to_owned())),
-        Command::SetMute { reply, .. } => reply.send(Err(NEEDS_CONNECTION.to_owned())),
-        Command::Members(
-            MembersCommand::List(reply)
-            | MembersCommand::SetRole { reply, .. }
-            | MembersCommand::Remove { reply, .. },
-        ) => reply.send(Err(NEEDS_CONNECTION.to_owned())),
-        Command::Invitations(InvitationsCommand::Create(reply)) => {
-            reply.send(Err(NEEDS_CONNECTION.to_owned()))
-        }
-        Command::Invitations(
-            InvitationsCommand::List(reply) | InvitationsCommand::Revoke { reply, .. },
-        ) => reply.send(Err(NEEDS_CONNECTION.to_owned())),
-        Command::CreateAgent { reply, .. } => reply.send(Err(NEEDS_CONNECTION.to_owned())),
-        Command::CreateBlockAgent { reply, .. } => reply.send(Err(NEEDS_CONNECTION.to_owned())),
-        Command::BlockAgent { change, .. } => change.fail(NEEDS_CONNECTION.to_owned()),
-        Command::Contact(ContactCommand::Link { reply, .. }) => {
-            reply.send(Err(NEEDS_CONNECTION.to_owned()))
-        }
-        Command::Contact(
-            ContactCommand::Open { reply, .. } | ContactCommand::Accept { reply, .. },
-        ) => reply.send(Err(NEEDS_CONNECTION.to_owned())),
-        Command::Contact(ContactCommand::PreviewShare { reply, .. }) => {
-            reply.send(Err(NEEDS_CONNECTION.to_owned()));
-        }
-        Command::Contact(ContactCommand::OpenShare { reply, .. }) => {
-            reply.send(Err(NEEDS_CONNECTION.to_owned()));
-        }
-        Command::Contact(ContactCommand::Remove(_)) => {
-            refused(format!("That contact was not removed. {NEEDS_CONNECTION}"));
-        }
-        command => return Some(command),
-    }
-    crate::changes::wake();
-    None
 }
 
 /// Whether the command seals the open blocks first (a version snapshot, the bookmark a restore
@@ -4172,20 +3730,43 @@ fn admit(uploads: &mut Uploads, served: &mut Served, command: Command) -> Option
 }
 
 impl Ran<'_> {
-    /// Hands a command that needs only the server to the lane while the device is attached
-    /// (`Served`), and carries out any other.
+    /// Hands what asks the server to the lane (`call`), and carries out any other command.
     async fn carry_out(&mut self, command: Command) -> bool {
         let Some(command) = self.wanted.defer(self.replicas, command) else {
             return false;
         };
-        if command.served() && self.peer.is_attached() {
-            self.served
-                .start(self.peer, self.shared, self.tasks, command);
-            self.done(false);
-            return false;
+        match command {
+            Command::Call(call) => {
+                self.call(call).await;
+                false
+            }
+            // Boxed: the loop awaits this in several places, and `run`'s future is large.
+            command => Box::pin(self.run(command)).await,
         }
-        // Boxed: the loop awaits this in several places, and `run`'s future is large.
-        Box::pin(self.run(command)).await
+    }
+
+    /// Hands `call` to the lane, or refuses it with no server to answer it. Signed in, the server
+    /// is about to answer: the call waits for that, and is refused if it fails (`attaching`).
+    async fn call(&mut self, call: Call) {
+        match call.ask.offline.filter(|_| !self.peer.is_attached()) {
+            Some(_) if attaching(self.peer, self.shared) => {
+                return self.served.hold(Command::Call(call));
+            }
+            Some(refused) => {
+                not_done(self.shared, call.ask.asked_for, false);
+                (call.work)(Err(refused)).await;
+            }
+            None => {
+                let at = At {
+                    peer: Arc::clone(self.peer),
+                    shared: Arc::clone(self.shared),
+                    tasks: self.tasks.clone(),
+                    config: Arc::clone(self.config),
+                };
+                self.served.call(call, at);
+            }
+        }
+        self.done(false);
     }
 
     async fn run(&mut self, command: Command) -> bool {
@@ -4194,50 +3775,14 @@ impl Ran<'_> {
             return true;
         }
         let quiet = command.changes_nothing();
-        let command = match self.peer.is_attached() {
-            true => Some(command),
-            // Signed in, the server is about to answer: one that asks it waits for that, and is
-            // refused if it fails (`attaching`).
-            false if command.needs_connection() && attaching(self.peer, self.shared) => {
-                self.served.hold(command);
-                return false;
-            }
-            false => refuse_offline(command, self.shared),
-        };
-        let Some(command) = command else {
-            self.done_with(false, quiet);
-            return false;
-        };
         let sealed_owed = matches!(command, Command::SealOwed);
-        let asked = command.asked_for();
-        let outbox = match &command {
-            // An export reads a whole tree from the server.
-            Command::Export { .. } => Some(None),
-            command => command.asks_server_of().map(Some),
-        };
-        if let Some(block) = outbox {
+        // An export reads a whole tree from the server.
+        if let Command::Export { .. } = command {
             self.outbox_wait(true);
-            self.tasks.sent(self.peer, self.shared, block).await;
+            self.tasks.sent(self.peer, self.shared, None).await;
             self.outbox_wait(false);
         }
         let applied = match command {
-            // In the lane while attached (`carry_out`); offline, only what the device can answer
-            // itself gets here (reading a head it holds).
-            command if command.served() => {
-                serve_command(self.peer, self.shared, self.tasks, command).await;
-                false
-            }
-            Command::Contact(command) => {
-                contact(self.peer, self.shared, self.config, self.tasks, command).await;
-                false
-            }
-            Command::ShareLink { block, change } => {
-                if share_link(self.peer, self.shared, self.config, block, change).await {
-                    not_done(self.shared, asked, true);
-                }
-                crate::changes::wake();
-                false
-            }
             Command::Storage(on) => {
                 self.shared
                     .lock()
@@ -4246,80 +3791,10 @@ impl Ran<'_> {
                 self.tasks.storage(self.peer, self.shared);
                 false
             }
-            Command::Invitations(command) => {
-                if invitations(self.peer, self.config, command).await {
-                    not_done(self.shared, asked, true);
-                }
+            Command::OpenPush { message, reply } => {
+                let opened = self.peer.open_notification(&message);
+                reply.send(opened.map_err(|error| error.to_string()));
                 crate::changes::wake();
-                false
-            }
-            Command::CreateAgent { name, reply } => {
-                let created = create_agent(self.peer, self.config, name, None).await;
-                if created.is_ok() {
-                    self.tasks.sync_contacts(self.peer, self.shared).await;
-                }
-                reply.send(created.map_err(|error| error.to_string()));
-                crate::changes::wake();
-                false
-            }
-            Command::CreateBlockAgent { block, name, reply } => {
-                let created = create_agent(self.peer, self.config, name, Some(block)).await;
-                if created.is_ok() {
-                    self.tasks.sync_contacts(self.peer, self.shared).await;
-                    self.tasks.refresh(self.peer, self.shared, block);
-                }
-                reply.send(created.map_err(|error| error.to_string()));
-                crate::changes::wake();
-                false
-            }
-            // Its end changes nothing else the worker keeps.
-            Command::SetMute { block, mode, reply } => {
-                let (peer, shared) = (Arc::clone(self.peer), Arc::clone(self.shared));
-                self.tasks.spawn(async move {
-                    let set = peer.set_mute(block, mode).await;
-                    if set.is_ok() {
-                        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                        if let Some(mutes) = held.mutes.as_mut() {
-                            match mode {
-                                be_block_protocol::NotifyMode::All => mutes.remove(&block),
-                                mode => mutes.insert(block, mode),
-                            };
-                            crate::changes::post(crate::Changes {
-                                mutes: true,
-                                ..crate::Changes::default()
-                            });
-                            held.progressed += 1;
-                        }
-                    }
-                    reply.send(set.map(|()| mode).map_err(|error| error.to_string()));
-                    crate::changes::wake();
-                });
-                false
-            }
-            Command::Push(command) => {
-                let peer = Arc::clone(self.peer);
-                self.tasks.spawn(async move {
-                    match command {
-                        PushCommand::Key(reply) => {
-                            reply.send(peer.push_key().await.map_err(|error| error.to_string()))
-                        }
-                        PushCommand::Register { endpoint, reply } => reply.send(
-                            peer.register_endpoint(endpoint)
-                                .await
-                                .map_err(|error| error.to_string()),
-                        ),
-                        PushCommand::Unregister { address, reply } => reply.send(
-                            peer.unregister_endpoint(address)
-                                .await
-                                .map_err(|error| error.to_string()),
-                        ),
-                        PushCommand::Open { message, reply } => reply.send(
-                            peer.open_notification(&message)
-                                .map_err(|error| error.to_string()),
-                        ),
-                    }
-                    crate::changes::wake();
-                });
                 false
             }
             command => {
@@ -4408,40 +3883,6 @@ fn asked_to_pair(shared: &Arc<Mutex<Shared>>, from: u64, payload: &[u8]) {
     crate::changes::wake();
 }
 
-async fn approve_pairing(
-    peer: &Peer<Store>,
-    shared: &Arc<Mutex<Shared>>,
-    from: u64,
-    code: &str,
-) -> Result<(), ClientError> {
-    let request = {
-        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(index) = held.pairing.iter().position(|request| request.from == from) else {
-            return Ok(());
-        };
-        held.pairing.remove(index)
-    };
-    let Some(code) = be_block_keys::normalize_code(code) else {
-        return Err(ClientError::Encoding(
-            "that is not a pairing code".to_owned(),
-        ));
-    };
-    let (pairing, message) = be_block_keys::Pairing::start(&code, peer.account().as_bytes());
-    let key = pairing
-        .finish(&request.message)
-        .map_err(|error| ClientError::Encoding(error.to_string()))?;
-    let sealed = key.seal(&peer.keys().identity().to_bytes());
-    let payload = be_block_keys::PairingMessage::Reply { message, sealed }.encode();
-    ask(be_block_protocol::server::client::send(
-        &peer.connection(),
-        None,
-        be_block_protocol::Target::Devices(Some(from)),
-        payload,
-    ))
-    .await?;
-    Ok(())
-}
-
 async fn sync_contacts(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
     if let Err(error) = peer.finish_links().await {
         record(shared, error);
@@ -4480,7 +3921,7 @@ async fn sync_contacts(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
 }
 
 /// Reads the key work and tends the keys it asks for.
-async fn tend(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
+pub(crate) async fn tend(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
     if let Err(error) = peer.tend().await {
         record(shared, error);
     }
@@ -4492,437 +3933,6 @@ async fn tend(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
         .escrow_warning()
         .map(be_block_client::EscrowWarning::message)
         .map(str::to_owned);
-    crate::changes::wake();
-}
-
-async fn members(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, command: MembersCommand) {
-    let (changed, reply) = match command {
-        MembersCommand::List(reply) => (Ok(()), reply),
-        MembersCommand::SetRole {
-            account,
-            role,
-            reply,
-        } => (peer.set_role(account, role).await, reply),
-        MembersCommand::Remove { account, reply } => (peer.remove_member(account).await, reply),
-    };
-    // Key work names the members no record signed in (`Peer::unsigned_members`).
-    tend(peer, shared).await;
-    let listed = match changed {
-        Ok(()) => peer.members().await.map(|members| crate::MemberList {
-            members,
-            unsigned: peer.unsigned_members(),
-        }),
-        Err(error) => Err(error),
-    };
-    reply.send(listed.map_err(|error| error.to_string()));
-    crate::changes::wake();
-}
-
-/// Lists, makes or revokes the share links on `block`; a link is answered as the address to
-/// send (`invite_link::share_link`). Whether the server never said how it went.
-async fn share_link(
-    peer: &Arc<Peer<Store>>,
-    shared: &Arc<Mutex<Shared>>,
-    config: &Config,
-    block: Uuid,
-    change: ShareLinkCommand,
-) -> bool {
-    let base = crate::accounts::link_base(&config.server_url);
-    let url = |code: &be_block_keys::InviteCode| crate::invite_link::share_link(&base, code);
-    match change {
-        ShareLinkCommand::List(reply) => {
-            let listed = peer.share_links(block).await.map(|links| {
-                links
-                    .into_iter()
-                    .map(|(row, code)| (row, code.map(|code| url(&code)).unwrap_or_default()))
-                    .collect()
-            });
-            answer(reply, listed)
-        }
-        ShareLinkCommand::Make {
-            access,
-            admits,
-            reply,
-        } => {
-            let made = peer.make_share_link(block, access, admits).await;
-            tend(peer, shared).await;
-            answer(reply, made.map(|code| url(&code)))
-        }
-        ShareLinkCommand::Revoke { link, reply } => {
-            let revoked = async {
-                let links = peer.share_links(block).await?;
-                let Some((row, _)) = links.iter().find(|(row, _)| row.id == link) else {
-                    return Ok(());
-                };
-                peer.revoke_share_link(block, row).await
-            }
-            .await;
-            tend(peer, shared).await;
-            answer(reply, revoked)
-        }
-    }
-}
-
-/// Answers `reply` with what the server did, and whether it never said.
-fn answer<T: Send>(reply: Reply<Result<T, String>>, done: Result<T, ClientError>) -> bool {
-    let unanswered = done.as_ref().is_err_and(ClientError::is_unreachable);
-    reply.send(done.map_err(|error| error.to_string()));
-    unanswered
-}
-
-/// Carries out `command`, answering whether the server never said how it went.
-async fn invitations(peer: &Peer<Store>, config: &Config, command: InvitationsCommand) -> bool {
-    match command {
-        InvitationsCommand::Create(reply) => answer(reply, invite(peer, config).await),
-        InvitationsCommand::List(reply) => answer(reply, list_invitations(peer, config).await),
-        InvitationsCommand::Revoke { link, reply } => {
-            let revoked = peer.revoke_invitation(link).await;
-            let listed = match revoked {
-                Ok(()) => list_invitations(peer, config).await,
-                Err(error) => Err(error),
-            };
-            answer(reply, listed)
-        }
-    }
-}
-
-/// The organization's invitations, newest first, each of the person's own with its link again.
-async fn list_invitations(
-    peer: &Peer<Store>,
-    config: &Config,
-) -> Result<Vec<crate::Invite>, ClientError> {
-    let rows = be_block_client::ask(be_block_protocol::read::<
-        Vec<be_block_protocol::InvitationRow>,
-        _,
-    >(
-        &peer.connection(),
-        Some(peer.organization()),
-        be_block_protocol::Query::Invitations,
-    ))
-    .await?;
-    let base = crate::accounts::link_base(&config.server_url);
-    // The codes of the person's own, which the account's block keeps.
-    let kept = be_block_client::contacts::kept_links(
-        &peer.connection(),
-        peer.account(),
-        peer.keys().identity(),
-    )
-    .await?;
-    let mut own = Vec::new();
-    let listed = rows
-        .into_iter()
-        .map(|row| crate::Invite {
-            link: kept
-                .get(&row.id)
-                .filter(|_| row.inviter == peer.account())
-                .and_then(|kept| kept.code())
-                .map(|code| {
-                    let link = crate::invite_link::link(&base, &code);
-                    own.push(code);
-                    link
-                }),
-            id: row.id,
-            inviter: row.inviter_name,
-            state: row.state,
-            accepter: row.accepter_name,
-            created: row.created,
-            expires: row.expires,
-            opened: row.opened,
-            ended: row.ended,
-        })
-        .collect();
-    crate::own_invitations(&config.server_url, peer.account(), own);
-    Ok(listed)
-}
-
-async fn invite(peer: &Peer<Store>, config: &Config) -> Result<String, ClientError> {
-    let identity = peer.keys().identity();
-    let me = be_block_client::contacts::card(
-        peer.account(),
-        identity,
-        &config.display_name,
-        &config.email,
-    );
-    let checked = peer.checked_organization().await?.ok_or_else(|| {
-        ClientError::Refused(
-            be_block_protocol::ErrorCode::InvalidRequest,
-            "only a company organization takes invitations".into(),
-        )
-    })?;
-    let code = be_block_client::contacts::invite(
-        &peer.connection(),
-        identity,
-        &me,
-        peer.organization(),
-        &be_block_client::contacts::Pinned {
-            root: peer.keys().organization_root(),
-            escrow: peer.keys().escrow(),
-            ..be_block_client::contacts::Pinned::default()
-        },
-        &checked,
-    )
-    .await?;
-    crate::own_invitations(&config.server_url, peer.account(), vec![code.clone()]);
-    Ok(crate::invite_link::link(
-        &crate::accounts::link_base(&config.server_url),
-        &code,
-    ))
-}
-
-/// Makes an agent, a contact of the person's from the start; one `bound_to` a block also gets
-/// the block's key sealed to it, as sharing would.
-async fn create_agent(
-    peer: &Peer<Store>,
-    config: &Config,
-    name: String,
-    bound_to: Option<Uuid>,
-) -> Result<(Uuid, crate::accounts::AgentCredentials), ClientError> {
-    let identity = peer.keys().identity();
-    let me = be_block_client::contacts::card(
-        peer.account(),
-        identity,
-        &config.display_name,
-        &config.email,
-    );
-    let organization = peer.organization();
-    let phrase = be_block_keys::RecoveryPhrase::generate();
-    let secret = phrase.secret();
-    let public = secret.public();
-    let account = Uuid::from_bytes(be_block_keys::agent_account(
-        peer.account().into_bytes(),
-        &secret.identity(),
-    ));
-    let bound = match bound_to {
-        Some(block) => Some(be_block_protocol::BoundAgent {
-            block,
-            signed: peer
-                .grant_record(block, account, Access::Edit, secret.identity())
-                .await?,
-        }),
-        None => None,
-    };
-    let member = peer.agent_record(account, secret.identity()).await?;
-    let card = be_block_keys::ContactCard {
-        account: account.into_bytes(),
-        public,
-        signing: secret.signing(),
-        display_name: name.trim().to_owned(),
-        email: be_block_protocol::agent_email(account),
-        rest: Default::default(),
-    };
-    let be_block_protocol::CreatedAgent { agent, token } = ask(be_block_protocol::write::<
-        be_block_protocol::CreatedAgent,
-        _,
-    >(
-        &peer.connection(),
-        Some(organization),
-        be_block_protocol::Op::CreateAgent {
-            account,
-            name,
-            recovery: public.0,
-            signing: secret.signing().0,
-            contact: be_block_client::contacts::OwnContact::new(me.clone(), 0).seal(&secret),
-            // The agent takes this account's key from `me`.
-            record: be_block_client::contacts::OwnContact {
-                holds: Some(me.public),
-                ..be_block_client::contacts::OwnContact::new(card, 0)
-            }
-            .seal(identity),
-            escrow: be_block_client::contacts::seal_pin(
-                &secret,
-                organization,
-                &be_block_client::contacts::Pinned {
-                    root: peer.keys().organization_root(),
-                    escrow: peer.keys().escrow(),
-                    ..be_block_client::contacts::Pinned::default()
-                }
-                .stamped(0),
-            ),
-            bound_to: bound,
-            member,
-        },
-    ))
-    .await?;
-    let finished = async {
-        // The maker's record of the agent arrives in its mailbox, left by the same write: taken
-        // into the account's block, the agent is a verified contact to seal its block's key to.
-        peer.refresh_contacts().await?;
-        if let Some(block) = bound_to {
-            peer.seal_share(block, agent.account, &public).await?;
-        }
-        Ok::<_, ClientError>(())
-    }
-    .await;
-    if let Err(error) = finished {
-        // An agent the person never got the credentials of is of no use to anyone.
-        let _ = peer.remove_member(agent.account).await;
-        return Err(error);
-    }
-    Ok((
-        agent.account,
-        crate::accounts::AgentCredentials {
-            name: agent.name,
-            server: config.server_url.clone(),
-            organization,
-            token: token.0,
-            phrase: phrase.to_string(),
-        },
-    ))
-}
-
-/// Rotates the token of, or removes, an agent bound to a block; refuses one of the person's
-/// own agents, which only the Agents menu changes.
-async fn change_block_agent(peer: &Peer<Store>, agent: Uuid, change: AgentChange) {
-    let connection = peer.connection();
-    let organization = peer.organization();
-    // Only a block's agent the person made: an administrator may remove any member, and an app
-    // must never do that in their name. A listed member that is not one is refused.
-    let listed = match ask(
-        be_block_protocol::read::<Vec<be_block_protocol::Member>, _>(
-            &connection,
-            Some(organization),
-            be_block_protocol::Query::Members,
-        ),
-    )
-    .await
-    {
-        Ok(members) => members.into_iter().find(|listed| listed.account == agent),
-        Err(error) => return change.fail(error.to_string()),
-    };
-    let own = listed
-        .as_ref()
-        .map(|listed| listed.bound_to.is_some() && listed.created_by == Some(peer.account()));
-    if own == Some(false) {
-        return change.fail("That agent is not a block's agent of yours.".to_owned());
-    }
-    match change {
-        AgentChange::Rotate(reply) => reply.send(
-            ask(be_block_protocol::write::<be_block_protocol::Secret, _>(
-                &connection,
-                Some(organization),
-                be_block_protocol::Op::RotateAgentToken(agent),
-            ))
-            .await
-            .map(|token| token.0)
-            .map_err(|error| error.to_string()),
-        ),
-        // An agent not listed (removed, or collected with its block) is as removed as asked, and is
-        // never sent to `Op::DeleteAgent`, which would delete whatever agent the id now names.
-        AgentChange::Remove(reply) => reply.send(match own {
-            None => Ok(()),
-            Some(_) => match peer.remove_member(agent).await {
-                Ok(_)
-                | Err(be_block_client::ClientError::Refused(
-                    be_block_protocol::ErrorCode::MemberNotFound,
-                    _,
-                )) => Ok(()),
-                Err(error) => Err(error.to_string()),
-            },
-        }),
-    }
-}
-
-async fn contact(
-    peer: &Arc<Peer<Store>>,
-    shared: &Arc<Mutex<Shared>>,
-    config: &Config,
-    tasks: &Tasks,
-    command: ContactCommand,
-) {
-    let identity = peer.keys().identity();
-    let me = be_block_client::contacts::card(
-        peer.account(),
-        identity,
-        &config.display_name,
-        &config.email,
-    );
-    match command {
-        ContactCommand::Link { offer, reply } => {
-            // With an offer, an invitation: a contact link and a share link admitting the first
-            // to open it, with one code (projects/be3/guides/blocks/keys.md, "An invitation").
-            let made = match offer {
-                Some((block, access)) => peer.make_invitation(&me, block, access).await,
-                None => {
-                    be_block_client::contacts::make_link(&peer.connection(), identity, &me).await
-                }
-            };
-            reply.send(
-                made.map(|code| {
-                    crate::invite_link::contact_link(
-                        &crate::accounts::link_base(&config.server_url),
-                        &code,
-                    )
-                })
-                .map_err(|error| error.to_string()),
-            );
-        }
-        ContactCommand::PreviewShare { code, reply } => {
-            let previewed =
-                be_block_client::share_links::preview_share_link(&peer.connection(), &code).await;
-            reply.send(match previewed {
-                Ok((link, handed)) => Ok(Some(SharePreview::of(&link, handed.name))),
-                Err(be_block_client::ClientError::Refused(
-                    be_block_protocol::ErrorCode::LinkNotFound,
-                    _,
-                )) => Ok(None),
-                Err(error) => Err(error.to_string()),
-            });
-        }
-        ContactCommand::OpenShare {
-            code,
-            expected,
-            reply,
-        } => {
-            let opened = be_block_client::share_links::open_share_link(
-                &peer.connection(),
-                identity,
-                peer.account(),
-                &code,
-                Some(expected),
-            )
-            .await
-            .map(|(link, handed)| SharePreview::of(&link, handed.name));
-            // What it opened here is listed as shared with this account at once.
-            if let Ok(opened) = &opened
-                && opened.organization == peer.organization()
-            {
-                tasks.sync(peer, shared);
-            }
-            reply.send(opened.map_err(|error| error.to_string()));
-        }
-        ContactCommand::Open { code, reply } => {
-            let opened = be_block_client::contacts::open_link(
-                &peer.connection(),
-                &code,
-                be_block_client::contacts::Expected::Contact,
-            )
-            .await
-            .map(|(_, card)| card);
-            reply.send(opened.map_err(|error| error.to_string()));
-        }
-        ContactCommand::Accept { code, reply } => {
-            let accepted = be_block_client::contacts::accept_link(
-                &peer.connection(),
-                identity,
-                &me,
-                &code,
-                be_block_client::contacts::Expected::Contact,
-                &peer.contact_pins(),
-            )
-            .await
-            .map(|(_, card)| card);
-            if accepted.is_ok() {
-                tasks.sync_contacts(peer, shared).await;
-            }
-            reply.send(accepted.map_err(|error| error.to_string()));
-        }
-        ContactCommand::Remove(account) => match peer.remove_contact(account).await {
-            Ok(()) => tasks.sync_contacts(peer, shared).await,
-            Err(error) => {
-                not_made_for(format!("That contact {} removed", was_not(&error)), &error);
-            }
-        },
-    }
     crate::changes::wake();
 }
 
@@ -5043,166 +4053,6 @@ pub(super) fn set_busy(
     held.touch(block);
 }
 
-/// Carries out a command that needs only the server (`Command::served`): in the lane of commands
-/// beside the loop (`Served`), or in the loop while the device is not attached. Whether the server
-/// never said how what a person asked for (`Command::asked_for`) went.
-async fn serve_command(
-    peer: &Arc<Peer<Store>>,
-    shared: &Arc<Mutex<Shared>>,
-    tasks: &Tasks,
-    command: Command,
-) -> bool {
-    if let Some(block) = command.subject() {
-        tasks.sent(peer, shared, Some(block)).await;
-    }
-    let mut unanswered = false;
-    let mut unreachable = |error: &ClientError| {
-        unanswered = error.is_unreachable();
-        unanswered
-    };
-    match command {
-        Command::SetAccess {
-            block,
-            account,
-            access,
-            reply,
-        } => {
-            let verified = shared
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .contacts
-                .iter()
-                .find(|contact| contact.account == account)
-                .and_then(|contact| {
-                    Some(be_block_keys::PublicIdentity {
-                        public: contact.public()?,
-                        signing: contact.signing()?,
-                    })
-                });
-            let granted = match verified {
-                _ if account == be_block_graph::ANYONE_INSIDE => {
-                    peer.open_inside(block, access).await
-                }
-                Some(identity) => peer.share(block, account, access, &identity).await,
-                None => peer.grant(block, account, access).await,
-            };
-            let failed = granted
-                .as_ref()
-                .err()
-                .map(|error| match unreachable(error) {
-                    true => OFFLINE_SHARING.to_owned(),
-                    false => error.to_string(),
-                });
-            tend(peer, shared).await;
-            // A member this device revoked goes from what it hosts now, whatever the server
-            // does about it.
-            crate::hosting::recheck(peer, shared, tasks);
-            reply.send(failed.map_or(Ok(()), Err));
-            crate::changes::wake();
-        }
-        Command::Ban {
-            block,
-            account,
-            reply,
-        } => {
-            let failed =
-                peer.ban(block, account)
-                    .await
-                    .err()
-                    .map(|error| match unreachable(&error) {
-                        true => OFFLINE_SHARING.to_owned(),
-                        false => error.to_string(),
-                    });
-            crate::hosting::recheck(peer, shared, tasks);
-            reply.send(failed.map_or(Ok(()), Err));
-            crate::changes::wake();
-        }
-        Command::TransferOwnership {
-            block,
-            account,
-            reply,
-        } => {
-            let failed =
-                peer.transfer(block, account)
-                    .await
-                    .err()
-                    .map(|error| match unreachable(&error) {
-                        true => OFFLINE_SHARING.to_owned(),
-                        false => error.to_string(),
-                    });
-            tend(peer, shared).await;
-            reply.send(failed.map_or(Ok(()), Err));
-            crate::changes::wake();
-        }
-        Command::AcceptOwnership { block, reply } => {
-            let failed = peer.accept_ownership(block).await.err().map(|error| {
-                unreachable(&error);
-                acceptance_failed(&error)
-            });
-            tend(peer, shared).await;
-            tasks.owner_offers(peer, shared);
-            reply.send(failed.map_or(Ok(()), Err));
-            crate::changes::wake();
-        }
-        Command::ListAccess { block, reply } => {
-            let listed = peer
-                .list_access(block)
-                .await
-                .map_err(|error| error.to_string());
-            reply.send(listed);
-            crate::changes::wake();
-        }
-
-        Command::ListNames { block, reply } => {
-            let named = peer.names(block).await.map_err(|error| error.to_string());
-            reply.send(named);
-            crate::changes::wake();
-        }
-        Command::ReadHead {
-            block,
-            commit,
-            reply,
-        } => {
-            let read = async {
-                let commit = peer.load_head(block, commit).await?;
-                peer.read_manifest(&commit.manifest).await
-            }
-            .await;
-            // A read can leave the device holding a version of the block it did not count.
-            reach_may_change(shared, block);
-            reply.send(read.map_err(|error| error.to_string()));
-            crate::changes::wake();
-        }
-        Command::Leave { block, reply } => {
-            let left = peer.leave(block).await;
-            tasks.refresh(peer, shared, block);
-            reply.send(left.map_err(|error| match unreachable(&error) {
-                true => OFFLINE_LEAVING.to_owned(),
-                false => error.to_string(),
-            }));
-            crate::changes::wake();
-        }
-        Command::ApprovePairing { from, code, reply } => {
-            let approved = approve_pairing(peer, shared, from, &code).await;
-            reply.send(approved.map_err(|error| match unreachable(&error) {
-                true => OFFLINE_PAIRING.to_owned(),
-                false => error.to_string(),
-            }));
-            crate::changes::wake();
-        }
-        Command::Members(command) => {
-            members(peer, shared, command).await;
-        }
-        Command::BlockAgent { agent, change } => {
-            change_block_agent(peer, agent, change).await;
-            tasks.sync_contacts(peer, shared).await;
-            crate::changes::wake();
-        }
-        _ => {}
-    }
-    unanswered
-}
-
 async fn apply(
     peer: &Arc<Peer<Store>>,
     replicas: &mut Replicas,
@@ -5251,24 +4101,8 @@ async fn apply(
             tasks.sync(peer, shared);
             true
         }
-        Command::SetAccess { .. }
-        | Command::Ban { .. }
-        | Command::TransferOwnership { .. }
-        | Command::AcceptOwnership { .. }
-        | Command::ListAccess { .. }
-        | Command::ShareLink { .. }
-        | Command::ListNames { .. }
-        | Command::ReadHead { .. }
-        | Command::Leave { .. }
-        | Command::ApprovePairing { .. }
-        | Command::Contact(_)
-        | Command::Members(_)
-        | Command::Invitations(_)
-        | Command::CreateAgent { .. }
-        | Command::CreateBlockAgent { .. }
-        | Command::BlockAgent { .. }
-        | Command::SetMute { .. }
-        | Command::Push(_)
+        Command::Call(_)
+        | Command::OpenPush { .. }
         | Command::Storage(_)
         | Command::WantSearches { .. }
         | Command::Edit { .. } => false,
@@ -6980,7 +5814,12 @@ impl Tasks {
         });
     }
 
-    fn refresh(&self, peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, block: Uuid) {
+    pub(crate) fn refresh(
+        &self,
+        peer: &Arc<Peer<Store>>,
+        shared: &Arc<Mutex<Shared>>,
+        block: Uuid,
+    ) {
         let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
         self.spawn(async move { refresh(&peer, &shared, block).await });
     }
@@ -7009,7 +5848,7 @@ impl Tasks {
     /// (`Graph::set_owner_offers`), which then fetches each one's summary while an editor asks
     /// for them. Read as the connection comes up, when the server says the roots may have
     /// changed (which an offer made or withdrawn tells), and after this host accepts one.
-    fn owner_offers(&self, peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
+    pub(crate) fn owner_offers(&self, peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
         let (reader, listed, lister, tasks) = (
             Arc::clone(peer),
             Arc::clone(peer),
@@ -7161,7 +6000,7 @@ impl Tasks {
         });
     }
 
-    async fn sync_contacts(&self, peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
+    pub(crate) async fn sync_contacts(&self, peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
         let _one = self.contacts.lock().await;
         sync_contacts(peer, shared).await;
     }
