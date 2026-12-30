@@ -34,11 +34,21 @@ const DEEPEST: usize = 1_000;
 /// What the table answers the searches the page wants (`Seen::named`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Named {
-    pub found: HashMap<SearchAsk, Vec<NamedBlock>>,
+    pub found: HashMap<SearchAsk, Found>,
     /// Whether it has yet to hold all this account may view.
     pub listing: bool,
 }
 
+/// What a find answers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Found {
+    /// The best first, `FOUND` at most.
+    pub blocks: Vec<NamedBlock>,
+    /// Whether others match too.
+    pub more: bool,
+}
+
+#[derive(PartialEq)]
 struct Row {
     content_type: Uuid,
     /// None while its metadata does not open here.
@@ -124,10 +134,10 @@ pub(crate) struct Names {
 
 impl Names {
     fn remove(&mut self, block: Uuid) {
-        self.revision += 1;
         let Some(row) = self.rows.remove(&block) else {
             return;
         };
+        self.revision += 1;
         for word in row.words {
             self.words.remove(&(word, block));
         }
@@ -142,8 +152,13 @@ impl Names {
     }
 
     fn put(&mut self, summary: &BlockSummary, name: Option<String>) {
-        self.remove(summary.id);
         let row = Row::of(summary, name, &self.types);
+        // Most changes are to what a block holds, which is nothing to a find.
+        if self.rows.get(&summary.id) == Some(&row) {
+            return;
+        }
+        self.remove(summary.id);
+        self.revision += 1;
         for word in &row.words {
             self.words.insert((Arc::clone(word), summary.id));
         }
@@ -273,19 +288,14 @@ impl Names {
     /// The best blocks whose names or folders' names hold a word starting with each word of
     /// `text`, of `types` alone unless it is empty. `held` answers whether a block's parent holds
     /// it, where the caller knows better than its summary.
-    fn find(
-        &self,
-        text: &str,
-        types: &[Uuid],
-        held: impl FnMut(Uuid) -> Option<bool>,
-    ) -> Vec<NamedBlock> {
+    fn find(&self, text: &str, types: &[Uuid], held: impl FnMut(Uuid) -> Option<bool>) -> Found {
         let whole = words(text);
         let mut asked = whole.clone();
         asked.sort_unstable();
         asked.dedup();
         asked.truncate(WORDS);
         if asked.is_empty() {
-            return Vec::new();
+            return Found::default();
         }
         let all = bits(asked.iter().map(|_| true));
         let mut paths = Paths {
@@ -323,9 +333,9 @@ impl Names {
             };
             found.push((rank, block, row));
         }
-        // What lies in a match matches by its folders.
-        if found.len() < FOUND {
-            let missing = FOUND - found.len();
+        // What lies in a match matches by its folders. One past the most tells that there are more.
+        if found.len() <= FOUND {
+            let missing = FOUND + 1 - found.len();
             let inside: Vec<_> = self
                 .beneath(matching)
                 .filter_map(|block| {
@@ -341,23 +351,25 @@ impl Names {
             let shown = self.shown.get(block).copied().unwrap_or_default();
             (*rank, std::cmp::Reverse(shown), row.words.len(), *block)
         };
-        if found.len() > FOUND {
+        let more = found.len() > FOUND;
+        if more {
             found.select_nth_unstable_by_key(FOUND, order);
             found.truncate(FOUND);
         }
         found.sort_unstable_by_key(order);
-        found
-            .into_iter()
-            .map(|(_, block, row)| NamedBlock {
-                block_id: block,
-                block_type: row.content_type,
-                name: self.name(row),
-                parent: row
-                    .parent
-                    .map(|parent| crate::app_graph::location_of(parent, self.unfiled)),
-                folders: self.folders(row),
-            })
-            .collect()
+        let named = |(_, block, row): (Rank, Uuid, &Row)| NamedBlock {
+            block_id: block,
+            block_type: row.content_type,
+            name: self.name(row),
+            parent: row
+                .parent
+                .map(|parent| crate::app_graph::location_of(parent, self.unfiled)),
+            folders: self.folders(row),
+        };
+        Found {
+            blocks: found.into_iter().map(named).collect(),
+            more,
+        }
     }
 
     fn name(&self, row: &Row) -> String {
@@ -635,7 +647,7 @@ pub(crate) fn followed(peer: &Peer<Store>, shared: &Mutex<Shared>, entry: Uuid, 
 }
 
 /// What the table holds of `asked`.
-pub(crate) fn found(held: &Shared, asked: &SearchAsk) -> Vec<NamedBlock> {
+pub(crate) fn found(held: &Shared, asked: &SearchAsk) -> Found {
     let mut deletions = held.graph.deletions();
     let held_there = |block| deletions.held(block);
     held.names.find(&asked.text, &asked.types, held_there)
@@ -650,7 +662,7 @@ pub(crate) fn named_at(held: &Shared) -> Option<NamedAt> {
     let revisions = (
         search.wanted_revision(),
         names.revision,
-        held.graph.revision,
+        held.graph.holdings(),
         listing(held),
     );
     asked.then_some(revisions)

@@ -9,36 +9,67 @@ use uuid::Uuid;
 
 use super::{Listed, Listing, Node};
 
-/// The blocks held, and those of each parent.
+/// The blocks held, those of each parent, and how often what tells which are deleted changed.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Nodes {
     by_id: imbl::OrdMap<Uuid, Arc<Node>>,
     below: imbl::OrdMap<BlockParent, imbl::OrdSet<Uuid>>,
+    holdings: u64,
 }
 
 impl Nodes {
     pub(super) fn insert(&mut self, node: Arc<Node>) {
         let (block, parent) = (node.id, node.parent);
-        let before = self.by_id.insert(block, node);
+        let before = self.by_id.insert(block, Arc::clone(&node));
+        self.compare(before.as_deref(), &node);
         self.moved(block, before.and_then(|before| before.parent), parent);
     }
 
     pub(super) fn remove(&mut self, block: Uuid) -> Option<Arc<Node>> {
         let removed = self.by_id.remove(&block)?;
+        self.holds_anew();
         self.moved(block, removed.parent, None);
         Some(removed)
     }
 
-    /// Changes `block`, copied first if a `Seen` handed over shares it.
+    /// Changes a copy of `block`, which a `Seen` handed over may share.
     pub(super) fn change(&mut self, block: Uuid, change: impl FnOnce(&mut Node)) {
         let Some(node) = self.by_id.get_mut(&block) else {
             return;
         };
-        let before = node.parent;
-        let node = Arc::make_mut(node);
-        change(node);
-        let after = node.parent;
-        self.moved(block, before, after);
+        let before = Arc::clone(node);
+        change(Arc::make_mut(node));
+        let after = Arc::clone(node);
+        self.compare(Some(&before), &after);
+        self.moved(block, before.parent, after.parent);
+    }
+
+    /// Counts what `Deletions` reads: it answers otherwise only once this is another.
+    pub(super) fn holdings(&self) -> u64 {
+        self.holdings
+    }
+
+    /// Something else that tells which blocks are deleted changed.
+    pub(super) fn holds_anew(&mut self) {
+        self.holdings += 1;
+    }
+
+    /// Whether a block is held whose parent is `parent`.
+    pub(super) fn holds_some(&self, parent: Uuid) -> bool {
+        self.below.contains_key(&BlockParent::Block(parent))
+    }
+
+    fn compare(&mut self, before: Option<&Node>, after: &Node) {
+        let lies = |node: &Node| (node.parent, node.held, node.unplaced);
+        let holds = |a: &Node, b: &Node| {
+            (a.head, a.access) == (b.head, b.access) && a.references == b.references
+        };
+        let same = before.is_some_and(|before| {
+            lies(before) == lies(after) && (!self.holds_some(after.id) || holds(before, after))
+        });
+        if !same {
+            self.holds_anew();
+        }
     }
 
     /// The blocks held whose parent is `parent`.
