@@ -902,6 +902,7 @@ fn catalog(catalog: &Catalog, debug: &[DebugTemplate]) -> BlockCatalog {
                 children: descriptor.children,
                 press: descriptor.press,
                 plain_file: descriptor.plain_file,
+                frozen: descriptor.frozen,
             },
         )
     }))

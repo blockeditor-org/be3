@@ -8,6 +8,7 @@ use beui_dock_state::{
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::Badge;
 use beui_view::types::Image;
 use beui_view::types::icons::Glyph;
 use beui_view::types::{Pos2, Rect, Vec2};
@@ -85,6 +86,8 @@ pub struct DockDeclaredTab {
     pub back_closes: bool,
     /// An unread count shown beside the title as a badge; zero shows none.
     pub unread: u32,
+    /// What marks the tab beside its title.
+    pub badge: Option<Badge>,
     /// Whose windows a key goes through together (`DockTab`'s `group`).
     pub group: Option<String>,
     /// Shown in place of the title while there is one.

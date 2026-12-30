@@ -12,6 +12,7 @@ use crate::unstyled::{
     DockSwitcherCardHandle, DockSwitcherHandle,
 };
 use beui_components_styled::action_row::ActionRow;
+use beui_components_styled::badge_icon::BadgeIcon;
 use beui_components_styled::button::Button;
 use beui_components_styled::empty_state::{EmptyState, LoadingLate};
 use beui_components_styled::pressable::Pressable;
@@ -31,7 +32,7 @@ use beui_view::types::Track;
 use beui_view::types::icons::{
     Glyph, ICON_ARROW_LEFT, ICON_ELLIPSIS_VERTICAL, ICON_FILE_PLUS_CORNER, ICON_X,
 };
-use beui_view::types::{Align, Direction, TextAlign};
+use beui_view::types::{Align, Badge, Direction, TextAlign};
 
 /// What the bar leaves around it, over the page.
 const BAR_MARGIN: Space = Space::Md;
@@ -430,6 +431,7 @@ fn DockTitleButton(
         title,
         notice,
         icon,
+        badge,
         marks,
         backward,
         menu,
@@ -473,7 +475,7 @@ fn DockTitleButton(
                         padding
                         align={Align2::new(Align::Stretch, Align::Center)}
                     >
-                        <DockTitle title icon noticed />
+                        <DockTitle title icon badge noticed />
                     </Pane>
                 </FocusRing>
             }
@@ -482,7 +484,12 @@ fn DockTitleButton(
 }
 
 #[component]
-fn DockTitle(title: Memo<String>, icon: Memo<Option<Glyph>>, noticed: Memo<bool>) -> NodeId {
+fn DockTitle(
+    title: Memo<String>,
+    icon: Memo<Option<Glyph>>,
+    badge: Memo<Option<Badge>>,
+    noticed: Memo<bool>,
+) -> NodeId {
     let label = create_memo(move || match noticed.get() {
         true => TextColor::Accent,
         false => TextColor::Default,
@@ -497,6 +504,9 @@ fn DockTitle(title: Memo<String>, icon: Memo<Option<Glyph>>, noticed: Memo<bool>
             <ListItem shrink=1.0>
                 <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
             </ListItem>
+            <Show value={badge}>|badge: ReadSignal<Badge>|
+                <BadgeIcon badge />
+            </Show>
         </List>
     }
 }
@@ -632,9 +642,9 @@ pub(crate) fn DockCover(handle: DockCoverHandle) -> NodeId {
             fill_insets=true
         >
             {match handle {
-                DockCoverHandle::Beside(DockStackPage { title, icon, .. }) => view! {
+                DockCoverHandle::Beside(DockStackPage { title, icon, badge, .. }) => view! {
                     <Frame align=Align::Center padding=SHEET_PADDING @test_id={"dock.cover.title"}>
-                        <DockTitle title icon noticed={create_memo(|| false)} />
+                        <DockTitle title icon badge noticed={create_memo(|| false)} />
                     </Frame>
                 },
                 DockCoverHandle::Shown { late, .. } => view! {

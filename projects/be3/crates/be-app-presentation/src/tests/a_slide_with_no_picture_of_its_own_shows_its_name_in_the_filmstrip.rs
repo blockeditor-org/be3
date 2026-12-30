@@ -39,6 +39,7 @@ fn a_slide_with_no_picture_of_its_own_shows_its_name_in_the_filmstrip() {
         children: ChildOperations::default(),
         press: Press::Open,
         plain_file: false,
+        frozen: true,
     }]);
     host.set_blocks(BlockQuery::References(block), infos.clone());
     test.run();

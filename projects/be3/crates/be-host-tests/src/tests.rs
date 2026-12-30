@@ -725,10 +725,13 @@ fn choose_type(host: &mut HostTest, label: &str) {
 /// More kinds shows.
 fn kind_of_block(host: &mut HostTest, label: &str) -> String {
     host.wait("#picker.search");
-    let named = format!("ListBoxOption \"{label}\" ");
+    // What marks its kind comes after its name.
+    let named = ["\" ", ", "].map(|end| format!("ListBoxOption \"{label}{end}"));
     let row = |host: &mut HostTest| {
         let tree = host.tree();
-        let mut named = tree.lines().filter(|line| line.contains(&named));
+        let mut named = tree
+            .lines()
+            .filter(|line| named.iter().any(|named| line.contains(named)));
         named.find_map(|line| {
             let mut words = line.split_whitespace();
             let makes = |word: &&str| {

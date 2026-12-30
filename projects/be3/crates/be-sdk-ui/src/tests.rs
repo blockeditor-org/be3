@@ -2,3 +2,4 @@ use super::*;
 
 mod an_editor_that_edits_nothing_is_never_offered;
 mod bytes_read_in_decimal_units_to_two_figures;
+mod only_a_type_that_is_not_frozen_and_that_a_template_makes_is_early;

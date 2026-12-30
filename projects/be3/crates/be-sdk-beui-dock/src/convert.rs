@@ -1,7 +1,6 @@
 use be_lib_stable_hash::HashSet;
 use be_sdk_api as api;
 use be_sdk_api::{DockTabPath, ViewState};
-use beui::Image;
 use beui::dock::{
     DockAlign, DockBand, DockBarMove, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost,
@@ -10,6 +9,7 @@ use beui::dock::{
     DockSpecPane, DockState, DockWindowOpening, DockWindowPlace, TabId, joined_host,
 };
 use beui::icons::Glyph;
+use beui::{Badge, Image};
 
 use crate::tree::{TabKeys, group_node};
 use crate::{BarBody, Paths};
@@ -111,6 +111,10 @@ pub fn declaration_to_api(
                     back_closes: tab.back_closes,
                     unread: tab.unread,
                     side_pane_of: declaration.spec.side_panes.get(&tab.tab).copied().map(own),
+                    badge: tab.badge.as_ref().map(|badge| api::DockBadge {
+                        glyph: badge.glyph.as_str().to_owned(),
+                        label: badge.label.clone(),
+                    }),
                     group: tab.group.clone(),
                     notice: tab.notice.clone(),
                     picture: tab.picture.as_ref().map(image_picture),
@@ -203,6 +207,12 @@ pub(crate) fn declaration_from_api(
             title: tab.title.clone(),
             icon: Glyph::from_codepoint(&tab.glyph),
             picture: paths.picture(&tab.tab, tab.picture.as_ref()),
+            badge: tab.badge.as_ref().and_then(|badge| {
+                Some(Badge {
+                    glyph: Glyph::from_codepoint(&badge.glyph)?,
+                    label: badge.label.clone(),
+                })
+            }),
             closable: tab.closable,
             adds: tab.adds,
             back_closes: tab.back_closes,
