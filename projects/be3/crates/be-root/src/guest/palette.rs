@@ -2,7 +2,7 @@
 //! (`open-block.host-palette`): Ctrl+Shift+P, or an editor asking for it
 //! (`shell-message.open-palette`), lists the live actions of the editor whose view has the
 //! keyboard and of each editor placing it, outward, each under its app's name, innermost first;
-//! choosing one gives that view the keyboard back and runs it (`app.run-action`).
+//! choosing one gives that view the keyboard back and runs it (`app-input.run-action`).
 
 use be_lib_ui_types::KeyChord;
 use be_sdk_api::{EditorInstanceId, ScreenId, ViewRef};
