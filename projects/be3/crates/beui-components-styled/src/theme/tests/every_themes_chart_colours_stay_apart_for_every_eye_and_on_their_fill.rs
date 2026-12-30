@@ -13,17 +13,6 @@ const DEUTAN: [[f64; 3]; 3] = [
     [-0.011820, 0.042940, 0.968881],
 ];
 
-fn linear(color: Color32) -> [f64; 3] {
-    let [r, g, b, _] = color.to_array();
-    [r, g, b].map(|channel| {
-        let channel = f64::from(channel) / 255.0;
-        match channel <= 0.04045 {
-            true => channel / 12.92,
-            false => ((channel + 0.055) / 1.055).powf(2.4),
-        }
-    })
-}
-
 fn simulated(color: Color32, deficiency: &[[f64; 3]; 3]) -> [f64; 3] {
     let [r, g, b] = linear(color);
     deficiency.map(|row| (row[0] * r + row[1] * g + row[2] * b).clamp(0.0, 1.0))
@@ -46,15 +35,6 @@ fn delta_e(one: [f64; 3], other: [f64; 3]) -> f64 {
     100.0
         * ((one[0] - other[0]).powi(2) + (one[1] - other[1]).powi(2) + (one[2] - other[2]).powi(2))
             .sqrt()
-}
-
-fn contrast(one: Color32, other: Color32) -> f64 {
-    let luminance = |color| {
-        let [r, g, b] = linear(color);
-        0.2126 * r + 0.7152 * g + 0.0722 * b
-    };
-    let (one, other) = (luminance(one), luminance(other));
-    (one.max(other) + 0.05) / (one.min(other) + 0.05)
 }
 
 fn chart(theme: &Theme) -> [Color32; 6] {

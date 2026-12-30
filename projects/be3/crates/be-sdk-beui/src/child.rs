@@ -19,6 +19,8 @@ pub struct ChildDockTab {
     pub menu: Memo<Vec<MenuNode>>,
     pub body: NodeId,
     pub owner: Option<Uuid>,
+    /// It stands aside of its document's page, as a panel beside an editor's stage does.
+    pub aside: bool,
 }
 
 #[derive(Clone)]

@@ -13,9 +13,12 @@ fn the_canvas_zoom_bar_floats_at_any_corner_and_stays_there() {
     let pane = host.place("Pane \"Canvas\"");
     let right = pane.0 + pane.2;
     let bottom = pane.1 + pane.3;
+    // The bars float below what is said of the canvas.
+    let said = host.place("#workspace.lost");
+    let top = said.1 + said.3;
     let zoom = host.place(ZOOM_BAR);
     assert!(
-        right - (zoom.0 + zoom.2) < 16.0 && zoom.1 - pane.1 < 16.0,
+        right - (zoom.0 + zoom.2) < 16.0 && zoom.1 >= top && zoom.1 - top < 16.0,
         "the zoom bar starts at the top right, at {zoom:?} in {pane:?}"
     );
 
@@ -51,7 +54,7 @@ fn the_canvas_zoom_bar_floats_at_any_corner_and_stays_there() {
     let mode = host.place(MODE_BAR);
     assert!(
         tools.0 - pane.0 < 16.0
-            && mode.1 - pane.1 < 16.0
+            && mode.1 - top < 16.0
             && tools.1 >= mode.1 + mode.3
             && tools.1 - (mode.1 + mode.3) < 16.0
             && tools.2 > tools.3,

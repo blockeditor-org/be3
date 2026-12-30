@@ -324,8 +324,8 @@ impl Children {
         opened
     }
 
-    /// How far down each body of the root's dock the joined dock's tab starts that it holds, below
-    /// what the session says of it, since this was last asked: of those that hold one, where that
+    /// How far down each body of the root's dock the joined dock's tab is clear that it holds, below
+    /// what the session says of it or draws over it, since this was last asked: of those that hold one, where that
     /// changed.
     pub fn take_page_tops(&mut self) -> Vec<(ChildId, f32)> {
         std::mem::take(&mut self.root_dock.moved_tops)
@@ -335,7 +335,8 @@ impl Children {
     pub(super) fn note_page_tops(&mut self) {
         let tops: Vec<(ChildId, f32)> = (self.root_dock.bodies.iter())
             .filter_map(|body| {
-                let tops = self.joined_in(body).map(|held| held.placement.rect.min.y);
+                let top = |held: &TabAsk| held.placement.rect.min.y + held.placement.insets.top;
+                let tops = self.joined_in(body).map(top);
                 Some((body.body, tops.reduce(f32::min)?))
             })
             .collect();

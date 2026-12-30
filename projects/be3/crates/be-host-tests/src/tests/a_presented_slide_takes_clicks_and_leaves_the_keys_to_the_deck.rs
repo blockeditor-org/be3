@@ -12,6 +12,7 @@ fn a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck() {
         choose_type(&mut host, page);
         host.wait(shown);
     }
+    host.wait("#workspace.lost");
     host.click("#presentation.present");
     host.wait("#presentation.playback");
     host.gone("Pane \"Files\"");
@@ -22,6 +23,10 @@ fn a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck() {
     assert!(
         !host.shown("#infinite-canvas.dock"),
         "a presented slide shows no tools"
+    );
+    assert!(
+        !host.shown("#workspace.lost"),
+        "nothing is said over a presentation of what an update does to it"
     );
     host.wait("Label value=\"Header\"");
     let (x, y, width, height) = host.place("#infinite-canvas.canvas");

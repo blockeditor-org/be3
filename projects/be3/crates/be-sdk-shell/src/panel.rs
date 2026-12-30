@@ -19,7 +19,7 @@ use super::artifact::ArtifactBar;
 use super::block_menu::with_block_menu;
 use super::deleted::DeletedBar;
 use super::linked::LinkedBar;
-use super::lost::LostBar;
+use super::lost::SaidLost;
 use super::tab::TabItem;
 use super::unreadable::UnreadableBar;
 use super::workspace::{PanelStatus, Workspace};
@@ -253,10 +253,9 @@ pub(crate) fn BlockPanel(
         }
     });
     view! {
-        <Frame>
+        <SaidLost workspace={workspace} info={info.read_only()} shown={!session}>
             <List spacing=Space::None>
                 {(!session).then(|| view! {
-                    <LostBar workspace={workspace} info={info.read_only()} />
                     <ArtifactBar workspace={workspace} info={info.read_only()} />
                     <DeletedBar workspace={workspace} info={info.read_only()} />
                     <UnreadableBar workspace={workspace} info={info.read_only()} />
@@ -305,7 +304,7 @@ pub(crate) fn BlockPanel(
                     </ListItem>
                 </Show>
             </List>
-        </Frame>
+        </SaidLost>
     }
 }
 
@@ -382,8 +381,14 @@ fn DockedBlockTab(
     on_history: Option<Callback<()>>,
     bar: BuildFn<NodeId>,
 ) -> NodeId {
-    let ChildDockTab { menu, body, owner } = docked;
+    let ChildDockTab {
+        menu,
+        body,
+        owner,
+        aside,
+    } = docked;
     let own = owner.is_none();
+    let (outer, in_session) = (info, session);
     let on_history = on_history.filter(|_| own);
     let (info, session) = match owner {
         None => (info, session),
@@ -407,20 +412,26 @@ fn DockedBlockTab(
             }),
         }
     }));
+    // A document with a dock of its own says it once, over its page, for all it holds.
+    let lost = match in_session {
+        true => info,
+        false => outer,
+    };
     view! {
-        <List spacing=Space::None>
-            {(!session).then(|| view! {
-                <LostBar workspace={workspace} info={info} />
-                <ArtifactBar workspace={workspace} info={info} />
-                <DeletedBar workspace={workspace} info={info} />
-                <UnreadableBar workspace={workspace} info={info} />
-                <LinkedBar workspace={workspace} info={info} />
-            })}
-            <TabBar bar={move || bar.call()} own />
-            <ListItem grow=1.0>
-                <Layers @test_id={"workspace.block"}>{body}</Layers>
-            </ListItem>
-        </List>
+        <SaidLost workspace={workspace} info={lost} shown={!session && !aside}>
+            <List spacing=Space::None>
+                {(!session).then(|| view! {
+                    <ArtifactBar workspace={workspace} info={info} />
+                    <DeletedBar workspace={workspace} info={info} />
+                    <UnreadableBar workspace={workspace} info={info} />
+                    <LinkedBar workspace={workspace} info={info} />
+                })}
+                <TabBar bar={move || bar.call()} own />
+                <ListItem grow=1.0>
+                    <Layers @test_id={"workspace.block"}>{body}</Layers>
+                </ListItem>
+            </List>
+        </SaidLost>
     }
 }
 

@@ -1145,30 +1145,42 @@ pub(crate) fn bridge_child_dock(
         },
     );
     let bars = Rc::clone(&docks);
-    let body = RenderFn::new(move |ChildBody { shown, of, owner }: ChildBody| {
-        if let (BodyOf::Bar, Some(shown)) = (of, shown.clone()) {
-            let body = view! {
-                <DockTabBody editor shown={Some(shown.clone())} />
-            };
-            let docks = Rc::clone(&bars);
-            return view! {
-                <DockBarRoom docks heard=pushed shown body />
-            };
-        }
-        let menu = (of == BodyOf::Tab)
-            .then(|| tab_menu(Rc::clone(&bars), pushed, run_actions(editor), shown.clone()));
-        let body = view! {
-            <DockTabBody editor shown />
-        };
-        match (menu, docked_tab) {
-            (None, _) => body,
-            (Some(menu), Some(framed)) => framed.call(ChildDockTab { menu, body, owner }),
-            (Some(menu), None) => {
-                dock_menu(menu);
-                body
+    let body = RenderFn::new(
+        move |ChildBody {
+                  shown,
+                  of,
+                  owner,
+                  aside,
+              }: ChildBody| {
+            if let (BodyOf::Bar, Some(shown)) = (of, shown.clone()) {
+                let body = view! {
+                    <DockTabBody editor shown={Some(shown.clone())} />
+                };
+                let docks = Rc::clone(&bars);
+                return view! {
+                    <DockBarRoom docks heard=pushed shown body />
+                };
             }
-        }
-    });
+            let menu = (of == BodyOf::Tab)
+                .then(|| tab_menu(Rc::clone(&bars), pushed, run_actions(editor), shown.clone()));
+            let body = view! {
+                <DockTabBody editor shown />
+            };
+            match (menu, docked_tab) {
+                (None, _) => body,
+                (Some(menu), Some(framed)) => framed.call(ChildDockTab {
+                    menu,
+                    body,
+                    owner,
+                    aside,
+                }),
+                (Some(menu), None) => {
+                    dock_menu(menu);
+                    body
+                }
+            }
+        },
+    );
     host_child(docks, pushed, child.read_only(), link, body);
 }
 
