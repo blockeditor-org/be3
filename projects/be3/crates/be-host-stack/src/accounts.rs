@@ -449,8 +449,7 @@ fn invitation_of(link: be_block_protocol::Link) -> Result<Invitation, AccountErr
     }
 }
 
-#[derive(Clone, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, PartialEq)]
 pub struct AgentCredentials {
     pub name: String,
     pub server: String,

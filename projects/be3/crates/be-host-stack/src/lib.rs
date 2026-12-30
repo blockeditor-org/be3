@@ -190,8 +190,7 @@ impl Config {
     }
 }
 
-#[derive(Clone, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, PartialEq)]
 pub struct Content {
     pub content_type: Uuid,
     /// Behind an `Arc`, so copying a `Seen` to hand it over copies no open block's content.
@@ -396,7 +395,7 @@ struct Stack {
     /// The account's own name as the server gave it at sign-in, which this device puts on the
     /// cards it hands its contacts (`Config::display_name`).
     name: String,
-    commands: Option<worker::CommandPost>,
+    commands: Option<tokio::sync::mpsc::UnboundedSender<Command>>,
     nudges: Option<nudge::Nudges>,
     held: std::collections::HashSet<Uuid>,
     /// The blocks whose version status each owner shows (`want_versions`).
@@ -405,8 +404,6 @@ struct Stack {
     handover: Arc<seen::Handover>,
     /// The worker's `Seen` as last taken from `handover`.
     base: Arc<Seen>,
-    /// What each reply the page is waiting on calls back, by its number (`replies::expect`).
-    waiting: std::collections::HashMap<u64, replies::Waiting>,
     /// What the page reads: `base`, with the page's edits the worker had not applied by then
     /// laid over it again.
     view: Arc<Seen>,
@@ -465,14 +462,10 @@ impl Stack {
                 }
             });
         }
-        let answers = told.answers.into_iter().filter_map(|(id, answer)| {
-            let waiting = self.waiting.remove(&id)?;
-            Some((waiting, answer))
-        });
         Taken {
             moved: Some(moved),
             changes: told.changes,
-            answers: answers.collect(),
+            answers: told.answers,
             notices: told.notices,
         }
     }
@@ -547,7 +540,7 @@ struct Taken {
     /// How far what the worker handed over moved, none if it handed over nothing.
     moved: Option<seen::Moved>,
     changes: Changes,
-    answers: Vec<(replies::Waiting, Option<Vec<u8>>)>,
+    answers: Vec<replies::Answer>,
     notices: Vec<seen::Notice>,
 }
 
@@ -557,8 +550,8 @@ impl Taken {
             notice.show();
         }
         changes::deliver(self.changes);
-        for (waiting, answer) in self.answers {
-            waiting(answer.as_deref());
+        for answer in self.answers {
+            answer();
         }
     }
 }
@@ -820,7 +813,7 @@ pub fn start(config: Config) {
     // A stack starts for an organization nobody said yet the account is a guest of: what was
     // said for one before (`set_guest`) goes with it.
     set_guest(false);
-    let (commands, receiver) = worker::command_channel();
+    let (commands, receiver) = tokio::sync::mpsc::unbounded_channel();
     let (nudges, nudged) = nudge::channel();
     let sent = Arc::new(AtomicUsize::new(0));
     let handover = Arc::new(seen::Handover::default());
@@ -881,7 +874,6 @@ pub fn start(config: Config) {
         versioned: std::collections::HashMap::new(),
         handover,
         base: Arc::default(),
-        waiting: std::collections::HashMap::new(),
         view: Arc::new(Seen::default()),
         edits: Vec::new(),
         edited: 0,
@@ -971,7 +963,6 @@ fn stop_now() {
             }
         }
         drop(kept);
-        // What still waits on a reply hears none, as it would if the worker dropped it.
         drop(stack);
         taken.tell();
     }
@@ -1188,8 +1179,7 @@ pub fn hold(block: Uuid, content_type: Uuid) {
 }
 
 /// What a container's type did with a child change (`change_child`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ChildAnswer {
     Made,
     Refused(Refusal),
@@ -1198,8 +1188,7 @@ pub enum ChildAnswer {
 }
 
 /// Why a container's type did not make a child change.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Refusal {
     /// The type does not take it.
     Type,
@@ -2157,24 +2146,22 @@ fn unsent_in_row(row: Uuid) -> Vec<Uuid> {
 }
 
 fn send(command: Command) {
-    let held = stack().lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(stack) = held.as_ref() else {
-        return;
-    };
-    let Some(commands) = &stack.commands else {
-        return;
-    };
-    let quiet = command.changes_nothing();
-    stack.sent.fetch_add(1, Ordering::AcqRel);
-    if quiet {
-        stack.quiet_sent.fetch_add(1, Ordering::AcqRel);
-    }
-    if commands.send(command).is_err() {
+    // A command the worker does not take is dropped once the stack is let go of, as what its
+    // reply holds may do anything as it goes.
+    let _unsent = with_stack(|stack| {
+        let commands = stack.commands.as_ref()?;
+        let quiet = command.changes_nothing();
+        stack.sent.fetch_add(1, Ordering::AcqRel);
+        if quiet {
+            stack.quiet_sent.fetch_add(1, Ordering::AcqRel);
+        }
+        let unsent = commands.send(command).err()?;
         stack.sent.fetch_sub(1, Ordering::AcqRel);
         if quiet {
             stack.quiet_sent.fetch_sub(1, Ordering::AcqRel);
         }
-    }
+        Some(unsent)
+    });
 }
 
 /// Lays `edits` over what the page reads at once, and sends them to the worker, which applies
@@ -3301,8 +3288,7 @@ type MembersReply = Box<dyn FnOnce(Result<MemberList, String>) + Send>;
 /// The organization's members, and those of them no record in its log signed in
 /// (`Peer::unsigned_members`): every such member, to an administrator. A person signs in as they
 /// accept an invitation, so one listed here is a member the server added on its own.
-#[derive(Clone, Debug, Default, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, Default)]
 pub struct MemberList {
     pub members: Vec<be_block_protocol::Member>,
     pub unsigned: Vec<Uuid>,
@@ -3425,8 +3411,7 @@ pub fn is_own_invitation(
 }
 
 /// An invitation in the organization's invite list.
-#[derive(Clone, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, PartialEq)]
 pub struct Invite {
     pub id: Uuid,
     /// Who made it.

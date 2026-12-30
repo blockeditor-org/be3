@@ -29,12 +29,10 @@ pub use replicas::{
     NotSearched, Owing, Replicas, Searched,
 };
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Conflict {
     pub ours: CommitId,
     pub theirs: CommitId,
-    #[schema(with = u64)]
     pub count: usize,
 }
 

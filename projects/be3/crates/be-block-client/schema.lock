@@ -498,13 +498,6 @@ struct OpenEdits
   8 carried
   9 positions
 
-struct OpenedNotification
-  1 organization
-  2 block
-  3 sender
-  4 sent
-  5 text
-
 struct OwnContact
   frozen from 5
   1 card
@@ -618,31 +611,12 @@ struct Unsealed
   5 redacts
   6 said
 
-enum Unsendable
-  1 SetAside
-  2 Entries
-  3 Damaged
-
 struct Unsent
   frozen from 5
   1 head
   2 since
   3 ops
   4 refused
-
-struct UnsentBlock
-  1 block
-  2 head
-  3 commits
-  4 since
-  5 retired offerable
-  6 refused
-  7 kept_edits
-  8 name
-  9 belongs_to
-  10 access
-  11 entries
-  12 made_in
 
 struct Waiting
   1 order
