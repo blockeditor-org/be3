@@ -7,7 +7,7 @@ use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::KeyPhase;
-use beui_view::types::{Key, KeyPress};
+use beui_view::types::{Key, KeyPress, PointerPress};
 
 use crate::roving::{
     CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingFocus, RovingLayout,
@@ -21,11 +21,11 @@ use crate::{TextAreaGeometry, TextRowHandle};
 pub struct SearchListRowHandle {
     pub highlighted: Memo<bool>,
     pub enabled: Memo<bool>,
-    pub hovered: ReadSignal<bool>,
 }
 
 struct SearchListRoot<K: 'static> {
     search: NodeRef,
+    query: Signal<String>,
     shown: Memo<Vec<K>>,
     enabled: Func<K, bool>,
     highlighted: Signal<Option<K>>,
@@ -34,7 +34,8 @@ struct SearchListRoot<K: 'static> {
     quiet: Stored<RefCell<Option<K>>>,
     /// The row highlighted for being the first, until the person highlights one.
     first: Stored<RefCell<Option<K>>>,
-    gridded: Memo<bool>,
+    /// Whether the person moved the highlight since they last typed.
+    moved: StoredCell<bool>,
     highlight: Selector<Option<K>>,
     on_select: Callback<K>,
     pending: Memo<bool>,
@@ -87,6 +88,7 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
     /// Highlights the row the person went to, which stays so as other rows come.
     fn highlight_theirs(&self, key: K) {
         *self.first.value().borrow_mut() = None;
+        self.moved.set(true);
         self.highlight_quietly(Some(key));
     }
 
@@ -106,40 +108,42 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
         }
     }
 
-    /// The field's arrow, page, Home and End keys, which move the highlight through the
-    /// rows' `Roving` (a column, or rows of a grid as laid out), from the first enabled row
-    /// (the last for End) when nothing is highlighted. With Shift, or no row to go to, they are
-    /// the field's own.
+    /// The field's arrow and page keys, which move the highlight through the rows as they are laid
+    /// out (`RovingLayout::Wrapped`), from the first enabled one when nothing is highlighted. With
+    /// Shift, or no row to go to, they are the field's own, and so are Left and Right where the
+    /// highlighted row is not one of a grid, or once something is typed until the person moves
+    /// the highlight.
     fn navigate(&self, press: KeyPress) -> bool {
         let modifiers = press.modifiers;
         if !press.pressed || modifiers.ctrl || modifiers.alt || modifiers.shift {
             return false;
         }
-        let gridded = self.gridded.get_untracked();
-        let moves = (gridded && matches!(press.key, Key::ArrowLeft | Key::ArrowRight))
-            || matches!(
-                press.key,
-                Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp | Key::Home | Key::End
-            );
-        if !moves {
-            return false;
-        }
-        let navigation = Navigation::new(match gridded {
-            true => RovingLayout::Wrapped,
-            false => RovingLayout::Column,
-        });
         let choosable = self.choosable();
-        let (Some(first), Some(last)) = (choosable.first(), choosable.last()) else {
-            return false;
-        };
         let from = self
             .highlighted
             .get_untracked()
             .filter(|key| choosable.contains(key));
+        let moves = match press.key {
+            Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp => !choosable.is_empty(),
+            Key::ArrowLeft | Key::ArrowRight => {
+                let typed = self.query.with_untracked(|query| !query.is_empty());
+                let theirs = !typed || self.moved.get();
+                theirs
+                    && from
+                        .as_ref()
+                        .is_some_and(|from| self.roving.is_gridded(from))
+            }
+            _ => false,
+        };
+        if !moves {
+            return false;
+        }
         let to = match from {
-            Some(from) => self.roving.target(&from, press.key, navigation),
-            None if press.key == Key::End => Some(last.clone()),
-            None => Some(first.clone()),
+            Some(from) => {
+                let navigation = Navigation::new(RovingLayout::Wrapped);
+                self.roving.target(&from, press.key, navigation)
+            }
+            None => choosable.first().cloned(),
         };
         if let Some(key) = to {
             self.highlight_theirs(key.clone());
@@ -154,8 +158,10 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
 /// [`SearchListRow`] for each key.
 ///
 /// The keyboard stays in the field, which names the highlighted row as its active descendant:
-/// Up, Down, Page Up, Page Down, Home and End move the highlight, Left and Right too while the
-/// rows are `gridded`, and Enter chooses the highlighted row.
+/// Up, Down, Page Up and Page Down move the highlight, Left and Right too among rows laid out
+/// beside each other, and Enter chooses the highlighted row. The pointer moves the same highlight as
+/// it moves, and leaves it where it was. Once something is typed Left and Right move the caret,
+/// until the highlight is moved again.
 #[component]
 pub fn SearchList<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<SearchListApi<K>>,
@@ -164,9 +170,6 @@ pub fn SearchList<K>(
     rank: Func<String, Vec<K>>,
     enabled: Option<Func<K, bool>>,
     #[prop(default = true)] highlight_first: bool,
-    /// Whether the rows are laid out in a grid rather than a column.
-    #[prop(default = false)]
-    gridded: Prop<bool>,
     on_select: Callback<K>,
     #[prop(default = false)] focused: Prop<bool>,
     on_focus_change: Callback<bool>,
@@ -199,6 +202,7 @@ where
     );
     let state = SearchListRoot {
         search: NodeRef::new(),
+        query,
         shown,
         enabled,
         highlighted,
@@ -206,13 +210,17 @@ where
         active: create_signal(None),
         quiet: store(RefCell::default()),
         first: store(RefCell::default()),
-        gridded: gridded.memo(),
+        moved: StoredCell::new(false),
         highlight: create_selector(move || highlighted.get()),
         on_select,
         pending: pending.memo(),
     };
     api.fill(SearchListApi(state));
     provide_context(state);
+    create_effect(move || {
+        query.with(|_| ());
+        state.moved.set(false);
+    });
 
     let searched = store(RefCell::new(query.get_untracked()));
     create_effect(move || {
@@ -403,18 +411,13 @@ where
             selected={move || Some(selected.get())}
             toggled
             on_click={move || state.choose(click_key.clone())}
-        >|handle: CompositeEntryHandle| {
-            let (hovered, pointed) = (handle.hovered, handle.pointed);
-            create_effect(move || {
-                if pointed.get() && enabled.get_untracked() {
-                    untrack(|| state.highlight_theirs(hover_key.clone()));
+            on_point={move |_: PointerPress| {
+                if enabled.get_untracked() {
+                    state.highlight_theirs(hover_key.clone());
                 }
-            });
-            face.call(SearchListRowHandle {
-                highlighted,
-                enabled,
-                hovered,
-            })
+            }}
+        >|_: CompositeEntryHandle| {
+            face.call(SearchListRowHandle { highlighted, enabled })
         }</CompositeEntry>
     };
     let active = state.active;

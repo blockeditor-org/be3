@@ -236,8 +236,20 @@ reactive effect over the registry, the focus and each action's label, enabled
 and checked state), and runs one asked for by id (`Actions::request_in`, `ctx.actions()`)
 whether or not a driver is attached. It, `styled::SearchList` (inline, no
 overlay), `styled::SearchResults` and `Select` are built on `unstyled::SearchList`, whose field keeps
-the keyboard: Up, Down, Page Up, Page Down, Home and End (Left and Right too in a grid) move the
-highlight and Enter chooses it. With Shift, or while nothing matches, those keys are the field's. A menu is described once as
+the keyboard: Up, Down, Page Up and Page Down move the highlight and Enter chooses it. Left and
+Right move it too where the highlighted row has others laid out beside it, and stop at its row's
+ends; Up and Down keep the column the walk began in. Once something is typed Left and Right are the
+caret's, until Up, Down or the pointer moves the highlight again. Home and End, those keys with
+Shift, and all of them while nothing matches are the field's.
+
+A list and a menu have one highlight, in one colour (`highlight`, a hover's), which the pointer and
+the keys both move and Enter takes. The pointer moves it only as it moves itself
+(`CompositeEntry`'s `on_point`): one that rests lights nothing while the keys walk on, and what it
+leaves stays highlighted. The row a submenu is open of stays so while the keyboard is in that. What
+is chosen of several is told by its mark, not by a colour. In a menu's sheet a press highlights
+nothing.
+
+A menu is described once as
 `MenuNode`s; `<MenuNodes nodes />` renders it, and `add_to_menu` adds to the
 enclosing `menu_scope()`, which an editor frame opens around its editor's view and
 hands its host. A scope, not the document: one document holds every editor an app

@@ -3,7 +3,7 @@ use crate::reactive::*;
 use crate::styled::*;
 
 #[test]
-fn moving_off_a_context_menu_item_clears_its_highlight() {
+fn moving_off_a_context_menu_item_leaves_its_highlight() {
     let _root = crate::reactive::RootScope::new();
     let region = NodeRef::new();
     let (document, [menu]) = toolbar_of(move || {
@@ -59,23 +59,23 @@ fn moving_off_a_context_menu_item_clears_its_highlight() {
     harness.frame(Vec::new());
 
     assert!(
-        !harness
+        harness
             .document()
             .api::<unstyled::CompositeEntryApi>(copy)
             .focused()
             .get(),
-        "the row the pointer left is no longer highlighted"
+        "the row the pointer left is still the one highlighted"
     );
 
     harness.key(Key::ArrowDown, Modifiers::NONE);
     harness.frame(Vec::new());
 
     assert!(
-        harness
+        !harness
             .document()
             .api::<unstyled::CompositeEntryApi>(copy)
             .focused()
             .get(),
-        "the keyboard still walks the menu from its top"
+        "and the keyboard goes on from it"
     );
 }

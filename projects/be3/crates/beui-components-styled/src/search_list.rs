@@ -46,7 +46,6 @@ pub fn SearchList(
 ) -> NodeId {
     let search_accessibility = search_node(label);
     let columns = create_memo(move || columns.get().max(1));
-    let gridded = create_memo(move || columns.get() > 1);
     let list_height = create_memo(move || list_height.get().px());
     view! {
         <CommandPaletteList
@@ -54,7 +53,6 @@ pub fn SearchList(
             items
             query
             highlighted
-            gridded
             focused
             search_accessibility
             on_select
@@ -173,8 +171,16 @@ where
     let size = RowSize::here();
     view! {
         <unstyled::SearchListRow key label>|row: SearchListRowHandle|
-            <RowFace hovered={row.hovered} selected={row.highlighted} size>{children}</RowFace>
+            <RowFace hovered={row.highlighted} size>{children}</RowFace>
         </unstyled::SearchListRow>
+    }
+}
+
+/// What is behind the one item of a list or a menu that the pointer or the keys went to last.
+pub(crate) fn highlight(highlighted: bool) -> ColorRole {
+    match highlighted {
+        true => ColorRole::State(StateShade::Hover),
+        false => ColorRole::None,
     }
 }
 
@@ -239,17 +245,11 @@ fn TileFace(handle: CommandPaletteRowHandle) -> NodeId {
         image,
         disabled,
         highlighted,
-        hovered,
         ..
     } = handle;
     let truncated = create_signal(false);
     let pictured = create_memo(move || image.with(Option::is_some));
-    let fill = create_memo(move || match (highlighted.get(), hovered.get()) {
-        (true, true) => ColorRole::State(StateShade::PickedHover),
-        (true, false) => ColorRole::Picked,
-        (false, true) => ColorRole::State(StateShade::Hover),
-        (false, false) => ColorRole::None,
-    });
+    let fill = create_memo(move || highlight(highlighted.get()));
     let color = create_memo(move || match disabled.get() {
         true => TextColor::Muted,
         false => TextColor::Default,

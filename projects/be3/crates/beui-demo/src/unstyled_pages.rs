@@ -1043,12 +1043,9 @@ fn MenuCard() -> NodeId {
 #[component]
 fn MenuRow(handle: MenuRowHandle) -> NodeId {
     let MenuRowHandle {
-        label,
-        pointed,
-        focused,
-        ..
+        label, highlighted, ..
     } = handle;
-    let fill = create_memo(move || match pointed.get() || focused.get() {
+    let fill = create_memo(move || match highlighted.get() {
         true => ColorRole::State(StateShade::Hover),
         false => ColorRole::None,
     });

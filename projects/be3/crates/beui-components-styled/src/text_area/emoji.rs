@@ -1,6 +1,7 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
 use crate::list::List;
+use crate::search_list::highlight;
 use crate::text::{Text, TextColor, TextSize};
 use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_components_unstyled::{CompletionMenu, CompletionRowHandle};
@@ -49,10 +50,7 @@ fn EmojiRow(handle: CompletionRowHandle) -> NodeId {
         highlighted,
         ..
     } = handle;
-    let fill = create_memo(move || match highlighted.get() {
-        true => ColorRole::Picked,
-        false => ColorRole::None,
-    });
+    let fill = create_memo(move || highlight(highlighted.get()));
     view! {
         <Frame fill={fill} radius=Radius::Md padding={Padding::symmetric(Space::Md, Space::Xs2)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>

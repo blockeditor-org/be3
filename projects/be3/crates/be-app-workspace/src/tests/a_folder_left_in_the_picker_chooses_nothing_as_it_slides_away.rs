@@ -19,7 +19,7 @@ fn a_folder_left_in_the_picker_chooses_nothing_as_it_slides_away() {
         fixture.test.click(format!("picker.folder.{}", places.q4));
         fixture.test.settle();
         assert!(fixture.says("New in Q4"));
-        fixture.test.key(Key::ArrowDown, Modifiers::NONE);
+        fixture.test.key(Key::ArrowRight, Modifiers::NONE);
 
         fixture.test.step(vec![Input::Back(BackGesture::Invoked)]);
         fixture.test.step(Vec::new());

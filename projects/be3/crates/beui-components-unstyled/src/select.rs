@@ -25,7 +25,8 @@ pub struct SelectTriggerHandle {
 pub struct SelectOptionHandle {
     pub label: Memo<String>,
     pub highlighted: Memo<bool>,
-    pub hovered: ReadSignal<bool>,
+    /// Whether it is the one chosen.
+    pub chosen: Memo<bool>,
 }
 
 /// A select's options by their keys. An option keeps its key for as long as it lives, so the same
@@ -102,9 +103,8 @@ impl SelectRoot {
 ///
 /// Opening it focuses the search field; typing narrows the options to those it matches. Up, Down,
 /// Home and End on the closed trigger open it with the highlight moved that way. In the popup,
-/// Up/Down move the highlight without moving the search field's caret, Page
-/// Up/Down a page of the list, and Home/End reach the first and last shown
-/// option; Enter picks the highlighted one and closes. Escape or a press outside
+/// Up/Down move the highlight without moving the search field's caret, and Page
+/// Up/Down a page of the list; Enter picks the highlighted one and closes. Escape or a press outside
 /// closes without changing the selection and returns the focus to the trigger.
 ///
 /// `selected` holds the chosen option's value; a value no option holds shows
@@ -283,16 +283,13 @@ pub fn SelectOption(
 ) -> NodeId {
     let root = SelectRoot::of("SelectOption");
     let label = create_memo(move || root.label_of.call(key));
+    let chosen = create_memo(move || root.chosen.get() == Some(key));
     let option = view! {
-        <SearchListRow
-            key
-            label
-            selected={move || root.chosen.get() == Some(key)}
-        >|row: SearchListRowHandle| {
+        <SearchListRow key label selected={chosen}>|row: SearchListRowHandle| {
             face.call(SelectOptionHandle {
                 label,
                 highlighted: row.highlighted,
-                hovered: row.hovered,
+                chosen,
             })
         }</SearchListRow>
     };
