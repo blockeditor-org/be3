@@ -101,9 +101,19 @@ impl<'a> CanvasReader<'a> {
         Canvas::is_group(self.content, id)
     }
 
+    pub fn is_frame(&self, id: Uuid) -> bool {
+        let shape = (self.content.fields_of(ObjectId::from_uuid(id))).field(Entity::SHAPE);
+        shape == Some(CanvasShape::Frame)
+    }
+
     /// Puts `entity`, not on the canvas yet, into `holder`, where it shows.
     pub fn put_into(&self, entity: &mut CanvasEntity, holder: Uuid) {
         entity.put_within(self.within(Some(holder)));
+    }
+
+    /// Where the place of `holder` is on the canvas.
+    pub fn origin(&self, holder: Uuid) -> CanvasPoint {
+        self.within(Some(holder)).origin()
     }
 
     /// What `holder`, or the canvas itself, makes of what it holds.
@@ -114,25 +124,28 @@ impl<'a> CanvasReader<'a> {
         if let Some(within) = self.holders.borrow().get(&holder) {
             return *within;
         }
-        let within = self.placed(holder).unwrap_or_default();
+        let around = Canvas::holder_of(self.content, holder).map(|around| self.within(around));
+        let within = around.map_or_else(CanvasWithin::default, |around| {
+            around.holding(self.alone(holder))
+        });
         self.holders.borrow_mut().insert(holder, within);
         within
     }
 
-    /// What `holder` makes of what it holds, by its place alone: its box may be around that.
-    fn placed(&self, holder: Uuid) -> Option<CanvasWithin> {
+    /// What `holder` makes of what it holds whatever it is in, by its place alone: its box may be
+    /// around that.
+    pub fn alone(&self, holder: Uuid) -> CanvasWithin {
         let object = ObjectId::from_uuid(holder);
         let fields = self.content.fields_of(object);
         let holder = CanvasEntity {
             position: fields.field(Entity::POSITION).0,
             rotation: fields.field(Entity::ROTATION).0,
-            within: self.within(Canvas::holder_of(self.content, holder)?),
             hidden: fields.field(Entity::HIDDEN),
             locked: fields.field(Entity::LOCKED),
             misread: self.content.tree().misread(object),
             ..CanvasEntity::blank(holder, CanvasShape::Group)
         };
-        Some(holder.settled().holds())
+        holder.settled().holds()
     }
 
     /// The box around the points of the entity `id` and what it holds, if it is of a kind this
