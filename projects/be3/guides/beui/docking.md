@@ -273,13 +273,13 @@ page above it (the workspace's notice that a block is linked elsewhere, or delet
 down the page starts (`dock_page_top`), and the bars float below that. The root says so of each body by
 where the session placed the joined dock's tab in it (`Children::docked_page_tops`).
 
-A stacked dock builds the page back leads to beneath the one shown, and shows it there, covered, until what it holds opened (`dock_opening`, by which a panel says something of
+A stacked dock builds the page back leads to beneath the one shown, and shows it there, covered, until what it holds opened (`dock_opening`, by which a panel, a tab's or a bar's, says something of
 it opens only while shown); then it is hidden like any tab, so it costs no frames and going back shows
 it at once, also in a dock restored on another page.
 
 A page opened in a stacked dock slides in over the one it was opened from, from the frame it is opened
 in, while what it holds opens (`arriving.rs`). Its body and its menu come once the page is whole
-(`State::whole`), in place wherever the slide is; until then a cover takes its presses, a plate where the dock
+(`State::whole`), its bars too, in place wherever the slide is; until then a cover takes its presses, a plate where the dock
 is glass, so that the bar shows it and not the page beneath. One still opening
 as it comes to rest says that it loads, and a moment later (`LOADING_GRACE`) is uncovered as it is, for
 its app to say what it waits for. The dock's bar stays still over the pages: what it holds of each

@@ -315,7 +315,7 @@ pub fn dock_menu_items(menus: ReadSignal<DockMenus>, tab: Option<TabId>) -> Vec<
         .unwrap_or_default()
 }
 
-/// The tabs whose panels hold something yet to open, by what does (`dock_opening`).
+/// The tabs and bars whose panels hold something yet to open, by what does (`dock_opening`).
 pub type DockOpenings = Vec<(TabId, u64)>;
 
 #[derive(Clone, Copy)]
@@ -324,7 +324,7 @@ pub struct DockTabOpening {
     pub openings: Signal<DockOpenings>,
 }
 
-/// Tells the dock that the enclosing tab's panel holds something that opens only while it is shown (a
+/// Tells the dock that the enclosing tab's or bar's panel holds something that opens only while it is shown (a
 /// child block's editor), while `opens`: a page that back leads to is shown until it opened.
 pub fn dock_opening(opens: Memo<bool>) {
     let Some(DockTabOpening { tab, openings }) = use_context::<DockTabOpening>() else {

@@ -1145,13 +1145,23 @@ impl State {
         self.panels.with(|panels| !panels.contains_key(&tab)) || self.opening(tab)
     }
 
-    /// Whether the page of the stack that shows `tab` has its whole picture.
+    /// Whether the page of the stack that shows `tab` has its whole picture, its bars with it.
     fn whole(&self, tab: TabId) -> bool {
         self.state.with(|state| state.fullscreen() == Some(tab))
-            || self
+            || (!self
                 .page_tabs(tab)
                 .into_iter()
-                .all(|tab| !self.unopened(tab))
+                .any(|tab| self.unopened(tab))
+                && !self.page_bars(tab).into_iter().any(|bar| self.opening(bar)))
+    }
+
+    /// The bars seen around the page of the stack that shows `tab`.
+    fn page_bars(&self, tab: TabId) -> Vec<TabId> {
+        self.state.with(|state| {
+            let owners = state.page_owners(tab).into_iter();
+            let bars = owners.flat_map(|owner| state.bars_of(Some(owner)));
+            bars.filter(|bar| !state.is_bar_hidden(*bar)).collect()
+        })
     }
 
     /// The tabs seen on the page of the stack that shows `tab`: of a joined editor its stage, and
