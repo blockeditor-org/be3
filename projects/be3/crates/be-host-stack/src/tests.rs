@@ -1185,7 +1185,9 @@ fn add_kept<S: be_block_store::ObjectStore>(
 ) {
     let kept_through = || {
         let kept = peer.open_edits(block);
-        kept.map_or(0, |(kept, _)| kept.numbering.number(kept.edits.len() as u64))
+        kept.map_or(0, |(kept, _)| {
+            kept.numbering.number(kept.edits.len() as u64)
+        })
     };
     let before = kept_through();
     add(block, by);
