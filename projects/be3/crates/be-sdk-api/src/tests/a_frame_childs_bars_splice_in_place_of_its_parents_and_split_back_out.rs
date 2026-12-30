@@ -52,6 +52,8 @@ fn a_frame_childs_bars_splice_in_place_of_its_parents_and_split_back_out() {
         ],
         "the parent's bars on the taken tab go, the child's join that tab"
     );
+    let lent: Vec<bool> = spliced.bars.iter().map(|bar| bar.lent).collect();
+    assert_eq!(lent, [false, true], "the child's own dock shows them yet");
 
     let mut nested = inner.clone();
     nested.splice_bars(None, ChildId(3), "inner", &inner);
