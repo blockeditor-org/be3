@@ -727,7 +727,7 @@ impl Root for Database {
         };
         Some(
             document
-                .referencing(ObjectId::ROOT, Self::ROWS, old)
+                .referencing::<DatabaseRow>(old)
                 .iter()
                 .flat_map(|row| {
                     let values = row.values.iter().filter_map(|(field, value)| {

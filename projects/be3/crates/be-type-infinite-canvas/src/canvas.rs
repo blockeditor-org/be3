@@ -1503,7 +1503,7 @@ impl Root for Canvas {
             ChildChange::Delete(old) => {
                 let mut changes = Vec::new();
                 let mut gone = Vec::new();
-                for held in document.referencing(ObjectId::ROOT, Self::ENTITIES, old) {
+                for held in document.referencing::<Entity>(old) {
                     if held.block == Some(BlockRef(old)) {
                         gone.push(held.id.as_uuid());
                         continue;
@@ -1526,7 +1526,7 @@ impl Root for Canvas {
             }
             ChildChange::Replace { old, new } => {
                 let mut changes = Vec::new();
-                for held in document.referencing(ObjectId::ROOT, Self::ENTITIES, old) {
+                for held in document.referencing::<Entity>(old) {
                     if held.block == Some(BlockRef(old)) {
                         changes.push(Entity::BLOCK.set(held.id, &Some(BlockRef(new))));
                     }

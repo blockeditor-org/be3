@@ -554,7 +554,7 @@ impl Root for DatabaseSchema {
             return None;
         };
         let mut edit = Edit::default();
-        for field in document.referencing(ObjectId::ROOT, Self::FIELDS, old) {
+        for field in document.referencing::<SchemaField>(old) {
             if field.links_to == Some(BlockRef(old)) {
                 let field = field.id.as_uuid();
                 edit.0.extend(Self::set_links_to(field, Some(new)).0);

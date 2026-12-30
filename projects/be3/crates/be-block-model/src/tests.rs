@@ -160,6 +160,7 @@ mod painting_outside_a_grid_or_with_the_wrong_cell_size_changes_nothing;
 mod properties_kept_for_a_newer_build_merge_key_by_key;
 mod puts_to_different_keys_at_once_both_land;
 mod random_edits_from_several_clients_converge_on_one_tree;
+mod reading_one_object_alone_leaves_out_what_it_holds_of_its_kind;
 mod redo_leaves_a_field_someone_else_changed_after_the_undo;
 mod removals_are_kept_in_memory_and_never_saved;
 mod removing_a_column_while_the_other_side_moves_a_card_out_of_it_keeps_only_that_card;
@@ -179,6 +180,7 @@ mod stored_parts_are_found_by_place_and_checked;
 mod strokes_into_different_grids_undo_separately;
 mod text_changed_on_different_lines_on_each_side_merges_cleanly;
 mod text_changed_on_the_same_line_on_each_side_conflicts_with_markers;
+mod the_objects_that_name_a_block_are_found_at_any_depth;
 mod the_same_value_put_under_a_key_on_both_sides_merges_without_a_conflict;
 mod three_cards_move_in_one_change_and_undo_puts_them_back;
 mod two_inserts_after_the_same_card_at_once_both_land_after_it;
@@ -222,6 +224,20 @@ struct Column {
 struct Card {
     text: String,
     done: bool,
+}
+
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct Crate {
+    shows: Option<BlockRef>,
+    notes: List<Tag>,
+    shelves: List<Crate>,
+}
+
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct Tag {
+    about: Option<BlockRef>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]

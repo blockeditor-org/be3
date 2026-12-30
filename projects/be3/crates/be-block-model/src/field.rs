@@ -4,7 +4,7 @@ use be_wasm_schema::{Decode, Encode, Schema};
 
 use crate::stored::{decode, encode};
 use crate::{
-    Anchor, Change, Encoded, Items, Misread, Model, Object, ObjectId, Place, Shape, Tree, Value,
+    Anchor, Change, Encoded, Items, Misread, Model, Object, ObjectId, Place, Reading, Shape, Value,
     schema,
 };
 
@@ -30,10 +30,10 @@ pub trait Field: Sized {
 
     fn shape() -> Shape;
 
-    fn read(tree: &Tree, value: &Value) -> Self;
+    fn read(reading: Reading<'_>, value: &Value) -> Self;
 
-    fn reread(self, tree: &Tree, value: &Value) -> Self {
-        Self::read(tree, value)
+    fn reread(self, reading: Reading<'_>, value: &Value) -> Self {
+        Self::read(reading, value)
     }
 
     fn write(&self, owner: ObjectId, field: u16, out: &mut Vec<(ObjectId, Object)>) -> Value;
@@ -83,7 +83,7 @@ impl<T: Register> Field for T {
         }
     }
 
-    fn read(_tree: &Tree, value: &Value) -> Self {
+    fn read(_reading: Reading<'_>, value: &Value) -> Self {
         match value {
             Value::Register(bytes) => decode(bytes).unwrap_or_default(),
             _ => T::default(),
@@ -127,8 +127,8 @@ impl<T: Register> Field for Placed<T> {
         }
     }
 
-    fn read(tree: &Tree, value: &Value) -> Self {
-        Self(T::read(tree, value))
+    fn read(reading: Reading<'_>, value: &Value) -> Self {
+        Self(T::read(reading, value))
     }
 
     fn write(&self, owner: ObjectId, field: u16, out: &mut Vec<(ObjectId, Object)>) -> Value {
@@ -162,7 +162,7 @@ impl Field for Count {
         Shape::Count
     }
 
-    fn read(_tree: &Tree, value: &Value) -> Self {
+    fn read(_reading: Reading<'_>, value: &Value) -> Self {
         match value {
             Value::Count(count) => Self(*count),
             _ => Self(0),
@@ -270,16 +270,19 @@ impl<T: Model> Field for List<T> {
         Shape::List(T::kind)
     }
 
-    fn read(tree: &Tree, value: &Value) -> Self {
+    fn read(reading: Reading<'_>, value: &Value) -> Self {
         let Value::List(ids) = value else {
             return Self::default();
         };
+        if reading.leaves_out::<T>() {
+            return Self::default();
+        }
         Self {
             items: ids
                 .iter()
                 .map(|id| Item {
                     id: *id,
-                    value: T::read(tree, *id),
+                    value: T::read(reading, *id),
                 })
                 .collect(),
         }
@@ -498,7 +501,7 @@ where
         }
     }
 
-    fn read(_tree: &Tree, value: &Value) -> Self {
+    fn read(_reading: Reading<'_>, value: &Value) -> Self {
         let Value::Map(entries) = value else {
             return Self::default();
         };
