@@ -5297,7 +5297,8 @@ impl Refs {
     /// unsent for that. Of a block whose creation was set aside, all of it, and what was made in it.
     ///
     /// For something damaged, that goes with what was changed since, as that goes on it, and every
-    /// edit no commit holds: all but the entries of a log, which go on nothing. What waited before is
+    /// edit no commit holds: all but the entries of a log, which go on nothing, and a move made
+    /// since a commit that is damaged. What waited before is
     /// still sent, and what was set aside stays: a block whose creation waits before it is made with
     /// that, where the person first made it if the damaged one is a move. Damage to the creation
     /// itself takes the whole block, but not before the server said that it does not have it
@@ -5362,9 +5363,13 @@ impl Refs {
         if making && first.is_some() {
             return whole;
         }
+        // Where the block is goes on no commit.
+        let commit =
+            first.is_some_and(|first| matches!(state.outbox.get(first), Some(Op::Publish(_))));
         let since = state.outbox.of(block).filter(|(sequence, op)| {
             first.is_some_and(|first| *sequence >= first)
                 && !matches!(op, Op::Append(_) | Op::Unsealed(_))
+                && !(commit && matches!(op, Op::Move(_)))
         });
         let goes = first.is_some() || edits && !self.held_as_is(block);
         goes.then(|| Goes {

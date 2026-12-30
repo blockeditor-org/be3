@@ -1021,7 +1021,8 @@ impl<S: ObjectStore> Peer<S> {
                 Drained::Diverged { .. } => {
                     stopped.insert(block);
                 }
-                Drained::Unsent { .. } => {
+                // What came after goes on it.
+                Drained::Unsent { .. } | Drained::Unread { .. } => {
                     stopped.insert(block);
                 }
                 Drained::Created { .. }
@@ -1034,7 +1035,6 @@ impl<S: ObjectStore> Peer<S> {
                 | Drained::SetAside { .. }
                 | Drained::Resealed { .. }
                 | Drained::TakenBack { .. }
-                | Drained::Unread { .. }
                 | Drained::Failed { .. } => {}
             }
             outcomes.push(outcome);
@@ -1742,37 +1742,63 @@ impl<S: ObjectStore> Peer<S> {
                 self.withheld_drains.lock().unwrap().remove(&block);
                 self.set_edit_aside(sequence, block, why).await
             }
-            Err(error) => {
-                let why = self.unread_waiting(&pending, error).await?;
-                if why == Misread::Damaged {
-                    self.refs.found_damaged(sequence);
-                }
-                Ok(Drained::Unread { block, why })
-            }
+            Err(error) => self.drain_unreadable(sequence, &pending, error).await,
         }
     }
 
-    /// Why what `pending` holds does not read here, so that it is never sent, where that is what
-    /// `error` is of, and `error` otherwise. A damaged object may read as missing (`FileStore`), and
-    /// the server may have it, the answer to an earlier send lost: it is asked first.
-    async fn unread_waiting(
+    /// What becomes of `pending`, whose sending met `error` on this device: the error, unless what
+    /// it holds does not read here. It is settled then if the server took it, the answer lost. One
+    /// that is damaged may be discarded with what goes on it (`Refs::found_damaged`).
+    async fn drain_unreadable(
         &self,
+        sequence: u64,
         pending: &Pending,
         error: ClientError,
-    ) -> Result<Misread, ClientError> {
-        if let ClientError::MissingObject(hash)
-        | ClientError::Store(StoreError::MissingObject(hash)) = error
-            && (hash == pending.commit.hash() || pending.chunks.contains(&hash))
-        {
-            return match self.try_fetch(hash).await? {
-                true => Err(error),
-                false => Ok(Misread::Damaged),
-            };
+    ) -> Result<Drained, ClientError> {
+        let block = pending.block;
+        let Some(why) = self.unread_waiting(block, pending.commit).await? else {
+            return Err(error);
+        };
+        match self.summary_now(block).await {
+            Ok(_) => {}
+            Err(ClientError::Refused(code, _)) if lost_access(code) => {
+                return self.refused(sequence, block, code).await;
+            }
+            Err(error) => return Err(error),
         }
-        let content = (self.commits.get(pending.commit))
-            .and_then(|commit| self.commits.vault().objects(&commit.manifest));
-        let why = content.err().map(ClientError::from);
-        why.and_then(|why| why.misread()).ok_or(error)
+        if let Some(head) = self.known_remote_head(block)
+            && self.contains(head, pending.commit).await?
+        {
+            self.settle(block, head)?;
+            return Ok(Drained::Published { block, head });
+        }
+        if why == Misread::Damaged {
+            self.refs.found_damaged(sequence);
+        }
+        Ok(Drained::Unread { block, why })
+    }
+
+    /// Why `commit`, which waits, or its content does not read, none if all of it does. A damaged
+    /// object may read as missing (`FileStore`): it is one the server does not have either.
+    async fn unread_waiting(
+        &self,
+        block: Uuid,
+        commit: CommitId,
+    ) -> Result<Option<Misread>, ClientError> {
+        let error = match self.read_at(block, commit).await {
+            Ok(_) => return Ok(None),
+            Err(error) => error,
+        };
+        match error {
+            ClientError::MissingObject(hash)
+            | ClientError::Store(StoreError::MissingObject(hash)) => {
+                match self.try_fetch(hash).await? {
+                    true => Err(error),
+                    false => Ok(Some(Misread::Damaged)),
+                }
+            }
+            error => error.misread().map(Some).ok_or(error),
+        }
     }
 
     /// Whether sending the same change again cannot get past the refusal `code`: the change itself
