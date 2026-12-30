@@ -4,7 +4,7 @@
 # (buildbarn.nix): bb-scheduler; bb-worker, which takes them from the scheduler; and bb-runner, which runs each inside
 # the image projects/monorepo/buck/tools/defs.bzl's worker_properties() names, so actions run there exactly as they would anywhere else. Caddy
 # (Caddyfile) is the only way in from outside; re-relay's tunnel-server carries the calls of clients behind a slow
-# proxy; and the dashboard (dashboard/) is node_exporter, Prometheus, nl-stats.py and Grafana. Everything is on the
+# proxy; the build helper builds be-host's Android app on request for be-launcher; and the dashboard (dashboard/) is node_exporter, Prometheus, nl-stats.py and Grafana. Everything is on the
 # server's own disk: the cache, the dashboard's history and Caddy's tokens.
 { modulesPath, pkgs, ... }:
 let
@@ -24,19 +24,24 @@ let
   # The worker's files and actions' directories (worker/), and bb_runner (runner/).
   bbData = "/var/lib/buildbarn";
 
-  # The cache and the front end (projects/monorepo/crates/be-tool-re-storage): the program buck2 built, by its pin
-  # (projects/monorepo/guides/build_server.md, Deploying). It is built for any Linux, so it runs through nix-ld.
-  re-storage =
+  # A program buck2 built, by its pin (projects/monorepo/guides/build_server.md, Deploying). It is built for any Linux,
+  # so it runs through nix-ld, whose libraries nixLd names.
+  pinned = name:
     let
       pins = builtins.fromJSON (builtins.readFile ../../../../third-party/dependencies.lock.json);
-      inherit (pins.re-storage.files."") sha256;
+      inherit (pins.${name}.files."") sha256;
       program = pkgs.fetchurl {
-        name = "re-storage";
+        inherit name sha256;
         url = "https://be-deps.b-cdn.net/${sha256}";
-        inherit sha256;
       };
     in
-    pkgs.runCommand "re-storage" { } "install -D -m 0755 ${program} $out/bin/re-storage";
+    pkgs.runCommand name { } "install -D -m 0755 ${program} $out/bin/${name}";
+  nixLd = "/run/current-system/sw/share/nix-ld/lib";
+  # The cache and the front end (projects/monorepo/crates/be-tool-re-storage).
+  re-storage = pinned "re-storage";
+  # What builds be-host's Android app at a commit (projects/be3/guides/build_helper.md).
+  build-helper = pinned "build-helper";
+  builds = "/var/lib/build-helper";
 
   # The tunnel's server end, from the same source clients run (projects/monorepo/guides/build_server.md, Behind a proxy).
   re-relay = pkgs.buildGoModule {
@@ -147,11 +152,13 @@ in
   };
 
   virtualisation.docker.enable = true;
-  # re-storage's program (above).
+  # The pinned programs (above), and what the build helper's checkout runs.
   programs.nix-ld.enable = true;
 
   # Caddy's tokens, each made once and kept on the disk: NL_TUNNEL_TOKEN is clients' BE3_NL_TOKEN, NL_DASH_TOKEN the
-  # dashboard's cookie (projects/monorepo/guides/build_server.md). Read one with `ssh root@nl.be3.pfg.pw cat /var/lib/nl-secrets/caddy.env`.
+  # dashboard's cookie (projects/monorepo/guides/build_server.md), NL_BUILDS_TOKEN what be-launcher asks the build helper
+  # with. The build helper builds as any client does, with the first, in a file of its own. Read one with
+  # `ssh root@nl.be3.pfg.pw cat /var/lib/nl-secrets/caddy.env`.
   systemd.services.nl-secrets = {
     description = "Caddy's tokens for the build server";
     serviceConfig = {
@@ -163,7 +170,9 @@ in
       token() { head -c 32 /dev/urandom | ${pkgs.coreutils}/bin/base64 | tr -dc 'A-Za-z0-9'; }
       (umask 077; touch ${secrets}/caddy.env
         grep -q '^NL_TUNNEL_TOKEN=.' ${secrets}/caddy.env || echo "NL_TUNNEL_TOKEN=$(token)" >> ${secrets}/caddy.env
-        grep -q '^NL_DASH_TOKEN=.' ${secrets}/caddy.env || echo "NL_DASH_TOKEN=$(token)" >> ${secrets}/caddy.env)
+        grep -q '^NL_DASH_TOKEN=.' ${secrets}/caddy.env || echo "NL_DASH_TOKEN=$(token)" >> ${secrets}/caddy.env
+        grep -q '^NL_BUILDS_TOKEN=.' ${secrets}/caddy.env || echo "NL_BUILDS_TOKEN=$(token)" >> ${secrets}/caddy.env
+        sed -n 's/^NL_TUNNEL_TOKEN=/BE3_NL_TOKEN=/p' ${secrets}/caddy.env > ${secrets}/build-token.env)
     '';
   };
 
@@ -183,7 +192,7 @@ in
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
-    environment.NIX_LD_LIBRARY_PATH = "/run/current-system/sw/share/nix-ld/lib";
+    environment.NIX_LD_LIBRARY_PATH = nixLd;
     serviceConfig = {
       ExecStart = builtins.concatStringsSep " " [
         "${re-storage}/bin/re-storage"
@@ -193,8 +202,8 @@ in
         "--metrics 127.0.0.1:9980"
         # Of the CPX62's 600 GB filesystem, on disk (blobs of 64 KiB and more are compressed): this, the worker's 60 GB
         # cache (buildbarn.nix), actions' directories (often over 10 GB for a verify), the swap file (17 GB),
-        # Prometheus (up to 20 GB) and the system with its images (about 10 GB). At 490 GB the disk was 97% full, with
-        # 19 GB left for a Nix build or a growing journal; 450 leaves about 60.
+        # the build helper (up to 12 GB, below), Prometheus (up to 20 GB) and the system with its images (about 10 GB). At 490 GB the disk was 97% full, with
+        # 19 GB left for a Nix build or a growing journal; 450 leaves about 45.
         "--max-gb 450"
       ];
       StateDirectory = "re-storage";
@@ -269,6 +278,56 @@ in
       DynamicUser = true;
       Restart = "always";
       RestartSec = 3;
+    };
+  };
+
+  # The build helper (projects/be3/guides/build_helper.md) does its actions on the worker as every client does, so it needs
+  # little here but disk: its checkout, buck-out (--max-buck-out-gb) and one signed APK. Between builds it waits for a
+  # request and nothing of buck2 runs. A person puts the two keys it cannot make there; until then it does not start.
+  users.users.build-helper = {
+    isSystemUser = true;
+    group = "build-helper";
+  };
+  users.groups.build-helper = { };
+  systemd.services.build-helper = {
+    description = "Builds be-host's Android app at a commit on request, for be-launcher";
+    after = [ "network-online.target" "nl-secrets.service" "re-storage.service" ];
+    wants = [ "network-online.target" ];
+    requires = [ "nl-secrets.service" ];
+    wantedBy = [ "multi-user.target" ];
+    unitConfig.ConditionPathExists = [ "${secrets}/build-helper.env" "${secrets}/ci-keystore.base64" ];
+    path = [ pkgs.bash pkgs.curl pkgs.git ];
+    environment = {
+      BE3_BUILD_SERVER = host;
+      HOME = builds;
+      NIX_LD_LIBRARY_PATH = nixLd;
+    };
+    # The history without the files, which git fetches as it checks a commit out.
+    preStart = ''
+      [ -d ${builds}/checkout/.git ] ||
+        git clone --quiet --filter=blob:none https://github.com/blockeditor-org/be3.git ${builds}/checkout
+    '';
+    serviceConfig = {
+      ExecStart = builtins.concatStringsSep " " [
+        "${build-helper}/bin/build-helper"
+        "--checkout ${builds}/checkout"
+        "--state ${builds}/state"
+        "--keystore %d/ci-keystore"
+        "--addr 127.0.0.1:9091"
+        "--max-buck-out-gb 8"
+      ];
+      # BUNNY_STORAGE_KEY, and BE3_NL_TOKEN.
+      EnvironmentFile = [ "${secrets}/build-helper.env" "${secrets}/build-token.env" ];
+      LoadCredential = "ci-keystore:${secrets}/ci-keystore.base64";
+      User = "build-helper";
+      StateDirectory = "build-helper";
+      Restart = "always";
+      RestartSec = 5;
+      TimeoutStartSec = "15min"; # the first start clones the repository
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      PrivateTmp = true;
+      NoNewPrivileges = true;
     };
   };
 
