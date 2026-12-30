@@ -5,6 +5,7 @@ use uuid::Uuid;
 fn field(field_type: DatabaseFieldType) -> DatabaseField {
     DatabaseField {
         id: Uuid::new_v4(),
+        inverse: None,
         name: "Field".to_owned(),
         field_type,
         enum_options: Vec::new(),

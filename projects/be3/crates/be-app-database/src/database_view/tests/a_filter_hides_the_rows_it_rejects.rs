@@ -17,7 +17,7 @@ fn a_filter_hides_the_rows_it_rejects() {
     fixture.set(1, status, DatabaseValue::Enum(todo));
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
     let (_, filter) = DatabaseView::add_filter(
-        Some(status),
+        Some(status.into()),
         FilterCondition::IsNot(DatabaseValue::Enum(done)),
     );
     fixture.edit_view(filter);

@@ -1,10 +1,49 @@
-use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Misread, Model, ObjectId};
+use be_block_model::{
+    Anchor, BlockRef, Change, Document, Edit, List, Map, Misread, Model, ObjectId,
+};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use crate::database::{DatabaseRow, DatabaseValue};
 use crate::database_schema::DatabaseField;
 use be_block_content::Root;
+
+/// A column as a view names it: a field of its database's schema, or, shown the other way round,
+/// a field of `inverse_in`, another database whose rows link to this one's.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
+pub struct ColumnRef {
+    pub field: Uuid,
+    #[schema(with = Option<BlockRef>)]
+    pub inverse_in: Option<Uuid>,
+}
+
+impl ColumnRef {
+    pub fn inverse(database: Uuid, field: Uuid) -> Self {
+        Self {
+            field,
+            inverse_in: Some(database),
+        }
+    }
+
+    /// What the column goes by among the fields shown (`DatabaseField::id`). Never stored: of an
+    /// inverse it is made up from both ids.
+    pub fn id(self) -> Uuid {
+        let field = self.field.as_u128();
+        self.inverse_in.map_or(self.field, |database| {
+            Uuid::from_u128(database.as_u128().rotate_left(17) ^ field ^ 0x696e_7665_7273_6501)
+        })
+    }
+}
+
+impl From<Uuid> for ColumnRef {
+    fn from(field: Uuid) -> Self {
+        Self {
+            field,
+            inverse_in: None,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
@@ -18,7 +57,7 @@ pub enum SortDirection {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct DatabaseViewSort {
-    pub field_id: Uuid,
+    pub column: ColumnRef,
     pub direction: SortDirection,
 }
 
@@ -95,7 +134,7 @@ fn holds(value: Option<&DatabaseValue>, wanted: &DatabaseValue) -> bool {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct ViewFilter {
-    pub field: Option<Uuid>,
+    pub column: Option<ColumnRef>,
     pub condition: FilterCondition,
     /// Why this build does not read all the filter is, if it does not: it hides nothing then.
     #[schema(unknown)]
@@ -105,7 +144,8 @@ pub struct ViewFilter {
 impl ViewFilter {
     pub fn matches(&self, row: &DatabaseRow, fields: &[DatabaseField]) -> bool {
         self.misread.is_some()
-            || self.field.is_none_or(|field| {
+            || self.column.is_none_or(|column| {
+                let field = column.id();
                 let schema = fields.iter().find(|known| known.id == field);
                 match row.misread(field) {
                     Some(_) => self.condition.matches_unread(),
@@ -121,14 +161,14 @@ pub struct DatabaseView {
     pub database: Option<BlockRef>,
     pub sort: Option<DatabaseViewSort>,
     pub kind: DatabaseViewKind,
-    pub group_by: Option<Uuid>,
-    pub scatter_x: Option<Uuid>,
-    pub scatter_y: Option<Uuid>,
+    pub group_by: Option<ColumnRef>,
+    pub scatter_x: Option<ColumnRef>,
+    pub scatter_y: Option<ColumnRef>,
     pub filters: List<ViewFilter>,
-    pub hidden_fields: Vec<Uuid>,
+    pub hidden: Map<ColumnRef, bool>,
     pub show_empty_groups: bool,
-    pub calendar_start: Option<Uuid>,
-    pub calendar_end: Option<Uuid>,
+    pub calendar_start: Option<ColumnRef>,
+    pub calendar_end: Option<ColumnRef>,
 }
 
 impl DatabaseView {
@@ -153,32 +193,33 @@ impl DatabaseView {
         Self::KIND.set(ObjectId::ROOT, &kind).into()
     }
 
-    pub fn set_group_by(field: Option<Uuid>) -> Edit {
-        Self::GROUP_BY.set(ObjectId::ROOT, &field).into()
+    pub fn set_group_by(column: Option<ColumnRef>) -> Edit {
+        Self::GROUP_BY.set(ObjectId::ROOT, &column).into()
     }
 
-    pub fn set_hidden_fields(fields: Vec<Uuid>) -> Edit {
-        Self::HIDDEN_FIELDS.set(ObjectId::ROOT, &fields).into()
+    pub fn set_hidden(column: ColumnRef, hidden: bool) -> Edit {
+        let hidden = hidden.then_some(&true);
+        Self::HIDDEN.put(ObjectId::ROOT, &column, hidden).into()
     }
 
     pub fn set_show_empty_groups(shown: bool) -> Edit {
         Self::SHOW_EMPTY_GROUPS.set(ObjectId::ROOT, &shown).into()
     }
 
-    pub fn set_scatter_x(field: Option<Uuid>) -> Edit {
-        Self::SCATTER_X.set(ObjectId::ROOT, &field).into()
+    pub fn set_scatter_x(column: Option<ColumnRef>) -> Edit {
+        Self::SCATTER_X.set(ObjectId::ROOT, &column).into()
     }
 
-    pub fn set_scatter_y(field: Option<Uuid>) -> Edit {
-        Self::SCATTER_Y.set(ObjectId::ROOT, &field).into()
+    pub fn set_scatter_y(column: Option<ColumnRef>) -> Edit {
+        Self::SCATTER_Y.set(ObjectId::ROOT, &column).into()
     }
 
-    pub fn set_calendar_start(field: Option<Uuid>) -> Edit {
-        Self::CALENDAR_START.set(ObjectId::ROOT, &field).into()
+    pub fn set_calendar_start(column: Option<ColumnRef>) -> Edit {
+        Self::CALENDAR_START.set(ObjectId::ROOT, &column).into()
     }
 
-    pub fn set_calendar_end(field: Option<Uuid>) -> Edit {
-        Self::CALENDAR_END.set(ObjectId::ROOT, &field).into()
+    pub fn set_calendar_end(column: Option<ColumnRef>) -> Edit {
+        Self::CALENDAR_END.set(ObjectId::ROOT, &column).into()
     }
 
     pub fn shows(&self, row: &DatabaseRow, fields: &[DatabaseField]) -> bool {
@@ -187,18 +228,14 @@ impl DatabaseView {
             .all(|filter| filter.matches(row, fields))
     }
 
-    pub fn add_filter(field: Option<Uuid>, condition: FilterCondition) -> (ObjectId, Edit) {
+    pub fn add_filter(column: Option<ColumnRef>, condition: FilterCondition) -> (ObjectId, Edit) {
         let filter = ViewFilter {
-            field,
+            column,
             condition,
             misread: None,
         };
         let (id, change) = Self::FILTERS.insert(ObjectId::ROOT, Anchor::End, &filter);
         (id, change.into())
-    }
-
-    pub fn set_filter_field(filter: ObjectId, field: Option<Uuid>) -> Edit {
-        ViewFilter::FIELD.set(filter, &field).into()
     }
 
     pub fn set_filter_condition(filter: ObjectId, condition: &FilterCondition) -> Edit {

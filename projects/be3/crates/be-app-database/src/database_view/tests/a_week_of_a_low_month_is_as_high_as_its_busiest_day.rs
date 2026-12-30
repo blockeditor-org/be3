@@ -17,7 +17,7 @@ fn a_week_of_a_low_month_is_as_high_as_its_busiest_day() {
         let at = day * SECONDS_PER_DAY + (9 + row as i64) * 3600;
         fixture.set(row, starts, DatabaseValue::Datetime(at));
     }
-    fixture.edit_view(DatabaseView::set_calendar_start(Some(starts)));
+    fixture.edit_view(DatabaseView::set_calendar_start(Some(starts.into())));
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Calendar));
     fixture.harness.set_size(Vec2::new(900.0, 420.0));
     fixture.settle();
