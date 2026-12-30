@@ -3235,6 +3235,7 @@ dependencies = [
  "be-tool-build-helper-protocol",
  "be-tool-storage",
  "httparse",
+ "rustix 1.1.4",
  "serde",
  "serde_json",
  "tokio",

@@ -282,8 +282,9 @@ in
   };
 
   # The build helper (projects/be3/guides/build_helper.md) does its actions on the worker as every client does, so it needs
-  # little here but disk: its checkout, buck-out (--max-buck-out-gb) and one signed APK. Between builds it waits for a
-  # request and nothing of buck2 runs. A person puts the two keys it cannot make there; until then it does not start.
+  # little here but disk: its checkout, buck-out and one signed APK, and it refuses to build when the disk is nearly full.
+  # Between builds it waits for a request and nothing of buck2 runs. A person puts the two keys it cannot make there;
+  # until then it does not start. A build runs a branch's own code as this user, who can read both.
   users.users.build-helper = {
     isSystemUser = true;
     group = "build-helper";
@@ -302,19 +303,12 @@ in
       HOME = builds;
       NIX_LD_LIBRARY_PATH = nixLd;
     };
-    # The history without the files, which git fetches as it checks a commit out.
-    preStart = ''
-      [ -d ${builds}/checkout/.git ] ||
-        git clone --quiet --filter=blob:none https://github.com/blockeditor-org/be3.git ${builds}/checkout
-    '';
     serviceConfig = {
       ExecStart = builtins.concatStringsSep " " [
         "${build-helper}/bin/build-helper"
         "--checkout ${builds}/checkout"
         "--state ${builds}/state"
         "--keystore %d/ci-keystore"
-        "--addr 127.0.0.1:9091"
-        "--max-buck-out-gb 8"
       ];
       # BUNNY_STORAGE_KEY, and BE3_NL_TOKEN.
       EnvironmentFile = [ "${secrets}/build-helper.env" "${secrets}/build-token.env" ];
@@ -323,7 +317,13 @@ in
       StateDirectory = "build-helper";
       Restart = "always";
       RestartSec = 5;
-      TimeoutStartSec = "15min"; # the first start clones the repository
+      # The cache and the worker come first: a build waits for them, and when memory runs out it is what is killed.
+      # That fails the build, and the service goes on.
+      MemoryMax = "8G";
+      OOMScoreAdjust = 900;
+      OOMPolicy = "continue";
+      CPUWeight = 10;
+      IOWeight = 10;
       ProtectSystem = "strict";
       ProtectHome = true;
       PrivateTmp = true;
