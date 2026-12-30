@@ -7,7 +7,7 @@ fn load_rejects_bytes_that_are_not_webassembly() {
     };
 
     assert!(
-        error.starts_with("this is not a game module"),
+        error.starts_with("no module this host can run: "),
         "unexpected error: {error}"
     );
 }

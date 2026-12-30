@@ -18,10 +18,13 @@ use ui::{Ending, Game as GameView, GameModel, GameSnapshot, Seat, Table, Turn};
 
 const GUEST: u64 = 0x6775_6573_7473;
 
+/// What is said of a module that no game can be loaded from, whose reason is for whoever builds it.
+pub(crate) const NOT_PLAYABLE: &str = "This file can't be played as a game.";
+
 struct Loaded {
     module: Uuid,
     revision: u64,
-    game: Result<Game, String>,
+    game: Option<Game>,
     live: Option<Session>,
     past: Option<Session>,
 }
@@ -103,7 +106,7 @@ impl BlockGame {
             .is_none_or(|loaded| loaded.module != module || loaded.revision != revision);
         if stale {
             let game = match projection.payload().get() {
-                Ok(data) => Game::load(&data),
+                Ok(data) => Game::load(&data).ok(),
                 Err(pending) => return waiting(pending),
             };
             *self.loaded.borrow_mut() = Some(Loaded {
@@ -120,8 +123,8 @@ impl BlockGame {
             game, live, past, ..
         } = loaded.as_mut().expect("the module was just loaded");
         let game = match game {
-            Ok(game) => &*game,
-            Err(error) => return GameSnapshot::Error(error.clone()),
+            Some(game) => &*game,
+            None => return GameSnapshot::Error(NOT_PLAYABLE.to_owned()),
         };
         let seats = seats(self.account, &actions);
         let player = Some(self.player.get())
