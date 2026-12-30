@@ -35,6 +35,12 @@ look for a trait that answers the question instead, and record the new name here
   (`a u32 cannot be a child of this component`) with that trait's message, instead of listing
   every type `IntoPropValue` knows.
 - Requiredness as typestate makes a missing prop a compile error at the tag, naming the prop.
+- Only a prop that needs it is typestate: one the tag must set, the children slot, and one whose
+  type names the component's own parameters. Each typestate prop has a setter that names all the
+  others, so its cost to compile grows with the square of their number. A prop with a
+  `#[prop(default = ..)]` is an `Option` in the builder with one setter (`Prop::held`), and `view!`
+  rejects a prop written twice. A component with many callbacks, or one instantiated many times
+  (beui-html's elements), gives them a default (`Callback::empty()`) for that reason alone.
 
 ## Rejected
 

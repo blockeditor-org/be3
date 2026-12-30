@@ -29,6 +29,9 @@ struct Prop {
     within: bool,
     /// `#[prop(required)]`: given even though its type has a value when left out.
     required: bool,
+    /// It has a default and a type that names none of the component's parameters, so the
+    /// builder holds it as an `Option` rather than as a typestate parameter.
+    held: bool,
 }
 
 struct Setter {
@@ -206,6 +209,18 @@ fn mentions_bare(ty: &Type, param: &Ident) -> bool {
         })
     }
     walk(&tokens, param)
+}
+
+/// Whether `ty` names any of `params` (or `Self`), however it does.
+fn mentions_any(ty: &Type, params: &[Ident]) -> bool {
+    fn walk(tokens: proc_macro2::TokenStream, params: &[Ident]) -> bool {
+        tokens.into_iter().any(|token| match token {
+            proc_macro2::TokenTree::Ident(ident) => ident == "Self" || params.contains(&ident),
+            proc_macro2::TokenTree::Group(group) => walk(group.stream(), params),
+            _ => false,
+        })
+    }
+    walk(quote! { #ty }, params)
 }
 
 fn is_own_param(ty: &Type, params: &[Ident]) -> bool {
@@ -564,6 +579,7 @@ fn expand_builder(spec: ComponentSpec) -> syn::Result<ExpandedComponent> {
                 exact,
                 within,
                 required,
+                held: false,
             })
         })
         .collect::<syn::Result<_>>()?;
@@ -631,14 +647,35 @@ fn expand_builder(spec: ComponentSpec) -> syn::Result<ExpandedComponent> {
             ),
         ));
     }
-    // Every prop is a typestate parameter of the builder: `MissingProp` until a setter sets
-    // it. The builder struct and its setter impls carry no bounds of the component's, which
-    // go on each method instead, so a bound the tag does not meet is reported as that bound
-    // (its own message) rather than as a method that is missing.
-    let state_params: Vec<Ident> = props
+    let param_names: Vec<Ident> = outer
         .iter()
-        .map(|prop| format_ident!("Prop{}", camel_case(&prop.ident)))
+        .map(|(param, _)| param)
+        .chain(&sig.generics.params)
+        .map(|param| match param {
+            GenericParam::Type(param) => param.ident.clone(),
+            GenericParam::Lifetime(param) => param.lifetime.ident.clone(),
+            GenericParam::Const(param) => param.ident.clone(),
+        })
         .collect();
+    for (index, prop) in props.iter_mut().enumerate() {
+        prop.held = prop.default.is_some()
+            && children_slot != Some(index)
+            && !mentions_any(&prop.ty, &param_names);
+    }
+    // Every other prop is a typestate parameter of the builder: `MissingProp` until a setter
+    // sets it. Each one costs a setter that names all of them, so a component with many props
+    // compiles in time only because most are `held`. The builder struct and its setter impls
+    // carry no bounds of the component's, which go on each method instead, so a bound the tag
+    // does not meet is reported as that bound (its own message) rather than as a method that
+    // is missing.
+    let param_of = |prop: &Prop| format_ident!("Prop{}", camel_case(&prop.ident));
+    let stated: Vec<&Prop> = props.iter().filter(|prop| !prop.held).collect();
+    let state_params: Vec<Ident> = stated.iter().map(|prop| param_of(prop)).collect();
+    let children_state = children_slot.and_then(|slot| {
+        stated
+            .iter()
+            .position(|prop| prop.ident == props[slot].ident)
+    });
     let req_traits: Vec<Ident> = props
         .iter()
         .map(|prop| {
@@ -709,8 +746,12 @@ fn expand_builder(spec: ComponentSpec) -> syn::Result<ExpandedComponent> {
         });
 
     let missing = quote! { ::__beui_tree::reactive::macro_support::MissingProp };
-    let fields = props.iter().zip(&state_params).map(|(prop, param)| {
-        let ident = &prop.ident;
+    let fields = props.iter().map(|prop| {
+        let (ident, ty) = (&prop.ident, &prop.ty);
+        if prop.held {
+            return quote! { #ident: ::core::option::Option<#ty> };
+        }
+        let param = param_of(prop);
         quote! { #ident: #param }
     });
 
@@ -850,10 +891,32 @@ fn expand_builder(spec: ComponentSpec) -> syn::Result<ExpandedComponent> {
 
     let init_fields = props.iter().map(|prop| {
         let ident = &prop.ident;
+        if prop.held {
+            return quote! { #ident: ::core::option::Option::None };
+        }
         quote! { #ident: #missing }
     });
 
-    let setter_impls = props
+    let held_setters = props.iter().filter(|prop| prop.held).map(|prop| {
+        let ident = &prop.ident;
+        let Setter {
+            method,
+            generics,
+            args,
+            where_clause,
+            value,
+        } = prop_setter(prop, ident.clone());
+        let generics = angle_bracketed(&generics);
+        let where_clause = method_where(where_clause);
+        quote! {
+            pub fn #method #generics (mut self, #args) -> Self #where_clause {
+                self.#ident = ::core::option::Option::Some(#value);
+                self
+            }
+        }
+    });
+
+    let setter_impls = stated
         .iter()
         .enumerate()
         .map(|(slot, prop)| {
@@ -911,7 +974,7 @@ fn expand_builder(spec: ComponentSpec) -> syn::Result<ExpandedComponent> {
             };
             let set_args = with_state(set_state);
 
-            let methods = prop_setters(prop, children_slot == Some(slot))
+            let methods = prop_setters(prop, children_state == Some(slot))
                 .into_iter()
                 .map(|setter| {
                     let Setter {
@@ -962,12 +1025,16 @@ fn expand_builder(spec: ComponentSpec) -> syn::Result<ExpandedComponent> {
     });
     let field_lets: Vec<proc_macro2::TokenStream> = props
         .iter()
-        .zip(&state_params)
         .zip(&req_traits)
-        .map(|((prop, param), trait_ident)| {
+        .map(|(prop, trait_ident)| {
             let ident = &prop.ident;
             let ty = &prop.ty;
+            let param = param_of(prop);
             let value = match &prop.default {
+                Some(default) if prop.held => {
+                    let default = default_value(prop, default);
+                    quote! { #ident.unwrap_or_else(|| ::__beui_tree::reactive::untrack(|| #default)) }
+                }
                 None => quote! { <#param as #trait_ident<#ty>>::__prop(#ident) },
                 Some(default) => {
                     let default = default_value(prop, default);
@@ -983,10 +1050,11 @@ fn expand_builder(spec: ComponentSpec) -> syn::Result<ExpandedComponent> {
     let build_where = method_where(
         props
             .iter()
-            .zip(&state_params)
             .zip(&req_traits)
-            .map(|((prop, param), trait_ident)| {
+            .filter(|(prop, _)| !prop.held)
+            .map(|(prop, trait_ident)| {
                 let ty = &prop.ty;
+                let param = param_of(prop);
                 match prop.default {
                     None => quote! { #param: #trait_ident<#ty> },
                     Some(_) => {
@@ -1074,8 +1142,8 @@ fn expand_builder(spec: ComponentSpec) -> syn::Result<ExpandedComponent> {
     // Children written between the tags of a tag that set the children slot as a prop too:
     // the children setters on the state where the slot is set ask for a trait nothing
     // implements, so they are reported with this message rather than as a missing method.
-    let children_twice = children_slot.map(|slot| {
-        let prop = props[slot].ident.to_string();
+    let children_twice = children_state.map(|slot| {
+        let prop = stated[slot].ident.to_string();
         let trait_ident = format_ident!("__{}_children_set_twice", base);
         let message = format!(
             "`{prop}` is set both as a prop and as this tag's children, write it one way or the other"
@@ -1161,6 +1229,8 @@ fn expand_builder(spec: ComponentSpec) -> syn::Result<ExpandedComponent> {
         #children_twice
 
         impl #all_generics #builder_all {
+            #(#held_setters)*
+
             #[track_caller]
             pub fn build(self) -> #out_param #build_where {
                 let with_built = <#out_param as ::__beui_tree::reactive::macro_support::SameType<#output_ty>>::same(self.with_built);
