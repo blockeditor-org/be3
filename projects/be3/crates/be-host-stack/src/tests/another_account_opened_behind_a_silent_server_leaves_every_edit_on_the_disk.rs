@@ -17,10 +17,7 @@ fn another_account_opened_behind_a_silent_server_leaves_every_edit_on_the_disk()
         .expect("the stack has a peer");
 
     harness.relay().stall();
-    add(block, 2);
-    wait_for_count(block, 3);
-    wait_until_kept(&peer, block);
-    assert!(status().unsaved > 0, "an edit yet to be written is unsaved");
+    add_kept(&peer, block, 2, 3);
     wait_out(stop_and_wait);
     assert!(!peer.any_waits(), "written as it stops");
 

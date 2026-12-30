@@ -19,15 +19,11 @@ fn a_stop_from_the_background_behind_a_silent_server_loses_nothing_made_since() 
         .expect("the stack has a peer");
 
     harness.relay().stall();
-    add(block, 2);
-    wait_for_count(block, 3);
-    wait_until_kept(&peer, block);
+    add_kept(&peer, block, 2, 3);
     let _kept = background();
     assert!(!peer.edits_wait(block), "written as it goes");
 
-    add(block, 4);
-    wait_for_count(block, 7);
-    wait_until_kept(&peer, block);
+    add_kept(&peer, block, 4, 7);
     runtime().block_on(async {
         let mut stopping = std::pin::pin!(crate::stop_and_tell());
         let waits = std::future::poll_fn(|context| {
