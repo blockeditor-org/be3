@@ -2048,7 +2048,7 @@ impl Versions {
             self.reconcile(context);
         }
         for block in watched {
-            let (signature, turn) = {
+            let (signature, unwritten) = {
                 let held = context
                     .shared
                     .lock()
@@ -2066,15 +2066,18 @@ impl Versions {
                     revision_of(repository.map(|repository| repository.0)),
                     context.peer.keys().revision(),
                 );
-                let unwritten = checkout.filter(Checkout::unwritten);
-                (signature, unwritten.map(|state| state.written.turn))
+                (signature, checkout.filter(Checkout::unwritten))
             };
-            if let Some(turn) = turn {
+            if let Some(state) = unwritten
+                && let Some(BlockRef(repository)) = state.repository
+            {
+                // Writing them reads where they are.
+                self.follow(context, block, &state, repository).await;
                 show_status(context, block, |entry| VersionStatus {
                     busy: true,
                     ..entry.clone()
                 });
-                let found = (turn, context.peer.is_attached());
+                let found = (state.written.turn, context.peer.is_attached());
                 let new = self.unwritten.insert(block, found) != Some(found);
                 if new != found.1 && (new || retry) && !running(block) {
                     self.unfinished.push(block);
