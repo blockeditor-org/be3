@@ -112,15 +112,12 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
     updates(&mut docks, "outer");
     updates(&mut docks, "framer");
 
-    docks.placed(
-        OUTER,
-        &[],
-        Some(DockedChild {
-            child: FRAME_CHILD,
-            tab: 1,
-            block: FRAMER_BLOCK,
-        }),
-    );
+    let framing = DockedChild {
+        child: FRAME_CHILD,
+        tab: 1,
+        block: FRAMER_BLOCK,
+    };
+    docks.placed(OUTER, &[], Some(framing));
     assert!(!docks.docked(FRAMER), "its stage stays a frame child");
     assert_eq!(
         delivered_bars(&docks),
@@ -137,6 +134,13 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
         docks.resolve(ROOT, &path(&[OUTER_CHILD, FRAME_CHILD], 8)),
         Some((FRAMER_BLOCK, 8)),
         "the root places its bar's body"
+    );
+
+    root_hosts(&mut docks, Vec::new(), Vec::new());
+    let framed = hosted(&mut docks, "framer", FRAMER);
+    assert_eq!(
+        framed.arranged.bars[0].placement, moved,
+        "it hears that place before the root has its bar"
     );
 
     let cover = Rect::from_min_size(Pos2::new(0.0, 0.0), be_sdk_api::Vec2::new(48.0, 300.0));
@@ -221,7 +225,7 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
     docks.placed(OUTER, &[], None);
     assert_eq!(
         delivered_bars(&docks),
-        [(path(&[], 3), Some(path(&[], 1)), moved)],
+        [(path(&[], 3), Some(path(&[], 1)), moved.clone())],
         "letting the frame go brings its placer's bar back where it was"
     );
     assert!(
@@ -235,5 +239,12 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
     assert_eq!(
         docks.hosted[&OUTER].arranged.bars, kept.arranged.bars,
         "what the root says before it heard of the bar leaves it where it was"
+    );
+
+    docks.placed(OUTER, &[], Some(framing));
+    assert_eq!(
+        delivered_bars(&docks),
+        [(path(&[FRAME_CHILD], 8), Some(path(&[], 1)), moved)],
+        "its bars come back there each time it takes the frame"
     );
 }
