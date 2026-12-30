@@ -13,10 +13,11 @@ use uuid::Uuid;
 use crate::root::FileTreeRoot;
 use be_sdk_beui::Stepped;
 use be_sdk_beui::beui::Key;
-use be_sdk_beui::beui::clipboard::{Blocks, formats};
-use be_sdk_beui::{BlockCommand, BlockInfo, BlockParent};
+use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, ListedIn, formats};
+use be_sdk_beui::{BlockCommand, BlockInfo, BlockParent, DropAction};
 use be_sdk_test::HostCall;
 
+mod a_block_carried_in_from_elsewhere_drops_among_the_rows_in_that_place;
 mod a_block_carried_in_from_elsewhere_drops_into_a_folder_row;
 mod a_block_offered_to_own_is_listed_above_what_is_shared_and_opens_its_share_dialog;
 mod a_block_only_an_open_tab_shows_is_not_used_anywhere;
@@ -26,6 +27,8 @@ mod a_block_selected_in_two_places_is_copied_and_moved_once;
 mod a_block_the_picker_put_in_another_folder_stays_there;
 mod a_block_whose_key_has_not_arrived_shows_locked_and_a_shared_workspace_can_be_left;
 mod a_chat_row_counts_its_unread_messages_until_they_are_read;
+mod a_copy_made_once_its_folders_row_is_gone_is_still_put_in_the_folder;
+mod a_folder_carried_in_is_not_taken_by_the_page_of_one_inside_it;
 mod a_folder_opens_as_a_page_and_a_file_as_a_document;
 mod a_folder_reopened_from_the_view_is_listed_before_the_files_are_shown;
 mod a_folder_selected_with_what_is_in_it_goes_once;
@@ -33,6 +36,7 @@ mod a_folder_shown_as_icons_takes_a_paste_on_its_tiles;
 mod a_folder_sorted_by_size_reorders_as_a_child_grows;
 mod a_folder_still_loading_says_so_only_after_a_moment;
 mod a_folder_that_could_not_be_listed_says_why;
+mod a_link_carried_in_from_another_page_moves_out_of_the_folder_that_links_to_it;
 mod a_link_to_a_deleted_block_is_marked_and_can_restore_it;
 mod a_linked_block_it_cannot_see_shows_no_access_rather_than_locked;
 mod a_listing_reads_again_only_the_block_that_changed;
@@ -41,6 +45,7 @@ mod a_narrow_files_pane_on_a_desktop_keeps_the_tree;
 mod a_new_block_s_rename_is_dropped_once_the_keyboard_goes_to_another_block;
 mod a_new_block_undone_is_deleted_and_made_again;
 mod a_new_workspace_is_made_at_the_top_and_named_in_place;
+mod a_page_shown_sorted_takes_what_is_carried_in_as_one_place;
 mod a_phone_lists_what_is_shared_with_it;
 mod a_phone_reaches_the_account_s_system_blocks;
 mod a_phrase_hit_marks_and_opens_at_its_words_in_a_row;
@@ -110,6 +115,7 @@ mod the_filter_looks_in_no_content_while_nobody_sees_the_files;
 mod the_filter_shows_the_rows_that_match_and_what_holds_them;
 mod the_first_add_menu_shows_once_the_picker_has_said_how_big_it_is;
 mod the_first_page_offers_new_a_new_workspace_and_the_account;
+mod the_folder_a_file_lies_in_takes_a_copy_of_it_beside_itself;
 mod the_inspect_dialog_stays_on_a_narrow_screen;
 mod the_menu_of_one_of_several_selected_rows_acts_on_them_all;
 mod the_page_of_a_block_still_loading_says_so_and_never_that_it_is_empty;
@@ -293,6 +299,31 @@ impl Fixture {
         self.test.said().accepts_drag
     }
 
+    /// Carries `block` in at `to` as another page of the files does, out of the list it is in
+    /// there, and drops it there, or not. Says whether that takes it.
+    fn arrive_from(
+        &mut self,
+        block: Uuid,
+        listed_in: Option<ListedIn>,
+        to: Pos2,
+        dropped: bool,
+        action: DropAction,
+    ) -> bool {
+        let blocks = Blocks {
+            blocks: vec![ClipBlock {
+                id: block,
+                organization: None,
+                block_type: PLAIN,
+                title: "Carried".to_owned(),
+                listed_in,
+            }],
+        };
+        let items = vec![blocks.to_item()];
+        self.test.drag_items(to, items, dropped, action);
+        self.test.run();
+        self.test.said().accepts_drag
+    }
+
     fn put_down(&mut self, at: Pos2) {
         self.test.drag_own(at, true);
         self.test.run();
@@ -307,6 +338,15 @@ impl Fixture {
             .map(|open| open.block_id)
             .collect()
     }
+}
+
+/// What the host answers once it made `copy`.
+fn copied(copy: Uuid) -> Result<Option<be_sdk_beui::ImportedBlock>, be_sdk_beui::Failure> {
+    Ok(Some(be_sdk_beui::ImportedBlock {
+        block_id: copy,
+        block_type: PLAIN,
+        name: None,
+    }))
 }
 
 /// The id `command` goes by, for one an editor takes back.
@@ -354,17 +394,16 @@ fn paste_into_folder(
     moved: bool,
 ) {
     fixture.choose(folder, "Paste");
-    let copied = be_sdk_beui::beui::clipboard::Blocks {
-        blocks: vec![be_sdk_beui::beui::clipboard::ClipBlock {
+    let copied = Blocks {
+        blocks: vec![ClipBlock {
             id: block,
             organization: None,
             block_type: PLAIN,
             title: "Notes".to_owned(),
+            listed_in: None,
         }],
     };
-    fixture.test.step(vec![Input::Paste(
-        be_sdk_beui::beui::clipboard::ClipFormat::to_item(&copied),
-    )]);
+    fixture.test.step(vec![Input::Paste(copied.to_item())]);
     fixture.settle();
     let asked = fixture
         .test

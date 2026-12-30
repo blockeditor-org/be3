@@ -60,7 +60,7 @@ pub(crate) struct Placing {
     aimed: Option<(CandidateId, String)>,
     /// The pointer that lifted it: only it moves and releases the carry.
     pub(crate) pointer: PointerId,
-    /// Where it was lifted.
+    /// Where it was lifted: where its press began.
     lifted: DragPoint,
 }
 
@@ -177,6 +177,7 @@ impl Board {
         }
         self.placing.borrow_mut().push(Placing {
             id,
+            lifted: carry.pressed.unwrap_or(point),
             carry,
             spec: closest_of(&specs),
             specs,
@@ -187,7 +188,6 @@ impl Board {
             velocity: Velocity::new(input_time(), point.pos),
             last: None,
             aimed: None,
-            lifted: point,
         });
         self.lifted.borrow_mut().push((id, Rc::clone(&payload)));
         self.wake(&payload);

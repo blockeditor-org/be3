@@ -199,8 +199,10 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
             true => RowPlaces::sorted(move || sorted_place(row)),
             false => RowPlaces::pointed(move || {
                 move |drop: &RowDrop<ObjectId>| match drop {
-                    RowDrop::Among { after, .. } => data.moves(row, key, *after),
-                    RowDrop::Into(_) => false,
+                    RowDrop::Among { after, .. } => {
+                        data.moves(row, key, *after).then(|| drop.clone())
+                    }
+                    RowDrop::Into(_) => None,
                 }
             }),
         },
