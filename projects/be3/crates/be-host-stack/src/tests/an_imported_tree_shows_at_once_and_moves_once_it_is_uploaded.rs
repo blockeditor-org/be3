@@ -3,15 +3,8 @@ use super::*;
 use be_type_workspace::FolderContent;
 
 fn exported(block: Uuid) -> Vec<u8> {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    export(block, move |exported| {
-        let _ = sender.send(exported);
-    });
-    receiver
-        .recv()
-        .expect("the export answers")
-        .expect("the export succeeds")
-        .1
+    let exported = runtime().block_on(files::export(block));
+    exported.expect("the export succeeds").data
 }
 
 fn folder(parent: be_block_graph::BlockParent) -> Uuid {

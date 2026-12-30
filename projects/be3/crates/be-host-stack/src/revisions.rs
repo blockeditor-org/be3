@@ -10,10 +10,11 @@ use be_sdk_type_api::Change;
 use uuid::Uuid;
 
 use super::{
-    Content, Shared,
-    replicas::Replicas,
+    Content, Request, Shared,
+    calls::{After, LoopAsk, from_loop, in_loop},
     seen::{Edit, Unopened},
-    worker::{Command, Store},
+    version::Here,
+    worker::{Command, Store, reach_may_change},
 };
 
 #[derive(Clone, PartialEq)]
@@ -158,55 +159,52 @@ pub fn collect_released(release: impl FnOnce(&[Uuid])) {
     super::edit(vec![Edit::Collected(ids)]);
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Asked {
-    List,
-    Preview([u8; 32]),
-    Restore([u8; 32]),
+/// `block`'s version history, newest first, which waits on the server beside the loop.
+pub fn list(block: Uuid) -> impl Request<Result<Vec<Revision>, String>> {
+    from_loop(LoopAsk::on("revision", block), async move |here, reply| {
+        let (peer, shared) = (Arc::clone(here.peer), Arc::clone(here.shared));
+        shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .listing_revisions += 1;
+        here.tasks.spawn(async move {
+            // Counted as out of step (`listing_revisions`), not awaited.
+            reply.send(be_block_client::out_of_step(history(&peer, block)).await);
+            shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .listing_revisions -= 1;
+            crate::changes::wake();
+        });
+    })
 }
 
-#[derive(Debug)]
-pub enum Answered {
-    Listed(Result<Vec<Revision>, String>),
-    Previewed(Result<Uuid, String>),
-    Restored(Result<(), String>),
+/// Shows what `block` held at `commit`: the block whose content it is.
+pub fn preview(block: Uuid, commit: [u8; 32]) -> impl Request<Result<Uuid, String>> {
+    in_loop(LoopAsk::on("revision", block), async move |here| {
+        let shared = here.shared;
+        let previewed = perform(here, block, commit, false).await;
+        reach_may_change(shared, block);
+        previewed
+    })
 }
 
-pub fn request(block: Uuid, request: Asked, reply: impl FnOnce(Answered) + Send + 'static) {
-    let refused = crate::replies::NO_STACK.to_owned();
-    let refusal = match &request {
-        Asked::List => Answered::Listed(Err(refused)),
-        Asked::Preview(_) => Answered::Previewed(Err(refused)),
-        Asked::Restore(_) => Answered::Restored(Err(refused)),
+/// Puts what `block` held at `commit` in place of what it holds, which is kept.
+pub fn restore(block: Uuid, commit: [u8; 32]) -> impl Request<Result<(), String>> {
+    let ask = LoopAsk {
+        asked_for: Some(("The older version", "restored")),
+        after: After::Order,
+        ..LoopAsk::on("revision", block)
     };
-    super::send(Command::Revision {
-        block,
-        request,
-        reply: crate::replies::expect_or(reply, move || refusal),
-    });
+    in_loop(ask, async move |here| {
+        let shared = here.shared;
+        let restored = perform(here, block, commit, true).await;
+        reach_may_change(shared, block);
+        restored.map(drop)
+    })
 }
 
-pub(super) async fn run(
-    peer: &Arc<Peer<Store>>,
-    replicas: &mut Replicas,
-    shared: &Arc<Mutex<Shared>>,
-    block: Uuid,
-    request: Asked,
-) -> Answered {
-    match request {
-        Asked::List => Answered::Listed(list(peer, block).await),
-        Asked::Preview(commit) => {
-            Answered::Previewed(perform(peer, replicas, shared, block, commit, false).await)
-        }
-        Asked::Restore(commit) => Answered::Restored(
-            perform(peer, replicas, shared, block, commit, true)
-                .await
-                .map(drop),
-        ),
-    }
-}
-
-pub(super) async fn list(peer: &Arc<Peer<Store>>, block: Uuid) -> Result<Vec<Revision>, String> {
+async fn history(peer: &Arc<Peer<Store>>, block: Uuid) -> Result<Vec<Revision>, String> {
     let summary = peer
         .summary(block)
         .await
@@ -273,13 +271,17 @@ pub(crate) fn listed(
 }
 
 async fn perform(
-    peer: &Arc<Peer<Store>>,
-    replicas: &mut Replicas,
-    shared: &Arc<Mutex<Shared>>,
+    here: Here<'_>,
     block: Uuid,
     commit: [u8; 32],
     restore: bool,
 ) -> Result<Uuid, String> {
+    let Here {
+        peer,
+        replicas,
+        shared,
+        ..
+    } = here;
     let summary = peer
         .summary(block)
         .await

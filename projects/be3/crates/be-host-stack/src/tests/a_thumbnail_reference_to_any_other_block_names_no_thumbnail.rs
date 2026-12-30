@@ -1,29 +1,20 @@
 use super::*;
 use be_block_content::{THUMBNAIL, be_block_model::BlockRef};
-use thumbnails::{ThumbnailAnswer, ThumbnailAsk};
 
-fn request(block: Uuid, request: ThumbnailAsk) -> ThumbnailAnswer {
-    let (send, receive) = std::sync::mpsc::channel();
-    thumbnails::request(block, request, move |reply| {
-        send.send(reply).unwrap();
-    });
-    receive.recv().expect("thumbnail request answers")
+fn read(block: Uuid) -> Option<thumbnails::Kept> {
+    let read = runtime().block_on(thumbnails::read(block));
+    read.expect("the thumbnail is read").kept
 }
 
-fn write(block: Uuid, picture: Vec<u8>) -> Result<(), String> {
-    let ThumbnailAnswer::Written(written) = request(
-        block,
-        ThumbnailAsk::Write {
-            source: b"its content".to_vec(),
-            app: "be3.counter".to_owned(),
-            width: 1,
-            height: 1,
-            picture,
-        },
-    ) else {
-        panic!("a write answers written");
+fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) -> Result<(), String> {
+    let header = be_block::ThumbnailHeader {
+        source,
+        nested: Vec::new(),
+        app: "be3.counter".to_owned(),
+        width: 2,
+        height: 1,
     };
-    written
+    runtime().block_on(thumbnails::keep(block, header, picture.to_vec()))
 }
 
 /// Whoever may edit a block writes its metadata, so `THUMBNAIL` may name any block: one that is
@@ -45,40 +36,21 @@ fn a_thumbnail_reference_to_any_other_block_names_no_thumbnail() {
     flush_and_send();
     define(block, vec![THUMBNAIL.definition(Some(&BlockRef(other)))]);
     flush_and_send();
-    let ThumbnailAnswer::Read(Ok(read)) = request(block, ThumbnailAsk::Read) else {
-        panic!("the thumbnail is read");
-    };
     assert_eq!(
-        read.kept, None,
+        read(block),
+        None,
         "another block's content was read as this one's picture"
     );
 
-    assert_eq!(
-        write(block, vec![0; be_block::MAX_THUMBNAIL_BYTES as usize]),
-        Err(thumbnails::TOO_LARGE.to_owned())
-    );
+    let source = b"its content".to_vec();
+    let too_large = Err(thumbnails::TOO_LARGE.to_owned());
+    let picture = vec![0; be_block::MAX_THUMBNAIL_BYTES as usize];
+    assert_eq!(write(block, source.clone(), &picture), too_large);
     // Nor one that names a source longer than a manifest root's hash could be.
-    let ThumbnailAnswer::Written(written) = request(
-        block,
-        ThumbnailAsk::Write {
-            source: vec![7; 65],
-            app: "be3.counter".to_owned(),
-            width: 1,
-            height: 1,
-            picture: b"a picture".to_vec(),
-        },
-    ) else {
-        panic!("a write answers written");
-    };
-    assert_eq!(written, Err(thumbnails::TOO_LARGE.to_owned()));
-    assert_eq!(write(block, b"a picture".to_vec()), Ok(()));
+    assert_eq!(write(block, vec![7; 65], b"a picture"), too_large);
+    assert_eq!(write(block, source, b"a picture"), Ok(()));
     flush_and_send();
-    let ThumbnailAnswer::Read(Ok(thumbnails::Read {
-        kept: Some(kept), ..
-    })) = request(block, ThumbnailAsk::Read)
-    else {
-        panic!("the new thumbnail is read");
-    };
+    let kept = read(block).expect("the new thumbnail is read");
     assert_eq!(kept.picture, b"a picture");
     let named = node(block)
         .and_then(|node| node.metadata.get(&THUMBNAIL))

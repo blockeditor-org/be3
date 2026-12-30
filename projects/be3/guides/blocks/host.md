@@ -719,6 +719,12 @@ content, moving an open replica to a head it published), so a server that
 stopped answering holds up only the lane. A merge reads its sides from the
 server in the lane first, so the loop finds them on the device.
 
+What is read or written with the open replicas and answered (a block as a file,
+its versions, its thumbnail, a file stored for an editor) is a function of the
+same shape that runs in the loop (`calls::in_loop`): what it says of itself
+(`LoopAsk`) is what it waits for (`After`). `from_loop` is for one that answers
+after its turn, as what waits on the server beside the loop does.
+
 ## The graph mirror
 
 `be-host-stack/src/graph.rs` mirrors the part of the server's graph something
@@ -1285,7 +1291,7 @@ read-only history (projects/be3/guides/blocks/client.md, "Imports").
 
 `import-blocks(parent)` takes any file, stored for the editor as a dropped one
 is; given a type, one its template's `file` offers, which the type must claim too
-(one that claims none, as a Game Module, takes any). Withdrawn before the block is made, it makes none. A non-`.block` file goes to `be_host_stack::import_stored`, as one an editor
+(one that claims none, as a Game Module, takes any). Withdrawn before the block is made, it makes none. A non-`.block` file goes to `be_host_stack::files::import_stored`, as one an editor
 makes a block of (`blocks.create-block-of-file`, a file dropped on a canvas)
 does: the type that claims its name and first bytes, the way `be sync` picks
 one (projects/be3/guides/sync.md), makes its content (`Replicas::of_stored_file`), reusing
