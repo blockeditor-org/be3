@@ -128,7 +128,6 @@ APPS = {
     "a_new_text_block_opens_in_a_tab_beside_the_files": ["text"],
     "a_note_made_while_a_device_is_offline_reaches_it_once_it_reconnects": ["text"],
     "a_pan_and_zoom_editor_on_a_canvas_takes_the_frame_in_place_and_pans_with_it": ["infinite-canvas", "example-pan-zoom"],
-    "a_paste_a_permission_prompt_held_up_lands_once_the_window_has_the_focus_again": ["text"],
     "a_paste_asked_for_just_before_the_window_closes_is_kept": ["text"],
     "a_paste_that_lands_after_the_editor_lost_the_keyboard_reaches_no_view": ["text"],
     "a_pdf_brought_in_from_a_file_shows_its_page_as_its_apps_worker_renders_it": ["pdf"],

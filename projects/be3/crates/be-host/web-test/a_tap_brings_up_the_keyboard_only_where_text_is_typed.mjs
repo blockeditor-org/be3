@@ -16,14 +16,21 @@ export default async function (test) {
             return focus.apply(this, options);
         };
     });
-    const tap = async (target) => {
+    const tap = (target) => touch(target, 0);
+    // A finger put on `target`, moved up by `by` and lifted.
+    const touch = async (target, by) => {
         await drive("wait", target);
         const [, x, y, width, height] = (await drive("find", target)).match(
             /at (-?[\d.]+),(-?[\d.]+) size ([\d.]+)x([\d.]+)/,
         );
         const point = { x: Number(x) + Number(width) / 2, y: Number(y) + Number(height) / 2 };
-        await devtools.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
-        await devtools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        const send = (type, ...touchPoints) => devtools.send("Input.dispatchTouchEvent", { type, touchPoints });
+        // Sent together, so a page slow to answer does not make a long press of it.
+        const sent = [send("touchStart", point)];
+        for (let moved = 10; moved <= by; moved += 10) {
+            sent.push(send("touchMove", { x: point.x, y: point.y - moved }));
+        }
+        await Promise.all([...sent, send("touchEnd")]);
         await drive("settle");
         return page.evaluate(`({
             asked: globalThis.keyboards,
@@ -62,5 +69,15 @@ export default async function (test) {
     if (again.asked <= text.asked || again.kept) {
         throw new Error(`another tap in the text: ${JSON.stringify(again)}`);
     }
-    expect("a tap on a chevron after it", await tap("#file-tree.unfiled.chevron"), again.asked, true);
+    // iOS's Done takes the focus from the page, which a finger that scrolls the text gives back:
+    // no field asked anew.
+    await page.evaluate("document.activeElement.blur()");
+    await drive("settle");
+    const scrolled = await touch("#text.surface", 40);
+    expect("a scroll of the text after Done", scrolled, again.asked, true);
+    const typing = await tap("#text.surface");
+    if (typing.asked <= again.asked || typing.kept) {
+        throw new Error(`a tap in the text after Done: ${JSON.stringify(typing)}`);
+    }
+    expect("a tap on a chevron after it", await tap("#file-tree.unfiled.chevron"), typing.asked, true);
 }

@@ -862,12 +862,13 @@ pub(super) fn AddAccountDialog(
             view.stack
                 .accounts
                 .iter()
-                .any(|account| !known.contains(&account.key))
+                .find(|account| !known.contains(&account.key))
+                .map(|account| account.key.clone())
         })
     });
     create_effect(move || {
-        if added.get() {
-            done.call(Closed::Added);
+        if let Some(key) = added.get() {
+            done.call(Closed::Added(Some(key)));
         }
     });
     // A sign-in it showed that ends with no error signed in: an account signed in to again
@@ -878,7 +879,7 @@ pub(super) fn AddAccountDialog(
         let failed = core.with(|view| view.stack.sign_in_error.is_some());
         match signing {
             true => showed.set(true),
-            false if showed.get() && !failed => done.call(Closed::Added),
+            false if showed.get() && !failed => done.call(Closed::Added(None)),
             false => {}
         }
     });

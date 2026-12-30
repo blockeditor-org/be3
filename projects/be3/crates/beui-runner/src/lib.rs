@@ -444,23 +444,16 @@ impl Runner {
             }
             Err(error) => panic!("beui: the GPU was lost and could not be reopened: {error}"),
         }
-        // A browser asks whether the page may read the clipboard in a prompt that takes the focus,
-        // and answers as the prompt goes, when nothing in the program has the keyboard for a paste
-        // to land in yet: what was read lands in the first frame after the one that gives the
-        // focus back.
-        let away = self.intake.away();
-        if !away {
-            while let Ok(pasted) = self.pastes.1.try_recv() {
-                self.intake.incoming.push(Input::Paste(pasted).into());
-            }
-            let held = self.intake.modifiers();
-            type_pastes(&self.typed_pastes.1, held, &mut self.intake.incoming);
-            for (pasted, read) in std::mem::take(&mut self.clipboard_reads) {
-                match pasted.try_recv() {
-                    Ok(item) => read.answer(Some(item)),
-                    Err(mpsc::TryRecvError::Disconnected) => read.answer(None),
-                    Err(mpsc::TryRecvError::Empty) => self.clipboard_reads.push((pasted, read)),
-                }
+        while let Ok(pasted) = self.pastes.1.try_recv() {
+            self.intake.incoming.push(Input::Paste(pasted).into());
+        }
+        let held = self.intake.modifiers();
+        type_pastes(&self.typed_pastes.1, held, &mut self.intake.incoming);
+        for (pasted, read) in std::mem::take(&mut self.clipboard_reads) {
+            match pasted.try_recv() {
+                Ok(item) => read.answer(Some(item)),
+                Err(mpsc::TryRecvError::Disconnected) => read.answer(None),
+                Err(mpsc::TryRecvError::Empty) => self.clipboard_reads.push((pasted, read)),
             }
         }
         if !std::mem::replace(&mut self.keyboard_chosen, true)
@@ -611,12 +604,6 @@ impl Runner {
             },
             &mut self.events,
         );
-        if away
-            && !self.intake.away()
-            && let Some(waker) = &self.waker
-        {
-            waker.wake();
-        }
         for report in self.intake.reports.drain(..) {
             self.context.windows().report(report);
         }

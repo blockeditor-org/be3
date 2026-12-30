@@ -181,11 +181,13 @@ struct Root {
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
     core: Rc<RefCell<RootView>>,
-    /// The account the root last asked its host to keep the storage of
-    /// (`host.keep-storage`), so it asks once as each opens.
-    storage_kept_for: Rc<RefCell<Option<String>>>,
-    /// Whether the person added an account whose workspace has yet to show.
-    account_added: Rc<Cell<bool>>,
+    /// Whether the root asked its host to keep its storage (`host.keep-storage`), which it does
+    /// once, as the first workspace shows.
+    storage_asked: Rc<Cell<bool>>,
+    /// Whether the browser would, once it answered.
+    storage_kept: Rc<Cell<Option<bool>>>,
+    /// The key of the account the person added last, until its workspace shows.
+    account_added: Rc<RefCell<Option<String>>>,
     /// The core's view its open dialog shows, while that dialog shows the core's (the unsent
     /// edits, adding an account).
     core_shown: Rc<Cell<Option<Signal<RootView>>>>,
@@ -444,8 +446,9 @@ enum Closed {
     Kept(u64),
     /// Reverted the display settings of this round, or the time to answer ran out.
     Reverted(u64),
-    /// An account was added, which closed the dialog adding it.
-    Added,
+    /// The account of this key was added, or one signed in to again, which closed the dialog
+    /// adding it.
+    Added(Option<String>),
     /// The host's question was answered yes (discarding unsaved changes).
     Confirmed,
     /// Members' Invite member: a new invite link shows in its place, as be-host's does.
@@ -586,7 +589,8 @@ impl Root {
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
             core: Rc::new(RefCell::new(RootView::default())),
-            storage_kept_for: Rc::default(),
+            storage_asked: Rc::default(),
+            storage_kept: Rc::default(),
             account_added: Rc::default(),
             core_shown: Rc::default(),
             closing_shown: Rc::default(),
@@ -910,9 +914,14 @@ impl Root {
         }
     }
 
-    /// Asks the browser to keep the account's storage and, if it would not, `tells` the person.
+    /// Asks the browser to keep this site's storage, unless it answered before in this run, and
+    /// `tells` the person if it would not.
     async fn keep_storage(self, tells: bool) {
-        if host::keep_storage().await == Ok(false) && tells {
+        if self.storage_kept.get().is_none() {
+            let kept = host::keep_storage().await != Ok(false);
+            self.storage_kept.set(Some(kept));
+        }
+        if self.storage_kept.get() == Some(false) && tells {
             self.toast_failure(
                 "This browser may delete your local account",
                 "It did not agree to keep this site's data, so it may delete the account and \
@@ -1582,17 +1591,20 @@ impl Root {
     fn show_core(&self, view: RootView) {
         *self.core.borrow_mut() = view.clone();
         // An account whose workspace shows, where the host keeps it in a browser's storage: the
-        // browser is asked to keep it, once as each opens. Not before there is a workspace to
-        // keep, as a browser may ask the person.
+        // browser is asked to keep it. Not before there is a workspace to keep, as a browser may
+        // ask the person.
         if view.host.kept_in_browser
             && view.stack.settings.is_some()
             && let Some(account) = view.stack.accounts.iter().find(|account| account.current)
-            && self.storage_kept_for.borrow().as_ref() != Some(&account.key)
         {
-            *self.storage_kept_for.borrow_mut() = Some(account.key.clone());
+            let added = (self.account_added.borrow_mut())
+                .take_if(|added| *added == account.key)
+                .is_some();
             // One on a server is there still if the browser drops it.
-            let tells = self.account_added.take() && account.server.is_none();
-            be_wasm_ops::guest::spawn(self.clone().keep_storage(tells));
+            let tells = added && account.server.is_none();
+            if !self.storage_asked.replace(true) || tells {
+                be_wasm_ops::guest::spawn(self.clone().keep_storage(tells));
+            }
         }
         self.menus_show(Some(&view), None);
         let clock_ahead = session::clock_ahead_toast(&view);
@@ -2145,8 +2157,8 @@ impl Root {
         match &closed {
             Some(Closed::Kept(round)) => self.answer_display(*round, true),
             Some(Closed::Reverted(round)) => self.answer_display(*round, false),
-            Some(Closed::Dismissed | Closed::Confirmed | Closed::Added | Closed::Invite) | None => {
-            }
+            Some(Closed::Dismissed | Closed::Confirmed | Closed::Added(_) | Closed::Invite)
+            | None => {}
         }
         // Escape before it is drawn closes it, which for the question reverts at once.
         if closed.is_none()
@@ -2226,12 +2238,15 @@ impl Root {
             }
         }
         if closing && signs_in {
-            match replaced && self.core.borrow().stack.signing_in.is_some() {
-                true => self.resuming.set(true),
-                false if !matches!(closed, Some(Closed::Added)) => {
-                    ask_core(CoreCommand::CancelSignIn);
+            match &closed {
+                _ if replaced && self.core.borrow().stack.signing_in.is_some() => {
+                    self.resuming.set(true);
                 }
-                false => self.account_added.set(true),
+                Some(Closed::Added(Some(key))) => {
+                    *self.account_added.borrow_mut() = Some(key.clone());
+                }
+                Some(Closed::Added(None)) => {}
+                _ => ask_core(CoreCommand::CancelSignIn),
             }
         }
         if closing {
