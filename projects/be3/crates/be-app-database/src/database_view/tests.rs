@@ -20,7 +20,7 @@ use be_type_database::database_schema::{
     DatabaseSchemaContent,
 };
 use be_type_database::database_view::{
-    ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind, DatabaseViewSort, SortDirection,
+    ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind, SortDirection,
 };
 use uuid::Uuid;
 
@@ -56,6 +56,7 @@ mod a_selected_row_someone_else_deletes_is_deselected;
 mod a_sorted_kanban_moves_cards_between_columns_but_not_within_one;
 mod a_sorted_view_refuses_manual_ordering;
 mod a_tie_in_a_sorted_column_lands_where_the_list_order_breaks_it;
+mod a_value_two_people_ticked_is_named_once;
 mod a_view_kept_through_random_edits_is_as_one_made_anew;
 mod a_week_and_a_plot_have_room_for_large_text;
 mod a_week_of_a_low_month_is_as_high_as_its_busiest_day;
@@ -157,12 +158,9 @@ impl Fixture {
     }
 
     fn sort_by(&mut self, column: Option<Uuid>, direction: SortDirection) {
-        let sort = column.map(|column| DatabaseViewSort {
-            column: column.into(),
-            direction,
-        });
+        let sort = column.map(|column| (column.into(), direction));
         let view = self.harness.content::<DatabaseViewContent>(None);
-        self.edit_view(DatabaseView::set_sort(&view, sort));
+        self.edit_view(view.root().set_sort(sort));
     }
 
     fn edit_view(&mut self, edit: Edit) {

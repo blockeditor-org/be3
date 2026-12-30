@@ -6,7 +6,7 @@ use be_sdk_beui::beui::{Color32, Key, KeyPress, NodeId, TextAlign};
 use be_sdk_ui_database::cell_text;
 use be_type_database::database::{DatabaseColor, DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
-use be_type_database::database_view::{DatabaseViewSort, SortDirection};
+use be_type_database::database_view::{ColumnRef, SortDirection};
 use beui::Overflow;
 use std::rc::Rc;
 use uuid::Uuid;
@@ -349,13 +349,13 @@ fn swatch_color(color: DatabaseColor) -> Color32 {
 }
 
 fn sorted_direction(
-    sort: Memo<Option<DatabaseViewSort>>,
+    sort: Memo<Option<(ColumnRef, SortDirection)>>,
     field_id: Uuid,
 ) -> Memo<Option<SortDirection>> {
     create_memo(move || {
         sort.get()
-            .filter(|sort| sort.column.id() == field_id)
-            .map(|sort| sort.direction)
+            .filter(|(column, _)| column.id() == field_id)
+            .map(|(_, direction)| direction)
     })
 }
 
