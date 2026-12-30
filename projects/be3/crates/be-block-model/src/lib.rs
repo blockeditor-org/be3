@@ -412,7 +412,7 @@ impl FromIterator<Change> for Edit {
 /// it a be-wasm-schema type too: `#[schema(unfrozen)]` (or `frozen`), its fields' ids in the
 /// crate's `schema.lock`. An `Option<Misread>` marked `#[schema(unknown)]` is not stored: it
 /// says why this build does not read all of the object, if it does not (`Document::is_locked`).
-pub trait Model: Encode + for<'a> Decode<'a> + 'static {
+pub trait Model: Encode + for<'a> Decode<'a> + Default + 'static {
     fn blank() -> Vec<Value>;
 
     fn read(reading: Reading<'_>, id: ObjectId) -> Self;
@@ -1034,10 +1034,7 @@ impl<R: Model> Document<R> {
 
 impl<R: Model> Default for Document<R> {
     fn default() -> Self {
-        Self::from_tree(Tree::from_objects(vec![(
-            ObjectId::ROOT,
-            Object::new(None, R::blank()),
-        )]))
+        Self::new(&R::default())
     }
 }
 

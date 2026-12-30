@@ -6,9 +6,9 @@ use super::*;
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct NewerDatabase {
-    schema: Option<be_block_model::BlockRef>,
     prefix: String,
     rows: List<NewerRow>,
+    fields: List<SchemaField>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -49,9 +49,9 @@ async fn a_cell_of_a_newer_version_says_so_and_is_not_written_over() {
             .collect(),
     };
     let newer = Document::new(&NewerDatabase {
-        schema: held.root().schema,
         prefix: "NEW".to_owned(),
         rows: List::with_ids([(ObjectId::from_uuid(Uuid::from_u128(1)), row)]),
+        fields: held.root().fields,
     });
     let content = DatabaseContent::from_bytes(&newer.to_bytes()).expect("the rest reads");
     let head = peer.local_head(board.database);

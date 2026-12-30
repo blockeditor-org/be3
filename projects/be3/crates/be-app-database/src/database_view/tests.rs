@@ -5,10 +5,10 @@ use std::{cmp::Ordering, collections::HashMap};
 
 use be_block_model::Anchor;
 use be_sdk_beui::be_block_content::{Edit, ObjectId};
+use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
 use be_sdk_beui::beui::{Key, PointerButton, Pos2, Vec2};
-use be_sdk_beui::{BeuiRoot, Creation, be_sdk_ui::BlockLabel};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -16,7 +16,7 @@ use be_type_database::database::{
     CellValue, Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, Made, RowRef,
 };
 use be_type_database::database_schema::{
-    DatabaseField, DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent,
+    DatabaseField, DatabaseFieldType, EnumOption, HoldsFields, SchemaField,
 };
 use be_type_database::database_view::{
     ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind, SortDirection, Wanted,
@@ -28,6 +28,7 @@ use crate::database_view::root::data::{Data, Line, ViewData};
 use crate::database_view::root::ui::EditorBody;
 use crate::database_view::root::{DatabaseViewRoot, value_block_filter};
 use crate::database_view::sort::{BlockLabels, sort_value};
+use crate::root::DatabaseRoot;
 
 mod a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking;
 mod a_calendar_lays_rows_out_by_their_date_and_opens_one_clicked;
@@ -45,7 +46,6 @@ mod a_list_shows_each_row_by_its_short_id_and_opens_it_beside_the_list;
 mod a_list_waits_for_the_rows_its_relations_name;
 mod a_new_row_takes_each_choices_default;
 mod a_new_view_beside_a_view_in_no_folder_goes_to_unfiled;
-mod a_new_view_starts_as_a_spreadsheet;
 mod a_phone_opens_a_row_below_the_list_and_keeps_it_in_view;
 mod a_prefix_is_listed_in_the_workspaces_prefixes_and_a_shared_one_says_so;
 mod a_prefix_is_listed_once_its_workspace_may_be_edited;
@@ -58,6 +58,7 @@ mod a_sorted_view_refuses_manual_ordering;
 mod a_tie_in_a_sorted_column_lands_where_the_list_order_breaks_it;
 mod a_value_two_people_ticked_is_named_once;
 mod a_view_kept_through_random_edits_is_as_one_made_anew;
+mod a_view_of_a_table_out_of_reach_says_so;
 mod a_week_and_a_plot_have_room_for_large_text;
 mod a_week_of_a_low_month_is_as_high_as_its_busiest_day;
 mod adding_a_page_links_a_new_text_block_to_the_row;
@@ -83,15 +84,16 @@ mod selected_row_string_edit_updates_the_database;
 mod stepping_from_a_row_that_left_the_view_goes_on_from_its_place;
 mod switching_to_kanban_stores_the_kind;
 mod the_display_popover_scrolls_to_its_end_in_a_low_window;
+mod the_fields_open_beside_the_table_and_change_there;
 mod the_filter_menu_keeps_only_the_rows_of_the_values_ticked;
 mod the_scatter_plot_places_and_selects_a_point_for_each_row;
+mod the_table_is_the_first_of_the_tabs_of_its_views;
 mod typing_a_prefix_puts_it_in_front_of_every_row_id;
 mod value_picker_filter_is_exact_and_never_includes_templates;
 mod what_is_chosen_in_a_table_or_a_calendar_is_black_on_e_paper;
 
 struct Fixture {
-    harness: BeuiTest<DatabaseViewRoot>,
-    schema: Uuid,
+    harness: BeuiTest<DatabaseRoot>,
     database: Uuid,
     fields: Vec<Uuid>,
     data: Rc<Cell<Option<Data>>>,
@@ -125,13 +127,18 @@ impl Fixture {
     }
 
     fn database(&self) -> Database {
-        self.harness
-            .content::<DatabaseContent>(Some(self.database))
-            .root()
+        self.harness.content::<DatabaseContent>(None).root()
+    }
+
+    fn edit(&mut self, edit: &Edit) {
+        self.harness.edit::<DatabaseContent>(None, edit);
     }
 
     fn view_state(&self) -> DatabaseView {
-        self.harness.content::<DatabaseViewContent>(None).root()
+        let table = self.harness.content::<DatabaseContent>(None);
+        table
+            .read(Database::VIEW_ID)
+            .expect("a table has its own view")
     }
 
     /// Sets a cell, of a row it makes if need be: with an id of its own, which paintings show.
@@ -152,36 +159,29 @@ impl Fixture {
             held.set_cell(row, field, Some(value.into()), Made::default())
                 .0,
         );
-        self.harness
-            .edit::<DatabaseContent>(Some(self.database), &edit);
+        self.edit(&edit);
     }
 
     fn option(&mut self, field: Uuid, name: &str) -> Uuid {
-        let (id, edit) = DatabaseSchema::add_enum_option(field, name);
-        self.harness
-            .edit::<DatabaseSchemaContent>(Some(self.schema), &edit);
+        let (id, edit) = SchemaField::add_option(field, name);
+        self.edit(&edit);
         id
     }
 
     fn links(&mut self, field: Uuid, database: Uuid, multiple: bool, inverse: &str) {
         for edit in [
-            DatabaseSchema::set_links_to(field, Some(database)),
-            DatabaseSchema::set_multiple(field, multiple),
-            DatabaseSchema::set_inverse(field, inverse),
+            SchemaField::set_links_to(field, Some(database)),
+            SchemaField::set_multiple(field, multiple),
+            SchemaField::set_inverse(field, inverse),
         ] {
-            self.harness
-                .edit::<DatabaseSchemaContent>(Some(self.schema), &edit);
+            self.edit(&edit);
         }
     }
 
     fn sort_by(&mut self, column: Option<Uuid>, direction: SortDirection) {
         let sort = column.map(|column| (column.into(), direction));
-        let view = self.harness.content::<DatabaseViewContent>(None);
-        self.edit_view(view.root().set_sort(sort));
-    }
-
-    fn edit_view(&mut self, edit: Edit) {
-        self.harness.edit::<DatabaseViewContent>(None, &edit);
+        let edit = self.view_state().set_sort(Database::VIEW_ID, sort);
+        self.edit(&edit);
     }
 
     fn lift(&mut self, from: Pos2, to: Pos2) {
@@ -215,8 +215,14 @@ fn board(cards: &[(&str, bool)]) -> Board {
         fixture.set(index, status, DatabaseValue::Enum(state));
         fixture.set(index, name, DatabaseValue::String((*title).into()));
     }
-    fixture.edit_view(DatabaseView::set_group_by(Some(status.into())));
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Kanban));
+    fixture.edit(&DatabaseView::set_group_by(
+        Database::VIEW_ID,
+        Some(status.into()),
+    ));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::Kanban,
+    ));
     fixture.settle();
     Board {
         fixture,
@@ -234,35 +240,25 @@ fn viewed(fields: &[(&str, DatabaseFieldType)]) -> Fixture {
 }
 
 fn open(fields: &[(&str, DatabaseFieldType)], keep_data: bool) -> Fixture {
-    let mut schema_content = DatabaseSchemaContent::default();
+    let mut database = DatabaseContent::default();
     let ids: Vec<Uuid> = fields
         .iter()
         .map(|(name, field_type)| {
-            let (id, edit) = DatabaseSchema::add_field(*name, *field_type);
-            schema_content.apply(&edit);
+            let (id, edit) = Database::add_field(*name, *field_type);
+            database.apply(&edit);
             id
         })
         .collect();
-    let database = DatabaseContent::new(&Database::with_schema(SCHEMA));
-    holding(schema_content, database, ids, keep_data)
+    holding(database, ids, keep_data)
 }
 
 const ROWS: u128 = 0x7a1c_52e0_9b4d_4f36_8d2a_6c1e_0f93_b5d7;
 
-const SCHEMA: Uuid = Uuid::from_u128(0xdb_1001);
-
-fn holding(
-    schema_content: DatabaseSchemaContent,
-    database_content: DatabaseContent,
-    fields: Vec<Uuid>,
-    keep_data: bool,
-) -> Fixture {
-    let schema = SCHEMA;
+fn holding(database_content: DatabaseContent, fields: Vec<Uuid>, keep_data: bool) -> Fixture {
     let database = Uuid::from_u128(0xdb_1002);
-    let view = Uuid::from_u128(0xdb_1003);
     let host = Host::default();
     host.set_editable(true);
-    let owner = be_sdk_beui::testing::open(&host, view);
+    let owner = be_sdk_beui::testing::open(&host, database);
     let data = Rc::new(Cell::new(None::<Data>));
     let mut harness = match keep_data {
         false => BeuiTest::new(owner),
@@ -270,7 +266,7 @@ fn holding(
             let editor = *owner;
             let keep = Rc::clone(&data);
             BeuiTest::with_view(owner, move || {
-                let data = ViewData::new(editor);
+                let data = ViewData::of_table(editor);
                 keep.set(Some(data));
                 view! {
                     <Root>
@@ -280,13 +276,10 @@ fn holding(
             })
         }
     };
-    harness.hold(None, DatabaseViewContent::new(&DatabaseView::of(database)));
-    harness.hold(Some(database), database_content);
-    harness.hold(Some(schema), schema_content);
+    harness.hold(None, database_content);
     harness.run();
     Fixture {
         harness,
-        schema,
         database,
         fields,
         data,
@@ -303,7 +296,10 @@ fn named_table(names: &[&str]) -> Fixture {
     for (row, title) in names.iter().enumerate() {
         fixture.set(row, name, DatabaseValue::String((*title).into()));
     }
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Spreadsheet));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::Spreadsheet,
+    ));
     fixture.settle();
     fixture
 }
@@ -371,18 +367,15 @@ fn tracker() -> Tracker {
         fixture.fields[2],
         fixture.fields[3],
     );
-    let schema = fixture.schema;
     let mut choice =
         |field: Uuid, name: &str, icon: ChoiceIcon, color: ChoiceColor, closed: bool| {
             let id = fixture.option(field, name);
             for edit in [
-                DatabaseSchema::set_option_icon(id, icon),
-                DatabaseSchema::set_option_color(id, color),
-                DatabaseSchema::set_option_closed(id, closed),
+                EnumOption::set_icon(id, icon),
+                EnumOption::set_color(id, color),
+                EnumOption::set_closed(id, closed),
             ] {
-                fixture
-                    .harness
-                    .edit::<DatabaseSchemaContent>(Some(schema), &edit);
+                fixture.edit(&edit);
             }
             id
         };
@@ -430,10 +423,10 @@ fn tracker() -> Tracker {
         ChoiceColor::Purple,
         false,
     );
-    fixture.harness.edit::<DatabaseSchemaContent>(
-        Some(schema),
-        &DatabaseSchema::set_default(status, Some(DatabaseValue::Enum(backlog))),
-    );
+    fixture.edit(&SchemaField::set_default(
+        status,
+        Some(DatabaseValue::Enum(backlog)),
+    ));
     let rows = [
         (
             "Ctrl+Shift+I opens both the host's inspector and the app's",
@@ -468,12 +461,15 @@ fn tracker() -> Tracker {
             fixture.set(index, project, DatabaseValue::Enum(area));
         }
     }
-    let database = fixture.database;
-    fixture
-        .harness
-        .edit::<DatabaseContent>(Some(database), &Database::set_prefix("BE"));
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
-    fixture.edit_view(DatabaseView::set_group_by(Some(status.into())));
+    fixture.edit(&Database::set_prefix("BE"));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
+    fixture.edit(&DatabaseView::set_group_by(
+        Database::VIEW_ID,
+        Some(status.into()),
+    ));
     fixture.settle();
     Tracker {
         fixture,

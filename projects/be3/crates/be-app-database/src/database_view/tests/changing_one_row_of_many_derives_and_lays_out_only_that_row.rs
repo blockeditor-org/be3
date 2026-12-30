@@ -28,11 +28,12 @@ fn changed_by_an_edit(count: usize, kind: DatabaseViewKind) -> (usize, usize) {
         })
         .collect();
     let database = fixture.database;
-    fixture
-        .harness
-        .edit::<DatabaseContent>(Some(database), &rows);
-    fixture.edit_view(DatabaseView::set_group_by(Some(status.into())));
-    fixture.edit_view(DatabaseView::set_kind(kind));
+    fixture.edit(&rows);
+    fixture.edit(&DatabaseView::set_group_by(
+        Database::VIEW_ID,
+        Some(status.into()),
+    ));
+    fixture.edit(&DatabaseView::set_kind(Database::VIEW_ID, kind));
 
     let data = fixture.data();
     let before = held(data);

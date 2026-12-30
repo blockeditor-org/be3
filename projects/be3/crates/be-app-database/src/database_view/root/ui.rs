@@ -17,6 +17,7 @@ use be_type_database::database_schema::DatabaseField;
 use be_type_database::database_view::DatabaseViewKind;
 use uuid::Uuid;
 
+use crate::database_schema::root::{Schema, SchemaView};
 use crate::database_view::root::calendar::CalendarView;
 use crate::database_view::root::data::{Data, Line, ViewData};
 use crate::database_view::root::header::ViewHeader;
@@ -32,23 +33,60 @@ const CELL_EDITOR_HEIGHT: Size = Size::Xl;
 const CELL_EDITOR_WIDTH: Size = Size::Custom(360.0);
 const STAGE: &str = "stage";
 const ROW: &str = "row";
+const FIELDS: &str = "fields";
 const CELL_BAR: &str = "cell-editor";
 const ROW_WIDTH: f32 = 460.0;
 
+/// What the editor's block is.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Shown {
+    Table,
+    View,
+}
+
+impl Shown {
+    fn data(self, editor: Editor) -> Data {
+        match self {
+            Self::Table => ViewData::of_table(editor),
+            Self::View => ViewData::of_view(editor),
+        }
+    }
+}
+
 #[component]
-pub fn DatabaseViewEditor(editor: Editor) -> NodeId {
+pub fn DatabaseViewEditor(editor: Editor, shown: Shown) -> NodeId {
     view! {
         <Loaded label="Loading the database">
-            <ViewEditor editor={editor} />
+            <ViewEditor editor={editor} shown={shown} />
         </Loaded>
     }
 }
 
 #[component]
-fn ViewEditor(editor: Editor) -> NodeId {
-    let data = ViewData::new(editor);
+fn ViewEditor(editor: Editor, shown: Shown) -> NodeId {
+    let data = shown.data(editor);
     view! {
-        <EditorBody data={data} />
+        <Readable data={data}>
+            <EditorBody data={data} />
+        </Readable>
+    }
+}
+
+/// `children`, or why there is nothing to show of a view whose table this account cannot see.
+#[component]
+fn Readable(data: Data, #[prop(children)] content: BuildFn<Child>) -> NodeId {
+    let editor = data.editor();
+    let refused = create_memo(move || match data.database_id.get() {
+        Some(table) => (editor.info(table).get()).is_some_and(|info| info.no_access()),
+        None => false,
+    });
+    view! {
+        <Show value={refused} fallback={move || content.call()}>
+            <EmptyState
+                title="You can't see this view's table"
+                @test_id={"database-view.no-access"}
+            />
+        </Show>
     }
 }
 
@@ -66,7 +104,9 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
 
     let chrome = editor.chrome_shown().signal();
     let opened = open_row(data);
-    let beside = create_memo(move || opened.get().is_some());
+    let row_open = create_memo(move || opened.get().is_some());
+    let fields_open = data.fields_open;
+    let beside = create_memo(move || row_open.get() || fields_open.get());
     let code = move || {
         opened
             .get()
@@ -79,6 +119,11 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
     create_effect(move || {
         if opened.get().is_some() && layout.mode().get_untracked() == DockMode::Compact {
             layout.open(&ROW);
+        }
+    });
+    create_effect(move || {
+        if fields_open.get() {
+            layout.open(&FIELDS);
         }
     });
     view! {
@@ -100,9 +145,30 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
                 </DockPane>
                 <Show value={beside}>
                     <DockPane>
-                        <DockTab id=ROW title={code} bare=true on_close={move || data.deselect()}>
-                            <OpenRow data={data} row={opened} />
-                        </DockTab>
+                        <Show value={row_open}>
+                            <DockTab
+                                id=ROW
+                                title={code}
+                                bare=true
+                                on_close={move || data.deselect()}
+                            >
+                                <OpenRow data={data} row={opened} />
+                            </DockTab>
+                        </Show>
+                        <Show value={fields_open}>
+                            <DockTab
+                                id=FIELDS
+                                title="Fields"
+                                bare=true
+                                on_close={move || fields_open.set(false)}
+                            >
+                                <SchemaView
+                                    editor={editor}
+                                    schema={Schema::Table(data.table())}
+                                    @test_id={"database.fields"}
+                                />
+                            </DockTab>
+                        </Show>
                     </DockPane>
                 </Show>
             </DockSplit>
@@ -137,19 +203,21 @@ fn open_row(data: Data) -> Memo<Option<be_sdk_beui::be_block_content::ObjectId>>
 }
 
 #[component]
-pub fn DatabaseViewPreview(editor: Editor) -> NodeId {
+pub fn DatabaseViewPreview(editor: Editor, shown: Shown) -> NodeId {
     view! {
         <Loaded label="Loading the database">
-            <PreviewContent editor={editor} />
+            <PreviewContent editor={editor} shown={shown} />
         </Loaded>
     }
 }
 
 #[component]
-fn PreviewContent(editor: Editor) -> NodeId {
-    let data = ViewData::new(editor);
+fn PreviewContent(editor: Editor, shown: Shown) -> NodeId {
+    let data = shown.data(editor);
     view! {
-        <Content data={data} />
+        <Readable data={data}>
+            <Content data={data} />
+        </Readable>
     }
 }
 
