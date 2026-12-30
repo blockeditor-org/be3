@@ -47,8 +47,8 @@
 
 import { execFileSync, spawn } from "node:child_process";
 import { createDecipheriv, createECDH, createHmac, randomBytes } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { closeSync, openSync } from "node:fs";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { createRequire } from "node:module";
@@ -81,15 +81,12 @@ if (!bundle || !server || !caddy || !caddyfile || !script) {
 }
 caddy = join(caddy, "caddy");
 
-// A port nothing listens on yet.
-function freePort() {
+// `server`, listening on a loopback port the kernel gives it. A port is never picked and let go
+// of for a program to take after: another test on the machine may take it first.
+function listening(server) {
     return new Promise((done, failed) => {
-        const probe = createServer();
-        probe.once("error", failed);
-        probe.listen(0, "127.0.0.1", () => {
-            const { port } = probe.address();
-            probe.close(() => done(port));
-        });
+        server.once("error", failed);
+        server.listen(0, "127.0.0.1", () => done(server));
     });
 }
 
@@ -283,17 +280,60 @@ const serverData = join(directory, "server");
 process.env.DEBUG = "pw:browser";
 process.env.DEBUG_FILE = join(directory, "chromium.log");
 const children = [];
-const start = (program, args, env, log) => {
-    const child = spawn(program, args, { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
-    const out = createWriteStream(log);
-    child.stdout.pipe(out);
-    child.stderr.pipe(out);
+// Rejects once a process it started ends, which none does before the test closes them, so
+// whatever may wait for one is waited for through `unlessOneEnds`.
+let endedEarly;
+const oneEnded = new Promise((_, reject) => (endedEarly = reject));
+oneEnded.catch(() => {});
+const unlessOneEnds = (waited) => Promise.race([waited, oneEnded]);
+// The process writes its log itself, so what it says as it ends is there. `listener` is a socket
+// it takes over, as its descriptor 3.
+const start = (program, args, env, log, listener) => {
+    const file = openSync(log, "w");
+    const child = spawn(program, args, {
+        env: { ...process.env, ...env },
+        stdio: ["ignore", file, file, ...(listener ? [listener._handle.fd] : [])],
+    });
+    closeSync(file);
+    child.once("exit", (code, signal) => endedEarly(new Error(`${program} ended with ${signal ?? code}`)));
     children.push(child);
     return child;
 };
+// How a process it started stands: how it ended, or, while it runs, its state and what each of
+// its threads waits for in the kernel.
+async function standing(child) {
+    const name = child.spawnfile.split("/").at(-1);
+    if (child.exitCode !== null || child.signalCode !== null)
+        return `${name} ended with ${child.signalCode ?? child.exitCode}`;
+    const read = (file) => readFile(`/proc/${child.pid}/${file}`, "utf8").catch(() => "?");
+    const state = (await read("status")).match(/^State:\s*(.*)$/m)?.[1];
+    const threads = await readdir(`/proc/${child.pid}/task`).catch(() => []);
+    const waits = await Promise.all(threads.map((thread) => read(`task/${thread}/wchan`)));
+    return `${name} runs, ${state}, its threads in: ${waits.join(" ")}`;
+}
+// The accounts' pages, and the requests each context has open, which a failure tells of.
+const accounts = [];
+// What `opened`'s page shows and waits for, as far as it answers.
+async function pageStanding({ name, page, requests }) {
+    const shown = page.evaluate(async () => {
+        const app = await import(new URL("be_host.js", document.baseURI).href);
+        return app.automate(["--no-settle", "tree"], 5000);
+    });
+    const late = new Promise((done) => setTimeout(() => done("the page does not answer"), 10_000));
+    const list = (of) => of.map((line) => `\n  ${line}`).join("") || " none";
+    return [
+        `--- ${name}'s page at ${page.url()}`,
+        `workers:${list(page.workers().map((worker) => worker.url()))}`,
+        `open requests:${list([...requests].map((request) => `${request.method()} ${request.url()}`))}`,
+        `what it shows:\n${await Promise.race([shown.catch(String), late])}`,
+    ].join("\n");
+}
 
-const [port, backend, admin, push] = [await freePort(), await freePort(), await freePort(), await freePort()];
-const origin = `http://127.0.0.1:${port}`;
+await listening(pushServer);
+const push = pushServer.address().port;
+// The page's socket, which Caddy takes over once be-server says where it listens.
+const listener = await listening(createServer());
+const origin = `http://127.0.0.1:${listener.address().port}`;
 let failed = true;
 let browser;
 try {
@@ -301,33 +341,36 @@ try {
         server,
         [
             "--build-info-file", join(bundle, "build-info.json"),
-            "--addr", `127.0.0.1:${backend}`,
+            "--addr", "127.0.0.1:0",
             "--data-dir", serverData,
             "--allow-login", "--allow-registration",
             "--auth-origin", origin,
             "--push-host", "127.0.0.1",
             "--allow-local-push-endpoints",
         ],
-        {},
+        { NO_COLOR: "1" },
         serverLog,
     );
+    const said = async () => (await readFile(serverLog, "utf8")).match(/be-server listening address=(\S+)/)?.[1];
+    const backend = await unlessOneEnds(until(said, "be-server listening"));
     start(
         caddy,
         ["run", "--adapter", "caddyfile", "--config", caddyfile],
         {
             BE3_SITE: origin,
-            BE3_BIND: "127.0.0.1",
-            BE3_BACKEND_URL: `127.0.0.1:${backend}`,
+            BE3_BIND: "fd/3",
+            BE3_BACKEND_URL: backend,
             BE3_WEB_ROOT: bundle,
-            CADDY_ADMIN: `127.0.0.1:${admin}`,
+            CADDY_ADMIN: `unix/${join(directory, "admin.sock")}`,
             HOME: directory,
             XDG_DATA_HOME: directory,
             XDG_CONFIG_HOME: directory,
         },
         join(directory, "caddy.log"),
+        listener,
     );
-    await new Promise((done) => pushServer.listen(push, "127.0.0.1", done));
-    await served(`${origin}/`, 30);
+    listener.close();
+    await unlessOneEnds(served(`${origin}/`, 30));
 
     browser = await launch({
         args: ["--disable-features=WebGPU", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
@@ -352,7 +395,12 @@ try {
             name,
             context,
             pushes: endpointQueue(`/push/${slug}`),
+            requests: new Set(),
         };
+        accounts.push(opened);
+        context.on("request", (request) => opened.requests.add(request));
+        context.on("requestfinished", (request) => opened.requests.delete(request));
+        context.on("requestfailed", (request) => opened.requests.delete(request));
         const watch = (page) => {
             page.on("console", (message) => console.log(`[${slug} ${message.type()}] ${message.text()}`));
             page.on("pageerror", (error) => console.log(`[${slug} error] ${error}`));
@@ -452,7 +500,7 @@ try {
         return opened;
     };
 
-    const test = await account({ name: "Dev", email: "dev@localhost" });
+    const test = await unlessOneEnds(account({ name: "Dev", email: "dev@localhost" }));
     Object.assign(test, {
         account: (name) => account({ name, email: `${name.toLowerCase()}@localhost` }),
         serverLog,
@@ -478,7 +526,7 @@ try {
         );
     });
     try {
-        await Promise.race([run(test), outrun]);
+        await unlessOneEnds(Promise.race([run(test), outrun]));
     } finally {
         clearTimeout(timer);
     }
@@ -488,6 +536,8 @@ try {
     console.error(`${script} failed: ${error?.stack ?? error}`);
     const killed = (await killedForMemory()) - killedBefore;
     if (killed > 0) console.error(`the machine's kernel killed ${killed} processes for memory meanwhile`);
+    for (const child of children) console.error(await standing(child));
+    for (const opened of accounts) if (opened.page && !opened.page.isClosed()) console.error(await pageStanding(opened));
     for (const log of ["server.log", "caddy.log", "chromium.log"]) {
         try {
             const text = await readFile(join(directory, log), "utf8");
