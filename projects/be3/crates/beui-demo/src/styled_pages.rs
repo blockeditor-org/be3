@@ -578,7 +578,7 @@ fn TextSizes() -> NodeId {
             <ForEach value={TextSize::ALL.to_vec()}>|size: TextSize|
                 <Text size>
                     <Icon glyph=ICON_TYPE />
-                    {move || format!("{} {}", size.name(), size.at(scale.get()))}
+                    {create_memo(move || format!("{} {}", size.name(), size.at(scale.get())))}
                 </Text>
             </ForEach>
         </List>

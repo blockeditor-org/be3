@@ -34,7 +34,11 @@ impl TextScale {
 
     /// What text is shown at: the size `chosen` for it, or what the system says of the size its
     /// `pointer` has it.
-    pub(crate) fn resolve(chosen: Option<Self>, system: Option<Self>, pointer: MainPointer) -> Self {
+    pub(crate) fn resolve(
+        chosen: Option<Self>,
+        system: Option<Self>,
+        pointer: MainPointer,
+    ) -> Self {
         chosen.unwrap_or_else(|| {
             let system = system.unwrap_or_default();
             Self::new(system.get() * Self::usual(pointer).get())

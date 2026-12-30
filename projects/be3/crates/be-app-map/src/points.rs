@@ -104,10 +104,7 @@ pub(crate) fn point_at(
 
 fn marker_rect(tip: Pos2) -> Rect {
     Rect::from_min_max(
-        Pos2::new(
-            tip.x - PIN_SIZE / 2.0,
-            tip.y - PIN_SIZE,
-        ),
+        Pos2::new(tip.x - PIN_SIZE / 2.0, tip.y - PIN_SIZE),
         Pos2::new(tip.x + PIN_SIZE / 2.0, tip.y),
     )
 }

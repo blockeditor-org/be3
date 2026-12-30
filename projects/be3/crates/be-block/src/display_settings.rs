@@ -335,12 +335,9 @@ impl DisplaySettings {
     }
 
     pub fn text_size_setting() -> Setting<Self, u32> {
-        Setting::field(
-            "text-size",
-            "Text size",
-            Self::TEXT_SIZES,
-            |settings| settings.text_points,
-        )
+        Setting::field("text-size", "Text size", Self::TEXT_POINTS, |settings| {
+            settings.text_points
+        })
     }
 
     pub fn keyboard_setting() -> Setting<Self, u32> {
