@@ -1,6 +1,5 @@
 pub mod apk;
 pub mod archive;
-pub mod games;
 pub mod hashes;
 pub mod names;
 pub mod plan;

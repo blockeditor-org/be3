@@ -3376,6 +3376,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-tool-games"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tabletop-host",
+]
+
+[[package]]
 name = "be-tool-launcher"
 version = "0.1.0"
 dependencies = [
@@ -3434,7 +3442,6 @@ dependencies = [
  "be-sdk-manifest",
  "be-wasm-dylink",
  "serde_json",
- "tabletop-host",
  "zip",
 ]
 
