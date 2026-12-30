@@ -29,9 +29,10 @@ use beui::dock::{
     DockBarControl, DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening,
     dock_page_top, use_dock_bar, use_dock_pane, use_dock_tab,
 };
-use beui::dock_host::styled::DockDisplay;
+use beui::dock_host::styled::{DockDisplay, DockHostLayout};
+use beui::drag::{CarryId, DragPoint, Driver};
 use beui::native::{Embed, EmbedSlot};
-use beui::{Direction, Sides, Vec2, WindowId};
+use beui::{Direction, PointerId, Sides, Vec2, WindowId};
 
 use super::*;
 use crate::{DOCK_LAYER, DOCK_SURFACE, dock_surface};
@@ -56,6 +57,9 @@ pub(super) struct RootDock {
     /// How far down each body the page starts it holds, once it holds one
     /// (`Children::take_page_tops`).
     page_tops: Signal<HashMap<ChildId, f32>>,
+    layout: DockHostLayout,
+    /// What an app's editor drags out of itself, carried over it as a tab to open (`Opens`).
+    opening: Option<CarryId>,
     /// Where its corner is on the desktop.
     at: Pos2,
     /// What it last had the host watch the pointer and fingers at.
@@ -607,6 +611,59 @@ impl RootDock {
     }
 }
 
+impl RootDock {
+    /// Whether what an app's editor drags out of itself, called `label`, would open where `at` is on
+    /// the desktop.
+    fn opens_over(&mut self, label: &str, at: Pos2, modifiers: Modifiers) -> bool {
+        let point = DragPoint::at(at - self.at.to_vec2(), modifiers);
+        let point = point.in_window(WindowId::MAIN).by(PointerId::Arriving);
+        let (layout, held) = (self.layout, self.opening);
+        self.opening = self.surface.enter(|| {
+            let board = drag_board();
+            let carried = held.filter(|carry| board.holds(*carry));
+            let carried =
+                carried.or_else(|| board.lift(layout.carry_new(label.to_owned())?, point));
+            board.track(point, &order_of);
+            carried
+        });
+        let opening = self.opening;
+        self.surface.enter(|| {
+            let frame = opening.and_then(|carry| drag_board().frame(carry));
+            frame.is_some_and(|frame| frame.chosen.is_some())
+        })
+    }
+
+    /// Lets go of what `opens_over` carries, and names the place it was `dropped` on.
+    fn opens_no_more(&mut self, dropped: bool) -> Option<u64> {
+        self.opening.take()?;
+        let layout = self.layout;
+        self.surface.enter(|| {
+            drag_board().release(PointerId::Arriving, !dropped, &order_of);
+            layout.landed()
+        })
+    }
+}
+
+/// Where the board's nodes are in what is painted.
+fn order_of(node: NodeId) -> (Vec<usize>, WindowId) {
+    beui::native::with_document(|document| (document.paint_order(node), document.window_of(node)))
+}
+
+/// The root's dock as what opens what an app's editor drags out of itself.
+pub(super) struct DockOpens(pub(super) Rc<RefCell<Option<RootDock>>>);
+
+impl be_sdk_root::Opens for DockOpens {
+    fn over(&self, label: &str, at: Pos2, modifiers: Modifiers) -> bool {
+        let mut dock = self.0.borrow_mut();
+        dock.as_mut()
+            .is_some_and(|dock| dock.opens_over(label, at, modifiers))
+    }
+
+    fn end(&self, dropped: bool) -> Option<u64> {
+        self.0.borrow_mut().as_mut()?.opens_no_more(dropped)
+    }
+}
+
 impl Drop for RootDock {
     fn drop(&mut self) {
         let nothing = WatchedScreen::default();
@@ -674,17 +731,20 @@ impl Root {
                 let opened = create_signal(HashSet::new());
                 let drawn = create_signal(HashMap::default());
                 let page_tops = create_signal(HashMap::default());
-                making.set(Some((heard, around, input, opened, drawn, page_tops)));
+                let layout = DockHostLayout::new();
+                making.set(Some((
+                    heard, around, input, opened, drawn, page_tops, layout,
+                )));
                 view! {
                     <Root clear_color=ColorRole::None>
-                        <SessionDesk held={desk} heard around input opened drawn page_tops />
+                        <SessionDesk layout held={desk} heard around input opened drawn page_tops />
                     </Root>
                 }
             },
         )?;
         surface.hand_tab_on();
         surface.set_safe_area(covers(shown));
-        let (heard, around, input, opened, drawn, page_tops) =
+        let (heard, around, input, opened, drawn, page_tops, layout) =
             made.get().ok_or("the root's dock was not built")?;
         Ok(RootDock {
             surface,
@@ -695,6 +755,8 @@ impl Root {
             opened,
             drawn,
             page_tops,
+            layout,
+            opening: None,
             at: whole.min,
             watched: WatchedScreen::default(),
             trapped: None,
@@ -829,6 +891,7 @@ impl Root {
 /// The desk the session's dock is on.
 #[component]
 fn SessionDesk(
+    layout: DockHostLayout,
     held: Rc<Held>,
     heard: Trigger,
     around: Signal<Around>,
@@ -843,7 +906,7 @@ fn SessionDesk(
     let holding = Rc::clone(&held);
     let on_hold = Callback::new(move |holds| holding.holds_back.set(holds));
     view! {
-        <Desk around input on_works on_watch on_hold>
+        <Desk layout around input on_works on_watch on_hold>
             <SessionDock held heard opened drawn page_tops />
         </Desk>
     }

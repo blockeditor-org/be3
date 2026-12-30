@@ -89,6 +89,7 @@ APPS = {
     "a_files_row_menu_escapes_the_files_where_drive_finds_it": ["example-block-debug", "text"],
     "a_fling_paints_only_the_strip_it_uncovers": ["text"],
     "a_folder_an_apps_dock_opens_over_another_goes_back_by_the_key_the_mouse_and_its_row": ["example-beui-gallery"],
+    "a_folder_and_a_document_carried_out_of_the_files_open_where_they_are_dropped": ["text"],
     "a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online": ["infinite-canvas"],
     "a_folder_open_in_a_tab_of_its_own_follows_its_folder": [],
     "a_folders_settings_lead_to_the_tags_above_and_to_a_block_a_tag_is_on": ["settings", "text"],

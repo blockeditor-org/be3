@@ -268,6 +268,9 @@ pub enum DockRequest {
     /// Puts the floating window holding the tab at a place, showing it unless the place is
     /// `Hidden`.
     PlaceWindow(TabId, DockWindowPlace),
+    /// Puts a tab where the host was let go of what the tab was opened for, at the place it named
+    /// for it then (`DockHostLayout::landed`).
+    Land(TabId, u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -780,6 +783,7 @@ impl JoinedLink {
             DockRequest::PlaceWindow(tab, place) => {
                 DockRequest::PlaceWindow(self.outer(tab)?, place)
             }
+            DockRequest::Land(tab, place) => DockRequest::Land(self.outer(tab)?, place),
             DockRequest::Restore(mut from) => {
                 from.mark_restored();
                 let registry = &self.registry;

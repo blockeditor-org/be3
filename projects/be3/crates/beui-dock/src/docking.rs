@@ -126,6 +126,7 @@ enum Asked {
     Show,
     Open { from: Option<DockId> },
     Keyboard,
+    Land { place: u64 },
 }
 
 /// The caller's handle on a dock: where everything is, keyed by the caller's `DockKey`. `Copy`, and
@@ -321,6 +322,12 @@ impl<K: DockKey> DockingLayout<K> {
         self.any.ask_for(DockId::of(key), Asked::Keyboard);
     }
 
+    /// Puts its tab, now or as it is declared, where what it was opened for was dropped, at the
+    /// `place` the host named for it.
+    pub fn land(&self, key: &K, place: u64) {
+        self.any.ask_for(DockId::of(key), Asked::Land { place });
+    }
+
     /// Where a bar is shown, a place it is only carried over too.
     pub fn bar_placement(&self, key: &K) -> Option<DockBarPlacement> {
         let bar = self.tab_of(key)?;
@@ -485,6 +492,7 @@ impl AnyDockingLayout {
         self.ask(match asked {
             Asked::Show => DockRequest::Show(tab),
             Asked::Keyboard => DockRequest::GiveKeyboard(tab),
+            Asked::Land { place } => DockRequest::Land(tab, place),
             Asked::Open { from } => {
                 DockRequest::Open(tab, from.and_then(|from| self.tab_of_id(&from)))
             }

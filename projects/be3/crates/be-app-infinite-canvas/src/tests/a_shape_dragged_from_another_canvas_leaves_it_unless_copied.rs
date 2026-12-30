@@ -77,7 +77,7 @@ fn a_shape_dragged_from_another_canvas_leaves_it_unless_copied() {
         "as does a canvas only read"
     );
 
-    source.drag_ended(false);
+    source.drag_put_down();
     source.run();
     assert_eq!(source.rect_of(&item), home, "it goes home when put down");
     assert_eq!(entities(&source), [shape]);

@@ -174,6 +174,10 @@ impl DockRequest {
                 tab: window.tab.clone().through(child),
                 place: window.place,
             }),
+            Self::Land(land) => Self::Land(crate::DockLand {
+                tab: land.tab.clone().through(child),
+                place: land.place,
+            }),
         }
     }
 }

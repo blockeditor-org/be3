@@ -113,7 +113,7 @@ use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, Masked, WindowRequests, inp
 use be_sdk_api::{
     ClipItem, DropAction, EditorInstanceId, Pos2 as ViewPos2,
     clipboard::{ClipFormat, StoredFile, StoredFiles},
-    shell_types::{DragOver, DragPointer, DragStart, SurfaceEvent},
+    shell_types::{DragEnd, DragOver, DragPointer, DragStart, SurfaceEvent},
 };
 use be_sdk_app_host::anchored::{Hung, dismissed_by_press};
 use be_sdk_app_host::pacing::just_after;
@@ -158,6 +158,7 @@ pub struct Embedding {
     /// carried over the screens under the pointer until it is dropped and answered
     /// (`Embedding::carry`).
     carried: Option<Carried>,
+    opens: Option<std::rc::Rc<dyn Opens>>,
     /// Where the last one carried went, until the root shows it (`take_landed`).
     landed: Option<Landed>,
     /// Files dropped on an editor's view, until its root stored them (`take_dropped`).
@@ -229,6 +230,21 @@ struct Carried {
     over: Option<(Over, ViewPos2)>,
     /// Whether it was dropped on `over`.
     dropped: bool,
+    /// Whether it is where `Opens` would open it, over no view then.
+    opens: bool,
+    /// The place it was dropped on there.
+    place: Option<u64>,
+}
+
+/// The root's own surface that shows what the session opens (its dock), as the place to open what an
+/// editor drags out of itself (`drag-start.opens`).
+pub trait Opens {
+    /// Something called `label` is carried over it at `at`, in the main window's points: whether
+    /// dropped there it would be opened there.
+    fn over(&self, label: &str, at: Pos2, modifiers: input::Modifiers) -> bool;
+
+    /// It is carried over it no more: the place it was dropped on, if it was `dropped`.
+    fn end(&self, dropped: bool) -> Option<u64>;
 }
 
 /// The accessibility tree of a window as its host was last told it (`Embedding::describe`).
@@ -444,6 +460,7 @@ impl Embedding {
             windows: Windows::new(compositor),
             desktop: desktop::Desktop::default(),
             carried: None,
+            opens: None,
             landed: None,
             dropped: Vec::new(),
             keyed: Vec::new(),
@@ -1197,7 +1214,7 @@ impl Embedding {
                 tell_editor(
                     source.instance(),
                     editor,
-                    SurfaceEvent::DragEnded { taken: false },
+                    SurfaceEvent::DragEnded(DragEnd::PutDown),
                 );
                 continue;
             };
@@ -1216,9 +1233,47 @@ impl Embedding {
                 },
                 over: None,
                 dropped: false,
+                opens: false,
+                place: None,
             });
         }
         delivered
+    }
+
+    /// Has `opens` open what an editor drags out of itself.
+    pub fn open_by(&mut self, opens: std::rc::Rc<dyn Opens>) {
+        self.opens = Some(opens);
+    }
+
+    /// Whether what is carried would be opened where `dragged` has it. The editor it is from keeps it
+    /// over its own views, as it does until it first leaves them.
+    fn opens_at(&self, dragged: &windows::Dragged) -> bool {
+        let (Some(carried), Some(opens)) = (&self.carried, &self.opens) else {
+            return false;
+        };
+        let (Origin::Editor { start, .. }, Drag::Over(at) | Drag::Dropped(at)) =
+            (&carried.from, &dragged.drag)
+        else {
+            return false;
+        };
+        let view = self.drag_view(dragged.target, dragged.surface, *at);
+        let own = view.is_some_and(|(over, _)| carried.is_from(&over));
+        let layer = self.windows.layer(None, dragged.target);
+        let Some(layer) = layer.filter(|_| start.opens && !own) else {
+            opens.end(false);
+            return false;
+        };
+        opens.over(&start.label, layer.transform.apply(*at), dragged.modifiers)
+    }
+
+    /// What is carried is where it would be opened no more, without being dropped there.
+    fn opens_nowhere(&mut self) {
+        if let Some(opens) = &self.opens {
+            opens.end(false);
+        }
+        if let Some(carried) = &mut self.carried {
+            carried.opens = false;
+        }
     }
 
     /// Whether `app` is still embedded and runs.
@@ -1267,7 +1322,8 @@ impl Embedding {
     /// it there (`surface-event.drag`), with what the keys held make of a drop, and once the
     /// pointer is released over it, that it was dropped there (files once their root stored them,
     /// `deliver_dropped`); the view it left, or that Escape put it down over, hears it left.
-    /// Once it is carried no more its source hears so (`drag-ended`).
+    /// Where it would be opened (`Opens`), no view hears it. Once it is carried no more its source
+    /// hears so (`drag-ended`).
     fn carry(&mut self) {
         if let (Some(carried), Some(at)) = (&mut self.carried, self.windows.carried_at()) {
             carried.at = at;
@@ -1284,7 +1340,9 @@ impl Embedding {
                 }
             }
         }
+        let mut left = false;
         for dragged in self.windows.take_dragged() {
+            left = dragged.drag == Drag::Left;
             // What a view shown over it keeps the pointer from, it keeps a drag from too.
             let blocked = self
                 .windows
@@ -1304,6 +1362,18 @@ impl Embedding {
                     continue;
                 }
             };
+            let opens = !blocked && self.opens_at(&dragged);
+            if !opens {
+                self.opens_nowhere();
+            } else if let Some(carried) = &mut self.carried {
+                carried.leave();
+                carried.opens = true;
+                if dropped {
+                    let named = self.opens.as_ref().and_then(|opens| opens.end(true));
+                    carried.place = named;
+                }
+                continue;
+            }
             let at_view = match blocked {
                 true => None,
                 false => self.drag_view(dragged.target, dragged.surface, at),
@@ -1349,6 +1419,9 @@ impl Embedding {
                 _ => over.tell(drag),
             }
             carried.over = Some((over, pos));
+        }
+        if left {
+            self.opens_nowhere();
         }
         if !self.windows.carrying() {
             self.land();
@@ -1405,6 +1478,7 @@ impl Embedding {
     /// editor takes a drag, else once the editor it was dropped on says where it put it, or goes,
     /// or a new press lets go of it (`route`). Files dropped are the root's to store.
     fn land(&mut self) {
+        self.opens_nowhere();
         let Some(mut carried) = self.carried.take() else {
             return;
         };
@@ -1456,8 +1530,13 @@ impl Embedding {
         if let Some((over, _)) = &carried.over {
             over.unheard.left();
         }
-        let taken = put.is_some();
-        tell_editor(source, editor, SurfaceEvent::DragEnded { taken });
+        let opened = Rect::from_min_size(carried.at, Vec2::ZERO);
+        let (end, put) = match (carried.place, put) {
+            (Some(place), _) => (DragEnd::Opens(place), Some(opened)),
+            (None, Some(_)) => (DragEnd::Taken, put),
+            (None, None) => (DragEnd::PutDown, None),
+        };
+        tell_editor(source, editor, SurfaceEvent::DragEnded(end));
         self.landed = Some(Landed {
             from: carried.at,
             to: put.unwrap_or(home),
@@ -1519,6 +1598,8 @@ impl Embedding {
                 at: Pos2::ZERO,
                 over: None,
                 dropped: false,
+                opens: false,
+                place: None,
             });
             self.windows.carry_in(window);
         }
@@ -2083,13 +2164,15 @@ impl Embedding {
         });
         // Something carried over an editor that takes it shows that it would land there.
         let accepted = self.carried.as_ref().is_some_and(|carried| {
-            carried.over.as_ref().is_some_and(|(over, _)| {
+            let over = carried.over.as_ref();
+            let taken = over.is_some_and(|(over, _)| {
                 self.windows
                     .layers(window)
                     .iter()
                     .any(|layer| layer.id == over.layer)
                     && over.app.said(over.editor, |said| said.accepts_drag)
-            })
+            });
+            taken || carried.opens && window.is_none()
         });
         if accepted {
             requests.cursor = CursorIcon::Alias;

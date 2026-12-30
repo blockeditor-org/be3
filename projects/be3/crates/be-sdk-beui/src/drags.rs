@@ -11,9 +11,9 @@ use be_sdk::toolkit::{DragHeard, Toolkit};
 use be_sdk::{DropAction, EditorInstanceId, StoredFile, ViewRef};
 use be_sdk_api::ClipItem;
 use be_sdk_api::clipboard::{Blocks, ClipBlock, ClipFormat, StoredFiles};
-use be_sdk_api::shell_types::{DragOver, DragPointer, DragStart};
+use be_sdk_api::shell_types::{DragEnd, DragOver, DragPointer, DragStart};
 use be_sdk_beui_platform_api::Views;
-use beui::drag::{Carry, CarryId, DragPoint, Driver};
+use beui::drag::{CarriedClip, Carry, CarryId, DragPoint, Driver};
 use beui::native::Document;
 use beui::styled::{Leaving, drag_board};
 use beui::{Modifiers, NodeId, PointerId, Pos2, Rect, WindowId};
@@ -77,10 +77,17 @@ impl Arrival {
     }
 }
 
+/// A carry the host moves, of the editor `from`, and what it is out there.
+struct Left {
+    from: EditorInstanceId,
+    carry: CarryId,
+    clip: Rc<CarriedClip>,
+}
+
 /// The carries that cross the document's edge: one of its own the host moves, and one of
 /// another editor's over it.
 pub(crate) struct Drags {
-    left: Rc<Cell<Option<(EditorInstanceId, CarryId)>>>,
+    left: Rc<RefCell<Option<Left>>>,
     arrived: Option<(EditorInstanceId, CarryId, Arrival)>,
 }
 
@@ -93,7 +100,7 @@ impl Drags {
         views: Views,
         view_in: impl Fn(WindowId) -> Option<(ViewRef, Toolkit)> + 'static,
     ) -> Self {
-        let left = Rc::new(Cell::new(None));
+        let left = Rc::new(RefCell::new(None));
         let leaves = Rc::clone(&left);
         beui::native::with_reactive_scope(document, || {
             drag_board().on_leave(move |leaving: Leaving| {
@@ -122,8 +129,13 @@ impl Drags {
                     items: leaving.clip.items.clone(),
                     label: leaving.clip.label.clone(),
                     rect: leaving.home.scaled(1.0 / ratio),
+                    opens: leaving.clip.opens.is_some(),
                 }));
-                leaves.set(Some((view.instance, leaving.id)));
+                leaves.replace(Some(Left {
+                    from: view.instance,
+                    carry: leaving.id,
+                    clip: Rc::clone(&leaving.clip),
+                }));
                 true
             });
         });
@@ -144,11 +156,18 @@ impl Drags {
             if let Some((_, carry, _)) = self.arrived.take_if(|(over, ..)| closed(over)) {
                 drag_board().put_down(carry);
             }
-            if let Some((_, carry)) = self.left.get().filter(|(from, _)| closed(from)) {
-                self.left.set(None);
-                drag_board().put_down(carry);
+            let left = self.left.borrow_mut().take_if(|left| closed(&left.from));
+            if let Some(left) = left {
+                drag_board().put_down(left.carry);
             }
         });
+    }
+
+    /// The carry of `instance` that the host moves.
+    fn has_left(&self, instance: EditorInstanceId) -> Option<CarryId> {
+        let left = self.left.borrow();
+        let left = left.as_ref().filter(|left| left.from == instance);
+        left.map(|left| left.carry)
     }
 
     /// Moves the carries as the host of `toolkit` said they were, in the view its `window_of` shows
@@ -185,18 +204,24 @@ impl Drags {
                     {
                         self.arrived = None;
                         drag_board().release(PointerId::Arriving, true, &order_of);
-                    } else if self.left.get().is_some_and(|(from, _)| from == instance) {
+                    } else if self.has_left(instance).is_some() {
                         let at = DragPoint::at(Pos2::ZERO, modifiers).in_window(WindowId::NOWHERE);
                         drag_board().track(at.by(PointerId::Relayed), &order_of);
                     }
                 }
-                DragHeard::Ended { taken } => {
-                    if let Some((_, carry)) = self.left.get().filter(|(from, _)| *from == instance)
-                    {
-                        self.left.set(None);
-                        match taken {
-                            true => drag_board().taken(carry),
-                            false => drag_board().put_down(carry),
+                DragHeard::Ended(end) => {
+                    let left = self.left.borrow_mut().take_if(|left| left.from == instance);
+                    let Some(Left { carry, clip, .. }) = left else {
+                        return;
+                    };
+                    match end {
+                        DragEnd::Taken => drag_board().taken(carry),
+                        DragEnd::PutDown => drag_board().put_down(carry),
+                        DragEnd::Opens(place) => {
+                            drag_board().taken(carry);
+                            if let Some(opens) = &clip.opens {
+                                opens(place);
+                            }
                         }
                     }
                 }
@@ -209,7 +234,7 @@ impl Drags {
     fn over(&mut self, instance: EditorInstanceId, over: &DragOver, at: DragPoint) -> Option<Rect> {
         let board = drag_board();
         let (carry, pointer) = match over.own {
-            true => (self.left.get()?.1, PointerId::Relayed),
+            true => (self.has_left(instance)?, PointerId::Relayed),
             false => {
                 if self
                     .arrived
@@ -247,7 +272,7 @@ impl Drags {
             .filter(|frame| frame.chosen.is_some())
             .map(|frame| frame.item);
         match over.own {
-            true => self.left.set(None),
+            true => drop(self.left.take()),
             false => self.arrived = None,
         }
         board.release(pointer, false, &order_of);
@@ -270,14 +295,13 @@ impl Drags {
             };
             for (instance, shown) in editors {
                 let toolkit = shown.toolkit();
-                let left = self.left.get().filter(|(from, _)| from == instance);
+                let left = self.has_left(*instance);
                 let arrived = self.arrived.as_ref().filter(|(at, ..)| at == instance);
                 toolkit.accept_drag(
-                    left.is_some_and(|(_, carry)| taken(carry))
-                        || arrived.is_some_and(|(_, carry, _)| taken(*carry)),
+                    left.is_some_and(taken) || arrived.is_some_and(|(_, carry, _)| taken(*carry)),
                 );
-                if left.is_some_and(|(_, carry)| !board.holds(carry)) {
-                    self.left.set(None);
+                if left.is_some_and(|carry| !board.holds(carry)) {
+                    self.left.take();
                     toolkit.drag(None);
                 }
             }

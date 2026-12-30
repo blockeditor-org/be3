@@ -7,7 +7,7 @@ use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
 use be_sdk_api::ops::Started;
 use be_sdk_api::shell_types::{ActionRun, ChildCreation, ShellMessage};
-use be_sdk_api::shell_types::{DialogRequest, EditorEvent, SurfaceEvent};
+use be_sdk_api::shell_types::{DialogRequest, DragEnd, EditorEvent, SurfaceEvent};
 use be_sdk_api::{
     AppInput, BlockTypeDescriptor, Catalog, ChildId, EditorContext, EditorState, FitArea,
     FrameChrome, FrameReport, HelloAccepted, InputBatch, LayoutCommit, MenuEntry, OpenArtifact,
@@ -1032,14 +1032,23 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         };
         self.surface(SurfaceEvent::Drag(Some(drag)));
         if dropped {
-            self.drag_ended(true);
+            self.drag_ended(DragEnd::Taken);
         }
     }
 
-    /// Ends the drag of what the editor dragged out of itself, as the host does once it was put
-    /// down or, `taken`, landed on another editor.
-    pub fn drag_ended(&mut self, taken: bool) {
-        self.surface(SurfaceEvent::DragEnded { taken });
+    /// What the editor dragged out of itself was put down.
+    pub fn drag_put_down(&mut self) {
+        self.drag_ended(DragEnd::PutDown);
+    }
+
+    /// It was dropped where the host would open it, which it calls `place`.
+    pub fn drag_opens(&mut self, place: u64) {
+        self.drag_ended(DragEnd::Opens(place));
+    }
+
+    /// Ends the drag of what the editor dragged out of itself, as the host does.
+    fn drag_ended(&mut self, end: DragEnd) {
+        self.surface(SurfaceEvent::DragEnded(end));
     }
 
     /// Drags `files`, each a name and its bytes, over the editor as the host does with files
