@@ -57,7 +57,7 @@ impl Edited {
         let store = edited.fixture.harness.store();
         for edit in [
             DatabaseView::set_kind(DatabaseViewKind::List),
-            DatabaseView::set_group_by(Some(status)),
+            DatabaseView::set_group_by(Some(status.into())),
         ] {
             store.edit::<DatabaseViewContent>(None, &edit);
         }
@@ -206,8 +206,8 @@ impl Edited {
             _ => SortDirection::Descending,
         };
         let field = self.fixture.fields.get(field).copied();
-        let sort = field.map(|field_id| DatabaseViewSort {
-            field_id,
+        let sort = field.map(|field| DatabaseViewSort {
+            column: field.into(),
             direction,
         });
         let store = self.fixture.harness.store();
@@ -220,7 +220,7 @@ impl Edited {
         if what == 0 || what > 5 {
             return self.sort_by(field);
         }
-        let field = self.fixture.fields.get(field).copied();
+        let field = self.fixture.fields.get(field).copied().map(ColumnRef::from);
         let edit = match what {
             1 => DatabaseView::set_group_by(field),
             2 => DatabaseView::set_show_empty_groups(self.numbers.below(2) == 0),

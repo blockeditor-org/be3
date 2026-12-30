@@ -10,7 +10,7 @@ fn a_tie_in_a_sorted_column_lands_where_the_list_order_breaks_it() {
         done,
     } = board(&[("C", true), ("A", false), ("D", true)]);
     fixture.edit_view(DatabaseView::set_sort(Some(DatabaseViewSort {
-        field_id: status,
+        column: status.into(),
         direction: SortDirection::Descending,
     })));
     fixture.harness.settle();
