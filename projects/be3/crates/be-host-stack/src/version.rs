@@ -1863,7 +1863,7 @@ impl Versions {
         }
         let mut moved = Vec::new();
         let mut diverged = Vec::new();
-        for (name, head) in from.state.branches.iter() {
+        for (name, head) in from.branches.iter() {
             context.peer.fetch_history(*head).await.map_err(failed)?;
             match current.branch(name) {
                 Some(existing) if existing == *head => {}
