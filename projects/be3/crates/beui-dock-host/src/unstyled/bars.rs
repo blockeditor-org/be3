@@ -32,7 +32,8 @@ use beui_view::types::{Pos2, Rect, Sides, Vec2, pos2};
 use beui_view::window::WindowHandle;
 
 use beui_dock::{
-    BarAutoHide, DockBarControl, DockBarDriver, DockBarMove, DockDragStage, DockRequest, bar_menu,
+    BarAutoHide, DockBarControl, DockBarDriver, DockBarMove, DockDragStage, DockRequest,
+    DockTabOpening, bar_menu,
 };
 
 use super::fluid::{DockCarriedLayer, Springing};
@@ -133,6 +134,10 @@ impl State {
     pub(super) fn build_bar_panel(&self, bar: TabId) -> NodeId {
         let dock = *self;
         provide_kept_shown(self.shown);
+        provide_context(DockTabOpening {
+            tab: bar,
+            openings: self.openings,
+        });
         let panel = {
             let state = dock.state;
             // A bar it lends a host goes there while the host holds it: its choices go through
