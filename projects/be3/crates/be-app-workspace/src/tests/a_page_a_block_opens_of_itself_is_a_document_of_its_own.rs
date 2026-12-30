@@ -4,20 +4,30 @@ use super::*;
 #[test]
 fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
     let (mut fixture, block) = editor_sized(Some(Vec2::new(1100.0, 720.0)));
-    let editor = Uuid::from_u128(0x9a6e);
+    let (document, editor) = (Uuid::from_u128(0x9a6d), Uuid::from_u128(0x9a6e));
     let mut catalog = catalog();
-    catalog.editors.push(be_sdk_beui::EditorDescriptor {
-        editor,
-        edits: be_sdk_beui::Edits::Type(SHOWN_TYPE),
-        name: "Storage".to_owned(),
-        icon_codepoint: "\u{e0ed}".to_owned(),
-        extensions: Vec::new(),
-        exporters: Vec::new(),
-    });
+    for (editor, name) in [(document, "Document"), (editor, "Storage")] {
+        catalog.editors.push(be_sdk_beui::EditorDescriptor {
+            editor,
+            edits: be_sdk_beui::Edits::Type(SHOWN_TYPE),
+            name: name.to_owned(),
+            icon_codepoint: "\u{e0ed}".to_owned(),
+            extensions: Vec::new(),
+            exporters: Vec::new(),
+        });
+    }
     fixture.test.catalog(catalog);
     let shown = |fixture: &Fixture| {
-        let focused = fixture.test.editor().focused().current();
-        (fixture.open_tabs(), focused.editor)
+        let children = fixture.test.children();
+        let mut live = children.iter().filter(|placed| {
+            placed.mode != be_sdk_beui::ChildMode::Hidden
+                && placed.content.block_id() == Some(block)
+        });
+        let ChildContent::Block { editor, .. } = live.next().expect("it is shown").content else {
+            panic!("a block is shown");
+        };
+        assert!(live.next().is_none(), "one document shows");
+        (fixture.open_tabs(), editor)
     };
     show(&mut fixture, block, None);
     let alone = fixture.open_tabs();
@@ -28,7 +38,8 @@ fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
     assert!(tabs > alone, "the page opens beside the block's own");
     assert_eq!(page, Some(editor));
     show(&mut fixture, block, None);
-    assert_eq!(shown(&fixture), (tabs, None), "gone back to");
+    fixture.test.settle();
+    assert_eq!(shown(&fixture), (tabs, Some(document)), "gone back to");
     show_page(&mut fixture, block, editor, place, Some(own));
     assert_eq!(
         shown(&fixture),
@@ -37,14 +48,12 @@ fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
     );
     assert!(fixture.says("Storage"), "the page goes by its own name");
 
-    // A link in the page opens after the page, not after the block's own tab.
+    // A link in the page opens in the page's tab, not in the block's own.
     let linked = Uuid::new_v4();
     let mut info = be_sdk_beui::BlockInfo::new(linked, SHOWN_TYPE, BlockParent::Root);
     info.set_name("Profile");
     fixture.test.store().add_block(info);
     follow(&mut fixture, block, linked);
-    // Shown again, the block names the tab, so its row alone says the others' names.
     show(&mut fixture, block, None);
-    let left = |tab: &str| fixture.text_rect(tab).left();
-    assert!(left("Storage") < left("Profile"));
+    assert!(fixture.says("Profile +1"));
 }
