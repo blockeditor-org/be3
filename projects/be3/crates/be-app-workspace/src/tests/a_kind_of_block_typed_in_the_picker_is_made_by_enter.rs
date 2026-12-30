@@ -39,6 +39,10 @@ fn a_kind_of_block_typed_in_the_picker_is_made_by_enter() {
     );
     fixture.test.type_text("s");
     fixture.settle();
+    assert!(
+        fixture.says("New in Unfiled") && fixture.says("New in Unfiled, named \u{201c}s\u{201d}"),
+        "the kinds so called and what is made with the name each say which they are"
+    );
     fixture.test.key(Key::ArrowDown, Modifiers::NONE);
     fixture.settle();
     fixture.test.key(Key::Enter, Modifiers::NONE);

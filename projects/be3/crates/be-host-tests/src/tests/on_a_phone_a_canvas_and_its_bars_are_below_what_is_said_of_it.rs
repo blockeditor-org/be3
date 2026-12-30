@@ -1,6 +1,7 @@
 use super::*;
 
-/// A canvas opened from a text that links to it says that it is in another place too.
+/// A canvas opened from a text that links to it says that it is in another place too, over its top,
+/// which its bars are below as they are below the phone's bar.
 #[test]
 fn on_a_phone_a_canvas_and_its_bars_are_below_what_is_said_of_it() {
     let mut host = HostTest::start(Options::default());
@@ -31,16 +32,14 @@ fn on_a_phone_a_canvas_and_its_bars_are_below_what_is_said_of_it() {
     let tree = host.tree();
     let notice = host.place("#workspace.linked.references");
     let bottom = notice.1 + notice.3;
-    for target in [
-        "#infinite-canvas.mode",
-        "#editor.zoom_bar",
-        "#infinite-canvas.canvas",
-    ] {
+    for target in ["#infinite-canvas.mode", "#editor.zoom_bar"] {
         let place = host.place(target);
         assert!(
             place.1 >= bottom,
             "{target} at {place:?} is under {notice:?}:\n{tree}"
         );
     }
+    let canvas = host.place("#infinite-canvas.canvas");
+    assert_eq!(canvas.1, 0.0, "its drawing runs on to the screen's edge");
     host.close();
 }

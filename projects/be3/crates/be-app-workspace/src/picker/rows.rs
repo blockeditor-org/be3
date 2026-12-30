@@ -198,6 +198,11 @@ impl Picker {
                         rows: kinds,
                         empty: Some(""),
                     };
+                    // Two headings that are alike would not say which is which.
+                    if !kinds.rows.is_empty() {
+                        new.title =
+                            format!("{}, named \u{201c}{}\u{201d}", new.title, clip_name(&typed));
+                    }
                     sections.insert(usize::from(named), kinds);
                     sections.push(new);
                 }

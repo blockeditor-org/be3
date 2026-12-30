@@ -1043,6 +1043,10 @@ fn item(entries: &Entries, key: Key) -> CollectionItem {
                 expanded: entry.expanded,
                 ..CollectionItem::default()
             })
-            .unwrap_or_default()
+            // What is picked in the window may be in a branch that is closed.
+            .unwrap_or_else(|| CollectionItem {
+                label: "Picked node".to_owned(),
+                ..CollectionItem::default()
+            })
     })
 }

@@ -3,9 +3,9 @@ use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::ClipItem;
 use be_sdk_beui::beui::clipboard::Blocks;
 use be_sdk_beui::beui::icons::{
-    ICON_CLIPBOARD_PASTE, ICON_COPY, ICON_FILE_PLUS_CORNER, ICON_INFO, ICON_LOG_OUT, ICON_PALETTE,
-    ICON_PENCIL_LINE, ICON_ROTATE_CCW_CLOCK, ICON_SCISSORS, ICON_SETTINGS, ICON_SHARE_2,
-    ICON_SQUARE_PLUS, ICON_TRASH, ICON_UNLINK, ICON_ZOOM_IN,
+    ICON_CLIPBOARD_PASTE, ICON_COPY, ICON_FILE_PLUS_CORNER, ICON_FOLDER_OPEN, ICON_INFO,
+    ICON_LOG_OUT, ICON_PALETTE, ICON_PENCIL_LINE, ICON_ROTATE_CCW_CLOCK, ICON_SCISSORS,
+    ICON_SETTINGS, ICON_SHARE_2, ICON_SQUARE_PLUS, ICON_TRASH, ICON_UNLINK,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -87,7 +87,8 @@ pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Children<MenuItem> {
     }
 }
 
-/// Opens the page of the row's block, which lists what that holds.
+/// Opens the page of the row's block, which lists what that holds: a folder's is what it opens as,
+/// a document opens as itself.
 #[component]
 fn PageItems(editor: Editor, row: Memo<Option<Row>>) -> Children<MenuItem> {
     let open = move |place: PagePlace| {
@@ -95,15 +96,23 @@ fn PageItems(editor: Editor, row: Memo<Option<Row>>) -> Children<MenuItem> {
             open_page(editor, &shown, place, false);
         }
     };
+    let container =
+        create_memo(move || row.with(|row| row.as_ref().is_some_and(Row::is_container)));
+    let named = move |folder: &'static str, document: &'static str| {
+        create_memo(move || match container.get() {
+            true => folder.to_owned(),
+            false => document.to_owned(),
+        })
+    };
     view! {
         <MenuItem
-            label="Zoom in"
-            glyph=ICON_ZOOM_IN
-            @test_id={"file-tree.zoom-in".to_owned()}
+            label={named("Open", "Show contents")}
+            glyph=ICON_FOLDER_OPEN
+            @test_id={"file-tree.open-page".to_owned()}
             on_click={move || open(PagePlace::Over)}
         />
         <MenuItem
-            label="Open in new tab"
+            label={named("Open in new tab", "Show contents in new tab")}
             glyph=ICON_SQUARE_PLUS
             @test_id={"file-tree.open-in-new-tab".to_owned()}
             on_click={move || open(PagePlace::Tab)}
