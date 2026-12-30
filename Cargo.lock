@@ -3346,20 +3346,18 @@ dependencies = [
 name = "be-tool-frozen"
 version = "0.1.0"
 dependencies = [
- "be-block",
  "be-block-client",
  "be-block-content",
  "be-block-graph",
  "be-block-keys",
  "be-block-protocol",
  "be-block-store",
- "be-block-type-host",
  "be-lib-build-id",
  "be-lib-parts",
  "be-server",
  "be-tool-cli",
  "be-type-bundle",
- "be-type-database",
+ "be-type-image",
  "be-type-text",
  "be-type-workspace",
  "be-wasm-ops",

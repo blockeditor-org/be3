@@ -1,22 +1,18 @@
 use std::sync::Arc;
 
 use be_block_client::ask;
-use be_block_client::{Connection, RefsDb, contacts};
-use be_block_content::{Along, MY_FILES, NAME, ROW_PREFIX};
+use be_block_client::{Connection, RefsDb, contacts, share_links};
+use be_block_content::{Along, MY_FILES, NAME};
 use be_block_graph::BlockParent;
 use be_block_keys::{InviteCode, RecoveryPhrase};
 use be_block_protocol::{KeyKind, Listing, OrganizationKind, OrganizationRole, server};
 use be_block_store::FileStore;
 use be_server::backup::{self, BackupKey, Directory};
 use be_server::store::codes::{CodePurpose, CodeRequest};
-use be_tool_cli::{cli, session};
-use be_type_database::{
-    database::DatabaseContent,
-    database_schema::{ChoiceColor, ChoiceIcon, DatabaseSchemaContent},
-    database_view::{DatabaseViewContent, DatabaseViewKind},
-};
+use be_tool_cli::session;
+use be_type_image::ImageContent;
 use be_type_text::{TextBlock, TextContent, TextIndentation, TextLanguage};
-use be_type_workspace::{FolderContent, WorkspaceContent};
+use be_type_workspace::{FileContent, FolderContent, WorkspaceContent};
 
 use super::*;
 
@@ -185,6 +181,7 @@ pub(super) async fn check(snapshot: &Snapshot, files: &[u8]) {
 /// What the server held, its device and its backup.
 async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
     let name = snapshot.name;
+    check_records(name, &unpacked.data);
     let server = start(Some(unpacked.data.clone())).await;
     let organization = id(snapshot.organization);
     let personal = id(snapshot.personal);
@@ -195,7 +192,7 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
     assert_eq!(
         (owner_storage.held, owner_storage.pending),
         (snapshot.usage.owner_held, snapshot.usage.owner_pending),
-        "{name}: the owner's usage changed"
+        "{name}: the owner's usage is counted another way, which no format holds: unless that was meant, a kept row was misread"
     );
     let store = be_server::ServerStore::open(&server.directory).unwrap();
     assert!(
@@ -255,29 +252,6 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
     )));
 
     let owner = peer(&server, snapshot.owner_phrase, &owner_token, organization).await;
-    assert!(
-        !owner
-            .organization_policies()
-            .await
-            .unwrap()
-            .shares_outside(),
-        "{name}: the organization's policies no longer read"
-    );
-    let refused = owner
-        .make_share_link(
-            id(snapshot.team),
-            be_block_graph::Access::View,
-            be_block_keys::Admits::Anyone,
-        )
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(
-            refused,
-            be_block_client::ClientError::Refused(be_block_protocol::ErrorCode::PolicyRefused, _)
-        ),
-        "{name}: the server no longer reads the policies shared with it: {refused}"
-    );
     check_storage(snapshot, &server, &store, &owner).await;
     let metadata = |block: &str| {
         let owner = &owner;
@@ -311,7 +285,10 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
         [snapshot.shopping, snapshot.program, snapshot.archive].map(id)
     );
     let team: WorkspaceContent = owner.open(id(snapshot.team)).await.unwrap().unwrap();
-    assert_eq!(team.root().blocks(), [snapshot.view, snapshot.plan].map(id));
+    assert_eq!(
+        team.root().blocks(),
+        [snapshot.picture, snapshot.file, snapshot.plan].map(id)
+    );
 
     let shopping: TextContent = owner.open(id(snapshot.shopping)).await.unwrap().unwrap();
     assert_eq!(TextBlock::text(&shopping), scene::SHOPPING[2]);
@@ -325,6 +302,10 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
         .unwrap();
     assert_eq!(TextBlock::text(&first), scene::SHOPPING[0]);
 
+    let log = owner.read_log(id(snapshot.shopping), 0, 10).await.unwrap();
+    let said: Vec<_> = log.entries.iter().map(|entry| entry.bytes()).collect();
+    assert_eq!(said, [Some(scene::SHOPPING_LOG.as_bytes())], "{name}");
+
     let program: TextContent = owner.open(id(snapshot.program)).await.unwrap().unwrap();
     assert_eq!(TextBlock::text(&program), scene::PROGRAM);
     assert_eq!(program.root().language, TextLanguage::of("rs"));
@@ -336,36 +317,10 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
     let long = owner.manifest(id(snapshot.long)).await.unwrap().unwrap();
     assert!(owner.objects_of(&long).await.unwrap().len() > 1);
 
-    let view: DatabaseViewContent = owner.open(id(snapshot.view)).await.unwrap().unwrap();
-    assert_eq!(view.root().kind, DatabaseViewKind::List);
-    assert_eq!(view.root().database, Some(id(snapshot.database).into()));
-    assert_eq!(
-        metadata(snapshot.database)
-            .await
-            .get(&ROW_PREFIX)
-            .as_deref(),
-        Some(scene::PREFIX)
-    );
-    let database: DatabaseContent = owner.open(id(snapshot.database)).await.unwrap().unwrap();
-    assert_eq!(database.root().prefix, scene::PREFIX);
-    let schema: DatabaseSchemaContent = owner
-        .open(database.root().schema.unwrap().into())
-        .await
-        .unwrap()
-        .unwrap();
-    let status = schema.root().field_named("Status").unwrap();
-    let options: Vec<_> = status
-        .enum_options
-        .iter()
-        .map(|option| option.name.as_str())
-        .collect();
-    assert_eq!(options, scene::STATUSES);
-    let done = &status.enum_options[2];
-    assert_eq!(
-        (done.color, done.icon, done.closed),
-        (ChoiceColor::Blue, ChoiceIcon::Done, true)
-    );
-    assert_eq!(status.default_value(), Some(status.enum_options[0].id));
+    let picture: ImageContent = owner.open(id(snapshot.picture)).await.unwrap().unwrap();
+    assert_eq!(picture, crate::freeze::picture());
+    let file: FileContent = owner.open(id(snapshot.file)).await.unwrap().unwrap();
+    assert_eq!(file, crate::freeze::file());
 
     assert_eq!(text(&owner, snapshot.plan).await, scene::PLAN[1]);
     let plan_history = owner.history(id(snapshot.plan)).await.unwrap();
@@ -428,51 +383,21 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
             .any(|contact| contact.display_name == scene::AGENT_NAME && contact.record.is_some())
     );
 
-    let agent = Tracker::new(
-        session::connect(&session::Settings {
-            server: server.url.clone(),
-            organization: Some(organization),
-            token: snapshot.agent_token.into(),
-            phrase: snapshot.agent_phrase.into(),
-            authorization: None,
-            cache: unpacked.root.join("cache"),
-            boat_id: None,
-        })
-        .await
-        .unwrap(),
-        sources(),
-    );
-    assert_eq!(agent.peer().keys().escrow(), latest);
-    let listed = run(&agent, &["ls"]).await;
-    assert!(listed.contains(scene::TEAM), "{listed}");
-    assert_eq!(
-        agent.find_database(scene::DATABASE).await.unwrap(),
-        id(snapshot.database)
-    );
-    let rows = agent.list(id(snapshot.database), &[]).await.unwrap();
-    let titles: Vec<_> = rows.iter().map(|row| row.title.as_str()).collect();
-    assert_eq!(titles, [scene::FIRST_ROW, scene::SECOND_ROW]);
-    let first = agent
-        .show(id(snapshot.database), &rows[0].id)
-        .await
-        .unwrap();
-    for (field, text) in [("Status", "Done"), ("Estimate", "3"), ("Urgent", "true")] {
-        assert_eq!(
-            first.field(field).map(|field| field.text.as_str()),
-            Some(text),
-            "{field}"
-        );
-    }
-    assert_eq!(first.body.as_deref(), Some(scene::FIRST_PAGE));
-    let blocked = rows[1].field("Blocked by").unwrap();
-    assert_eq!(
-        blocked.links,
-        [(rows[0].id.clone(), scene::FIRST_ROW.to_owned())]
-    );
-    assert_eq!(text(agent.peer(), snapshot.plan).await, scene::PLAN[1]);
+    let agent = session::connect(&session::Settings {
+        server: server.url.clone(),
+        organization: Some(organization),
+        token: snapshot.agent_token.into(),
+        phrase: snapshot.agent_phrase.into(),
+        authorization: None,
+        cache: unpacked.root.join("cache"),
+        boat_id: None,
+    })
+    .await
+    .unwrap();
+    assert_eq!(agent.keys().escrow(), latest);
+    assert_eq!(text(&agent, snapshot.plan).await, scene::PLAN[1]);
     assert!(
         !agent
-            .peer()
             .summary(id(snapshot.shopping))
             .await
             .is_ok_and(|summary| summary.access.can_view())
@@ -499,11 +424,20 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
         scene::HOLIDAY_NOTE
     );
     assert!(friend.summary(id(snapshot.recipes)).await.is_err());
+    let offered: Vec<Uuid> = (friend.owner_offers().await.unwrap().iter())
+        .map(|offer| offer.block)
+        .collect();
+    assert_eq!(offered, [id(snapshot.holiday_note)], "{name}");
     let owner_personal = peer(&server, snapshot.owner_phrase, &owner_token, personal).await;
     assert_eq!(
         text(&owner_personal, snapshot.usage.friend_note).await,
         scene::FRIEND_NOTE
     );
+    let muted = be_block_protocol::BlockMute {
+        block: id(snapshot.holiday),
+        mode: be_block_protocol::NotifyMode::Mentions,
+    };
+    assert_eq!(owner_personal.mutes().await.unwrap(), [muted], "{name}");
     let holiday = owner_personal.summary(id(snapshot.holiday)).await.unwrap();
     let holiday_note = owner_personal
         .summary(id(snapshot.holiday_note))
@@ -556,6 +490,18 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
     .await
     .unwrap_or_else(|error| panic!("{name}: the pending link no longer opens: {error}"));
     assert_eq!(card.email, scene::OWNER_EMAIL);
+
+    let code = InviteCode::parse(snapshot.share_code).unwrap();
+    share_links::open_share_link(
+        &taker.connection(),
+        taker.keys().identity(),
+        taker.account(),
+        &code,
+        None,
+    )
+    .await
+    .unwrap_or_else(|error| panic!("{name}: the share link no longer opens: {error}"));
+    assert_eq!(text(&taker, snapshot.recipes).await, scene::RECIPES);
 
     let invited = register(&server, scene::INVITED_EMAIL, personal).await;
     let me = contacts::card(
@@ -612,6 +558,8 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
         text(&owner, snapshot.shopping).await,
         format!("{}- bread\n", scene::SHOPPING[2])
     );
+    check_logs(snapshot, &owner, &owner_personal).await;
+    assert_eq!(text(&friend, snapshot.party).await, scene::PARTY);
     check_device(snapshot, unpacked, &server, &owner).await;
     drop((owner, owner_personal, friend, editor, agent, taker, invited));
     server.stop().await;
@@ -634,6 +582,110 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
     assert_eq!(text(&owner, snapshot.plan).await, scene::PLAN[1]);
     drop(owner);
     server.stop().await;
+}
+
+/// That the access logs the server kept hold one record of each kind, and one whose signer's right
+/// comes from each place it can: a record signed once has to check in every later build, which
+/// `check_logs` is of, so none is to be missing here.
+fn check_records(name: &str, data: &Path) {
+    use be_block_keys::{Authority, Level, Record};
+    let database = rusqlite::Connection::open(data.join("metadata.sqlite")).unwrap();
+    let mut statement = database
+        .prepare("SELECT entry FROM access_log UNION ALL SELECT entry FROM organization_log")
+        .unwrap();
+    let entries = statement
+        .query_map([], |row| row.get::<_, Vec<u8>>(0))
+        .unwrap();
+    let mut held = std::collections::BTreeSet::new();
+    for entry in entries {
+        let entry = be_block_keys::Entry::decode(&entry.unwrap())
+            .unwrap_or_else(|_| panic!("{name}: an entry of an access log no longer reads"));
+        held.insert(match &entry.record {
+            Record::Root(_) => "root",
+            Record::Grant(grant) if grant.level == Level::None => "revocation",
+            Record::Grant(_) => "grant",
+            Record::Opening(_) => "opening",
+            Record::ShareLink(_) => "share link",
+            Record::Opened(_) => "opened share link",
+            Record::Ban(_) => "ban",
+            Record::Parent(_) => "parent",
+            Record::Owner(owner) if owner.account == entry.signer => "owner",
+            Record::Owner(_) => "offer",
+            Record::Retirement(_) => "retirement",
+            Record::Invitation(_) => "invitation",
+            Record::Administrator(made) if made.administrator => "administrator",
+            Record::Administrator(_) => "demotion",
+            Record::Member(member) if member.member && member.agent => "agent",
+            Record::Member(member) if member.agent => "agent signed out",
+            Record::Member(member) if member.member => "member",
+            Record::Member(_) => "member signed out",
+        });
+        held.extend(entry.record.authority().map(|authority| match authority {
+            Authority::Log => "by the log",
+            Authority::Inherited(_) => "by a block above",
+            Authority::Organization(_) => "by the organization",
+        }));
+    }
+    let all = [
+        "administrator",
+        "agent",
+        "agent signed out",
+        "ban",
+        "by a block above",
+        "by the log",
+        "by the organization",
+        "demotion",
+        "grant",
+        "invitation",
+        "member",
+        "member signed out",
+        "offer",
+        "opened share link",
+        "opening",
+        "owner",
+        "parent",
+        "retirement",
+        "revocation",
+        "root",
+        "share link",
+    ];
+    assert!(held.iter().eq(all.iter()), "{name}: {held:?}");
+}
+
+/// That every log this device sees still checks from its root, and says what the scene made of it.
+async fn check_logs(snapshot: &Snapshot, owner: &Peer<MemoryStore>, personal: &Peer<MemoryStore>) {
+    let name = snapshot.name;
+    let checked =
+        async |peer: &Peer<MemoryStore>, block: &str| match peer.checked_access(id(block)).await {
+            Ok((_, checked)) => checked,
+            Err(error) => panic!("{name}: the access log of {block} is refused: {error}"),
+        };
+    owner
+        .checked_organization()
+        .await
+        .unwrap_or_else(|error| panic!("{name}: the organization's log is refused: {error}"));
+    for block in [snapshot.shopping, snapshot.plan, snapshot.usage.agent_note] {
+        checked(owner, block).await;
+    }
+    let prefixes = checked(owner, snapshot.prefixes).await;
+    assert_eq!(prefixes.open_inside, be_block_keys::Level::View, "{name}");
+    let team = checked(owner, snapshot.team).await;
+    assert_eq!(team.banned.len(), 1, "{name}");
+    let party = checked(personal, snapshot.party).await;
+    assert!(party.owner.is_some() && party.owner != Some(owner.account().into_bytes()));
+    let offered = checked(personal, snapshot.holiday_note).await;
+    assert_eq!(
+        offered.offered.map(|(account, _)| account),
+        party.owner,
+        "{name}"
+    );
+    for block in [
+        snapshot.recipes,
+        snapshot.holiday,
+        snapshot.usage.friend_note,
+    ] {
+        checked(personal, block).await;
+    }
 }
 
 /// What a device of the owner's held as it lost its connection: it reads all of it with none, and
@@ -765,7 +817,7 @@ async fn check_local(snapshot: &Snapshot, unpacked: &Unpacked) {
     assert_eq!(said, [sown, watered, b"Dug"].map(Some), "{name}");
 }
 
-/// Storage accounting: block and subtree sizes, usage, the quota policy, an agent's charges, and
+/// Storage accounting: block and subtree sizes, usage, an agent's charges, and
 /// invite codes.
 async fn check_storage(
     snapshot: &Snapshot,
@@ -820,14 +872,9 @@ async fn check_storage(
     assert_eq!(
         (team.size, team.tree_size),
         (usage.team_size, usage.team_tree_size),
-        "{name}: the team's sizes changed"
+        "{name}: the team's sizes are counted another way, which no format holds: unless that was meant, a kept row was misread"
     );
     assert_eq!(text(owner, usage.agent_note).await, scene::AGENT_NOTE);
-    assert_eq!(
-        owner.organization_policies().await.unwrap().quota(),
-        Some(scene::STORAGE_QUOTA),
-        "{name}: the storage quota no longer reads in bytes"
-    );
     let (agent, _) = Connection::connect(
         &socket(server),
         &be_block_client::Clock::real(),
@@ -869,21 +916,4 @@ async fn check_storage(
             .is_ok(),
         "{name}: the account the used code made no longer signs in"
     );
-}
-
-async fn run(tracker: &Tracker<be_block_store::FileStore>, arguments: &[&str]) -> String {
-    let invocation = cli::parse(
-        arguments
-            .iter()
-            .map(|argument| (*argument).to_owned())
-            .collect(),
-        || Err("no standard input".to_owned()),
-    )
-    .unwrap();
-    match cli::run(tracker, &invocation).await.unwrap() {
-        cli::Outcome::Print(printed) => printed,
-        cli::Outcome::Edit { .. } | cli::Outcome::Watch { .. } => {
-            panic!("{arguments:?} asked for an editor or a watch")
-        }
-    }
 }
