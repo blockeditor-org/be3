@@ -375,7 +375,9 @@ winit passes on no size of 0 by 0. On Windows the event loop
 holds the timer resolution at 1 ms (`timer_resolution.rs`), since timed waits otherwise
 end on the 15.6 ms tick, past the deadline a frame waits for its apps until. Raw device events
 (`device_event`) are listened to only while the pointer is locked, their one use: on Windows
-each is a WM_INPUT per report of every mouse, which also kept the queue from emptying. A resize is
+each is a WM_INPUT per report of every mouse, which also kept the queue from emptying. winit does
+not say what the main pointer is, so it is always a mouse, on a Windows tablet with only a touch
+screen too. A resize is
 answered with a frame at the new size at once, not at the next redraw. Until it shows, the system fills what the window grew by: on
 X11 with the clear colour (`backdrop.rs` sets the window's background), on
 Windows black or white, which winit cannot change (projects/be3/plans/deferred/winit_issues.md).
