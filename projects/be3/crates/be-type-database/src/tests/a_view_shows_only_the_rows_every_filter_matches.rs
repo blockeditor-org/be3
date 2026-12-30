@@ -20,20 +20,16 @@ fn a_view_shows_only_the_rows_every_filter_matches() {
         }),
     );
     let (status_filter, not_done) = DatabaseView::add_filter(
-        Some(status.into()),
+        status.into(),
         FilterCondition::NoneOf,
         [DatabaseValue::Enum(done)],
     );
     let (contains, fixes) = DatabaseView::add_filter(
-        Some(title.into()),
-        FilterCondition::Contains("FIX".into()),
-        [],
+        title.into(),
+        FilterCondition::Contains,
+        [DatabaseValue::String("FIX".into())],
     );
-    let (_, unfinished) = DatabaseView::add_filter(None, FilterCondition::IsEmpty, []);
-    let view = edited(
-        &DatabaseViewContent::default(),
-        [not_done, fixes, unfinished],
-    );
+    let view = edited(&DatabaseViewContent::default(), [not_done, fixes]);
 
     let shown = |view: &DatabaseViewContent| {
         let view = view.root();
@@ -51,7 +47,7 @@ fn a_view_shows_only_the_rows_every_filter_matches() {
         &view,
         [DatabaseView::set_filter_condition(
             contains,
-            &FilterCondition::IsEmpty,
+            FilterCondition::IsEmpty,
         )],
     );
     assert!(shown(&set).is_empty());

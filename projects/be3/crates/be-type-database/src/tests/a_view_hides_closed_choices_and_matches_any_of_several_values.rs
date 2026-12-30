@@ -50,7 +50,7 @@ fn a_view_hides_closed_choices_and_matches_any_of_several_values() {
     );
     let shown = |condition: FilterCondition, values: &[Uuid]| {
         let values = values.iter().copied().map(DatabaseValue::Enum);
-        let (_, filter) = DatabaseView::add_filter(Some(status.into()), condition, values);
+        let (_, filter) = DatabaseView::add_filter(status.into(), condition, values);
         let view = edited(&DatabaseViewContent::default(), [filter]).root();
         let database = database.root();
         database

@@ -57,7 +57,7 @@ impl Kind {
         }
     }
 
-    fn of(condition: &FilterCondition) -> Self {
+    fn of(condition: FilterCondition) -> Self {
         match condition {
             FilterCondition::AnyOf => Self::AnyOf,
             FilterCondition::NoneOf => Self::NoneOf,
@@ -65,7 +65,7 @@ impl Kind {
             FilterCondition::IsClosed => Self::Closed,
             FilterCondition::IsSet => Self::Set,
             FilterCondition::IsEmpty => Self::Empty,
-            FilterCondition::Contains(_) => Self::Contains,
+            FilterCondition::Contains => Self::Contains,
         }
     }
 
@@ -77,7 +77,7 @@ impl Kind {
             Self::Closed => FilterCondition::IsClosed,
             Self::Set => FilterCondition::IsSet,
             Self::Empty => FilterCondition::IsEmpty,
-            Self::Contains => FilterCondition::Contains(String::new()),
+            Self::Contains => FilterCondition::Contains,
         }
     }
 
@@ -113,16 +113,17 @@ pub fn kinds_for(field: &DatabaseField) -> Vec<Kind> {
 fn add_filter(field: &DatabaseField) -> (ObjectId, Edit) {
     let (condition, value) = match field.field_type {
         DatabaseFieldType::Enum | DatabaseFieldType::Relation => (FilterCondition::AnyOf, None),
-        DatabaseFieldType::String => (FilterCondition::Contains(String::new()), None),
+        DatabaseFieldType::String => (FilterCondition::Contains, starting_value(field)),
         DatabaseFieldType::Boolean => (FilterCondition::AnyOf, starting_value(field)),
         _ => (FilterCondition::IsSet, None),
     };
-    DatabaseView::add_filter(Some(field.column()), condition, value)
+    DatabaseView::add_filter(field.column(), condition, value)
 }
 
 /// What a filter whose value is typed asks for at first.
 fn starting_value(field: &DatabaseField) -> Option<DatabaseValue> {
     match field.field_type {
+        DatabaseFieldType::String => Some(DatabaseValue::String(String::new())),
         DatabaseFieldType::Number => Some(DatabaseValue::Number(0.0)),
         DatabaseFieldType::Boolean => Some(DatabaseValue::Boolean(true)),
         DatabaseFieldType::Color => Some(DatabaseValue::Color(DatabaseColor::default())),
@@ -141,20 +142,25 @@ pub fn summary(filter: &ViewFilter, fields: &[DatabaseField], labels: &ValueLabe
     if let Some(misread) = filter.misread {
         return format!("{}: {}", field.name, unread(misread));
     }
-    let kind = Kind::of(&filter.condition);
-    let detail = match &filter.condition {
-        FilterCondition::AnyOf | FilterCondition::NoneOf if filter.values.is_empty() => {
-            "…".to_owned()
+    let kind = Kind::of(filter.condition);
+    // One that two people ticked at once is there twice.
+    let mut wanted: Vec<String> = Vec::new();
+    for held in filter.values.iter() {
+        let name = match (&held.wanted, kind) {
+            (Some(wanted), Kind::Contains) => {
+                format!("“{}”", value_name(wanted, field, labels))
+            }
+            (Some(wanted), _) => value_name(wanted, field, labels),
+            (None, _) => unread(held.misread.unwrap_or(Misread::Newer)).to_owned(),
+        };
+        if !wanted.contains(&name) {
+            wanted.push(name);
         }
-        FilterCondition::AnyOf | FilterCondition::NoneOf => (filter.values.iter())
-            .map(|held| match &held.wanted {
-                Some(wanted) => value_name(wanted, field, labels),
-                None => unread(Misread::Newer).to_owned(),
-            })
-            .collect::<Vec<_>>()
-            .join(", "),
-        FilterCondition::Contains(text) => format!("“{text}”"),
-        _ => String::new(),
+    }
+    let detail = match kind.asks(Some(field)) {
+        Asks::Nothing => String::new(),
+        _ if wanted.is_empty() => "…".to_owned(),
+        _ => wanted.join(", "),
     };
     [field.name.as_str(), kind.label(), detail.as_str()]
         .into_iter()
@@ -334,7 +340,7 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
     });
     let kinds =
         create_memo(move || field.with(|field| field.as_ref().map(kinds_for).unwrap_or_default()));
-    let kind = create_memo(move || filter.with(|filter| Kind::of(&filter.condition)));
+    let kind = create_memo(move || filter.with(|filter| Kind::of(filter.condition)));
     let selected = create_memo(move || Some(kind.get()));
     let asks = create_memo(move || field.with(|field| kind.get().asks(field.as_ref())));
     let recondition = move |chosen: Option<Kind>| {
@@ -344,36 +350,35 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
         let Some(field) = field.get_untracked() else {
             return;
         };
-        let mut edit = DatabaseView::set_filter_condition(id, &kind.condition());
+        let mut edit = DatabaseView::set_filter_condition(id, kind.condition());
         let asked = filter.with_untracked(|filter| filter.values.is_empty())
-            && kind.asks(Some(&field)) == Asks::Value;
+            && matches!(kind.asks(Some(&field)), Asks::Value | Asks::Text);
         if let Some(value) = starting_value(&field).filter(|_| asked) {
             edit.0.extend(ViewFilter::add_value(id, value).0);
         }
         data.operate_view(edit);
     };
-    let needle = create_memo(move || match filter.get().condition {
-        FilterCondition::Contains(text) => text,
+    let first = create_memo(move || {
+        filter.with(|filter| filter.values.iter().find_map(|held| held.wanted.clone()))
+    });
+    let revalue = move |value: DatabaseValue| {
+        data.operate_view(filter.with_untracked(|filter| filter.set_value(id, value)));
+    };
+    let needle = create_memo(move || match first.get() {
+        Some(DatabaseValue::String(text)) => text,
         _ => String::new(),
     });
-    let searched_for = move |text: String| {
-        data.operate_view(DatabaseView::set_filter_condition(
-            id,
-            &FilterCondition::Contains(text),
-        ));
-    };
+    let searched_for = move |text: String| revalue(DatabaseValue::String(text));
     let values = create_memo(move || {
-        let filter = filter.get();
-        let first = filter.values.iter().find_map(|held| held.wanted.clone());
-        (filter.column.zip(first).into_iter())
+        let column = filter.with(|filter| filter.column);
+        (column.zip(first.get()).into_iter())
             .map(|(column, wanted)| (column.id(), wanted))
             .collect::<BTreeMap<Uuid, DatabaseValue>>()
     });
-    let revalue = move |change: DatabaseValueChange| {
-        let Some(value) = change.value else {
-            return;
-        };
-        data.operate_view(filter.with_untracked(|filter| filter.set_value(id, value)));
+    let changed = move |change: DatabaseValueChange| {
+        if let Some(value) = change.value {
+            revalue(value);
+        }
     };
     let picked = |_: DatabaseBlockPickRequest| {};
     let off = create_memo(move || {
@@ -414,7 +419,7 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
                             disabled={value_off}
                             prefix={format!("database-view.filter.{}", id.as_uuid())}
                             headings=false
-                            on_change={revalue}
+                            on_change={changed}
                             on_pick={picked}
                         />
                     </Case>
