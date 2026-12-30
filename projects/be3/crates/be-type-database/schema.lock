@@ -54,10 +54,9 @@ enum DatabaseFieldType
   4 Block
   5 Boolean
   6 Color
-  7 retired Datetime
-  8 Relation
-  9 Date
-  10 LocalDateTime
+  7 Date
+  8 LocalDateTime
+  9 Relation
 
 enum DatabaseNumberScale
   1 Linear
@@ -80,26 +79,21 @@ enum DatabaseValue
   4 Block
   5 Boolean
   6 Color
-  7 retired Datetime
-  8 retired Relation
-  9 retired Links
-  10 Date
-  11 LocalDateTime
+  7 Date
+  8 LocalDateTime
 
 struct DatabaseView
   1 database
-  2 retired sort
+  2 sorts
   3 kind
   4 group_by
   5 scatter_x
   6 scatter_y
   7 filters
-  8 retired hidden_fields
+  8 hidden
   9 show_empty_groups
   10 calendar_start
   11 calendar_end
-  12 hidden
-  13 sorts
 
 enum DatabaseViewKind
   1 Spreadsheet
@@ -109,9 +103,8 @@ enum DatabaseViewKind
   5 Calendar
 
 struct DatabaseViewSort
-  1 retired field_id
+  1 column
   2 direction
-  3 column
 
 struct EnumOption
   1 name
@@ -125,13 +118,11 @@ enum FieldDefault
 enum FilterCondition
   1 IsSet
   2 IsEmpty
-  3 retired Is
-  4 retired IsNot
-  5 Contains
-  6 AnyOf
-  7 NoneOf
-  8 IsOpen
-  9 IsClosed
+  3 Contains
+  4 AnyOf
+  5 NoneOf
+  6 IsOpen
+  7 IsClosed
 
 struct FilterValue
   1 wanted
@@ -139,6 +130,39 @@ struct FilterValue
 struct InverseRef
   1 database
   2 field
+
+struct LaterDatabase
+  1 schema
+  2 prefix
+  3 rows
+
+struct LaterLinked
+  1 note
+
+struct LaterMade
+  1 at
+  2 by
+  3 from
+
+struct LaterRow
+  1 values
+  2 links
+  3 page
+  4 made
+
+struct LaterView
+  1 database
+  2 sorts
+  3 kind
+  4 group_by
+  5 scatter_x
+  6 scatter_y
+  7 filters
+  8 hidden
+  9 show_empty_groups
+  10 calendar_start
+  11 calendar_end
+  12 widths
 
 struct Linked
 
@@ -188,19 +212,15 @@ struct SchemaField
   1 name
   2 field_type
   3 enum_options
-  4 retired number_options
-  5 retired block_options
-  6 retired relation_options
-  7 retired default_option
-  8 default
-  9 minimum
-  10 maximum
-  11 step
-  12 scale
-  13 block_type
-  14 links_to
-  15 multiple
-  16 inverse
+  4 minimum
+  5 maximum
+  6 step
+  7 scale
+  8 block_type
+  9 links_to
+  10 multiple
+  11 inverse
+  12 default
 
 enum SortDirection
   1 Ascending
@@ -219,10 +239,9 @@ struct TimedRow
   2 links
 
 struct ViewFilter
-  1 retired field
+  1 column
   2 condition
-  3 column
-  4 values
+  3 values
 
 enum Wanted
   1 Value
