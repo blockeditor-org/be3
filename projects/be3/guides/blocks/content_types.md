@@ -121,9 +121,20 @@ How the model works:
   list (and what was removed from between them) behind an anchor in one
   change; it is refused once someone put another object between them or moved
   one away.
+- **A value that belongs to the list.** A register that means something only in the list the
+  object is in, such as a position within what holds it, is a `Placed<T>` field, saved as a `T`
+  is. `set_in_list` names the list it was made for and is refused once the object is in
+  another. A move to another list gives the value there (`move_into(…).placing(FIELD, &value)`)
+  and is refused without; both land or neither. A merge takes the value from a side that has the
+  object in the list the merge has it in, and brings a removed holder back where the object has no
+  other list with a value for it.
+- **Removing what holds its own kind** (`Document::removal`; `Change::remove` is for any other)
+  names what it holds of its kind, however deep, and is refused if someone put more in it
+  meanwhile: nothing goes that the remover did not see. So is the undo of its insert. Undoing a
+  removal puts back what is not in the document again already.
 - **Edits.** The derive gives each field a constant (`CalendarEvent::TITLE`)
   that builds `Change`s: `set`, `add`, `put`, `insert`, `move_into`,
-  `move_range`, `Change::remove`. Types wrap these in helpers that write only fields that
+  `move_range`, `Change::remove`, `Document::removal`. Types wrap these in helpers that write only fields that
   changed.
 - **Nothing to rebase.** Edits address objects by id and anchor inserts to a
   sibling. A list is a `Sequence` of ids (`Items`) remembering each object's

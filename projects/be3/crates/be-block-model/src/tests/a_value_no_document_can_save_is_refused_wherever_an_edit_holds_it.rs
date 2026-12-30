@@ -128,6 +128,7 @@ fn holding(bytes: &[u8]) -> Vec<(&'static str, Change)> {
             Change::Set {
                 object,
                 field: name,
+                list: None,
                 value: bytes(),
             },
         ),
@@ -136,6 +137,7 @@ fn holding(bytes: &[u8]) -> Vec<(&'static str, Change)> {
             Change::SetIf {
                 object,
                 field: name,
+                list: None,
                 expected: Encoded::default(),
                 value: bytes(),
             },
