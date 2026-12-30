@@ -143,7 +143,10 @@ impl CanvasActions {
 
 pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     let live = !state.previewing();
-    let free = create_memo(move || live && state.focused_editor.get().is_none());
+    // Until the editor that was entered has the frame, whose own tools then show in place of these.
+    let taken =
+        move || (state.focused_editor.get()).is_some_and(|editor| state.child_state(editor).active);
+    let free = create_memo(move || live && !taken());
     let when = |test: fn(&CanvasState) -> bool| create_memo(move || free.get() && test(&state));
     let selected = when(|state| !state.selection.get().is_empty());
     let unlocked = when(|state| {
