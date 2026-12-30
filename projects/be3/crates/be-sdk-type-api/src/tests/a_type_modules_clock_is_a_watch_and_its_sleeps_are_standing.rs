@@ -9,11 +9,11 @@ fn kind(name: &str) -> OpKind {
         .op
 }
 
-/// A type module's frame clock, which never ends, and its sleeps, which a host counts as timers
+/// A type module's frame clock is a watch, and its sleeps, which a host counts as timers
 /// once due rather than as ops, are standing; what it asks its host to load is awaited.
 #[test]
-fn a_type_modules_clock_and_sleeps_are_standing() {
-    assert_eq!(kind("#clock"), OpKind::Standing);
+fn a_type_modules_clock_is_a_watch_and_its_sleeps_are_standing() {
+    assert_eq!(kind("#clock"), OpKind::Watched);
     assert_eq!(kind("#sleep_until"), OpKind::Standing);
     assert_eq!(kind("#load"), OpKind::Awaited);
 }

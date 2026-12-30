@@ -9,10 +9,10 @@ use be_sdk_api::{BlockCommand, EditorInstanceId, HoldsSecrets, ReplicaFrame, Sto
 use be_sdk_beui::be_block_content::{Landed, LiveEdit, Merge, Undo};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, BlockSize};
 use be_sdk_type_guest::api::{
-    Announcement, Change, ClientId, CommitId, EditorId, Endpoint, HOST_EDITOR, Opening, Outlets,
+    Announcement, Change, ClientId, CommitId, EditorId, Endpoint, HOST_EDITOR, Opening,
     Publication, PublishOutcome, Recipients, Resume, SessionState, SessionTag,
     host::embed::Call,
-    ops::{Backlog, Connection, Incoming, OpError, OpId, Outcome, Side, guest::Executor},
+    ops::{Connection, Incoming, OpError, OpId, Outcome, Side, guest::Executor, watch::Watch},
     replicas::embed::{self as replicas, Replica},
 };
 
@@ -177,7 +177,7 @@ struct Inner {
     module: Module,
     executor: Executor,
     host: Connection,
-    clock: Outlets<()>,
+    clock: Watch<u64>,
     sleeping: Vec<Reply<()>>,
     /// Whether the server holds appends to signed logs back (`hold_appends`), as one not
     /// reached yet, and those it holds: each block, entry id, bytes and what goes along.
@@ -269,7 +269,7 @@ impl Default for Inner {
             executor: module.executor(),
             module,
             host: Connection::new(Side::Host),
-            clock: Outlets::default(),
+            clock: Watch::default(),
             sleeping: Vec::new(),
             hold_appends: false,
             held_appends: Vec::new(),
@@ -424,9 +424,7 @@ impl Inner {
                 }
             },
             Incoming::Canceled { op } => self.host.complete(op, Outcome::Err(OpError::Canceled)),
-            Incoming::Credited { op } => {
-                self.clock.credited(&mut self.host, op);
-            }
+            Incoming::Credited { .. } => self.clock.tell(&mut self.host),
             Incoming::Yielded { .. } => {}
         }
     }
@@ -434,9 +432,8 @@ impl Inner {
     fn act(&mut self, block: Option<Uuid>, call: Call) {
         match call {
             Call::Clock { stream } => {
-                self.clock = Outlets::default();
-                self.clock.insert(stream, (), Backlog::Latest);
-                let _ = self.clock.send(&mut self.host, &self.now, |_| true);
+                self.clock.hold(|_| self.now);
+                self.clock.opened(&mut self.host, stream.op());
             }
             Call::Send {
                 to: Recipients::One(Endpoint::Editor(editor)),
@@ -1521,7 +1518,7 @@ impl ContentStore {
         if now > inner.now {
             inner.now = now;
             let inner = &mut *inner;
-            let _ = inner.clock.send(&mut inner.host, &now, |_| true);
+            inner.clock.change(&mut inner.host, |_| now);
             inner.run();
         }
     }

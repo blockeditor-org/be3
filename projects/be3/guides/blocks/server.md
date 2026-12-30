@@ -328,7 +328,7 @@ counts and records nothing: `Op::ReserveUploads` did before it signed.
   bound, and a client that does not read is disconnected rather than buffered
   (`lib.rs`, `http.rs`):
   - A stream's window never grows past its first size (`be_wasm_ops::Window`),
-    and a connection's outlets hold back at most `STREAM_BUFFER_BYTES`.
+    and a connection's events stream holds back at most `STREAM_BUFFER_BYTES`.
   - The loop takes no frame while `OUTBOUND_FRAMES` or `OUTBOUND_BYTES` wait to
     be written; past `MAX_OUTBOUND_BYTES` waiting (`Outbound`), the connection
     or HTTP session is closed.
