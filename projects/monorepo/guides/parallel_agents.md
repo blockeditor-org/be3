@@ -25,7 +25,8 @@ agents share four cores.
 ## The integration branch
 
 - It is `main`, once the user has asked for work to be pushed there; otherwise work goes in pull
-  requests. Its history is linear. A push to main deploys nothing (projects/be3/guides/hosting.md, Deploying).
+  requests. Its history is linear. Main is deployed twice
+  a day (projects/be3/guides/hosting.md, Deploying), so leave it fit to deploy at every push.
 - A push gets no autofixes and publishes no bootstrap, which CI does on pull requests alone: a
   change to projects/monorepo/crates/be-tool-bootstrap lands through one of its own
   (projects/monorepo/guides/bootstrap.md).

@@ -1,7 +1,7 @@
 name: Deploy
 
-# ./scripts/deploy (projects/be3/guides/hosting.md, Deploying), started by hand from the
-# Actions tab, on main. It builds be-server, be and be-host's downloads from main's head,
+# ./scripts/deploy (projects/be3/guides/hosting.md, Deploying) on main, twice a day where
+# main has moved on since the last version, or started by hand from the Actions tab. It builds be-server, be and be-host's downloads from main's head,
 # uploads them to the be-app Bunny zone, swaps the server on the VPS and points index.html
 # and live/ at the new build. ./scripts/deploy runs the thorough tests in the same
 # buck2 command as its builds, and deploys only if they pass. What was deployed then
@@ -11,6 +11,8 @@ name: Deploy
 # environment, which the repository's settings limit to main: a workflow a pull
 # request adds or changes gets none of them.
 on:
+  schedule:
+    - cron: "23 9,21 * * *"
   workflow_dispatch:
 
 # One deployment at a time, and none cancelled halfway through a server swap.
@@ -22,9 +24,32 @@ permissions:
   contents: read
 
 jobs:
+  # Whether there is anything to deploy: a scheduled run whose commit the last version's tag
+  # already names has nothing, and one started by hand deploys whatever it finds.
+  changed:
+    name: look for new commits
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    outputs:
+      deploy: ${{ steps.look.outputs.deploy }}
+    steps:
+      - id: look
+        run: |
+          set -euo pipefail
+          tags="$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'refs/tags/v*')"
+          last="$(sed -nE 's#^([0-9a-f]+)[[:space:]]+refs/tags/v([0-9]+)$#\2 \1#p' <<< "$tags" | sort -n | tail -n 1 | cut -d ' ' -f 2)"
+          deploy=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$last" = "$GITHUB_SHA" ]; then
+            echo "The last version is this commit already."
+            deploy=false
+          fi
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+
   deploy:
     name: deploy
-    if: ${{ github.ref == 'refs/heads/main' }}
+    needs: [changed]
+    if: ${{ needs.changed.outputs.deploy == 'true' }}
     runs-on: ubuntu-24.04
     environment: deploy
     timeout-minutes: 180
