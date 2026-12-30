@@ -10,21 +10,9 @@ fn a_version_kept_for_the_replicas_order_still_waits_for_its_upload() {
     let mut uploads = Uploads::new(&shared);
     let mut served = Served::default();
     let checkout = Uuid::new_v4();
-    uploads.adding().add(
-        vec![(
-            SavedBlock {
-                id: checkout,
-                block_type: Uuid::nil(),
-                parent: None,
-                metadata: be_block_content::BlockMetadata::default(),
-                references: Vec::new(),
-                content: None,
-                log: Vec::new(),
-            },
-            BlockParent::Root,
-        )],
-        None,
-    );
+    uploads
+        .adding()
+        .add(vec![(saved(checkout, None), BlockParent::Root)], None);
     let version = Command::Version {
         block: checkout,
         command: be_sdk_api::VersionCommand::CreateBranch {

@@ -74,12 +74,7 @@ impl Uploads {
     }
 
     pub(super) fn defer(&mut self, command: Command) -> Option<Command> {
-        let needs = command.needs();
-        let behind = self.deferred.iter().any(|earlier| {
-            earlier
-                .subject()
-                .is_some_and(|subject| needs.contains(&subject))
-        });
+        let behind = (self.deferred.iter()).any(|earlier| command.goes_behind(earlier));
         if !behind && !self.waits(&command) {
             return Some(command);
         }
@@ -92,21 +87,17 @@ impl Uploads {
         self.deferred.len()
     }
 
-    /// Whether something the person made waits (`Command::makes`).
+    /// Whether something the person made waits (`Command::makes`), or is yet to be kept here.
     pub(super) fn makes(&self) -> bool {
-        self.deferred.iter().any(Command::makes)
+        !self.queue.borrow().unkept.is_empty() || self.deferred.iter().any(Command::makes)
     }
 
     pub(super) fn runnable(&mut self) -> Vec<Command> {
         let mut runnable = Vec::new();
-        let mut waiting: HashSet<Uuid> = HashSet::new();
         for command in std::mem::take(&mut self.deferred) {
-            let behind = command.needs().iter().any(|block| waiting.contains(block));
+            let behind = (self.deferred.iter()).any(|earlier| command.goes_behind(earlier));
             match behind || self.waits(&command) {
-                true => {
-                    waiting.extend(command.subject());
-                    self.deferred.push_back(command);
-                }
+                true => self.deferred.push_back(command),
                 false => runnable.push(command),
             }
         }
