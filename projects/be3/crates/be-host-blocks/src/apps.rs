@@ -95,53 +95,25 @@ impl AppCatalog {
     }
 }
 
-/// Whether an editor that edits `edits` opens a block of `block_type` it is named for: one of its
-/// type or, where it edits no type of its own, any (a session's, or a page about the block).
-pub fn opens(edits: Edits, block_type: Uuid) -> bool {
-    match edits {
-        Edits::Type(edited) => edited == block_type,
-        Edits::Any | Edits::Nothing => true,
-    }
-}
-
-/// The app and editor `block` opens in among `manifests`' editors: `named` if it opens it, else
-/// the first that edits its type. None when no app edits it.
+/// The app and editor `block` opens in among `manifests`' editors: `named` if there is that one,
+/// whatever it edits, else the first that edits its type. None when no app edits it.
 pub fn editor_app(
     manifests: &[Arc<AppManifest>],
     block: EditorBlock,
     named: Option<Uuid>,
 ) -> Option<(Arc<AppManifest>, Uuid)> {
-    choose(
-        manifests.iter().flat_map(|manifest| {
-            manifest
-                .editors
-                .iter()
-                .map(move |editor| (manifest, editor.id, editor.edits))
-        }),
-        block,
-        named,
-    )
-}
-
-/// The app and editor `block` opens in among `editors` (each its app, id and what it edits),
-/// as `editor_app` chooses: a host that lists its editors itself chooses from its list.
-pub fn choose<'a>(
-    editors: impl Iterator<Item = (&'a Arc<AppManifest>, Uuid, Edits)> + Clone,
-    block: EditorBlock,
-    named: Option<Uuid>,
-) -> Option<(Arc<AppManifest>, Uuid)> {
-    let chosen = named
-        .and_then(|named| {
-            editors
-                .clone()
-                .find(|(_, id, kind)| *id == named && opens(*kind, block.block_type))
-        })
-        .or_else(|| {
-            editors
-                .clone()
-                .find(|(_, _, kind)| *kind == Edits::Type(block.block_type))
-        })?;
-    Some((Arc::clone(chosen.0), chosen.1))
+    let editors = manifests.iter().flat_map(|manifest| {
+        manifest
+            .editors
+            .iter()
+            .map(move |editor| (manifest, editor))
+    });
+    let edits = Edits::Type(block.block_type);
+    let (app, editor) = editors
+        .clone()
+        .find(|(_, editor)| Some(editor.id) == named)
+        .or_else(|| editors.clone().find(|(_, editor)| editor.edits == edits))?;
+    Some((Arc::clone(app), editor.id))
 }
 
 /// What the root spawns to run `editor` of `app` (`be3:stack`'s `editor-app`): whether it shows
@@ -170,3 +142,6 @@ pub fn to_spawn(
         extensions: app.extensions.clone(),
     }
 }
+
+#[cfg(test)]
+mod tests;

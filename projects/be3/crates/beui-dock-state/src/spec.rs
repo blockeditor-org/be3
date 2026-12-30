@@ -478,7 +478,18 @@ impl DockState {
                     self.place_missing(&sites, &HashSet::default());
                 }
             }
-            restored => self.place_behind(&sites, spec.focus, &restored),
+            restored => {
+                // A page behind the one it lies over would be one gone back from.
+                for (tab, opens) in &spec.opens_in {
+                    if let DockOpensIn::Over(page) = opens
+                        && declared.contains(tab)
+                        && !self.contains(*tab)
+                    {
+                        self.lay_over(*page, *tab);
+                    }
+                }
+                self.place_behind(&sites, spec.focus, &restored);
+            }
         }
         self.settle_areas(&sites);
         self.normalize();

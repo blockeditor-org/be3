@@ -85,7 +85,7 @@ struct Held {
     /// How many ids it gave.
     given: Cell<u64>,
     /// What was picked of its tabs' menus.
-    picked: RefCell<Vec<(ActionOf, String)>>,
+    picked: RefCell<Vec<(ActionOf, String, Option<Rect>)>>,
     /// The body its dock gave the keyboard.
     asked: Cell<Option<ChildId>>,
     /// What its bars leave of each display.
@@ -730,9 +730,9 @@ impl Root {
         if let Some(body) = dock.held.asked.take() {
             children.focus_docked(Some(body));
         }
-        for (of, id) in dock.held.picked.take() {
+        for (of, id, anchor) in dock.held.picked.take() {
             if let ActionOf::DockTab(tab) = of {
-                children.pick_docked(&hosted.app, tab.tab, id);
+                children.pick_docked(&hosted.app, tab.tab, id, anchor);
             }
         }
         dock.watch();
@@ -862,7 +862,9 @@ fn SessionDock(
         .and_then(|slot| slot.claim())
         .expect("a DockHost offers its slot");
     let picking = Rc::clone(&held);
-    let run: RunAction = Rc::new(move |of, id| picking.picked.borrow_mut().push((of, id)));
+    let run: RunAction = Rc::new(move |of, id, anchor| {
+        picking.picked.borrow_mut().push((of, id, anchor));
+    });
     let docks = Rc::clone(&held.docks);
     let hosting = Rc::clone(&docks);
     let body = RenderFn::new(move |ChildBody { shown, of, .. }: ChildBody| {

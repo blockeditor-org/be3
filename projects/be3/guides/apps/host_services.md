@@ -326,7 +326,7 @@ Tests:
 `editor.rename_block(block, anchor)` and `editor.show_host_menu(anchor)` are
 the same kind of popup, holding `SubregionContent::Rename` (run in the
 workspace's `rename.rs`) or `SubregionContent::Host(HostPanel::Menu)` (drawn
-by be-host). The frame menu's Rename anchors at `Editor::frame_anchor`.
+by be-host). An action that opens one gives it `PickAnchor::of_action` (editor.md).
 
 ## The command palette
 
