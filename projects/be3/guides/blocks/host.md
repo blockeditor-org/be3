@@ -699,7 +699,9 @@ it changes who holds the keys, what it is refused with offline), holds what runs
 there, and answers a future. A call is sent as it is made, not as its answer is
 first waited on. Calls run in a lane beside the loop (`worker/served.rs`): one
 at a time, in the order sent, each in a task, so a server that stopped answering
-holds up only the lane. They count as unsynced, not busy (`Shared::serving`).
+holds up only the lane. Every call takes its turn there, muting and push
+endpoints too, and only the connection's end cuts one off. They count as
+unsynced, not busy (`Shared::serving`).
 Offline a call is refused to the caller, who shows it where the person acted;
 one that changes something (not `Ask::reading`) and was cut off once sent is told
 as perhaps done, since asking again could do it twice. Neither is kept for later,
