@@ -104,13 +104,14 @@ struct AppDrawArgs
 
 struct AppEditorNewArgs
   1 retired opening
-  2 instance
+  2 retired instance
   3 grant
 
 enum AppInput
   1 Batch
   2 RunAction
   3 NodeAction
+  4 Surface
 
 struct AppInput#NodeAction
   1 screen
@@ -121,16 +122,16 @@ struct AppInput#RunAction
   2 id
   3 anchor
 
+struct AppInput#Surface
+  1 instance
+  2 event
+
 struct AppPutAwayArgs
 
 struct AppScreensArgs
   1 screens
 
 struct AppShutdownArgs
-
-struct AppSurfaceEventArgs
-  1 instance
-  2 event
 
 enum AriaCurrent
   1 False
@@ -2318,7 +2319,7 @@ enum ShellMessage
 struct ShellOpeningArgs
 
 struct ShellTellArgs
-  1 instance
+  1 retired instance
   2 messages
 
 struct ShowBlock
@@ -2831,7 +2832,7 @@ interface app
   10 configure
   11 draw
   12 shutdown
-  13 surface_event
+  13 retired surface_event
   14 put_away
 
 interface blocks
