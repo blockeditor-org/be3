@@ -28,6 +28,10 @@ enum ChoiceIcon
   12 Flag
   13 Star
 
+struct ColumnRef
+  1 field
+  2 inverse_in
+
 struct Database
   1 schema
   2 prefix
@@ -94,10 +98,11 @@ struct DatabaseView
   5 scatter_x
   6 scatter_y
   7 filters
-  8 hidden_fields
+  8 retired hidden_fields
   9 show_empty_groups
   10 calendar_start
   11 calendar_end
+  12 hidden
 
 enum DatabaseViewKind
   1 Spreadsheet
@@ -107,8 +112,9 @@ enum DatabaseViewKind
   5 Calendar
 
 struct DatabaseViewSort
-  1 field_id
+  1 retired field_id
   2 direction
+  3 column
 
 struct EnumOption
   1 name
@@ -162,5 +168,6 @@ enum SortDirection
   2 Descending
 
 struct ViewFilter
-  1 field
+  1 retired field
   2 condition
+  3 column

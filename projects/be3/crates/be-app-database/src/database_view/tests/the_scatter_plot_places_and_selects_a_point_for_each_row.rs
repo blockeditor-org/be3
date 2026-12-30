@@ -11,8 +11,8 @@ fn the_scatter_plot_places_and_selects_a_point_for_each_row() {
     fixture.set(0, y, DatabaseValue::Number(1.0));
     fixture.set(1, x, DatabaseValue::Number(5.0));
     fixture.set(1, y, DatabaseValue::Number(9.0));
-    fixture.edit_view(DatabaseView::set_scatter_x(Some(x)));
-    fixture.edit_view(DatabaseView::set_scatter_y(Some(y)));
+    fixture.edit_view(DatabaseView::set_scatter_x(Some(x.into())));
+    fixture.edit_view(DatabaseView::set_scatter_y(Some(y.into())));
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Scatter));
     fixture.settle();
 
