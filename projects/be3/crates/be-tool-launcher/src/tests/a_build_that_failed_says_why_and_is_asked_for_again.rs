@@ -29,6 +29,14 @@ fn a_build_that_failed_says_why_and_is_asked_for_again() {
     let said = phone.model.builds.progress.get_untracked();
     assert_eq!(said, Some(Progress::Failed(why)));
 
+    let unreached = "The build service could not read the repository.".to_owned();
+    let answer = json!({ "error": unreached });
+    phone.network.answer(&url, 503, answer.to_string());
+    phone.press("launcher.build.again");
+    phone.until(|model| matches!(model.builds.progress.get(), Some(Progress::Lost(_))));
+    let said = phone.model.builds.progress.get_untracked();
+    assert_eq!(said, Some(Progress::Lost(unreached)));
+
     let built = published(&phone.network, b"a build");
     phone.network.build(COMMIT, 0, &built);
     phone.press("launcher.build.again");

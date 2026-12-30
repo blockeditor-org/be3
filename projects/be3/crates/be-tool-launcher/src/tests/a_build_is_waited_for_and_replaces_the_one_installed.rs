@@ -12,7 +12,10 @@ fn a_build_is_waited_for_and_replaces_the_one_installed() {
     phone.press("launcher.branch.main");
     phone.until(|model| matches!(model.commits("main").get(), Loaded::Ready(_)));
     let note = phone.test.label("launcher.note");
-    assert!(note.contains("It replaces the one installed now."), "{note}");
+    assert!(
+        note.contains("It replaces the one installed now."),
+        "{note}"
+    );
 
     phone.model.builds.unlock("the key");
     phone.press("launcher.commit.0123456");
