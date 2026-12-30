@@ -38,7 +38,7 @@ impl be_sdk_beui::BeuiRoot for PresentationRoot {
         }
     }
 
-    fn create_block(creation: &Creation) -> Result<Uuid, String> {
+    async fn create_block(creation: Creation) -> Result<Uuid, String> {
         if creation.template() == Creation::MAIN {
             return Ok(creation.create(&PresentationContent::default()));
         }

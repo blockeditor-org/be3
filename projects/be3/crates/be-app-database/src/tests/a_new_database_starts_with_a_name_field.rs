@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::testing::Host;
-use be_sdk_beui::testing::{GraphCommand, creation};
+use be_sdk_beui::testing::{GraphCommand, at_once, creation};
 use be_sdk_beui::{BeuiRoot, BlockParent};
 use be_type_database::database_schema::DatabaseSchemaContent;
 
@@ -10,7 +10,7 @@ fn a_new_database_starts_with_a_name_field() {
     let host = Host::default();
     let (creation, _open) = creation(&host, Creation::MAIN);
 
-    let id = DatabaseRoot::create_block(&creation).unwrap();
+    let id = at_once(DatabaseRoot::create_block(creation)).unwrap();
 
     let commands = host.take_graph_commands();
     let seeded_as = |block: Uuid| {

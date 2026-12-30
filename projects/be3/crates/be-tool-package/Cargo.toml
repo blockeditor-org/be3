@@ -13,6 +13,7 @@ be-lib-sha256 = { path = "../../../monorepo/crates/be-lib-sha256" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 serde_json.workspace = true
+tabletop-host = { path = "../tabletop-host" }
 zip = { workspace = true, features = ["deflate-flate2"] }
 
 [lints]

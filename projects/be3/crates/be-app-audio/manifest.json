@@ -10,7 +10,11 @@
       "icon": "\ue31a",
       "templates": {
         "main": {
-          "dialog": true
+          "file": {
+            "name": "Audio",
+            "extensions": ["mp3", "wav", "ogg", "oga", "flac", "m4a"],
+            "mime_types": ["audio/*"]
+          }
         }
       },
       "views": [

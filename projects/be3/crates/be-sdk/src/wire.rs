@@ -374,9 +374,7 @@ impl Shared {
             }
             EditorEvent::CommitCreation => {
                 let (sender, created) = oneshot();
-                self.call(instance, move |session| {
-                    sender.send(session.commit_creation())
-                });
+                self.call(instance, move |session| session.commit_creation(sender));
                 spawn(async move {
                     let created = created.await.unwrap_or(Err(Failure::Unavailable));
                     // A host that no longer waits for it closed the editor.

@@ -19,7 +19,7 @@ fn importing_a_block_file_in_the_picker_answers_the_pick() {
         .take_requests()
         .into_iter()
         .filter_map(|call| match call {
-            HostCall::ImportBlocks { reply, parent } => Some((reply, parent)),
+            HostCall::ImportBlocks { reply, parent, .. } => Some((reply, parent)),
             _ => None,
         })
         .collect();

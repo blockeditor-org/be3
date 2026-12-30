@@ -218,7 +218,7 @@ impl Serving {
         )]
     }
 
-    /// Asks the creation dialog `instance` to make its block.
+    /// Asks `instance`, opened to make a block, for it.
     pub fn commit_creation(&self, instance: EditorInstanceId) -> Vec<Outbound> {
         if !self.blocks.contains_key(&instance) {
             return Vec::new();

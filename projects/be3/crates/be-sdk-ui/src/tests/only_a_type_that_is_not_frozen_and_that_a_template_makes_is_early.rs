@@ -20,7 +20,7 @@ fn only_a_type_that_is_not_frozen_and_that_a_template_makes_is_early() {
         name: String::new(),
         icon: None,
         category: TemplateCategory::default(),
-        dialog: false,
+        file: None,
     };
     let types = [(frozen, true), (made, false), (settings, false)];
     let catalog = BlockCatalog::new(types.map(|(id, frozen)| (id, entry(frozen))))

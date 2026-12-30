@@ -4,15 +4,24 @@ load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
 
 cargo_package()
 
+_GAMES = {package.removeprefix("projects/be3/crates/tabletop-rules-").replace("-", "_"): "//{}:module".format(package) for package in game_packages()}
+
+# The app's manifest as it ships: manifest.json with a template for each game, by the name the
+# game gives itself.
+genrule(
+    name = "manifest-with-games",
+    cmd = "$(exe //projects/be3/crates/be-tool-package:bin) games $OUT $SRCS "
+    + " ".join(["{}=$(location {})".format(game, module) for game, module in _GAMES.items()]),
+    out = "manifest.json",
+    srcs = ["manifest.json"],
+)
+
 # The tests play real games, so they are compiled against the modules those
 # games build. Every game is staged beside the app as this app's data,
-# games/<game>.wasm, which the creation dialog offers to copy into the
-# workspace.
+# games/<game>.wasm, which its template copies into the workspace.
 app(
-    data = {
-        "games/{}.wasm".format(package.removeprefix("projects/be3/crates/tabletop-rules-").replace("-", "_")): "//{}:module".format(package)
-        for package in game_packages()
-    },
+    data = {"games/{}.wasm".format(game): module for game, module in _GAMES.items()},
+    manifest = ":manifest-with-games",
     module = "deterministic_game",
     test_env = {
         "CHESS_WASM": "$(location //projects/be3/crates/tabletop-rules-chess:module)",

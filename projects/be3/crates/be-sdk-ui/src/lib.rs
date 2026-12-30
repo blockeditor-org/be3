@@ -1,3 +1,4 @@
+use be_lib_ui_types::FileFilter;
 use be_sdk_descriptors::{ChildOperations, Edits, Press};
 use beui_lucide::Glyph;
 #[cfg(test)]
@@ -77,6 +78,7 @@ pub enum TemplateCategory {
     Important,
     #[default]
     Regular,
+    Game,
     Debug,
     Template,
 }
@@ -90,7 +92,8 @@ pub struct TemplateEntry {
     pub name: String,
     pub icon: Option<Glyph>,
     pub category: TemplateCategory,
-    pub dialog: bool,
+    /// The files a block of it is made of, which the picker asks for one of.
+    pub file: Option<FileFilter>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

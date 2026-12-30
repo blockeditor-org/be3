@@ -2,7 +2,7 @@ use be_sdk_beui::Loaded;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
-use be_sdk_beui::{ContentFileCreation, Creation, Editor, FileFilter, StoredFile};
+use be_sdk_beui::{Editor, FileFilter, StoredFile};
 use be_type_image::BlobFile as _;
 use be_type_image::{ImageContent, ImageFile};
 
@@ -32,19 +32,6 @@ impl be_sdk_beui::BeuiRoot for ImageRoot {
             <Loaded>
                 <ImagePreview editor={editor} />
             </Loaded>
-        }
-    }
-
-    #[component]
-    fn Creation(creation: Creation) -> NodeId {
-        view! {
-            <ContentFileCreation
-                creation
-                title="New Image"
-                id_prefix="image"
-                filter={filter()}
-                import={imported}
-            />
         }
     }
 }

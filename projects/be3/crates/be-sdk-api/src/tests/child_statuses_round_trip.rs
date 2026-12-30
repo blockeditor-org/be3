@@ -34,7 +34,7 @@ fn child_statuses_round_trip() {
             resize: ResizeMode::Both,
             error: None,
             reopens: false,
-            creation: Some(CreationProgress::Options),
+            creation: Some(CreationProgress::Uncommitted),
             preview: ChildPreview::Image(PreviewImage {
                 image: 12,
                 width: 320,

@@ -1231,7 +1231,7 @@ pub mod types {
         pub host_palette: bool,
     }
 
-    /// How an editor instance opens: on a block, as a creation dialog, to keep
+    /// How an editor instance opens: on a block, as the maker of a new one, to keep
     /// an artifact made, as the dialog of an artifact's settings, as a picker, as a form renaming a block, as the
     /// Export dialog of a block, as a host
     /// component, which has no frame, or on a block it may only join.
@@ -2743,6 +2743,7 @@ pub mod shell_types {
     pub use super::types::ViewState;
     pub use be_lib_ui_types::types::ClipBody;
     pub use be_lib_ui_types::types::ClipItem;
+    pub use be_lib_ui_types::types::FileFilter;
     pub use be_sdk_descriptors::BlockTypeDescriptor;
     pub use be_sdk_descriptors::EditorCapabilities;
     pub use be_sdk_descriptors::Edits;
@@ -2836,12 +2837,12 @@ pub mod shell_types {
         Unreadable(String),
     }
 
-    /// How far a creation dialog shown as a child got: still asking, since
-    /// its editor accepts it itself (`close-dialog`), or making its block.
+    /// How far a creation placed as a child got: waiting for its placer's
+    /// `commit-child`, or making its block.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum CreationProgress {
-        Options,
+        Uncommitted,
         Working,
         Created(BlockId),
         Failed(String),
@@ -2872,8 +2873,7 @@ pub mod shell_types {
     pub enum DialogAnswer {
         /// Without doing anything: Cancel, the close button, or a dismissal.
         Dismissed,
-        /// Doing what it shows: a creation dialog then makes its block, and
-        /// closes once it is made.
+        /// Doing what it shows.
         Accepted,
     }
 
@@ -2950,7 +2950,9 @@ pub mod shell_types {
         pub name: String,
         pub icon_codepoint: String,
         pub category: TemplateCategory,
-        pub dialog: bool,
+        /// The files a block of it is made of: a picker asks for one of them
+        /// (`import-blocks`) rather than have the editor make the block.
+        pub file: Option<FileFilter>,
     }
 
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -3050,7 +3052,7 @@ pub mod shell_types {
         pub stopped: Stopped,
     }
 
-    /// The user created the block of a creation dialog the editor placed as a child.
+    /// The block of a creation the editor placed as a child is to be made.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ChildCreation {
@@ -3197,7 +3199,7 @@ pub mod shell_types {
         /// To an editor opened as a Join member only: its block's host channel
         /// opened, closed, or carried what the host said.
         Channel(ChannelEvent),
-        /// Makes the block of the creation dialog the editor shows: it answers
+        /// Makes the block the editor was opened to make: it answers
         /// with `creation-committed`.
         CommitCreation,
         /// Generates the artifact these settings describe again: the editor
@@ -4006,6 +4008,14 @@ pub mod host_services {
     pub use be_wasm_password::SecretText;
     use be_wasm_schema::Schema;
 
+    /// A type of block made of a file, and the files a chooser offers for it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct FileKind {
+        pub block_type: BlockTypeId,
+        pub files: FileFilter,
+    }
+
     /// A saved revision of a block: its commit, when it was saved in
     /// milliseconds since the epoch, and whether it is the block's head.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -4249,9 +4259,13 @@ pub mod host_services {
             content: Vec<u8>,
             name: String,
         ) -> Result<SavedFile, Failure>;
-        /// Asks the user for a block file and imports it into `parent`, none when
-        /// they cancel.
-        async fn import_blocks(parent: BlockParent) -> Result<Option<ImportedBlock>, Failure>;
+        /// Asks the user for a file and imports it into `parent`, none when they
+        /// cancel: with `kind` a block of that type made of the file, else the
+        /// blocks a block file holds, or a block of the type that takes the file.
+        async fn import_blocks(
+            parent: BlockParent,
+            kind: Option<FileKind>,
+        ) -> Result<Option<ImportedBlock>, Failure>;
         /// The editor cut references to `blocks` that it holds in `holder`. The
         /// host records the cut, not the clip, and only when `holder` may be
         /// changed: the first paste of a block whose parent `holder` was moves it
@@ -5437,8 +5451,8 @@ pub use blocks::{
 };
 pub use debug::debug::{DebugTemplate, PerformanceMeasurement};
 pub use host_services::{
-    AccessGrant, AccessListing, BlockAgent, ImportedBlock, LinkAdmits, OfferedLevel, PastedBlock,
-    Revision, RevisionsPage, ShareLink, Stepped, TerminalHostBe, TerminalHostDownload,
+    AccessGrant, AccessListing, BlockAgent, FileKind, ImportedBlock, LinkAdmits, OfferedLevel,
+    PastedBlock, Revision, RevisionsPage, ShareLink, Stepped, TerminalHostBe, TerminalHostDownload,
     TerminalHostFile, TerminalHostSource,
 };
 pub use shell_types::ChildStatus;

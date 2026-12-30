@@ -10,7 +10,11 @@
       "icon": "\ue0f6",
       "templates": {
         "main": {
-          "dialog": true
+          "file": {
+            "name": "Images",
+            "extensions": ["bmp", "gif", "ico", "jpg", "jpeg", "png", "pnm", "tga", "tif", "tiff", "webp"],
+            "mime_types": ["image/*"]
+          }
         }
       },
       "interaction": "Preview",

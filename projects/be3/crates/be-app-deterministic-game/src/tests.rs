@@ -1,4 +1,3 @@
-use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
 
@@ -13,7 +12,7 @@ use tabletop_api::{GameAction, GameActionOption};
 use tabletop_host::Game;
 use uuid::Uuid;
 
-use crate::root::{DeterministicGameRoot, module_filter, seats};
+use crate::root::{DeterministicGameRoot, seats};
 use be_sdk_beui::beui::{Key, Modifiers};
 
 mod a_board_is_dragged_from_beside_a_bar_the_host_draws_over_it;
@@ -28,7 +27,7 @@ mod a_player_joins_by_clicking_the_deck_even_without_the_chrome;
 mod a_promotion_asks_which_piece_to_become;
 mod a_reply_leaves_the_keyboard_on_the_move_it_joins;
 mod a_selected_piece_is_carried_to_a_square_from_the_keyboard;
-mod choosing_a_staged_game_copies_it_into_the_workspace;
+mod a_staged_game_is_made_with_its_own_copy_of_the_module;
 mod clicking_a_card_then_the_discard_pile_plays_it;
 mod clicking_an_open_tile_places_a_mark;
 mod clicking_the_draw_pile_draws_a_card;
@@ -42,9 +41,7 @@ mod only_you_and_the_guests_you_brought_can_be_played_as;
 mod resigning_asks_before_it_resigns;
 mod right_dragging_draws_an_arrow_and_right_clicking_circles_a_square;
 mod the_board_is_drawn_through_the_view_the_host_gives;
-mod the_creation_dialog_is_drawn_with_beui;
 mod the_history_lists_every_move_and_steps_back_through_it;
-mod the_picker_asks_only_for_game_modules;
 mod the_table_ends_in_the_result_and_a_banner_that_closes;
 
 const ACCOUNT: Uuid = Uuid::from_u128(0x6465_742d_7465_7374_2d61_6363_6f75_6e74);
@@ -94,10 +91,6 @@ fn placed(
     );
     harness.run();
     harness
-}
-
-fn creation_editor() -> BeuiTest<DeterministicGameRoot> {
-    BeuiTest::creation()
 }
 
 fn moves(harness: &BeuiTest<DeterministicGameRoot>) -> Vec<GameAction> {

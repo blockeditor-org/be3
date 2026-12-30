@@ -3,7 +3,7 @@ use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, EditorExt, LiveExt};
+use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, EditorExt, LiveExt, NewBlock};
 use be_sdk_beui::{BlockLink, ChildBlock, ChildMode, ChildTarget, Editor};
 use be_type_database::DatabaseSchemaContent;
 use be_type_database::database::{Database, DatabaseContent};
@@ -43,21 +43,10 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
             other => other,
         };
         let container = container.and_then(BlockParent::block);
-        let created = editor.create(
+        editor.create_placed(NewBlock::of(
             &DatabaseViewContent::new(&database_view::DatabaseView::of(block_id)),
-            match container {
-                Some(_) => BlockParent::Detached,
-                None => BlockParent::Unfiled,
-            },
-        );
-        if let Some(container) = container {
-            editor.place_block(
-                created,
-                DatabaseViewContent::CONTENT_TYPE,
-                BlockParent::Block(container),
-                false,
-            );
-        }
+            container.map_or(BlockParent::Unfiled, BlockParent::Block),
+        ));
     };
 
     let content = NodeRef::new();

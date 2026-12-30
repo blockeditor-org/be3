@@ -174,24 +174,36 @@ pub struct TemplateDocument {
     pub icon: Option<String>,
     #[serde(default)]
     pub category: CategoryDocument,
-    /// The block cannot exist until the user chooses something, so the editor draws a
-    /// creation dialog (`BeuiRoot::Creation`) before the block is made.
+    /// The block is made of a file: the picker opens the file chooser for one of these rather
+    /// than the editor, and the block's type takes the file.
     #[serde(default)]
-    pub dialog: bool,
+    pub file: Option<FilesDocument>,
     /// The type the template makes, if not the editor's (a slide template making a canvas).
     /// Required for an editor of `"any"` or of nothing.
     #[serde(default)]
     pub block_type: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+/// The files a file chooser offers.
+pub struct FilesDocument {
+    /// What the chooser calls them ("Images").
+    pub name: String,
+    /// Lowercase and without the dot.
+    pub extensions: Vec<String>,
+    pub mime_types: Vec<String>,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 /// Where the block picker offers a template: among the common kinds, only once More kinds is
-/// asked for, or as a template of the declaring editor.
+/// asked for, there under Games, or as a template of the declaring editor.
 pub enum CategoryDocument {
     Important,
     #[default]
     Regular,
+    Game,
     Debug,
     Template,
 }
@@ -201,6 +213,7 @@ impl From<CategoryDocument> for TemplateCategory {
         match category {
             CategoryDocument::Important => Self::Important,
             CategoryDocument::Regular | CategoryDocument::Debug => Self::Regular,
+            CategoryDocument::Game => Self::Game,
             CategoryDocument::Template => Self::Template,
         }
     }
@@ -355,7 +368,7 @@ impl EditorDocument {
                     icon: template.icon.unwrap_or_else(|| self.icon.clone()),
                     category: template.category.into(),
                     debug: template.category == CategoryDocument::Debug,
-                    dialog: template.dialog,
+                    file: template.file,
                     block_type: match template.block_type {
                         Some(source) => block_type(&source)?,
                         None => edits

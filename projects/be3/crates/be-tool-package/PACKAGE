@@ -24,6 +24,7 @@ write_package_value("rust.crate", {
                 "package-tools": [
                     "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                    "//projects/be3/crates/tabletop-host:tabletop-host",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
@@ -32,6 +33,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                "//projects/be3/crates/tabletop-host:tabletop-host",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
@@ -46,6 +48,7 @@ write_package_value("rust.crate", {
                 "package-tools": [
                     "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                    "//projects/be3/crates/tabletop-host:tabletop-host",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
@@ -54,6 +57,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                "//projects/be3/crates/tabletop-host:tabletop-host",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
@@ -68,6 +72,7 @@ write_package_value("rust.crate", {
                 "package-tools": [
                     "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                    "//projects/be3/crates/tabletop-host:tabletop-host",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
@@ -76,6 +81,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                "//projects/be3/crates/tabletop-host:tabletop-host",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
@@ -90,6 +96,7 @@ write_package_value("rust.crate", {
                 "package-tools": [
                     "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                    "//projects/be3/crates/tabletop-host:tabletop-host",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
@@ -98,6 +105,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                "//projects/be3/crates/tabletop-host:tabletop-host",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
@@ -112,6 +120,7 @@ write_package_value("rust.crate", {
                 "package-tools": [
                     "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                    "//projects/be3/crates/tabletop-host:tabletop-host",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
@@ -120,6 +129,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                "//projects/be3/crates/tabletop-host:tabletop-host",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
@@ -134,6 +144,7 @@ write_package_value("rust.crate", {
                 "package-tools": [
                     "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                    "//projects/be3/crates/tabletop-host:tabletop-host",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
@@ -142,6 +153,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                "//projects/be3/crates/tabletop-host:tabletop-host",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
@@ -156,6 +168,7 @@ write_package_value("rust.crate", {
                 "package-tools": [
                     "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                    "//projects/be3/crates/tabletop-host:tabletop-host",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//third-party/rust:serde_json-1.0.150",
                     "//third-party/rust:zip-8.6.0",
@@ -164,6 +177,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
+                "//projects/be3/crates/tabletop-host:tabletop-host",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//third-party/rust:serde_json-1.0.150",
                 "//third-party/rust:zip-8.6.0",
