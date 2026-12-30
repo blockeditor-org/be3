@@ -14,7 +14,9 @@ use crate::state::{Counted, Subscription};
 use crate::toolkit::DragHeard;
 use be_lib_geometry::{Rect, Vec2};
 use be_sdk_api::DialogAnswer;
-use be_sdk_api::blocks::{BlockSubject, BlockValue, HostingHere, OpenRequest};
+use be_sdk_api::blocks::{
+    BlockSubject, BlockValue, HostingHere, OpenRequest, ShowBlock, ShowRequest,
+};
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{
@@ -336,6 +338,18 @@ impl Children {
             .push(placed);
     }
 
+    /// The child whose dock the tab is in that `child` shows the body of, or `child` itself: what
+    /// a child of a joined dock shows is placed there.
+    fn holder(&self, child: ChildId) -> ChildId {
+        let mut placed = self.identities.iter();
+        let shown = placed.find(|(_, placed)| **placed == child);
+        match shown {
+            Some(((_, Identity::DockTab(path), _), _)) => path.via.first().copied(),
+            _ => None,
+        }
+        .unwrap_or(child)
+    }
+
     fn placed_in(&self, scope: ChildScope, view: ViewId) -> bool {
         match scope {
             ChildScope::View(held) => held == view,
@@ -568,7 +582,13 @@ impl Host {
         }
     }
 
-    pub fn request(&self, request: ShellRequest) {
+    pub fn request(&self, mut request: ShellRequest) {
+        if let ShellRequest::Show(ShowRequest::Block(ShowBlock {
+            from: Some(from), ..
+        })) = &mut request
+        {
+            *from = self.children.borrow().holder(*from);
+        }
         self.happened.requests.came(request);
         self.asked_by_another_app();
     }
