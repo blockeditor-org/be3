@@ -76,7 +76,7 @@ impl<S: ObjectStore + 'static> be_block_type_host::Host for Held<S> {
         );
     }
 
-    fn uncombined(_: &Peer<S>, shared: &Arc<Mutex<Self>>, _: Uuid, misread: Misread) {
+    fn uncombined(_: &Peer<S>, shared: &Arc<Mutex<Self>>, _: Uuid, misread: Option<Misread>) {
         Self::report(shared, be_block_content::uncombined("the block", misread));
     }
 

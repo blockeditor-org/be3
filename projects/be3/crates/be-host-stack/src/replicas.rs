@@ -45,7 +45,12 @@ impl be_block_type_host::Host for Shared {
         super::worker::not_taken(peer, shared, block, Some(code));
     }
 
-    fn uncombined(peer: &Peer<Store>, shared: &Arc<Mutex<Self>>, block: Uuid, misread: Misread) {
+    fn uncombined(
+        peer: &Peer<Store>,
+        shared: &Arc<Mutex<Self>>,
+        block: Uuid,
+        misread: Option<Misread>,
+    ) {
         super::worker::uncombined(peer, shared, block, misread);
     }
 

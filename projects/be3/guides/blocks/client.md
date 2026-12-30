@@ -949,7 +949,9 @@ sends it. `Peer::write` does both.
   edits a seal taken back held. A merge refused so takes
   the waiting commits it brings in aside with it, as they would be merged the same way again,
   and while it waits the drain sends it in their place (`Refs::merged_by_waiting`). Only the
-  drain settles what a merge outside a session is refused for (`Replicas::merge_diverged`).
+  drain settles what a merge outside a session is refused for (`Replicas::merge_diverged`). One whose
+  head on the server does not read, or is no longer whole there at two drains in turn, combines with
+  nothing: what this device made waits and the person is told (`Host::uncombined`).
   A commit whose edits the server's journal holds (`InJournals::journaled`: a seal of the
   server's order, an open replica's merge of one, a merge of such seals alone) is taken back
   instead, in the drain (`Drained::TakenBack`) or as it is published

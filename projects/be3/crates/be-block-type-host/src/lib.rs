@@ -58,12 +58,13 @@ pub trait Host: Sized + 'static {
     fn not_taken(peer: &Peer<Self::Store>, shared: &Arc<Mutex<Self>>, block: Uuid, code: ErrorCode);
 
     /// What waits of `block` does not combine with what the server has of it, as one of the two
-    /// does not read: it goes on waiting. Told again at each try.
+    /// does not read, or without `misread` as part of the server's is gone for good: it goes on
+    /// waiting. Told again at each try.
     fn uncombined(
         peer: &Peer<Self::Store>,
         shared: &Arc<Mutex<Self>>,
         block: Uuid,
-        misread: Misread,
+        misread: Option<Misread>,
     );
 
     /// Tells the person what became of edits made to `block`, as `say` words it of its name.
