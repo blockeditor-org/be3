@@ -15,6 +15,7 @@ mod cores;
 mod desktop;
 mod documents;
 mod drags;
+mod embeds;
 mod fresh;
 mod gestures;
 mod glass;
@@ -74,6 +75,7 @@ fn main() -> ExitCode {
         [gestures, latency] if gestures == "gestures" => run(latency, gestures::measure),
         [board] if board == "board" => board::measure(LATENCY),
         [board, latency] if board == "board" => board::measure(latency),
+        [embeds] if embeds == "embeds" => embeds::measure(LATENCY),
         [starts] if starts == "starts" => run(LATENCY, starts::measure),
         [fresh] if fresh == "fresh" => run(LATENCY, fresh::measure),
         [letters] if letters == "letters" => run(LATENCY, letters::measure),
