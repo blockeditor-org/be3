@@ -363,14 +363,14 @@ impl Root for Checkout {
         let (merged, conflicts) = Document::merge(base, ours, theirs);
         let (base, ours, theirs) = (base.root(), ours.root(), theirs.root());
         let mut root = merged.root();
-        let mut settled = 0;
+        let mut left = conflicts;
         let names: BTreeSet<&String> = ours.changes.keys().chain(theirs.changes.keys()).collect();
         for name in names {
             let [before, mine, other] = [&base, &ours, &theirs].map(|side| side.change(name));
             if mine == before || other == before || mine == other {
                 continue;
             }
-            settled += 1;
+            left = left.saturating_sub(1);
             root.set_change(name, mine.or(other));
             if let (Some(_), Some(other)) = (mine, other) {
                 root.set_apart(other, Some(name));
@@ -392,8 +392,10 @@ impl Root for Checkout {
                 over: over.into_iter().collect(),
                 since: since.filter(|since| *since > 0).min().unwrap_or(i64::MAX),
             });
+            // What each side says of the blocks is told anew as they are written.
+            left = 0;
         }
-        (Document::new(&root), conflicts.saturating_sub(settled))
+        (Document::new(&root), left)
     }
 }
 
