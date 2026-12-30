@@ -95,6 +95,22 @@ pub fn PickerView(picker: Picker) -> NodeId {
 /// from the height of the one it was asked in as it is made.
 fn opens_listed(picker: Picker, held: Memo<Option<Pick>>) -> ReadSignal<bool> {
     let opens = create_signal(false);
+    let made = now();
+    let real = std::time::Instant::now();
+    let frames = StoredCell::new(0);
+    let ticks = create_timer(move || {
+        frames.set(frames.get() + 1);
+        Some(Duration::from_millis(1))
+    });
+    ticks.start(Duration::ZERO);
+    let told = StoredCell::new(false);
+    create_effect(move || {
+        if !told.get() && held.with(|held| held.as_ref().is_some_and(|held| picker.listed(held))) {
+            told.set(true);
+            ticks.stop();
+            eprintln!("LISTED frames={} clock={:?} real={:?} opened_before={}", frames.get(), now() - made, real.elapsed(), opens.get_untracked());
+        }
+    });
     let waited = create_timer(move || {
         opens.set(true);
         None

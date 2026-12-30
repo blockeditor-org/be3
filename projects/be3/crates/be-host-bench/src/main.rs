@@ -19,9 +19,11 @@ mod fresh;
 mod gestures;
 mod letters;
 mod measured;
+#[allow(dead_code)]
 mod phone;
 mod power;
 mod recorder;
+#[allow(dead_code)]
 mod server;
 mod sheets;
 mod starts;
