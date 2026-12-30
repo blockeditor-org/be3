@@ -129,4 +129,31 @@ fn content_that_hands_on_its_press_moves_or_resizes_its_floating_window_or_dialo
         "so its next press moves nothing"
     );
     assert_eq!(pressed.get_untracked(), 4, "and is the program's");
+
+    // A finger comes down with the mouse, whose press it hands on: the window goes with the finger,
+    // from where that came down.
+    for id in [2, 3] {
+        let program = format!("program.{id}");
+        let before = harness.rect(harness.find(&program));
+        let mouse = before.min + vec2(10.0, 100.0);
+        let finger = before.min + vec2(150.0, 20.0);
+        let button = |pressed| Input::PointerButton {
+            pos: mouse,
+            button: PointerButton::Primary,
+            pressed,
+        };
+        let by = vec2(0.0, 30.0);
+        carry(&mut harness, id, None);
+        harness.frame(vec![
+            button(true),
+            touch_event(1, TouchPhase::Start, finger),
+        ]);
+        harness.frame(vec![touch_event(1, TouchPhase::Move, finger + by)]);
+        harness.frame(vec![
+            touch_event(1, TouchPhase::End, finger + by),
+            button(false),
+        ]);
+        harness.frame(Vec::new());
+        assert_eq!(harness.rect(harness.find(&program)), before.translate(by));
+    }
 }
