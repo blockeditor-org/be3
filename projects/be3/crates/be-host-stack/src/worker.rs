@@ -414,8 +414,7 @@ impl Command {
 
     /// Whether it goes behind `earlier`, sent before it, where that still waits. An edit waits only
     /// for what gives its block a replica or replaces what is in it, and for the edits before it; one
-    /// from an editor, of these, not for another editor's. An undo takes back what was asked last, a
-    /// child's change too.
+    /// from an editor, of these, not for another editor's.
     fn goes_behind(&self, earlier: &Command) -> bool {
         if self.types() {
             let other = (self.editor().zip(earlier.editor())).is_some_and(|(own, its)| own != its);
@@ -430,9 +429,7 @@ impl Command {
                             | Command::Attach { .. }
                             | Command::Detach { .. }
                             | Command::Replace { .. }
-                    )
-                    || matches!(self, Command::History { .. })
-                        && matches!(earlier, Command::ChangeChild { .. }));
+                    ));
         }
         let needs = self.needs();
         !self.order_safe() || earlier.needs().iter().any(|block| needs.contains(block))
@@ -1604,15 +1601,14 @@ impl Session<'_> {
                                     applied = true;
                                 }
                             }
-                            command
-                                if seals_first(&command)
-                                    && (!after_order.is_empty()
-                                        || order_pending(ran.replicas, ran.wanted)) =>
-                            {
-                                after_order.push(command);
-                            }
                             command => {
-                                if let Some(command) = admit(ran.uploads, ran.served, command) {
+                                let behind = seals_first(&command)
+                                    && after_order.iter().any(|held| command.goes_behind(held));
+                                if behind || order_pending(&command, ran.replicas, ran.wanted) {
+                                    after_order.push(command);
+                                } else if let Some(command) =
+                                    admit(ran.uploads, ran.served, command)
+                                {
                                     applied |= ran.carry_out(command).await;
                                 }
                             }
@@ -1639,7 +1635,7 @@ impl Session<'_> {
                     let mut applied = false;
                     let mut held = Vec::new();
                     for command in ran.uploads.runnable() {
-                        if seals_first(&command) && order_pending(ran.replicas, ran.wanted) {
+                        if order_pending(&command, ran.replicas, ran.wanted) {
                             held.push(command);
                         } else if let Some(command) = ran.served.defer(command) {
                             step(shared, Some(command.name()));
@@ -1743,7 +1739,7 @@ impl Session<'_> {
                     };
                     let mut held = Vec::new();
                     for command in runnable {
-                        if seals_first(&command) && order_pending(ran.replicas, ran.wanted) {
+                        if order_pending(&command, ran.replicas, ran.wanted) {
                             held.push(command);
                             continue;
                         }
@@ -1888,8 +1884,12 @@ impl Session<'_> {
                 false => Vec::new(),
             };
             // Judged before the changes that waited are let go of: a seal goes behind them.
-            if !after_order.is_empty() && !order_pending(self.replicas, &self.wanted) {
-                ready.append(&mut after_order);
+            for command in std::mem::take(&mut after_order) {
+                let behind = after_order.iter().any(|held| command.goes_behind(held));
+                match behind || order_pending(&command, self.replicas, &self.wanted) {
+                    true => after_order.push(command),
+                    false => ready.push(command),
+                }
             }
             ready.append(&mut self.wanted.closed(self.replicas));
             ready.append(&mut self.tasks.0.outbox.borrow_mut().put_back);
@@ -3658,17 +3658,23 @@ fn attaching(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
             .is_some()
 }
 
+/// Why an undo is not made while `Ran::moves`.
+const MOVING: &str = "The move isn't done yet.";
+
 /// Tells the person that what they `asked` of the server (`Command::asked_for`) was not done, or
 /// may not have been once `sent`, if the stack stopped: whoever waited for the answer is gone. It
 /// goes past the stack's handover, which nobody reads any more.
-fn not_done(shared: &Mutex<Shared>, asked: Option<(&str, &str)>, sent: bool) {
+pub(crate) fn not_done(shared: &Mutex<Shared>, asked: Option<(&str, &str)>, sent: bool) {
     let stopping = shared
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .stopping;
-    let Some((what, done)) = asked.filter(|_| stopping) else {
-        return;
-    };
+    if let Some(asked) = asked.filter(|_| stopping) {
+        tell_not_done(asked, sent);
+    }
+}
+
+pub(crate) fn tell_not_done((what, done): (&str, &str), sent: bool) {
     let how = match sent {
         true => "may not have been",
         false => "was not",
@@ -3679,7 +3685,7 @@ fn not_done(shared: &Mutex<Shared>, asked: Option<(&str, &str)>, sent: bool) {
 }
 
 /// Whether the command seals the open blocks first (a version snapshot, the bookmark a restore
-/// keeps), so it waits (`after_order`) until `order_pending` is over, however late it is released.
+/// keeps), or its own, so it waits (`after_order`) until `order_pending` is over, however late it is released.
 fn seals_first(command: &Command) -> bool {
     matches!(
         command,
@@ -3694,11 +3700,23 @@ fn seals_first(command: &Command) -> bool {
     )
 }
 
-/// Whether the server has yet to order an edit the open replicas submitted, a module has yet to
-/// take an edit sent to it, or a change waits for its block to close (`Wanted::after_closing`): a
-/// seal now would leave those out.
-fn order_pending(replicas: &Replicas, wanted: &Wanted) -> bool {
-    replicas.ordering() || !replicas.modules.settled() || !wanted.after_closing.is_empty()
+/// Whether what `command` seals first would leave something out now: an edit the server has yet to
+/// order or a module to take, or a change that waits for its block to close
+/// (`Wanted::after_closing`). For a restore, of its own block.
+fn order_pending(command: &Command, replicas: &Replicas, wanted: &Wanted) -> bool {
+    let closing = |block| {
+        let mut waiting = wanted.after_closing.iter();
+        waiting.any(|held| held.subject() == Some(block))
+    };
+    match command {
+        Command::Loop(_, _) if seals_first(command) => {
+            (command.subject()).is_some_and(|block| replicas.ordering_in(block) || closing(block))
+        }
+        _ if seals_first(command) => {
+            replicas.ordering() || !replicas.modules.settled() || !wanted.after_closing.is_empty()
+        }
+        _ => false,
+    }
 }
 
 /// The command back when the loop may carry it out now: it waits (`Uploads::defer`) for the
@@ -3760,6 +3778,11 @@ impl Ran<'_> {
         }
         let quiet = command.changes_nothing();
         let applied = match command {
+            Command::History { block, reply, .. } if self.moves(block) => {
+                reply.send(None);
+                crate::seen::notice(crate::seen::Notice::Refused(MOVING.to_owned()));
+                false
+            }
             Command::Storage(on) => {
                 self.shared
                     .lock()
@@ -3793,6 +3816,17 @@ impl Ran<'_> {
         };
         self.done(quiet);
         applied
+    }
+
+    /// Whether the change of a child of `block` waits: an undo now would take back what was done
+    /// before it.
+    fn moves(&self, block: Uuid) -> bool {
+        (self.uploads.waiting())
+            .chain(self.served.waiting().iter())
+            .chain(&self.wanted.after_closing)
+            .any(|held| {
+                matches!(held, Command::ChangeChild { .. }) && held.subject() == Some(block)
+            })
     }
 
     /// A version command: the loop seals the open replicas, so it reads what they hold, and the

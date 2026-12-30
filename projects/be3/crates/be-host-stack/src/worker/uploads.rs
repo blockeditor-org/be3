@@ -82,6 +82,10 @@ impl Uploads {
         None
     }
 
+    pub(super) fn waiting(&self) -> impl Iterator<Item = &Command> {
+        self.deferred.iter()
+    }
+
     /// Commands that wait for an upload: sent, but not yet carried out.
     pub(super) fn deferred(&self) -> usize {
         self.deferred.len()
