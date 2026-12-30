@@ -27,7 +27,7 @@ fn typed(run: Run, schedule: Schedule) -> (Vec<u8>, Vec<Stepped>) {
     for words in [
         &["click", "#file-tree.new"][..],
         &["click", "MenuItem \"New in My files…\""],
-        &["click", "MenuItem \"Text\""],
+        &["click", "ListBoxOption \"Text\""],
         &["wait", "TextInput \"Name\" value=\"Text\" focused"],
         &["key", "Enter"],
         &["click", "MultilineTextInput"],
