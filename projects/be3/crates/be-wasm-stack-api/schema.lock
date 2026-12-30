@@ -116,6 +116,8 @@ enum CoreCommand
   50 HostBlock
   51 TryAgain
   52 StartOver
+  53 AuthorizeGateway
+  54 SignInShown
 
 struct CoreCommand#DiscardUnsent
   1 block
@@ -176,6 +178,10 @@ struct FoundApp
   1 id
   2 version
   3 name
+
+enum GatewayToken
+  1 Missing
+  2 Refused
 
 struct HeadlessEditor
   1 key
@@ -395,6 +401,7 @@ struct Reauthenticating
   2 name
   3 busy
   4 error
+  5 gateway
 
 struct RecoveryArea
   1 words
