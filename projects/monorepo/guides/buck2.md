@@ -366,8 +366,8 @@ the bootstrap writes it whole to the round's manifest even when something failed
 buck2 still exits non-zero.
 
 **Thorough tests** carry the label `THOROUGH` (projects/monorepo/buck/dev/test.bzl): each run stays costly on the
-build server however it is written, and a change most verifies make reruns it, so
-`./scripts/verify` leaves them out and `./scripts/verify --thorough` runs them alone, in rounds
+build server however it is written, or covers what few changes touch, and a change most verifies
+make reruns it, so `./scripts/verify` leaves them out and `./scripts/verify --thorough` runs them alone, in rounds
 as verify is. .github/workflows/thorough.yml runs that when started by hand. Run it
 too after a change to what they cover; `./scripts/test` runs one by name as any other, and
 `./scripts/test --update` accepts its snapshots. `./scripts/deploy` runs them in the same buck2
@@ -385,7 +385,7 @@ as unused. They are:
   the block stack's instance), which recompiles
   be-host and the crates under it for `wasi`: about 680 CPU seconds after an edit beneath them
   in December 2026.
-- the host tests named in `THOROUGH` in projects/be3/crates/be-host-tests/BUCK, each with what it costs,
+- the host tests named in `THOROUGH` in projects/be3/crates/be-host-tests/BUCK, with what they cost,
   grouped apart as `:test-thorough-<apps>-<n>`.
 - the tests a crate's `cargo_test` names in `thorough` (projects/monorepo/buck/rust/defs.bzl), each
   as `:test-<file>`: be-block-type-host's
