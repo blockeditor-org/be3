@@ -28,7 +28,7 @@ use super::sketch::{Sketch, SketchKey};
 use super::stand_in::StandIns;
 use super::state::{CanvasState, Gesture, Tool};
 use super::text::{EntityText, text_region, writes};
-use crate::freehand::LiveStroke;
+use crate::freehand::{self, LiveStroke};
 use crate::raster::PixelTool;
 use beui::clipboard::formats;
 use beui::{ClipItem, Color32, Sides};
@@ -672,10 +672,7 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
                     Some(live) if live.size() == width => live,
                     _ => inked.insert(LiveStroke::new(width)),
                 };
-                let points: Vec<Pos2> = (entity.world_stroke().iter())
-                    .map(|at| point(*at))
-                    .collect();
-                let pieces = live.draw(&points, &entity.pressures);
+                let pieces = live.draw(freehand::inked(&entity.world_stroke(), point));
                 Rc::new(Sketch::painted(pieces).translated(Vec2::new(-corner.x, -corner.y)))
             }
             false => {

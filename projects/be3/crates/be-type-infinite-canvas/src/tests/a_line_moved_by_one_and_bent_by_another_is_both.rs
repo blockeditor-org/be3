@@ -1,7 +1,7 @@
 use super::*;
 
-/// One person drags a line, another its middle and a third puts a point in its last piece: all
-/// three hold, live and in a merge.
+/// One person drags a line, another its middle, a third puts a point in its last piece and a fourth
+/// makes it twice as wide: all of it holds, live and in a merge.
 #[test]
 fn a_line_moved_by_one_and_bent_by_another_is_both() {
     let at = |x: f32, y: f32| CanvasPoint::new(x, y);
@@ -31,23 +31,34 @@ fn a_line_moved_by_one_and_bent_by_another_is_both() {
         points.insert(2, crate::CanvasPathPoint::new(at(150.0, 30.0)));
         line.set_points(points);
     });
+    let widened = update(&|line| {
+        let transform = CanvasTransform::new(at(200.0, 0.0), at(400.0, 1.0), 0.0);
+        line.set_transform(transform);
+    });
     let shown = |content: &CanvasContent| -> Vec<CanvasPoint> {
         let [line] = Canvas::entities(&content).try_into().unwrap();
         line.world_points().iter().map(|point| point.at()).collect()
     };
     let wanted = [
         at(10.0, 1000.0),
-        at(110.0, 950.0),
-        at(160.0, 1030.0),
-        at(210.0, 1000.0),
+        at(210.0, 950.0),
+        at(310.0, 1030.0),
+        at(410.0, 1000.0),
     ];
 
-    let edits = [&moved, &bent, &split].map(|operation| Canvas::edit_in(&base, operation));
+    let edits =
+        [&moved, &bent, &split, &widened].map(|operation| Canvas::edit_in(&base, operation));
     assert_eq!(shown(&edited(&base, edits.clone())), wanted);
-    let [moved, bent, split] = edits;
-    assert_eq!(shown(&edited(&base, [split, bent, moved])), wanted);
+    let [moved, bent, split, widened] = edits;
+    assert_eq!(
+        shown(&edited(
+            &base,
+            [widened.clone(), split, bent, moved.clone()]
+        )),
+        wanted
+    );
 
-    let ours = canvas_run(&base, update(&|line| line.shift(at(10.0, 1000.0))));
+    let ours = edited(&base, [moved, widened]);
     let theirs = canvas_run(
         &base,
         update(&|line| {

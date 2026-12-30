@@ -1,7 +1,8 @@
 use be_sdk_beui::beui::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
 use be_sdk_beui::reactive::{Get, Set, untrack};
 use be_type_infinite_canvas::{
-    CanvasArrowhead, CanvasEntity, CanvasPoint, CanvasProfile, CanvasShape, CanvasTransform,
+    CanvasArrowhead, CanvasEntity, CanvasPoint, CanvasProfile, CanvasSample, CanvasShape,
+    CanvasTransform,
 };
 use uuid::Uuid;
 
@@ -150,10 +151,10 @@ impl CanvasState {
             }
             Tool::Pen => {
                 let ink = press.pen.is_none().then(|| Ink::new(press.pos, press.time));
+                let pressure = ink.map_or_else(|| pen_pressure(press), |ink| ink.pressure());
                 self.begin_gesture(Some(Gesture::Pen {
                     id: Uuid::new_v4(),
-                    points: vec![world],
-                    pressures: vec![ink.map_or_else(|| pen_pressure(press), |ink| ink.pressure())],
+                    samples: vec![CanvasSample::new(world, pressure)],
                     predicted: None,
                     ink,
                 }));
@@ -496,8 +497,7 @@ impl CanvasState {
             }
             Gesture::Erase { .. } | Gesture::Raster { .. } => {}
             Gesture::Pen {
-                points,
-                pressures,
+                samples,
                 predicted: tail,
                 ink,
                 ..
@@ -507,12 +507,11 @@ impl CanvasState {
                     Some(ink) => ink.sample(press.pos, press.time),
                     None => pen_pressure(press),
                 };
-                if points
+                if samples
                     .last()
-                    .is_none_or(|last| distance(*last, world) > pen_step)
+                    .is_none_or(|last| distance(last.at(), world) > pen_step)
                 {
-                    points.push(world);
-                    pressures.push(pressure);
+                    samples.push(CanvasSample::new(world, pressure));
                 }
             }
         });

@@ -43,12 +43,25 @@ style is its own field, so concurrent restyles of different fields merge.
 - Each entity has a space of its own: `position` and `rotation` say where that
   lies, and everything else of it is in it: its box (`area`), or its points,
   whose box is worked out and never stored. A path's points are a list with ids,
-  a pen's stroke a series that `Extend` appends to. So a move writes `position`
-  alone and a resize `area` or the points, and a move, a resize and two bends
-  made at once all hold. The editor reads and sets the box on the canvas
+  their handles said from the point, and a pen's stroke a series of samples that
+  `Extend` appends to. `stretch` says where the points lie in that space, so they
+  stay as they were drawn. So a move writes `position` alone, a resize `area` or
+  `stretch`, and a move, a resize and two bends made at once all hold. A turn is
+  about the middle of the box, so it writes `position` too, and one of a turn and
+  a move made at once is lost. The editor reads and sets the box on the canvas
   (`CanvasEntity::transform`, `set_transform`) and asks for points with
   `world_points` and `world_stroke`; set a new size and middle in one
   `set_transform`, as setting the middle by itself is a move.
+- `position` and `rotation` are the fields that belong to a holder (`Placed`), and
+  no other can be added once the canvas is frozen: whatever else a kind of holder
+  is to know of what it holds is a plain field that names the holder, or its own.
+- A stored number that is none, or too large to work with, reads as one that can be
+  drawn (`CanvasEntity::settled`), for `CanvasReader` and `Entity::view_in` alike.
+- A kind of shape added later says its box in `area`, or is made of `path`, `stroke`
+  and `children`: a build that does not know it draws a dashed box there or
+  around those (`CanvasReader::around_unread`).
+- An arrow's end stays bound to what was deleted, and lies where it last showed:
+  undo, or a removal refused, has it follow again. Bound to nothing there, it is free.
 - An entity holds others in its `children`, drawn right after it in that order.
   Its space lies in its holder's, so moving a holder writes one `position`,
   and what it holds is hidden and locked with it (`is_hidden`, `is_locked`; the

@@ -1,3 +1,4 @@
+use super::what_a_newer_build_makes_of_points_or_of_what_it_holds_has_a_box_around_that::later;
 use super::*;
 
 /// A group goes once all it held is moved out of it. Whatever refuses the move, what it was to move
@@ -30,6 +31,7 @@ fn what_did_not_leave_a_group_after_all_keeps_it() {
         id,
         ids: vec![inner, other],
     };
+    let apart = InfiniteCanvasOperation::Ungroup { ids: vec![inner] };
 
     let without_target = InfiniteCanvasOperation::Remove { ids: vec![target] };
     let without_target = canvas_run(&base, without_target);
@@ -39,6 +41,11 @@ fn what_did_not_leave_a_group_after_all_keeps_it() {
         ("the target is deleted", &without_target, &with_other),
         ("the target is too deep", &target_deep, &into_target),
         ("the target is too deep", &target_deep, &with_other),
+        ("the target is newer", &later(&base, target), &into_target),
+        ("the target is newer", &later(&base, target), &with_other),
+        ("what moves is newer", &later(&base, inner), &into_target),
+        ("what moves is newer", &later(&base, inner), &with_other),
+        ("what moves is newer", &later(&base, thing), &apart),
     ] {
         let after = edited(meanwhile, [Canvas::edit_in(&base, operation)]);
         let holders: Vec<Uuid> = Canvas::holders(&after, thing).collect();
