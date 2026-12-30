@@ -78,6 +78,7 @@ struct DatabaseRow
 
 struct DatabaseSchema
   1 fields
+  2 title
 
 enum DatabaseValue
   1 String
