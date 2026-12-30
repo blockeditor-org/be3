@@ -45,7 +45,7 @@ fn a_rewrite_of_waiting_commits_gives_way_to_a_seal_and_turns_later_seals_onto_i
         panic!("the first seal is queued");
     };
     let moved = HashMap::from([(first, again)]);
-    let rewritten = || vec![(sequence, first, pending(block, again, remote))];
+    let rewritten = || vec![(sequence, first, Some(pending(block, again, remote)))];
 
     // A seal lands on the first commit after the rewrite read the outbox: the rewrite gives way.
     let second = id("second");
@@ -69,7 +69,11 @@ fn a_rewrite_of_waiting_commits_gives_way_to_a_seal_and_turns_later_seals_onto_i
             .next()
         })
         .unwrap();
-    all.push((second_sequence, second, pending(block, second_again, again)));
+    all.push((
+        second_sequence,
+        second,
+        Some(pending(block, second_again, again)),
+    ));
     assert!(refs.replace_publishes(block, all, &both).unwrap());
     assert_eq!(refs.head(block), Some(second_again));
     assert_eq!(refs.replaced(second), second_again);

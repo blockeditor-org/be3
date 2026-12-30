@@ -857,9 +857,11 @@ sends it. `Peer::write` does both.
   the app's update. A damaged one nothing ever sends: `Peer::unsent` lists its block
   (`Unsendable::Damaged`) though all of it stays in the outbox and shows as it is. One that reads but
   whose commit or content doesn't, or is gone from this device and the server alike, is the same once
-  a drain met it (`Refs::found_damaged`).
+  a drain met it (`Refs::found_damaged`), unless the server's head holds it or a commit waiting on it
+  reads: each holds all of the content, so that is sealed again on what the damaged one went on and
+  sent in its place (`Peer::pass_over`).
   `Refs::goes` alone says what a discard takes, given what the person was shown: for damage that, what
-  was changed since and every edit no commit holds; and where the making of the block is what is
+  was changed since (but no move, where a commit is damaged) and every edit no commit holds; and where the making of the block is what is
   damaged or was set aside, the block itself and what was made in it (`Goes::whole`). `Refs::discard` takes it in one
   write, before memory changes. What a replica still holds of it must not come back: nothing of the
   block is kept or sealed until the host says that it is gone (`Peer::replica_gone`,
