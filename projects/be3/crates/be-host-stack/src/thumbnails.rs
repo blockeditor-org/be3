@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use super::{
     Request, Shared,
-    calls::{LoopAsk, from_loop, in_loop},
+    calls::{After, LoopAsk, from_loop, in_loop},
     version::Here,
     worker::Store,
 };
@@ -78,7 +78,12 @@ pub fn keep(
     header: ThumbnailHeader,
     picture: Vec<u8>,
 ) -> impl Request<Result<(), String>> {
-    in_loop(LoopAsk::on("thumbnail", block), async move |here| {
+    // It asks the server which thumbnail the block has.
+    let ask = LoopAsk {
+        after: After::Lane,
+        ..LoopAsk::on("thumbnail", block)
+    };
+    in_loop(ask, async move |here| {
         write(here, block, header, picture).await
     })
 }
