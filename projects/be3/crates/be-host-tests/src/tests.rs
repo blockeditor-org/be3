@@ -1078,9 +1078,9 @@ fn goes_into(host: &mut HostTest, name: &str) {
 
 /// Waits until the page of the container `name` shows, and it alone.
 fn lists_what_is_in(host: &mut HostTest, name: &str) {
-    host.wait(&format!("SearchInput \"Filter {name}\""));
+    host.wait(&format!("SearchInput \"Search {name}\""));
     host.pause(600);
-    let filters = host.count("SearchInput \"Filter ");
+    let filters = host.count("SearchInput \"Search ");
     assert_eq!(filters, 1, "the page of {name} shows alone");
 }
 
@@ -1312,7 +1312,7 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     });
     host.settles_at_once("the session's menu closing", |host| host.key("Escape"));
     host.settles_at_once("a tap into the files' filter", |host| {
-        tap(host, "SearchInput \"Filter files\"");
+        tap(host, "SearchInput \"Search files\"");
     });
     tap(host, "Button \"Close tab\"");
     host.settles_at_once("the chat opening", |host| tap(host, "TreeItem \"Talk\""));

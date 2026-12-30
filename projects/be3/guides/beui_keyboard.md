@@ -403,7 +403,7 @@ the web platform not to let the browser run its own copy, cut and select-all
 `keyboard_on_focus=false`) that took the focus after a finger or pen press
 elsewhere, or before any press or key: hardware keys work at once, but the
 on-screen keyboard waits for a tap or a non-media key. A field that takes the focus as its view opens, over what the
-person came for, is one: a search over a list, the files' filter, an opened
+person came for, is one: a search over a list, the files' search, an opened
 document's text. One the person asked to type in (a rename, a dialog's first
 field) is not, nor is a text taking the focus back from what the person inserted
 in it from its tool bar (`TextAreaState::type_on`). Otherwise it is

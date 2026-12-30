@@ -16,7 +16,7 @@ const INSIDE: &str = "600,500";
 const UNDO: &str = "Button \"Undo\"";
 /// Between two presses that are not to be a double click.
 const APART: &[&str] = &["pause", "1000"];
-const FILTER: &str = "SearchInput \"Filter files\"";
+const FILTER: &str = "SearchInput \"Search files\"";
 /// Where the files are, beside the open block.
 const LIST: &str = "130,400";
 const PALETTE: &str = "Dialog \"Command palette\"";

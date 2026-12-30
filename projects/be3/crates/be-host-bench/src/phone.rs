@@ -13,7 +13,7 @@ const TEXT: &str = "#text.surface";
 const FILES: &str = "195,500";
 const CANVAS: &str = "Canvas";
 const CANVAS_SURFACE: &str = "#infinite-canvas.canvas";
-const FILTER: &str = "SearchInput \"Filter files\"";
+const FILTER: &str = "SearchInput \"Search files\"";
 const LINE: &str = "Call the office about the keys, then buy bread.\n";
 /// How many lines fill the page.
 const LINES: usize = 20;
