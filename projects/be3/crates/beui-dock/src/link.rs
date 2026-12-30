@@ -62,8 +62,7 @@ impl DockDeclaration {
 
 /// `owner` is `None` for a dock bar: the root gives it to the hosting tab. `placement` is
 /// where it starts, `display` a dock bar's home
-/// (`DockState::bar_display`), and `like` the bar it starts out as (`DockState::adopt_bars`). `lent`
-/// is of one from another document whose own dock shows it for now (`BarDrawn::Lent`).
+/// (`DockState::bar_display`), and `like` the bar it starts out as (`DockState::adopt_bars`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct DockDeclaredBar {
     pub tab: TabId,
@@ -72,7 +71,6 @@ pub struct DockDeclaredBar {
     pub placement: DockBarPlacement,
     pub display: Option<String>,
     pub like: Option<TabId>,
-    pub lent: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

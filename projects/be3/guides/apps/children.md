@@ -446,8 +446,7 @@ nothing but its `Docking`.
 - A joined editor's tool bar (`DockBar`) shows in the root's band at the size
   it measured, squeezed along its run where the band is shorter (a phone's),
   so its surface scrolls instead of being cut off; one not measured yet takes no
-  room, and nor does one lent to the root (`DockBar.lent`: an editor entered in another, whose own
-  dock shows its bars with their room until the root has a picture of them). Put where it lies the other way, it turns with its picture: the editor measures it
+  room. Put where it lies the other way, it turns with its picture: the editor measures it
   along its new edge at once (`DockedTabs::measure_bars`) but lays it out so only once its view
   has that size (`DockHosted::unturned`), and the root's dock hears of each body how it is
   drawn as a settle finds that changed (`Children::take_turned_bars`, which `DockBarRoom` says:

@@ -97,7 +97,6 @@ impl DockDeclaration {
                 owner: host
                     .clone()
                     .or_else(|| bar.owner.clone().map(|owner| owner.through(child))),
-                lent: true,
                 like: bar.like.clone().map(|like| like.through(child)),
                 ..bar.clone()
             }

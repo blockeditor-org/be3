@@ -22,7 +22,6 @@ fn say_open(docks: &RefCell<ChildDocks>, open: bool) {
             size: beui::vec2(160.0, 32.0),
             vertical: false,
             open,
-            lent: false,
             display: None,
             like: None,
         }],

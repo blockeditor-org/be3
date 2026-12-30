@@ -14,7 +14,6 @@ fn barred() -> DockDeclaration {
         size: Vec2 { x: 200.0, y: 32.0 },
         vertical: false,
         open: false,
-        lent: false,
         display: None,
         like: None,
     });

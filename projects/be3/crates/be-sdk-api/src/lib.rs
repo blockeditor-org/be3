@@ -1641,8 +1641,7 @@ pub mod types {
     /// owner lays it out turned only once the view has the size it turned to.
     /// `key` names it for good, as a tab's does. `open` while a menu or panel
     /// its owner opened from it shows, which keeps a band that hides out from
-    /// under it. `lent` where the owner's own dock shows it, with its room, until the root has
-    /// a picture of the view, so that it takes no room before: the host says so as it splices it.
+    /// under it.
     /// `display` is the display a dock's own bar is on until it is moved, by the
     /// `name` its holder tells (`dock-hosted-area`), `none` for the first. `like` is
     /// the bar of the first display that one of a dock's own on a further display
@@ -1657,7 +1656,6 @@ pub mod types {
         pub size: be_lib_geometry::Vec2,
         pub vertical: bool,
         pub open: bool,
-        pub lent: bool,
         pub display: Option<String>,
         pub like: Option<DockTabPath>,
     }
