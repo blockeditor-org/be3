@@ -1201,6 +1201,14 @@ impl Embedded {
         screen_layer(self.instance, screen)
     }
 
+    /// Whether `layer` shows a view of its editor `editor`'s, one that anchored (a menu) or opened
+    /// in a window included.
+    pub(crate) fn draws_in(&self, editor: EditorInstanceId, layer: LayerId) -> bool {
+        let state = self.state.borrow();
+        let mut painted = state.painted.iter();
+        painted.any(|(screen, view)| view.instance == editor && self.layer_id(*screen) == layer)
+    }
+
     /// The children its editors' views placed, each view's as its last layout applied said:
     /// what a root shows of them is its own (`Children`).
     pub fn placed(&self) -> Vec<ChildPlacements> {

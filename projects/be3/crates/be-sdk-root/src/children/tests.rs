@@ -57,6 +57,7 @@ mod a_placed_childs_view_is_its_place_at_its_scale_over_its_content;
 mod a_placer_is_hit_everywhere_but_where_its_children_that_take_input_are;
 mod a_placers_occluders_take_the_presses_over_its_children;
 mod a_press_elsewhere_ends_the_root_docks_ask_for_the_keyboard;
+mod a_press_on_a_menu_of_a_child_taking_the_frame_leaves_it_that;
 mod a_press_outside_a_child_taking_the_frame_takes_the_frame_back;
 mod a_press_outside_an_active_child_takes_it_back_and_escape_does_not;
 mod a_preview_placed_live_while_its_thumbnail_renders_keeps_its_editor;
@@ -161,6 +162,23 @@ fn up(id: u64, mode: ChildMode) -> Child {
     child.layer = Some(LayerId(200 + id));
     child.up = true;
     child
+}
+
+/// Has `child` show `app`'s editor `editor`.
+fn shows(child: &Child, app: &Embedded, editor: EditorInstanceId) {
+    *child.editor.showing.borrow_mut() = Showing::Shown {
+        hosted: Hosted {
+            app: app.clone(),
+            editor,
+            name: "Child".to_owned(),
+            preview: true,
+            pan_and_zoom: false,
+            pan: be_wasm_stack_api::PanMode::TwoFinger,
+            shows: Uuid::nil(),
+            hosts_windows: false,
+        },
+        embedded: true,
+    };
 }
 
 /// Editor 1's placements as a settle hears them, asking with `serial` that `child` take the
@@ -300,19 +318,7 @@ fn looked_at(count: u64, place: Place) -> Visits {
             .zip(100..);
         let shown = shown.map(|((placement, app), editor)| {
             let child = wanted(placement);
-            *child.editor.showing.borrow_mut() = Showing::Shown {
-                hosted: Hosted {
-                    app: app.clone(),
-                    editor: EditorInstanceId(editor),
-                    name: "Child".to_owned(),
-                    preview: true,
-                    pan_and_zoom: false,
-                    pan: be_wasm_stack_api::PanMode::TwoFinger,
-                    shows: Uuid::nil(),
-                    hosts_windows: false,
-                },
-                embedded: true,
-            };
+            shows(&child, app, EditorInstanceId(editor));
             child
         });
         let mut children = placing(shown.collect());
