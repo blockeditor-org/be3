@@ -106,6 +106,12 @@ A frozen format changes only by adding to it:
   newer one put in it, is `#[schema(never_critical)]`. What the device keeps of a block (`KeptSummary`)
   keeps no unknown field, as a server's next word of the block replaces the rest: a field that a local
   account needs, whose device alone has it, is `#[schema(critical)]`, or an older build loses it.
+- **What changes how the rest is read is never a plain field**: an older build keeps a field it does
+  not know but says nothing of it, and would show what is no longer so (the rows of a view whose
+  filters a newer build joins by "or"). It comes as a variant of an enum that grows, or as a
+  `#[schema(critical)]` field, which a `Model`'s field may be too: an older build then says that it
+  does not read the object, and locks it. A `Model` takes no `gains_critical`, as it keeps what it
+  does not know, so nothing but this rule holds one to it.
 - **What a new field says is checked as it is read**, never taken as checked when it was accepted:
   an older build keeps and passes on a field it does not know, and could not check it.
 - **Keys and sealing.** Never change how an existing key is derived, a nonce
