@@ -31,8 +31,8 @@ impl ColumnRef {
         Self::Inverse(InverseRef { database, field })
     }
 
-    /// What the column goes by among the fields shown (`DatabaseField::id`), and what a
-    /// view holds it hidden by. Of an inverse it is made up from both ids.
+    /// What the column goes by among the fields shown (`DatabaseField::id`). Of an
+    /// inverse it is made up from both ids.
     pub fn id(self) -> Uuid {
         match self {
             Self::Field(field) => field,
@@ -246,7 +246,8 @@ pub struct DatabaseView {
     pub scatter_x: Option<ColumnRef>,
     pub scatter_y: Option<ColumnRef>,
     pub filters: List<ViewFilter>,
-    /// By `ColumnRef::id`, as a key is of no type that grows.
+    /// Read by its values. A key is the `ColumnRef::id` a column had as it was hidden, for two
+    /// people to hide it once: a copy with new ids keeps the old one's.
     pub hidden: Map<Uuid, ColumnRef>,
     pub show_empty_groups: bool,
     pub calendar_start: Option<ColumnRef>,
@@ -297,11 +298,14 @@ impl DatabaseView {
         Self::GROUP_BY.set(ObjectId::ROOT, &column).into()
     }
 
-    pub fn set_hidden(column: ColumnRef, hidden: bool) -> Edit {
-        let hidden = hidden.then_some(&column);
-        Self::HIDDEN
-            .put(ObjectId::ROOT, &column.id(), hidden)
-            .into()
+    pub fn set_hidden(&self, column: ColumnRef, hidden: bool) -> Edit {
+        if hidden {
+            let key = column.id();
+            return Self::HIDDEN.put(ObjectId::ROOT, &key, Some(&column)).into();
+        }
+        let held = self.hidden.iter().filter(|(_, held)| **held == column);
+        held.map(|(key, _)| Self::HIDDEN.put(ObjectId::ROOT, key, None))
+            .collect()
     }
 
     pub fn set_show_empty_groups(shown: bool) -> Edit {
