@@ -409,9 +409,11 @@ struct Working {
     heads: HashMap<Uuid, Option<CommitId>>,
 }
 
+/// The change a checkout shows, with all that was edited.
 struct Snapshot {
+    /// The checkout that shows it.
+    state: Checkout,
     id: CommitId,
-    branch: String,
     commit: Commit,
     working: Working,
 }
@@ -723,8 +725,8 @@ impl Versions {
             self.drop_twins(context, checkout, state, (id, &commit))
                 .await?;
             return Ok(Snapshot {
+                state: state.clone(),
                 id,
-                branch: state.branch.clone(),
                 commit,
                 working,
             });
@@ -763,8 +765,8 @@ impl Versions {
         self.drop_twins(context, checkout, state, (id, &commit))
             .await?;
         Ok(Snapshot {
+            state: state.clone(),
             id,
-            branch,
             commit,
             working,
         })
@@ -780,14 +782,12 @@ impl Versions {
         (id, sealed): (CommitId, &Commit),
     ) -> Result<(), String> {
         let read = state.clone();
-        for (name, twin) in read.changes.iter() {
-            if !is_apart(name) || *name == state.branch {
-                continue;
-            }
+        for (name, twin) in read.changes.iter().filter(|(name, _)| is_apart(name)) {
             let parents = self.commit_of(context.peer, *twin).await?.parents;
             let tree = self.tree(context.peer, Some(*twin)).await?;
-            if parents == sealed.parents && tree == self.tree(context.peer, Some(id)).await?
-                || self.is_empty(context.peer, *twin).await?
+            if *name != state.branch
+                && (parents == sealed.parents && tree == self.tree(context.peer, Some(id)).await?
+                    || self.is_empty(context.peer, *twin).await?)
             {
                 state.set_change(name, None);
             }
@@ -795,11 +795,8 @@ impl Versions {
         if state.changes == read.changes {
             return Ok(());
         }
-        let changes = &state.changes;
-        change_as_read(context, checkout, &read, |held| {
-            held.changes = changes.clone();
-        })
-        .await
+        let let_go = |held: &mut Checkout| held.changes = state.changes.clone();
+        change_as_read(context, checkout, &read, let_go).await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -917,7 +914,7 @@ impl Versions {
         &mut self,
         context: &mut Context<'_>,
         checkout: Uuid,
-        (state, from): (&Checkout, &Snapshot),
+        from: &Snapshot,
         to: CommitId,
         branch: &str,
     ) -> Result<(), String> {
@@ -939,7 +936,7 @@ impl Versions {
             over: vec![from.id],
             since: context.peer.commit_time(None),
         };
-        change_as_read(context, checkout, state, |held| {
+        change_as_read(context, checkout, &from.state, |held| {
             held.set_change(branch, Some(to));
             held.branch = branch.to_owned();
             held.clean = clean.clone().into_iter().collect();
@@ -991,7 +988,7 @@ impl Versions {
         &mut self,
         context: &mut Context<'_>,
         (checkout, repository): (Uuid, Uuid),
-        from: (&Checkout, &Snapshot),
+        from: &Snapshot,
         to: CommitId,
         step: Step,
     ) -> Result<(), String> {
@@ -1282,14 +1279,8 @@ impl Versions {
             before: (Some(current.id), branch.clone()),
             after: (Some(id), branch),
         };
-        self.step_to(
-            context,
-            (checkout, repository),
-            (&state, &current),
-            id,
-            step,
-        )
-        .await
+        self.step_to(context, (checkout, repository), &current, id, step)
+            .await
     }
 
     async fn switch(
@@ -1298,21 +1289,21 @@ impl Versions {
         checkout: Uuid,
         branch: &str,
     ) -> Result<(), String> {
-        let mut state = read::<Checkout>(context.peer, checkout).await?.0;
+        let state = read::<Checkout>(context.peer, checkout).await?.0;
         if state.branch == branch {
             return Ok(());
         }
         let repository = attached(&state)?;
-        let (from, to) = self.go_to(context, checkout, &mut state, branch).await?;
+        let (from, to) = self.go_to(context, checkout, state, branch).await?;
         let step = Step {
             checkout: Some(checkout),
             action: Action::Switched {
                 branch: branch.to_owned(),
             },
-            before: (Some(from.id), from.branch.clone()),
+            before: (Some(from.id), from.state.branch.clone()),
             after: (Some(to), branch.to_owned()),
         };
-        self.step_to(context, (checkout, repository), (&state, &from), to, step)
+        self.step_to(context, (checkout, repository), &from, to, step)
             .await
     }
 
@@ -1323,12 +1314,14 @@ impl Versions {
         &mut self,
         context: &mut Context<'_>,
         checkout: Uuid,
-        state: &mut Checkout,
+        mut state: Checkout,
         branch: &str,
     ) -> Result<(Snapshot, CommitId), String> {
         answered(context, checkout).await?;
-        let repository = attached(state)?;
-        let from = self.snapshot(context, checkout, state, repository).await?;
+        let repository = attached(&state)?;
+        let from = self
+            .snapshot(context, checkout, &mut state, repository)
+            .await?;
         let held = read::<Repository>(context.peer, repository).await?.0;
         let head = held.branch(branch);
         let mut to = state.change(branch);
@@ -1449,14 +1442,8 @@ impl Versions {
             before: (Some(current.id), on.clone()),
             after: (Some(id), on),
         };
-        self.step_to(
-            context,
-            (checkout, repository),
-            (&state, &current),
-            id,
-            step,
-        )
-        .await
+        self.step_to(context, (checkout, repository), &current, id, step)
+            .await
     }
 
     async fn create_branch(
@@ -1558,14 +1545,8 @@ impl Versions {
             before: (Some(current.id), branch.clone()),
             after: (Some(id), branch),
         };
-        self.step_to(
-            context,
-            (checkout, repository),
-            (&state, &current),
-            id,
-            step,
-        )
-        .await
+        self.step_to(context, (checkout, repository), &current, id, step)
+            .await
     }
 
     async fn undo(
@@ -1623,17 +1604,15 @@ impl Versions {
                         .await?
                 }
                 (Some(_), Some(_)) => {
-                    let mut state = read::<Checkout>(context.peer, checkout).await?.0;
+                    let state = read::<Checkout>(context.peer, checkout).await?.0;
                     match state.branch == was.branch {
                         true => None,
                         false => {
-                            let (from, to) = self
-                                .go_to(context, checkout, &mut state, &was.branch)
-                                .await?;
-                            self.turn(context, checkout, (&state, &from), to, &was.branch)
-                                .await?;
+                            let (from, to) =
+                                self.go_to(context, checkout, state, &was.branch).await?;
+                            self.turn(context, checkout, &from, to, &was.branch).await?;
                             let branch = was.branch.clone();
-                            Some(((Some(from.id), from.branch), (Some(to), branch)))
+                            Some(((Some(from.id), from.state.branch), (Some(to), branch)))
                         }
                     }
                 }
@@ -1722,7 +1701,7 @@ impl Versions {
             }
             (false, Some(id)) => Snapshot {
                 id,
-                branch: on.clone(),
+                state: state.clone(),
                 commit: self.commit_of(context.peer, id).await?,
                 working: Working {
                     tree: self.tree(context.peer, Some(id)).await?,
@@ -1765,8 +1744,7 @@ impl Versions {
         };
         match shown {
             true => {
-                self.turn(context, checkout, (&state, &current), id, &on)
-                    .await?;
+                self.turn(context, checkout, &current, id, &on).await?;
             }
             false => {
                 let put = |held: &mut Checkout| held.set_change(&on, Some(id));
@@ -1804,8 +1782,7 @@ impl Versions {
             return Ok(None);
         };
         if state.branch == *to {
-            self.turn(context, checkout, (&state, &current), change, to)
-                .await?;
+            self.turn(context, checkout, &current, change, to).await?;
         }
         move_change(context, checkout, from, to).await?;
         Ok(Some((
@@ -1886,7 +1863,7 @@ impl Versions {
         }
         let mut moved = Vec::new();
         let mut diverged = Vec::new();
-        for (name, head) in from.branches.iter() {
+        for (name, head) in from.state.branches.iter() {
             context.peer.fetch_history(*head).await.map_err(failed)?;
             match current.branch(name) {
                 Some(existing) if existing == *head => {}
