@@ -1,8 +1,8 @@
 use super::*;
-use crate::{VideoClip, VideoContent, VideoOperation};
+use crate::{VideoClip, VideoContent, VideoOperation, VideoProject};
 
 fn run(content: &VideoContent, operation: VideoOperation) -> VideoContent {
-    edited(content, [content.root().edit_for(&operation)])
+    edited(content, [VideoProject::edit_for(content, &operation)])
 }
 
 fn attach(content: &VideoContent, clip: Uuid, to: Uuid) -> VideoOperation {
@@ -32,8 +32,8 @@ fn clips_attached_to_each_other_on_each_side_merge_without_a_cycle() {
     let sequenced = edited(
         &base,
         [
-            base.root().edit_for(&attach(&base, first_id, second_id)),
-            base.root().edit_for(&attach(&base, second_id, first_id)),
+            VideoProject::edit_for(&base, &attach(&base, first_id, second_id)),
+            VideoProject::edit_for(&base, &attach(&base, second_id, first_id)),
         ],
     );
 
