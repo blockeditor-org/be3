@@ -226,6 +226,18 @@ pub mod host {
         /// Whether the system keeps Super's chords for itself, as Windows does, so the root's
         /// window keys use Ctrl+Alt in their place.
         pub keeps_super: bool,
+        /// How the person gets the newest build of the app, where the host knows.
+        pub update: Option<Update>,
+    }
+
+    /// How the person gets the newest build of the app.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Update {
+        /// The host starts again as it (`restart`), as a page loaded again does.
+        Reload,
+        /// They download it from this page.
+        Page(String),
     }
 
     /// What the person asked of the host itself (`ask-host`).
@@ -235,7 +247,8 @@ pub mod host {
         /// Stop, as the root cannot run as it was started (`arguments`), for this reason, which
         /// the host's process says as it exits with a failure.
         Refuse(String),
-        /// Start the host again after it failed.
+        /// Start the host again: after it failed, or to go on as the newest build
+        /// (`Update::Reload`).
         Restart,
         /// Quit, deleting everything kept on this device, the host's own and what the root's
         /// instances keep in the files it grants them, after it failed: the root asks the
@@ -1469,5 +1482,5 @@ pub use host::{
     CoreFailure, Device, DeviceClass, DisplayQuestion, DisplayState, HostCommand, HostStatistics,
     HostView, KeptPicture, LockState, MemoryMinutes, MemoryPoint, MemoryPressure, PowerAction,
     ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, Recording,
-    ScreenInput, ShownNotification, StatisticRow, TaskSaid, ViewRect,
+    ScreenInput, ShownNotification, StatisticRow, Update, TaskSaid, ViewRect,
 };

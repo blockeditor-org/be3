@@ -162,6 +162,9 @@ pub struct Seen {
     /// The server refused the account's token as the stack connected: its sign-in ended, which
     /// its host asks to sign in again for. Until it connects again.
     pub signed_out: bool,
+    /// The server runs another build, as it said when it was last asked: this one can connect
+    /// only once either is updated.
+    pub other_build: bool,
     /// How many times the gateway in front of the server refused this device, with a token for it
     /// or none, as the stack connected.
     pub gateway_refusals: u64,

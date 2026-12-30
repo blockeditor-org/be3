@@ -38,6 +38,9 @@ pub mod types {
         Syncing,
         /// It is offline, with this many changes waiting to be sent.
         Offline(u32),
+        /// Its server runs another build, which takes nothing of this one's, with this many
+        /// changes waiting to be sent.
+        OtherBuild(u32),
         /// It stopped syncing, for this reason, in words for the person.
         Failed(String),
     }

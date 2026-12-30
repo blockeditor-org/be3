@@ -93,6 +93,10 @@ pub const SLOW_SAVE_TOAST: u64 = u64::MAX;
 /// the host's has.
 pub const CLOCK_AHEAD_TOAST: u64 = u64::MAX - 1;
 
+/// The id among the toasts of the one that says the server runs another build, which no notice of
+/// the host's has.
+pub const OTHER_BUILD_TOAST: u64 = u64::MAX - 2;
+
 /// The slow save's toast's title.
 pub const SLOW_SAVE_TITLE: &str = "Saving changes…";
 

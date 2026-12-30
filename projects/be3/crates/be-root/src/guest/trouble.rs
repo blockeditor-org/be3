@@ -98,7 +98,9 @@ impl RootView {
             NotOpened::Unreached => {
                 "The server can't be reached, and there is no copy on this device to open."
             }
-            NotOpened::OtherBuild => "The server runs another version of the app.",
+            NotOpened::OtherBuild => {
+                "The server runs another version of the app. Update the app to connect."
+            }
             NotOpened::Other => "Your files could not open.",
         };
         Some(Trouble {
@@ -106,7 +108,8 @@ impl RootView {
             detail,
             remedy: match why {
                 NotOpened::Unreadable(keeps) => Remedy::StartOver(keeps),
-                NotOpened::Newer(_) => Remedy::Update,
+                NotOpened::Newer(_) => Remedy::Update { again: false },
+                NotOpened::OtherBuild => Remedy::Update { again: true },
                 _ => Remedy::TryAgain,
             },
             switches: !matches!(
@@ -142,8 +145,10 @@ enum Remedy {
     /// quit, which a host in a browser leaves to the browser.
     Restart,
     TryAgain,
-    /// Nothing here, before the app is updated.
-    Update,
+    /// Update the app (`HostView::update`), or try `again` where the server may be updated yet.
+    Update {
+        again: bool,
+    },
     /// Remove what does not read, asked first.
     StartOver(Keeps),
 }
@@ -226,6 +231,10 @@ pub(super) fn FailureCard(
         create_memo(move || trouble.with(|it| it.as_ref().is_some_and(|it| it.switches)));
     let restarts = create_memo(move || remedy.get() == Some(Remedy::Restart));
     let in_browser = create_memo(move || restarts.get() && core.with(|it| it.host.kept_in_browser));
+    let update = create_memo(move || {
+        let mends = matches!(remedy.get(), Some(Remedy::Update { .. }));
+        mends.then(|| core.with(|it| it.host.update.clone())).flatten()
+    });
     let deletes = create_memo(move || match remedy.get() {
         Some(Remedy::Restart) if !in_browser.get() => Some("Delete device data..."),
         Some(Remedy::StartOver(_)) => Some("Start over on this device..."),
@@ -292,14 +301,24 @@ pub(super) fn FailureCard(
                         on_click={|| ask_host(HostCommand::Restart)}
                     />
                 </Show>
+                <Show value={update}>|update: ReadSignal<Update>|
+                    <Button
+                        label={create_memo(move || update.with(update_label).to_owned())}
+                        role=ButtonRole::Primary
+                        on_click={move || run_update(update.get_untracked())}
+                    />
+                </Show>
                 <Show
                     value={create_memo(move || {
-                        !matches!(remedy.get(), Some(Remedy::Restart | Remedy::Update))
+                        !matches!(remedy.get(), Some(Remedy::Restart | Remedy::Update { again: false }))
                     })}
                 >
                     <Button
                         label="Try again"
-                        role=ButtonRole::Primary
+                        role={create_memo(move || match update.with(Option::is_some) {
+                            true => ButtonRole::Secondary,
+                            false => ButtonRole::Primary,
+                        })}
                         on_click={move || try_again.call(())}
                     />
                 </Show>

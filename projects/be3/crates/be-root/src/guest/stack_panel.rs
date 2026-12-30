@@ -42,6 +42,9 @@ pub(super) fn stack_lines(shown: &StackShown) -> Vec<(u8, String)> {
         SyncState::Connecting => "Connecting".to_owned(),
         SyncState::Syncing => "Connected, syncing".to_owned(),
         SyncState::Offline(waiting) => format!("Offline, {waiting} change(s) to send"),
+        SyncState::OtherBuild(waiting) => {
+            format!("The server runs another build, {waiting} change(s) to send")
+        }
         SyncState::Failed(why) => format!("Not syncing: {why}"),
     };
     lines.push(field(0, "Connection", connection));

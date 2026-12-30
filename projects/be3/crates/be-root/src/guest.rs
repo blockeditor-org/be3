@@ -24,7 +24,7 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
     DisplayQuestion, FrameDone, FrameRequest, HostCommand, HostStatistics, HostView, LockState,
-    MemoryMinutes, PowerAction, Recording, ShownWindow, StatisticRow, TaskSaid, frames,
+    MemoryMinutes, PowerAction, Recording, ShownWindow, StatisticRow, TaskSaid, Update, frames,
     host::guest as host, input, paintings, status,
 };
 use be_wasm_stack_api::{
@@ -48,7 +48,7 @@ use beui::{
 };
 
 use crate::{
-    ADD_ACCOUNT_TITLE, AGENTS_TITLE, CARRIED_LAYER, CARRIED_SURFACE, CLOCK_AHEAD_TOAST,
+    ADD_ACCOUNT_TITLE, AGENTS_TITLE, CARRIED_LAYER, CARRIED_SURFACE, CLOCK_AHEAD_TOAST, OTHER_BUILD_TOAST,
     CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE, DISCARD_UNSENT_TITLE, DOCK_LAYER,
     DOCK_SURFACE, FAILURE_TITLE, GATEWAY_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE,
     MEMBERS_TITLE, MENU_BUTTON, MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE,
@@ -168,6 +168,8 @@ struct Root {
     /// What the toasts' document says of this device's clock while a session shows
     /// (`session::clock_ahead_toast`).
     clock_ahead: Rc<Cell<Option<Signal<Option<String>>>>>,
+    /// How its host is updated, which the toasts' document offers.
+    update: Rc<Cell<Option<Signal<notices::Updating>>>>,
     /// The display settings its host asks to keep, as it said last: kept while the session is
     /// locked, so the question shows once it is unlocked if the host still asks it.
     keep_asking: Rc<RefCell<Option<DisplayQuestion>>>,
@@ -579,6 +581,7 @@ impl Root {
             stack_notices: Rc::default(),
             saving: Rc::default(),
             clock_ahead: Rc::default(),
+            update: Rc::default(),
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
             core: Rc::new(RefCell::new(RootView::default())),
@@ -745,6 +748,8 @@ impl Root {
         let saved = Rc::clone(&self.saving);
         let clock_shown = Rc::clone(&self.clock_ahead);
         let clock_ahead = session::clock_ahead_toast(&self.core.borrow());
+        let update_shown = Rc::clone(&self.update);
+        let update = notices::Updating::of(&self.core.borrow());
         let own_toasts = Rc::clone(&self.own_toasts);
         let cached = notices::Cached {
             host: Rc::clone(&self.host_notices),
@@ -772,6 +777,8 @@ impl Root {
                 saved.set(Some(saving));
                 let clock = create_signal(clock_ahead);
                 clock_shown.set(Some(clock));
+                let update = create_signal(update);
+                update_shown.set(Some(update));
                 view! {
                     <Root clear_color=ColorRole::None>
                         <Notices
@@ -780,6 +787,7 @@ impl Root {
                             own={own}
                             saving={saving}
                             clock_ahead={clock}
+                            update={update}
                         />
                     </Root>
                 }
@@ -1592,6 +1600,14 @@ impl Root {
             && shown.get_untracked() != clock_ahead
         {
             toasts.enter(|| shown.set(clock_ahead));
+        }
+        if let (Some(toasts), Some(shown)) =
+            (&mut *self.toasts.borrow_mut(), self.update.get())
+        {
+            let update = notices::Updating::of(&view);
+            if shown.with_untracked(|shown| *shown != update) {
+                toasts.enter(|| shown.set(update));
+            }
         }
         if let (Some(accounts), Some(shown)) = (
             &mut *self.onboarding.borrow_mut(),
@@ -2660,6 +2676,25 @@ async fn hear_opened_links() {
     }
 }
 
+/// What the person is told while the server runs another build (`SyncState::OtherBuild`), and why.
+const UPDATE_TO_SYNC: &str = "Update the app to sync";
+const OTHER_BUILD: &str = "The server runs another version.";
+
+/// What the person presses to `update`.
+fn update_label(update: &Update) -> &'static str {
+    match update {
+        Update::Reload => "Reload",
+        Update::Page(_) => "Get the update",
+    }
+}
+
+fn run_update(update: Update) {
+    match update {
+        Update::Reload => ask_host(HostCommand::Restart),
+        Update::Page(page) => open_page(page),
+    }
+}
+
 /// Asks the host to open the page at `url` in the person's browser (`host.open-page`).
 fn open_page(url: String) {
     be_wasm_ops::guest::spawn(async move {
@@ -2726,6 +2761,10 @@ async fn tell_sync_failures(stack: be_sdk_root::stack::Stack) {
             SyncState::Failed(why) if told.as_ref() != Some(&why) => {
                 say_task(TaskSaid::Told(format!("Changes could not sync: {why}")));
                 told = Some(why);
+            }
+            SyncState::OtherBuild(_) if told.as_deref() != Some(OTHER_BUILD) => {
+                say_task(TaskSaid::Told(format!("{UPDATE_TO_SYNC}. {OTHER_BUILD}")));
+                told = Some(OTHER_BUILD.to_owned());
             }
             SyncState::Saved => told = None,
             _ => {}
