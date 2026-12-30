@@ -129,7 +129,8 @@ How the model works:
   sibling. A list is a `Sequence` of ids (`Items`) remembering each object's
   slot; an insert takes the next offset of the client that made it
   (`local_client`), so every replica gives it the same slot. A removed object
-  leaves a tombstone and reuses its slot if it comes back.
+  leaves a tombstone and reuses its slot if it comes back. What names it by its id stays as it is:
+  a database's rows keep their cells of a removed column, which undoing the removal needs.
 - **Session state.** Tombstones and text positions are never saved. The lease
   holder keeps them in the journal's base with each seal
   (`LiveEdit::session_state`), so a replica opening on the journal adopts them,

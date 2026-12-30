@@ -14,7 +14,10 @@ use crate::database_schema::{
 use crate::database_view::ColumnRef;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(
+    unfrozen,
+    drops_unknown = "another way to say a color is another kind of value"
+)]
 pub struct DatabaseColor {
     pub red: u8,
     pub green: u8,
@@ -23,7 +26,7 @@ pub struct DatabaseColor {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, drops_unknown = "it is compared whole, and part of a key")]
 pub struct RowRef {
     #[schema(with = BlockRef)]
     pub database: Uuid,
@@ -82,7 +85,7 @@ impl CellValue {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, drops_unknown = "it is a key")]
 pub struct RowLink {
     pub field: Uuid,
     pub target: RowRef,
@@ -398,6 +401,7 @@ impl Inverse {
     }
 }
 
+/// People write short ids down, in commits and pull requests, so how one is made stays as it is.
 const SHORT_ID_ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const SHORT_ID_LEN: usize = 6;
 
