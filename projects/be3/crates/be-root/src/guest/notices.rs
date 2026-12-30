@@ -82,20 +82,18 @@ const COPY_REPORT: &str = "copy-report";
 /// The key of a toast's action that updates the app (`run_update`).
 const UPDATE: &str = "update";
 
-/// How the app is updated once its server runs another build.
+/// What a server of another build is said with, if it is.
 #[derive(Clone, PartialEq)]
 pub(super) struct Updating {
+    /// The update that has this device sync again.
     by: Option<Update>,
-    /// The page that says why nothing opens says it already (`trouble`).
-    said: bool,
 }
 
 impl Updating {
-    pub(super) fn of(view: &RootView) -> Self {
-        Self {
-            by: view.host.update.clone(),
-            said: view.trouble().is_some(),
-        }
+    /// None where the page that says why nothing opens says it (`trouble`).
+    pub(super) fn of(view: &RootView) -> Option<Self> {
+        let by = view.update();
+        view.trouble().is_none().then_some(Self { by })
     }
 }
 
@@ -190,7 +188,7 @@ pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast
 /// as whoever showed it lets go of it; and its `own`, which say something of its own failed,
 /// gone when dismissed. `clock_ahead` is what says this device's clock is ahead, while it is,
 /// until it is dismissed. While the server runs another build one says so, with the `update` that
-/// mends it, until it is dismissed for as long as the app runs.
+/// mends it, until it is dismissed.
 #[component]
 pub(super) fn Notices(
     notices: Signal<Vec<Notice>>,
@@ -198,11 +196,16 @@ pub(super) fn Notices(
     own: Signal<Vec<OwnToast>>,
     saving: Signal<SavingState>,
     clock_ahead: Signal<Option<String>>,
-    update: Signal<Updating>,
+    update: Signal<Option<Updating>>,
 ) -> NodeId {
     let other_build =
         create_memo(move || saving.with(|saving| matches!(saving.sync, SyncState::OtherBuild(_))));
     let other_build_dismissed = create_signal(false);
+    create_effect(move || {
+        if !other_build.get() {
+            other_build_dismissed.set(false);
+        }
+    });
     let slow = slow_save(saving);
     let clock_dismissed = create_signal(false);
     create_effect(move || {
@@ -227,8 +230,10 @@ pub(super) fn Notices(
                 },
             );
         }
-        let said = update.with(|update| update.said);
-        if other_build.get() && !other_build_dismissed.get() && !said {
+        if other_build.get()
+            && !other_build_dismissed.get()
+            && let Some(Updating { by }) = update.get()
+        {
             let action = |update: &Update| ToastAction {
                 key: UPDATE.to_owned(),
                 label: update_label(update).to_owned(),
@@ -237,12 +242,15 @@ pub(super) fn Notices(
                 0,
                 Toast {
                     id: OTHER_BUILD_TOAST,
-                    title: UPDATE_TO_SYNC.to_owned(),
+                    title: by
+                        .as_ref()
+                        .map(|_| UPDATE_TO_SYNC.to_owned())
+                        .unwrap_or_default(),
                     message: format!(
-                        "{OTHER_BUILD} Until then, your changes are kept on this device."
+                        "{OTHER_BUILD} Until they match, your changes are kept on this device."
                     ),
                     sticky: true,
-                    actions: update.with(|update| update.by.iter().map(action).collect()),
+                    actions: by.iter().map(action).collect(),
                     ..Toast::default()
                 },
             );
@@ -294,7 +302,7 @@ pub(super) fn Notices(
                 }}
                 on_action={move |(id, key): (u64, String)| {
                     if key == UPDATE {
-                        if let Some(update) = update.with_untracked(|update| update.by.clone()) {
+                        if let Some(update) = update.get_untracked().and_then(|update| update.by) {
                             run_update(update);
                         }
                         return;

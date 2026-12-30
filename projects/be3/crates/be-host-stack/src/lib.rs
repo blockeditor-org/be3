@@ -324,7 +324,7 @@ pub(crate) fn why(error: &be_block_client::ClientError) -> String {
         }
         ClientError::TimedOut(_) => "the server did not answer in time".to_owned(),
         ClientError::Incompatible { .. } | ClientError::NoBuild(_) => {
-            "this version of be-host and the server's do not go together: update it".to_owned()
+            "this app and the server are different versions".to_owned()
         }
         // These name nothing.
         ClientError::Unanswered

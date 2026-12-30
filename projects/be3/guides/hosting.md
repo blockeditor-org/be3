@@ -326,8 +326,10 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    and waits until it answers. If it doesn't, as when it refuses the data an older build left, the
    last build's files are put back, the unit's log is printed and the deployment fails before step 4.
    An app of another build is refused, so everyone needs the new download once this is done: it
-   goes on with what its device keeps, says so, and offers the page its `build-info.json` names
-   (`downloads`), or a page its Reload;
+   goes on with what its device keeps as when offline, says so, and, where the server is its build's
+   `default_server`, offers the page its `build-info.json` names (`downloads`), or a page its Reload.
+   Deployed with `--skip-web` or `--skip-downloads`, a new server leaves pages or programs with no
+   update to get, so they stay offline until those are deployed too;
 4. then publishes the mutable files, which the CDN keeps for 10 seconds, so nothing is purged: `/index.html` with a
    `<base href="/data/BUILD/web/">`, and under `live/` the unlinked `live/downloads.html`,
    the same list for programs, `live/downloads.json` (`be_lib_build_id::Downloads`), which a deployment

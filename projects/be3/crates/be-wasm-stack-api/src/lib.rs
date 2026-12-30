@@ -14,6 +14,9 @@ pub use be_wasm_ops as ops;
 pub const STAGED_APP: &str = "be3.stack";
 pub const STAGED_ENTRY: &str = "stack.wasm";
 
+/// What the person is told of a server that runs another build than this device.
+pub const OTHER_BUILD: &str = "This app and the server are different versions.";
+
 /// What the stack says of itself and of the editors it opens in apps the root spawned, defined
 /// here once, which `be3:root` names too where the root and its host speak of the same.
 pub mod types {

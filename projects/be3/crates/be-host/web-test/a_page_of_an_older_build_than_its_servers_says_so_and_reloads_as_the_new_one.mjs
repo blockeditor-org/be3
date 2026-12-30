@@ -1,24 +1,53 @@
-// A page left open while its server was updated goes on with what the browser keeps, says that it
-// must be updated to sync, and Reload brings the build that is served now, which syncs.
+// A page left open while its server was updated goes on with what the browser keeps, which opens
+// and takes edits as when offline, says that it must be updated to sync, and Reload, only once
+// pressed, brings the build that is served now, which syncs them.
 export default async function (test) {
-    await test.drive("synced");
+    const { drive } = test;
+    const press = async (target) => {
+        await drive("wait", target);
+        await drive("click", target);
+    };
+    await press("#dock.files.pin.child.file-tree.new");
+    await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
+    await drive("wait", 'TextInput "Name" value="Text" focused');
+    await drive("key", "Enter");
+    await press("#text.surface");
+    await drive("type", "Soup");
+    await drive("wait", "Soup");
+    await drive("synced");
     await test.close();
     // The page is of another build than the server until it is served as it is again.
     const older = async (route) => {
         const answer = await route.fetch();
         const info = await answer.json();
-        await route.fulfill({ response: answer, json: { ...info, id: "x".repeat(info.id.length) } });
+        const url = new URL(test.page.url()).origin;
+        const default_server = { name: "The server", api_url: url, auth_url: url, gateway_required: false };
+        await route.fulfill({ response: answer, json: { ...info, id: "x".repeat(info.id.length), default_server } });
     };
     await test.context.route("**/build-info.json", older);
     await test.openPage();
     const reload = "#toast.18446744073709551613.action.update";
     await test.drive("wait", reload);
-    await test.drive("wait", "#file-tree.filter");
+    await press("#text.surface");
+    await drive("key", "ctrl+End");
+    await drive("type", " and bread");
+    await drive("wait", "Soup and bread");
+    // Kept, and opened again by the older build still, from the organizations this browser knows.
+    // Leaving the workspace saves what a reload right after the typing would have asked about.
+    await press("#file-tree.host-menu");
+    await press("#host.menu.switch-organization");
+    await drive("wait", 'Button "Personal"');
+    await drive("settle");
+    await test.page.reload();
+    await press('Button "Personal"');
+    await drive("wait", "Soup and bread");
+    await drive("wait", reload);
 
     await test.context.unroute("**/build-info.json", older);
     const loaded = test.page.waitForEvent("load");
     // The page may go before it answers.
     await Promise.all([loaded, test.drive("click", reload).catch(() => {})]);
     await test.until(() => test.drive("synced").then(() => true, () => false), "the page to sync once it is of the server's build");
-    await test.drive("wait", "not", reload);
+    await drive("wait", "not", reload);
+    await drive("wait", "Soup and bread");
 }

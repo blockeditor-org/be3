@@ -6113,9 +6113,14 @@ pub(super) fn record_sync(shared: &Arc<Mutex<Shared>>, error: ClientError) {
 /// account's token, so its sign-in ended (`Seen::signed_out`), which no try again mends, that its
 /// gateway refused this device (`Seen::gateway_refusals`), or that it is of another build
 /// (`Seen::other_build`).
-fn note_refused(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
+pub(crate) fn note_refused(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    held.other_build = matches!(error, ClientError::Incompatible { .. });
+    match error {
+        ClientError::Incompatible { .. } => held.other_build = true,
+        // These say nothing of its build.
+        ClientError::Disconnected(_) | ClientError::TimedOut(_) => {}
+        _ => held.other_build = false,
+    }
     if matches!(error, ClientError::Gateway { .. }) {
         held.gateway_refusals += 1;
     }
@@ -6159,6 +6164,10 @@ fn fail(
         },
         detail: match misread {
             Some(_) => format!("This device's copy of the blocks does not read: {error}"),
+            None if matches!(error, ClientError::Incompatible { .. }) => {
+                eprintln!("be-host-stack: {error}");
+                "There is no copy on this device to open.".to_owned()
+            }
             None => error.to_string(),
         },
         tries: after.map(|after| Tries::In(u64::try_from(after.as_millis()).unwrap_or(u64::MAX))),

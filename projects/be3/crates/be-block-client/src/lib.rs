@@ -106,10 +106,7 @@ where
     let theirs = greeting
         .as_deref()
         .and_then(be_block_protocol::read_hello)
-        .ok_or_else(|| ClientError::Incompatible {
-            ours: ours.to_owned(),
-            theirs: "a build that does not greet".to_owned(),
-        })?
+        .ok_or_else(|| ClientError::Disconnected("what answered is no server's greeting".into()))?
         .build;
     if !be_lib_build_id::compatible(ours, &theirs) {
         return Err(ClientError::Incompatible {
@@ -286,10 +283,15 @@ impl fmt::Display for ClientError {
 impl Error for ClientError {}
 
 impl ClientError {
+    /// Whether nothing was asked of the server, so this device goes on as when offline: a server
+    /// of another build is as far away as one that cannot be reached.
     pub fn is_unreachable(&self) -> bool {
         matches!(
             self,
-            Self::Disconnected(_) | Self::Gateway { .. } | Self::TimedOut(_)
+            Self::Disconnected(_)
+                | Self::Gateway { .. }
+                | Self::Incompatible { .. }
+                | Self::TimedOut(_)
         )
     }
 

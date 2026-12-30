@@ -875,10 +875,14 @@ async fn greet(
             "the server closed the connection before greeting it".into(),
         ));
     };
-    let theirs = read_hello(&bytes).ok_or_else(|| ClientError::Incompatible {
-        ours: ours.to_owned(),
-        theirs: "a build that does not greet".to_owned(),
-    })?;
+    greeted(ours, &bytes)
+}
+
+/// What a server's first message, `bytes`, says to a device of the build `ours`. One that is no
+/// greeting says nothing of the server's build: it is a connection that failed.
+pub(crate) fn greeted(ours: &str, bytes: &[u8]) -> Result<Authenticated, ClientError> {
+    let theirs = read_hello(bytes)
+        .ok_or_else(|| ClientError::Disconnected("what answered is no server's greeting".into()))?;
     if !be_lib_build_id::compatible(ours, &theirs.build) {
         return Err(ClientError::Incompatible {
             ours: ours.to_owned(),
@@ -1216,7 +1220,7 @@ async fn carry(
     }
 }
 
-fn answered(ping: &mut be_wasm_ops::net::Pending<()>) -> bool {
+pub(crate) fn answered(ping: &mut be_wasm_ops::net::Pending<()>) -> bool {
     let mut context = Context::from_waker(std::task::Waker::noop());
     Pin::new(ping).poll(&mut context).is_ready()
 }
