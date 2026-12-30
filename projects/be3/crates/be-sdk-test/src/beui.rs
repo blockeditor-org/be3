@@ -1337,13 +1337,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub fn set_peers(&mut self, block: Option<Uuid>, peers: Vec<PeerPresence>) {
-        self.store.set_presence(
-            block,
-            peers
-                .into_iter()
-                .map(|peer| (peer.client, peer.kind, peer.value))
-                .collect(),
-        );
+        self.store.set_presence(block, peers);
     }
 
     pub fn receive_from_peer<M: be_sdk_beui::be_block_content::presence::ChannelKind>(

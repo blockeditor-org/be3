@@ -52,7 +52,7 @@ use completion::{Completions, Query, query};
 use cursors::{TextCursors, Told};
 use lines::{AllLines, RowModel, SingleLine};
 use rows::{BODY_SIZE, Composition, Inline, InlineItem, PlacedRow};
-use state::{AreaGeometry, Grab};
+use state::{AreaGeometry, Grab, Reveal};
 
 use beui_view::types::{Extent, InsetSides, Sides};
 pub use completion::{Completion, CompletionMenu, CompletionRowHandle};
@@ -514,8 +514,7 @@ impl Surface {
 
     fn reveal_caret(&self) {
         if self.single_line {
-            self.state.take_reveal();
-            if self.state.take_reveal_cursor() {
+            if let Some(Reveal::Caret) = self.state.take_reveal() {
                 self.reveal_across();
             }
             return;
@@ -526,34 +525,47 @@ impl Surface {
         }
         if let Some(anchor) = self.state.pending_scroll() {
             self.scroll_to_anchor(anchor);
-            self.state.take_reveal_cursor();
+            self.state.take_reveal();
             return;
         }
-        if let Some(rect) = self.state.take_reveal() {
-            self.reveal_rect(rect);
-        }
-        if !self.state.take_reveal_cursor() {
-            self.held.value().reveal_attempts.set(0);
-            return;
-        }
-        let Some((rect, exact)) = self.caret_in_content() else {
+        // Each try takes what is asked: only one put back counts as another.
+        let attempts = self.held.value().reveal_attempts.take();
+        let Some(reveal) = self.state.take_reveal() else {
             return;
         };
-        let mut offset = position.clamped();
-        if rect.min.y - REVEAL_MARGIN.y < offset {
-            offset = rect.min.y - REVEAL_MARGIN.y;
-        }
-        if rect.max.y + REVEAL_MARGIN.y > offset + position.clear() {
-            offset = rect.max.y + REVEAL_MARGIN.y - position.clear();
-        }
-        self.offset
-            .set_unconditionally(offset.clamp(0.0, position.max_offset().max(offset)));
-        let attempts = self.held.value().reveal_attempts.get();
+        let place = match reveal {
+            Reveal::Middle(position) => {
+                let byte = self.state.shown_at(position);
+                byte.and_then(|byte| self.in_content(byte))
+            }
+            Reveal::Caret => self.caret_in_content(),
+        };
+        let Some((rect, exact)) = place else {
+            return;
+        };
+        let offset = match reveal {
+            Reveal::Middle(_) => {
+                let middle = rect.center().y - position.clear() / 2.0;
+                middle.clamp(0.0, position.max_offset().max(0.0))
+            }
+            Reveal::Caret => {
+                let mut offset = position.clamped();
+                if rect.min.y - REVEAL_MARGIN.y < offset {
+                    offset = rect.min.y - REVEAL_MARGIN.y;
+                }
+                if rect.max.y + REVEAL_MARGIN.y > offset + position.clear() {
+                    offset = rect.max.y + REVEAL_MARGIN.y - position.clear();
+                }
+                offset.clamp(0.0, position.max_offset().max(offset))
+            }
+        };
+        self.offset.set_unconditionally(offset);
         if !exact && attempts < REVEAL_ATTEMPTS {
             self.held.value().reveal_attempts.set(attempts + 1);
-            self.state.reveal_cursor();
-        } else {
-            self.held.value().reveal_attempts.set(0);
+            match reveal {
+                Reveal::Middle(position) => self.state.reveal(position),
+                Reveal::Caret => self.state.reveal_cursor(),
+            }
         }
     }
 
@@ -613,10 +625,14 @@ impl Surface {
         })
     }
 
-    /// The first caret in the content's points, from the top of the text, and whether that is where
-    /// it was laid out rather than an estimate for a row not built yet.
+    /// The first caret's `in_content`.
     fn caret_in_content(&self) -> Option<(Rect, bool)> {
-        let byte = self.state.caret_indices().first().copied()?;
+        self.in_content(self.state.caret_indices().first().copied()?)
+    }
+
+    /// A caret at `byte` in the content's points, from the top of the text, and whether that is
+    /// where it was laid out rather than an estimate for a row not built yet.
+    fn in_content(&self, byte: usize) -> Option<(Rect, bool)> {
         match (self.caret_rect_at(byte), self.canvas_rect()) {
             (Some(rect), Some(canvas)) => Some((
                 rect.translate(-canvas.min.to_vec2())
@@ -657,13 +673,6 @@ impl Surface {
         if rect.max.y >= top && rect.min.y <= top + was {
             self.state.reveal_cursor();
         }
-    }
-
-    fn reveal_rect(&self, rect: Rect) {
-        let position = self.scroll.get_untracked();
-        let middle = rect.center().y - position.clear() / 2.0;
-        self.offset
-            .set_unconditionally(middle.clamp(0.0, position.max_offset()));
     }
 
     fn completion_key(&self, press: KeyPress) -> bool {

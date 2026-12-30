@@ -185,7 +185,7 @@ impl Overlay {
             (None, None) => {}
         }
         for selection in &self.selections {
-            let color = be_sdk_text::presence_color(selection.color);
+            let color = selection.color;
             let corners = selection
                 .frame
                 .corners()
@@ -310,7 +310,7 @@ impl Live {
             let Some(pointer) = cursor.pointer else {
                 continue;
             };
-            let color = be_sdk_text::presence_color(cursor.color);
+            let color = cursor.color;
             let tip = self.camera.to_screen(point(pointer));
             let inward = Vec2::new(0.4, 1.0);
             let length = inward.length();

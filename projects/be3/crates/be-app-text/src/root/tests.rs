@@ -1,6 +1,6 @@
 use be_sdk_beui::PeerPresence;
 use be_sdk_beui::be_block_content::block_url::block_url;
-use be_sdk_beui::be_block_content::presence::{PresenceColor, PresenceKind};
+use be_sdk_beui::be_block_content::presence::{PresenceKind, UserActive};
 use be_sdk_beui::beui::Modifiers;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
@@ -69,6 +69,7 @@ mod code_is_painted_on_its_background;
 mod control_characters_take_the_room_of_their_names;
 mod each_language_is_saved_by_the_name_it_was;
 mod foreign_organization_url_is_not_an_embed;
+mod going_to_someone_under_a_folded_line_goes_to_that_line;
 mod hex_view_keys_follow_apples_conventions_there_and_ctrls_elsewhere;
 mod image_embed_directive_uses_markdown_image;
 mod image_embed_directive_uses_plain_url;
@@ -78,15 +79,17 @@ mod line_numbers_are_hidden_until_chosen_and_kept_in_the_view;
 mod lists_and_quotes_are_painted_with_bullets_and_bars;
 mod markdown_is_painted_with_its_styles;
 mod nested_and_tight_quotes_take_a_column_per_level;
-mod peers_carets_follow_their_presence_and_go_when_it_is_hidden;
+mod peers_carets_follow_their_presence;
+mod pressing_another_person_brings_their_caret_into_view;
 mod pressing_the_format_bar_keeps_the_focus_and_the_selection_in_the_text;
 mod quick_typing_undoes_a_word_at_a_time;
 mod quoted_lists_rules_and_tables_lay_their_prefix_over_the_gutter;
 mod selecting_a_grapheme_keeps_prepend_with_ascii;
 mod selecting_text_does_not_move_it;
 mod shrinking_the_view_keeps_the_caret_in_sight_and_tells_the_input_method_where_it_is;
+mod someone_whose_caret_is_in_what_was_not_heard_yet_is_shown_once_it_is;
 mod switching_to_hex_view_shows_the_bytes;
-mod the_caret_is_shown_to_peers_in_a_color_they_are_not_using;
+mod the_caret_is_shown_to_peers;
 mod the_caret_stands_by_a_dash_until_its_space_is_typed;
 mod the_copy_button_copies_a_code_block_without_its_fences;
 mod the_format_bar_stays_when_the_text_loses_the_keyboard;
@@ -188,19 +191,45 @@ fn position(index: usize) -> Position {
     })
 }
 
-fn peer(client: u64, anchor: usize, focus: usize, color: PresenceColor) -> PeerPresence {
+/// Shows the editor others who look at the text, each by their number, which their colour is by,
+/// and where they have the anchor and the focus of their caret.
+fn others(editor: &mut BeuiTest<TextRoot>, others: &[(u32, usize, usize)]) {
+    let shown = others
+        .iter()
+        .flat_map(|(client, anchor, focus)| other(*client, position(*anchor), position(*focus)));
+    editor.set_peers(None, shown.collect());
+}
+
+/// What someone shows who looks at the text with their caret from `anchor` to `focus`.
+fn other(client: u32, anchor: Position, focus: Position) -> [PeerPresence; 2] {
     let cursor = TextCursor {
-        caret: SharedCaret {
-            anchor: position(anchor),
-            focus: position(focus),
-        },
-        color,
+        caret: SharedCaret { anchor, focus },
     };
-    PeerPresence {
-        client,
-        kind: TextCursor::ID,
-        value: cursor.encoded(),
-    }
+    let shows = |kind, value| PeerPresence {
+        client: client.into(),
+        seat: client,
+        kind,
+        value,
+    };
+    [
+        shows(UserActive::ID, UserActive.encoded()),
+        shows(TextCursor::ID, cursor.encoded()),
+    ]
+}
+
+/// Whether the text shows `words` on the screen.
+fn shows(editor: &BeuiTest<TextRoot>, words: &str) -> bool {
+    let document = editor.document();
+    let root = document.root();
+    root.is_some_and(|root| find_text(&document, root, words, Match::Contains).is_some())
+}
+
+/// Whether the bar of who is here offers to go to `client`, none where it doesn't show them.
+fn can_go_to(editor: &BeuiTest<TextRoot>, client: u32) -> Option<bool> {
+    let document = editor.document();
+    let button = document.find_test_id(&format!("editor.people.{client}"))?;
+    let described = document.accessibility.get(&button)?;
+    Some(!described.is_disabled())
 }
 
 fn shown_cursor(editor: &mut BeuiTest<TextRoot>) -> Option<Option<TextCursor>> {

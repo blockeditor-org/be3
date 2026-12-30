@@ -120,11 +120,13 @@ fn made_up(clients: &[ClientId]) -> SessionState {
         after: 0,
         participants: clients
             .iter()
-            .map(|client| Participant {
+            .zip(0..)
+            .map(|(client, seat)| Participant {
                 client: *client,
                 tag: be_lib_parts::Hash::from_bytes([0; 32]),
                 may_edit: true,
                 claimed: None,
+                seat,
             })
             .collect(),
     }

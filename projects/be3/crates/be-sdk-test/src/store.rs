@@ -17,7 +17,7 @@ use be_sdk_type_guest::api::{
 };
 
 use be_sdk_type_guest::api::Reply;
-use be_sdk_type_guest::editor::{EditorMirror, FromEditor, Gesture, ToEditor};
+use be_sdk_type_guest::editor::{EditorMirror, FromEditor, Gesture, PeerPresence, ToEditor};
 use be_sdk_type_guest::holds::{Holds, This, Took};
 use be_sdk_type_guest::{Module, Registration};
 use uuid::Uuid;
@@ -224,7 +224,7 @@ struct Inner {
     /// ends as the host does when an instance closes: an undo group is committed, a tentative
     /// gesture cancelled.
     gestures: BTreeMap<(Uuid, EditorId), BTreeMap<u64, Gesture>>,
-    presence: BTreeMap<Uuid, BTreeMap<(ClientId, Uuid), Vec<u8>>>,
+    presence: BTreeMap<Uuid, Vec<PeerPresence>>,
     outbox: Vec<(Uuid, EditorId, Vec<u8>)>,
     replies: BTreeMap<OpId, Outcome>,
     elsewhere: u64,
@@ -338,6 +338,7 @@ fn session(tag: SessionTag) -> SessionState {
             tag: Hash::from_bytes(tag.0),
             may_edit: true,
             claimed: None,
+            seat: 0,
         }],
     }
 }
@@ -994,6 +995,7 @@ impl Inner {
             replica.resent(host, STORE);
             replica.all_resent(host);
         });
+        self.tell_session(block);
         self.tell_presence(block);
         for (editor, editable) in self.attached.get(&block).cloned().unwrap_or_default() {
             self.attach_to(replica, block, editor, editable);
@@ -1015,21 +1017,34 @@ impl Inner {
     }
 
     /// Tells the block's replica who is in its session: this device, and online the peers
-    /// joined into it.
+    /// joined into it and those who show something there.
     fn tell_session(&mut self, block: Uuid) {
         let Some(held) = self.blocks.get(&block) else {
             return;
         };
         let mut state = session(TAG);
-        for client in held.peers.iter().filter(|_| !self.offline) {
+        let mut peers: BTreeMap<ClientId, (u32, bool)> = BTreeMap::new();
+        if !self.offline {
+            peers.extend(
+                held.peers
+                    .iter()
+                    .copied()
+                    .zip((1..).map(|seat| (seat, true))),
+            );
+            for peer in self.presence.get(&block).into_iter().flatten() {
+                peers.entry(peer.client).or_default().0 = peer.seat;
+            }
+        }
+        for (client, (seat, may_edit)) in peers {
             state.index += 1;
             state
                 .participants
                 .push(be_sdk_type_guest::api::Participant {
-                    client: *client,
+                    client,
                     tag: Hash::from_bytes(TAG.0),
-                    may_edit: true,
+                    may_edit,
                     claimed: None,
+                    seat,
                 });
         }
         if let Some(replica) = held.replica {
@@ -1048,13 +1063,13 @@ impl Inner {
         if self.offline {
             return;
         }
-        for ((client, kind), value) in self.presence.get(&block).cloned().unwrap_or_default() {
+        for peer in self.presence.get(&block).cloned().unwrap_or_default() {
             self.peer_said(
                 replica,
-                client,
+                peer.client,
                 be_block_session::SessionMessage::Presence {
-                    kind,
-                    value: Some(value),
+                    kind: peer.kind,
+                    value: Some(peer.value),
                 },
             );
         }
@@ -1838,41 +1853,26 @@ impl ContentStore {
         self.0.borrow_mut().elsewhere(key, operation);
     }
 
-    pub fn set_presence(&self, block: Option<Uuid>, peers: Vec<(ClientId, Uuid, Vec<u8>)>) {
+    /// Has the block's peers show `peers` and nothing else there.
+    pub fn set_presence(&self, block: Option<Uuid>, peers: Vec<PeerPresence>) {
         let key = self.key(block);
         let mut inner = self.0.borrow_mut();
-        let next: BTreeMap<(ClientId, Uuid), Vec<u8>> = peers
-            .into_iter()
-            .map(|(client, kind, value)| ((client, kind), value))
-            .collect();
-        let previous = inner.presence.insert(key, next.clone()).unwrap_or_default();
-        let Some(replica) = inner.blocks.get(&key).and_then(|held| held.replica) else {
-            return;
-        };
-        for (client, kind) in previous.keys() {
-            if !next.contains_key(&(*client, *kind)) {
-                inner.peer_said(
-                    replica,
-                    *client,
-                    be_block_session::SessionMessage::Presence {
-                        kind: *kind,
+        let previous = inner.presence.insert(key, peers.clone());
+        if let Some(replica) = inner.blocks.get(&key).and_then(|held| held.replica) {
+            for gone in previous.unwrap_or_default() {
+                let shows =
+                    |peer: &PeerPresence| (peer.client, peer.kind) == (gone.client, gone.kind);
+                if !peers.iter().any(shows) {
+                    let shown = be_block_session::SessionMessage::Presence {
+                        kind: gone.kind,
                         value: None,
-                    },
-                );
+                    };
+                    inner.peer_said(replica, gone.client, shown);
+                }
             }
         }
-        for ((client, kind), value) in next {
-            if previous.get(&(client, kind)) != Some(&value) {
-                inner.peer_said(
-                    replica,
-                    client,
-                    be_block_session::SessionMessage::Presence {
-                        kind,
-                        value: Some(value),
-                    },
-                );
-            }
-        }
+        inner.tell_session(key);
+        inner.tell_presence(key);
     }
 
     /// Joins `client`, which may edit, into the block's session, as the server's membership
