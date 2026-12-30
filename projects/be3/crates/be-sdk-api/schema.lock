@@ -24,20 +24,20 @@ struct AccessListing
   5 host
   6 offered
 
-struct AccountLinkBaseArgs
+struct AccountDeviceArgs
 
 struct AccountMutesArgs
-
-struct AccountPreferenceSourcesArgs
-
-struct AccountPushDeviceArgs
 
 enum AccountRole
   1 Member
   2 Administrator
   3 Guest
 
-struct AccountRoleArgs
+struct AccountStanding
+  1 role
+  2 link_base
+
+struct AccountStandingArgs
 
 struct AccountStorage
   1 held
@@ -1139,7 +1139,8 @@ struct Hello
 struct HelloAccepted
   1 host_name
   2 surface
-  3 preferences
+  3 retired preferences
+  4 surroundings
 
 struct HistoryRequest
   1 block_id
@@ -1196,13 +1197,6 @@ enum HostPanel
   2 Performance
   3 Apps
   4 Menu
-
-struct HostPreferenceSources
-  1 system
-  2 developer
-  3 effects
-
-struct HostPreferencesArgs
 
 struct HostProgram
   1 id
@@ -1325,6 +1319,8 @@ struct HostServicesTransferOwnershipArgs
   1 block
   2 account
 
+struct HostSurroundingsArgs
+
 struct HostTransform
   1 origin
   2 scale
@@ -1337,8 +1333,6 @@ struct HostTrayItem
   5 icon
   6 item_is_menu
   7 menu
-
-struct HostUtcOffsetArgs
 
 enum HostView
   1 Window
@@ -1942,11 +1936,6 @@ struct ProgramsProgramsArgs
 struct ProgramsRequestArgs
   1 action
 
-enum PushDevice
-  1 Off
-  2 On
-  3 Denied
-
 enum RemapState
   1 Off
   2 On
@@ -2372,6 +2361,10 @@ enum SurfaceSupport
   1 None
   2 Texture
 
+struct Surroundings
+  1 preferences
+  2 utc_offset
+
 struct TemplateDescriptor
   1 editor
   2 template
@@ -2791,12 +2784,14 @@ interface account
   10 retired push_device_watch.next
   11 retired mutes_watch.new
   12 retired mutes_watch.next
-  13 role
-  14 link_base
-  15 preference_sources
+  13 retired role
+  14 retired link_base
+  15 retired preference_sources
   16 storage_usage
-  17 push_device
+  17 retired push_device
   18 mutes
+  19 standing
+  20 device
 
 interface app
   1 editor.new
@@ -2876,10 +2871,11 @@ interface host
   11 laid_out
   12 frame_needed
   13 missing_characters
-  14 preferences
-  15 utc_offset
+  14 retired preferences
+  15 retired utc_offset
   16 fonts
   17 input
+  18 surroundings
 
 interface host_services
   1 revision_preview.new

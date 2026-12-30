@@ -131,6 +131,12 @@ struct Fonts
   1 replace
   2 faces
 
+struct HostDevice
+  1 system
+  2 developer
+  3 effects
+  4 push
+
 enum HostEffects
   1 None
   2 Slow
@@ -301,6 +307,12 @@ struct PointerSetup
 
 struct Pointing
   1 automatic
+
+enum PushDevice
+  1 Unsupported
+  2 Off
+  3 On
+  4 Denied
 
 struct SavedFile
   1 name
