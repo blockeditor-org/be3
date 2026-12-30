@@ -33,7 +33,6 @@ fn on_a_phone_a_document_has_its_menu_once_its_content_is_there() {
     // The stopped clock would wait for the content.
     host.run(&["--no-settle", "clock", "run"]);
     host.wait("ProgressIndicator \"Opening\"");
-    host.run(&["--no-settle", "close"]);
-    host.wait("Button \"Discard and close\"");
-    host.stops_after(&["--no-settle", "click", "Button \"Discard and close\""]);
+    // What was typed is written, so closing asks nothing, though its module never seals it.
+    host.stops_after(&["--no-settle", "close"]);
 }

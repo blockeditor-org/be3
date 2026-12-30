@@ -2141,7 +2141,11 @@ impl Session<'_> {
             step(shared, Some("the open blocks"));
             moved |= self.replicas.pump((peer, shared)).await;
             // The pump wrote what it could of what they were given.
-            if !keeps.is_empty() && self.replicas.counts().2.is_empty() && self.write_now() {
+            if !keeps.is_empty()
+                && !self.replicas.keeping()
+                && self.replicas.counts().2.is_empty()
+                && self.write_now()
+            {
                 for done in keeps.drain(..) {
                     done.send(());
                 }
@@ -2276,12 +2280,10 @@ impl Session<'_> {
             {
                 if !std::mem::replace(&mut kept_for_flushes, true) {
                     step(shared, Some("keeping the open blocks for a flush"));
-                    self.replicas.keep_all((peer, shared)).await;
-                    if self.replicas.take_kept() {
-                        self.tasks.0.sync(peer, shared);
-                    }
+                    self.replicas.keep_all_later();
+                    moved |= self.replicas.pump((peer, shared)).await;
                 }
-                if self.replicas.reported() {
+                if !self.replicas.keeping() && self.replicas.reported() {
                     kept_for_flushes = false;
                     // Measured now, not read from `Shared::pending` after the answer, which
                     // counts commands sent since: a close asked as the window keeps sending
@@ -5987,27 +5989,16 @@ async fn apply(
         }
         Command::Import(_) | Command::Keep(_) => false,
         Command::Flush(done) => {
-            seal_now(peer, shared, replicas, tasks).await;
+            replicas.keep_all_later();
             flushes.push(done);
             true
         }
         Command::SealOwed => {
-            seal_now(peer, shared, replicas, tasks).await;
+            if !replicas.keeping() {
+                replicas.keep_all_later();
+            }
             true
         }
-    }
-}
-
-/// Seals what the open blocks owe now and sends what that kept: a flush does this, then waits.
-async fn seal_now(
-    peer: &Arc<Peer<Store>>,
-    shared: &Arc<Mutex<Shared>>,
-    replicas: &mut Replicas,
-    tasks: &Tasks,
-) {
-    replicas.keep_all((peer, shared)).await;
-    if replicas.take_kept() {
-        tasks.sync(peer, shared);
     }
 }
 

@@ -94,8 +94,10 @@ A replica that sends an editor a snapshot tells what describes the content a ste
 closes.
 
 A module runs on its own thread natively, in a web worker on the web
-(`WebGuest`), and in process in unit tests (`InProcess`); the worker never
-waits on one. A module that stops (a panic, or a step past `STEP_TIMEOUT`) is
+(`WebGuest`), and in process in unit tests (`InProcess`). A flush asks each for its seals and
+goes on (`Replicas::keep_all_later`), answered once they are; a command that reads through a
+module (history, a plain file, a version) waits for it in the loop, and the commands behind it with
+it. A module that stops (a panic, or a step past `STEP_TIMEOUT`) is
 restarted, unless it stopped `FAILURES_BEFORE_STOPPING` (9) times within a minute, when it stays stopped and
 the host shows why as a notice (`Replicas::take_stopped_modules`; `be_lib_failure_budget`, which
 the input remaps and Xwayland give up by too). A restarted module has its replicas reopened from their last heads with this device's

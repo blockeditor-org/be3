@@ -87,21 +87,44 @@ pub static WITHOUT_COUNTER: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(test)]
-struct Crashing(be_type_example_counter::BlockTypes);
+static HANGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// What wakes the counter's type module.
+#[cfg(test)]
+static WAKER: std::sync::Mutex<Option<Waker>> = std::sync::Mutex::new(None);
+
+/// The counter's type module does nothing with what it is sent, as one that hangs, until it no
+/// longer `hangs`: then it takes it all.
+#[cfg(test)]
+pub fn hang(hangs: bool) {
+    HANGS.store(hangs, std::sync::atomic::Ordering::SeqCst);
+    let waker = WAKER.lock().unwrap().clone();
+    if let Some(waker) = waker.filter(|_| !hangs) {
+        waker.wake();
+    }
+}
+
+/// The counter's types, and what they were sent while they hung.
+#[cfg(test)]
+struct Crashing(be_type_example_counter::BlockTypes, Vec<Vec<u8>>);
 
 #[cfg(test)]
 impl Guest for Crashing {
     fn start(waker: Waker, outbound: &mut Vec<Vec<u8>>) -> Result<Self, String> {
-        Ok(Self(be_type_example_counter::BlockTypes::start(
-            waker, outbound,
-        )?))
+        *WAKER.lock().unwrap() = Some(waker.clone());
+        let types = be_type_example_counter::BlockTypes::start(waker, outbound)?;
+        Ok(Self(types, Vec::new()))
     }
 
     fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         if CRASH.swap(false, std::sync::atomic::Ordering::SeqCst) {
             return Err("the test stopped the type module".to_owned());
         }
-        self.0.step(inbound, outbound)
+        self.1.extend(inbound);
+        if HANGS.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(Flow::Running);
+        }
+        self.0.step(std::mem::take(&mut self.1), outbound)
     }
 }
 
