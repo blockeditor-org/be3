@@ -35,6 +35,7 @@ pub(super) fn AllLines(cx: Context) -> NodeId {
     let list = cx.list;
     let keys = cx.visible;
     let top = create_memo(move || Some(cx.padding.get().top));
+    let estimate = create_memo(move || cx.row_estimate());
     let bottom = create_memo(move || match cx.prose.get() {
         Some(_) => Some(cx.padding.get().bottom),
         None => {
@@ -44,10 +45,7 @@ pub(super) fn AllLines(cx: Context) -> NodeId {
             }
             // Room for all but a line of the view below the last line, so it scrolls up to the
             // top.
-            cx.font_size.track();
-            cx.metrics.track();
-            let line = untrack(|| cx.row_estimate());
-            Some(room.max(cx.view_height.get() - line))
+            Some(room.max(cx.view_height.get() - estimate.get()))
         }
     });
     let align = create_memo(move || match cx.prose.get() {
@@ -61,7 +59,6 @@ pub(super) fn AllLines(cx: Context) -> NodeId {
         ),
         None => Align2::STRETCH,
     });
-    let estimate = cx.row_estimate();
     // The line at the top of the view, or the one a `scroll_to` is on its way to, is the row
     // the list keeps in place while rows around it are measured anew, so it stays at the top.
     let reveals = cx.state.reveals();
