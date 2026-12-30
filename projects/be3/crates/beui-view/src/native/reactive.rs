@@ -195,6 +195,14 @@ pub(crate) fn to_host(window: crate::types::WindowId) -> Option<crate::types::Ho
     try_with_document(|document| Some(document.layer_space(window)?.to_host)).flatten()
 }
 
+pub(crate) fn window_point(
+    pos: beui_types::Pos2,
+    from: beui_types::WindowId,
+    to: beui_types::WindowId,
+) -> Option<beui_types::Pos2> {
+    try_with_document(|document| document.context()?.windows().point(pos, from, to)).flatten()
+}
+
 pub(crate) fn held_modifiers() -> ReadSignal<beui_types::Modifiers> {
     with_document(|document| document.input().watch_modifiers())
 }

@@ -355,6 +355,7 @@ APPS = {
     "on_a_phone_a_start_shows_nothing_and_then_the_whole_screen": ["text"],
     "on_a_phone_a_start_that_records_shows_the_strip_with_the_first_screen": ["text"],
     "on_a_phone_a_start_whose_workspace_hangs_shows_a_bar_and_later_the_menu": [],
+    "on_a_phone_a_swipe_home_over_a_texts_tool_bar_leaves_the_text_where_it_was": ["text"],
     "on_a_phone_a_swipe_on_the_title_goes_to_the_next_document_of_the_tab": ["text"],
     "on_a_phone_a_tap_beside_adding_an_account_steps_back_and_keeps_what_was_typed": [],
     "on_a_phone_a_tap_in_a_canvas_in_a_text_goes_into_it_to_draw_there": ["infinite-canvas", "text"],

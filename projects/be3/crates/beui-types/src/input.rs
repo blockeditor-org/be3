@@ -258,6 +258,7 @@ pub enum WheelInput {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct PointerPress {
+    /// The window the press began in, whose points `pos` is in wherever the pointer goes.
     pub window: be_lib_ui_types::window::WindowId,
     pub pos: Pos2,
     pub local: Pos2,

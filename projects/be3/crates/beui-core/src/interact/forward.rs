@@ -445,11 +445,10 @@ fn into_window(doc: &Document, home: WindowId, mut events: Vec<Forwarded>) -> Ve
         if event.window == home {
             continue;
         }
-        if let (Some(from), Some(to)) = (
-            ctx.windows().origin(event.window),
-            ctx.windows().origin(home),
-        ) {
-            event.pos += from - to;
+        if let Some(pos) = ctx.windows().point(event.pos, event.window, home) {
+            event.pos = pos;
+            event.predicted = (event.predicted)
+                .and_then(|predicted| ctx.windows().point(predicted, event.window, home));
             event.window = home;
         }
     }

@@ -83,7 +83,7 @@ impl Pointers {
     fn touches(&self, window: WindowId) -> impl Iterator<Item = (TouchId, Pos2, Pos2)> + '_ {
         self.sessions
             .iter()
-            .filter(move |session| session.origin_window == window)
+            .filter(move |session| session.window == window)
             .filter_map(|session| match session.pointer {
                 PointerId::Touch(id) => Some((
                     id,
@@ -114,7 +114,7 @@ impl Pointers {
         self.sessions
             .iter()
             .find(|session| session.pointer == pointer)
-            .map(|session| session.origin_window)
+            .map(|session| session.window)
     }
 }
 
@@ -193,8 +193,12 @@ enum Role {
 
 struct Session {
     pointer: PointerId,
+    /// The window the press began in, whose points `origin`, `pos` and `predicted` are in wherever
+    /// the pointer goes.
     window: WindowId,
-    origin_window: WindowId,
+    /// The window the pointer is over, and where in that one's points: what carries find their
+    /// places by.
+    over: (WindowId, Pos2),
     kind: Kind,
     button: PointerButton,
     role: Role,
@@ -225,6 +229,21 @@ struct Session {
 }
 
 impl Session {
+    /// Takes in where `event` has the pointer, and answers that in the points of the window the
+    /// press began in: where it was, while it is over a window that cannot be related to that one.
+    fn moves_to(&mut self, ctx: &Context, event: &PointerEvent) -> Pos2 {
+        self.over = (event.window, event.pos + self.shift);
+        let here = ctx.windows().point(event.pos, event.window, self.window);
+        here.map_or(self.pos, |here| here + self.shift)
+    }
+
+    fn drag_point(&self, modifiers: Modifiers) -> beui_types::drag::DragPoint {
+        let (window, pos) = self.over;
+        beui_types::drag::DragPoint::at(pos, modifiers)
+            .in_window(window)
+            .by(self.pointer)
+    }
+
     fn press(&self, owner: NodeId, (rect, scale): (Rect, f32), pos: Pos2) -> PointerPress {
         let clicked = self.clicked.iter().find(|(id, _)| *id == owner);
         PointerPress {
@@ -346,7 +365,7 @@ fn own(
         doc,
         id,
         PointerInput {
-            inside: input.inside && session.window == session.origin_window,
+            inside: input.inside && session.over.0 == session.window,
             press: Some(session.press(id, rect, pos)),
             ..input
         },
@@ -753,7 +772,7 @@ fn press_down(doc: &mut Document, frame: &Frame, down: Down) {
     let mut session = Session {
         pointer: event.pointer,
         window: event.window,
-        origin_window: event.window,
+        over: (event.window, pos),
         kind,
         button,
         role,
@@ -1015,18 +1034,20 @@ fn moved(doc: &mut Document, frame: &Frame, event: PointerEvent) {
         .moved(&forward::Catchers::at(found), pointer, event.pos);
     doc.pointers.route(sink);
     if let PointerId::Touch(id) = event.pointer {
-        finger_moved(doc, frame, id, event.pos);
+        finger_moved(doc, frame, id, &event);
     }
     for index in 0..doc.pointers.sessions.len() {
         if doc.pointers.sessions[index].pointer != event.pointer {
             continue;
         }
         with_session(doc, index, |doc, session| {
-            let pos = event.pos + session.shift;
-            session.window = event.window;
+            let pos = session.moves_to(frame.ctx, &event);
             session.modifiers = event.modifiers;
             session.pen = event.pen;
-            session.predicted = event.predicted.map(|predicted| predicted + session.shift);
+            session.predicted = event.predicted.and_then(|predicted| {
+                let here = (frame.ctx.windows()).point(predicted, event.window, session.window)?;
+                Some(here + session.shift)
+            });
             session.time = event.time;
             follow(doc, frame, session, pos, PointerStage::Move);
         });
@@ -1204,14 +1225,14 @@ fn up(doc: &mut Document, frame: &Frame, event: PointerEvent, button: PointerBut
         return;
     };
     let mut session = doc.pointers.sessions.remove(index);
-    let pos = event.pos + session.shift;
-    session.window = event.window;
+    let pos = session.moves_to(frame.ctx, &event);
     session.predicted = None;
     session.time = event.time;
     follow(doc, frame, &mut session, pos, PointerStage::Up);
     end(doc, frame, session, false);
     if let (PointerId::Touch(id), Some(window)) = (event.pointer, window) {
-        finger_lifted(doc, frame, id, window, Some(event.pos), false, primary);
+        let pos = (frame.ctx.windows()).point(event.pos, event.window, window);
+        finger_lifted(doc, frame, id, window, pos, false, primary);
     }
 }
 
@@ -1227,9 +1248,7 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                 && let Some(drags) = doc.drags.clone()
             {
                 let modifiers = frame.ctx.input(|input| input.modifiers);
-                let point = beui_types::drag::DragPoint::at(pos, modifiers)
-                    .in_window(session.window)
-                    .by(session.pointer);
+                let point = session.drag_point(modifiers);
                 doc.lend(|| drags.track(point, &drag_order));
             }
             // Its owners hear the release innermost first, as the browser's click bubbles: an
@@ -1267,7 +1286,7 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                     frame.rects,
                     &outside,
                     &triggered,
-                    session.origin_window,
+                    session.window,
                     session.origin - session.shift,
                     true,
                 );
@@ -1324,13 +1343,17 @@ pub(crate) fn next_hold(doc: &Document) -> Option<Instant> {
 
 /// A finger that the frame's events still to come move far enough to drag is held no more, however
 /// long it was down: a frame hears only where it last moved, not when it set off.
-pub(crate) fn moves_off(doc: &mut Document, to_come: &[PointerEvent]) {
+pub(crate) fn moves_off(doc: &mut Document, frame: &Frame, to_come: &[PointerEvent]) {
     for session in &mut doc.pointers.sessions {
         let mut moves = to_come
             .iter()
             .filter(|event| event.pointer == session.pointer)
             .take_while(|event| event.phase == PointerPhase::Move);
-        if session.long_press.is_some() && moves.any(|event| past_threshold(session, event.pos)) {
+        let mut leaves = |event: &PointerEvent| {
+            let here = (frame.ctx.windows()).point(event.pos, event.window, session.window);
+            here.is_some_and(|here| past_threshold(session, here))
+        };
+        if session.long_press.is_some() && moves.any(&mut leaves) {
             session.long_press = None;
         }
     }
@@ -1456,13 +1479,13 @@ pub(crate) fn finger_kept_in(doc: &Document) -> Option<WindowId> {
             interactive(doc, taker).is_some_and(|node| node.takes.keeps_finger())
         })
     });
-    kept.map(|session| session.origin_window)
+    kept.map(|session| session.window)
 }
 
 /// The finger pressing in `window`, which a second finger there turns into a gesture.
 fn primary_touch(doc: &Document, window: WindowId) -> Option<usize> {
     doc.pointers.sessions.iter().position(|session| {
-        session.kind.finger && session.role == Role::Press && session.origin_window == window
+        session.kind.finger && session.role == Role::Press && session.window == window
     })
 }
 
@@ -1496,7 +1519,7 @@ fn cancel_primary(
     pos: Pos2,
     second: bool,
 ) {
-    let window = session.origin_window;
+    let window = session.window;
     let holds = !session.dragged && doc.pointers.fingers(window).hold.is_none() && second;
     if holds {
         let hit = hit(doc, frame.rects, session.window, pos, false);
@@ -1552,9 +1575,12 @@ fn tell_hold(
     }
 }
 
-fn finger_moved(doc: &mut Document, frame: &Frame, id: TouchId, pos: Pos2) {
+fn finger_moved(doc: &mut Document, frame: &Frame, id: TouchId, event: &PointerEvent) {
     let primary = is_primary(doc, PointerId::Touch(id));
     let Some(window) = doc.pointers.window_of(PointerId::Touch(id)) else {
+        return;
+    };
+    let Some(pos) = (frame.ctx.windows()).point(event.pos, event.window, window) else {
         return;
     };
     let Some((_, _, origin)) = doc
@@ -1943,9 +1969,9 @@ fn track(doc: &mut Document, frame: &Frame) {
         .sessions
         .iter()
         .find(|session| session.role == Role::Press)
-        .map(|session| (session.pos, session.window, session.pointer));
+        .map(|session| (session.over, session.pointer));
     doc.input.last_pointer = Some(match pressing {
-        Some((pos, window, pointer)) => PointerSample {
+        Some(((window, pos), pointer)) => PointerSample {
             pos,
             window,
             touch: matches!(pointer, PointerId::Touch(_)),
@@ -1968,11 +1994,7 @@ fn track(doc: &mut Document, frame: &Frame) {
         .sessions
         .iter()
         .filter(|session| session.role == Role::Press)
-        .map(|session| {
-            beui_types::drag::DragPoint::at(session.pos, modifiers)
-                .in_window(session.window)
-                .by(session.pointer)
-        })
+        .map(|session| session.drag_point(modifiers))
         .collect();
     if points.is_empty() {
         points.push(beui_types::drag::DragPoint::at(pos, modifiers).in_window(window));
