@@ -643,6 +643,7 @@ pub enum Answered {
     Submit(
         Reply<be_sdk_type_api::host::Submitted>,
         be_sdk_type_api::host::Submitted,
+        be_block_session::OpId,
     ),
 }
 
@@ -661,7 +662,7 @@ impl Answered {
             Answered::ReadLog(reply, result) => reply.send(connection, &result),
             Answered::Stash(reply, result) => reply.send(connection, &result),
             Answered::Resume(reply, result) => reply.send(connection, &result),
-            Answered::Submit(reply, submitted) => reply.send(connection, &submitted),
+            Answered::Submit(reply, submitted, _) => reply.send(connection, &submitted),
         }
     }
 }
@@ -1429,6 +1430,9 @@ struct Open {
     /// (`settling`), so the entries they make reach the replica it opens before its edits are
     /// given again.
     submitting: usize,
+    /// Submissions the server answered that its order holds while a join was on its way, which
+    /// may have been answered before (`rejoined`).
+    held_joining: Vec<be_block_session::OpId>,
     moved: Vec<CommitId>,
     /// What the outbox sent, or the server refused of it, while a publish is unanswered: the
     /// answer may be that the publish waits there, which the replica hears first.
@@ -3945,6 +3949,7 @@ impl<H: Host> Replicas<H> {
                 reader,
                 publishing: 0,
                 submitting: 0,
+                held_joining: Vec::new(),
                 moved: Vec::new(),
                 drained: Vec::new(),
                 published: Vec::new(),
@@ -7038,7 +7043,10 @@ impl<H: Host> Replicas<H> {
             } => {
                 let heads = answer.heads();
                 let submitted = match &*answer {
-                    Answered::Submit(_, outcome) => Some(format!("{outcome:?}")),
+                    Answered::Submit(_, outcome, id) => {
+                        let held = matches!(outcome, be_sdk_type_api::host::Submitted::Held);
+                        Some((format!("{outcome:?}"), held.then_some(*id)))
+                    }
                     _ => None,
                 };
                 if matches!(*answer, Answered::ReadPart(..)) {
@@ -7062,8 +7070,11 @@ impl<H: Host> Replicas<H> {
                 // which following on from there closes.
                 let newest = open.log_through.is_none();
                 open.handed(logged, newest);
-                if let Some(outcome) = submitted {
+                if let Some((outcome, held)) = submitted {
                     open.submitting = open.submitting.saturating_sub(1);
+                    if open.joining {
+                        open.held_joining.extend(held);
+                    }
                     open.note(self.modules.now(), || format!("answered: {outcome}"));
                 }
                 if open.epoch != epoch {
@@ -7603,6 +7614,7 @@ impl<H: Host> Replicas<H> {
         open.held = None;
         open.early.clear();
         open.parked.clear();
+        open.held_joining.clear();
         let block = open.block;
         let stays = !open.made_up;
         let tag = be_lib_parts::Hash::from_bytes(open.tag.0);
@@ -7690,6 +7702,21 @@ impl<H: Host> Replicas<H> {
         let Some(open) = self.open.get_mut(&replica) else {
             return;
         };
+        // An edit's answer may be taken before its entry is heard. Opened on a journal the server
+        // read before it numbered that one, the replica would be given the edit again, and the
+        // order would hold it twice: it joins again, on a journal that holds it.
+        if let Ok((.., journal)) = &joined {
+            let read = journal.iter().flat_map(|(_, opened)| &opened.entries);
+            let heard = open.parked.iter().map(|parked| &parked.entry);
+            let known: HashSet<_> = (read.chain(heard))
+                .map(|entry| (entry.origin, entry.counter))
+                .collect();
+            let missed = |id: &be_block_session::OpId| !known.contains(&(id.origin, id.counter));
+            if open.held_joining.iter().any(missed) {
+                let rejoin = self.rejoins;
+                return self.rejoin(peer, replica, rejoin);
+            }
+        }
         let letting_go = open.closing && (rejoin_held(open) || numbered);
         open.joining = false;
         open.rejoining = None;
@@ -8703,7 +8730,7 @@ impl<H: Host> Replicas<H> {
                         )
                     });
                 }
-                let (shared, io) = (Arc::clone(shared), self.io.clone());
+                let (shared, io, id) = (Arc::clone(shared), self.io.clone(), submission.id);
                 let generation = self.modules.generation(module);
                 let epoch = self.open.get(&replica).map_or(0, |open| open.epoch);
                 H::spawn(async move {
@@ -8725,7 +8752,7 @@ impl<H: Host> Replicas<H> {
                             module,
                             generation,
                             epoch,
-                            answer: Box::new(Answered::Submit(reply, answered)),
+                            answer: Box::new(Answered::Submit(reply, answered, id)),
                             published: None,
                         },
                         Err(_) => Io::Denied(Refused {
