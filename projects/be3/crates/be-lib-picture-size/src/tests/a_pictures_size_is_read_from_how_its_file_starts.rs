@@ -16,9 +16,9 @@ fn a_pictures_size_is_read_from_how_its_file_starts() {
     let thumbnail = [&[0xff, 0xd8][..], &frame(160, 120), &[0xff, 0xd9]].concat();
     let exif = segment(0xe1, &[b"Exif\0\0", &thumbnail[..]].concat());
     let photo = [&[0xff, 0xd8][..], &exif, &frame(4032, 3024)].concat();
-    assert_eq!(picture_size(&photo), Some((4032, 3024)));
+    assert_eq!(picture_size("photo", &photo), Some((4032, 3024)));
     assert_eq!(
-        picture_size(&photo[..exif.len()]),
+        picture_size("photo", &photo[..exif.len()]),
         None,
         "cut off before its size"
     );
@@ -29,5 +29,5 @@ fn a_pictures_size_is_read_from_how_its_file_starts() {
         &200_u32.to_be_bytes(),
     ]
     .concat();
-    assert_eq!(picture_size(&png), Some((300, 200)));
+    assert_eq!(picture_size("photo", &png), Some((300, 200)));
 }

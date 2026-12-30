@@ -35,8 +35,13 @@ pub fn PickerView(picker: Picker) -> NodeId {
     let failure = NodeRef::new();
     let making = picker.making();
     let toolkit = Toolkit::of(picker.editor());
+    let grace = create_timer(move || {
+        picker.late();
+        None
+    });
     create_effect(move || {
         if making.get() {
+            grace.start(LOADING_GRACE);
             keep(toolkit.on_dismiss(move |()| act.call(PickAction::Close)));
         }
     });

@@ -4,8 +4,6 @@ use be_sdk_beui::{
     OpenRequest, Press,
 };
 
-use be_sdk_beui::beui::testing::{Match, find_text};
-
 use super::*;
 
 /// A game goes in the innermost folder over its module that this account may change, which is
@@ -38,13 +36,15 @@ fn a_new_game_goes_beside_its_module_however_deep_that_is() {
     test.run();
     test.click("game-module.new-game");
     test.run();
-    assert!(says(&test, "Finding its folder\u{2026}"));
+    assert!(says(&test, "Finding the folder it goes in\u{2026}"));
+    test.snapshot("a_new_game_waits_for_the_folder_it_goes_in");
     host.fail_blocks(over, "the files did not load".to_owned());
     test.run();
     assert!(
-        test.shown("game-module.no-game") && says(&test, "New game"),
+        test.shown("game-module.no-game") && !says(&test, "Finding"),
         "it says that none was made"
     );
+    test.snapshot("a_new_game_whose_folder_did_not_load_is_not_made");
 
     host.await_blocks(over);
     test.click("game-module.new-game");

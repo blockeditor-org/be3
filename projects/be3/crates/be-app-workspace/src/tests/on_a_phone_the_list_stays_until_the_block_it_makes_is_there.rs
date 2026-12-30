@@ -1,5 +1,7 @@
 use be_sdk_beui::{BlockParent, CreationProgress, DialogAnswer};
 
+use be_sdk_beui::beui::styled::LOADING_GRACE;
+
 use super::*;
 
 /// With the list gone before, what lies beneath it would show for a frame or two and then the block.
@@ -12,7 +14,14 @@ fn on_a_phone_the_list_stays_until_the_block_it_makes_is_there() {
     fixture
         .test
         .click(format!("picker.new.{TEMPLATE_EDITOR}/main"));
+    fixture.test.run();
+    assert!(!fixture.says("Making"), "what comes at once says nothing");
+    fixture.test.advance(LOADING_GRACE);
     fixture.test.settle();
+    assert!(fixture.says("Making\u{2026}"));
+    fixture
+        .test
+        .snapshot("on_a_phone_the_row_of_a_block_being_made_says_so");
     fixture.test.click("picker.new.import");
     fixture.test.settle();
     assert!(
