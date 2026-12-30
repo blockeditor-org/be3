@@ -39,7 +39,22 @@ pub enum DatabaseValue {
     Block(#[schema(with = BlockRef)] Uuid),
     Boolean(bool),
     Color(DatabaseColor),
-    Datetime(i64),
+    /// The days since 1970-01-01.
+    Date(i64),
+    /// The minutes since 1970-01-01 00:00 as the clock showed them where it was typed: it has no
+    /// time zone, and reads the same in any.
+    LocalDateTime(i64),
+}
+
+impl DatabaseValue {
+    /// The minutes since 1970-01-01 00:00 of a date or a time, a date's as its day begins.
+    pub fn minutes(&self) -> Option<i64> {
+        match self {
+            Self::Date(days) => Some(days.saturating_mul(24 * 60)),
+            Self::LocalDateTime(minutes) => Some(*minutes),
+            _ => None,
+        }
+    }
 }
 
 /// What a cell holds: a value, or the rows a relation links to, which are stored beside the values

@@ -7,7 +7,7 @@ use be_type_database::{
 };
 use uuid::Uuid;
 
-use be_lib_datetime::DateTime;
+use be_lib_datetime::{Date, DateTime};
 use be_sdk_ui::BlockLabel;
 
 #[derive(Debug, PartialEq)]
@@ -96,7 +96,8 @@ pub fn database_value_text(
             "#{:02X}{:02X}{:02X}{:02X}",
             color.red, color.green, color.blue, color.alpha
         ),
-        DatabaseValue::Datetime(value) => DateTime::from_unix(*value).iso(),
+        DatabaseValue::Date(days) => Date::from_days(*days).iso(),
+        DatabaseValue::LocalDateTime(minutes) => DateTime::from_minutes(*minutes).iso(),
     }
 }
 
@@ -144,9 +145,11 @@ pub fn parse_cell_value(value: &str, field: &DatabaseField) -> Option<DatabaseVa
                 alpha: channel(6)?,
             }))
         }
-        DatabaseFieldType::Datetime => {
-            DateTime::parse_iso(value).map(|moment| DatabaseValue::Datetime(moment.to_unix()))
+        DatabaseFieldType::Date => {
+            Date::parse_iso(value).map(|date| DatabaseValue::Date(date.days()))
         }
+        DatabaseFieldType::LocalDateTime => DateTime::parse_iso(value)
+            .map(|moment| DatabaseValue::LocalDateTime(moment.to_minutes())),
     }
 }
 
@@ -158,7 +161,8 @@ pub fn field_type_label(field_type: DatabaseFieldType) -> &'static str {
         DatabaseFieldType::Block => "Block",
         DatabaseFieldType::Boolean => "Checkbox",
         DatabaseFieldType::Color => "Color",
-        DatabaseFieldType::Datetime => "Date and time",
+        DatabaseFieldType::Date => "Date",
+        DatabaseFieldType::LocalDateTime => "Date and time",
         DatabaseFieldType::Relation => "Link to rows",
     }
 }

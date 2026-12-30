@@ -54,8 +54,10 @@ enum DatabaseFieldType
   4 Block
   5 Boolean
   6 Color
-  7 Datetime
+  7 retired Datetime
   8 Relation
+  9 Date
+  10 LocalDateTime
 
 enum DatabaseNumberScale
   1 Linear
@@ -77,9 +79,11 @@ enum DatabaseValue
   4 Block
   5 Boolean
   6 Color
-  7 Datetime
+  7 retired Datetime
   8 retired Relation
   9 retired Links
+  10 Date
+  11 LocalDateTime
 
 struct DatabaseView
   1 database

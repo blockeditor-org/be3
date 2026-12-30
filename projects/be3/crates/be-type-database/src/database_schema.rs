@@ -17,8 +17,15 @@ pub enum DatabaseFieldType {
     Block,
     Boolean,
     Color,
-    Datetime,
+    Date,
+    LocalDateTime,
     Relation,
+}
+
+impl DatabaseFieldType {
+    pub fn is_date(self) -> bool {
+        matches!(self, Self::Date | Self::LocalDateTime)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
@@ -257,7 +264,11 @@ impl DatabaseField {
                     | (DatabaseFieldType::Block, DatabaseValue::Block(_))
                     | (DatabaseFieldType::Boolean, DatabaseValue::Boolean(_))
                     | (DatabaseFieldType::Color, DatabaseValue::Color(_))
-                    | (DatabaseFieldType::Datetime, DatabaseValue::Datetime(_))
+                    | (DatabaseFieldType::Date, DatabaseValue::Date(_))
+                    | (
+                        DatabaseFieldType::LocalDateTime,
+                        DatabaseValue::LocalDateTime(_)
+                    )
             ),
         };
         let FieldDefault::Value(value) = self.default.as_ref()?;

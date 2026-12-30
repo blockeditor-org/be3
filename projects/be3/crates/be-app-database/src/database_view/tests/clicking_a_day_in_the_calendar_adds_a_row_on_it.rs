@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::Modifiers;
-use be_sdk_beui::beui::datetime::{Date, SECONDS_PER_DAY};
+use be_sdk_beui::beui::datetime::Date;
 
 use super::*;
 
@@ -7,7 +7,7 @@ use super::*;
 fn clicking_a_day_in_the_calendar_adds_a_row_on_it() {
     let mut fixture = editor(&[
         ("Name", DatabaseFieldType::String),
-        ("Starts", DatabaseFieldType::Datetime),
+        ("Starts", DatabaseFieldType::LocalDateTime),
     ]);
     let starts = fixture.fields[1];
 
@@ -35,7 +35,7 @@ fn clicking_a_day_in_the_calendar_adds_a_row_on_it() {
     let row = database.rows.get_index(0).unwrap();
     assert_eq!(
         row.value(starts),
-        Some(&DatabaseValue::Datetime(day * SECONDS_PER_DAY + 9 * 3600))
+        Some(&DatabaseValue::LocalDateTime((day * 24 + 9) * 60))
     );
     assert!(fixture.harness.shown("dock.tab.row.close"));
 }

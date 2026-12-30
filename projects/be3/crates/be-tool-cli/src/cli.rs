@@ -55,8 +55,8 @@ A database (or a view of one):
                                       icon=done, closed=yes, default=yes, name=NEW,
                                       after=OPTION or first=yes
   add-column NAME TYPE [--options A,B] [--links DATABASE] [--multiple] [--inverse NAME]
-                                      TYPE is text, number, enum, boolean, date, color,
-                                      block or relation
+                                      TYPE is text, number, enum, boolean, date, datetime,
+                                      color, block or relation
   import FILE [--page COLUMN]         Add a row for each line of a CSV file, such as
                                       Linear's export (Title, Description, ...)
   pull-request EVENT-FILE             Move the rows of this database a GitHub pull

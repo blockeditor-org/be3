@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::Vec2;
-use be_sdk_beui::beui::datetime::{Date, SECONDS_PER_DAY};
+use be_sdk_beui::beui::datetime::Date;
 
 use super::*;
 
@@ -7,15 +7,15 @@ use super::*;
 fn a_week_of_a_low_month_is_as_high_as_its_busiest_day() {
     let mut fixture = editor(&[
         ("Name", DatabaseFieldType::String),
-        ("Starts", DatabaseFieldType::Datetime),
+        ("Starts", DatabaseFieldType::LocalDateTime),
     ]);
     let (name, starts) = (fixture.fields[0], fixture.fields[1]);
     let day = Date::new(2026, 3, 11).days();
     let titles = ["Standup", "Review", "Lunch", "Planning", "Dinner"];
     for (row, title) in titles.iter().enumerate() {
         fixture.set(row, name, DatabaseValue::String((*title).into()));
-        let at = day * SECONDS_PER_DAY + (9 + row as i64) * 3600;
-        fixture.set(row, starts, DatabaseValue::Datetime(at));
+        let at = (day * 24 + 9 + row as i64) * 60;
+        fixture.set(row, starts, DatabaseValue::LocalDateTime(at));
     }
     fixture.edit_view(DatabaseView::set_calendar_start(Some(starts.into())));
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Calendar));
