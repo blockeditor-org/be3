@@ -2,7 +2,7 @@ use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Misread, Mo
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-use crate::database::DatabaseRow;
+use crate::database::{DatabaseRow, DatabaseValue};
 use crate::database_view::ColumnRef;
 use be_block_content::Root;
 
@@ -219,7 +219,7 @@ pub struct DatabaseField {
     pub number_options: DatabaseNumberOptions,
     pub block_options: DatabaseBlockOptions,
     pub relation_options: DatabaseRelationOptions,
-    pub default_option: Option<Uuid>,
+    pub default: Option<DatabaseValue>,
     /// Why this build does not read all the field is, such as its type, if it does not: neither
     /// a newer version's nor a cell of it is changed here.
     pub misread: Option<Misread>,
@@ -253,8 +253,23 @@ impl DatabaseField {
         self.enum_options.iter().find(|option| option.closed)
     }
 
-    pub fn default_value(&self) -> Option<Uuid> {
-        self.default_option.filter(|id| self.option(*id).is_some())
+    /// The default, unless the field was changed to hold something else since it was chosen.
+    pub fn default_value(&self) -> Option<&DatabaseValue> {
+        let fits = |value: &&DatabaseValue| match (self.field_type, value) {
+            (DatabaseFieldType::Enum, DatabaseValue::Enum(option)) => {
+                self.option(*option).is_some()
+            }
+            (field_type, value) => matches!(
+                (field_type, value),
+                (DatabaseFieldType::String, DatabaseValue::String(_))
+                    | (DatabaseFieldType::Number, DatabaseValue::Number(_))
+                    | (DatabaseFieldType::Block, DatabaseValue::Block(_))
+                    | (DatabaseFieldType::Boolean, DatabaseValue::Boolean(_))
+                    | (DatabaseFieldType::Color, DatabaseValue::Color(_))
+                    | (DatabaseFieldType::Datetime, DatabaseValue::Datetime(_))
+            ),
+        };
+        self.default.as_ref().filter(fits)
     }
 }
 
@@ -276,7 +291,8 @@ pub struct SchemaField {
     pub number_options: DatabaseNumberOptions,
     pub block_options: DatabaseBlockOptions,
     pub relation_options: DatabaseRelationOptions,
-    pub default_option: Option<Uuid>,
+    /// What a new row has in it, if it fits the field (`DatabaseField::default_value`).
+    pub default: Option<DatabaseValue>,
     #[schema(unknown)]
     pub misread: Option<Misread>,
 }
@@ -316,7 +332,7 @@ impl DatabaseSchema {
                 number_options: field.number_options,
                 block_options: field.block_options,
                 relation_options: field.relation_options.clone(),
-                default_option: field.default_option,
+                default: field.default.clone(),
                 misread: field.misread,
             })
             .collect()
@@ -432,9 +448,9 @@ impl DatabaseSchema {
             .into()
     }
 
-    pub fn set_default_option(field: Uuid, option: Option<Uuid>) -> Edit {
-        SchemaField::DEFAULT_OPTION
-            .set(ObjectId::from_uuid(field), &option)
+    pub fn set_default(field: Uuid, value: Option<DatabaseValue>) -> Edit {
+        SchemaField::DEFAULT
+            .set(ObjectId::from_uuid(field), &value)
             .into()
     }
 
@@ -459,16 +475,10 @@ impl DatabaseSchema {
             .into()
     }
 
-    pub fn defaults(&self) -> Vec<(Uuid, crate::database::DatabaseValue)> {
+    pub fn defaults(&self) -> Vec<(Uuid, DatabaseValue)> {
         self.fields()
-            .into_iter()
-            .filter(|field| field.field_type == DatabaseFieldType::Enum)
-            .filter_map(|field| {
-                Some((
-                    field.id,
-                    crate::database::DatabaseValue::Enum(field.default_value()?),
-                ))
-            })
+            .iter()
+            .filter_map(|field| Some((field.id, field.default_value()?.clone())))
             .collect()
     }
 

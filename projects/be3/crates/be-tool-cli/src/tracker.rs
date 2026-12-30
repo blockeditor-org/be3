@@ -1254,9 +1254,9 @@ impl<S: ObjectStore> Tracker<S> {
                 ),
                 "closed" => DatabaseSchema::set_option_closed(id, yes(&setting.field, value)?),
                 "default" => match yes(&setting.field, value)? {
-                    true => DatabaseSchema::set_default_option(field.id, Some(id)),
-                    false if field.default_option == Some(id) => {
-                        DatabaseSchema::set_default_option(field.id, None)
+                    true => DatabaseSchema::set_default(field.id, Some(DatabaseValue::Enum(id))),
+                    false if field.default == Some(DatabaseValue::Enum(id)) => {
+                        DatabaseSchema::set_default(field.id, None)
                     }
                     false => continue,
                 },
@@ -2084,7 +2084,7 @@ fn option_text(field: &DatabaseField, option: &DatabaseEnumOption) -> String {
     if option.closed {
         traits.push("closed".to_owned());
     }
-    if field.default_value() == Some(option.id) {
+    if field.default_value() == Some(&DatabaseValue::Enum(option.id)) {
         traits.push("default".to_owned());
     }
     format!("{} ({})", option.name, traits.join(", "))

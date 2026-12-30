@@ -1,4 +1,5 @@
 use super::*;
+use be_type_database::database::DatabaseValue;
 use be_type_database::database_schema::{ChoiceIcon, DatabaseFieldType};
 
 #[test]
@@ -22,7 +23,7 @@ fn a_choice_option_takes_an_icon_and_can_be_closed_and_the_default() {
     let finished = field.option(done).unwrap();
     assert_eq!(finished.icon, ChoiceIcon::Done);
     assert!(finished.closed);
-    assert_eq!(field.default_value(), Some(backlog));
+    assert_eq!(field.default_value(), Some(&DatabaseValue::Enum(backlog)));
     let order: Vec<_> = field.enum_options.iter().map(|option| option.id).collect();
     assert_eq!(order, [done, backlog]);
     harness.snapshot("a_choice_option_takes_an_icon_and_can_be_closed_and_the_default");
