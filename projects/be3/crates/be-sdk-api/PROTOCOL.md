@@ -96,7 +96,9 @@ screen's window requests ask for every sample; a scroll straight after one in th
 adds to it, a zoom straight after a zoom multiplies it, and modifiers straight after the same
 ones are left out; everything else is kept, all in order. A command, a screen
 reader's action, or something that happened to an editor (`surface-event`) keeps the batches
-before it and after it apart. A watch of a list
+before it and after it apart. Where a drag hangs over a view of an editor takes the place of
+where it hung just before, and keeps the `items` that said if it says none; where it is dropped,
+and that it left, are kept. A watch of a list
 of events has a merge rule that keeps it bounded: show requests keep
 each request once, at its latest place, and an editor's events the latest of each
 kind that a later one replaces (`EditorEvent::queue`). What a host channel carried
