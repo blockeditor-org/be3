@@ -5,3 +5,5 @@
 newtype Numbered
 
 newtype Scrolled
+
+newtype Stands

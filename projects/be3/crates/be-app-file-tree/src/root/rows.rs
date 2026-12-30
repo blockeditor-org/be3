@@ -32,6 +32,7 @@ use be_sdk_database::tags::{ShownTag, tags_of};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Sort};
+use super::kept::KeptByContainer;
 use super::ui::Carried;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Schema)]
@@ -277,30 +278,29 @@ impl Row {
     }
 }
 
-/// Which folders and sections are open, kept in the view so the tree reopens as it was.
-#[derive(Default, PartialEq, Schema)]
+/// Which sections are open, kept in the view so the tree reopens as it was.
+#[derive(Clone, Copy, Default, PartialEq, Schema)]
 #[schema(unfrozen)]
-struct Opened {
-    expanded: Vec<Uuid>,
-    orphans: bool,
-    collapsed: Vec<Uuid>,
-    shared_closed: bool,
-    system: bool,
-    unfiled: bool,
-    recent_closed: bool,
-}
-
-impl ViewStateKind for Opened {
-    const ID: Uuid = Uuid::from_u128(0x6669_6c65_2d74_7265_652d_6f70_656e_0001);
-}
-
-#[derive(Clone, Copy, Default, PartialEq)]
-struct Folded {
-    orphans_open: bool,
+pub(crate) struct Folded {
+    pub(crate) orphans_open: bool,
     shared_closed: bool,
     system_open: bool,
     unfiled_open: bool,
     recent_closed: bool,
+}
+
+impl ViewStateKind for Folded {
+    const ID: Uuid = Uuid::from_u128(0x6669_6c65_2d74_7265_652d_666f_6c64_0001);
+}
+
+/// Whether a block is open, kept in the view once it was opened or closed, whichever row that was
+/// done on: until then a workspace is open and any other closed.
+#[derive(Clone, Copy, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub(crate) struct Opened(pub(crate) bool);
+
+impl ViewStateKind for Opened {
+    const ID: Uuid = Uuid::from_u128(0x6669_6c65_2d74_7265_652d_6f70_656e_0001);
 }
 
 const GRACE: Duration = Duration::from_millis(300);
@@ -601,15 +601,17 @@ type Containers = Rc<KeyedItems<BlockQuery, Container>>;
 /// The files pane's tree: its rows' places in order, and each row by its key.
 #[derive(Clone, Copy)]
 pub(crate) struct Tree {
+    editor: Editor,
     outline: Signal<Vec<Outlined>>,
     /// Each row's place, by its key.
     placed: KeyedStore<RowKey, Outlined>,
     /// The rows read, each a memo made when it is first read and let go of with its place.
     rows: Stored<(SharedScope, KeyedItems<RowKey, Memo<Option<Row>>>)>,
     roots: Patient<Roots>,
+    /// Whether the view is still being read, before which nothing is opened or closed.
+    pub(crate) loading: Memo<bool>,
     folded: Signal<Folded>,
-    expanded: Signal<HashSet<Uuid>>,
-    collapsed: Signal<HashSet<Uuid>>,
+    opened: KeptByContainer<Opened>,
     entered: Signal<Option<RowKey>>,
     /// Whether a pointer is over the files (`PointerOver`).
     under_pointer: Signal<bool>,
@@ -617,9 +619,13 @@ pub(crate) struct Tree {
 
 impl Tree {
     pub(crate) fn watch(editor: Editor, arrangements: Arrangements) -> Self {
-        let expanded = create_signal(HashSet::<Uuid>::default());
-        let collapsed = create_signal(HashSet::<Uuid>::default());
-        let folded = create_signal(Folded::default());
+        let opened = KeptByContainer::<Opened>::new(editor);
+        let folded = create_linked_signal(move || {
+            let kept = editor.view_state::<Folded>().get();
+            kept.ok().flatten().unwrap_or_default()
+        });
+        let loading =
+            create_memo(move || editor.view_state::<Folded>().get() == Err(Pending::Loading));
         let entered = create_signal(None::<RowKey>);
         let under_pointer = create_signal(false);
         // Whether a row could be under a pointer, which it must not move from.
@@ -628,43 +634,6 @@ impl Tree {
                 || !carrying::<Carried>().is_empty()
                 || !carrying::<Arrival>().is_empty()
         });
-        editor.view_state::<Opened>().keep(
-            move |opened| {
-                if let Some(opened) = opened {
-                    expanded.set(opened.expanded.into_iter().collect());
-                    collapsed.set(opened.collapsed.into_iter().collect());
-                    folded.set(Folded {
-                        orphans_open: opened.orphans,
-                        shared_closed: opened.shared_closed,
-                        system_open: opened.system,
-                        unfiled_open: opened.unfiled,
-                        recent_closed: opened.recent_closed,
-                    });
-                }
-            },
-            move || {
-                let mut expanded: Vec<Uuid> = expanded.get().into_iter().collect();
-                let mut collapsed: Vec<Uuid> = collapsed.get().into_iter().collect();
-                let Folded {
-                    orphans_open,
-                    shared_closed,
-                    system_open,
-                    unfiled_open,
-                    recent_closed,
-                } = folded.get();
-                expanded.sort_unstable();
-                collapsed.sort_unstable();
-                Opened {
-                    expanded,
-                    orphans: orphans_open,
-                    collapsed,
-                    shared_closed,
-                    system: system_open,
-                    unfiled: unfiled_open,
-                    recent_closed,
-                }
-            },
-        );
         let containers: Containers = Rc::new(KeyedItems::new(move |query| {
             Container::watch(editor, arrangements, pointed, query)
         }));
@@ -688,6 +657,7 @@ impl Tree {
         let recent = recent_tabs(editor, pointed);
         let placed = KeyedStore::new();
         let tree = Self {
+            editor,
             outline: create_signal(Vec::new()),
             placed,
             rows: store((SharedScope::new(), {
@@ -697,9 +667,9 @@ impl Tree {
                 })
             })),
             roots: Roots::watch(editor),
+            loading,
             folded,
-            expanded,
-            collapsed,
+            opened,
             entered,
             under_pointer,
         };
@@ -721,7 +691,9 @@ impl Tree {
                 false => workspaces,
             };
             let entered = entered.get();
-            let mut open = expanded.get();
+            let opened = opened.each();
+            let open = opened.iter().filter(|(_, opened)| opened.0);
+            let mut open: HashSet<Uuid> = open.map(|(id, _)| *id).collect();
             open.extend(
                 match &entered {
                     Some(RowKey::Block(path)) => path.last(),
@@ -730,10 +702,11 @@ impl Tree {
                 }
                 .filter(|id| !workspaces.contains(id)),
             );
-            let shown: Vec<Uuid> = collapsed.with(|collapsed| {
-                let shown = workspaces.iter().filter(|id| !collapsed.contains(id));
-                shown.copied().collect()
-            });
+            let shown: Vec<Uuid> = workspaces
+                .iter()
+                .copied()
+                .filter(|id| opened.get(id) != Some(&Opened(false)))
+                .collect();
             // A local account has no server, so nothing is ever shared with it.
             let shares = guest || editor.offers_share();
             let queries: HashSet<BlockQuery> = [
@@ -889,16 +862,6 @@ impl Tree {
             .get()
     }
 
-    /// Whether `key` is a workspace's own row, at the top.
-    ///
-    /// Its depth tells: a workspace is a block at the root, and every other section lists only
-    /// blocks in another (`Editor::shared`), so a workspace's key has no second row.
-    fn is_workspace(&self, key: &RowKey) -> bool {
-        self.placed.try_get(key).is_some_and(|place| {
-            place.with_untracked(|place| place.depth == 0 && place.id.is_some())
-        })
-    }
-
     pub(crate) fn toggle(&self, key: &RowKey, expanded: bool) {
         match key {
             RowKey::Recent => self.fold(|folded| folded.recent_closed ^= true),
@@ -910,14 +873,7 @@ impl Tree {
                 let Some(id) = path.last().copied() else {
                     return;
                 };
-                let (set, held) = match self.is_workspace(key) {
-                    true => (self.collapsed, expanded),
-                    false => (self.expanded, !expanded),
-                };
-                set.update(|set| match held {
-                    true => set.insert(id),
-                    false => set.remove(&id),
-                });
+                self.opened.set(id, Opened(!expanded));
             }
             RowKey::RecentTab(_)
             | RowKey::Offered
@@ -932,14 +888,19 @@ impl Tree {
     }
 
     fn fold(&self, change: impl FnOnce(&mut Folded)) {
+        if self.loading.get_untracked() {
+            return;
+        }
         let mut folded = self.folded.get_untracked();
         change(&mut folded);
+        self.editor.view_state().set(Some(folded));
         self.folded.set(folded);
     }
 
     pub(crate) fn expand(&self, ancestors: impl IntoIterator<Item = Uuid>) {
-        let ancestors: Vec<_> = ancestors.into_iter().collect();
-        self.expanded.update(|open| open.extend(ancestors));
+        for id in ancestors {
+            self.opened.set(id, Opened(true));
+        }
     }
 
     pub(crate) fn show_orphans(&self) {

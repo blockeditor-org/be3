@@ -27,7 +27,7 @@ fn a_tab_another_device_wrote_over_is_kept_as_it_is_closed() {
 
     let theirs = be_sdk_beui::Recent::default();
     let edit = profile(&mut fixture)
-        .set_view_state(Some(&theirs), 1, Uuid::from_u128(0x3a_0004))
+        .set_view_state(None, Some(&theirs), 1, Uuid::from_u128(0x3a_0004))
         .expect("it is written")
         .expect("it is another");
     fixture.test.edit::<EditorViewContent>(None, &edit);

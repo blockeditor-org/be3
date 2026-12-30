@@ -2,8 +2,9 @@
 //! it (projects/be3/guides/blocks/workspaces.md, View state).
 //!
 //! Each kind of view state is a type implementing `ViewStateKind`, kept under its id as its own
-//! entry, so two devices writing different kinds merge without overwriting each other. A value
-//! names blocks through `ViewRef`s, encoded as references, so the type can repoint or blank them
+//! entry, and one for each block it says something of by itself (`StateKey`), so two devices, or
+//! two editors that share the view, merge what they write of different ones. A value names blocks
+//! through `ViewRef`s, encoded as references, so the type can repoint or blank them
 //! (`EditorView::child_edit`) without knowing the value's type.
 
 use be_block_model::{BlockRef, Document, Edit, LatestMap, Model, ObjectId, Stamp};
@@ -70,7 +71,29 @@ impl<'de> Decode<'de> for ViewRef {
 #[schema(unfrozen)]
 pub struct EditorView {
     pub content: Option<BlockRef>,
-    pub state: LatestMap<Uuid, ViewState>,
+    pub state: LatestMap<StateKey, ViewState>,
+}
+
+/// Which view state: its kind (`ViewStateKind::ID`), and the block it is of where the editor
+/// keeps the kind by block. The block is no `ViewRef`: the entry stays its own once the block is
+/// deleted, as nothing tells a view that a block is gone for good.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
+pub struct StateKey {
+    pub kind: Uuid,
+    pub of: Option<Uuid>,
+}
+
+impl StateKey {
+    pub fn new<K: ViewStateKind>(of: Option<Uuid>) -> Self {
+        Self { kind: K::ID, of }
+    }
+}
+
+impl From<Uuid> for StateKey {
+    fn from(kind: Uuid) -> Self {
+        Self { kind, of: None }
+    }
 }
 
 /// A view state as it is stored: the value encoded, the blocks its `ViewRef`s name in place.
@@ -131,33 +154,43 @@ impl EditorView {
 
     /// The `K` kept here: none when nothing is, an error when what is kept cannot be read.
     pub fn view_state<K: ViewStateKind>(&self) -> Option<Result<K, String>> {
-        self.state.get(&K::ID).map(ViewState::decode)
+        self.stored(K::ID).map(ViewState::decode)
     }
 
-    /// The edit that keeps `value` as the `K` here (none removes it); none when that is what is
-    /// kept already, and an error, with nothing written, when `value` cannot be encoded.
+    /// The edit that keeps `value` as the `K` here, of the block `of` if it is kept by block (none
+    /// removes it); none when that is what is kept already, and an error, with nothing written,
+    /// when `value` cannot be encoded.
     pub fn set_view_state<K: ViewStateKind>(
         &self,
+        of: Option<Uuid>,
         value: Option<&K>,
         time: u64,
         origin: Uuid,
     ) -> Result<Option<Edit>, String> {
         let stored = value.map(ViewState::encode).transpose()?;
-        Ok((self.state.get(&K::ID) != stored.as_ref())
-            .then(|| self.put_stored(K::ID, stored.as_ref(), time, origin)))
+        let key = StateKey::new::<K>(of);
+        Ok((self.stored(key) != stored.as_ref())
+            .then(|| self.put_stored(key, stored.as_ref(), time, origin)))
     }
 
-    /// The view state of the kind `id` as it is stored, none when nothing is.
-    pub fn stored(&self, id: Uuid) -> Option<&ViewState> {
-        self.state.get(&id)
+    /// The view state `key` as it is stored, none when nothing is.
+    pub fn stored(&self, key: impl Into<StateKey>) -> Option<&ViewState> {
+        self.state.get(&key.into())
     }
 
-    /// The edit that keeps `state` under `id` as it is: for a test storing a value that cannot
+    /// The edit that keeps `state` under `key` as it is: for a test storing a value that cannot
     /// be read. Editors write with `set_view_state`.
     #[doc(hidden)]
-    pub fn put_stored(&self, id: Uuid, state: Option<&ViewState>, time: u64, origin: Uuid) -> Edit {
-        let stamp = self.state.next(&id, time, origin);
-        Self::STATE.put(ObjectId::ROOT, &id, state, stamp).into()
+    pub fn put_stored(
+        &self,
+        key: impl Into<StateKey>,
+        state: Option<&ViewState>,
+        time: u64,
+        origin: Uuid,
+    ) -> Edit {
+        let key = key.into();
+        let stamp = self.state.next(&key, time, origin);
+        Self::STATE.put(ObjectId::ROOT, &key, state, stamp).into()
     }
 
     fn rewrite_refs(&self, rewrite: impl Fn(Uuid) -> Uuid) -> Option<Edit> {
