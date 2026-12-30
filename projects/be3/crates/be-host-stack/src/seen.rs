@@ -37,6 +37,7 @@ use uuid::Uuid;
 use crate::{
     Content, Graph, Node, Owner, Query, SearchAsk,
     conflicts::Comparison,
+    replies::Answer,
     revisions::Preview,
     version::VersionState,
     worker::{History, PairingRequest, Shared},
@@ -109,8 +110,7 @@ pub struct Unopened {
 }
 
 /// What an import staged for a block, shown until its replica has it (`Edit::ShowStaged`).
-#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Staged {
     pub content_type: Uuid,
     pub bytes: Arc<Vec<u8>>,
@@ -118,8 +118,7 @@ pub struct Staged {
 
 /// An editor's frame the worker queued, numbered so the page can say which it took
 /// (`Edit::TookFrames`).
-#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Frame {
     pub number: u64,
     pub block: Uuid,
@@ -430,8 +429,7 @@ impl<T: Clone> NewsQueue<T> {
 }
 
 /// What a host component hears of a member of its block's host channel (`member-event`).
-#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MemberNews {
     Joined {
         member: u64,
@@ -446,8 +444,7 @@ pub enum MemberNews {
 }
 
 /// What a Join editor hears of its block's host channel (`channel-event`).
-#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ChannelNews {
     Open(Uuid),
     Closed,
@@ -455,8 +452,7 @@ pub enum ChannelNews {
 }
 
 /// What the page reads of a block type a module described (`crate::kind_of`).
-#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct KnownKind {
     /// What the type's default content derives as metadata.
     pub derived: Entries,
@@ -478,8 +474,7 @@ impl KnownKind {
 
 /// What the worker shows the person through the host's notices (`be_host_base::notices`):
 /// told on the page, which shows them, as it takes the update that carries it (`notice`).
-#[derive(Clone, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Clone)]
 pub(crate) enum Notice {
     Report(String),
     /// Why something the person asked for was not done (`be_host_base::notices::refuse`).
@@ -660,8 +655,7 @@ impl Seen {
 /// A change the page makes to what it reads at once, rather than waiting for the worker: the
 /// page lays it over its own view, and sends it to the worker, which applies it to its `Seen`
 /// as it takes the command (`Command::Edit`), in the order sent.
-#[derive(Clone, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Clone)]
 pub(crate) enum Edit {
     /// A block made here (`create`): placed under its parent unless the parent already lists it.
     Create(Node),
@@ -1189,7 +1183,7 @@ impl Handover {
 #[derive(Default)]
 pub(crate) struct Told {
     pub(crate) changes: crate::Changes,
-    pub(crate) answers: Vec<(u64, Option<Vec<u8>>)>,
+    pub(crate) answers: Vec<Answer>,
     pub(crate) notices: Vec<Notice>,
 }
 
@@ -1362,7 +1356,9 @@ impl Drop for Worker {
     /// once the worker ends.
     fn drop(&mut self) {
         publish_now();
-        HERE.with(|here| here.borrow_mut().take());
+        // Dropped once `HERE` is let go of: answers no page took may wake the host as they go.
+        let here = HERE.with(|here| here.borrow_mut().take());
+        drop(here);
     }
 }
 
@@ -1401,24 +1397,23 @@ pub(crate) fn hold_wake() -> bool {
     held
 }
 
-/// On the worker thread, holds an answer to the page's reply `id` back until the next update,
-/// which carries it, so what the page reads as it hears the answer has what the worker did
-/// before it; elsewhere, hands it back.
-pub(crate) fn hold_answer(id: u64, answer: Option<Vec<u8>>) -> Option<Option<Vec<u8>>> {
-    let held = HERE.with(|here| match here.borrow_mut().as_mut() {
+/// On the worker thread, holds `answer` back until the next update, which carries it, so what the
+/// page reads as it hears the answer has what the worker did before it. Elsewhere no worker is
+/// left to hear from, and it is dropped.
+pub(crate) fn hold_answer(answer: Answer) {
+    let dropped = HERE.with(|here| match here.borrow_mut().as_mut() {
         Some(here) => {
             here.handover.hold(Told {
-                answers: vec![(id, answer)],
+                answers: vec![answer],
                 ..Told::default()
             });
             None
         }
         None => Some(answer),
     });
-    if held.is_none() {
+    if dropped.is_none() {
         schedule();
     }
-    held
 }
 
 /// Shows `notice` to the person: from the worker thread, with the next update, which the page

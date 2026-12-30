@@ -91,7 +91,7 @@ pub(super) struct Start {
 
 /// How a stack's worker and its reader talk.
 pub(super) struct Inbox {
-    pub(super) commands: Commands,
+    pub(super) commands: UnboundedReceiver<Command>,
     pub(super) nudged: super::nudge::Nudged,
     /// Where the worker hands over each `Seen` it publishes for the page (`seen::Handover`).
     pub(super) handover: Arc<crate::seen::Handover>,
@@ -107,39 +107,6 @@ type HeadReply = Reply<Result<Vec<u8>, String>>;
 
 type PlainReply = Reply<Result<be_block_type_host::PlainFile, String>>;
 
-/// A moment as nanoseconds from now, negative for one already past: a held clock stands still
-/// behind the real one, so what is due on it is often in the past. The page and its worker
-/// read one clock.
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-struct Ahead(i64);
-
-impl be_wasm_schema::Via<Instant> for Ahead {
-    fn to(at: &Instant) -> Result<Self, be_wasm_schema::Error> {
-        let now = Instant::now();
-        let nanos = |span: Duration| {
-            i64::try_from(span.as_nanos())
-                .map_err(|_| be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange))
-        };
-        Ok(Self(match at.checked_duration_since(now) {
-            Some(ahead) => nanos(ahead)?,
-            None => -nanos(now.duration_since(*at))?,
-        }))
-    }
-
-    fn into_value(self) -> Result<Instant, be_wasm_schema::Error> {
-        let now = Instant::now();
-        let span = Duration::from_nanos(self.0.unsigned_abs());
-        match self.0 < 0 {
-            true => now.checked_sub(span),
-            false => now.checked_add(span),
-        }
-        .ok_or_else(|| be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange))
-    }
-}
-
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
 pub(super) enum Command {
     RestoreUnsent(Uuid),
     /// Discards what of `block` was not sent for `shown`, which the person was shown
@@ -211,7 +178,6 @@ pub(super) enum Command {
     Operate {
         block: Uuid,
         operation: Vec<u8>,
-        #[schema(with = Ahead)]
         at: Instant,
     },
     ChangeChild {
@@ -264,10 +230,9 @@ pub(super) enum Command {
         /// The app whose editor sent it.
         app: String,
         bytes: Vec<u8>,
-        #[schema(with = Ahead)]
         at: Instant,
     },
-    HoldClock(#[schema(with = Option<Ahead>)] Option<Instant>),
+    HoldClock(Option<Instant>),
     /// What the organization's settings choose to keep offline (`offline_choice::publish`).
     OfflineChoices(Option<crate::offline_choice::Choices>),
     /// The account's layers of a settings kind a type counts what is unread from
@@ -444,10 +409,6 @@ pub(super) enum Command {
     Sync,
 }
 
-/// Where a flush answers how much closing now would lose (`crate::flush`): sent once the `Seen`
-/// with what the flush did is handed over, so the page reads it as it hears the answer.
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
 pub(super) enum AgentChange {
     Rotate(Reply<Result<String, String>>),
     Remove(Reply<Result<(), String>>),
@@ -462,60 +423,7 @@ impl AgentChange {
     }
 }
 
-/// Where the page sends its commands, each as its bytes (`Command::encode`), as a page whose
-/// memory the worker does not share sends them.
-pub(super) struct CommandPost(pub(super) tokio::sync::mpsc::UnboundedSender<Vec<u8>>);
-
-impl CommandPost {
-    pub(super) fn send(&self, command: Command) -> Result<(), ()> {
-        let bytes = command.encode();
-        drop(command);
-        self.0.send(bytes).map_err(|unsent| {
-            // Decoded only to be dropped: what waits on its replies hears none.
-            drop(Command::decode(&unsent.0));
-        })
-    }
-}
-
-/// The page's commands as the worker takes them, decoded from their bytes.
-pub(super) struct Commands(pub(super) UnboundedReceiver<Vec<u8>>);
-
-impl Commands {
-    async fn recv(&mut self) -> Option<Command> {
-        let bytes = self.0.recv().await?;
-        Some(Command::decode(&bytes))
-    }
-
-    fn try_recv(&mut self) -> Result<Command, tokio::sync::mpsc::error::TryRecvError> {
-        self.0.try_recv().map(|bytes| Command::decode(&bytes))
-    }
-}
-
-impl Drop for Commands {
-    /// Drops the commands the worker never took, so what waits on their replies hears none.
-    fn drop(&mut self) {
-        self.0.close();
-        while let Ok(bytes) = self.0.try_recv() {
-            drop(Command::decode(&bytes));
-        }
-    }
-}
-
-pub(super) fn command_channel() -> (CommandPost, Commands) {
-    let (post, commands) = tokio::sync::mpsc::unbounded_channel();
-    (CommandPost(post), Commands(commands))
-}
-
 impl Command {
-    fn encode(&self) -> Vec<u8> {
-        be_wasm_schema::encode(self).expect("a command encodes")
-    }
-
-    /// The page encoded it from a `Command`: bytes that do not decode are a bug.
-    fn decode(bytes: &[u8]) -> Self {
-        be_wasm_schema::decode(bytes).expect("a command decodes")
-    }
-
     /// What the command is, for a busy reason that names the work the block store is stuck on.
     fn name(&self) -> &'static str {
         match self {
@@ -870,8 +778,6 @@ type MembersReply = Reply<Result<crate::MemberList, String>>;
 /// otherwise).
 pub type ShareLinks = Vec<(be_block_protocol::ShareLinkRow, String)>;
 
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
 pub(super) enum ShareLinkCommand {
     List(Reply<Result<ShareLinks, String>>),
     Make {
@@ -896,8 +802,6 @@ impl ShareLinkCommand {
 }
 
 /// What a device does with push notifications; a reply is the peer's error as text.
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
 pub(super) enum PushCommand {
     Key(Reply<Result<Vec<u8>, String>>),
     Register {
@@ -915,8 +819,6 @@ pub(super) enum PushCommand {
     },
 }
 
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
 pub(super) enum MembersCommand {
     List(MembersReply),
     SetRole {
@@ -935,8 +837,6 @@ type LinkReply = Reply<Result<String, String>>;
 type InvitationsReply = Reply<Result<Vec<crate::Invite>, String>>;
 
 /// The organization's invitations: making one, listing them, revoking one.
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
 pub(super) enum InvitationsCommand {
     /// Answers the new invitation's link.
     Create(LinkReply),
@@ -954,8 +854,6 @@ type BlockAgentReply = Reply<Result<(Uuid, crate::accounts::AgentCredentials), S
 
 type CardReply = Reply<Result<be_block_keys::ContactCard, String>>;
 
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
 pub(super) enum ContactCommand {
     Link {
         offer: Option<(Uuid, Access)>,
@@ -988,8 +886,7 @@ pub(super) enum ContactCommand {
 /// A share link as a person is asked to open it: its block and that block's name as its maker
 /// saw it, the organization and whether opening it joins that organization as a guest, and
 /// what it grants.
-#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SharePreview {
     pub organization: Uuid,
     pub organization_name: String,
@@ -1012,8 +909,7 @@ impl SharePreview {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PairingRequest {
     pub from: u64,
     pub device: String,
@@ -1412,8 +1308,7 @@ impl Shared {
 
 pub(super) type Store = be_block_store::FileStore;
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct History {
     pub can_undo: bool,
     pub can_redo: bool,
@@ -1790,7 +1685,7 @@ impl Line {
 struct Session<'a> {
     config: &'a Config,
     peer: &'a Arc<Peer<Store>>,
-    commands: &'a mut Commands,
+    commands: &'a mut UnboundedReceiver<Command>,
     nudged: &'a mut super::nudge::Nudged,
     shared: &'a Arc<Mutex<Shared>>,
     changed: &'a Arc<Condvar>,
@@ -3990,7 +3885,7 @@ async fn saves_released() {
 }
 
 async fn wait(
-    commands: &mut Commands,
+    commands: &mut UnboundedReceiver<Command>,
     line: &mut Line,
     nudged: &mut super::nudge::Nudged,
     uploads: &mut Uploads,
@@ -4621,10 +4516,7 @@ async fn share_link(
 }
 
 /// Answers `reply` with what the server did, and whether it never said.
-fn answer<T: be_wasm_schema::Encode>(
-    reply: Reply<Result<T, String>>,
-    done: Result<T, ClientError>,
-) -> bool {
+fn answer<T: Send>(reply: Reply<Result<T, String>>, done: Result<T, ClientError>) -> bool {
     let unanswered = done.as_ref().is_err_and(ClientError::is_unreachable);
     reply.send(done.map_err(|error| error.to_string()));
     unanswered

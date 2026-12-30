@@ -34,27 +34,12 @@ runs there, and it returns a future. What only changes something (`Operate`, `Cr
 `Command`: the worker holds it back, puts it back and lets it wait by looking into it. What the reader sees at
 once stays apart from what the worker keeps, as now.
 
-Four landings in this order, each by itself, about 1,400 lines without tests and locks. What goes was counted
-in be-host-stack on Dec 29; what is put in was tried for landing 2, drafted uncompiled for landing 3 and
-estimated for the others. No frozen format changes.
+Three landings in this order, each by itself, about 1,200 lines without tests and locks. What goes was counted
+in be-host-stack on Dec 29; what is put in was tried for landing 1, drafted uncompiled for landing 2 and
+estimated for landing 3. No frozen format changes.
 Depends on: the storage steps of projects/be3/plans/freezing_block_types.md.
 
-1. **Commands and answers stay in memory.** About 240 lines go, and the 629 of the crate's `schema.lock`.
-   - Goes: a command is encoded and decoded on its way to the worker, and its answer on the way back, though
-     both sides share one memory everywhere. So `CommandPost`, `Commands`, `Command::encode` and `decode`,
-     `Ahead` and `Members` (which carry an `Instant` and an `OrdSet` as bytes), the numbers of `Reply` with
-     `Stack::waiting`, and the `Schema` of all 45 types that derive it, none of them frozen. Then the `Schema` of
-     types of other crates that only a command carried (`Unsendable` and `OpenedNotification`, by reading).
-   - Stays: a channel of `Command`. A `Reply` holds what it calls back, and `Told` carries it, with its answer, to
-     where the `Seen` is taken.
-   - Tests first: an answer is heard only once the `Seen` with what its command did can be read; one dropped
-     unanswered, or waiting as the stack stops, calls back nothing; with no stack it is refused at once
-     (`a_reply_travels_as_its_number_and_one_dropped_unanswered_drops_what_waits` has the last two, over bytes).
-   - Check again once the freeze has landed: each of the 45 types is unfrozen, and none is kept on disk or sent
-     between two builds, the recorder's reports included.
-   - Meets none of what b/lost-access-5 and b/damaged-bytes-4-wip change.
-
-2. **A lock is taken by one word.** 440 lines go (325 put in, 765 removed, by a trial over the crate).
+1. **A lock is taken by one word.** 440 lines go (325 put in, 765 removed, by a trial over the crate).
    - Goes: `.lock().unwrap_or_else(PoisonError::into_inner)`, 325 times in 19 files, on lines of its own in most.
    - Stays: one method of the crate's own that does the same. The other crates write it about 250 times; the
      same script can take them after.
@@ -63,9 +48,9 @@ Depends on: the storage steps of projects/be3/plans/freezing_block_types.md.
      lands on, when the fewest are open. Of b/damaged-bytes-4-wip and b/lost-access-5 it meets worker.rs
      (`drain_outbox`, the arm of `RestoreUnsent`). No landing touches peer.rs, which is where most of theirs is.
 
-3. **A call to the server is one function.** About 620 lines go (1,240 now, 620 after, 100 of them what
+2. **A call to the server is one function.** About 620 lines go (1,240 now, 620 after, 100 of them what
    carries a call), and by estimate 40 in be-host-blocks and be-host-core.
-   - Goes: 18 of the `Command`s and the six enums within them (opening a push stays one until landing 4),
+   - Goes: 18 of the `Command`s and the six enums within them (opening a push stays one until landing 3),
      `refuse_offline`, `served`, `needs_connection` and `asks_server_of`, their names in the other lists,
      `serve_command`, `members`, `share_link`, `invitations`, `contact` and `change_block_agent`, the functions
      that wrap them with a callback, and the channels that make a future of a callback again. `ban` goes too:
@@ -82,9 +67,9 @@ Depends on: the storage steps of projects/be3/plans/freezing_block_types.md.
      a silent server holds up no edit (as `a_version_command_waiting_on_a_silent_server_holds_up_no_edit`); one made
      while the device attaches waits for that; each is refused offline in its own words; a move waits
      behind a call that changes keys; one unanswered as the stack stops is told as not done.
-   - Meets none of what those two branches change. Depends on: landing 1.
+   - Meets none of what those two branches change.
 
-4. **A read is one function too.** About 140 lines go, by estimate: draft it first, and leave it out under 100.
+3. **A read is one function too.** About 140 lines go, by estimate: draft it first, and leave it out under 100.
    - Goes: `Export`, `PlainFile`, `FileOfContent`, `ReadStored`, `OfStoredFile`, `StoreDropped`, `Revision`,
      `Thumbnail` and the opening of a push, with `Asked` and `Answered`, `ThumbnailAsk` and `ThumbnailAnswer`, whose
      every caller unpacks the one answer it can get.
@@ -92,7 +77,7 @@ Depends on: the storage steps of projects/be3/plans/freezing_block_types.md.
      do. The push runs beside both, so a silent server never holds up a notification.
    - Tests first: a read asked after an edit answers with the edit; restoring an older version waits until the
      server ordered what was edited (`seals_first`); a thumbnail is written while the lane is held up.
-   - Meets none of what those two branches change. Depends on: landing 3.
+   - Meets none of what those two branches change. Depends on: landing 2.
 
 Left out, as they don't pay:
 

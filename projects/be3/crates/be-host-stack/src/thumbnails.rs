@@ -26,8 +26,7 @@ use super::{
 };
 
 /// What is asked of a block's thumbnail.
-#[derive(Clone, Debug, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Clone, Debug)]
 pub enum ThumbnailAsk {
     /// Its picture, if it has one, whether it still shows the block's content, and that
     /// content's `source` now, which a picture drawn from here on shows at least.
@@ -45,16 +44,14 @@ pub enum ThumbnailAsk {
     },
 }
 
-#[derive(Debug, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Debug)]
 pub enum ThumbnailAnswer {
     Read(Result<Read, String>),
     Written(Result<(), String>),
 }
 
 /// What a read of a block's thumbnail answers.
-#[derive(Clone, Debug, Default, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Read {
     /// The block's head it was read at.
     pub head: Option<CommitId>,
@@ -66,8 +63,7 @@ pub struct Read {
 }
 
 /// A block's thumbnail as it is kept.
-#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Kept {
     pub header: ThumbnailHeader,
     /// The picture, as PNG.
