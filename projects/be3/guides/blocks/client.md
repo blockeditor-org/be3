@@ -407,8 +407,8 @@ block's head when the first submission arrives.
   offline (`SealedThrough::offline`, whose run names the device's own order) is, on the
   server's journal, a head to merge, never a seal the journal reaches. A
   seal made in a made-up session that holds only entries the server numbered,
-  every one past this device's journal's base on a base the server holds and numbered
-  (`server_numbered`, `Peer::base_numbered_here`), counts the server's order and is not marked so: a journal
+  every one past this device's journal's base on a base the server holds and numbered, or one that
+  waits to be sent and counts that order itself (`server_numbered`, `Peer::base_numbered_here`), counts the server's order and is not marked so: a journal
   the server answers on that base reaches it, as a replica that sealed after a
   crash and joins finds, rather than merging it in on top of the entries it
   holds. Other devices' replicas take such a seal as their session's seal
