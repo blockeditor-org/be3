@@ -31,11 +31,25 @@ struct Wanted<'a> {
 struct Over<'a> {
     /// What it holds in each change its checkout's blocks were written as.
     entries: Vec<&'a Entry>,
-    /// The content of each, as the block's own commits name it.
-    contents: Vec<Manifest>,
+    /// The content of each.
+    contents: Vec<Content>,
     /// When the writing began. A block none of `entries` tells of, as it comes back into the
     /// tree, is written over as it was then.
     since: i64,
+}
+
+/// What a block holds by both names its commits may have for it: as the change has it, which is
+/// how a commit had it then, and as one made now would, which seals the parts again that another
+/// key sealed.
+struct Content {
+    told: Manifest,
+    own: Manifest,
+}
+
+impl Content {
+    fn is(&self, held: &Manifest) -> bool {
+        *held == self.told || *held == self.own
+    }
 }
 
 /// What a write of a block is made of.
@@ -165,24 +179,26 @@ async fn write_block(
     wanted: Wanted<'_>,
     mut over: Over<'_>,
 ) -> Result<Option<CommitId>, String> {
-    // The changes name what the block held by the parts it had then, which may be sealed under
-    // another key than its commits' are.
-    let own = |manifest: Manifest| {
-        let peer = std::sync::Arc::clone(context.peer);
-        async move { peer.sealed_for(block, manifest).await.map_err(failed) }
+    let peer = std::sync::Arc::clone(context.peer);
+    let content = async |told: &Manifest| {
+        let own = peer.sealed_for(block, told.clone()).await.map_err(failed)?;
+        let told = told.clone();
+        Ok::<_, String>(Content { told, own })
     };
-    let manifest = match wanted.manifest.clone() {
-        Some(manifest) => Some(own(manifest).await?),
+    let to = match &wanted.manifest {
+        Some(manifest) => Some(content(manifest).await?),
         None => None,
     };
-    for entry in &over.entries {
-        if let Some(content) = &entry.content {
-            over.contents.push(own(content.clone()).await?);
-        }
+    for told in over
+        .entries
+        .iter()
+        .filter_map(|entry| entry.content.as_ref())
+    {
+        over.contents.push(content(told).await?);
     }
     let over = &over;
     let defined = |held: &Entries| defined(&wanted.metadata.defined, over, held);
-    let Some(manifest) = &manifest else {
+    let Some(to) = &to else {
         let define = context
             .peer
             .define(block, |held| held.defined = defined(&held.defined));
@@ -190,6 +206,7 @@ async fn write_block(
         put_summary(context, &summary);
         return Ok(summary.head);
     };
+    let manifest = &to.own;
     #[cfg(test)]
     let hook = super::with_shared(context, |shared| shared.before_write.take());
     #[cfg(test)]
@@ -202,7 +219,7 @@ async fn write_block(
     loop {
         let head = head_here(context.peer, block).await?;
         let brings = match head {
-            Some(head) => brings(context, block, head, manifest, over).await?,
+            Some(head) => brings(context, block, head, to, over).await?,
             None => Brings::Wanted,
         };
         let summary = context.peer.summary(block).await.map_err(failed)?;
@@ -219,7 +236,7 @@ async fn write_block(
                     return Ok(None);
                 };
                 let commit = context.peer.load_head(block, head).await.map_err(failed)?;
-                return Ok((commit.manifest == *manifest).then_some(head));
+                return Ok(to.is(&commit.manifest).then_some(head));
             }
             Brings::Unsent if waited == 2 => {
                 return Err(
@@ -298,15 +315,15 @@ fn defined(wanted: &Entries, over: &Over<'_>, held: &Entries) -> Entries {
     defined
 }
 
-/// What `block`, whose newest commit is `head`, brings to a write of it as `manifest`.
+/// What `block`, whose newest commit is `head`, brings to a write of it as `wanted`.
 async fn brings(
     context: &mut Context<'_>,
     block: Uuid,
     head: CommitId,
-    manifest: &Manifest,
+    wanted: &Content,
     over: &Over<'_>,
 ) -> Result<Brings, String> {
-    let read = last_read(context, head, manifest, over).await?;
+    let read = last_read(context, head, wanted, over).await?;
     let ours = context.peer.local_head(block).filter(|ours| *ours != head);
     if read.is_empty()
         && let Some(ours) = ours
@@ -319,16 +336,16 @@ async fn brings(
     {
         return Ok(Brings::Unsent);
     }
-    if !read.is_empty() && read.iter().all(|(_, held)| held == manifest) {
+    if !read.is_empty() && read.iter().all(|(_, held)| wanted.is(held)) {
         return Ok(Brings::Nothing);
     }
-    let content_type = manifest.content_type;
+    let content_type = wanted.own.content_type;
     let ctx = (context.peer, context.shared);
     let (commit, base) = match read.as_slice() {
         // Its history doesn't go back so far, or was thinned: what it read as is told by the
         // change.
-        [] => match over.contents.first().cloned() {
-            Some(content) => (head, content),
+        [] => match over.contents.first() {
+            Some(content) => (head, content.told.clone()),
             None => return Ok(Brings::Wanted),
         },
         [(commit, held)] => (*commit, held.clone()),
@@ -368,7 +385,7 @@ async fn brings(
     if held.manifest == base {
         return Ok(Brings::Wanted);
     }
-    let sides = [Some(&base), Some(manifest), Some(&held.manifest)];
+    let sides = [Some(&base), Some(&wanted.own), Some(&held.manifest)];
     match context.replicas.merge(ctx, content_type, sides).await {
         Ok(Some(merged)) => Ok(Brings::Merged(commit, Box::new(merged))),
         // What someone typed stays, where its type can't put it on another version.
@@ -383,7 +400,7 @@ async fn brings(
 async fn last_read(
     context: &Context<'_>,
     head: CommitId,
-    wanted: &Manifest,
+    wanted: &Content,
     over: &Over<'_>,
 ) -> Result<Vec<(CommitId, Manifest)>, String> {
     let mut found: Vec<(CommitId, Manifest)> = Vec::new();
@@ -397,7 +414,8 @@ async fn last_read(
                 Err(error) => return Err(failed(error)),
             };
             let before = over.entries.is_empty() && commit.time < over.since;
-            if before || commit.manifest == *wanted || over.contents.contains(&commit.manifest) {
+            let mut known = over.contents.iter().chain([wanted]);
+            if before || known.any(|content| content.is(&commit.manifest)) {
                 found.push((id, commit.manifest));
                 continue;
             }
