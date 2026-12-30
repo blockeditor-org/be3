@@ -42,6 +42,9 @@ fn a_carry_whose_first_move_is_in_another_window_was_lifted_in_the_one_it_was_pr
     });
     let mut harness = Harness::hosting_windows(document, VIEWPORT);
     harness.frame(Vec::new());
+    for (window, origin) in [(WindowId::MAIN, Pos2::ZERO), (window, pos2(300.0, 0.0))] {
+        harness.report_window(crate::WindowReport::Moved { window, origin });
+    }
     harness.frame(Vec::new());
     let pressed = pos2(20.0, 20.0);
     harness.frame(vec![

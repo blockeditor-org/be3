@@ -157,7 +157,12 @@ happened on the app's frame clock (`be_sdk::instant_at`). The host sends one
 so input never backs up. By default it keeps only the latest move of each
 pointer between other events; a drawing tool sets `every_sample` (beui's
 `every_sample` on an `Interactive`) to get every sample. A press held over
-another of the module's views carries that view as `over`.
+another of the module's views carries that view as `over`, whose points its
+place is then in. beui tells what was pressed of it in the points of the
+window the press began in (`Windows::point` relates the two), so a finger
+that scrolls a page goes on scrolling it as it crosses the app's own bar;
+only carries hear which window the pointer is over. Over a window that
+cannot be related to that one, the press stays where it was.
 
 ## Fonts
 

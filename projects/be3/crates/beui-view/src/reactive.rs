@@ -347,7 +347,7 @@ pub fn above_embeds<M1>(
 pub fn window_point(pos: Pos2, from: WindowId, to: WindowId) -> Option<Pos2> {
     match from == to {
         true => Some(pos),
-        false => Some(to_host(to)?.inverse_point(to_host(from)?.point(pos))),
+        false => core::window_point(pos, from, to),
     }
 }
 

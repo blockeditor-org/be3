@@ -676,6 +676,19 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.origin(window)
     }
 
+    /// Where `pos` of `from` is in `to`'s points: through the host the layers of both leave for
+    /// (`set_layer_space`), else through where both lie on the screen. `None` where neither says.
+    pub fn point(&self, pos: Pos2, from: WindowId, to: WindowId) -> Option<Pos2> {
+        if from == to {
+            return Some(pos);
+        }
+        let hosted = || {
+            let to = self.layer_space(to)?.to_host;
+            Some(to.inverse_point(self.layer_space(from)?.to_host.point(pos)))
+        };
+        hosted().or_else(|| Some(pos + (self.origin(from)? - self.origin(to)?)))
+    }
+
     /// The window an escaped layer is shown in, and how its points map to that window's host.
     pub fn layer_target(&self, id: u64) -> Option<(WindowId, HostTransform)> {
         self.context.inner.windows.layer_target(id)

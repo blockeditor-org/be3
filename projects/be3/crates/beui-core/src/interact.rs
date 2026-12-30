@@ -107,7 +107,7 @@ fn hold_until(
 ) {
     document.input_at = None;
     if pointer::next_hold(document).is_some_and(|due| due <= at) {
-        pointer::moves_off(document, to_come);
+        pointer::moves_off(document, frame, to_come);
         run_in(document, |doc| pointer::long_presses(doc, &frame.at(at)));
     }
 }
