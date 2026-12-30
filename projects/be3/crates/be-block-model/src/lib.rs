@@ -743,6 +743,12 @@ impl<R: Model> Document<R> {
         }
     }
 
+    /// Whether `object`, with all it holds, could be `levels` below `holder`: a document nests
+    /// things only so deep, and refuses a change that would nest one deeper.
+    pub fn nests(&self, object: ObjectId, holder: ObjectId, levels: usize) -> bool {
+        self.tree.nests(object, self.tree.depth(holder) + levels)
+    }
+
     /// The change that removes `object` with all it holds here, and is refused if someone puts more
     /// of its kind in it meanwhile.
     pub fn removal(&self, object: ObjectId) -> Change {

@@ -16,6 +16,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{PointerId, PointerPress, Pos2, Rect, Vec2};
 use be_type_infinite_canvas::{CanvasEntity, CanvasPoint};
+use beui::clipboard::ClipItem;
 use uuid::Uuid;
 
 use crate::geometry::{WorldRect, entity_bounds};
@@ -61,6 +62,7 @@ impl CanvasState {
             Some(Gesture::Move {
                 start,
                 originals,
+                duplicate,
                 carried: false,
                 ..
             }) => Some((
@@ -70,11 +72,7 @@ impl CanvasState {
                     .map(entity_bounds)
                     .reduce(WorldRect::union)?,
                 // Out of the canvas they go as a copy, which may lack some of them.
-                match originals.iter().any(CanvasEntity::copies_short) {
-                    true => None,
-                    false => self.clip_items(originals),
-                }
-                .map(|items| {
+                self.clip_of_carried(originals, *duplicate).map(|items| {
                     let label = match &originals[..] {
                         [entity] => layer_label(self, entity),
                         several => format!("{} objects", several.len()),
@@ -99,6 +97,23 @@ impl CanvasState {
             Some((items, label)) => carry.leaves_as(items, label),
             None => carry,
         })
+    }
+
+    /// What `originals` with all they hold are out of the canvas, none if some of it can't be read
+    /// here. Copies are not in it yet, and come with what they hold.
+    fn clip_of_carried(
+        &self,
+        originals: &[CanvasEntity],
+        duplicate: bool,
+    ) -> Option<Vec<ClipItem>> {
+        let copied = match duplicate {
+            true => originals.to_vec(),
+            false => self.entities.with_held(originals),
+        };
+        match copied.iter().any(CanvasEntity::copies_short) {
+            true => None,
+            false => self.clip_items(&copied),
+        }
     }
 
     /// The board chose `at` for the carried move, the world point under the pointer, or none

@@ -56,7 +56,7 @@ Freezing a root freezes all it holds, so they are more than their names say:
    conflict's `block`, an operation's `checkout`).
 5. **Freeze the canvas**, with a new snapshot.
    Depends on: step 4 (components hold `DatabaseValue`).
-   Depends on: projects/be3/plans/things_on_a_canvas_hold_things.md (its steps 1 and 2).
+   Depends on: projects/be3/plans/things_on_a_canvas_hold_things.md (its step 1).
 
    Before it, each a change of its own:
    - A component whose schema is replaced gets the id of the new one (`Component`'s id is made from it).

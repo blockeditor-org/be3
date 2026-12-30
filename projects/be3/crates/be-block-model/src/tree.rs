@@ -496,7 +496,7 @@ impl Tree {
     }
 
     /// How many objects `object` is inside.
-    fn depth(&self, object: ObjectId) -> usize {
+    pub(crate) fn depth(&self, object: ObjectId) -> usize {
         std::iter::successors(self.parent(object), |id| self.parent(*id)).count()
     }
 
@@ -524,7 +524,7 @@ impl Tree {
     }
 
     /// Whether `object` and all it holds can be saved `depth` below the root.
-    fn nests(&self, object: ObjectId, depth: usize) -> bool {
+    pub(crate) fn nests(&self, object: ObjectId, depth: usize) -> bool {
         let mut pending = vec![(object, depth)];
         while let Some((id, depth)) = pending.pop() {
             let Some(held) = self.objects.get(&id) else {

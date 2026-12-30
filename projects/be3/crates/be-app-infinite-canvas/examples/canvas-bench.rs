@@ -398,10 +398,7 @@ fn drag(count: usize) -> Vec<Frame> {
                 moves.push(frame(&mut test, vec![Input::PointerMoved(pointer)]));
             }
             frame(&mut test, vec![button(at(end), false)]);
-            let moved = test
-                .content::<CanvasContent>(None)
-                .root()
-                .entities()
+            let moved = Canvas::entities(&test.content::<CanvasContent>(None))
                 .into_iter()
                 .find(|entity| entity.id == shape(index).id)
                 .map(|entity| entity.transform().center);

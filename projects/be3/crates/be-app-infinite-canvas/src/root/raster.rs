@@ -223,7 +223,7 @@ impl CanvasState {
             .near_untracked(WorldRect::from_points(world, world))
             .into_iter()
             .rev()
-            .filter(|entity| entity.shape == CanvasShape::Raster && !entity.hidden)
+            .filter(|entity| entity.shape == CanvasShape::Raster && !entity.is_hidden())
             .find(|entity| entity_bounds(entity).contains(world))
             .filter(|entity| !editable || !entity.is_locked())
     }

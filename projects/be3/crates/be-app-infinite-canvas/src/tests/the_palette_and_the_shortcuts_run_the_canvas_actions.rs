@@ -28,10 +28,14 @@ fn the_palette_and_the_shortcuts_run_the_canvas_actions() {
 
     editor.key(Key::A, ctrl);
     editor.key(Key::G, ctrl);
-    let groups: HashSet<_> = entities(&editor)
-        .iter()
-        .map(|entity| entity.group_id)
-        .collect();
-    assert_eq!(groups.len(), 1, "Ctrl+A then Ctrl+G groups everything");
-    assert!(groups.iter().all(Option::is_some));
+    let entities = entities(&editor);
+    let [group, held @ ..] = &entities[..] else {
+        panic!("a group holds them");
+    };
+    assert!(group.is_group() && held.len() == 2);
+    let holds = |entity: &CanvasEntity| entity.holder() == Some(group.id);
+    assert!(
+        held.iter().all(holds),
+        "Ctrl+A then Ctrl+G groups everything"
+    );
 }

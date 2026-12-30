@@ -28,7 +28,7 @@ fn a_component_added_to_one_entity_on_both_sides_is_kept_once() {
 
     let (merged, _) = merged(&base, &ours, &theirs);
 
-    let [entity] = merged.root().entities().try_into().expect("one entity");
+    let [entity] = Canvas::entities(&merged).try_into().expect("one entity");
     assert_eq!(entity.components.len(), 1);
     assert_eq!(entity.components[0].schema_id, schema);
     assert_eq!(entity.components[0].values.len(), 2);

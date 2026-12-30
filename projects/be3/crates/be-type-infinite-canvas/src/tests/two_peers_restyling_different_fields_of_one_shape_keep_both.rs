@@ -13,7 +13,7 @@ fn run(content: &CanvasContent, operation: InfiniteCanvasOperation) -> CanvasCon
 }
 
 fn restyled(base: &CanvasContent, restyle: impl FnOnce(&mut CanvasEntity)) -> CanvasContent {
-    let [mut entity] = base.root().entities().try_into().unwrap();
+    let [mut entity] = crate::Canvas::entities(&base).try_into().unwrap();
     restyle(&mut entity);
     run(
         base,
@@ -57,7 +57,7 @@ fn two_peers_restyling_different_fields_of_one_shape_keep_both() {
         panic!("the two peers changed different style fields");
     };
 
-    let [entity] = merged.root().entities().try_into().unwrap();
+    let [entity] = crate::Canvas::entities(&merged).try_into().unwrap();
     assert_eq!(entity.style.stroke_color, red);
     assert_eq!(entity.style.fill, CanvasFill::Hatched);
     assert_eq!(entity.style.text_size, CanvasTextSize::Large);
