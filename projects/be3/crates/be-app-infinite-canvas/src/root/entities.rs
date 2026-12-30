@@ -400,6 +400,13 @@ struct LaidOn {
     run: Option<(Uuid, Vec<Rc<StandIn>>)>,
 }
 
+impl LaidOn {
+    fn end_run(&mut self) {
+        let ended = (self.run.take()).map(|(first, run)| Piece::StandIns(first, run));
+        self.pieces.extend(ended);
+    }
+}
+
 impl Laid {
     /// What is on `plane`, whose own place is after what is there on the one around it.
     fn on(&mut self, plane: Option<Uuid>, catalog: &Catalog) -> &mut LaidOn {
@@ -407,23 +414,17 @@ impl Laid {
             && !self.0.contains_key(&plane)
         {
             let around = catalog.planes.get(&plane).and_then(|plane| plane.around);
-            self.end_run(around);
-            let place = Piece::Plane(frame, Rect::ZERO, Vec::new());
-            self.on(around, catalog).pieces.push(place);
+            let on = self.on(around, catalog);
+            on.end_run();
+            on.pieces.push(Piece::Plane(frame, Rect::ZERO, Vec::new()));
         }
         self.0.entry(plane).or_default()
     }
 
-    fn end_run(&mut self, plane: Option<Uuid>) {
-        if let Some(on) = self.0.get_mut(&plane) {
-            let ended = (on.run.take()).map(|(first, run)| Piece::StandIns(first, run));
-            on.pieces.extend(ended);
-        }
-    }
-
     fn take(&mut self, plane: Option<Uuid>, catalog: &Catalog) -> Vec<Piece> {
-        self.end_run(plane);
-        let mut pieces = (self.0.remove(&plane)).map_or_else(Vec::new, |on| on.pieces);
+        let mut on = self.0.remove(&plane).unwrap_or_default();
+        on.end_run();
+        let mut pieces = on.pieces;
         for piece in &mut pieces {
             if let Piece::Plane(frame, window, held) = piece {
                 let plane = catalog.planes.get(&Some(*frame));
@@ -534,10 +535,16 @@ impl Catalog {
         for (id, plane) in &self.planes {
             let Some(rect) = part(plane) else { continue };
             match plane.cells.near(rect) {
-                Some(near) => found.extend(near.into_iter().filter(|id| {
-                    let listed = self.listed.get(id);
-                    listed.is_some_and(|listed| rect.touches(listed.drawn))
-                })),
+                Some(mut near) => {
+                    near.retain(|id| {
+                        let listed = self.listed.get(id);
+                        listed.is_some_and(|listed| rect.touches(listed.drawn))
+                    });
+                    match found.is_empty() {
+                        true => found = near,
+                        false => found.extend(near),
+                    }
+                }
                 None => {
                     wide.insert(*id, rect);
                 }
@@ -1385,20 +1392,21 @@ impl Entities {
                 None => drafted_on.filter(|_| draft.as_ref().is_some_and(|draft| draft.id == *id)),
             };
             if built.contains(id) {
-                laid.end_run(plane);
-                laid.on(plane, &catalog).pieces.push(Piece::Built(*id));
+                let on = laid.on(plane, &catalog);
+                on.end_run();
+                on.pieces.push(Piece::Built(*id));
                 continue;
             }
             if !wanted.inside.contains(id) {
                 continue;
             }
-            // Where a run ends goes by the ids in it, so that one more leaves the others alone.
-            if id.as_u128() % RUN as u128 == 0 {
-                laid.end_run(plane);
-            }
             if let Some(stand_in) = listed.and_then(|listed| listed.stand_in.as_ref()) {
-                let run = &mut laid.on(plane, &catalog).run;
-                let (_, run) = run.get_or_insert_with(|| (*id, Vec::new()));
+                let on = laid.on(plane, &catalog);
+                // Where a run ends goes by the ids in it, so that one more leaves the others alone.
+                if id.as_u128() % RUN as u128 == 0 {
+                    on.end_run();
+                }
+                let (_, run) = on.run.get_or_insert_with(|| (*id, Vec::new()));
                 run.push(Rc::clone(stand_in));
             }
         }
