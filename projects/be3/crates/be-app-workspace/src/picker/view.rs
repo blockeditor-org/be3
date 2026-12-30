@@ -13,7 +13,7 @@ use be_sdk_beui::{
     SubregionContent, block_icon_color,
 };
 use beui::styled::on_back;
-use beui::{Align, Direction};
+use beui::{Align, Badge, Direction};
 
 use super::model::{Creating, Pick, PickAction, PickError};
 use super::picking::Picker;
@@ -591,11 +591,14 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
     let detailed = create_memo(move || !detail.with(String::is_empty));
     let unread = create_memo(move || row.with(|row| row.unread));
     let goes_in = create_memo(move || row.with(Row::goes_in));
+    let badge = create_memo(move || row.with(|row| row.badge.clone()));
     let theme = use_theme();
     let color = create_memo(move || block_icon_color(&theme, row.with(|row| row.color)));
-    let spoken = create_memo(move || match detailed.get() {
-        true => format!("{}, {}", name.get(), detail.get()),
-        false => name.get(),
+    let spoken = create_memo(move || {
+        let marked = badge.get().map(|badge| badge.label).unwrap_or_default();
+        let said = [name.get(), detail.get(), marked];
+        let said = said.into_iter().filter(|said| !said.is_empty());
+        said.collect::<Vec<_>>().join(", ")
     });
     let row_id = format!("picker.{}.{id}", kind.id());
     let unread_id = format!("{row_id}.unread");
@@ -630,6 +633,9 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
                     >
                         <CountBadge count={unread} />
                     </Tooltip>
+                </Show>
+                <Show value={badge}>|badge: ReadSignal<Badge>|
+                    <BadgeIcon badge />
                 </Show>
                 <Show value={goes_in}>
                     <Text color=TextColor::Muted>

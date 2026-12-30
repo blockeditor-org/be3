@@ -33,7 +33,8 @@
       "icon": "\ue0f6",
       "color": [64, 155, 173],
       "module": "image_block_types.wasm",
-      "plain_file": true
+      "plain_file": true,
+      "frozen": true
     }
   },
   "entry_point": "image_block.wasm"
