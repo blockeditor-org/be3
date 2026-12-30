@@ -216,10 +216,15 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
     fn part(self, over: Option<RowDrop<K>>) {
         let gap = over.and_then(|drop| untrack(|| self.gap.call(drop)));
         self.parting.part(gap.map(|before| {
-            let item = drag_board().carried_item().unwrap_or(Rect::ZERO);
+            let rows = self.parting.laid();
+            // What another program carries has no size here: it takes a row's room.
+            let item = (drag_board().carried_item())
+                .filter(|item| item.is_positive())
+                .or_else(|| rows.first().map(|(_, row, ..)| *row))
+                .unwrap_or(Rect::ZERO);
             PartingGap {
                 before,
-                size: self.along().main(item.size()) + self.spacing(&self.parting.laid()),
+                size: self.along().main(item.size()) + self.spacing(&rows),
             }
         }));
     }

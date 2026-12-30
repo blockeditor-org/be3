@@ -2,8 +2,8 @@ use be_sdk_beui::{BlockCommand, DropAction};
 
 use super::*;
 
-/// A block carried in from outside the files (a tab, a card) lands only in a folder, which it
-/// moves into, or is linked from with the link modifier.
+/// A block carried in from outside the files (a tab, a card) onto a folder's row moves into the
+/// folder, or is linked from it with the link modifier.
 #[test]
 fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
     let mut fixture = editor();
@@ -15,10 +15,6 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
     fixture.asked();
     let carried = Uuid::from_u128(9);
 
-    assert!(
-        !fixture.arrive(carried, fixture.row(notes.id).center()),
-        "a block that holds nothing takes no drop"
-    );
     let folder = fixture.row(listed.id).center();
     assert!(fixture.arrive(carried, folder), "a folder takes it");
     fixture

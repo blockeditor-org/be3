@@ -16,6 +16,7 @@ use be_sdk_beui::beui::clipboard::{Blocks, formats};
 use be_sdk_beui::{BlockCommand, BlockInfo, BlockParent};
 use be_sdk_test::HostCall;
 
+mod a_block_carried_in_from_elsewhere_drops_among_the_rows_in_that_place;
 mod a_block_carried_in_from_elsewhere_drops_into_a_folder_row;
 mod a_block_offered_to_own_is_listed_above_what_is_shared_and_opens_its_share_dialog;
 mod a_block_only_an_open_tab_shows_is_not_used_anywhere;
