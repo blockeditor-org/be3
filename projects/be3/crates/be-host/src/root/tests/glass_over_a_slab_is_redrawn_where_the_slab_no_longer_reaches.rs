@@ -22,7 +22,7 @@ fn glass_over_a_slab_is_redrawn_where_the_slab_no_longer_reaches() {
     let far = [glass(2, &[(0.0, 100.0), (800.0, 900.0)]), over.clone()];
     let near = [glass(2, &[(0.0, 100.0), (150.0, 250.0)]), over];
     for (was, is) in [(&far, &near), (&near, &far)] {
-        let damage = changed_area(was, is, EYE).expect("the same order");
+        let damage = changed_area(was, is, EYE).expect("the same order").shown;
         let middle = Rect::from_min_max(pos2(400.0, 0.0), pos2(500.0, 300.0));
         assert!(
             middle.subtract(damage.rects()).is_empty(),

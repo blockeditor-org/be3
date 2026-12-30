@@ -1051,11 +1051,17 @@ impl Composited {
         // what that present changed. Layers in the order they were in are redrawn there alone,
         // so an app's frame recomposites what it drew of its own layer and not the whole window.
         keep_glass(&self.drawn.borrow(), &mut layers, eye);
-        let damage = changed_area(&self.drawn.borrow(), &layers, eye);
+        let changed = changed_area(&self.drawn.borrow(), &layers, eye);
         // A frame drawn at the window's new size before this has laid them as the eye saw them before.
-        if self.eye != eye || !slabs(&self.drawn.borrow()).eq(slabs(&layers)) {
-            self.glazed.borrow_mut().moved();
+        let kept = match self.eye == eye {
+            true => slabs_kept(&self.drawn.borrow(), &layers),
+            false => None,
+        };
+        match (&changed, kept) {
+            (Some(changed), Some(all)) => self.glazed.borrow_mut().changed(changed, all),
+            _ => self.glazed.borrow_mut().moved(),
         }
+        let damage = changed.map(|changed| changed.shown);
         self.eye = eye;
         // Kept even when nothing shows anew: a present that changed nothing is still the one the
         // next present's changes follow, which would otherwise redraw its layer whole.
@@ -1265,6 +1271,17 @@ pub(super) fn keep_glass(drawn: &[(Layer, Shown)], layers: &mut [(Layer, Shown)]
     }
 }
 
+/// Where a frame changes a window, in its points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Changed {
+    /// What it shows.
+    pub(crate) shown: beui::native::Region,
+    /// What is under its topmost glass, or shows through that.
+    pub(super) under: beui::native::Region,
+    /// That or its topmost glass.
+    pub(super) glazed: beui::native::Region,
+}
+
 /// Where showing `layers` in place of `drawn` changes a window `eye` sees, in its points: each layer
 /// that came, went or moved, where it was and where it is, and of each in its place what it shows anew (`Shown::change`). Glass shows anew what changed under it near it. None
 /// when the layers of both are not in the same order, or either is empty, which redraws the whole
@@ -1273,12 +1290,13 @@ pub(crate) fn changed_area(
     drawn: &[(Layer, Shown)],
     layers: &[(Layer, Shown)],
     eye: Eye,
-) -> Option<beui::native::Region> {
+) -> Option<Changed> {
     if drawn.is_empty() != layers.is_empty() {
         return None;
     }
     let held = |among: &[(Layer, Shown)], id| among.iter().any(|(layer, _)| layer.id == id);
     let mut damage = beui::native::Region::NOTHING;
+    let (mut under, mut glazed) = (damage, damage);
     // Whether a slab under this one came or went, or its layer began or ceased to be one, which has
     // each over it lie nearer or further.
     let mut relaid = false;
@@ -1296,6 +1314,7 @@ pub(crate) fn changed_area(
             false => None,
         };
         if let Some(glass) = shown.glass() {
+            under = damage;
             damage = through_glass(damage, layer, glass, eye);
             if relaid {
                 damage = damage.union(around(shown.bounds(layer, eye)));
@@ -1307,9 +1326,16 @@ pub(crate) fn changed_area(
             Some(was) => changed_layer(damage, was, (layer, shown), eye),
             None => damage.union(around(shown.bounds(layer, eye))),
         };
+        if shown.glass().is_some() {
+            glazed = damage;
+        }
     }
     leave(&mut damage, &mut relaid);
-    Some(damage)
+    Some(Changed {
+        shown: damage,
+        under,
+        glazed,
+    })
 }
 
 /// `damage` and where `layer`, which was `was`, changed.
@@ -1599,6 +1625,17 @@ fn slabs(
     layers: &[(Layer, Shown)],
 ) -> impl Iterator<Item = (&Layer, &be_lib_ui_types::effect::EffectSlab)> {
     glass(layers).filter_map(|(layer, _)| Some((layer, layer.effect.as_ref()?)))
+}
+
+/// Whether the slabs of `layers` are those of `drawn`, all of them, or all under the topmost, which
+/// is another now. None if others changed.
+fn slabs_kept(drawn: &[(Layer, Shown)], layers: &[(Layer, Shown)]) -> Option<bool> {
+    let (was, is): (Vec<_>, Vec<_>) = (slabs(drawn).collect(), slabs(layers).collect());
+    if was == is {
+        return Some(true);
+    }
+    let ((was, under), (is, same)) = (was.split_last()?, is.split_last()?);
+    (was.0.id == is.0.id && under == same).then_some(false)
 }
 
 impl ShownLayers {

@@ -27,7 +27,7 @@ fn glass_over_a_slab_that_ceases_to_be_glass_is_redrawn() {
         let mut is = is;
         // It looks otherwise too.
         is[0].0.opacity = 0.5;
-        let damage = changed_area(&was, &is, EYE).expect("the same order");
+        let damage = changed_area(&was, &is, EYE).expect("the same order").shown;
         let over = Rect::from_min_size(pos2(700.0, 0.0), vec2(100.0, 100.0));
         assert!(
             over.subtract(damage.rects()).is_empty(),

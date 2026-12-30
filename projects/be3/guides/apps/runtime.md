@@ -674,8 +674,9 @@ nothing further from a pixel than `be_lib_glass::REACH`, so what changed under a
 (`through_glass`), but for the insides of plates, and panes that came, went or changed redraw themselves and as
 much around them (`changed_glass`). A slab that comes or goes, or starts or stops being glass, moves those over it nearer or further, which are
 redrawn whole; so is one whose most frost changes. One that is but the edge of a page
-sliding over another (`GlassLook::only`) moves none: only the strip its bevel and its side show in is drawn, and slabs over it take it for the page. `Glazier` makes the pipelines on a thread of their own when the first slab is seen,
-plain colours showing until they are ready, and lends all windows one picture and its copy, some 9 bytes a pixel, let
+sliding over another (`GlassLook::only`) moves none: only the strip its bevel and its side show in is drawn, and slabs over it take it for the page. The picture's copy keeps what lies under the topmost slab, and once a frame changed neither, that with the slab
+(`Kept`, `Changed`): a list scrolled on a sheet draws the list alone, and a sheet that moves over a still page its glass and what is on it. `Glazier` makes the pipelines on a thread of their own when the first slab is seen,
+plain colours showing until they are ready, and lends all windows one picture and its copy, some 9 bytes a pixel, which hold what they keep until another window draws into them, let
 go of once no window that is shown lists a slab.
 
 The root lists the panes of its dock (`Children::docked_layers`), a slab for each of the document's layers and one more
