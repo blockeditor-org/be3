@@ -1,0 +1,13 @@
+# What each frozen Schema type of this crate was (be-wasm-schema's frozen.rs): its golden bytes,
+# which every later build must still decode, and its descriptor, which every later build's is
+# checked against. Written only by hand, from what a frozen type's test prints.
+
+frozen be_type_image::image::ImageHeader
+  golden 181917047465787427047465787433ffffffff43ffffffff5701a5
+struct be_type_image::image::ImageHeader
+  keeps unknown
+  1 source_name: text
+  2 media_type: text
+  3 width: u32
+  4 height: u32
+  5 thumbhash: option<[u8]>
