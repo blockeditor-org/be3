@@ -115,8 +115,8 @@ struct Outermost {
     instance: EditorInstanceId,
     declared: Option<DockDeclaration>,
     updates: Vec<DockUpdate>,
-    /// The tabs of its dock whose bodies show.
-    visible: Vec<DockTabPath>,
+    /// The tabs of its dock whose bodies show (`Docks::show_outermost`).
+    visible: Vec<u64>,
 }
 
 impl Sent {
@@ -167,6 +167,14 @@ impl Docks {
         }
     }
 
+    /// The dock hosting the outermost instance's shows the bodies of its `tabs` now. It says so
+    /// itself only a frame later (`DockHosted::visible`).
+    pub fn show_outermost(&mut self, tabs: Vec<u64>) {
+        if let Some(outermost) = &mut self.outermost {
+            outermost.visible = tabs;
+        }
+    }
+
     /// What the dock hosting the outermost instance's has to hear since the last call.
     pub fn take_outermost(&mut self) -> Vec<DockUpdate> {
         self.outermost
@@ -177,7 +185,7 @@ impl Docks {
 
     /// Hears what the dock hosting the outermost instance's says of it.
     pub fn hear_outermost(&mut self, messages: Vec<DockMessage>) {
-        let Some(outermost) = &mut self.outermost else {
+        let Some(outermost) = &self.outermost else {
             return;
         };
         let instance = outermost.instance;
@@ -190,8 +198,6 @@ impl Docks {
                         DockHold::Hosted(hosted) => Some(hosted),
                         DockHold::Placing | DockHold::Released => None,
                     };
-                    let visible = hosted.as_ref().map(|hosted| hosted.visible.clone());
-                    outermost.visible = visible.unwrap_or_default();
                     DockUpdate::Hosted(hosted)
                 }
                 DockMessage::Event(told) => DockUpdate::Event(told.event),
@@ -559,7 +565,7 @@ impl Docks {
     pub fn shows_soon(&self, placer: EditorInstanceId, view: ViewId) -> bool {
         let outermost = self.outermost.as_ref();
         outermost.is_some_and(|outermost| {
-            outermost.instance == placer && outermost.visible.contains(&DockTabPath::own(view.0))
+            outermost.instance == placer && outermost.visible.contains(&view.0)
         })
     }
 
@@ -1103,13 +1109,14 @@ impl Docks {
         let Some(record) = children.and_then(|children| children.get_mut(&child)) else {
             return;
         };
-        let tab = DockTabPath::own(record.tab);
+        let tab = record.tab;
         let outermost = self.outermost.as_ref();
         let visible = match outermost.filter(|held| held.instance == placer) {
-            Some(outermost) => Some(&outermost.visible),
-            None => self.hosted.get(&placer).map(|hosted| &hosted.visible),
+            Some(outermost) => outermost.visible.contains(&tab),
+            None => (self.hosted.get(&placer))
+                .is_some_and(|hosted| hosted.visible.contains(&DockTabPath::own(tab))),
         };
-        if visible.is_some_and(|visible| visible.contains(&tab)) {
+        if visible {
             record.placed = false;
             record.let_go = true;
             self.refresh();

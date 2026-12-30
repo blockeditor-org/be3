@@ -8,18 +8,7 @@ fn a_body_in_a_tab_the_root_shows_is_about_to_show_until_its_placer_says_so() {
     docks.set_outermost(ROOT);
     let own = declaration(&[(100, "files"), (101, "notes")]);
     docks.heard("shell", vec![declare(ROOT, Some(own))]);
-    let show = |docks: &mut Docks, tab: u64| {
-        let mut hosted = hosted_by_root();
-        hosted.visible = vec![path(&[], tab)];
-        docks.hear_outermost(vec![DockMessage::Host(DockChildHosted {
-            child: DockChild {
-                instance: ROOT,
-                child: OUTERMOST,
-            },
-            hold: DockHold::Hosted(hosted),
-            tree: 1,
-        })]);
-    };
+    let show = |docks: &mut Docks, tab: u64| docks.show_outermost(vec![tab]);
     let body = |docks: &Docks| docks.resolve(ROOT, &path(&[OUTER_CHILD], 1)).is_some();
     let soon = |docks: &Docks| docks.shows_soon(ROOT, ViewId(100));
 

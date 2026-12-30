@@ -200,6 +200,13 @@ impl Children {
         self.root_dock.placed.clone_from(&placed);
         let (bodies, occluders) = placed;
         self.docks.set_outermost(editor);
+        let tabs = bodies
+            .iter()
+            .filter_map(|body| match &body.placement.content {
+                ChildContent::DockTab(path) => Some(path.tab),
+                _ => None,
+            });
+        self.docks.show_outermost(tabs.collect());
         let placements = ChildPlacements {
             instance: editor,
             view: ViewId::MAIN,
