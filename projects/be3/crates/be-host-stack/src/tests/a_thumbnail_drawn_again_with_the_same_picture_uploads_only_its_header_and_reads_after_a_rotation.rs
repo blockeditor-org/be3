@@ -11,6 +11,7 @@ fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) {
         source,
         nested: Vec::new(),
         app: "be3.text".to_owned(),
+        light: false,
         width: 2,
         height: 1,
     };

@@ -45,6 +45,7 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
         block,
         "be3.counter".to_owned(),
         source.clone(),
+        true,
         4,
         3,
         picture.clone(),
@@ -57,6 +58,7 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
     assert_eq!(kept.picture, picture);
     assert!(kept.current, "it shows the content it was drawn from");
     assert_eq!(kept.app, "be3.counter");
+    assert!(kept.light);
     assert_eq!(read.source, source);
     let _ = std::fs::remove_dir_all(&directory);
 }

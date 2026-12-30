@@ -40,6 +40,7 @@ fn typing_goes_on_while_the_server_is_asked_about_its_block() {
         source: Vec::new(),
         nested: Vec::new(),
         app: "be3.counter".to_owned(),
+        light: false,
         width: 2,
         height: 1,
     };
