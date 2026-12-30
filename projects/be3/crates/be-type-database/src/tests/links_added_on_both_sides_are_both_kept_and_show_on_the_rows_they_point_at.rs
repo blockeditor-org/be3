@@ -67,7 +67,7 @@ fn links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at() 
 
     let unblocked = edited(
         &merged,
-        [blocking.edits(link(login), &[], |row| merged.read(row))],
+        [blocking.edits(link(login), &[], &Made::default(), |row| merged.read(row))],
     );
     assert_eq!(
         unblocked

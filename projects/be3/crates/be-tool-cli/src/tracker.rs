@@ -1387,7 +1387,7 @@ impl<S: ObjectStore> Tracker<S> {
                         true => loaded.database.clone(),
                         false => self.load_plain(inverse.source).await?.0,
                     };
-                    let edit = inverse.edits(target, &wanted, |row| {
+                    let edit = inverse.edits(target, &wanted, &self.made(), |row| {
                         Some((**source.rows.get(row)?).clone())
                     });
                     match inverse.source == database {

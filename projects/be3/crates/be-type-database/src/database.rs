@@ -173,8 +173,8 @@ pub struct DatabaseRow {
     pub values: Map<Uuid, DatabaseValue>,
     pub links: Links,
     pub page: Option<BlockRef>,
-    /// Set as the row is first filled (`DatabaseRow::filled`), and changed by no edit since. None
-    /// for a blank row, or if whoever filled it did not say.
+    /// Set as the row is made, or as something is put in one that does not say
+    /// (`DatabaseRow::filled`): the first of two who do that at once stays.
     pub made: Option<Made>,
 }
 
@@ -248,7 +248,7 @@ impl DatabaseRow {
             .collect()
     }
 
-    /// The edit that has `field` of this row, `row`, hold `cell`, which makes a blank row as `made`
+    /// The edit that has `field` of this row, `row`, hold `cell`, put in it as `made`
     /// says.
     pub fn set_cell(
         &self,
@@ -262,10 +262,10 @@ impl DatabaseRow {
                 Database::set_value(row, field, Some(&value)),
                 self.filled(row, made),
             ),
-            Some(CellValue::Links(links)) => {
+            Some(CellValue::Links(links)) if !links.is_empty() => {
                 (self.set_links(row, field, &links), self.filled(row, made))
             }
-            None => (
+            Some(CellValue::Links(_)) | None => (
                 Database::set_value(row, field, None),
                 self.set_links(row, field, &[]),
             ),
@@ -274,12 +274,12 @@ impl DatabaseRow {
         edit
     }
 
-    /// The edit, along with one that fills this row, `row`, that says it was `made`: none unless it
-    /// is blank.
+    /// The edit, along with one that puts something in this row, `row`, that says it was `made`:
+    /// none if it says so already.
     pub fn filled(&self, row: ObjectId, made: Made) -> Edit {
-        match *self == Self::default() {
-            true => Self::MADE.set(row, &Some(made)).into(),
-            false => Edit::default(),
+        match self.made {
+            None => Self::MADE.set_if(row, &None, &Some(made)).into(),
+            Some(_) => Edit::default(),
         }
     }
 
@@ -424,11 +424,13 @@ impl Inverse {
             .collect();
     }
 
-    /// The edit of its database, whose rows `held` reads, that has `wanted` link to `target`.
+    /// The edit of its database, whose rows `held` reads, that has `wanted` link to `target`,
+    /// put in them as `made` says.
     pub fn edits(
         &self,
         target: RowRef,
         wanted: &[RowRef],
+        made: &Made,
         held: impl Fn(ObjectId) -> Option<DatabaseRow>,
     ) -> Edit {
         let current = self.rows.get(&target.row).cloned().unwrap_or_default();
@@ -440,12 +442,17 @@ impl Inverse {
             .filter(|(link, _)| link.database == self.source)
             .filter_map(|(link, linked)| {
                 let row = ObjectId::from_uuid(link.row);
-                Some(match (linked, self.multiple) {
+                let held = held(row)?;
+                let mut edit = match (linked, self.multiple) {
                     (true, true) => Database::link(row, self.field, target),
                     (false, true) => Database::unlink(row, self.field, target),
-                    (true, false) => held(row)?.set_links(row, self.field, &[target]),
-                    (false, false) => held(row)?.set_links(row, self.field, &[]),
-                })
+                    (true, false) => held.set_links(row, self.field, &[target]),
+                    (false, false) => held.set_links(row, self.field, &[]),
+                };
+                if linked {
+                    edit.0.extend(held.filled(row, made.clone()).0);
+                }
+                Some(edit)
             })
             .flat_map(|edit| edit.0)
             .collect()

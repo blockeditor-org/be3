@@ -784,7 +784,7 @@ impl ViewData {
         if wanted.iter().any(locked) {
             return;
         }
-        let edit = inverse.edits(target, &wanted, |row| {
+        let edit = inverse.edits(target, &wanted, &self.made(), |row| {
             source.read(|rows| rows.read::<DatabaseRow>(row)).ok()?
         });
         if !edit.0.is_empty() {
