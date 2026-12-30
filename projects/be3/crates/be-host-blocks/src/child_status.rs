@@ -183,11 +183,12 @@ fn window_status(
 }
 
 /// An editor a host opened for the root (`open-editor`): its app and editor, and the block it
-/// shows, none for a dialog.
+/// shows with its view block, none for a dialog.
 pub struct OpenedEditor {
     pub app: std::sync::Arc<be_sdk_manifest::AppManifest>,
     pub editor: Uuid,
     pub block: Option<Uuid>,
+    pub view: Option<Uuid>,
 }
 
 impl OpenedEditor {
