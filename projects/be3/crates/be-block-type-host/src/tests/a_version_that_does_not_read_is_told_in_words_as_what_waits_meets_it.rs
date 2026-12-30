@@ -51,7 +51,7 @@ fn a_version_that_does_not_read_is_told_in_words_as_what_waits_meets_it() {
             replicas.settle_outbox((&peer, &shared), false, sent).await;
             assert_eq!(
                 std::mem::take(&mut shared.lock().unwrap().reported),
-                [be_block_content::uncombined("a block", misread)]
+                [be_block_content::uncombined("a block", Some(misread))]
             );
             assert_eq!(peer.pending_commits(block), [local], "it waits");
         }

@@ -129,6 +129,7 @@ impl<H: Host> Replicas<H> {
                 // The server holds what left the outbox: the replica's kept commits among them
                 // are sent. One kept behind the merge stays sending.
                 Ok(_) => {
+                    self.unheld.remove(&block);
                     let mut left = unsent_commits(peer, block);
                     let still = peer.pending_commits(block).into_iter();
                     left.extend(still.flat_map(|commit| as_kept(peer, commit)));
@@ -144,11 +145,32 @@ impl<H: Host> Replicas<H> {
                 // The person discarded the block's edits meanwhile: nothing is left to merge.
                 Err(crate::ClientError::Discarded(_)) => {}
                 Err(error) => match error.misread() {
-                    Some(misread) => H::uncombined(peer, shared, block, misread),
-                    None => H::record(shared, error),
+                    None if !self.gone_twice(peer, block, remote).await => {
+                        H::record(shared, error);
+                    }
+                    misread => H::uncombined(peer, shared, block, misread),
                 },
             }
         }
         merges
+    }
+
+    /// Whether the server has `remote`, the head it answered that `block` has, no longer whole, and
+    /// it answered the same when what waits was last sent: a head replaced since is gone once alone.
+    async fn gone_twice(
+        &mut self,
+        peer: &Peer<H::Store>,
+        block: Uuid,
+        remote: Option<CommitId>,
+    ) -> bool {
+        let Some(head) = remote else {
+            return false;
+        };
+        let held = peer.try_hold(head).await;
+        let gone = matches!(
+            held,
+            Ok(false) | Err(crate::ClientError::MissingObject(_) | crate::ClientError::Tampered(_))
+        );
+        gone && self.unheld.insert(block, head) == Some(head)
     }
 }
