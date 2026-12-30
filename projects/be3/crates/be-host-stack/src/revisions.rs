@@ -13,7 +13,7 @@ use super::{
     calls::{After, LoopAsk, from_loop, in_loop},
     seen::{Edit, Unopened},
     version::Here,
-    worker::{Command, Store, reach_may_change},
+    worker::{Store, reach_may_change},
 };
 
 #[derive(Clone, PartialEq)]
@@ -65,15 +65,19 @@ pub fn load(alias: Uuid, source: Uuid, content_type: Uuid) {
     .unwrap_or_default();
     if wanted {
         super::edit(vec![Edit::Requested(alias)]);
-        super::send(Command::PreviewChild {
-            alias,
-            source,
-            content_type,
-        });
+        let ask = LoopAsk::on("preview child", source);
+        drop(from_loop(ask, async move |here, reply| {
+            let (peer, shared) = (Arc::clone(here.peer), Arc::clone(here.shared));
+            here.tasks.spawn(async move {
+                load_child(&peer, &shared, alias, source, content_type).await;
+                reply.send(Ok(()));
+                crate::changes::wake();
+            });
+        }));
     }
 }
 
-pub(super) async fn load_child(
+async fn load_child(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
     alias: Uuid,
