@@ -7,6 +7,7 @@ fn revision(commit: u8, current: bool) -> Revision {
         commit: [commit; 32],
         time: 1_800_000_000_000 + i64::from(commit) * 1_000,
         current,
+        name: None,
     }
 }
 

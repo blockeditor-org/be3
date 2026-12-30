@@ -29,6 +29,7 @@ fn list(fixture: &mut Fixture, block: Uuid, commits: &[u8]) {
             commit: [*commit; 32],
             time: 1_800_000_000_000 + i64::from(*commit) * 1_000,
             current: Some(commit) == commits.last(),
+            name: None,
         })
         .collect();
     fixture.test.answer(reply, Ok(whole(revisions)));

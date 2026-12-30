@@ -32,4 +32,8 @@ fn an_older_version_restored_while_the_server_is_silent_keeps_the_edit_before_it
     wait_for_count(block, 5);
     flush_and_send();
     assert!(a_version_holds(block, 7));
+    let history = runtime().block_on(revisions::list(block));
+    let history = history.expect("history is listed").into_iter();
+    let names: Vec<String> = history.filter_map(|entry| entry.name).collect();
+    assert_eq!(names, ["Before restoring"]);
 }

@@ -256,7 +256,7 @@ impl ListedRevisions {
                     revisions: now
                         .iter()
                         .filter(|revision| before.get(&revision.commit) != Some(*revision))
-                        .copied()
+                        .cloned()
                         .collect(),
                     removed: before
                         .into_keys()

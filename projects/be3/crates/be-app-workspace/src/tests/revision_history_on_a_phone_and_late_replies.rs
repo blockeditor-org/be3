@@ -22,6 +22,7 @@ fn revision_history_on_a_phone_and_late_replies() {
             commit: [3; 32],
             time: 1_800_000_000_000,
             current: true,
+            name: None,
         }])),
     );
     fixture.settle();

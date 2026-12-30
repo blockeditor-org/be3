@@ -26,6 +26,7 @@ fn revision(commit: u8, seconds: i64, current: bool) -> Revision {
         commit: [commit; 32],
         time: 1_800_000_000_000 + seconds * 1_000,
         current,
+        name: None,
     }
 }
 
@@ -104,8 +105,11 @@ fn a_save_adds_one_revision_row_from_what_changed() {
         let node = row(&fixture, commit).expect("each revision is listed");
         find_text(&document, node, words, Match::Contains).is_some()
     };
-    assert!(says(3, "· Current"), "the new revision is current");
-    assert!(!says(2, "·") && !says(1, "·"), "the others are not");
+    assert!(says(3, "Current"), "the new revision is current");
+    assert!(
+        !says(2, "Current") && !says(1, "Current"),
+        "the others are not"
+    );
     let top = |commit| {
         fixture
             .test

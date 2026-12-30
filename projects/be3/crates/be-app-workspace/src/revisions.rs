@@ -141,7 +141,7 @@ impl RevisionHistory {
                                 rows.remove(commit);
                             }
                             for revision in &page.revisions {
-                                rows.set(revision.commit, *revision);
+                                rows.set(revision.commit, revision.clone());
                             }
                         } else {
                             // Not after what the rows hold: list it whole.
@@ -324,8 +324,7 @@ impl RevisionHistory {
     }
 }
 
-/// About how tall a revision's row is with the space below it, which the list estimates the
-/// rows it has not built by.
+/// About how tall a revision's row is, which the list estimates the rows it has not built by.
 const REVISION_ROW: Size = Size::Custom(40.0);
 
 /// Empties `rows`: no block's revisions are shown.
@@ -437,28 +436,38 @@ fn RevisionHistoryPanel(history: RevisionHistory, of: TabId) -> NodeId {
                             let commit = key.get();
                             history.rows.try_get(&commit).map(|row| row.get())
                         });
-                        let label = create_memo(move || row.with(|row| row.map(|entry| {
-                            let date = revision_time(entry.time);
-                            format!("{date}{}", if history.previewed.is_selected(&Some(entry.commit)) { " · Preview" } else if entry.current { " · Current" } else { "" })
-                        }).unwrap_or_default()));
+                        // Its name, or else when it was saved, over the rest.
+                        let words = create_memo(move || row.with(|row| {
+                            let Some(entry) = row else {
+                                return Default::default();
+                            };
+                            let state = if history.previewed.is_selected(&Some(entry.commit)) {
+                                Some("Preview")
+                            } else {
+                                entry.current.then_some("Current")
+                            };
+                            let state = state.map(str::to_owned);
+                            let time = revision_time(entry.time);
+                            let mut words = (entry.name.iter().cloned()).chain([time]).chain(state);
+                            (words.next().unwrap_or_default(), words.collect::<Vec<_>>().join(" · "))
+                        }));
                         view! {
-                            <Frame padding={Padding::ZERO.bottom(Space::Md)}>
-                                <Button
-                                    label
-                                    disabled={stale}
-                                    @test_id={move || format!("workspace.revision.{}", revision_key(&key.get()))}
-                                    on_click={move || {
-                                        if let Some(revision) = row.get_untracked() {
-                                            history.choose(revision);
-                                            if workspace.phone().get_untracked() {
-                                                // Not back to it, which would close the history
-                                                // and with it the preview.
-                                                workspace.layout().show(&of);
-                                            }
+                            <ActionRow
+                                label={move || words.with(|(label, _)| label.clone())}
+                                detail={move || words.with(|(_, detail)| detail.clone())}
+                                disabled={stale}
+                                @test_id={move || format!("workspace.revision.{}", revision_key(&key.get()))}
+                                on_click={move || {
+                                    if let Some(revision) = row.get_untracked() {
+                                        history.choose(revision);
+                                        if workspace.phone().get_untracked() {
+                                            // Not back to it, which would close the history
+                                            // and with it the preview.
+                                            workspace.layout().show(&of);
                                         }
-                                    }}
-                                />
-                            </Frame>
+                                    }
+                                }}
+                            />
                         }
                     }</VirtualList>
                 </Loading>
