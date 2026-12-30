@@ -11,6 +11,11 @@ async fn commits_not_on_a_branch_are_refused() {
     let never = running.request("GET", &path).await;
     assert_eq!(never.status, "HTTP/1.1 404 Not Found");
     assert_eq!(never.json(), serde_json::json!({}));
+
+    *running.fake.unreached.lock().unwrap() = true;
+    let unreached = running.request("POST", &path).await;
+    assert_eq!(unreached.status, "HTTP/1.1 503 Service Unavailable");
+    assert_eq!(unreached.json()["error"], "GitHub is away");
     assert!(running.built().is_empty());
 
     running.stop().await;

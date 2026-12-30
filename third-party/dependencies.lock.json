@@ -97,8 +97,8 @@
   "build-helper": {
     "files": {
       "": {
-        "sha256": "24dc65cafbbbc149ada70d495c6a0912c950c988fe36c591636e9e7791f5d4a8",
-        "size": 7442472
+        "sha256": "97a8bda8ec755260f851047b45505a763d432ea023278128c472ee59e8e180f5",
+        "size": 7556824
       }
     },
     "version": "2026-12-30"

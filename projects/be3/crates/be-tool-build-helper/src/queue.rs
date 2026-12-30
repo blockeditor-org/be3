@@ -15,10 +15,18 @@ pub trait Backend: Send + Sync + 'static {
     /// What the build of `commit` published, if it still is.
     fn published(&self, commit: &str) -> Option<Manifest>;
 
-    fn allowed(&self, commit: &str) -> Result<(), String>;
+    fn allowed(&self, commit: &str) -> Result<(), Refused>;
 
     /// Builds and publishes `commit`.
     fn build(&self, commit: &str, log: &Log) -> Result<(), String>;
+}
+
+/// Why a commit is not built.
+pub enum Refused {
+    /// It cannot be.
+    Never(String),
+    /// Whether it can be is not known now.
+    Later(String),
 }
 
 /// A build that is not published: one waiting, running or failed.
@@ -48,7 +56,7 @@ pub struct Builds {
 
 pub enum Asked {
     Status(Status),
-    Refused(String),
+    Refused(Refused),
 }
 
 /// How long a read of a build with nothing new waits while it is queued or running.
@@ -100,9 +108,10 @@ impl Builds {
                 manifest: Some(self.backend.published(commit)?),
                 error: None,
                 log: String::new(),
-                length: fs::metadata(self.log_path(commit)).map_or(0, |log| log.len()),
+                length: 0,
             },
         };
+        // Only a build that is not published has a log.
         let mut log = match status.length > from {
             true => read_range(&self.log_path(commit), from, status.length).unwrap_or_default(),
             false => Vec::new(),
@@ -143,7 +152,7 @@ impl Builds {
         }
         match self.known(commit, 0) {
             Some(status) => Asked::Status(status),
-            None => Asked::Refused("the build could not be queued".to_owned()),
+            None => Asked::Refused(Refused::Later("The build could not be queued.".to_owned())),
         }
     }
 
@@ -195,6 +204,7 @@ impl Builds {
                 match result {
                     Ok(()) => {
                         inner.builds.remove(&commit);
+                        let _ = fs::remove_file(self.log_path(&commit));
                     }
                     Err(error) => {
                         let entry = inner.builds.get_mut(&commit).unwrap();
@@ -223,7 +233,7 @@ pub struct Log {
 }
 
 impl Log {
-    fn open(builds: Arc<Builds>, commit: String) -> io::Result<Self> {
+    pub(crate) fn open(builds: Arc<Builds>, commit: String) -> io::Result<Self> {
         let file = fs::File::create(builds.log_path(&commit))?;
         Ok(Self {
             builds,
