@@ -5,4 +5,4 @@ use be_sdk_api::{
     ops::{decode, encode},
 };
 
-mod the_hosts_initial_and_changed_preferences_reach_the_app;
+mod the_hosts_initial_and_changed_surroundings_reach_the_app;

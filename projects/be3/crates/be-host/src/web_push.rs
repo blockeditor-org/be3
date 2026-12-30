@@ -121,7 +121,8 @@ fn error_text(error: &JsValue) -> String {
 
 /// Reads this browser's state (`bePush.state`) into the host's.
 async fn refresh() {
-    use be_host_base::push_device::{PushDevice, set_state};
+    use be_host_base::push_device::set_state;
+    use be_lib_ui_types::PushDevice;
     let state = match call("state").await.ok().and_then(|state| state.as_string()) {
         Some(state) => match state.as_str() {
             "on" => PushDevice::On,

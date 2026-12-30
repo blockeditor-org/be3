@@ -1,14 +1,12 @@
 //! Whether this device shows notifications pushed to it (projects/be3/guides/blocks/server.md,
-//! "Notifications"): the state apps watch and the switch they turn. A host that can receive
+//! "Notifications"): the state the settings show and the switch they turn. A host that can receive
 //! pushes (the web build, and Android through UnifiedPush) installs a `Handler` and keeps the
 //! state; every other host leaves it `Unsupported`.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-/// Whether this device shows notifications, as the stack's instance hears it too
-/// (`Lifecycle::PushDevice`).
-pub use be_wasm_host_types::PushDeviceState as PushDevice;
+use be_lib_ui_types::PushDevice;
 
 /// Turns pushes on or off and answers with the browser's refusal as text.
 pub type Handler = Rc<dyn Fn(bool, Box<dyn FnOnce(Result<(), String>)>)>;
@@ -26,20 +24,9 @@ pub fn state() -> PushDevice {
     STATE.with(Cell::get)
 }
 
-/// Publishes the state to the apps that watch it (`PushDeviceWatch`): once as the host starts,
-/// and again whenever `set_state` changes it.
-pub fn publish() {
-    crate::watches::publish::<be_sdk_api::PushDeviceWatch>(&match state() {
-        PushDevice::Unsupported => None,
-        PushDevice::Off => Some(be_sdk_api::PushDevice::Off),
-        PushDevice::On => Some(be_sdk_api::PushDevice::On),
-        PushDevice::Denied => Some(be_sdk_api::PushDevice::Denied),
-    });
-}
-
+/// Keeps the state, which the host says of the device in its next frame (`HostDevice::push`).
 pub fn set_state(state: PushDevice) {
     if STATE.with(|held| held.replace(state)) != state {
-        publish();
         crate::host::wake();
     }
 }
@@ -51,6 +38,3 @@ pub fn set(on: bool, reply: Box<dyn FnOnce(Result<(), String>)>) {
         None => reply(Err("This device cannot show notifications.".to_owned())),
     }
 }
-
-#[cfg(test)]
-mod tests;

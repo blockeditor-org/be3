@@ -83,7 +83,7 @@ impl Host {
                 time: u64::try_from(time.as_nanos()).expect("a short time"),
                 wall_clock: 0,
                 utc_offset: 0,
-                preferences: Vec::new(),
+                device: Default::default(),
                 windows: vec![ShownWindow {
                     window: None,
                     size: WindowSize {

@@ -560,10 +560,7 @@ impl Told {
         match change {
             Lifecycle::Hurried => self.hurried = true,
             Lifecycle::Unhurried => self.hurried = false,
-            Lifecycle::Rest { .. }
-            | Lifecycle::PushDevice(_)
-            | Lifecycle::Preferences { .. }
-            | Lifecycle::SavesHeld(_) => {
+            Lifecycle::Rest { .. } | Lifecycle::Device(_) | Lifecycle::SavesHeld(_) => {
                 self.device
                     .retain(|told| std::mem::discriminant(told) != std::mem::discriminant(&change));
                 self.device.push(change);

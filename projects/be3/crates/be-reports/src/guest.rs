@@ -121,7 +121,7 @@ impl Root {
             .map_err(|error| format!("the host has no reports: {error:?}"))?;
         let seen = first.generation;
         be_sdk_root::settings::go_by_kept(&first.kept);
-        beui.set_preferences(be_sdk_root::settings::preferences(&request.preferences));
+        beui.set_preferences(be_sdk_root::settings::preferences(request.device));
         let made = Rc::<Cell<Option<Shown>>>::default();
         let makes = Rc::clone(&made);
         let waker = self.0.waker.clone();
@@ -223,7 +223,7 @@ impl Root {
             Duration::from_nanos(request.wall_clock),
         );
         let shown = *shown;
-        let preferences = be_sdk_root::settings::preferences(&request.preferences);
+        let preferences = be_sdk_root::settings::preferences(request.device);
         let offset = request.utc_offset;
         if beui.set_preferences(preferences) || self.0.utc_offset.replace(offset) != offset {
             surface.enter(|| shown.utc_offset.set(offset));

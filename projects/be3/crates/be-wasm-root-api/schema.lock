@@ -114,7 +114,7 @@ struct FrameRequest
   1 time
   2 wall_clock
   3 utc_offset
-  4 preferences
+  4 retired preferences
   5 retired window
   6 retired describe
   7 retired phone
@@ -125,6 +125,7 @@ struct FrameRequest
   12 windows
   13 reports
   14 displays
+  15 device
 
 struct FramesFrameArgs
   1 request

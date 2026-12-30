@@ -1,6 +1,6 @@
 //! An app's lifecycle as its host sees it: starting, running, shutting down, and failing when
 //! it takes too long at either end.
-use be_sdk_api::{Hello, HelloAccepted, Preferences, SurfaceSpec, SurfaceSupport};
+use be_sdk_api::{Hello, HelloAccepted, SurfaceSpec, SurfaceSupport, Surroundings};
 
 const LIFECYCLE_TIMEOUT_MILLISECONDS: u64 = 5_000;
 
@@ -65,7 +65,7 @@ impl Session {
         self.deadline = Some(now_milliseconds + LIFECYCLE_TIMEOUT_MILLISECONDS);
     }
 
-    pub fn connect(&mut self, hello: &Hello, preferences: Preferences) -> HelloAccepted {
+    pub fn connect(&mut self, hello: &Hello, surroundings: Surroundings) -> HelloAccepted {
         if self.state != SessionState::Starting {
             self.fail(SessionFailure::Protocol(
                 "the app connected twice".to_owned(),
@@ -81,7 +81,7 @@ impl Session {
         HelloAccepted {
             host_name: self.host_name.clone(),
             surface: self.granted,
-            preferences,
+            surroundings,
         }
     }
 

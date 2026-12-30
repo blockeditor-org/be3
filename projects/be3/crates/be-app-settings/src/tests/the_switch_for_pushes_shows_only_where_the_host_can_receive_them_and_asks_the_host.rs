@@ -1,6 +1,6 @@
 use super::*;
-use be_sdk_api::PushDeviceWatch;
-use be_sdk_beui::PushDevice;
+use be_sdk_api::DeviceWatch;
+use be_sdk_beui::{HostDevice, PushDevice};
 
 #[test]
 fn the_switch_for_pushes_shows_only_where_the_host_can_receive_them_and_asks_the_host() {
@@ -12,7 +12,7 @@ fn the_switch_for_pushes_shows_only_where_the_host_can_receive_them_and_asks_the
         "a host that cannot receive pushes offers no switch"
     );
 
-    settings.set_watched::<PushDeviceWatch>(&Some(PushDevice::Off));
+    settings.set_watched::<DeviceWatch>(&with_push(PushDevice::Off));
     settings.run();
     assert!(settings.shown("settings.push-device"));
     settings.snapshot("push_switch_off");
@@ -22,14 +22,14 @@ fn the_switch_for_pushes_shows_only_where_the_host_can_receive_them_and_asks_the
     settings.settle();
     assert_eq!(settings.take_push_device_requests(), [true]);
 
-    settings.set_watched::<PushDeviceWatch>(&Some(PushDevice::On));
+    settings.set_watched::<DeviceWatch>(&with_push(PushDevice::On));
     settings.run();
     settings.reveal("settings.push-device");
     settings.click("settings.push-device");
     settings.settle();
     assert_eq!(settings.take_push_device_requests(), [false]);
 
-    settings.set_watched::<PushDeviceWatch>(&Some(PushDevice::Denied));
+    settings.set_watched::<DeviceWatch>(&with_push(PushDevice::Denied));
     settings.run();
     settings.reveal("settings.push-device");
     settings.click("settings.push-device");
@@ -39,4 +39,11 @@ fn the_switch_for_pushes_shows_only_where_the_host_can_receive_them_and_asks_the
         "a refused permission can only be undone in the browser"
     );
     settings.snapshot("push_switch_denied");
+}
+
+fn with_push(push: PushDevice) -> HostDevice {
+    HostDevice {
+        push,
+        ..Default::default()
+    }
 }

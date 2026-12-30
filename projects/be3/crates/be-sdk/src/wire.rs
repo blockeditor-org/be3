@@ -7,9 +7,9 @@ use be_sdk_api::Fonts;
 use be_sdk_api::Hello;
 use be_sdk_api::HelloAccepted;
 use be_sdk_api::Opening;
-use be_sdk_api::Preferences;
 use be_sdk_api::PresentCommit;
 use be_sdk_api::ScreenRequest;
+use be_sdk_api::Surroundings;
 use be_sdk_api::app::exports::Guest;
 use be_sdk_api::app::exports::GuestEditor;
 use be_sdk_api::debug::debug::guest as debug;
@@ -38,8 +38,7 @@ pub(crate) type EditorCall = Box<dyn FnOnce(&mut EditorSession)>;
 
 pub(crate) enum Delivery {
     Accepted(HelloAccepted),
-    Preferences(Preferences),
-    UtcOffset(i32),
+    Surroundings(Surroundings),
     Fonts(Fonts),
     Screens(Vec<ScreenRequest>),
     Configure(u64),
@@ -82,8 +81,7 @@ impl Delivery {
     pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Accepted(_) => "an acceptance",
-            Self::Preferences(_) => "preferences",
-            Self::UtcOffset(_) => "a UTC offset",
+            Self::Surroundings(_) => "surroundings",
             Self::Fonts(_) => "fonts",
             Self::Screens(_) => "screens",
             Self::Configure(_) => "a configure",
@@ -189,12 +187,8 @@ impl Shared {
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) fn watch(&self) {
         let wire = self.clone();
-        follow(host::preferences(), move |preferences| {
-            wire.push(Delivery::Preferences(preferences));
-        });
-        let wire = self.clone();
-        follow(host::utc_offset(), move |seconds| {
-            wire.push(Delivery::UtcOffset(seconds))
+        follow(host::surroundings(), move |surroundings| {
+            wire.push(Delivery::Surroundings(surroundings));
         });
         let wire = self.clone();
         follow(host::fonts(), move |fonts| {

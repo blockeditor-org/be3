@@ -1623,7 +1623,6 @@ dependencies = [
  "be-sdk-api",
  "be-wasm-capabilities-api",
  "be-wasm-host",
- "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-panic",
  "be-wasm-root-api",

@@ -15,7 +15,7 @@ fn describe(root: &mut Root, time: u64, tree: &mut HashMap<NodeId, Node>) -> boo
                 time,
                 wall_clock: 0,
                 utc_offset: 0,
-                preferences: Default::default(),
+                device: Default::default(),
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: window(),

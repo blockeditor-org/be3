@@ -1,4 +1,4 @@
-use be_sdk_api::RoleWatch;
+use be_sdk_api::{AccountStanding, StandingWatch};
 use be_sdk_beui::{AccessLevel, AccountRole, BlockCommand, BlockInfo, BlockParent, BlockQuery};
 
 use super::*;
@@ -32,9 +32,10 @@ fn leave_is_offered_on_a_phone_but_never_to_an_administrator() {
         "leaving what was shared asks the host to take this account off it"
     );
 
-    fixture
-        .test
-        .set_watched::<RoleWatch>(&Some(AccountRole::Administrator));
+    fixture.test.set_watched::<StandingWatch>(&AccountStanding {
+        role: Some(AccountRole::Administrator),
+        ..Default::default()
+    });
     fixture.settle();
     fixture.test.click(&more);
     fixture.settle();

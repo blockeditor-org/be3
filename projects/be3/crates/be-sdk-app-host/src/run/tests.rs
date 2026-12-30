@@ -11,7 +11,7 @@ mod what_is_sent_asks_for_a_frame_and_waits_for_the_session;
 mod what_is_sent_is_taken_in_once_a_frame_asked_for_after_it_is_drawn;
 
 fn running() -> Run<()> {
-    let mut run = Run::new(Session::new("Test", None), Preferences::default());
+    let mut run = Run::new(Session::new("Test", None), Surroundings::default());
     connect(&mut run);
     run
 }
@@ -28,6 +28,6 @@ fn connect(run: &mut Run<()>) {
             },
             surface: SurfaceSupport::None,
         },
-        run.preferences(),
+        run.surroundings(),
     );
 }

@@ -11,7 +11,6 @@ be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
-be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-sdk-api = { path = "../be-sdk-api" }
 rusqlite = { workspace = true, features = ["bundled"] }
 be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }

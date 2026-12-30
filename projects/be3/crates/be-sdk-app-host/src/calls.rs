@@ -15,9 +15,9 @@ use be_sdk_api::Hello;
 use be_sdk_api::LayoutCommit;
 use be_sdk_api::Opening;
 use be_sdk_api::PickedBlock;
-use be_sdk_api::Preferences;
 use be_sdk_api::ScreenLayout;
 use be_sdk_api::ScreenRequest;
+use be_sdk_api::Surroundings;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::shell_types::ChildCreation;
 use be_sdk_api::shell_types::EditorEvent;
@@ -37,8 +37,7 @@ pub enum Outbound {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum AppCall {
-    Preferences(Preferences),
-    UtcOffset(i32),
+    Surroundings(Surroundings),
     Fonts(Fonts),
     Screens(Vec<ScreenRequest>),
     Configure(u64),
@@ -92,8 +91,7 @@ impl AppCall {
         // No wildcard: a call added to the protocol says here whether it comes with one.
         match self {
             Self::Input(_) => true,
-            Self::Preferences(_)
-            | Self::UtcOffset(_)
+            Self::Surroundings(_)
             | Self::Fonts(_)
             | Self::Screens(_)
             | Self::Configure(_)

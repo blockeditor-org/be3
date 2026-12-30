@@ -12,7 +12,7 @@ fn drawn(app: &mut HeadlessApp) {
             format: SurfaceFormat::Rgba8Unorm,
             render: false,
         }),
-        preferences: be_sdk_api::Preferences::default(),
+        surroundings: be_sdk_api::Surroundings::default(),
     })
     .unwrap();
     app.draw_frame(0, 0).unwrap();

@@ -339,7 +339,7 @@ impl SimHost {
                 time: nanos(self.now),
                 wall_clock: nanos(wall),
                 utc_offset: 0,
-                preferences: Default::default(),
+                device: Default::default(),
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: WINDOW,

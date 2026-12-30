@@ -335,7 +335,6 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
     let mut platform = host_platform::Platform::new(host_state);
     platform.data_dir = PathBuf::from(WEB_DATA_DIR);
     platform._unkept = Some(unkept);
-    be_host_base::push_device::publish();
     // What the page's query says that the host does not know (`automation`) is the root's, as the
     // command line's is. None of it is logged, as an address may hold what is not meant for one.
     let mut given = Vec::new();

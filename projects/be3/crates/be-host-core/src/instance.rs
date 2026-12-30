@@ -285,7 +285,7 @@ impl InstanceCore {
             return;
         }
         if let Some(config) = state.stack_config(DATA.into()) {
-            state.publish_open();
+            state.publish_standing();
             be_host_stack::start(config);
         }
         // The session it shows, once the stack lists its block; none while the person chooses

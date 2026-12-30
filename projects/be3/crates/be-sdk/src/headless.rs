@@ -1,6 +1,6 @@
 use be_sdk_api::{
-    AppInput, EditorInstanceId, Fonts, Hello, HelloAccepted, LayoutCommit, Opening, Preferences,
-    ScreenLayout, ScreenPlacement, ScreenRequest, ops::guest::Executor,
+    AppInput, EditorInstanceId, Fonts, Hello, HelloAccepted, LayoutCommit, Opening, ScreenLayout,
+    ScreenPlacement, ScreenRequest, Surroundings, ops::guest::Executor,
 };
 
 use crate::{
@@ -72,8 +72,8 @@ impl HeadlessApp {
         self.receive(Delivery::Accepted(accepted))
     }
 
-    pub fn set_preferences(&mut self, preferences: Preferences) -> Result<(), String> {
-        self.receive(Delivery::Preferences(preferences))
+    pub fn set_surroundings(&mut self, surroundings: Surroundings) -> Result<(), String> {
+        self.receive(Delivery::Surroundings(surroundings))
     }
 
     pub fn set_fonts(&mut self, fonts: Fonts) -> Result<(), String> {

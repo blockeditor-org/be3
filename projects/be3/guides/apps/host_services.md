@@ -171,8 +171,8 @@ Notes on particular calls:
   workspace's block menu offers them (Notifications: All, Mentions only, Off),
   showing a change until the host answers and going back if it refuses.
   `BeuiTest::take_announced` records what the editor's log entries announced.
-- `Account::set_push_device(on)` turns pushes to this device on or off and `Account::push_device` follows it
-  (none on a host that cannot receive them, which is every host but the web build and Android); turning
+- `Account::set_push_device(on)` turns pushes to this device on or off and `Account::device`'s `push` follows
+  it (`Unsupported` on a host that cannot receive them, which is every host but the web build and Android); turning
   them on asks for the person's permission, so call it from their press. The settings list's
   "Notifications" switch is its one user (projects/be3/guides/running/web.md, push notifications).
 - `be_sdk::shell::Shell` (share dialog, contacts, mutes, show and dialog requests, closing
@@ -377,14 +377,15 @@ grants it only where the session's block opens in one of the editors a session
 opens in (be-sdk-root's `session_kind`, `SESSION_EDITORS`), and the host takes
 it as granted; an instance that stops being it has what it held of them ended.
 
-The watches the stack publishes itself (be-host-core: contacts, role, link base,
+The watches the stack publishes itself (be-host-core: contacts, the account's standing,
 storage, mutes) are no grant's: whichever process serves the editor answers
 them, and reads what the editors it serves for a root watch and call of them
-(`served_app::ServedWatching`). The device's push state (`PushDeviceWatch`) is
-the host's: the handler its platform installs (`push_device::install`) keeps
-it, and under a root the host tells it to the stack's instance as a lifecycle
-change (`Lifecycle::PushDevice`, through `host.lifecycle`), which publishes it
-to the editors it serves.
+(`served_app::ServedWatching`). What the host says of the device
+(`HostDevice`: the platform's preferences and the inspector's, whether it draws
+effects, and the push state the handler its platform installs keeps,
+`push_device::install`) comes to the root with each frame, which tells the
+stack's instance as it changes (`Lifecycle::Device`), and that publishes it to
+the editors it serves (`DeviceWatch`).
 
 ## Platform services through the root
 
