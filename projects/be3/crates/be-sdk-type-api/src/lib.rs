@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 pub use be_block_commit::{CommitId, Run};
 pub use be_block_protocol::{ClientId, Participant, SessionState};
 pub use be_block_session::Resume;
-pub use be_wasm_ops::{self as ops, OpError, OpId, Outlets, Reply, Ticket};
+pub use be_wasm_ops::{self as ops, OpError, OpId, Reply, Ticket};
 pub use uuid::Uuid;
 
 /// The shapes a host and a type module share.
@@ -497,10 +497,10 @@ pub mod host {
 
     pub trait Host {
         /// The frame clock in milliseconds. The module starts it once; the host
-        /// yields the time whenever it moved, ahead of any other frame. The module
-        /// never reads a clock of its own, so a test moves time by yielding.
-        #[standing]
-        fn clock() -> Stream<u64>;
+        /// yields the time as it is whenever it moved since the module took the last
+        /// in, ahead of any other frame. The module never reads a clock of its own, so
+        /// a test moves time by yielding.
+        fn clock() -> Watch<u64>;
         /// Resolves once the clock reached `at`, after the host yielded that time.
         /// The module cancels it when it wants to wake at another time.
         #[standing]

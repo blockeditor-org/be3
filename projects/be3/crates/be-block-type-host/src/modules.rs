@@ -16,20 +16,19 @@ use be_sdk_type_api::ClientId;
 use be_sdk_type_api::Description;
 use be_sdk_type_api::Failure;
 use be_sdk_type_api::Loaded;
-use be_sdk_type_api::Outlets;
 use be_sdk_type_api::Plain;
 use be_sdk_type_api::PlainFile;
 use be_sdk_type_api::SessionTag;
 use be_sdk_type_api::TypeInfo;
 use be_sdk_type_api::Written;
 use be_sdk_type_api::host::embed::Call;
-use be_sdk_type_api::ops::Backlog;
 use be_sdk_type_api::ops::Connection;
 use be_sdk_type_api::ops::Incoming;
 use be_sdk_type_api::ops::OpError;
 use be_sdk_type_api::ops::OpId;
 use be_sdk_type_api::ops::Outcome;
 use be_sdk_type_api::ops::Side;
+use be_sdk_type_api::ops::watch::Watch;
 use be_sdk_type_api::replicas::embed as replicas;
 use be_sdk_type_api::{Reply, Ticket};
 use be_wasm_guest_abi::Guest;
@@ -202,7 +201,7 @@ struct Module {
     source: Source,
     worker: Option<Worker<Boxed>>,
     connection: Connection,
-    clock: Outlets<()>,
+    clock: Watch<u64>,
     ticked: Option<u64>,
     sleeping: Option<(u64, Reply<()>)>,
     /// When the module's soonest timer that keeps a block in step comes due (`in-step-at`).
@@ -224,7 +223,7 @@ impl Module {
         let due = self.sleeping.as_ref().is_some_and(|(at, _)| *at <= now);
         if due || self.ticked.is_none_or(|ticked| ticked < now) {
             self.ticked = Some(self.ticked.map_or(now, |ticked| ticked.max(now)));
-            let _ = self.clock.send(&mut self.connection, &now, |_| true);
+            self.clock.change(&mut self.connection, |_| now);
         }
         if due && let Some((_, reply)) = self.sleeping.take() {
             reply.send(&mut self.connection, &());
@@ -508,7 +507,7 @@ impl Modules {
                     source,
                     worker: None,
                     connection: Connection::new(Side::Host),
-                    clock: Outlets::default(),
+                    clock: Watch::default(),
                     ticked: None,
                     sleeping: None,
                     in_step: None,
@@ -578,7 +577,7 @@ impl Modules {
         held.generation += 1;
         held.hello = false;
         held.ticked = None;
-        held.clock = Outlets::default();
+        held.clock = Watch::default();
         held.sleeping = None;
         held.in_step = None;
         held.connection = Connection::new(Side::Host);
@@ -946,11 +945,9 @@ impl Modules {
                         let (op, parent) = (started.op, started.parent);
                         match Call::accept(&mut held.connection, started) {
                             Some(Call::Clock { stream }) => {
-                                let now = clock_now;
-                                held.ticked = Some(now);
-                                held.clock = Outlets::default();
-                                held.clock.insert(stream, (), Backlog::Latest);
-                                let _ = held.clock.send(&mut held.connection, &now, |_| true);
+                                held.ticked = Some(clock_now);
+                                held.clock.hold(|_| clock_now);
+                                held.clock.opened(&mut held.connection, stream.op());
                             }
                             Some(Call::SleepUntil { reply, at }) => {
                                 if let Some((_, before)) = held.sleeping.replace((at, reply)) {
@@ -982,17 +979,15 @@ impl Modules {
                             && let Some((_, reply)) = held.sleeping.take()
                         {
                             reply.fail(&mut held.connection, OpError::Canceled);
-                        } else if held
-                            .clock
-                            .end(&mut held.connection, op, Some(OpError::Canceled))
-                            .is_none()
-                        {
+                        } else if held.clock.is(op) {
+                            held.clock.closed(op);
+                            let canceled = Outcome::Err(OpError::Canceled);
+                            held.connection.complete(op, canceled);
+                        } else {
                             heard.push((module, Heard::Canceled { op }));
                         }
                     }
-                    Incoming::Credited { op } => {
-                        held.clock.credited(&mut held.connection, op);
-                    }
+                    Incoming::Credited { .. } => held.clock.tell(&mut held.connection),
                     Incoming::Yielded { .. } => {}
                 }
             }

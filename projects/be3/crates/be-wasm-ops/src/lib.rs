@@ -1,6 +1,6 @@
 use std::{
     cell::Cell,
-    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     fmt,
     marker::PhantomData,
     sync::{Arc, Mutex, PoisonError},
@@ -23,6 +23,8 @@ pub mod ids;
 pub mod net;
 
 pub mod open;
+
+pub mod watch;
 
 pub type OpId = u64;
 
@@ -936,132 +938,61 @@ impl<T: Encode> Producer<T> {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub enum Backlog {
-    Latest,
-    Queue(usize),
-}
-
-struct Outlet<K> {
-    route: K,
-    backlog: Backlog,
-    behind: VecDeque<Arc<Carried>>,
-}
-
-/// Streams of one kind of item, routed by `K`.
-pub struct Outlets<K> {
-    outlets: HashMap<OpId, Outlet<K>>,
+/// A stream whose reader may fall behind: what it has no room for yet waits here.
+pub struct Outlet<T> {
+    stream: Producer<T>,
+    behind: VecDeque<Carried>,
     behind_bytes: usize,
+    max_behind: usize,
     max_behind_bytes: usize,
 }
 
-impl<K> Default for Outlets<K> {
-    fn default() -> Self {
-        Self::within(usize::MAX)
-    }
-}
-
-impl<K> Outlets<K> {
-    /// Outlets that together hold back at most `max_behind_bytes` of items waiting for credit;
-    /// a send that would hold back more fails as a full queue does.
-    pub fn within(max_behind_bytes: usize) -> Self {
+impl<T> Outlet<T> {
+    /// Holds back at most `max_behind` items, of `max_behind_bytes` in all.
+    pub fn new(stream: Producer<T>, max_behind: usize, max_behind_bytes: usize) -> Self {
         Self {
-            outlets: HashMap::new(),
+            stream,
+            behind: VecDeque::new(),
             behind_bytes: 0,
+            max_behind,
             max_behind_bytes,
         }
     }
 
-    /// Bytes of items held back across every outlet.
-    pub fn behind_bytes(&self) -> usize {
-        self.behind_bytes
+    pub fn op(&self) -> OpId {
+        self.stream.op
     }
 
-    pub fn insert<T>(&mut self, producer: Producer<T>, route: K, backlog: Backlog) {
-        let outlet = Outlet {
-            route,
-            backlog,
-            behind: VecDeque::new(),
-        };
-        self.outlets.insert(producer.op, outlet);
-    }
-
-    pub fn len(&self) -> usize {
-        self.outlets.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.outlets.is_empty()
-    }
-
-    pub fn routes(&self) -> impl Iterator<Item = (OpId, &K)> {
-        self.outlets.iter().map(|(op, outlet)| (*op, &outlet.route))
-    }
-
-    pub fn send<T: Encode>(
-        &mut self,
-        connection: &mut Connection,
-        item: &T,
-        mut to: impl FnMut(&K) -> bool,
-    ) -> Result<(), WouldBlock> {
-        let item = Arc::new(Carried::of(item));
-        for (op, outlet) in &mut self.outlets {
-            if !to(&outlet.route) {
-                continue;
-            }
-            if let Backlog::Latest = outlet.backlog {
-                self.behind_bytes -= outlet.behind.iter().map(|item| item.len()).sum::<usize>();
-                outlet.behind.clear();
-            }
-            if outlet.behind.is_empty() && connection.yield_item(*op, &item).is_ok() {
-                continue;
-            }
-            if let Backlog::Queue(limit) = outlet.backlog
-                && outlet.behind.len() >= limit
-            {
-                return Err(WouldBlock);
-            }
-            if self.behind_bytes.saturating_add(item.len()) > self.max_behind_bytes {
-                return Err(WouldBlock);
-            }
-            self.behind_bytes += item.len();
-            outlet.behind.push_back(Arc::clone(&item));
-        }
-        Ok(())
-    }
-
-    pub fn credited(&mut self, connection: &mut Connection, op: OpId) -> bool {
-        let Some(outlet) = self.outlets.get_mut(&op) else {
-            return false;
-        };
-        while let Some(item) = outlet.behind.front() {
-            if connection.yield_item(op, item).is_err() {
+    /// Sends what waits, as far as its reader has room for it now.
+    pub fn credited(&mut self, connection: &mut Connection) {
+        while let Some(item) = self.behind.front() {
+            if connection.yield_item(self.stream.op, item).is_err() {
                 break;
             }
             self.behind_bytes -= item.len();
-            outlet.behind.pop_front();
+            self.behind.pop_front();
         }
-        true
     }
 
-    pub fn end(
-        &mut self,
-        connection: &mut Connection,
-        op: OpId,
-        error: Option<OpError>,
-    ) -> Option<K> {
-        if error.is_none() {
-            self.credited(connection, op);
+    pub fn fail(self, connection: &mut Connection, error: OpError) {
+        self.stream.fail(connection, error);
+    }
+}
+
+impl<T: Encode> Outlet<T> {
+    /// Sends `item` after what waits, or has it wait too, unless too much does.
+    pub fn send(&mut self, connection: &mut Connection, item: &T) -> Result<(), WouldBlock> {
+        let item = Carried::of(item);
+        if self.behind.is_empty() && connection.yield_item(self.stream.op, &item).is_ok() {
+            return Ok(());
         }
-        let outlet = self.outlets.remove(&op)?;
-        self.behind_bytes -= outlet.behind.iter().map(|item| item.len()).sum::<usize>();
-        let outcome = match (error, outlet.behind.is_empty()) {
-            (Some(error), _) => Outcome::Err(error),
-            (None, false) => Outcome::Err(OpError::Canceled),
-            (None, true) => Outcome::ended(),
-        };
-        connection.complete(op, outcome);
-        Some(outlet.route)
+        let bytes = self.behind_bytes.saturating_add(item.len());
+        if self.behind.len() >= self.max_behind || bytes > self.max_behind_bytes {
+            return Err(WouldBlock);
+        }
+        self.behind_bytes = bytes;
+        self.behind.push_back(item);
+        Ok(())
     }
 }
 
