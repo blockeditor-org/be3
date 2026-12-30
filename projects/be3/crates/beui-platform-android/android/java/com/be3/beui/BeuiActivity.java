@@ -28,6 +28,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Locale;
 
 public class BeuiActivity extends Activity {
     private static final String LIBRARY_NAME = "android.app.lib_name";
@@ -322,16 +323,19 @@ public class BeuiActivity extends Activity {
     }
 
     /**
-     * Its display name, which a provider may give without an extension: then with the one of the
-     * type it says the file is, as what takes the file goes by its name.
+     * Its display name, which a provider may give without an extension, or with a dot in it that
+     * begins none: then with the one of the type it says the file is, as what takes the file goes
+     * by its name.
      */
     private String fileName(Uri uri) {
         String name = displayName(uri);
         String type = getContentResolver().getType(uri);
         // A file of a type nobody knows would be called .bin.
         boolean typed = type != null && !type.equals("application/octet-stream");
-        if (name.isEmpty() || name.lastIndexOf('.') > 0 || !typed) return name;
-        String extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type);
+        MimeTypeMap types = MimeTypeMap.getSingleton();
+        String end = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        if (name.isEmpty() || !typed || name.contains(".") && types.hasExtension(end)) return name;
+        String extension = types.getExtensionFromMimeType(type);
         return extension == null ? name : name + "." + extension;
     }
 
