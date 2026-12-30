@@ -53,9 +53,9 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
     for edit in [
         DatabaseView::set_group_by(Some(status.into())),
         DatabaseView::add_filter(
-            Some(name.into()),
-            FilterCondition::Contains("Row".into()),
-            [],
+            name.into(),
+            FilterCondition::Contains,
+            [DatabaseValue::String("Row".into())],
         )
         .1,
         DatabaseView::set_kind(kind),

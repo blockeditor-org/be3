@@ -28,9 +28,9 @@ enum ChoiceIcon
   12 Flag
   13 Star
 
-struct ColumnRef
-  1 field
-  2 inverse_in
+enum ColumnRef
+  1 Field
+  2 Inverse
 
 struct Database
   1 schema
@@ -139,6 +139,34 @@ enum FilterCondition
   9 IsClosed
 
 struct FilterValue
+  1 wanted
+
+struct InverseRef
+  1 database
+  2 field
+
+enum NewerColumn
+  1 Field
+  2 Inverse
+  3 Made
+
+struct NewerSort
+  1 column
+  2 direction
+
+enum NewerValue
+  1 String
+  2 Number
+  3 Enum
+  4 Block
+  5 Boolean
+  6 Color
+  7 Datetime
+  8 Relation
+  9 Links
+  10 Duration
+
+struct NewerWanted
   1 wanted
 
 struct RowLink
