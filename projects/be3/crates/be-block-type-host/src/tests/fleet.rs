@@ -12,6 +12,7 @@ use std::{
 };
 
 use be_block_client::{Clock, Connection, Drained, Event, Saved, Write};
+use be_block_commit::Unanswered;
 use be_host_server::testing::{Options, Server, Transport};
 use be_sdk_type_guest::editor::{EditorMirror, FromEditor};
 use be_sdk_type_testing::tally::{Tally, TallyOp};
@@ -113,6 +114,11 @@ pub(super) enum Told {
     /// Offline, a commit adding this is made on the head it holds, beside its replica, as a
     /// definition is, and waits in its outbox. Online its editor adds it.
     Keep(i64),
+    /// Offline, it seals an edit adding this that the server never answered by itself, beside
+    /// its replica, on the head it holds.
+    KeepUnanswered(i64, Unanswered),
+    /// A copy of the edit this names, adding this, reaches the server by its connection.
+    SendLate(i64, Unanswered),
     Seal,
     Claim,
     /// It asks the server for the block's head, as news of the block has it do.
@@ -706,6 +712,57 @@ impl Process {
                     }
                     saved => panic!("the commit is kept: {saved:?}"),
                 }
+            }
+            Told::KeepUnanswered(by, edit) => {
+                let head = self.peer.held_head(self.block);
+                let head = head.expect("the device holds the counter it shows");
+                let mut content = read(&self.peer, head).await;
+                be_block_content::LiveEdit::apply(&mut content, &TallyOp::Add(by));
+                // An order of its own, as every device's offline one is.
+                let run = be_block_commit::Run {
+                    order: edit.origin ^ 1,
+                    number: 0,
+                };
+                let sealed = be_block_commit::SealedThrough {
+                    run,
+                    sequence: edit.through,
+                    offline: true,
+                };
+                let write = Write::encoded(Tally::CONTENT_TYPE, content.parts(), Some(head))
+                    .sealed_through(Some(sealed))
+                    .unanswered(Some(edit));
+                match self.peer.write(self.block, write).await {
+                    Ok(Saved::Kept(kept)) => self.replicas.moved_here(self.block, kept),
+                    saved => panic!("the commit is kept: {saved:?}"),
+                }
+            }
+            Told::SendLate(by, edit) => {
+                let tag = self.replicas.modules.tag(Tally::CONTENT_TYPE);
+                let tag = be_lib_parts::Hash::from_bytes(tag.expect("the type has a module").0);
+                let operation =
+                    <Tally as be_block_content::LiveEdit>::encode_operation(&TallyOp::Add(by));
+                let submission = be_block_session::Submission {
+                    id: be_block_session::OpId {
+                        origin: edit.origin,
+                        counter: 1000 + edit.through,
+                    },
+                    base: self
+                        .peer
+                        .local_journal(self.block)
+                        .ok()
+                        .flatten()
+                        .map_or(0, |journal| journal.base.sequence),
+                    barrier: false,
+                    payload: be_wasm_schema::encode(&be_sdk_type_guest::wire::Submitted {
+                        first: edit.through,
+                        through: edit.through,
+                        entry: be_sdk_type_guest::wire::Entry::Operation(
+                            be_block_session::Payload::Inline(operation),
+                        ),
+                    })
+                    .expect("the edit encodes"),
+                };
+                let _ = self.peer.submit(self.block, tag, submission, true).await;
             }
             Told::Seal => self.replicas.seal_later(self.block, false),
             Told::Claim => self.replicas.claim(self.block),

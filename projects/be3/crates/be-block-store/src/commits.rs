@@ -392,6 +392,58 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(found)
     }
 
+    /// The unanswered edits (`Commit::unanswered`) `head` holds.
+    pub fn unanswered(&self, head: CommitId) -> Result<Vec<Unanswered>, StoreError> {
+        let commit = self.known(head)?;
+        Ok(commit.map(|commit| commit.unanswered).unwrap_or_default())
+    }
+
+    /// The commit in `head`'s history that holds what `on` does and, of the edits of `origin` the
+    /// server never answered, those through `through`, and nothing else: each is sealed by itself.
+    /// None where no commit holds just that.
+    pub fn holding_unanswered(
+        &self,
+        head: CommitId,
+        on: CommitId,
+        origin: u64,
+        through: u64,
+    ) -> Result<Option<CommitId>, StoreError> {
+        let mut above = Vec::new();
+        let mut at = head;
+        while at != on {
+            let Some(commit) = self.known(at)? else {
+                return Ok(None);
+            };
+            let Some(parent) = commit.parents.first().copied() else {
+                return Ok(None);
+            };
+            above.push((at, commit));
+            at = parent;
+        }
+        let last = |held: Vec<Unanswered>| {
+            let held = held.into_iter().find(|held| held.origin == origin);
+            held.map_or(0, |held| held.through)
+        };
+        let (before, all) = (last(self.unanswered(on)?), last(self.unanswered(head)?));
+        let mut found = (on, before);
+        for (id, commit) in above.into_iter().rev() {
+            let alone = commit.parents.len() == 1
+                && commit.sealed_through.is_some_and(|sealed| sealed.offline);
+            let held = last(commit.unanswered);
+            if !alone || held <= found.1 {
+                break;
+            }
+            if held > through {
+                // Short of the first, what the order holds of the origin was made before them.
+                let whole = found.1 == through || found.0 == on;
+                return Ok(whole.then_some(found.0));
+            }
+            found = (id, held);
+        }
+        // What the order numbered of the origin since is past them all.
+        Ok((found.1 == through || found.1 == all).then_some(found.0))
+    }
+
     /// The commit a merge of `ours` and `theirs` starts from, which holds what both do: `Behind`
     /// when `theirs` is in `ours`'s history, and `Unreached` rather than `Unrelated` when there is
     /// none and a side passed a commit the store lacks.

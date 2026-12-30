@@ -690,7 +690,10 @@ impl Inner {
                 let resume = match (local, head) {
                     (None, None) => Resume::Empty,
                     (Some(local), Some(head)) if local == head => Resume::UpToDate,
-                    (_, Some(head)) => Resume::FastForward { to: head },
+                    (_, Some(head)) => Resume::FastForward {
+                        to: head,
+                        unanswered: Vec::new(),
+                    },
                     (Some(local), None) => Resume::Publish { from: local },
                 };
                 reply.send(&mut self.host, &Ok(resume));
