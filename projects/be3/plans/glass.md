@@ -190,6 +190,16 @@ GPU; what they say is how much more there is to draw.
 | a tab's menu opened or closed at 4K | 70 ms | 485 ms |
 | a small window dragged at 4K | 91 ms | 890 ms |
 
+A phone's sheet of glass and the same sheet solid (`app-glass`, the time of 40 steps of a finger):
+
+| | off | on |
+|---|---|---|
+| its list scrolled | 680 ms | 540 ms |
+| itself moved between its stops | 710 ms | 1,890 ms |
+
+What lies under the topmost glass is kept (`Kept` in `src/root/window/glass.rs`), without which these were 3.7 and 3.5 times the solid
+sheet's. Nearly all that is left of the moved sheet is its glass, which looks different in each frame.
+
 The glass of a second bar costs far less than the first's: a page scrolled under a phone's bar and its own bar of tools takes 390 ms
 with glass off, 640 with the phone's bar of glass and 670 to 710 with both.
 

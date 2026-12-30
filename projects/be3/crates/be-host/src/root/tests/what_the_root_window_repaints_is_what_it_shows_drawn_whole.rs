@@ -451,6 +451,7 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
             &mut *whole,
         ]
         .map(|renderer| renderer.capture().expect("it is read back").rgba);
+        // What frost adds from furthest away is rounded twice.
         let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > 2;
         let differs: Vec<usize> = (0..drawn[0].len()).filter(apart).collect();
         if let (Some(first), Some(last)) = (differs.first(), differs.last()) {
