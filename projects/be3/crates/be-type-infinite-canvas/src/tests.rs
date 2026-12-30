@@ -75,6 +75,7 @@ mod what_a_newer_build_makes_of_points_or_of_what_it_holds_has_a_box_around_that
 mod what_a_turned_holder_holds_is_turned_with_it;
 mod what_did_not_leave_a_group_after_all_keeps_it;
 mod what_is_locked_is_never_removed_nor_what_holds_it;
+mod what_is_put_into_a_holder_removed_meanwhile_stays_where_it_was_seen;
 
 fn edited<C: LiveEdit + Clone>(start: &C, edits: impl IntoIterator<Item = C::Op>) -> C {
     let mut content = start.clone();
