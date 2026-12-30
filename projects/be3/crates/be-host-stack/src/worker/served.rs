@@ -77,8 +77,8 @@ impl Served {
         });
     }
 
-    /// Hands a version command to the lane, after the loop sealed the open replicas
-    /// (`Ran::version`): it waits for the outbox to be sent, since it reads a whole tree from
+    /// Hands a version command to the lane, after the loop asked the open replicas to seal
+    /// (`Ran::version`): it waits until they have (`sealed`) and the outbox is sent, since it reads a whole tree from
     /// the server, then runs, reaching the replicas through the loop (`calls`).
     pub(super) fn version(
         &mut self,
@@ -88,6 +88,7 @@ impl Served {
         calls: &LoopCalls,
         block: Uuid,
         command: be_sdk_api::VersionCommand,
+        sealed: impl Future<Output = ()> + 'static,
     ) {
         let (peer, shared, served_tasks, calls, objects) = (
             Arc::clone(peer),
@@ -102,6 +103,7 @@ impl Served {
         // with the stack (stopped or restarted) cannot leave it set on the next, which starts
         // from a fresh `Shared`.
         self.run(&shared.clone(), tasks, vec![block], async move {
+            sealed.await;
             served_tasks.sent(&peer, &shared, None).await;
             let outcome = Versions::sharing(objects)
                 .run(

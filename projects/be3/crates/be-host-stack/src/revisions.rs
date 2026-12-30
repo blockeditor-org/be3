@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::{
     Content, Request, Shared,
-    calls::{LoopAsk, from_loop, in_loop},
+    calls::{LoopAsk, from_loop},
     files::same_organization,
     replies::STOPPED,
     seen::{Edit, Unopened},
@@ -248,31 +248,71 @@ pub fn restore(block: Uuid, commit: [u8; 32]) -> impl Request<Result<(), String>
     });
     let open = same_organization();
     async move {
-        let bytes = read.await?;
-        if !open() {
-            tell_not_done(RESTORED, false);
-            return Err(STOPPED.to_owned());
-        }
-        let ask = LoopAsk {
-            asked_for,
-            after_order: true,
-            ..LoopAsk::on("restore", block)
+        let mut step = Restore {
+            bytes: read.await?,
+            kept: None,
         };
-        let replaced = in_loop(ask, async move |here| {
-            let (replicas, ctx) = (here.replicas, (here.peer, here.shared));
-            if !replicas.is_open(block) {
-                return Err("Open this file before restoring a revision.".into());
+        loop {
+            if !open() {
+                tell_not_done(RESTORED, false);
+                return Err(STOPPED.to_owned());
             }
-            if replicas.not_yet(block) {
-                return Err(ClientError::NotYet(block).to_string());
+            match restore_step(block, step).await? {
+                Some(next) => step = next,
+                None => return Ok(()),
             }
-            // The state being replaced is kept as a bookmark, so pruning never takes it; what the
-            // order does not hold yet the replica stashes under the restore.
-            let replaced = replicas.replace(ctx, block, bytes, Some("Before restoring"));
-            Ok(replaced.await?)
-        });
-        replaced.await
+        }
     }
+}
+
+/// A restore of what `bytes` hold.
+struct Restore {
+    bytes: Vec<u8>,
+    /// How many edits were made here as what it replaces was kept (`Replicas::edits`).
+    kept: Option<u64>,
+}
+
+/// Keeps what `block` holds as a bookmark, which no pruning takes, and answers the step after it; or,
+/// where nothing was typed since that, replaces it. The loop starts each and waits for neither, as
+/// both need the server.
+fn restore_step(block: Uuid, step: Restore) -> impl Request<Result<Option<Restore>, String>> {
+    let ask = LoopAsk {
+        asked_for: Some(RESTORED),
+        after_order: true,
+        ..LoopAsk::on("restore", block)
+    };
+    from_loop(ask, async move |here, reply| {
+        let replicas = here.replicas;
+        let Some(edits) = replicas.edits(block) else {
+            let closed = "Open this file before restoring a revision.";
+            return reply.send(Err(closed.to_owned()));
+        };
+        if replicas.not_yet(block) {
+            return reply.send(Err(ClientError::NotYet(block).to_string()));
+        }
+        if step.kept == Some(edits) {
+            match replicas.replace(block, step.bytes) {
+                Ok(replaced) => here.loops.tasks.spawn(async move {
+                    replaced.await;
+                    reply.send(Ok(None));
+                    crate::changes::wake();
+                }),
+                Err(why) => reply.send(Err(why.to_owned())),
+            }
+            return;
+        }
+        let kept = replicas.bookmark(block, "Before restoring");
+        let shared = Arc::clone(here.shared);
+        here.loops.tasks.spawn(async move {
+            kept.await;
+            not_done(&shared, Some(RESTORED), false);
+            reply.send(Ok(Some(Restore {
+                kept: Some(edits),
+                ..step
+            })));
+            crate::changes::wake();
+        });
+    })
 }
 
 async fn history(peer: &Arc<Peer<Store>>, block: Uuid) -> Result<Vec<Revision>, String> {
