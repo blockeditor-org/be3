@@ -1,5 +1,5 @@
-use be_sdk_beui::BlockParent;
 use be_sdk_beui::beui::{BackGesture, Input, Key, Modifiers};
+use be_sdk_beui::{BlockParent, CreationProgress};
 
 use super::*;
 
@@ -35,6 +35,8 @@ fn a_folder_left_in_the_picker_chooses_nothing_as_it_slides_away() {
 
         fixture.test.key(Key::Enter, Modifiers::NONE);
         fixture.test.settle();
-        assert!(!fixture.says("New in Work"), "at rest it makes the note");
+        report_creation(&mut fixture, CreationProgress::Created(Uuid::new_v4()));
+        let picked = fixture.test.take_picked();
+        assert_eq!(picked.len(), 1, "at rest it makes the note");
     }
 }

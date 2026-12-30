@@ -160,9 +160,10 @@ impl Pick {
         }
     }
 
-    /// Whether it shows its list: what it makes is made out of sight.
+    /// Whether it shows its list, which stays until the block it makes is there: the screen goes from
+    /// the one to the other at once.
     pub(crate) fn choosing(&self) -> bool {
-        self.creating.is_none() && self.error.is_none()
+        self.error.is_none()
     }
 
     pub(crate) fn allowed(&self, block_type: Uuid) -> bool {
