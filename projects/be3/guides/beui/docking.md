@@ -281,11 +281,11 @@ The root holds the openers and gives each dock those of its own tabs (`DockArran
 saved layout keeps. Closing the tab shown shows the one shown before it.
 
 Bars over a page (`DockBarPlacement::Over`) lie over the page alone: a panel that says something over its
-page's top (the workspace's lines that a block is linked elsewhere, deleted or lost by an update, said once
-in a joined dock, over the document's page and not over the panels beside it) tells the dock how far down the page is clear (`dock_page_top`), and the bars
-float below that. The root says so of each body by where the session placed the joined dock's tab in it and
-the insets it gave that, as a settle finds that changed
-(`Children::take_page_tops`).
+page's top (the workspace's lines that a block is linked elsewhere, deleted or lost by an update,
+said once in a joined dock, over the document's page, or while no page of it shows over a panel of
+its) tells the dock how far down the page is clear (`dock_page_top`), and the bars float below that.
+The root says so of each body by where the session placed the joined dock's tab in it and the insets
+it gave that, as a settle finds that changed (`Children::take_page_tops`).
 
 A stacked dock builds the page back leads to beneath the one shown, and shows it there, covered, until what it holds opened (`dock_opening`, by which a panel, a tab's or a bar's, says something of
 it opens only while shown); then it is hidden like any tab, so it costs no frames and going back shows

@@ -7,15 +7,14 @@ use be_sdk_beui::{BlockInfo, PickAnchor, Unreadable};
 
 use super::menu::{BlockAction, apply, permissions};
 use super::panel::TabInfo;
+use super::said::Subject;
 use super::workspace::Workspace;
 
 /// Says a block's content does not all read (`BlockInfo::unreadable`), above its editor, and
 /// offers to delete one that is damaged whole or gone, which can be undone.
 #[component]
-pub(crate) fn UnreadableBar(
-    workspace: Workspace,
-    info: ReadSignal<Option<TabInfo>>,
-) -> DynamicSegment<ListItem> {
+pub(crate) fn UnreadableBar(workspace: Workspace, said: Subject) -> DynamicSegment<ListItem> {
+    let info = said.info;
     let shown = create_memo(move || {
         info.with(|info| {
             let info = info.as_ref()?;
@@ -29,7 +28,7 @@ pub(crate) fn UnreadableBar(
                 <Banner
                     @test_id={"workspace.damaged"}
                     glyph=ICON_TRIANGLE_ALERT
-                    title="Damaged block"
+                    title={said.titled("Damaged block")}
                     caption="It can't be read."
                 >
                     <DeleteButton workspace info />
@@ -39,7 +38,7 @@ pub(crate) fn UnreadableBar(
                 <Banner
                     @test_id={"workspace.gone"}
                     glyph=ICON_TRIANGLE_ALERT
-                    title="Lost block"
+                    title={said.titled("Lost block")}
                     caption="Part of it is gone."
                 >
                     <DeleteButton workspace info />
@@ -49,7 +48,7 @@ pub(crate) fn UnreadableBar(
                 <Banner
                     @test_id={"workspace.partly-unread"}
                     glyph=ICON_TRIANGLE_ALERT
-                    title={unread(Misread::Newer)}
+                    title={said.titled(unread(Misread::Newer))}
                     caption={partly_unread(Misread::Newer)}
                 />
             </Case>
@@ -57,7 +56,7 @@ pub(crate) fn UnreadableBar(
                 <Banner
                     @test_id={"workspace.partly-unread"}
                     glyph=ICON_TRIANGLE_ALERT
-                    title="Partly damaged"
+                    title={said.titled("Partly damaged")}
                     caption={partly_unread(Misread::Damaged)}
                 />
             </Case>
@@ -67,7 +66,7 @@ pub(crate) fn UnreadableBar(
 
 /// Deletes the block `info` shows, where the person may.
 #[component]
-fn DeleteButton(workspace: Workspace, info: ReadSignal<Option<TabInfo>>) -> NodeId {
+fn DeleteButton(workspace: Workspace, info: Memo<Option<TabInfo>>) -> NodeId {
     let block = move || -> Option<(BlockInfo, Option<uuid::Uuid>)> {
         info.with(|info| {
             let info = info.as_ref()?;

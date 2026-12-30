@@ -15,9 +15,8 @@ pub struct CollectionRevealHandle {
 /// A button floating at the edge of `viewport`, the scroll around the [`Collection`]'s entries,
 /// that the current item is past, or at its bottom while no entry shows it. It says that item's
 /// name, or while that has none yet the name of the entry that stands for it, and only where that
-/// is out of view. Pressing it reports
-/// `on_reveal`, then scrolls the entry into view once the caller shows it. It is placed after the
-/// arrangement.
+/// is out of view; with neither named it is not shown. Pressing it reports `on_reveal`, then
+/// scrolls the entry into view once the caller shows it. It is placed after the arrangement.
 ///
 /// [`Collection`]: super::Collection
 #[component]
@@ -59,12 +58,13 @@ where
         arrangement.reveal(&key);
         pending.set(None);
     });
-    let open = create_memo(move || astray.with(Option::is_some));
     let edge = create_memo(move || astray.get().unwrap_or(Edge::Bottom));
-    let label = create_memo(move || {
+    let called = create_memo(move || {
         let shown = || name(arranged.get()?.shown.get()?);
-        named.get().or_else(shown).unwrap_or_default()
+        named.get().or_else(shown)
     });
+    let label = create_memo(move || called.get().unwrap_or_default());
+    let open = create_memo(move || astray.with(Option::is_some) && called.with(Option::is_some));
     let reveal = Callback::new(move |()| {
         let Some(key) = current.get_untracked() else {
             return;

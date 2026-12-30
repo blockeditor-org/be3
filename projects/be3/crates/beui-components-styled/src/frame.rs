@@ -491,8 +491,9 @@ pub(crate) fn over_insets(
 /// chosen or pressed is drawn in the theme's colours for that. `focus`
 /// draws the keyboard focus ring around it, `focus_offset` outside its edge, in place of its
 /// border while the ring shows. `inert` keeps it and what it holds from being
-/// read, reached with Tab or pressed, as the base frame's does. With `fill_insets` it reaches out
-/// over the insets it is offered, and offers them on to what it holds, which stays clear of them.
+/// read, reached with Tab or pressed, and `raised` draws it over its siblings, as the base frame's
+/// do. With `fill_insets` it reaches out over the insets it is offered, and offers them on to what
+/// it holds, which stays clear of them.
 #[component]
 pub fn Frame(
     #[prop(default = Length::INTRINSIC)] width: Prop<Length>,
@@ -512,6 +513,7 @@ pub fn Frame(
     #[prop(default = Sides::ZERO)] fade_edges: Prop<Sides>,
     #[prop(default = false)] clip: Prop<bool>,
     #[prop(default = false)] inert: Prop<bool>,
+    #[prop(default = false)] raised: Prop<bool>,
     #[prop(default = false)] fill_insets: bool,
     children: Option<Child>,
 ) -> NodeId {
@@ -541,6 +543,7 @@ pub fn Frame(
                 fade_edges
                 clip
                 inert
+                raised
                 takes_insets
                 on_insets
             >
@@ -564,6 +567,7 @@ pub fn Frame(
                 fade_edges
                 clip
                 inert
+                raised
                 takes_insets
                 on_insets
             />
