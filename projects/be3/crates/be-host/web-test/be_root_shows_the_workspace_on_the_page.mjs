@@ -74,8 +74,7 @@ export default async function (test) {
     await test.page.evaluate(() =>
         Object.defineProperty(navigator, "userActivation", { value: { isActive: false } }),
     );
-    await drive("click", "#file-tree.new");
-    await drive("click", 'MenuItem "New in My files…"');
+    await drive("click", "#dock.files.pin.child.file-tree.new");
     await drive("wait", "#picker.new.every");
     await drive("click", "#picker.new.every");
     await drive("click", 'ListBoxOption "Image"');

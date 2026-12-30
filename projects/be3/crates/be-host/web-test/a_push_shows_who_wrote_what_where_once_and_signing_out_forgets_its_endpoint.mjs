@@ -54,8 +54,7 @@ export default async function (test) {
     }, "the server holding Dev's endpoint");
 
     // Dev makes a chat, Roadmap, and shares it with Ada, who opens it.
-    await press(test, "#file-tree.new");
-    await press(test, 'MenuItem "New in My files…"');
+    await press(test, "#dock.files.pin.child.file-tree.new");
     await press(test, "#picker.new.every");
     await press(test, "#picker.lost.27821013-ef15-4549-b70b-da531a44edd4/main");
     await test.drive("wait", 'TextInput "Name" value="Chat"');

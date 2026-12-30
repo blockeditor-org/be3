@@ -15,7 +15,8 @@ struct BlockTypeDescriptor
   5 children
   6 press
   7 plain_file
-  8 frozen
+  8 retired frozen
+  9 early
 
 struct ChildOperations
   1 add

@@ -32,8 +32,7 @@ export default async function (test) {
         }, png.toString("base64"));
     };
 
-    await press("#file-tree.new");
-    await press('MenuItem "New in My files…"');
+    await press("#dock.files.pin.child.file-tree.new");
     // The picker's row that makes one.
     await press("#picker.lost.506689a0-b393-49d9-baab-eb6c7c41f449/main");
     await drive("wait", 'TextInput "Name" value="Canvas"');
@@ -67,8 +66,9 @@ export default async function (test) {
     };
 
     const display = async (name) => {
-        await press("#file-tree.view");
-        await press(`#file-tree.display.${name}`);
+        await press("#dock.files.menu");
+        await press("#dock.files.menu.file-tree.view");
+        await press(`#dock.files.menu.child.file-tree.display.${name}`);
     };
     await press('TreeItem "My files"');
     await display("large-icons");
