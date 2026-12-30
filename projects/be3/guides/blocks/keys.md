@@ -298,7 +298,8 @@ nothing and lowers no one; it stands as `Checked::offered` until the next owner
 record, and the owner withdraws it by signing one naming themselves, or replaces
 it by offering the block to someone else. A grant taking that account below
 View or naming other keys for it, or a ban of it, ends the offer; a retirement
-moves it to the account's new keys, so the old ones accept nothing. The account offered it accepts by
+moves it to the account's new keys, so the old ones accept nothing, and is taken
+from an account the log names in the offer alone. The account offered it accepts by
 signing one naming itself with exactly the keys the offer named
 (`Peer::accept_ownership`, the share dialog's Accept, which the server lists as
 `Query::OwnerOffers` and in `AccessList::offered`): it checks the log from a
@@ -1096,7 +1097,11 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
   device that kept every key it opened. A device whose block does not open
   (a newer phrase was taken elsewhere) takes no new phrase. It
   also appends a retirement (`be_block_keys::Retirement`) to every access log
-  the account signed in (`Query::RecoveryKey`'s `logs`): endorsed by the old signing
+  that holds a key of the account (`Query::RecoveryKey`'s `logs`). A log holds
+  one only where a record carries it: one the account signed, a grant above
+  None, a membership, or an offer while it stands. A ban, a revocation or a
+  sign-out gives none, or anyone could keep an account from a new phrase by a
+  record about it. The retirement is endorsed by the old signing
   key, signed as an entry by the new one, and checked by the server and every
   device, which take nothing the old key signs in that log after it. The
   endorsement is bound to no time or epoch: whoever holds an old phrase can
@@ -1396,7 +1401,7 @@ who lost access. Cited from code by these names.
   lowering after it, and the record checks. Only what a device kept of that log
   (a shorter one is withheld) or a head compared with another device ("Forks")
   catches it, as for any withheld lowering.
-- **A key named anew without a retirement.** A grant, administrator or member
+- **A key named anew without a retirement.** A grant above None, administrator or member
   record naming other keys for an account changes the key its later records
   are checked with, but lowers no one and retires nothing, so it commits to
   nothing below: whoever holds the account's earlier key, with the server, can

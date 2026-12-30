@@ -81,6 +81,42 @@ fn an_offer_ends_with_its_accounts_access_and_follows_its_keys() {
         "the account's new keys accept it"
     );
 
+    // So it does for one who holds no record here, and may retire the keys the offer names; with
+    // no offer standing there are none to retire.
+    let unknown = sign(&creator, creator_id, &root, false, owner(heir.identity()));
+    let retired = Entry::retirement(
+        &heir,
+        &renewed,
+        heir_id,
+        log_of(block),
+        unknown.hash(),
+        false,
+    );
+    let above = vec![root.clone(), unknown.clone(), retired];
+    assert_eq!(
+        check(&above).unwrap().offered,
+        Some((heir_id, renewed.identity()))
+    );
+    let withdrawn = sign(
+        &creator,
+        creator_id,
+        &unknown,
+        false,
+        Record::Owner(Owner {
+            account: creator_id,
+            identity: creator.identity(),
+        }),
+    );
+    let late = Entry::retirement(
+        &heir,
+        &renewed,
+        heir_id,
+        log_of(block),
+        withdrawn.hash(),
+        false,
+    );
+    assert!(check(&[root.clone(), unknown, withdrawn, late]).is_err());
+
     // Revoked, or banned, the heir holds no offer.
     let revoked = sign(
         &creator,

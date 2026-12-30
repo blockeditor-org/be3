@@ -313,6 +313,10 @@ pub(crate) fn store_root(
         block,
         0,
         &entry,
+        &Holds {
+            keyed: vec![account],
+            offered: None,
+        },
         0,
     )?;
     append_parent(connection, organization, block, account, parent, placement)
@@ -591,6 +595,10 @@ pub(crate) fn store_organization_root(
         organization,
         0,
         &entry,
+        &Holds {
+            keyed: vec![account],
+            offered: None,
+        },
         0,
     )?;
     Ok(())
@@ -681,7 +689,7 @@ fn entries(
         .collect()
 }
 
-/// Every log that names keys for `account` (`insert_entry`), at its head: those a new recovery
+/// Every log that holds a key of `account` (`insert_entry`), at its head: those a new recovery
 /// key retires the old ones in.
 pub(crate) fn signed_logs(
     connection: &Connection,
@@ -732,11 +740,37 @@ pub(crate) fn signed_logs(
     Ok(found)
 }
 
-/// Stores `entry` at `position` of its log, and the accounts it names keys for: its signer, and
-/// the grantee, administrator or creator it names. Each is one a new recovery key must retire
-/// in this log (`signed_logs`), or their old key would keep signing there. Refused when it is
-/// larger than `MAX_SEALED_BYTES` and what it must commit to of `committed` blocks below: every
-/// reader of the log fetches it, for good.
+/// The accounts a log holds a key of once an entry is in it.
+struct Holds {
+    /// Of the entry's signer and the account it is about, those that hold a key there.
+    keyed: Vec<Uuid>,
+    /// Whom the block is offered to, whose keys the offer names.
+    offered: Option<Uuid>,
+}
+
+impl Holds {
+    fn of(checked: &Checked, entry: &Entry) -> Self {
+        let about = [Some(entry.signer), entry.record.account()];
+        Self {
+            keyed: about
+                .into_iter()
+                .flatten()
+                .filter(|account| checked.signers.contains_key(account))
+                .map(Uuid::from_bytes)
+                .collect(),
+            offered: checked
+                .offered
+                .map(|(account, _)| Uuid::from_bytes(account)),
+        }
+    }
+}
+
+/// Stores `entry` at `position` of its log, and the accounts the log `holds` a key of with it.
+/// Each is one a new recovery key must retire in this log (`signed_logs`), or their old key would
+/// keep signing there. No other is named: it could retire none, so a record about it, as a ban or
+/// a revocation, would keep it from ever taking a new recovery key. Refused when it is larger than
+/// `MAX_SEALED_BYTES` and what it must commit to of `committed` blocks below: every reader of the
+/// log fetches it, for good.
 #[allow(clippy::too_many_arguments)]
 fn insert_entry(
     connection: &Connection,
@@ -745,6 +779,7 @@ fn insert_entry(
     log: Uuid,
     position: usize,
     entry: &Entry,
+    holds: &Holds,
     committed: usize,
 ) -> Result<(), ServerError> {
     let encoded = entry.encode();
@@ -753,20 +788,6 @@ fn insert_entry(
         encoded.len(),
         crate::limits::MAX_SEALED_BYTES + committed * BELOW_BYTES,
     )?;
-    let named = match &entry.record {
-        Record::Root(root) => root.creator,
-        Record::Grant(grant) => grant.grantee,
-        Record::Administrator(administrator) => administrator.account,
-        Record::Member(member) => member.account,
-        Record::Retirement(retirement) => retirement.account,
-        Record::Owner(owner) => owner.account,
-        Record::Opened(opened) => opened.grantee,
-        Record::Ban(ban) => ban.account,
-        Record::Opening(_) | Record::Parent(_) | Record::Invitation(_) | Record::ShareLink(_) => {
-            entry.signer
-        }
-    };
-    let accounts = [entry.signer, named];
     match kind {
         LogKind::Block => {
             // The organization's own log stands above as the organization.
@@ -792,15 +813,29 @@ fn insert_entry(
                  VALUES (?1, ?2, ?3, ?4)",
                 params![organization.to_string(), log.to_string(), position, encoded],
             )?;
-            for account in accounts {
+            let (organization, log) = (organization.to_string(), log.to_string());
+            for account in &holds.keyed {
                 connection.execute(
-                    "INSERT OR IGNORE INTO access_log_names (organization_id, block_id, account_id)
-                     VALUES (?1, ?2, ?3)",
-                    params![
-                        organization.to_string(),
-                        log.to_string(),
-                        Uuid::from_bytes(account).to_string()
-                    ],
+                    "INSERT INTO access_log_names
+                        (organization_id, block_id, account_id, offered)
+                     VALUES (?1, ?2, ?3, 0)
+                     ON CONFLICT DO UPDATE SET offered = 0",
+                    params![organization, log, account.to_string()],
+                )?;
+            }
+            let offered = holds.offered.map(|account| account.to_string());
+            connection.execute(
+                "DELETE FROM access_log_names
+                 WHERE organization_id = ?1 AND block_id = ?2 AND offered = 1
+                    AND account_id IS NOT ?3",
+                params![organization, log, offered],
+            )?;
+            if let Some(offered) = offered {
+                connection.execute(
+                    "INSERT OR IGNORE INTO access_log_names
+                        (organization_id, block_id, account_id, offered)
+                     VALUES (?1, ?2, ?3, 1)",
+                    params![organization, log, offered],
                 )?;
             }
         }
@@ -810,14 +845,11 @@ fn insert_entry(
                  VALUES (?1, ?2, ?3)",
                 params![organization.to_string(), position, encoded],
             )?;
-            for account in accounts {
+            for account in &holds.keyed {
                 connection.execute(
                     "INSERT OR IGNORE INTO organization_log_names (organization_id, account_id)
                      VALUES (?1, ?2)",
-                    params![
-                        organization.to_string(),
-                        Uuid::from_bytes(account).to_string()
-                    ],
+                    params![organization.to_string(), account.to_string()],
                 )?;
             }
         }
@@ -988,6 +1020,7 @@ fn append_stored(
         log,
         stored.place + 1,
         entry,
+        &Holds::of(&checked, entry),
         committed,
     )?;
     // Landed: what its asking reserved is let go.

@@ -83,6 +83,24 @@ pub struct Ban {
 }
 
 impl Record {
+    /// The account it is about, for one about an account.
+    pub fn account(&self) -> Option<[u8; 16]> {
+        match self {
+            Record::Root(root) => Some(root.creator),
+            Record::Grant(grant) => Some(grant.grantee),
+            Record::Administrator(made) => Some(made.account),
+            Record::Member(member) => Some(member.account),
+            Record::Retirement(retirement) => Some(retirement.account),
+            Record::Owner(owner) => Some(owner.account),
+            Record::Opened(opened) => Some(opened.grantee),
+            Record::Ban(ban) => Some(ban.account),
+            Record::Opening(_)
+            | Record::Parent(_)
+            | Record::Invitation(_)
+            | Record::ShareLink(_) => None,
+        }
+    }
+
     /// Where a grant, an opening or a parent record says its signer's right comes from.
     pub fn authority(&self) -> Option<&Authority> {
         match self {
@@ -891,19 +909,6 @@ pub fn proof_path(
             _ => None,
         })
         .collect();
-    let named = |entry: &Entry| match &entry.record {
-        Record::Root(root) => Some(root.creator),
-        Record::Grant(grant) => Some(grant.grantee),
-        Record::Administrator(made) => Some(made.account),
-        Record::Member(member) => Some(member.account),
-        Record::Retirement(retirement) => Some(retirement.account),
-        Record::Owner(owner) => Some(owner.account),
-        Record::Opened(opened) => Some(opened.grantee),
-        Record::Ban(ban) => Some(ban.account),
-        Record::Opening(_) | Record::Parent(_) | Record::Invitation(_) | Record::ShareLink(_) => {
-            None
-        }
-    };
     let always = |entry: &Entry| match &entry.record {
         Record::Root(_)
         | Record::Opening(_)
@@ -930,14 +935,20 @@ pub fn proof_path(
                 || lowerings
                     && (entry.outline.lowers || matches!(entry.record, Record::Retirement(_)))
                 || entry.signer == reader
-                || named(entry).is_some_and(|named| accounts.contains(&named))
+                || entry
+                    .record
+                    .account()
+                    .is_some_and(|named| accounts.contains(&named))
                 || matches!(&entry.record, Record::Invitation(invitation) if used.contains(&invitation.key));
             if whole[at] || !proves {
                 continue;
             }
             whole[at] = true;
             grew |= accounts.insert(entry.signer);
-            grew |= named(entry).is_some_and(|named| accounts.insert(named));
+            grew |= entry
+                .record
+                .account()
+                .is_some_and(|named| accounts.insert(named));
             if let Record::Member(Member {
                 invitation: Some(invited),
                 ..
@@ -1654,7 +1665,13 @@ impl Checked {
             match &entry.record {
                 Record::Root(_) => return Err(KeyError::Record),
                 Record::Retirement(retirement) => {
-                    let current = own.ok_or(KeyError::Record)?;
+                    // An offer names keys of an account that may hold no record here yet, as one
+                    // who reads the block through a block above: those it retires.
+                    let offered = state
+                        .offered
+                        .filter(|(account, _)| *account == entry.signer)
+                        .map(|(_, identity)| identity.signing);
+                    let current = own.or(offered).ok_or(KeyError::Record)?;
                     // The bit says the account may administer: false is refused from an
                     // administrator, true taken from anyone. After a reduced demotion
                     // `administrators` is stale, so an honest bit of false is refused: fine,
@@ -1719,7 +1736,11 @@ impl Checked {
                         after,
                         outside,
                     )?;
-                    state.signers.insert(grant.grantee, grant.identity.signing);
+                    // A revocation gives no key and changes none: whoever signs it may know of
+                    // others than the account holds, which could then retire none here.
+                    if grant.level > Level::None {
+                        state.signers.insert(grant.grantee, grant.identity.signing);
+                    }
                     state
                         .grants
                         .insert(grant.grantee, (grant.level, grant.identity));
