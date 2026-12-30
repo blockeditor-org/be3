@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::stored::{decode, decode_item, encode, encode_item};
 use crate::{
-    Change, Encoded, Field, FieldRef, Object, ObjectId, ReadWhole, Shape, Tree, Value, schema,
+    Change, Encoded, Field, FieldRef, Object, ObjectId, ReadWhole, Reading, Shape, Value, schema,
 };
 
 /// What orders writes to a `Latest` or a `LatestMap` key: its time, then its origin, and the
@@ -178,7 +178,7 @@ impl<T: Encode + for<'a> Decode<'a> + Default> Field for Latest<T> {
         Shape::Latest
     }
 
-    fn read(_tree: &Tree, value: &Value) -> Self {
+    fn read(_reading: Reading<'_>, value: &Value) -> Self {
         let Value::Latest(entries) = value else {
             return Self {
                 stamp: Stamp::default(),
@@ -314,7 +314,7 @@ where
         Shape::Latest
     }
 
-    fn read(_tree: &Tree, value: &Value) -> Self {
+    fn read(_reading: Reading<'_>, value: &Value) -> Self {
         let Value::Latest(held) = value else {
             return Self::default();
         };
