@@ -28,9 +28,8 @@ Freezing a root freezes all it holds, so they are more than their names say:
    is and how a formula is stored.
    Before the freeze, as each could later only be added to by a
    second way of saying the same:
-   - **What two people set at once keeps both**: what `DatabaseRelationOptions` and `DatabaseNumberOptions` hold are fields of
-     `SchemaField`.
-   - **A field's default is a value of any type**, not a choice's id.
+   - **What two people set at once keeps both**: what `DatabaseRelationOptions` and
+     `DatabaseNumberOptions` hold are fields of `SchemaField`.
    - **A relation has one stored form**, the row's `links` map, for a single link too, in place of
      `DatabaseValue::Relation`, `DatabaseValue::Links` and the map; a canvas's components hold the
      same map. Its value is a struct that keeps the fields it does not know, since a key can gain
