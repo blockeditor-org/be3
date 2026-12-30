@@ -21,6 +21,7 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
         press_focus,
         focused,
         ime,
+        caret,
         masked,
         keyboard,
         ime_cursor,
@@ -92,6 +93,7 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
         let node = document.arena.state_mut_as::<InteractiveNode>(interactive);
         if let Some(focus) = node.focus.as_mut() {
             focus.yields_tab_stop = yields_tab_stop;
+            focus.caret = caret;
             focus.on_focus_change = on_focus_change;
             focus.on_activate_change = on_activate_change;
             focus.on_activate = on_activate;

@@ -720,7 +720,7 @@ A `dock-tab` may also say the places above what it shows (`path`: a title and
 a glyph each, the outermost first), which the root shows before the tab's name
 where there is room, or in the list of what is open on a phone. A pick of one
 is `dock-tab-event.go-to`, with its place in the path, and the owner shows
-what it named. With no `path`, the root lists the pages beneath and goes back to the one
+what it named, or ignores it where that is gone by then. With no `path`, the root lists the pages beneath and goes back to the one
 picked itself. An app may ignore all of it, with no page over
 another and no path.
 
@@ -891,14 +891,15 @@ it; the worker draws each anchored view's `painted` rectangles into it where
 the page says, the page clips the canvas to the app's bounds, and the
 canvas of the app that opened the newest one is on top.
 
-A frame report may also carry press claims: a set of modifiers and a
-rectangle. While every one of those modifiers is held, a pointer press inside
-the rectangle belongs to the instance itself, not to the children placed
+A frame report may also carry press claims: a set of modifiers, a rectangle
+and, where only one of the pointer's buttons is meant, that button. While every
+one of those modifiers is held, a pointer press inside the rectangle belongs to the instance itself, not to the children placed
 under it there: the host delivers that press, its drag and its release to the
 instance, and none of it to the child (another editor, or a program's
 window). A window manager written as an app claims the windows it places
 this way, so a drag with the modifier held moves or resizes the window rather
-than reaching the program inside it. The claims of an editor nested in another
+than reaching the program inside it, and a dock claims the mouse's back button
+over a page it goes back from. The claims of an editor nested in another
 yield to the claims of the editor around it.
 
 It also names where a press leaves the keyboard: a press gives the view it lands

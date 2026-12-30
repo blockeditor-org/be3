@@ -5968,7 +5968,7 @@ pub(crate) fn DockPagesPage() -> NodeId {
                                 icon=beui::icons::ICON_FOLDER
                                 opens_in={DockOpensIn::Over(DockId::of(&beneath))}
                                 path={above.iter().map(place).collect::<Vec<_>>()}
-                                on_path={move |at: usize| go.call(above[at])}
+                                on_path={move |at: usize| if let Some(folder) = above.get(at) { go.call(*folder) }}
                                 on_close={move || open.update(|open| open.retain(|(id, _)| *id != folder))}
                             >
                                 <FolderPage folder go />

@@ -10,9 +10,10 @@
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_input_router::HitTest;
 use be_lib_stable_hash::HashMap;
+use be_lib_ui_types::PressClaim;
 use be_lib_ui_types::WindowId;
 use be_lib_ui_types::effect::{EffectPane, EffectSlab};
-use be_lib_ui_types::input::Modifiers;
+use be_lib_ui_types::input::{Modifiers, PointerButton};
 use be_wasm_schema::Schema;
 
 /// A layer's identity, stable across frames while it shows the same thing, so damage can tell
@@ -559,9 +560,9 @@ impl WindowLayers {
 /// sheet, changes no layer, and the list the root hands its host holds none.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PressAreas {
-    /// Where it takes a press while these modifiers are held, ahead of every layer it places (the
-    /// desktop's Super+drag over a window's content): the app's `frame-report.claims`.
-    pub claims: Vec<(Modifiers, Rect)>,
+    /// Where it takes a press ahead of every layer it places (the desktop's Super+drag over a
+    /// window's content, a dock's back button over a page): the app's `frame-report.claims`.
+    pub claims: Vec<PressClaim>,
     /// Where a press leaves the keyboard where it is: an app's screen (its tool bars) with another
     /// of the app's, so that the text one of them edits keeps it, and a surface of the root's own
     /// (a dock's tab bars) with whatever has it.
@@ -609,13 +610,11 @@ impl HitTest for PressedLayers {
         })
     }
 
-    fn claims(&self, target: LayerId, at: Pos2, held: Modifiers) -> bool {
+    fn claims(&self, target: LayerId, at: Pos2, held: Modifiers, button: PointerButton) -> bool {
         let areas = self.areas.get(&target);
         let mut claims = areas.into_iter().flat_map(|areas| &areas.claims);
         let local = self.layer(target).and_then(|layer| layer.local(at));
-        local.is_some_and(|local| {
-            claims.any(|(modifiers, rect)| held.holds(*modifiers) && rect.contains(local))
-        })
+        local.is_some_and(|local| claims.any(|claim| claim.takes(held, button, local)))
     }
 
     fn keeps_finger(&self, target: LayerId) -> bool {

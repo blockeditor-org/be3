@@ -537,6 +537,7 @@ pub(crate) fn HexView(state: State) -> NodeId {
                 @node_ref=&bytes
                 @test_id={"text.hex_bytes"}
                 focusable=true
+                caret=true
                 on_key={move |press: KeyPress| key(state, press)}
                 on_text={move |typed: String| type_text(state, &typed)}
                 cursor=CursorIcon::Text

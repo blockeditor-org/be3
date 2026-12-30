@@ -47,10 +47,16 @@ pub trait HitTest {
     /// Whether `target` grants its placer wheel, pinch and pan-drag at `at`: its gesture area.
     fn grants_gestures(&self, target: Self::Target, at: Pos2) -> bool;
 
-    /// Whether `target` claims a press at `at` while `held` are held, ahead of every surface it
+    /// Whether `target` claims a press of `button` at `at` while `held` are held, ahead of every surface it
     /// places (the desktop's Super+drag over a window's content): presses claims go outermost
     /// first, as gestures do.
-    fn claims(&self, _target: Self::Target, _at: Pos2, _held: Modifiers) -> bool {
+    fn claims(
+        &self,
+        _target: Self::Target,
+        _at: Pos2,
+        _held: Modifiers,
+        _button: PointerButton,
+    ) -> bool {
         false
     }
 
@@ -352,13 +358,14 @@ impl<T: Copy + Eq + Debug> Router<T> {
         !self.presses.is_empty()
     }
 
-    /// The surface a press of `pointer` at `at` would be for now, as `press` would answer,
+    /// The surface a press of `pointer`'s `button` at `at` would be for now, as `press` would answer,
     /// changing nothing: the one a mouse or pen already holds, the outermost placer claiming it
     /// with the modifiers held, or the one under it; none where the camera pans (drive's `hit`).
     pub fn reaches<H: HitTest<Target = T>>(
         &self,
         test: &H,
         pointer: Pointer,
+        button: PointerButton,
         at: Pos2,
     ) -> Option<T> {
         match test.pans(at) {
@@ -366,7 +373,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             false => self
                 .held(pointer)
                 .filter(|_| pointer.holds())
-                .or_else(|| Some(claimed(test, test.hit(at)?, at, self.modifiers))),
+                .or_else(|| Some(claimed(test, test.hit(at)?, at, self.modifiers, button))),
         }
     }
 
@@ -380,7 +387,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
         button: PointerButton,
         at: Pos2,
     ) -> Option<T> {
-        let target = self.reaches(test, pointer, at);
+        let target = self.reaches(test, pointer, button, at);
         self.presses
             .retain(|press| !(press.pointer == pointer && press.button == button));
         self.presses.push(Press {
@@ -1600,12 +1607,15 @@ fn raised<H: HitTest>(test: &H, target: H::Target, at: Pos2) -> H::Target {
     target
 }
 
-/// `target`, or the outermost of it and its placers that claims a press at `at` while `held`
+/// `target`, or the outermost of it and its placers that claims a press of `button` at `at` while `held`
 /// are held (`HitTest::claims`).
-fn claimed<H: HitTest>(test: &H, target: H::Target, at: Pos2, held: Modifiers) -> H::Target {
-    if !held.any() {
-        return target;
-    }
+fn claimed<H: HitTest>(
+    test: &H,
+    target: H::Target,
+    at: Pos2,
+    held: Modifiers,
+    button: PointerButton,
+) -> H::Target {
     let mut chain = vec![target];
     while let Some(placer) = test.placer(*chain.last().unwrap_or(&target)) {
         if chain.contains(&placer) {
@@ -1616,7 +1626,7 @@ fn claimed<H: HitTest>(test: &H, target: H::Target, at: Pos2, held: Modifiers) -
     chain
         .into_iter()
         .rev()
-        .find(|surface| test.claims(*surface, at, held))
+        .find(|surface| test.claims(*surface, at, held, button))
         .unwrap_or(target)
 }
 

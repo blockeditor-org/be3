@@ -277,6 +277,7 @@ fn route(doc: &Document) -> Route {
         target: KeyTarget {
             node: focused,
             typing,
+            caret: doc.focus_has_caret(),
             program,
         },
         nodes,
@@ -579,6 +580,7 @@ fn from_program(doc: &mut Document, window: WindowId, input: KeyInput) {
         target: KeyTarget {
             node: None,
             typing: true,
+            caret: false,
             program: true,
         },
         nodes: Vec::new(),
