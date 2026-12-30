@@ -138,6 +138,7 @@ struct Change#Remove
 struct Change#RemoveIf
   1 object
   2 expected
+  3 held
 
 struct Change#Reshape
   1 object

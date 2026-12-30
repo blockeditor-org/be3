@@ -4,7 +4,7 @@ use be_sdk_beui::beui::{
     CanvasView, Color32, FillRule, FontId, LineCap, LineJoin, Path, Pos2, Rect, Stroke, TextAlign,
     TextLayout, Vec2, pos2, reactive::Painter,
 };
-use be_type_infinite_canvas::{CanvasPoint, CanvasStyle};
+use be_type_infinite_canvas::{CanvasPoint, CanvasSample, CanvasStyle};
 
 use crate::freehand;
 use crate::geometry::*;
@@ -369,24 +369,18 @@ impl Live {
             }
             Some(
                 gesture @ Gesture::Pen {
-                    points,
-                    pressures,
-                    predicted,
-                    ..
+                    samples, predicted, ..
                 },
             ) if drawn(gesture) => {
-                let from = points.len().saturating_sub(2);
-                let mut pressures = pressures.get(from..).unwrap_or_default().to_vec();
-                let points: Vec<CanvasPoint> =
-                    points[from..].iter().chain(predicted).copied().collect();
-                if let Some(last) = pressures.last().copied().filter(|_| predicted.is_some()) {
-                    pressures.push(last);
+                let from = samples.len().saturating_sub(2);
+                let mut samples = samples[from..].to_vec();
+                if let (Some(last), Some(at)) = (samples.last().copied(), predicted) {
+                    samples.push(CanvasSample::new(*at, last.pressure));
                 }
                 live_stroke(
                     painter,
                     self.camera,
-                    &points,
-                    &pressures,
+                    &samples,
                     self.pen.stroke_width,
                     stroke_ink(&self.pen, &self.palette),
                 );
@@ -428,10 +422,10 @@ impl Live {
 
 fn drawn(gesture: &Gesture) -> bool {
     if let Gesture::Pen {
-        points, predicted, ..
+        samples, predicted, ..
     } = gesture
     {
-        return points.len() < 2 || predicted.is_some();
+        return samples.len() < 2 || predicted.is_some();
     }
     matches!(
         gesture,
@@ -454,15 +448,11 @@ fn stroke_ink(style: &CanvasStyle, palette: &Palette) -> Color32 {
 fn live_stroke(
     painter: &Painter,
     camera: CanvasView,
-    points: &[CanvasPoint],
-    pressures: &[f32],
+    samples: &[CanvasSample],
     width: f32,
     color: Color32,
 ) {
-    let points: Vec<Pos2> = points
-        .iter()
-        .map(|at| camera.to_screen(point(*at)))
-        .collect();
-    let outline = freehand::stroke(&points, pressures, width * camera.scale, false);
+    let samples = freehand::inked(samples, |at| camera.to_screen(point(at)));
+    let outline = freehand::stroke(&samples, width * camera.scale, false);
     painter.fill_path(&outline, FillRule::NonZero, color);
 }
