@@ -77,10 +77,10 @@ mod a_catch_up_of_blocks_all_indexed_already_ends_with_nothing_else_to_wake_it;
 mod a_catch_up_settle_that_fails_to_write_is_settled_again_first;
 mod a_catch_up_writes_no_block_its_index_holds_already;
 mod a_change_cut_off_once_sent_may_have_been_done_and_one_behind_it_was_not;
-mod a_change_kept_beside_one_that_holds_the_same_is_not_listed;
 mod a_change_of_a_closing_block_waits_for_it_to_go_and_holds_up_no_other_command;
 mod a_change_saved_as_the_connection_drops_lacks_no_edit_made_before_it;
 mod a_change_saved_offline_moves_its_branch_once_the_device_reconnects;
+mod a_change_set_apart_is_listed_until_it_is_thrown_away;
 mod a_chat_first_read_while_the_servers_store_fails_is_read_again;
 mod a_chat_message_notifies_the_members_away_who_want_it_through_the_server;
 mod a_chat_message_redacted_while_this_device_was_offline_is_not_found_once_it_reconnects;
@@ -316,7 +316,6 @@ mod an_edit_the_server_took_is_held_though_it_refused_the_one_after;
 mod an_edit_to_a_block_made_editable_again_after_its_edits_were_discarded_lands_once_across_a_crash;
 mod an_edit_two_devices_seal_counts_once_as_their_seals_merge;
 mod an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled;
-mod an_edit_typed_here_while_a_switch_writes_its_block_is_merged_in;
 mod an_edit_undone_under_a_merge_the_server_refused_is_saved_and_told_no_more;
 mod an_edit_waiting_behind_one_refused_for_now_still_shows_as_sending;
 mod an_editor_of_a_block_no_module_opens_is_told_it_failed;
@@ -1345,6 +1344,7 @@ fn version_status(shared: &Shared, block: Uuid) -> Option<&be_sdk_api::VersionSt
 
 fn settled(shared: &Shared, block: Uuid) -> bool {
     version_status(shared, block).is_some_and(|status| !status.busy)
+        && checkout_state(shared, block).is_none_or(|state| state.writing.is_none())
 }
 
 fn checkout_state(shared: &Shared, block: Uuid) -> Option<be_block_repository::Checkout> {

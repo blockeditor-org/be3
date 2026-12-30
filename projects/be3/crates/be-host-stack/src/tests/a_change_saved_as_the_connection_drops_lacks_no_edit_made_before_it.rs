@@ -4,8 +4,8 @@ use be_block_type_host::UNANSWERED;
 use be_sdk_api::VersionCommand;
 
 /// An edit the server was sent and never answered is in nothing version control reads while cut
-/// off from it: no change is saved without it, until the server is back. A branch switched to
-/// meanwhile keeps the edit.
+/// off from it: until the server is back no change is saved without it, and no other branch is
+/// shown.
 #[test]
 fn a_change_saved_as_the_connection_drops_lacks_no_edit_made_before_it() {
     let harness = Harness::relayed().on_manual_clock();
@@ -77,15 +77,15 @@ fn a_change_saved_as_the_connection_drops_lacks_no_edit_made_before_it() {
             branch: be_block_repository::MAIN_BRANCH.to_owned(),
         },
     );
-    assert_eq!(ended(), None);
-    shows("Oh\nhello\n");
+    assert_eq!(ended(), Some(UNANSWERED.to_owned()));
+    shows("Oh\nhello\nthere\n");
 
     harness.relay().offline(false);
     retry_now();
     wait_until("reached the server again", |shared| shared.connected);
     flush_and_send();
     assert_eq!(finish(), None);
-    shows("Oh\nhello\n");
+    shows("Oh\nhello\nthere\n");
     wait_until("listed nothing the change lacks", |shared| {
         version_status(shared, versioned.checkout).is_some_and(|status| status.changes.is_empty())
     });

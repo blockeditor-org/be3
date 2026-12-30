@@ -1,7 +1,8 @@
 use super::*;
 
 /// Edits stay on their branch when another is shown: the list says which branches have some, and
-/// keeps one whose branch is gone, which there is no version to combine from.
+/// keeps one whose branch is gone, which there is no version to combine from, but which can be
+/// thrown away.
 #[test]
 fn a_branch_says_how_much_on_it_is_not_saved() {
     let branch = |name: &str, head, unsaved| VersionBranch {
@@ -31,15 +32,17 @@ fn a_branch_says_how_much_on_it_is_not_saved() {
     assert!(!editor.shown("checkout.unsaved.main"));
     assert!(editor.shown("checkout.merge.draft"));
     assert!(!editor.shown("checkout.merge.old idea"));
+    assert!(!editor.shown("checkout.discard.draft"));
 
-    editor.click("checkout.switch.old idea");
-    assert_eq!(
-        editor.take_block_commands(),
-        vec![(
-            own(&editor),
-            BlockCommand::Version(VersionCommand::Switch {
-                branch: "old idea".into()
-            })
-        )]
-    );
+    let branch = || "old idea".to_owned();
+    for (button, command) in [
+        ("switch", VersionCommand::Switch { branch: branch() }),
+        ("discard", VersionCommand::Discard { branch: branch() }),
+    ] {
+        editor.click(&format!("checkout.{button}.old idea"));
+        assert_eq!(
+            editor.take_block_commands(),
+            vec![(own(&editor), BlockCommand::Version(command))]
+        );
+    }
 }
