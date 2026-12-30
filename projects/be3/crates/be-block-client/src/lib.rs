@@ -41,6 +41,25 @@ pub use refs::{
 };
 pub use share_links::ScopeOffer;
 
+/// A server's address in the one form it is kept, compared and linked to in, however it was
+/// written: `http` or `https`, its scheme and host in lower case, with no port that goes without
+/// saying and no slash at its end.
+pub fn server_address(written: &str) -> String {
+    let written = written.trim();
+    let Some((scheme, rest)) = written.split_once("://") else {
+        return written.trim_end_matches('/').to_owned();
+    };
+    let (scheme, port) = match scheme.to_ascii_lowercase().as_str() {
+        "http" | "ws" => ("http".to_owned(), ":80"),
+        "https" | "wss" => ("https".to_owned(), ":443"),
+        _ => return written.trim_end_matches('/').to_owned(),
+    };
+    let (host, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let host = host.to_ascii_lowercase();
+    let host = host.strip_suffix(port).unwrap_or(&host);
+    format!("{scheme}://{host}{}", path.trim_end_matches('/'))
+}
+
 pub fn socket_url(server_url: &str) -> String {
     let base = match server_url.split_once("://") {
         Some(("http", host)) => format!("ws://{host}"),
@@ -151,14 +170,13 @@ fn gateway_token(token: &str) -> (String, String) {
     ("be3-gateway-authorization".to_owned(), token.to_owned())
 }
 
-/// The server a `url` is of, however its scheme and the case of its host are written: what a
-/// gateway's token is held by.
-pub fn origin(url: &str) -> String {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    rest.split(['/', '?', '#'])
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase()
+/// The origin a `url` is of, `ws` being `http` as `wss` is `https`: what a gateway's token goes
+/// to, so never in the clear to a server reached over `https`.
+fn origin(url: &str) -> String {
+    let address = server_address(url);
+    let host = address.find("://").map_or(0, |scheme| scheme + 3);
+    let end = (address[host..].find(['/', '?', '#'])).map_or(address.len(), |end| host + end);
+    address[..end].to_owned()
 }
 
 #[derive(Debug)]

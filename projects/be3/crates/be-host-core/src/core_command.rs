@@ -281,13 +281,13 @@ impl StackState {
     /// Opens the contact link pasted as `text`.
     pub fn open_contact_link(&mut self, text: &str) {
         self.contacts
-            .paste(text, &accounts::link_base(&self.server_url));
+            .paste(text, &accounts::server_address(&self.server_url));
     }
 
     /// Opens the share link pasted as `text`.
     pub fn open_share_link(&mut self, text: &str) {
         self.share_links
-            .paste(text, &accounts::link_base(&self.server_url));
+            .paste(text, &accounts::server_address(&self.server_url));
     }
 
     /// Leaves the block the leave dialog showed (`shown`), while it is still the one pending

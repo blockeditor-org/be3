@@ -7,7 +7,6 @@
 
 use std::{cell::RefCell, collections::BTreeMap, path::Path};
 
-use be_block_client::origin;
 use be_lib_sqlite_schema::Database;
 use be_wasm_schema::{Decode, Encode};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -152,12 +151,15 @@ fn encoded<T: Encode>(value: &T) -> Result<Vec<u8>, HostStateError> {
 
 /// What `accounts.sqlite3` holds that the stack reads: its saved accounts (in the order they
 /// are listed: by name, ignoring ASCII case, then id), the token of the gateway in front of each
-/// of their servers that has one, by the server's origin, its settings (the open account, how
+/// of their servers that has one, by the server's key, its settings (the open account, how
 /// often in a row its run ended mid-work, and this device's id) and the identity secrets.
 #[derive(Clone, Default)]
 pub struct AccountsHeld {
     accounts: Vec<SavedAccount>,
     gateways: BTreeMap<String, String>,
+    /// The tokens of servers whose last account went, until it is signed out there
+    /// (`AccountStore::signed_out`), which no file keeps.
+    leaving: BTreeMap<String, String>,
     settings: BTreeMap<String, Vec<u8>>,
     identities: BTreeMap<(String, Uuid), [u8; 32]>,
 }
@@ -191,9 +193,10 @@ impl AccountsHeld {
             }
             AccountWrite::RemoveAccount(saved) => {
                 self.accounts.retain(|held| !same(held, saved));
-                let origin = origin(saved.server.key());
-                if !(self.accounts.iter()).any(|held| self::origin(held.server.key()) == origin) {
-                    self.gateways.remove(&origin);
+                if !(self.accounts.iter()).any(|held| held.server == saved.server)
+                    && let Some((server, token)) = self.gateways.remove_entry(saved.server.key())
+                {
+                    self.leaving.insert(server, token);
                 }
                 self.identities
                     .remove(&(saved.server.key().to_owned(), saved.id));
@@ -202,7 +205,7 @@ impl AccountsHeld {
                 }
             }
             AccountWrite::SetGateway(server, token) => {
-                self.gateways.insert(origin(server.key()), token.clone());
+                self.gateways.insert(server.key().to_owned(), token.clone());
             }
             AccountWrite::SetSetting(key, value) => {
                 self.settings.insert(key.clone(), value.clone());
@@ -380,21 +383,25 @@ impl AccountStore {
     }
 
     /// Has the requests to come of this device carry the tokens it keeps for its servers' gateways,
-    /// and no other.
+    /// those of servers it is still signing out of too, and no other.
     pub fn authorize_gateways(&self) {
         let held = self.held.borrow();
         be_block_client::authorize(
-            (held.gateways.iter()).map(|(server, token)| (server.as_str(), token.as_str())),
+            (held.gateways.iter().chain(&held.leaving))
+                .map(|(server, token)| (server.as_str(), token.as_str())),
         );
+    }
+
+    /// The last account at `server` was signed out there, or could not be: with none left, no
+    /// request carries its gateway's token any more.
+    pub fn signed_out(&self, server: &ServerLocation) {
+        self.held.borrow_mut().leaving.remove(server.key());
+        self.authorize_gateways();
     }
 
     /// The token this device keeps for the gateway in front of `server`.
     pub fn gateway(&self, server: &ServerLocation) -> Option<String> {
-        self.held
-            .borrow()
-            .gateways
-            .get(&origin(server.key()))
-            .cloned()
+        self.held.borrow().gateways.get(server.key()).cloned()
     }
 
     /// Keeps `token` for the gateway in front of `server`, which an account is kept at.
@@ -573,6 +580,7 @@ impl AccountKeeper {
         Ok(AccountsHeld {
             accounts: self.accounts()?,
             gateways: self.gateways()?,
+            leaving: BTreeMap::new(),
             settings: settings(&self.connection, "account_settings")?,
             identities: self.identities()?,
         })
@@ -612,9 +620,7 @@ impl AccountKeeper {
              WHERE trim(authorization) <> ''",
         )?;
         let gateways = statement
-            .query_map([], |row| {
-                Ok((origin(&row.get::<_, String>(0)?), row.get(1)?))
-            })?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<Result<_, _>>()?;
         Ok(gateways)
     }
@@ -671,7 +677,7 @@ impl AccountKeeper {
     pub fn keep(&self, write: &AccountWrite) -> Result<(), HostStateError> {
         match write {
             AccountWrite::SaveAccount(saved) => {
-                let gateway = self.gateways()?.remove(&origin(saved.server.key()));
+                let gateway = self.gateways()?.remove(saved.server.key());
                 self.connection.execute(
                     "INSERT INTO saved_accounts
                      (server_key, account_id, email, display_name, token, last_organization_id,
@@ -707,16 +713,10 @@ impl AccountKeeper {
                 }
             }
             AccountWrite::SetGateway(server, token) => {
-                let origin = origin(server.key());
-                for account in self.accounts()? {
-                    let server = account.server.key();
-                    if self::origin(server) == origin {
-                        self.connection.execute(
-                            "UPDATE saved_accounts SET authorization = ?2 WHERE server_key = ?1",
-                            params![server, token],
-                        )?;
-                    }
-                }
+                self.connection.execute(
+                    "UPDATE saved_accounts SET authorization = ?2 WHERE server_key = ?1",
+                    params![server.key(), token],
+                )?;
             }
             AccountWrite::SetSetting(key, value) => self.set_setting(key, value)?,
             AccountWrite::RemoveSettings(keys) => {

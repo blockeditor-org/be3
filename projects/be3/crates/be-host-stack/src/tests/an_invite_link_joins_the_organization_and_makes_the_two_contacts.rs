@@ -21,7 +21,7 @@ fn an_invite_link_joins_the_organization_and_makes_the_two_contacts() {
         .block_on(create_invitation())
         .expect("the owner invites the guest");
     let parsed = crate::invite_link::InviteLink::parse(&link).expect("the link parses");
-    assert!(parsed.is_for(&crate::accounts::link_base(&url)), "{link}");
+    assert!(parsed.is_for(&url), "{link}");
 
     let invitation = runtime()
         .block_on(crate::accounts::invitation(

@@ -16,6 +16,7 @@ fn a_link_reads_back_as_its_server_and_code() {
     );
     assert_eq!(parsed.server.as_deref(), Some("https://notes.example.com"));
     assert!(parsed.is_for("https://notes.example.com"));
+    assert!(parsed.is_for("https://Notes.Example.com:443/"));
     assert!(!parsed.is_for("https://elsewhere.example.com"));
 
     let typed = InviteLink::parse(&code.to_string().to_lowercase()).expect("a bare code parses");

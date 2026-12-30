@@ -770,7 +770,7 @@ impl At {
     }
 
     fn link_base(&self) -> String {
-        crate::accounts::link_base(&self.config.server_url)
+        crate::accounts::server_address(&self.config.server_url)
     }
 
     fn share_link(&self, code: &InviteCode) -> String {

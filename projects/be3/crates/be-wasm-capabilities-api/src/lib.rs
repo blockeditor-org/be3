@@ -43,7 +43,8 @@ pub mod net {
     #[schema(unfrozen)]
     pub struct Response {
         /// Where it came from: the request's URL natively, where a redirect is answered as it
-        /// is, and where its redirects ended in a browser, which follows them itself.
+        /// is, and where its redirects ended in a browser, which follows them itself but for a
+        /// request with `cookies`, which fails instead.
         pub url: String,
         pub status: u16,
         pub headers: Vec<Header>,

@@ -106,9 +106,11 @@ an answer to a post that carried the key in that header sets it, so the web buil
 sockets pass from then on (a socket that does not open has a post ask whether the gateway refuses
 this device, and a browser's is opened again once that fetched the cookie, be-block-client's
 `fetched_cookie`; a device refused, with a key or none, is asked for one,
-`reauthenticating.gateway`, which it keeps once for the server, by its origin; one typed to sign
+`reauthenticating.gateway`, which it keeps once for the server, by its address (`server_address`), until the last account there is
+signed out; one typed to sign
 in with goes with that sign-in's own posts alone until its account is kept); scripts can read that cookie for its year, as they can the one the page
-at / sets, so what runs on that origin is trusted with the key; the page at `https://api.be3.pfg.pw/` asks for the key, sets the
+at / sets, so what runs on that origin is trusted with the key; it outlives the account's removal and is only the gateway's
+pass, which signs nobody in; the page at `https://api.be3.pfg.pw/` asks for the key, sets the
 cookie and goes on to the web build, and a browser sent anywhere else without it is sent to that page and back. Without the
 key everything else is 401. The public web bundle holds no gateway key; the tracker's CI has it
 as `BE3_TRACKER_AUTHORIZATION`, and `./projects/be3/scripts/be` as `BE3_AUTHORIZATION`. Because the page is on another origin, the proxy must allow the web build's

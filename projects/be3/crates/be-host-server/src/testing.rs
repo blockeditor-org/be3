@@ -377,6 +377,11 @@ impl Server {
             .unwrap_or_else(|error| panic!("the test server could not sign a device in: {error}"))
     }
 
+    /// Whether `token` still signs a device in.
+    pub fn signed_in(&self, token: &str) -> bool {
+        self.block_on(self.inner.store.resolve_token(token)).is_ok()
+    }
+
     /// Stops the server, as a device losing its connection finds it: its listener is closed
     /// before this returns, so `start_again` binds the address again at once (std's listeners
     /// set SO_REUSEADDR on Unix, so connections left in TIME_WAIT hold nothing). A relay going
