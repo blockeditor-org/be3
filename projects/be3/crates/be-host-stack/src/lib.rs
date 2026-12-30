@@ -19,6 +19,7 @@ pub mod calls;
 mod changes;
 pub mod conflicts;
 pub mod device_push;
+pub mod files;
 mod graph;
 mod hosting;
 #[cfg(not(target_arch = "wasm32"))]
@@ -1831,25 +1832,6 @@ fn copying(from: Uuid, to: Uuid) -> Option<Command> {
     })
 }
 
-/// Writes the next chunk of a file dropped on an editor of `block`, which `writer` numbers,
-/// into a part of the block, pinned while the block's replica is open: `reply` hears once it is
-/// sealed, and for the `last` with the part (`Replicas::write_dropped`).
-pub fn store_dropped(
-    block: Uuid,
-    writer: u64,
-    chunk: Vec<u8>,
-    last: bool,
-    reply: impl FnOnce(Result<Option<be_lib_parts::PartRef>, String>) + Send + 'static,
-) {
-    send(Command::StoreDropped {
-        block,
-        writer,
-        chunk,
-        last,
-        reply: replies::expect(reply),
-    });
-}
-
 pub fn replace(block: Uuid, content_type: Uuid, content: be_lib_parts::WrittenContent) {
     send(Command::Replace {
         block,
@@ -3111,9 +3093,14 @@ pub fn mutes() -> Option<Vec<(Uuid, be_block_protocol::NotifyMode)>> {
 pub fn open_push(
     message: be_block_protocol::PushMessage,
 ) -> impl Request<Result<be_block_client::OpenedNotification, String>> {
-    let (reply, opened) = replies::pair();
-    send(Command::OpenPush { message, reply });
-    opened
+    let ask = calls::LoopAsk {
+        after: calls::After::Nothing,
+        ..calls::LoopAsk::of("open push")
+    };
+    calls::in_loop(ask, async move |here| {
+        let opened = here.peer.open_notification(&message);
+        opened.map_err(|error| error.to_string())
+    })
 }
 
 /// Invitation codes earlier stacks made or listed (`Seen::own_invitations`), kept by the page
@@ -3191,53 +3178,6 @@ impl std::fmt::Debug for Invite {
     }
 }
 
-type Exported = Result<(String, Vec<u8>), String>;
-
-pub fn export(block: Uuid, reply: impl FnOnce(Exported) + Send + 'static) {
-    send(Command::Export {
-        block,
-        reply: replies::expect(reply),
-    });
-}
-
-/// Reads a file stored for an editor (a file picked to import, `store_dropped`), whole, by its
-/// part as `stored` names it (be-sdk-api's `StoredFile`): `reply` hears its bytes.
-pub fn read_stored(stored: &[u8], reply: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static) {
-    let Some(part) = be_sdk_api::ops::decode(stored) else {
-        return reply(Err("the stored file names no part".to_owned()));
-    };
-    send(Command::ReadStored {
-        part,
-        reply: replies::expect(reply),
-    });
-}
-
-pub fn plain_file(
-    block: Uuid,
-    reply: impl FnOnce(Result<be_block_type_host::PlainFile, String>) + Send + 'static,
-) {
-    send(Command::PlainFile {
-        block,
-        reply: replies::expect(reply),
-    });
-}
-
-/// `content` of `content_type` as the plain file its type writes it as, named after `name` when
-/// the file names nothing itself: what `plain_file` reads for a block that holds it.
-pub fn file_of_content(
-    content_type: Uuid,
-    content: Vec<u8>,
-    name: String,
-    reply: impl FnOnce(Result<be_block_type_host::PlainFile, String>) + Send + 'static,
-) {
-    send(Command::FileOfContent {
-        content_type,
-        content,
-        name,
-        reply: replies::expect(reply),
-    });
-}
-
 /// Replaces a block's content with a file's, as its type reads one. False, with nothing sent,
 /// when the block is out of reach offline (`out_of_reach`): try again once the host reconnects.
 #[must_use]
@@ -3312,50 +3252,6 @@ pub fn import(
     edit(edits);
     send(Command::Import(imported));
     Ok(top)
-}
-
-/// Makes `block`, under `parent`, of `kind`, which must take it, or without one of the type that
-/// takes a file named `name`, one the host stored for an editor (`StoreDropped`: dropped on it or
-/// picked for it; `stored` is its part as be-sdk-api's `StoredFile` names it), named after the file.
-/// Its content reuses the part where its type keeps a file's bytes in the store, so a large file is
-/// never read whole here. `created_by` is the app that asked (`CREATED_BY`); `reply` hears the block's type,
-/// or why none was made; none is made, and it hears nothing, once what asked is no longer `wanted`.
-pub fn import_stored(
-    block: Uuid,
-    (name, stored): (String, Vec<u8>),
-    kind: Option<Uuid>,
-    parent: be_block_graph::BlockParent,
-    created_by: Option<&str>,
-    wanted: impl Fn() -> bool + Send + 'static,
-    reply: impl FnOnce(Result<Uuid, String>) + Send + 'static,
-) {
-    if account().is_none() {
-        return reply(Err("Sign in to import files.".to_owned()));
-    }
-    let Some(part) = be_sdk_api::ops::decode(&stored) else {
-        return reply(Err("the stored file names no part".to_owned()));
-    };
-    let mut metadata = be_block_content::BlockMetadata::named(&name);
-    metadata.put(
-        &be_block_content::CREATED_BY,
-        created_by.map(str::to_owned).as_ref(),
-    );
-    send(Command::OfStoredFile {
-        name,
-        part,
-        kind,
-        reply: replies::expect(
-            move |made: Result<(Uuid, be_lib_parts::WrittenContent), String>| {
-                if !wanted() {
-                    return;
-                }
-                reply(made.map(|(content_type, content)| {
-                    create(block, content_type, parent, metadata, Some(content), false);
-                    content_type
-                }));
-            },
-        ),
-    });
 }
 
 /// Reads what the page reads: the `Seen` the worker last handed over, with the page's own edits

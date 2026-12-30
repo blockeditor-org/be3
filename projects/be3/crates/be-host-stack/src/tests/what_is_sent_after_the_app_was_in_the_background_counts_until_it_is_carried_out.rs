@@ -15,7 +15,7 @@ fn what_is_sent_after_the_app_was_in_the_background_counts_until_it_is_carried_o
     crate::wait_until("the device holds the edit", |_| kept().then_some(()));
 
     crate::types::hang(true);
-    plain_file(block, |_| {});
+    drop(files::plain_file(block));
     crate::wait_until("the worker waits for the module", |shared| {
         (!shared.progress.asking.is_empty()).then_some(())
     });

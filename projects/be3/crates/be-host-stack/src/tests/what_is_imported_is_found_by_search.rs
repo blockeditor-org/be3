@@ -50,14 +50,8 @@ fn what_is_imported_is_found_by_search() {
     );
     finds("quinces", 1);
 
-    let (sender, exported) = std::sync::mpsc::channel();
-    export(folder, move |file| {
-        let _ = sender.send(file);
-    });
-    let (_, file) = exported
-        .recv()
-        .expect("the export answers")
-        .expect("the export succeeds");
+    let exported = runtime().block_on(files::export(folder));
+    let file = exported.expect("the export succeeds").data;
 
     import(&file, within, None).expect("the file imports");
     finds("quinces", 2);
