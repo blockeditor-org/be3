@@ -15,7 +15,9 @@ use be_sdk_beui::{
 use be_sdk_shell::Workspace;
 use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 use be_type_database::database_schema::{DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent};
-use be_type_database::database_view::{DatabaseView, DatabaseViewContent, DatabaseViewKind};
+use be_type_database::database_view::{
+    ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind,
+};
 use beui::{Align, Direction};
 use uuid::Uuid;
 
@@ -119,7 +121,10 @@ fn day_events(editor: Editor, block: Memo<Option<Uuid>>, day: Memo<Date>) -> Mem
     let view = RelatedContent::<DatabaseViewContent>::following(editor, block);
     let found = view.project(|view| {
         let view = view.root();
-        (view.database.map(Uuid::from), view.calendar_start)
+        (
+            view.database.map(Uuid::from),
+            view.calendar_start.map(ColumnRef::id),
+        )
     });
     let database_id = create_memo(move || found.get().0);
     let start = create_memo(move || found.get().1);
@@ -233,8 +238,8 @@ fn create_calendar(editor: Editor) -> Uuid {
     let view = editor.create(
         &DatabaseViewContent::new(&DatabaseView {
             kind: DatabaseViewKind::Calendar,
-            calendar_start: Some(start),
-            calendar_end: Some(end),
+            calendar_start: Some(start.into()),
+            calendar_end: Some(end.into()),
             ..DatabaseView::of(database)
         }),
         editor.here(),
