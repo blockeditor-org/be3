@@ -25,26 +25,23 @@ mod a_block_selected_in_two_places_is_copied_and_moved_once;
 mod a_block_the_picker_put_in_another_folder_stays_there;
 mod a_block_whose_key_has_not_arrived_shows_locked_and_a_shared_workspace_can_be_left;
 mod a_chat_row_counts_its_unread_messages_until_they_are_read;
-mod a_folder_opened_from_elsewhere_is_revealed_open_and_selected;
+mod a_folder_opens_as_a_page_and_a_file_as_a_document;
 mod a_folder_reopened_from_the_view_is_listed_before_the_files_are_shown;
 mod a_folder_selected_with_what_is_in_it_goes_once;
 mod a_folder_shown_as_icons_takes_a_paste_on_its_tiles;
 mod a_folder_sorted_by_size_reorders_as_a_child_grows;
 mod a_folder_still_loading_says_so_only_after_a_moment;
-mod a_folder_tapped_as_the_one_above_slides_in_is_zoomed_into;
 mod a_folder_that_could_not_be_listed_says_why;
 mod a_link_to_a_deleted_block_is_marked_and_can_restore_it;
 mod a_linked_block_it_cannot_see_shows_no_access_rather_than_locked;
 mod a_listing_reads_again_only_the_block_that_changed;
 mod a_name_longer_than_a_name_holds_is_refused_and_said_why;
-mod a_narrow_files_pane_gives_its_filter_the_width_between_the_buttons;
 mod a_narrow_files_pane_on_a_desktop_keeps_the_tree;
 mod a_new_block_s_rename_is_dropped_once_the_keyboard_goes_to_another_block;
 mod a_new_block_undone_is_deleted_and_made_again;
 mod a_new_workspace_is_made_at_the_top_and_named_in_place;
 mod a_phone_lists_what_is_shared_with_it;
 mod a_phone_reaches_the_account_s_system_blocks;
-mod a_phone_walks_into_folders_and_opens_files;
 mod a_phrase_hit_marks_and_opens_at_its_words_in_a_row;
 mod a_pinned_block_is_listed_first_in_its_workspace;
 mod a_press_before_the_view_is_read_replaces_nothing_it_kept;
@@ -75,20 +72,22 @@ mod copy_and_cut_put_a_block_reference_on_the_clipboard;
 mod dropping_a_row_on_the_middle_of_a_folder_still_moves_it_inside;
 mod enter_in_the_filter_opens_the_file_it_names_over_what_it_finds_in_content;
 mod enter_right_after_choosing_a_new_block_confirms_its_name;
+mod every_row_opens_its_page_even_one_with_nothing_inside;
 mod expanding_a_folder_shows_its_children_without_more_input;
 mod export_as_offers_what_a_closed_editor_exports;
 mod exporting_a_block_as_its_own_file_reads_it_from_the_host_and_saves_it;
 mod exporting_any_block_as_a_block_file_asks_the_host_for_it;
 mod icon_and_color_asks_the_host_from_the_row_and_the_row_shows_what_is_chosen;
+mod in_a_folders_page_new_adds_straight_into_it;
 mod inspecting_a_row_shows_what_is_known_about_its_block;
 mod leave_is_offered_on_a_phone_but_never_to_an_administrator;
 mod my_files_offers_no_delete_but_another_workspace_does;
-mod on_a_phone_the_new_menus_sheet_stands_until_the_pickers_shows_in_its_place;
 mod open_with_offers_the_programs_that_open_a_files_extension;
 mod open_with_opens_a_block_in_the_editor_chosen_for_it;
 mod opens_in_keeps_an_editor_for_one_block;
 mod paste_on_a_folder_moves_a_cut_link_out_of_where_it_was;
 mod paste_on_a_folder_places_the_copied_blocks_there;
+mod recent_unfolds_the_rest_of_the_tabs_kept_in_place;
 mod renaming_a_folder_renames_it_where_its_childrens_inspection_names_it;
 mod renaming_a_row_edits_its_name_in_place;
 mod renaming_a_row_on_a_phone_edits_it_in_place;
@@ -101,30 +100,23 @@ mod several_links_are_unlinked_and_several_deleted_blocks_restored_together;
 mod several_rows_are_carried_among_their_siblings_in_their_order;
 mod several_rows_dropped_into_a_folder_or_moved_to_a_workspace_all_go_there;
 mod sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone;
-mod swiping_back_in_a_folder_shows_the_one_above_it;
 mod the_account_s_system_blocks_are_reached_from_the_bottom_of_the_files;
-mod the_add_card_points_at_the_button_that_asked_and_a_press_beside_it_cancels;
+mod the_add_card_points_at_the_pages_tab_and_a_press_beside_it_cancels;
 mod the_files_are_shown_by_workspace_then_what_is_shared;
-mod the_files_toolbar_opens_the_host_menu_on_a_desktop_and_a_phone;
 mod the_filter_keeps_what_it_found_in_content_until_the_next_letter_is_answered;
 mod the_filter_lists_what_the_search_index_finds_in_content;
 mod the_filter_shows_the_rows_that_match_and_what_holds_them;
 mod the_first_add_menu_shows_once_the_picker_has_said_how_big_it_is;
-mod the_folder_zoomed_into_is_kept_in_the_view_and_reopens_zoomed;
+mod the_first_page_offers_new_a_new_workspace_and_the_account;
 mod the_inspect_dialog_stays_on_a_narrow_screen;
 mod the_menu_of_one_of_several_selected_rows_acts_on_them_all;
-mod the_new_menu_offers_each_workspace_then_a_new_workspace;
+mod the_page_of_a_block_still_loading_says_so_and_never_that_it_is_empty;
 mod the_selection_keys_stay_the_fields_while_a_row_is_renamed;
 mod the_shells_tabs_shown_last_come_first_and_open_from_there;
-mod the_view_menu_follows_the_block_zoomed_into;
 mod tiles_in_large_icons_take_drops_as_rows_do;
 mod undo_in_the_filter_stays_with_it;
 mod undo_takes_back_what_was_done_to_the_files_here;
 mod unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted;
-mod zoom_in_is_offered_on_every_row_even_one_with_nothing_inside;
-mod zoomed_into_a_block_still_loading_says_so_and_never_that_it_is_empty;
-mod zoomed_into_a_folder_new_adds_straight_into_it;
-mod zoomed_into_recent_the_files_list_every_tab_kept;
 
 struct Fixture {
     test: BeuiTest<FileTreeRoot>,
@@ -223,10 +215,13 @@ impl Fixture {
         self.settle();
     }
 
-    fn new_in(&mut self, workspace: Uuid) {
-        self.test.click("file-tree.new");
+    fn new(&mut self) {
+        self.test.pick_menu("file-tree.new");
         self.settle();
-        self.test.click(format!("file-tree.new-in.{workspace}"));
+    }
+
+    fn show_as(&mut self, display: &str) {
+        self.test.pick_menu(&format!("file-tree.display.{display}"));
         self.settle();
     }
 
@@ -474,7 +469,7 @@ fn editor() -> Fixture {
 
 fn editor_sized(size: Option<Vec2>) -> Fixture {
     let tree = Uuid::new_v4();
-    let test = BeuiTest::editing(tree);
+    let test = BeuiTest::editing(tree).docked();
     let host = test.host().clone();
     let test = match size {
         Some(size) => test.with_size(size),
@@ -505,7 +500,7 @@ fn viewed_in(
     host.set_view_block(Some(tree));
     let editor = open(&host, tree);
     let mut fixture = Fixture {
-        test: shape(BeuiTest::new(editor)),
+        test: shape(BeuiTest::new(editor).docked()),
         host,
     };
     fixture.test.hold(None, view);
@@ -548,9 +543,41 @@ fn beside_tabs(phone: bool, tabs: &[&[u128]]) -> Fixture {
     fixture
 }
 
+/// The page of the container `info`, which holds `inside`.
+fn page(info: BlockInfo, inside: Vec<BlockInfo>) -> Fixture {
+    page_in(EditorViewContent::default(), info, inside)
+}
+
+/// `page`, on a view block that holds `view`.
+fn page_in(view: EditorViewContent, info: BlockInfo, inside: Vec<BlockInfo>) -> Fixture {
+    let mut fixture = page_unread(info, inside);
+    fixture.test.hold(Some(PAGE_VIEW), view);
+    fixture.settle();
+    fixture
+}
+
+/// `page`, whose view block is still being read.
+fn page_unread(info: BlockInfo, inside: Vec<BlockInfo>) -> Fixture {
+    use be_sdk_beui::BlockQuery;
+    let host = Host::default();
+    host.set_editable(true);
+    host.set_view_block(Some(PAGE_VIEW));
+    let id = info.id;
+    let test = BeuiTest::new(open(&host, id)).docked();
+    let mut fixture = Fixture { test, host };
+    let references = BlockQuery::References(id);
+    fixture.host.set_blocks(BlockQuery::Block(id), vec![info]);
+    fixture.host.set_blocks(references, inside);
+    containers_hold_blocks(&mut fixture);
+    fixture
+}
+
+const PAGE_VIEW: Uuid = Uuid::from_u128(0x9a9e);
+
 fn phone() -> Fixture {
     let tree = Uuid::new_v4();
     let test = BeuiTest::editing(tree)
+        .docked()
         .with_size(Vec2::new(390.0, 800.0))
         .on_phone();
     let host = test.host().clone();

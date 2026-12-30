@@ -6,8 +6,6 @@ use super::*;
 
 #[test]
 fn a_new_block_s_rename_is_dropped_once_the_keyboard_goes_to_another_block() {
-    let mut fixture = editor();
-    containers_hold_blocks(&mut fixture);
     let folder = Uuid::from_u128(2);
     let mut projects = BlockInfo::new(
         folder,
@@ -15,17 +13,9 @@ fn a_new_block_s_rename_is_dropped_once_the_keyboard_goes_to_another_block() {
         BlockParent::Block(MY_FILES),
     );
     projects.set_intrinsic_name("Projects".to_owned());
-    my_files(&mut fixture, vec![projects]);
-    fixture.settle();
-    fixture.test.click(format!("file-tree.{folder}.row"));
-    fixture.settle();
-    fixture
-        .host
-        .set_blocks(BlockQuery::References(folder), Vec::new());
-    fixture.settle();
+    let mut fixture = page(projects, Vec::new());
 
-    fixture.test.click("file-tree.new");
-    fixture.settle();
+    fixture.new();
     let made = Uuid::from_u128(11);
     fixture.test.answer_picker(Ok(Some(PickedBlock {
         block_id: made,

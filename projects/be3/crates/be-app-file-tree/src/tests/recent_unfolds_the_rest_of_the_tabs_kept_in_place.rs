@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn zoomed_into_recent_the_files_list_every_tab_kept() {
+fn recent_unfolds_the_rest_of_the_tabs_kept_in_place() {
     let mut fixture = beside_tabs(true, &[&[11], &[12], &[13], &[14], &[15], &[16], &[17]]);
     let listed = |fixture: &Fixture| {
         let tab = |number: &u128| {
@@ -11,8 +11,11 @@ fn zoomed_into_recent_the_files_list_every_tab_kept() {
         (11..=17).filter(tab).collect::<Vec<u128>>()
     };
     assert_eq!(listed(&fixture), [11, 12, 13, 14, 15]);
-    fixture.test.click("file-tree.recent.row");
+    assert!(fixture.says("2 more"));
+    fixture.test.click("file-tree.recent.more.row");
     fixture.settle();
     fixture.test.settle();
     assert_eq!(listed(&fixture), [11, 12, 13, 14, 15, 16, 17]);
+    assert!(!fixture.test.shown("file-tree.recent.more.row"));
+    assert!(fixture.opened().is_empty());
 }

@@ -604,10 +604,11 @@ pub(crate) fn FrameMenu(
     let session = create_memo(move || docked.get() && watched.with(Watched::is_session));
     let framed = create_memo(move || bar.get().framed);
     // On a phone the frame draws no bar of its own, whose actions it answers all the same.
-    let live = create_memo(move || {
-        !session.get() && (shown.get() || (on_phone.get() && framed.get()) || docked.get())
-    });
+    let menued =
+        create_memo(move || shown.get() || (on_phone.get() && framed.get()) || docked.get());
+    let live = create_memo(move || !session.get() && menued.get());
     let answering = create_memo(move || live.get() || framed.get());
+    let own_history = state(editor).own_history;
     let state = create_signal(BarState::default());
     let actions = frame_actions(
         editor,
@@ -637,8 +638,18 @@ pub(crate) fn FrameMenu(
         _zoom: _,
     } = actions;
     let menu = create_memo(move || {
-        if !live.get() {
+        if !menued.get() {
             return Vec::new();
+        }
+        // A view a shell keeps is no document of the person's to rename or share: what its editor
+        // adds is all there is, and the steps of a history of its own.
+        if session.get() {
+            let steps = content.iter().filter(|_| own_history.with(Option::is_some));
+            let steps = steps.flat_map(|content| [&content.undo, &content.redo]);
+            let mut listed: Vec<MenuNode> = steps.map(MenuNode::action).collect();
+            listed.push(MenuNode::Separator);
+            listed.extend(items.get());
+            return tidy_menu(listed);
         }
         let mut listed: Vec<MenuNode> = content
             .iter()
