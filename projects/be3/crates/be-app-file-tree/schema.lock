@@ -7,9 +7,11 @@ struct Arrangement
   2 sort
 
 enum Display
-  1 Tree
+  1 retired Tree
   2 SmallIcons
   3 LargeIcons
+  4 CompactTree
+  5 ComfortableTree
 
 struct Folded
   1 orphans_open
