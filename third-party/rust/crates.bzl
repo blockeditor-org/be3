@@ -33757,6 +33757,7 @@ third_party = {
                     ":objc2-foundation-0.3.2",
                 ],
                 "features": [
+                    "NSAccessibility",
                     "NSAlert",
                     "NSAppearance",
                     "NSApplication",
@@ -33793,6 +33794,7 @@ third_party = {
                     "NSWindow",
                     "NSWindowScripting",
                     "NSWindowTabGroup",
+                    "NSWorkspace",
                     "alloc",
                     "bitflags",
                     "block2",
@@ -33811,6 +33813,7 @@ third_party = {
                     ":objc2-foundation-0.3.2",
                 ],
                 "features": [
+                    "NSAccessibility",
                     "NSAlert",
                     "NSAppearance",
                     "NSApplication",
@@ -33847,6 +33850,7 @@ third_party = {
                     "NSWindow",
                     "NSWindowScripting",
                     "NSWindowTabGroup",
+                    "NSWorkspace",
                     "alloc",
                     "bitflags",
                     "block2",
@@ -34238,6 +34242,7 @@ third_party = {
                     ":objc2-core-foundation-0.3.2",
                 ],
                 "features": [
+                    "NSAppleEventDescriptor",
                     "NSArray",
                     "NSAttributedString",
                     "NSBundle",
@@ -34249,6 +34254,7 @@ third_party = {
                     "NSEnumerator",
                     "NSError",
                     "NSException",
+                    "NSFileManager",
                     "NSFileWrapper",
                     "NSFormatter",
                     "NSGeometry",
@@ -34289,6 +34295,7 @@ third_party = {
                     ":objc2-core-foundation-0.3.2",
                 ],
                 "features": [
+                    "NSAppleEventDescriptor",
                     "NSArray",
                     "NSAttributedString",
                     "NSBundle",
@@ -34300,6 +34307,7 @@ third_party = {
                     "NSEnumerator",
                     "NSError",
                     "NSException",
+                    "NSFileManager",
                     "NSFileWrapper",
                     "NSFormatter",
                     "NSGeometry",
