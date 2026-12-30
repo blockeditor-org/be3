@@ -417,9 +417,10 @@ The page shown stands for all of them in every bar, count and switcher (`DockSta
 beneath (`DockState::back_from`): a stacked dock goes to the opener as from any page, a pane to the opener if that lies
 in the same tab, beneath or not shown, else to the page beneath. The two differ after a link elsewhere opened the page.
 The mode counts for the keys, the mouse's button and the system's Back alike. Pages gone back from stay in the state
-(`left_pages`) and the host asks each one's `on_close` once, from the top. One whose owner has not closed it soon after
-shows again (`cover_again`), and one that back does not close becomes a tab of its own beside (`stand_beside`), so none
-is held out of sight. Closing the tab closes every page, so it is closable only if all are. Nothing is dropped into the
+(`left_pages`) and the host calls each one's `on_close` once, from the top, as soon as its tab is declared (after a restart it may come
+later): the owner closes it, however late, and until then it is out of sight. An owner that may refuse, or asks the
+person first, says so beforehand with `back_closes=false`: going back then makes the page a tab of its own beside, with
+what was opened from it (`stand_beside`). One with no `on_close` stands beside too. Closing the tab closes every page, so it is closable only if all are. Nothing is dropped into the
 group itself. A page laid over the one with the keyboard takes it, and Back returns it.
 Back is a button of the pane's row, named after where it goes, the `dock.back` action (Alt+Left, which text and
 programs keep for themselves, projects/be3/guides/beui_keyboard.md) and the mouse's back button over the pane.

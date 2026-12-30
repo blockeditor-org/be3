@@ -102,7 +102,6 @@ use beui_dock::{
     dock_menu_items,
 };
 use beui_dock_state::*;
-use std::time::Duration;
 
 const EDGE_ZONE: f32 = 0.22;
 /// How far past its strip's edge a tab still counts as in sight, for places that are rounded.
@@ -128,9 +127,6 @@ const OUTER_EDGE_HELD: f32 = 48.0;
 /// How many of its documents a tab shows the icons of.
 const TAB_ICONS: usize = 3;
 const WINDOW_KEEP_VISIBLE: f32 = 96.0;
-/// How long a page gone back from may take to close before it counts as staying: its owner may be
-/// an app that hears of it frames later.
-const CLOSES_WITHIN: Duration = Duration::from_millis(500);
 
 /// The dock as it is after a drop, while one is about to be made.
 type After = Memo<Option<Rc<DockState>>>;
@@ -420,7 +416,8 @@ struct State {
     unread: Func<TabId, u32>,
     closable: Func<TabId, bool>,
     adds: Func<TabId, bool>,
-    back_closes: Func<TabId, bool>,
+    /// `None` of a tab that isn't declared, as one in a layout just restored may not be yet.
+    back_closes: Func<TabId, Option<bool>>,
     closed: Memo<Vec<DockDeclaredClosed>>,
     menu: RenderFn<PopupHandle, NodeId>,
     drag_modifier: Memo<Option<Modifiers>>,
@@ -1538,23 +1535,19 @@ impl State {
         self.edit(|state| state.show(tab));
     }
 
-    /// Whether going back asks the owner of `page` to close it.
+    /// Whether going back has the owner of `page` close it.
     fn closes_going_back(&self, page: TabId) -> bool {
-        self.closable.call(page) && self.back_closes.call(page)
+        self.closable.call(page) && self.back_closes.call(page) == Some(true)
     }
 
     /// The tabs that going back closes, however it was shown, and the tabs in each
     /// (`DockState::left_going_back`): `None` if the page it leaves stays open
     /// (`DockState::stays_going_back`). `close_left` closes one that lies over another.
     fn closed_going_back(&self, visit: DockStep) -> Option<Vec<(TabId, Vec<TabId>)>> {
-        let page = self.state.with(|state| {
-            let page = state.page_named(visit.to);
-            (!state.stays_going_back(visit)).then_some(page)
-        })?;
-        self.closes_going_back(page).then(|| {
-            let mut left = self.state.with(|state| state.left_going_back(visit));
-            left.retain(|(tab, _)| self.closes_going_back(*tab));
-            left
+        let closes = |page| self.closes_going_back(page);
+        self.state.with(|state| {
+            let leaves = !state.stays_going_back(visit) && closes(state.page_left(visit));
+            leaves.then(|| state.left_going_back(visit, closes))
         })
     }
 
@@ -1670,33 +1663,24 @@ impl State {
         }
     }
 
-    /// Asks for each page over another to be closed as what lies beneath it comes to be shown,
-    /// however that came about, as nothing lists it any more: one whose owner keeps it shows again,
-    /// and one that going back leaves open is a tab of its own from then on.
+    /// Has each page over another closed as what lies beneath it comes to be shown, however that
+    /// came about, as nothing lists it any more: its owner closes it, however late, and one that
+    /// going back leaves open is a tab of its own from then on.
     fn close_left(&self) {
         let dock = *self;
-        let left = create_memo(move || dock.state.with(DockState::left_pages));
-        let kept = create_timer(move || {
-            let kept = left.get_untracked();
-            if let Some(top) = kept.last().copied() {
-                dock.edit(|state| kept.iter().for_each(|page| state.cover_again(*page)));
-                let top = dock.state.with_untracked(|state| state.shown_of(top));
-                if dock.state.with_untracked(DockState::focused_tab) == Some(top) {
-                    dock.give_keyboard(top);
-                }
-            }
-            None
+        let left = create_memo(move || {
+            let mut left = dock.state.with(DockState::left_pages);
+            left.retain(|page| dock.back_closes.call(*page).is_some());
+            left
         });
         create_effect_on(
             move || left.get(),
             move |left, before| {
                 let known = |page: &TabId| before.is_some_and(|before| before.contains(page));
                 for page in left.iter().rev().filter(|page| !known(page)) {
-                    if dock.closes_going_back(*page) {
-                        dock.close_tab(*page);
-                        kept.start(CLOSES_WITHIN);
-                    } else {
-                        dock.edit(|state| state.stand_beside(*page));
+                    match dock.closes_going_back(*page) {
+                        true => dock.close_tab(*page),
+                        false => dock.edit(|state| state.stand_beside(*page)),
                     }
                 }
             },
@@ -1728,12 +1712,13 @@ impl State {
     /// Where the mouse's back button over `leaf` goes back to. Nowhere from a page that going back
     /// leaves open: one such as a program's window takes the button itself.
     fn back_over(&self, leaf: LeafId) -> Option<DockStep> {
-        let stacked = self.mode.get() == DockMode::Stacked;
-        let step = self.state.with(|state| match stacked {
+        let mode = self.mode.get();
+        let step = self.state.with(|state| match mode == DockMode::Stacked {
             true => state.back_in(leaf),
-            false => state.back_in_pane(leaf),
-        });
-        step.filter(|step| self.back_closes.call(self.standing(step.from)))
+            false => state.back_in_pane(leaf, mode),
+        })?;
+        let page = self.state.with(|state| state.page_left(step));
+        (self.back_closes.call(page) != Some(false)).then_some(step)
     }
 
     /// Hears the mouse's back button over `leaf` (`goes_back_claims`).
@@ -1759,13 +1744,15 @@ impl State {
         let dock = *self;
         DockPathHandle {
             back: create_memo(move || {
+                let mode = dock.mode.get();
                 let page = dock.read(after, |state| {
-                    Some(state.page_named(state.back_in_pane(leaf)?.from))
+                    Some(state.page_named(state.back_in_pane(leaf, mode)?.from))
                 });
                 page.flatten().map(|page| dock.title(page))
             }),
             go_back: Callback::new(move |()| {
-                let step = dock.state.with_untracked(|state| state.back_in_pane(leaf));
+                let mode = dock.mode.get_untracked();
+                let step = (dock.state).with_untracked(|state| state.back_in_pane(leaf, mode));
                 if let Some(step) = step {
                     dock.go_back_in_pane(step);
                 }
@@ -2412,7 +2399,7 @@ pub(crate) struct DockConfig {
     pub(crate) may_hide: Func<TabId, bool>,
     pub(crate) closable: Func<TabId, bool>,
     pub(crate) adds: Func<TabId, bool>,
-    pub(crate) back_closes: Func<TabId, bool>,
+    pub(crate) back_closes: Func<TabId, Option<bool>>,
     pub(crate) path: Func<TabId, Vec<DockPathPlace>>,
     pub(crate) on_path: Callback<(TabId, usize)>,
     pub(crate) closed: Memo<Vec<DockDeclaredClosed>>,

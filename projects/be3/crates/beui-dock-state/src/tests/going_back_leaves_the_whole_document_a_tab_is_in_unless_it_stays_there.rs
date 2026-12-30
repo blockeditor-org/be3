@@ -22,7 +22,7 @@ fn going_back_leaves_the_whole_document_a_tab_is_in_unless_it_stays_there() {
         .expect("the document was opened from the files");
     assert_eq!(visit.from, files);
     assert_eq!(
-        state.left_going_back(visit),
+        state.left_going_back(visit, |_| true),
         vec![(document, vec![first, second])],
         "from a tab of a document's own dock to outside it, the document is left"
     );
@@ -31,7 +31,7 @@ fn going_back_leaves_the_whole_document_a_tab_is_in_unless_it_stays_there() {
     let visit = state.back().expect("its first tab opened it");
     assert_eq!(visit.from, first);
     assert_eq!(
-        state.left_going_back(visit),
+        state.left_going_back(visit, |_| true),
         vec![(second, vec![second])],
         "between two of its tabs, only the tab is"
     );
