@@ -832,6 +832,7 @@ impl Docks {
             .collect();
         for instance in released {
             self.hosted.remove(&instance);
+            self.shown_bars.retain(|(held, _)| *held != instance);
             self.send(instance, DockUpdate::Hosted(None));
         }
         let mut wanted: HashMap<(EditorInstanceId, ChildId), DockDeclaration> = HashMap::default();
@@ -949,22 +950,10 @@ impl Docks {
         }
         let mut declaration = self.with_menus(instance, self.declared.get(&instance)?);
         for bar in &mut declaration.bars {
-            if let Some(parked) = self.returning(instance, &bar.tab) {
-                bar.placement = parked.placement;
+            if bar.tab.is_own() && !self.shown_bars.contains(&(instance, bar.tab.tab)) {
+                bar.placement = self.lands(instance, bar);
             }
         }
-        let kept: HashMap<String, DockBarPlacement> = declaration
-            .bars
-            .iter()
-            .filter(|bar| bar.tab.is_own())
-            .map(|bar| {
-                let placement = self.parked.get(&(instance, bar.tab.tab));
-                (
-                    bar.key.clone(),
-                    placement.map_or_else(|| bar.placement.clone(), |held| held.placement.clone()),
-                )
-            })
-            .collect();
         for (child, record) in self.children.get(&instance).into_iter().flatten() {
             if record.frame {
                 continue;
@@ -984,19 +973,9 @@ impl Docks {
         if let Some((child, record)) = self.frame_record(instance)
             && let Some(prefix) = self.prefix(instance, &record)
         {
-            let framer = self.instance_of(instance, child);
-            let mut inner = framer
+            let inner = (self.instance_of(instance, child))
                 .and_then(|inner| self.spliced(inner, depth + 1))
                 .unwrap_or_else(empty_declaration);
-            if let Some(framer) = framer {
-                for bar in &mut inner.bars {
-                    let entering =
-                        bar.tab.is_own() && !self.shown_bars.contains(&(framer, bar.tab.tab));
-                    if let Some(placement) = kept.get(&bar.key).filter(|_| entering) {
-                        bar.placement = placement.clone();
-                    }
-                }
-            }
             let host = (record.tab != ViewId::MAIN.0).then_some(record.tab);
             declaration.splice_bars(host, child, &prefix, &inner);
         }
@@ -1018,11 +997,28 @@ impl Docks {
         Some(within.unwrap_or(DockTabPath::own(first)))
     }
 
-    fn returning(&self, instance: EditorInstanceId, bar: &DockTabPath) -> Option<Parked> {
-        if !bar.is_own() || self.shown_bars.contains(&(instance, bar.tab)) {
-            return None;
-        }
-        self.parked.get(&(instance, bar.tab)).cloned()
+    /// Where `instance`'s own bar `bar` comes to lie as the root takes it in: where its placer's bar
+    /// of its key was if it takes that one's frame, else where it last was itself.
+    fn lands(&self, instance: EditorInstanceId, bar: &DockBar) -> DockBarPlacement {
+        let last = |instance: EditorInstanceId, bar: &DockBar| {
+            let parked = self.parked.get(&(instance, bar.tab.tab));
+            parked
+                .map_or(&bar.placement, |held| &held.placement)
+                .clone()
+        };
+        let taking = |(placer, child, _): &(EditorInstanceId, ChildId, Placed)| {
+            let of = self.frame_record(*placer);
+            self.frame_record(instance).is_none() && of.is_some_and(|(of, _)| of == *child)
+        };
+        let replaced = self
+            .placer_of(instance)
+            .filter(taking)
+            .and_then(|(placer, ..)| {
+                let mut bars = self.declared.get(&placer)?.bars.iter();
+                let same = bars.find(|held| held.tab.is_own() && held.key == bar.key)?;
+                Some(last(placer, same))
+            });
+        replaced.unwrap_or_else(|| last(instance, bar))
     }
 
     /// Passes `asker`'s request up to the root.
@@ -1140,6 +1136,7 @@ impl Docks {
             .map(|(child, record)| (*child, record.tab))
             .collect();
         let mut own = hosted.as_ref().map(|hosted| hosted.own(&hosts));
+        self.shown_bars.retain(|(held, _)| *held != instance);
         if let Some(own) = &mut own {
             self.park(instance, own);
         }
@@ -1180,7 +1177,6 @@ impl Docks {
     /// Keeps where `own` has `instance`'s bars, and adds to it, where they last were, those it
     /// lacks: a child took the frame they show in, or the root has yet to hear of them.
     fn park(&mut self, instance: EditorInstanceId, own: &mut DockHosted) {
-        self.shown_bars.retain(|(held, _)| *held != instance);
         for bar in &own.arranged.bars {
             self.shown_bars.insert((instance, bar.bar.tab));
             self.parked.insert(
@@ -1205,8 +1201,7 @@ impl Docks {
                 DockPlacedBar {
                     bar: bar.tab.clone(),
                     owner: bar.owner.clone(),
-                    placement: parked
-                        .map_or_else(|| bar.placement.clone(), |held| held.placement.clone()),
+                    placement: self.lands(instance, bar),
                     hidden: parked.is_some_and(|held| held.hidden),
                     home: bar.display.clone(),
                     display: parked.and_then(|held| held.display.clone()),
