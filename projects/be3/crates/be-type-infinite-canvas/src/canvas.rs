@@ -769,6 +769,33 @@ pub struct CanvasWithin {
     locked: bool,
 }
 
+impl CanvasWithin {
+    /// Where the holder's own place is.
+    pub fn origin(&self) -> CanvasPoint {
+        self.space.position
+    }
+
+    /// The same of a holder that is at no distance: what it holds is told from the holder's place,
+    /// so that moving the holder changes none of it.
+    pub fn from_origin(self) -> Self {
+        let space = CanvasSpace {
+            position: CanvasPoint::default(),
+            ..self.space
+        };
+        Self { space, ..self }
+    }
+
+    /// What a holder held so makes of what it holds: `alone` is what it would on the canvas itself.
+    pub fn holding(self, alone: Self) -> Self {
+        Self {
+            holder: alone.holder,
+            space: self.space.holding(alone.space),
+            hidden: self.hidden || alone.hidden,
+            locked: self.locked || alone.locked,
+        }
+    }
+}
+
 impl CanvasEntity {
     /// Whether it takes no change here: the person locked it or what holds it, or only a newer
     /// build reads all of it.
@@ -795,6 +822,13 @@ impl CanvasEntity {
     /// The same where it shows, held by the canvas itself.
     pub fn let_out(&mut self) {
         self.put_within(CanvasWithin::default());
+    }
+
+    /// The same as it shows with its holder moved by `by`: to read, not to write.
+    pub fn carried(mut self, by: CanvasPoint) -> Self {
+        let at = self.within.space.position;
+        self.within.space.position = CanvasPoint::new(at.x + by.x, at.y + by.y);
+        self
     }
 
     /// Says that what holds it is named `holder`: a copy's is a copy.

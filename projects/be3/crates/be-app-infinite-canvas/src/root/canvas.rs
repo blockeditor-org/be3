@@ -84,13 +84,9 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         .entities
         .shown(pinned, viewed, least, state.previewing());
     let near_ids = create_memo(move || {
-        pieces.with(|pieces| {
-            let built = pieces.iter().filter_map(|piece| match piece {
-                Piece::Built(id) => Some(*id),
-                Piece::StandIns(..) => None,
-            });
-            built.collect::<HashSet<Uuid>>()
-        })
+        let mut built = HashSet::<Uuid>::new();
+        pieces.with(|pieces| Piece::built(pieces, &mut built));
+        built
     });
     let embedding = create_memo(move |previous: Option<&Vec<Uuid>>| {
         let scale = scale.get();
@@ -613,18 +609,71 @@ fn PieceItem(state: CanvasState, piece: ReadSignal<Piece>) -> CanvasItem {
         Piece::StandIns(..) => {
             let of = create_memo(move || match piece.get() {
                 Piece::StandIns(_, run) => run,
-                Piece::Built(_) => Vec::new(),
+                Piece::Built(_) | Piece::Plane(..) => Vec::new(),
             });
             view! {
                 <StandIns state of />
             }
         }
+        Piece::Plane(frame, ..) => view! {
+            <PlaneItem state frame piece />
+        },
+    }
+}
+
+/// What is drawn on the plane of `frame`: moving the frame moves this one item.
+#[component]
+fn PlaneItem(state: CanvasState, frame: Uuid, piece: ReadSignal<Piece>) -> CanvasItem {
+    let window = create_memo(move || {
+        piece.with(|piece| match piece {
+            Piece::Plane(_, window, _) => *window,
+            _ => Rect::ZERO,
+        })
+    });
+    let held = create_memo(move || match piece.get() {
+        Piece::Plane(_, _, held) => held,
+        _ => Vec::new(),
+    });
+    let origin = state.entities.watch(frame).origin();
+    // At whole points, to which a node's place is rounded: the camera has the rest.
+    let placed = create_memo(move || {
+        let (at, window) = (origin.get(), window.get());
+        Rect::from_min_size(
+            pos2(
+                (at.x + window.left()).floor(),
+                (at.y + window.top()).floor(),
+            ),
+            Vec2::new(window.width().ceil(), window.height().ceil()),
+        )
+    });
+    let view = create_memo(move || {
+        let (at, placed) = (origin.get(), placed.get());
+        let corner = pos2(placed.left() - at.x, placed.top() - at.y);
+        Some(CanvasView::from_corner(corner, 1.0))
+    });
+    view! {
+        <CanvasItem
+            x={move || placed.get().left()}
+            y={move || placed.get().top()}
+            width={move || placed.get().width()}
+            height={move || placed.get().height()}
+            scales=true
+        >
+            <Canvas view>
+                <ForEach
+                    value={held}
+                    key={|piece: &Piece| piece.key()}
+                >|piece: ReadSignal<Piece>|
+                    <PieceItem state piece />
+                </ForEach>
+            </Canvas>
+        </CanvasItem>
     }
 }
 
 #[component]
 fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
-    let entity = entity_of(state, id);
+    let entity = state.entities.watch(id).drawn();
     let editing = create_memo(move || state.editing_text.get() == Some(id));
     let live = create_memo(move || {
         entity.get().is_some_and(|entity| {
@@ -862,7 +911,7 @@ fn entered_group_bounds(state: CanvasState) -> Option<WorldRect> {
 }
 
 fn entity_of(state: CanvasState, id: Uuid) -> Memo<Option<CanvasEntity>> {
-    state.entities.watch(id).stored()
+    create_memo(move || state.entities.get(id))
 }
 
 pub(crate) fn palette(theme: &be_sdk_beui::beui::styled::ThemeStore) -> Palette {

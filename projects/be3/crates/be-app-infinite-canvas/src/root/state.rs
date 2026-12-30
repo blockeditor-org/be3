@@ -1308,17 +1308,13 @@ impl CanvasState {
     /// Writes the draft `id` (`Entities::set_draft`) in a new undo group, which the typing
     /// that wrote it joins: the first keystroke, composition or paste into a new text box.
     pub(crate) fn write_draft(&self, id: Uuid) {
-        let Some(mut draft) = self
+        let Some(draft) = self
             .entities
             .draft_untracked()
             .filter(|draft| draft.id == id)
         else {
             return;
         };
-        // Someone deleted its frame since.
-        if draft.holder().is_some_and(|holder| !self.holds(holder)) {
-            draft.let_out();
-        }
         // Past `redrafted`, which would keep the Add as a change of the draft.
         let Some(edit) = self.edit_of(&[InfiniteCanvasOperation::Add {
             entity: Box::new(draft),

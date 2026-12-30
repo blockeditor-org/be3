@@ -62,7 +62,7 @@ pub(crate) fn CanvasLayers(state: CanvasState) -> NodeId {
 
 #[component]
 fn LayerRow(state: CanvasState, reorder: ReorderHandle<Uuid, Uuid>, id: Uuid) -> NodeId {
-    let entity = state.entities.watch(id).stored();
+    let entity = state.entities.watch(id).drawn();
     let label = create_memo(move || {
         entity
             .get()

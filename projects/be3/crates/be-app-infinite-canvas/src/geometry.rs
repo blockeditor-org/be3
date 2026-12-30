@@ -66,6 +66,13 @@ impl WorldRect {
         CanvasPoint::new(self.max.x - self.min.x, self.max.y - self.min.y)
     }
 
+    pub(crate) fn moved(self, x: f32, y: f32) -> Self {
+        Self {
+            min: CanvasPoint::new(self.min.x + x, self.min.y + y),
+            max: CanvasPoint::new(self.max.x + x, self.max.y + y),
+        }
+    }
+
     pub(crate) fn expanded(self, by: f32) -> Self {
         Self {
             min: CanvasPoint::new(self.min.x - by, self.min.y - by),

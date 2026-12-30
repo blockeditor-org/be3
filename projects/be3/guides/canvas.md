@@ -18,7 +18,8 @@ not frozen (projects/be3/guides/frozen_formats.md). projects/be3/plans/deferred/
     world cells for hit testing, for the entities the stage shows (`shown`)
     and for the canvas's extent. Read an entity once with `get_untracked`,
     `near_untracked` or `among_untracked`, which make no memos, and never
-    every entity in a gesture. Groups are among its `ids` alone: they have no
+    every entity in a gesture. What a frame holds is kept and drawn on that frame's
+    plane (below). Groups are among its `ids` alone: they have no
     nodes and are never hit. It also holds the draft (below), listed last.
   - `root/canvas.rs` the stage: a node for each entity near the view or
     edited, built over several frames when there are many, and
@@ -87,6 +88,13 @@ style is its own field, so concurrent restyles of different fields merge.
   change no holder. A copy goes beside what it is of, but into no group. Ungroup lets
   out what a frame holds. Resizing a frame leaves what it holds in place; among
   others that are resized with it, that goes along with its top left corner.
+- On the stage each frame that holds something has a plane (`Plane`), one node
+  beneath which what it holds is drawn, the frames in it with theirs, so dragging it
+  moves that node alone. `EntitySignals::drawn` is the entity on its plane and
+  `Entities::get` on the canvas. Nothing that a held entity's memos read may tell where
+  its frame is, not even one that comes out the same: all it holds would look
+  again in every frame of the drag. What a group holds is on the plane the group is on;
+  embeds, the frames' own backgrounds and the overlay are on the canvas itself.
 - Selected are the things themselves, a group as one (`selected_entities`); its
   members are what is styled, resized and turned (`selected_members`). A click
   takes the outermost group below the one entered, a double click goes one in and
@@ -313,5 +321,5 @@ samples bilinearly.
 - be-host's canvas tests (dock bars, menus, a canvas inside a canvas) are in
   `projects/be3/crates/be-host-tests`.
 - `//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench` times open, pan,
-  zoom, drag and ink on 100 and 10,000 shapes; the suite's
+  zoom, drag and ink on 100 and 10,000 shapes, and the drag of a frame with 1,000 in it or beside it (`frame`); the suite's
   `app-canvas-and-text` times a pen line in be-host (projects/be3/guides/performance.md).

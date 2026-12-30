@@ -180,7 +180,7 @@ each gesture, in every scenario.
 
 ### The canvas
 
-`//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench -- [open|pan|zoom|drag|ink|long] [COUNT]`
+`//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench -- [open|pan|zoom|drag|frame|ink|long] [COUNT]`
 opens the canvas through be-sdk-test on 100 and 10,000 shapes and prints each frame's wall time
 (the whole host round trip, including the test host applying each edit), beui's phases, and the
 most nodes a frame measured, placed, painted and described. For ink it counts frames from a pen
@@ -206,6 +206,8 @@ What keeps a gesture's cost independent of the document's size:
   host's worker encodes a snapshot only every few hundred operations; and pending edits rebase
   under a peer's numbered before them by what either touched (`Document::rebase`), with editors
   told by a `Beneath` operation rather than a snapshot (projects/be3/guides/blocks/apps.md).
+- A frame's contents are drawn beneath one node (projects/be3/guides/canvas.md, "The model"), so
+  dragging a frame with 1,000 shapes in it takes 3 ms a step, and 2 ms with them beside it.
 - A pan, zoom or pen move places and paints only what is in view, found through a grid of world
   cells. A pen lift reads only the new stroke: the editor's catalog of frames, embedded blocks
   and bounds is fed by the entities each change touched, and only changed items are refiled in
