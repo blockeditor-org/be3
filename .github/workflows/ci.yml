@@ -221,7 +221,7 @@ jobs:
           echo '::error::Verification changed the checkout. The autofix job pushes the change to this branch when it can; otherwise run ./scripts/verify and commit what it changes.'
           exit 1
 
-  # be-host for a phone, with every app, built from a pull request's head. It
+  # be-host for a phone, with every app, built from a pull request's head and from main. It
   # runs the pull request's code, so it holds the build server's token as ci
   # does, and not the key the APK is signed with: apk-sign puts a key made on
   # the spot on it, and sign-android replaces that signature. It is no part of
@@ -229,8 +229,9 @@ jobs:
   android:
     name: build the Android app
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     env:
       BE3_BUILD_SERVER: nl.be3.pfg.pw
@@ -238,7 +239,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - uses: $/.github/actions/buck2
@@ -266,7 +267,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - uses: actions/download-artifact@v8
@@ -307,15 +308,15 @@ jobs:
         id: sign
         env:
           KEYSTORE: ${{ secrets.ANDROID_CI_KEYSTORE_BASE64 }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          FROM: ${{ github.event.pull_request.number || 'main' }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           umask 077
           keystore="$RUNNER_TEMP/ci.keystore"
           trap 'rm -f "$keystore"' EXIT
           printf '%s' "$KEYSTORE" | base64 --decode --ignore-garbage > "$keystore"
-          apk="$RUNNER_TEMP/be-host-$NUMBER-${HEAD:0:10}.apk"
+          apk="$RUNNER_TEMP/be-host-$FROM-${HEAD:0:10}.apk"
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/apksigner" sign --ks "$keystore" --ks-pass pass:android \
             --v1-signing-enabled false --v3-signing-enabled false --v4-signing-enabled false \

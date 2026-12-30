@@ -1,20 +1,19 @@
 name: Deploy
 
-# ./scripts/deploy (projects/be3/guides/hosting.md, Deploying), run by every push to
-# main. It builds be-server, be and be-host's downloads from main's head, uploads
-# them to the be-app Bunny zone, swaps the server on the VPS and points index.html
+# ./scripts/deploy (projects/be3/guides/hosting.md, Deploying), started by hand from the
+# Actions tab, on main. It builds be-server, be and be-host's downloads from main's head,
+# uploads them to the be-app Bunny zone, swaps the server on the VPS and points index.html
 # and live/ at the new build. ./scripts/deploy runs the thorough tests in the same
-# buck2 command as its builds, and deploys only if they pass.
+# buck2 command as its builds, and deploys only if they pass. What was deployed then
+# gets the next version's tag and a GitHub release.
 #
 # It runs that code with every deployment key, so the keys live in the deploy
 # environment, which the repository's settings limit to main: a workflow a pull
 # request adds or changes gets none of them.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
-# One deployment at a time, and none cancelled halfway through a server swap. Of
-# the pushes that come meanwhile only the last waits, so the ones between are skipped.
+# One deployment at a time, and none cancelled halfway through a server swap.
 concurrency:
   group: deploy
   cancel-in-progress: false
@@ -25,6 +24,7 @@ permissions:
 jobs:
   deploy:
     name: deploy
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     environment: deploy
     timeout-minutes: 180
@@ -71,3 +71,52 @@ jobs:
       - name: Remove the deployment keys
         if: ${{ always() }}
         run: rm -f ~/.ssh/id_ed25519 "$RUNNER_TEMP/android-release-keystore.base64"
+
+  # Names what now runs: the tag vN, one more than the last, on the deployed commit, and a
+  # release that lists the feat: and fix: commits since the last one and links the downloads
+  # deploy uploaded. Its own job, since it alone may write to the repository: it reads the
+  # history and runs nothing from it. Deploying the commit of the last version again makes
+  # no new one.
+  release:
+    name: release
+    needs: [deploy]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Tag it and make its release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          last="$(git tag --list 'v*' | { grep -Ex 'v[0-9]+' || true; } | sort --version-sort | tail -n 1)"
+          if [ -n "$last" ] && [ "$(git rev-parse "$last^{commit}")" = "$GITHUB_SHA" ]; then
+            echo "$last is this commit already."
+            exit 0
+          fi
+          number="${last#v}"
+          version="v$((${number:-0} + 1))"
+          notes="$RUNNER_TEMP/notes.md"
+          build="$(git rev-parse "$GITHUB_SHA^{tree}")"
+          echo "[Downloads](https://be3.pfg.pw/data/$build/app/index.html)" > "$notes"
+          if [ -n "$last" ]; then
+            git log --reverse --format=%s "$last..$GITHUB_SHA" > "$RUNNER_TEMP/subjects"
+            for kind in feat:New fix:Fixed; do
+              lines="$(sed -nE "s/^${kind%%:*}(\([^)]*\))?!?: /- /p" "$RUNNER_TEMP/subjects")"
+              if [ -n "$lines" ]; then
+                printf '\n## %s\n\n%s\n' "${kind#*:}" "$lines" >> "$notes"
+              fi
+            done
+            printf '\n[Every change since %s](%s/%s/compare/%s...%s)\n' \
+              "$last" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$last" "$version" >> "$notes"
+          fi
+          # A release's text ends at 125,000 characters.
+          head -c 120000 "$notes" > "$notes.cut"
+          gh release create "$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$version" --notes-file "$notes.cut"

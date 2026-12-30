@@ -190,8 +190,9 @@ machine with `be-tool-local apk-sign` (its doc comment has the key sources and f
 (projects/be3/guides/build_helper.md) and `./scripts/deploy` sign through the same tool, so no key is ever an
 action input.
 
-Every pull request from this repository has its APK, `be-host-<number>-<commit>.apk`, among the
-artifacts of its CI run for 7 days. The `android` job builds it with the release profile, and
+Every pull request from this repository and every push to main has its APK,
+`be-host-<number>-<commit>.apk` or `be-host-main-<commit>.apk`, among the artifacts of its CI
+run for 7 days. The `android` job builds it with the release profile, and
 `sign-android` signs it with CI's key (the `ANDROID_CI_KEYSTORE_BASE64` secret), running nothing from
 the pull request.
 

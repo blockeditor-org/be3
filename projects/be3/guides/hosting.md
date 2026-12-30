@@ -1,6 +1,6 @@
 # Hosting be-server
 
-Every push to main runs the Deploy workflow (.github/workflows/deploy.yml), which runs
+The Deploy workflow (.github/workflows/deploy.yml), which a person starts, runs
 `./scripts/deploy`, which updates the be-server binary on the server. Everything else on it
 (the systemd unit, Caddy and its gateway, the data directory on the volume) is its NixOS
 configuration, `projects/monorepo/servers/api` (projects/monorepo/guides/servers.md).
@@ -285,10 +285,12 @@ A deployed download connects only to a server of its own build.
 
 ## Deploying
 
-A push to main deploys it: the Deploy workflow runs `./scripts/deploy` on main's head. One
-deployment runs at a time, and of the pushes that come meanwhile only the last waits. Nothing
-else starts one: to try a failed deployment again, re-run it from the Actions tab, and to go
-back, revert on main. Its keys are secrets of the `deploy` environment (Keys, below), which the
+A push to main deploys nothing. A person starts the Deploy workflow on main (Actions, Deploy, Run
+workflow), which runs `./scripts/deploy` on main's head, one deployment at a time; an agent starts
+it only when asked to. Once the build is live, its `release` job gives the commit the next tag
+(`v1`, `v2`, ...) and a GitHub release, which lists the `feat:` and `fix:` commits since the last
+version and links that build's downloads. A failed deployment gets no version; re-run it from the
+Actions tab. To go back, revert on main and deploy. Its keys are secrets of the `deploy` environment (Keys, below), which the
 repository's settings limit to main. `./scripts/deploy` still runs from a checkout with the
 keys, but nothing needs it to.
 

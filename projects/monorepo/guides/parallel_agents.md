@@ -24,8 +24,11 @@ agents share four cores.
 
 ## The integration branch
 
-- The user names the integration branch (`dev`, say). It stays linear and clean, since it is
-  rebase-merged into `main`; one pull request stays open from it into `main`.
+- It is `main`, once the user has asked for work to be pushed there; otherwise work goes in pull
+  requests. Its history is linear. A push to main deploys nothing (projects/be3/guides/hosting.md, Deploying).
+- A push gets no autofixes and publishes no bootstrap, which CI does on pull requests alone: a
+  change to projects/monorepo/crates/be-tool-bootstrap lands through one of its own
+  (projects/monorepo/guides/bootstrap.md).
 - Only the coordinator moves and pushes it, and only with work that passed review and a
   `./scripts/verify`.
 - The coordinator keeps its running state in a file in its scratchpad: the pool's session
