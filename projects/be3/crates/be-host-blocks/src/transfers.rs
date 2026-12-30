@@ -1594,9 +1594,9 @@ impl Transfers {
     }
 
     /// Queues putting a copy of `source` in its place in `container` (Unlink). Only the
-    /// container is checked: not that it holds `source`, nor that the account may view
-    /// `source`, which its type and the stack's `copy` answer for. Acceptable while apps are
-    /// trusted (projects/be3/guides/apps/host_services.md).
+    /// container is checked, that it can be edited and still names `source`: the stack's `copy`
+    /// answers for whether the account may view that. Acceptable while apps are trusted
+    /// (projects/be3/guides/apps/host_services.md).
     pub(crate) fn queue_copy(
         &mut self,
         host: &mut impl TransferHost,
@@ -1646,7 +1646,17 @@ impl Transfers {
                     }
                     Some(true) => {}
                 }
-                copy.stage = CopyStage::Copying(be_host_stack::copy_alone(copy.source));
+                let names = be_host_stack::node(copy.container)
+                    .and_then(|container| container.refers_to(copy.source));
+                if names == Some(false) {
+                    let container = name_of(copy.container, "That block");
+                    be_host_base::notices::refuse(format!(
+                        "{container} no longer links to that block, so it wasn't copied."
+                    ));
+                    continue;
+                }
+                let copied = be_host_stack::copy_alone(copy.source, copy.container);
+                copy.stage = CopyStage::Copying(copied);
             }
             if let CopyStage::Copying(copied) = &copy.stage {
                 let (copy_id, block_type) = match copied.answer() {
@@ -1684,16 +1694,26 @@ impl Transfers {
             };
             match answer.answer() {
                 None => self.copies.push(copy),
-                // The copy stays detached, as a deleted block is.
-                Some(ChildAnswer::Refused(Refusal::Type)) => refuse_copy(copy.container),
-                Some(ChildAnswer::Refused(Refusal::Unread(why))) => {
-                    refuse_unread(copy.container, "that block", "copied", why);
+                // It goes to the trash.
+                Some(ChildAnswer::Refused(why)) => {
+                    be_host_stack::set_parent(*copy_id, BlockParent::Detached);
+                    match why {
+                        Refusal::Type => refuse_copy(copy.container),
+                        Refusal::Unread(why) => {
+                            refuse_unread(copy.container, "that block", "copied", why);
+                        }
+                    }
                 }
-                Some(ChildAnswer::Lost) => {}
-                // Named by the container, it goes in it. A host stopped before this leaves it
-                // detached, and the container names it all the same.
+                // The container may name the copy, so it is not deleted: one that is not named is
+                // in the trash once the container is saved (`Unplaced`).
+                Some(ChildAnswer::Lost) => {
+                    let container = name_of(copy.container, "That block");
+                    be_host_base::notices::refuse(format!(
+                        "{container} may still link to the original. If it does, the copy is in \
+                         the trash."
+                    ));
+                }
                 Some(ChildAnswer::Made) => {
-                    be_host_stack::set_parent(*copy_id, BlockParent::Block(copy.container));
                     host.show_copy(copy.container, *copy_id, *block_type);
                 }
             }
@@ -2024,7 +2044,8 @@ struct PendingCopy {
 #[derive(Clone)]
 enum CopyStage {
     Asked,
-    /// The stack copies the original and what is in it, detached.
+    /// The stack copies the original and what is in it into the container, which does not name
+    /// the copy yet (`be_block_graph::Unplaced`).
     Copying(Copying),
     /// All of the copy is kept, and the container's type was asked to put it, `copy_id`, in the
     /// original's place, so a stop never leaves a container that names a block nowhere.

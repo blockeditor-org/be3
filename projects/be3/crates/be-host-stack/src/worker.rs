@@ -12,7 +12,7 @@ use be_block_commit::CommitId;
 use be_block_content::{BlockMetadata, ChildChange, Misread, unopened};
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{AccessList, BlockSummary};
-use be_block_type_host::transfer::{For, NotCollected};
+use be_block_type_host::transfer::{Asked, Collected, For, NotCollected};
 use be_sdk_type_api::{Change, Changed, EditorId, Status};
 use be_sdk_type_guest::editor::{FromEditor, PeerMessage, PeerPresence};
 use futures_util::future::{Either, select};
@@ -1968,7 +1968,7 @@ impl Session<'_> {
                                 ran.done(false);
                             }
                             Command::Import(blocks) => {
-                                ran.uploads.add(blocks, None);
+                                ran.uploads.adding().add(blocks, None);
                                 ran.done(false);
                             }
                             Command::Keep(done) => {
@@ -4226,14 +4226,9 @@ impl Ran<'_> {
                 crate::changes::wake();
             });
         }
-        let outbox = match &command {
-            // These read a whole tree from the server.
-            Command::Export { .. } | Command::Copy { .. } => Some(None),
-            command => command.asks_server_of().map(Some),
-        };
-        if let Some(block) = outbox {
+        if let Some(block) = command.asks_server_of() {
             self.outbox_wait(true);
-            self.tasks.sent(self.peer, self.shared, block).await;
+            self.tasks.sent(self.peer, self.shared, Some(block)).await;
             self.outbox_wait(false);
         }
         let applied = match command {
@@ -4346,20 +4341,44 @@ impl Ran<'_> {
                 told: _,
                 reply,
             } => {
-                let whole = |kind| !alone && crate::apps::exported_whole(kind);
-                let (peer, shared) = (self.peer, self.shared);
-                match collected((peer, shared), self.replicas, block, whole, For::Copy).await {
-                    Ok(blocks) => {
-                        let author = peer.account();
-                        let copied = crate::placed(blocks, parent, author, created_by.as_deref());
-                        self.uploads.add(copied, Some(reply));
+                let whole = move |kind| !alone && crate::apps::exported_whole(kind);
+                let (peer, uploads) = (Arc::clone(self.peer), self.uploads.adding());
+                self.collect(block, whole, For::Copy, move |collected| {
+                    match collected {
+                        Ok(Collected { blocks, unseen }) => {
+                            if unseen {
+                                let named = named_block(&peer, block);
+                                refused(format!(
+                                    "The copy of {named} still links to some of the original, \
+                                     which you can't open."
+                                ));
+                            }
+                            let author = peer.account();
+                            let by = created_by.as_deref();
+                            uploads.add(crate::placed(blocks, parent, author, by), Some(reply));
+                        }
+                        Err(error) => {
+                            eprintln!("be-host: a block was not copied: {error}");
+                            reply.send(Err(not_copied(&error)));
+                        }
                     }
-                    Err(error) => {
-                        eprintln!("be-host: a block was not copied: {error}");
-                        reply.send(Err(not_copied(&error)));
-                    }
-                }
-                crate::changes::wake();
+                    crate::changes::wake();
+                })
+                .await;
+                false
+            }
+            Command::Export { block, reply } => {
+                let whole = crate::apps::exported_whole;
+                self.collect(block, whole, For::File, move |collected| {
+                    let exported = collected.map(|Collected { blocks, .. }| {
+                        use be_block_client::transfer::{encode, file_name};
+                        let name = blocks[0].metadata.name().unwrap_or_default();
+                        (file_name(&name), encode(blocks))
+                    });
+                    reply.send(exported.map_err(|error| error.to_string()));
+                    crate::changes::wake();
+                })
+                .await;
                 false
             }
             command => {
@@ -4377,6 +4396,35 @@ impl Ran<'_> {
         };
         self.done(quiet);
         applied
+    }
+
+    /// Collects `block` and what is in it (`be_block_type_host::transfer::collect`) for `then`, in
+    /// the lane, as a version command reads a tree: the loop seals the open replicas first, so one
+    /// that closes meanwhile is read with all it held.
+    async fn collect(
+        &mut self,
+        block: Uuid,
+        whole: impl Fn(Uuid) -> bool + 'static,
+        collected_for: For,
+        then: impl FnOnce(Result<Collected, NotCollected>) + 'static,
+    ) {
+        // At once, before asking the server for anything: what it holds is not to be had yet.
+        if self.replicas.not_yet(block) {
+            return then(Err(ClientError::NotYet(block).into()));
+        }
+        self.replicas.seal_all((self.peer, self.shared)).await;
+        let (peer, shared) = (Arc::clone(self.peer), Arc::clone(self.shared));
+        let calls = self.calls.clone();
+        // Blocks no command: edits go on, and the copy or the file has them or not.
+        self.served
+            .read(self.peer, self.shared, self.tasks, Vec::new(), async move {
+                let mut open = Exporting {
+                    calls: &calls,
+                    shared: &shared,
+                };
+                let collect = be_block_type_host::transfer::collect;
+                then(collect(&peer, block, whole, collected_for, &mut open).await);
+            });
     }
 
     /// A version command: the loop seals the open replicas, so it reads what they hold, and the
@@ -5943,12 +5991,6 @@ async fn apply(
             tasks.sync(peer, shared);
             true
         }
-        Command::Export { block, reply } => {
-            let exported = export(peer, replicas, shared, block).await;
-            reply.send(exported.map_err(|error| error.to_string()));
-            crate::changes::wake();
-            false
-        }
         Command::PlainFile { block, reply } => {
             reply.send(plain_file(peer, replicas, shared, block).await);
             crate::changes::wake();
@@ -5977,7 +6019,11 @@ async fn apply(
             crate::changes::wake();
             false
         }
-        Command::Copy { .. } | Command::Import(_) | Command::Keep(_) | Command::SealOwed => false,
+        Command::Copy { .. }
+        | Command::Export { .. }
+        | Command::Import(_)
+        | Command::Keep(_)
+        | Command::SealOwed => false,
         Command::Flush(done) => {
             replicas.keep_all_later();
             flushes.push(done);
@@ -6133,7 +6179,7 @@ async fn imported(
             .sealed(block),
         Err(_) if quiet => {}
         Err(error) => {
-            not_made_for("Some of what was imported was not kept".to_owned(), &error);
+            not_made_for("Some of what was added was not kept".to_owned(), &error);
         }
     }
     remember_head(peer, shared, block);
@@ -6215,40 +6261,6 @@ async fn heard(
     }
 }
 
-async fn export(
-    peer: &Arc<Peer<Store>>,
-    replicas: &mut Replicas,
-    shared: &Arc<Mutex<Shared>>,
-    block: Uuid,
-) -> Result<(String, Vec<u8>), NotCollected> {
-    let whole = crate::apps::exported_whole;
-    let blocks = collected((peer, shared), replicas, block, whole, For::File).await?;
-    let name = blocks[0].metadata.name().unwrap_or_default();
-    Ok((
-        be_block_client::transfer::file_name(&name),
-        be_block_client::transfer::encode(blocks),
-    ))
-}
-
-async fn collected(
-    (peer, shared): (&Arc<Peer<Store>>, &Arc<Mutex<Shared>>),
-    replicas: &mut Replicas,
-    block: Uuid,
-    whole: impl Fn(Uuid) -> bool,
-    collected_for: For,
-) -> Result<Vec<be_block_client::transfer::SavedBlock>, NotCollected> {
-    // At once, before asking the server for anything: what it holds is not to be had yet.
-    if replicas.not_yet(block) {
-        return Err(ClientError::NotYet(block).into());
-    }
-    let mut open = Exporting {
-        peer,
-        replicas,
-        shared,
-    };
-    be_block_type_host::transfer::collect(peer, block, whole, collected_for, &mut open).await
-}
-
 /// Why a block and what is in it was not copied, for the person.
 fn not_copied(error: &NotCollected) -> String {
     match error {
@@ -6265,33 +6277,48 @@ fn not_copied(error: &NotCollected) -> String {
     }
 }
 
-/// What an export reads beside what is stored: the replicas the host holds open, and the
-/// metadata the graph derived.
+/// What a copy or an export reads beside what is stored: the replicas the host holds open, through
+/// the loop, and the metadata the graph derived.
 struct Exporting<'a> {
-    peer: &'a Arc<Peer<Store>>,
-    replicas: &'a mut Replicas,
+    calls: &'a LoopCalls,
     shared: &'a Arc<Mutex<Shared>>,
 }
 
 impl be_block_type_host::transfer::Open for Exporting<'_> {
-    fn modules(&mut self) -> &mut Modules {
-        &mut self.replicas.modules
+    fn logged(&mut self, content_type: Uuid) -> Asked<'_, bool> {
+        let kind = self.calls.call(move |replicas, _| {
+            Box::pin(async move { replicas.modules.kind(content_type).await })
+        });
+        Box::pin(async move { kind.await.ok().flatten().is_some_and(|kind| kind.log) })
     }
 
-    fn content(
-        &mut self,
-        block: Uuid,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<Vec<u8>>> + '_>> {
-        Box::pin(async move {
-            match self.replicas.is_open(block) {
-                true => self.replicas.content((self.peer, self.shared), block).await,
-                false => None,
-            }
-        })
+    fn content(&mut self, block: Uuid) -> Asked<'_, Result<Option<Vec<u8>>, ClientError>> {
+        let content = self.calls.call(move |replicas, ctx| {
+            Box::pin(async move {
+                // Not asked at all when not to be had, and checked again after, as it may find out
+                // only as it is asked.
+                let content = match replicas.is_open(block) && !replicas.not_yet(block) {
+                    true => replicas.content(ctx, block).await,
+                    false => None,
+                };
+                match content.is_none() && replicas.not_yet(block) {
+                    true => Err(ClientError::NotYet(block)),
+                    false => Ok(content),
+                }
+            })
+        });
+        Box::pin(async move { content.await.map_err(ClientError::Disconnected)? })
     }
 
-    fn not_yet(&self, block: Uuid) -> bool {
-        self.replicas.not_yet(block)
+    fn readable<'a, S: be_block_store::ObjectStore>(
+        &'a mut self,
+        _: &'a Peer<S>,
+        read: be_block_client::BlockRead,
+    ) -> Asked<'a, Result<Option<Vec<u8>>, ClientError>> {
+        let content = self.calls.call(move |replicas, (peer, _)| {
+            Box::pin(async move { replicas.modules.readable(peer, read).await })
+        });
+        Box::pin(async move { content.await.map_err(ClientError::Disconnected)? })
     }
 
     fn derived(&self, block: Uuid) -> Option<be_block_content::Entries> {

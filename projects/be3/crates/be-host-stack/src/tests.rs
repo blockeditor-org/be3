@@ -105,6 +105,7 @@ mod a_component_started_again_as_its_release_rejoins_hosts;
 mod a_conflicting_edit_keeps_every_side_until_one_is_chosen;
 mod a_connection_the_server_drops_is_retried_without_moving_a_manual_clock_by_hand;
 mod a_copy_goes_on_only_with_all_of_its_tree;
+mod a_copy_says_that_it_links_to_what_the_account_cannot_open;
 mod a_copy_that_takes_a_while_says_so_until_it_is_made;
 mod a_counter_lives_in_the_new_stack_and_survives_a_reconnect;
 mod a_damaged_block_a_local_account_holds_is_reset_at_the_start;
@@ -2454,16 +2455,16 @@ struct Sends {
     stood: usize,
 }
 
-/// What the notices shown to the person say of what they did, `about` in it.
 /// What copying `block` under `parent` came to.
 fn copied(block: Uuid, parent: be_block_graph::BlockParent) -> Result<(Uuid, Uuid), String> {
     let (sender, receiver) = std::sync::mpsc::channel();
-    crate::copy(block, parent, false, None, move |copied| {
+    crate::copy(block, parent, None, move |copied| {
         let _ = sender.send(copied);
     });
     receiver.recv().expect("the copy answers")
 }
 
+/// What the notices shown to the person say of what they did, `about` in it.
 fn notices_about(about: &str) -> Vec<String> {
     let shown = be_host_base::notices::shown().into_iter();
     shown

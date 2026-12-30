@@ -34,7 +34,7 @@ fn a_move_waits_until_everything_under_it_is_uploaded() {
         Uuid::new_v4(),
         Uuid::new_v4(),
     );
-    uploads.add(
+    uploads.adding().add(
         vec![
             (saved(top, None), BlockParent::Detached),
             (saved(inner, Some(0)), BlockParent::Block(top)),

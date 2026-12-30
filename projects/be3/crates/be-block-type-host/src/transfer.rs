@@ -6,7 +6,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use be_block_client::transfer::SavedBlock;
-use be_block_client::{ClientError, Peer};
+use be_block_client::{BlockRead, ClientError, Peer};
 use be_block_content::{Entries, Misread};
 use be_block_graph::BlockParent;
 use be_block_protocol::{BlockSummary, ErrorCode, Listing};
@@ -57,38 +57,59 @@ impl std::fmt::Display for NotCollected {
     }
 }
 
+/// What `collect` read.
+#[derive(Debug)]
+pub struct Collected {
+    /// The first is the outermost.
+    pub blocks: Vec<SavedBlock>,
+    /// Whether some of what lies in them is not among them, as this account may not view it: what
+    /// named it still does.
+    pub unseen: bool,
+}
+
+/// What an `Open` answers once it can. A boxed future, not an `impl Future`: with the opaque type
+/// in `collect`'s future, rustc 1.98 fails to lay that future out on be-host's wasi build (an
+/// internal error in its drop glue), depending on what else be-host holds.
+pub type Asked<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
+
 /// What the exporter holds beside what is stored: the type modules, the replicas it keeps open,
 /// whose content is newer than what they saved, and the metadata it derived from content.
 /// `Modules` alone holds nothing open and derives nothing.
 pub trait Open {
-    fn modules(&mut self) -> &mut Modules;
+    /// Whether blocks of `content_type` keep a signed log.
+    fn logged(&mut self, content_type: Uuid) -> Asked<'_, bool>;
 
-    /// `block`'s content as a replica held open has it; none when no replica of it is open
-    /// (or it did not answer), and the block is read as stored. A boxed future, not an
-    /// `impl Future`: with the opaque type in `collect`'s future, rustc 1.98 fails to lay that
-    /// future out on be-host's wasi build (an internal error in its drop glue), depending on
-    /// what else be-host holds.
-    fn content(&mut self, block: Uuid) -> Pin<Box<dyn Future<Output = Option<Vec<u8>>> + '_>>;
+    /// `block`'s content as a replica held open has it; none when no replica of it is open (or it
+    /// did not answer), and the block is read as stored. `NotYet` where its replica waits for its
+    /// head's objects (`Replicas::not_yet`): what is stored is not all of it.
+    fn content(&mut self, block: Uuid) -> Asked<'_, Result<Option<Vec<u8>>, ClientError>>;
 
-    /// Whether `block`'s replica waits for its head's objects (`Replicas::not_yet`): its export
-    /// fails at once rather than read what is stored.
-    fn not_yet(&self, block: Uuid) -> bool;
+    /// What `read` holds as a reader outside its session sees it (`Modules::readable`).
+    fn readable<'a, S: ObjectStore>(
+        &'a mut self,
+        peer: &'a Peer<S>,
+        read: BlockRead,
+    ) -> Asked<'a, Result<Option<Vec<u8>>, ClientError>>;
 
     /// The metadata the exporter derived from `block`'s content, in place of what was saved.
     fn derived(&self, block: Uuid) -> Option<Entries>;
 }
 
 impl Open for Modules {
-    fn modules(&mut self) -> &mut Modules {
-        self
+    fn logged(&mut self, content_type: Uuid) -> Asked<'_, bool> {
+        Box::pin(async move { self.kind(content_type).await.is_some_and(|kind| kind.log) })
     }
 
-    fn content(&mut self, _: Uuid) -> Pin<Box<dyn Future<Output = Option<Vec<u8>>> + '_>> {
-        Box::pin(std::future::ready(None))
+    fn content(&mut self, _: Uuid) -> Asked<'_, Result<Option<Vec<u8>>, ClientError>> {
+        Box::pin(std::future::ready(Ok(None)))
     }
 
-    fn not_yet(&self, _: Uuid) -> bool {
-        false
+    fn readable<'a, S: ObjectStore>(
+        &'a mut self,
+        peer: &'a Peer<S>,
+        read: BlockRead,
+    ) -> Asked<'a, Result<Option<Vec<u8>>, ClientError>> {
+        Box::pin(Modules::readable(self, peer, read))
     }
 
     fn derived(&self, _: Uuid) -> Option<Entries> {
@@ -112,7 +133,7 @@ pub async fn collect<S: ObjectStore>(
     exported_whole: impl Fn(Uuid) -> bool,
     collected_for: For,
     open: &mut impl Open,
-) -> Result<Vec<SavedBlock>, NotCollected> {
+) -> Result<Collected, NotCollected> {
     let picked = peer.summary(top).await?;
     // The server marks only the block made readable by its author alone, not what lies in it,
     // so each block above is asked too, up to the first this account may not know of. Any other
@@ -151,6 +172,8 @@ pub async fn collect<S: ObjectStore>(
         _ => picked,
     };
     let mut found: Vec<(BlockSummary, Option<usize>)> = vec![(top.clone(), None)];
+    let mut held = HashSet::from([top.id]);
+    let mut unseen = false;
     let mut level = vec![(top.id, 0)];
     while !level.is_empty() {
         let below = futures_util::future::try_join_all(
@@ -165,15 +188,18 @@ pub async fn collect<S: ObjectStore>(
                 return Err(NotCollected::Unread(why));
             }
             for child in children.blocks {
+                // What only another account reads.
+                if !child.access.can_view() {
+                    unseen = true;
+                    continue;
+                }
                 if child.owner_only && collected_for == For::Copy {
                     return Err(NotCollected::OwnerOnly);
                 }
                 // A thumbnail is drawn again wherever the file is imported.
-                if child.access.can_view()
-                    && !child.owner_only
-                    && child.content_type != be_block_graph::THUMBNAIL_TYPE
-                    && found.iter().all(|(held, _)| held.id != child.id)
-                {
+                let left_out =
+                    child.owner_only || child.content_type == be_block_graph::THUMBNAIL_TYPE;
+                if !left_out && held.insert(child.id) {
                     next.push((child.id, found.len()));
                     found.push((child, Some(position)));
                 }
@@ -190,11 +216,7 @@ pub async fn collect<S: ObjectStore>(
         let logged = match kinds.get(&summary.content_type) {
             Some(kind) => *kind,
             None => {
-                let kind = open
-                    .modules()
-                    .kind(summary.content_type)
-                    .await
-                    .is_some_and(|kind| kind.log);
+                let kind = open.logged(summary.content_type).await;
                 kinds.insert(summary.content_type, kind);
                 kind
             }
@@ -205,22 +227,14 @@ pub async fn collect<S: ObjectStore>(
             true => peer.export_log(summary.id).await?,
             false => Vec::new(),
         };
-        // Not asked at all when not to be had, and checked again after, as it may find out only
-        // as it is asked.
-        let content = match open.not_yet(summary.id) {
-            true => None,
-            false => open.content(summary.id).await,
-        };
-        if content.is_none() && open.not_yet(summary.id) {
-            return Err(ClientError::NotYet(summary.id).into());
-        }
+        let content = open.content(summary.id).await?;
         blocks.push((
             summary.head,
             SavedBlock {
                 id: summary.id,
                 block_type: summary.content_type,
                 parent,
-                metadata: peer.metadata(&summary).unwrap_or_default(),
+                metadata: peer.metadata(&summary)?,
                 references: peer.content_references(&summary).await?,
                 content,
                 log,
@@ -238,12 +252,15 @@ pub async fn collect<S: ObjectStore>(
         if block.content.is_none()
             && let Some(read) = read.next()
         {
-            block.content = open.modules().readable(peer, read).await?;
+            block.content = open.readable(peer, read).await?;
         }
         if let Some(derived) = open.derived(block.id) {
             block.metadata.derived = derived;
         }
         saved.push(block);
     }
-    Ok(saved)
+    Ok(Collected {
+        blocks: saved,
+        unseen,
+    })
 }

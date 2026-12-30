@@ -28,7 +28,8 @@ impl<S: ObjectStore> Tracker<S> {
         .map_err(|error| match error {
             NotCollected::Failed(error) => explain(error),
             refused => refused.to_string(),
-        })?;
+        })?
+        .blocks;
         Ok((self.entry(blocks[0].id).await?, blocks))
     }
 

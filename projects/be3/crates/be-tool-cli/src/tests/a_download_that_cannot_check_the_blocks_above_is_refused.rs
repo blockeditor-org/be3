@@ -79,7 +79,7 @@ async fn a_download_that_cannot_check_the_blocks_above_is_refused() {
             assert!(error.is_unreachable(), "{error}")
         }
         Err(error) => panic!("{error}"),
-        Ok(blocks) => panic!("{} blocks were exported", blocks.len()),
+        Ok(read) => panic!("{} blocks were exported", read.blocks.len()),
     }
     harness.stop().await;
 }

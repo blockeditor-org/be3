@@ -1720,11 +1720,19 @@ fn step_history(block: Uuid, redo: bool) -> Stepped {
 }
 
 /// Copies `block` and everything in it under `parent` (`transfer::renumber`), and what goes only
-/// whole with it (`apps::exported_whole`) unless it is copied `alone`. `created_by` is the app that
-/// asked, as for `import`. `reply` hears the copy's id and type once all of it is kept on this
-/// device, or a sentence that says why nothing was copied. The person is told of one that takes
-/// longer than `COPYING_GRACE`.
+/// whole with it (`apps::exported_whole`). `created_by` is the app that asked, as for `import`.
+/// `reply` hears the copy's id and type once all of it is kept on this device, or a sentence that
+/// says why nothing was copied. The person is told of one that takes longer than `COPYING_GRACE`.
 pub fn copy(
+    block: Uuid,
+    parent: be_block_graph::BlockParent,
+    created_by: Option<String>,
+    reply: impl FnOnce(Result<(Uuid, Uuid), String>) + Send + 'static,
+) {
+    send_copy(block, parent, false, created_by, reply);
+}
+
+fn send_copy(
     block: Uuid,
     parent: be_block_graph::BlockParent,
     alone: bool,
@@ -1745,15 +1753,16 @@ pub fn copy(
     });
 }
 
-/// `block` and everything in it copied, detached, to be placed by the caller: as `copy` answers.
-pub fn copy_alone(block: Uuid) -> Copying {
+/// `block` and everything in it copied into `container`, which is to name it in the place of
+/// `block`: as `copy`, but without what `block` goes only whole with, whose place is not there.
+pub fn copy_alone(block: Uuid, container: Uuid) -> Copying {
     let copied = Arc::new(OnceLock::new());
     let answering = Answering {
         page: Arc::clone(&copied),
         answer: Err("be-host stopped before it was copied.".to_owned()),
     };
-    let parent = be_block_graph::BlockParent::Detached;
-    copy(block, parent, true, None, move |copied| {
+    let parent = be_block_graph::BlockParent::Block(container);
+    send_copy(block, parent, true, None, move |copied| {
         answering.answer(copied)
     });
     Copying(copied)
@@ -3662,11 +3671,12 @@ fn placed(
             );
         }
     }
+    let ids: Vec<Uuid> = blocks.iter().map(|block| block.id).collect();
     let mut imported = Vec::with_capacity(blocks.len());
     let mut edits = Vec::with_capacity(blocks.len());
-    for block in blocks.iter().cloned() {
+    for block in blocks {
         let placed = match block.parent {
-            Some(position) => be_block_graph::BlockParent::Block(blocks[position].id),
+            Some(position) => be_block_graph::BlockParent::Block(ids[position]),
             None => parent,
         };
         edits.push(Edit::Node(Node {

@@ -1,6 +1,6 @@
 //! How version control reaches the open replicas and the type modules, which the worker's loop
 //! owns: directly while a status is computed in the loop, and through the loop (`LoopCalls`)
-//! while a version command runs in the lane beside it (projects/be3/guides/blocks/host.md, Commands that
+//! while a version command, a copy or an export runs in the lane beside it (projects/be3/guides/blocks/host.md, Commands that
 //! need the server). Each call through the loop is short, a module's answer or a replica's
 //! head; what waits on the server stays in the lane.
 
@@ -40,7 +40,7 @@ pub(crate) struct LoopCalls {
 }
 
 impl LoopCalls {
-    async fn call<T: 'static>(
+    pub(crate) async fn call<T: 'static>(
         &self,
         work: impl for<'a> FnOnce(&'a mut Replicas, Ctx<'a>) -> Pin<Box<dyn Future<Output = T> + 'a>>
         + 'static,
