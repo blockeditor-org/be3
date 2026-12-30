@@ -103,6 +103,11 @@ pub struct Linked {
 /// shows the first, as two people may each set it at once, and drops the rest as it is set again.
 pub type Links = Map<RowLink, Linked>;
 
+/// The fields with a link this build does not read, and why (`Map::misread`).
+pub fn unread_links(links: &Links) -> impl Iterator<Item = (Uuid, Misread)> {
+    links.unread().map(|(link, misread)| (link.field, misread))
+}
+
 /// Cells as they are stored.
 pub fn stored(
     cells: impl IntoIterator<Item = (Uuid, CellValue)>,
@@ -179,9 +184,11 @@ impl DatabaseRow {
         self.values.get(&field)
     }
 
-    /// Why this build does not read `field`'s cell, if it does not (`Map::misread`).
+    /// Why this build does not read all of `field`'s cell, if it does not (`Map::misread`).
     pub fn misread(&self, field: Uuid) -> Option<Misread> {
-        self.values.misread(&field)
+        let links = unread_links(&self.links).filter(|(held, _)| *held == field);
+        let links = links.map(|(_, misread)| misread);
+        links.chain(self.values.misread(&field)).max()
     }
 
     pub fn page(&self) -> Option<Uuid> {
@@ -225,10 +232,15 @@ impl DatabaseRow {
         }
     }
 
-    /// The edit that makes `targets` what `field` of this row, `row`, links to.
+    /// The edit that makes `targets` what `field` of this row, `row`, links to. A damaged link goes.
     pub fn set_links(&self, row: ObjectId, field: Uuid, targets: &[RowRef]) -> Edit {
         let current = self.links_of(field);
-        let gone = current.iter().filter(|held| !targets.contains(held));
+        let damaged = self
+            .links
+            .unread()
+            .filter(|(link, misread)| link.field == field && *misread == Misread::Damaged);
+        let held = current.iter().chain(damaged.map(|(link, _)| &link.target));
+        let gone = held.filter(|held| !targets.contains(held));
         let added = targets.iter().filter(|wanted| !current.contains(wanted));
         gone.map(|target| Database::unlink(row, field, *target))
             .chain(added.map(|target| Database::link(row, field, *target)))

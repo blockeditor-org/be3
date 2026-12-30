@@ -8,7 +8,9 @@ use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::{ChildChange, Root};
-use be_type_database::database::{CellValue, DatabaseValue, Links, cells_of, relinked, stored};
+use be_type_database::database::{
+    CellValue, DatabaseValue, Links, cells_of, relinked, stored, unread_links,
+};
 
 use crate::raster::{
     self, CanvasPixel, CanvasPixelUpdate, CanvasRaster, CanvasRasterAnchor, default_raster_palette,
@@ -489,7 +491,7 @@ impl CanvasPointsFrame {
 pub struct CanvasComponent {
     pub schema_id: Uuid,
     pub values: BTreeMap<Uuid, CellValue>,
-    /// The fields whose value this build does not read, and why (`Map::misread`).
+    /// The fields whose value this build does not read all of, and why (`Map::misread`).
     pub unread: BTreeMap<Uuid, Misread>,
 }
 
@@ -842,13 +844,28 @@ impl Component {
         }
     }
 
+    /// A link that holds more than this build reads counts, as a `CellValue` has only its row.
+    fn unread(&self) -> BTreeMap<Uuid, Misread> {
+        let links = self.links.iter().filter(|(_, held)| !held.rest.is_empty());
+        let links = links.map(|(link, _)| (link.field, Misread::Newer));
+        let values = self.values.unread();
+        let mut unread = BTreeMap::new();
+        for (field, misread) in values
+            .map(|(field, misread)| (*field, misread))
+            .chain(unread_links(&self.links))
+            .chain(links)
+        {
+            let held = unread.entry(field).or_insert(misread);
+            *held = misread.max(*held);
+        }
+        unread
+    }
+
     fn view(&self) -> Option<CanvasComponent> {
         Some(CanvasComponent {
             schema_id: self.schema?.0,
             values: cells_of(&self.values, &self.links),
-            unread: (self.values.unread())
-                .map(|(field, misread)| (*field, misread))
-                .collect(),
+            unread: self.unread(),
         })
     }
 }
@@ -1298,6 +1315,11 @@ fn update_components(held: &Item<Entity>, wanted: &[CanvasComponent]) -> Vec<Cha
         for (field, _) in component.values.unread() {
             if !update.unread.contains_key(field) && !update.values.contains_key(field) {
                 changes.push(Component::VALUES.put(component.id, field, None));
+            }
+        }
+        for (link, _) in component.links.unread() {
+            if !update.unread.contains_key(&link.field) && !links.contains_key(link) {
+                changes.push(Component::LINKS.put(component.id, link, None));
             }
         }
         for (field, value) in values.iter() {

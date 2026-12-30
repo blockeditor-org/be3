@@ -216,3 +216,18 @@ struct Entity
   30 components
   31 points_frame
   32 pixels
+
+struct TimedCanvas
+  1 entities
+
+struct TimedComponent
+  1 schema
+  3 links
+
+struct TimedEntity
+  1 shape
+  30 components
+
+struct TimedLink
+  1 until
+  2 note

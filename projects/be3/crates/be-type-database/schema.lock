@@ -201,6 +201,18 @@ enum SortDirection
   1 Ascending
   2 Descending
 
+struct TimedDatabase
+  1 schema
+  2 prefix
+  3 rows
+
+struct TimedLink
+  1 until
+
+struct TimedRow
+  1 values
+  2 links
+
 struct ViewFilter
   1 retired field
   2 condition
