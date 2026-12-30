@@ -104,6 +104,8 @@ pub struct Layer {
     takes_input: Cell<bool>,
     /// The node in its content that shuts presses out, on a layer that then takes no input.
     shuts_out: Cell<Option<NodeId>>,
+    /// Whether it is on its way out: told what shuts presses out, be it built or not.
+    leaves: Cell<bool>,
     level: Cell<LayerLevel>,
     contains_focus: Cell<bool>,
     trigger: Cell<Option<NodeRef>>,
@@ -150,6 +152,7 @@ pub fn layer(
         inert_below: Cell::new(InertBelow::Everything),
         takes_input: Cell::new(true),
         shuts_out: Cell::new(None),
+        leaves: Cell::new(false),
         level: Cell::new(LayerLevel::Normal),
         contains_focus: Cell::new(true),
         trigger: Cell::new(None),
@@ -316,7 +319,7 @@ impl Layer {
 
     /// Whether it takes input itself: a layer that only shuts presses out takes none.
     fn takes_input(&self) -> bool {
-        self.takes_input.get() && self.shuts_out.get().is_none()
+        self.takes_input.get() && !self.leaves.get()
     }
 
     pub fn host(&self) -> NodeId {
@@ -363,6 +366,7 @@ impl Layer {
     }
 
     pub fn set_shuts_out(&self, node: Option<NodeRef>) {
+        self.leaves.set(node.is_some());
         let node = node
             .and_then(|node| node.try_get())
             .and_then(crate::document::boxed);
@@ -692,6 +696,8 @@ mod web {
         pub(super) shown: Option<bool>,
         dialog: Option<web_sys::Element>,
         returns_to: Option<web_sys::HtmlElement>,
+        /// On its way out, so the focus was given back.
+        left: bool,
         listeners: Vec<Listener>,
     }
 
@@ -722,9 +728,17 @@ mod web {
     /// Gives the focus back to where it was before the layer showed, if the layer is shown and
     /// held the focus (or the focus was lost to the page): the layer is going.
     pub(super) fn let_go(held: &mut Held) {
-        if held.shown.take().is_none() {
-            return;
+        if held.shown.take().is_some() {
+            give_back(held);
         }
+    }
+
+    fn active() -> Option<web_sys::HtmlElement> {
+        let active = crate::dom::document()?.active_element()?;
+        crate::ime::holder(active).dyn_into().ok()
+    }
+
+    fn give_back(held: &mut Held) {
         let Some(returns_to) = held
             .returns_to
             .take()
@@ -740,6 +754,10 @@ mod web {
         let lost = active.is_none_or(|active| active.tag_name() == "BODY");
         if inside || lost {
             let _ = returns_to.focus();
+            // Beneath a modal layer still open nothing takes it, so it is given back later.
+            if self::active().as_ref() != Some(&returns_to) {
+                held.returns_to = Some(returns_to);
+            }
         }
     }
 
@@ -1107,6 +1125,14 @@ mod web {
         let mut held = layer.web.borrow_mut();
         attach(layer, &mut held, &dialog);
         let mut changed = false;
+        let leaves = wanted.is_some() && layer.leaves.get();
+        let turned = std::mem::replace(&mut held.left, leaves) != leaves;
+        if wanted.is_some() && !leaves && (turned || held.shown.is_none()) {
+            let active = self::active();
+            if !within(&dialog, active.as_ref().map(AsRef::as_ref)) {
+                held.returns_to = active;
+            }
+        }
         if held.shown != wanted || state(&dialog) != wanted {
             let active = crate::dom::document().and_then(|document| document.active_element());
             let inside = active
@@ -1114,11 +1140,6 @@ mod web {
                 .is_some_and(|active| within(&dialog, Some(active.as_ref())));
             match wanted {
                 Some(modal) => {
-                    if held.shown.is_none() && !inside {
-                        held.returns_to = active
-                            .map(crate::ime::holder)
-                            .and_then(|active| active.dyn_into().ok());
-                    }
                     listen_globally();
                     show(&dialog, modal);
                 }
@@ -1137,6 +1158,11 @@ mod web {
             }
             held.shown = wanted;
             changed = true;
+        }
+        // On its way out it gives the focus back at once, not as it is gone, but only now that it
+        // is not modal, as nothing beneath a modal one takes it.
+        if leaves && turned {
+            give_back(&mut held);
         }
         drop(held);
         if changed && wanted.is_some() {

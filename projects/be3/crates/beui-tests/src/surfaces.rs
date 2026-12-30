@@ -322,7 +322,7 @@ pub fn ProgressFixture() -> NodeId {
 
 #[component]
 pub fn SheetFixture() -> NodeId {
-    let open = create_signal(false);
+    let (open, asks) = (create_signal(false), create_signal(false));
     let closed = create_signal(0_u32);
     let beneath = create_signal(0_u32);
     let report = create_memo(move || format!("Sheet open {} closed {}", open.get(), closed.get()));
@@ -352,9 +352,15 @@ pub fn SheetFixture() -> NodeId {
                     <ForEach value={(1..=3).collect::<Vec<usize>>()}>|row: usize|
                         <ActionRow
                             label={format!("Row {row}")}
-                            on_click={move || open.set(false)}
+                            on_click={move || match row {
+                                3 => asks.set(true),
+                                _ => open.set(false),
+                            }}
                         />
                     </ForEach>
+                    <Dialog open={asks} title="Ask" on_dismiss={move || asks.set(false)}>
+                        <Button label="Close the sheet" on_click={move || open.set(false)} />
+                    </Dialog>
                 </List>
             </ModalSheet>
         </List>
