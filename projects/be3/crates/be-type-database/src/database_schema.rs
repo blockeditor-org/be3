@@ -400,6 +400,7 @@ impl DatabaseSchema {
         (id.as_uuid(), change.into())
     }
 
+    /// The rows keep their cells of it, which undoing this shows again.
     pub fn remove_field(field: Uuid) -> Edit {
         Change::remove(ObjectId::from_uuid(field)).into()
     }

@@ -42,7 +42,9 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
 - databases and canvases, which are to be next (projects/be3/plans/freezing_block_types.md), and every
   other block type, terminals, PDFs, audio and video among them: a text keeps its reference to one,
   whose content may not survive an update. Such a block is marked as early in its tab and where it is
-  offered, but for what no one picks, such as settings;
+  offered, but for what no one picks, such as settings. How a row's short id is made from its id
+  (`be_type_database::database::short_id`) stays all the same, held by a test of recorded values:
+  people write short ids down;
 - what an app writes to a block's signed log: `Said::bytes` is that app's own format, so a chat's
   messages may stop reading, though who wrote each and when still does;
 - what a device or a person has set up: settings, profiles and their display and input settings, an
