@@ -1,7 +1,8 @@
 use be_block_content::BlockContent;
 use be_block_graph::BlockParent;
 use be_block_store::ObjectStore;
-use be_type_database::database::DatabaseContent;
+use be_lib_datetime::DateTime;
+use be_type_database::database::{DatabaseContent, Made};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -772,11 +773,19 @@ pub fn row_text(row: &RowView) -> String {
     for field in &row.fields {
         text.push_str(&format!("{}: {}\n", field.name, field.text));
     }
+    if let Some(made) = &row.made {
+        text.push_str(&format!("made: {}\n", made_at(made)));
+    }
     if let Some(body) = &row.body {
         text.push('\n');
         text.push_str(body);
     }
     text.trim_end().to_owned()
+}
+
+fn made_at(made: &Made) -> String {
+    let at = DateTime::from_unix(made.at.div_euclid(1000));
+    format!("{} UTC", at.iso())
 }
 
 fn row_json(row: &RowView) -> Value {
@@ -802,6 +811,7 @@ fn row_json(row: &RowView) -> Value {
             })
             .collect::<serde_json::Map<_, _>>(),
         "page": row.page,
+        "made": row.made.as_ref().map(|made| json!({"at": made_at(made), "by": made.by})),
         "body": row.body,
     })
 }
