@@ -18,7 +18,8 @@ not frozen (projects/be3/guides/frozen_formats.md). projects/be3/plans/deferred/
     world cells for hit testing, for the entities the stage shows (`shown`)
     and for the canvas's extent. Read an entity once with `get_untracked`,
     `near_untracked` or `among_untracked`, which make no memos, and never
-    every entity in a gesture. It also holds the draft (below), listed last.
+    every entity in a gesture. Groups are among its `ids` alone: they have no
+    nodes and are never hit. It also holds the draft (below), listed last.
   - `root/canvas.rs` the stage: a node for each entity near the view or
     edited, built over several frames when there are many, and
     `root/stand_in.rs` what is drawn for those not built, too small or too
@@ -36,7 +37,7 @@ not frozen (projects/be3/guides/frozen_formats.md). projects/be3/plans/deferred/
 `Canvas` holds `entities`, a `List<Entity>` in paint order, the dot grid, the
 last profile used and the raster palette. An `Entity` is one shape; its
 `shape` decides how the general fields read (`CanvasEntity`, from
-`Entity::view`, is the plain form the editor passes around). Every part of the
+`CanvasReader`, is the plain form the editor passes around). Every part of the
 style is its own field, so concurrent restyles of different fields merge.
 
 - Each entity has a space of its own: `position` and `rotation` say where that
@@ -48,7 +49,33 @@ style is its own field, so concurrent restyles of different fields merge.
   (`CanvasEntity::transform`, `set_transform`) and asks for points with
   `world_points` and `world_stroke`; set a new size and middle in one
   `set_transform`, as setting the middle by itself is a move.
-- Editors, frames and raster layers are never rotated (`normalized_entity`).
+- An entity holds others in its `children`, drawn right after it in that order.
+  Its space lies in its holder's, so moving a holder writes one `position`,
+  and what it holds is hidden and locked with it (`is_hidden`, `is_locked`; the
+  fields `hidden` and `locked` are its own). A `CanvasEntity` keeps what its
+  holder makes of it (`CanvasWithin`), so everything it is asked or told is on
+  the canvas, whatever it is in. `Canvas::ids` walks all of them, a holder before
+  what it holds; `Place` moves some into another holder where they show.
+- A group (`CanvasShape::Group`) only holds: its box is worked out from what is
+  in it, by `CanvasReader::entity` alone, and resizing, turning or styling it
+  writes its members. The edit that takes the last thing out of a group removes
+  it. Two people who group the same things at once, or each take one of the last
+  two out, leave an empty one: nothing that reads the canvas tells of it, and the next
+  edit that moves or removes something removes it (`Canvas::gone`).
+- Selected are the things themselves, a group as one (`selected_entities`); its
+  members are what is styled, resized and turned (`selected_members`). A click
+  takes the outermost group below the one entered, a double click goes one in and
+  Escape one out.
+- Removing a holder takes what its remover saw in it (`Document::removal`): with
+  more put in meanwhile it stays, and the canvas says so (`note_kept`). What the same
+  edit moves out first is named as leaving, so if that is refused, both stay. What is
+  locked is never removed, nor what holds it: the rest of a group goes. A document
+  nests 30 deep: a group or a place past that is refused with a notice. Where two
+  people's edits come to more together, what is too deep lands right above the
+  nearest holder it fits beside, its `position` as it was written, so nothing is
+  lost but it may show elsewhere.
+- Editors, frames and raster layers stay as upright as what holds them
+  (`normalized_entity`).
 - A block added or dropped gets a card about the point it went to, a placeholder
   (`add_direct_editors`, one for each block of a paste or file drop; a dropped
   file's block is of the type the host's types say takes it,

@@ -191,7 +191,7 @@ impl Client {
                 (place.field == FuzzColumn::CARDS.index())
                     .then(|| FuzzColumn::CARDS.insert_as(id, place.object, anchor, &card))
             }
-            2 => pick(input, &objects).map(|id| self.visible.removal(*id)),
+            2 => pick(input, &objects).map(|id| self.visible.removal(*id, &[])),
             3 => {
                 let id = *pick(input, &objects)?;
                 let list = self.visible.tree().object(id)?.parent()?;

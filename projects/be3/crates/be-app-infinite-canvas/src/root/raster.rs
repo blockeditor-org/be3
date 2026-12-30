@@ -223,7 +223,7 @@ impl CanvasState {
             .near_untracked(WorldRect::from_points(world, world))
             .into_iter()
             .rev()
-            .filter(|entity| entity.shape == CanvasShape::Raster && !entity.hidden)
+            .filter(|entity| entity.shape == CanvasShape::Raster && !entity.is_hidden())
             .find(|entity| entity_bounds(entity).contains(world))
             .filter(|entity| !editable || !entity.is_locked())
     }
@@ -255,7 +255,7 @@ impl CanvasState {
                 };
                 let color = self.raster.color.get_untracked();
                 match tool {
-                    PixelTool::Fill => self.record(InfiniteCanvasOperation::Fill {
+                    PixelTool::Fill => self.operate(&InfiniteCanvasOperation::Fill {
                         id: layer.id,
                         x,
                         y,
@@ -263,7 +263,7 @@ impl CanvasState {
                     }),
                     _ => {
                         if let Some(from) = raster.pixel(x, y) {
-                            self.record(InfiniteCanvasOperation::ReplaceColor {
+                            self.operate(&InfiniteCanvasOperation::ReplaceColor {
                                 id: layer.id,
                                 from,
                                 to: color,
@@ -398,14 +398,14 @@ impl CanvasState {
         };
         if let Some(entity) = created {
             self.open_writes();
-            self.record(InfiniteCanvasOperation::Add {
+            self.operate(&InfiniteCanvasOperation::Add {
                 entity: Box::new(entity),
                 pixels: None,
             });
         }
         if !pixels.is_empty() {
             self.open_writes();
-            self.record(InfiniteCanvasOperation::Paint { id: layer, pixels });
+            self.operate(&InfiniteCanvasOperation::Paint { id: layer, pixels });
         }
     }
 
@@ -442,7 +442,7 @@ impl CanvasState {
             return;
         }
         colors.push(color);
-        self.record(InfiniteCanvasOperation::SetPalette { colors });
+        self.operate(&InfiniteCanvasOperation::SetPalette { colors });
     }
 
     pub(crate) fn remove_from_palette(&self, color: CanvasPixel) {
@@ -450,7 +450,7 @@ impl CanvasState {
             .into_iter()
             .filter(|held| *held != color)
             .collect();
-        self.record(InfiniteCanvasOperation::SetPalette { colors });
+        self.operate(&InfiniteCanvasOperation::SetPalette { colors });
     }
 }
 
@@ -802,7 +802,7 @@ pub(crate) fn RasterDialogs(state: CanvasState) -> NodeId {
     });
     let apply = move || {
         if let RasterDialog::Resize(id) = dialog.get_untracked() {
-            state.record(InfiniteCanvasOperation::Resize {
+            state.operate(&InfiniteCanvasOperation::Resize {
                 id,
                 width: width.get_untracked(),
                 height: height.get_untracked(),
@@ -813,7 +813,7 @@ pub(crate) fn RasterDialogs(state: CanvasState) -> NodeId {
     };
     let clear = move || {
         if let RasterDialog::Clear(id) = dialog.get_untracked() {
-            state.record(InfiniteCanvasOperation::Clear { id });
+            state.operate(&InfiniteCanvasOperation::Clear { id });
         }
         dialog.set(RasterDialog::None);
     };

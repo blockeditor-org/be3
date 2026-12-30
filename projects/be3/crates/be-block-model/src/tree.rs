@@ -475,11 +475,20 @@ impl Tree {
     }
 
     /// What `Document::removal` answers.
-    pub(crate) fn removal(&self, root: fn() -> Kind, object: ObjectId) -> Change {
-        Change::Remove {
-            object,
-            held: self.nested(root, object),
+    pub(crate) fn removal(
+        &self,
+        root: fn() -> Kind,
+        object: ObjectId,
+        leaving: &[ObjectId],
+    ) -> Change {
+        let mut held = self.nested(root, object);
+        for left in leaving.iter().filter(|left| **left != object) {
+            if held.remove(left) {
+                let along = self.nested(root, *left);
+                held.retain(|id| !along.contains(id));
+            }
         }
+        Change::Remove { object, held }
     }
 
     fn listed_kind(&self, root: fn() -> Kind, place: Place) -> Option<&'static str> {
@@ -496,7 +505,7 @@ impl Tree {
     }
 
     /// How many objects `object` is inside.
-    fn depth(&self, object: ObjectId) -> usize {
+    pub(crate) fn depth(&self, object: ObjectId) -> usize {
         std::iter::successors(self.parent(object), |id| self.parent(*id)).count()
     }
 
@@ -524,7 +533,7 @@ impl Tree {
     }
 
     /// Whether `object` and all it holds can be saved `depth` below the root.
-    fn nests(&self, object: ObjectId, depth: usize) -> bool {
+    pub(crate) fn nests(&self, object: ObjectId, depth: usize) -> bool {
         let mut pending = vec![(object, depth)];
         while let Some((id, depth)) = pending.pop() {
             let Some(held) = self.objects.get(&id) else {

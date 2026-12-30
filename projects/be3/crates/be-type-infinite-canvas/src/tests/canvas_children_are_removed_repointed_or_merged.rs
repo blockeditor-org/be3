@@ -65,7 +65,7 @@ fn canvas_children_are_removed_repointed_or_merged() {
     );
 
     child(&mut content, ChildChange::Replace { old, new });
-    let entities = content.root().entities();
+    let entities = Canvas::entities(&content);
     let components = &entities[1].components;
     assert_eq!(components.len(), 2);
     let merged = &components[0];
@@ -74,7 +74,7 @@ fn canvas_children_are_removed_repointed_or_merged() {
     assert_eq!(merged.values[&moved], DatabaseValue::String("moved".into()));
 
     child(&mut content, ChildChange::Delete(shown));
-    let entities = content.root().entities();
+    let entities = Canvas::entities(&content);
     assert_eq!(entities.len(), 1);
     assert!(entities[0].components[1].values.is_empty());
 }

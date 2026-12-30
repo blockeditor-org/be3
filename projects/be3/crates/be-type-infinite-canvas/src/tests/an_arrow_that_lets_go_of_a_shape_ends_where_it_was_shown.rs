@@ -33,7 +33,7 @@ fn an_arrow_that_lets_go_of_a_shape_ends_where_it_was_shown() {
         },
     );
     let shown = |content: &CanvasContent| {
-        let entities = content.root().entities();
+        let entities = Canvas::entities(&content);
         let held = entities.into_iter().find(|entity| entity.id == arrow.id);
         held.expect("the arrow is there")
     };

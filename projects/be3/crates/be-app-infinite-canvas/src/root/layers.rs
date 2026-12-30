@@ -79,7 +79,10 @@ fn LayerRow(state: CanvasState, reorder: ReorderHandle<Uuid, Uuid>, id: Uuid) ->
         true => "Show".to_owned(),
         false => "Hide".to_owned(),
     });
-    let text = create_memo(move || match hidden.get() {
+    let shows = create_memo(move || {
+        entity.with(|entity| entity.as_ref().is_none_or(|entity| !entity.is_hidden()))
+    });
+    let text = create_memo(move || match !shows.get() {
         true => TextColor::Muted,
         false => TextColor::Default,
     });

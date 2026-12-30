@@ -743,10 +743,17 @@ impl<R: Model> Document<R> {
         }
     }
 
-    /// The change that removes `object` with all it holds here, and is refused if someone puts more
-    /// of its kind in it meanwhile.
-    pub fn removal(&self, object: ObjectId) -> Change {
-        self.tree.removal(R::kind, object)
+    /// Whether `object`, with all it holds, could be `levels` below `holder`: a document nests
+    /// things only so deep, and refuses a change that would nest one deeper.
+    pub fn nests(&self, object: ObjectId, holder: ObjectId, levels: usize) -> bool {
+        self.tree.nests(object, self.tree.depth(holder) + levels)
+    }
+
+    /// The change that removes `object` with all it holds here but for `leaving`, which changes
+    /// before it move out with all those hold. It is refused if any of them is still in it, or
+    /// someone puts more of its kind in it meanwhile.
+    pub fn removal(&self, object: ObjectId, leaving: &[ObjectId]) -> Change {
+        self.tree.removal(R::kind, object, leaving)
     }
 
     pub fn step(&self, edit: &Edit) -> Option<Step> {

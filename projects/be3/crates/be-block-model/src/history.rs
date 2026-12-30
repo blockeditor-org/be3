@@ -68,7 +68,7 @@ impl Step {
             .into_iter()
             .filter_map(|change| match taken(&change) {
                 Some(object) if whole.contains(&object) => {
-                    (!holds_added(object)).then(|| document.removal(object))
+                    (!holds_added(object)).then(|| document.removal(object, &[]))
                 }
                 // Someone else's edit may come before it in the order yet.
                 Some(object) if tree.same_subtree(&left, object) => Some(Change::RemoveIf {
