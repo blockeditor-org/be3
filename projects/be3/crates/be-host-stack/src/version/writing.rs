@@ -21,10 +21,10 @@ use super::{
 };
 
 /// What a block is to hold.
-struct Wanted<'a> {
+struct Wanted {
     manifest: Option<Manifest>,
     references: Vec<Uuid>,
-    metadata: &'a BlockMetadata,
+    metadata: BlockMetadata,
 }
 
 /// What a block may read as before it is written.
@@ -104,6 +104,7 @@ pub(super) async fn write_blocks(
         .collect();
     let real_of = |local: Uuid| real.get(&local).copied().unwrap_or(local);
     let mut heads = BTreeMap::new();
+    let mut writes = Vec::new();
     for local in placement_order(target) {
         let entry = &target.entries[&local];
         let block = real_of(local);
@@ -151,8 +152,12 @@ pub(super) async fn write_blocks(
         let wanted = Wanted {
             manifest: entry.content.clone(),
             references,
-            metadata: &metadata,
+            metadata,
         };
+        writes.push((block, wanted, over));
+    }
+    // What lists a block is written after it, so nobody finds it there still empty.
+    for (block, wanted, over) in writes.into_iter().rev() {
         if let Some(head) = write_block(context, block, wanted, over).await? {
             heads.insert(block, head);
         }
@@ -225,7 +230,7 @@ fn placement_order(tree: &Tree) -> Vec<Uuid> {
 async fn write_block(
     context: &mut Context<'_>,
     block: Uuid,
-    wanted: Wanted<'_>,
+    wanted: Wanted,
     mut over: Over<'_>,
 ) -> Result<Option<CommitId>, String> {
     let to = match &wanted.manifest {
@@ -593,7 +598,7 @@ async fn version_block(
         references: references
             .map(|of| real.get(of).copied().unwrap_or(*of))
             .collect(),
-        metadata: &metadata,
+        metadata,
     };
     let over = Over {
         entries: Vec::new(),
