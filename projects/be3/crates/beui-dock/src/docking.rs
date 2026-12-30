@@ -21,9 +21,9 @@ use crate::declare::{
 };
 use crate::link::{
     DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog,
-    DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab, DockHostEvent, DockHostLink,
-    DockHostSlot, DockHosted, DockJoin, DockKeeper, DockKept, DockRequest, DockWindowPlace, Joined,
-    Registry, use_dock_join,
+    DockDeclaredGroup, DockDeclaredHost, DockDeclaredLifted, DockDeclaredTab, DockHostEvent,
+    DockHostLink, DockHostSlot, DockHosted, DockJoin, DockKeeper, DockKept, DockRequest,
+    DockWindowPlace, Joined, Registry, use_dock_join,
 };
 use crate::styled::DockPanel;
 use beui_components_unstyled::DialogLayout;
@@ -126,7 +126,6 @@ enum Asked {
     Show,
     Open { from: Option<DockId> },
     Keyboard,
-    Land { place: u64 },
 }
 
 /// The caller's handle on a dock: where everything is, keyed by the caller's `DockKey`. `Copy`, and
@@ -322,12 +321,6 @@ impl<K: DockKey> DockingLayout<K> {
         self.any.ask_for(DockId::of(key), Asked::Keyboard);
     }
 
-    /// Puts its tab, now or as it is declared, where what it was opened for was dropped, at the
-    /// `place` the host named for it.
-    pub fn land(&self, key: &K, place: u64) {
-        self.any.ask_for(DockId::of(key), Asked::Land { place });
-    }
-
     /// Where a bar is shown, a place it is only carried over too.
     pub fn bar_placement(&self, key: &K) -> Option<DockBarPlacement> {
         let bar = self.tab_of(key)?;
@@ -492,7 +485,6 @@ impl AnyDockingLayout {
         self.ask(match asked {
             Asked::Show => DockRequest::Show(tab),
             Asked::Keyboard => DockRequest::GiveKeyboard(tab),
-            Asked::Land { place } => DockRequest::Land(tab, place),
             Asked::Open { from } => {
                 DockRequest::Open(tab, from.and_then(|from| self.tab_of_id(&from)))
             }
@@ -753,6 +745,17 @@ impl AnyDockingLayout {
                 })
                 .collect()
         });
+        let lifted = found.with(|found| {
+            let lifted = found.lifted.iter();
+            lifted
+                .map(|(tab, lifted, parts)| DockDeclaredLifted {
+                    lifted: *lifted,
+                    tab: *tab,
+                    title: parts.title.get(),
+                    icon: parts.icon.get(),
+                })
+                .collect()
+        });
         DockDeclaration {
             spec,
             tabs,
@@ -761,6 +764,7 @@ impl AnyDockingLayout {
             groups,
             hosts,
             closed,
+            lifted,
             arranged: untrack(|| self.arranged()),
         }
     }
@@ -834,7 +838,7 @@ impl AnyDockingLayout {
         spec: &DockSpec,
         dialogs: &[(TabId, TabId)],
         hosts: &[TabId],
-        closed: &[TabId],
+        unopened: &[TabId],
     ) {
         let mut kept: HashSet<TabId> = spec.tabs().into_iter().collect();
         kept.extend(
@@ -853,7 +857,7 @@ impl AnyDockingLayout {
                 .iter()
                 .flat_map(|bar| std::iter::once(bar.bar).chain(bar.owner)),
         );
-        kept.extend(closed.iter().copied());
+        kept.extend(unopened.iter().copied());
         self.retain_keys(&kept);
         self.inner()
             .registry
@@ -1061,6 +1065,9 @@ impl AnyDockingLayout {
             if let NodeKind::Closed { id, closed } = &node.kind {
                 found.closed.push((self.mint(id), *closed));
             }
+            if let NodeKind::Lifted { id, lifted, parts } = &node.kind {
+                found.lifted.push((self.mint(id), *lifted, *parts));
+            }
             if let NodeKind::Bar {
                 id,
                 parent,
@@ -1105,7 +1112,10 @@ impl AnyDockingLayout {
                     hidden: *hidden,
                     root: self.root(children, key, found),
                 }),
-                NodeKind::Dialog { .. } | NodeKind::Bar { .. } | NodeKind::Closed { .. } => {}
+                NodeKind::Dialog { .. }
+                | NodeKind::Bar { .. }
+                | NodeKind::Closed { .. }
+                | NodeKind::Lifted { .. } => {}
                 _ if spec.main.is_none() => spec.main = self.node(node, &place.to_string(), found),
                 _ => {}
             }
@@ -1184,6 +1194,7 @@ impl AnyDockingLayout {
                         | NodeKind::Dialog { .. }
                         | NodeKind::Bar { .. }
                         | NodeKind::Closed { .. }
+                        | NodeKind::Lifted { .. }
                 )
             })
             .find_map(|(place, node)| self.node(node, &format!("{parent}.{place}"), found))
@@ -1297,7 +1308,8 @@ impl AnyDockingLayout {
             NodeKind::Window { .. }
             | NodeKind::Dialog { .. }
             | NodeKind::Bar { .. }
-            | NodeKind::Closed { .. } => None,
+            | NodeKind::Closed { .. }
+            | NodeKind::Lifted { .. } => None,
         }
     }
 
@@ -1519,6 +1531,7 @@ struct Found {
     bars: HashMap<TabId, (String, Option<TabId>, (bool, BuildFn<NodeId>))>,
     spec_bars: Vec<DockSpecBar>,
     closed: Vec<(TabId, ClosedParts)>,
+    lifted: Vec<(TabId, u64, ClosedParts)>,
     see_through: Vec<TabId>,
     side_panes: BTreeMap<TabId, TabId>,
     opens_in: BTreeMap<TabId, DockOpensIn<TabId>>,
@@ -1541,6 +1554,7 @@ impl Default for Found {
             bars: HashMap::default(),
             spec_bars: Vec::new(),
             closed: Vec::new(),
+            lifted: Vec::new(),
             foreign: HashMap::default(),
             hosts: Vec::new(),
             windows: Vec::new(),
@@ -1578,7 +1592,8 @@ fn staged(node: &DockNode) -> bool {
         | NodeKind::Window { .. }
         | NodeKind::Dialog { .. }
         | NodeKind::Bar { .. }
-        | NodeKind::Closed { .. } => false,
+        | NodeKind::Closed { .. }
+        | NodeKind::Lifted { .. } => false,
     }
 }
 
@@ -1610,7 +1625,10 @@ fn hold_keys(node: &DockNode, found: &mut Found) {
             }
         }
         NodeKind::Window { children, .. } => nodes(children, found),
-        NodeKind::Dialog { .. } | NodeKind::Bar { .. } | NodeKind::Closed { .. } => {}
+        NodeKind::Dialog { .. }
+        | NodeKind::Bar { .. }
+        | NodeKind::Closed { .. }
+        | NodeKind::Lifted { .. } => {}
     }
 }
 
@@ -1623,6 +1641,12 @@ fn holds(node: &DockSpecNode, key: &str) -> bool {
 }
 
 impl Found {
+    /// The tabs that open once they are asked for.
+    fn unopened(&self) -> impl Iterator<Item = (TabId, ClosedParts)> {
+        let lifted = self.lifted.iter().map(|(tab, _, parts)| (*tab, *parts));
+        self.closed.iter().copied().chain(lifted)
+    }
+
     fn panel(&self, tab: TabId) -> bool {
         self.panels.contains(&tab) && !self.bare.contains(&tab)
     }
@@ -1929,10 +1953,10 @@ pub fn Docking(
         let declared = layout.spec(&items, focus.as_ref(), &mut held);
         let dialogs = held.dialogs.clone();
         let hosts: Vec<TabId> = held.hosts.iter().map(|(host, _, _)| *host).collect();
-        let closed: Vec<TabId> = held.closed.iter().map(|(tab, _)| *tab).collect();
+        let unopened: Vec<TabId> = held.unopened().map(|(tab, _)| tab).collect();
         untrack(|| {
             found.set(Rc::new(held));
-            layout.declared(&declared, &dialogs, &hosts, &closed);
+            layout.declared(&declared, &dialogs, &hosts, &unopened);
             spec.set(Some(declared));
             if laid.lays() {
                 laying.notify();
@@ -1972,10 +1996,10 @@ pub fn Docking(
                 }
             }
         }
-        DockHostEvent::Reopen(tab) => {
+        DockHostEvent::Open(tab) => {
             let open = found.with_untracked(|found| {
-                let mut closed = found.closed.iter();
-                closed
+                let mut unopened = found.unopened();
+                unopened
                     .find(|(held, _)| *held == tab)
                     .map(|(_, held)| held.on_open)
             });

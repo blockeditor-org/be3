@@ -1434,6 +1434,7 @@ impl DockState {
     pub fn land(&mut self, entry: Entry, target: DockDrop) {
         let mut next = self.clone();
         let opened_in = next.locate(entry).map(|(leaf, _)| leaf);
+        let area = opened_in.and_then(|leaf| self.area_beside(leaf, target));
         next.take(entry);
         if let Some(leaf) = opened_in.and_then(|leaf| next.leaf(leaf)) {
             let tabs = leaf.entries.iter().map(|entry| next.entry_tabs(*entry));
@@ -1446,13 +1447,28 @@ impl DockState {
             }
         }
         if next.admits(entry, target) {
-            next.drop_entry(entry, target);
+            next.drop_from(entry, target, area);
             *self = next;
+        }
+    }
+
+    /// The area a pane is in that `target` makes for what was in `source`.
+    fn area_beside(&self, source: LeafId, target: DockDrop) -> Option<String> {
+        match target {
+            DockDrop::Split { leaf, .. } => self.area_split_off(source, leaf),
+            _ => None,
         }
     }
 
     /// Puts `entry` where `target` is, a tab it does not hold too (`admits`).
     pub fn drop_entry(&mut self, entry: Entry, target: DockDrop) {
+        let source = self.locate(entry).map(|(leaf, _)| leaf);
+        let area = source.and_then(|source| self.area_beside(source, target));
+        self.drop_from(entry, target, area);
+    }
+
+    /// Puts `entry` where `target` is, in `area` if that makes a pane.
+    fn drop_from(&mut self, entry: Entry, target: DockDrop, area: Option<String>) {
         let held = self.locate(entry);
         let source = held.map(|(leaf, _)| leaf);
         if target
@@ -1498,7 +1514,6 @@ impl DockState {
                 if source == Some(leaf) && alone {
                     return;
                 }
-                let area = source.and_then(|source| self.area_split_off(source, leaf));
                 self.take(entry);
                 self.place(leaf, entry, |state, leaf| {
                     state.split_with(leaf, side, 0.5, vec![entry], area);
@@ -2118,8 +2133,9 @@ impl DockState {
     }
 
     /// Whether a drop is allowed under the locks and pinned groups, also of a tab the dock does not
-    /// hold, which only a locked area that stays while empty takes, as tabs open there. A refused drop shows no marker and
-    /// does nothing, so a drag test that changes nothing has usually been refused here.
+    /// hold, which only a locked area that stays while empty takes, as tabs open there. A refused
+    /// drop shows no marker and does nothing, so a drag test that changes nothing has usually been
+    /// refused here.
     pub fn admits(&self, entry: Entry, target: DockDrop) -> bool {
         if let DockDrop::Half { side } = target {
             return self.admits_half(entry, side);

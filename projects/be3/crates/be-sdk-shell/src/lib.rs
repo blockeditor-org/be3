@@ -25,5 +25,5 @@ pub use saved::{SavedLayout, SavedProgram, saved_programs};
 pub use tab::TabItem;
 pub use window_picker::{PickableList, picks_windows};
 pub use workspace::{
-    BlockTab, ClosedTab, FilesTab, PanelStatus, PanelWindow, SHELL_BARS, Workspace,
+    BlockTab, ClosedTab, FilesTab, LiftedTab, PanelStatus, PanelWindow, SHELL_BARS, Workspace,
 };

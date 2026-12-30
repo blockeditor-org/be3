@@ -137,6 +137,13 @@ impl DockState {
             .unwrap_or(page)
     }
 
+    /// What the dock moves as `page`: the document it is, or the dock joined in its place.
+    pub fn document_of(&self, page: TabId) -> Option<Entry> {
+        let shown = self.shown_of(page);
+        let held = self.contains(shown);
+        held.then(|| self.documents_of(Entry::Tab(shown)).shown())
+    }
+
     /// The tabs the pages `tab` is in were opened from, innermost first.
     pub(super) fn opened_from(&self, tab: TabId) -> impl Iterator<Item = TabId> + '_ {
         let pages = self.pages_of(tab).into_iter();

@@ -183,6 +183,12 @@ impl DockDeclaration {
                 return Err(DecodeError::MalformedPayload);
             }
         }
+        collection(self.lifted.len())?;
+        for lifted in &self.lifted {
+            lifted.tab.validate()?;
+            string(&lifted.title)?;
+            string(&lifted.glyph)?;
+        }
         Ok(())
     }
 
@@ -207,6 +213,7 @@ impl DockDeclaration {
         }) && self.focus.as_ref().is_none_or(DockTabPath::is_own)
             && self.groups.iter().all(|group| group.via.is_empty())
             && self.closed.iter().all(|closed| closed.tab.is_own())
+            && self.lifted.iter().all(|lifted| lifted.tab.is_own())
             && (self.dialogs.iter()).all(|dialog| dialog.tab.is_own() && dialog.parent.is_own())
             && bars
                 .into_iter()
@@ -367,7 +374,6 @@ impl DockRequest {
             }
             Self::HideBar(hide) => hide.bar.validate(),
             Self::PlaceWindow(window) => window.validate(),
-            Self::Land(land) => land.tab.validate(),
             Self::MoveBar(moved) => {
                 moved.bar.validate()?;
                 match moved.at.x.is_finite() && moved.at.y.is_finite() {
@@ -401,7 +407,7 @@ impl DockMessage {
 impl DockTabEvent {
     pub fn tab(&self) -> &DockTabPath {
         match self {
-            Self::Close(tab) | Self::Add(tab) | Self::Reopen(tab) => tab,
+            Self::Close(tab) | Self::Add(tab) | Self::Open(tab) => tab,
             Self::GoTo(to) => &to.tab,
         }
     }
@@ -411,7 +417,7 @@ impl DockTabEvent {
         match self {
             Self::Close(_) => Self::Close(tab),
             Self::Add(_) => Self::Add(tab),
-            Self::Reopen(_) => Self::Reopen(tab),
+            Self::Open(_) => Self::Open(tab),
             Self::GoTo(to) => Self::GoTo(DockGoTo { tab, ..*to }),
         }
     }

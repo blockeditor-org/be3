@@ -688,6 +688,7 @@ struct DockDeclaration
   6 focus
   7 groups
   8 closed
+  9 lifted
 
 struct DockDeclare
   1 retired view
@@ -798,10 +799,6 @@ struct DockJoinedEdit
   2 tree
   3 edit
 
-struct DockLand
-  1 tab
-  2 place
-
 struct DockLeft
   1 child
   2 tree
@@ -809,6 +806,12 @@ struct DockLeft
 enum DockLength
   1 Share
   2 Points
+
+struct DockLiftedTab
+  1 lifted
+  2 tab
+  3 title
+  4 glyph
 
 enum DockMessage
   1 Declare
@@ -887,7 +890,7 @@ enum DockRequest
   8 Arrange
   9 Open
   10 GiveKeyboard
-  11 Land
+  11 retired Land
 
 struct DockSide
   1 second
@@ -937,9 +940,10 @@ struct DockTab
 
 enum DockTabEvent
   1 Close
-  2 Reopen
+  2 retired Reopen
   3 Add
   4 GoTo
+  5 Open
 
 enum DockTabHold
   1 Loose
@@ -986,11 +990,6 @@ enum DockWindowPlace
 struct DockedTab
   1 child
   2 tab
-
-enum DragEnd
-  1 PutDown
-  2 Taken
-  3 Opens
 
 struct DragOver
   1 view
@@ -1821,7 +1820,8 @@ struct OpenRequest
   5 at
   6 keyboard
   7 page
-  8 place
+  8 retired place
+  9 lifted
 
 struct Opening
   1 instance
@@ -2383,6 +2383,9 @@ enum SurfaceEvent
   6 StopPresenting
   7 retired ChildGrabbed
   8 Docks
+
+struct SurfaceEvent#DragEnded
+  1 taken
 
 enum SurfaceFormat
   1 Rgba8Unorm

@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block::{self, SettingsContent};
-use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::be_block_content::{BlockContent, VIEW_TYPE};
 use be_sdk_beui::beui::ClipItem;
 use be_sdk_beui::beui::clipboard::Blocks;
 use be_sdk_beui::beui::icons::{
@@ -20,7 +20,7 @@ use super::arrange::Arrangements;
 use super::history::History;
 use super::kinds::{HomeItems, OpensIn, TagsMenu};
 use super::rename::Renaming;
-use super::rows::{Inspection, Row, RowKey, Tree as FileTree, inspect};
+use super::rows::{Inspection, Row, RowKey, Tree as FileTree, inspect, shell_view};
 use super::ui::{OpenWith, Picker, add_to_section, each_once, leavable, topmost};
 
 #[derive(Clone, Copy)]
@@ -129,11 +129,21 @@ fn page_of(row: &Row, place: PagePlace) -> Option<OpenRequest> {
 }
 
 /// What opens `row` in a tab of its own, if it has one: the page of what holds blocks, and the
-/// document of any other.
-pub(crate) fn tab_of(row: &Row) -> Option<OpenRequest> {
-    if row.is_container() {
-        return page_of(row, PagePlace::Tab);
+/// document of any other, or the tab shown last that it is.
+pub(crate) fn tab_of(editor: Editor, row: &Row) -> Option<OpenRequest> {
+    match row.key {
+        // An offer of ownership is accepted in the block's share dialog.
+        RowKey::Offer(_) => return None,
+        RowKey::RecentTab(view) => {
+            return Some(OpenRequest {
+                via: Some(untrack(|| shell_view(editor))?),
+                ..OpenRequest::of(view, VIEW_TYPE)
+            });
+        }
+        _ if row.is_container() => return page_of(row, PagePlace::Tab),
+        _ => {}
     }
+    // A block this account may only join opens as a Join member (projects/be3/guides/blocks/hosted.md).
     let id = row.id.filter(|_| row.access.can_join())?;
     Some(OpenRequest {
         via: row.container,
