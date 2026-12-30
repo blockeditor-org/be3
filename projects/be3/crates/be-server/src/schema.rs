@@ -166,8 +166,8 @@ const SCHEMA: &str = "
         PRIMARY KEY (organization_id, position)
     );
 
-    -- Every account the organization's log names keys for (its signers,
-    -- grantees and administrators): a new recovery key retires each in it.
+    -- Every account the organization's log holds a key of (its signers, members
+    -- and administrators): a new recovery key retires each in it.
     CREATE TABLE organization_log_names (
         organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
         account_id      TEXT NOT NULL,
@@ -278,11 +278,13 @@ const SCHEMA: &str = "
             REFERENCES blocks(organization_id, id) ON DELETE CASCADE
     );
 
-    -- Every account a block's log names keys for, as organization_log_names.
+    -- Every account a block's log holds a key of, as organization_log_names. `offered` is 1
+    -- where only an offer of the block names it: the row goes as the offer does.
     CREATE TABLE access_log_names (
         organization_id TEXT NOT NULL,
         block_id        TEXT NOT NULL,
         account_id      TEXT NOT NULL,
+        offered         INTEGER NOT NULL,
         PRIMARY KEY (organization_id, block_id, account_id),
         FOREIGN KEY (organization_id, block_id)
             REFERENCES blocks(organization_id, id) ON DELETE CASCADE
