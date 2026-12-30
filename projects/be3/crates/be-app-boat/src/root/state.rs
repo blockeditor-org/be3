@@ -189,7 +189,7 @@ impl State {
         };
         let polling = create_timer(move || {
             state.read(false);
-            state.visible().then(|| state.interval())
+            Some(state.interval())
         });
         state.polling.set(Some(polling));
         create_effect(move || {
@@ -198,8 +198,7 @@ impl State {
             }
         });
         let connected = create_memo(move || state.account().is_some());
-        let shown = editor.visible().signal();
-        create_effect(move || match shown.get() && connected.get() {
+        create_effect(move || match connected.get() {
             true => polling.start(untrack(|| state.interval())),
             false => polling.stop(),
         });
@@ -207,12 +206,9 @@ impl State {
         let now = state.now;
         let clock = create_timer(move || {
             now.set(time::now());
-            state.visible().then_some(CLOCK)
+            Some(CLOCK)
         });
-        create_effect(move || match shown.get() {
-            true => clock.start(CLOCK),
-            false => clock.stop(),
-        });
+        clock.start(CLOCK);
         state.watch_terminals();
         let reading = state.reading;
         on_cleanup(move || {
@@ -224,10 +220,6 @@ impl State {
             }
         });
         state
-    }
-
-    fn visible(&self) -> bool {
-        self.editor.visible().current()
     }
 
     fn interval(&self) -> Duration {

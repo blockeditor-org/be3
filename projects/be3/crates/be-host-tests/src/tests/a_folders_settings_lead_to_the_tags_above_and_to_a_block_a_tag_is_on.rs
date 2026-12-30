@@ -9,11 +9,19 @@ fn a_folders_settings_lead_to_the_tags_above_and_to_a_block_a_tag_is_on() {
     makes_a_folder(&mut host, "Outer");
     start_adding_to_my_files(&mut host, "Text");
     host.key("Enter");
-    opens_from_its_menu(&mut host, "Text", &["#file-tree.tags", "#file-tree.tags.manage"]);
+    opens_from_its_menu(
+        &mut host,
+        "Text",
+        &["#file-tree.tags", "#file-tree.tags.manage"],
+    );
     host.click("#tags.new-name");
     host.type_text("Work");
     host.click("#tags.add");
-    opens_from_its_menu(&mut host, "Text", &["#file-tree.tags", "MenuItemCheckBox \"Work\""]);
+    opens_from_its_menu(
+        &mut host,
+        "Text",
+        &["#file-tree.tags", "MenuItemCheckBox \"Work\""],
+    );
 
     opens_from_its_menu(&mut host, "Outer", &["#file-tree.settings"]);
     host.wait("From above");

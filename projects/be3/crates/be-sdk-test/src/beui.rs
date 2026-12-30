@@ -1262,6 +1262,13 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.run();
     }
 
+    /// Whether nothing shows it, as in a hidden tab (`editor-shown.hidden`).
+    pub fn set_hidden(&mut self, hidden: bool) {
+        self.shown.hidden = hidden;
+        self.place();
+        self.run();
+    }
+
     /// Tells the editor whether this device hosts its block, as be-host does
     /// (`editor-context.hosting`).
     pub fn set_hosting(&mut self, hosting: be_sdk_api::blocks::HostingHere) {

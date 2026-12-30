@@ -1,8 +1,8 @@
 use be_lib_stable_hash::HashMap;
 use be_wasm_schema::Schema;
-use beui::Rect;
 use beui::canvas::Portal;
-use beui::styled::{Control, MenuNode, menu_action};
+use beui::styled::{MenuNode, menu_action};
+use beui::{Rect, WindowId};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -258,7 +258,7 @@ impl DockedTabs {
     pub(crate) fn pick(&self, tab: TabId, id: &str, rect: Option<Rect>) {
         if let Some(link) = self.link_of(tab) {
             let window = self.window_id(tab.value());
-            let control = rect.map(|rect| Control { rect, window });
+            let control = rect.map(|rect| (rect, window));
             untrack(|| link.pick(tab, id, control));
         }
     }
@@ -553,7 +553,7 @@ impl ProtocolLink {
             .map(|(key, _)| key.clone())
     }
 
-    fn pick(&self, tab: TabId, id: &str, control: Option<Control>) {
+    fn pick(&self, tab: TabId, id: &str, control: Option<(Rect, WindowId)>) {
         let menus = self.menus.handle();
         let own = menus.with_untracked(|menus| {
             menus

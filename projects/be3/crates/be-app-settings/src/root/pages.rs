@@ -40,9 +40,11 @@ pub(super) fn PageButton(
     on_open: Callback<PagePlace>,
 ) -> NodeId {
     view! {
-        <ContextMenu items={view! {
-            <PageMenu on_open />
-        }}>
+        <ContextMenu
+            items={view! {
+                <PageMenu on_open />
+            }}
+        >
             <Button
                 icon_only={glyph.is_some()}
                 glyph
