@@ -2,7 +2,6 @@ use be_wasm_schema::{Schema, Unknown};
 use uuid::Uuid;
 
 use be_block_content::blob::{Blob, BlobKind};
-use be_block_content::plain::extension;
 use be_sdk_type_guest::BlobFile;
 
 const PDF_MAGIC: &[u8] = b"%PDF-";
@@ -50,7 +49,7 @@ impl BlobFile for PdfFile {
         "application/pdf".to_owned()
     }
 
-    fn claims(name: &str, first: &[u8]) -> bool {
-        Self::FILE_EXTENSIONS.contains(&extension(name).as_str()) && Self::is_pdf(first)
+    fn claims(_: &str, first: &[u8]) -> bool {
+        Self::is_pdf(first)
     }
 }
