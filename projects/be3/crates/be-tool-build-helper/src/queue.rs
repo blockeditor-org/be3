@@ -7,23 +7,22 @@ use std::{
     time::Duration,
 };
 
-use serde::Deserialize;
 use tokio::sync::Notify;
 
-use be_tool_build_helper_protocol::{Product, State, Status, manifest_url};
+use be_tool_build_helper_protocol::{Manifest, State, Status};
 
 pub trait Backend: Send + Sync + 'static {
-    fn published(&self, product: &str, commit: &str) -> bool;
+    /// What the build of `commit` published, if it still is.
+    fn published(&self, commit: &str) -> Option<Manifest>;
 
     fn allowed(&self, commit: &str) -> Result<(), String>;
 
-    fn build(&self, product: Product, commit: &str, log: &Log) -> Result<(), String>;
+    /// Builds and publishes `commit`.
+    fn build(&self, commit: &str, log: &Log) -> Result<(), String>;
 }
 
-type Key = (String, String);
-
+/// A build that is not published: one waiting, running or failed.
 struct Entry {
-    product: Product,
     state: State,
     error: Option<String>,
     length: u64,
@@ -31,18 +30,17 @@ struct Entry {
 
 #[derive(Default)]
 struct Inner {
-    builds: HashMap<Key, Entry>,
-    queue: VecDeque<Key>,
+    builds: HashMap<String, Entry>,
+    queue: VecDeque<String>,
     running: bool,
 }
 
 /// One build at a time, in the order asked. Asking again for a queued or running build returns
-/// it, a published manifest answers `succeeded` without building, and asking again for a failed
-/// one builds it again.
+/// it, a published one answers `succeeded` without building, and asking again for a failed one
+/// builds it again.
 pub struct Builds {
     backend: Arc<dyn Backend>,
     logs: PathBuf,
-    public: String,
     inner: Mutex<Inner>,
     changed: Notify,
     queued: Notify,
@@ -53,108 +51,73 @@ pub enum Asked {
     Refused(String),
 }
 
-pub struct LogRead {
-    pub state: Option<State>,
-    pub length: u64,
-    pub bytes: Vec<u8>,
-}
-
-#[derive(Deserialize, serde::Serialize)]
-struct Finished {
-    state: State,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    error: Option<String>,
-}
-
-/// How long a log read with nothing past its offset waits for more while the build is queued
-/// or running.
-pub const LONG_POLL: Duration = Duration::from_secs(25);
+/// How long a read of a build with nothing new waits while it is queued or running.
+const LONG_POLL: Duration = Duration::from_secs(25);
 
 impl Builds {
-    pub fn new(backend: Arc<dyn Backend>, state: &Path, public: String) -> Arc<Self> {
-        Arc::new(Self {
+    pub fn new(backend: Arc<dyn Backend>, state: &Path) -> io::Result<Arc<Self>> {
+        let logs = state.join("logs");
+        // What it was building when it stopped is forgotten, and so are the logs.
+        let _ = fs::remove_dir_all(&logs);
+        fs::create_dir_all(&logs)?;
+        Ok(Arc::new(Self {
             backend,
-            logs: state.join("logs"),
-            public,
+            logs,
             inner: Mutex::new(Inner::default()),
             changed: Notify::new(),
             queued: Notify::new(),
-        })
+        }))
     }
 
-    fn log_path(&self, product: &str, commit: &str) -> PathBuf {
-        self.logs.join(product).join(format!("{commit}.log"))
+    fn log_path(&self, commit: &str) -> PathBuf {
+        self.logs.join(format!("{commit}.log"))
     }
 
-    fn finished_path(&self, product: &str, commit: &str) -> PathBuf {
-        self.logs.join(product).join(format!("{commit}.json"))
-    }
-
-    fn status(&self, inner: &Inner, key: &Key, entry: &Entry) -> Status {
-        let position = (entry.state == State::Queued).then(|| {
-            inner
-                .queue
-                .iter()
-                .take_while(|queued| *queued != key)
-                .count()
-                + usize::from(inner.running)
-        });
-        Status {
-            product: key.0.clone(),
-            commit: key.1.clone(),
-            state: entry.state,
-            position,
-            manifest: (entry.state == State::Succeeded)
-                .then(|| manifest_url(&self.public, &key.0, &key.1)),
-            error: entry.error.clone(),
+    /// What is known of the build of `commit`, with its log from byte `from`.
+    fn known(&self, commit: &str, from: u64) -> Option<Status> {
+        let waiting = {
+            let inner = self.inner.lock().unwrap();
+            inner.builds.get(commit).map(|entry| {
+                let position = (entry.state == State::Queued).then(|| {
+                    let ahead = inner.queue.iter().take_while(|queued| *queued != commit);
+                    ahead.count() + usize::from(inner.running)
+                });
+                Status {
+                    state: entry.state,
+                    position,
+                    manifest: None,
+                    error: entry.error.clone(),
+                    log: String::new(),
+                    length: entry.length,
+                }
+            })
+        };
+        let mut status = match waiting {
+            Some(status) => status,
+            None => Status {
+                state: State::Succeeded,
+                position: None,
+                manifest: Some(self.backend.published(commit)?),
+                error: None,
+                log: String::new(),
+                length: fs::metadata(self.log_path(commit)).map_or(0, |log| log.len()),
+            },
+        };
+        let mut log = match status.length > from {
+            true => read_range(&self.log_path(commit), from, status.length).unwrap_or_default(),
+            false => Vec::new(),
+        };
+        if status.state == State::Running {
+            let lines = log.iter().rposition(|byte| *byte == b'\n');
+            log.truncate(lines.map_or(0, |end| end + 1));
         }
+        status.length = from + log.len() as u64;
+        status.log = String::from_utf8_lossy(&log).into_owned();
+        Some(status)
     }
 
-    fn known(&self, product: Product, commit: &str, published: bool) -> Option<Status> {
-        let key = (product.name(), commit.to_owned());
-        {
-            let mut inner = self.inner.lock().unwrap();
-            if !inner.builds.contains_key(&key)
-                && let Some(finished) = fs::read(self.finished_path(&key.0, commit))
-                    .ok()
-                    .and_then(|bytes| serde_json::from_slice::<Finished>(&bytes).ok())
-            {
-                let length = fs::metadata(self.log_path(&key.0, commit))
-                    .map_or(0, |metadata| metadata.len());
-                inner.builds.insert(
-                    key.clone(),
-                    Entry {
-                        product,
-                        state: finished.state,
-                        error: finished.error,
-                        length,
-                    },
-                );
-            }
-            if let Some(entry) = inner.builds.get(&key) {
-                return Some(self.status(&inner, &key, entry));
-            }
-        }
-        if !published || !self.backend.published(&key.0, commit) {
-            return None;
-        }
-        let mut inner = self.inner.lock().unwrap();
-        inner.builds.entry(key.clone()).or_insert(Entry {
-            product,
-            state: State::Succeeded,
-            error: None,
-            length: 0,
-        });
-        let entry = &inner.builds[&key];
-        Some(self.status(&inner, &key, entry))
-    }
-
-    pub fn get(&self, product: Product, commit: &str) -> Option<Status> {
-        self.known(product, commit, true)
-    }
-
-    pub fn ask(&self, product: Product, commit: &str) -> Asked {
-        if let Some(status) = self.known(product, commit, true)
+    pub fn ask(&self, commit: &str) -> Asked {
+        if let Some(status) = self.known(commit, 0)
             && status.state != State::Failed
         {
             return Asked::Status(status);
@@ -162,64 +125,39 @@ impl Builds {
         if let Err(error) = self.backend.allowed(commit) {
             return Asked::Refused(error);
         }
-        let key = (product.name(), commit.to_owned());
-        let mut inner = self.inner.lock().unwrap();
-        if inner
-            .builds
-            .get(&key)
-            .is_none_or(|entry| entry.state == State::Failed)
         {
-            let _ = fs::remove_file(self.finished_path(&key.0, commit));
-            let _ = fs::remove_file(self.log_path(&key.0, commit));
-            inner.builds.insert(
-                key.clone(),
-                Entry {
-                    product,
+            let mut inner = self.inner.lock().unwrap();
+            let entry = inner.builds.get(commit);
+            if entry.is_none_or(|entry| entry.state == State::Failed) {
+                let _ = fs::remove_file(self.log_path(commit));
+                let queued = Entry {
                     state: State::Queued,
                     error: None,
                     length: 0,
-                },
-            );
-            inner.queue.push_back(key.clone());
-            tracing::info!(product = key.0, commit = key.1, "queued");
-            self.queued.notify_one();
-            self.changed.notify_waiters();
+                };
+                inner.builds.insert(commit.to_owned(), queued);
+                inner.queue.push_back(commit.to_owned());
+                tracing::info!(commit, "queued");
+                self.queued.notify_one();
+            }
         }
-        let entry = &inner.builds[&key];
-        Asked::Status(self.status(&inner, &key, entry))
+        match self.known(commit, 0) {
+            Some(status) => Asked::Status(status),
+            None => Asked::Refused("the build could not be queued".to_owned()),
+        }
     }
 
-    pub async fn read_log(&self, product: Product, commit: &str, from: u64) -> Option<LogRead> {
+    /// Waits for news of the build of `commit` past byte `from` of its log.
+    pub async fn wait(&self, commit: &str, from: u64) -> Option<Status> {
         let deadline = tokio::time::Instant::now() + LONG_POLL;
-        let key = (product.name(), commit.to_owned());
         loop {
             let notified = self.changed.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
-            let (state, length) = match self.known(product, commit, false) {
-                Some(_) => {
-                    let inner = self.inner.lock().unwrap();
-                    let entry = &inner.builds[&key];
-                    (Some(entry.state), entry.length)
-                }
-                None => {
-                    let path = self.log_path(&key.0, commit);
-                    let length = fs::metadata(&path).ok()?.len();
-                    (None, length)
-                }
-            };
-            let waiting = state.is_some_and(|state| !state.finished());
-            if length > from || !waiting || tokio::time::Instant::now() >= deadline {
-                let bytes = if length > from {
-                    read_range(&self.log_path(&key.0, commit), from, length).unwrap_or_default()
-                } else {
-                    Vec::new()
-                };
-                return Some(LogRead {
-                    state,
-                    length,
-                    bytes,
-                });
+            let status = self.known(commit, from)?;
+            let ended = matches!(status.state, State::Succeeded | State::Failed);
+            if ended || !status.log.is_empty() || tokio::time::Instant::now() >= deadline {
+                return Some(status);
             }
             let _ = tokio::time::timeout_at(deadline, notified).await;
         }
@@ -229,62 +167,41 @@ impl Builds {
         loop {
             let next = {
                 let mut inner = self.inner.lock().unwrap();
-                inner.queue.pop_front().map(|key| {
-                    let entry = inner.builds.get_mut(&key).unwrap();
-                    entry.state = State::Running;
-                    let product = entry.product;
+                let next = inner.queue.pop_front();
+                if let Some(commit) = &next {
                     inner.running = true;
-                    (key, product)
-                })
+                    inner.builds.get_mut(commit).unwrap().state = State::Running;
+                }
+                next
             };
-            let Some((key, product)) = next else {
+            let Some(commit) = next else {
                 self.queued.notified().await;
                 continue;
             };
-            self.changed.notify_waiters();
-            tracing::info!(product = key.0, commit = key.1, "building");
+            tracing::info!(commit, "building");
             let builds = Arc::clone(&self);
-            let building = key.clone();
+            let building = commit.clone();
             let result = tokio::task::spawn_blocking(move || {
                 let log = Log::open(builds, building.clone())
                     .map_err(|error| format!("could not open the build's log: {error}"))?;
-                log.builds.backend.build(product, &building.1, &log)
+                log.builds.backend.build(&building, &log)
             })
             .await
             .unwrap_or_else(|error| Err(format!("the build panicked: {error}")));
-            let finished = match result {
-                Ok(()) => Finished {
-                    state: State::Succeeded,
-                    error: None,
-                },
-                Err(error) => Finished {
-                    state: State::Failed,
-                    error: Some(
-                        error
-                            .lines()
-                            .find(|line| !line.trim().is_empty())
-                            .unwrap_or("the build failed")
-                            .to_owned(),
-                    ),
-                },
-            };
-            tracing::info!(
-                product = key.0,
-                commit = key.1,
-                state = finished.state.name(),
-                error = finished.error.as_deref().unwrap_or_default(),
-                "finished"
-            );
-            let path = self.finished_path(&key.0, &key.1);
-            if let Err(error) = fs::write(&path, serde_json::to_vec(&finished).unwrap()) {
-                tracing::error!("{}: {error}", path.display());
-            }
+            tracing::info!(commit, ?result, "finished");
             {
                 let mut inner = self.inner.lock().unwrap();
                 inner.running = false;
-                let entry = inner.builds.get_mut(&key).unwrap();
-                entry.state = finished.state;
-                entry.error = finished.error;
+                match result {
+                    Ok(()) => {
+                        inner.builds.remove(&commit);
+                    }
+                    Err(error) => {
+                        let entry = inner.builds.get_mut(&commit).unwrap();
+                        entry.state = State::Failed;
+                        entry.error = Some(error);
+                    }
+                }
             }
             self.changed.notify_waiters();
         }
@@ -301,37 +218,32 @@ fn read_range(path: &Path, from: u64, to: u64) -> io::Result<Vec<u8>> {
 
 pub struct Log {
     builds: Arc<Builds>,
-    key: Key,
+    commit: String,
     file: Mutex<fs::File>,
 }
 
 impl Log {
-    fn open(builds: Arc<Builds>, key: Key) -> io::Result<Self> {
-        let path = builds.log_path(&key.0, &key.1);
-        fs::create_dir_all(path.parent().unwrap())?;
-        let file = fs::File::create(&path)?;
+    fn open(builds: Arc<Builds>, commit: String) -> io::Result<Self> {
+        let file = fs::File::create(builds.log_path(&commit))?;
         Ok(Self {
             builds,
-            key,
+            commit,
             file: Mutex::new(file),
         })
     }
 
     pub fn write(&self, bytes: &[u8]) {
-        if bytes.is_empty() {
-            return;
+        {
+            let mut file = self.file.lock().unwrap();
+            if let Err(error) = file.write_all(bytes) {
+                tracing::error!("could not write a build's log: {error}");
+                return;
+            }
+            let mut inner = self.builds.inner.lock().unwrap();
+            if let Some(entry) = inner.builds.get_mut(&self.commit) {
+                entry.length += bytes.len() as u64;
+            }
         }
-        let mut file = self.file.lock().unwrap();
-        if let Err(error) = file.write_all(bytes) {
-            tracing::error!("could not write a build's log: {error}");
-            return;
-        }
-        let mut inner = self.builds.inner.lock().unwrap();
-        if let Some(entry) = inner.builds.get_mut(&self.key) {
-            entry.length += bytes.len() as u64;
-        }
-        drop(inner);
-        drop(file);
         self.builds.changed.notify_waiters();
     }
 

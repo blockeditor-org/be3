@@ -3,11 +3,12 @@ use super::*;
 #[tokio::test]
 async fn commits_not_on_a_branch_are_refused() {
     let running = start_with("refused", &[OTHER]).await;
+    let path = format!("/builds/{OTHER}");
 
-    let refused = running.product("POST", "android", OTHER).await;
+    let refused = running.request("POST", &path).await;
     assert_eq!(refused.status, "HTTP/1.1 422 Unprocessable Entity");
-    assert!(refused.json()["error"].as_str().unwrap().contains(OTHER));
-    let never = running.product("GET", "android", OTHER).await;
+    assert_eq!(refused.json()["error"], "it is on no branch");
+    let never = running.request("GET", &path).await;
     assert_eq!(never.status, "HTTP/1.1 404 Not Found");
     assert_eq!(never.json(), serde_json::json!({}));
     assert!(running.built().is_empty());

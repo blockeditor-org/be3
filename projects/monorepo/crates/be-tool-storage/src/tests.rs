@@ -7,6 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+mod a_deleted_file_is_gone_and_one_that_was_not_there_is_no_error;
 mod a_file_goes_whole_with_its_length_and_checksum;
 mod nothing_is_sent_without_a_key;
 mod put_content_addressed_asks_with_head;
@@ -22,7 +23,7 @@ struct Request {
     headers: HashMap<String, String>,
 }
 
-/// A storage zone on 127.0.0.1 that answers as Bunny's does: `GET` and `PUT` with the key,
+/// A storage zone on 127.0.0.1 that answers as Bunny's does: `GET`, `PUT` and `DELETE` with the key,
 /// a `PUT` only with the body's checksum, and `HEAD` without one, as the CDN does. Whether
 /// Bunny's storage API takes a `HEAD` with the key is not known, so the stub either answers it
 /// as it does one without, or refuses it as 405.
@@ -115,6 +116,10 @@ fn answer(
             files.insert(path.clone(), body);
             (201, Vec::new())
         }
+        "DELETE" => match files.remove(&path) {
+            Some(_) => (200, Vec::new()),
+            None => (404, Vec::new()),
+        },
         _ => (400, Vec::new()),
     };
     drop(files);

@@ -3,7 +3,6 @@ use serde_json::json;
 
 use super::*;
 
-mod products_are_named_as_they_are_parsed;
 mod the_wire_round_trips;
 
 fn round_trips<T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(

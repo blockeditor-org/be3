@@ -4,27 +4,14 @@ use super::*;
 async fn a_failed_build_says_why_and_is_built_again_when_asked() {
     let mut running = start("failed").await;
 
-    running.product("POST", "android", COMMIT).await;
+    running.ask(COMMIT).await;
     running.started().await;
-    running.finish(Err("buck build failed (exit status: 3)\nmore".into()));
-    assert_eq!(
-        running
-            .finished("android", COMMIT)
-            .await
-            .header("build-state"),
-        Some("failed")
-    );
-    assert_eq!(
-        running.product("GET", "android", COMMIT).await.json(),
-        serde_json::json!({
-            "product": "android",
-            "commit": COMMIT,
-            "state": "failed",
-            "error": "buck build failed (exit status: 3)",
-        })
-    );
+    running.finish(Err("buck2 failed (exit status: 3)".into()));
+    let failed = running.ended(COMMIT).await;
+    assert_eq!(failed["state"], "failed");
+    assert_eq!(failed["error"], "buck2 failed (exit status: 3)");
 
-    let again = running.product("POST", "android", COMMIT).await.json();
+    let again = running.ask(COMMIT).await;
     assert!(
         again["state"] == "queued" || again["state"] == "running",
         "{again}"
