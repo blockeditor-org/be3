@@ -302,7 +302,7 @@ impl VideoProject {
             }
             VideoOperation::RemoveClips { ids } => ids
                 .iter()
-                .map(|id| content.removal(ObjectId::from_uuid(*id)))
+                .map(|id| content.removal(ObjectId::from_uuid(*id), &[]))
                 .collect(),
             VideoOperation::UpdateClips { clips } => clips
                 .iter()

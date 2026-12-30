@@ -29,9 +29,7 @@ fn canvas(ids: &[Uuid]) -> CanvasContent {
 }
 
 fn ids(content: &CanvasContent) -> Vec<Uuid> {
-    content
-        .root()
-        .entities()
+    crate::Canvas::entities(&content)
         .iter()
         .map(|entity| entity.id)
         .collect()
@@ -60,9 +58,13 @@ fn canvas_layers_reorder_and_keep_unlisted_slots() {
     let mut content = canvas(&[a, d, b, c]);
     run(
         &mut content,
-        InfiniteCanvasOperation::ExactOrder { ids: vec![c, a, b] },
+        InfiniteCanvasOperation::Place {
+            ids: vec![c, d],
+            holder: None,
+            below: Some(b),
+        },
     );
-    assert_eq!(ids(&content), [c, d, a, b]);
+    assert_eq!(ids(&content), [a, c, d, b]);
 
     run(
         &mut content,
@@ -75,5 +77,5 @@ fn canvas_layers_reorder_and_keep_unlisted_slots() {
         &mut content,
         InfiniteCanvasOperation::Remove { ids: vec![d] },
     );
-    assert_eq!(ids(&content), [c, a, b]);
+    assert_eq!(ids(&content), [a, c, b]);
 }

@@ -30,5 +30,5 @@ fn a_canvas_entity_removed_on_one_side_and_moved_on_the_other_stays_removed() {
 
     assert_eq!(conflicts, 1);
 
-    assert!(merged.root().entities().is_empty());
+    assert!(Canvas::entities(&merged).is_empty());
 }

@@ -126,7 +126,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     let (grid, tiles) = grid_of(state, camera, seen);
     let frames = create_memo(move || {
         state.entities.frames().with(|frames| {
-            let shown = frames.iter().filter(|frame| !frame.hidden);
+            let shown = frames.iter().filter(|frame| !frame.is_hidden());
             shown
                 .map(|frame| entity_bounds(frame).rect())
                 .collect::<Vec<_>>()
@@ -136,7 +136,8 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         let window = state.entities.window().get();
         state.entities.frames().with(|frames| {
             let shown = frames.iter().filter(|frame| {
-                !frame.hidden && window.is_some_and(|window| window.touches(drawn_bounds(frame)))
+                !frame.is_hidden()
+                    && window.is_some_and(|window| window.touches(drawn_bounds(frame)))
             });
             shown.map(|frame| frame.id).collect::<Vec<_>>()
         })
@@ -417,8 +418,7 @@ fn CanvasOverlay(
         })
     });
     create_effect(move || {
-        let selection = state.selection.get();
-        let selected = state.selected_entities();
+        let selected = state.selected_members();
         let Some(scale) = scale.get() else {
             return bounds.set(None);
         };
@@ -426,8 +426,8 @@ fn CanvasOverlay(
         let mut overlay = Overlay {
             camera: CanvasView::from_corner(Pos2::ZERO, scale),
             palette: palette(&theme),
-            outlines: super::state::selected_outlines(&selected, &selection),
-            frame: super::state::selection_frame(&selected, &selection),
+            outlines: super::state::selected_outlines(&selected),
+            frame: super::state::selection_frame(&selected),
             path: selected_path.as_ref().map(|path| path_grips(path, scale)),
             anchors: drawn_line
                 .get()
@@ -753,7 +753,7 @@ fn EntityEmbed(state: CanvasState, id: Uuid, scale: Memo<f32>) -> CanvasItem {
     let entity = entity_of(state, id);
     let bounds = create_memo(move || entity.get().map(content_bounds).unwrap_or(Rect::ZERO));
     let target = create_memo(move || {
-        let entity = entity.get().filter(|entity| !entity.hidden)?;
+        let entity = entity.get().filter(|entity| !entity.is_hidden())?;
         let id = reference_of(&entity)?;
         let block_type = state.block_type_of(id)?;
         Some(ChildTarget::new(id, block_type))
@@ -849,13 +849,11 @@ fn path_grips(path: &CanvasEntity, scale: f32) -> PathGrips {
 fn entered_group_bounds(state: CanvasState) -> Option<WorldRect> {
     let group = state.entered_group.get()?;
     state.entities.track_edits();
-    let members = state.entities.grouped_untracked(group);
     state
         .entities
-        .among_untracked(&members)
-        .iter()
+        .get_untracked(group)
+        .as_ref()
         .map(entity_bounds)
-        .reduce(WorldRect::union)
 }
 
 fn entity_of(state: CanvasState, id: Uuid) -> Memo<Option<CanvasEntity>> {

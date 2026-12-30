@@ -129,7 +129,7 @@ impl<R: Model> Document<R> {
             .map(|(id, _)| *id)
             .collect();
         for object in gone {
-            let removal = work.removal(R::kind, object);
+            let removal = work.removal(R::kind, object, &[]);
             apply(&mut work, removal);
         }
 

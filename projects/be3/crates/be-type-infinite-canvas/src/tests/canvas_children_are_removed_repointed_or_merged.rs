@@ -73,7 +73,7 @@ fn canvas_children_are_removed_repointed_or_merged() {
     );
 
     child(&mut content, ChildChange::Replace { old, new });
-    let entities = content.root().entities();
+    let entities = Canvas::entities(&content);
     let components = &entities[1].components;
     assert_eq!(components.len(), 2);
     let merged = &components[0];
@@ -89,7 +89,7 @@ fn canvas_children_are_removed_repointed_or_merged() {
     assert_eq!(components[1].values[&related], link(new));
 
     child(&mut content, ChildChange::Delete(shown));
-    let entities = content.root().entities();
+    let entities = Canvas::entities(&content);
     assert_eq!(entities.len(), 1);
     let [merged, other] = &entities[0].components[..] else {
         panic!("both stay");

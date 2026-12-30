@@ -12,12 +12,12 @@ use be_sdk_beui::beui::icons::{
     ICON_TYPE,
 };
 use be_sdk_beui::beui::reactive::*;
-use be_type_infinite_canvas::{CanvasLayerMove, CanvasProfile};
+use be_type_infinite_canvas::{CanvasEntity, CanvasLayerMove, CanvasProfile};
 use beui::styled::{Action, ActionBuilder, Chord};
 use uuid::Uuid;
 
 use super::grid::{GridActions, grid_actions};
-use super::state::{CanvasCommand, CanvasState, Tool, removable};
+use super::state::{CanvasCommand, CanvasState, Tool};
 use super::touch::TouchChoice;
 use crate::raster::PixelTool;
 
@@ -172,14 +172,15 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
             .any(|entity| !entity.is_locked())
     });
     let locked = when(CanvasState::selection_can_unlock);
-    let removable = when(|state| state.selected_entities().iter().any(removable));
-    let single = when(|state| state.selection.get().len() == 1);
-    let grouped = when(|state| {
+    let removable = when(|state| {
         state
             .selected_entities()
             .iter()
-            .any(|entity| entity.group_id.is_some())
+            .any(CanvasEntity::is_removable)
     });
+    let single =
+        when(|state| matches!(&state.selected_entities()[..], [entity] if !entity.is_group()));
+    let grouped = when(CanvasState::selection_can_ungroup);
     let groupable = when(CanvasState::selection_can_group);
     let block = when(|state| embedded_block(state).is_some());
     let framed = when(|state| state.first_frame().is_some());

@@ -2,7 +2,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::native::{core_painter, wrap_painter};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 
 use be_sdk_beui::be_block_content::BlockContent;
@@ -112,11 +112,18 @@ impl Scene {
             .entities
             .all()
             .into_iter()
-            .filter(|entity| !entity.hidden)
+            .filter(|entity| !entity.is_hidden())
             .collect();
+        // What one holds follows it.
+        let mut chosen: HashSet<Uuid> = items.iter().copied().collect();
         let selected: Vec<CanvasEntity> = all
             .iter()
-            .filter(|entity| items.contains(&entity.id))
+            .filter(|entity| {
+                let held = entity
+                    .holder()
+                    .is_some_and(|holder| chosen.contains(&holder));
+                chosen.contains(&entity.id) || held && chosen.insert(entity.id)
+            })
             .cloned()
             .collect();
         let (entities, area, clipped, background, name) = match selected.as_slice() {
@@ -125,7 +132,9 @@ impl Scene {
                 let inside = all
                     .into_iter()
                     .filter(|entity| {
-                        !entity.is_frame() && drawn_bounds(entity).rect().intersects(area)
+                        !entity.is_frame()
+                            && !entity.is_group()
+                            && drawn_bounds(entity).rect().intersects(area)
                     })
                     .collect();
                 let background = frame.style.filled().map_or(theme.background, |fill| {
@@ -141,14 +150,11 @@ impl Scene {
             _ => {
                 let chosen: Vec<CanvasEntity> = match selected.is_empty() {
                     true => all,
-                    false => selected
-                        .into_iter()
-                        .filter(|entity| !entity.hidden)
-                        .collect(),
+                    false => selected,
                 };
                 let chosen: Vec<CanvasEntity> = chosen
                     .into_iter()
-                    .filter(|entity| !entity.is_frame())
+                    .filter(|entity| !entity.is_frame() && !entity.is_group())
                     .collect();
                 let Some(area) = chosen.iter().map(drawn_bounds).reduce(WorldRect::union) else {
                     return Err(Pending::Failed("There is nothing to export.".to_owned()));
@@ -451,7 +457,7 @@ fn draw_raster(
     camera: CanvasView,
     scale: f32,
 ) {
-    if entity.hidden {
+    if entity.is_hidden() {
         return;
     }
     let rect = camera.rect_to_screen(entity_bounds(entity).rect());

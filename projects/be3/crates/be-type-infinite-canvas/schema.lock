@@ -55,7 +55,7 @@ struct CanvasEntity
   12 text_style
   13 style
   14 hidden
-  15 group_id
+  15 retired group_id
   16 locked
   17 components
   18 retired unread
@@ -65,6 +65,7 @@ struct CanvasEntity
   22 area
   23 path
   24 stroke
+  25 within
 
 enum CanvasFill
   1 None
@@ -126,6 +127,11 @@ enum CanvasShape
   9 Editor
   10 Frame
   11 Raster
+  12 Group
+
+struct CanvasSpace
+  1 position
+  2 rotation
 
 enum CanvasStrokeStyle
   1 Solid
@@ -184,6 +190,12 @@ struct CanvasTransform
   2 size
   3 rotation
 
+struct CanvasWithin
+  1 holder
+  2 space
+  3 hidden
+  4 locked
+
 struct Component
   1 schema
   2 values
@@ -217,7 +229,7 @@ struct Entity
   25 end_arrowhead
   26 seed
   27 hidden
-  28 group_id
+  28 retired group_id
   29 locked
   30 components
   31 retired points_frame
@@ -241,6 +253,7 @@ struct TimedLink
   34 area
   35 path
   36 stroke
+  37 children
 
 struct PathPoint
   1 at

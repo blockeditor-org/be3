@@ -24,9 +24,7 @@ fn a_replaced_child_repoints_the_entity_that_shows_it() {
         .expect("the canvas takes the replacement");
     content.apply(&edit);
 
-    let embeds = content
-        .root()
-        .entities()
+    let embeds = Canvas::entities(&content)
         .into_iter()
         .map(|entity| (entity.shape, entity.block))
         .collect::<Vec<_>>();
