@@ -77,7 +77,7 @@ fn spotted(trees: &[&Tree], change: &Change, spots: &mut BTreeSet<Spot>) {
             place(*into);
             spots.extend(objects.iter().map(|(id, _)| Spot::Object(*id)));
         }
-        Change::Remove { object } | Change::RemoveIf { object, .. } => {
+        Change::Remove { object, .. } | Change::RemoveIf { object, .. } => {
             for tree in trees {
                 if let Some(parent) = tree.object(*object).and_then(|held| held.parent) {
                     spots.insert(Spot::Field(parent.object, parent.field));

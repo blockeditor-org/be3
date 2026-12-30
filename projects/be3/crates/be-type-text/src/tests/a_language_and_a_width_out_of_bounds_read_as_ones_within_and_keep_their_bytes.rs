@@ -10,6 +10,7 @@ fn named(name: &str) -> TextContent {
         [Edit::from(Change::Set {
             object: ObjectId::ROOT,
             field: TextBlock::LANGUAGE.index(),
+            list: None,
             value: be_wasm_schema::encode(&name.to_owned())
                 .expect("it encodes")
                 .into(),

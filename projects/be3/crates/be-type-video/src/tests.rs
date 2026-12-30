@@ -2,6 +2,7 @@ use be_block_commit::MergeResult;
 use be_block_content::{BlockContent, LiveEdit, Merge};
 use uuid::Uuid;
 
+mod a_clip_someone_attached_another_to_meanwhile_is_not_deleted_with_it;
 mod clips_attached_to_each_other_on_each_side_merge_without_a_cycle;
 mod video_clips_attach_ripple_and_refuse_cycles;
 

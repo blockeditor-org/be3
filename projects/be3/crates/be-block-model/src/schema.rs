@@ -20,6 +20,23 @@ pub struct Kind {
 }
 
 impl Kind {
+    /// The places of its `Placed` fields.
+    pub(crate) fn placed(&self) -> Vec<u16> {
+        self.fields_that(|shape| matches!(shape, Shape::Register { placed: true, .. }))
+    }
+
+    /// The places of its lists of objects of its own kind.
+    pub(crate) fn nesting(&self) -> Vec<u16> {
+        self.fields_that(|shape| matches!(shape, Shape::List(item) if item().name == self.name))
+    }
+
+    fn fields_that(&self, is: impl Fn(&Shape) -> bool) -> Vec<u16> {
+        (self.properties.iter().zip(0..))
+            .filter(|(property, _)| is(&property.shape))
+            .map(|(_, field)| field)
+            .collect()
+    }
+
     /// The ids of the fields of this kind of object and of each kind it holds, in the order a
     /// `Place` or a `Change` counts them.
     pub(crate) fn places(self) -> String {
@@ -67,6 +84,8 @@ pub enum Shape {
     Register {
         /// Why the field's type does not read a value, if it does not.
         accepts: Accepts,
+        /// A `Placed`: its value means something only in the list the object is in.
+        placed: bool,
     },
     Count,
     Text,
