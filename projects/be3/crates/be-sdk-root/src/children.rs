@@ -1467,9 +1467,12 @@ impl Child {
         Some(app.layer_id(self.screen(editor)))
     }
 
-    /// Whether `layer` shows it or one of its own children, any number of levels deep.
+    /// Whether `layer` shows it, what it opened over it or one of its own children, any number of
+    /// levels deep.
     fn holds(&self, layer: LayerId) -> bool {
-        self.shows(layer) || self.editor.nested.borrow().holds(layer)
+        self.shows(layer)
+            || (self.hosted()).is_some_and(|(app, editor)| app.draws_in(editor, layer))
+            || self.editor.nested.borrow().holds(layer)
     }
 
     /// Whether `layer` shows one of its views: its place, or a view of its editor's dock.
