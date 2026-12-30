@@ -189,6 +189,16 @@
     },
     "version": "1.98.0"
   },
+  "firefox": {
+    "files": {
+      "": {
+        "sha256": "b0905e84427cc162b9a6e4392be14e5e54e0ade911c83639962c8078b273565e",
+        "size": 114822786,
+        "url": "https://cdn.playwright.dev/builds/firefox/1543/firefox-ubuntu-24.04.zip"
+      }
+    },
+    "version": "1543"
+  },
   "getopts": {
     "files": {
       "": {

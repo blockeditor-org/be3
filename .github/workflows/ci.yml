@@ -31,11 +31,13 @@ env:
 # It is also the gate: a pull request is merged once ci passes on it, though
 # no rule of the repository's holds anyone to that.
 # It builds nothing for a device: android does that beside it, so nobody waits
-# for an APK to merge. Both run the pull request's code, so they hold no
+# for an APK to merge, and web-firefox builds the page that run-firefox opens in
+# Firefox. All three build the pull request's code, so they hold no
 # credential beyond the build server's token (BE3_NL_TOKEN) and the tracker's
 # header, all of which a build can already read. This workflow also runs on the
 # code of pull requests opened before it changed, so it hands that code no
 # secret it did not hand it before, and writes none into the checkout.
+# run-android and run-firefox run what was built, with no credential of their own.
 # The other jobs each run nothing from the pull request and hold the one
 # credential they work with: sign-android signs the APK, autofix pushes the
 # fixes, publish-summary comments with the summary, publish-bootstrap uploads
@@ -256,6 +258,8 @@ jobs:
     needs: [android]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      BE3_AUTHORIZATION: ''
     steps:
       - uses: actions/checkout@v7
         with:
@@ -277,6 +281,73 @@ jobs:
         if: always()
         with:
           name: android-emulator
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
+  # The web host with what runs it in Firefox (projects/be3/buck/program/web-firefox-test.mjs), built from
+  # a pull request's head and from main. It runs the pull request's code, so it holds the build
+  # server's token as ci does, whose verification builds the same modules. It
+  # is no part of the gate. A fork's run has no token to build with.
+  web-firefox:
+    name: build the page for Firefox
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    env:
+      BE3_BUILD_SERVER: nl.be3.pfg.pw
+      BE3_NL_TOKEN: ${{ secrets.BE3_NL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: $/.github/actions/buck2
+
+      # Packed, since an artifact keeps no executable bit.
+      - name: Build the page
+        run: |
+          set -euo pipefail
+          built="$(./scripts/buck build --show-full-simple-output //projects/be3/crates/be-host:web-firefox)"
+          tar -czhf "$RUNNER_TEMP/web-firefox.tar.gz" -C "$built" .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-firefox
+          path: ${{ runner.temp }}/web-firefox.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # Opens the page web-firefox built in Firefox, makes an account on the device
+  # and types in a text, and fails if the page keeps loading. It holds no secret:
+  # it runs the pull request's code, which needs none. The page's console and a
+  # screenshot are the firefox-page artifact. It is no part of the gate.
+  run-firefox:
+    name: run the page in Firefox
+    needs: [web-firefox]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BE3_AUTHORIZATION: ''
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-firefox
+          path: ${{ runner.temp }}/packed
+
+      - name: Run the page
+        run: |
+          mkdir "$RUNNER_TEMP/page"
+          tar -xzf "$RUNNER_TEMP/packed/web-firefox.tar.gz" -C "$RUNNER_TEMP/page"
+          sh "$RUNNER_TEMP/page/run.sh" --out="$RUNNER_TEMP/out"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: firefox-page
           path: ${{ runner.temp }}/out
           retention-days: 7
 

@@ -431,6 +431,14 @@ dependency_archive(
     visibility = ["PUBLIC"],
 )
 
+# The Firefox that Playwright version drives (firefox_program, projects/be3/buck/program/drive.bzl).
+dependency_archive(
+    name = "firefox",
+    dependency_name = "firefox",
+    strip_prefix = "firefox",
+    visibility = ["PUBLIC"],
+)
+
 # Where Node looks for `playwright` (NODE_PATH), laid out as npm would.
 genrule(
     name = "playwright-modules",

@@ -57,6 +57,18 @@ pixels at the launcher's device pixel ratio of 1.
 `drive shot` captures the apps' canvases reliably only with `--webgl`; with WebGPU in the
 headless browser it can time out once an app canvas shows.
 
+## In Firefox
+
+    ./scripts/buck run //projects/be3/crates/be-host:web-firefox
+
+opens the page in the Firefox the pinned Playwright drives, on a display of its own (`xvfb-run`)
+where Mesa draws its WebGL, makes an account on the device, and types in a text
+(projects/be3/buck/program/web-firefox-test.mjs). It fails naming the step that took too long, with
+what the host shows, and leaves the page's console and a screenshot in the directory it names
+(`-- --out=DIR`). No other test runs Firefox. CI runs it on each pull request and on main (`run-firefox` in
+`.github/workflows/ci.yml`), but it is not part of `./scripts/verify` or the gate, so run it after a
+change to how the page starts or to what its workers send each other.
+
 ## beui's HTML core in a browser
 
 A crate on beui's HTML core (projects/be3/guides/beui/core.md, Cores) renders DOM elements instead of
