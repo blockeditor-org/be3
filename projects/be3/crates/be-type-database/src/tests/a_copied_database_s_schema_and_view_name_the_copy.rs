@@ -63,12 +63,38 @@ fn a_copied_database_s_schema_and_view_name_the_copy() {
         .next()
         .unwrap()
         .wanted;
-    let show = view_copy.set_hidden(children, false);
-    let shown = edited(&edited(&view, edit), [show]).root();
-    assert!(shown.hidden.is_empty());
+    // The original's is another column, hidden beside it.
+    let hide = view_copy.set_hidden(ColumnRef::inverse(original, parent), true);
+    let both = edited(&edited(&view, edit), [hide]).root();
+    assert_eq!(both.hidden.len(), 2);
     let link = RowRef {
         database: copy,
         row,
     };
     assert_eq!(*wanted, Some(Wanted::Row(link)));
+
+    // Where it is another database the view's rows link to, they link to the original still: only
+    // the column it shows of it is the copy's, with the rows asked for in it.
+    let other = Uuid::from_u128(4);
+    let linked = ColumnRef::inverse(original, parent);
+    let asked = RowRef {
+        database: original,
+        row,
+    };
+    let (own, add_own) =
+        DatabaseView::add_filter(parent.into(), FilterCondition::AnyOf, [Wanted::Row(asked)]);
+    let (inverse, add_inverse) =
+        DatabaseView::add_filter(linked, FilterCondition::AnyOf, [Wanted::Row(asked)]);
+    let view = edited(
+        &blank,
+        [DatabaseView::set_database(other), add_own, add_inverse],
+    );
+    let view = edited(&view, DatabaseView::child_edit(&view, copied, 0)).root();
+    let asks = |filter| {
+        let values = &view.filters.get(filter).unwrap().values;
+        values.iter().next().unwrap().wanted.clone()
+    };
+    assert_eq!(view.database, Some(other.into()));
+    assert_eq!(asks(own), Some(Wanted::Row(asked)));
+    assert_eq!(asks(inverse), Some(Wanted::Row(link)));
 }

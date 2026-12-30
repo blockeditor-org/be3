@@ -19,7 +19,10 @@ pub enum ColumnRef {
 
 /// `field` of `database`, whose rows link to those of the one it is shown in.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(
+    unfrozen,
+    drops_unknown = "it is compared whole, and a key is made of it"
+)]
 pub struct InverseRef {
     #[schema(with = BlockRef)]
     pub database: Uuid,
@@ -412,14 +415,18 @@ impl Root for DatabaseView {
         }
         for (key, column) in view.hidden.iter() {
             if let Some(column) = column.relinked(old, new) {
-                edit.0
-                    .push(Self::HIDDEN.put(ObjectId::ROOT, key, Some(&column)));
+                edit.0.push(Self::HIDDEN.put(ObjectId::ROOT, key, None));
+                edit.0.extend(view.set_hidden(column, true).0);
             }
         }
         for filter in view.filters.iter() {
-            if let Some(column) = filter.column.and_then(|column| column.relinked(old, new)) {
-                edit.0
-                    .push(ViewFilter::COLUMN.set(filter.id, &Some(column)));
+            let column = filter.column.and_then(|column| column.relinked(old, new));
+            if column.is_some() {
+                edit.0.push(ViewFilter::COLUMN.set(filter.id, &column));
+            }
+            // Its cells name the original still, unless they are the copy's.
+            if view.database != Some(BlockRef(old)) && column.is_none() {
+                continue;
             }
             for held in filter.values.iter() {
                 let wanted = held.wanted.as_ref();
