@@ -33,6 +33,7 @@ mod a_trackpad_scroll_held_past_the_start_stretches_and_springs_back_when_lifted
 mod a_view_and_its_menu_lie_on_the_effect_each_is_offered;
 mod a_view_and_its_menu_lie_on_their_effect_from_the_first;
 mod a_view_describes_itself_and_does_what_a_screen_reader_asks;
+mod a_view_docked_opens_its_new_window_as_the_host_shows_it;
 mod a_view_drawn_at_a_finer_raster_paints_its_text_sharper_without_laying_it_out;
 mod a_view_drawn_at_a_new_size_wakes_its_app_for_no_other_frame;
 mod a_view_given_the_keyboard_that_never_shows_does_not_hold_it_for_ever;
@@ -222,14 +223,14 @@ impl Program for Windowed {
                         views
                             .iter()
                             .filter(|view| view.placement != ViewPlacement::Host(HostView::Window))
-                            .map(|view| view.id)
+                            .map(|view| (view.id, view.docked))
                             .collect::<Vec<_>>()
                     })
                 });
                 view! {
                     <styled::Root>
                         <styled::List spacing=styled::Space::None>
-                            <ForEach value={keys}>|id: ViewRef|
+                            <ForEach value={keys}>|(id, _): (ViewRef, bool)|
                                 <Shown
                                     id
                                     requested
