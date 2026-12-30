@@ -26,7 +26,9 @@ fn puts_a_contact_offer_aside_and_removes_a_contact() {
     // Back online, the request cut is answered with why no link was made, which shows: the
     // Escape pressed meanwhile closed nothing. Now Escape closes them.
     dev_device.online();
-    dev_device.wait("Label value=\"the connection is gone: the connection closed\"");
+    dev_device.wait(
+        "Label value=\"This needs a connection to the server. Try again once be-host is back online.\"",
+    );
     dev_device.wait("Dialog \"Contacts\"");
     dev_device.key("Escape");
     dev_device.pause(500);
