@@ -423,7 +423,9 @@ fn click(at: be_lib_geometry::Pos2) -> Vec<be_lib_ui_types::input::Timed> {
 }
 
 /// Hands the root `events`, then draws frames from `*time` on until `done` holds of one, which
-/// it answers: within a few frames, or the test fails saying `what`.
+/// it answers. Each comes as its host would draw it: at once if the last asked for it, else once
+/// something wakes the root, as another thread that works for it (reading a module, say) takes as
+/// long as it takes. The test fails saying `what` if nothing does.
 fn until(
     root: &mut Root,
     time: &mut u64,
@@ -431,18 +433,25 @@ fn until(
     what: &str,
     done: impl Fn(&FrameDone) -> bool,
 ) -> FrameDone {
+    let (wake, woken) = std::sync::mpsc::channel();
+    root.on_wake(move || {
+        let _ = wake.send(());
+    });
     if !events.is_empty() {
         root.input(None, 1.0, be_lib_ui_types::input::encode(&events))
             .expect("the root takes input");
     }
-    for _ in 0..12 {
+    loop {
         *time += 1;
         let drawn = step(root, *time);
         if done(&drawn) {
             return drawn;
         }
+        if drawn.next.is_none_or(|next| next > *time) {
+            let woken = woken.recv_timeout(PATIENT);
+            woken.unwrap_or_else(|_| panic!("nothing woke the root before {what}"));
+        }
     }
-    panic!("within a few frames, {what}");
 }
 
 /// Hands the root `events` and draws a few frames.
