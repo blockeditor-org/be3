@@ -145,10 +145,6 @@ pub struct BlockTypeDocument {
     /// The app's type module. Every type of an app names the same one, which the host runs
     /// once per app.
     pub module: String,
-    /// Exporting a child of a block of this type exports the whole block (a database view,
-    /// so its database never leaves without it).
-    #[serde(default)]
-    pub exported_whole: bool,
     /// The type has a plain-file form, so the file tree offers export before the module has
     /// run. A be-tool-cli test holds every manifest to its module.
     #[serde(default)]
@@ -347,7 +343,6 @@ impl BlockTypeDocument {
                 frozen: self.frozen,
             },
             module: self.module,
-            exported_whole: self.exported_whole,
             counts_unread: self.counts_unread,
         })
     }
