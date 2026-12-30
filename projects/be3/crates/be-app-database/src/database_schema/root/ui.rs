@@ -34,6 +34,12 @@ impl Schema {
     fn operate(self, edit: Edit) {
         self.0.operate(edit);
     }
+
+    fn edit(self, edit: impl FnOnce(&DatabaseSchemaContent) -> Edit) {
+        if let Ok(edit) = self.0.read(edit) {
+            self.0.operate(edit);
+        }
+    }
 }
 
 const SECTION_SPACING: Space = Space::Md;
@@ -98,7 +104,7 @@ pub fn SchemaView(editor: Editor) -> NodeId {
         schema.operate(DatabaseSchema::add_field("Field", DatabaseFieldType::String).1);
     };
     let moved = move |moved: ReorderMove<Uuid, Uuid>| {
-        schema.operate(DatabaseSchema::move_field(moved.payload, moved.after));
+        schema.edit(|schema| DatabaseSchema::move_field(schema, moved.payload, moved.after));
     };
     let name = move |id: Uuid| {
         rows.with_untracked(|rows| {
@@ -205,7 +211,7 @@ fn FieldRow(
         let Some(kind) = selected else {
             return;
         };
-        schema.operate(DatabaseSchema::set_field_type(id, kind));
+        schema.edit(|schema| DatabaseSchema::set_field_type(schema, id, kind));
     };
     let remove = move || {
         schema.operate(DatabaseSchema::remove_field(id));
