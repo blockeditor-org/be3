@@ -26,8 +26,8 @@ use be_sdk_beui_dock::{
 use be_sdk_beui_root::{Canvas, CanvasPart};
 use be_sdk_root::{DockAsk, Hosted, Interceptor, OUTERMOST, Piece, RootBody, WindowAsk};
 use beui::dock::{
-    DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening, dock_page_top,
-    use_dock_bar, use_dock_pane, use_dock_tab,
+    DockBarControl, DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening,
+    dock_page_top, use_dock_bar, use_dock_pane, use_dock_tab,
 };
 use beui::dock_host::styled::DockDisplay;
 use beui::native::{Embed, EmbedSlot};
@@ -104,6 +104,8 @@ struct Body {
     slot: EmbedSlot,
     tab: Option<DockTabControl>,
     pane: Option<DockPaneControl>,
+    /// Of a bar's body.
+    bar: Option<DockBarControl>,
     /// Whether its tab is the dock's focused one.
     focused: Cell<bool>,
     /// How far from each of its edges the dock draws over it, as a stacked dock its bar.
@@ -164,6 +166,22 @@ impl Held {
             self.given.set(self.given.get() + 1);
             ChildId(self.given.get())
         })
+    }
+
+    /// Lets go of the id of `path`, whose body went, unless the session declares it still: declared
+    /// anew it is another, of which nothing is known yet (`RootDock::drawn`).
+    fn forget(&self, path: &DockTabPath) {
+        let docks = self.docks.borrow();
+        let declared = docks.declarations().any(|declaration| {
+            declaration.bar(path).is_some()
+                || declaration.dialog(path).is_some()
+                || declaration.tabs.iter().any(|tab| tab.tab == *path)
+                || (declaration.closed.iter()).any(|closed| closed.tab == *path)
+        });
+        let shows = || self.bodies.borrow().iter().any(|body| body.path == *path);
+        if !declared && !shows() {
+            self.ids.borrow_mut().remove(path);
+        }
     }
 
     /// Lets go of the ids of what the session declares no more.
@@ -425,7 +443,8 @@ impl RootDock {
     /// The bars that do not show, as those of a page behind another, and that their owner laid out
     /// along another direction than they are drawn: past the corner of the desktop until they are
     /// drawn so (`Children::take_turned_bars`), so that one shows as it lies from the first frame
-    /// that its page does. `placed` are the bodies that show.
+    /// that its page does, or until the dock waits for that no longer (`DockBarControl::direction`).
+    /// `placed` are the bodies that show.
     fn turned_ahead(&self, placed: &[RootBody], raster: f32) -> Vec<RootBody> {
         let Some(declared) = self.held.docks.borrow().declared(OUTERMOST) else {
             return Vec::new();
@@ -437,8 +456,11 @@ impl RootDock {
         };
         let ahead = |body: &Rc<Body>| {
             let bar = declared.bar(&body.path).filter(|bar| bar.measured())?;
-            let turned = bar.vertical != (drawn(body)? == Direction::Vertical);
-            if !turned || placed.iter().any(|shown| shown.placement.child == body.id) {
+            let drawn = drawn(body)?;
+            let turned = bar.vertical != (drawn == Direction::Vertical);
+            // The dock shows it as it is drawn for as long as it waits.
+            let waits = untrack(|| body.bar.is_some_and(|bar| bar.direction() == drawn));
+            if !turned || !waits || placed.iter().any(|shown| shown.placement.child == body.id) {
                 return None;
             }
             let rect = Rect::from_min_size(Pos2::ZERO - corner - bar.size, bar.size);
@@ -904,6 +926,7 @@ fn DockBody(
         slot,
         tab,
         pane: use_dock_pane(),
+        bar: use_dock_bar(),
         focused: Cell::new(false),
     });
     if let Some(tab) = tab {
@@ -926,6 +949,8 @@ fn DockBody(
     on_cleanup(move || {
         let mut bodies = held.bodies.borrow_mut();
         bodies.retain(|built| !Rc::ptr_eq(built, &body));
+        drop(bodies);
+        held.forget(&body.path);
     });
     let embed = view! {
         <Embed slot />
