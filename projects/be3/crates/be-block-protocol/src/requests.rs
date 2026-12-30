@@ -76,6 +76,8 @@ pub enum Query {
         after: ChangeCursor,
         limit: u32,
     },
+    /// The block's journal as it stands, without joining its session. Needs View.
+    Journal(BlockId),
     /// The block's history (`HistoryPage`), whole or, after the cursor a listing answered
     /// (`since`), what changed of it since: a history listed again as each commit lands costs what
     /// changed, not all of it. Needs View on the block, as either.
@@ -279,6 +281,7 @@ pub enum Page {
     Contents(Contents),
     Listed(Listed),
     Tree(ChangedPage),
+    Journal(Option<Journal>),
     History(HistoryPage),
     Log(AccessLogPage),
     BlockLog(LogPage),
