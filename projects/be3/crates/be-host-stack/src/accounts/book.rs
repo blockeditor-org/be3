@@ -43,8 +43,8 @@ impl SigningIn {
     }
 }
 
-/// What an account added at a server was asked of: its server, as the person wrote its
-/// address, and the gateway credential the person gave it.
+/// What an account added at a server was asked of: its server, by its address
+/// (`server_address`), and the gateway credential the person gave it.
 #[derive(Clone)]
 pub struct Request {
     pub server: ServerLocation,
@@ -60,7 +60,7 @@ impl Request {
         let page = super::default_server()
             .filter(|server| server.api_url == self.url)
             .map(|server| server.auth_url)
-            .unwrap_or_else(|| format!("{}/auth", super::link_base(&self.url)));
+            .unwrap_or_else(|| format!("{}/auth", self.url));
         BrowserLogin {
             code: code.to_owned(),
             url: format!("{page}?code={code}"),
@@ -145,8 +145,9 @@ impl Book {
         Some(saved)
     }
 
-    /// Signs in at the server `url`, with the gateway credential `authorization` if the server
-    /// is behind one: with `token` when given, and through the browser otherwise; to the account
+    /// Signs in at the server `url`: with `token` when given (a dev workspace's, whose server is
+    /// behind no gateway), and otherwise through the browser, with the gateway credential
+    /// `authorization` if the server is behind one; to the account
     /// under the key `again` when it is one signed in to again. What it says
     /// is posted to `answers`, which the caller hands back (`answered`). Does nothing while
     /// another sign-in is in flight.
@@ -161,7 +162,7 @@ impl Book {
         if self.signing_in.is_some() {
             return;
         }
-        let url = url.trim().trim_end_matches('/').to_owned();
+        let url = super::server_address(url);
         if url.is_empty() {
             self.sign_in_error = Some("Enter the server’s address.".to_owned());
             return;
@@ -428,13 +429,13 @@ impl Book {
         }
     }
 
-    /// Forgets `account` on this device. Whether it did, or says why not (`error`).
+    /// Forgets `account` on this device. Whether it did, or says why not (`error`). The requests
+    /// that sign it out still carry its gateway's token (`AccountStore::signed_out`).
     pub fn forget(&mut self, store: &AccountStore, account: &SavedAccount) -> bool {
         if let Err(error) = store.remove_account(account) {
             self.error = Some(error.to_string());
             return false;
         }
-        store.authorize_gateways();
         self.error = None;
         self.accounts
             .retain(|saved| saved.server != account.server || saved.id != account.id);
