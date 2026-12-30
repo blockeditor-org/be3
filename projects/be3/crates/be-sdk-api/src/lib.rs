@@ -426,8 +426,8 @@ pub mod types {
     }
 
     /// What a person does to an app (`host.input`), in the order they did it. What waits for the
-    /// app stays in that order: a batch merges only with one just before it, and nothing else
-    /// merges.
+    /// app stays in that order, and merges only with what is just before it: a batch with another
+    /// of its screen, and a drag that hangs over an editor's view with where it hung before.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum AppInput {
