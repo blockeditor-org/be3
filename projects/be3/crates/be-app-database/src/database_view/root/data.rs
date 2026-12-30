@@ -21,7 +21,8 @@ use be_type_database::database::Inverse;
 use be_type_database::database::{Database, DatabaseContent, DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseField, DatabaseSchemaContent};
 use be_type_database::database_view::{
-    ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind, DatabaseViewSort, ViewFilter,
+    ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind, DatabaseViewSort,
+    SortDirection, ViewFilter,
 };
 use uuid::Uuid;
 
@@ -90,6 +91,7 @@ pub struct ViewData {
     pub fields: Memo<Vec<DatabaseField>>,
     pub labels: Reader<BlockLabels>,
     pub kind: Memo<DatabaseViewKind>,
+    /// The first of what the rows are sorted by, which is what the view's settings set.
     pub sort: Memo<Option<DatabaseViewSort>>,
     pub filter_items: Memo<Vec<(ObjectId, ViewFilter)>>,
     pub group_by: Memo<Option<Uuid>>,
@@ -144,8 +146,14 @@ impl ViewData {
         });
         let kind = view.field(ObjectId::ROOT, DatabaseView::KIND);
         let kind = create_memo(move || kind.get());
-        let sort = view.field(ObjectId::ROOT, DatabaseView::SORT);
-        let sort = create_memo(move || sort.get());
+        let sorts = view.objects(ObjectId::ROOT, DatabaseView::SORTS);
+        let sorts = create_memo(move || {
+            sorts.with(|sorts| {
+                let sorts = sorts.iter().map(|(_, sort)| DatabaseViewSort::clone(sort));
+                sorts.collect::<Vec<DatabaseViewSort>>()
+            })
+        });
+        let sort = create_memo(move || sorts.with(|sorts| sorts.first().copied()));
         let group_by = view.field(ObjectId::ROOT, DatabaseView::GROUP_BY);
         let group_by = create_memo(move || group_by.get().map(ColumnRef::id));
         let hidden = view.field(ObjectId::ROOT, DatabaseView::HIDDEN);
@@ -213,9 +221,9 @@ impl ViewData {
             let table = kind.get() == DatabaseViewKind::Spreadsheet;
             fields.with(|fields| {
                 let field = |id: Uuid| fields.iter().find(|field| field.id == id).cloned();
-                let sort = sort
-                    .get()
-                    .and_then(|sort| Some((sort.direction, field(sort.column.id())?)));
+                let sorts: Vec<(SortDirection, DatabaseField)> = (sorts.get().iter())
+                    .filter_map(|sort| Some((sort.direction, field(sort.column.id())?)))
+                    .collect();
                 let group = group_by
                     .get()
                     .filter(|_| !table)
@@ -223,7 +231,7 @@ impl ViewData {
                     .filter(groupable);
                 let filters = filters.get();
                 let reads = |id: Uuid| {
-                    sort.as_ref().is_some_and(|(_, field)| field.id == id)
+                    sorts.iter().any(|(_, field)| field.id == id)
                         || group.as_ref().is_some_and(|field| field.id == id)
                         || filters
                             .iter()
@@ -234,7 +242,7 @@ impl ViewData {
                         .with(|inverses| inverses.iter().any(|inverse| reads(inverse.id))),
                     fields: fields.clone(),
                     filters,
-                    sort,
+                    sorts,
                     group,
                     search: search.get(),
                     title: title_field.get(),
@@ -419,6 +427,13 @@ impl ViewData {
 
     pub fn operate_view(&self, edit: Edit) {
         self.view.operate(edit);
+    }
+
+    pub fn sort_by(&self, sort: Option<DatabaseViewSort>) {
+        let edit = self.view.read(|view| DatabaseView::set_sort(view, sort));
+        if let Ok(edit) = edit {
+            self.view.operate(edit);
+        }
     }
 
     pub fn set_search(&self, query: String) {
