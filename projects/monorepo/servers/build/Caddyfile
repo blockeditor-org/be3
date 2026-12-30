@@ -7,6 +7,8 @@
 # there is.
 
 {
+	# Not a port, which the build helper's builds could reach (common.nix, caddyAdmin).
+	admin unix//run/caddy/admin.sock
 	servers {
 		# Caddy drops every request header whose name has a dot, unless it is named here. buck2's RequestMetadata, whose
 		# tool_invocation_id the scheduler shares the worker out by (buildbarn.nix), is one.

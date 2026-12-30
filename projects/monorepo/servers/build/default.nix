@@ -339,7 +339,7 @@ in
     after = [ "nl-secrets.service" "re-storage.service" ];
     requires = [ "nl-secrets.service" ];
     environment = caddyVariables;
-    serviceConfig.EnvironmentFile = "${secrets}/caddy.env";
+    serviceConfig = common.caddyAdmin // { EnvironmentFile = "${secrets}/caddy.env"; };
   };
 
   # The dashboard (dashboard/, projects/monorepo/guides/build_server.md, The dashboard).
