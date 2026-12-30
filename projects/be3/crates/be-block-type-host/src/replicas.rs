@@ -6872,6 +6872,12 @@ impl<H: Host> Replicas<H> {
         ));
     }
 
+    /// Edits of `block` wait for a key from now on, unless they already do.
+    fn key_awaited(&mut self, block: Uuid) {
+        let late = KeyWait::Until(self.modules.clock().now() + KEY_LATE);
+        self.key_waits.entry(block).or_insert(late);
+    }
+
     /// When the person is next told of edits that wait for a key: offline, not before the
     /// connection is back, which may bring it.
     pub fn keys_late_at(&self, peer: &Peer<H::Store>) -> Option<std::time::Duration> {
@@ -7555,7 +7561,7 @@ impl<H: Host> Replicas<H> {
 
     pub fn reconnect(&mut self, (peer, shared): Ctx<'_, H>) {
         // No key could come meanwhile: what waited for one is given again as each rejoins, and
-        // waits anew if it has not come.
+        // waits anew if it has not come, or if the join fails for it (`rejoined`).
         for (block, wait) in std::mem::take(&mut self.key_waits) {
             if let KeyWait::Told = wait {
                 H::key_came(shared, block);
@@ -7912,6 +7918,9 @@ impl<H: Host> Replicas<H> {
                     }
                 };
                 self.give_withheld(replica);
+                if locked && !keyed && self.refused.iter().any(|held| held.block == block) {
+                    self.key_awaited(block);
+                }
                 if !ordered.is_empty() {
                     self.replay(replica, Replayed::Sequenced { entries: ordered });
                 }
@@ -8896,8 +8905,7 @@ impl<H: Host> Replicas<H> {
                 let Some(epoch) = self.open.get(&replica).map(|open| open.epoch) else {
                     return;
                 };
-                let late = KeyWait::Until(self.modules.clock().now() + KEY_LATE);
-                self.key_waits.entry(block).or_insert(late);
+                self.key_awaited(block);
                 self.refused.push(Refused {
                     replica,
                     block,
