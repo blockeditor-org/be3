@@ -3065,6 +3065,11 @@ async fn drain_outbox(
                         if (shared.lock().unwrap_or_else(PoisonError::into_inner))
                             .holding
                             .contains(&block) => {}
+                    // A blank, which another device's save stands in the place of.
+                    be_block_client::Drained::TakenBack {
+                        why: be_block_client::Aside::Uncombined,
+                        ..
+                    } => {}
                     be_block_client::Drained::TakenBack { block, why } => {
                         let code = match why {
                             be_block_client::Aside::Refused(code) => Some(code),

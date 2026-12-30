@@ -1678,6 +1678,12 @@ impl<S: ObjectStore> Peer<S> {
                 self.settle(block, head)?;
                 Ok(Drained::Published { block, head })
             }
+            // Another device wrote over the damaged head first: a merge would need that head, and
+            // what it wrote may open, so the blank gives way to it.
+            Ok(PublishOutcome::Rejected(_)) if pending.whole => {
+                let why = crate::refs::Aside::Uncombined;
+                self.drop_refused(sequence, &pending, why).await
+            }
             Ok(PublishOutcome::Rejected(head)) => Ok(Drained::Diverged {
                 block,
                 local: self.local_head(block).unwrap_or(pending.commit),
@@ -1754,8 +1760,8 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Takes back a seal of the server's order the server refused, or that goes on one it did
-    /// (`Drained::TakenBack`), as the server's journal holds its edits; anything else is set
-    /// aside.
+    /// (`Drained::TakenBack`), as the server's journal holds its edits, and a blank with nothing
+    /// on it (`Pending::whole`); anything else is set aside.
     async fn drop_refused(
         &self,
         sequence: u64,
