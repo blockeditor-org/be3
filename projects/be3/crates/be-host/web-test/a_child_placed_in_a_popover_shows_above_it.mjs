@@ -11,8 +11,8 @@ export default async function (test) {
     };
     await press("#file-tree.new");
     await press('MenuItem "New in My files…"');
-    await drive("wait", "#picker.more");
-    await press('MenuItem "Canvas"');
+    // The picker's row that makes one.
+    await press("#picker.new.506689a0-b393-49d9-baab-eb6c7c41f449/main");
     await drive("wait", 'Pane "Canvas"');
     // In a browser the field's focus is the page's, which a click gives it.
     await drive("wait", 'TextInput "Name" value="Canvas"');
@@ -21,8 +21,8 @@ export default async function (test) {
     await drive("wait", "not", 'TextInput "Name" value="Canvas"');
     await drive("wait", 'TreeItem "Canvas"');
     await press("#infinite-canvas.dock.block");
-    await drive("wait", "#picker.more");
-    await press('MenuItem "Text"');
+    // The picker's row that makes one.
+    await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
     await drive("wait", "GenericContainer #infinite-canvas.entity.");
     const tree = await drive("tree");
     const close = tree

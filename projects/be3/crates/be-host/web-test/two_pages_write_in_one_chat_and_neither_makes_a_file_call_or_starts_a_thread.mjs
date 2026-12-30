@@ -71,10 +71,9 @@ export default async function (test) {
     // Dev makes a chat, Plans, and shares it with Ada, who opens it.
     await press(test, "#file-tree.new");
     await press(test, 'MenuItem "New in My files…"');
-    await test.drive("wait", "#picker.more");
-    await press(test, "#picker.more");
+    await press(test, "#picker.new.every");
     // The root's picker lists the types as rows that each make one.
-    const chat = 'ListBoxOption "Chat" #picker.item.';
+    const chat = "#picker.new.27821013-ef15-4549-b70b-da531a44edd4/main";
     await test.drive("wait", chat);
     await press(test, chat);
     await test.drive("wait", 'TextInput "Name" value="Chat"');
