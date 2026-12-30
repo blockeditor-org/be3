@@ -20,9 +20,8 @@ fn handwriting_is_drawn_as_it_was_written_however_small() {
             letter.push(vec![CanvasPoint::new(at.x + 1.0, at.y - 7.0)]);
         }
         for points in letter {
-            let mut stroke = path(Uuid::from_u128(strokes.len() as u128 + 1), &points);
-            stroke.shape = CanvasShape::Freehand;
-            stroke.pressures = vec![0.5; points.len()];
+            let id = Uuid::from_u128(strokes.len() as u128 + 1);
+            let mut stroke = stroke(id, &points, vec![0.5; points.len()]);
             stroke.style.stroke_width = 1.6;
             strokes.push(stroke);
         }

@@ -14,7 +14,7 @@ fn the_ellipse_and_diamond_tools_draw_their_shapes() {
 
     let shapes: Vec<_> = entities(&editor)
         .iter()
-        .map(|entity| (entity.shape, entity.transform.size))
+        .map(|entity| (entity.shape, entity.transform().size))
         .collect();
     assert_eq!(
         shapes,

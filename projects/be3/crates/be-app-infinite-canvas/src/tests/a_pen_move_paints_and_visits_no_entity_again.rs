@@ -5,11 +5,11 @@ fn grid(count: usize) -> Vec<CanvasEntity> {
     (0..count)
         .map(|index| {
             let mut shape = entity(Uuid::from_u128(index as u128 + 1));
-            shape.transform = CanvasTransform::new(
+            shape.set_transform(CanvasTransform::new(
                 CanvasPoint::new((index % 8) as f32 * 70.0 - 245.0, (index / 8) as f32 * 50.0),
                 CanvasPoint::new(60.0, 40.0),
                 0.0,
-            );
+            ));
             shape.style.fill = CanvasFill::Solid;
             shape
         })

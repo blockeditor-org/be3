@@ -27,11 +27,12 @@ fn a_stand_in_is_drawn_until_a_shape_is_built() {
                         CanvasPoint::new(at.x + 100.0, at.y),
                     ];
                     let tap = index % 24 == 4;
-                    let mut path = CanvasEntity::path(&points[..if tap { 1 } else { 3 }]);
-                    path.id = Uuid::from_u128(index + 1);
+                    let mut path = match tap {
+                        true => CanvasEntity::pen(&points[..1], vec![0.5]),
+                        false => CanvasEntity::path(&points),
+                    };
+                    path = path.with_id(Uuid::from_u128(index + 1));
                     if tap {
-                        path.shape = CanvasShape::Freehand;
-                        path.pressures = vec![0.5];
                         path.style.stroke_width = 24.0;
                     }
                     path
@@ -39,8 +40,8 @@ fn a_stand_in_is_drawn_until_a_shape_is_built() {
                 _ => placed(index + 1, kind, at),
             };
             if kind != CanvasShape::Path {
-                shape.transform.size = CanvasPoint::new(110.0, 70.0);
-                shape.transform.rotation = (index / 24 % 3) as f32 * 0.3;
+                shape.set_size(CanvasPoint::new(110.0, 70.0));
+                shape.turn_to((index / 24 % 3) as f32 * 0.3);
             }
             if index % 4 < 2 {
                 shape.style.fill = CanvasFill::Solid;

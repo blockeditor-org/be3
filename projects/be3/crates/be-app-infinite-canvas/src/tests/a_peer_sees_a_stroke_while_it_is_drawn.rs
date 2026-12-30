@@ -35,7 +35,7 @@ fn a_peer_sees_a_stroke_while_it_is_drawn() {
                 panic!("the stroke reaches the peer while it is drawn");
             };
             assert_eq!(half.shape, CanvasShape::Freehand);
-            assert_eq!(half.points.len(), steps / 2 + 1);
+            assert_eq!(half.stroke().len(), steps / 2 + 1);
             forward_presence(&mut drawer, &mut watcher, &mut held);
             assert_eq!(
                 drawing(&held),
@@ -56,7 +56,7 @@ fn a_peer_sees_a_stroke_while_it_is_drawn() {
     watcher.snapshot("a_peer_sees_a_finished_stroke_taper");
     let drawn = entities(&drawer);
     assert_eq!(drawn.len(), 1);
-    assert_eq!(drawn[0].points.len(), steps + 1);
+    assert_eq!(drawn[0].stroke().len(), steps + 1);
     assert_eq!(
         entities(&watcher),
         drawn,

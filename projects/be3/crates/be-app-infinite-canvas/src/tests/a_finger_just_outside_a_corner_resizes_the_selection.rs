@@ -18,8 +18,8 @@ fn a_finger_just_outside_a_corner_resizes_the_selection() {
 
     let resized = &entities(&editor)[0];
     assert!(
-        resized.transform.size.x > 180.0 && resized.transform.size.y > 120.0,
+        resized.transform().size.x > 180.0 && resized.transform().size.y > 120.0,
         "the corner handle is within a finger's reach, got {:?}",
-        resized.transform.size
+        resized.transform().size
     );
 }

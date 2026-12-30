@@ -12,19 +12,19 @@ fn arrow_of(editor: &BeuiTest<CanvasRoot>) -> CanvasEntity {
 fn dragging_the_middle_of_a_line_bends_it_at_a_new_point() {
     let mut from = card();
     from.style.stroke_width = 0.0;
-    from.transform = CanvasTransform::new(
+    from.set_transform(CanvasTransform::new(
         CanvasPoint::new(-150.0, 0.0),
         CanvasPoint::new(100.0, 80.0),
         0.0,
-    );
+    ));
     let mut to = card();
     to.id = Uuid::from_u128(2);
     to.style.stroke_width = 0.0;
-    to.transform = CanvasTransform::new(
+    to.set_transform(CanvasTransform::new(
         CanvasPoint::new(150.0, 0.0),
         CanvasPoint::new(100.0, 80.0),
         0.0,
-    );
+    ));
     let mut arrow = path(
         Uuid::from_u128(3),
         &[CanvasPoint::new(-96.0, 0.0), CanvasPoint::new(96.0, 0.0)],
@@ -69,12 +69,12 @@ fn dragging_the_middle_of_a_line_bends_it_at_a_new_point() {
     editor.drag(at(0.0, 80.0), at(0.0, -80.0));
     let corner = arrow_of(&editor).world_points()[1].at();
     assert!(
-        (corner.y + 80.0).abs() < 0.5 && arrow_of(&editor).points.len() == 3,
+        (corner.y + 80.0).abs() < 0.5 && arrow_of(&editor).points().len() == 3,
         "the new point can be dragged again, got {corner:?}"
     );
 
     let mut moved = to.clone();
-    moved.transform.center = CanvasPoint::new(150.0, 160.0);
+    moved.center_at(CanvasPoint::new(150.0, 160.0));
     apply(
         &mut editor,
         InfiniteCanvasOperation::Update {

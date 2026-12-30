@@ -672,10 +672,8 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
                     Some(live) if live.size() == width => live,
                     _ => inked.insert(LiveStroke::new(width)),
                 };
-                let points: Vec<Pos2> = entity
-                    .world_points()
-                    .iter()
-                    .map(|point| pos2(point.x, point.y))
+                let points: Vec<Pos2> = (entity.world_stroke().iter())
+                    .map(|at| point(*at))
                     .collect();
                 let pieces = live.draw(&points, &entity.pressures);
                 Rc::new(Sketch::painted(pieces).translated(Vec2::new(-corner.x, -corner.y)))
@@ -760,8 +758,11 @@ fn EntityEmbed(state: CanvasState, id: Uuid, scale: Memo<f32>) -> CanvasItem {
         let block_type = state.block_type_of(id)?;
         Some(ChildTarget::new(id, block_type))
     });
-    let rotation =
-        create_memo(move || entity.get().map_or(0.0, |entity| entity.transform.rotation));
+    let rotation = create_memo(move || {
+        entity
+            .get()
+            .map_or(0.0, |entity| entity.transform().rotation)
+    });
     let opacity = create_memo(move || {
         entity
             .get()
@@ -884,17 +885,17 @@ fn content_bounds(entity: CanvasEntity) -> Rect {
     match entity.shape {
         CanvasShape::Block | CanvasShape::Image => {
             let size = Vec2::new(
-                entity.transform.size.x.max(MIN_SIZE),
-                entity.transform.size.y.max(MIN_SIZE),
+                entity.transform().size.x.max(MIN_SIZE),
+                entity.transform().size.y.max(MIN_SIZE),
             );
             Rect::from_min_max(
                 pos2(
-                    entity.transform.center.x - size.x / 2.0,
-                    entity.transform.center.y - size.y / 2.0,
+                    entity.transform().center.x - size.x / 2.0,
+                    entity.transform().center.y - size.y / 2.0,
                 ),
                 pos2(
-                    entity.transform.center.x + size.x / 2.0,
-                    entity.transform.center.y + size.y / 2.0,
+                    entity.transform().center.x + size.x / 2.0,
+                    entity.transform().center.y + size.y / 2.0,
                 ),
             )
         }

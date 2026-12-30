@@ -15,13 +15,13 @@ use be_type_database::database::DatabaseValue;
 use be_type_infinite_canvas::Canvas;
 use be_type_infinite_canvas::{
     CanvasArrowhead, CanvasColor, CanvasComponent, CanvasEntity, CanvasFill, CanvasLook,
-    CanvasPathPoint, CanvasPoint, CanvasProfile, CanvasShape, CanvasStrokeStyle, CanvasTextSize,
-    CanvasTransform, InfiniteCanvasOperation,
+    CanvasPoint, CanvasProfile, CanvasShape, CanvasStrokeStyle, CanvasTextSize, CanvasTransform,
+    InfiniteCanvasOperation,
 };
 use be_type_infinite_canvas::{CanvasPixel, CanvasPixelUpdate, CanvasRaster};
 use uuid::Uuid;
 
-use crate::geometry::{ResizeHandle, entity_bounds, resize_entities_axis};
+use crate::geometry::{ResizeHandle, SelectionFrame, entity_bounds, resize_entities};
 use crate::root::CanvasRoot;
 use crate::root::state::{
     attach_component, clear_damaged_value, remove_component, set_component_value,
@@ -42,6 +42,7 @@ mod a_card_on_the_canvas_points_its_dialogs_at_itself;
 mod a_carried_shape_shows_here_and_to_a_peer_and_is_written_once_dropped;
 mod a_childs_first_size_after_another_write_is_a_step_of_its_own;
 mod a_chosen_tool_is_kept_as_the_profile_changes;
+mod a_copied_arrow_is_bound_to_the_copies_made_with_it;
 mod a_damaged_color_of_a_shape_is_chosen_again;
 mod a_direct_editor_entity_draws_the_frame_it_reserves;
 mod a_dock_too_wide_for_the_canvas_scrolls_to_its_last_tools;
@@ -261,7 +262,11 @@ fn colored(red: u8, green: u8, blue: u8) -> CanvasColor {
 
 fn placed(id: u128, shape: CanvasShape, center: CanvasPoint) -> CanvasEntity {
     let mut entity = shaped(Uuid::from_u128(id), shape);
-    entity.transform = CanvasTransform::new(center, CanvasPoint::new(120.0, 80.0), 0.0);
+    entity.set_transform(CanvasTransform::new(
+        center,
+        CanvasPoint::new(120.0, 80.0),
+        0.0,
+    ));
     entity
 }
 
@@ -295,20 +300,22 @@ fn every_shape(look: CanvasLook) -> Vec<CanvasEntity> {
     let mut world = curve.world_points();
     world[0].handle_out = Some(CanvasPoint::new(80.0, 20.0));
     world[1].handle_in = Some(CanvasPoint::new(-80.0, 100.0));
-    curve.set_world_points(world);
+    let points = (world.iter())
+        .map(|point| point.map(|at| curve.inside(at)))
+        .collect();
+    curve.set_points(points);
     curve.text = "curve".into();
     curve.style.text_size = CanvasTextSize::Small;
 
-    let mut freehand = path(
+    let freehand = stroke(
         Uuid::from_u128(6),
         &[
             CanvasPoint::new(120.0, 30.0),
             CanvasPoint::new(160.0, 70.0),
             CanvasPoint::new(200.0, 40.0),
         ],
+        vec![0.2, 0.9, 0.5],
     );
-    freehand.shape = CanvasShape::Freehand;
-    freehand.pressures = vec![0.2, 0.9, 0.5];
 
     let mut hatched = placed(7, CanvasShape::Rectangle, CanvasPoint::new(-160.0, 160.0));
     hatched.style.fill = CanvasFill::Hatched;
@@ -317,7 +324,7 @@ fn every_shape(look: CanvasLook) -> Vec<CanvasEntity> {
     let mut crossed = placed(8, CanvasShape::Ellipse, CanvasPoint::new(0.0, 160.0));
     crossed.style.fill = CanvasFill::Hatched;
     crossed.style.fill_color = colored(47, 158, 68);
-    crossed.transform.rotation = 0.3;
+    crossed.turn_to(0.3);
     let mut solid = placed(9, CanvasShape::Diamond, CanvasPoint::new(160.0, 160.0));
     solid.style.fill = CanvasFill::Solid;
     solid.style.fill_color = colored(25, 113, 194);
@@ -347,22 +354,31 @@ fn entity(id: Uuid) -> CanvasEntity {
 }
 
 fn path(id: Uuid, world: &[CanvasPoint]) -> CanvasEntity {
-    let mut path = shaped(id, CanvasShape::Path);
-    path.set_world_points(world.iter().copied().map(CanvasPathPoint::new).collect());
+    let mut path = CanvasEntity::path(world).with_id(id);
+    path.style.seed = id.as_u128() as u32;
     path
+}
+
+fn stroke(id: Uuid, world: &[CanvasPoint], pressures: Vec<f32>) -> CanvasEntity {
+    let mut stroke = CanvasEntity::pen(world, pressures).with_id(id);
+    stroke.style.seed = id.as_u128() as u32;
+    stroke
 }
 
 fn frame(id: u128, center: CanvasPoint, size: CanvasPoint) -> CanvasEntity {
     let mut frame = shaped(Uuid::from_u128(id), CanvasShape::Frame);
-    frame.transform = CanvasTransform::new(center, size, 0.0);
+    frame.set_transform(CanvasTransform::new(center, size, 0.0));
     frame.text = format!("Frame {id}").as_str().into();
     frame
 }
 
 fn card() -> CanvasEntity {
     let mut card = entity(Uuid::from_u128(1));
-    card.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(180.0, 120.0), 0.0);
+    card.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(180.0, 120.0),
+        0.0,
+    ));
     card.style.fill = CanvasFill::Solid;
     card.style.fill_color = CanvasColor::Rgba {
         red: 60,
@@ -645,7 +661,7 @@ fn painted_scaled_layer() -> (BeuiTest<CanvasRoot>, Uuid) {
     let mut editor = raster_editor(std::slice::from_ref(&layer));
     paint(&mut editor, layer.id, &[(1, 1), (6, 2), (3, 6)], RED);
     let mut scaled = rasters(&editor).remove(0);
-    scaled.transform.size = CanvasPoint::new(16.0, 16.0);
+    scaled.set_size(CanvasPoint::new(16.0, 16.0));
     apply(
         &mut editor,
         InfiniteCanvasOperation::Update {

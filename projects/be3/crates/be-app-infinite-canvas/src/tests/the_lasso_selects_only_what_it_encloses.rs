@@ -5,8 +5,11 @@ fn boxed(id: u128, x: f32, y: f32, width: f32, height: f32) -> CanvasEntity {
     let mut boxed = card();
     boxed.id = Uuid::from_u128(id);
     boxed.style.stroke_width = 0.0;
-    boxed.transform =
-        CanvasTransform::new(CanvasPoint::new(x, y), CanvasPoint::new(width, height), 0.0);
+    boxed.set_transform(CanvasTransform::new(
+        CanvasPoint::new(x, y),
+        CanvasPoint::new(width, height),
+        0.0,
+    ));
     boxed
 }
 

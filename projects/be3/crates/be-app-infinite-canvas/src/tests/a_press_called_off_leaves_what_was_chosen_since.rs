@@ -7,7 +7,7 @@ use be_sdk_beui::beui::{Key, Modifiers, TouchPhase};
 fn a_press_called_off_leaves_what_was_chosen_since() {
     let mut away = card();
     away.id = Uuid::from_u128(2);
-    away.transform.center.y += 200.0;
+    away.shift(CanvasPoint::new(0.0, 200.0));
     let mut editor = vector_phone(&[card(), away]);
     let shape = editor.rect_of(&format!("infinite-canvas.entity.{}", card().id));
     let at = shape.center();

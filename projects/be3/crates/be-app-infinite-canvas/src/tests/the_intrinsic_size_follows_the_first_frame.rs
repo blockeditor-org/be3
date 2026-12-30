@@ -40,7 +40,7 @@ fn the_intrinsic_size_follows_the_first_frame() {
     let sizes: Vec<_> = entities(&editor)
         .into_iter()
         .filter(|entity| entity.is_frame())
-        .map(|entity| entity.transform.size)
+        .map(|entity| entity.transform().size)
         .collect();
     assert_eq!(
         sizes,

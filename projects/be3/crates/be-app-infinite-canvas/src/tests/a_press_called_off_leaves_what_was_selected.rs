@@ -5,7 +5,7 @@ use be_sdk_beui::beui::{TouchPhase, Vec2};
 fn a_press_called_off_leaves_what_was_selected() {
     let mut away = card();
     away.id = Uuid::from_u128(2);
-    away.transform.center.y += 200.0;
+    away.shift(CanvasPoint::new(0.0, 200.0));
     let shapes = [card(), away];
     let [first, second] = &shapes;
     let mut editor = vector_phone(&shapes);

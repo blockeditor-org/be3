@@ -4,8 +4,11 @@ use be_sdk_beui::beui::{Key, Modifiers, pos2};
 #[test]
 fn text_is_edited_where_it_is_drawn() {
     let mut label = entity(Uuid::from_u128(1));
-    label.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(160.0, 40.0), 0.0);
+    label.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(160.0, 40.0),
+        0.0,
+    ));
     label.shape = CanvasShape::Text;
     label.text = "Hello".into();
     let mut editor = editor(std::slice::from_ref(&label));

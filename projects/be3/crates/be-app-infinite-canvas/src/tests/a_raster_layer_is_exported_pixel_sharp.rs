@@ -7,7 +7,7 @@ fn a_raster_layer_is_exported_pixel_sharp() {
     let mut editor = raster_editor(std::slice::from_ref(&layer));
     paint(&mut editor, layer.id, &[(0, 0), (1, 1)], RED);
     let mut scaled = layer.clone();
-    scaled.transform.size = CanvasPoint::new(16.0, 16.0);
+    scaled.set_size(CanvasPoint::new(16.0, 16.0));
     apply(
         &mut editor,
         InfiniteCanvasOperation::Update {

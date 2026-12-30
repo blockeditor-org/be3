@@ -4,8 +4,11 @@ use beui_text_editor_core::schema::basic::{BOLD, UNDERLINE, mark};
 
 fn exported(text: RichText) -> image::RgbaImage {
     let mut note = shaped(Uuid::from_u128(1), CanvasShape::Text);
-    note.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(160.0, 40.0), 0.0);
+    note.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(160.0, 40.0),
+        0.0,
+    ));
     note.text = text;
     let mut editor = editor(&[note]);
     let png = &copied_export(
