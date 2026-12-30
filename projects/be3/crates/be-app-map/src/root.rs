@@ -86,22 +86,22 @@ fn MapEditor(editor: Editor) -> NodeId {
                     </DockTab>
                 </DockPane>
             </DockSplit>
-                <DockBar
-                    id=TOOLBAR
-                    parent=STAGE
-                    placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
-                    chrome=true
-                >
-                    <MapToolbar state={state} />
-                </DockBar>
-                <DockBar
-                    id=ZOOM
-                    parent=STAGE
-                    placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::End)}
-                    chrome=true
-                >
-                    <ZoomBar editor />
-                </DockBar>
+            <DockBar
+                id=TOOLBAR
+                parent=STAGE
+                placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
+                chrome=true
+            >
+                <MapToolbar state={state} />
+            </DockBar>
+            <DockBar
+                id=ZOOM
+                parent=STAGE
+                placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::End)}
+                chrome=true
+            >
+                <ZoomBar editor />
+            </DockBar>
         </Docking>
     }
 }
