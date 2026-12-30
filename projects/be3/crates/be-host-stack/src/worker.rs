@@ -3773,7 +3773,7 @@ impl Ran<'_> {
 
     async fn run(&mut self, command: Command) -> bool {
         if let Command::Version { block, command } = command {
-            self.version(block, command).await;
+            self.version(block, command);
             return true;
         }
         let quiet = command.changes_nothing();
@@ -3829,14 +3829,14 @@ impl Ran<'_> {
             })
     }
 
-    /// A version command: the loop seals the open replicas, so it reads what they hold, and the
-    /// lane does the rest, which reads and writes the server between steps; it reaches the
+    /// A version command: the loop has the open replicas seal, so it reads what they hold, and the
+    /// lane does the rest, which waits for those seals, reads and writes the server between steps; it reaches the
     /// replicas through the loop (`version::Reach`), so the loop and other blocks never wait on
     /// the server for it.
-    async fn version(&mut self, block: Uuid, command: be_sdk_api::VersionCommand) {
+    fn version(&mut self, block: Uuid, command: be_sdk_api::VersionCommand) {
         set_busy(self.shared, block, true, None);
         crate::changes::wake();
-        self.replicas.seal_all((self.peer, self.shared)).await;
+        let sealed = self.replicas.seal_all();
         self.served.version(
             self.peer,
             self.shared,
@@ -3844,6 +3844,7 @@ impl Ran<'_> {
             self.calls,
             block,
             command,
+            sealed,
         );
         self.done(false);
     }
@@ -4520,7 +4521,7 @@ async fn apply(
                     "an open block's content is replaced only whole".to_owned(),
                 )),
                 true => {
-                    if let Err(why) = replicas.replace(ctx, block, content.bytes, None).await {
+                    if let Err(why) = replicas.replace(block, content.bytes) {
                         refused(format!(
                             "{} was not changed. {why}",
                             named_block(peer, block)
