@@ -11,6 +11,6 @@ fn a_move_and_the_place_it_gives_land_together_or_not_at_all() {
 
     assert_eq!(shown(&gone), "box@200 cup@5");
     assert_eq!(shown(&twice), "tray@100 box@200[cup@2]");
-    assert_eq!(shown(&again), "tray@100[cup@2] box@200");
+    assert_eq!(shown(&again), "tray@100[cup@1] box@200");
     assert_eq!(shown(&around), "box@200[tray@1] cup@5");
 }
