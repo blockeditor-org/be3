@@ -131,7 +131,7 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     );
 
     // Sorted: nothing goes among the tiles.
-    fixture.test.pick_menu("file-tree.sort.name");
+    fixture.sort_by("name");
     fixture.settle();
     fixture.lift(plans.id);
     assert!(

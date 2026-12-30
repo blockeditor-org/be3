@@ -10,10 +10,11 @@ choice was made for.
 - **Per container, in the view.** It is how this place looks at that container, as which
   folders are open (`Opened`) is: two sessions, or a phone
   and a desktop, keep their own, and nobody else's files change when one person sorts.
-- **Icons show only on a container's page.** The tree above it lists many containers at
-  once and nests them; a grid nested in a tree row would be neither. Choosing icons from a
-  row's View menu opens its page. Sorting applies wherever the container's children are listed,
-  in the tree or on its page.
+- **A display shows only on a container's page.** The tree above it lists many containers at
+  once and nests them; a grid nested in a tree row would be neither. Sorting applies wherever
+  the container's children are listed, in the tree or on its page.
+- **View is on the page alone**, in its More. In a row's menu it would change, and mark the
+  choice of, a page the person isn't looking at.
 - **Until a person picks a display, the main pointer does**: a compact tree for a mouse, a comfortable
   one for a finger, and the menu marks the one shown. Once picked it stays, whatever points at it.
 - **The rows of one tree are all one size**, that of the page's own arrangement, whatever was picked for

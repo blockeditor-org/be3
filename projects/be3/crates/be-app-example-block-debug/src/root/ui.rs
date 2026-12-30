@@ -8,7 +8,6 @@ use be_sdk_beui::{BlockQuery, ChildBlock, ChildLayer, ChildMode, ChildTarget, Ed
 use super::entries::{self, Row};
 
 const PADDING: Space = Space::Md;
-const ROW_SPACING: Space = Space::Xs2;
 
 #[component]
 pub fn BlockDebug(editor: Editor) -> NodeId {
@@ -77,7 +76,6 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                 <Collection item={item}>||
                     <CollectionTree
                         keys={keys}
-                        spacing=ROW_SPACING
                         padding=PADDING
                         entry_test_id={Func::new(|path: String| format!("block-debug.{path}"))}
                         on_expand={move |(path, _): (String, bool)| {

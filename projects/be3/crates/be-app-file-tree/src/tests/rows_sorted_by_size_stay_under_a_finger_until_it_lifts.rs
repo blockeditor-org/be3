@@ -1,25 +1,23 @@
 use be_sdk_beui::beui::TouchPhase;
 
+use be_sdk_beui::be_block_content::BlockContent;
+use be_type_workspace::FolderContent;
+
 use super::*;
 
 #[test]
 fn rows_sorted_by_size_stay_under_a_finger_until_it_lifts() {
-    let mut fixture = editor();
-    containers_hold_blocks(&mut fixture);
     let folder = Uuid::from_u128(4);
     let small = named_block(5, PLAIN, folder, "Small");
     let large = named_block(6, PLAIN, folder, "Large");
     let ids = [small.id, large.id];
     let inside = vec![small, large];
-    let listed = folder_of(&mut fixture, 4, "Projects", inside.clone());
-    my_files(&mut fixture, vec![listed.clone()]);
-    fixture.settle();
-    expand(&mut fixture, &listed, inside);
+    let mut listed = named_block(4, FolderContent::CONTENT_TYPE, MY_FILES, "Projects");
+    listed.references = inside.iter().map(|block| block.id).collect();
+    let mut fixture = page(listed, inside);
     let query = be_sdk_beui::BlockQuery::References(folder);
     fixture.test.store().leave_listing(query);
-    fixture.open_menu(folder);
-    fixture.click_item("View");
-    fixture.click_item("Largest first");
+    fixture.sort_by("size");
     fixture.sizes(folder, [(ids[0], 10), (ids[1], 3_000)]);
     fixture.test.step(vec![Input::PointerLeft]);
     let first = |fixture: &Fixture| match fixture.row(ids[0]).top() < fixture.row(ids[1]).top() {

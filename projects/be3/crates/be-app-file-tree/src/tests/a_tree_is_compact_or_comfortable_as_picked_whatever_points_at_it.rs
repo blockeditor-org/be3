@@ -15,7 +15,8 @@ fn marked(fixture: &Fixture) -> Vec<String> {
 }
 
 /// Until one is picked it is by the main pointer, and then as picked, in the page of a folder and in
-/// the one above every workspace. Comfortable rows touch, so nothing a finger hits is between them.
+/// the one above every workspace. Comfortable rows touch, so nothing a finger hits is between them, and in
+/// a compact row it hits the menu's button rather than the row, which opens.
 #[test]
 fn a_tree_is_compact_or_comfortable_as_picked_whatever_points_at_it() {
     let folder_page = || {
@@ -36,11 +37,14 @@ fn a_tree_is_compact_or_comfortable_as_picked_whatever_points_at_it() {
         }
         let pitch = |fixture: &Fixture| {
             let [first, second] = rows.map(|row| fixture.row(row));
-            (first.height(), second.top() - first.bottom())
+            let menu = fixture.test.rect_of(&format!("file-tree.{}.more", rows[0]));
+            let gap = second.top() - first.bottom();
+            (first.height(), gap, menu.width(), menu.height())
         };
         let sizes = |shown: &str| match shown {
-            COMPACT => (28.0, 2.0),
-            _ => (44.0, 0.0),
+            COMPACT if on_phone => (28.0, 2.0, 44.0, 28.0),
+            COMPACT => (28.0, 2.0, 20.0, 20.0),
+            _ => (44.0, 0.0, 44.0, 44.0),
         };
         assert_eq!(marked(&fixture), [by_pointer]);
         assert_eq!(pitch(&fixture), sizes(by_pointer));

@@ -235,6 +235,11 @@ impl Fixture {
         self.settle();
     }
 
+    fn sort_by(&mut self, sort: &str) {
+        self.test.pick_menu(&format!("file-tree.sort.{sort}"));
+        self.settle();
+    }
+
     fn click_item(&mut self, label: &str) {
         let document = self.test.document();
         let item = document

@@ -248,14 +248,8 @@ fn same_across_runs(shape: &beui::native::Shape, other: &beui::native::Shape) ->
 /// second run's windows have other ids.
 fn same_but_window_ids(shape: &beui::native::Shape, other: &beui::native::Shape) -> bool {
     use beui::native::Shape;
-    let masked = |text: &str| -> String {
-        text.chars()
-            .map(|character| match character.is_ascii_digit() {
-                true => '#',
-                false => character,
-            })
-            .collect()
-    };
+    // Of any length: a later id may have a digit more.
+    let masked = |text: &str| text.replace(|character: char| character.is_ascii_digit(), "");
     match (shape, other) {
         (
             Shape::Text {

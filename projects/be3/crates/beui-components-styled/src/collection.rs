@@ -217,14 +217,17 @@ fn MenuButtonFace(handle: ButtonHandle) -> NodeId {
         false => TextColor::Muted,
     });
     let size = use_tree_size();
-    let extent = tree::menu_button_room().unwrap_or_else(|| use_tap_room(Size::Sm));
+    let (width, height) = tree::menu_button_room().unwrap_or_else(|| {
+        let extent = use_tap_room(Size::Sm);
+        (extent, extent)
+    });
     let glyph = create_memo(move || match size.get() {
         TreeSize::Compact => TextSize::Xs,
         TreeSize::Comfortable => TextSize::Lg,
     });
     view! {
         <Tooltip label={tooltip}>
-            <Frame width={extent} height={extent} fill={fill} focus={focused} radius=Radius::Sm>
+            <Frame width={width} height={height} fill={fill} focus={focused} radius=Radius::Sm>
                 <Text size={glyph} color={color} align=TextAlign::Center>
                     <Icon glyph=ICON_ELLIPSIS />
                 </Text>

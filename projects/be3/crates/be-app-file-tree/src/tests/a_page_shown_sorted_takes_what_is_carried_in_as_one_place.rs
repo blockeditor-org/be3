@@ -10,7 +10,7 @@ fn a_page_shown_sorted_takes_what_is_carried_in_as_one_place() {
     let first = named_block(5, PLAIN, folder.id, "First");
     let second = named_block(6, PLAIN, folder.id, "Second");
     let mut fixture = page(folder.clone(), vec![first.clone(), second.clone()]);
-    fixture.test.pick_menu("file-tree.sort.name");
+    fixture.sort_by("name");
     fixture.settle();
     fixture.asked();
     let carried = Uuid::from_u128(9);

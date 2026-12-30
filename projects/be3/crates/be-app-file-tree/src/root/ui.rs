@@ -427,7 +427,6 @@ fn RowTree(
             keys={shown}
             ancestors={move |key: RowKey| ancestors(&key)}
             size
-            spacing=Space::Xs2
             padding=PADDING
             entry_test_id={move |key: RowKey| row_test_id(&key)}
             reveal_test_id={"file-tree.reveal".to_owned()}

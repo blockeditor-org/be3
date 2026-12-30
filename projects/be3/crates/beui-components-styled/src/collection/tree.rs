@@ -29,6 +29,8 @@ use beui_view::types::{Align, Direction};
 const INDENT: Space = Space::Lg;
 const CHEVRON_RADIUS: Radius = Radius::Sm;
 const SPACING: Space = Space::Sm;
+/// Between two compact rows.
+const GAP: Space = Space::Xs2;
 const PADDING_HORIZONTAL: Space = Space::Xs;
 const REVEAL_PADDING: Space = Space::Md;
 /// Two lines of text, and what a finger hits among rows that touch.
@@ -70,15 +72,22 @@ fn by_pointer() -> Memo<TreeSize> {
     create_memo(move || pointer.get().into())
 }
 
-/// How large the button for its menu is in a tree's row: no taller than the row, or those of its
-/// neighbours would lie over it.
-pub(super) fn menu_button_room() -> Option<Memo<Size>> {
+/// How wide and high the button for its menu is in a tree's row: small in a compact one under a mouse,
+/// else as much as a finger needs, though no higher than the row, or those of its neighbours would lie
+/// over it.
+pub(super) fn menu_button_room() -> Option<(Memo<Size>, Memo<Size>)> {
     let Within { size, row } = use_context()?;
-    let compact = use_text_room(Size::Sm);
-    Some(create_memo(move || match size.get() {
-        TreeSize::Compact => compact.get(),
-        TreeSize::Comfortable => row.get(),
-    }))
+    let (small, wide) = (use_text_room(Size::Sm), use_text_room(COMFORTABLE_ROW));
+    let pointer = use_main_pointer();
+    let pointed =
+        create_memo(move || (size.get(), pointer.get()) == (TreeSize::Compact, MainPointer::Fine));
+    let either = move |large: Memo<Size>| {
+        create_memo(move || match pointed.get() {
+            true => small.get(),
+            false => large.get(),
+        })
+    };
+    Some((either(wide), either(row)))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -114,7 +123,7 @@ fn metrics(size: TreeSize) -> Metrics {
 /// on a highlight, and everything left of the highlight (indent and chevron) is one button, so a
 /// finger there expands the row without opening it. It owns its `Scroll` (`padding` goes inside), and
 /// builds only the rows in view. What is `above` the rows scrolls away with them. Its rows are of
-/// one `size`, by the main pointer where the caller names none, and `spacing` parts compact ones.
+/// one `size`, by the main pointer where the caller names none.
 /// Given `ancestors`, it marks the chevron above a hidden current row and floats a button that
 /// reports `on_reveal`, then scrolls the row into view once the caller has expanded its ancestors.
 #[component]
@@ -122,7 +131,6 @@ pub fn CollectionTree<K>(
     keys: Prop<Vec<K>>,
     ancestors: Option<Func<K, Vec<K>>>,
     size: Option<Prop<TreeSize>>,
-    #[prop(default = Space::None)] spacing: Prop<Space>,
     #[prop(default = Space::None)] padding: Prop<Space>,
     entry_test_id: Option<Func<K, String>>,
     #[prop(default = String::new())] reveal_test_id: String,
@@ -140,7 +148,7 @@ where
     let size = size.map_or_else(by_pointer, Prop::memo);
     let sized = create_memo(move || metrics(size.get()));
     let spacing = create_memo(move || match size.get() {
-        TreeSize::Compact => spacing.get(),
+        TreeSize::Compact => GAP,
         TreeSize::Comfortable => Space::None,
     });
     let height = use_text_room(create_memo(move || sized.get().row));
