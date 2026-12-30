@@ -520,7 +520,9 @@ A collection behaves one way, whatever its arrangement:
   and a selection of all or of a range pass it by. Its chevron still shows what is beneath it, and
   its menu opens, so give it one (`menu`) only for what can be done with it.
 
-One given `on_select` selects several, which is all that tells it to; any other picks one item, and
+One given `on_select` selects several, which is all that tells it to. Where the selection is the
+caller's (what is selected on a canvas, whose layers the rows are), it gives that as `selected`, and
+`on_select` only asks for another, when a person selects. Any other picks one item, and
 in it a click with Ctrl (Command) opens an item beside, as a middle click does, and Shift changes
 nothing. Where several are selected, none of these opens anything:
 
