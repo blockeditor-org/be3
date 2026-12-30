@@ -30,13 +30,16 @@ fn a_list_waits_for_the_rows_its_relations_name() {
         },
     ));
     let (row, add_row) = Database::add_row([
-        (title, DatabaseValue::String("Write the guide".into())),
+        (
+            title,
+            DatabaseValue::String("Write the guide".into()).into(),
+        ),
         (
             project,
-            DatabaseValue::Relation(RowRef {
+            CellValue::Links(vec![RowRef {
                 database: projects,
                 row: launch.as_uuid(),
-            }),
+            }]),
         ),
     ]);
     let mut rows = DatabaseContent::new(&Database::with_schema(schema));

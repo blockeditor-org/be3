@@ -34,10 +34,10 @@ fn a_relation_cell_shows_the_title_of_the_row_it_links_to() {
     fixture.set(
         0,
         project,
-        DatabaseValue::Relation(RowRef {
+        CellValue::Links(vec![RowRef {
             database: projects,
             row: launch.as_uuid(),
-        }),
+        }]),
     );
 
     let cell = format!("database-view.cell.0.{project}");

@@ -2,7 +2,10 @@ use be_block_model::{Anchor, FieldRef, List, Model};
 use be_wasm_schema::Schema;
 
 use super::*;
-use crate::database_view::{ColumnRef, FilterCondition, InverseRef, SortDirection, ViewFilter};
+use crate::database::RowRef;
+use crate::database_view::{
+    ColumnRef, FilterCondition, InverseRef, SortDirection, ViewFilter, Wanted,
+};
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
@@ -23,23 +26,16 @@ enum NewerColumn {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct NewerWanted {
-    wanted: Option<NewerValue>,
+    wanted: Option<NewerKind>,
 }
 
-/// As `DatabaseValue`, with one more.
+/// As `Wanted`, with one more.
 #[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
-enum NewerValue {
-    String(String),
-    Number(f64),
-    Enum(Uuid),
-    Block(Uuid),
-    Boolean(bool),
-    Color(u32),
-    Datetime(i64),
-    Relation(u32),
-    Links(u32),
-    Duration(u32),
+enum NewerKind {
+    Value(DatabaseValue),
+    Row(RowRef),
+    Text(String),
 }
 
 /// What it does not read comes first, where setting the first would be refused.
@@ -56,8 +52,9 @@ fn what_a_newer_version_sorts_by_or_filters_for_is_kept_as_others_are_chosen() {
     };
     let (filter, add_filter) = DatabaseView::add_filter(one, FilterCondition::AnyOf, []);
     let wanted = FieldRef::<ViewFilter, List<NewerWanted>>::new(ViewFilter::VALUES.index());
+    let number = |number| Wanted::Value(DatabaseValue::Number(number));
     let newer = NewerWanted {
-        wanted: Some(NewerValue::Duration(1)),
+        wanted: Some(NewerKind::Text("a".into())),
     };
     let view = edited(
         &DatabaseViewContent::default(),
@@ -67,8 +64,8 @@ fn what_a_newer_version_sorts_by_or_filters_for_is_kept_as_others_are_chosen() {
             sort(NewerColumn::Field(two.id())),
             add_filter,
             wanted.insert(filter, Anchor::End, &newer).1.into(),
-            ViewFilter::add_value(filter, DatabaseValue::Number(1.0)),
-            ViewFilter::add_value(filter, DatabaseValue::Number(2.0)),
+            ViewFilter::add_value(filter, number(1.0)),
+            ViewFilter::add_value(filter, number(2.0)),
         ],
     );
     let sorts = |view: &DatabaseViewContent| {
@@ -86,7 +83,7 @@ fn what_a_newer_version_sorts_by_or_filters_for_is_kept_as_others_are_chosen() {
     assert_eq!(sorts(&set(next)), [None, next]);
     assert_eq!(sorts(&set(None)), [None]);
 
-    let three = DatabaseValue::Number(3.0);
+    let three = number(3.0);
     let held = view.read::<ViewFilter>(filter).unwrap();
     let set = edited(&view, [held.set_value(filter, three.clone())]);
     let held = set.read::<ViewFilter>(filter).unwrap();
