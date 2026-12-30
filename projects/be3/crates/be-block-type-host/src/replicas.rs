@@ -9942,8 +9942,9 @@ pub(crate) fn sealed_in<S: be_block_store::ObjectStore>(
 }
 
 /// Whether this device's journal of `block` holds every entry of its order past its base through
-/// `through` as the server numbered them, on a base the server holds: a seal through there
-/// counts the server's order, though made in a session the host made up.
+/// `through` as the server numbered them, on a base that adds nothing to that order: one the server
+/// holds, or a seal of the order itself. A seal through there counts the server's order, though
+/// made in a session the host made up.
 fn server_numbered<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
