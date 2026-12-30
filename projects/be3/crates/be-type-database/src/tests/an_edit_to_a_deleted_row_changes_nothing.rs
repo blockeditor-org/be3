@@ -21,7 +21,7 @@ fn an_edit_to_a_deleted_row_changes_nothing() {
         ],
     );
     for edit in [
-        Database::set_value(gone, title, Some(&text("Back"))),
+        Database::set_value(gone, title, Some(&text("Back").into())),
         Database::set_value(gone, title, None),
         Database::link(gone, blocks, target),
         Database::unlink(gone, blocks, target),

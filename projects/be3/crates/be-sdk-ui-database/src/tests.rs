@@ -13,9 +13,13 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         block_type: None,
         relation_options: Default::default(),
         default: None,
+        formula: None,
+        style: Default::default(),
         misread: None,
     }
 }
+mod a_formula_is_shown_with_the_names_of_what_it_refers_to;
+mod a_number_is_written_as_its_cell_or_field_says;
 mod color_datetime_and_boolean_text_round_trip;
 mod enum_value_formats_as_option_name;
 mod invalid_typed_values_do_not_produce_replacements;
