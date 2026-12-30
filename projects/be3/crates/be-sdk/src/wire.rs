@@ -293,15 +293,18 @@ impl Shared {
         loop {
             let held = Held::new(grant.clone());
             let under = held.op();
+            if let Some(instance) = opened.get() {
+                crate::asked::held(instance, editor, under);
+            }
             let opening = match with_parent(under, shell::opening).await {
                 Ok(opening) => opening,
                 Err(OpError::Canceled) => continue,
                 Err(_) => return,
             };
             let instance = opening.instance;
-            crate::asked::held(instance, editor, under);
-            if opened.replace(Some(instance)).is_some() {
-                self.push(Delivery::Ended(instance));
+            match opened.replace(Some(instance)) {
+                Some(_) => self.push(Delivery::Ended(instance)),
+                None => crate::asked::held(instance, editor, under),
             }
             self.push(Delivery::Open(opening));
             let wire = self.clone();
@@ -372,21 +375,18 @@ impl Shared {
 
 impl GuestEditor for OpenEditor {
     fn on_drop(&self) -> LocalFuture<()> {
-        let closed = self.instance.get().map(|instance| {
+        let instance = self.instance.get();
+        let closed = instance.map(|instance| {
             let (sender, closed) = oneshot();
             self.wire.push(Delivery::Close(instance, sender));
-            (instance, closed)
+            closed
         });
         let holding = self.holding.clone();
         let let_go = self.let_go.take().expect("an editor closes once");
         Box::pin(async move {
-            let instance = match closed {
-                Some((instance, closed)) => {
-                    closed.await;
-                    Some(instance)
-                }
-                None => None,
-            };
+            if let Some(closed) = closed {
+                closed.await;
+            }
             holding.cancel();
             let_go.await;
             if let Some(instance) = instance {
