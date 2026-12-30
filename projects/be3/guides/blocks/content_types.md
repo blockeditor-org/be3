@@ -126,7 +126,8 @@ How the model works:
   object is in, such as a position within what holds it, is a `Placed<T>` field, saved as a `T`
   is. `set_in_list` names the list it was made for and is refused once the object is in
   another. A move to another list gives the value there (`move_into(…).placing(FIELD, &value)`)
-  and is refused without; both land or neither. A merge takes the value from a side that has the
+  and is refused without; both land or neither. A move within a list gives none. What is `Placed` is decided before the type
+  is frozen, as a move names all such fields: later no field becomes one and none is added. A merge takes the value from a side that has the
   object in the list the merge has it in, and brings a removed holder back where the object has no
   other list with a value for it.
 - **Removing what holds its own kind** (`Document::removal`; `Change::remove` is for any other)
@@ -287,7 +288,8 @@ each replica refuses, by its bytes alone (`stored::sound_change`), one that hold
 value saving expects never to see: not one well-formed field, `Wire::Parts`, or
 messages and lists nested past 32 levels, which no register's type may be. Objects
 nest at most 30 deep: an insert or a move past that is refused, and what a merge or
-`Document::new` nests deeper is put behind the nearest object of its kind above it.
+`Document::new` nests deeper is put behind the nearest object of its kind above it, with its
+`Placed` values as they were.
 Loading refuses the same, and a field, key or item's id given twice.
 
 A type's format changes however it needs to until it is frozen, and then only by adding to it
