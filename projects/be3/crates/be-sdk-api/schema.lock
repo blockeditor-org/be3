@@ -1410,6 +1410,10 @@ struct InputInputReachArgs
 
 struct InputKeyboardLayoutsArgs
 
+struct InputOver
+  1 screen
+  2 pos
+
 struct InputReach
   1 keyboard
   2 middle_click_paste

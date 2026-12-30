@@ -369,6 +369,7 @@ struct HostView
   13 login_session
   14 version
   15 keeps_super
+  16 update
 
 struct HostWarmAppsArgs
 
@@ -606,6 +607,10 @@ enum TaskSaid
   2 Told
   3 Failed
   4 Ended
+
+enum Update
+  1 Reload
+  2 Page
 
 struct ViewRect
   1 min_x

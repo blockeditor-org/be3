@@ -759,6 +759,7 @@ enum SyncState
   3 Syncing
   4 Offline
   5 Failed
+  6 OtherBuild
 
 struct ThumbnailRead
   1 head
