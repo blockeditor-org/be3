@@ -1428,13 +1428,11 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
 }
 
 /// Closes the stack's connection as it stops, so whatever its worker waits on from the server
-/// fails at once, and has it make none more (`Line::down`).
+/// fails at once.
 pub(super) fn cut_off(shared: &Mutex<Shared>) {
-    let connection = {
-        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        held.stopping = true;
-        held.connection.take()
-    };
+    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    let connection = held.connection.take();
+    drop(held);
     if let Some(connection) = connection {
         connection.close();
     }
