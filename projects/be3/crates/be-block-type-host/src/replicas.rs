@@ -9950,15 +9950,18 @@ fn server_numbered<S: be_block_store::ObjectStore>(
     if through < journal.base.sequence || peer.base_numbered_here(block) {
         return false;
     }
-    // A base the server lacks (a seal still in the outbox) is not the server's order: a
-    // second made-up seal on it is marked offline, which is safe. The reconnect seal that
-    // sent the base holds every entry replayed through it, and the entries later ones count
-    // are numbered on this device.
-    if journal
-        .base
-        .commit
-        .is_some_and(|base| peer.pending_commits(block).contains(&base))
-    {
+    // A base the server lacks (a seal still in the outbox) may hold what its order does not, unless
+    // it is itself a seal through there of that order: the entries past it are the server's then.
+    let counts = be_block_commit::SealedThrough {
+        run: journal.run,
+        sequence: journal.base.sequence,
+        offline: false,
+    };
+    let foreign = |base: CommitId| {
+        peer.pending_commits(block).contains(&base)
+            && (peer.commits().get(base)).map_or(true, |base| base.sealed_through != Some(counts))
+    };
+    if journal.base.commit.is_some_and(foreign) {
         return false;
     }
     through <= numbered_by_server(&journal)
