@@ -8,40 +8,44 @@ use crate::database::{DatabaseRow, DatabaseValue};
 use crate::database_schema::DatabaseField;
 use be_block_content::Root;
 
-/// A column as a view names it: a field of its database's schema, or, shown the other way round,
-/// a field of `inverse_in`, another database whose rows link to this one's.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+/// A column as a view names it: a field of its database's schema, or one of a database that links
+/// to it, shown the other way round.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, grows)]
+pub enum ColumnRef {
+    Field(Uuid),
+    Inverse(InverseRef),
+}
+
+/// `field` of `database`, whose rows link to those of the one it is shown in.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
 #[schema(unfrozen)]
-pub struct ColumnRef {
+pub struct InverseRef {
+    #[schema(with = BlockRef)]
+    pub database: Uuid,
     pub field: Uuid,
-    #[schema(with = Option<BlockRef>)]
-    pub inverse_in: Option<Uuid>,
 }
 
 impl ColumnRef {
     pub fn inverse(database: Uuid, field: Uuid) -> Self {
-        Self {
-            field,
-            inverse_in: Some(database),
-        }
+        Self::Inverse(InverseRef { database, field })
     }
 
-    /// What the column goes by among the fields shown (`DatabaseField::id`). Never stored: of an
-    /// inverse it is made up from both ids.
+    /// What the column goes by among the fields shown (`DatabaseField::id`), and what a
+    /// view holds it hidden by. Of an inverse it is made up from both ids.
     pub fn id(self) -> Uuid {
-        let field = self.field.as_u128();
-        self.inverse_in.map_or(self.field, |database| {
-            Uuid::from_u128(database.as_u128().rotate_left(17) ^ field ^ 0x696e_7665_7273_6501)
-        })
+        match self {
+            Self::Field(field) => field,
+            Self::Inverse(InverseRef { database, field }) => Uuid::from_u128(
+                database.as_u128().rotate_left(17) ^ field.as_u128() ^ 0x696e_7665_7273_6501,
+            ),
+        }
     }
 }
 
 impl From<Uuid> for ColumnRef {
     fn from(field: Uuid) -> Self {
-        Self {
-            field,
-            inverse_in: None,
-        }
+        Self::Field(field)
     }
 }
 
@@ -57,8 +61,20 @@ pub enum SortDirection {
 #[derive(Clone, Copy, Debug, Default, Eq, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct DatabaseViewSort {
-    pub column: ColumnRef,
+    /// Always there, unless this build does not read it.
+    pub column: Option<ColumnRef>,
     pub direction: SortDirection,
+    #[schema(unknown)]
+    pub misread: Option<Misread>,
+}
+
+impl DatabaseViewSort {
+    /// What it sorts by, if this build reads it.
+    pub fn read(&self) -> Option<(ColumnRef, SortDirection)> {
+        self.column
+            .filter(|_| self.misread.is_none())
+            .map(|column| (column, self.direction))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
@@ -73,15 +89,16 @@ pub enum DatabaseViewKind {
     Calendar,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Schema)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen, grows)]
 pub enum FilterCondition {
     #[default]
     #[schema(default)]
     IsSet,
     IsEmpty,
-    Contains(String),
-    /// Of the filter's `values`.
+    /// Text that holds one of the filter's `values`, whatever its case.
+    Contains,
+    /// One of the filter's `values`.
     AnyOf,
     NoneOf,
     IsOpen,
@@ -103,12 +120,15 @@ pub fn holds(value: Option<&DatabaseValue>, wanted: &DatabaseValue) -> bool {
 pub struct FilterValue {
     /// Always there, unless this build does not read it.
     pub wanted: Option<DatabaseValue>,
+    #[schema(unknown)]
+    pub misread: Option<Misread>,
 }
 
 impl From<DatabaseValue> for FilterValue {
     fn from(value: DatabaseValue) -> Self {
         Self {
             wanted: Some(value),
+            misread: None,
         }
     }
 }
@@ -116,10 +136,11 @@ impl From<DatabaseValue> for FilterValue {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct ViewFilter {
+    /// Always there, unless this build does not read it.
     pub column: Option<ColumnRef>,
     pub condition: FilterCondition,
-    /// What `AnyOf` and `NoneOf` ask for, kept while another condition is chosen. One this build
-    /// does not read has them hide nothing.
+    /// What `AnyOf`, `NoneOf` and `Contains` ask for, kept while another condition is chosen. One
+    /// this build does not read has them hide nothing.
     pub values: List<FilterValue>,
     /// Why this build does not read all the filter is, if it does not: it hides nothing then.
     #[schema(unknown)]
@@ -145,23 +166,26 @@ impl ViewFilter {
             _ => false,
         };
         let unread = || self.values.iter().any(|held| held.wanted.is_none());
-        let held = || {
-            let mut wanted = self.values.iter().filter_map(|held| held.wanted.as_ref());
-            wanted.any(|wanted| holds(value, wanted))
+        let wanted = || self.values.iter().filter_map(|held| held.wanted.as_ref());
+        let held = || wanted().any(|wanted| holds(value, wanted));
+        let contained = || match value {
+            Some(DatabaseValue::String(text)) => {
+                let text = text.to_lowercase();
+                wanted().any(|wanted| match wanted {
+                    DatabaseValue::String(wanted) => text.contains(&wanted.to_lowercase()),
+                    _ => false,
+                })
+            }
+            _ => false,
         };
-        match &self.condition {
+        match self.condition {
             FilterCondition::IsSet => value.is_some(),
             FilterCondition::IsEmpty => value.is_none(),
             FilterCondition::AnyOf => unread() || held(),
             FilterCondition::NoneOf => unread() || !held(),
             FilterCondition::IsOpen => !closed(),
             FilterCondition::IsClosed => closed(),
-            FilterCondition::Contains(needle) => match value {
-                Some(DatabaseValue::String(text)) => {
-                    text.to_lowercase().contains(&needle.to_lowercase())
-                }
-                _ => false,
-            },
+            FilterCondition::Contains => unread() || contained(),
         }
     }
 
@@ -173,14 +197,16 @@ impl ViewFilter {
         )
     }
 
-    /// The edit that asks for `value` alone.
+    /// The edit that asks for `value` alone, and for what only a newer build reads.
     pub fn set_value(&self, filter: ObjectId, value: DatabaseValue) -> Edit {
-        let mut held = self.values.iter().map(|held| held.id);
+        let held = self.values.iter();
+        let mut held = held.filter(|held| held.misread != Some(Misread::Newer));
         let first = match held.next() {
-            Some(first) => FilterValue::WANTED.set(first, &Some(value)),
+            Some(first) => FilterValue::WANTED.set(first.id, &Some(value)),
             None => return Self::add_value(filter, value),
         };
-        held.map(Change::remove).chain([first]).collect()
+        let others = held.map(|held| Change::remove(held.id));
+        others.chain([first]).collect()
     }
 
     pub fn add_value(filter: ObjectId, value: DatabaseValue) -> Edit {
@@ -210,7 +236,8 @@ pub struct DatabaseView {
     pub scatter_x: Option<ColumnRef>,
     pub scatter_y: Option<ColumnRef>,
     pub filters: List<ViewFilter>,
-    pub hidden: Map<ColumnRef, bool>,
+    /// By `ColumnRef::id`, as a key is of no type that grows.
+    pub hidden: Map<Uuid, ColumnRef>,
     pub show_empty_groups: bool,
     pub calendar_start: Option<ColumnRef>,
     pub calendar_end: Option<ColumnRef>,
@@ -230,18 +257,26 @@ impl DatabaseView {
             .into()
     }
 
-    /// The edit that has `view` sort by `sort` alone, or by nothing.
-    pub fn set_sort(view: &DatabaseViewContent, sort: Option<DatabaseViewSort>) -> Edit {
-        let mut held = view.ids(ObjectId::ROOT, Self::SORTS).into_iter();
-        let first = sort.map(|sort| match held.next() {
-            Some(first) => vec![
-                DatabaseViewSort::COLUMN.set(first, &sort.column),
-                DatabaseViewSort::DIRECTION.set(first, &sort.direction),
-            ],
-            None => vec![Self::SORTS.insert(ObjectId::ROOT, Anchor::End, &sort).1],
+    /// The edit that has the view sort by `sort` first. Where that is the column it does already,
+    /// what it sorts by next stays; else that goes, but for what only a newer build reads.
+    pub fn set_sort(&self, sort: Option<(ColumnRef, SortDirection)>) -> Edit {
+        let first = self.sorts.iter().find(|held| held.read().is_some());
+        if let (Some(first), Some((column, direction))) = (first, sort)
+            && first.column == Some(column)
+        {
+            return DatabaseViewSort::DIRECTION.set(first.id, &direction).into();
+        }
+        let held = self.sorts.iter();
+        let held = held.filter(|held| held.misread != Some(Misread::Newer));
+        let chosen = sort.map(|(column, direction)| DatabaseViewSort {
+            column: Some(column),
+            direction,
+            misread: None,
         });
-        let gone = held.map(Change::remove);
-        gone.chain(first.into_iter().flatten()).collect()
+        let chosen = chosen.map(|sort| Self::SORTS.insert(ObjectId::ROOT, Anchor::End, &sort).1);
+        held.map(|held| Change::remove(held.id))
+            .chain(chosen)
+            .collect()
     }
 
     pub fn set_kind(kind: DatabaseViewKind) -> Edit {
@@ -253,8 +288,10 @@ impl DatabaseView {
     }
 
     pub fn set_hidden(column: ColumnRef, hidden: bool) -> Edit {
-        let hidden = hidden.then_some(&true);
-        Self::HIDDEN.put(ObjectId::ROOT, &column, hidden).into()
+        let hidden = hidden.then_some(&column);
+        Self::HIDDEN
+            .put(ObjectId::ROOT, &column.id(), hidden)
+            .into()
     }
 
     pub fn set_show_empty_groups(shown: bool) -> Edit {
@@ -284,12 +321,12 @@ impl DatabaseView {
     }
 
     pub fn add_filter(
-        column: Option<ColumnRef>,
+        column: ColumnRef,
         condition: FilterCondition,
         values: impl IntoIterator<Item = DatabaseValue>,
     ) -> (ObjectId, Edit) {
         let filter = ViewFilter {
-            column,
+            column: Some(column),
             condition,
             values: values.into_iter().map(FilterValue::from).collect(),
             misread: None,
@@ -298,8 +335,8 @@ impl DatabaseView {
         (id, change.into())
     }
 
-    pub fn set_filter_condition(filter: ObjectId, condition: &FilterCondition) -> Edit {
-        ViewFilter::CONDITION.set(filter, condition).into()
+    pub fn set_filter_condition(filter: ObjectId, condition: FilterCondition) -> Edit {
+        ViewFilter::CONDITION.set(filter, &condition).into()
     }
 
     pub fn remove_filter(filter: ObjectId) -> Edit {

@@ -7,7 +7,7 @@ use crate::database_view::ColumnRef;
 fn columns_hidden_on_both_sides_are_hidden_in_the_merge() {
     let source = Uuid::new_v4();
     let [shown, ours, theirs] = [(); 3].map(|()| ColumnRef::from(Uuid::new_v4()));
-    let inverse = ColumnRef::inverse(source, theirs.field);
+    let inverse = ColumnRef::inverse(source, theirs.id());
     let hide = |column| DatabaseView::set_hidden(column, true);
     let base = edited(&DatabaseViewContent::default(), [hide(shown)]);
 
@@ -19,12 +19,11 @@ fn columns_hidden_on_both_sides_are_hidden_in_the_merge() {
 
     assert_eq!(conflicts, 0);
     let hidden = merged.root().hidden;
-    let mut wanted = vec![(ours, true), (inverse, true)];
-    wanted.sort();
-    let held: Vec<_> = hidden
-        .iter()
-        .map(|(column, held)| (*column, *held))
-        .collect();
-    assert_eq!(held, wanted);
+    assert_eq!(hidden.len(), 2);
+    assert!(
+        [ours, inverse]
+            .iter()
+            .all(|column| hidden.get(&column.id()) == Some(column))
+    );
     assert_eq!(BlockContent::references(&merged), [source]);
 }

@@ -9,7 +9,7 @@ fn values_a_filter_takes_on_both_sides_are_all_asked_for() {
     let status = Uuid::new_v4();
     let [first, second, third] = [(); 3].map(|()| DatabaseValue::Enum(Uuid::new_v4()));
     let (id, filter) =
-        DatabaseView::add_filter(Some(status.into()), FilterCondition::AnyOf, [first.clone()]);
+        DatabaseView::add_filter(status.into(), FilterCondition::AnyOf, [first.clone()]);
     let base = edited(&DatabaseViewContent::default(), [filter]);
     let filter = |view: &DatabaseViewContent| view.read::<ViewFilter>(id).unwrap();
     let tick = |value: &DatabaseValue| ViewFilter::add_value(id, value.clone());
