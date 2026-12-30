@@ -137,8 +137,9 @@ impl Bench {
         for slab in 0..slabs.len() {
             let seen = damage.expand(REACH).intersect(EVERYWHERE);
             self.glass.keep(&mut encoder, &picture, &[seen]);
+            self.glass.halve(&mut encoder, &picture, &laid, &[seen]);
             self.glass
-                .draw(&mut encoder, &picture, &laid, slab, &[damage], &[seen]);
+                .draw(&mut encoder, &picture, &laid, slab, &[damage]);
         }
         let read = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,

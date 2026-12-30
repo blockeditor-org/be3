@@ -993,8 +993,8 @@ impl Glass {
     }
 
     /// Draws slab `slab` of `laid` over what `picture` holds, within `damage`, in whole pixels of
-    /// it, no part over another. What lies under the slab is drawn there and kept in `seen`, which is
-    /// as far around what is behind it shows through it there.
+    /// it, no part over another. What lies under the slab is drawn there, and kept and halved as far
+    /// around as what is behind it shows through it there.
     pub fn draw(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -1002,9 +1002,7 @@ impl Glass {
         laid: &Laid,
         slab: usize,
         damage: &[Rect],
-        seen: &[Rect],
     ) {
-        self.halve(encoder, picture, laid, seen);
         let parts = &laid.slabs[slab];
         if let Some(aside) = parts.softened {
             self.soften(encoder, picture, laid, slab, damage, aside);
@@ -1078,8 +1076,8 @@ impl Glass {
         }
     }
 
-    /// Halves what is kept of `areas` over and over.
-    fn halve(
+    /// Halves what is kept of `areas` over and over, for frost to read.
+    pub fn halve(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         picture: &Picture,

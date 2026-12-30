@@ -157,6 +157,8 @@ struct Kept {
     glazed: bool,
     /// Where it keeps none, in whole pixels, no part over another.
     stale: Vec<Rect>,
+    /// Whether all of it is halved for the slab's frost (`Glass::halve`).
+    halved: bool,
 }
 
 impl Kept {
@@ -245,7 +247,6 @@ impl Glazed {
         self.changed = (under.union(changed.under), glazed.union(changed.glazed));
         if !all {
             self.laid = None;
-            self.kept = self.kept.take().filter(|kept| !kept.glazed);
         }
     }
 
@@ -331,9 +332,11 @@ impl Glazed {
         let slab = slab.count() - 1;
         let known = self.kept.take().filter(|_| same);
         let still = known.is_some() && shared(&damage, &glazed).is_empty();
+        let everywhere = [whole];
         let nothing = |glazed| Kept {
             glazed,
             stale: vec![whole],
+            halved: false,
         };
         let mut kept = known
             .filter(|kept| still || !kept.glazed)
@@ -360,8 +363,13 @@ impl Glazed {
             let keeps = if roams { anew.clone() } else { shared(&anew, seen) };
             canvas.keep(&keeps);
             canvas.put_back(&without(&damage, &anew));
-            let kept = kept.but(spoilt, &keeps);
-            canvas.slab(slab, &damage, seen);
+            let halved = kept.halved && anew.is_empty();
+            let mut kept = kept.but(spoilt, &keeps);
+            kept.halved = halved || roams && kept.stale.is_empty();
+            if !halved {
+                canvas.halve(if kept.halved { &everywhere } else { seen });
+            }
+            canvas.slab(slab, &damage);
             if still {
                 canvas.keep(&damage);
                 nothing(true).but(Vec::new(), &damage)
@@ -446,7 +454,8 @@ impl Canvas<'_> {
             self.quads(run, steps, |at| &within[at].drawn);
             if let (Some(Step::Glass), Some(area)) = (steps.last(), within.last()) {
                 self.keep(&area.seen);
-                self.slab(run, &area.drawn, &area.seen);
+                self.halve(&area.seen);
+                self.slab(run, &area.drawn);
             }
             from += steps.len();
         }
@@ -479,10 +488,14 @@ impl Canvas<'_> {
         self.runs[run].paint(&mut self.picture.pass(self.encoder));
     }
 
-    fn slab(&mut self, slab: usize, shown: &[Rect], seen: &[Rect]) {
+    fn slab(&mut self, slab: usize, shown: &[Rect]) {
         let (picture, laid) = (self.picture, self.laid);
-        self.glass
-            .draw(self.encoder, picture, laid, slab, shown, seen);
+        self.glass.draw(self.encoder, picture, laid, slab, shown);
+    }
+
+    fn halve(&mut self, areas: &[Rect]) {
+        let (picture, laid) = (self.picture, self.laid);
+        self.glass.halve(self.encoder, picture, laid, areas);
     }
 
     fn keep(&mut self, areas: &[Rect]) {

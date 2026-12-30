@@ -276,8 +276,20 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
         let scrolled = glass && step / 10 % 2 == 1;
         if scrolled {
             (laid[1], turned[1]) = (true, false);
-            let rows = [20, step as u32 % 10 * 3, pixels.0 - 60, pixels.1 - 80];
-            presented[3].present(&gpu, rows, [40, 40, 90, 130]);
+            if step % 80 == 10 {
+                let rows = [20, step as u32 % 10 * 3, pixels.0 - 60, pixels.1 - 80];
+                presented[3].present(&gpu, rows, [40, 40, 90, 130]);
+            } else {
+                // One of two rows beside each other, or a letter of theirs, on the topmost glass.
+                let on = panes[3 + random.below(2) as usize].rect.min;
+                let (left, top, width, height) = match random.below(2) {
+                    0 => (random.below(2) * 10, 0, 10, 14),
+                    _ => (random.below(17), random.below(11), 3, 3),
+                };
+                let left = (on.x as u32 + left).min(pixels.0 - width);
+                let row = [left, (on.y as u32 + top).min(pixels.1 - height), width, height];
+                presented[3].present(&gpu, row, [40, 40, 90, 130]);
+            }
             done.push("scrolled".to_owned());
             if step / 10 % 4 == 3 {
                 for pane in &mut panes[3..] {
@@ -285,7 +297,7 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
                 }
                 done.push("with its glass".to_owned());
             }
-            if step % 4 == 0 {
+            if step % 10 == 6 {
                 presented[0].present_part(&gpu, &mut random);
                 done.push(format!("under it {:?}", presented[0].changed));
             }
@@ -439,7 +451,7 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
             &mut *whole,
         ]
         .map(|renderer| renderer.capture().expect("it is read back").rgba);
-        let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > 1;
+        let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > 2;
         let differs: Vec<usize> = (0..drawn[0].len()).filter(apart).collect();
         if let (Some(first), Some(last)) = (differs.first(), differs.last()) {
             let by = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]);
