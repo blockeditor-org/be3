@@ -1,4 +1,5 @@
 use super::*;
+use be_type_database::database::Made;
 
 fn held(data: Data) -> Vec<Rc<DatabaseRow>> {
     let rows = data.rows;
@@ -18,9 +19,12 @@ fn changed_by_an_edit(count: usize, kind: DatabaseViewKind) -> (usize, usize) {
     let rows: Edit = (0..count)
         .flat_map(|index| {
             let named = DatabaseValue::String(format!("Row {index}"));
-            Database::add_row(vec![(status, DatabaseValue::Enum(todo)), (name, named)])
-                .1
-                .0
+            Database::add_row(
+                Made::default(),
+                vec![(status, DatabaseValue::Enum(todo)), (name, named)],
+            )
+            .1
+            .0
         })
         .collect();
     let database = fixture.database;

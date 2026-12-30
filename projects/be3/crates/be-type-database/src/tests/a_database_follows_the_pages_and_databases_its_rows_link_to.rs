@@ -11,7 +11,7 @@ fn a_database_follows_the_pages_and_databases_its_rows_link_to() {
         database: projects,
         row: Uuid::new_v4(),
     };
-    let (row, add) = Database::add_row([(field, CellValue::Links(vec![link]))]);
+    let (row, add) = Database::add_row(Made::default(), [(field, CellValue::Links(vec![link]))]);
     let content = edited(
         &DatabaseContent::new(&Database::with_schema(schema)),
         [add, Database::set_page(row, Some(page))],
