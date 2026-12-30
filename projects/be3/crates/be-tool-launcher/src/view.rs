@@ -243,7 +243,6 @@ pub(crate) fn stage_text(stage: &Stage) -> String {
         Stage::Downloading { done, total } => {
             format!("Downloading {} of {}", megabytes(*done), megabytes(*total))
         }
-        Stage::Removing(_) => "Waiting for Android to remove the installed build".to_owned(),
         Stage::Waiting(_) | Stage::Installing(_) => "Waiting for Android to install it".to_owned(),
     }
 }

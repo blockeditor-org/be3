@@ -63,10 +63,6 @@ impl Device for Phone {
         )
     }
 
-    fn uninstall(&self, package: &str) -> Result<(), String> {
-        tell(jni_str!("uninstall"), &[package])
-    }
-
     fn open(&self, package: &str) -> Result<(), String> {
         tell(jni_str!("open"), &[package])
     }
@@ -120,9 +116,9 @@ fn hear(event: Event) {
 pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeAsked(
     _env: EnvUnowned<'_>,
     _: JClass<'_>,
-    asked: jint,
+    session: jint,
 ) {
-    hear(Event::Asked(asked));
+    hear(Event::Asked(session));
 }
 
 // unsafe(ffi)
@@ -130,9 +126,9 @@ pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeAsked(
 pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeUnasked(
     _env: EnvUnowned<'_>,
     _: JClass<'_>,
-    asked: jint,
+    session: jint,
 ) {
-    hear(Event::Unasked(asked));
+    hear(Event::Unasked(session));
 }
 
 // unsafe(ffi)
@@ -140,14 +136,14 @@ pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeUnasked(
 pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeAnswered(
     _env: EnvUnowned<'_>,
     _: JClass<'_>,
-    asked: jint,
-    done: jboolean,
+    session: jint,
+    installed: jboolean,
     error: JString<'_>,
 ) {
-    let answer = match (done, error.is_null()) {
-        (true, _) => Answer::Done,
+    let answer = match (installed, error.is_null()) {
+        (true, _) => Answer::Installed,
         (false, true) => Answer::Declined,
         (false, false) => Answer::Failed(error.to_string()),
     };
-    hear(Event::Answered(asked, answer));
+    hear(Event::Answered(session, answer));
 }

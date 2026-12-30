@@ -2,7 +2,6 @@ package com.be3.launcher;
 
 import android.app.PendingIntent;
 import android.content.Intent;
-import android.content.IntentSender;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -15,7 +14,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.MessageDigest;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public final class LauncherActivity extends BeuiActivity {
     private static final int COPY_BUFFER_BYTES = 64 * 1024;
@@ -24,8 +22,6 @@ public final class LauncherActivity extends BeuiActivity {
     static volatile boolean runs;
     /** The activity that is seen: Android lets no other start one. */
     static volatile LauncherActivity seen;
-
-    private static final AtomicInteger removals = new AtomicInteger();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -81,18 +77,6 @@ public final class LauncherActivity extends BeuiActivity {
         } catch (Exception error) {
             abandonSessions(installer);
             return "Could not install it: " + error.getMessage();
-        }
-    }
-
-    /** Has Android remove `name`, with its data. */
-    public String uninstall(String name) {
-        try {
-            int removal = -removals.incrementAndGet();
-            nativeAsked(removal);
-            getPackageManager().getPackageInstaller().uninstall(name, answer(removal));
-            return null;
-        } catch (Exception error) {
-            return "Could not remove it: " + error;
         }
     }
 
@@ -152,23 +136,16 @@ public final class LauncherActivity extends BeuiActivity {
                 session.fsync(out);
             }
             nativeAsked(id);
-            session.commit(answer(id));
+            // Android fills in what came of it, so the intent is mutable, and names its receiver.
+            PendingIntent answer = PendingIntent.getBroadcast(this, id, new Intent(this, InstallerAnswer.class),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+            session.commit(answer.getIntentSender());
         }
     }
 
-    /**
-     * What Android answers through. It fills in what came of it, so the intent is mutable, and names
-     * its receiver.
-     */
-    private IntentSender answer(int asked) {
-        Intent answer = new Intent(this, InstallerAnswer.class).putExtra(InstallerAnswer.ASKED, asked);
-        return PendingIntent.getBroadcast(this, asked, answer,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE).getIntentSender();
-    }
+    private static native void nativeAsked(int session);
 
-    private static native void nativeAsked(int asked);
+    static native void nativeUnasked(int session);
 
-    static native void nativeUnasked(int asked);
-
-    static native void nativeAnswered(int asked, boolean done, String error);
+    static native void nativeAnswered(int session, boolean installed, String error);
 }

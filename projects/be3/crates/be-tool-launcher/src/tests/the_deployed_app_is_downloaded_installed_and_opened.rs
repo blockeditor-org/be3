@@ -18,7 +18,7 @@ fn the_deployed_app_is_downloaded_installed_and_opened() {
     );
 
     phone.android.hold(App::Host.package(), b"the app");
-    phone.answer(Answer::Done);
+    phone.answer(Answer::Installed);
     phone.until(|model| stage(model).is_none());
     assert_eq!(phone.caption(App::Host), "The deployed build");
     assert!(!phone.test.shown(&button(App::Host, "install")));

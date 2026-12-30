@@ -74,11 +74,11 @@ pub(crate) enum Standing {
     },
 }
 
-/// What came of asking the device to install or to remove an app.
+/// What came of asking the device to install an app.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) enum Answer {
-    Done,
+    Installed,
     Declined,
     Failed(String),
 }
@@ -111,15 +111,13 @@ pub(crate) enum Stage {
     },
     /// Downloaded while nobody saw the launcher, from where Android lets it ask nothing.
     Waiting(PathBuf),
-    /// Another build is installed, whose data this one may not read, so it goes first.
-    Removing(PathBuf),
     Installing(PathBuf),
 }
 
 impl Stage {
     /// Whether the device was asked. It may never answer, so it can be asked again.
     pub(crate) fn asked(&self) -> bool {
-        matches!(self, Self::Removing(_) | Self::Installing(_))
+        matches!(self, Self::Installing(_))
     }
 }
 
@@ -255,7 +253,7 @@ impl Apps {
         match self.work.get_untracked() {
             Some(Work {
                 app: asked,
-                stage: Stage::Installing(apk) | Stage::Removing(apk),
+                stage: Stage::Installing(apk),
                 asked: Some(_),
                 ..
             }) if asked == app => return self.ask(apk),
@@ -299,23 +297,17 @@ impl Apps {
         let Some(work) = self.work.get_untracked() else {
             return;
         };
-        let held = untrack(|| self.installed(work.app));
-        let removes = work.app == App::Build && held.is_some_and(|held| held != work.sha256);
         self.work.set(Some(Work {
-            stage: match removes {
-                true => Stage::Removing(apk.clone()),
-                false => Stage::Installing(apk.clone()),
-            },
+            stage: Stage::Installing(apk.clone()),
             asked: None,
             ..work.clone()
         }));
         self.tasks.value().background_if(move |tasks| {
-            let (device, package) = (tasks.device(), work.app.package());
-            let asked = match removes {
-                true => device.uninstall(package),
-                false => device.install(&apk, package, work.app.certificate()),
-            };
-            (asked.err()).map(|error| tasks::Event::Apps(Event::Refused(error)))
+            let (package, certificate) = (work.app.package(), work.app.certificate());
+            match tasks.device().install(&apk, package, certificate) {
+                Ok(()) => None,
+                Err(error) => Some(tasks::Event::Apps(Event::Refused(error))),
+            }
         });
     }
 
@@ -351,7 +343,7 @@ impl Apps {
             Event::Downloaded(Ok(apk)) => self.ask_once_seen(apk),
             Event::Unasked(asked) => {
                 if let Some(Work {
-                    stage: Stage::Installing(apk) | Stage::Removing(apk),
+                    stage: Stage::Installing(apk),
                     asked: Some(last),
                     ..
                 }) = self.work.get_untracked()
@@ -377,15 +369,7 @@ impl Apps {
             return self.look();
         };
         match answer {
-            Answer::Done => {
-                if let Stage::Removing(apk) = work.stage {
-                    self.installed.update(|installed| {
-                        if let Some(installed) = installed {
-                            installed.remove(&work.app);
-                        }
-                    });
-                    return self.ask(apk);
-                }
+            Answer::Installed => {
                 self.work.set(None);
                 self.installed.update(|installed| {
                     let installed = installed.get_or_insert_default();
@@ -397,7 +381,7 @@ impl Apps {
                 });
             }
             Answer::Declined => self.work.set(None),
-            Answer::Failed(error) => self.fail(format!("Android refused: {error}")),
+            Answer::Failed(error) => self.fail(format!("Android did not install it: {error}")),
         }
     }
 
