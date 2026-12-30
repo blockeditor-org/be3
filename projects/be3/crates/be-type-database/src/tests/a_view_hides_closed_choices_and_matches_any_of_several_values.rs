@@ -19,7 +19,7 @@ fn a_view_hides_closed_choices_and_matches_any_of_several_values() {
             DatabaseSchema::set_option_closed(done, true),
             DatabaseSchema::set_option_icon(done, ChoiceIcon::Done),
             DatabaseSchema::set_option_color(done, ChoiceColor::Blue),
-            DatabaseSchema::set_default_option(status, Some(backlog)),
+            DatabaseSchema::set_default(status, Some(DatabaseValue::Enum(backlog))),
             DatabaseSchema::move_enum_option(status, review, None),
         ],
     );
