@@ -17,16 +17,16 @@ use crate::members::{Members, NamesRead};
 use be_host_grants::published::Published;
 use be_host_stack::Device;
 
-/// Counts every instance that came or went, in any app: what the host looks at to know the
+/// Counts every instance that came or went, in any app, and every change of which only preview: what the host looks at to know the
 /// blocks editors show may have changed (`roles_revision`).
 static ROLES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// How many instances ever came or went.
+/// How many instances ever came or went, or became a preview or an editor.
 pub fn roles_revision() -> u64 {
     ROLES.load(std::sync::atomic::Ordering::Acquire)
 }
 
-fn roles_changed() {
+pub(crate) fn roles_changed() {
     ROLES.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
 }
 
