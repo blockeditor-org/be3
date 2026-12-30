@@ -2185,6 +2185,9 @@ impl Session<'_> {
         if std::mem::replace(&mut self.line, Line::None).is_up() {
             self.replicas.disconnected();
         }
+        // Whichever comes first, this or whoever stopped it: what is asked of the server ends as the
+        // connection closes, and no sooner.
+        cut_off(self.shared);
         shared_offline(self.shared);
         self.peer.detach();
     }
@@ -2194,6 +2197,7 @@ impl Session<'_> {
     fn waits(&self) -> bool {
         !self.uploads.is_empty()
             || !self.served.is_empty()
+            || self.tasks.0.finishing.get() > 0
             || !self.wanted.after_closing.is_empty()
             || !self.tasks.0.outbox.borrow().put_back.is_empty()
             || self.replicas.ordering()
@@ -3683,12 +3687,9 @@ pub(crate) fn not_done(shared: &Mutex<Shared>, asked: Option<(&str, &str)>, sent
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .stopping;
-    if let Some(asked) = asked.filter(|_| stopping) {
-        tell_not_done(asked, sent);
-    }
-}
-
-pub(crate) fn tell_not_done((what, done): (&str, &str), sent: bool) {
+    let Some((what, done)) = asked.filter(|_| stopping) else {
+        return;
+    };
     let how = match sent {
         true => "may not have been",
         false => "was not",
@@ -4535,11 +4536,14 @@ async fn apply(
                     "an open block's content is replaced only whole".to_owned(),
                 )),
                 true => {
-                    if let Err(why) = replicas.replace(block, content.bytes) {
-                        refused(format!(
-                            "{} was not changed. {why}",
-                            named_block(peer, block)
-                        ));
+                    let named = named_block(peer, block);
+                    match replicas.replace(block, content.bytes) {
+                        Ok(replaced) => tasks.spawn(async move {
+                            if !replaced.await {
+                                refused(format!("{named} was not changed."));
+                            }
+                        }),
+                        Err(why) => refused(format!("{named} was not changed. {why}")),
                     }
                     Ok(())
                 }
@@ -5177,6 +5181,8 @@ pub(super) struct Tasks {
     starting: Arc<std::sync::atomic::AtomicUsize>,
     contacts: Arc<tokio::sync::Mutex<()>>,
     outbox: std::rc::Rc<std::cell::RefCell<Outbox>>,
+    /// The tasks the stack stops only after (`finish`).
+    finishing: std::rc::Rc<std::cell::Cell<usize>>,
     /// Counts the drains of the outbox that ended, for what waits on one (`sent`).
     drained: std::rc::Rc<tokio::sync::watch::Sender<u64>>,
     /// Stops the task following the account's storage, while one does.
@@ -5238,6 +5244,7 @@ impl Tasks {
                 starting,
                 contacts,
                 outbox,
+                finishing: Default::default(),
                 drained: std::rc::Rc::new(tokio::sync::watch::Sender::new(0)),
                 storage: Default::default(),
             },
@@ -5450,6 +5457,16 @@ impl Tasks {
             })
             .await;
             let _ = finished.send(());
+        });
+    }
+
+    /// Runs `task`, which a person asked for, beside the loop: a stack that stops finishes it first.
+    pub(super) fn finish(&self, task: impl Future<Output = ()> + 'static) {
+        let finishing = std::rc::Rc::clone(&self.finishing);
+        finishing.set(finishing.get() + 1);
+        self.spawn(async move {
+            task.await;
+            finishing.set(finishing.get() - 1);
         });
     }
 

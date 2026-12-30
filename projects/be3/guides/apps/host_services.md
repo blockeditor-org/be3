@@ -158,10 +158,11 @@ Notes on particular calls:
   blocks); any other `since` is answered whole, so two history panels of one
   block in one instance get whole pages.
   Restoring keeps the state it replaced: the lease holder seals it as a
-  "Before restoring" bookmark first (`Replicas::bookmark`), again if more was typed
-  meanwhile (`Replicas::edits`), and the replica
-  stashes what it showed under the restore, which the order takes as a
-  barrier; history never prunes a stash. An edit the server was sent and had not
+  "Before restoring" bookmark first (`Replicas::bookmark`), or the restore is refused, and the
+  replica stashes what it holds by then, which the restore names as what it `replaced`
+  (`Entry::Reload`) and the order takes as a barrier. The next seal takes that stash as its second
+  parent and is pinned, so the server prunes neither; a listing shows the stash as a version of its
+  own where it holds more than the versions beside it. An edit the server was sent and had not
   answered as the connection dropped would be left out of the bookmark, so a restore
   is refused until the server is back (`Replicas::replace`, `Replicas::in_doubt`).
 - Notifications to a block's members who have no connection open

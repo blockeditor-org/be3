@@ -533,7 +533,8 @@ enum Slot<C> {
 /// (`Replica::submit_reloads`).
 struct PendingReload {
     commit: CommitId,
-    restart: bool,
+    /// `Entry::Reload::replaced`.
+    replaced: Option<CommitId>,
     /// Its `BaseState`, encoded.
     state: Vec<u8>,
     reply: Option<RequestId>,
@@ -617,7 +618,7 @@ enum Then {
     Reload {
         op: SessionOp,
         commit: CommitId,
-        restart: bool,
+        replaced: Option<CommitId>,
         state: Vec<u8>,
     },
     /// The content of a seal this replica takes whole (`take_heard_seal`).
@@ -698,7 +699,7 @@ enum AfterStash<C> {
     /// The server's order, before a merge (`Ordered`): it then asks how the head relates to
     /// that.
     Ordered { through: u64 },
-    /// What this replica had not seen sealed, kept before its replacement: the replacement is
+    /// What this replica held, kept before its replacement: the replacement is
     /// stashed on top of it.
     Unsaved {
         content: C,
@@ -706,6 +707,7 @@ enum AfterStash<C> {
     },
     /// The replacement, stashed: the order takes it as a barrier.
     Replacement {
+        replaced: CommitId,
         state: Vec<u8>,
         reply: Option<RequestId>,
     },
@@ -3414,9 +3416,9 @@ where
             Then::Reload {
                 op,
                 commit,
-                restart,
+                replaced,
                 state,
-            } => self.reloaded(op, commit, restart, state, next()),
+            } => self.reloaded(op, commit, replaced, state, next()),
             Then::Sealed(seal) => {
                 let mut content = next();
                 self.seal_read_retry.settled();
@@ -4076,7 +4078,7 @@ where
                 self.sealing = false;
                 self.seal_failed();
                 if let Some(id) = reply {
-                    self.reply(id, Answer::Sealed);
+                    self.reply(id, Answer::Sealed(false));
                 }
             }
             AfterPublish::Merged { .. } => self.merge_waits(),
@@ -4115,14 +4117,14 @@ where
                 if let Some(sealing) = rest {
                     self.jobs.push_front(Job::Seal { sealing, reply });
                 } else if let Some(id) = reply {
-                    self.reply(id, Answer::Sealed);
+                    self.reply(id, Answer::Sealed(true));
                 }
                 // The restart names the seal (its base) and carries its state: every replica
                 // carries what the order numbered after the seal over it (`carried_from_seal`),
                 // so it goes on whatever seal it came due on.
                 if rest.is_none() && self.restart_due() {
                     let state = self.sealed_state.clone();
-                    self.submit_reload(head, true, state, None, through);
+                    self.submit_reload(head, None, state, None, through);
                 }
             }
             // The order waited for it (`sealing_out`), so it holds all this replica applied.
@@ -4170,7 +4172,7 @@ where
                 // A boundary's seal would be made again from any number the order is at.
                 self.seal_refused_at = Some(rest.map_or(through, |_| self.applied));
                 if let Some(id) = reply {
-                    self.reply(id, Answer::Sealed);
+                    self.reply(id, Answer::Sealed(false));
                 }
             }
             AfterPublish::Merged { onto, through, .. } => {
@@ -4207,7 +4209,7 @@ where
             AfterPublish::Seal { reply, .. } => {
                 self.sealing = false;
                 if let Some(id) = reply {
-                    self.reply(id, Answer::Sealed);
+                    self.reply(id, Answer::Sealed(false));
                 }
             }
             // The head moved again under the merge: merge once more.
@@ -4260,12 +4262,20 @@ where
                 self.stash(
                     Some(commit),
                     written,
-                    AfterStash::Replacement { state, reply },
+                    AfterStash::Replacement {
+                        replaced: commit,
+                        state,
+                        reply,
+                    },
                 );
             }
-            AfterStash::Replacement { state, reply } => {
+            AfterStash::Replacement {
+                replaced,
+                state,
+                reply,
+            } => {
                 let applied = self.applied;
-                self.submit_reload(commit, false, state, reply, applied);
+                self.submit_reload(commit, Some(replaced), state, reply, applied);
             }
             AfterStash::Keep => {
                 self.submit_entry(Entry::Keep { commit }, false, None);
@@ -4356,8 +4366,8 @@ where
             .filter_map(
                 |(sealed, entry)| match Submitted::decode(&entry.payload)?.entry {
                     Entry::Reload {
-                        restart, commit, ..
-                    } if !restart || sealed < entry.base => Some(commit),
+                        replaced, commit, ..
+                    } if replaced.is_some() || sealed < entry.base => Some(commit),
                     _ => None,
                 },
             )
@@ -4646,14 +4656,15 @@ where
                         }
                     }
                     Entry::Reload {
-                        restart: true,
                         commit,
+                        replaced: None,
                         state,
-                        ..
                     } => self.replay_restart(commit, state, op.base, sequence),
-                    Entry::Reload { commit, state, .. } => {
-                        self.replay_replacement(commit, state, sequence);
-                    }
+                    Entry::Reload {
+                        commit,
+                        replaced: Some(replaced),
+                        state,
+                    } => self.replay_replacement(commit, replaced, state, sequence),
                     Entry::Keep { commit } => self.keep_stash(commit),
                 }
             }
@@ -4695,7 +4706,13 @@ where
     }
 
     /// Replays a replacement as applying it does (`reloaded`).
-    fn replay_replacement(&mut self, commit: CommitId, state: Payload, sequence: u64) {
+    fn replay_replacement(
+        &mut self,
+        commit: CommitId,
+        replaced: CommitId,
+        state: Payload,
+        sequence: u64,
+    ) {
         if let Some((_, content)) = self.replayed_reload(commit, state, sequence) {
             self.confirmed = content;
         }
@@ -4704,7 +4721,7 @@ where
         self.replaced_at = sequence;
         self.history.clear();
         self.lacking.replaced();
-        self.keep_stash(commit);
+        self.keep_stash(replaced);
     }
 
     /// The content of the commit a reload in the journal names, afresh and under the session
@@ -4859,10 +4876,10 @@ where
             }
             Entry::Reload {
                 commit,
-                restart,
+                replaced,
                 state,
             } => {
-                if restart && self.sealed_past(commit, op.base) {
+                if replaced.is_none() && self.sealed_past(commit, op.base) {
                     return self.restart_superseded(&op);
                 }
                 // Read before the entry was let through (`missing_parts`). One longer than
@@ -4878,7 +4895,7 @@ where
                     Then::Reload {
                         op,
                         commit,
-                        restart,
+                        replaced,
                         state,
                     },
                 );
@@ -5045,11 +5062,12 @@ where
         &mut self,
         op: SessionOp,
         commit: CommitId,
-        restart: bool,
+        replaced: Option<CommitId>,
         state: Vec<u8>,
         content: C,
     ) {
         let mut content = content;
+        let restart = replaced.is_none();
         let mine = op.id.origin == self.origin;
         let shown = self.leave_shown(!restart);
         // A restart's state is its seal's, which the content it loads afresh does not take: it
@@ -5137,7 +5155,9 @@ where
             }
             // It drops what was made on the content it replaced.
             self.shown_before.clear();
-            self.keep_stash(commit);
+            if let Some(replaced) = replaced {
+                self.keep_stash(replaced);
+            }
         }
         // A barrier landed: what was refused for being beneath it goes now.
         if self.merge_retry.at.take().is_some() && self.is_holder() {
@@ -5157,7 +5177,11 @@ where
     }
 
     fn restarting(&self) -> bool {
-        !self.reloading.is_empty() || self.reloads_putting.iter().any(|reload| reload.restart)
+        !self.reloading.is_empty()
+            || self
+                .reloads_putting
+                .iter()
+                .any(|reload| reload.replaced.is_none())
     }
 
     fn reconcile_once_restarted(&mut self) {
@@ -5173,8 +5197,9 @@ where
     /// too, it could be sealed and land twice.
     fn drop_restarts(&mut self) {
         self.pending
-            .retain(|sent| !matches!(sent.entry, Entry::Reload { restart: true, .. }));
-        self.reloads_putting.retain(|reload| !reload.restart);
+            .retain(|sent| !matches!(sent.entry, Entry::Reload { replaced: None, .. }));
+        self.reloads_putting
+            .retain(|reload| reload.replaced.is_some());
         self.reloading.clear();
         self.reconcile_once_restarted();
     }
@@ -5589,14 +5614,14 @@ where
     fn submit_reload(
         &mut self,
         commit: CommitId,
-        restart: bool,
+        replaced: Option<CommitId>,
         state: Vec<u8>,
         reply: Option<RequestId>,
         through: u64,
     ) {
         let reload = PendingReload {
             commit,
-            restart,
+            replaced,
             state: self.base_state(state, None, self.applied),
             reply,
             through,
@@ -5626,14 +5651,14 @@ where
     fn submit_reload_entry(&mut self, reload: PendingReload, state: Payload) {
         let PendingReload {
             commit,
-            restart,
+            replaced,
             reply,
             through,
             ..
         } = reload;
         let entry = Entry::Reload {
             commit,
-            restart,
+            replaced,
             state: state.clone(),
         };
         let local = self.entry_through();
@@ -5653,7 +5678,7 @@ where
             .encode(),
         };
         let id = submission.id;
-        if restart {
+        if replaced.is_none() {
             self.reloading.push(id);
         }
         self.pending.push_back(Sent {
@@ -6399,10 +6424,15 @@ where
                 ..
             })
         );
-        let landing = self
-            .pending
-            .iter()
-            .any(|sent| matches!(sent.entry, Entry::Reload { restart: false, .. }));
+        let landing = self.pending.iter().any(|sent| {
+            matches!(
+                sent.entry,
+                Entry::Reload {
+                    replaced: Some(_),
+                    ..
+                }
+            )
+        });
         if !queued && !waiting && !landing {
             self.replacing_from = None;
         }
@@ -7009,7 +7039,8 @@ where
         {
             self.sealing = false;
             if let Some(id) = reply {
-                self.reply(id, Answer::Sealed);
+                let settled = !self.is_holder() || sealing == Sealing::Due && !self.owes();
+                self.reply(id, Answer::Sealed(settled));
             }
             return;
         }
@@ -7017,7 +7048,7 @@ where
             self.sealing = false;
             self.error(DIVERGED);
             if let Some(id) = reply {
-                self.reply(id, Answer::Sealed);
+                self.reply(id, Answer::Sealed(false));
             }
             return;
         }
@@ -7061,7 +7092,7 @@ where
         );
     }
 
-    /// Replaces the content outright: what this replica has not seen sealed is stashed, the
+    /// Replaces the content outright: what this replica holds, sealed or not, is stashed, the
     /// replacement is stashed on top of it, and the order takes it as a barrier, so it wins over
     /// whatever was based before it. Every replica then shows it.
     fn replace(&mut self, content: C, reply: Option<RequestId>) {
@@ -7072,8 +7103,8 @@ where
             }
             return self.replace_settled();
         }
-        // What it replaces stays in history: its unsaved work, and the head, which only a
-        // holder's seal would otherwise keep (`Replicas::bookmark`).
+        // What it replaces stays in history, its unsaved work with it: the next seal keeps it, and
+        // the head it was made on.
         let kept = self.unheld().clone();
         let kept = self.written(&kept);
         self.stash(self.base, kept, AfterStash::Unsaved { content, reply });
@@ -7584,8 +7615,11 @@ impl<C: LiveEdit + Clone> Replaying<'_, C> {
     fn reloads(&self, entry: &be_sdk_type_api::JournalEntry, ordered: &Entry) -> Option<CommitId> {
         match ordered {
             Entry::Reload {
-                commit, restart, ..
-            } if !restart || self.origin.0 == Some(*commit) || self.origin.1 < entry.base => {
+                commit, replaced, ..
+            } if replaced.is_some()
+                || self.origin.0 == Some(*commit)
+                || self.origin.1 < entry.base =>
+            {
                 Some(*commit)
             }
             _ => None,
@@ -7637,7 +7671,9 @@ impl<C: LiveEdit + Clone> Replaying<'_, C> {
                     content.apply(&operation);
                     self.log.push((entry.sequence, operation));
                 }
-                Entry::Reload { restart, state, .. } => {
+                Entry::Reload {
+                    replaced, state, ..
+                } => {
                     let Some(commit) = reloads else {
                         continue;
                     };
@@ -7645,6 +7681,7 @@ impl<C: LiveEdit + Clone> Replaying<'_, C> {
                     let mut at_seal = fresh.clone();
                     let state = self.read(state).await?.unwrap_or_default();
                     self.adopt(&mut at_seal, &state).await?;
+                    let restart = replaced.is_none();
                     *content = match restart {
                         true => {
                             let numbered = self

@@ -581,6 +581,8 @@ struct Unanswered {
     publishing: Arc<Publishing>,
     /// What the block was defined as when it asked (`defined`).
     defined: Option<be_block_content::Entries>,
+    /// Whether it is the bookmark its replica was asked for (`Replicas::bookmark_asked`).
+    bookmark: bool,
 }
 
 /// A submission refused for a key this device does not hold yet (`ClientError::Locked`): its
@@ -5194,7 +5196,7 @@ impl<H: Host> Replicas<H> {
         &mut self,
         block: Uuid,
         change: Change,
-    ) -> Option<impl Future<Output = Option<Changed>> + 'static> {
+    ) -> Option<impl Future<Output = Option<Changed>> + use<H>> {
         let answered = self.change_owed(block, change)?;
         Some(async move {
             let outcome = answered.await.ok()?;
@@ -5273,28 +5275,42 @@ impl<H: Host> Replicas<H> {
         self.wait(ctx, ticket, answered).await.ok().flatten()
     }
 
-    /// Replaces all `block` holds with `bytes`, and answers once the server has it; or why not:
-    /// what is replaced while `in_doubt` would lose the edit in doubt.
+    /// Replaces all `block` holds with `bytes`, and answers whether it did once the server has it;
+    /// or why not: what is replaced while `in_doubt` would lose the edit in doubt.
     pub fn replace(
         &mut self,
         block: Uuid,
         bytes: Vec<u8>,
-    ) -> Result<impl Future<Output = ()> + use<H>, &'static str> {
+    ) -> Result<impl Future<Output = bool> + use<H>, &'static str> {
         if self.in_doubt(block) {
             return Err(UNANSWERED);
         }
-        let replaced = self.change_owed(block, Change::Replace(bytes));
+        let replaced = self.change_answered(block, Change::Replace(bytes));
         Ok(async move {
-            if let Some(replaced) = replaced {
-                let _ = replaced.await;
+            match replaced {
+                Some(replaced) => matches!(replaced.await, Some(Changed::Made)),
+                None => false,
             }
         })
     }
 
-    /// Seals what `block` holds as the bookmark `label`, already saved or not, and answers once
-    /// that is done: restoring a revision keeps the state it replaces this way.
-    pub fn bookmark(&mut self, block: Uuid, label: &str) -> impl Future<Output = ()> + use<H> {
-        self.sealed(block, Seal::Bookmark(label.to_owned()))
+    /// Seals what `block` holds as the bookmark `label`, already saved or not, and answers whether
+    /// that is done: restoring a revision keeps the state it replaces this way. Where another
+    /// device holds the lease, or this one is yet to join and holds only what is saved, there is
+    /// nothing to seal here, and the replacement alone keeps what it replaces.
+    pub fn bookmark(&mut self, block: Uuid, label: &str) -> impl Future<Output = bool> + use<H> {
+        let ready = self.ready_to_seal(block);
+        let sealed = ready.then(|| self.seal_answered(block, Seal::Bookmark(label.to_owned())));
+        async move {
+            match sealed {
+                None => true,
+                Some(None) => false,
+                Some(Some(sealed)) => match sealed.await {
+                    Ok(outcome) => outcome.decode().unwrap_or(false),
+                    Err(_) => false,
+                },
+            }
+        }
     }
 
     /// `seal_later`, driving the replicas until that is done: for a caller with nothing else to do
@@ -5558,17 +5574,14 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    /// The label of the bookmark `replica` was asked for, which what it publishes takes.
-    fn take_bookmark(&mut self, replica: ReplicaId) -> Option<String> {
+    /// The bookmark `replica` was asked for, which what it publishes is until one is published.
+    fn bookmark_asked(&mut self, replica: ReplicaId) -> Option<&mut Seal> {
         let asked = self.asked.values_mut();
         let mut seals = asked.filter_map(|(to, asked)| match asked {
             Asked::Seal(seal @ Seal::Bookmark(_)) if *to == replica => Some(seal),
             _ => None,
         });
-        match std::mem::replace(seals.next()?, Seal::Forced) {
-            Seal::Bookmark(label) => Some(label),
-            Seal::Owed | Seal::Forced => None,
-        }
+        seals.next()
     }
 
     /// Asks `replica` to seal once a flush answered with its edits unsealed (`flushed`) and it
@@ -5655,6 +5668,7 @@ impl<H: Host> Replicas<H> {
             reply,
             publishing,
             defined,
+            bookmark,
         } = unanswered;
         let delivered = self.modules.generation(module) == generation;
         if delivered {
@@ -5672,6 +5686,9 @@ impl<H: Host> Replicas<H> {
             && let Some(block) = self.open.get(&replica).map(|open| open.block)
         {
             self.sealed_here(block, head);
+            if bookmark && let Some(seal) = self.bookmark_asked(replica) {
+                *seal = Seal::Forced;
+            }
         }
         let Some(open) = self.open.get_mut(&replica) else {
             return;
@@ -6509,11 +6526,6 @@ impl<H: Host> Replicas<H> {
         self.replica_of(block).is_none_or(|(_, open)| {
             open.status.clean && !open.status.owes_seal && !open.unreported()
         })
-    }
-
-    /// How many edits were made here on `block`'s open replica so far; none where none is open.
-    pub fn edits(&self, block: Uuid) -> Option<u64> {
-        self.replica_of(block).map(|(_, open)| open.sent)
     }
 
     pub fn status(&self, block: Uuid) -> Option<Status> {
@@ -9603,8 +9615,16 @@ impl<H: Host> Replicas<H> {
                     Some(seals) => bases.is_ok() && !seals.offline,
                     None => current && !made_up,
                 };
-                // A bookmark asked of this opening goes on its own seal.
-                let bookmark = current.then(|| self.take_bookmark(replica)).flatten();
+                // A bookmark asked of this opening is its own seal's.
+                // A merge goes before the bookmark, which is sealed on it.
+                let merges = merging.is_some_and(|merging| merging.base != expected);
+                let asked = (current && !merges)
+                    .then(|| self.bookmark_asked(replica))
+                    .flatten();
+                let bookmark = asked.and_then(|seal| match seal {
+                    Seal::Bookmark(label) => Some(label.clone()),
+                    Seal::Owed | Seal::Forced => None,
+                });
                 let publishing = Arc::new(Publishing::default());
                 self.published += 1;
                 let publish = self.published;
@@ -9618,6 +9638,7 @@ impl<H: Host> Replicas<H> {
                         reply,
                         publishing: Arc::clone(&publishing),
                         defined: defined(peer, block),
+                        bookmark: bookmark.is_some(),
                     },
                 );
                 #[cfg(test)]
@@ -9707,7 +9728,6 @@ impl<H: Host> Replicas<H> {
                             Err(error) => saved = Some(Err(error)),
                         }
                     }
-                    // This device's journal starts from the seal too.
                     if let Some(Ok(
                         Saved::Published(head) | Saved::Kept(head) | Saved::Unchanged(head),
                     )) = saved

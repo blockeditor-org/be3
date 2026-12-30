@@ -1508,11 +1508,9 @@ impl replicas::GuestReplica for OpenReplica {
         })
     }
 
-    fn seal(&self, force: bool) -> LocalFuture<()> {
+    fn seal(&self, force: bool) -> LocalFuture<bool> {
         let answered = self.module.ask(self.id, |id| Input::Seal { id, force });
-        Box::pin(async move {
-            answered.await;
-        })
+        Box::pin(async move { matches!(answered.await, Some(Answer::Sealed(true))) })
     }
 
     fn on_drop(&self) -> LocalFuture<()> {

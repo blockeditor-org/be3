@@ -13,10 +13,9 @@ use uuid::Uuid;
 use super::{
     Content, Request, Shared,
     calls::{LoopAsk, from_loop},
-    files::same_organization,
-    replies::STOPPED,
     seen::{Edit, Unopened},
-    worker::{Store, not_done, reach_may_change, tell_not_done},
+    version::LoopCalls,
+    worker::{Store, not_done, reach_may_change},
 };
 
 #[derive(Clone, PartialEq)]
@@ -235,94 +234,56 @@ const RESTORED: (&str, &str) = ("The older version", "restored");
 /// Puts what `block` held at `commit` in place of what it holds, which is kept, with what is typed
 /// until then: it waits for that to be ordered, and for no other call of the server's.
 pub fn restore(block: Uuid, commit: [u8; 32]) -> impl Request<Result<(), String>> {
-    let asked_for = Some(RESTORED);
-    // About no block, so the lane may hold this one.
-    let ask = LoopAsk {
-        asked_for,
-        ..LoopAsk::of("revision")
-    };
-    let read = from_loop(ask, async move |here, reply| {
-        let (peer, shared) = (Arc::clone(here.peer), Arc::clone(here.shared));
-        here.loops.tasks.spawn(async move {
-            let read = read(&peer, &shared, block, commit).await;
-            not_done(&shared, asked_for, false);
-            reply.send(
-                read.and_then(|(summary, bytes)| match summary.access.can_edit() {
-                    true => Ok(bytes),
-                    false => Err("You do not have permission to restore this file.".to_owned()),
-                }),
-            );
-            reach_may_change(&shared, block);
-            crate::changes::wake();
-        });
-    });
-    let open = same_organization();
-    async move {
-        let mut step = Restore {
-            bytes: read.await?,
-            kept: None,
-        };
-        loop {
-            if !open() {
-                tell_not_done(RESTORED, false);
-                return Err(STOPPED.to_owned());
-            }
-            match restore_step(block, step).await? {
-                Some(next) => step = next,
-                None => return Ok(()),
-            }
-        }
-    }
-}
-
-/// A restore of what `bytes` hold.
-struct Restore {
-    bytes: Vec<u8>,
-    /// How many edits were made here as what it replaces was kept (`Replicas::edits`).
-    kept: Option<u64>,
-}
-
-/// Keeps what `block` holds as a bookmark, which no pruning takes, and answers the step after it; or,
-/// where nothing was typed since that, replaces it. The loop starts each and waits for neither, as
-/// both need the server.
-fn restore_step(block: Uuid, step: Restore) -> impl Request<Result<Option<Restore>, String>> {
     let ask = LoopAsk {
         asked_for: Some(RESTORED),
         after_order: true,
         ..LoopAsk::on("restore", block)
     };
     from_loop(ask, async move |here, reply| {
-        let replicas = here.replicas;
-        let Some(edits) = replicas.edits(block) else {
-            let closed = "Open this file before restoring a revision.";
-            return reply.send(Err(closed.to_owned()));
-        };
-        if replicas.not_yet(block) {
-            return reply.send(Err(ClientError::NotYet(block).to_string()));
-        }
-        if step.kept == Some(edits) {
-            match replicas.replace(block, step.bytes) {
-                Ok(replaced) => here.loops.tasks.spawn(async move {
-                    replaced.await;
-                    reply.send(Ok(None));
-                    crate::changes::wake();
-                }),
-                Err(why) => reply.send(Err(why.to_owned())),
+        let (peer, shared) = (Arc::clone(here.peer), Arc::clone(here.shared));
+        let loops = here.loops.clone();
+        here.loops.tasks.finish(async move {
+            let restored = async {
+                let (summary, bytes) = read(&peer, &shared, block, commit).await?;
+                if !summary.access.can_edit() {
+                    return Err("You do not have permission to restore this file.".to_owned());
+                }
+                replaced(&loops, block, bytes).await
             }
-            return;
-        }
-        let kept = replicas.bookmark(block, "Before restoring");
-        let shared = Arc::clone(here.shared);
-        here.loops.tasks.spawn(async move {
-            kept.await;
-            not_done(&shared, Some(RESTORED), false);
-            reply.send(Ok(Some(Restore {
-                kept: Some(edits),
-                ..step
-            })));
+            .await;
+            if restored.is_err() {
+                not_done(&shared, Some(RESTORED), false);
+            }
+            reply.send(restored);
+            reach_may_change(&shared, block);
             crate::changes::wake();
         });
     })
+}
+
+/// Replaces what `block` holds with `bytes`, once that is kept as a bookmark, which no pruning
+/// takes. What is typed while the server is asked to is kept with the replacement
+/// (`Entry::Reload`). The loop starts each and waits for neither.
+async fn replaced(loops: &LoopCalls, block: Uuid, bytes: Vec<u8>) -> Result<(), String> {
+    let kept = loops.call(move |replicas, _| {
+        let kept = match (replicas.is_open(block), replicas.not_yet(block)) {
+            (false, _) => Err("Open this file before restoring a revision.".to_owned()),
+            (true, true) => Err(ClientError::NotYet(block).to_string()),
+            (true, false) => Ok(replicas.bookmark(block, "Before restoring")),
+        };
+        Box::pin(std::future::ready(kept))
+    });
+    if !kept.await??.await {
+        return Err("What this file holds now could not be kept in its history.".to_owned());
+    }
+    let replaced = loops.call(move |replicas, _| {
+        let replaced = replicas.replace(block, bytes);
+        Box::pin(std::future::ready(replaced))
+    });
+    match replaced.await??.await {
+        true => Ok(()),
+        false => Err("This file was not changed.".to_owned()),
+    }
 }
 
 /// Reads `lacking`, what a listing of `block` left out (`history`), and says so once any of it came
