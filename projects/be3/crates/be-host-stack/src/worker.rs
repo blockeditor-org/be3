@@ -112,11 +112,6 @@ pub(super) enum Command {
         block: Uuid,
         shown: Option<be_block_client::Unsendable>,
     },
-    PreviewChild {
-        alias: Uuid,
-        source: Uuid,
-        content_type: Uuid,
-    },
     Open {
         block: Uuid,
         content_type: Uuid,
@@ -279,7 +274,6 @@ impl Command {
         match self {
             Command::RestoreUnsent(_) => "restore unsent",
             Command::DiscardUnsent { .. } => "discard unsent",
-            Command::PreviewChild { .. } => "preview child",
             Command::Open { .. } => "open",
             Command::Close(..) => "close",
             Command::Storage(_) => "storage",
@@ -366,7 +360,6 @@ impl Command {
                 | Command::Define { .. }
                 | Command::ChangeChild { .. }
                 | Command::Replace { .. }
-                | Command::PreviewChild { .. }
                 | Command::Loop(
                     LoopAsk {
                         after: After::Nothing,
@@ -467,7 +460,6 @@ impl Command {
 
     fn subject(&self) -> Option<Uuid> {
         match self {
-            Command::PreviewChild { source, .. } => Some(*source),
             Command::Open { block, .. }
             | Command::Operate { block, .. }
             | Command::Replace { block, .. }
@@ -4094,14 +4086,6 @@ async fn apply(
         }
         // In the lane (`Ran::version`).
         Command::Version { .. } => false,
-        Command::PreviewChild {
-            alias,
-            source,
-            content_type,
-        } => {
-            super::revisions::load_child(peer, shared, alias, source, content_type).await;
-            true
-        }
         Command::RestoreUnsent(block) => {
             let restored = peer.restore_unsent(block);
             tasks.sync(peer, shared);
