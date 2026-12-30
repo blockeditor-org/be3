@@ -4615,9 +4615,12 @@ async fn apply(
                     "an open block's content is replaced only whole".to_owned(),
                 )),
                 true => {
-                    replicas
-                        .change(ctx, block, Change::Replace(content.bytes))
-                        .await;
+                    if let Err(why) = replicas.replace(ctx, block, content.bytes, None).await {
+                        refused(format!(
+                            "{} was not changed. {why}",
+                            named_block(peer, block)
+                        ));
+                    }
                     Ok(())
                 }
                 false => match peer.find(block, content_type).await {

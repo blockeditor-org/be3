@@ -26,7 +26,7 @@ pub use modules::{
 pub use outbox::Sent;
 pub use replicas::{
     Ctx, DroppedChunk, EARLY_OPEN, HOST_EDITOR, LOG_SEARCHED, LogChange, LogSearched, Merged,
-    NotSearched, Owing, Replicas, Searched,
+    NotSearched, Owing, Replicas, Searched, UNANSWERED,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
