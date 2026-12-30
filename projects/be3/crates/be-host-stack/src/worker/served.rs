@@ -8,15 +8,18 @@
 //! - the lane holds a block it needs (`Command::needs`), until the lane is done with it;
 //! - it is not order-safe (`Command::order_safe`: it may reach blocks it does not name, as a
 //!   version command reaches a whole tree), until the lane is empty;
-//! - it changes what a block holds (`Command::ChangeChild`), which a version command in the lane may
-//!   be doing too, until that is done;
-//! - a command deferred before it needs one of its blocks, or is not order-safe: so nothing
-//!   overtakes what was sent first, but for what stands alone (`Command::stands_alone`), which
-//!   overtakes what needs none of its blocks.
+//! - it writes what a block holds (`Command::ChangeChild` and its like), which a version command in
+//!   the lane may be doing too, until that is done;
+//! - a command deferred before it needs one of its blocks, or it is not order-safe and any is
+//!   (`Command::goes_behind`).
+//!
+//! An edit from an editor (`Command::types`) waits for none of these, since only its replica takes
+//! it to the device: it goes behind only what gives its block that replica or replaces what is in
+//! it, and the edits before it.
 
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, VecDeque},
     rc::Rc,
     sync::{Arc, PoisonError},
 };
@@ -166,15 +169,7 @@ impl Served {
     /// The command back when it may run now (see the module's doc); otherwise it waits, and
     /// `runnable` hands it back once it may.
     pub(super) fn defer(&mut self, command: Command) -> Option<Command> {
-        let behind = {
-            let deferred = self.deferred.borrow();
-            let needs = command.needs();
-            let alone = command.stands_alone();
-            deferred.iter().any(|earlier| {
-                (!alone && !(earlier.order_safe() && command.order_safe()))
-                    || earlier.needs().iter().any(|block| needs.contains(block))
-            })
-        };
+        let behind = (self.deferred.borrow().iter()).any(|earlier| command.goes_behind(earlier));
         if !behind && !self.waits(&command) {
             return Some(command);
         }
@@ -205,24 +200,22 @@ impl Served {
         self.deferred.borrow().len()
     }
 
+    /// Whether something the person made waits (`Command::makes`).
+    pub(super) fn makes(&self) -> bool {
+        self.deferred.borrow().iter().any(Command::makes)
+    }
+
     pub(super) fn runnable(&mut self) -> Vec<Command> {
         let mut runnable = Vec::new();
-        let mut waiting = HashSet::new();
-        let mut barred = false;
-        let deferred = std::mem::take(&mut *self.deferred.borrow_mut());
-        for command in deferred {
-            let behind = (barred && !command.stands_alone())
-                || (!command.order_safe() && !waiting.is_empty())
-                || command.needs().iter().any(|block| waiting.contains(block));
+        let mut waiting = VecDeque::new();
+        for command in self.deferred.take() {
+            let behind = waiting.iter().any(|earlier| command.goes_behind(earlier));
             match behind || self.waits(&command) {
-                true => {
-                    waiting.extend(command.needs());
-                    barred |= !command.order_safe();
-                    self.deferred.borrow_mut().push_back(command);
-                }
+                true => waiting.push_back(command),
                 false => runnable.push(command),
             }
         }
+        *self.deferred.borrow_mut() = waiting;
         runnable
     }
 
@@ -236,7 +229,14 @@ impl Served {
         if !command.order_safe() && self.in_lane.get() > 0 {
             return true;
         }
-        if matches!(command, Command::ChangeChild { .. }) && self.versions.get() > 0 {
+        if command.types() {
+            return false;
+        }
+        let writes = matches!(
+            command,
+            Command::ChangeChild { .. } | Command::Replace { .. }
+        );
+        if writes && self.versions.get() > 0 {
             return true;
         }
         let holding = self.holding.borrow();
