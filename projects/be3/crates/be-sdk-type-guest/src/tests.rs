@@ -364,7 +364,7 @@ impl crate::BlobFile for Bytes {
         name.to_owned()
     }
 
-    fn media_type(_: &String) -> String {
+    fn media_type(_: &String, _: &[u8]) -> String {
         String::new()
     }
 

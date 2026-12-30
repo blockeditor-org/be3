@@ -47,16 +47,10 @@ struct Shared {
 #[derive(Default)]
 struct State {
     status: Status,
-    track: Option<Track>,
+    track: Option<Arc<[u8]>>,
     stream: Option<Playing>,
     /// Counts each start, reset and load, so a playback task of an earlier one stops.
     generation: u64,
-}
-
-#[derive(Clone)]
-struct Track {
-    media_type: String,
-    bytes: Arc<[u8]>,
 }
 
 struct Playing {
@@ -82,12 +76,9 @@ impl Player {
         self.0.state.borrow().status.clone()
     }
 
-    /// Holds `bytes`, a file of `media_type`, stopping what played before.
-    pub fn load(&self, media_type: impl Into<String>, bytes: impl Into<Arc<[u8]>>) {
-        let track = Track {
-            media_type: media_type.into(),
-            bytes: bytes.into(),
-        };
+    /// Holds a file's `bytes`, stopping what played before.
+    pub fn load(&self, bytes: impl Into<Arc<[u8]>>) {
+        let track = bytes.into();
         let duration_micros = Decoding::open(&track)
             .ok()
             .and_then(|decoding| decoding.duration);
@@ -326,16 +317,14 @@ struct Decoding {
 }
 
 impl Decoding {
-    fn open(track: &Track) -> Result<Self, String> {
+    fn open(track: &Arc<[u8]>) -> Result<Self, String> {
         let source = MediaSourceStream::new(
-            Box::new(std::io::Cursor::new(Arc::clone(&track.bytes))),
+            Box::new(std::io::Cursor::new(Arc::clone(track))),
             Default::default(),
         );
-        let mut hint = Hint::new();
-        hint.mime_type(&track.media_type);
         let probed = symphonia::default::get_probe()
             .format(
-                &hint,
+                &Hint::new(),
                 source,
                 &FormatOptions::default(),
                 &MetadataOptions::default(),
