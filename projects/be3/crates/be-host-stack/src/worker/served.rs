@@ -9,7 +9,8 @@
 //! - it is not order-safe (`Command::order_safe`: it may reach blocks it does not name, as a
 //!   version command reaches a whole tree), until the lane is empty;
 //! - a command deferred before it needs one of its blocks, or is not order-safe: so nothing
-//!   overtakes what was sent first.
+//!   overtakes what was sent first, but for what stands alone (`Command::stands_alone`), which
+//!   overtakes what needs none of its blocks.
 
 use std::{
     cell::{Cell, RefCell},
@@ -160,9 +161,9 @@ impl Served {
         let behind = {
             let deferred = self.deferred.borrow();
             let needs = command.needs();
+            let alone = command.stands_alone();
             deferred.iter().any(|earlier| {
-                !earlier.order_safe()
-                    || !command.order_safe()
+                (!alone && !(earlier.order_safe() && command.order_safe()))
                     || earlier.needs().iter().any(|block| needs.contains(block))
             })
         };
@@ -202,7 +203,7 @@ impl Served {
         let mut barred = false;
         let deferred = std::mem::take(&mut *self.deferred.borrow_mut());
         for command in deferred {
-            let behind = barred
+            let behind = (barred && !command.stands_alone())
                 || (!command.order_safe() && !waiting.is_empty())
                 || command.needs().iter().any(|block| waiting.contains(block));
             match behind || self.waits(&command) {

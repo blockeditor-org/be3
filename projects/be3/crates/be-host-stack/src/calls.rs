@@ -98,16 +98,17 @@ fn call<T: Send + 'static, F: Future<Output = Result<T, Unmade>> + 'static>(
     answer
 }
 
-/// What work in the worker's loop waits for before it runs, beside its turn behind the commands
-/// sent before it.
+/// What work in the worker's loop waits for before it runs, beside what was sent before it about
+/// its own block (`LoopAsk::block`).
 pub(crate) enum After {
-    /// Nothing: it reads what the device keeps.
+    /// Nothing more: it reads no tree, and asks the server nothing in the loop.
     Nothing,
-    /// The lane to be empty, as it may reach a whole tree.
+    /// The lane to be empty: it may ask the server in the loop, which one that answers no call
+    /// would hold up.
     Lane,
-    /// That, and the server to have ordered what the open replicas submitted (`order_pending`).
+    /// The lane, and the server to have ordered what the open replicas submitted (`order_pending`).
     Order,
-    /// That, and the outbox to be sent.
+    /// The lane, and the outbox to be sent.
     Outbox,
 }
 
@@ -128,7 +129,7 @@ impl LoopAsk {
             name,
             block: None,
             asked_for: None,
-            after: After::Lane,
+            after: After::Nothing,
         }
     }
 

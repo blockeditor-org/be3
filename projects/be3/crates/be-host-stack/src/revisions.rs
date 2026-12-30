@@ -180,7 +180,11 @@ pub fn list(block: Uuid) -> impl Request<Result<Vec<Revision>, String>> {
 
 /// Shows what `block` held at `commit`: the block whose content it is.
 pub fn preview(block: Uuid, commit: [u8; 32]) -> impl Request<Result<Uuid, String>> {
-    in_loop(LoopAsk::on("revision", block), async move |here| {
+    let ask = LoopAsk {
+        after: After::Lane,
+        ..LoopAsk::on("revision", block)
+    };
+    in_loop(ask, async move |here| {
         let shared = here.shared;
         let previewed = perform(here, block, commit, false).await;
         reach_may_change(shared, block);
