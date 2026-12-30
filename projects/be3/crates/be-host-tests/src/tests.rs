@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::{HostTest, Options, Player, server};
 
+mod a_bar_turned_upright_stands_whole_from_the_first_frame_in_another_canvas;
 mod a_beui_demos_dock_joins_the_workspace_dock_as_a_locked_group;
 mod a_block_added_from_the_files_is_named_in_its_row;
 mod a_block_added_to_my_files_from_a_slow_server_stays_in_it;

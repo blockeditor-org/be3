@@ -358,9 +358,6 @@ and finds the deletion finished once.
 
 ## 101. Bars of a dock
 
-- **A bar turned upright shows cut to its grip for a moment.** In a canvas, drag a bar from the bottom edge to
-  the left or right one, then switch to another canvas: its bar is only its grip for about three frames, the
-  first time and never again. Done when: its first frame has the whole bar, with a test.
 - **A bar over all of a stacked dock doesn't tell a joined dock's pages what it covers**, as it tells the page of
   its own tab, so a page there has no room kept clear of the bar. Done when: they are told, with a test.
 
