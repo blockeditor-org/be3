@@ -1123,6 +1123,23 @@ impl Pending {
             .any(|commit| commits.contains(commit))
     }
 
+    /// Goes on what the first of `passed` went on, each of which the next and then this goes on, in
+    /// their place: it brings in what they did and says of the journal what they said.
+    pub fn take_place_of(&mut self, passed: &[Pending]) {
+        let own = std::mem::take(&mut self.parents);
+        for parent in (passed.iter().flat_map(|passed| &passed.parents)).chain(&own) {
+            if !self.parents.contains(parent)
+                && !passed.iter().any(|passed| passed.commit == *parent)
+            {
+                self.parents.push(*parent);
+            }
+        }
+        self.expected = passed.first().and_then(|first| first.expected);
+        self.journals.journaled &= passed.iter().all(|passed| passed.journals.journaled);
+        let numbered = passed.iter().flat_map(|passed| &passed.journals.numbered);
+        self.journals.numbered.splice(0..0, numbered.cloned());
+    }
+
     /// The commits it brings in, besides the one it goes on.
     fn brings_in(&self) -> impl Iterator<Item = CommitId> + '_ {
         let expected = self.expected;
@@ -1288,6 +1305,21 @@ impl Outbox {
         let op = self.ops.remove(sequence)?;
         self.unindex(*sequence, op.block());
         Some(op)
+    }
+
+    /// Takes back what was found damaged of `block` as it was to be sent (`Refs::found_damaged`).
+    /// Whether anything was.
+    fn none_found_damaged(&mut self, block: Uuid) -> bool {
+        let Some(damaged) = self.damaged.get_mut(&block) else {
+            return false;
+        };
+        let before = damaged.len();
+        damaged.retain(|at| !matches!(self.ops.get(at), Some(Op::Publish(_))));
+        let any = damaged.len() < before;
+        if damaged.is_empty() {
+            self.damaged.remove(&block);
+        }
+        any
     }
 
     fn unindex(&mut self, sequence: u64, block: Uuid) {
@@ -4304,6 +4336,11 @@ impl Refs {
                 return Ok(Pushed::OnReplaced);
             }
             let op = Op::Publish(pending);
+            // It may be sent in the place of one found damaged (`Peer::pass_over`): the next drain
+            // finds out.
+            if state.outbox.none_found_damaged(block) {
+                state.unsent_revision += 1;
+            }
             let sequence = state.take();
             let rows = vec![outbox_row(sequence, &op), row!(Table::Head, &block, &head)];
             state.outbox.insert(sequence, op);
@@ -4829,7 +4866,8 @@ impl Refs {
     }
 
     /// Puts commits of `block` sealed again (`Peer::reseal`, `Peer::restamp`) in the places of
-    /// those they replace, `(sequence, was, now)` each, moves the local head to its replacement
+    /// those they replace, `(sequence, was, now)` each, none now for one another takes the place of
+    /// (`Peer::pass_over`), moves the local head to its replacement
     /// and keeps what replaced what (`moved`, `replaced`), in one write. Only while the outbox
     /// holds exactly the commits of the block that were read: a seal that landed meanwhile, on
     /// the head being replaced, would be left on a commit that never reaches the server. False
@@ -4838,7 +4876,7 @@ impl Refs {
     pub fn replace_publishes(
         &self,
         block: Uuid,
-        rewritten: Vec<(u64, CommitId, Pending)>,
+        rewritten: Vec<(u64, CommitId, Option<Pending>)>,
         moved: &HashMap<CommitId, CommitId>,
     ) -> Result<bool, StoreError> {
         let mut rows = Vec::with_capacity(rewritten.len() + 1);
@@ -4860,6 +4898,11 @@ impl Refs {
                 return Ok(false);
             }
             for (sequence, _, pending) in rewritten {
+                let Some(pending) = pending else {
+                    state.outbox.remove(&sequence);
+                    rows.push(gone_row(Table::Outbox, &sequence));
+                    continue;
+                };
                 let op = Op::Publish(pending);
                 rows.push(outbox_row(sequence, &op));
                 state.outbox.insert(sequence, op);
@@ -5297,7 +5340,8 @@ impl Refs {
     /// unsent for that. Of a block whose creation was set aside, all of it, and what was made in it.
     ///
     /// For something damaged, that goes with what was changed since, as that goes on it, and every
-    /// edit no commit holds: all but the entries of a log, which go on nothing. What waited before is
+    /// edit no commit holds: all but the entries of a log, which go on nothing, and a move made
+    /// since a commit that is damaged. What waited before is
     /// still sent, and what was set aside stays: a block whose creation waits before it is made with
     /// that, where the person first made it if the damaged one is a move. Damage to the creation
     /// itself takes the whole block, but not before the server said that it does not have it
@@ -5362,9 +5406,13 @@ impl Refs {
         if making && first.is_some() {
             return whole;
         }
+        // Where the block is goes on no commit.
+        let commit =
+            first.is_some_and(|first| matches!(state.outbox.get(first), Some(Op::Publish(_))));
         let since = state.outbox.of(block).filter(|(sequence, op)| {
             first.is_some_and(|first| *sequence >= first)
                 && !matches!(op, Op::Append(_) | Op::Unsealed(_))
+                && !(commit && matches!(op, Op::Move(_)))
         });
         let goes = first.is_some() || edits && !self.held_as_is(block);
         goes.then(|| Goes {

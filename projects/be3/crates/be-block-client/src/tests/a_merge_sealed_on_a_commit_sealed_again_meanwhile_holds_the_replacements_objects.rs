@@ -81,11 +81,11 @@ async fn a_merge_sealed_on_a_commit_sealed_again_meanwhile_holds_the_replacement
             let rewritten = vec![(
                 sequence,
                 ours,
-                refs::Pending {
+                Some(refs::Pending {
                     commit: replacement,
                     chunks,
                     ..pending
-                },
+                }),
             )];
             let replaced = offline
                 .kept_refs()
