@@ -200,7 +200,6 @@ pub(crate) fn duplicate_entities(
     offset: CanvasPoint,
     rasters: &Rasters,
 ) -> (Vec<CanvasEntity>, Rasters) {
-    let mut duplicate_groups = std::collections::HashMap::new();
     let mut duplicated = Rasters::new();
     let names: std::collections::HashMap<Uuid, Uuid> = (entities.iter())
         .map(|entity| (entity.id, Uuid::new_v4()))
@@ -213,13 +212,6 @@ pub(crate) fn duplicate_entities(
                 duplicated.insert(id, raster.clone());
             }
             let mut entity = entity.with_id(id);
-            if let Some(group_id) = entity.group_id {
-                entity.group_id = Some(
-                    *duplicate_groups
-                        .entry(group_id)
-                        .or_insert_with(Uuid::new_v4),
-                );
-            }
             // An arrow stays bound to what is copied along with it.
             for binding in &mut entity.bindings {
                 *binding = binding.and_then(|binding| {
@@ -229,11 +221,32 @@ pub(crate) fn duplicate_entities(
                     })
                 });
             }
-            entity.shift(offset);
+            match entity.holder().and_then(|holder| names.get(&holder)) {
+                // It goes along with its holder's copy.
+                Some(holder) => entity.name_holder(*holder),
+                None => {
+                    entity.let_out();
+                    entity.shift(offset);
+                }
+            }
             entity
         })
         .collect();
     (entities, duplicated)
+}
+
+/// `entities`, each before what it holds, without the groups that hold none of them.
+pub(crate) fn without_empty_groups(entities: Vec<CanvasEntity>) -> Vec<CanvasEntity> {
+    let mut filled = std::collections::HashSet::new();
+    let mut kept: Vec<CanvasEntity> = (entities.into_iter().rev())
+        .filter(|entity| {
+            let keeps = !entity.is_group() || filled.contains(&entity.id);
+            filled.extend(entity.holder().filter(|_| keeps));
+            keeps
+        })
+        .collect();
+    kept.reverse();
+    kept
 }
 
 pub(crate) fn entity_kind_label(entity: &CanvasEntity) -> &'static str {
@@ -257,6 +270,7 @@ pub(crate) fn entity_kind_label(entity: &CanvasEntity) -> &'static str {
         CanvasShape::Editor => "Direct editor",
         CanvasShape::Frame => "Frame",
         CanvasShape::Raster => "Raster layer",
+        CanvasShape::Group => "Group",
     }
 }
 
@@ -513,26 +527,8 @@ pub(crate) fn flattened(world: &[CanvasPathPoint]) -> Vec<CanvasPoint> {
 
 const CURVE_STEPS: usize = 16;
 
-pub(crate) fn entity_corners(entity: &CanvasEntity) -> [CanvasPoint; 4] {
-    [
-        entity.transform().to_world(CanvasPoint::new(-0.5, -0.5)),
-        entity.transform().to_world(CanvasPoint::new(0.5, -0.5)),
-        entity.transform().to_world(CanvasPoint::new(0.5, 0.5)),
-        entity.transform().to_world(CanvasPoint::new(-0.5, 0.5)),
-    ]
-}
-
 pub(crate) fn entity_bounds(entity: &CanvasEntity) -> WorldRect {
-    let points: Vec<CanvasPoint> = match entity.shape {
-        CanvasShape::Path => (entity.world_points().iter())
-            .flat_map(|point| point.reach())
-            .collect(),
-        CanvasShape::Freehand => entity.world_stroke(),
-        _ => Vec::new(),
-    };
-    WorldRect::around(points)
-        .or_else(|| WorldRect::around(entity_corners(entity)))
-        .expect("a box has corners")
+    WorldRect::around(entity.edges()).expect("an entity has edges")
 }
 
 pub(crate) fn direct_editor_entity_size(intrinsic: Vec2, scale: f32) -> CanvasPoint {

@@ -36,9 +36,7 @@ fn taking_a_move_back_leaves_what_was_edited_since() {
         to: Some(Uuid::new_v4()),
     };
     let shown = |content: &CanvasContent| {
-        let ids: Vec<_> = content
-            .root()
-            .entities()
+        let ids: Vec<_> = Canvas::entities(&content)
             .iter()
             .map(|entity| entity.id)
             .collect();
@@ -71,7 +69,7 @@ fn taking_a_move_back_leaves_what_was_edited_since() {
 }
 
 fn entity_of(content: &CanvasContent, id: Uuid) -> CanvasEntity {
-    let entities = content.root().entities();
+    let entities = Canvas::entities(&content);
     let found = entities.into_iter().find(|entity| entity.id == id);
     found.expect("it is there")
 }

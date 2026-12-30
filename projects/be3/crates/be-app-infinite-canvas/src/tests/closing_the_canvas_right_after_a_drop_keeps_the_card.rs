@@ -10,7 +10,7 @@ fn closing_the_canvas_right_after_a_drop_keeps_the_card() {
     drop(editor);
     store.detach_editors(None);
     assert_eq!(
-        store.content::<CanvasContent>(None).root().entities(),
+        Canvas::entities(&store.content::<CanvasContent>(None)),
         added,
         "the card stays once the canvas closes and its editor detaches"
     );

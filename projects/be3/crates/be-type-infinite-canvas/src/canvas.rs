@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_block_model::{
     Anchor, BlockRef, Bounds, Change, Document, Edit, Grid, List, Map, Misread, Model, ObjectId,
-    Placed, RichText, Series, marks::Rich,
+    Place, Placed, RichText, Series, marks::Rich,
 };
 use be_wasm_schema::Schema;
 use uuid::Uuid;
@@ -14,6 +14,10 @@ use crate::raster::{
     self, CanvasPixel, CanvasPixelUpdate, CanvasRaster, CanvasRasterAnchor, default_raster_palette,
     normalized_palette, raster_dimensions, valid_dimension,
 };
+
+mod reader;
+
+pub use reader::CanvasReader;
 
 pub const BINDING_GAP: f32 = 4.0;
 
@@ -53,6 +57,11 @@ impl CanvasTransform {
         CanvasPoint::new(self.center.x + turned.x, self.center.y + turned.y)
     }
 
+    pub fn corners(self) -> [CanvasPoint; 4] {
+        [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
+            .map(|(x, y)| self.to_world(CanvasPoint::new(x, y)))
+    }
+
     pub fn to_local(self, world: CanvasPoint) -> CanvasPoint {
         let relative = CanvasPoint::new(world.x - self.center.x, world.y - self.center.y);
         let turned = rotated(relative, -self.rotation);
@@ -84,6 +93,8 @@ pub enum CanvasShape {
     Editor,
     Frame,
     Raster,
+    /// Holds things, and is nothing itself: its box is around what it holds.
+    Group,
 }
 
 impl CanvasShape {
@@ -93,6 +104,11 @@ impl CanvasShape {
 
     pub fn has_points(self) -> bool {
         matches!(self, Self::Path | Self::Freehand)
+    }
+
+    /// Whether its box is its own, and not around its points or around what it holds.
+    fn has_area(self) -> bool {
+        !self.has_points() && self != Self::Group
     }
 
     pub fn bindable(self) -> bool {
@@ -485,11 +501,14 @@ pub struct CanvasComponent {
 #[schema(unfrozen)]
 pub struct CanvasEntity {
     pub id: Uuid,
-    /// Where its own space lies on the canvas, and how that is turned. What is written of its place:
-    /// `transform` and `set_transform` say it as a box.
+    /// Where its own space lies in that of what holds it, which is what is written of its place:
+    /// `transform` and `set_transform` say it as a box on the canvas.
     position: CanvasPoint,
     rotation: f32,
-    /// Its box in its own space. One made of points has the box around them.
+    /// What holds it, and what comes of that.
+    within: CanvasWithin,
+    /// Its box in its own space. One made of points has the box around them, and a group around
+    /// what it holds.
     area: CanvasArea,
     pub shape: CanvasShape,
     pub block: Option<Uuid>,
@@ -505,8 +524,9 @@ pub struct CanvasEntity {
     pub placeholder: String,
     pub text_style: CanvasTextStyle,
     pub style: CanvasStyle,
+    /// Whether it was hidden itself (`is_hidden`).
     pub hidden: bool,
-    pub group_id: Option<Uuid>,
+    /// Whether it was locked itself (`is_locked`).
     pub locked: bool,
     /// Why this build does not read all the entity is, if it does not: a newer version's takes no
     /// change here but to be removed. One whose shape is not read is a dashed box that says so.
@@ -514,11 +534,96 @@ pub struct CanvasEntity {
     pub components: Vec<CanvasComponent>,
 }
 
+/// A space in another: where its middle lies there, and how far it is turned.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct CanvasSpace {
+    position: CanvasPoint,
+    rotation: f32,
+}
+
+impl CanvasSpace {
+    /// `at` of this space, in the other.
+    fn outside(self, at: CanvasPoint) -> CanvasPoint {
+        let turned = rotated(at, self.rotation);
+        CanvasPoint::new(self.position.x + turned.x, self.position.y + turned.y)
+    }
+
+    /// `at` of the other space, in this one.
+    fn inside(self, at: CanvasPoint) -> CanvasPoint {
+        let from = CanvasPoint::new(at.x - self.position.x, at.y - self.position.y);
+        rotated(from, -self.rotation)
+    }
+
+    /// `space`, which lies in this one, as it lies in the other.
+    fn holding(self, space: Self) -> Self {
+        Self {
+            position: self.outside(space.position),
+            rotation: self.rotation + space.rotation,
+        }
+    }
+}
+
+/// What holds a thing, None for the canvas itself, and what a thing is by being held there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct CanvasWithin {
+    holder: Option<Uuid>,
+    /// The holder's space on the canvas.
+    space: CanvasSpace,
+    hidden: bool,
+    locked: bool,
+}
+
 impl CanvasEntity {
-    /// Whether it takes no change here: the person locked it, or only a newer build reads all of
-    /// it.
+    /// Whether it takes no change here: the person locked it or what holds it, or only a newer
+    /// build reads all of it.
     pub fn is_locked(&self) -> bool {
-        self.locked || self.is_newer()
+        self.locked || self.is_newer() || self.within.locked
+    }
+
+    /// Whether it is hidden, itself or with what holds it.
+    pub fn is_hidden(&self) -> bool {
+        self.hidden || self.within.hidden
+    }
+
+    /// Whether deleting takes it: one a person locked, itself or with what holds it, does not go,
+    /// and one this build does not read all of does.
+    pub fn is_removable(&self) -> bool {
+        !self.locked && !self.within.locked
+    }
+
+    /// The entity that holds it, None for the canvas itself.
+    pub fn holder(&self) -> Option<Uuid> {
+        self.within.holder
+    }
+
+    /// The same where it shows, held by the canvas itself.
+    pub fn let_out(&mut self) {
+        self.put_within(CanvasWithin::default());
+    }
+
+    /// Says that what holds it is named `holder`: a copy's is a copy.
+    pub fn name_holder(&mut self, holder: Uuid) {
+        self.within.holder = Some(holder);
+    }
+
+    /// What it makes of what it holds.
+    pub fn holds(&self) -> CanvasWithin {
+        CanvasWithin {
+            holder: Some(self.id),
+            space: self.space(),
+            hidden: self.is_hidden(),
+            locked: self.is_locked(),
+        }
+    }
+
+    /// Its own space on the canvas.
+    fn space(&self) -> CanvasSpace {
+        self.within.space.holding(CanvasSpace {
+            position: self.position,
+            rotation: self.rotation,
+        })
     }
 
     pub fn is_newer(&self) -> bool {
@@ -553,11 +658,25 @@ pub enum InfiniteCanvasOperation {
     Remove {
         ids: Vec<Uuid>,
     },
+    /// Moves each of `ids` among what is held with it.
     Reorder {
         ids: Vec<Uuid>,
         movement: CanvasLayerMove,
     },
-    ExactOrder {
+    /// Puts `ids`, in this order, into `holder`, or onto the canvas itself, right below `below`
+    /// or on top of what is there. They stay where they show.
+    Place {
+        ids: Vec<Uuid>,
+        holder: Option<Uuid>,
+        below: Option<Uuid>,
+    },
+    /// Puts `ids`, in this order, into a new group named `id`, where the last of them is.
+    Group {
+        id: Uuid,
+        ids: Vec<Uuid>,
+    },
+    /// Puts what each of `ids` holds where that itself is. A group is gone then.
+    Ungroup {
         ids: Vec<Uuid>,
     },
     Extend {
@@ -646,7 +765,7 @@ pub struct Entity {
     /// radians. All else of the thing is in its own space.
     pub position: Placed<CanvasPoint>,
     pub rotation: Placed<f32>,
-    /// Its box, but for one made of points, whose box is around them.
+    /// Its box, but for one made of points or a group, whose box is around what they are made of.
     pub area: CanvasArea,
     pub block: Option<BlockRef>,
     pub scale: f32,
@@ -673,10 +792,11 @@ pub struct Entity {
     pub end_arrowhead: CanvasArrowhead,
     pub seed: u32,
     pub hidden: bool,
-    pub group_id: Option<Uuid>,
     pub locked: bool,
     pub components: List<Component>,
     pub pixels: Grid<[u8; 4]>,
+    /// What it holds, in the order that is drawn in, over the thing itself.
+    pub children: List<Entity>,
     #[schema(unknown)]
     pub misread: Option<Misread>,
 }
@@ -726,9 +846,9 @@ impl Entity {
             shape: Some(entity.shape),
             position: Placed(entity.position),
             rotation: Placed(entity.rotation),
-            area: match entity.shape.has_points() {
-                true => CanvasArea::default(),
-                false => entity.area,
+            area: match entity.shape.has_area() {
+                true => entity.area,
+                false => CanvasArea::default(),
             },
             block: entity.block.map(BlockRef),
             scale: entity.scale,
@@ -757,10 +877,10 @@ impl Entity {
             end_arrowhead: style.end_arrowhead,
             seed: style.seed,
             hidden: entity.hidden,
-            group_id: entity.group_id,
             locked: entity.locked,
             components: entity.components.iter().map(Component::of).collect(),
             pixels: Grid::default(),
+            children: List::default(),
             misread: None,
         }
     }
@@ -794,7 +914,16 @@ impl Entity {
         }
     }
 
-    pub fn view(&self, id: ObjectId) -> Option<CanvasEntity> {
+    /// It as the entity `id`, held as `within` says, its ends where they were left
+    /// (`CanvasEntity::follow`). A group has no box here, which takes what it holds
+    /// (`CanvasReader`).
+    pub fn view_in(&self, id: ObjectId, within: CanvasWithin) -> Option<CanvasEntity> {
+        let view = self.view(id)?;
+        Some(CanvasEntity { within, ..view })
+    }
+
+    /// It as it is of itself, whatever holds it.
+    fn view(&self, id: ObjectId) -> Option<CanvasEntity> {
         // One with a component not all read is itself so, as an entity is written with those it has.
         let components = self.components.iter().map(|component| component.misread);
         let misread = components.chain([self.misread]).max().flatten();
@@ -809,7 +938,6 @@ impl Entity {
                     ..CanvasStyle::default()
                 },
                 hidden: self.hidden,
-                group_id: self.group_id,
                 locked: self.locked,
                 misread,
                 ..CanvasEntity::blank(id.as_uuid(), CanvasShape::Rectangle)
@@ -819,6 +947,7 @@ impl Entity {
             id: id.as_uuid(),
             position: self.position.0,
             rotation: self.rotation.0,
+            within: CanvasWithin::default(),
             area: self.area,
             shape,
             block: self.block.map(|block| block.0),
@@ -848,7 +977,6 @@ impl Entity {
                 seed: self.seed,
             },
             hidden: self.hidden,
-            group_id: self.group_id,
             locked: self.locked,
             misread,
             components: self
@@ -917,18 +1045,33 @@ impl Canvas {
 
     pub fn with_entities(entities: impl IntoIterator<Item = CanvasEntity>) -> Self {
         let mut seen = HashSet::new();
+        let entities: Vec<CanvasEntity> = (entities.into_iter())
+            .filter(|entity| !entity.id.is_nil() && seen.insert(entity.id))
+            .collect();
+        let mut held: HashMap<Option<Uuid>, Vec<CanvasEntity>> = HashMap::new();
+        for mut entity in entities {
+            if entity
+                .holder()
+                .is_some_and(|holder| !seen.contains(&holder))
+            {
+                entity.let_out();
+            }
+            held.entry(entity.holder()).or_default().push(entity);
+        }
+        fn list(
+            held: &mut HashMap<Option<Uuid>, Vec<CanvasEntity>>,
+            holder: Option<Uuid>,
+        ) -> List<Entity> {
+            let entities = held.remove(&holder).unwrap_or_default();
+            List::with_ids(entities.into_iter().map(|entity| {
+                let children = list(held, Some(entity.id));
+                let id = ObjectId::from_uuid(entity.id);
+                let entity = Entity::with_pixels(normalized_entity(entity), None);
+                (id, Entity { children, ..entity })
+            }))
+        }
         Self {
-            entities: List::with_ids(
-                entities
-                    .into_iter()
-                    .filter(|entity| !entity.id.is_nil() && seen.insert(entity.id))
-                    .map(|entity| {
-                        (
-                            ObjectId::from_uuid(entity.id),
-                            Entity::with_pixels(normalized_entity(entity), None),
-                        )
-                    }),
-            ),
+            entities: list(&mut held, None),
             ..Self::default()
         }
     }
@@ -940,61 +1083,164 @@ impl Canvas {
         }
     }
 
-    pub fn entities(&self) -> Vec<CanvasEntity> {
-        let unbound = self.unbound();
-        let by_id: HashMap<Uuid, &CanvasEntity> =
-            unbound.iter().map(|entity| (entity.id, entity)).collect();
-        unbound
-            .iter()
-            .map(|entity| entity.followed(|id| by_id.get(&id).copied()))
+    /// Every entity as it shows, in the order they are drawn: what one holds follows it.
+    pub fn entities(content: &CanvasContent) -> Vec<CanvasEntity> {
+        let reader = CanvasReader::new(content);
+        (Self::ids(content).into_iter())
+            .filter_map(|id| reader.shown(id))
             .collect()
     }
 
-    fn unbound(&self) -> Vec<CanvasEntity> {
-        self.entities
-            .iter()
-            .filter_map(|held| held.view(held.id))
-            .collect()
+    /// The name of every entity, in the order they are drawn: what one holds follows it.
+    pub fn ids(content: &CanvasContent) -> Vec<Uuid> {
+        let mut ids = Vec::new();
+        for id in Self::held_by(content, None) {
+            Self::add(content, id, &mut ids);
+        }
+        ids
+    }
+
+    /// The names of `entity` and of all it holds, at any depth, in the order they are drawn.
+    pub fn with_held(content: &CanvasContent, entity: Uuid) -> Vec<Uuid> {
+        let mut ids = Vec::new();
+        Self::add(content, entity, &mut ids);
+        ids
+    }
+
+    /// Adds `entity` and all it holds, or nothing for a group that holds nothing: people who group
+    /// the same things at once, or each take one of its last two out, leave one, and the next edit
+    /// of what holds what removes it (`gone`).
+    fn add(content: &CanvasContent, entity: Uuid, ids: &mut Vec<Uuid>) {
+        let at = ids.len();
+        ids.push(entity);
+        for id in Self::held_by(content, Some(entity)) {
+            Self::add(content, id, ids);
+        }
+        if ids.len() == at + 1 && Self::is_group(content, entity) {
+            ids.pop();
+        }
+    }
+
+    fn is_group(content: &CanvasContent, id: Uuid) -> bool {
+        content.field(ObjectId::from_uuid(id), Entity::SHAPE) == Some(CanvasShape::Group)
+    }
+
+    /// What `holder`, or the canvas itself, holds, in the order that is drawn.
+    pub fn held_by(content: &CanvasContent, holder: Option<Uuid>) -> Vec<Uuid> {
+        let ids = match holder {
+            Some(holder) => content.ids(ObjectId::from_uuid(holder), Entity::CHILDREN),
+            None => content.ids(ObjectId::ROOT, Self::ENTITIES),
+        };
+        ids.into_iter().map(ObjectId::as_uuid).collect()
+    }
+
+    /// `ids` in the order they are drawn, without those the canvas does not hold.
+    pub fn in_order(content: &CanvasContent, ids: impl IntoIterator<Item = Uuid>) -> Vec<Uuid> {
+        fn place(
+            content: &CanvasContent,
+            id: Uuid,
+            holders: &mut HashMap<Uuid, Vec<usize>>,
+        ) -> Option<Vec<usize>> {
+            let holder = Canvas::holder_of(content, id)?;
+            let object = ObjectId::from_uuid(id);
+            let (mut place, index) = match holder {
+                None => (
+                    Vec::new(),
+                    content.index_of(ObjectId::ROOT, Canvas::ENTITIES, object)?,
+                ),
+                Some(holder) => {
+                    if !holders.contains_key(&holder) {
+                        let held = place(content, holder, holders)?;
+                        holders.insert(holder, held);
+                    }
+                    let list = ObjectId::from_uuid(holder);
+                    let index = content.index_of(list, Entity::CHILDREN, object)?;
+                    (holders[&holder].clone(), index)
+                }
+            };
+            place.push(index);
+            Some(place)
+        }
+        let mut holders = HashMap::new();
+        let mut places: Vec<(Vec<usize>, Uuid)> = (ids.into_iter())
+            .filter_map(|id| Some((place(content, id, &mut holders)?, id)))
+            .collect();
+        places.sort_unstable();
+        places.into_iter().map(|(_, id)| id).collect()
+    }
+
+    fn list_in(holder: Option<Uuid>) -> Place {
+        match holder {
+            Some(holder) => Entity::CHILDREN.of(ObjectId::from_uuid(holder)),
+            None => Self::ENTITIES.of(ObjectId::ROOT),
+        }
+    }
+
+    /// What holds the entity `id`: None if there is no such entity, or it is something else.
+    pub fn holder_of(content: &CanvasContent, id: Uuid) -> Option<Option<Uuid>> {
+        Self::holder_at(content.tree().object(ObjectId::from_uuid(id))?.parent()?)
+    }
+
+    /// What holds the entities of the list at `place`, or None if it is a list of something else.
+    fn holder_at(place: Place) -> Option<Option<Uuid>> {
+        match place.object {
+            ObjectId::ROOT => (place.field == Self::ENTITIES.index()).then_some(None),
+            holder => (place.field == Entity::CHILDREN.index()).then(|| Some(holder.as_uuid())),
+        }
+    }
+
+    /// What the entity `id` is in, the nearest first.
+    pub fn holders(content: &CanvasContent, id: Uuid) -> impl Iterator<Item = Uuid> + '_ {
+        let up = |id: &Uuid| Self::holder_of(content, *id).flatten();
+        std::iter::successors(up(&id), up)
+    }
+
+    fn move_to(holder: Option<Uuid>, anchor: Anchor, object: ObjectId) -> Change {
+        match holder {
+            Some(holder) => Entity::CHILDREN.move_into(ObjectId::from_uuid(holder), anchor, object),
+            None => Self::ENTITIES.move_into(ObjectId::ROOT, anchor, object),
+        }
+    }
+
+    fn insert_in(holder: Option<Uuid>, anchor: Anchor, id: Uuid, entity: &Entity) -> Change {
+        let id = ObjectId::from_uuid(id);
+        match holder {
+            Some(holder) => {
+                Entity::CHILDREN.insert_as(id, ObjectId::from_uuid(holder), anchor, entity)
+            }
+            None => Self::ENTITIES.insert_as(id, ObjectId::ROOT, anchor, entity),
+        }
     }
 
     pub fn edit_in(content: &CanvasContent, operation: &InfiniteCanvasOperation) -> Edit {
-        let held = |id: Uuid| {
-            let object = ObjectId::from_uuid(id);
-            Some(be_block_model::Item {
-                id: object,
-                value: content.read::<Entity>(object)?,
-            })
-        };
-        let unbound = |id: Uuid| held(id)?.view(ObjectId::from_uuid(id));
+        let reader = CanvasReader::new(content);
         match operation {
             InfiniteCanvasOperation::Add { entity, pixels } => {
                 if entity.id.is_nil() || content.tree().contains(ObjectId::from_uuid(entity.id)) {
                     return Edit::default();
                 }
-                Self::ENTITIES
-                    .insert_as(
-                        ObjectId::from_uuid(entity.id),
-                        ObjectId::ROOT,
-                        Anchor::End,
-                        &Entity::with_pixels(
-                            normalized_entity(entity.as_ref().clone()),
-                            pixels.as_ref(),
-                        ),
-                    )
-                    .into()
+                let made = normalized_entity(entity.as_ref().clone());
+                let made = Entity::with_pixels(made, pixels.as_ref());
+                Self::insert_in(entity.holder(), Anchor::End, entity.id, &made).into()
             }
             InfiniteCanvasOperation::Update { entities } => entities
                 .iter()
                 .flat_map(|update| {
                     let mut update = normalized_entity(update.clone());
-                    let Some(held) = held(update.id) else {
+                    let object = ObjectId::from_uuid(update.id);
+                    let Some(stored) = reader.unboxed(update.id) else {
                         return Vec::new();
                     };
-                    let Some(stored) = held.view(held.id) else {
+                    let Some(value) = content.read_alone::<Entity>(object) else {
                         return Vec::new();
                     };
+                    let held = be_block_model::Item { id: object, value };
+                    // Someone put it into something else meanwhile: it goes where it was moved to.
+                    if update.holder() != stored.holder() {
+                        update.put_within(stored.within);
+                    }
                     let mut shown = stored.clone();
-                    shown.follow(unbound);
+                    shown.follow(|id| reader.entity(id));
                     if shown.shape == CanvasShape::Raster || update.shape == CanvasShape::Raster {
                         update.shape = shown.shape;
                     }
@@ -1003,12 +1249,52 @@ impl Canvas {
                 .collect(),
             InfiniteCanvasOperation::Remove { ids } => Edit(Self::without(content, ids)),
             InfiniteCanvasOperation::Reorder { ids, movement } => {
-                let order = Self::order(content);
-                Self::reorder_to(&order, &reordered(&order, ids, *movement), ids)
+                let mut holders: Vec<Option<Uuid>> = Vec::new();
+                for holder in ids.iter().filter_map(|id| Self::holder_of(content, *id)) {
+                    if !holders.contains(&holder) {
+                        holders.push(holder);
+                    }
+                }
+                (holders.into_iter())
+                    .flat_map(|holder| {
+                        let order = Self::held_by(content, holder);
+                        Self::reorder_to(holder, &order, &reordered(&order, ids, *movement), ids).0
+                    })
+                    .collect()
             }
-            InfiniteCanvasOperation::ExactOrder { ids } => {
-                let order = Self::order(content);
-                Self::reorder_to(&order, &exactly_ordered(&order, ids), ids)
+            InfiniteCanvasOperation::Place { ids, holder, below } => {
+                let inside = |holder: Uuid| {
+                    ids.contains(&holder)
+                        || Self::holders(content, holder).any(|holder| ids.contains(&holder))
+                };
+                if holder.is_some_and(inside) || Self::too_deep(content, operation) {
+                    return Edit::default();
+                }
+                let anchor = Self::right_below(content, *holder, *below, ids);
+                let mut changes = reader.moved(ids, *holder, anchor, reader.within(*holder));
+                changes.extend(Self::emptied(content, ids, holder.as_slice()));
+                Edit(changes)
+            }
+            InfiniteCanvasOperation::Group { id, ids } => {
+                match Self::too_deep(content, operation) {
+                    true => Edit::default(),
+                    false => reader.grouped(*id, ids),
+                }
+            }
+            InfiniteCanvasOperation::Ungroup { ids } => {
+                let (mut changes, mut moved, mut into) = (Vec::new(), Vec::new(), Vec::new());
+                for id in ids {
+                    let Some(holder) = Self::holder_of(content, *id) else {
+                        continue;
+                    };
+                    let held = Self::held_by(content, Some(*id));
+                    let above = Anchor::After(ObjectId::from_uuid(*id));
+                    changes.extend(reader.moved(&held, holder, above, reader.within(holder)));
+                    moved.extend(held);
+                    into.extend(holder);
+                }
+                changes.extend(Self::emptied(content, &moved, &into));
+                Edit(changes)
             }
             InfiniteCanvasOperation::Extend {
                 id,
@@ -1050,35 +1336,148 @@ impl Canvas {
         }
     }
 
-    /// The changes that remove the entities of `ids`, and leave the ends of what is bound to them
-    /// where they are.
-    fn without(content: &CanvasContent, ids: &[Uuid]) -> Vec<Change> {
-        let entity = |id: Uuid| {
-            let object = ObjectId::from_uuid(id);
-            content.read::<Entity>(object)?.view(object)
+    /// Whether `operation` would nest things deeper than a document does, so it does nothing.
+    pub fn too_deep(content: &CanvasContent, operation: &InfiniteCanvasOperation) -> bool {
+        let (ids, holder, levels) = match operation {
+            InfiniteCanvasOperation::Place { ids, holder, .. } => (ids, *holder, 1),
+            // The group and what is in it.
+            InfiniteCanvasOperation::Group { ids, .. } => {
+                let top = ids.last().and_then(|top| Self::holder_of(content, *top));
+                (ids, top.flatten(), 2)
+            }
+            _ => return false,
         };
-        let removed: HashSet<Uuid> = (ids.iter().copied())
-            .filter(|id| content.tree().contains(ObjectId::from_uuid(*id)))
+        let holder = holder.map_or(ObjectId::ROOT, ObjectId::from_uuid);
+        let fits = |id: &Uuid| content.nests(ObjectId::from_uuid(*id), holder, levels);
+        !ids.iter().all(fits)
+    }
+
+    /// Where in `holder` lies right below `below`, or on top of what it holds, `moved` aside.
+    fn right_below(
+        content: &CanvasContent,
+        holder: Option<Uuid>,
+        below: Option<Uuid>,
+        moved: &[Uuid],
+    ) -> Anchor {
+        let mut held = Self::held_by(content, holder);
+        held.retain(|id| !moved.contains(id) || Some(*id) == below);
+        let above = below.and_then(|below| held.iter().position(|id| *id == below));
+        match above.map(|above| above.checked_sub(1).map(|index| held[index])) {
+            None => Anchor::End,
+            Some(None) => Anchor::Start,
+            Some(Some(next)) => Anchor::After(ObjectId::from_uuid(next)),
+        }
+    }
+
+    /// What is gone once `ids` are, each with all it holds: they, the groups that leaves with
+    /// nothing, and those that had nothing already, but for `kept`, which more is put in.
+    fn gone(
+        content: &CanvasContent,
+        ids: impl IntoIterator<Item = Uuid>,
+        kept: &[Uuid],
+    ) -> Vec<Uuid> {
+        let empty = (content.tree().objects().iter())
+            .filter(|(_, held)| held.parent().and_then(Self::holder_at).is_some())
+            .map(|(object, _)| object.as_uuid())
+            .filter(|id| Self::is_group(content, *id) && !kept.contains(id))
+            .filter(|id| Self::held_by(content, Some(*id)).is_empty());
+        let mut gone: HashSet<Uuid> = (ids.into_iter())
+            .filter(|id| Self::holder_of(content, *id).is_some())
+            .chain(empty)
             .collect();
-        let mut changes: Vec<Change> = (removed.iter())
-            .map(|id| Change::remove(ObjectId::from_uuid(*id)))
+        let mut pending: Vec<Uuid> = gone.iter().copied().collect();
+        let mut left: HashMap<Uuid, usize> = HashMap::new();
+        while let Some(id) = pending.pop() {
+            let Some(holder) = Self::holder_of(content, id).flatten() else {
+                continue;
+            };
+            let left =
+                (left.entry(holder)).or_insert_with(|| Self::held_by(content, Some(holder)).len());
+            *left -= 1;
+            if *left == 0
+                && Self::is_group(content, holder)
+                && !kept.contains(&holder)
+                && gone.insert(holder)
+            {
+                pending.push(holder);
+            }
+        }
+        let inside = |id: &Uuid| Self::holders(content, *id).any(|holder| gone.contains(&holder));
+        let tops = gone.iter().copied().filter(|id| !inside(id));
+        tops.collect()
+    }
+
+    /// The changes that remove the groups that `ids`, which the changes before them move, leave
+    /// with nothing: each only if they did leave.
+    fn emptied(content: &CanvasContent, ids: &[Uuid], into: &[Uuid]) -> Vec<Change> {
+        let leaving: Vec<ObjectId> = ids.iter().copied().map(ObjectId::from_uuid).collect();
+        (Self::gone(content, ids.iter().copied(), into).into_iter())
+            .filter(|id| !ids.contains(id))
+            .map(|id| content.removal(ObjectId::from_uuid(id), &leaving))
+            .collect()
+    }
+
+    /// Adds what of `id` and all it holds can be removed, and answers whether all of it can: what
+    /// is locked stays, and so does what holds it.
+    fn unlocked(content: &CanvasContent, id: Uuid, ids: &mut Vec<Uuid>) -> bool {
+        if content.field(ObjectId::from_uuid(id), Entity::LOCKED) {
+            return false;
+        }
+        let at = ids.len();
+        let mut all = true;
+        for held in Self::held_by(content, Some(id)) {
+            all &= Self::unlocked(content, held, ids);
+        }
+        if all {
+            ids.truncate(at);
+            ids.push(id);
+        }
+        all
+    }
+
+    /// The changes that remove the entities of `ids` with what they hold, but for what is locked,
+    /// and the groups they leave empty, and leave the ends of what is bound to them where they are.
+    /// Those stay bound: a removal may be refused or undone, and what is bound to nothing there is
+    /// free.
+    fn without(content: &CanvasContent, ids: &[Uuid]) -> Vec<Change> {
+        let reader = CanvasReader::new(content);
+        let mut going = Vec::new();
+        for id in ids {
+            if Self::holder_of(content, *id).is_some_and(|holder| !reader.within(holder).locked) {
+                Self::unlocked(content, *id, &mut going);
+            }
+        }
+        if going.is_empty() {
+            return Vec::new();
+        }
+        let tops = Self::gone(content, going, &[]);
+        let removed: HashSet<Uuid> = (tops.iter())
+            .flat_map(|id| Self::with_held(content, *id))
+            .collect();
+        let mut changes: Vec<Change> = (tops.iter())
+            .map(|id| content.removal(ObjectId::from_uuid(*id), &[]))
             .collect();
         let goes = |binding: &Option<CanvasBinding>| {
             binding.is_some_and(|binding| removed.contains(&binding.entity))
         };
-        for (object, fields) in content.fields_in(ObjectId::ROOT, Self::ENTITIES) {
+        for (object, held) in content.tree().objects() {
+            if held.parent().and_then(Self::holder_at).is_none() {
+                continue;
+            }
+            let (object, id) = (*object, object.as_uuid());
+            let fields = content.fields_of(object);
             let ends = [
                 fields.field(Entity::START_BINDING),
                 fields.field(Entity::END_BINDING),
             ];
-            if removed.contains(&object.as_uuid()) || !ends.iter().any(goes) {
+            if removed.contains(&id) || !ends.iter().any(goes) {
                 continue;
             }
-            let Some(stored) = entity(object.as_uuid()) else {
+            let Some(stored) = reader.entity(id) else {
                 continue;
             };
             let mut kept = stored.clone();
-            kept.follow(entity);
+            kept.follow(|id| reader.entity(id));
             for (end, field) in [(0, Entity::START_BINDING), (1, Entity::END_BINDING)] {
                 if goes(&kept.bindings[end]) {
                     changes.push(field.set(object, &None));
@@ -1151,22 +1550,14 @@ impl Canvas {
         ) else {
             return Edit::default();
         };
-        let position = content.field(object, Entity::POSITION).0;
-        let rotation = content.field(object, Entity::ROTATION).0;
-        let added: Vec<CanvasPoint> = (points.iter())
-            .map(|at| into_space(position, rotation, *at))
-            .collect();
+        let Some(stroke) = CanvasReader::new(content).outline(object.as_uuid()) else {
+            return Edit::default();
+        };
+        let space = stroke.space();
+        let added: Vec<CanvasPoint> = points.iter().map(|at| space.inside(*at)).collect();
         (Entity::STROKE.append(object, held_points, &added))
             .into_iter()
             .chain(Entity::PRESSURES.append(object, held_pressures, pressures))
-            .collect()
-    }
-
-    fn order(content: &CanvasContent) -> Vec<Uuid> {
-        content
-            .ids(ObjectId::ROOT, Self::ENTITIES)
-            .into_iter()
-            .map(ObjectId::as_uuid)
             .collect()
     }
 
@@ -1196,7 +1587,7 @@ impl Canvas {
         Some(Entity::TEXT.edit(ObjectId::from_uuid(entity), op).into())
     }
 
-    fn reorder_to(current: &[Uuid], target: &[Uuid], moved: &[Uuid]) -> Edit {
+    fn reorder_to(holder: Option<Uuid>, current: &[Uuid], target: &[Uuid], moved: &[Uuid]) -> Edit {
         if current == target {
             return Edit::default();
         }
@@ -1218,7 +1609,7 @@ impl Canvas {
                 Some(previous) => Anchor::After(previous),
                 None => Anchor::Start,
             };
-            changes.push(Self::ENTITIES.move_into(ObjectId::ROOT, anchor, object));
+            changes.push(Self::move_to(holder, anchor, object));
         }
         Edit(changes)
     }
@@ -1241,14 +1632,14 @@ fn update_entity(
         };
     }
     write!(SHAPE, Some(shown.shape), Some(update.shape));
-    let list = Canvas::ENTITIES.of(ObjectId::ROOT);
+    let list = Canvas::list_in(stored.holder());
     if shown.position != update.position {
         changes.push(Entity::POSITION.set_in_list(list, id, &update.position));
     }
     if shown.rotation != update.rotation {
         changes.push(Entity::ROTATION.set_in_list(list, id, &update.rotation));
     }
-    if !update.shape.has_points() {
+    if update.shape.has_area() {
         write!(AREA, shown.area, update.area);
     }
     write!(BLOCK, shown.block.map(BlockRef), update.block.map(BlockRef));
@@ -1291,7 +1682,6 @@ fn update_entity(
     write!(END_ARROWHEAD, was.end_arrowhead, style.end_arrowhead);
     write!(SEED, was.seed, style.seed);
     write!(HIDDEN, shown.hidden, update.hidden);
-    write!(GROUP_ID, shown.group_id, update.group_id);
     write!(LOCKED, shown.locked, update.locked);
     changes.extend(update_components(held, &update.components));
     changes
@@ -1419,27 +1809,6 @@ fn reordered(order: &[Uuid], ids: &[Uuid], movement: CanvasLayerMove) -> Vec<Uui
     order
 }
 
-fn exactly_ordered(order: &[Uuid], ids: &[Uuid]) -> Vec<Uuid> {
-    let mut rank: HashMap<Uuid, usize> = HashMap::new();
-    for (index, id) in ids.iter().enumerate() {
-        rank.entry(*id).or_insert(index);
-    }
-    let mut ranked: Vec<Uuid> = order
-        .iter()
-        .filter(|id| rank.contains_key(id))
-        .copied()
-        .collect();
-    ranked.sort_by_key(|entity| rank.get(entity).copied().unwrap_or(usize::MAX));
-    let mut ranked = ranked.into_iter();
-    order
-        .iter()
-        .map(|id| match rank.contains_key(id) {
-            true => ranked.next().unwrap_or(*id),
-            false => *id,
-        })
-        .collect()
-}
-
 impl Root for Canvas {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x696e_6669_6e69_7465_2d63_616e_7661_7301);
 
@@ -1448,11 +1817,13 @@ impl Root for Canvas {
         document: &be_block_model::Document<Self>,
         _: &std::collections::HashSet<be_block_content::PartRef>,
     ) -> Vec<be_block_content::SearchDocument> {
-        let texts: Vec<String> = document
-            .root()
-            .entities
-            .iter()
-            .map(|entity| entity.text.to_str_lossy().trim().to_owned())
+        let texts: Vec<String> = (Self::ids(document).into_iter())
+            .map(|id| {
+                document
+                    .fields_of(ObjectId::from_uuid(id))
+                    .field(Entity::TEXT)
+            })
+            .map(|text| text.to_str_lossy().trim().to_owned())
             .filter(|text| !text.is_empty())
             .collect();
         vec![be_block_content::SearchDocument::whole(texts.join("\n"))]
@@ -1543,16 +1914,18 @@ impl Root for Canvas {
 
 pub fn normalized_entity(mut entity: CanvasEntity) -> CanvasEntity {
     let mut transform = entity.transform();
+    // As upright as what holds it.
+    let upright = entity.within.space.rotation;
     match entity.shape {
         CanvasShape::Editor => {
-            transform.rotation = 0.0;
+            transform.rotation = upright;
             if !entity.scale.is_finite() || entity.scale <= 0.0 {
                 entity.scale = 1.0;
             }
         }
-        CanvasShape::Raster => transform.rotation = 0.0,
+        CanvasShape::Raster => transform.rotation = upright,
         CanvasShape::Frame => {
-            transform.rotation = 0.0;
+            transform.rotation = upright;
             let size = &mut transform.size;
             for side in [&mut size.x, &mut size.y] {
                 *side = match side.is_finite() {
@@ -1565,14 +1938,6 @@ pub fn normalized_entity(mut entity: CanvasEntity) -> CanvasEntity {
     }
     entity.set_transform(transform);
     entity
-}
-
-/// `at`, of the space that holds one at `position` turned by `rotation`, in that one.
-fn into_space(position: CanvasPoint, rotation: f32, at: CanvasPoint) -> CanvasPoint {
-    rotated(
-        CanvasPoint::new(at.x - position.x, at.y - position.y),
-        -rotation,
-    )
 }
 
 impl CanvasEntity {
@@ -1612,6 +1977,7 @@ impl CanvasEntity {
             id,
             position: CanvasPoint::default(),
             rotation: 0.0,
+            within: CanvasWithin::default(),
             area: CanvasArea::default(),
             shape,
             block: None,
@@ -1628,7 +1994,6 @@ impl CanvasEntity {
                 ..CanvasStyle::default()
             },
             hidden: false,
-            group_id: None,
             locked: false,
             misread: None,
             components: Vec::new(),
@@ -1679,63 +2044,12 @@ impl CanvasEntity {
         }
     }
 
-    /// What tells where the entity `id` is and how it looks from afar: without the words, the
-    /// components and whatever else only its nodes show, for asking of every entity.
-    pub fn outline(content: &CanvasContent, id: Uuid) -> Option<Self> {
-        let object = ObjectId::from_uuid(id);
-        let list = Canvas::ENTITIES.of(ObjectId::ROOT);
-        if content.tree().object(object)?.parent() != Some(list) {
-            return None;
-        }
-        let fields = content.fields_of(object);
-        let Some(shape) = fields.field(Entity::SHAPE) else {
-            return content.read::<Entity>(object)?.view(object);
-        };
-        let mut entity = Self {
-            position: fields.field(Entity::POSITION).0,
-            rotation: fields.field(Entity::ROTATION).0,
-            area: fields.field(Entity::AREA),
-            path: (fields.field(Entity::PATH).iter())
-                .map(|point| point.view(point.id))
-                .collect(),
-            stroke: fields.field(Entity::STROKE).into_vec(),
-            bindings: [
-                fields.field(Entity::START_BINDING),
-                fields.field(Entity::END_BINDING),
-            ],
-            block: fields.field(Entity::BLOCK).map(|block| block.0),
-            text: match shape {
-                CanvasShape::Path => fields.field(Entity::TEXT),
-                _ => RichText::default(),
-            },
-            style: CanvasStyle {
-                stroke_color: fields.field(Entity::STROKE_COLOR),
-                stroke_width: fields.field(Entity::STROKE_WIDTH),
-                fill: fields.field(Entity::FILL),
-                fill_color: fields.field(Entity::FILL_COLOR),
-                opacity: fields.field(Entity::OPACITY),
-                corner_radius: fields.field(Entity::CORNER_RADIUS),
-                look: fields.field(Entity::LOOK),
-                roughness: fields.field(Entity::ROUGHNESS),
-                text_size: fields.field(Entity::TEXT_SIZE),
-                start_arrowhead: fields.field(Entity::START_ARROWHEAD),
-                end_arrowhead: fields.field(Entity::END_ARROWHEAD),
-                ..CanvasStyle::default()
-            },
-            hidden: fields.field(Entity::HIDDEN),
-            group_id: fields.field(Entity::GROUP_ID),
-            ..Self::blank(id, shape)
-        };
-        entity.surround_points();
-        Some(entity)
-    }
-
     /// Its box on the canvas, before it is turned about the middle of it.
     pub fn transform(&self) -> CanvasTransform {
         CanvasTransform::new(
             self.outside(self.area.center()),
             self.area.size,
-            self.rotation,
+            self.space().rotation,
         )
     }
 
@@ -1747,7 +2061,7 @@ impl CanvasEntity {
             return;
         }
         let turned = transform.rotation != was.rotation;
-        self.rotation = transform.rotation;
+        self.rotation = transform.rotation - self.within.space.rotation;
         if transform.size != was.size {
             let center = match turned {
                 true => self.area.center(),
@@ -1777,7 +2091,9 @@ impl CanvasEntity {
         }
     }
 
+    /// Moves it by `by` on the canvas.
     pub fn shift(&mut self, by: CanvasPoint) {
+        let by = rotated(by, -self.within.space.rotation);
         self.position = CanvasPoint::new(self.position.x + by.x, self.position.y + by.y);
     }
 
@@ -1807,13 +2123,24 @@ impl CanvasEntity {
 
     /// `at` of its own space, on the canvas.
     pub fn outside(&self, at: CanvasPoint) -> CanvasPoint {
-        let turned = rotated(at, self.rotation);
-        CanvasPoint::new(self.position.x + turned.x, self.position.y + turned.y)
+        self.space().outside(at)
     }
 
     /// `at` of the canvas, in its own space.
     pub fn inside(&self, at: CanvasPoint) -> CanvasPoint {
-        into_space(self.position, self.rotation, at)
+        self.space().inside(at)
+    }
+
+    /// Puts it into what `within` says, where it shows.
+    fn put_within(&mut self, within: CanvasWithin) {
+        let space = self.space();
+        self.within = within;
+        self.position = within.space.inside(space.position);
+        self.rotation = space.rotation - within.space.rotation;
+    }
+
+    pub fn is_group(&self) -> bool {
+        self.shape == CanvasShape::Group
     }
 
     pub fn is_frame(&self) -> bool {
@@ -1832,8 +2159,9 @@ impl CanvasEntity {
 
     /// A path's points on the canvas.
     pub fn world_points(&self) -> Vec<CanvasPathPoint> {
+        let space = self.space();
         (self.path.iter())
-            .map(|point| point.map(|at| self.outside(at)))
+            .map(|point| point.map(|at| space.outside(at)))
             .collect()
     }
 
@@ -1844,7 +2172,23 @@ impl CanvasEntity {
 
     /// What the pen went through, on the canvas.
     pub fn world_stroke(&self) -> Vec<CanvasPoint> {
-        self.stroke.iter().map(|at| self.outside(*at)).collect()
+        let space = self.space();
+        self.stroke.iter().map(|at| space.outside(*at)).collect()
+    }
+
+    /// The points on the canvas its bounds there are around.
+    pub fn edges(&self) -> Vec<CanvasPoint> {
+        let edges: Vec<CanvasPoint> = match self.shape {
+            CanvasShape::Path => (self.world_points().iter())
+                .flat_map(|point| point.reach())
+                .collect(),
+            CanvasShape::Freehand => self.world_stroke(),
+            _ => Vec::new(),
+        };
+        match edges.is_empty() {
+            true => self.transform().corners().to_vec(),
+            false => edges,
+        }
     }
 
     fn surround_points(&mut self) {
@@ -1855,12 +2199,6 @@ impl CanvasEntity {
             CanvasShape::Freehand => CanvasArea::around(self.stroke.iter().copied()),
             _ => return,
         };
-    }
-
-    pub fn followed<'a>(&self, target: impl Fn(Uuid) -> Option<&'a CanvasEntity>) -> Self {
-        let mut followed = self.clone();
-        followed.follow(|id| target(id).cloned());
-        followed
     }
 
     pub fn follow(&mut self, target: impl Fn(Uuid) -> Option<CanvasEntity>) {

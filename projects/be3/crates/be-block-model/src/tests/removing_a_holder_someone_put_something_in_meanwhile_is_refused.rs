@@ -4,7 +4,7 @@ use super::*;
 fn removing_a_holder_someone_put_something_in_meanwhile_is_refused() {
     let (plane, [tray, chest, cup]) = plane();
     let filled = after(&plane, [carried(chest, tray, 1)]);
-    let removal = filled.removal(tray);
+    let removal = filled.removal(tray, &[]);
 
     let onto = after(&filled, [carried(cup, tray, 2), removal.clone()]);
     let deep = after(&filled, [carried(cup, chest, 2), removal.clone()]);

@@ -30,6 +30,6 @@ fn a_canvas_profile_is_kept_but_never_undone() {
     let step = Undo::step(&canvas, &both).expect("adding a shape is undoable");
     let canvas = edited(&canvas, [both]);
     let canvas = edited(&canvas, canvas.revert(&step));
-    assert!(canvas.root().entities().is_empty());
+    assert!(Canvas::entities(&canvas).is_empty());
     assert_eq!(canvas.root().profile, CanvasProfile::Prototyping);
 }

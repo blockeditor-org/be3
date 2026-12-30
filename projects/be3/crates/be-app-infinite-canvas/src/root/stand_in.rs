@@ -47,7 +47,7 @@ pub(crate) struct StandIn {
 impl StandIn {
     /// None for an entity that draws nothing of its own.
     pub(crate) fn of(entity: &CanvasEntity) -> Option<Self> {
-        if entity.hidden {
+        if entity.is_hidden() {
             return None;
         }
         let style = entity.style;
@@ -81,7 +81,7 @@ impl StandIn {
                 Look::Block(entity.block)
             }
             // A raster not decoded yet is drawn by nothing: it may be empty where others show.
-            CanvasShape::Raster | CanvasShape::Frame => return None,
+            CanvasShape::Raster | CanvasShape::Frame | CanvasShape::Group => return None,
         };
         Some(Self {
             look,

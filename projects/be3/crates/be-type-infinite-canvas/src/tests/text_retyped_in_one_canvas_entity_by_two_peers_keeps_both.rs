@@ -2,7 +2,7 @@ use super::*;
 use crate::{Canvas, CanvasContent, InfiniteCanvasOperation};
 
 fn text_of(content: &CanvasContent) -> String {
-    content.root().entities()[0]
+    Canvas::entities(&content)[0]
         .text
         .to_str_lossy()
         .into_owned()

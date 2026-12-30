@@ -61,7 +61,7 @@ fn Inspector(state: CanvasState) -> NodeId {
     let narrow = narrow_chrome();
     let styled = create_memo(move || {
         state
-            .selected_entities()
+            .selected_members()
             .iter()
             .any(|entity| !entity.is_frame())
     });
@@ -246,22 +246,15 @@ fn SelectionSummary(state: CanvasState) -> NodeId {
     let label = create_memo(move || {
         let selected = state.selected_entities();
         match selected.as_slice() {
-            [entity] => format!(
-                "{} selected{}",
-                entity_kind_label(entity),
+            [entity] => {
+                let named = match entity.is_group() {
+                    true => format!("Group · {} objects", state.selected_members().len()),
+                    false => format!("{} selected", entity_kind_label(entity)),
+                };
                 match entity.is_locked() {
-                    true => " · Locked",
-                    false => "",
+                    true => format!("{named} · Locked"),
+                    false => named,
                 }
-            ),
-            _ if selected
-                .first()
-                .and_then(|entity| entity.group_id)
-                .is_some_and(|group| {
-                    selected.iter().all(|entity| entity.group_id == Some(group))
-                }) =>
-            {
-                format!("Group · {} objects", selected.len())
             }
             [] => "Canvas".to_owned(),
             _ => format!("{} objects selected", selected.len()),
@@ -304,7 +297,10 @@ fn TransformFields(state: CanvasState) -> NodeId {
     });
     let no_width = create_memo(move || locked.get() || !resize.get().horizontal());
     let no_height = create_memo(move || locked.get() || !resize.get().vertical());
-    let no_rotation = create_memo(move || locked.get() || !state.selection_allows_rotation());
+    let no_rotation = create_memo(move || {
+        let group = entity.with(|entity| entity.as_ref().is_some_and(CanvasEntity::is_group));
+        locked.get() || group || !state.selection_allows_rotation()
+    });
     let field = |apply: fn(&mut CanvasEntity, f64)| {
         let change = move |value: f64| {
             let Some(held) = entity.get_untracked() else {
@@ -522,12 +518,7 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
     let cannot_align = create_memo(move || movable.get() < 2);
     let cannot_distribute = create_memo(move || movable.get() < 3);
     let cannot_group = create_memo(move || !state.selection_can_group());
-    let cannot_ungroup = create_memo(move || {
-        !state
-            .selected_entities()
-            .iter()
-            .any(|entity| entity.group_id.is_some())
-    });
+    let cannot_ungroup = create_memo(move || !state.selection_can_ungroup());
     let cannot_lock = create_memo(move || {
         !state
             .selected_entities()
@@ -657,7 +648,7 @@ fn AppearanceSection(state: CanvasState) -> NodeId {
 
 pub(crate) fn styled_entities(state: CanvasState) -> Vec<CanvasEntity> {
     state
-        .selected_entities()
+        .selected_members()
         .iter()
         .filter(|entity| colored(entity))
         .cloned()
@@ -749,7 +740,7 @@ fn LineWidthRow(state: CanvasState) -> NodeId {
     let value = create_memo(move || {
         common_value(
             state
-                .selected_entities()
+                .selected_members()
                 .iter()
                 .filter(|entity| stroked(entity))
                 .map(|entity| entity.style.stroke_width),
@@ -797,7 +788,7 @@ fn MixedLabel(label: &'static str, mixed: Memo<bool>) -> NodeId {
 fn LineOptions(state: CanvasState) -> NodeId {
     let lines = create_memo(move || {
         state
-            .selected_entities()
+            .selected_members()
             .iter()
             .filter(|entity| entity.shape == CanvasShape::Path)
             .cloned()
@@ -882,7 +873,7 @@ fn LineOptions(state: CanvasState) -> NodeId {
 fn RectangleOptions(state: CanvasState) -> NodeId {
     let rectangles = create_memo(move || {
         state
-            .selected_entities()
+            .selected_members()
             .iter()
             .filter(|entity| closed(entity))
             .cloned()
@@ -1003,7 +994,7 @@ pub(crate) fn OpacityRow(state: CanvasState) -> NodeId {
     let value = create_memo(move || {
         common_value(
             state
-                .selected_entities()
+                .selected_members()
                 .iter()
                 .map(|entity| entity.style.opacity),
         )
@@ -1045,7 +1036,7 @@ const VERTICAL_ALIGN_OPTIONS: [(&str, CanvasTextVerticalAlign); 3] = [
 fn TextOptions(state: CanvasState) -> NodeId {
     let styles = create_memo(move || {
         state
-            .selected_entities()
+            .selected_members()
             .iter()
             .filter(|entity| entity.shape == CanvasShape::Text)
             .map(|entity| (entity.text_style, entity.style.text_size.px()))
