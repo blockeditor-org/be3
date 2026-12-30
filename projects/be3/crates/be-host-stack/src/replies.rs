@@ -75,6 +75,17 @@ impl<T: Send> Reply<T> {
             crate::seen::hold_answer(Box::new(move || reply(answer)));
         }
     }
+
+    /// This reply, `told` its answer before what it calls back.
+    pub(crate) fn telling(mut self, told: impl FnOnce(&T) + Send + 'static) -> Self {
+        let reply = self.0.take();
+        Self::new(move |answer| {
+            told(&answer);
+            if let Some(reply) = reply {
+                reply(answer);
+            }
+        })
+    }
 }
 
 impl<T> Reply<T> {

@@ -2314,7 +2314,13 @@ impl Relisting {
             .replicas
             .apply(ctx, self.content_type, current, client, self.change.clone())
             .await?
-            .ok_or("That place cannot hold another block.")?;
+            .ok_or(match self.change {
+                be_sdk_type_api::Change::Child(
+                    be_block_content::ChildChange::Delete(_)
+                    | be_block_content::ChildChange::Replace { .. },
+                ) => "That place no longer lists that block.",
+                _ => "That place cannot hold another block.",
+            })?;
         Ok((head, bytes))
     }
 }

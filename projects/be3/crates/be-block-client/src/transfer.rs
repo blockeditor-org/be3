@@ -3,7 +3,7 @@ use std::{
     hash::BuildHasherDefault,
 };
 
-use be_block_content::{BlockMetadata, LOCAL_ID, THUMBNAIL};
+use be_block_content::{ARTIFACT, ARTIFACT_MADE, BlockMetadata, LOCAL_ID, THUMBNAIL};
 use be_block_model::rewrite_stored;
 use be_wasm_schema::{Key, Writer};
 use uuid::Uuid;
@@ -187,6 +187,8 @@ pub fn file_name(name: &str) -> String {
     }
 }
 
+/// `blocks` as new ones, with ids of their own wherever they name each other. The first is no
+/// artifact of a source that is not among them, which would write over the copy.
 pub fn renumber(blocks: Vec<SavedBlock>) -> Vec<SavedBlock> {
     let ids: HashMap<Uuid, Uuid> = blocks
         .iter()
@@ -200,6 +202,14 @@ pub fn renumber(blocks: Vec<SavedBlock>) -> Vec<SavedBlock> {
             metadata.remove(&LOCAL_ID);
             // A block file carries no thumbnail: the imported block draws its own.
             metadata.remove(&THUMBNAIL);
+            if block.parent.is_none()
+                && metadata
+                    .get(&ARTIFACT)
+                    .is_some_and(|artifact| !ids.contains_key(&*artifact.source))
+            {
+                metadata.remove(&ARTIFACT);
+                metadata.remove(&ARTIFACT_MADE);
+            }
             for value in metadata
                 .defined
                 .values_mut()

@@ -15,7 +15,12 @@ use be_sdk_type_testing::tally::{Tally, TallyOp};
 use std::sync::Mutex;
 use uuid::Uuid;
 
+use crate::transfer::{Asked, Collected, For, NotCollected, Open, collect};
 use crate::{Host, Replicas, in_process, started};
+use be_block_client::BlockRead;
+use be_block_content::block_url::block_url;
+use be_block_store::ObjectStore;
+use be_type_text::{TextBlock, TextContent};
 use memory_store::MemoryStore;
 
 mod a_block_closed_while_its_rejoin_is_held_and_opened_online_again_holds_its_journaled_edits;
@@ -42,6 +47,8 @@ mod a_build_of_the_same_formats_counts_what_was_edited_offline_before_it_once;
 mod a_build_that_starts_the_order_over_loses_no_seal_that_waits_on_a_device_away;
 mod a_closing_block_is_not_joined_again_and_closes;
 mod a_closing_block_of_a_stopped_module_refuses_a_change;
+mod a_copy_leaves_out_what_lies_in_the_trash;
+mod a_copy_made_while_blocks_move_in_it_links_to_none_of_the_original;
 mod a_dropped_file_is_written_into_a_part_pinned_until_its_replica_goes;
 mod a_first_join_that_fails_while_connected_is_made_again;
 mod a_followers_offline_edit_merges_against_the_holders_seal_the_server_pruned;
@@ -2268,4 +2275,74 @@ fn written_with_no_replica_open_after_a_crash(sealed: bool) {
             rejoined_counting(&peer, &shared, &mut replicas, block, 31).await;
         },
     );
+}
+
+type Doing<'a> = std::pin::Pin<Box<dyn Future<Output = ()> + 'a>>;
+/// The modules, doing `change` once they were asked something `after` times.
+struct Meddling<'a> {
+    modules: &'a mut crate::Modules,
+    after: usize,
+    change: Option<Doing<'a>>,
+}
+impl Meddling<'_> {
+    async fn asked(&mut self) {
+        if self.after == 0
+            && let Some(change) = self.change.take()
+        {
+            change.await;
+        }
+        self.after = self.after.saturating_sub(1);
+    }
+}
+impl Open for Meddling<'_> {
+    fn logged(&mut self, content_type: Uuid) -> Asked<'_, bool> {
+        Box::pin(async move {
+            self.asked().await;
+            self.modules.logged(content_type).await
+        })
+    }
+
+    fn content(&mut self, block: Uuid) -> Asked<'_, Result<Option<Vec<u8>>, ClientError>> {
+        Box::pin(async move {
+            self.asked().await;
+            self.modules.content(block).await
+        })
+    }
+
+    fn readable<'a, S: ObjectStore>(
+        &'a mut self,
+        peer: &'a Peer<S>,
+        read: BlockRead,
+    ) -> Asked<'a, Result<Option<Vec<u8>>, ClientError>> {
+        Box::pin(async move {
+            self.asked().await;
+            Open::readable(self.modules, peer, read).await
+        })
+    }
+
+    fn describe(
+        &mut self,
+        content_type: Uuid,
+        content: Vec<u8>,
+        organization: Uuid,
+    ) -> Asked<'_, Option<Description>> {
+        Box::pin(async move {
+            self.asked().await;
+            Open::describe(self.modules, content_type, content, organization).await
+        })
+    }
+}
+/// `block`'s text names `named`, and nothing else.
+async fn name(peer: &Peer<MemoryStore>, block: Uuid, named: &[Uuid]) {
+    let url = |block: &Uuid| block_url("https://example.com/", peer.organization(), *block);
+    let text = named.iter().map(url).collect::<Vec<_>>().join("\n");
+    let head = peer.summary(block).await.expect("it is there").head;
+    peer.save(block, &TextBlock::new(text).content(), head)
+        .await
+        .expect("it is saved");
+}
+async fn note(peer: &Peer<MemoryStore>, parent: BlockParent) -> Uuid {
+    peer.create::<TextContent>(parent)
+        .await
+        .expect("it is made")
 }
