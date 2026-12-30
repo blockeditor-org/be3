@@ -48,3 +48,29 @@ pause 500
 touch up
 pause 1000
 wait not 'Row 1'
+# What opened it has the focus again as it begins to go, and loses it as it is opened again first.
+click 'Button "Pick"'
+pause 1000
+wait not 'Button "Pick" focused'
+key Escape
+pause 16
+wait 'Row 1'
+wait 'Button "Pick" focused'
+key Enter
+pause 16
+wait not 'Button "Pick" focused'
+pause 1000
+wait 'Row 1'
+key Escape
+pause 1000
+wait not 'Row 1'
+wait 'Button "Pick" focused'
+# It has it too where a dialog on the sheet was still open.
+key Enter
+pause 1000
+click 'Button "Row 3"'
+pause 1000
+click 'Button "Close the sheet"'
+pause 1000
+wait not 'Row 1'
+wait 'Button "Pick" focused'

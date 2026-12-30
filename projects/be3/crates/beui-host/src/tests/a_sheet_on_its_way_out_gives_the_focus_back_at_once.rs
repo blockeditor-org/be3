@@ -38,6 +38,10 @@ fn a_sheet_on_its_way_out_gives_the_focus_back_at_once() {
             "the {round} gives the focus back as it begins to go"
         );
         harness.settle();
-        assert_eq!(harness.document().input().focused(), back, "and it stays there");
+        assert_eq!(
+            harness.document().input().focused(),
+            back,
+            "and it stays there"
+        );
     }
 }
