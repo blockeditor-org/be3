@@ -6,6 +6,7 @@ pub mod badge_icon;
 pub mod banner;
 pub mod bar_chart;
 pub mod border;
+mod browser;
 pub mod button;
 pub mod calendar;
 pub mod card;

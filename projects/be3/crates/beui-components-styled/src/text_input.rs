@@ -3,13 +3,12 @@ use crate::place::{AtPlace, Place};
 use beui_view::primitives::Interactive;
 use beui_view::types::icons::Glyph;
 
+use crate::browser;
 use crate::context_menu::TextMenuParts;
 use crate::text_area::{FieldText, text_area_geometry};
 use crate::theme::{field_border, use_theme};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{InputKind, TextAreaGeometry, TextInputHandle, TextRowHandle};
-use beui_view::escape::beui_html::elements as html;
-use beui_view::escape::{Escape, html_escape};
 use beui_view::reactive::NodeId;
 use beui_view::types::icons::{ICON_COPY, ICON_X};
 
@@ -192,37 +191,10 @@ pub(crate) fn field_geometry() -> Memo<TextAreaGeometry> {
 pub(crate) fn FieldFace(handle: TextInputHandle, children: Child) -> NodeId {
     match handle.browser {
         true => view! {
-            <BrowserFieldColors>{children}</BrowserFieldColors>
+            <browser::FieldColors>{children}</browser::FieldColors>
         },
         false => view! {
             <TextMenuParts grow=0.0>{children}</TextMenuParts>
         },
     }
-}
-
-#[component]
-fn BrowserFieldColors(children: Child) -> NodeId {
-    let theme = use_theme();
-    html_escape(move |escape| {
-        escape.style("display", "grid".to_owned());
-        escape.style(
-            "grid-template",
-            "minmax(0, 1fr) / minmax(0, 1fr)".to_owned(),
-        );
-        for (property, color) in [
-            ("color", theme.text),
-            ("caret-color", theme.accent),
-            ("--beui-placeholder", theme.text_muted),
-            ("--beui-selection", theme.selection),
-        ] {
-            escape.style(
-                property,
-                Prop::dynamic(move || Some(Escape::color(color.get()))),
-            );
-        }
-        let child = escape.embed(children);
-        view! {
-            <html::Div>{child}</html::Div>
-        }
-    })
 }

@@ -1,13 +1,13 @@
 use accesskit::{Node, Role};
 use beui_view::types::icons::Glyph;
 
-use beui_view::escape::beui_html::{Node as HtmlNode, elements as html};
-use beui_view::escape::html_escape;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{CursorIcon, Key, KeyPress};
 use beui_view::{CORE, Core};
+
+use crate::browser;
 
 /// What a link's face is drawn from.
 #[derive(Clone, Copy)]
@@ -71,13 +71,9 @@ pub fn Link(
     // On the HTML core a link with a URL is the browser's `<a>`, which it activates itself.
     let browser = CORE == Core::Html && untrack(|| href.with(Option::is_some));
     let face = match browser {
-        true => html_escape(move |escape| {
-            crate::form::fill_cell(escape);
-            let inner: Children<HtmlNode> = std::iter::once(escape.embed(face)).collect();
-            view! {
-                <html::A href={move || href.get().filter(|_| !disabled.get())}>{inner}</html::A>
-            }
-        }),
+        true => view! {
+            <browser::Link href disabled>{face}</browser::Link>
+        },
         false => face,
     };
     // Enter follows a link; Space does not (it scrolls the page, as in a browser).

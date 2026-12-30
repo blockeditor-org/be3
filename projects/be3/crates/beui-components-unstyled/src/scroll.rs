@@ -9,6 +9,7 @@ use accesskit::{Action, Node, Role};
 
 use super::fling::Fling;
 use super::watched::Watched;
+use crate::browser;
 use crate::drag_board::drag_board;
 use crate::gestures::{self, AUTOSCROLL_DEAD_ZONE};
 use crate::settle::{Settle, use_settle};
@@ -16,10 +17,6 @@ use crate::wheel_latch::WheelLatch;
 use be_lib_motion::rubber_band::MINIMUM_VELOCITY;
 use beui_view::components::overlay::Overlay;
 use beui_view::drag::EdgeScroller;
-use beui_view::escape::beui_html::{
-    Event as HtmlEvent, Node as HtmlNode, attr, elements as html, on,
-};
-use beui_view::escape::html_escape;
 use beui_view::layers;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
@@ -29,7 +26,6 @@ use beui_view::reactive::*;
 use beui_view::types::KeyPhase;
 use beui_view::types::Placement;
 use beui_view::types::Pos2;
-use beui_view::types::insets::{CLEAR_LEFT, CLEAR_TOP};
 use beui_view::types::{Area, Claim};
 use beui_view::types::{
     AutoscrollGesture, CursorIcon, DragGesture, Key, KeyPress, PointerPress, ScrollGesture, Vec2,
@@ -421,20 +417,6 @@ impl Momentum {
 
 const EDGE_GAIN: f32 = 3.0;
 const BACK_SLACK: f32 = 0.5;
-
-/// A browser scroll's content box, as long as what it holds along the scroll and at least
-/// as long as the scroll, clips what is painted past it: a lifted or gliding item's
-/// translation would otherwise add to what the browser lets the scroll reach.
-fn content_clip(direction: Direction) -> String {
-    let (length, least) = match direction {
-        Direction::Vertical => ("height", "min-height"),
-        Direction::Horizontal => ("width", "min-width"),
-    };
-    format!(
-        "display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); \
-         {length}: max-content; {least}: 100%; overflow: clip"
-    )
-}
 
 fn edge_scroll(
     node: NodeRef,
@@ -1788,16 +1770,6 @@ fn Scrolling(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
     }
 }
 
-fn scroll_padding(insets: Sides) -> Option<String> {
-    let Sides {
-        left,
-        top,
-        right,
-        bottom,
-    } = insets;
-    (insets != Sides::ZERO).then(|| format!("{top}px {right}px {bottom}px {left}px"))
-}
-
 #[component]
 fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
     let ScrollRoot {
@@ -1814,7 +1786,7 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
     } = root;
     let insets = insets.memo();
     let content = children;
-    let scroller = store(RefCell::new(None::<HtmlNode>));
+    let element = store(RefCell::new(None::<browser::Element>));
     let pinned = StoredCell::new(true);
     let placed = StoredCell::new(false);
     let horizontal = move || direction.get_untracked() == Direction::Horizontal;
@@ -1823,7 +1795,7 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
         false => ("scrollTop", "scrollHeight", "clientHeight"),
     };
     let scroll_to = move |value: f32| {
-        scroller.with(|held| {
+        element.with(|held| {
             if let Some(element) = held.borrow().as_ref() {
                 element.set_number(names().0, f64::from(value));
             }
@@ -1831,7 +1803,7 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
     };
     let refresh = move || {
         let (offset_name, content_name, viewport_name) = names();
-        let position = scroller.with(|held| {
+        let position = element.with(|held| {
             let held = held.borrow();
             let element = held.as_ref()?;
             Some(ScrollPosition {
@@ -1855,80 +1827,18 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
             pinned.set(position.offset >= position.max_offset() - END_SLACK);
         }
     };
-    let node = html_escape(move |escape| {
-        escape.moves();
-        escape.style("outline", "none".to_owned());
-        escape.style("overflow-anchor", "auto".to_owned());
-        // What is raised or sticks in it stays in it, as natively.
-        escape.style("isolation", "isolate".to_owned());
-        // The browser's own bar stands in for the one placed; its colours are inherited
-        // (`scrollbar-color`).
-        escape.style(
-            "scrollbar-width",
-            Prop::dynamic(move || {
-                Some(
-                    match bar.any() {
-                        true => "thin",
-                        false => "none",
-                    }
-                    .to_owned(),
-                )
-            }),
-        );
-        escape.style(
-            "scroll-padding",
-            Prop::dynamic(move || scroll_padding(insets.get())),
-        );
-        for (property, clear) in [
-            (CLEAR_LEFT, create_memo(move || insets.get().left)),
-            (CLEAR_TOP, create_memo(move || insets.get().top)),
-        ] {
-            escape.style(
-                property,
-                Prop::dynamic(move || Some(format!("{}px", clear.get()))),
-            );
-        }
-        escape.style("display", "grid".to_owned());
-        let track = "minmax(100%, max-content)";
-        for (property, vertical, sideways) in [
-            ("overflow-y", "auto", "hidden"),
-            ("overflow-x", "hidden", "auto"),
-            ("grid-template-columns", "minmax(0, 1fr)", "none"),
-            ("grid-template-rows", "none", "minmax(0, 1fr)"),
-            ("grid-auto-flow", "row", "column"),
-            ("grid-auto-rows", track, "auto"),
-            ("grid-auto-columns", "auto", track),
-        ] {
-            escape.style(
-                property,
-                Prop::dynamic(move || {
-                    Some(
-                        match direction.get() {
-                            Direction::Vertical => vertical,
-                            Direction::Horizontal => sideways,
-                        }
-                        .to_owned(),
-                    )
-                }),
-            );
-        }
-        let content = escape.embed(content);
-        let element = view! {
-            <html::Div
-                on_focus={move |_: HtmlEvent| focused.set(true)}
-                on_blur={move |_: HtmlEvent| focused.set(false)}
-                @on={("scroll", move |_: HtmlEvent| scrolled())}
-            >
-                <html::Div
-                    @attr={("style", Prop::dynamic(move || Some(content_clip(direction.get()))))}
-                >
-                    {content}
-                </html::Div>
-            </html::Div>
-        };
-        scroller.with(|held| *held.borrow_mut() = Some(element.clone()));
-        element
-    });
+    let node = view! {
+        <browser::Scroller
+            element
+            direction={direction.clone()}
+            insets
+            barred={move || bar.any()}
+            focused
+            on_scroll={move |()| scrolled()}
+        >
+            {content}
+        </browser::Scroller>
+    };
     // An offset asked for (`ScrollApi::scroll_to`) the content is not yet long enough to reach:
     // the browser clamped it, so it is asked again as the content grows.
     let wanted = StoredCell::new(None::<f32>);

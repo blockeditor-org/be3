@@ -14,7 +14,7 @@ const FACADES: [&str; 3] = [
     "projects/be3/crates/beui-view/src/",
 ];
 
-const ONE_CORE_MODULES: [(&str, &str, &str); 4] = [
+const ONE_CORE_MODULES: [(&str, &str, &str); 5] = [
     (
         "projects/be3/crates/beui-documents/src/lib.rs",
         "native",
@@ -29,6 +29,11 @@ const ONE_CORE_MODULES: [(&str, &str, &str); 4] = [
         "projects/be3/crates/beui-view/src/lib.rs",
         "native_api",
         "what beui::native needs from beui-view: GPU drawings and the native painter behind a Painter",
+    ),
+    (
+        "projects/be3/crates/beui-view/src/lib.rs",
+        "escape",
+        "the platform escape to browser elements, which only the components' `browser` modules use",
     ),
     (
         "projects/be3/crates/beui-view/src/lib.rs",

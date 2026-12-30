@@ -69,13 +69,16 @@ const BASE_CRATES: [&str; 2] = [
 ];
 
 /// The crates that choose by cfg(beui_html): the cores, the facades over them, and
-/// beui-host-window, which runs a program on whichever core it was built for.
-const CORE_CHOOSERS: [&str; 5] = [
+/// beui-host-window, which runs a program on whichever core it was built for; and the module of
+/// each component crate that builds the browser's own elements.
+const CORE_CHOOSERS: [&str; 7] = [
     "projects/be3/crates/beui/",
     "projects/be3/crates/beui-documents/",
     "projects/be3/crates/beui-view/",
     "projects/be3/crates/beui-core-html/",
     "projects/be3/crates/beui-host-window/",
+    "projects/be3/crates/beui-components-unstyled/src/browser.rs",
+    "projects/be3/crates/beui-components-styled/src/browser.rs",
 ];
 
 /// The crates that name beui_macros: the macros themselves, and beui-tree, whose reactive module
@@ -473,7 +476,7 @@ fn core_cfg_uses(tree: &SourceFile, source: &str, relative: &str) -> Vec<String>
             let offset = u32::from(token.text_range().start()) as usize;
             let line = source[..offset].matches('\n').count() + 1;
             format!(
-                "core cfg outside the cores: {relative}:{line} only beui-view, beui-documents, beui, beui-core-html and beui-host-window choose by cfg(beui_html); elsewhere branch on `if CORE == Core::Html`"
+                "core cfg outside the cores: {relative}:{line} only beui-view, beui-documents, beui, beui-core-html, beui-host-window and the components' browser.rs choose by cfg(beui_html); elsewhere branch on `if CORE == Core::Html`"
             )
         })
         .collect()

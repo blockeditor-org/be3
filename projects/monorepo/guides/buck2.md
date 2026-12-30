@@ -88,8 +88,8 @@ target_feature = "atomics"))`: wasm32-wasip1-threads has atomics, a guest's wasm
 Likewise the `html` constraint makes `wasi_html` and
 `linux_x86_64_html`, whose plans (projects/be3/buck/platforms/plans.bzl) are run with
 `RUSTFLAGS="--cfg beui_html"` over the packages they name (projects/be3/guides/beui/core.md, Cores). Code picks a core
-with `if CORE == Core::Html`; be-tool-fix-rust-source rejects `#[cfg(beui_html)]` outside beui,
-beui-view and beui-core-html.
+with `if CORE == Core::Html`; be-tool-fix-rust-source rejects `#[cfg(beui_html)]` outside the
+crates and modules it lists (`CORE_CHOOSERS`).
 
 `//projects/monorepo/buck/build:build-info.json` (git-ignored), a source file, is the build's
 identity, which a project's programs carry (be3's bundles, projects/be3/buck/program), so a new
