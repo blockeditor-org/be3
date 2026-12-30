@@ -22,7 +22,7 @@ publishes no APK this way: projects/be3/decisions/builds_to_try_come_from_the_bu
 
 The zone keeps the 20 builds last asked for, about 200 MB each; after an upload the service deletes
 the rest. One that is gone is built again when it is asked for, mostly out of the build server's
-cache: under a minute where CI built the commit already. Nothing else in the zone is touched
+cache: about two minutes where CI built the commit already. Nothing else in the zone is touched
 (the bootstrap's releases are there too), and nor are deployments.
 
 After each build it stops buck2's daemon, so between builds it only waits for a request. A build that
