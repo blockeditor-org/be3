@@ -28,7 +28,7 @@ fn changes_an_editor_made_together_are_taken_back_together() {
     wait_lists(to, &[came, own, first]);
     wait_lists(from, &[stays, last]);
 
-    let other = Some((7, 4));
+    let other = Some(Asker::Editor(7, 4));
     let stepped = step_changes(&ids, true, other, &mut transfers, &mut host);
     assert_eq!(stepped, Stepped::Never);
     assert!(refused("That can't be undone any more."));
@@ -47,7 +47,7 @@ fn changes_an_editor_made_together_are_taken_back_together() {
     // One it made is still under way as it closes: that is not remembered either.
     let late = moving(Uuid::from_u128(4), from, to);
     transfers.queue(&mut host, EDITOR, stays, late);
-    transfers.asker_closed((7, 3));
+    transfers.asker_closed(Asker::Editor(7, 3));
     step_until(&mut transfers, &mut host, "moved it", str::is_empty);
     wait_lists(from, &[last]);
     assert_eq!(transfers.made.len(), 0);

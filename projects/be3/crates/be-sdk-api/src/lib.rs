@@ -4287,11 +4287,12 @@ pub mod host_services {
             parent: BlockParent,
             moves: bool,
         ) -> Result<Vec<PastedBlock>, Failure>;
-        /// Takes back (`undone`), or makes again, changes this editor asked for (a delete, move,
+        /// Takes back (`undone`), or makes again, changes this editor, or another with its view
+        /// block, asked for (a delete, move,
         /// reorder, placement, restore or definition of any block, by its `change`), given in the
         /// order it asked: exactly those, whatever was changed since, and all of them or, when
-        /// one cannot, none, the person told why. Answered once they are. The host remembers an
-        /// editor's changes while it is open.
+        /// one cannot, none, the person told why. Answered once they are. The host remembers
+        /// them while an editor with that view block is open.
         async fn step_changes(changes: Vec<uuid::Uuid>, undone: bool) -> Stepped;
         /// Copies `source` and everything inside it into `parent`.
         async fn copy_blocks(

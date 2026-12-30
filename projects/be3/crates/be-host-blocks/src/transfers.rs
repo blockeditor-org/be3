@@ -140,12 +140,19 @@ pub const UNLISTED_WAIT: std::time::Duration = std::time::Duration::from_secs(30
 /// The most transfers that may wait for their block to be listed at once: one more is refused.
 pub const MAX_UNLISTED: usize = 64;
 
-/// The editor that asked for a change, by its instance and itself: none for the host.
-pub type Asker = Option<(u64, u64)>;
+/// Who asked for a change, which may take it back.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Asker {
+    /// The editors that share this view block: one takes back what another did, and what one did
+    /// that closed since.
+    View(Uuid),
+    /// One that has no view block, by its instance and itself.
+    Editor(u64, u64),
+}
 
 /// A change an editor asked for, by the id it gave it.
 struct Made {
-    asker: Asker,
+    asker: Option<Asker>,
     id: Uuid,
     change: MadeChange,
 }
@@ -200,7 +207,7 @@ pub enum Changes {
 /// cannot.
 struct PendingGroup {
     id: u64,
-    asker: Asker,
+    asker: Option<Asker>,
     changes: Vec<Uuid>,
     undone: bool,
     reply: SteppedReply,
@@ -253,7 +260,7 @@ impl Transfers {
     pub fn queue(
         &mut self,
         host: &mut impl TransferHost,
-        asker: Asker,
+        asker: Option<Asker>,
         block: Uuid,
         command: be_sdk_api::BlockCommand,
     ) {
@@ -339,7 +346,7 @@ impl Transfers {
     }
 
     /// Takes in what `asker` says of the changes it asked for.
-    pub fn hear(&mut self, host: &mut impl TransferHost, asker: Asker, changes: Changes) {
+    pub fn hear(&mut self, host: &mut impl TransferHost, asker: Option<Asker>, changes: Changes) {
         let (changes, undone, reply) = match changes {
             Changes::Defined(_, Redefinition { was, now, .. }) if was == now => return,
             Changes::Defined(change, defined) => {
@@ -444,7 +451,7 @@ impl Transfers {
 
     /// Lets go of the changes `asker`, which closed, may no longer take back, and of those it
     /// asked to step that have not begun.
-    pub fn asker_closed(&mut self, asker: (u64, u64)) {
+    pub fn asker_closed(&mut self, asker: Asker) {
         self.groups
             .retain(|group| group.stages.is_some() || group.asker != Some(asker));
         self.made.retain(|made| made.asker != Some(asker));
@@ -453,7 +460,7 @@ impl Transfers {
         }
     }
 
-    /// Keeps `made`, which `change` asked for, for its editor to take back.
+    /// Keeps `made`, which `change` asked for, for its asker to take back.
     fn remember(&mut self, change: Change, made: MadeChange) {
         if change.asker.is_none() {
             return;
@@ -1796,12 +1803,12 @@ fn refuse_restore(block: Uuid) {
 /// The change an editor, or the host, asks for.
 #[derive(Clone, Copy)]
 pub(crate) struct Change {
-    asker: Asker,
+    asker: Option<Asker>,
     id: Uuid,
 }
 
 impl Change {
-    fn of(asker: Asker, id: Uuid) -> Self {
+    fn of(asker: Option<Asker>, id: Uuid) -> Self {
         Self { asker, id }
     }
 

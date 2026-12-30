@@ -21,6 +21,7 @@ use crate::dialogs::Dialog;
 use crate::instance_host::{InstanceHost, Raised, RaisedTargets};
 use crate::served_app::ServedApp;
 use crate::serving::{EditorBlock, InstanceRole};
+use crate::transfers::Asker;
 
 /// The editors the stack's instance serves (be-host-stack's `instance::Editors`).
 #[derive(Default)]
@@ -717,16 +718,18 @@ impl be_host_stack::instance::Editors for StackEditors {
         };
         self.last_editor += 1;
         let opened = EditorInstanceId(self.last_editor);
-        let block = match &opening {
-            Opening::Block(block) => Some(block.id),
+        let shown = match &opening {
+            Opening::Block(block) => Some(*block),
             Opening::Dialog(_) | Opening::Creation(_) => None,
         };
+        let block = shown.map(|shown| shown.id);
         self.opened.insert(
             (instance, opened.0),
             Opened {
                 app: Arc::clone(&app),
                 editor,
                 block,
+                view: shown.and_then(|shown| shown.view_block),
             },
         );
         let serving = self.served.entry(instance).or_insert_with(|| {
@@ -1159,6 +1162,12 @@ impl StackEditors {
             .retain(|instance, _| links.keys().any(|(of, _)| of == instance));
     }
 
+    /// As whom the editor `key` asks for changes.
+    fn asker(&self, key: (u64, u64)) -> Asker {
+        let view = self.opened.get(&key).and_then(|opened| opened.view);
+        view.map_or(Asker::Editor(key.0, key.1), Asker::View)
+    }
+
     /// Lets go of the editor `key`, which the root closed or whose app is gone.
     fn closed(&mut self, key: (u64, u64)) {
         let (instance, id) = key;
@@ -1170,13 +1179,17 @@ impl StackEditors {
             app.close(editor);
         }
         self.services.closed(editor);
-        self.transfers.asker_closed(key);
         self.closing.retain(|closing| *closing != key);
         self.shared.dialogs.borrow_mut().remove(&editor);
         self.creations.remove(&key);
         self.created.remove(&key);
         self.headless.closed(id);
-        if let Some(block) = self.opened.remove(&key).and_then(|opened| opened.block) {
+        let asker = self.asker(key);
+        let gone = self.opened.remove(&key);
+        if !self.opened.keys().any(|other| self.asker(*other) == asker) {
+            self.transfers.asker_closed(asker);
+        }
+        if let Some(block) = gone.and_then(|opened| opened.block) {
             self.reveals.closed(block);
             // What its editor simulated it at goes with the last that shows it, as be-host's
             // own goes with the editor of the block.
@@ -1312,14 +1325,16 @@ impl RaisedTargets for Acting<'_> {
     ) {
         self.editors.hold_transfers();
         let mut transfers = std::mem::take(&mut self.editors.transfers);
-        transfers.queue(self, from, block, command);
+        let asker = from.map(|editor| self.editors.asker(editor));
+        transfers.queue(self, asker, block, command);
         self.editors.transfers = transfers;
     }
 
     fn changes(&mut self, from: Option<(u64, u64)>, changes: crate::transfers::Changes) {
         self.editors.hold_transfers();
         let mut transfers = std::mem::take(&mut self.editors.transfers);
-        transfers.hear(self, from, changes);
+        let asker = from.map(|editor| self.editors.asker(editor));
+        transfers.hear(self, asker, changes);
         self.editors.transfers = transfers;
     }
 
