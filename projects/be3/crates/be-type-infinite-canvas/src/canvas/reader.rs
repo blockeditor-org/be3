@@ -55,7 +55,7 @@ impl<'a> CanvasReader<'a> {
             path: (fields.field(Entity::PATH).iter())
                 .map(|point| point.view(point.id))
                 .collect(),
-            stroke: fields.field(Entity::STROKE).into_vec(),
+            stroke: PenStep::samples(&fields.field(Entity::STROKE)),
             stretch: fields.field(Entity::STRETCH),
             bindings: [
                 fields.field(Entity::START_BINDING),

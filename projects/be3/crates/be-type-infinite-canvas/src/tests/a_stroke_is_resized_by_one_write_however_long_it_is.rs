@@ -9,7 +9,7 @@ fn a_stroke_is_resized_by_one_write_however_long_it_is() {
     let samples: Vec<CanvasSample> = (0..1000)
         .map(|step| at(100.0 + step as f32 * 0.1, (step % 7) as f32))
         .collect();
-    let stroke = CanvasEntity::pen(&samples);
+    let stroke = CanvasEntity::pen(&samples, 1.0);
     let base = canvas_run(
         &CanvasContent::default(),
         InfiniteCanvasOperation::Add {

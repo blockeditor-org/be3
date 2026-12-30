@@ -374,7 +374,7 @@ fn stroke(id: Uuid, world: &[CanvasPoint], pressures: Vec<f32>) -> CanvasEntity 
     let samples: Vec<CanvasSample> = (world.iter().zip(pressures))
         .map(|(at, pressure)| CanvasSample::new(*at, pressure))
         .collect();
-    let mut stroke = CanvasEntity::pen(&samples).with_id(id);
+    let mut stroke = CanvasEntity::pen(&samples, 1.0).with_id(id);
     stroke.style.seed = id.as_u128() as u32;
     stroke
 }

@@ -260,3 +260,8 @@ struct PathPoint
   1 at
   2 handle_in
   3 handle_out
+
+struct PenStep
+  1 x
+  2 y
+  3 pressure
