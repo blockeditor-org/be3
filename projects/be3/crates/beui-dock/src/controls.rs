@@ -385,6 +385,9 @@ pub fn dock_page_top(top: Memo<f32>) {
 pub enum BarDrawn {
     /// Its size is not known yet: it takes no room and shows nothing.
     Unmeasured,
+    /// Not yet, and until it is another dock shows the bar where it lies, with the room it takes: it
+    /// takes none.
+    Lent,
     /// As it lies along this direction: put where it lies along the other, it goes there once it is
     /// drawn so.
     Along(Direction),
