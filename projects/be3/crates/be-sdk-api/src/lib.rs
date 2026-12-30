@@ -1672,11 +1672,26 @@ pub mod types {
         pub dialogs: Vec<DockDialog>,
         pub bars: Vec<DockBar>,
         pub closed: Vec<DockClosedTab>,
+        pub lifted: Vec<DockLiftedTab>,
+    }
+
+    /// The tab of what an editor drags out of itself (`drag-start.opens`), which
+    /// `lifted` numbers: one of those declared, or, where it is not open yet, that of
+    /// nothing else declared. Dropped where the root shows tabs, one that is not open
+    /// is asked for (`dock-tab-event.open`), and goes there as it is declared; its owner
+    /// no longer declaring it here without that is how it says that it opens none.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockLiftedTab {
+        pub lifted: u64,
+        pub tab: DockTabPath,
+        pub title: String,
+        pub glyph: String,
     }
 
     /// A tab its owner closed and can open again, which the switcher of a
     /// stacked dock lists after the open ones: `tab` is that of nothing else
-    /// declared, and picking it (`dock-tab-event.reopen`) asks its owner to open it.
+    /// declared, and picking it (`dock-tab-event.open`) asks its owner to open it.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockClosedTab {
@@ -1938,8 +1953,7 @@ pub mod types {
     /// give a tab the keyboard once it shows, to arrange it as it was, to show a tab full screen,
     /// covering the display it is on (`none` leaves full screen), or to place, move, hide or show
     /// one of its bars. `place-window` puts the floating window holding a tab somewhere, showing
-    /// it unless that is `hidden`; the root keeps it inside what the display's bars leave. `land`
-    /// puts a tab where the person dropped what it was opened for.
+    /// it unless that is `hidden`; the root keeps it inside what the display's bars leave.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockRequest {
@@ -1952,15 +1966,6 @@ pub mod types {
         MoveBar(DockBarMove),
         HideBar(DockBarHide),
         PlaceWindow(DockPlacedWindow),
-        Land(DockLand),
-    }
-
-    /// Puts `tab` at `place`, as `drag-end.opens` named it.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockLand {
-        pub tab: DockTabPath,
-        pub place: u64,
     }
 
     /// Opens `tab` from the tab `from`, which holds the link followed, else
@@ -2045,7 +2050,7 @@ pub mod types {
     pub enum DockTabEvent {
         Close(DockTabPath),
         Add(DockTabPath),
-        Reopen(DockTabPath),
+        Open(DockTabPath),
         GoTo(DockGoTo),
     }
 
@@ -3081,21 +3086,9 @@ pub mod shell_types {
         pub label: String,
         /// Where it is in the view, which it goes back to when nothing takes it.
         pub rect: be_lib_geometry::Rect,
-        /// Whether the editor opens it where it is dropped on none (`drag-end.opens`).
-        pub opens: bool,
-    }
-
-    /// How what an editor dragged out of itself ended.
-    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum DragEnd {
-        /// It was put down, or dropped where nothing takes it.
-        PutDown,
-        /// An editor took it.
-        Taken,
-        /// It was dropped where the host shows what is opened: the editor opens it there, naming
-        /// this place (`open-request.place`).
-        Opens(u64),
+        /// The number of what it opens as, where it is dropped among the tabs the root
+        /// shows: a random one, which the editor's `open-request.lifted` gives the shell too.
+        pub opens: Option<u64>,
     }
 
     /// The editor stopped drawing a view, closed or failed.
@@ -3223,8 +3216,8 @@ pub mod shell_types {
         /// was dragged over it left without being dropped.
         Drag(Option<DragOver>),
         /// What the editor dragged out of itself (`shell-message.drag`) is carried
-        /// no more.
-        DragEnded(DragEnd),
+        /// no more: an editor or the root took it (`taken`), or it was put down.
+        DragEnded { taken: bool },
         /// The user asked to dismiss the dialog the editor is shown as: pressed
         /// Escape or back, or outside it. Sent only once the editor said it
         /// handles dismissal; it answers with `close-dialog`.
@@ -3753,9 +3746,9 @@ pub mod blocks {
         /// editor named, which is then shown whether or not it edits the
         /// block's type. None opens the block's document.
         pub page: Option<PagePlace>,
-        /// Where the person dropped it to open it, as the host named that place
-        /// (`drag-end.opens`).
-        pub place: Option<u64>,
+        /// It is dragged out of the editor, numbered so (`drag-start.opens`): the shell
+        /// opens nothing yet, and says which tab it is, or would be (`dock-declaration.lifted`).
+        pub lifted: Option<u64>,
     }
 
     /// A block to show, asked for in `from`, a child the shell places itself,
@@ -5557,10 +5550,11 @@ pub use types::{
     DockCover, DockDeclaration, DockDeclare, DockDeclaredChild, DockDialog, DockDirection,
     DockDragStage, DockEdge, DockEdit, DockFree, DockGoTo, DockGoingBack, DockGroupTitle, DockHold,
     DockHosted, DockHostedArea, DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit,
-    DockLand, DockLeft, DockLength, DockMessage, DockMode, DockNodeId, DockNodeKind, DockNodePlace,
-    DockOpen, DockOpener, DockParent, DockPathPlace, DockPicture, DockPlacedBar, DockPlacedWindow,
-    DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab, DockTabEvent, DockTabHold,
-    DockTabPath, DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening, DockWindowPlace,
+    DockLeft, DockLength, DockLiftedTab, DockMessage, DockMode, DockNodeId, DockNodeKind,
+    DockNodePlace, DockOpen, DockOpener, DockParent, DockPathPlace, DockPicture, DockPlacedBar,
+    DockPlacedWindow, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab,
+    DockTabEvent, DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt,
+    DockWindowOpening, DockWindowPlace,
 };
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,

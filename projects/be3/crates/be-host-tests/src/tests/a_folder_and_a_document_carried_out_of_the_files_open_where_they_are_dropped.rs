@@ -85,5 +85,19 @@ fn a_folder_and_a_document_carried_out_of_the_files_open_where_they_are_dropped(
     host.wait("SearchInput \"Search Trips\"");
     host.wait("SearchInput \"Search Plans\"");
     host.snapshot("a_folder_and_a_document_carried_out_of_the_files_open_where_they_are_dropped");
+
+    // One that is open moves there, and a tab that opened where it was dropped moves on as any other.
+    let first = host.place("Tab \"First\"");
+    let moved = drops(&mut host, "Third", (left + width * 0.25, 714.0));
+    assert!(moved.1 > top + height * 0.4, "it is beneath First");
+    assert_eq!(host.count("Tab \"Third\""), 1);
+    let beside = (first.0 + first.2 - 6.0, first.1 + first.3 / 2.0);
+    let beside = format!("{:.0},{:.0}", beside.0, beside.1);
+    host.run(&["drag", "Tab \"Second\"", &beside]);
+    glide(&mut host);
+    host.synced();
+    let (first, second) = (host.place("Tab \"First\""), host.place("Tab \"Second\""));
+    assert_eq!(second.1, first.1);
+    assert!(second.0 < left + width * 0.4, "it is in the row of First");
     host.close();
 }

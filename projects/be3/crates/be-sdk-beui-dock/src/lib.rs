@@ -314,7 +314,7 @@ pub fn host_child(
             let event = match event {
                 DockHostEvent::Close(tab) => paths.path(tab).map(api::DockTabEvent::Close),
                 DockHostEvent::Add(tab) => paths.path(tab).map(api::DockTabEvent::Add),
-                DockHostEvent::Reopen(tab) => paths.path(tab).map(api::DockTabEvent::Reopen),
+                DockHostEvent::Open(tab) => paths.path(tab).map(api::DockTabEvent::Open),
                 DockHostEvent::GoTo(tab, place) => paths.path(tab).map(|tab| {
                     api::DockTabEvent::GoTo(api::DockGoTo {
                         tab,

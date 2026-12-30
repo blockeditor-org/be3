@@ -7,6 +7,7 @@ use beui_host::native::with_reactive_scope;
 fn say_open(docks: &RefCell<ChildDocks>, open: bool) {
     let declaration = api::DockDeclaration {
         closed: Vec::new(),
+        lifted: Vec::new(),
         focus: None,
         groups: Vec::new(),
         tabs: Vec::new(),

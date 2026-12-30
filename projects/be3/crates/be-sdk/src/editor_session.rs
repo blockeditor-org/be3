@@ -276,7 +276,9 @@ impl EditorSession {
             SurfaceEvent::ChildFocused(child) => self.host.push_child_focus(child),
             SurfaceEvent::Docks(updates) => self.host.receive_dock_updates(updates),
             SurfaceEvent::Drag(drag) => self.host.drag_heard(DragHeard::Over(drag)),
-            SurfaceEvent::DragEnded(end) => self.host.drag_heard(DragHeard::Ended(end)),
+            SurfaceEvent::DragEnded { taken } => {
+                self.host.drag_heard(DragHeard::Ended { taken });
+            }
         }
     }
 

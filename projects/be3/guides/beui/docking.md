@@ -544,22 +544,25 @@ only then built (`Parting::go_on`). A group is a tab holding a dock tree of its 
 tidies itself after every change (a one-tab group becomes the tab). A pinned group is never tidied away and
 admits only its own tabs, one that has a dock of its own joined in its place among them.
 
-A dock takes a tab it has yet to have too (`DockHostLayout::carry_new`, `unstyled/landing.rs`), for what
-opens only once it is dropped: a `Carry` for the board, given the places of rows of tabs, of an empty
-pane's middle and of each pane's outer edge, since what lies further in may take it itself. Dropped, `landed` numbers the
-place, and whoever opens the tab names both (`DockingLayout::land`), before the tab is declared or after: it goes there
-in the change that brings it, and the pane it would have opened in shows on what it did
-(`DockState::land`).
+What an editor inside drags is a tab of the dock too, once the owner declares which (`DockLiftedTab`,
+by the number it is dragged as): `DockHostLayout::carry_lifted` carries it (`DockDragged::Lifted`,
+`unstyled/landing.rs`), with the places of rows of tabs, its middle on a tab among them, which puts it in
+that tab, of an empty pane's middle and of each pane's outer edge, not held past `OUTER_EDGE`, since what
+lies further in may take it itself. One the dock has moves as any tab. One it has not is asked for
+(`on_open`) and its place stays drawn, with the title and icon it is declared with, until it is declared
+as a tab, and lands there in that change (`DockState::land`), the pane it would have opened in showing on
+what it did, or until it is declared as neither.
 
 A `locked` pane makes an area, which a pane split off it is in too. Locks belong to places, not
 tabs: while an area is locked, what lies in it moves and splits freely inside but cannot leave or
-float, and nothing from elsewhere comes in but a tab that opens, where a pane of the area stays while empty (`keep`), though a pane may be split off beside it, no part of
-the area. Unlocked, a tab lands where it is dropped, and is held
-there once that locks. The innermost locked part around a tab decides (`DockState::lock_of`). What a
-tab belongs to is what declares it, wherever it lies: one moved out of a joined dock closes with that
-dock, and one closed and declared again opens in the pane it is declared in. A drop the state refuses
-(`DockState::admits`, `admits_leaf`) is no place: nothing opens there, and a release there
-does nothing and the tab glides back to its bar; check `admits` first when a drop test does nothing.
+float, and nothing from elsewhere comes in but a tab that opens, where a pane of the area stays
+while empty (`keep`), though a pane may be split off beside it, no part of the area. Unlocked, a tab
+lands where it is dropped, and is held there once that locks. The innermost locked part around a tab
+decides (`DockState::lock_of`). What a tab belongs to is what declares it, wherever it lies: one
+moved out of a joined dock closes with that dock, and one closed and declared again opens in the
+pane it is declared in. A drop the state refuses (`DockState::admits`, `admits_leaf`) is no place:
+nothing opens there, and a release there does nothing and the tab glides back to its bar; check
+`admits` first when a drop test does nothing.
 
 ## Nested docks and the host seam
 

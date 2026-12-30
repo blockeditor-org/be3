@@ -48,6 +48,7 @@ impl Documents {
         });
         self.surface.declare_dock(Some(DockDeclaration {
             closed: Vec::new(),
+            lifted: Vec::new(),
             tabs: tabs.collect(),
             focus: None,
             groups: Vec::new(),

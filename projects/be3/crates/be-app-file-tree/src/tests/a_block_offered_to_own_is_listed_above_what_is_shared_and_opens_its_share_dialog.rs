@@ -45,6 +45,8 @@ fn a_block_offered_to_own_is_listed_above_what_is_shared_and_opens_its_share_dia
         "a_block_offered_to_own_is_listed_above_what_is_shared_and_opens_its_share_dialog",
     );
 
+    let top_row = fixture.test.rect_of(&format!("file-tree.offer.{plan}.row"));
+    let top_row = top_row.center();
     fixture.test.click(format!("file-tree.offer.{plan}.row"));
     fixture.settle();
     assert_eq!(
@@ -53,6 +55,15 @@ fn a_block_offered_to_own_is_listed_above_what_is_shared_and_opens_its_share_dia
         "an offered block opens its share dialog, where the offer is accepted"
     );
     assert!(fixture.opened().is_empty(), "nor does it open the block");
+    fixture.lift_at(top_row);
+    let started = fixture.test.take_drags();
+    assert!(
+        matches!(&started[..], [Some(start)] if start.opens.is_none()),
+        "dragged, it is no tab"
+    );
+    fixture.test.drag_ended(false);
+    fixture.test.up(top_row, PointerButton::Primary);
+    fixture.settle();
 
     fixture.host.set_blocks(BlockQuery::OwnerOffers, Vec::new());
     fixture.settle();

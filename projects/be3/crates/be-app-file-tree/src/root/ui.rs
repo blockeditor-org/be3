@@ -6,7 +6,7 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use beui::Overflow;
 
 use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
-use be_sdk_beui::be_block_content::{Root, VIEW_TYPE};
+use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::be_sdk_ui::{BlockTypes, bytes_label};
 use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, ListedIn, formats};
 use be_sdk_beui::beui::drag::Carry;
@@ -32,7 +32,7 @@ use super::icons::IconGrid;
 use super::menu::{RowMenu, RowTools, has_menu, open_page, paste_into, tab_of};
 use super::rename::Renaming;
 use super::rows::{
-    Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, shell_view, size_label,
+    Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, size_label,
 };
 use be_sdk_beui::beui::TextAlign;
 use be_sdk_beui::beui::styled::Span;
@@ -171,28 +171,11 @@ fn FilesPage(
         let Some(row) = tree.find(&key) else {
             return;
         };
-        // An offer of ownership is accepted in the block's share dialog.
         if let RowKey::Offer(id) = key {
             editor.share(id);
             return;
         }
-        if let RowKey::RecentTab(view) = key {
-            if let Some(shell) = untrack(|| shell_view(editor)) {
-                match clicks >= 2 {
-                    true => editor.open(OpenRequest {
-                        via: Some(shell),
-                        keyboard: true,
-                        ..OpenRequest::of(view, VIEW_TYPE)
-                    }),
-                    false => editor.open(OpenRequest {
-                        via: Some(shell),
-                        ..OpenRequest::of(view, VIEW_TYPE)
-                    }),
-                }
-            }
-            return;
-        }
-        if row.is_container() {
+        if row.is_container() && !matches!(key, RowKey::RecentTab(_)) {
             let place = match beside {
                 true => PagePlace::Tab,
                 false => PagePlace::Over,
@@ -204,23 +187,13 @@ fn FilesPage(
             tree.toggle(&key, row.expanded);
             return;
         }
-        // A block this account may only join opens as a Join member (projects/be3/guides/blocks/hosted.md).
-        let (Some(id), true) = (row.id, row.access.can_join()) else {
-            return;
-        };
         // One click shows a block and leaves the keyboard in the files, to go through them; two, or
         // Enter, go on in it.
-        match row.container {
-            container if clicks >= 2 => editor.open(OpenRequest {
-                via: container,
-                keyboard: true,
-                ..OpenRequest::of(id, row.block_type)
-            }),
-            Some(container) => editor.open(OpenRequest {
-                via: Some(container),
-                ..OpenRequest::of(id, row.block_type)
-            }),
-            None => editor.open(OpenRequest::of(id, row.block_type)),
+        if let Some(open) = tab_of(editor, &row) {
+            editor.open(OpenRequest {
+                keyboard: clicks >= 2,
+                ..open
+            });
         }
     };
 
@@ -247,17 +220,16 @@ fn FilesPage(
             blocks: blocks.collect(),
         };
         let opens = match &rows[..] {
-            [row] => tab_of(row),
+            [row] => tab_of(editor, row),
             _ => None,
         };
         let carried = Carried(rows.into_iter().filter_map(CarriedRow::of).collect());
         let carry = Carry::new(carried);
         let items = vec![blocks.to_item()];
         Some(match opens {
-            Some(open) => carry.leaves_or_opens(items, named, move |place| {
+            Some(open) => carry.leaves_or_opens(items, named, move |lifted| {
                 editor.open(OpenRequest {
-                    keyboard: true,
-                    place: Some(place),
+                    lifted: Some(lifted),
                     ..open.clone()
                 });
             }),

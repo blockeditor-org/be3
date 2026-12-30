@@ -55,6 +55,12 @@ impl DockDeclaration {
                 tab: closed.tab.clone().through(child),
                 ..closed.clone()
             }));
+        let lifted = inner.lifted.iter();
+        self.lifted
+            .extend(lifted.map(|lifted| crate::DockLiftedTab {
+                tab: lifted.tab.clone().through(child),
+                ..lifted.clone()
+            }));
         self.bars.retain_mut(|bar| {
             if bar.owner.as_ref() != Some(&host) {
                 return true;
@@ -174,10 +180,6 @@ impl DockRequest {
             Self::PlaceWindow(window) => Self::PlaceWindow(DockPlacedWindow {
                 tab: window.tab.clone().through(child),
                 place: window.place,
-            }),
-            Self::Land(land) => Self::Land(crate::DockLand {
-                tab: land.tab.clone().through(child),
-                place: land.place,
             }),
         }
     }

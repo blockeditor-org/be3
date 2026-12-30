@@ -18,4 +18,19 @@ fn recent_unfolds_the_rest_of_the_tabs_kept_in_place() {
     assert_eq!(listed(&fixture), [11, 12, 13, 14, 15, 16, 17]);
     assert!(!fixture.test.shown("file-tree.recent.more.row"));
     assert!(fixture.opened().is_empty());
+
+    // Dragged out, one is the tab a click opens again.
+    let view = Uuid::from_u128(1013);
+    let row = format!("file-tree.recent.{view}.row");
+    fixture.lift_at(fixture.test.rect_of(&row).center());
+    let started = fixture.test.take_drags();
+    let [Some(start)] = &started[..] else {
+        panic!("it is dragged out once: {started:?}");
+    };
+    let opens = fixture.test.take_opens();
+    let [open] = &opens[..] else {
+        panic!("the shell hears of it: {opens:?}");
+    };
+    assert_eq!((open.block_id, open.via), (view, Some(SHELL)));
+    assert!(open.lifted.is_some() && open.lifted == start.opens);
 }
