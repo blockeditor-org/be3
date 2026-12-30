@@ -2,10 +2,10 @@ use super::*;
 
 #[test]
 fn a_schema_field_removed_on_one_side_and_renamed_on_the_other_stays_removed() {
-    let (field, add) = DatabaseSchema::add_field("Name", DatabaseFieldType::String);
-    let base = edited(&DatabaseSchemaContent::default(), [add]);
-    let ours = edited(&base, [DatabaseSchema::remove_field(field)]);
-    let theirs = edited(&base, [DatabaseSchema::rename_field(field, "Full name")]);
+    let (field, add) = Database::add_field("Name", DatabaseFieldType::String);
+    let base = edited(&DatabaseContent::default(), [add]);
+    let ours = edited(&base, [SchemaField::remove(field)]);
+    let theirs = edited(&base, [SchemaField::rename(field, "Full name")]);
 
     let (merged, conflicts) = merged(&base, &ours, &theirs);
 

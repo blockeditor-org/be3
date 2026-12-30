@@ -37,8 +37,11 @@ fn ctrl_shift_and_an_arrow_move_a_card_and_a_list_row() {
         "into the column beside it"
     );
 
-    fixture.edit_view(DatabaseView::set_group_by(None));
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
+    fixture.edit(&DatabaseView::set_group_by(Database::VIEW_ID, None));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
     fixture.harness.settle();
     let before = fixture.order();
     fixture

@@ -12,7 +12,10 @@ fn a_row_added_leaves_the_list_scrolled_where_it_is() {
         )]);
     }
     data.deselect();
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
     fixture.harness.settle();
     let line = |row: ObjectId| format!("database-view.list.row.{}", row.as_uuid());
     let opened = fixture.row(1);

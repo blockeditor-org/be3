@@ -24,7 +24,7 @@ Commands:
   be whoami                           Say which account and organization this is
   be help [TARGET]                    This, or the verbs a target takes
   be new-database NAME [--prefix BE] [--in TARGET]
-                                      Make a database (and a list view of it) in TARGET,
+                                      Make a database, shown as a list, in TARGET,
                                       or in the one workspace this account may write in
   be upload FILE [--in TARGET]        Copy the blocks a download wrote into TARGET (or,
                                       as new-database, a workspace) with new ids
@@ -280,11 +280,10 @@ async fn command<S: ObjectStore>(
                 .ok_or("usage: be new-database NAME [--prefix BE] [--in TARGET]")?;
             let parent = within(tracker, invocation).await?;
             let prefix = invocation.options.prefix.clone().unwrap_or_default();
-            let (view, database) = tracker.create_database(name, &prefix, parent).await?;
+            let database = tracker.create_database(name, &prefix, parent).await?;
             Ok(format!(
-                "made {name}: database {}, list view {}",
-                crate::blocks::short_of(database),
-                crate::blocks::short_of(view)
+                "made {name}: database {}",
+                crate::blocks::short_of(database)
             ))
         }
         "upload" => {

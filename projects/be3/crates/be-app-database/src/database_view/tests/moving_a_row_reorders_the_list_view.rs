@@ -18,13 +18,17 @@ fn moving_a_row_reorders_the_list_view() {
         fixture.set(index, title, DatabaseValue::String(name.into()));
         fixture.set(index, status, DatabaseValue::Enum(state));
     }
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
     let (_, filter) = DatabaseView::add_filter(
+        Database::VIEW_ID,
         status.into(),
         FilterCondition::NoneOf,
         [Wanted::Value(DatabaseValue::Enum(done))],
     );
-    fixture.edit_view(filter);
+    fixture.edit(&filter);
     fixture.settle();
     let [a, b, c, d] = [0, 1, 2, 3].map(|index| fixture.row(index));
     let data = fixture.data();

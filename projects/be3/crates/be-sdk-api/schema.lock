@@ -1980,6 +1980,7 @@ struct Revision
   1 commit
   2 time
   3 current
+  4 name
 
 struct RevisionsPage
   1 sequence
