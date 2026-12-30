@@ -21,6 +21,13 @@ fn a_text_size_is_chosen_in_points_and_automatic_says_what_it_comes_to() {
     settings
         .editor
         .snapshot("a_text_size_is_chosen_in_points_and_automatic_says_what_it_comes_to");
+    device.developer.pointer = Some(MainPointer::Fine);
+    settings.editor.set_watched::<DeviceWatch>(&device);
+    settings.run();
+    assert!(
+        settings.says("Overridden by developer tools"),
+        "what it comes to is not what shows"
+    );
 
     settings.choose(TEXT_SIZE, 2);
     let root = settings.every_device();
