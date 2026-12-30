@@ -84,9 +84,12 @@ style is its own field, so concurrent restyles of different fields merge.
 - A frame holds what lies on it, and takes it by the pointer (`Entities::frame_under`:
   the topmost unlocked one there): what is drawn where the press began, what is
   dropped where it ends (`landing`), what is pasted or added where it goes, and with
-  one holder selected a paste into that (`paste_place`). It lands on top of what is
-  held there. A new one takes in what lies wholly within it (`Entities::lying_in`)
-  of what it is drawn in itself. A member of a group stays in that, and the arrow keys and a resize
+  one holder selected a paste into that (`paste_place`), but for what the clip was copied
+  from and what it was pasted as. It lands on top of what is
+  held there. What hangs over the edge and is pressed beside the frame stays in it as long as
+  it touches it. A drag outlines the frames that would hold what it carries. A new frame takes in
+  what lies wholly within it (`Entities::lying_in`) of what it is drawn in itself, and goes
+  where the lowest of that was. A member of a group stays in that, and the arrow keys and a resize
   change no holder. A copy goes beside what it is of, but into no group. Ungroup lets
   out what a frame holds. Resizing a frame leaves what it holds in place; among
   others that are resized with it, that goes along with its top left corner.
@@ -101,11 +104,11 @@ style is its own field, so concurrent restyles of different fields merge.
   members are what is styled, resized and turned (`selected_members`). A click
   takes the outermost group below the one entered, a double click goes one in and
   Escape one out.
+- What is put into a holder is written onto the canvas where it shows and then moved into
+  that: with the holder removed meanwhile only the move is refused, and nothing is lost.
 - Removing a holder takes what its remover saw in it (`Document::removal`): with
   more put in meanwhile it stays, and the canvas says so (`note_kept`). What the same
   edit moves out first is named as leaving, so if that is refused, both stay. What is
-- What is put into a holder is written onto the canvas where it shows and then moved into
-  that: with the holder removed meanwhile only the move is refused, and nothing is lost.
   locked is never removed, nor what holds it: the rest of a group goes, and only that
   is cut or carried to another canvas (`Entities::leaving`). A document
   nests 30 deep: a group, a drop or a paste past that is refused with a notice, and the

@@ -50,6 +50,13 @@ use crate::raster::PixelTool;
 use be_type_image::{ImageContent, ImageFile};
 use beui::clipboard::{Blocks, CanvasItems, ClipBlock, ClipFormat as _, formats};
 
+/// What pastes of one clip have added, which is as good as what was copied: no copy goes into another.
+#[derive(Default)]
+struct Pasted {
+    copied: HashSet<Uuid>,
+    added: HashSet<Uuid>,
+}
+
 /// Canvas items a paste waits to place until the canvas they came from has
 /// loaded, for the pixels of their raster layers.
 #[derive(Clone, PartialEq)]
@@ -363,6 +370,27 @@ impl Gesture {
     }
 }
 
+/// What a move that is let go does (`CanvasState::landing`).
+#[derive(Default)]
+pub(crate) struct Landing {
+    /// The frame that takes those of `going`, none for the canvas itself.
+    frame: Option<Uuid>,
+    going: Vec<Uuid>,
+    /// The frames that what doesn't go stays in.
+    keeping: HashSet<Uuid>,
+}
+
+impl Landing {
+    /// The frames that hold what is carried then, in a steady order.
+    pub(crate) fn frames(self) -> Vec<Uuid> {
+        let takes = self.frame.filter(|_| !self.going.is_empty());
+        let mut frames: Vec<Uuid> = self.keeping.into_iter().chain(takes).collect();
+        frames.sort_unstable();
+        frames.dedup();
+        frames
+    }
+}
+
 pub(crate) const ERASER_TRAIL: usize = 24;
 const ERASED_OPACITY: f32 = 0.25;
 
@@ -627,6 +655,7 @@ struct CanvasCells {
     stroke: RefCell<Option<Stroke>>,
     /// The holders that were deleted last here, each with what it held then (`note_kept`).
     deleted: RefCell<HashMap<Uuid, HashSet<Uuid>>>,
+    pasted: RefCell<Pasted>,
     drawing_tool: Cell<PixelTool>,
     /// The drag board the canvas's moves are carried on.
     board: std::rc::Rc<beui::styled::Board>,
@@ -899,6 +928,7 @@ impl CanvasState {
             picking_from,
             stroke: RefCell::new(None),
             deleted: RefCell::default(),
+            pasted: RefCell::default(),
             drawing_tool: Cell::new(PixelTool::Pencil),
             board: beui::styled::drag_board(),
         });
@@ -2642,9 +2672,10 @@ impl CanvasState {
             .report_failure("This can't be put there: things can hold one another only 30 deep.");
     }
 
-    /// The frame that takes what a move carries, let go at `at`, and what of that goes into it, or
-    /// out of the one it is in where there is none. A member of a group stays in that.
-    pub(crate) fn landing(&self, gesture: &Gesture) -> Option<(Option<Uuid>, Vec<Uuid>)> {
+    /// What becomes of what a move carries, let go now: it goes into the frame at the pointer, or
+    /// out of the one it is in where there is none. What was pressed beside its frame, over the edge
+    /// of which it hangs, stays in that as long as it touches it, and a member in its group.
+    pub(crate) fn landing(&self, gesture: &Gesture) -> Option<Landing> {
         let Gesture::Move {
             start,
             current,
@@ -2660,17 +2691,36 @@ impl CanvasState {
         }
         let ids: HashSet<Uuid> = originals.iter().map(|entity| entity.id).collect();
         let frame = self.entities.frame_under(*current, &ids);
-        let goes = |id: &Uuid| {
-            let holder = self
-                .entities
-                .read(|content| Canvas::holder_of(content, *id));
-            holder.is_some_and(|holder| {
-                holder != frame && !holder.is_some_and(|holder| self.entities.is_group(holder))
-            })
+        let mut landing = Landing {
+            frame,
+            ..Landing::default()
         };
-        let ids = originals.iter().map(|entity| entity.id);
-        let ids: Vec<Uuid> = ids.filter(|id| !held.contains(id)).filter(goes).collect();
-        (!ids.is_empty()).then_some((frame, ids))
+        // The area of each frame something is in that was pressed beside it.
+        let mut hung: HashMap<Uuid, Option<WorldRect>> = HashMap::new();
+        let by = CanvasPoint::new(current.x - start.x, current.y - start.y);
+        for entity in originals.iter().filter(|entity| !held.contains(&entity.id)) {
+            let holder = (self.entities).read(|content| Canvas::holder_of(content, entity.id));
+            match holder {
+                None => {}
+                Some(Some(holder)) if self.entities.is_group(holder) => {}
+                Some(holder) if holder == frame => landing.keeping.extend(holder),
+                Some(None) => landing.going.push(entity.id),
+                Some(Some(holder)) => {
+                    let area = hung.entry(holder).or_insert_with(|| {
+                        let area = entity_bounds(&self.entities.get_untracked(holder)?);
+                        (!area.contains(*start)).then_some(area)
+                    });
+                    let there = entity_bounds(entity).moved(by.x, by.y);
+                    match area.is_some_and(|area| area.touches(there)) {
+                        true => {
+                            landing.keeping.insert(holder);
+                        }
+                        false => landing.going.push(entity.id),
+                    }
+                }
+            }
+        }
+        Some(landing)
     }
 
     pub(crate) fn selection_can_group(&self) -> bool {
@@ -3173,11 +3223,17 @@ impl CanvasState {
     /// what takes it: the holder selected, or the frame there. A copy of a holder goes beside it.
     fn paste_place(&self, copied: &[CanvasEntity]) -> (CanvasPoint, Option<Uuid>) {
         let at = self.paste_center();
+        let mut copies: HashSet<Uuid> = copied.iter().map(|entity| entity.id).collect();
+        let cells = self.cells.value();
+        let pasted = cells.pasted.borrow();
+        if pasted.copied == copies {
+            copies.extend(&pasted.added);
+        }
         let selected = self.selected_entities();
         if let [holder] = &selected[..]
             && holder.is_holder()
             && !holder.is_locked()
-            && !copied.iter().any(|entity| entity.id == holder.id)
+            && !copies.contains(&holder.id)
         {
             let bounds = entity_bounds(holder);
             let at = match bounds.contains(at) {
@@ -3186,7 +3242,7 @@ impl CanvasState {
             };
             return (at, Some(holder.id));
         }
-        (at, self.frame_for(at, copied))
+        (at, self.entities.frame_under(at, &copies))
     }
 
     fn place_pasted(
@@ -3199,6 +3255,7 @@ impl CanvasState {
             return;
         };
         let from = bounds.center();
+        let copied: HashSet<Uuid> = entities.iter().map(|entity| entity.id).collect();
         let (to, holder) = match at {
             Some(at) => (at, self.frame_for(at, &entities)),
             None => self.paste_place(&entities),
@@ -3208,6 +3265,12 @@ impl CanvasState {
             CanvasPoint::new(to.x - from.x, to.y - from.y),
             rasters,
         );
+        let cells = self.cells.value();
+        if cells.pasted.borrow().copied != copied {
+            let added = HashSet::new();
+            cells.pasted.replace(Pasted { copied, added });
+        }
+        (cells.pasted.borrow_mut().added).extend(outermost(&duplicates));
         self.put_into(&mut duplicates, holder);
         self.add_selected(duplicates, &rasters);
         self.put_down_tool();
@@ -3714,6 +3777,16 @@ impl CanvasState {
                 }
                 if shape == CanvasShape::Frame {
                     let ids = self.entities.lying_in(created);
+                    // Where the lowest of them is, so that none rises above what lies over it.
+                    if let Some(lowest) = ids.first() {
+                        let holder = (self.entities)
+                            .read(|content| Canvas::holder_of(content, created).flatten());
+                        self.operate(&InfiniteCanvasOperation::Place {
+                            ids: vec![created],
+                            holder,
+                            below: Some(*lowest),
+                        });
+                    }
                     let (holder, below) = (Some(created), None);
                     self.hold(InfiniteCanvasOperation::Place { ids, holder, below });
                 }
@@ -3790,9 +3863,14 @@ impl CanvasState {
             }),
             Gesture::Raster { .. } => self.hold_stroke(None),
             Gesture::Move { .. } => {
-                if let Some((holder, ids)) = self.landing(&gesture) {
-                    let below = None;
-                    self.hold(InfiniteCanvasOperation::Place { ids, holder, below });
+                if let Some(landing) = self.landing(&gesture)
+                    && !landing.going.is_empty()
+                {
+                    self.hold(InfiniteCanvasOperation::Place {
+                        ids: landing.going,
+                        holder: landing.frame,
+                        below: None,
+                    });
                 }
             }
             Gesture::Resize { .. } | Gesture::Rotate { .. } | Gesture::Bend { .. } => {}
