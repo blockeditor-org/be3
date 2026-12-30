@@ -54,7 +54,7 @@ pub enum SortDirection {
     Descending,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[derive(Clone, Copy, Debug, Default, Eq, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct DatabaseViewSort {
     pub column: ColumnRef,
@@ -159,7 +159,8 @@ impl ViewFilter {
 #[schema(unfrozen)]
 pub struct DatabaseView {
     pub database: Option<BlockRef>,
-    pub sort: Option<DatabaseViewSort>,
+    /// What the rows are sorted by: the first, then the next where that has them alike.
+    pub sorts: List<DatabaseViewSort>,
     pub kind: DatabaseViewKind,
     pub group_by: Option<ColumnRef>,
     pub scatter_x: Option<ColumnRef>,
@@ -185,8 +186,18 @@ impl DatabaseView {
             .into()
     }
 
-    pub fn set_sort(sort: Option<DatabaseViewSort>) -> Edit {
-        Self::SORT.set(ObjectId::ROOT, &sort).into()
+    /// The edit that has `view` sort by `sort` alone, or by nothing.
+    pub fn set_sort(view: &DatabaseViewContent, sort: Option<DatabaseViewSort>) -> Edit {
+        let mut held = view.ids(ObjectId::ROOT, Self::SORTS).into_iter();
+        let first = sort.map(|sort| match held.next() {
+            Some(first) => vec![
+                DatabaseViewSort::COLUMN.set(first, &sort.column),
+                DatabaseViewSort::DIRECTION.set(first, &sort.direction),
+            ],
+            None => vec![Self::SORTS.insert(ObjectId::ROOT, Anchor::End, &sort).1],
+        });
+        let gone = held.map(Change::remove);
+        gone.chain(first.into_iter().flatten()).collect()
     }
 
     pub fn set_kind(kind: DatabaseViewKind) -> Edit {

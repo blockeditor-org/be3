@@ -6,7 +6,7 @@ use be_sdk_beui::beui::{Color32, Key, KeyPress, NodeId, TextAlign};
 use be_sdk_ui_database::cell_text;
 use be_type_database::database::{DatabaseColor, DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
-use be_type_database::database_view::{DatabaseView, DatabaseViewSort, SortDirection};
+use be_type_database::database_view::{DatabaseViewSort, SortDirection};
 use beui::Overflow;
 use std::rc::Rc;
 use uuid::Uuid;
@@ -110,7 +110,7 @@ fn HeaderRow(data: Data) -> NodeId {
                 let resort = move || {
                     if let Some(column) = data.column(Some(id)) {
                         let sort = next_sort(data.sort.get_untracked(), column);
-                        data.operate_view(DatabaseView::set_sort(sort));
+                        data.sort_by(sort);
                     }
                 };
                 view! {
