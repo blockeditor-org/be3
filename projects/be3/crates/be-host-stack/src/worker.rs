@@ -389,6 +389,16 @@ impl Command {
         )
     }
 
+    /// The one editor it is of: what another editor of its block waits for is none of its concern.
+    fn editor(&self) -> Option<EditorId> {
+        match self {
+            Command::FromEditor { editor, .. }
+            | Command::Attach { editor, .. }
+            | Command::Detach { editor, .. } => Some(*editor),
+            _ => None,
+        }
+    }
+
     /// Whether it carries what the person made, which nothing else holds until it is carried out.
     fn makes(&self) -> bool {
         self.types()
@@ -403,10 +413,14 @@ impl Command {
     }
 
     /// Whether it goes behind `earlier`, sent before it, where that still waits. An edit waits only
-    /// for what gives its block a replica or replaces what is in it, and for the edits before it.
+    /// for what gives its block a replica or replaces what is in it, and for the edits before it; one
+    /// from an editor, of these, not for another editor's. An undo takes back what was asked last, a
+    /// child's change too.
     fn goes_behind(&self, earlier: &Command) -> bool {
         if self.types() {
+            let other = (self.editor().zip(earlier.editor())).is_some_and(|(own, its)| own != its);
             return earlier.subject() == self.subject()
+                && !other
                 && (earlier.types()
                     || matches!(
                         earlier,
@@ -416,7 +430,9 @@ impl Command {
                             | Command::Attach { .. }
                             | Command::Detach { .. }
                             | Command::Replace { .. }
-                    ));
+                    )
+                    || matches!(self, Command::History { .. })
+                        && matches!(earlier, Command::ChangeChild { .. }));
         }
         let needs = self.needs();
         !self.order_safe() || earlier.needs().iter().any(|block| needs.contains(block))

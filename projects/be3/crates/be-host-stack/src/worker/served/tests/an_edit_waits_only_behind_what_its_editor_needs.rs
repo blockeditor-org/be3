@@ -37,13 +37,13 @@ fn an_edit_waits_only_behind_what_its_editor_needs() {
     }
     for block in [note, folder] {
         assert!(served.defer(operate(block)).is_some());
-        let undo = Command::History {
-            block,
-            redo: false,
-            reply: Reply::new(drop),
-        };
-        assert!(served.defer(undo).is_some());
     }
+    let undo = Command::History {
+        block: note,
+        redo: false,
+        reply: Reply::new(drop),
+    };
+    assert!(served.defer(undo).is_some());
     assert!(served.defer(operate(new)).is_none(), "it is yet to be made");
 
     served.holding.borrow_mut().clear();
