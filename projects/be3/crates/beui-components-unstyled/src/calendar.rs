@@ -126,7 +126,7 @@ pub fn Calendar(
     #[prop(default = None)] show: Prop<Option<Date>>,
     #[prop(children)] face: Render<CalendarHandle, NodeId>,
 ) -> NodeId {
-    let today = today.get_untracked().unwrap_or_else(crate::today);
+    let today = today.get_untracked().unwrap_or_else(|| untrack(crate::clock::today));
     let min = min.memo();
     let starting = selected
         .get_untracked()

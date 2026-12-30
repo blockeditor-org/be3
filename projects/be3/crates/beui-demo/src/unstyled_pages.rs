@@ -2461,7 +2461,7 @@ fn DatePresets(handle: DateTimePickerContentHandle) -> NodeId {
         clear,
         ..
     } = handle;
-    let start = today.get_untracked().unwrap_or_else(crate::today);
+    let start = today.get_untracked().unwrap_or_else(beui::clock::today);
     let preset = move |label: &'static str, date: Date| {
         view! {
             <unstyled::Button on_click={move || pick.call(date)}>|handle: ButtonHandle|

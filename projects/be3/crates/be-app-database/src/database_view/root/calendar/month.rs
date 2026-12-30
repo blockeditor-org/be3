@@ -5,12 +5,10 @@ use be_sdk_beui::beui::datetime::Date;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 
-use super::{Event, FIRST_DAY, events_on, forward, today};
+use super::{Event, EventLine, FIRST_DAY, LINE_PADDING, events_on, forward, today};
 use beui::{Direction, Overflow};
 
 const CELL_SPACING: Space = Space::Xs2;
-/// Little at the sides, so that a day of a narrow month shows the start of each title.
-const ITEM_PADDING: Padding = Padding::symmetric(Space::Xs, Space::Xs);
 const MAX_VISIBLE: usize = 3;
 const WEEKS: i64 = 6;
 
@@ -136,7 +134,7 @@ fn MonthCell(
             <List spacing=Space::Xs2>
                 <Pressable
                     label={format!("{} {}, {}", date.month_name(), date.day, date.year)}
-                    padding=ITEM_PADDING
+                    padding=LINE_PADDING
                     @test_id={format!("database-view.calendar.day.{day}")}
                     on_click={pick}
                 >||
@@ -144,38 +142,9 @@ fn MonthCell(
                         {date.day.to_string()}
                     </Text>
                 </Pressable>
-                <ForEach value={shown}>|row: ObjectId| {
-                    let title = create_memo(move || {
-                        day_events.with(|events| {
-                            events
-                                .iter()
-                                .find(|event| event.row == row)
-                                .map(|event| event.title.clone())
-                                .unwrap_or_default()
-                        })
-                    });
-                    let open = move || on_pick_event.call(row);
-                    view! {
-                        <Tooltip label={title}>
-                            <Pressable
-                                label={title}
-                                role=ButtonRole::Primary
-                                radius=Radius::Xs
-                                padding=ITEM_PADDING
-                                @test_id={format!("database-view.calendar.event.{row}")}
-                                on_click={open}
-                            >||
-                                <Text
-                                    style=TextStyle::CAPTION
-                                    color=TextColor::OnAccent
-                                    overflow=Overflow::Ellipsis
-                                >
-                                    {title}
-                                </Text>
-                            </Pressable>
-                        </Tooltip>
-                    }
-                }</ForEach>
+                <ForEach value={shown}>|row: ObjectId|
+                    <EventLine row={row} events={day_events} on_pick={forward(on_pick_event)} />
+                </ForEach>
                 <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{overflow}</Text>
                 <Spacer />
             </List>

@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::datetime::SECONDS_PER_DAY;
+use be_sdk_beui::beui::clock;
 use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 use be_type_database::database_schema::DatabaseSchemaContent;
 use be_type_database::database_view::DatabaseViewContent;
@@ -38,20 +38,17 @@ fn the_clock_lists_the_days_events_and_opens_the_full_calendar() {
         .root()
         .title_field()
         .expect("events have a name");
-    let today = i64::try_from(be_sdk_beui::wall_clock().as_secs()).unwrap() / SECONDS_PER_DAY
-        * SECONDS_PER_DAY;
+    let today = clock::today().days();
+    let at = |day: i64, hour: i64| DatabaseValue::LocalDateTime((day * 24 + hour) * 60);
     for (hour, title) in [(14, "Dentist"), (9, "Standup")] {
         let (_, add) = Database::add_row([
-            (starts, DatabaseValue::Datetime(today + hour * 3600)),
+            (starts, at(today, hour)),
             (name, DatabaseValue::String(title.to_owned())),
         ]);
         fixture.test.edit::<DatabaseContent>(Some(database), &add);
     }
     let (_, tomorrow) = Database::add_row([
-        (
-            starts,
-            DatabaseValue::Datetime(today + SECONDS_PER_DAY + 3600),
-        ),
+        (starts, at(today + 1, 1)),
         (name, DatabaseValue::String("Tomorrow's talk".to_owned())),
     ]);
     fixture

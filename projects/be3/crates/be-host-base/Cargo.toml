@@ -27,6 +27,9 @@ beui-platform-android = { path = "../beui-platform-android" }
 jni.workspace = true
 libc.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_System_Time"] }
+
 # The browser's program (wasm32-wasip1-threads, whose target has atomics).
 [target.'cfg(all(target_arch = "wasm32", target_feature = "atomics"))'.dependencies]
 js-sys.workspace = true

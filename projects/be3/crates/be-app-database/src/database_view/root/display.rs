@@ -129,15 +129,15 @@ fn KindSwitch(data: Data) -> NodeId {
                     if data.kind.get_untracked() != wanted {
                         data.operate_view(DatabaseView::set_kind(wanted));
                     }
-                    let first = |wanted: DatabaseFieldType| data.fields.with_untracked(|fields| {
-                        fields.iter().find(|field| field.field_type == wanted).map(DatabaseField::column)
+                    let first = |fits: fn(DatabaseFieldType) -> bool| data.fields.with_untracked(|fields| {
+                        fields.iter().find(|field| fits(field.field_type)).map(DatabaseField::column)
                     });
                     if wanted == DatabaseViewKind::Kanban && data.group_by.get_untracked().is_none()
-                        && let Some(status) = first(DatabaseFieldType::Enum) {
+                        && let Some(status) = first(|kind| kind == DatabaseFieldType::Enum) {
                             data.operate_view(DatabaseView::set_group_by(Some(status)));
                         }
                     if wanted == DatabaseViewKind::Calendar && data.calendar_start.get_untracked().is_none()
-                        && let Some(date) = first(DatabaseFieldType::Datetime) {
+                        && let Some(date) = first(DatabaseFieldType::is_date) {
                             data.operate_view(DatabaseView::set_calendar_start(Some(date)));
                         }
                 };
@@ -264,12 +264,7 @@ fn AxisPickers(data: Data) -> NodeId {
         data.fields.with(|fields| {
             fields
                 .iter()
-                .filter(|field| {
-                    matches!(
-                        field.field_type,
-                        DatabaseFieldType::Number | DatabaseFieldType::Datetime
-                    )
-                })
+                .filter(|field| field.field_type == DatabaseFieldType::Number)
                 .cloned()
                 .collect::<Vec<DatabaseField>>()
         })
@@ -313,7 +308,7 @@ fn DatePickers(data: Data) -> NodeId {
         data.fields.with(|fields| {
             fields
                 .iter()
-                .filter(|field| field.field_type == DatabaseFieldType::Datetime)
+                .filter(|field| field.field_type.is_date())
                 .cloned()
                 .collect::<Vec<DatabaseField>>()
         })
