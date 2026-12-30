@@ -3,8 +3,8 @@ use be_sdk_beui::BeuiRoot;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::{self, GraphCommand};
-use be_type_infinite_canvas::CanvasContent;
 use be_type_infinite_canvas::CanvasShape;
+use be_type_infinite_canvas::{Canvas, CanvasContent};
 
 #[test]
 fn a_slide_template_makes_a_canvas_with_its_placeholders() {
@@ -27,7 +27,7 @@ fn a_slide_template_makes_a_canvas_with_its_placeholders() {
         })
         .expect("the slide was created with content");
     assert_eq!(block_type, CanvasContent::CONTENT_TYPE);
-    let entities = CanvasContent::decode(&content).unwrap().root().entities();
+    let entities = Canvas::entities(&CanvasContent::decode(&content).unwrap());
     let slide = entities
         .first()
         .filter(|entity| entity.is_frame())

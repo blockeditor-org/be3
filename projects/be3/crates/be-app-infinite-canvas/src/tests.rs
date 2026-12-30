@@ -44,6 +44,7 @@ mod a_childs_first_size_after_another_write_is_a_step_of_its_own;
 mod a_chosen_tool_is_kept_as_the_profile_changes;
 mod a_copied_arrow_is_bound_to_the_copies_made_with_it;
 mod a_damaged_color_of_a_shape_is_chosen_again;
+mod a_deleted_group_someone_put_more_in_stays_and_says_so;
 mod a_direct_editor_entity_draws_the_frame_it_reserves;
 mod a_dock_too_wide_for_the_canvas_scrolls_to_its_last_tools;
 mod a_drag_in_a_label_being_edited_selects_it_and_leaves_the_shape_in_place;
@@ -63,6 +64,9 @@ mod a_finger_just_outside_a_corner_resizes_the_selection;
 mod a_finger_on_the_pen_tool_draws_before_it_moves;
 mod a_frame_background_is_picked_in_the_sidebar;
 mod a_frames_name_grows_with_the_persons_text_and_is_pressed_where_it_shows;
+mod a_group_dragged_to_another_canvas_is_a_group_there_and_gone_here;
+mod a_group_goes_as_one_and_takes_along_what_it_holds;
+mod a_group_in_a_group_is_entered_and_left_a_level_at_a_time;
 mod a_growing_stroke_writes_only_its_new_points;
 mod a_hand_drawn_shape_is_the_same_for_the_same_seed;
 mod a_hand_drawn_shape_stays_within_its_reach;
@@ -270,6 +274,13 @@ fn placed(id: u128, shape: CanvasShape, center: CanvasPoint) -> CanvasEntity {
     entity
 }
 
+/// A filled rectangle, which a press in its middle hits.
+fn slab(id: u128, center: CanvasPoint) -> CanvasEntity {
+    let mut slab = placed(id, CanvasShape::Rectangle, center);
+    slab.style.fill = CanvasFill::Solid;
+    slab
+}
+
 fn every_shape(look: CanvasLook) -> Vec<CanvasEntity> {
     let mut ellipse = placed(1, CanvasShape::Ellipse, CanvasPoint::new(-160.0, -100.0));
     ellipse.style.fill = CanvasFill::Solid;
@@ -370,6 +381,12 @@ fn frame(id: u128, center: CanvasPoint, size: CanvasPoint) -> CanvasEntity {
     frame.set_transform(CanvasTransform::new(center, size, 0.0));
     frame.text = format!("Frame {id}").as_str().into();
     frame
+}
+
+/// A group for the entities whose holder it is named.
+fn group() -> CanvasEntity {
+    let transform = CanvasTransform::new(CanvasPoint::default(), CanvasPoint::default(), 0.0);
+    CanvasEntity::new(CanvasShape::Group, transform)
 }
 
 fn card() -> CanvasEntity {
@@ -511,7 +528,7 @@ fn apply(editor: &mut BeuiTest<CanvasRoot>, operation: InfiniteCanvasOperation) 
 }
 
 fn entities(editor: &BeuiTest<CanvasRoot>) -> Vec<CanvasEntity> {
-    editor.content::<CanvasContent>(None).root().entities()
+    Canvas::entities(&editor.content::<CanvasContent>(None))
 }
 
 /// The test id of the text field being edited, written or drafted.

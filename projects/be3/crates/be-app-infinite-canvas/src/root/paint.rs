@@ -86,7 +86,7 @@ impl PartialEq for EntityPaint {
 
 impl EntityPaint {
     pub(crate) fn draw(&self, painter: &Painter) {
-        if self.entity.hidden {
+        if self.entity.is_hidden() {
             return;
         }
         let style = self.entity.style;
@@ -105,7 +105,7 @@ impl EntityPaint {
             | CanvasShape::Diamond
             | CanvasShape::Path
             | CanvasShape::Freehand => self.sketch.draw(painter, color, fill),
-            CanvasShape::Text | CanvasShape::Frame => {}
+            CanvasShape::Text | CanvasShape::Frame | CanvasShape::Group => {}
             CanvasShape::Raster => self.draw_raster(painter, opacity),
             CanvasShape::Image => {
                 let painter = self.turned(painter);

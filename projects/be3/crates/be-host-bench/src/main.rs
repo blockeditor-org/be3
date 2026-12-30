@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use be_block_content::BlockContent;
 use be_block_keys::RecoveryPhrase;
 use be_tool_drive::Driven;
-use be_type_infinite_canvas::{CanvasContent, CanvasEntity, CanvasShape};
+use be_type_infinite_canvas::{Canvas, CanvasContent, CanvasEntity, CanvasShape};
 use beui_layer_drive::Reply;
 use beui_paint_format::Painting;
 use beui_paint_snapshot::Snapshot;
@@ -908,9 +908,7 @@ fn drawn_stroke(export: &[u8]) -> Result<Vec<(f32, f32)>, String> {
         .ok_or("the export holds no canvas")?;
     let canvas = CanvasContent::decode(content)
         .map_err(|error| format!("the exported canvas does not decode: {error:?}"))?;
-    let strokes: Vec<CanvasEntity> = canvas
-        .root()
-        .entities()
+    let strokes: Vec<CanvasEntity> = Canvas::entities(&canvas)
         .into_iter()
         .filter(|entity| entity.shape == CanvasShape::Freehand)
         .collect();

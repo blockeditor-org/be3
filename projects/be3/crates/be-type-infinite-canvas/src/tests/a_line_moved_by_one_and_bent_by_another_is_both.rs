@@ -32,7 +32,7 @@ fn a_line_moved_by_one_and_bent_by_another_is_both() {
         line.set_points(points);
     });
     let shown = |content: &CanvasContent| -> Vec<CanvasPoint> {
-        let [line] = content.root().entities().try_into().unwrap();
+        let [line] = Canvas::entities(&content).try_into().unwrap();
         line.world_points().iter().map(|point| point.at()).collect()
     };
     let wanted = [

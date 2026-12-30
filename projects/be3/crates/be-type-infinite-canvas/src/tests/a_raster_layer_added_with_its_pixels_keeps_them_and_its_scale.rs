@@ -26,7 +26,7 @@ fn a_raster_layer_added_with_its_pixels_keeps_them_and_its_scale() {
     assert_eq!(held, pixels, "the pixels come along");
     assert_eq!(held.pixel(2, 1), Some(RED));
     assert_eq!(
-        content.root().entities()[0].transform(),
+        Canvas::entities(&content)[0].transform(),
         CanvasTransform::new(
             CanvasPoint::new(10.25, -3.0),
             CanvasPoint::new(12.0, 9.0),
