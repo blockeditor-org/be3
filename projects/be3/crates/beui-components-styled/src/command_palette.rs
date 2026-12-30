@@ -1,5 +1,6 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
+use crate::back_slide::Ground;
 use crate::backdrop::{Backdrop, Scrim};
 use crate::empty_state::EmptyState;
 use crate::list::List;
@@ -116,7 +117,8 @@ pub(crate) fn CommandPaletteRows(shown: Memo<Vec<CommandPaletteEntry>>, id: Stri
 }
 
 #[component]
-fn PalettePanel(children: Child) -> NodeId {
+fn PalettePanel(#[prop(children)] content: Build<NodeId>) -> NodeId {
+    Ground::Filled(ColorRole::Surface).provide();
     view! {
         <Frame padding=MARGIN>
             <Frame
@@ -126,7 +128,7 @@ fn PalettePanel(children: Child) -> NodeId {
                 radius=Radius::Lg
                 padding=PADDING
             >
-                {children}
+                {content.call()}
             </Frame>
         </Frame>
     }

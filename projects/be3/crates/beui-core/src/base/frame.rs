@@ -136,7 +136,6 @@ impl FrameNode {
             // The effect shows through its window from under it, whatever the window drew there,
             // and so does what lies between panes of it.
             match &effect.part {
-                EffectPart::Pane { rim: Some(rim), .. } => punch_rim(painter, rect, *rim),
                 EffectPart::Gap if self.style.fill.is_clear() => {}
                 // As its fill would be: rounded at some of its corners only.
                 EffectPart::Gap if self.style.radius != Corners::all(self.style.radius.least()) => {
@@ -144,7 +143,7 @@ impl FrameNode {
                         .with_round_clip(rect, self.style.radius)
                         .punch(rect, 0.0);
                 }
-                EffectPart::Pane { rim: None, .. } | EffectPart::Gap => {
+                EffectPart::Pane { .. } | EffectPart::Gap => {
                     painter.punch(rect, self.style.radius.least());
                 }
             }
@@ -351,29 +350,6 @@ impl FrameNode {
             self.height.offered_to_content(available.y),
         );
         (constrained - padding).max(Vec2::ZERO)
-    }
-}
-
-/// Cuts `rim` in from each edge of `rect` out of what is drawn there.
-fn punch_rim(painter: &Painter, rect: Rect, rim: Sides) {
-    let inner = Rect::from_min_max(
-        rect.min + rim.start(),
-        rect.max - vec2(rim.right, rim.bottom),
-    );
-    let strips = [
-        Rect::from_min_max(rect.min, pos2(inner.min.x, rect.max.y)),
-        Rect::from_min_max(pos2(inner.max.x, rect.min.y), rect.max),
-        Rect::from_min_max(
-            pos2(inner.min.x, rect.min.y),
-            pos2(inner.max.x, inner.min.y),
-        ),
-        Rect::from_min_max(
-            pos2(inner.min.x, inner.max.y),
-            pos2(inner.max.x, rect.max.y),
-        ),
-    ];
-    for strip in strips.into_iter().filter(Rect::is_positive) {
-        painter.punch(strip, 0.0);
     }
 }
 
@@ -831,7 +807,7 @@ impl Document {
             if effect.name != hosted {
                 return None;
             }
-            let EffectPart::Pane { params, reach, .. } = &effect.part else {
+            let EffectPart::Pane { params, reach } = &effect.part else {
                 return None;
             };
             let rect = self.node_rect(node)?;

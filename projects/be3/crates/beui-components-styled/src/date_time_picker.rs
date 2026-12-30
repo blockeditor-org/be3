@@ -10,7 +10,7 @@ use crate::place::{FIELD_INSET, Place, Placed};
 use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
 use crate::segmented_control::SegmentedControl;
-use crate::text::{Icon, Text, TextColor, use_text_room};
+use crate::text::{Icon, Text, TextColor, provide_on_fill, use_text_room};
 use crate::theme::{field_border, use_tap_room, use_theme};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
@@ -96,6 +96,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
         hovered,
         disabled,
     } = handle;
+    provide_on_fill(|| true);
     let theme = use_theme();
     let border = create_memo(move || {
         Some(Border::new(field_border(

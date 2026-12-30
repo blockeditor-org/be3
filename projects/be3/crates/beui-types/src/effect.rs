@@ -21,9 +21,6 @@ pub enum EffectPart {
         /// How far past the frame's own edges the pane goes, to be one with the pane it meets
         /// there.
         reach: Sides,
-        /// How far in from each of the frame's edges the host draws it, if that is all it draws of
-        /// it: what the frame's window drew further in stays.
-        rim: Option<Sides>,
     },
     /// What shows between the panes the frame holds: what is behind them all, where its fill shows
     /// without the effect.

@@ -284,9 +284,8 @@ hands `behind` how much of the page back goes to is still covered, which its fac
 the styled one paints the moving page opaque to the edges its window lets it run to while it moves,
 so a page needs no background of its own. Its leading edge, and that of a stacked dock's page, is
 styled `PageEdge`: a line on e-paper, and else the edge of a slab of glass where the host draws glass (`GlassLook::only`), 2 points
-of the page and its side beyond it, listed over what the page places. The pane of it is all of the page, so that a bar
-over the page is of a slab over it (`BeuiSurface::slabs`). Only its
-`rim` is cut out of what the page draws. The unstyled one also hands
+of the page and its side beyond it, listed over what the page places; on a panel, whose own glass shows there, it has no
+glass edge. What the page is painted with is the `Ground` around it. The unstyled one also hands
 `on_slide` each step as a `PageMove`, for a bar that stays still over both. Within a layer it is a step, as `steps_back` is. `BackSlideApi::swipe` drives
 the same motion to the page on either side (`beside`, `has_beside`, `on_beside`), the two going together.
 A back gesture let
@@ -350,8 +349,9 @@ A dialog is a `Window` (projects/be3/guides/beui/docking.md, Windows and window 
 points at its anchor or is centred on its frame and blocks it (a window of its
 own where a host opens windows, with no beak), or a
 `ModalSheet` on a phone, an overlay on the bottom edge whose scrim fades as it
-rises. Each is one `Material::Panel`, so its text is held to be read on glass, and a card
-in it is a plain `Frame`; where the panel is glass a dialog has no beak, which a pane can't have. `unstyled::Modal` is only what is not a window and must never move or be
+rises. Each is one `Material::Panel`, which says so (`Ground::Panel`), so its text is held to be read on glass, and a card
+in it is a plain `Frame`. What opens from a panel, such as a select's list in a dialog, is a panel too but always
+filled, as glass over it would cut away its text; a submenu, which lies beside its menu, is as that is; where the panel is glass a dialog has no beak, which a pane can't have. `unstyled::Modal` is only what is not a window and must never move or be
 covered: an overlay over its whole window, on the scrim its content places, which
 `Fullscreen` uses. be-host's other host-level
 dialogs (reauthentication, onboarding, adding a device) are centred `Dialog`s,

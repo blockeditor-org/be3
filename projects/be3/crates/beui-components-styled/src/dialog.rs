@@ -1,5 +1,5 @@
 use crate::frame::Frame;
-use crate::material::PanelFace;
+use crate::material::{PanelFace, provide_panel, within_panel};
 use crate::place::{AtPlace, Place};
 use beui_view::types::LayerLevel;
 use beui_view::types::icons::ICON_X;
@@ -9,7 +9,7 @@ use crate::backdrop::Backdrop;
 use crate::button::{Button, ButtonRole};
 use crate::scroll::Scroll;
 use crate::sheet::{Detent, ModalSheet};
-use crate::text::{Text, TextColor, TextStyle, provide_on_glass};
+use crate::text::{Text, TextColor, TextStyle};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ActionRole, DialogAction, DialogAnchor, DialogContentHandle, DialogHandle, DialogKind,
@@ -83,7 +83,9 @@ pub fn DialogFrame(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     Place::Page.provide();
-    provide_on_glass(|| true);
+    // The body is built here, not in the face that shows it, so that it can move from one to another.
+    let solid = within_panel();
+    provide_panel(solid);
     view! {
         <unstyled::Dialog
             open
@@ -102,14 +104,18 @@ pub fn DialogFrame(
             };
             match sheet {
                 true => view! {
-                    <ModalSheet open detent room on_dismiss={close} on_outside={outside}>|| {
+                    <ModalSheet open detent room solid on_dismiss={close} on_outside={outside}>|| {
                         body.call()
                     }</ModalSheet>
                 },
                 false => view! {
                     <Backdrop>
                         <Frame padding=MARGIN>
-                            <PanelFace pointer width={Length::Extent(Extent::at_most(width.px()))}>
+                            <PanelFace
+                                pointer
+                                width={Length::Extent(Extent::at_most(width.px()))}
+                                solid
+                            >
                                 {body.call()}
                             </PanelFace>
                         </Frame>

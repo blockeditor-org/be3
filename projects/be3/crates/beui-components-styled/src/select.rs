@@ -9,7 +9,7 @@ use crate::place::Placed;
 use crate::scroll::Scroll;
 use crate::search_list::SearchField;
 use crate::sheet::AnchoredSheet;
-use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_on_glass, use_text_room};
+use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_on_fill, use_text_room};
 use crate::theme::{field_border, use_tap_height, use_theme};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
@@ -92,6 +92,7 @@ fn TriggerFace(
         disabled,
         ..
     } = handle;
+    provide_on_fill(|| true);
     let empty = create_memo(move || label.with(Option::is_none));
     let label_text = create_memo(move || {
         label.get().unwrap_or_else(|| match placeholder.get() {
@@ -228,7 +229,6 @@ fn SelectList(popup: PopupHandle) -> NodeId {
 /// wider, or in a sheet.
 #[component]
 fn SelectPanel(popup: PopupHandle) -> NodeId {
-    provide_on_glass(|| true);
     if popup.sheet {
         return view! {
             <AnchoredSheet

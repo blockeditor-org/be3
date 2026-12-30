@@ -1,16 +1,17 @@
-use be_lib_glass_look::{GlassHang, GlassLook, GlassSide, GlassStain, NAME, ONLY};
+use be_lib_glass_look::{GlassHang, GlassLook, GlassSide, GlassStain, NAME};
 use beui_components_unstyled::{Beak, Beside};
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::{
-    Child, Get, Memo, Prop, component, create_memo, node_ref, provide_context, resolve_color,
-    use_context, view,
+    Build, Child, Get, Memo, Prop, component, create_memo, node_ref, provide_context,
+    resolve_color, use_context, view,
 };
 use beui_view::types::{Align2, Color32, Effect, EffectPart, Sides, ThemeKind};
 
+use crate::back_slide::Ground;
 use crate::frame::{Border, ColorRole, Radius, filled, focus_outline, over_insets, rounded};
 use crate::state_shade::StateShade;
-use crate::text::TextColor;
+use crate::text::{TextColor, provide_on_glass};
 use crate::theme::use_theme;
 use crate::tokens::{CornerSet, Length, Padding, Space, Stroke};
 
@@ -131,7 +132,6 @@ impl Material {
                 Some(EffectPart::Pane {
                     params: look.params().into(),
                     reach,
-                    rim: None,
                 })
             }
         }
@@ -249,10 +249,6 @@ pub(crate) fn page_edge(beside: Beside) -> Prop<Option<Effect>> {
             part: EffectPart::Pane {
                 params: look.params().into(),
                 reach: Sides::ZERO,
-                rim: Some(match beside {
-                    Beside::Before => Sides::ZERO.left(ONLY),
-                    Beside::After => Sides::ZERO.right(ONLY),
-                }),
             },
         })
     })
@@ -353,8 +349,13 @@ pub(crate) fn PanelFace(
     #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
     #[prop(default = Length::INTRINSIC)] width: Prop<Length>,
     #[prop(default = Beak::new())] pointer: Beak,
-    children: Child,
+    /// Whether it is filled though its window has glass, as one that lies over another panel is:
+    /// over glass, glass would cut away what is written there.
+    #[prop(default = within_panel())]
+    solid: bool,
+    #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
+    provide_panel(solid);
     view! {
         <Pane
             @node_ref={&pointer.frame(BEAK)}
@@ -364,10 +365,30 @@ pub(crate) fn PanelFace(
             radius
             padding
             width
+            solid
         >
-            {children}
+            {content.call()}
         </Pane>
     }
+}
+
+#[derive(Clone, Copy)]
+struct InPanel;
+
+/// Whether the component is held by a [`Material::Panel`], whatever lies between.
+pub(crate) fn within_panel() -> bool {
+    use_context::<InPanel>().is_some()
+}
+
+/// Says that what the component holds lies on a [`Material::Panel`] it draws, `solid` or not. What
+/// is written there has the same colours either way.
+pub(crate) fn provide_panel(solid: bool) {
+    provide_context(InPanel);
+    match solid {
+        true => Ground::Filled(Material::Panel.fill(false)).provide(),
+        false => Ground::Panel.provide(),
+    }
+    provide_on_glass(|| true);
 }
 
 /// How far a beak reaches from its panel's edge to what it points at.
@@ -375,7 +396,7 @@ pub const BEAK: f32 = Space::Custom(10.0).px();
 
 /// What lies on a [`Material::Panel`] over something else on it, such as the handle of a sheet over
 /// what scrolls under it: `solid`, it has the panel's fill, which hides that, and where the panel is
-/// glass it cuts that away instead, so the same glass shows there. Not `solid` it hides nothing. Its
+/// glass (`Ground::Panel`) it cuts that away instead, so the same glass shows there. Not `solid` it hides nothing. Its
 /// border shows only where the panel is not glass, whose edge is border enough.
 #[component]
 pub(crate) fn PanelCover(
@@ -392,8 +413,9 @@ pub(crate) fn PanelCover(
         false => ColorRole::None,
     });
     let (fill, _, outline) = filled(role, border, theme);
+    let glass = matches!(Ground::here(), Ground::Panel);
     let effect = Prop::dynamic(move || {
-        has_glass(theme.kind.get()).then_some(Effect {
+        (glass && has_glass(theme.kind.get())).then_some(Effect {
             name: NAME,
             part: EffectPart::Gap,
         })

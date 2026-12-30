@@ -692,6 +692,7 @@ on its window when it has none. With no anchor it sits at `at`, pinned to its ow
 with it: a window the person moved keeps that `at`. `blocks` blocks its owner (no presses,
 `scrim`, focus trapped); with no owner it blocks its whole window (`LayerPolicy::BlocksAll`).
 `own_window=false` keeps it an overlay, sized to its content, even where windows are hosted.
+A dock's dialog has a title bar and a solid body, as a window has, and is no panel of glass; its sheet on a phone is one.
 
 A dialog's window of its own (one with an `anchor`, or that `blocks`):
 
