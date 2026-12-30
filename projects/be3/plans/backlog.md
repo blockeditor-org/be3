@@ -254,6 +254,15 @@ Read in the code, not seen.
   row's `links`, are shown damaged nowhere, so a move or removal refused for one names no row to
   repair. Done when: the refusal, or the table, says which row it is.
 
+## 91. Typing that waits for a key is said nowhere
+
+An edit or a cursor refused for a missing key is held until keys arrive
+(`Replicas::submit`, `HeldRelay`), and the block shows as locked where it is listed, but the open
+one says nothing. Every change of a key leaves others waiting for a moment, so telling at once
+would alarm for nothing. It lasts when whoever made the key lost Edit before it was taken here,
+until another editor's device tends. Done when: a person whose edits have waited for longer than
+such a change takes is told once that they stay on this device for now, and nothing is polled.
+
 ## 92. Layers drawn again though they look the same
 
 - **A row's hit areas have an app's whole layer composited again.** `changed_area`

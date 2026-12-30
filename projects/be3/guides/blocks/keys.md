@@ -245,7 +245,9 @@ organization's log names, with the keys it names, and are taken only once the
 block's log names that sender with Edit or above (`Peer::settle_escrowed`); a
 root taken that way from a member, for a block the device pinned nothing else
 for, is weak (`RootPin::Weak`): shown unverified, never passed on, its key
-untrusted. A device hands a key on with a root only when it holds that root
+untrusted. From a root the device pinned the key is as good as a contact's: the
+log is its managers' word on who edits the block, and with which keys, so an
+editor writes under a key made by one they never met. A device hands a key on with a root only when it holds that root
 pinned in full (`KeyBook::carried_plain`).
 
 Records after the root: bans (`Record::Ban`: an account barred from joining a
@@ -569,7 +571,7 @@ it `partial`. How each check reads one:
   and is taken only if `Peer::held_above` finds them holding Edit on a block
   above, by the paths of those blocks the server serves, which for a reader
   below Edit it picks too. So for a reader below Edit the sender check is in
-  effect a verified contact check. Accepted ("Accepted limits"): a reader below Edit seals, wraps and
+  effect that they are a contact or once held Edit. Accepted ("Accepted limits"): a reader below Edit seals, wraps and
   writes content under nothing, though it relays its presence under such a
   key.
 - What a path still reveals, accepted: the log's length and where each
@@ -933,7 +935,7 @@ opens it and makes nobody a contact, so it is no `LinkKind` of the contact link 
   grant names their keys, so an editor's `tend` seals to them by the block's log. Their
   device takes that seal by the keys the block's log names for its sender, when no contact or
   organization log names them (`KeyBook::log_names_editor`, then `Peer::settle_escrowed`
-  checks the sender's Edit in the log); `refresh_keys` reads such a block's log first. An
+  checks the sender's Edit in the log); `refresh_keys` reads such a block's log for it. An
   opener after a rotation so waits for an editor to come online.
 - **Revoking one** (`Peer::revoke_share_link`): a share link record closing it, by a manager.
   Every grant made through it falls in the log (`check_log`), even where a manager had given
@@ -1339,7 +1341,7 @@ who lost access. Cited from code by these names.
   of each block whose root it pinned before taking a contact's later seals of
   it), so a contact, with the server, can hand a device new to a block a key
   of it naming any heads.
-- **A reader below Edit checks a sealer only as a contact.** The server picks
+- **A reader below Edit checks a sealer only by its path.** The server picks
   whom a path proves, so it can reduce a sealer's revocation (the reader sees
   that someone was lowered, not whom). A revoked editor, with the server, can
   hand such a reader a made-up key naming the head now: the reader writes

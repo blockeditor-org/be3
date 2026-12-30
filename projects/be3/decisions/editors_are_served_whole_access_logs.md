@@ -48,7 +48,7 @@ invitations, members and changes there have been, though not whom they name.
   behind a reduced entry, which is exactly what a sealer must not miss.
 - **Refusing a seal whose sender a reader's path does not prove.** The server
   picks whom a path proves, so a reader below Edit checks a sealer only as a
-  verified contact, and a revoked editor, with the server, can hand it a key
+  verified contact or one who once held Edit, and a revoked editor, with the server, can hand it a key
   they made up (projects/be3/guides/blocks/keys.md, "Accepted limits"). Refusing instead
   would refuse every honest epoch made by an editor granted before any
   revocation; the reader seals and writes content under no such key.

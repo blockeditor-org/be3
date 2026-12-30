@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use super::*;
 use be_block_graph::Access;
+use be_block_keys::{Admits, PublicIdentity};
 use be_block_keys::{Authority, Entry, Grant, Level, Record, RecoveryPhrase, Reduced, Step};
 use be_block_keys::{CarriedKey, EntryHash, Heads, Party, RecoveryPublic};
 use be_block_protocol::KeyKind;
@@ -397,6 +398,7 @@ mod an_edit_the_server_kept_without_answering_settles_once_another_device_builds
 mod an_edit_whose_log_stays_withheld_after_a_lost_revocation_is_set_aside_after_some_drains;
 mod an_editor_rotates_a_workspace_a_reader_was_taken_off;
 mod an_editor_served_part_of_the_organizations_log_signs_into_it;
+mod an_editor_writes_under_a_key_made_by_one_who_is_no_contact;
 mod an_entry_appended_offline_with_no_key_here_is_sealed_only_once_its_key_comes;
 mod an_entry_signed_with_a_replaced_key_after_its_replacement_answers_replaced;
 mod an_entry_the_server_could_not_store_waits_and_is_sent_once;
@@ -499,6 +501,7 @@ mod the_account_block_shares_a_bounded_set_of_heads;
 mod the_end_of_a_log_is_read_from_the_length_this_device_last_heard;
 mod the_first_page_of_a_long_log_costs_that_page_and_log_n_hashes;
 mod the_next_editor_seals_once_the_server_writes_a_lost_holders_leave;
+mod the_owner_writes_under_a_key_a_share_links_opener_made;
 mod the_same_organization_log_listed_as_a_block_and_as_an_organization_is_proven_by_its_head;
 mod the_server_naming_itself_in_key_work_is_sealed_nothing;
 mod two_awaited_lowerings_are_kept_across_a_restart_and_a_log_holding_one_is_withheld;
@@ -2144,4 +2147,25 @@ async fn server_journal(
         journal.base.sequence,
         journal.entries.iter().map(|entry| entry.sequence).collect(),
     ))
+}
+
+/// Lowering `account` outdates the block's key, and raising it again leaves whoever writes first
+/// to make the next, which `maker` does here.
+async fn makes_the_next_key(
+    owner: &Peer<MemoryStore>,
+    (account, identity): (Uuid, &PublicIdentity),
+    maker: &Peer<MemoryStore>,
+    block: Uuid,
+) {
+    for access in [Access::View, Access::Edit] {
+        owner.share(block, account, access, identity).await.unwrap();
+    }
+    maker.access_log(block).await.unwrap();
+    let old = maker.keys().scope_key(block);
+    relayed(maker, block).await.unwrap();
+    assert_ne!(maker.keys().scope_key(block), old, "it made the next key");
+}
+async fn relayed(peer: &Peer<MemoryStore>, block: Uuid) -> Result<(), ClientError> {
+    peer.summary(block).await.unwrap();
+    peer.relay(block, None, b"typed").await.map(|_| ())
 }

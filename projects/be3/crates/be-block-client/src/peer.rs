@@ -1752,6 +1752,31 @@ impl<S: ObjectStore> Peer<S> {
         if self.keys.escrow_senders_unknown(&keys) {
             self.learn_administrators().await;
         }
+        // A seal from a sender no contact or organization log vouches for (an editor sealing a
+        // newer epoch to a share link's opener; projects/be3/guides/blocks/keys.md, "Share links") opens by
+        // the keys the block's own log names, so that log is read first, then taken again.
+        let mut named_by_log: Vec<Uuid> = keys
+            .wrapped
+            .iter()
+            .filter(|wrap| {
+                wrap.wrapped_by == WrappedBy::Account(self.account)
+                    && wrap.sender != self.account
+                    && self.keys.sender(wrap.sender).is_none()
+                    && !self.keys.member_named(wrap.sender)
+                    && !self.keys.trusted(wrap.key)
+            })
+            .filter_map(|wrap| {
+                keys.keys
+                    .iter()
+                    .find(|row| row.id == wrap.key)
+                    .copied()
+                    .or_else(|| self.keys.row(wrap.key))
+            })
+            .filter(|row| row.kind == KeyKind::Scope)
+            .map(|row| row.block)
+            .collect();
+        named_by_log.sort();
+        named_by_log.dedup();
         // A contact's seal is checked against the block's log as of the head its epoch names
         // (`KeyBook::sender_may`), so that log is read first for each block a
         // contact sealed a key of that is new here, when this device pinned its root. A key from
@@ -1835,31 +1860,6 @@ impl<S: ObjectStore> Peer<S> {
                 let _ = self.refs.keep_log(block, kept);
             }
         }
-        // A seal from a sender no contact or organization log vouches for (an editor sealing a
-        // newer epoch to a share link's opener; projects/be3/guides/blocks/keys.md, "Share links") opens by
-        // the keys the block's own log names, so that log is read first, then taken again.
-        let mut named_by_log: Vec<Uuid> = keys
-            .wrapped
-            .iter()
-            .filter(|wrap| {
-                wrap.wrapped_by == WrappedBy::Account(self.account)
-                    && wrap.sender != self.account
-                    && self.keys.sender(wrap.sender).is_none()
-                    && !self.keys.member_named(wrap.sender)
-                    && !self.keys.trusted(wrap.key)
-            })
-            .filter_map(|wrap| {
-                keys.keys
-                    .iter()
-                    .find(|row| row.id == wrap.key)
-                    .copied()
-                    .or_else(|| self.keys.row(wrap.key))
-            })
-            .filter(|row| row.kind == KeyKind::Scope)
-            .map(|row| row.block)
-            .collect();
-        named_by_log.sort();
-        named_by_log.dedup();
         opened += self.keys.absorb(keys);
         let mut read = false;
         for block in named_by_log {

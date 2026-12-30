@@ -710,14 +710,9 @@ impl KeyBook {
     /// its sender is found granted Edit or above in the block's log rooted at `root`. `weak`
     /// when that root came from the wrap alone, from a member: it is taken weakly
     /// (`Roots::weak`) and the key untrusted, so it vouches for nothing, pins nothing it opens,
-    /// and is handed on by no one; a key a non-contact sealed directly is untrusted always.
+    /// and is handed on by no one. From a root this device pinned, the log is the word of those
+    /// who manage the block, and stands in for the contact check.
     pub fn take_escrowed(&self, key: Uuid, root: EntryHash, weak: bool) {
-        let escrow = self
-            .escrowed
-            .lock()
-            .unwrap()
-            .get(&key)
-            .is_some_and(|(escrowed, _)| escrowed.escrow);
         let Some((escrowed, secret)) = self.escrowed.lock().unwrap().remove(&key) else {
             return;
         };
@@ -733,8 +728,7 @@ impl KeyBook {
         }
         self.ring
             .insert(key, ContentKey::from_bytes(secret), escrowed.block);
-        // A key a member who is no contact sealed to this account is read, never vouched by.
-        if !weak && escrow {
+        if !weak {
             self.trusted.lock().unwrap().insert(key);
         }
         self.told_opened();
