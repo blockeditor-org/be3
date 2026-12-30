@@ -255,6 +255,7 @@ impl EditorSession {
         if let Some(size) = shown.size.filter(|_| held.size != shown.size) {
             self.host.resized(size);
         }
+        self.tell_visible();
         self.tell_looking();
     }
 
@@ -298,8 +299,17 @@ impl EditorSession {
     }
 
     pub fn presence_visible(&mut self, visible: bool) {
-        self.host.set_visible(visible);
+        self.context.presence = visible;
+        self.tell_visible();
         self.tell_looking();
+    }
+
+    /// Whether the person sees it: it may be shown to be there, and is no tab behind another.
+    fn tell_visible(&self) {
+        let visible = self.context.presence && !self.hidden();
+        if self.host.visible() != visible {
+            self.host.set_visible(visible);
+        }
     }
 
     /// Shows the block's others whether someone looks at it here (`UserActive`): it has a frame,
@@ -307,7 +317,7 @@ impl EditorSession {
     /// behind another.
     fn tell_looking(&mut self) {
         let framed = self.views.values().any(|view| view.frame.is_some());
-        let looking = framed && !self.hidden() && self.host.visible() && self.own_block.is_some();
+        let looking = framed && self.host.visible() && self.own_block.is_some();
         if std::mem::replace(&mut self.looking, looking) != looking {
             let value = looking.then(|| UserActive.encoded());
             self.host.show_presence(None, UserActive::ID, value);

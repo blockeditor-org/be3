@@ -8,7 +8,8 @@ use super::*;
 
 #[test]
 fn opens_in_keeps_an_editor_for_one_block() {
-    let mut fixture = editor();
+    // Tall enough for all the menu.
+    let mut fixture = editor_sized(Some(Vec2::new(800.0, 900.0)));
     let block_type = Uuid::from_u128(1);
     let block = Uuid::from_u128(2);
     let (board, list) = (Uuid::from_u128(3), Uuid::from_u128(4));

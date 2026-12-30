@@ -535,7 +535,7 @@ impl Workspace {
         let from = from.and_then(|child| children.borrow().get(&child).copied());
         let item = match open.page {
             // What the files open is a tab of its own, not one beside them.
-            None => item.after(from.filter(|from| !self.in_files(*from))),
+            None => item.after(from.filter(|from| !self.shows_files(*from))),
             Some(PagePlace::Over) => item.page(true).over(from),
             Some(PagePlace::Tab) => item.page(true),
         };
@@ -575,6 +575,15 @@ impl Workspace {
         files.is_some_and(|files| self.layout().pages(&files.tab).contains(&tab))
     }
 
+    /// Whether `tab` shows the files or a container in their editor, wherever that is.
+    fn shows_files(&self, tab: TabId) -> bool {
+        let Some(files) = self.state.value().files.get() else {
+            return false;
+        };
+        let page = self.tab(tab).filter(|item| item.page);
+        files.tab == tab || page.is_some_and(|item| item.editor == Some(files.editor))
+    }
+
     pub fn set_files(&self, files: FilesTab) {
         self.state.value().files.set(Some(files));
     }
@@ -607,10 +616,13 @@ impl Workspace {
     /// The containers above the one a page of the files shows, from the outermost, as its path tells
     /// them: the files themselves are the first where it lies over them.
     fn places_above(&self, tab: TabId) -> Vec<Place> {
-        let files = self.state.value().files.get();
-        let item = self.tab(tab).filter(|item| item.page);
-        let shown = |files: &FilesTab| item.is_some_and(|item| item.editor == Some(files.editor));
-        let (Some(files), Some(item)) = (files.filter(shown), item) else {
+        let files = self
+            .state
+            .value()
+            .files
+            .get()
+            .filter(|_| self.shows_files(tab));
+        let (Some(files), Some(item)) = (files, self.tab(tab)) else {
             return Vec::new();
         };
         let mut above: Vec<BlockInfo> = Vec::new();
@@ -1549,7 +1561,8 @@ impl Workspace {
         let Some(closed) = tabs.remove(&tab) else {
             return;
         };
-        let still_open = tabs.values().any(|item| item.id == closed.id);
+        let left = || tabs.values().filter(|item| item.id == closed.id);
+        let (still_open, in_a_tab) = (left().next().is_some(), left().any(|item| !item.page));
         let mut views = self.views.get_untracked();
         if let Some(view) = views.remove(&tab) {
             let shared = views.values().any(|held| *held == view);
@@ -1567,6 +1580,11 @@ impl Workspace {
             }
         }
         self.tabs.set(tabs);
+        let active = &self.state.value().active;
+        if !in_a_tab && active.get() == Some(closed.id) {
+            active.set(None);
+            self.rerouted();
+        }
         if !still_open {
             self.forget(closed.id);
         }
@@ -1579,10 +1597,6 @@ impl Workspace {
         let mut simulated = self.simulated.get_untracked();
         simulated.remove(&id);
         self.simulated.set(simulated);
-        if inner.active.get() == Some(id) {
-            inner.active.set(None);
-            self.rerouted();
-        }
         Shell::of(self.editor).close_editor(id);
     }
 

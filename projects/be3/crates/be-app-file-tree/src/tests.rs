@@ -105,6 +105,7 @@ mod the_add_card_points_at_the_pages_tab_and_a_press_beside_it_cancels;
 mod the_files_are_shown_by_workspace_then_what_is_shared;
 mod the_filter_keeps_what_it_found_in_content_until_the_next_letter_is_answered;
 mod the_filter_lists_what_the_search_index_finds_in_content;
+mod the_filter_looks_in_no_content_while_nobody_sees_the_files;
 mod the_filter_shows_the_rows_that_match_and_what_holds_them;
 mod the_first_add_menu_shows_once_the_picker_has_said_how_big_it_is;
 mod the_first_page_offers_new_a_new_workspace_and_the_account;
@@ -477,6 +478,7 @@ fn editor_sized(size: Option<Vec2>) -> Fixture {
         None => test,
     };
     let mut fixture = Fixture { test, host };
+    fixture.test.presence_visible(true);
     fixture.settle();
     fixture
 }
@@ -505,6 +507,7 @@ fn viewed_in(
         host,
     };
     fixture.test.hold(None, view);
+    fixture.test.presence_visible(true);
     fixture.settle();
     fixture
 }

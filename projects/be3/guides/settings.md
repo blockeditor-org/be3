@@ -127,7 +127,7 @@ any other, from Settings in the root's profile menu and palette (`CoreView::sett
 opens a page after it in the same tab, whose row stays selected while it is focused; the list itself changes nothing.
 The pages are the kind blocks (Display, Input, Default editors, and Offline, `root/organization.rs`),
 each profile (`SettingsProfileView`), and three more editors of the `Settings` type opened with
-`open_block_with`, each a document of its own (`OpenRequest::page`): `devices` and `storage` on the user's block (`root/devices.rs`,
+`open_block_with`, each a page that lies over the list (`OpenRequest::page`): `devices` and `storage` on the user's block (`root/devices.rs`,
 `root/storage.rs`: the account's usage against its quota, and a treemap of its blocks by
 the size of each one's tree), and `organization` on the organization's (`root/organization.rs`). `root/block.rs` is a block's settings: what is set here,
 who may read each kind, what comes from above. "Settings" in the file tree's and shell's block
