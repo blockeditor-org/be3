@@ -1,0 +1,10 @@
+# What each frozen Schema type of this crate was (be-wasm-schema's frozen.rs): its golden bytes,
+# which every later build must still decode, and its descriptor, which every later build's is
+# checked against. Written only by hand, from what a frozen type's test prints.
+
+frozen be_block_store::vault::unnamed::Noted
+  golden 1833150102030405060708090a0b0c0d0e0f102720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_store::vault::unnamed::Noted
+  1 block: uuid
+  2 owner: be_lib_parts::hash::Hash
+newtype be_lib_parts::hash::Hash: [u8; 32]
