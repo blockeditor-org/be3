@@ -5,7 +5,6 @@
 
 use be_wasm_schema::Schema;
 use std::cmp::Reverse;
-use std::collections::HashMap;
 
 use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::be_sdk_ui::BlockTypes;
@@ -15,8 +14,10 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockInfo, Editor, EditorExt};
+use be_sdk_beui::{BlockInfo, Editor};
 use uuid::Uuid;
+
+use super::kept::KeptByContainer;
 
 /// How a container's children are shown.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Schema)]
@@ -143,7 +144,8 @@ pub(crate) enum SortKey {
     Largest(Reverse<u64>, String),
 }
 
-/// How one container lists its children.
+/// How one container lists its children, kept in the view once it is chosen, so the files show it
+/// as it was left.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Schema)]
 #[schema(unfrozen)]
 pub(crate) struct Arrangement {
@@ -151,46 +153,21 @@ pub(crate) struct Arrangement {
     pub(crate) sort: Sort,
 }
 
-/// Each container's arrangement that is not the default, kept in the view so the files show
-/// them as they were left.
-#[derive(Default, PartialEq, Schema)]
-#[schema(unfrozen)]
-struct Arranged {
-    containers: Vec<(Uuid, Arrangement)>,
-}
-
-impl ViewStateKind for Arranged {
+impl ViewStateKind for Arrangement {
     const ID: Uuid = Uuid::from_u128(0x6669_6c65_2d74_7265_652d_6172_7261_0001);
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Arrangements {
-    by_container: Signal<HashMap<Uuid, Arrangement>>,
-}
+pub(crate) struct Arrangements(KeptByContainer<Arrangement>);
 
 impl Arrangements {
     pub(crate) fn new(editor: Editor) -> Self {
-        let by_container = create_signal(HashMap::<Uuid, Arrangement>::new());
-        editor.view_state::<Arranged>().keep(
-            move |kept| {
-                by_container.set(
-                    kept.map(|kept| kept.containers.into_iter().collect())
-                        .unwrap_or_default(),
-                );
-            },
-            move || {
-                let mut containers: Vec<_> = by_container.get().into_iter().collect();
-                containers.sort_unstable_by_key(|(id, _)| *id);
-                Arranged { containers }
-            },
-        );
-        Self { by_container }
+        Self(KeptByContainer::new(editor))
     }
 
     /// Container `id`'s arrangement, as it changes.
     pub(crate) fn of(&self, id: Uuid) -> Arrangement {
-        self.by_container
-            .with(|all| all.get(&id).copied().unwrap_or_default())
+        self.0.of(id).unwrap_or_default()
     }
 
     pub(crate) fn show(&self, id: Uuid, display: Display) {
@@ -204,15 +181,7 @@ impl Arrangements {
     fn change(&self, id: Uuid, change: impl FnOnce(&mut Arrangement)) {
         let mut arrangement = untrack(|| self.of(id));
         change(&mut arrangement);
-        if untrack(|| self.of(id)) == arrangement {
-            return;
-        }
-        self.by_container.update(|all| {
-            match arrangement == Arrangement::default() {
-                true => all.remove(&id),
-                false => all.insert(id, arrangement),
-            };
-        });
+        self.0.set(id, arrangement);
     }
 }
 
