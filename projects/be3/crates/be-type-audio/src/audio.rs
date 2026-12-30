@@ -74,6 +74,9 @@ fn sound_of(name: &str, first: &[u8]) -> Option<&'static str> {
 /// is one too.
 fn ogg_plays(first: &[u8]) -> bool {
     // A page's header ends with how many lengths follow it, one byte each, and then its first packet.
-    let packet = first.get(26).and_then(|&count| first.get(27 + usize::from(count)..));
-    packet.is_some_and(|packet| packet.starts_with(b"\x01vorbis") || packet.starts_with(b"\x7fFLAC"))
+    let packet = first
+        .get(26)
+        .and_then(|&count| first.get(27 + usize::from(count)..));
+    packet
+        .is_some_and(|packet| packet.starts_with(b"\x01vorbis") || packet.starts_with(b"\x7fFLAC"))
 }

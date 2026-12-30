@@ -14,7 +14,10 @@ fn a_track_must_hold_sound_and_round_trips() {
         !AudioFile::claims("talk.ogg", &ogg(b"OpusHead")),
         "nothing here plays it"
     );
-    assert!(!AudioFile::claims("notes", b"ID3 tags are at the start of a file"));
+    assert!(!AudioFile::claims(
+        "notes",
+        b"ID3 tags are at the start of a file"
+    ));
     assert!(!AudioFile::claims(
         "take.wav",
         b"A text that is called a sound"
