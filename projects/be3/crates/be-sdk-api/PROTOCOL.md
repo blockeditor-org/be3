@@ -316,7 +316,9 @@ host can tell the window that, and it maps the area through the placement it
 last drew the view at. The host sends the composition back the other way, as
 input events of their own alongside the text it already delivers: an input
 method turning on, the text being composed, the text it settled on, and its
-turning off again.
+turning off again. Whether what has the keyboard is a text with a caret, typed into or
+only read, is said beside it (`caret`): the editors around it then leave it the
+chords that move by a word, Alt+Left and Alt+Right, which otherwise go back and forward.
 
 Presence is block data like any other and carries no messages of its own. All
 of it - the coarse "someone is looking at this block" entry as much as the
@@ -719,8 +721,9 @@ folder gone into lies over the one it is in: from the first, which was there
 before the rest, to the last. The root draws no bar for that stack. It shows the active page
 alone, names the tab after it and has a Back in the tab's row, which makes the
 page before it the active one. Pages after the active one were gone back from: the root
-asks their owner to close them (`dock-tab-event.close`), once each, and they stay in the
-tree until it does. An owner lays a page over another by adding it to the stack
+tells their owner to close them (`dock-tab-event.close`), once each, and they stay in the
+tree, out of sight, until it does, however late. One that may not close says so beforehand with a
+false `dock-tab.back-closes` (or `dock-tab.closable`), and stands beside as a tab of its own instead. An owner lays a page over another by adding it to the stack
 after that, or by such a stack in place of the page's view where it lay alone.
 A `dock-tab` may also say the places above what it shows (`path`: a title and
 a glyph each, the outermost first), which the root shows before the tab's name

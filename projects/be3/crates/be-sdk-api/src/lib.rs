@@ -1512,7 +1512,8 @@ pub mod types {
         /// Whether the user may ask to add a document beside it (`dock-tab-event.add`).
         pub adds: bool,
         /// Whether Back closes the tab it leaves. False for a tab whose closing can lose work, such as
-        /// a program's window: Back then returns from it and leaves it open.
+        /// a program's window: Back then returns from it and leaves it open. True promises that the
+        /// owner closes it on `dock-tab-event.close`, so a page left over another is out of sight.
         pub back_closes: bool,
         /// The places above what the tab shows, from the outermost, such as
         /// the folders it is in: shown before its title where there is room,

@@ -528,6 +528,8 @@ mod a_number_input_shows_its_value_to_the_decimals_asked;
 mod a_paced_host_goes_on_while_its_window_is_minimised;
 mod a_page_a_carry_uncovers_keeps_the_size_of_the_one_over_it;
 mod a_page_carried_with_the_keyboard_in_it_and_put_back_has_it_again;
+mod a_page_gone_back_from_before_a_restart_closes_as_it_is_declared_again;
+mod a_page_gone_back_from_closes_however_late_and_one_back_leaves_open_stands_beside;
 mod a_page_gone_back_from_closes_whatever_is_pressed_as_it_slides_away;
 mod a_page_hidden_before_a_carry_keeps_its_size_at_each_place_it_passes;
 mod a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back;
@@ -544,7 +546,6 @@ mod a_page_switched_to_is_there_at_once_and_goes_back_where_it_did;
 mod a_page_taken_by_a_back_gesture_on_its_way_back_goes_on_from_where_it_is;
 mod a_page_takes_no_press_while_it_is_covered;
 mod a_page_tells_the_places_above_it_and_hears_which_is_picked;
-mod a_page_that_does_not_close_going_back_is_never_out_of_sight;
 mod a_page_that_opens_is_covered_until_its_bars_are_there_too;
 mod a_page_that_stays_lies_on_glass_of_its_own;
 mod a_page_that_turns_whole_as_it_slides_in_is_there_and_slides_on;
@@ -1544,6 +1545,7 @@ mod the_menu_key_opens_a_tree_rows_menu_beneath_the_row;
 mod the_menu_of_a_selectable_text_copies_what_is_selected;
 mod the_more_button_of_a_selection_toolbar_opens_the_full_menu;
 mod the_mouse_and_a_finger_each_carry_their_own_source_at_once;
+mod the_mouses_back_button_leaves_a_page_unless_going_back_keeps_that_open;
 mod the_on_screen_keyboard_opens_in_the_window_holding_the_focused_field;
 mod the_open_menu_of_all_tabs_follows_tabs_closed_added_and_renamed;
 mod the_order_a_pointer_rests_and_a_row_appears_in_does_not_decide_what_is_pointed_at;
@@ -4625,8 +4627,8 @@ struct Stack {
     whole: Signal<Vec<u64>>,
     /// The pages that hold a dock of their own, which joins.
     joins: Signal<Vec<u64>>,
-    /// The pages that do not close when asked, and those that back does not close.
-    keeps: Signal<Vec<u64>>,
+    /// The pages whose owner takes its time to close them, and those that back does not close.
+    late: Signal<Vec<u64>>,
     stays: Signal<Vec<u64>>,
     /// Which page's tab the next one opens in.
     opens_in: Signal<Option<dock::DockOpensIn<u64>>>,
@@ -4657,7 +4659,7 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
     let open = create_signal(open);
     let whole = create_signal(Vec::<u64>::new());
     let joins = create_signal(Vec::<u64>::new());
-    let keeps = create_signal(Vec::<u64>::new());
+    let late = create_signal(Vec::<u64>::new());
     let stays = create_signal(Vec::<u64>::new());
     let opens_in = create_signal(None::<dock::DockOpensIn<u64>>);
     let paths = create_signal(HashMap::<u64, Vec<dock::DockPathPlace>>::default());
@@ -4695,7 +4697,7 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
                                 on_path={move |place| went.update(|went| went.push((id, place)))}
                                 on_close={move || {
                                     closed.update(|closed| closed.push(TabId::new(id)));
-                                    if !keeps.with(|keeps| keeps.contains(&id)) {
+                                    if !late.with(|late| late.contains(&id)) {
                                         open.update(|open| open.retain(|other| *other != id));
                                     }
                                 }}
@@ -4717,7 +4719,7 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
         open,
         whole,
         joins,
-        keeps,
+        late,
         stays,
         opens_in,
         paths,
@@ -4849,6 +4851,26 @@ impl Stack {
             self.harness.settle();
         }
         self.opens_in.set(None);
+    }
+
+    /// Closes `page`, as a late owner does at last.
+    fn closes(&mut self, page: u64) {
+        self.change(|stack| stack.open.update(|open| open.retain(|id| *id != page)));
+        self.harness.settle();
+    }
+
+    /// Presses the mouse's back button over `page`.
+    fn back_button(&mut self, page: u64) {
+        let pos = (self.harness).center(self.harness.find(&format!("content.{page}")));
+        let button = PointerButton::Back;
+        for pressed in [true, false] {
+            self.harness.frame(vec![Input::PointerButton {
+                pos,
+                button,
+                pressed,
+            }]);
+        }
+        self.harness.settle();
     }
 
     fn presses(&mut self, test_id: &str) {

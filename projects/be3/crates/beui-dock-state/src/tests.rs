@@ -41,7 +41,7 @@ mod a_locked_tab_cannot_float_into_a_window;
 mod a_locked_tab_dropped_outside_its_area_stays_put;
 mod a_locked_tab_split_off_inside_its_area_takes_the_area_with_it;
 mod a_new_displays_bar_docks_along_the_edge_the_first_ones_window_is_of;
-mod a_page_gone_back_from_that_is_kept_shows_again_or_stands_beside;
+mod a_page_back_leaves_open_stands_beside_with_what_it_opened;
 mod a_page_gone_back_from_that_stays_open_has_no_back_any_more;
 mod a_page_lies_over_a_document_with_a_dock_of_its_own;
 mod a_page_over_an_editor_with_a_stage_goes_back_to_it_on_a_phone;
@@ -324,6 +324,6 @@ fn followed() -> DockState {
 /// The tabs that the next step back leaves, which stay open unless it closes them.
 fn left(state: &DockState) -> Option<Vec<u64>> {
     let step = state.back()?;
-    let left = state.left_going_back(step).into_iter();
+    let left = state.left_going_back(step, |_| true).into_iter();
     (!state.stays_going_back(step)).then(|| left.map(|(page, _)| page.value()).collect())
 }
