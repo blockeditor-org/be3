@@ -17,6 +17,10 @@ use super::{
     worker::{Command, Store, reach_may_change},
 };
 
+/// Why a restore is refused as `Replicas::in_doubt` says: the version kept of what it replaces
+/// would lack that edit.
+pub(crate) const UNANSWERED: &str = "The connection dropped while your last edit was being sent. Try again once you're back online.";
+
 #[derive(Clone, PartialEq)]
 pub struct Preview {
     pub source: Uuid,
@@ -282,6 +286,9 @@ async fn perform(
         shared,
         ..
     } = here;
+    if restore && replicas.in_doubt(block) {
+        return Err(UNANSWERED.into());
+    }
     let summary = peer
         .summary(block)
         .await
@@ -294,15 +301,14 @@ async fn perform(
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         super::conflicts::is_side(&held, block, commit)
     };
-    let entries = match conflicted {
-        true => Vec::new(),
-        false => peer
-            .history(block)
-            .await
-            .map_err(|error| error.to_string())?,
-    };
-    if !conflicted && !entries.iter().any(|entry| entry.commit == commit) {
-        return Err("This revision is no longer available.".into());
+    // What this device has yet to send is listed too (`history`).
+    let held = conflicted || peer.pending_commits(block).contains(&commit);
+    if !held {
+        let history = peer.history(block).await;
+        let listed = history.map_err(|error| error.to_string())?;
+        if !listed.iter().any(|entry| entry.commit == commit) {
+            return Err("This revision is no longer available.".into());
+        }
     }
     let saved = peer
         .load_head(block, commit)

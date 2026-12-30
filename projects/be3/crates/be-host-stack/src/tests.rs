@@ -316,6 +316,8 @@ mod an_index_over_the_merge_cap_is_left_alone_on_battery;
 mod an_invitation_code_opened_as_a_contact_link_is_refused;
 mod an_invitation_the_host_makes_opens_the_block_to_the_one_it_admits;
 mod an_invite_link_joins_the_organization_and_makes_the_two_contacts;
+mod an_older_version_restored_as_the_connection_drops_keeps_the_edit_before_it;
+mod an_older_version_restored_offline_keeps_the_edit_before_it;
 mod an_older_version_restored_while_the_server_is_silent_keeps_the_edit_before_it;
 mod an_open_chat_far_behind_shows_the_newest_page_and_reads_the_rest_when_asked;
 mod an_open_editor_goes_on_from_the_servers_head_after_a_refusal;
@@ -1152,6 +1154,22 @@ fn lost_now() -> u64 {
         let _ = done.send(unsaved);
     });
     crate::wait_for_answer(&answered, FLUSH_TIMEOUT).expect("the worker answers the flush")
+}
+
+/// Whether a version of the counter `block` listed in its history counts `count`.
+fn a_version_holds(block: Uuid, count: i64) -> bool {
+    let history = runtime().block_on(revisions::list(block));
+    history
+        .expect("history is listed")
+        .into_iter()
+        .any(|entry| {
+            let shown = runtime()
+                .block_on(revisions::preview(block, entry.commit))
+                .expect("a kept version is shown");
+            let shown = content(shown).expect("it has content");
+            let counter = CounterContent::decode(shown.bytes()).unwrap();
+            counter.root().value() == count
+        })
 }
 
 #[track_caller]

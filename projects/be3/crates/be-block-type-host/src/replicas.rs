@@ -1804,14 +1804,27 @@ impl Open {
         !self.status.clean || self.unreported() || self.leaving
     }
 
+    /// Whether it is cut off from the server while that has yet to answer an edit it was given
+    /// (`went`): a seal made now leaves that edit out.
+    fn in_doubt(&self) -> bool {
+        let dropped = self.sent.saturating_sub(self.kept_edits());
+        let next = self.journaled_taken.saturating_sub(dropped) + 1;
+        self.made_up
+            && !self.joining
+            && self.sent > self.journaled_taken
+            && self.went(self.numbering.number(next))
+    }
+
+    /// How many local edits `replay` holds, the last ones sent: those before them were dropped.
+    fn kept_edits(&self) -> u64 {
+        let kept = self.replay.iter().filter(|replayed| replayed.given_edit());
+        kept.count() as u64
+    }
+
     /// Gives its module again the local edits it holds, as one opened again counts them
     /// from none: those it took before are in what it opens from or in its journal.
     fn resent(&mut self) {
-        self.sent = self
-            .replay
-            .iter()
-            .filter(|replayed| replayed.given_edit())
-            .count() as u64;
+        self.sent = self.kept_edits();
         self.status.taken = 0;
         self.journaled_taken = 0;
     }
@@ -1821,11 +1834,7 @@ impl Open {
     /// which it may not reflect. Once it took them all there is nothing to give again, and what
     /// came between (heads, leases, peers' messages) is had afresh by whatever opens it again.
     fn reported_clean(&mut self, taken: u64) {
-        let local = self
-            .replay
-            .iter()
-            .filter(|replayed| replayed.given_edit())
-            .count() as u64;
+        let local = self.kept_edits();
         // The replay holds the last `local` edits sent: those before it were dropped already.
         let covered = taken.saturating_sub(self.sent.saturating_sub(local));
         // What is kept changes only if something is dropped.
@@ -5418,6 +5427,13 @@ impl<H: Host> Replicas<H> {
                         && !open.status.incompatible
                         && !open.status.diverged)
             })
+    }
+
+    /// Whether a seal of `block` made now leaves out an edit made here, as the server had yet to
+    /// answer it when the connection went.
+    pub fn in_doubt(&self, block: Uuid) -> bool {
+        self.replica_of(block)
+            .is_some_and(|(_, open)| open.in_doubt())
     }
 
     pub fn reported(&self) -> bool {
