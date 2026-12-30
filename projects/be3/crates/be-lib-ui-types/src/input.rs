@@ -235,6 +235,19 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Timed>, String> {
 }
 
 impl Input {
+    /// The same input of a pointer that is at `to`.
+    pub fn moved_to(mut self, to: Pos2) -> Self {
+        match &mut self {
+            Self::PointerMoved(pos)
+            | Self::PointerRested(pos)
+            | Self::PointerButton { pos, .. }
+            | Self::Touch { pos, .. }
+            | Self::Pen { pos, .. } => *pos = to,
+            _ => {}
+        }
+        self
+    }
+
     pub fn translated(mut self, by: Vec2) -> Self {
         match &mut self {
             Self::PointerMoved(pos)

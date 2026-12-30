@@ -1048,10 +1048,11 @@ fn moved(doc: &mut Document, frame: &Frame, event: PointerEvent) {
             hit::sink(doc, frame.rects, &hit.path, pos)
         }
     };
+    let at = forward::place(doc, frame.ctx, &event);
     let sink = doc
         .forward
         .router
-        .moved(&forward::Catchers::at(found), pointer, event.pos);
+        .moved(&forward::Catchers::at(found), pointer, at);
     doc.pointers.route(sink);
     if let PointerId::Touch(id) = event.pointer {
         finger_moved(doc, frame, id, &event);
@@ -1069,6 +1070,7 @@ fn moved(doc: &mut Document, frame: &Frame, event: PointerEvent) {
                 Some(here + session.shift)
             });
             session.time = event.time;
+            strays(doc, frame, session);
             follow(doc, frame, session, pos, PointerStage::Move);
         });
     }
@@ -1082,6 +1084,27 @@ fn with_session(
     let mut session = doc.pointers.sessions.remove(index);
     change(doc, &mut session);
     doc.pointers.sessions.insert(index, session);
+}
+
+/// Ends the press of a finger that strayed (`Session::strayed`) before it was anyone's: nothing
+/// says which way it went, so neither a scroll nor a drag can have it. A finger that is an
+/// owner's already goes on.
+fn strays(doc: &mut Document, frame: &Frame, session: &mut Session) {
+    if !session.strayed
+        || session.role != Role::Press
+        || !session.kind.settles
+        || session.axis.is_some()
+        || session.claimed
+        || session.cancelled
+    {
+        return;
+    }
+    for owner in std::mem::take(&mut session.owners).into_iter().rev() {
+        cancel_owner(doc, frame.rects, session, owner);
+    }
+    tell(doc, frame.rects, session, PointerStage::Cancel, session.pos);
+    session.listeners.clear();
+    session.cancelled = true;
 }
 
 fn follow(
@@ -1248,6 +1271,7 @@ fn up(doc: &mut Document, frame: &Frame, event: PointerEvent, button: PointerBut
     let pos = session.moves_to(frame.ctx, &event);
     session.predicted = None;
     session.time = event.time;
+    strays(doc, frame, &mut session);
     follow(doc, frame, &mut session, pos, PointerStage::Up);
     end(doc, frame, session, false);
     if let (PointerId::Touch(id), Some(window)) = (event.pointer, window) {

@@ -678,6 +678,10 @@ impl<'a> Windows<'a> {
 
     /// Where `pos` of `from` is in `to`'s points: through the host the layers of both leave for
     /// (`set_layer_space`), else through where both lie on the screen. `None` where neither says.
+    ///
+    /// Origins are in the desktop's points, which are a window's own whatever its display's
+    /// `pixels_per_point`: two windows on displays of different scales differ by their origins
+    /// alone.
     pub fn point(&self, pos: Pos2, from: WindowId, to: WindowId) -> Option<Pos2> {
         if from == to {
             return Some(pos);

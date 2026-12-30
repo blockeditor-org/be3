@@ -13,7 +13,7 @@ use crate::node::{Element, Rects};
 use be_lib_input_router::{HitTest, Pointer, Router};
 use beui_types::NodeId;
 use beui_types::WindowId;
-use beui_types::{Event, PointerId};
+use beui_types::{Event, PointerId, PointerPhase};
 use beui_types::{Pos2, Rect};
 
 use super::hit;
@@ -27,6 +27,9 @@ pub struct Routing {
     /// Where each catcher the pointer is over or held by was when it last heard the pointer,
     /// so one that moves under a resting pointer hears it again (`reforward`).
     placed: Vec<(NodeId, Pos2)>,
+    /// Where each pointer that presses was last told to its catcher, in the points of that one's
+    /// window: where it stays while it is over a window that cannot be related to that.
+    told: Vec<(PointerId, Pos2)>,
 }
 
 impl Routing {
@@ -44,6 +47,22 @@ pub(crate) fn pointer(id: PointerId) -> Pointer {
         PointerId::Keyboard => Pointer::Keyboard,
         PointerId::Relayed | PointerId::Arriving => Pointer::Relayed,
     }
+}
+
+/// Where a move has its pointer for the router: in the points of the window of the catcher its
+/// press is held for, and where it was there while it is over a window that cannot be related to
+/// that.
+pub(crate) fn place(doc: &Document, ctx: &Context, event: &beui_types::PointerEvent) -> Pos2 {
+    let pointer = pointer(event.pointer);
+    let held = doc.forward.router.held(pointer);
+    let Some(sink) = held.filter(|sink| doc.contains(*sink)) else {
+        return event.pos;
+    };
+    let here = ctx
+        .windows()
+        .point(event.pos, event.window, doc.window_of(sink));
+    here.or_else(|| doc.forward.router.pressed_at(pointer))
+        .unwrap_or(event.pos)
 }
 
 /// The catcher a wheel, pinch or touchpad gesture at `at` is for, `found` being the one beui's
@@ -436,7 +455,9 @@ fn deliver_all(
     }
 }
 
-fn into_window(doc: &Document, home: WindowId, mut events: Vec<Forwarded>) -> Vec<Forwarded> {
+/// `events` in the points of `home`, the window of the catcher they are for.
+fn into_window(doc: &mut Document, home: WindowId, mut events: Vec<Forwarded>) -> Vec<Forwarded> {
+    let mut told = std::mem::take(&mut doc.forward.told);
     let Some(ctx) = doc.context() else {
         return events;
     };
@@ -444,16 +465,25 @@ fn into_window(doc: &Document, home: WindowId, mut events: Vec<Forwarded>) -> Ve
         let Forwarded::Pointer { event, .. } = forwarded else {
             continue;
         };
-        if event.window == home {
+        let point = |pos| ctx.windows().point(pos, event.window, home);
+        let last = told.iter().position(|(id, _)| *id == event.pointer);
+        let last = last.map(|index| told.swap_remove(index).1);
+        let Some(pos) = point(event.pos).or(last) else {
             continue;
-        }
-        if let Some(pos) = ctx.windows().point(event.pos, event.window, home) {
-            event.pos = pos;
-            event.predicted = (event.predicted)
-                .and_then(|predicted| ctx.windows().point(predicted, event.window, home));
-            event.window = home;
+        };
+        event.predicted = event.predicted.and_then(point);
+        event.pos = pos;
+        event.window = home;
+        let ended = match event.phase {
+            PointerPhase::Up(_) => !event.pointer.hovers(),
+            PointerPhase::Cancel | PointerPhase::Gone => true,
+            _ => false,
+        };
+        if !ended {
+            told.push((event.pointer, pos));
         }
     }
+    doc.forward.told = told;
     events
 }
 

@@ -344,7 +344,8 @@ pub fn above_embeds<M1>(
     core::above_embeds(node, above.into_prop_value());
 }
 
-/// Where `pos` of `from` is in `to`'s points, where one host shows both (`to_host`).
+/// Where `pos` of `from` is in `to`'s points, where one host shows both (`to_host`). It never goes
+/// by where windows lie on the screen, as the pointer does (`Windows::point`).
 pub fn window_point(pos: Pos2, from: WindowId, to: WindowId) -> Option<Pos2> {
     match from == to {
         true => Some(pos),

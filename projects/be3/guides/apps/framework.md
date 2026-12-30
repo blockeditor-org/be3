@@ -75,8 +75,10 @@ nothing holds no per-view GPU memory.
 
 Input goes to its view's window: the window of the view it came through,
 which is the one a press began in, or once that has gone the window of the
-view the host says it is `over`. Pointer input with neither is dropped, never sent to another view; keys, text and modifiers, which every
-window shares, go in all the same. Input for a view the host announced after
+view the host says it is `over`. A press in an anchored view that has closed
+goes on where that view showed. Pointer input with none of them is dropped,
+never sent to another view; keys, text and modifiers, which every window
+shares, go in all the same. Input for a view the host announced after
 the module's last frame waits until the frame opens its window, and so does
 everything heard after it, so the runner hears input in the order it came: a
 pointer resting where a view appears hovers that view.
@@ -166,7 +168,8 @@ pointer is over go by the second. A platform that gives a pointer's place in
 the window it is over alone has it related to the pressed one by
 `Windows::point`. Where nothing says how the two lie, the press stays where
 it was but counts as having moved (`PointerInput::strayed`): it clicks and
-holds nothing, and a drag lifts.
+holds nothing, and a drag lifts. A finger that no scroll or drag had taken by
+then is cancelled.
 
 ## Fonts
 

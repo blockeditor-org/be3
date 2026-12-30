@@ -195,11 +195,11 @@ coalesce by multiplying their factors.
 
 A press made in one screen keeps that screen's input while it is held, as an
 operating system keeps a press with the window it began in. While it is held
-and the pointer is over another screen of the same app, each pointer event
-names that screen (`over`) and carries its position in that screen's
-coordinates, so a drag carries across an app's screens; over none of them the
-host sends `pointer-left` once and goes on with positions in the holding
-screen's coordinates, outside its rectangle.
+its positions stay in the holding screen's coordinates, inside its rectangle or
+not. While the pointer is over another screen of the same app, each pointer
+event also names that screen and the position in its coordinates (`over`), so a
+drag carries across an app's screens; over none of them the host sends
+`pointer-left` once.
 
 A back gesture - the system's back button or swipe, or a Back key - is an
 input event of its own, carrying its phase: started from an edge, its
