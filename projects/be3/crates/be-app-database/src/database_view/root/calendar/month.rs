@@ -95,7 +95,7 @@ fn MonthCell(
 ) -> NodeId {
     let date = Date::from_days(day);
     let in_month = create_memo(move || Date::from_days(anchor.get()).same_month(date));
-    let today = day == today();
+    let today = create_memo(move || day == today());
     let day_events = create_memo(move || events.with(|events| events_on(events, day)));
     let shown = create_memo(move || {
         day_events.with(|events| {
@@ -113,7 +113,7 @@ fn MonthCell(
             false => String::new(),
         }
     });
-    let fill = move || match (today, in_month.get()) {
+    let fill = move || match (today.get(), in_month.get()) {
         (true, _) => ColorRole::AccentSoft,
         (false, true) => ColorRole::Surface,
         (false, false) => ColorRole::Background,
@@ -126,7 +126,7 @@ fn MonthCell(
     view! {
         <Frame
             fill={fill}
-            border={match today {
+            border={move || match today.get() {
                 true => Border::new(ColorRole::Accent).width(Stroke::Focus),
                 false => Border::DEFAULT,
             }}

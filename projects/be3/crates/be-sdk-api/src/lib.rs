@@ -4310,7 +4310,7 @@ pub mod host_services {
         /// Sets how the signed-in account is notified about the block
         /// (`account.mutes` follows every block's).
         async fn set_mute(block: BlockId, mode: NotifyMode) -> Result<(), Failure>;
-        /// Turns pushes to this device on or off (`account.push-device`
+        /// Turns pushes to this device on or off (`account.device`'s `push`
         /// follows them). Turning them on asks the person's permission, so it must
         /// follow their press; a refusal answers a failure.
         async fn set_push_device(on: bool) -> Result<(), Failure>;

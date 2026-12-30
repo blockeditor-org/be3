@@ -131,11 +131,11 @@ pub fn CalendarView(data: Data) -> NodeId {
 fn Calendar(data: Data) -> NodeId {
     let events = events(data);
     let layout = create_signal(Layout::default());
-    let anchor = create_signal(today());
+    let anchor = create_signal(untrack(today));
     let header = create_memo(move || layout.get().header(anchor.get()));
     let previous = move || anchor.set(layout.get_untracked().step(anchor.get_untracked(), -1));
     let next = move || anchor.set(layout.get_untracked().step(anchor.get_untracked(), 1));
-    let to_today = move || anchor.set(today());
+    let to_today = move || anchor.set(untrack(today));
     let pick_day = move |day: i64| add_event(data, day, NEW_EVENT_HOUR);
     let pick_slot = move |(day, hour): (i64, u8)| add_event(data, day, hour);
     let pick_event = move |row: ObjectId| data.select_row(row);

@@ -69,7 +69,7 @@ pub(super) fn Timeline(
 #[component]
 fn DayHeader(day: i64) -> NodeId {
     let label = format!("{} {}", weekday_abbreviation(day), Date::from_days(day).day);
-    let color = match day == today() {
+    let color = move || match day == today() {
         true => TextColor::Accent,
         false => TextColor::Default,
     };

@@ -47,10 +47,10 @@ fn today() -> Date {
 pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopupHandle) -> NodeId {
     let editor = workspace.editor();
     let block = calendar_block(editor);
-    let today = today();
-    let picked = create_signal(Some(today));
-    let day = create_memo(move || picked.get().unwrap_or(today));
-    let heading = create_memo(move || match day.get() == today {
+    let today = create_memo(today);
+    let picked = create_signal(Some(today.get_untracked()));
+    let day = create_memo(move || picked.get().unwrap_or_else(|| today.get()));
+    let heading = create_memo(move || match day.get() == today.get() {
         true => "Today".to_owned(),
         false => {
             let day = day.get();
@@ -69,7 +69,11 @@ pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopupHandle) -> Nod
     view! {
         <Frame width={move || Length::AtMost(width.get())}>
             <List spacing=SPACING @test_id={"desktop.calendar"}>
-                <Calendar selected={picked} today={Some(today)} width={Length::FILL} />
+                <Calendar
+                    selected={picked}
+                    today={move || Some(today.get())}
+                    width={Length::FILL}
+                />
                 <List spacing=EVENT_SPACING @test_id={"desktop.calendar.events"}>
                     <Text weight=Weight::Bold>{heading}</Text>
                     <Show

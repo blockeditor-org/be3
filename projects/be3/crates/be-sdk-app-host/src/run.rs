@@ -2,8 +2,8 @@
 //! its module started (projects/be3/guides/apps/runtime.md, When an app stops). A host keeps one
 //! `Run` per app and drives its pieces; an app that stops starts again as a new run.
 use be_sdk_api::{
-    AppInput, EditorInstanceId, Fonts, ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest,
-    Surroundings,
+    AppInput, EditorInstanceId, Hello, HelloAccepted, ScreenId, ScreenLayout, ScreenPlacement,
+    ScreenRequest, Surroundings,
 };
 
 use crate::{
@@ -32,25 +32,12 @@ pub struct Run<A> {
     /// The app's screens as the host lays them out: its last layout, with the anchored views it
     /// closed kept until the present that closed them is taken in (`place`, `lay_out`).
     layout: ScreenLayout,
-    told: Told,
-}
-
-/// What the host told the run that it tells every run: each is sent again only when it changes.
-struct Told {
-    fonts: bool,
+    /// The surroundings the app was last told.
     surroundings: Surroundings,
 }
 
-/// What the host tells its apps as it stands now, for `Run::tell`.
-pub struct Telling<F> {
-    /// The fonts the host bundles, made only when the run has yet to hear them.
-    pub fonts: F,
-    pub surroundings: Surroundings,
-}
-
 impl<A> Run<A> {
-    /// A first run, told `surroundings` with its hello (`Run::surroundings`).
-    pub fn new(session: Session, surroundings: Surroundings) -> Self {
+    pub fn new(session: Session) -> Self {
         Self {
             session,
             queued: Vec::new(),
@@ -61,11 +48,14 @@ impl<A> Run<A> {
             sent_at: None,
             screens: Vec::new(),
             layout: ScreenLayout::default(),
-            told: Told {
-                fonts: false,
-                surroundings,
-            },
+            surroundings: Surroundings::default(),
         }
+    }
+
+    /// Answers the app's hello, with the surroundings as they are now.
+    pub fn connect(&mut self, hello: &Hello, surroundings: Surroundings) -> HelloAccepted {
+        self.surroundings = surroundings;
+        self.session.connect(hello, surroundings)
     }
 
     /// The app's screens as the host lays them out.
@@ -199,25 +189,13 @@ impl<A> Run<A> {
         true
     }
 
-    /// The surroundings the app was last told, which the host's answer to its hello carries.
-    pub fn surroundings(&self) -> Surroundings {
-        self.told.surroundings
-    }
-
-    /// What of `telling` the app has yet to be told: the fonts once its session runs, and the
-    /// surroundings whenever they change from those a starting app is told with its hello.
-    pub fn tell(&mut self, telling: Telling<impl FnOnce() -> Fonts>) -> Vec<AppCall> {
-        let told = &mut self.told;
-        let mut calls = Vec::new();
-        if self.session.running() && !told.fonts {
-            told.fonts = true;
-            calls.push(AppCall::Fonts((telling.fonts)()));
+    /// What to send the app of `surroundings`, those now: nothing while they are as it was told.
+    pub fn surround(&mut self, surroundings: Surroundings) -> Option<AppCall> {
+        if !self.session.running() || self.surroundings == surroundings {
+            return None;
         }
-        if told.surroundings != telling.surroundings {
-            told.surroundings = telling.surroundings;
-            calls.push(AppCall::Surroundings(telling.surroundings));
-        }
-        calls
+        self.surroundings = surroundings;
+        Some(AppCall::Surroundings(surroundings))
     }
 }
 
