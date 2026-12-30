@@ -5,7 +5,7 @@ load("@root//projects/monorepo/buck/platforms:profile.bzl", "PROFILE_REFS", "kee
 # bundles and the app's downloads, each built for the platform it runs on
 # whatever machine deploys them, in the profile the command asks for
 # (-m release). Each download is zipped on a worker by package-tools archive under
-# a folder of its own name, so only the zips come back here, and the APK is
+# a folder of its own name, so only the zips come back here, and the APKs are
 # finalized and signed locally before upload.
 
 def _to(name: str):
@@ -52,9 +52,10 @@ def _deploy_impl(ctx: AnalysisContext) -> list[Provider]:
             identifier = name,
         )
         command.add("--download", cmd_args(name, "=", archive, delimiter = ""))
+    for name, apk in [("android", ctx.attrs.app_android), ("launcher-android", ctx.attrs.launcher_android)]:
+        if apk:
+            command.add("--download", cmd_args(name, "=", apk[DefaultInfo].default_outputs[0], delimiter = ""))
     if ctx.attrs.app_android:
-        apk = ctx.attrs.app_android[DefaultInfo].default_outputs[0]
-        command.add("--download", cmd_args("android=", apk, delimiter = ""))
         command.add("--apk-metadata", ctx.attrs.be_linux_x86_64[DefaultInfo].default_outputs[0].project("build-info.json"))
     if not ctx.attrs.app_android and not [bundle for _, bundle in apps if bundle]:
         # A deploy without downloads, as :deploy-without-downloads is, says so to the tool.
@@ -63,7 +64,7 @@ def _deploy_impl(ctx: AnalysisContext) -> list[Provider]:
 
 deploy = rule(
     attrs = {
-        # The unsigned APK template, finalized locally with the release key, which builds
+        # The app's unsigned APK template (launcher_android is the launcher's), finalized locally with the release key, which builds
         # for Android whatever the command is configured for. It and the
         # other downloads are left out when ./scripts/deploy skips them, so
         # that nothing builds them.
@@ -82,6 +83,7 @@ deploy = rule(
         "build_info": attrs.string(default = "{}"),
         # EVERY_PLATFORM (projects/monorepo/buck/dev/verify.bzl): it builds for every desktop.
         "labels": attrs.list(attrs.string(), default = [EVERY_PLATFORM]),
+        "launcher_android": attrs.option(attrs.dep(), default = None),
         "server": attrs.transition_dep(cfg = _linux_x86_64),
         # Run here, so built for this machine like the command itself.
         "tool": attrs.dep(providers = [RunInfo]),

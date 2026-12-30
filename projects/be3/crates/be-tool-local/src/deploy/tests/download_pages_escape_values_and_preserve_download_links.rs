@@ -4,12 +4,14 @@ use super::*;
 fn download_pages_escape_values_and_preserve_download_links() {
     let page = download_page(
         "<build>",
-        &[Download {
-            label: "Linux (x86_64)",
-            name: "block&app.zip".into(),
-            size: 1_500_000,
-            sha256: "<hash>".into(),
-        }],
+        &[(
+            "Linux (x86_64)",
+            Download {
+                name: "block&app.zip".into(),
+                size: 1_500_000,
+                sha256: "<hash>".into(),
+            },
+        )],
         "/releases/",
     );
     assert!(page.starts_with("<!doctype html><html lang=\"en\">"));
