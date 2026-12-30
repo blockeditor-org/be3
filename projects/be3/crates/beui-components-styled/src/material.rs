@@ -7,6 +7,7 @@ use beui_view::reactive::{
     resolve_color, use_context, view,
 };
 use beui_view::types::{Align2, Color32, Effect, EffectPart, Sides, ThemeKind};
+use beui_view::{CORE, Core};
 
 use crate::back_slide::Ground;
 use crate::frame::{Border, ColorRole, Radius, filled, focus_outline, over_insets, rounded};
@@ -286,9 +287,11 @@ pub fn provide_over_page(over: impl Fn() -> bool + 'static) {
 const BAR_OVER_PAGE: f32 = 0.5;
 const PANEL_OVER_PAGE: f32 = 2.4;
 
-/// Whether a theme has glass, where its window's host draws glass: e-paper would only smear it.
+/// Whether a theme has glass, where its window's host draws glass: e-paper would only smear it. On
+/// the HTML core no host does, and a colour `held` for glass would be of one scheme there, where the
+/// browser chooses between both.
 pub const fn has_glass(kind: ThemeKind) -> bool {
-    !matches!(kind, ThemeKind::EPaper)
+    matches!(CORE, Core::Native) && !matches!(kind, ThemeKind::EPaper)
 }
 
 /// The brightest a dark theme's glass that is written on gets over any page, and the darkest a
