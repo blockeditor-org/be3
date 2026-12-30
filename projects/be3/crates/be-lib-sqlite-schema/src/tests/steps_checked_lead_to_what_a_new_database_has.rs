@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn steps_checked_lead_to_what_a_new_database_has() {
     for database in [NOTES, PEOPLE, PAGES] {
-        database.check().unwrap();
+        database.check(&[]).unwrap();
     }
     // One leaves an index, the other stops short of the schema.
     let leaving = Database {
@@ -20,7 +20,7 @@ fn steps_checked_lead_to_what_a_new_database_has() {
         steps: PEOPLE.steps,
     };
     for wrong in [leaving, short] {
-        let error = wrong.check().unwrap_err();
+        let error = wrong.check(&[]).unwrap_err();
         assert!(
             matches!(error, SchemaError::Step { number: 1, .. }),
             "{error}"
