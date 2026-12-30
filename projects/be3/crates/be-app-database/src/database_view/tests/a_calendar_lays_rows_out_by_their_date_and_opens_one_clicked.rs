@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::datetime::{Date, SECONDS_PER_DAY};
+use be_sdk_beui::beui::datetime::Date;
 
 use super::*;
 
@@ -6,19 +6,19 @@ use super::*;
 fn a_calendar_lays_rows_out_by_their_date_and_opens_one_clicked() {
     let mut fixture = editor(&[
         ("Name", DatabaseFieldType::String),
-        ("Starts", DatabaseFieldType::Datetime),
-        ("Ends", DatabaseFieldType::Datetime),
+        ("Starts", DatabaseFieldType::LocalDateTime),
+        ("Ends", DatabaseFieldType::LocalDateTime),
     ]);
     let (name, starts, ends) = (fixture.fields[0], fixture.fields[1], fixture.fields[2]);
-    let day = Date::new(2026, 3, 4).days() * SECONDS_PER_DAY;
+    let day = Date::new(2026, 3, 4).days() * 24;
     fixture.set(0, name, DatabaseValue::String("Standup".into()));
-    fixture.set(0, starts, DatabaseValue::Datetime(day + 9 * 3600));
-    fixture.set(0, ends, DatabaseValue::Datetime(day + 10 * 3600));
+    fixture.set(0, starts, DatabaseValue::LocalDateTime((day + 9) * 60));
+    fixture.set(0, ends, DatabaseValue::LocalDateTime((day + 10) * 60));
     fixture.set(1, name, DatabaseValue::String("Review".into()));
     fixture.set(
         1,
         starts,
-        DatabaseValue::Datetime(day + 2 * SECONDS_PER_DAY + 14 * 3600),
+        DatabaseValue::LocalDateTime((day + 2 * 24 + 14) * 60),
     );
     fixture.set(2, name, DatabaseValue::String("Someday".into()));
     fixture.edit_view(DatabaseView::set_calendar_start(Some(starts.into())));

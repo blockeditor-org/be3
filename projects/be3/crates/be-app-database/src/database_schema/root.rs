@@ -39,6 +39,7 @@ pub fn field_line_count(field: &DatabaseField) -> usize {
         DatabaseFieldType::String
         | DatabaseFieldType::Boolean
         | DatabaseFieldType::Color
-        | DatabaseFieldType::Datetime => 0,
+        | DatabaseFieldType::Date
+        | DatabaseFieldType::LocalDateTime => 0,
     }
 }

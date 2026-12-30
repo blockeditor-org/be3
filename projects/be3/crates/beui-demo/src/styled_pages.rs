@@ -1771,7 +1771,7 @@ fn NarrowChoices() -> NodeId {
 }
 
 fn today() -> Date {
-    use_context::<Today>().map_or_else(crate::today, |Today(today)| today)
+    use_context::<Today>().map_or_else(beui::clock::today, |Today(today)| today)
 }
 
 #[component]

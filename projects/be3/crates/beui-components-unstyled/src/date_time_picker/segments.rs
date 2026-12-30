@@ -386,7 +386,7 @@ fn commit(state: State, mut values: Values) {
 }
 
 fn now_value(segment: DateSegment) -> i32 {
-    let now = crate::now();
+    let now = crate::clock::now();
     split(Some(now))[segment.index()].unwrap_or(0)
 }
 

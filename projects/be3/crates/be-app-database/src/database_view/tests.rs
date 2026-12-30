@@ -31,6 +31,7 @@ use crate::database_view::sort::{BlockLabels, sort_value};
 
 mod a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking;
 mod a_calendar_lays_rows_out_by_their_date_and_opens_one_clicked;
+mod a_calendar_of_dates_has_them_above_the_hours;
 mod a_card_carried_down_its_column_opens_a_gap_where_it_would_land;
 mod a_card_carried_into_another_column_lands_where_its_gap_opened;
 mod a_card_carried_over_a_sorted_column_opens_its_gap_where_the_sort_puts_it;

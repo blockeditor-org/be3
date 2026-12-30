@@ -1,15 +1,16 @@
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::NodeId;
-use be_sdk_beui::beui::datetime::{Date, SECONDS_PER_DAY, Weekday};
+use be_sdk_beui::beui::clock;
+use be_sdk_beui::beui::datetime::{Date, Weekday};
 use be_sdk_beui::beui::icons::{ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_type_database::database::{DatabaseRow, DatabaseValue};
+use be_type_database::database::DatabaseValue;
 use be_type_database::database_schema::DatabaseFieldType;
 use uuid::Uuid;
 
 use crate::database_view::root::data::Data;
-use beui::{Align, Direction};
+use beui::{Align, Direction, Overflow};
 
 mod month;
 mod timeline;
@@ -17,10 +18,14 @@ mod timeline;
 use month::MonthGrid;
 use timeline::Timeline;
 
-const HOUR: i64 = 3600;
+/// In minutes, as what is on the calendar is kept.
+const HOUR: i64 = 60;
+const DAY: i64 = 24 * HOUR;
 const FIRST_DAY: Weekday = Weekday::Sunday;
 /// Around the number of a day and the title of an event.
 const ITEM_PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
+/// Little at the sides, so that a day of a narrow month shows the start of each title.
+const LINE_PADDING: Padding = Padding::symmetric(Space::Xs, Space::Xs);
 const NEW_EVENT_HOUR: u8 = 9;
 const GUTTER: Space = Space::Lg;
 
@@ -93,6 +98,8 @@ pub(crate) struct Event {
     pub(crate) title: String,
     pub(crate) start: i64,
     pub(crate) end: i64,
+    /// One on dates, not at a time.
+    pub(crate) whole_days: bool,
 }
 
 #[component]
@@ -100,9 +107,9 @@ pub fn CalendarView(data: Data) -> NodeId {
     let ready = create_memo(move || {
         let start = data.calendar_start.get();
         data.fields.with(|fields| {
-            fields.iter().any(|field| {
-                Some(field.id) == start && field.field_type == DatabaseFieldType::Datetime
-            })
+            fields
+                .iter()
+                .any(|field| Some(field.id) == start && field.field_type.is_date())
         })
     });
     view! {
@@ -233,10 +240,21 @@ fn add_event(data: Data, day: i64, hour: u8) {
     if data.read_only.get_untracked() {
         return;
     }
-    let starts = day * SECONDS_PER_DAY + i64::from(hour) * HOUR;
-    let mut values = vec![(start, DatabaseValue::Datetime(starts).into())];
+    let starts = day * DAY + i64::from(hour) * HOUR;
+    let at = |column: Uuid, minutes: i64| {
+        let field = data.fields.with_untracked(|fields| {
+            let field = fields.iter().find(|field| field.id == column);
+            field.map(|field| field.field_type)
+        });
+        let value = match field {
+            Some(DatabaseFieldType::Date) => DatabaseValue::Date(day),
+            _ => DatabaseValue::LocalDateTime(minutes),
+        };
+        (column, value.into())
+    };
+    let mut values = vec![at(start, starts)];
     if let Some(end) = data.calendar_end.get_untracked() {
-        values.push((end, DatabaseValue::Datetime(starts + HOUR).into()));
+        values.push(at(end, starts + HOUR));
     }
     if let Some(title) = data.title_field.get_untracked() {
         values.push((title, DatabaseValue::String(String::new()).into()));
@@ -255,10 +273,21 @@ fn events(data: Data) -> Memo<Vec<Event>> {
             .shown_rows()
             .into_iter()
             .filter_map(|(id, row)| {
-                let starts = datetime(&row, start)?;
-                let ends = end
-                    .and_then(|end| datetime(&row, end))
-                    .map_or(starts + HOUR, |ends| ends.max(starts));
+                let starts = row.value(start)?;
+                let whole_days = matches!(starts, DatabaseValue::Date(_));
+                // To the end of the day it ends on, where that is a date.
+                let ends = end.and_then(|end| match row.value(end)? {
+                    DatabaseValue::Date(day) => Some(day.saturating_add(1).saturating_mul(DAY)),
+                    value => value.minutes(),
+                });
+                let starts = starts.minutes()?;
+                let least = match whole_days {
+                    true => starts.saturating_add(DAY),
+                    false => starts,
+                };
+                let ends = ends.map_or(least.max(starts.saturating_add(HOUR)), |ends| {
+                    ends.max(least)
+                });
                 let title = title
                     .and_then(|title| match row.value(title) {
                         Some(DatabaseValue::String(text)) if !text.trim().is_empty() => {
@@ -272,6 +301,7 @@ fn events(data: Data) -> Memo<Vec<Event>> {
                     title,
                     start: starts,
                     end: ends,
+                    whole_days,
                 })
             })
             .collect();
@@ -280,16 +310,48 @@ fn events(data: Data) -> Memo<Vec<Event>> {
     })
 }
 
-fn datetime(row: &DatabaseRow, field: Uuid) -> Option<i64> {
-    match row.value(field) {
-        Some(DatabaseValue::Datetime(seconds)) => Some(*seconds),
-        _ => None,
+/// The event of `row` as a line, titled as `events` has it.
+#[component]
+pub(crate) fn EventLine(
+    row: ObjectId,
+    events: Memo<Vec<Event>>,
+    on_pick: Callback<ObjectId>,
+) -> NodeId {
+    let title = create_memo(move || {
+        events.with(|events| {
+            events
+                .iter()
+                .find(|event| event.row == row)
+                .map(|event| event.title.clone())
+                .unwrap_or_default()
+        })
+    });
+    let open = move || on_pick.call(row);
+    view! {
+        <Tooltip label={title}>
+            <Pressable
+                label={title}
+                role=ButtonRole::Primary
+                radius=Radius::Xs
+                padding=LINE_PADDING
+                @test_id={format!("database-view.calendar.event.{row}")}
+                on_click={open}
+            >||
+                <Text
+                    style=TextStyle::CAPTION
+                    color=TextColor::OnAccent
+                    overflow=Overflow::Ellipsis
+                >
+                    {title}
+                </Text>
+            </Pressable>
+        </Tooltip>
     }
 }
 
 pub(crate) fn events_on(events: &[Event], day: i64) -> Vec<Event> {
-    let start = day * SECONDS_PER_DAY;
-    let end = start + SECONDS_PER_DAY;
+    let start = day * DAY;
+    let end = start + DAY;
     events
         .iter()
         .filter(|event| event.start < end && event.end.max(event.start + 1) > start)
@@ -324,9 +386,7 @@ pub(crate) fn weekday_abbreviation(day: i64) -> &'static str {
 }
 
 pub(crate) fn today() -> i64 {
-    let seconds = i64::try_from(be_sdk_beui::wall_clock().as_secs()).unwrap_or(0)
-        + i64::from(be_sdk_beui::utc_offset());
-    seconds.div_euclid(SECONDS_PER_DAY)
+    clock::today().days()
 }
 
 pub(crate) fn forward<T: 'static>(callback: Callback<T>) -> impl Fn(T) + 'static {

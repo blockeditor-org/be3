@@ -33,9 +33,9 @@ fn new_values_sort_by_their_typed_order() {
     );
     assert_eq!(
         order(
-            &DatabaseValue::Datetime(-1),
-            &DatabaseValue::Datetime(0),
-            &field(DatabaseFieldType::Datetime),
+            &DatabaseValue::LocalDateTime(-1),
+            &DatabaseValue::LocalDateTime(0),
+            &field(DatabaseFieldType::LocalDateTime),
             &labels,
         ),
         Ordering::Less
