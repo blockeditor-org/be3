@@ -8,6 +8,7 @@ use beui_view::types::icons::Glyph;
 
 use crate::back_slide::BackSlide;
 use crate::button::ButtonFace;
+use crate::choice::RadioMark;
 use crate::list::{Grid, List};
 use crate::material::{PanelFace, unavailable, within_panel};
 use crate::row::{RowFace, RowSize, RowTrailing};
@@ -26,7 +27,7 @@ use beui_view::reactive::*;
 use beui_view::types::TextAlign;
 use beui_view::types::Track;
 use beui_view::types::icons::{
-    ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_DOT,
+    ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT,
 };
 use beui_view::types::{Align, Align2, Direction, Justify};
 use beui_view::types::{Pos2, Vec2};
@@ -364,7 +365,6 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
         (false, true) => TextColor::Danger,
         _ => plain.get(),
     });
-    let tick = tick(radio);
     let icon_color = create_memo(move || match (disabled.get(), danger.get(), mark.get()) {
         (true, ..) => TextColor::Muted,
         (false, true, _) => TextColor::Danger,
@@ -378,7 +378,8 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
         false => TextColor::Accent,
     });
     let has_glyph = create_memo(move || mark.get() != MenuMark::None);
-    let glyph = create_memo(move || mark_glyph(mark.get(), tick));
+    let glyph = create_memo(move || mark_glyph(mark.get()));
+    let chosen = create_memo(move || radio && mark.get() == MenuMark::Checked);
     let lead = lead.memo();
     let detail = detail.memo();
     let chevron_color = TextColor::Muted;
@@ -408,7 +409,7 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                         <Text size=TextSize::Sm color=TextColor::Muted>{lead}</Text>
                     </Show>
                     <Show value={has_glyph}>
-                        <GlyphSlot glyph color={icon_color} />
+                        <MarkSlot chosen glyph color={icon_color} disabled />
                     </Show>
                     <ListItem grow=1.0>
                         <List spacing=Space::Xs2>
@@ -435,7 +436,7 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                         </ListItem>
                     </Show>
                     <Show value={end_mark}>
-                        <GlyphSlot glyph={Some(tick)} color=tick_color />
+                        <MarkSlot chosen=radio glyph={Some(ICON_CHECK)} color=tick_color disabled />
                     </Show>
                     <Show value={has_submenu}>
                         <Text size=TextSize::Sm color={chevron_color} align=TextAlign::Center>
@@ -449,31 +450,36 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
 }
 
 #[component]
-fn GlyphSlot(glyph: Prop<Option<Glyph>>, color: Prop<TextColor>) -> NodeId {
+fn MarkSlot(
+    chosen: Prop<bool>,
+    glyph: Prop<Option<Glyph>>,
+    color: Prop<TextColor>,
+    disabled: Prop<bool>,
+) -> NodeId {
     let width = use_icon_size(TextSize::Base);
     view! {
-        <Frame width>
-            <Text align=TextAlign::Center>
-                <Icon glyph={glyph} color />
-            </Text>
+        <Frame width align=Align2::CENTER>
+            <Show
+                value={chosen}
+                fallback={move || view! {
+                    <Text align=TextAlign::Center>
+                        <Icon glyph={glyph} color />
+                    </Text>
+                }}
+            >
+                <RadioMark checked=true disabled />
+            </Show>
         </Frame>
     }
 }
 
-/// The glyph of a row's `mark`, its check mark being `tick`.
-fn mark_glyph(mark: MenuMark, tick: Glyph) -> Option<Glyph> {
+/// The glyph of a row's `mark`.
+fn mark_glyph(mark: MenuMark) -> Option<Glyph> {
     match mark {
         MenuMark::None | MenuMark::Blank => None,
         MenuMark::Back => Some(ICON_CHEVRON_LEFT),
         MenuMark::Glyph(glyph) => Some(glyph),
-        MenuMark::Checked => Some(tick),
-    }
-}
-
-fn tick(radio: bool) -> Glyph {
-    match radio {
-        true => ICON_DOT,
-        false => ICON_CHECK,
+        MenuMark::Checked => Some(ICON_CHECK),
     }
 }
 
@@ -669,10 +675,11 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
         MenuMark::Checked => Some(TextColor::Accent),
         _ => glyph_color.get().map(TextColor::Custom),
     });
-    let glyph = create_memo(move || mark_glyph(mark.get(), tick(radio)));
+    let glyph = create_memo(move || mark_glyph(mark.get()));
+    let chosen = create_memo(move || radio && mark.get() == MenuMark::Checked);
     let trailing = create_memo(move || match (has_submenu.get(), end_mark.get()) {
         (true, _) => RowTrailing::Chevron,
-        (false, true) if radio => RowTrailing::Radio,
+        (false, true) if radio => RowTrailing::Chosen,
         (false, true) => RowTrailing::Check,
         (false, false) => RowTrailing::None,
     });
@@ -690,6 +697,7 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
                 size=RowSize::Touch
                 label
                 lead
+                chosen
                 glyph
                 glyph_color
                 detail
