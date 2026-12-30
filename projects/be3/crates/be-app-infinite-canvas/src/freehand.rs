@@ -4,6 +4,7 @@ use std::time::Instant;
 use std::rc::Rc;
 
 use be_sdk_beui::beui::{FillRule, Path, PathStyle, Pos2, Vec2, native::PathPaint, pos2};
+use be_type_infinite_canvas::{CanvasPoint, CanvasSample};
 
 const HALF_TURN: f32 = PI + 0.0001;
 const RESTING_PRESSURE: f32 = 0.5;
@@ -68,27 +69,21 @@ impl Ink {
     }
 }
 
-pub(crate) fn stroke(points: &[Pos2], pressures: &[f32], size: f32, last: bool) -> Path {
+pub(crate) fn stroke(samples: &[(Pos2, f32)], size: f32, last: bool) -> Path {
     if size <= 0.0 || size.is_nan() {
         return Path::new();
     }
-    let points = splined(&streamlined(raw(points, pressures), size, last), size);
+    let points = splined(&streamlined(samples.to_vec(), size, last), size);
     smooth_closed(&outline(&points, size, THINNING, last))
 }
 
-fn raw(points: &[Pos2], pressures: &[f32]) -> Vec<(Pos2, f32)> {
-    let pressure_at = |at: usize| {
-        pressures
-            .get(at)
-            .or(pressures.last())
-            .copied()
-            .unwrap_or(RESTING_PRESSURE)
-            .clamp(0.0, 1.0)
-    };
-    points
-        .iter()
-        .enumerate()
-        .map(|(at, point)| (*point, pressure_at(at)))
+/// `samples` as the outline takes them, each where `place` puts it.
+pub(crate) fn inked(
+    samples: &[CanvasSample],
+    place: impl Fn(CanvasPoint) -> Pos2,
+) -> Vec<(Pos2, f32)> {
+    (samples.iter())
+        .map(|sample| (place(sample.at()), sample.pressure.clamp(0.0, 1.0)))
         .collect()
 }
 
@@ -549,8 +544,7 @@ impl LiveStroke {
         self.size
     }
 
-    pub(crate) fn draw(&mut self, points: &[Pos2], pressures: &[f32]) -> Vec<Rc<PathPaint>> {
-        let raw = raw(points, pressures);
+    pub(crate) fn draw(&mut self, raw: Vec<(Pos2, f32)>) -> Vec<Rc<PathPaint>> {
         if !raw.starts_with(&self.raw) {
             *self = Self::new(self.size);
         }
@@ -564,7 +558,7 @@ impl LiveStroke {
         };
         let size = self.size;
         if size <= 0.0 || size.is_nan() || self.raw.len() < 3 {
-            return vec![fill(stroke(points, pressures, size, false), false)];
+            return vec![fill(stroke(&self.raw, size, false), false)];
         }
         self.fold();
         let streaming = self.streaming.as_ref().expect("the stroke is folded");

@@ -1022,17 +1022,19 @@ impl Entities {
             scope.run(|| {
                 let object = ObjectId::from_uuid(id);
                 let object_held = content.object::<Entity>(object);
-                let holder = content.project_on(Touched::Subtree(object), move |content| {
-                    Canvas::holder_of(content, id).flatten()
+                let held_so = content.project_on(Touched::Subtree(object), move |content| {
+                    let around = CanvasReader::new(content).around_unread(id);
+                    (Canvas::holder_of(content, id).flatten(), around)
                 });
                 let within = create_memo(move || {
-                    let holder = holder.get()?;
-                    entities.watch(holder).holds.get()
+                    let (holder, _) = held_so.get();
+                    entities.watch(holder?).holds.get()
                 });
                 let held = create_memo(move || {
                     let within = within.get().unwrap_or_default();
+                    let (_, around) = held_so.get();
                     object_held
-                        .with(|entity| entity.as_ref()?.view_in(object, within))
+                        .with(|entity| entity.as_ref()?.view_in(object, within, around))
                         .or_else(|| {
                             draft.with(|draft| draft.clone().filter(|draft| draft.id == id))
                         })

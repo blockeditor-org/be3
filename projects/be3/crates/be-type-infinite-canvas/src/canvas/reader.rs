@@ -22,8 +22,10 @@ impl<'a> CanvasReader<'a> {
         let object = ObjectId::from_uuid(id);
         let within = self.within(Canvas::holder_of(self.content, id)?);
         let held = self.content.read_alone::<Entity>(object)?;
-        let mut entity = held.view_in(object, within)?;
-        self.surround_held(&mut entity);
+        let mut entity = held.view_in(object, within, self.around_unread(id))?;
+        if entity.is_group() {
+            entity.area = self.around_held(&entity, self.edges_in(id));
+        }
         Some(entity)
     }
 
@@ -43,9 +45,9 @@ impl<'a> CanvasReader<'a> {
         let fields = self.content.fields_of(object);
         let Some(shape) = fields.field(Entity::SHAPE) else {
             let held = self.content.read_alone::<Entity>(object)?;
-            return held.view_in(object, within);
+            return held.view_in(object, within, self.around_unread(id));
         };
-        let mut entity = CanvasEntity {
+        let entity = CanvasEntity {
             position: fields.field(Entity::POSITION).0,
             rotation: fields.field(Entity::ROTATION).0,
             within,
@@ -54,6 +56,7 @@ impl<'a> CanvasReader<'a> {
                 .map(|point| point.view(point.id))
                 .collect(),
             stroke: fields.field(Entity::STROKE).into_vec(),
+            stretch: fields.field(Entity::STRETCH),
             bindings: [
                 fields.field(Entity::START_BINDING),
                 fields.field(Entity::END_BINDING),
@@ -82,8 +85,7 @@ impl<'a> CanvasReader<'a> {
             misread: self.content.tree().misread(object),
             ..CanvasEntity::blank(id, shape)
         };
-        entity.surround_points();
-        Some(entity)
+        Some(entity.settled())
     }
 
     pub fn is_group(&self, id: Uuid) -> bool {
@@ -98,23 +100,54 @@ impl<'a> CanvasReader<'a> {
         if let Some(within) = self.holders.borrow().get(&holder) {
             return *within;
         }
-        let within = self.outline(holder).map(|holder| holder.holds());
-        let within = within.unwrap_or_default();
+        let within = self.placed(holder).unwrap_or_default();
         self.holders.borrow_mut().insert(holder, within);
         within
     }
 
-    /// Puts a group's box around what it holds.
-    fn surround_held(&self, group: &mut CanvasEntity) {
-        if !group.is_group() {
-            return;
-        }
-        let space = group.space();
-        let edges = self.edges_in(group.id).into_iter();
-        group.area = CanvasArea::around(edges.map(|at| space.inside(at)));
+    /// What `holder` makes of what it holds, by its place alone: its box may be around that.
+    fn placed(&self, holder: Uuid) -> Option<CanvasWithin> {
+        let object = ObjectId::from_uuid(holder);
+        let fields = self.content.fields_of(object);
+        let holder = CanvasEntity {
+            position: fields.field(Entity::POSITION).0,
+            rotation: fields.field(Entity::ROTATION).0,
+            within: self.within(Canvas::holder_of(self.content, holder)?),
+            hidden: fields.field(Entity::HIDDEN),
+            locked: fields.field(Entity::LOCKED),
+            misread: self.content.tree().misread(object),
+            ..CanvasEntity::blank(holder, CanvasShape::Group)
+        };
+        Some(holder.settled().holds())
     }
 
-    /// The edges of what the group `id` holds.
+    /// The box around the points of the entity `id` and what it holds, if it is of a kind this
+    /// build does not know and says no box of its own.
+    pub fn around_unread(&self, id: Uuid) -> Option<CanvasArea> {
+        let object = ObjectId::from_uuid(id);
+        let fields = self.content.fields_of(object);
+        let unread =
+            fields.field(Entity::SHAPE).is_none() && self.content.tree().misread(object).is_some();
+        if !unread || fields.field(Entity::AREA) != CanvasArea::default() {
+            return None;
+        }
+        let within = self.within(Canvas::holder_of(self.content, id)?);
+        let held = self.content.read_alone::<Entity>(object)?;
+        let entity = held.view_in(object, within, None)?;
+        let mut edges = self.edges_in(id);
+        if entity.area != CanvasArea::default() {
+            edges.extend(entity.edges());
+        }
+        Some(self.around_held(&entity, edges))
+    }
+
+    /// The box around `edges` of the canvas in the space of `holder`.
+    fn around_held(&self, holder: &CanvasEntity, edges: Vec<CanvasPoint>) -> CanvasArea {
+        let space = holder.space();
+        CanvasArea::around(edges.into_iter().map(|at| space.inside(at)))
+    }
+
+    /// The edges of what the entity `id` holds.
     fn edges_in(&self, id: Uuid) -> Vec<CanvasPoint> {
         let held = Canvas::held_by(self.content, Some(id)).into_iter();
         held.flat_map(|id| match self.is_group(id) {

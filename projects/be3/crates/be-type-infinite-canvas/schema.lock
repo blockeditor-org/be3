@@ -47,7 +47,7 @@ struct CanvasEntity
   4 block
   5 scale
   6 retired points
-  7 pressures
+  7 retired pressures
   8 retired points_frame
   9 bindings
   10 text
@@ -66,6 +66,7 @@ struct CanvasEntity
   23 path
   24 stroke
   25 within
+  26 stretch
 
 enum CanvasFill
   1 None
@@ -115,6 +116,11 @@ enum CanvasProfile
   2 Vector
   3 Raster
 
+struct CanvasSample
+  1 x
+  2 y
+  3 pressure
+
 enum CanvasShape
   1 Rectangle
   2 Ellipse
@@ -132,6 +138,10 @@ enum CanvasShape
 struct CanvasSpace
   1 position
   2 rotation
+
+struct CanvasStretch
+  1 by
+  2 to
 
 enum CanvasStrokeStyle
   1 Solid
@@ -208,7 +218,7 @@ struct Entity
   5 block
   6 scale
   7 retired points
-  8 pressures
+  8 retired pressures
   9 start_binding
   10 end_binding
   11 text
@@ -238,6 +248,13 @@ struct Entity
   35 path
   36 stroke
   37 children
+  38 stretch
+
+struct LaterEntity
+  1 shape
+
+enum LaterShape
+  13 Star
 
 struct PathPoint
   1 at

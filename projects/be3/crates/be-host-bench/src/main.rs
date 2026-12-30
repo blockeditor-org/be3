@@ -918,13 +918,6 @@ fn drawn_stroke(export: &[u8]) -> Result<Vec<(f32, f32)>, String> {
             strokes.len()
         ));
     };
-    if stroke.pressures.len() != stroke.stroke().len() {
-        return Err(format!(
-            "the stroke holds {} points but {} pressures",
-            stroke.stroke().len(),
-            stroke.pressures.len()
-        ));
-    }
     Ok(stroke
         .world_stroke()
         .iter()

@@ -65,8 +65,14 @@ impl StandIn {
             CanvasShape::Diamond => Look::Diamond,
             CanvasShape::Path | CanvasShape::Freehand => {
                 let points = match entity.shape {
-                    CanvasShape::Freehand => entity.world_stroke(),
-                    _ => entity.world_points().iter().map(|at| at.at()).collect(),
+                    CanvasShape::Freehand => {
+                        entity.world_stroke().iter().map(|at| at.at()).collect()
+                    }
+                    _ => entity
+                        .world_points()
+                        .iter()
+                        .map(|at| at.at())
+                        .collect::<Vec<_>>(),
                 };
                 let last = points.len().checked_sub(1)?;
                 let step = last.div_ceil(LINE_POINTS - 1).max(1);

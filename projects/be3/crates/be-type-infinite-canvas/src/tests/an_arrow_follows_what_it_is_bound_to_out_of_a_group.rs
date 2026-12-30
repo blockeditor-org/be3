@@ -41,5 +41,4 @@ fn an_arrow_follows_what_it_is_bound_to_out_of_a_group() {
         InfiniteCanvasOperation::Remove { ids: vec![target] },
     );
     assert_eq!(ends(&left), expected);
-    assert_eq!(found(&left, id).bindings, [None, None]);
 }

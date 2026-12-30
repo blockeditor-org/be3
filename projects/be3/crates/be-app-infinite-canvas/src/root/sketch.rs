@@ -6,7 +6,7 @@ use be_sdk_beui::beui::{
     reactive::Painter,
 };
 use be_type_infinite_canvas::{
-    CanvasEntity, CanvasFill, CanvasLook, CanvasPathPoint, CanvasPoint, CanvasShape,
+    CanvasEntity, CanvasFill, CanvasLook, CanvasPathPoint, CanvasPoint, CanvasSample, CanvasShape,
     CanvasStrokeStyle, CanvasStyle, CanvasTransform,
 };
 
@@ -52,8 +52,7 @@ pub(crate) struct SketchKey {
     shape: CanvasShape,
     transform: CanvasTransform,
     points: Vec<CanvasPathPoint>,
-    stroke: Vec<CanvasPoint>,
-    pressures: Vec<f32>,
+    stroke: Vec<CanvasSample>,
     style: CanvasStyle,
     drawing: bool,
 }
@@ -66,7 +65,6 @@ impl SketchKey {
             transform: entity.transform(),
             points: entity.points().to_vec(),
             stroke: entity.stroke().to_vec(),
-            pressures: entity.pressures.clone(),
             style: entity.style,
         }
     }
@@ -87,10 +85,9 @@ impl Sketch {
         let mut sketch = Self::default();
         match entity.shape {
             CanvasShape::Freehand => {
-                let points: Vec<Pos2> = (entity.world_stroke().iter())
-                    .map(|point| at(*point))
-                    .collect();
-                sketch.freehand(&points, &entity.pressures, style.stroke_width, drawing);
+                let samples = freehand::inked(&entity.world_stroke(), at);
+                let outline = freehand::stroke(&samples, style.stroke_width.max(0.1), !drawing);
+                sketch.push(Ink::Stroke, Mark::Fill(outline));
             }
             CanvasShape::Rectangle | CanvasShape::Ellipse | CanvasShape::Diamond => {
                 sketch.closed(entity, hand)
@@ -100,11 +97,6 @@ impl Sketch {
             _ => {}
         }
         sketch
-    }
-
-    fn freehand(&mut self, points: &[Pos2], pressures: &[f32], width: f32, drawing: bool) {
-        let outline = freehand::stroke(points, pressures, width.max(0.1), !drawing);
-        self.push(Ink::Stroke, Mark::Fill(outline));
     }
 
     pub(crate) fn painted(pieces: Vec<Rc<PathPaint>>) -> Self {
@@ -192,14 +184,10 @@ impl Sketch {
             let to = at(point.at());
             path = match index.checked_sub(1).map(|before| world[before]) {
                 None => path.move_to(to),
-                Some(before) if before.handle_out.is_none() && point.handle_in.is_none() => {
-                    path.line_to(to)
+                Some(before) if !before.is_curved_to(*point) => path.line_to(to),
+                Some(before) => {
+                    path.cubic_to(at(before.leaves_toward()), at(point.arrives_from()), to)
                 }
-                Some(before) => path.cubic_to(
-                    at(before.handle_out.unwrap_or(before.at())),
-                    at(point.handle_in.unwrap_or(point.at())),
-                    to,
-                ),
             };
         }
         self.push(
@@ -228,12 +216,12 @@ impl Sketch {
             .windows(2)
             .map(|pair| {
                 let (from, to) = (pair[0], pair[1]);
-                match from.handle_out.is_none() && to.handle_in.is_none() {
-                    true => Segment::Line(at(from.at()), at(to.at())),
-                    false => Segment::Cubic(
+                match from.is_curved_to(to) {
+                    false => Segment::Line(at(from.at()), at(to.at())),
+                    true => Segment::Cubic(
                         at(from.at()),
-                        at(from.handle_out.unwrap_or(from.at())),
-                        at(to.handle_in.unwrap_or(to.at())),
+                        at(from.leaves_toward()),
+                        at(to.arrives_from()),
                         at(to.at()),
                     ),
                 }

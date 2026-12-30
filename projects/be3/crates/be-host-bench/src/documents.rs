@@ -11,7 +11,7 @@ use be_type_database::{
 use be_type_deterministic_game::{DeterministicGame, DeterministicGameContent, GameModuleFile};
 use be_type_image::{ImageContent, ImageHeader};
 use be_type_infinite_canvas::{
-    Canvas, CanvasContent, CanvasEntity, CanvasPoint, CanvasShape, CanvasTransform,
+    Canvas, CanvasContent, CanvasEntity, CanvasPoint, CanvasSample, CanvasShape, CanvasTransform,
 };
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::FolderContent;
@@ -242,10 +242,10 @@ fn thing(index: usize) -> CanvasEntity {
             let points = (0..40)
                 .map(|step| {
                     let along = step as f32 / 39.0;
-                    world(along - 0.5, (along * 9.0).sin() * 0.5)
+                    CanvasSample::new(world(along - 0.5, (along * 9.0).sin() * 0.5), 0.5)
                 })
                 .collect::<Vec<_>>();
-            CanvasEntity::pen(&points, vec![0.5; points.len()])
+            CanvasEntity::pen(&points)
         }
     };
     entity = entity.with_id(Uuid::from_u128(index as u128 + 1));

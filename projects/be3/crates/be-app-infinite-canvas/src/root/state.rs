@@ -35,8 +35,8 @@ use be_type_database::database::DatabaseValue;
 use be_type_infinite_canvas::CanvasContent;
 use be_type_infinite_canvas::{
     Canvas, CanvasArrowhead, CanvasBinding, CanvasComponent, CanvasEntity, CanvasLayerMove,
-    CanvasLook, CanvasPoint, CanvasProfile, CanvasShape, CanvasStyle, CanvasTextStyle,
-    CanvasTransform, InfiniteCanvasOperation,
+    CanvasLook, CanvasPoint, CanvasProfile, CanvasSample, CanvasShape, CanvasStyle,
+    CanvasTextStyle, CanvasTransform, InfiniteCanvasOperation,
 };
 use uuid::Uuid;
 
@@ -243,8 +243,7 @@ pub(crate) enum Gesture {
     },
     Pen {
         id: Uuid,
-        points: Vec<CanvasPoint>,
-        pressures: Vec<f32>,
+        samples: Vec<CanvasSample>,
         predicted: Option<CanvasPoint>,
         ink: Option<crate::freehand::Ink>,
     },
@@ -1602,28 +1601,21 @@ impl CanvasState {
                 }
                 None => {}
             },
-            Gesture::Pen {
-                id,
-                points,
-                pressures,
-                ..
-            } => {
+            Gesture::Pen { id, samples, .. } => {
                 let written = &self.cells.value().written_points;
                 let from = written.get();
                 if from >= 2 && self.holds(*id) {
-                    if from < points.len() {
+                    if from < samples.len() {
                         self.operate(&InfiniteCanvasOperation::Extend {
                             id: *id,
-                            points: points[from..].to_vec(),
-                            pressures: pressures[from..].to_vec(),
+                            samples: samples[from..].to_vec(),
                         });
                     }
-                } else if let [start, _, ..] = points[..] {
-                    let entity =
-                        pen_entity(points.clone(), pressures.clone(), self.default_style());
-                    self.put_live(vec![seeded(entity, *id, start)], &Rasters::new());
+                } else if let [start, _, ..] = samples[..] {
+                    let entity = pen_entity(samples, self.default_style());
+                    self.put_live(vec![seeded(entity, *id, start.at())], &Rasters::new());
                 }
-                written.set(points.len());
+                written.set(samples.len());
             }
             Gesture::Move {
                 duplicate: true,
@@ -3581,15 +3573,10 @@ impl CanvasState {
                     self.selection.set(HashSet::from([created]));
                 }
             }
-            Gesture::Pen {
-                id,
-                points,
-                pressures,
-                ..
-            } => {
-                if let Some(&start) = points.first() {
-                    let entity = pen_entity(points, pressures, self.default_style());
-                    self.put_live(vec![seeded(entity, id, start)], &Rasters::new());
+            Gesture::Pen { id, samples, .. } => {
+                if let Some(start) = samples.first() {
+                    let entity = pen_entity(&samples, self.default_style());
+                    self.put_live(vec![seeded(entity, id, start.at())], &Rasters::new());
                     self.select_added(id, CanvasShape::Freehand);
                 }
             }

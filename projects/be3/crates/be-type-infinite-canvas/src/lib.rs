@@ -5,9 +5,9 @@ pub use canvas::{
     BINDING_GAP, Canvas, CanvasArea, CanvasArrowhead, CanvasBinding, CanvasColor, CanvasComponent,
     CanvasContent, CanvasEntity, CanvasFill, CanvasGrid, CanvasGridSpacing, CanvasHue,
     CanvasLayerMove, CanvasLook, CanvasPathPoint, CanvasPoint, CanvasProfile, CanvasReader,
-    CanvasShape, CanvasStrokeStyle, CanvasStyle, CanvasTextAlign, CanvasTextSize, CanvasTextStyle,
-    CanvasTextVerticalAlign, CanvasTextWeight, CanvasTone, CanvasTransform, CanvasWithin,
-    Component, Entity, InfiniteCanvasOperation, PathPoint, normalized_entity,
+    CanvasSample, CanvasShape, CanvasStrokeStyle, CanvasStyle, CanvasTextAlign, CanvasTextSize,
+    CanvasTextStyle, CanvasTextVerticalAlign, CanvasTextWeight, CanvasTone, CanvasTransform,
+    CanvasWithin, Component, Entity, InfiniteCanvasOperation, PathPoint, normalized_entity,
 };
 pub use raster::{
     CanvasPixel, CanvasPixelUpdate, CanvasRaster, CanvasRasterAnchor, DEFAULT_RASTER_SIZE,
