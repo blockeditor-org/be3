@@ -493,24 +493,24 @@ APPS = {
 THOROUGH = [
     # Reads every function of every module staged: about 25 CPU s.
     "a_shipped_module_changes_nothing_but_its_memory_and_does_no_relaxed_simd",
-    # Drops a file of 32 MiB, sealed and read a chunk at a time: about 25 CPU s.
+    # Drops a file of 32 MiB, sealed and read a chunk at a time: about 10 CPU s.
     "a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones",
-    # Picks the same files, which land by the same code: about 25 CPU s.
+    # Picks the same files, which land by the same code: about 10 CPU s.
     "a_large_file_picked_into_a_canvas_streams_in_steps_no_longer_than_a_small_ones",
-    # Paints a phone's page with its bars in each theme.
+    # Paints a phone's page with its bars in each theme: about 11 CPU s.
     "on_a_phone_a_pages_bars_float_over_it_in_every_theme",
-    # Three hosts, one a seed.
+    # Three hosts, one a seed: about 16 CPU s.
     "on_e_paper_making_a_chat_is_drawn_once_whichever_app_hears_of_it_last",
     # Each does everything one of the tests above does on the e-paper tablet, under each of 3
-    # seeds, so that none nears the time a test may take: about 70 CPU s.
+    # seeds, so that none nears the time a test may take: about 40 CPU s.
     "on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_in_more_orders_it_lands_in",
     "on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_whatever_order_it_lands_in",
     "on_e_paper_work_in_a_text_is_drawn_once_in_more_orders_it_lands_in",
     "on_e_paper_work_in_a_text_is_drawn_once_whatever_order_it_lands_in",
     "on_e_paper_work_on_a_canvas_is_drawn_once_in_more_orders_it_lands_in",
     "on_e_paper_work_on_a_canvas_is_drawn_once_whatever_order_it_lands_in",
-    # Recordings, reports and their strip, which few changes touch. Those that a recording holds
-    # no secret, and what a locked session shows of them, are in every verify.
+    # Recordings, reports and their strip, which few changes touch: about 175 CPU s in all.
+    # That a recording holds no secret, and what a locked session shows of them, is in every verify.
     "a_host_whose_frame_panics_ended_by_itself_at_the_next_start",
     "a_lost_gpu_starts_the_root_again_on_the_new_device_and_the_session_goes_on",
     "a_mark_keeps_the_time_the_tap_began",
@@ -534,8 +534,8 @@ THOROUGH = [
     "recording_is_turned_on_in_the_performance_panel_and_off_at_once",
     "under_the_strip_the_root_is_as_in_a_window_that_much_shorter",
     "what_a_host_records_of_its_guests_replays_in_a_process_of_its_own",
-    # A root in space, and what the testing roots do, which few changes touch. Those that lock the
-    # session are in every verify.
+    # A root in space, and what the testing roots do, which few changes touch: about 21 CPU s
+    # in all. Those that lock the session are in every verify.
     "a_press_in_a_root_window_reaches_the_root_under_its_id_in_its_points",
     "a_root_opens_a_window_of_its_own_draws_into_it_and_closes_it",
     "a_root_shows_its_own_surface_with_an_apps_screen_over_it",
