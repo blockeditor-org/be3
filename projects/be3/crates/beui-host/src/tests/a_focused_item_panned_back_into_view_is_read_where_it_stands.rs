@@ -19,6 +19,7 @@ fn a_focused_item_panned_back_into_view_is_read_where_it_stands() {
                 <CanvasItem x=10.0 y=60.0 width=120.0 height=900.0>
                     <Text>"tall"</Text>
                 </CanvasItem>
+                // Far from both, and enough that the canvas looks for those in sight by place.
                 <ForEach value={create_signal((0..64_u32).collect::<Vec<_>>())}>|key: u32|
                     <CanvasItem x={9000.0 + key as f32 * 50.0} y=9000.0 width=20.0 height=20.0 />
                 </ForEach>
