@@ -33,7 +33,10 @@ fn deleting_a_row_clears_every_link_to_it_and_no_other() {
         ],
     );
 
-    let after = edited(&before, [Database::remove_row_and_links(&before, id, gone)]);
+    let after = edited(
+        &before,
+        [Database::remove_row_and_links(&before, id, &[], gone)],
+    );
 
     let expected = edited(
         &before,

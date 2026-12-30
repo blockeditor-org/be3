@@ -90,7 +90,7 @@ fn an_action_builds_only_what_it_touches() {
             let read = held.read::<DatabaseRow>(second).unwrap();
             read.set_links(second, LINK, &[])
         },
-        |held| Database::remove_row_and_links(held, DATABASE, row(held, 0)),
+        |held| Database::remove_row_and_links(held, DATABASE, &[], row(held, 0)),
         |held| Database::child_edit(held, ChildChange::Delete(SHOWN), 0).unwrap(),
         |held| {
             let (old, new) = (DATABASE, Uuid::from_u128(9));

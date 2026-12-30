@@ -1536,9 +1536,12 @@ impl<S: ObjectStore> Tracker<S> {
         let loaded = self.load(database).await?;
         let page = loaded.database.rows.get(row).and_then(|row| row.page());
         let title = loaded.database.title(row, loaded.title_field());
+        let fields = loaded.fields();
         self.change::<DatabaseContent>(database, |current| {
             Ok(match current.tree().contains(row) {
-                true => vec![Database::remove_row_and_links(current, database, row)],
+                true => vec![Database::remove_row_and_links(
+                    current, database, &fields, row,
+                )],
                 false => Vec::new(),
             })
         })

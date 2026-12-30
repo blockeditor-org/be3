@@ -507,14 +507,6 @@ impl Database {
             .into()
     }
 
-    pub fn linking(&self, target: RowRef, field: Uuid) -> Vec<ObjectId> {
-        self.rows
-            .iter()
-            .filter(|row| row.links_to(target).contains(&field))
-            .map(|row| row.id)
-            .collect()
-    }
-
     pub fn set_page(row: ObjectId, page: Option<Uuid>) -> Edit {
         DatabaseRow::PAGE.set(row, &page.map(BlockRef)).into()
     }
@@ -528,12 +520,24 @@ impl Database {
         Change::remove(row).into()
     }
 
-    pub fn remove_row_and_links(content: &DatabaseContent, database: Uuid, row: ObjectId) -> Edit {
+    /// The edit that removes `row` and every link to it of the rows of this database, `database`,
+    /// whose fields are `fields`. One that holds one link is left empty where it showed `row`, never
+    /// with another that two people set at once.
+    pub fn remove_row_and_links(
+        content: &DatabaseContent,
+        database: Uuid,
+        fields: &[DatabaseField],
+        row: ObjectId,
+    ) -> Edit {
         let gone = RowRef {
             database,
             row: row.as_uuid(),
         };
-        let mut changes = vec![Change::remove(row)];
+        let single = |field: Uuid| {
+            let mut fields = fields.iter();
+            fields.any(|held| held.id == field && !held.relation_options.multiple)
+        };
+        let mut edit = Self::remove_row(row);
         let linking = content
             .fields_in(ObjectId::ROOT, Self::ROWS)
             .filter(|(id, fields)| *id != row && fields.mention(gone.row));
@@ -542,17 +546,15 @@ impl Database {
                 continue;
             };
             for field in other.links_to(gone) {
-                changes.push(DatabaseRow::LINKS.put(
-                    id,
-                    &RowLink {
-                        field,
-                        target: gone,
-                    },
-                    None,
-                ));
+                let emptied = single(field) && other.links_of(field).first() == Some(&gone);
+                let unlinked = match emptied {
+                    true => other.set_links(id, field, &[]),
+                    false => Self::unlink(id, field, gone),
+                };
+                edit.0.extend(unlinked.0);
             }
         }
-        changes.into_iter().collect()
+        edit
     }
 
     /// The edit that sets `field` of the row at `row`: a row past the end is made, with those

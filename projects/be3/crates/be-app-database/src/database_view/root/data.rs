@@ -738,10 +738,11 @@ impl ViewData {
         let Some(database) = self.database_id.get_untracked() else {
             return;
         };
-        if let Some(edit) = self
-            .database
-            .read(|content| Database::remove_row_and_links(content, database, row))
-        {
+        let removed = self.fields.with_untracked(|fields| {
+            self.database
+                .read(|content| Database::remove_row_and_links(content, database, fields, row))
+        });
+        if let Some(edit) = removed {
             self.database.operate(edit);
         }
     }
