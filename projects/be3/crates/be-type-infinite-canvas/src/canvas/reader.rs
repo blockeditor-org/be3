@@ -101,6 +101,11 @@ impl<'a> CanvasReader<'a> {
         Canvas::is_group(self.content, id)
     }
 
+    /// Puts `entity`, not on the canvas yet, into `holder`, where it shows.
+    pub fn put_into(&self, entity: &mut CanvasEntity, holder: Uuid) {
+        entity.put_within(self.within(Some(holder)));
+    }
+
     /// What `holder`, or the canvas itself, makes of what it holds.
     pub(super) fn within(&self, holder: Option<Uuid>) -> CanvasWithin {
         let Some(holder) = holder else {

@@ -655,7 +655,8 @@ impl CanvasState {
         if tool == Tool::Arrow {
             entity.style.end_arrowhead = CanvasArrowhead::Arrow;
         }
-        self.add_entity(entity);
+        let at = entity.transform().center;
+        self.add_entity(entity, at);
         self.put_down_tool();
     }
 }

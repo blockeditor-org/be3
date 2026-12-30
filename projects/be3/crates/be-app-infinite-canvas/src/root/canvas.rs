@@ -417,16 +417,24 @@ fn CanvasOverlay(
             _ => None,
         })
     });
+    // The frame that would take what is carried, if it were let go now.
+    let landing = create_memo(move || {
+        let landing = (state.gesture).with(|gesture| state.landing(gesture.as_ref()?));
+        landing.and_then(|(frame, _)| frame)
+    });
     create_effect(move || {
         let selected = state.selected_members();
         let Some(scale) = scale.get() else {
             return bounds.set(None);
         };
         let selected_path = state.selected_path();
+        let mut outlines = super::state::selected_outlines(&selected);
+        let frame = landing.get().and_then(|frame| state.entities.get(frame));
+        outlines.extend(frame.and_then(|frame| super::state::selection_frame(&[frame])));
         let mut overlay = Overlay {
             camera: CanvasView::from_corner(Pos2::ZERO, scale),
             palette: palette(&theme),
-            outlines: super::state::selected_outlines(&selected),
+            outlines,
             frame: super::state::selection_frame(&selected),
             path: selected_path.as_ref().map(|path| path_grips(path, scale)),
             anchors: drawn_line
