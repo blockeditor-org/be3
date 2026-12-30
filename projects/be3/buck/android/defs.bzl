@@ -60,7 +60,7 @@ def _android_template_impl(ctx: AnalysisContext) -> list[Provider]:
         "--version-name",
         ctx.attrs.version_name,
         cmd_args(library, format = "--library={}"),
-        cmd_args(ctx.attrs._ndk.project("sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"), format = "--library={}"),
+        cmd_args(ctx.attrs._libcxx, format = "--library={}"),
     )
     for source in ctx.attrs.java:
         command.add(cmd_args(source, format = "--java={}"))
@@ -88,7 +88,7 @@ android_template = rule(
         "_apk": attrs.default_only(attrs.exec_dep(default = "root//projects/be3/crates/be-tool-package:bin", providers = [RunInfo])),
         "_build_tools": attrs.default_only(attrs.source(default = "root//projects/be3/buck/android:build-tools")),
         "_jdk": attrs.default_only(attrs.source(default = "root//projects/be3/buck/android:jdk")),
-        "_ndk": attrs.default_only(attrs.source(default = "root//projects/monorepo/buck/tools:android-ndk")),
+        "_libcxx": attrs.default_only(attrs.source(default = "root//projects/monorepo/buck/tools:android-libcxx")),
         "_platform": attrs.default_only(attrs.source(default = "root//projects/be3/buck/android:platform")),
     },
     cfg = android_transition,

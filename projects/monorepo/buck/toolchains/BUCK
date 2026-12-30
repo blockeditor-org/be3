@@ -249,6 +249,12 @@ pinned_rust_toolchain(
     + select({
         "DEFAULT": [],
         "prelude//cpu:wasm32": ["-Cstrip=debuginfo"],
+        # What a phone downloads leaves out std's and V8's line tables. The
+        # symbols stay, which be-host's panic reports read.
+        "prelude//os:android": select({
+            "DEFAULT": [],
+            "root//projects/monorepo/buck/constraints:release": ["-Cstrip=debuginfo"],
+        }),
         # Packed, macOS's default, runs dsymutil after the link, which is
         # Apple's and not something a Linux worker has.
         "prelude//os:macos": ["-Csplit-debuginfo=unpacked"],
