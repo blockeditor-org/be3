@@ -930,8 +930,8 @@ pub(crate) fn proportional_resize_bounds(
 pub(crate) const PEN_PRESSURE: f32 = 0.5;
 pub(crate) const MOST_PRESSED_WIDTH: f32 = 1.75;
 
-pub(crate) fn pen_entity(samples: &[CanvasSample], style: CanvasStyle) -> CanvasEntity {
-    let mut entity = CanvasEntity::pen(samples);
+pub(crate) fn pen_entity(samples: &[CanvasSample], zoom: f32, style: CanvasStyle) -> CanvasEntity {
+    let mut entity = CanvasEntity::pen(samples, zoom);
     entity.style = CanvasStyle {
         seed: entity.style.seed,
         ..style
