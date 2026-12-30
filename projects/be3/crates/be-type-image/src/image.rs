@@ -79,7 +79,32 @@ impl BlobFile for ImageFile {
         header.media_type.clone()
     }
 
-    fn claims(name: &str, _: &[u8]) -> bool {
-        Self::FILE_EXTENSIONS.contains(&extension(name).as_str())
+    /// By how the file begins, whatever it is called. Nothing marks a TGA, and a text may begin as a
+    /// PNM does, so those go by the name too.
+    fn claims(name: &str, first: &[u8]) -> bool {
+        match extension(name).as_str() {
+            "tga" => !first.is_empty(),
+            "pnm" => matches!(first, [b'P', b'1'..=b'7', space, ..] if space.is_ascii_whitespace()),
+            _ => begins_as_an_image(first),
+        }
+    }
+}
+
+fn begins_as_an_image(first: &[u8]) -> bool {
+    match first {
+        [b'R', b'I', b'F', b'F', _, _, _, _, kind @ ..] => kind.starts_with(b"WEBP"),
+        // Two bytes that a text may hold as well, then the file's size and four that are nought.
+        [b'B', b'M', _, _, _, _, 0, 0, 0, 0, ..] => true,
+        _ => [
+            &b"\x89PNG\r\n\x1a\n"[..],
+            b"\xff\xd8\xff",
+            b"GIF87a",
+            b"GIF89a",
+            b"II*\0",
+            b"MM\0*",
+            b"\0\0\x01\0",
+        ]
+        .iter()
+        .any(|begins| first.starts_with(begins)),
     }
 }

@@ -4,6 +4,8 @@ use be_sdk_beui::{
     OpenRequest, Press,
 };
 
+use be_sdk_beui::beui::testing::{Match, find_text};
+
 use super::*;
 
 /// A game goes in the innermost folder over its module that this account may change, which is
@@ -25,12 +27,29 @@ fn a_new_game_goes_beside_its_module_however_deep_that_is() {
         }],
         ..Catalog::default()
     });
+    let says = |test: &BeuiTest<GameModuleRoot>, words: &str| {
+        let document = test.document();
+        let root = document.root().expect("it is drawn");
+        find_text(&document, root, words, Match::Contains).is_some()
+    };
     let over = BlockQuery::Parents(editor.block_id());
     test.store().leave_listing(over);
     host.await_blocks(over);
     test.run();
     test.click("game-module.new-game");
     test.run();
+    assert!(says(&test, "Finding its folder\u{2026}"));
+    host.fail_blocks(over, "the files did not load".to_owned());
+    test.run();
+    assert!(
+        test.shown("game-module.no-game") && says(&test, "New game"),
+        "it says that none was made"
+    );
+
+    host.await_blocks(over);
+    test.click("game-module.new-game");
+    test.run();
+    assert!(!test.shown("game-module.no-game"));
     assert!(test.take_opens().is_empty(), "where it goes is not known");
 
     let [files, folder, viewed] = [0x0b50, 0x0b51, 0x0b52].map(Uuid::from_u128);

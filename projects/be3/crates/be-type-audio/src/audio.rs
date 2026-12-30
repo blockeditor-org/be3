@@ -50,7 +50,18 @@ impl BlobFile for AudioFile {
         header.media_type.clone()
     }
 
+    /// By how the file begins, whatever it is called. An MP3 may begin with anything before its first
+    /// frame, and an MP4 with sound alone like one with a picture, so those go by the name too.
     fn claims(name: &str, first: &[u8]) -> bool {
-        Self::FILE_EXTENSIONS.contains(&extension(name).as_str()) && !first.is_empty()
+        match first {
+            [b'R', b'I', b'F', b'F', _, _, _, _, kind @ ..] => kind.starts_with(b"WAVE"),
+            [_, _, _, _, b'f', b't', b'y', b'p', kind @ ..] => {
+                kind.starts_with(b"M4A ") || extension(name) == "m4a"
+            }
+            _ if extension(name) == "mp3" => !first.is_empty(),
+            _ => [&b"ID3"[..], b"fLaC", b"OggS"]
+                .iter()
+                .any(|begins| first.starts_with(begins)),
+        }
     }
 }

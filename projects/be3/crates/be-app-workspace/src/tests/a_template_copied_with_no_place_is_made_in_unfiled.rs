@@ -1,7 +1,4 @@
-use be_sdk_beui::be_block::{Home, HomeContent, Settings, SettingsContent, WORKSPACE_TYPE};
-use be_sdk_beui::be_block_content::be_block_model::BlockRef;
-use be_sdk_beui::be_block_content::{BlockContent, SETTINGS};
-use be_sdk_beui::{BlockInfo, BlockParent};
+use be_sdk_beui::BlockParent;
 use be_sdk_test::HostCall;
 
 use super::*;
@@ -9,35 +6,7 @@ use super::*;
 #[test]
 fn a_template_copied_with_no_place_is_made_in_unfiled() {
     let (mut fixture, _) = editor();
-    fixture.test.catalog(catalog());
-    let my_files =
-        be_sdk_beui::be_block::my_files(fixture.host.organization_id(), fixture.host.account_id());
-    let [settings, home, template] = [2, 3, 4].map(|id| Uuid::from_u128(0x7e_1000 + id));
-    let store = fixture.test.store();
-    let mut files = BlockInfo::new(my_files, WORKSPACE_TYPE, BlockParent::Root);
-    files.metadata.insert(&SETTINGS, &BlockRef(settings));
-    files.references = vec![settings, template];
-    store.add_block(files);
-    store.add_block(BlockInfo::new(
-        settings,
-        SettingsContent::CONTENT_TYPE,
-        BlockParent::Block(my_files),
-    ));
-    store.add_block(BlockInfo::new(
-        home,
-        HomeContent::CONTENT_TYPE,
-        BlockParent::Block(settings),
-    ));
-    let mut weekly = BlockInfo::new(template, SHOWN_TYPE, BlockParent::Block(my_files));
-    weekly.set_name("Weekly plan");
-    store.add_block(weekly);
-    let mut kinds = SettingsContent::default();
-    kinds.apply(&Settings::set_kind(HomeContent::CONTENT_TYPE, home));
-    fixture.test.hold(Some(settings), kinds);
-    let mut kept = HomeContent::default();
-    kept.apply(&Home::keep_template(template, true));
-    fixture.test.hold(Some(home), kept);
-    fixture.settle();
+    let template = keep_a_template(&mut fixture);
 
     let mut fixture = picking(&fixture, filter(), BlockParent::Unfiled);
     fixture.settle();
