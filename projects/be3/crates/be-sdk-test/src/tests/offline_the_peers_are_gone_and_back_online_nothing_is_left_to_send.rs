@@ -21,7 +21,7 @@ fn offline_the_peers_are_gone_and_back_online_nothing_is_left_to_send() {
     store.join_peer(None, 9);
     let shown = PeerPresence {
         client: 9,
-        seat: 1,
+        seat: 9,
         kind: cursor,
         value: b"here".to_vec(),
     };

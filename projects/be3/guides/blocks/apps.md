@@ -365,7 +365,9 @@ peer that shows nothing from one whose presence is late. `Shown` means everythin
 of then; later changes come as `Presence` broadcasts. A replica opens showing what the
 device showed (`opening.shown`, which the host keeps from its editors' `ShowPresence`, and
 which `Replicas::show_on_opening` sets for a block not open yet), so its first `Shown`, and
-each one a reopened replica sends, already holds it. Editors get
+each one a reopened replica sends, already holds it. A block open in two editors of a device
+shows one value of a kind: the last said of those still shown, until none of them shows one
+or is attached (`be-block-type-host`'s `Shown`). Editors get
 `ToEditor::Presence { peers, heard }`, `heard` listing the peers whose `Shown` arrived
 (`EditorMirror::heard`), and send `FromEditor::ShowPresence`; `editor.peers`
 joins the replica as showing something does,

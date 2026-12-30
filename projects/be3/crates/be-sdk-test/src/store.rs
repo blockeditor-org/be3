@@ -1025,12 +1025,9 @@ impl Inner {
         let mut state = session(TAG);
         let mut peers: BTreeMap<ClientId, (u32, bool)> = BTreeMap::new();
         if !self.offline {
-            peers.extend(
-                held.peers
-                    .iter()
-                    .copied()
-                    .zip((1..).map(|seat| (seat, true))),
-            );
+            // Seated by its number, as whoever shows it to the replica seats it too.
+            let joined = held.peers.iter();
+            peers.extend(joined.map(|client| (*client, (*client as u32, true))));
             for peer in self.presence.get(&block).into_iter().flatten() {
                 peers.entry(peer.client).or_default().0 = peer.seat;
             }
