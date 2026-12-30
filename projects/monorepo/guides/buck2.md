@@ -143,6 +143,13 @@ fetches its program. Don't set
 script ensures off the disk, so verify read no autofixes or snapshots, and `./scripts/buckify`
 saw every crate's facts as deleted.
 
+**A list of targets built with `--skip-incompatible-targets` leaves out every wasm one** (`:wasm[check]`,
+`:module`, `:test-module`) and says so only in one line of the log, as they build for
+another platform than the machine's. After building the test harnesses of what calls a changed interface,
+build those in a run of their own with
+`--target-platforms root//projects/be3/buck/platforms:wasi_guest`, and Android's
+(projects/be3/guides/running/android.md): a guest no harness holds, such as be-space's, is checked by nothing else.
+
 ## Adding things
 
 **Target names** are kebab-case, one name per role: `:bin`, `:test` (and `:test[run]`, the action
