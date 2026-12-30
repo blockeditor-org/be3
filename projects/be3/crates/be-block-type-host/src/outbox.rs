@@ -167,10 +167,7 @@ impl<H: Host> Replicas<H> {
             return false;
         };
         let held = peer.try_hold(head).await;
-        let gone = matches!(
-            held,
-            Ok(false) | Err(crate::ClientError::MissingObject(_) | crate::ClientError::Tampered(_))
-        );
+        let gone = matches!(held, Ok(false) | Err(crate::ClientError::Tampered(_)));
         gone && self.unheld.insert(block, head) == Some(head)
     }
 }
