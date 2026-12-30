@@ -1,0 +1,69 @@
+use be_type_example_counter::CounterContent;
+
+use super::*;
+
+/// An edit refused for a key this device lacks waits for it. The person is told once it waited
+/// longer than a change of keys takes, and not again though keys come that are not the one, until
+/// it goes. One that goes sooner is told of never, nor is one while the device is offline.
+#[test]
+fn an_edit_that_waits_long_for_a_key_is_told_of_once_until_it_comes() {
+    let clock = be_block_client::Clock::manual();
+    with_test_types_on(clock.clone(), |peer, shared, mut replicas| async move {
+        let block = peer
+            .create::<CounterContent>(BlockParent::Root)
+            .await
+            .expect("the counter is made");
+        replicas
+            .open((&peer, &shared), block, CounterContent::CONTENT_TYPE, true)
+            .await
+            .expect("the block opens");
+        while replicas.joining() {
+            step(&peer, &shared, &mut replicas).await;
+        }
+        replicas.attach(block, 7, true);
+        let locked = || Some(ClientError::Locked(Uuid::nil()));
+        let refused = |_: &Replicas<Quiet>, shared: &Arc<Mutex<Quiet>>| {
+            shared.lock().unwrap().locked.contains(&block)
+        };
+        let told = || shared.lock().unwrap().keyless.clone();
+        let pass = |seconds| clock.advance(std::time::Duration::from_secs(seconds));
+
+        replicas.failing_submit = locked();
+        add_to_counter(&mut replicas, block, 7, 1);
+        step_until_replicas(&peer, &shared, &mut replicas, "refused it", refused).await;
+        pass(9);
+        replicas.keys_late((&peer, &shared));
+        assert_eq!(told(), [Uuid::nil(); 0]);
+        replicas.unlock((&peer, &shared)).await;
+        assert_eq!(replicas.keys_late_at(&peer), None, "it went");
+
+        replicas.failing_submit = locked();
+        add_to_counter(&mut replicas, block, 7, 2);
+        step_until_replicas(&peer, &shared, &mut replicas, "refused it", refused).await;
+        pass(9);
+        replicas.failing_submit = locked();
+        replicas.unlock((&peer, &shared)).await;
+        pass(1);
+        assert_eq!(replicas.keys_late_at(&peer), Some(clock.now()));
+        replicas.keys_late((&peer, &shared));
+        assert_eq!(told(), [block], "it waited since it was first refused");
+        assert_eq!(replicas.keys_late_at(&peer), None, "it is told");
+        replicas.failing_submit = locked();
+        replicas.unlock((&peer, &shared)).await;
+        pass(60);
+        replicas.keys_late((&peer, &shared));
+        assert_eq!(told(), [block], "once");
+        replicas.unlock((&peer, &shared)).await;
+        assert_eq!(told(), [Uuid::nil(); 0]);
+        assert_eq!(counted(&peer, &shared, &mut replicas, block).await, 3);
+
+        replicas.failing_submit = locked();
+        add_to_counter(&mut replicas, block, 7, 4);
+        step_until_replicas(&peer, &shared, &mut replicas, "refused it", refused).await;
+        peer.detach();
+        pass(60);
+        assert_eq!(replicas.keys_late_at(&peer), None);
+        replicas.keys_late((&peer, &shared));
+        assert_eq!(told(), [Uuid::nil(); 0]);
+    });
+}

@@ -1788,6 +1788,7 @@ impl Session<'_> {
                 self.replicas.opens_at(),
                 self.replicas.follows_at(),
                 self.replicas.loads_at(),
+                self.replicas.keys_late_at(peer),
                 self.retry_at(),
                 self.versions_due,
                 self.listings_due.0,
@@ -2123,6 +2124,7 @@ impl Session<'_> {
             }
             self.replicas.follow_due((peer, shared));
             self.replicas.load_due();
+            self.replicas.keys_late((peer, shared));
             for block in self.replicas.take_openings_due((peer, shared)) {
                 if let Some(content_type) = self.opens_as(block) {
                     open_wanted(
@@ -3183,6 +3185,9 @@ pub(crate) enum Kept {
     Twice,
     /// One of the two versions to combine does not read. So until nothing waits to be sent.
     Unread,
+    /// The key they are to be sealed with has not come. Its replica says when it has
+    /// (`Shared::key_came`).
+    Keyless,
 }
 
 /// Edits of a block that this device keeps and cannot send (`Shared::kept_back`): so until the
@@ -3192,6 +3197,17 @@ pub(crate) enum Kept {
 pub(crate) struct KeptBack {
     pub(crate) head: Option<CommitId>,
     pub(crate) told: String,
+}
+
+impl Shared {
+    /// Edits of `block` are no longer kept back for `kept`.
+    pub(crate) fn keep_no_more(&mut self, block: Uuid, kept: Kept) {
+        if let Some(kept) = self.kept_back.remove(&(block, kept))
+            && self.sync_error.as_ref() == Some(&kept.told)
+        {
+            self.sync_error = None;
+        }
+    }
 }
 
 /// Edits of `block` are kept back, as `told` says of its name: to the person once, however often it
@@ -3204,8 +3220,21 @@ fn keep_back(
     kept: Kept,
     told: impl FnOnce(&str) -> String,
 ) {
+    if let Some(told) = kept_back(peer, shared, block, kept, told) {
+        refused(told);
+    }
+}
+
+/// Keeps edits of `block` back (`keep_back`): what the person is to be told, unless they were.
+fn kept_back(
+    peer: &Peer<Store>,
+    shared: &Arc<Mutex<Shared>>,
+    block: Uuid,
+    kept: Kept,
+    told: impl FnOnce(&str) -> String,
+) -> Option<String> {
     if is_index(peer, block) {
-        return;
+        return None;
     }
     let told = sentence(&told(&named_block(peer, block)));
     let back = KeptBack {
@@ -3218,9 +3247,28 @@ fn keep_back(
         held.progressed += 1;
         held.kept_back.insert((block, kept), back)
     };
-    if before.is_none_or(|before| before.told != told) {
-        refused(told);
+    (before.is_none_or(|before| before.told != told)).then_some(told)
+}
+
+/// Edits of `blocks` have waited too long for a key (`Host::keys_late`): told in one notice when
+/// several do at once.
+pub(super) fn keys_late(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, blocks: &[Uuid]) {
+    let told = |block: &Uuid| {
+        kept_back(peer, shared, *block, Kept::Keyless, |named| {
+            format!(
+                "What you changed in {named} waits on this device, as its new key has not arrived yet."
+            )
+        })
+    };
+    let mut told: Vec<String> = blocks.iter().filter_map(told).collect();
+    match told.len() {
+        0 => {}
+        1 => refused(told.remove(0)),
+        files => refused(format!(
+            "What you changed in {files} files waits on this device, as their new keys have not arrived yet."
+        )),
     }
+    crate::changes::wake();
 }
 
 /// The server never takes a seal of `block` as its content is, for `code`.
@@ -3578,6 +3626,7 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         Kept::Twice if seen.blocks.contains_key(block) => true,
         Kept::NotTaken | Kept::Twice => peer.known_remote_head(*block) == back.head,
         Kept::Unread => !in_step,
+        Kept::Keyless => true,
     });
     let stands = held.kept_back.values().next();
     let stands = stands.map(|kept| kept.told.clone());

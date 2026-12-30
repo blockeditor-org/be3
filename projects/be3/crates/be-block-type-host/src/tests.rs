@@ -154,6 +154,7 @@ mod an_edit_sealed_beside_a_commit_waiting_in_the_outbox_is_merged_with_it;
 mod an_edit_sent_after_its_replica_made_a_clean_status_is_given_again_on_joining;
 mod an_edit_that_failed_before_it_was_sent_goes_again_while_connected;
 mod an_edit_that_failed_before_it_was_sent_is_numbered_offline;
+mod an_edit_that_waits_long_for_a_key_is_told_of_once_until_it_comes;
 mod an_edit_typed_after_a_crash_lost_two_the_order_holds_lands;
 mod an_edit_typed_while_a_device_with_offline_edits_joins_reaches_the_server_once;
 mod an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once;
@@ -216,6 +217,8 @@ struct Quiet {
     contents: std::collections::HashMap<Uuid, Vec<u8>>,
     /// The blocks found locked, until keys arrive.
     locked: std::collections::HashSet<Uuid>,
+    /// The blocks whose edits the person was told wait for a key, until it comes.
+    keyless: Vec<Uuid>,
     /// Whether it connects for the first time.
     connecting: bool,
 }
@@ -255,6 +258,14 @@ impl Host for Quiet {
         misread: Option<Misread>,
     ) {
         Self::report(shared, be_block_content::uncombined("a block", misread));
+    }
+
+    fn keys_late(_: &Peer<Self::Store>, shared: &Arc<Mutex<Self>>, blocks: &[Uuid]) {
+        shared.lock().unwrap().keyless.extend(blocks);
+    }
+
+    fn key_came(shared: &Arc<Mutex<Self>>, block: Uuid) {
+        shared.lock().unwrap().keyless.retain(|late| *late != block);
     }
 
     fn tell(

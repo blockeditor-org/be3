@@ -54,6 +54,18 @@ impl be_block_type_host::Host for Shared {
         super::worker::uncombined(peer, shared, block, misread);
     }
 
+    fn keys_late(peer: &Peer<Store>, shared: &Arc<Mutex<Self>>, blocks: &[Uuid]) {
+        super::worker::keys_late(peer, shared, blocks);
+    }
+
+    fn key_came(shared: &Arc<Mutex<Self>>, block: Uuid) {
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.keep_no_more(block, Kept::Keyless);
+        held.progressed += 1;
+        drop(held);
+        crate::changes::wake();
+    }
+
     fn tell(
         peer: &Peer<Store>,
         shared: &Arc<Mutex<Self>>,
@@ -178,10 +190,8 @@ impl be_block_type_host::Host for Shared {
             let taken = undone || before != status.head && status.head.is_some();
             let combined = !status.uncombined && status.undo.is_some();
             for (kept, over) in [(Kept::NotTaken, taken), (Kept::Twice, combined)] {
-                let kept = over.then(|| held.kept_back.remove(&(block, kept)));
-                if (kept.flatten()).is_some_and(|kept| held.sync_error.as_ref() == Some(&kept.told))
-                {
-                    held.sync_error = None;
+                if over {
+                    held.keep_no_more(block, kept);
                 }
             }
             // Read first: a write through `Part` copies what a `Seen` handed over shares, and
