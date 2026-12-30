@@ -599,6 +599,7 @@ fn ButtonContent(
     let has_leading = leading.is_some();
     let widest = widest.map(|widest| create_memo(move || widest.get()));
     let text = text.memo();
+    let justify = justify.memo();
     let picture = use_icon_size(text);
     let content = view! {
         <List direction=Direction::Horizontal align=Align::Center justify spacing=GLYPH_SPACING>
@@ -618,7 +619,7 @@ fn ButtonContent(
             </Show>
             <Show value={move || !icon_only.get()}>
                 <ListItem shrink=1.0>
-                    <ButtonLabel size={text} color={label_color} label={label} widest />
+                    <ButtonLabel size={text} color={label_color} label={label} justify widest />
                 </ListItem>
             </Show>
             <Show value={move || trailing_glyph.with(Option::is_some)}>
@@ -642,12 +643,17 @@ fn ButtonLabel(
     size: Memo<TextSize>,
     color: Memo<TextColor>,
     label: Memo<String>,
+    justify: Memo<Justify>,
     widest: Option<Memo<String>>,
 ) -> NodeId {
+    let centered = widest.is_some();
+    // Cut short, it starts where a whole one does.
+    let align = create_memo(move || match centered || justify.get() == Justify::Center {
+        true => TextAlign::Center,
+        false => TextAlign::Start,
+    });
     let shown = view! {
-        <Text size={size} color={color} align=TextAlign::Center overflow=Overflow::Ellipsis>
-            {label}
-        </Text>
+        <Text size={size} color={color} align overflow=Overflow::Ellipsis>{label}</Text>
     };
     let Some(widest) = widest else {
         return shown;
