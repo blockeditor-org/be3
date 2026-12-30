@@ -565,16 +565,18 @@ when the drag begins on a selected entry, else that entry alone, which is then w
 (`RowDrop::Into`) over its middle, which outlines it, or beside it (`RowDrop::Among { parent,
 after }`, the shape of be-block-model's `Anchor`; `parent` is a grid's `container`) near its start and end, or up to its middle where the row takes
 no drop into it. The entries part where it would go among them, and `commit` moves it there at
-once, so the gap closes with it in it. `allows` is given
+once, so the gap closes with it in it; where nothing comes of it within a second, it closes empty. `allows` is given
 what is carried once, as it is lifted, and answers what turns down a place that would change
 nothing, which it asks of each place the pointer comes to: work out there what is the same for
 every place. All of the collection takes what is carried over it, and nothing beside it does: past
 the last entry is the last place, and an empty one has a first place, which its face holds `room`
 open for. One that may sort its entries gives `RowDrops::placed(places, commit)`, which says as an
-item is lifted whether it goes where it is pointed (`RowPlaces::pointed`, what `new` is) or to the one
+item is lifted whether it goes where it is pointed (`RowPlaces::pointed`, what `new` is, which may also answer another
+place for one: into a folder, for among children it keeps no order of) or to the one
 place the sort has for it, wherever over the collection it is (`RowPlaces::sorted`). Entries that
 change under a carry give it its place anew. `CollectionApi::visited` is whether what is
-carried has a place there (a board outlines that column). A finger lifts an entry by holding it,
+carried has a place there (a board outlines that column), and `lands_in` whether it goes into one
+entry, or into what they are all in. A finger lifts an entry by holding it,
 or where that opens its `menu` or selects it, by dragging it across the way the entries scroll;
 along it, the finger scrolls. Where a hold selects, moving on from it lifts all that is selected.
 

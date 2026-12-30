@@ -523,6 +523,8 @@ pub struct Carry {
     pub reads_outside: bool,
     /// What it is outside this program, for one that can leave it (`leaves_as`).
     pub clip: Option<Rc<CarriedClip>>,
+    /// Where the press that lifts it began, which it may have left by then (`pressed_at`).
+    pub pressed: Option<DragPoint>,
 }
 
 /// What a carried item is to another program it is carried into: a clip, as on the clipboard,
@@ -560,6 +562,16 @@ impl Carry {
             scrolls: true,
             reads_outside: false,
             clip: None,
+            pressed: None,
+        }
+    }
+
+    /// Lifted by a press that began at `pressed`: where it is as it is lifted, its first move may
+    /// have gone to another window already.
+    pub fn pressed_at(self, pressed: DragPoint) -> Self {
+        Self {
+            pressed: Some(pressed),
+            ..self
         }
     }
 

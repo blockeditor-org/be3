@@ -428,6 +428,9 @@ fn carrying(
                         None => carry.item(item),
                     };
                 }
+                if let Some(origin) = origin.get() {
+                    carry = carry.pressed_at(beui_view::drag::DragPoint::of(origin));
+                }
                 let face = carry.face().clone();
                 debug_assert!(
                     lifts_by_keys || !matches!(face, beui_view::drag::CarryFace::Source),

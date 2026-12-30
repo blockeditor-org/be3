@@ -60,16 +60,17 @@ goes by the view, so Undo takes back what was done in a folder since left. Only 
 by id (the debug editor, `be-app-example-block-debug`, from Open with) shows a container as a
 document. The picker makes a folder itself, empty, where an import would land (`made_here`), so
 making one opens nothing and the files name it in place. The files are also how a person fills one:
-blocks carried in from a tab or a card drop into a folder's row (moved, or linked with the link
-modifier, or copied), rows are carried between and among folders, and a row's menu renames it in
-place.
+its rows, and blocks carried in from a tab, a card or another page of the files, drop into a
+folder's row, among the rows of one and on the page itself (carried in, moved, or linked with the
+link modifier, or copied), and a row's menu renames it in place.
 
 New, and what else is done in the page as a whole, is in the dock's bar and its More
 (be-app-file-tree's `root/bar.rs`). The View menu (there for the page's container, and in a row's
 menu) lists the children as a tree (the default), small icons or large icons (a grid of tiles, each
 the block's thumbhash or icon, on the container's page, whose tiles are dragged and dropped on as rows are),
 and in an order: the block's own (the default, the only one rows are dragged among) or a sort by
-name, kind, newest or size, which leaves the stored order alone and marks the container's row. Each
+name, kind, newest or size, which leaves the stored order alone and marks the container's row, and what is dropped among its children goes
+into it. Each
 container's choice is the files' view state
 (projects/be3/decisions/file_tree_arrangements_live_in_the_view.md).
 

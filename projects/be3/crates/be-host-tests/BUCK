@@ -283,6 +283,7 @@ APPS = {
     "escape_puts_back_a_tab_carried_past_the_editor_that_has_the_keyboard": ["infinite-canvas", "text"],
     "files_dragged_off_a_panel_in_space_are_no_longer_over_its_window": ["//projects/be3/crates/be-wasm-root-testing"],
     "files_dropped_on_a_program_are_the_programs": ["desktop"],
+    "files_move_between_two_folders_side_by_side_by_a_drop_on_the_others_page": ["text"],
     "fit_on_an_active_child_fits_its_content_in_its_view": ["infinite-canvas", "example-pan-zoom"],
     "floats_a_window_the_desktop_opens": ["desktop"],
     "folders_of_the_files_are_pages_gone_into_and_back_from": ["infinite-canvas", "text"],
