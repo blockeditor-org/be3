@@ -1659,7 +1659,7 @@ impl Transfers {
                     ));
                     continue;
                 }
-                let copied = be_host_stack::files::copy_alone(copy.source, copy.container);
+                let copied = be_host_stack::files::copy_into(copy.source, copy.container);
                 copy.stage = CopyStage::Copying(copied);
             }
             if let CopyStage::Copying(copied) = &copy.stage {

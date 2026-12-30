@@ -15,7 +15,7 @@ fn typing_is_kept_while_a_copy_waits_for_the_server() {
     flush_and_send();
 
     harness.relay().hold_requests(true);
-    let copying = files::copy_alone(copied, other);
+    let copying = files::copy_into(copied, other);
     send(Command::Sync);
     add(typed, 3);
     wait_for_count(typed, 5);
