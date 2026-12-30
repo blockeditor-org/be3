@@ -77,6 +77,10 @@ pub type Maker<C, S> = Rc<dyn Fn(&S) -> Ready<Made<C>>>;
 
 type Prepare<C, S> = Rc<dyn Fn(Editor) -> Maker<C, S>>;
 
+type Note<S> = Rc<dyn Fn(&S) -> Option<String>>;
+
+type Prepared<S> = Rc<dyn Fn(Editor) -> Note<S>>;
+
 /// An exporter as its editor writes it: `C` is what it makes, `S` its settings, which it keeps
 /// as JSON. Hand it to `BeuiRoot::exporters` with `.into()`.
 pub struct ExporterOf<C, S: 'static> {
@@ -85,6 +89,7 @@ pub struct ExporterOf<C, S: 'static> {
     // The exporter's optional settings view, built from its settings handle.
     #[allow(clippy::type_complexity)]
     settings: Option<Rc<dyn Fn(ExportSettings<S>) -> Build<NodeId>>>,
+    note: Option<Prepared<S>>,
     describe: Rc<dyn Fn(&S) -> String>,
     initial: Rc<dyn Fn(Editor) -> S>,
 }
@@ -107,6 +112,7 @@ where
             name,
             prepare: Rc::new(move |editor| Rc::new(prepare(editor)) as Maker<C, S>),
             settings: None,
+            note: None,
             describe: Rc::new(|_| String::new()),
             initial: Rc::new(|_| S::default()),
         }
@@ -119,6 +125,17 @@ where
         component: impl Fn(ExportSettings<S>) -> Build<NodeId> + 'static,
     ) -> Self {
         self.settings = Some(Rc::new(component));
+        self
+    }
+
+    /// What the Export dialog says of an export of the source with its settings, if there is
+    /// something the person would not expect of it: what it leaves out, say. Prepared on the source
+    /// as in `new`, and what that returns is tracked.
+    pub fn note<N>(mut self, prepare: impl Fn(Editor) -> N + 'static) -> Self
+    where
+        N: Fn(&S) -> Option<String> + 'static,
+    {
+        self.note = Some(Rc::new(move |editor| Rc::new(prepare(editor)) as Note<S>));
         self
     }
 
@@ -197,6 +214,8 @@ trait Export {
     fn normalized(&self, data: &[u8]) -> Vec<u8>;
     fn describe(&self, data: &[u8]) -> Result<String, String>;
     fn settings(&self, value: Memo<Vec<u8>>, edit: Callback<Vec<u8>>) -> Option<NodeId>;
+    /// `ExporterOf::note` of `source`, of the settings `value` holds.
+    fn note(&self, source: Editor, value: Memo<Vec<u8>>) -> Memo<Option<String>>;
     /// Prepares it on `source`, in the current scope (`ExporterOf::new`).
     fn start(&self, source: Editor) -> MakeBytes;
 }
@@ -236,6 +255,14 @@ where
             })
             .call(),
         )
+    }
+
+    fn note(&self, source: Editor, value: Memo<Vec<u8>>) -> Memo<Option<String>> {
+        let note = self.note.as_ref().map(|prepare| prepare(source));
+        create_memo(move || {
+            let settings = value.with(|data| decode::<S>(data)).ok()?;
+            note.as_ref()?(&settings)
+        })
     }
 
     fn start(&self, source: Editor) -> MakeBytes {
@@ -490,6 +517,8 @@ pub(crate) fn ExportDialog(
         settings,
     };
     let make = exporter.start(source);
+    let note = exporter.0.note(source, value);
+    let noted = create_memo(move || note.get().unwrap_or_default());
     // What is asked for in the effect is the dialog's: its run is gone by the time the answer
     // comes.
     let dialog = owner_scope().expect("a component has a scope");
@@ -536,6 +565,9 @@ pub(crate) fn ExportDialog(
             on_dismiss={on_dismiss}
         >
             <ExporterSettings exporter value edit />
+            <Show value={move || note.with(Option::is_some)}>
+                <Text style=TextStyle::CAPTION @test_id={"export.note"}>{noted}</Text>
+            </Show>
         </DialogBody>
     }
 }

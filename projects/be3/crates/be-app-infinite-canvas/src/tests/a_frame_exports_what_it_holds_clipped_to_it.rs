@@ -1,5 +1,6 @@
 use super::*;
 use be_sdk_beui::beui::clipboard::formats;
+use be_sdk_beui::beui::{Key, Modifiers};
 
 #[test]
 fn a_frame_exports_what_it_holds_clipped_to_it() {
@@ -40,8 +41,24 @@ fn a_frame_exports_what_it_holds_clipped_to_it() {
     ]);
     editor.click(editor.rect_of("infinite-canvas.canvas").center() + Vec2::new(-160.0, -50.0));
 
-    let png = copied_export(&mut editor, "png", formats::PNG);
-    let png = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+    let mut dialog = export_dialog(&mut editor, "png");
+    assert_eq!(
+        dialog.label("export.note"),
+        "1 thing lies on this frame without being in it, and is left out."
+    );
+    dialog.snapshot("a_frame_exports_what_it_holds_clipped_to_it");
+    let exported = copied_export(&mut editor, "png", formats::PNG);
+    editor.key(Key::C, Modifiers::CTRL);
+    let [copied] = &editor.take_copied(formats::PNG)[..] else {
+        panic!("copied once");
+    };
+    for png in [&exported, &copied.data[..]] {
+        shows_the_frame(png);
+    }
+}
+
+fn shows_the_frame(png: &[u8]) {
+    let png = image::load_from_memory_with_format(png, image::ImageFormat::Png)
         .expect("the export is a readable PNG")
         .into_rgba8();
     assert_eq!(png.dimensions(), (400, 400), "the frame at twice its size");
