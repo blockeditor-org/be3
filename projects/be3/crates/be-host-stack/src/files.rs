@@ -1,6 +1,10 @@
 //! What goes into a block from a file and out of one into a file.
 
-use std::{future::Future, pin::Pin, sync::PoisonError};
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::{Arc, PoisonError},
+};
 
 use be_block_client::ClientError;
 use be_block_graph::BlockParent;
@@ -80,7 +84,12 @@ pub fn import_stored(
 ) -> impl Request<Result<Uuid, String>> {
     let mut metadata = be_block_content::BlockMetadata::named(&name);
     metadata.put(&be_block_content::CREATED_BY, created_by.as_ref());
-    let content = in_loop(LoopAsk::of("of stored file"), async move |here| {
+    // It may read the part from the server.
+    let ask = LoopAsk {
+        after: After::Lane,
+        ..LoopAsk::of("of stored file")
+    };
+    let content = in_loop(ask, async move |here| {
         let ctx = (here.peer, here.shared);
         let part = part_of(&stored)?;
         here.replicas.of_stored_file(ctx, &name, part, kind).await
@@ -99,10 +108,17 @@ pub fn import_block_file(
     created_by: Option<String>,
     wanted: impl Fn() -> bool + Send + 'static,
 ) -> impl Request<Result<(Uuid, Uuid), String>> {
-    let file = in_loop(LoopAsk::of("read stored"), async move |here| {
-        let part = part_of(&stored)?;
-        let read = here.peer.read_part(part, 0, part.length()).await;
-        read.map_err(|error| error.to_string())
+    // Read beside the loop, as the part may have to come from the server.
+    let file = from_loop(LoopAsk::of("read stored"), async move |here, reply| {
+        let peer = Arc::clone(here.peer);
+        here.tasks.spawn(async move {
+            let read = async {
+                let part = part_of(&stored)?;
+                let read = peer.read_part(part, 0, part.length()).await;
+                read.map_err(|error| error.to_string())
+            };
+            reply.send(read.await);
+        });
     });
     made(file, wanted, move |file| {
         crate::import(&file, parent, created_by.as_deref())
