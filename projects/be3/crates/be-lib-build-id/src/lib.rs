@@ -186,5 +186,33 @@ fn beside_executable() -> Result<Metadata, String> {
     Metadata::parse(&json)
 }
 
+/// Where a deployment's mirror says what the build its server runs can be downloaded as: a
+/// [`Downloads`], which `./scripts/deploy` writes as it writes the page of them.
+pub const LIVE_DOWNLOADS: &str = "live/downloads.json";
+
+/// The files the Android launcher installs, by their [`Download::name`].
+pub const APP_APK: &str = "be-host-android.apk";
+pub const LAUNCHER_APK: &str = "be-launcher-android.apk";
+
+/// The downloads of a deployed build.
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq, Eq)]
+pub struct Downloads {
+    pub build: String,
+    pub files: Vec<Download>,
+}
+
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq, Eq)]
+pub struct Download {
+    pub name: String,
+    pub size: u64,
+    /// In lower-case hex.
+    pub sha256: String,
+}
+
+/// The directory on the mirror that holds the downloads of `build`, each by its name.
+pub fn downloads_directory(build: &str) -> String {
+    format!("data/{build}/app")
+}
+
 #[cfg(test)]
 mod tests;

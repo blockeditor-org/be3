@@ -6,7 +6,6 @@ import android.content.IntentSender;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.net.Uri;
-import android.os.Bundle;
 import com.be3.beui.BeuiActivity;
 import java.io.File;
 import java.io.FileInputStream;
@@ -14,104 +13,62 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 public final class LauncherActivity extends BeuiActivity {
-    private static final String APP = "com.be3.host.ci";
-    private static final String INSTALLED = "com.be3.launcher.INSTALLED";
+    private static final String ANSWERED = "com.be3.launcher.ANSWERED";
     private static final int COPY_BUFFER_BYTES = 64 * 1024;
-    private static LauncherActivity current;
-
-    @Override
-    protected void onCreate(Bundle state) {
-        current = this;
-        super.onCreate(state);
-    }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (!INSTALLED.equals(intent.getAction())) return;
+        if (!ANSWERED.equals(intent.getAction())) return;
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm != null) {
-                startActivity(confirm);
-                return;
-            }
-        }
-        if (status == PackageInstaller.STATUS_SUCCESS) {
-            nativeInstallFinished(null);
+            if (confirm != null) startActivity(confirm);
+        } else if (status == PackageInstaller.STATUS_SUCCESS) {
+            nativeAnswered(true, null);
+        } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+            nativeAnswered(false, null);
         } else {
-            String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-            nativeInstallFinished(message == null ? "Android did not finish the change" : message);
+            nativeAnswered(false, String.valueOf(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)));
         }
     }
 
-    @Override
-    protected void onDestroy() {
-        if (current == this) current = null;
-        super.onDestroy();
-    }
+    // The launcher calls these from its own threads, each with one text.
 
-    public static String open() {
-        LauncherActivity activity = current;
-        if (activity == null) return "The launcher is not open";
-        Intent intent = activity.getPackageManager().getLaunchIntentForPackage(APP);
-        if (intent == null) return "The app is not installed";
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        activity.runOnUiThread(() -> activity.startActivity(intent));
-        return null;
-    }
-
-    public static boolean installed() {
-        LauncherActivity activity = current;
-        if (activity == null) return false;
+    public String apk(String name) {
         try {
-            activity.getPackageManager().getPackageInfo(APP, 0);
-            return true;
-        } catch (PackageManager.NameNotFoundException error) {
-            return false;
+            return getPackageManager().getApplicationInfo(name, 0).sourceDir;
+        } catch (PackageManager.NameNotFoundException absent) {
+            return null;
         }
     }
 
-    public static String apk() {
-        LauncherActivity activity = current;
-        if (activity == null) return null;
-        return activity.getApplicationInfo().sourceDir;
+    /** The rest answer null, or what went wrong. */
+    public String open(String name) {
+        Intent intent = getPackageManager().getLaunchIntentForPackage(name);
+        if (intent == null) return "The app is not installed.";
+        return start(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
-    public static boolean openUrl(String url) {
-        LauncherActivity activity = current;
-        if (activity == null) return false;
-        activity.runOnUiThread(() -> {
-            try {
-                activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-            } catch (Exception ignored) {}
-        });
-        return true;
+    public String openUrl(String url) {
+        return start(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
     }
 
-    public static String install(String apk) {
-        LauncherActivity activity = current;
-        if (activity == null) return "The launcher is not open";
+    public String install(String apk) {
         try {
-            activity.installPackage(new File(apk));
+            installPackage(new File(apk));
             return null;
         } catch (Exception error) {
             return "Could not install it: " + error;
         }
     }
 
-    public static String uninstall() {
-        LauncherActivity activity = current;
-        if (activity == null) return "The launcher is not open";
-        if (!installed()) {
-            nativeInstallFinished(null);
-            return null;
-        }
+    private String start(Intent intent) {
         try {
-            activity.getPackageManager().getPackageInstaller().uninstall(APP, activity.finished());
+            startActivity(intent);
             return null;
         } catch (Exception error) {
-            return "Could not remove the app: " + error;
+            return "Could not open it: " + error;
         }
     }
 
@@ -128,16 +85,16 @@ public final class LauncherActivity extends BeuiActivity {
                 while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
                 session.fsync(out);
             }
-            session.commit(finished());
+            session.commit(answer());
         }
     }
 
-    private IntentSender finished() {
-        Intent intent = new Intent(this, LauncherActivity.class).setAction(INSTALLED);
+    private IntentSender answer() {
+        Intent intent = new Intent(this, LauncherActivity.class).setAction(ANSWERED);
         PendingIntent pending = PendingIntent.getActivity(this, 0, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
         return pending.getIntentSender();
     }
 
-    private static native void nativeInstallFinished(String error);
+    private static native void nativeAnswered(boolean installed, String error);
 }

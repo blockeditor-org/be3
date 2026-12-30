@@ -12,8 +12,7 @@ use beui_host::native::build;
 fn the_image_viewer_keeps_its_close_button_on_a_narrow_screen() {
     let viewport = Vec2::new(320.0, 200.0);
     let document = build(|| {
-        let position =
-            create_memo(|| "Image 3 of 12 · the arrow keys move between them".to_owned());
+        let position = create_memo(|| "Image 3 of 12".to_owned());
         let step = |label: &'static str| Action::new(label, label, || {}).detached();
         view! {
             <beui::styled::Root>

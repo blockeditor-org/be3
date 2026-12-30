@@ -121,7 +121,7 @@ order tabs were shown, history, what is unlocked, bars and compact sizes. Not sa
 switch in progress, fullscreen, window snaps, hidden windows and dock dialogs.
 
 **Documents.** A tab's key names the tab, not what it shows. Lists that open what they name into
-tabs (the demo's catalog, be-launcher's pull requests) use `DockDocuments` with `DockDocumentTabs`
+tabs (the demo's catalog) use `DockDocuments` with `DockDocumentTabs`
 and `DockDocumentBody`, which reuse the last-shown slot (unless Ctrl/Cmd asks for a new one) and
 rebuild a body only when its document changes.
 

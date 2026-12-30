@@ -3,7 +3,6 @@ use beui::icons::{ICON_EXTERNAL_LINK, ICON_GIT_COMMIT_HORIZONTAL, ICON_REFRESH_C
 use beui::reactive::*;
 use beui::styled::*;
 
-use crate::actions::{Actions, Notes};
 use crate::github::{Entry, InlineComment, Person, PullRequest, State, Tone};
 use crate::markdown::Block;
 use crate::model::{Loaded, Model};
@@ -29,34 +28,44 @@ pub(crate) fn Detail(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
     provide_context(Shown(
         pull_request.with_untracked(|pull_request| pull_request.number),
     ));
+    let timeline = model.timeline(&pull_request.get_untracked());
+    let loading = create_memo(move || timeline.get() == Loaded::Loading);
+    let error = create_memo(move || match timeline.get() {
+        Loaded::Failed(error) => error,
+        _ => String::new(),
+    });
+    let entries = create_memo(move || match timeline.get() {
+        Loaded::Ready(entries) => entries,
+        _ => Vec::new(),
+    });
+    let keys = create_memo(move || (0..entries.get().len()).collect::<Vec<_>>());
     view! {
-        <PullRequestView model={model} pull_request={pull_request} />
-    }
-}
-
-#[cfg(target_os = "android")]
-pub(crate) fn placeholder(number: u64) -> PullRequest {
-    PullRequest {
-        number,
-        title: String::new(),
-        state: State::Open,
-        author: Person {
-            login: String::new(),
-            avatar: String::new(),
-        },
-        branch: String::new(),
-        head_sha: String::new(),
-        same_repository: true,
-        labels: Vec::new(),
-        created: 0,
-        updated: 0,
-        url: String::new(),
-        body: String::new(),
+        <SelectableText child_grow=1.0>
+            <Scroll>
+                <Frame padding={Padding::horizontal(PADDING).bottom(PADDING)}>
+                    <List spacing=Space::None>
+                        <Head model pull_request />
+                        <Show value={loading}>
+                            <LoadingState label="Loading the conversation" />
+                        </Show>
+                        <Show value={move || !error.with(String::is_empty)}>
+                            <Text color=TextColor::Danger>{error}</Text>
+                        </Show>
+                        <ForEach value={keys}>|index: usize| {
+                            let entry = create_memo(move || entries.get().get(index).cloned());
+                            view! {
+                                <TimelineEntry model={model} entry />
+                            }
+                        }</ForEach>
+                    </List>
+                </Frame>
+            </Scroll>
+        </SelectableText>
     }
 }
 
 #[component]
-fn PullRequestView(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
+fn Head(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
     let title = create_memo(move || {
         let pull_request = pull_request.get();
         format!("{} #{}", pull_request.title, pull_request.number)
@@ -77,84 +86,33 @@ fn PullRequestView(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
         )
     });
     let labels = create_memo(move || pull_request.get().labels);
-    let checked_out = create_memo(move || model.current(&pull_request.get()));
-    let timeline = model.timeline(&pull_request.get_untracked());
-    let loading = create_memo(move || timeline.get() == Loaded::Loading);
-    let error = create_memo(move || match timeline.get() {
-        Loaded::Failed(error) => error,
-        _ => String::new(),
-    });
-    let entries = create_memo(move || match timeline.get() {
-        Loaded::Ready(entries) => entries,
-        _ => Vec::new(),
-    });
-    let keys = create_memo(move || (0..entries.get().len()).collect::<Vec<_>>());
     let open = move || model.open(&pull_request.get_untracked().url);
     let refresh = move || model.refresh_timeline(&pull_request.get_untracked());
     view! {
-        <SelectableText child_grow=1.0>
-            <List spacing=Space::None>
-                <Frame padding={Padding::symmetric(PADDING, Space::Xs)}>
-                    <List spacing=SPACING>
-                        <Text size=TextSize::Xl>{title}</Text>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                            <StateBadge state />
-                            <ListItem grow=1.0>
-                                <Text style=TextStyle::CAPTION>{summary}</Text>
-                            </ListItem>
-                        </List>
-                        <Show
-                            value={move || labels.with(|labels| !labels.is_empty()) || checked_out.get()}
-                        >
-                            <Labels labels={labels} checked_out={checked_out} />
-                        </Show>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                            <Actions
-                                model={model}
-                                pull_request={pull_request}
-                                timeline={timeline}
-                            />
-                            <Button
-                                label="Open on GitHub"
-                                glyph=ICON_EXTERNAL_LINK
-                                on_click={open}
-                            />
-                            <Spacer />
-                            <Button
-                                icon_only=true
-                                glyph=ICON_REFRESH_CW
-                                label="Reload the conversation"
-                                on_click={refresh}
-                            />
-                        </List>
-                        <Notes model={model} pull_request={pull_request} timeline={timeline} />
-                        <Separator />
-                        <Show value={loading}>
-                            <LoadingState label="Loading the conversation" />
-                        </Show>
-                        <Show value={move || !error.with(String::is_empty)}>
-                            <Text color=TextColor::Danger>{error}</Text>
-                        </Show>
-                    </List>
-                </Frame>
-                <ListItem grow=1.0>
-                    <Scroll>
-                        <Frame
-                            padding={Padding::horizontal(PADDING).top(Space::Md).bottom(PADDING)}
-                        >
-                            <List spacing=Space::None>
-                                <ForEach value={keys}>|index: usize| {
-                                    let entry = create_memo(move || entries.get().get(index).cloned());
-                                    view! {
-                                        <TimelineEntry model={model} entry />
-                                    }
-                                }</ForEach>
-                            </List>
-                        </Frame>
-                    </Scroll>
-                </ListItem>
+        <Frame padding={Padding::ZERO.bottom(SPACING)}>
+            <List spacing=SPACING>
+                <Text style=TextStyle::TITLE>{title}</Text>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <StateBadge state />
+                    <ListItem grow=1.0>
+                        <Text style=TextStyle::CAPTION>{summary}</Text>
+                    </ListItem>
+                </List>
+                <Show value={move || labels.with(|labels| !labels.is_empty())}>
+                    <Labels labels={labels} />
+                </Show>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <Button label="Open on GitHub" glyph=ICON_EXTERNAL_LINK on_click={open} />
+                    <Spacer />
+                    <Button
+                        icon_only=true
+                        glyph=ICON_REFRESH_CW
+                        label="Reload the conversation"
+                        on_click={refresh}
+                    />
+                </List>
             </List>
-        </SelectableText>
+        </Frame>
     }
 }
 
@@ -285,10 +243,8 @@ fn InlineCommentView(model: Model, comment: InlineComment) -> NodeId {
             padding={Padding::symmetric(Space::Md, Space::Md)}
         >
             <List spacing=Space::Sm>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                    <Text style=TextStyle::CODE>{location}</Text>
-                    <Text style=TextStyle::CAPTION>{author}</Text>
-                </List>
+                <Text style=TextStyle::CAPTION>{author}</Text>
+                <Text style=TextStyle::CODE>{location}</Text>
                 <Blocks model blocks={body} />
             </List>
         </Frame>

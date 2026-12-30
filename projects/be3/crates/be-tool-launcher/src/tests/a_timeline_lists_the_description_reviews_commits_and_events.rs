@@ -11,8 +11,6 @@ fn a_timeline_lists_the_description_reviews_commits_and_events() {
             avatar: String::new(),
         },
         branch: "ada/change".to_owned(),
-        head_sha: "abc".to_owned(),
-        same_repository: true,
         labels: Vec::new(),
         created: 0,
         updated: 0,
@@ -68,5 +66,4 @@ fn a_timeline_lists_the_description_reviews_commits_and_events() {
             when: 0,
         }
     );
-    assert!(branch_deleted(&entries));
 }

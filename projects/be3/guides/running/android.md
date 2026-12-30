@@ -21,11 +21,30 @@ storage. These variants install side by side:
 | `:android` (local) | `com.be3.host.dev` | be-host (Dev) |
 | `:android-dist` (CI and the build helper) | `com.be3.host.ci` | be-host (CI) |
 | `:android-release` (deploy) | `com.be3.host` | be-host |
+| be-tool-launcher's `:android` (local) | `com.be3.launcher.dev` | be3 launcher (Dev) |
+| be-tool-launcher's `:android-release` (deploy) | `com.be3.launcher` | be3 launcher |
 
-Deploy can override its id and label with `-c be3.android_id=ID` and `-c be3.android_label=LABEL`.
+Every APK has version code 1: Android installs one over an installed one of the same code and key,
+and refuses only a lower code.
+
+Deploy can override be-host's id and label with `-c be3.android_id=ID` and `-c be3.android_label=LABEL`.
 The Java activity remains `com.be3.host.MainActivity` in all variants; it is
 independent of the installed package id. The bundle's JSON `program_id` does not
 select the Android package or storage directory.
+
+## The launcher
+
+projects/be3/crates/be-tool-launcher is the app that installs and updates be-host on a phone. It
+reads `live/downloads.json` on the mirror, which `./scripts/deploy` writes, downloads the APK it
+names, checks its hash and hands it to Android, which asks the person. It says so when another
+build of the app, or of the launcher itself, is deployed. Which build is installed it tells by the
+hash of the installed APK, which Android keeps byte for byte, so a deployment signs the launcher
+without a `build-info.json`: a launcher that did not change is the same file. Beside that it lists
+the repository's pull requests and shows each one's conversation, read from GitHub without an
+account (60 requests an hour), so it asks once for the list, again when the person says so or
+comes back after ten minutes. `:native` and `:dev` run it on a desktop to look at it, where it
+installs nothing. What it asks of the network and the phone goes through its `Http` and `Device`
+traits, which its tests answer.
 
 ## Starting it
 

@@ -1,16 +1,17 @@
+use std::collections::HashMap;
+use std::fs::File;
 use std::path::{Path, PathBuf};
-#[cfg(not(target_os = "android"))]
-use std::process::{Child, Command};
-#[cfg(not(target_os = "android"))]
-use std::sync::Mutex;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 
+use be_lib_sha256::sha256_read;
 use be_lib_window_system::app::Waker;
 
-use crate::github::{Entry, Filter, GitHub, PullRequest, download};
-use crate::runs;
+use crate::apps::{self, App};
+use crate::device::Device;
+use crate::github::{self, Entry, Filter, PullRequest};
+use crate::net::Http;
 
 const MAX_IMAGE_WIDTH: u32 = 1200;
 
@@ -21,33 +22,51 @@ pub(crate) struct Pixels {
 }
 
 pub(crate) enum Event {
-    Connected(Result<String, String>),
     PullRequests(Filter, Result<Vec<PullRequest>, String>),
     Timeline(u64, Result<Vec<Entry>, String>),
     Image(String, Result<Pixels, String>),
-    Run(runs::Event),
+    Apps(apps::Event),
 }
 
+/// What the launcher does beside its frames: each task runs on a thread of its own and sends the
+/// event it ends in, which wakes the window.
 #[derive(Clone)]
 pub(crate) struct Tasks {
     root: PathBuf,
+    http: Arc<dyn Http>,
+    device: Arc<dyn Device>,
     sender: Sender<Event>,
     waker: Arc<OnceLock<Waker>>,
-    github: Arc<OnceLock<Result<GitHub, String>>>,
+    hashed: Arc<Mutex<HashMap<PathBuf, String>>>,
 }
 
 impl Tasks {
-    pub(crate) fn new(root: PathBuf, sender: Sender<Event>) -> Self {
+    pub(crate) fn new(
+        root: PathBuf,
+        http: Arc<dyn Http>,
+        device: Arc<dyn Device>,
+        sender: Sender<Event>,
+    ) -> Self {
         Self {
             root,
+            http,
+            device,
             sender,
-            waker: Arc::new(OnceLock::new()),
-            github: Arc::new(OnceLock::new()),
+            waker: Arc::default(),
+            hashed: Arc::default(),
         }
     }
 
     pub(crate) fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub(crate) fn http(&self) -> &dyn Http {
+        &*self.http
+    }
+
+    pub(crate) fn device(&self) -> &dyn Device {
+        &*self.device
     }
 
     pub(crate) fn set_waker(&self, waker: Waker) {
@@ -62,34 +81,42 @@ impl Tasks {
     }
 
     pub(crate) fn background(&self, work: impl FnOnce(&Tasks) -> Event + Send + 'static) {
+        self.background_if(|tasks| Some(work(tasks)));
+    }
+
+    pub(crate) fn background_if(
+        &self,
+        work: impl FnOnce(&Tasks) -> Option<Event> + Send + 'static,
+    ) {
         let tasks = self.clone();
         thread::spawn(move || {
-            let event = work(&tasks);
-            tasks.send(event);
+            if let Some(event) = work(&tasks) {
+                tasks.send(event);
+            }
         });
     }
 
-    pub(crate) fn github(&self) -> Result<&GitHub, String> {
-        self.github
-            .get_or_init(GitHub::connect)
-            .as_ref()
-            .map_err(Clone::clone)
-    }
-
-    pub(crate) fn connect(&self) {
-        self.background(|tasks| {
-            Event::Connected(tasks.github().map(|github| github.repository().full_name()))
+    /// The hash of the APK of each app that is installed. Android installs each APK at a path of its
+    /// own, so one read before is not read again.
+    pub(crate) fn installed(&self) -> HashMap<App, String> {
+        let mut hashed = self.hashed.lock().unwrap_or_else(PoisonError::into_inner);
+        let found = App::ALL.into_iter().filter_map(|app| {
+            let apk = self.device.apk(app.package())?;
+            if let Some(sha256) = hashed.get(&apk) {
+                return Some((app, sha256.clone()));
+            }
+            // One that cannot be read counts as another build than any deployed.
+            let read = File::open(&apk).and_then(sha256_read);
+            let sha256 = read.map(|(sha256, _)| sha256).unwrap_or_default();
+            hashed.insert(apk, sha256.clone());
+            Some((app, sha256))
         });
+        found.collect()
     }
 
     pub(crate) fn list(&self, filter: Filter) {
         self.background(move |tasks| {
-            Event::PullRequests(
-                filter,
-                tasks
-                    .github()
-                    .and_then(|github| github.pull_requests(filter)),
-            )
+            Event::PullRequests(filter, github::pull_requests(tasks.http(), filter))
         });
     }
 
@@ -97,16 +124,14 @@ impl Tasks {
         self.background(move |tasks| {
             Event::Timeline(
                 pull_request.number,
-                tasks
-                    .github()
-                    .and_then(|github| github.timeline(&pull_request)),
+                github::timeline(tasks.http(), &pull_request),
             )
         });
     }
 
     pub(crate) fn image(&self, url: String) {
-        self.background(move |_| {
-            let pixels = download(&url, None).and_then(|bytes| decode(&bytes));
+        self.background(move |tasks| {
+            let pixels = github::download(tasks.http(), &url).and_then(|bytes| decode(&bytes));
             Event::Image(url, pixels)
         });
     }
@@ -135,74 +160,4 @@ fn decode(bytes: &[u8]) -> Result<Pixels, String> {
         height: rgba.height(),
         rgba: rgba.into_raw(),
     })
-}
-
-#[cfg(not(target_os = "android"))]
-static STARTED: Mutex<Option<Child>> = Mutex::new(None);
-
-#[cfg(not(target_os = "android"))]
-pub(crate) fn start(program: &Path) -> Result<(), String> {
-    let mut started = STARTED
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(mut previous) = started.take() {
-        let _ = previous.kill();
-        let _ = previous.wait();
-    }
-    let child = command(program)
-        .current_dir(program.parent().unwrap_or(Path::new(".")))
-        .spawn()
-        .map_err(|error| format!("could not start {}: {error}", program.display()))?;
-    *started = Some(child);
-    Ok(())
-}
-
-#[cfg(not(target_os = "android"))]
-pub(crate) fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
-    let mut command = Command::new(program);
-    for variable in beui_host::native::environment::VARIABLES {
-        command.env_remove(variable);
-    }
-    #[cfg(windows)]
-    {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
-    }
-    command
-}
-
-#[cfg(not(target_os = "android"))]
-pub(crate) fn capture(program: &str, args: &[&str]) -> Result<String, String> {
-    let output = command(program)
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|error| format!("{program}: {error}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "{program} failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
-#[cfg(target_os = "android")]
-pub(crate) fn open_url(url: &str) {
-    crate::android::open_url(url);
-}
-
-#[cfg(not(target_os = "android"))]
-pub(crate) fn open_url(url: &str) {
-    #[cfg(target_os = "macos")]
-    let spawned = command("open").arg(url).spawn();
-    #[cfg(windows)]
-    let spawned = command("rundll32")
-        .args(["url.dll,FileProtocolHandler", url])
-        .spawn();
-    #[cfg(not(any(target_os = "macos", windows)))]
-    let spawned = command("xdg-open").arg(url).spawn();
-    if let Err(error) = spawned {
-        eprintln!("could not open {url}: {error}");
-    }
 }

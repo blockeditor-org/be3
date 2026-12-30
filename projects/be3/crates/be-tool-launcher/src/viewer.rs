@@ -76,7 +76,7 @@ pub(crate) fn ImageViewer(model: Model) -> NodeId {
                         <ViewerBar
                             position={move || match model.viewer.get() {
                                 Some(viewer) => format!(
-                                    "Image {} of {} · the arrow keys move between them",
+                                    "Image {} of {}",
                                     viewer.index + 1,
                                     viewer.images.len()
                                 ),
@@ -142,8 +142,8 @@ fn ImageStage(picture: Memo<Option<Image>>) -> NodeId {
     let zoomed = create_memo(move || actual.get() && shrunk.get());
     let hint = create_memo(move || {
         match (zoomed.get(), shrunk.get()) {
-            (true, _) => "100% · click to fit it to the window",
-            (false, true) => "Scaled down to fit · click for 100%",
+            (true, _) => "100% · press to fit it to the screen",
+            (false, true) => "Scaled down to fit · press for 100%",
             (false, false) => "100%",
         }
         .to_owned()

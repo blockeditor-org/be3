@@ -65,8 +65,8 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
   watch a document paint (the paint verifier, the inspector's flashes), which beui-core reaches
   only through hooks. `beui-text-layout` holds shaped text (`Galley`) and line breaking over
   runs of many styles (`rich::RichLayout`), shaped through a caller's `Shaper`.
-- `be-tool-*`: build, test and developer tools: `be-tool-cli` (`be`), `be-tool-launcher` (runs
-  any pull request on Android or the desktop), `be-tool-paint-review` (the page for reviewing a
+- `be-tool-*`: build, test and developer tools: `be-tool-cli` (`be`), `be-tool-launcher` (the
+  Android app that installs be-host: projects/be3/guides/running/android.md, The launcher), `be-tool-paint-review` (the page for reviewing a
   pull request's paintings), and those that know be3's code (`be-tool-fix-rust-source`,
   `be-tool-local`, `be-tool-paint-compare`, `be-tool-drive`,
   `be-tool-replay`, `be-tool-frozen`). The rest are the build's, in

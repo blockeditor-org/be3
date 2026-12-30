@@ -1,51 +1,48 @@
-mod actions;
 #[cfg(target_os = "android")]
 mod android;
-mod builds;
+mod apps;
 mod detail;
+mod device;
 mod github;
-mod helper;
 mod markdown;
 mod model;
 mod net;
-mod pane;
-mod runs;
 mod tasks;
 mod time;
 mod view;
 mod viewer;
-#[cfg(not(target_os = "android"))]
-mod workspace;
 
 #[cfg(test)]
 mod tests;
 
-#[cfg(not(target_os = "android"))]
-use std::error::Error;
+use std::sync::mpsc::Receiver;
 
-use beui::styled::*;
-use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, channel};
-
-use be_lib_window_system::app::Setup;
+use be_lib_window_system::app::{Lifecycle, Setup};
 use beui::Rect;
-use beui::native::Document;
-use beui::native::{Context, Program};
+use beui::native::{Context, Document, Program};
 use beui::reactive::*;
-
+use beui::styled::*;
 use beui_host::native::build;
+
 use model::Model;
-use pane::{Pane, Session};
-use runs::Runs;
 use tasks::{Event, Tasks};
 use view::Launcher;
 
+/// Runs the launcher on this machine, where it installs nothing, to look at it and drive it.
 #[cfg(not(target_os = "android"))]
-pub fn run() -> Result<(), Box<dyn Error>> {
-    let launcher = LauncherProgram::new(runs::cache_directory())?;
+pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    use std::sync::{Arc, mpsc};
+
+    let (sender, events) = mpsc::channel();
+    let tasks = Tasks::new(
+        std::env::temp_dir().join("be3-launcher"),
+        Arc::new(net::Network),
+        Arc::new(device::Desktop),
+        sender,
+    );
     beui_host_window::block_on(beui_host_window::run_program(
         beui_host_window::RunOptions::default(),
-        launcher,
+        LauncherProgram::new(tasks, events),
     ))
 }
 
@@ -57,20 +54,10 @@ struct LauncherProgram {
 }
 
 impl LauncherProgram {
-    fn new(root: PathBuf) -> Result<Self, String> {
-        let (sender, events) = channel();
-        let tasks = Tasks::new(root, sender);
-        let session = Session::new()?;
-        Ok(Self::with(tasks, events, move |tasks| {
-            let runs = Runs::new(tasks.clone(), Pane::new(session));
-            Model::new(tasks, runs)
-        }))
-    }
-
-    fn with(tasks: Tasks, events: Receiver<Event>, model: impl FnOnce(Tasks) -> Model) -> Self {
+    fn new(tasks: Tasks, events: Receiver<Event>) -> Self {
         let mut exported = None;
         let document = build(|| {
-            let model = model(tasks.clone());
+            let model = Model::new(tasks.clone());
             exported = Some(model);
             view! {
                 <Root title="be3 launcher">
@@ -79,25 +66,13 @@ impl LauncherProgram {
             }
         });
         let model = exported.expect("build ran the view");
-        model.start();
+        model.refresh();
         Self {
             document,
             model,
             tasks,
             events,
         }
-    }
-
-    fn receive(&mut self) {
-        let events: Vec<Event> = self.events.try_iter().collect();
-        if events.is_empty() {
-            return;
-        }
-        let model = self.model;
-        for event in events {
-            model.receive(event);
-        }
-        model.runs.pane.refresh();
     }
 }
 
@@ -107,7 +82,17 @@ impl Program for LauncherProgram {
     }
 
     fn update(&mut self, context: &Context, rect: Rect) {
-        self.receive();
+        for event in self.events.try_iter() {
+            self.model.receive(event);
+        }
         self.document.show(context, rect);
+    }
+
+    fn lifecycle(&mut self, change: Lifecycle) {
+        match change {
+            Lifecycle::Background { .. } => self.model.seen(false),
+            Lifecycle::Foreground => self.model.seen(true),
+            Lifecycle::Focused | Lifecycle::NetworkChanged => {}
+        }
     }
 }

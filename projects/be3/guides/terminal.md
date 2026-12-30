@@ -17,8 +17,8 @@ that need a real terminal on a real machine, such as `claude`, from inside be-ho
   `be_block_type_host::Replicas` be-host's peer runs, attached as an editor of its own. It needs
   a tokio `LocalSet`.
 - `projects/be3/crates/be-tool-terminal-emulator`: the emulator (be-lib-ghostty-vt fed the PTY's bytes, read
-  back as `TerminalLine`s) and the key, paste and wheel encoders. The host and be-launcher's
-  build output use it; viewers never do.
+  back as `TerminalLine`s) and the key, paste and wheel encoders. The host uses it;
+  viewers never do.
 - `projects/be3/crates/be-lib-ghostty-vt`: the Ghostty bindings. `struct_layouts_match_the_library` checks
   every bound struct against the library's own type description.
 - `projects/be3/crates/be-sdk-terminal`: `TerminalView`, which draws lines and maps beui keys to

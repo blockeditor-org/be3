@@ -1,104 +1,39 @@
-use beui::icons::Glyph;
-#[cfg(target_os = "android")]
-use beui::icons::ICON_ARROW_LEFT;
 use beui::icons::{
-    ICON_CIRCLE_X, ICON_FILE, ICON_MERGE, ICON_REFRESH_CW, ICON_SCAN_SEARCH, ICON_SEARCH,
-    ICON_SPLIT,
+    Glyph, ICON_ARROW_LEFT, ICON_CIRCLE_X, ICON_DOWNLOAD, ICON_EXTERNAL_LINK, ICON_FILE,
+    ICON_MERGE, ICON_REFRESH_CW, ICON_SPLIT,
 };
-use beui::native::Document;
-use beui::native::with_document;
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{Color32, NodeId};
+use beui::{Align, Color32, Direction, NodeId, TextAlign};
 
-use crate::actions::MainActions;
-#[cfg(target_os = "android")]
-use crate::detail::{Detail, placeholder};
+use crate::apps::{App, Apps, Stage, Standing};
+use crate::detail::Detail;
 use crate::github::{Filter, Label, PullRequest, State};
 use crate::model::{Loaded, Model};
 use crate::time::{now, relative};
 use crate::viewer::ImageViewer;
-#[cfg(not(target_os = "android"))]
-use crate::workspace::Workspace;
-use beui::TextAlign;
-use beui::{Align, Direction};
 
-#[cfg(not(target_os = "android"))]
-const SIDEBAR_WIDTH: f32 = 380.0;
 pub(crate) const PADDING: Space = Space::Xl;
-const SPACING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Xs;
 pub(crate) const MERGED: Color32 = Color32::from_rgb(163, 113, 247);
-#[cfg(not(target_os = "android"))]
-const CURRENT: &str = "last run";
-#[cfg(target_os = "android")]
-const CURRENT: &str = "installed";
+const MEGABYTE: f64 = 1_000_000.0;
 
-#[cfg(target_os = "android")]
 #[component]
 pub(crate) fn Launcher(model: Model) -> NodeId {
-    let listing = create_memo(move || model.opened.with(Vec::is_empty));
-    let opened = create_memo(move || {
-        model.opened.with(|opened| {
-            opened
-                .iter()
-                .map(|pull_request| pull_request.number)
-                .collect::<Vec<u64>>()
-        })
-    });
+    let listing = create_memo(move || model.opened.with(Option::is_none));
     view! {
         <List spacing=Space::None>
             <KeepAlive>
                 <Show
                     value={listing}
-                    fallback={move || {
-                        // It slides in once it is there.
-                        let slide = ComponentRef::<BackSlideApi>::new();
-                        create_effect(move || slide.get().arrive());
-                        view! {
-                            <ListItem grow=1.0>
-                                <BackSlide
-                                    api=slide
-                                    on_back={move || model.deselect()}
-                                    behind={move || view! {
-                                        <KeptSidebar model />
-                                    }}
-                                >
-                                    <List spacing=Space::None>
-                                        <Frame padding={Padding::symmetric(Space::Md, Space::Xs)}>
-                                            <Button
-                                                icon_only=true
-                                                glyph=ICON_ARROW_LEFT
-                                                label="Back to the pull requests"
-                                                on_click={move || {
-                                                    slide.get().go_back();
-                                                }}
-                                            />
-                                        </Frame>
-                                        <ForEach value={opened}>|number: u64| {
-                                            let pull_request = create_memo(move || {
-                                                model.opened.with(|opened| {
-                                                    opened
-                                                        .iter()
-                                                        .find(|pull_request| pull_request.number == number)
-                                                        .cloned()
-                                                        .unwrap_or_else(|| placeholder(number))
-                                                })
-                                            });
-                                            view! {
-                                                <ListItem grow=1.0>
-                                                    <Detail model={model} pull_request />
-                                                </ListItem>
-                                            }
-                                        }</ForEach>
-                                    </List>
-                                </BackSlide>
-                            </ListItem>
-                        }
+                    fallback={move || view! {
+                        <ListItem grow=1.0>
+                            <Reader model />
+                        </ListItem>
                     }}
                 >
                     <ListItem grow=1.0>
-                        <KeptSidebar model />
+                        <KeptHome model />
                     </ListItem>
                 </Show>
             </KeepAlive>
@@ -107,46 +42,184 @@ pub(crate) fn Launcher(model: Model) -> NodeId {
     }
 }
 
-/// The list of pull requests, one and the same as the page shown and as the page behind an open
-/// one, so it keeps its scroll and its filter.
-#[cfg(target_os = "android")]
+/// The pull request that is open, over the page it was opened from.
 #[component]
-fn KeptSidebar(model: Model) -> NodeId {
+fn Reader(model: Model) -> NodeId {
+    let first = model.opened.get_untracked();
+    let first = first.expect("it is shown while a pull request is open");
+    // What it shows stays as it closes.
+    let pull_request = create_memo(move || model.opened.get().unwrap_or_else(|| first.clone()));
+    let slide = ComponentRef::<BackSlideApi>::new();
+    create_effect(move || slide.get().arrive());
+    view! {
+        <BackSlide
+            api=slide
+            on_back={move || model.deselect()}
+            behind={move || view! {
+                <KeptHome model />
+            }}
+        >
+            <List spacing=Space::None>
+                <Frame padding={Padding::symmetric(Space::Md, Space::Xs)}>
+                    <List direction=Direction::Horizontal spacing=Space::None>
+                        <Button
+                            icon_only=true
+                            glyph=ICON_ARROW_LEFT
+                            label="Back to the pull requests"
+                            @test_id="launcher.back"
+                            on_click={move || {
+                                slide.get().go_back();
+                            }}
+                        />
+                        <Spacer />
+                    </List>
+                </Frame>
+                <ListItem grow=1.0>
+                    <Detail model={model} pull_request />
+                </ListItem>
+            </List>
+        </BackSlide>
+    }
+}
+
+/// The launcher's first page, one and the same as the page shown and as the page behind an open
+/// pull request, so it keeps its scroll and its filter.
+#[component]
+fn KeptHome(model: Model) -> NodeId {
     view! {
         <Kept>
-            <Sidebar model={model} />
+            <Home model={model} />
         </Kept>
     }
 }
 
-#[cfg(not(target_os = "android"))]
 #[component]
-pub(crate) fn Launcher(model: Model) -> NodeId {
+fn Home(model: Model) -> NodeId {
+    let apps = model.apps;
+    let error = create_memo(move || match apps.deployed.get() {
+        Loaded::Failed(error) => format!("What is deployed is not known. {error}"),
+        _ => String::new(),
+    });
+    let behind =
+        create_memo(move || apps.standing(App::Launcher) == Standing::Installed { behind: true });
     view! {
-        <List direction=Direction::Horizontal spacing=Space::None>
-            <ListItem length=SIDEBAR_WIDTH>
-                <Frame fill=ColorRole::Surface>
-                    <Sidebar model={model} />
-                </Frame>
-            </ListItem>
-            <Separator direction=Direction::Vertical />
-            <ListItem grow=1.0>
-                <Frame>
-                    <Workspace model />
-                </Frame>
-            </ListItem>
-            <ImageViewer model={model} />
-        </List>
+        <Page title="be3 launcher">
+            <Section grouped=true>
+                <Show value={behind}>
+                    <AppRow apps app=App::Launcher label="A newer launcher" />
+                </Show>
+                <AppRow apps app=App::Host label="be-host" />
+            </Section>
+            <Show value={move || !error.with(String::is_empty)}>
+                <Text color=TextColor::Danger>{error}</Text>
+            </Show>
+            <PullRequests model />
+        </Page>
     }
 }
 
+/// An app as it is installed and deployed, and what can be done about it.
 #[component]
-fn Sidebar(model: Model) -> NodeId {
-    let repository = create_memo(move || match model.repository.get() {
-        Loaded::Loading => "Connecting to GitHub".to_owned(),
-        Loaded::Ready(name) => name,
-        Loaded::Failed(error) => error,
+fn AppRow(apps: Apps, app: App, label: &'static str) -> NodeId {
+    let standing = create_memo(move || apps.standing(app));
+    let download = create_memo(move || apps.download(app));
+    let work = create_memo(move || {
+        let work = apps.work.get().filter(|work| work.app == app);
+        work.map(|work| work.stage)
     });
+    let busy = create_memo(move || {
+        apps.work.with(|work| {
+            work.as_ref()
+                .is_some_and(|work| work.app != app || !matches!(work.stage, Stage::Installing(_)))
+        })
+    });
+    let caption = create_memo(move || {
+        let size = download.get().map(|download| megabytes(download.size));
+        match (work.get(), standing.get(), size) {
+            (Some(Stage::Downloading { done, total }), _, _) => {
+                format!("Downloading {} of {}", megabytes(done), megabytes(total))
+            }
+            (Some(Stage::Waiting(_) | Stage::Installing(_)), _, _) => {
+                "Waiting for Android to install it".to_owned()
+            }
+            (None, Standing::Looking, _) => String::new(),
+            (None, Standing::Absent, Some(size)) => format!("Not installed · {size}"),
+            (None, Standing::Absent, None) => "Not installed".to_owned(),
+            (None, Standing::Installed { behind: true }, Some(size)) => match app {
+                App::Host => format!("Another build is deployed · {size}"),
+                App::Launcher => format!("{size}. The launcher closes as Android replaces it."),
+            },
+            (None, Standing::Installed { .. }, Some(_)) => "The deployed build".to_owned(),
+            (None, Standing::Installed { .. }, None) => "Installed".to_owned(),
+        }
+    });
+    let progress = create_memo(move || match work.get() {
+        Some(Stage::Downloading { done, total }) => Some(done as f32 / total.max(1) as f32),
+        _ => None,
+    });
+    let problem = create_memo(move || match apps.problem.get() {
+        Some((failed, problem)) if failed == app => problem,
+        _ => String::new(),
+    });
+    let install = create_memo(move || match standing.get() {
+        Standing::Absent if download.with(Option::is_some) => Some("Install"),
+        Standing::Installed { behind: true } => Some("Update"),
+        _ => None,
+    });
+    let opens = create_memo(move || {
+        app != App::Launcher && matches!(standing.get(), Standing::Installed { .. })
+    });
+    view! {
+        <Frame padding=PADDING>
+            <List spacing=Space::Md>
+                <List spacing=ROW_SPACING>
+                    <Text style=TextStyle::HEADING>{label}</Text>
+                    <Text
+                        style=TextStyle::CAPTION
+                        @test_id={format!("launcher.{}.caption", app.package())}
+                    >
+                        {caption}
+                    </Text>
+                </List>
+                <Show value={move || progress.with(Option::is_some)}>
+                    <Progress value={progress} label="Download" />
+                </Show>
+                <Show value={move || !problem.with(String::is_empty)}>
+                    <Text color=TextColor::Danger>{problem}</Text>
+                </Show>
+                <Show value={move || install.get().is_some() || opens.get()}>
+                    <List direction=Direction::Horizontal spacing=Space::Md>
+                        <Show value={move || install.get().is_some()}>
+                            <Button
+                                label={move || install.get().unwrap_or_default().to_owned()}
+                                glyph=ICON_DOWNLOAD
+                                role=ButtonRole::Primary
+                                disabled={busy}
+                                @test_id={format!("launcher.{}.install", app.package())}
+                                on_click={move || apps.install(app)}
+                            />
+                        </Show>
+                        <Show value={opens}>
+                            <Button
+                                label="Open"
+                                glyph=ICON_EXTERNAL_LINK
+                                @test_id={format!("launcher.{}.open", app.package())}
+                                on_click={move || apps.open(app)}
+                            />
+                        </Show>
+                    </List>
+                </Show>
+            </List>
+        </Frame>
+    }
+}
+
+fn megabytes(bytes: u64) -> String {
+    format!("{:.0} MB", bytes as f64 / MEGABYTE)
+}
+
+#[component]
+fn PullRequests(model: Model) -> NodeId {
     let loading = create_memo(move || model.listing.get() == Loaded::Loading);
     let error = create_memo(move || match model.listing.get() {
         Loaded::Failed(error) => error,
@@ -166,33 +239,10 @@ fn Sidebar(model: Model) -> NodeId {
                 (Filter::Closed, true) => "No closed pull requests".to_owned(),
             },
         );
-    let refresh = move || model.refresh_list();
-    let query = model.query;
     view! {
-        <List spacing=Space::None>
-            <Frame padding=PADDING>
-                <List spacing=SPACING>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                        <ListItem grow=1.0>
-                            <List spacing=Space::Xs2>
-                                <Text style=TextStyle::HEADING>"Pull requests"</Text>
-                                <Text style=TextStyle::CAPTION>{repository}</Text>
-                            </List>
-                        </ListItem>
-                        <Button
-                            icon_only=true
-                            glyph=ICON_SCAN_SEARCH
-                            label="Open the inspector"
-                            on_click={|| with_document(Document::open_inspector)}
-                        />
-                        <Button
-                            icon_only=true
-                            glyph=ICON_REFRESH_CW
-                            label="Refresh"
-                            on_click={refresh}
-                        />
-                    </List>
-                    <MainActions model={model} />
+        <Section title="Pull requests">
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                <ListItem grow=1.0>
                     <SegmentedControl
                         label="State"
                         options={view! {
@@ -201,56 +251,49 @@ fn Sidebar(model: Model) -> NodeId {
                         }}
                         selected={Binding::new(model.filter, move |filter: Filter| model.show(filter))}
                     />
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <Text color=TextColor::Muted align=TextAlign::Center>
-                            <Icon glyph=ICON_SEARCH />
-                        </Text>
-                        <ListItem grow=1.0>
-                            <TextInput
-                                value={query}
-                                placeholder="Filter by title, author, branch or number"
-                                label="Filter pull requests"
-                            />
-                        </ListItem>
-                    </List>
-                    <Show value={loading}>
-                        <LoadingState label="Loading pull requests" />
-                    </Show>
-                    <Show value={failed}>
-                        <Text color=TextColor::Danger>{error}</Text>
-                    </Show>
-                    <Show value={empty}>
-                        <EmptyState title={empty_text} />
-                    </Show>
-                </List>
-            </Frame>
-            <ListItem grow=1.0>
-                <Scroll>
-                    <Frame padding={Padding::horizontal(PADDING).bottom(PADDING)}>
-                        <Collection
-                            label="Pull requests"
-                            item={move |number: u64| {
-                                let pull_request = model.pull_requests.get(&number).get();
-                                CollectionItem {
-                                    description: details(&pull_request),
-                                    label: pull_request.title,
-                                    ..CollectionItem::default()
-                                }
-                            }}
-                            current={model.selection}
-                            on_open={move |open: CollectionOpen<u64>| model.select(open.key, open.beside)}
-                        >||
-                            <CollectionList
-                                keys={visible}
-                                entry_test_id={|number: u64| format!("launcher.pull_request.{number}")}
-                            >|row: CollectionEntryHandle<u64>|
-                                <PullRequestRow model={model} row />
-                            </CollectionList>
-                        </Collection>
-                    </Frame>
-                </Scroll>
-            </ListItem>
-        </List>
+                </ListItem>
+                <Button
+                    icon_only=true
+                    glyph=ICON_REFRESH_CW
+                    label="Refresh"
+                    @test_id="launcher.refresh"
+                    on_click={move || model.refresh()}
+                />
+            </List>
+            <TextInput
+                value={model.query}
+                placeholder="Title, author, branch or number"
+                label="Filter pull requests"
+            />
+            <Show value={loading}>
+                <LoadingState label="Loading pull requests" />
+            </Show>
+            <Show value={failed}>
+                <Text color=TextColor::Danger>{error}</Text>
+            </Show>
+            <Show value={empty}>
+                <EmptyState title={empty_text} />
+            </Show>
+            <Collection
+                label="Pull requests"
+                item={move |number: u64| {
+                    let pull_request = model.pull_requests.get(&number).get();
+                    CollectionItem {
+                        description: details(&pull_request),
+                        label: pull_request.title,
+                        ..CollectionItem::default()
+                    }
+                }}
+                on_open={move |open: CollectionOpen<u64>| model.select(open.key)}
+            >||
+                <CollectionList
+                    keys={visible}
+                    entry_test_id={|number: u64| format!("launcher.pull_request.{number}")}
+                >|row: CollectionEntryHandle<u64>|
+                    <PullRequestRow model={model} row />
+                </CollectionList>
+            </Collection>
+        </Section>
     }
 }
 
@@ -283,7 +326,6 @@ fn PullRequestRow(model: Model, row: CollectionEntryHandle<u64>) -> NodeId {
     let details = create_memo(move || item.with(|item| item.description.clone()));
     let state = create_memo(move || pull_request.get().state);
     let labels = create_memo(move || pull_request.get().labels);
-    let checked_out = create_memo(move || model.current(&pull_request.get()));
     view! {
         <List direction=Direction::Horizontal spacing=Space::Md>
             <StateIcon state />
@@ -291,10 +333,8 @@ fn PullRequestRow(model: Model, row: CollectionEntryHandle<u64>) -> NodeId {
                 <List spacing=ROW_SPACING>
                     <Text>{title}</Text>
                     <Text style=TextStyle::CAPTION>{details}</Text>
-                    <Show
-                        value={move || labels.with(|labels| !labels.is_empty()) || checked_out.get()}
-                    >
-                        <Labels labels={labels} checked_out={checked_out} />
+                    <Show value={move || labels.with(|labels| !labels.is_empty())}>
+                        <Labels labels={labels} />
                     </Show>
                 </List>
             </ListItem>
@@ -329,14 +369,10 @@ pub(crate) fn state_glyph(state: State) -> Glyph {
 }
 
 #[component]
-pub(crate) fn Labels(labels: Memo<Vec<Label>>, checked_out: Memo<bool>) -> NodeId {
-    let theme = use_theme();
+pub(crate) fn Labels(labels: Memo<Vec<Label>>) -> NodeId {
     let keys = create_memo(move || (0..labels.get().len()).collect::<Vec<_>>());
     view! {
-        <List direction=Direction::Horizontal spacing=Space::Sm>
-            <Show value={checked_out}>
-                <Chip text=CURRENT color={move || resolve_color(theme.accent.get())} />
-            </Show>
+        <List direction=Direction::Horizontal wrap=true spacing=Space::Sm>
             <ForEach value={keys}>|index: usize| {
                 let label = create_memo(move || labels.get().get(index).cloned());
                 view! {
@@ -346,7 +382,6 @@ pub(crate) fn Labels(labels: Memo<Vec<Label>>, checked_out: Memo<bool>) -> NodeI
                     />
                 }
             }</ForEach>
-            <Spacer />
         </List>
     }
 }
