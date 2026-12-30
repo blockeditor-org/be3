@@ -8,8 +8,6 @@ use uuid::Uuid;
 
 use be_block_content::{ChildChange, Root, unread};
 
-const ROWS: Uuid = Uuid::from_u128(0x7a1c_52e0_9b4d_4f36_8d2a_6c1e_0f93_b5d7);
-
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct DatabaseColor {
@@ -485,24 +483,16 @@ impl Database {
         };
         let mut changes = Vec::new();
         let mut last = rows.last().copied();
-        for index in rows.len()..=row {
-            let id = Self::row_id(content, index);
+        for _ in rows.len()..=row {
             let anchor = last.map_or(Anchor::Start, Anchor::After);
-            changes.push(Self::ROWS.insert_as(id, ObjectId::ROOT, anchor, &DatabaseRow::default()));
+            let (id, made) = Self::ROWS.insert(ObjectId::ROOT, anchor, &DatabaseRow::default());
+            changes.push(made);
             last = Some(id);
         }
         if let Some(id) = last {
             changes.push(DatabaseRow::VALUES.put(id, &field, Some(&value)));
         }
         changes.into_iter().collect()
-    }
-
-    fn row_id(content: &DatabaseContent, index: usize) -> ObjectId {
-        let id = ObjectId::from_uuid(Uuid::from_u128(ROWS.as_u128().wrapping_add(index as u128)));
-        match content.tree().contains(id) {
-            true => ObjectId::new(),
-            false => id,
-        }
     }
 }
 

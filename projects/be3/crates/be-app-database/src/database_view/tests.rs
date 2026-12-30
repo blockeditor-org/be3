@@ -3,6 +3,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::{cmp::Ordering, collections::HashMap};
 
+use be_block_model::Anchor;
 use be_sdk_beui::be_block_content::{Edit, ObjectId};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
@@ -128,9 +129,18 @@ impl Fixture {
         self.harness.content::<DatabaseViewContent>(None).root()
     }
 
+    /// Sets a cell, of a row it makes if need be: with an id of its own, which paintings show.
     fn set(&mut self, row: usize, field: Uuid, value: DatabaseValue) {
-        let held = self.harness.content::<DatabaseContent>(Some(self.database));
-        let edit = Database::set_cell(&held, row, field, Some(value));
+        let id = |index: usize| ObjectId::from_uuid(Uuid::from_u128(ROWS + index as u128));
+        let rows = self.order();
+        let made = (rows.len()..=row).map(|index| {
+            let blank = DatabaseRow::default();
+            Database::ROWS.insert_as(id(index), ObjectId::ROOT, Anchor::End, &blank)
+        });
+        let mut edit: Edit = made.collect();
+        let row = rows.get(row).copied().unwrap_or(id(row));
+        edit.0
+            .extend(Database::set_value(row, field, Some(&value)).0);
         self.harness
             .edit::<DatabaseContent>(Some(self.database), &edit);
     }
@@ -208,6 +218,8 @@ fn open(fields: &[(&str, DatabaseFieldType)], keep_data: bool) -> Fixture {
     let database = DatabaseContent::new(&Database::with_schema(SCHEMA));
     holding(schema_content, database, ids, keep_data)
 }
+
+const ROWS: u128 = 0x7a1c_52e0_9b4d_4f36_8d2a_6c1e_0f93_b5d7;
 
 const SCHEMA: Uuid = Uuid::from_u128(0xdb_1001);
 
