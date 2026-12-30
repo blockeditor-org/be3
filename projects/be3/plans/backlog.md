@@ -272,6 +272,11 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
   an account directly. One granted on the inner block only, who is no contact of theirs, can neither
   read nor write under a key they made. Done when: such a key opens and seals, by the logs above that
   show its maker's right, with a test.
+- **A contact's right from a block above is taken from a path as served.** `Peer::held_above` doesn't
+  ask whether that block's log hides a lowering, which may be the contact's own, so a contact revoked
+  above, with the server, can hand an editor of the inner block a key content is sealed under. Done
+  when: a log above that hides one vouches for relaying presence alone, as the block's own does, with
+  a test.
 - **A reader can't open such a block offline after a restart.** What is kept of a log served in part
   judges no key by itself, so a key from one who is no contact waits until the server is reached. Done
   when: a test restarts a reader offline and the block opens.

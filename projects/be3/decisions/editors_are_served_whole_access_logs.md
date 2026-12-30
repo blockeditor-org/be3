@@ -51,5 +51,6 @@ invitations, members and changes there have been, though not whom they name.
   verified contact or one who once held Edit, and a revoked editor, with the server, can hand it a key
   they made up (projects/be3/guides/blocks/keys.md, "Accepted limits"). Refusing instead
   would refuse every honest epoch made by an editor granted before any
-  revocation. The reader opens with such a key, and seals under one from a
-  contact alone: any other waits for a log that hides no lowering.
+  revocation. The reader opens with such a key and relays presence under it;
+  content is sealed under it only once a log that hides no lowering vouches
+  for its maker.

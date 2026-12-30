@@ -1514,11 +1514,11 @@ impl<S: ObjectStore> Peer<S> {
         self.keys.absorb(KeySet::default());
     }
 
-    /// Takes the keys opened from escrow wraps (`KeyBook::escrowed`) whose sender administers
-    /// the organization (holding the escrow key, they read everything it opens, and pass on a
-    /// root only one they pinned), or whom the block's log names with Edit or above: checked from
-    /// the root this device pinned for the block, or, for one it pinned none for (reached only
-    /// through escrow), from the root the wrap carries, which is then pinned. A member could so
+    /// Takes the keys opened from escrow wraps (`KeyBook::escrowed`) whose sender the block's log
+    /// names with Edit or above: checked from the root this device pinned for the block, or, for
+    /// one it pinned none for (reached only through escrow), from the root the wrap carries, which
+    /// is then pinned weakly. One who administers the organization needs no grant
+    /// (`KeyBook::open_by_organization`). A member could so
     /// root a block id an administrator never pinned at themselves (projects/be3/guides/blocks/keys.md,
     /// "Accepted limits"); the server, which is no member, cannot. Others wait: a grant may come.
     pub(crate) async fn settle_escrowed(&self) {
@@ -1530,8 +1530,6 @@ impl<S: ObjectStore> Peer<S> {
     async fn settle_escrowed_once(&self) -> usize {
         let mut taken = 0;
         for escrowed in self.keys.escrowed() {
-            // An administrator's word stands for escrow wraps alone (it holds the escrow key).
-            let administrator = escrowed.escrow && self.keys.is_administrator(escrowed.sender);
             let (pinned, weak) = match (self.keys.root_pin(escrowed.block), escrowed.root) {
                 (
                     crate::keys::RootPin::Pinned(root) | crate::keys::RootPin::Weak(root),
@@ -1541,15 +1539,10 @@ impl<S: ObjectStore> Peer<S> {
                     continue;
                 }
                 (crate::keys::RootPin::Pinned(root), _) => (root, false),
-                (crate::keys::RootPin::Weak(root), _) => (root, !administrator),
-                (crate::keys::RootPin::Unknown, Some(carried)) => (carried, !administrator),
+                (crate::keys::RootPin::Weak(root), _) => (root, true),
+                (crate::keys::RootPin::Unknown, Some(carried)) => (carried, true),
                 _ => continue,
             };
-            if administrator {
-                self.keys.take_escrowed(escrowed.key, pinned, false, true);
-                taken += 1;
-                continue;
-            }
             let Ok(read) = self.served_access_held(Some(escrowed.block)).await else {
                 continue;
             };
@@ -1581,7 +1574,7 @@ impl<S: ObjectStore> Peer<S> {
                 .and_then(|checked| checked.grants.get(&escrowed.sender.into_bytes()).copied())
                 .is_some_and(|(level, _)| level >= be_block_keys::Level::Edit);
             if granted {
-                self.keys.take_escrowed(escrowed.key, pinned, weak, false);
+                self.keys.take_escrowed(escrowed.key, pinned, weak);
                 taken += 1;
             }
         }
@@ -1872,6 +1865,9 @@ impl<S: ObjectStore> Peer<S> {
         if read {
             opened += self.keys.absorb(KeySet::default());
         }
+        if self.keys.organization_behind() {
+            self.learn_administrators().await;
+        }
         self.settle_escrowed().await;
         self.reseal_retired().await;
         // Each scope's log, once, so a write offline later is judged by what was kept of it
@@ -2101,6 +2097,24 @@ impl<S: ObjectStore> Peer<S> {
     /// refuse a person's edit, and the edit is set aside then if it still is.
     async fn sealing_key_kept(&self, block: Uuid) -> Result<Uuid, ClientError> {
         self.sealing_key_for(block, true).await
+    }
+
+    /// The key presence in `block` is relayed under: `sealing_key`'s, or the block's key of now
+    /// where that is good for this alone (`KeyBook::relays`).
+    async fn relaying_key(&self, block: Uuid) -> Result<Uuid, ClientError> {
+        let relays = || {
+            let key = (self.current_key(block)).filter(|key| self.keys.relays(*key))?;
+            let scope = scope_of(&self.refs.summary(block)?).ok()?;
+            let current = !self.keys.outdated(key, scope) && !self.keys.unmade(key);
+            (current && self.keys.block_of(key) == Some(block)).then_some(key)
+        };
+        if let Some(key) = relays() {
+            return Ok(key);
+        }
+        match self.sealing_key(block).await {
+            Err(error @ ClientError::Locked(_)) => relays().ok_or(error),
+            sealing => sealing,
+        }
     }
 
     async fn sealing_key_for(&self, block: Uuid, outbox: bool) -> Result<Uuid, ClientError> {
@@ -6802,7 +6816,7 @@ impl<S: ObjectStore> Peer<S> {
         to: Option<ClientId>,
         relayed: &forks::Relayed,
     ) -> Result<Answer<()>, ClientError> {
-        let key = self.sealing_key(block).await?;
+        let key = self.relaying_key(block).await?;
         let relayed = be_wasm_schema::encode(relayed).expect("a relay always encodes");
         let sealed = self.commits.vault().seal(key, &relayed)?;
         Ok(self.connection().relay(block, to, sealed))
