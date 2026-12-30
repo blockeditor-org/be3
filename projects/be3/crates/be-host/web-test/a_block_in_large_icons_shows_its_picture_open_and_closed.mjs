@@ -34,8 +34,8 @@ export default async function (test) {
 
     await press("#file-tree.new");
     await press('MenuItem "New in My files…"');
-    await drive("wait", "#picker.more");
-    await press('MenuItem "Canvas"');
+    // The picker's row that makes one.
+    await press("#picker.new.506689a0-b393-49d9-baab-eb6c7c41f449/main");
     await drive("wait", 'TextInput "Name" value="Canvas"');
     await press('TextInput "Name" value="Canvas"');
     await drive("key", "Enter");
