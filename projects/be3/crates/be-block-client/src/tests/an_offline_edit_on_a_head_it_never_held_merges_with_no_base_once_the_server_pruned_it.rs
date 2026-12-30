@@ -1,10 +1,11 @@
 use super::*;
 
+use be_block_store::FileStore;
 use be_type_text::{TextBlock, TextContent};
 
 /// The laptop seals an offline edit on a head it knows only from a listing, never fetched (the
-/// phone's), as a replica following its holder does, and the phone's next save prunes that head
-/// on the server: the common ancestor both sides name is held nowhere, so the merge has no base
+/// phone's), as a replica following its holder does, and the server prunes that head once the
+/// phone's next save replaced it: the common ancestor both sides name is held nowhere, so the merge has no base
 /// rather than one it can never load.
 #[tokio::test]
 async fn an_offline_edit_on_a_head_it_never_held_merges_with_no_base_once_the_server_pruned_it() {
@@ -50,6 +51,9 @@ async fn an_offline_edit_on_a_head_it_never_held_merges_with_no_base_once_the_se
         .unwrap()
         .published()
         .unwrap();
+    // The server keeps the head replaced if it was the last of its minute.
+    let objects = FileStore::open(harness.server.directory.join("objects")).unwrap();
+    objects.remove(heard.hash()).unwrap();
 
     harness.reconnect(&offline, owner.token()).await;
     assert_eq!(
