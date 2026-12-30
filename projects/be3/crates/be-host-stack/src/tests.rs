@@ -421,8 +421,6 @@ mod what_is_written_offline_is_found_by_search;
 mod what_keeps_edits_back_for_two_reasons_is_told_once_of_each;
 mod what_only_its_owner_reads_is_not_copied;
 mod what_only_moves_how_much_is_left_to_save_is_told_from_what_the_page_shows;
-#[cfg(not(target_os = "android"))]
-#[cfg(not(target_os = "android"))]
 mod what_two_devices_do_on_branches_apart_is_all_there;
 mod what_waits_behind_a_silent_server_as_the_stack_stops_is_kept_in_order;
 mod what_waits_behind_an_import_as_the_stack_stops_is_kept;
@@ -430,6 +428,8 @@ mod what_waits_is_written_as_the_app_goes_away_whatever_the_worker_waits_for;
 mod what_waits_to_be_restored_in_a_workspace_not_kept_outlives_a_stop;
 mod what_was_made_offline_stays_shown_when_the_connection_goes_again_mid_merge;
 mod who_hosts_a_block_this_device_left_is_not_taken;
+#[cfg(not(target_os = "android"))]
+#[cfg(not(target_os = "android"))]
 
 struct Editor<C: LiveEdit> {
     block: Uuid,
