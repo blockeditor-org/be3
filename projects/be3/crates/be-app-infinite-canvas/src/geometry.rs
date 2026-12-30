@@ -840,6 +840,8 @@ pub(crate) fn resize_entities(
         resized_size.y / original_size.y.max(MIN_SIZE)
     };
 
+    // What is thinner already, a line, stays so: made as thick as that, it would grow by itself.
+    let sized = |size: f32, scale: f32| (size * scale).max(size.min(MIN_SIZE));
     originals
         .iter()
         .cloned()
@@ -863,8 +865,8 @@ pub(crate) fn resize_entities(
             entity.set_transform(CanvasTransform::new(
                 out_of(center),
                 CanvasPoint::new(
-                    (transform.size.x * scale_x).max(MIN_SIZE),
-                    (transform.size.y * scale_y).max(MIN_SIZE),
+                    sized(transform.size.x, scale_x),
+                    sized(transform.size.y, scale_y),
                 ),
                 transform.rotation,
             ));
