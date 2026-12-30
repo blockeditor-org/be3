@@ -84,13 +84,12 @@ fn everything_sent_before_a_draw_is_read_within_it() {
     assert_eq!(
         names,
         [
-            "a UTC offset",
             "a configure",
             "a draw request",
             "an editor call",
             "input",
-            "preferences",
             "screens",
+            "surroundings",
         ]
     );
     assert_eq!(did, ["a", "editor.undo", "b"]);
