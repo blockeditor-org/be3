@@ -16,7 +16,7 @@ use be_sdk_beui::{
 use uuid::Uuid;
 
 use super::block_menu::with_block_menu;
-use super::said::Said;
+use super::said::{Said, Speakers};
 use super::tab::TabItem;
 use super::workspace::{PanelStatus, Workspace};
 use beui::Align;
@@ -236,21 +236,23 @@ pub(crate) fn BlockPanel(
             }),
         }
     }));
+    let speakers = Speakers::new();
     let docked_tab = RenderFn::new(move |docked: ChildDockTab| {
         view! {
             <DockedBlockTab
                 workspace={workspace}
                 info={info.read_only()}
                 session
+                speakers
                 docked
                 on_history
                 bar={move || bar.call()}
             />
         }
     });
-    let said_of: Vec<_> = (!session).then(|| info.read_only()).into_iter().collect();
+    let page = create_memo(move || info.get().filter(|_| !session));
     view! {
-        <Said workspace={workspace} of={said_of}>
+        <Said workspace={workspace} page>
             <List spacing=Space::None>
                 <TabBar bar={move || bar.call()} own=true />
                 <KeepAlive>
@@ -368,6 +370,7 @@ fn DockedBlockTab(
     workspace: Workspace,
     info: ReadSignal<Option<TabInfo>>,
     session: bool,
+    speakers: Speakers,
     docked: ChildDockTab,
     on_history: Option<Callback<()>>,
     bar: BuildFn<NodeId>,
@@ -379,7 +382,7 @@ fn DockedBlockTab(
         aside,
     } = docked;
     let own = owner.is_none();
-    let outer = (!session).then_some(info);
+    let (outer, outer_session) = (info, session);
     let on_history = on_history.filter(|_| own);
     let (info, session) = match owner {
         None => (info, session),
@@ -403,16 +406,16 @@ fn DockedBlockTab(
             }),
         }
     }));
-    // A document with a dock of its own says it once, over its page, for all it holds, and one that
-    // is kept for what is shown as its page.
-    let page = (!session).then_some(info);
-    let said_of = match (aside, own) {
-        (true, _) => Vec::new(),
-        (false, true) => page.into_iter().collect(),
-        (false, false) => outer.into_iter().chain(page).collect(),
-    };
+    // A document with a dock of its own says it once for all it holds, and one that is kept for what
+    // is shown as its page.
+    let mut of = vec![None];
+    of.extend(owner.map(Some));
+    let speaks = speakers.join(aside, of);
+    let page = create_memo(move || (!session && speaks(owner)).then(|| info.get())?);
+    let within = create_memo(move || (!outer_session && speaks(None)).then(|| outer.get())?);
+    let within = owner.is_some().then_some(within);
     view! {
-        <Said workspace={workspace} of={said_of}>
+        <Said workspace={workspace} page within>
             <List spacing=Space::None>
                 <TabBar bar={move || bar.call()} own />
                 <ListItem grow=1.0>

@@ -8,14 +8,13 @@ use uuid::Uuid;
 
 use super::menu::ReferenceMenuItem;
 use super::menu::unlink_permission;
-use super::panel::{Refs, TabInfo};
+use super::panel::Refs;
+use super::said::Subject;
 use super::workspace::Workspace;
 
 #[component]
-pub(crate) fn LinkedBar(
-    workspace: Workspace,
-    info: ReadSignal<Option<TabInfo>>,
-) -> DynamicSegment<ListItem> {
+pub(crate) fn LinkedBar(workspace: Workspace, said: Subject) -> DynamicSegment<ListItem> {
+    let info = said.info;
     let backrefs = create_memo(move || {
         info.with(|info| {
             info.as_ref()
@@ -66,7 +65,7 @@ pub(crate) fn LinkedBar(
     let nowhere = create_memo(|| None);
     view! {
         <Show value={shown}>
-            <Banner glyph=ICON_LINK title="Linked block" caption>
+            <Banner glyph=ICON_LINK title={said.titled("Linked block")} caption>
                 <Show value={move || !via_reference.get()}>
                     <ReferenceMenu
                         workspace={workspace}

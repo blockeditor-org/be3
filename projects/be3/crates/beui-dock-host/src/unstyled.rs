@@ -614,6 +614,12 @@ struct State {
 }
 
 impl DockTabDriver for State {
+    fn shown(&self, tab: TabId) -> bool {
+        let mode = self.mode.get();
+        self.state
+            .with(|state| state.shown_tabs(mode).contains(&tab))
+    }
+
     fn handle(&self, tab: TabId) -> Option<NodeId> {
         if !self.panels.is_alive() {
             return None;

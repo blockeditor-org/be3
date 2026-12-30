@@ -52,6 +52,8 @@ APPS = {
     "a_closed_blocks_tile_in_large_icons_shows_its_thumbnail": ["infinite-canvas"],
     "a_confirmation_in_one_editor_leaves_the_files_beside_it_live": ["example-beui-gallery"],
     "a_control_focused_in_the_desktops_apps_panel_reads_as_focused": ["desktop"],
+    "a_deleted_blocks_panel_left_alone_says_so_until_its_page_shows": ["example-beui-gallery", "text"],
+    "a_deleted_deck_says_so_once_with_a_slide_as_its_page": ["infinite-canvas", "presentation", "text"],
     "a_deleted_joined_block_says_so_once_over_its_page": ["example-beui-gallery"],
     "a_demo_tab_unlocked_from_its_grip_moves_beside_the_files_with_its_page": ["example-beui-gallery"],
     "a_desktop_bar_dragged_to_another_display_stays_there_after_a_restart": ["desktop"],

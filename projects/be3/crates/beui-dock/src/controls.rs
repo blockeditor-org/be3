@@ -13,6 +13,7 @@ use crate::DockMode;
 use crate::link::{DockBarMove, DockDragStage, DockHosted, DockRequest};
 
 pub trait DockTabDriver {
+    fn shown(&self, tab: TabId) -> bool;
     fn handle(&self, tab: TabId) -> Option<NodeId>;
     fn fullscreen(&self, tab: TabId) -> bool;
     fn enter_fullscreen(&self, tab: TabId);
@@ -114,6 +115,13 @@ impl DockTabControl {
 
     pub fn handle(&self) -> Option<NodeId> {
         self.driver()?.handle(self.tab)
+    }
+
+    /// Whether the dock shows its content, focused or not.
+    pub fn shown(&self) -> bool {
+        self.read_hosted(|hosted| hosted.visible.contains(&self.tab))
+            .or_else(|| Some(self.driver()?.shown(self.tab)))
+            .unwrap_or(false)
     }
 
     pub fn anchor(&self) -> Option<Rect> {
