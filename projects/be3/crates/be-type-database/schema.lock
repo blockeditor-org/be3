@@ -92,7 +92,7 @@ enum DatabaseValue
 
 struct DatabaseView
   1 database
-  2 sort
+  2 retired sort
   3 kind
   4 group_by
   5 scatter_x
@@ -103,6 +103,7 @@ struct DatabaseView
   10 calendar_start
   11 calendar_end
   12 hidden
+  13 sorts
 
 enum DatabaseViewKind
   1 Spreadsheet
