@@ -1,10 +1,7 @@
 use be_sdk_beui::beui::clock;
 use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
-use be_type_database::database_schema::DatabaseSchemaContent;
-use be_type_database::database_view::DatabaseViewContent;
 
 use super::*;
-use be_sdk_beui::be_block_content::be_block_model::BlockRef;
 use be_type_database::database::Made;
 
 #[test]
@@ -18,27 +15,13 @@ fn the_clock_lists_the_days_events_and_opens_the_full_calendar() {
         .expect("the clock opens the desktop's calendar");
     assert!(fixture.says("No events"), "today starts with nothing on");
 
-    let view = fixture
+    let table = fixture
         .test
-        .content::<DatabaseViewContent>(Some(calendar))
+        .content::<DatabaseContent>(Some(calendar))
         .root();
-    let BlockRef(database) = view.database.expect("the calendar shows a database");
-    let starts = view
-        .calendar_start
-        .expect("the calendar has a start field")
-        .id();
-    let BlockRef(schema) = fixture
-        .test
-        .content::<DatabaseContent>(Some(database))
-        .root()
-        .schema
-        .expect("the database has a schema");
-    let name = fixture
-        .test
-        .content::<DatabaseSchemaContent>(Some(schema))
-        .root()
-        .title_field()
-        .expect("events have a name");
+    let own = table.view.get(Database::VIEW_ID).expect("its own view");
+    let starts = own.calendar_start.expect("a start field").id();
+    let name = table.title_field().expect("events have a name");
     let today = clock::today().days();
     let at = |day: i64, hour: i64| DatabaseValue::LocalDateTime((day * 24 + hour) * 60);
     for (hour, title) in [(14, "Dentist"), (9, "Standup")] {
@@ -49,7 +32,7 @@ fn the_clock_lists_the_days_events_and_opens_the_full_calendar() {
                 (name, DatabaseValue::String(title.to_owned())),
             ],
         );
-        fixture.test.edit::<DatabaseContent>(Some(database), &add);
+        fixture.test.edit::<DatabaseContent>(Some(calendar), &add);
     }
     let (_, tomorrow) = Database::add_row(
         Made::default(),
@@ -60,7 +43,7 @@ fn the_clock_lists_the_days_events_and_opens_the_full_calendar() {
     );
     fixture
         .test
-        .edit::<DatabaseContent>(Some(database), &tomorrow);
+        .edit::<DatabaseContent>(Some(calendar), &tomorrow);
     fixture.settle();
     assert!(
         fixture.says("09:00") && fixture.says("Standup") && fixture.says("Dentist"),

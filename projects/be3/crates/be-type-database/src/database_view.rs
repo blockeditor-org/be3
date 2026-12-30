@@ -8,7 +8,7 @@ use crate::database::{CellValue, DatabaseRow, DatabaseValue, RowRef};
 use crate::database_schema::DatabaseField;
 use be_block_content::{ChildChange, Root};
 
-/// A column as a view names it: a field of its database's schema, or one of a database that links
+/// A column as a view names it: a field of its table, or one of a database that links
 /// to it, shown the other way round.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
 #[schema(unfrozen, grows)]
@@ -261,6 +261,7 @@ impl ViewFilter {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct DatabaseView {
+    /// The table shown, none for the view a table has of its own (`Database::view`).
     pub database: Option<BlockRef>,
     /// What the rows are sorted by: the first, then the next where that has them alike.
     pub sorts: List<DatabaseViewSort>,
@@ -293,7 +294,7 @@ impl DatabaseView {
 
     /// The edit that has the view sort by `sort` first. Where that is the column it does already,
     /// what it sorts by next stays; else that goes, but for what only a newer build reads.
-    pub fn set_sort(&self, sort: Option<(ColumnRef, SortDirection)>) -> Edit {
+    pub fn set_sort(&self, view: ObjectId, sort: Option<(ColumnRef, SortDirection)>) -> Edit {
         let first = self.sorts.iter().find(|held| held.read().is_some());
         if let (Some(first), Some((column, direction))) = (first, sort)
             && first.column == Some(column)
@@ -307,48 +308,48 @@ impl DatabaseView {
             direction,
             misread: None,
         });
-        let chosen = chosen.map(|sort| Self::SORTS.insert(ObjectId::ROOT, Anchor::End, &sort).1);
+        let chosen = chosen.map(|sort| Self::SORTS.insert(view, Anchor::End, &sort).1);
         held.map(|held| Change::remove(held.id))
             .chain(chosen)
             .collect()
     }
 
-    pub fn set_kind(kind: DatabaseViewKind) -> Edit {
-        Self::KIND.set(ObjectId::ROOT, &kind).into()
+    pub fn set_kind(view: ObjectId, kind: DatabaseViewKind) -> Edit {
+        Self::KIND.set(view, &kind).into()
     }
 
-    pub fn set_group_by(column: Option<ColumnRef>) -> Edit {
-        Self::GROUP_BY.set(ObjectId::ROOT, &column).into()
+    pub fn set_group_by(view: ObjectId, column: Option<ColumnRef>) -> Edit {
+        Self::GROUP_BY.set(view, &column).into()
     }
 
-    pub fn set_hidden(&self, column: ColumnRef, hidden: bool) -> Edit {
+    pub fn set_hidden(&self, view: ObjectId, column: ColumnRef, hidden: bool) -> Edit {
         if hidden {
             let key = column.id();
-            return Self::HIDDEN.put(ObjectId::ROOT, &key, Some(&column)).into();
+            return Self::HIDDEN.put(view, &key, Some(&column)).into();
         }
         let held = self.hidden.iter().filter(|(_, held)| **held == column);
-        held.map(|(key, _)| Self::HIDDEN.put(ObjectId::ROOT, key, None))
+        held.map(|(key, _)| Self::HIDDEN.put(view, key, None))
             .collect()
     }
 
-    pub fn set_show_empty_groups(shown: bool) -> Edit {
-        Self::SHOW_EMPTY_GROUPS.set(ObjectId::ROOT, &shown).into()
+    pub fn set_show_empty_groups(view: ObjectId, shown: bool) -> Edit {
+        Self::SHOW_EMPTY_GROUPS.set(view, &shown).into()
     }
 
-    pub fn set_scatter_x(column: Option<ColumnRef>) -> Edit {
-        Self::SCATTER_X.set(ObjectId::ROOT, &column).into()
+    pub fn set_scatter_x(view: ObjectId, column: Option<ColumnRef>) -> Edit {
+        Self::SCATTER_X.set(view, &column).into()
     }
 
-    pub fn set_scatter_y(column: Option<ColumnRef>) -> Edit {
-        Self::SCATTER_Y.set(ObjectId::ROOT, &column).into()
+    pub fn set_scatter_y(view: ObjectId, column: Option<ColumnRef>) -> Edit {
+        Self::SCATTER_Y.set(view, &column).into()
     }
 
-    pub fn set_calendar_start(column: Option<ColumnRef>) -> Edit {
-        Self::CALENDAR_START.set(ObjectId::ROOT, &column).into()
+    pub fn set_calendar_start(view: ObjectId, column: Option<ColumnRef>) -> Edit {
+        Self::CALENDAR_START.set(view, &column).into()
     }
 
-    pub fn set_calendar_end(column: Option<ColumnRef>) -> Edit {
-        Self::CALENDAR_END.set(ObjectId::ROOT, &column).into()
+    pub fn set_calendar_end(view: ObjectId, column: Option<ColumnRef>) -> Edit {
+        Self::CALENDAR_END.set(view, &column).into()
     }
 
     pub fn shows(&self, row: &DatabaseRow, fields: &[DatabaseField]) -> bool {
@@ -358,6 +359,7 @@ impl DatabaseView {
     }
 
     pub fn add_filter(
+        view: ObjectId,
         column: ColumnRef,
         condition: FilterCondition,
         values: impl IntoIterator<Item = Wanted>,
@@ -368,7 +370,7 @@ impl DatabaseView {
             values: values.into_iter().map(FilterValue::from).collect(),
             misread: None,
         };
-        let (id, change) = Self::FILTERS.insert(ObjectId::ROOT, Anchor::End, &filter);
+        let (id, change) = Self::FILTERS.insert(view, Anchor::End, &filter);
         (id, change.into())
     }
 
@@ -378,6 +380,55 @@ impl DatabaseView {
 
     pub fn remove_filter(filter: ObjectId) -> Edit {
         Change::remove(filter).into()
+    }
+
+    /// The edit that has the view at `at` name the block `new` where it names `old`. The table's
+    /// own view goes with its cells, so it asks for the rows they link to now.
+    pub(crate) fn relinked(&self, at: ObjectId, old: Uuid, new: Uuid) -> Edit {
+        let mut edit = Edit::default();
+        for (field, column) in [
+            (Self::GROUP_BY, self.group_by),
+            (Self::SCATTER_X, self.scatter_x),
+            (Self::SCATTER_Y, self.scatter_y),
+            (Self::CALENDAR_START, self.calendar_start),
+            (Self::CALENDAR_END, self.calendar_end),
+        ] {
+            if let Some(column) = column.and_then(|column| column.relinked(old, new)) {
+                edit.0.push(field.set(at, &Some(column)));
+            }
+        }
+        for sort in self.sorts.iter() {
+            if let Some(column) = sort.column.and_then(|column| column.relinked(old, new)) {
+                edit.0
+                    .push(DatabaseViewSort::COLUMN.set(sort.id, &Some(column)));
+            }
+        }
+        for (key, column) in self.hidden.iter() {
+            if let Some(column) = column.relinked(old, new) {
+                edit.0.push(Self::HIDDEN.put(at, key, None));
+                edit.0.extend(self.set_hidden(at, column, true).0);
+            }
+        }
+        let relinks_cells = self
+            .database
+            .is_none_or(|database| database == BlockRef(old));
+        for filter in self.filters.iter() {
+            let column = filter.column.and_then(|column| column.relinked(old, new));
+            if column.is_some() {
+                edit.0.push(ViewFilter::COLUMN.set(filter.id, &column));
+            }
+            // Its cells name the original still, unless they are the copy's.
+            if !relinks_cells && column.is_none() {
+                continue;
+            }
+            for held in filter.values.iter() {
+                let wanted = held.wanted.as_ref();
+                if let Some(wanted) = wanted.and_then(|wanted| wanted.relinked(old, new)) {
+                    edit.0.push(FilterValue::WANTED.set(held.id, &Some(wanted)));
+                }
+            }
+        }
+        edit
     }
 }
 
@@ -389,48 +440,9 @@ impl Root for DatabaseView {
             return None;
         };
         let view = document.root();
-        let mut edit = Edit::default();
+        let mut edit = view.relinked(ObjectId::ROOT, old, new);
         if view.database == Some(BlockRef(old)) {
             edit.0.extend(Self::set_database(new).0);
-        }
-        for (field, column) in [
-            (Self::GROUP_BY, view.group_by),
-            (Self::SCATTER_X, view.scatter_x),
-            (Self::SCATTER_Y, view.scatter_y),
-            (Self::CALENDAR_START, view.calendar_start),
-            (Self::CALENDAR_END, view.calendar_end),
-        ] {
-            if let Some(column) = column.and_then(|column| column.relinked(old, new)) {
-                edit.0.push(field.set(ObjectId::ROOT, &Some(column)));
-            }
-        }
-        for sort in view.sorts.iter() {
-            if let Some(column) = sort.column.and_then(|column| column.relinked(old, new)) {
-                edit.0
-                    .push(DatabaseViewSort::COLUMN.set(sort.id, &Some(column)));
-            }
-        }
-        for (key, column) in view.hidden.iter() {
-            if let Some(column) = column.relinked(old, new) {
-                edit.0.push(Self::HIDDEN.put(ObjectId::ROOT, key, None));
-                edit.0.extend(view.set_hidden(column, true).0);
-            }
-        }
-        for filter in view.filters.iter() {
-            let column = filter.column.and_then(|column| column.relinked(old, new));
-            if column.is_some() {
-                edit.0.push(ViewFilter::COLUMN.set(filter.id, &column));
-            }
-            // Its cells name the original still, unless they are the copy's.
-            if view.database != Some(BlockRef(old)) && column.is_none() {
-                continue;
-            }
-            for held in filter.values.iter() {
-                let wanted = held.wanted.as_ref();
-                if let Some(wanted) = wanted.and_then(|wanted| wanted.relinked(old, new)) {
-                    edit.0.push(FilterValue::WANTED.set(held.id, &Some(wanted)));
-                }
-            }
         }
         (!edit.0.is_empty()).then_some(edit)
     }

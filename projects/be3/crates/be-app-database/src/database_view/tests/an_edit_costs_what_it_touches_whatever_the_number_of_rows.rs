@@ -42,21 +42,20 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
         row: rows[1].as_uuid(),
     };
     edit.0.extend(Database::link(rows[0], blocks, link).0);
-    fixture
-        .harness
-        .edit::<DatabaseContent>(Some(database), &edit);
+    fixture.edit(&edit);
     fixture.sort_by(Some(rank), SortDirection::Ascending);
     for edit in [
-        DatabaseView::set_group_by(Some(status.into())),
+        DatabaseView::set_group_by(Database::VIEW_ID, Some(status.into())),
         DatabaseView::add_filter(
+            Database::VIEW_ID,
             name.into(),
             FilterCondition::Contains,
             [Wanted::Value(DatabaseValue::String("Row".into()))],
         )
         .1,
-        DatabaseView::set_kind(kind),
+        DatabaseView::set_kind(Database::VIEW_ID, kind),
     ] {
-        fixture.edit_view(edit);
+        fixture.edit(&edit);
     }
     fixture.settle();
 
@@ -75,9 +74,7 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
     ];
     // Once for what a first change sets up.
     let first = Database::set_value(rows[0], name, Some(&named("Row 0")));
-    fixture
-        .harness
-        .edit::<DatabaseContent>(Some(database), &first);
+    fixture.edit(&first);
     edits
         .iter()
         .map(|edit| {

@@ -8,7 +8,6 @@ use crate::database_view::{ColumnRef, DatabaseViewKind, DatabaseViewSort, ViewFi
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct LaterDatabase {
-    schema: Option<BlockRef>,
     prefix: String,
     rows: List<LaterRow>,
 }
@@ -103,7 +102,10 @@ fn a_later_field_of_a_row_a_link_or_a_view_is_kept() {
         ..LaterView::default()
     });
     let mut held = DatabaseViewContent::from_bytes(&later.to_bytes()).expect("it reads");
-    held.apply(&DatabaseView::set_kind(DatabaseViewKind::Calendar));
+    held.apply(&DatabaseView::set_kind(
+        ObjectId::ROOT,
+        DatabaseViewKind::Calendar,
+    ));
     let saved = Document::<LaterView>::from_bytes(&held.to_bytes()).expect("it reads");
     assert_eq!(saved.root().kind, DatabaseViewKind::Calendar);
     assert_eq!(saved.root().widths, widths);

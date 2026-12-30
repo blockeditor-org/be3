@@ -50,7 +50,8 @@ fn what_a_newer_version_sorts_by_or_filters_for_is_kept_as_others_are_chosen() {
         };
         sorts.insert(ObjectId::ROOT, Anchor::End, &sort).1.into()
     };
-    let (filter, add_filter) = DatabaseView::add_filter(one, FilterCondition::AnyOf, []);
+    let (filter, add_filter) =
+        DatabaseView::add_filter(ObjectId::ROOT, one, FilterCondition::AnyOf, []);
     let wanted = FieldRef::<ViewFilter, List<NewerWanted>>::new(ViewFilter::VALUES.index());
     let number = |number| Wanted::Value(DatabaseValue::Number(number));
     let newer = NewerWanted {
@@ -73,7 +74,7 @@ fn what_a_newer_version_sorts_by_or_filters_for_is_kept_as_others_are_chosen() {
         sorts.iter().map(|sort| sort.read()).collect::<Vec<_>>()
     };
     let (up, down) = (SortDirection::Ascending, SortDirection::Descending);
-    let set = |sort| edited(&view, [view.root().set_sort(sort)]);
+    let set = |sort| edited(&view, [view.root().set_sort(ObjectId::ROOT, sort)]);
     let next = Some((two, up));
     assert_eq!(sorts(&view), [None, Some((one, up)), next]);
     assert_eq!(

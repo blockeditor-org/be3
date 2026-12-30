@@ -13,11 +13,11 @@ fn a_list_shows_each_row_by_its_short_id_and_opens_it_beside_the_list() {
     fixture.set(0, status, DatabaseValue::Enum(done));
     fixture.set(1, title, DatabaseValue::String("Ship the tracker".into()));
     fixture.set(1, status, DatabaseValue::Enum(todo));
-    let database = fixture.database;
-    fixture
-        .harness
-        .edit::<DatabaseContent>(Some(database), &Database::set_prefix("BE"));
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
+    fixture.edit(&Database::set_prefix("BE"));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
     fixture.settle();
 
     let rows = fixture.database();

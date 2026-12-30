@@ -4,7 +4,7 @@ use be_block_graph::BlockParent;
 use be_block_store::MemoryStore;
 use be_server::Running;
 use be_type_database::database::{Database, DatabaseContent};
-use be_type_database::database_schema::{DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent};
+use be_type_database::database_schema::{DatabaseFieldType, HoldsFields, SchemaField};
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
@@ -243,18 +243,17 @@ async fn database(
     prefix: &str,
     fields: &[(&str, DatabaseFieldType, &[&str])],
 ) -> (Uuid, Vec<Uuid>) {
-    let mut schema = DatabaseSchemaContent::default();
+    let mut content = DatabaseContent::default();
     let mut ids = Vec::new();
     for (field, field_type, options) in fields {
-        let (id, edit) = DatabaseSchema::add_field(*field, *field_type);
-        schema.apply(&edit);
+        let (id, edit) = Database::add_field(*field, *field_type);
+        content.apply(&edit);
         for option in *options {
-            schema.apply(&DatabaseSchema::add_enum_option(id, *option).1);
+            content.apply(&SchemaField::add_option(id, *option).1);
         }
         ids.push(id);
     }
     let database = Uuid::new_v4();
-    let schema_id = Uuid::new_v4();
     let parent = peer
         .children(BlockParent::Root)
         .await
@@ -272,20 +271,19 @@ async fn database(
     )
     .await
     .unwrap();
-    peer.create_block(
-        schema_id,
-        DatabaseSchemaContent::CONTENT_TYPE,
-        BlockParent::Block(database),
-        &BlockMetadata::default(),
-        false,
-    )
-    .await
-    .unwrap();
-    peer.save(schema_id, &schema, None).await.unwrap();
-    let mut content = DatabaseContent::new(&Database::with_schema(schema_id));
     content.apply(&Database::set_prefix(prefix));
     peer.save(database, &content, None).await.unwrap();
     (database, ids)
+}
+
+async fn edit_table(tracker: &Tracker<MemoryStore>, table: Uuid, edit: &be_block_content::Edit) {
+    let peer = tracker.peer();
+    let content = peer.open::<DatabaseContent>(table).await.unwrap();
+    let mut content = content.unwrap();
+    let head = peer.local_head(table);
+    content.apply(edit);
+    peer.save(table, &content, head).await.unwrap();
+    tracker.invalidate().await;
 }
 
 async fn board(tracker: &Tracker<MemoryStore>) -> Board {
@@ -312,24 +310,12 @@ async fn board(tracker: &Tracker<MemoryStore>) -> Board {
         ],
     )
     .await;
-    let schema = peer
-        .open::<DatabaseContent>(issues)
-        .await
-        .unwrap()
-        .unwrap()
-        .root()
-        .schema
-        .unwrap()
-        .into();
-    let mut content = peer
-        .open::<DatabaseSchemaContent>(schema)
-        .await
-        .unwrap()
-        .unwrap();
-    let head = peer.local_head(schema);
-    content.apply(&DatabaseSchema::set_links_to(fields[2], Some(projects)));
-    peer.save(schema, &content, head).await.unwrap();
-    tracker.invalidate().await;
+    edit_table(
+        tracker,
+        issues,
+        &SchemaField::set_links_to(fields[2], Some(projects)),
+    )
+    .await;
     Board {
         database: issues,
         status: fields[1],

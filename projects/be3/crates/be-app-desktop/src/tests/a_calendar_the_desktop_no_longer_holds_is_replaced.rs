@@ -35,7 +35,7 @@ fn a_calendar_the_desktop_no_longer_holds_is_replaced() {
     let created = fixture.test.store().created();
     assert_eq!(
         (created.len(), created.last()),
-        (3, Some(&calendar)),
-        "a schema, a database and its calendar view are created"
+        (1, Some(&calendar)),
+        "another is created"
     );
 }
