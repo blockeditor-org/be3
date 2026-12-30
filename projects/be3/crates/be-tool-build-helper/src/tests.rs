@@ -40,6 +40,8 @@ struct Fake {
     published: Mutex<HashSet<String>>,
     refused: HashSet<String>,
     unreached: Mutex<bool>,
+    /// Whether another request's build is published while one is looked at.
+    overtaken: Mutex<bool>,
     built: Mutex<Vec<String>>,
     started: UnboundedSender<String>,
     finish: Mutex<mpsc::Receiver<Result<(), String>>>,
@@ -57,6 +59,9 @@ impl Backend for Fake {
     fn allowed(&self, commit: &str) -> Result<(), Refused> {
         if *self.unreached.lock().unwrap() {
             return Err(Refused::Later("GitHub is away".to_owned()));
+        }
+        if *self.overtaken.lock().unwrap() {
+            self.published.lock().unwrap().insert(commit.to_owned());
         }
         match self.refused.contains(commit) {
             true => Err(Refused::Never("it is on no branch".to_owned())),
@@ -112,6 +117,7 @@ async fn start_with(name: &str, refused: &[&str]) -> Running {
     let fake = Arc::new(Fake {
         published: Mutex::default(),
         unreached: Mutex::default(),
+        overtaken: Mutex::default(),
         refused: refused.iter().map(|commit| (*commit).to_owned()).collect(),
         built: Mutex::default(),
         started: started_sender,
@@ -200,8 +206,7 @@ fn host(name: &str) -> Host {
     let directory =
         std::env::temp_dir().join(format!("build-helper-host-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&directory);
-    let state = directory.join("state");
-    fs::create_dir_all(&state).unwrap();
+    fs::create_dir_all(&directory).unwrap();
     Host {
         checkout: directory.join("checkout"),
         keystore: directory.join("keystore"),
@@ -214,7 +219,7 @@ fn host(name: &str) -> Host {
             ..Limits::default()
         },
         git: Mutex::default(),
-        state,
+        state: directory.join("state"),
     }
 }
 
