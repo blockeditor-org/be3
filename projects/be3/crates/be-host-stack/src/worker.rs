@@ -150,12 +150,6 @@ pub(super) enum Command {
         copying: Option<Uuid>,
         reply: crate::ChildReply,
     },
-    FromFile {
-        block: Uuid,
-        content_type: Uuid,
-        name: String,
-        bytes: Vec<u8>,
-    },
     Attach {
         block: Uuid,
         content_type: Uuid,
@@ -300,7 +294,6 @@ impl Command {
             Command::Edit { .. } => "edit",
             Command::Operate { .. } => "operate",
             Command::ChangeChild { .. } => "change child",
-            Command::FromFile { .. } => "from file",
             Command::Attach { .. } => "attach",
             Command::Detach { .. } => "detach",
             Command::TellMember { .. } => "tell member",
@@ -451,7 +444,6 @@ impl Command {
             | Command::History { block, .. }
             | Command::Attach { block, .. }
             | Command::ChangeChild { block, .. }
-            | Command::FromFile { block, .. }
             | Command::Detach { block, .. }
             | Command::FromEditor { block, .. }
             | Command::TellMember { block, .. }
@@ -3320,8 +3312,7 @@ impl Wanted {
 
     /// The command back when it may be carried out now, kept in `after_closing` otherwise.
     fn defer(&mut self, replicas: &Replicas, command: Command) -> Option<Command> {
-        let (Command::ChangeChild { block, .. } | Command::FromFile { block, .. }) = &command
-        else {
+        let Command::ChangeChild { block, .. } = &command else {
             return Some(command);
         };
         let kept = |held: &Command| held.subject() == Some(*block);
@@ -4404,22 +4395,6 @@ async fn apply(
                     })
                 }
                 None => reply.send(ChildAnswer::Refused(Refusal::Type)),
-            }
-            false
-        }
-        Command::FromFile {
-            block,
-            content_type,
-            name,
-            bytes,
-        } => {
-            let hold = open_to_change((peer, shared), wanted, replicas, block, content_type).await;
-            let change = Change::FromFile(be_sdk_type_api::FileChange { name, bytes });
-            if let Some(made) = replicas.change_answered(block, change) {
-                tasks.spawn(async move {
-                    let _hold = hold;
-                    made.await;
-                });
             }
             false
         }
