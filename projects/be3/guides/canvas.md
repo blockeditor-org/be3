@@ -86,8 +86,8 @@ style is its own field, so concurrent restyles of different fields merge.
   dropped where it ends (`landing`), what is pasted or added where it goes, and with
   one holder selected a paste into that (`paste_place`), but for what the clip was copied
   from and what it was pasted as. It lands on top of what is
-  held there. What hangs over the edge and is pressed beside the frame stays in it as long as
-  it touches it. A drag outlines the frames that would hold what it carries. A new frame takes in
+  held there. What is let go in the frame it was pressed in, as beside its own, over whose edge it
+  hangs, stays in its own as long as it touches that. A drag outlines the frames that would hold what it carries. A new frame takes in
   what lies wholly within it (`Entities::lying_in`) of what it is drawn in itself, and goes
   where the lowest of that was. A member of a group stays in that, and the arrow keys and a resize
   change no holder. A copy goes beside what it is of, but into no group. Ungroup lets

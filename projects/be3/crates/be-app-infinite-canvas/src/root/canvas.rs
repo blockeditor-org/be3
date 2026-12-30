@@ -26,7 +26,7 @@ use super::paint::{EntityPaint, Palette, drawn_bounds, resolve_color};
 use super::raster::{RasterGuideDrawing, raster_image, rastering};
 use super::sketch::{Sketch, SketchKey};
 use super::stand_in::StandIns;
-use super::state::{CanvasState, Gesture, Landing, Tool};
+use super::state::{CanvasState, Gesture, Tool};
 use super::text::{EntityText, text_region, writes};
 use crate::freehand::{self, LiveStroke};
 use crate::raster::PixelTool;
@@ -416,8 +416,9 @@ fn CanvasOverlay(
     // The frames that would hold what is carried, if it were let go now: one it goes out of is not
     // among them any more.
     let landing = create_memo(move || {
-        let landing = (state.gesture).with(|gesture| state.landing(gesture.as_ref()?));
-        landing.map_or_else(Vec::new, Landing::frames)
+        (state.gesture).with(|gesture| {
+            (gesture.as_ref()).map_or_else(Vec::new, |gesture| state.landing(gesture).frames())
+        })
     });
     create_effect(move || {
         let selected = state.selected_members();

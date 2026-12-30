@@ -132,12 +132,15 @@ impl<'a> CanvasReader<'a> {
         entity.put_within(self.within(Some(holder)));
     }
 
-    /// Has `entity`, not on the canvas yet, be where what is to hold it has come to since.
+    /// Has `entity`, not on the canvas yet, be where what is to hold it has come to since, or on the
+    /// canvas itself where that was removed.
     pub fn follow_holder(&self, entity: &mut CanvasEntity) {
-        if let Some(holder) = entity.holder()
-            && Canvas::holder_of(self.content, holder).is_some()
-        {
-            entity.within = self.within(Some(holder));
+        let Some(holder) = entity.holder() else {
+            return;
+        };
+        match Canvas::holder_of(self.content, holder) {
+            Some(_) => entity.within = self.within(Some(holder)),
+            None => entity.let_out(),
         }
     }
 
