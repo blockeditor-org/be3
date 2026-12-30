@@ -662,13 +662,16 @@ struct Raises {
 }
 
 impl Raises {
-    fn of(content: &CanvasContent, selected: &HashSet<Uuid>) -> Self {
-        let holders: HashSet<Option<Uuid>> = (selected.iter())
-            .filter_map(|id| Canvas::holder_of(content, *id))
-            .collect();
+    fn of(entities: Entities, selected: &HashSet<Uuid>) -> Self {
+        let holders: HashSet<Option<Uuid>> = entities.read(|content| {
+            let holders = selected
+                .iter()
+                .filter_map(|id| Canvas::holder_of(content, *id));
+            holders.collect()
+        });
         let mut raises = Self::default();
         for holder in holders {
-            let held = Canvas::held_by(content, holder);
+            let held = entities.held_by(holder);
             let held = held.iter().map(|id| selected.contains(id));
             // Whether something that isn't selected lies before the last of them, or past the first.
             raises.down |= held.clone().rev().skip_while(|is| !is).any(|is| !is);
@@ -789,7 +792,7 @@ impl CanvasState {
         });
         let raises = create_memo(move || {
             entities.ids().track();
-            unlocked.with(|unlocked| entities.read(|content| Raises::of(content, unlocked)))
+            unlocked.with(|unlocked| Raises::of(entities, unlocked))
         });
         let entered_group = create_signal(None);
         let gesture = create_signal(None);
@@ -2560,16 +2563,16 @@ impl CanvasState {
 
     /// Puts `moved` right below `behind`, into what holds that, or on top of the canvas.
     pub(crate) fn move_layer(&self, moved: Uuid, behind: Option<Uuid>) {
-        let (holder, there, inside) = self.entities.read(|content| {
+        let (holder, inside) = self.entities.read(|content| {
             let holder = behind.and_then(|behind| Canvas::holder_of(content, behind).flatten());
-            let held = Canvas::held_by(content, holder);
-            let at = held.iter().position(|id| *id == moved);
-            let there = at.is_some_and(|at| held.get(at + 1).copied() == behind);
             let inside = behind.is_some_and(|behind| {
                 behind == moved || Canvas::holders(content, behind).any(|id| id == moved)
             });
-            (holder, there, inside)
+            (holder, inside)
         });
+        let held = self.entities.held_by(holder);
+        let at = held.iter().position(|id| *id == moved);
+        let there = at.is_some_and(|at| held.get(at + 1).copied() == behind);
         if there || inside {
             return;
         }
@@ -2619,12 +2622,10 @@ impl CanvasState {
             return;
         }
         let mut selection = self.selection.get_untracked();
-        self.entities.read(|content| {
-            for group in &groups {
-                selection.remove(group);
-                selection.extend(Canvas::held_by(content, Some(*group)));
-            }
-        });
+        for group in &groups {
+            selection.remove(group);
+            selection.extend(self.entities.held_by(Some(*group)));
+        }
         self.record(InfiniteCanvasOperation::Ungroup { ids: groups });
         self.selection.set(selection);
     }
