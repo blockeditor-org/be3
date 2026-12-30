@@ -1,9 +1,8 @@
 use super::*;
 
 #[test]
-fn the_caret_is_shown_to_peers_in_a_color_they_are_not_using() {
+fn the_caret_is_shown_to_peers() {
     let mut editor = editor("hello world");
-    editor.set_peers(None, vec![peer(7, 0, 0, PresenceColor::Red)]);
     editor.presence_visible(true);
     caret_at(&mut editor, 6);
 
@@ -12,8 +11,6 @@ fn the_caret_is_shown_to_peers_in_a_color_they_are_not_using() {
         .expect("the editor shows its caret to its peers");
     assert_eq!(cursor.caret.focus, position(6), "{cursor:?}");
     assert_eq!(cursor.caret.anchor, cursor.caret.focus, "{cursor:?}");
-    let color = cursor.color;
-    assert_ne!(color, PresenceColor::Red);
 
     editor.key(
         Key::End,
@@ -27,7 +24,6 @@ fn the_caret_is_shown_to_peers_in_a_color_they_are_not_using() {
         .expect("a new selection is shown to the peers");
     assert_eq!(cursor.caret.anchor, position(6), "{cursor:?}");
     assert_eq!(cursor.caret.focus, position(11), "{cursor:?}");
-    assert_eq!(cursor.color, color, "the color stays the same");
 
     editor.presence_visible(false);
     assert_eq!(

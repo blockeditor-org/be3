@@ -126,11 +126,9 @@ impl Serving {
         let Some(blocks) = self.blocks.get_mut(&instance) else {
             return closed;
         };
-        let shown = blocks.shown_on(block.id);
         if let Some(link) = blocks.content.as_mut() {
-            link.detach(instance, &self.app_id, block.id, &shown);
+            link.detach(instance, &self.app_id, block.id);
         }
-        blocks.shown.retain(|(on, _)| *on != block.id);
         blocks.joined = joined;
         blocks.content = match joined {
             true => None,

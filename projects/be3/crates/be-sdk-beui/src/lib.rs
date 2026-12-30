@@ -29,6 +29,7 @@ mod layered_settings;
 mod live;
 mod loading;
 mod module;
+mod people;
 mod picking;
 mod popover;
 mod preview;
@@ -61,6 +62,7 @@ pub use layered_settings::{
 };
 pub use live::LiveExt;
 pub use loading::{FailedChild, FailedPane, Loaded, LoadingPane, answer, hold_picture_while};
+pub use people::{PeopleBar, Person};
 pub use picking::PickAnchor;
 pub use recent::{Recent, RecentTab, SavedDocument, blocks_there, documents_there};
 pub use related_content::RelatedContent;

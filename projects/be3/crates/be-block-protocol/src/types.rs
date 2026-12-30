@@ -243,6 +243,9 @@ pub struct Participant {
     pub tag: Hash,
     pub may_edit: bool,
     pub claimed: Option<u64>,
+    /// The lowest that none in the session had as it joined, kept for as long as it is in it: what
+    /// it is told apart from the others by.
+    pub seat: u32,
 }
 
 /// Who is in a block's live session, in the order they joined, as of its `index`-th membership

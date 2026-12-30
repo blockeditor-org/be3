@@ -104,7 +104,7 @@ pub use be_sdk_ui;
 pub use clock::{frame_time, instant_at, wall_clock};
 pub use content::{ContentGesture, LiveContent, Objects, Projected};
 pub use editor::{
-    Artifact, ChildState, ChildTarget, Creation, Editor, Entered, Fit, NewBlock, OwnedEditor,
+    Artifact, ChildState, ChildTarget, Creation, Editor, Entered, Fit, NewBlock, OwnedEditor, Peer,
     PlacedChild, PointScale, Regenerate, SubregionContent, fit_content, short_id,
 };
 pub use events::ShellRequest;

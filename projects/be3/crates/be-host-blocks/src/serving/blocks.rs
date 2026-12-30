@@ -486,9 +486,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             .is_some_and(|link| link.content_type == content_type);
         if !kept {
             if let Some(mut link) = entry.watched.remove(&block) {
-                let shown = entry.shown_on(block);
-                link.detach(instance, &self.serving.app_id, block, &shown);
-                entry.shown.retain(|(on, _)| *on != block);
+                link.detach(instance, &self.serving.app_id, block);
             }
             entry.watched.insert(block, ContentLink::new(content_type));
         }
@@ -551,9 +549,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             return;
         };
         if let Some(mut link) = entry.watched.remove(&block) {
-            let shown = entry.shown_on(block);
-            link.detach(instance, &self.serving.app_id, block, &shown);
-            entry.shown.retain(|(on, _)| *on != block);
+            link.detach(instance, &self.serving.app_id, block);
         }
     }
 

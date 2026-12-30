@@ -153,6 +153,7 @@ impl Harness {
             None,
             vec![PeerPresence {
                 client: HOST,
+                seat: 0,
                 kind: TerminalHost::ID,
                 value: shown.encoded(),
             }],

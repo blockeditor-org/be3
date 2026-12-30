@@ -11,7 +11,6 @@ struct CanvasCursor
   2 selection
   3 caret
   4 drawing
-  5 color
 
 struct ImageExport
   1 scale

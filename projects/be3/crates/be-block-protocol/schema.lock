@@ -729,6 +729,7 @@ struct Participant
   2 tag
   3 may_edit
   4 claimed
+  5 seat
 
 struct PlacedReference
   1 index

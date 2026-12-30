@@ -1,4 +1,4 @@
-use be_sdk_beui::be_block_content::presence::{PresenceColor, PresenceKind};
+use be_sdk_beui::be_block_content::presence::PresenceKind;
 use be_sdk_text::SharedCaret;
 use be_wasm_schema::Schema;
 use uuid::Uuid;
@@ -9,7 +9,6 @@ const TEXT_CURSOR: Uuid = Uuid::from_u128(0x7465_7874_5f63_7572_736f_725f_5f5f_5
 #[schema(unfrozen)]
 pub struct TextCursor {
     pub caret: SharedCaret,
-    pub color: PresenceColor,
 }
 
 impl PresenceKind for TextCursor {

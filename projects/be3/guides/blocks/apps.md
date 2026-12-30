@@ -365,14 +365,22 @@ peer that shows nothing from one whose presence is late. `Shown` means everythin
 of then; later changes come as `Presence` broadcasts. A replica opens showing what the
 device showed (`opening.shown`, which the host keeps from its editors' `ShowPresence`, and
 which `Replicas::show_on_opening` sets for a block not open yet), so its first `Shown`, and
-each one a reopened replica sends, already holds it. Editors get
+each one a reopened replica sends, already holds it. A block open in two editors of a device
+shows one value of a kind: the last said of those still shown, until none of them shows one
+or is attached (`be-block-type-host`'s `Shown`). Editors get
 `ToEditor::Presence { peers, heard }`, `heard` listing the peers whose `Shown` arrived
 (`EditorMirror::heard`), and send `FromEditor::ShowPresence`; `editor.peers`
 joins the replica as showing something does,
 so an editor that never reads its content still hears its peers. On the app side: `editor.show(Some(&value))` and
 `editor.peers::<P>()` over a `PresenceKind` (`be_block_content::presence`). The
-framework shows a `UserActive` value with a colour from `pick_free_color`
-whenever the block is visible.
+framework shows a `UserActive` while someone looks at the block: its editor has a frame (it is a
+tab, or entered in another block) and is in no tab behind another.
+
+Each participant has a seat (`Participant::seat`), the lowest that was free as it joined, which
+every device derives alike from the membership entries. `EditorExt::people::<P>()` gives who else
+looks at the block, in the colour of their seat, and what they show of kind `P`; `PeopleBar` is
+the dock's bar of them. A position in a text that a peer shows may be in what this device has not
+heard yet: `Core::position_index` then answers none, and nothing is drawn of it until it has.
 
 ## Peer messages
 

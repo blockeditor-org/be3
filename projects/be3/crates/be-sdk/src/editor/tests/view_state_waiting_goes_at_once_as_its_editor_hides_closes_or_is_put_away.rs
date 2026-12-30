@@ -8,7 +8,7 @@ use crate::{Waker, editor_session::EditorSession, screens::Screens, wire::Delive
 
 const EDITOR: EditorInstanceId = EditorInstanceId(1);
 
-fn screen() -> ScreenRequest {
+pub(super) fn screen() -> ScreenRequest {
     ScreenRequest {
         screen: ScreenId(1),
         instance: EDITOR,

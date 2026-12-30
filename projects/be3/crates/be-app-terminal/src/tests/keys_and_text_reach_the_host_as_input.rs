@@ -65,6 +65,7 @@ fn keys_and_text_reach_the_host_as_input() {
         None,
         vec![PeerPresence {
             client: HOST + 1,
+            seat: 0,
             kind: TerminalHost::ID,
             value: stranger.encoded(),
         }],

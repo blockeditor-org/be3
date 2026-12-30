@@ -1,6 +1,6 @@
 use super::*;
 use crate::unstyled::TextAreaState;
-use beui_text_editor_core::TextBuffer;
+use beui_text_editor_core::{CursorLeftRightStop, TextBuffer};
 use std::sync::Arc;
 
 /// How much of the top of the text a bar floats over, and of its bottom.
@@ -44,8 +44,8 @@ fn a_text_areas_caret_and_what_is_found_in_it_rest_clear_of_a_bar_over_it() {
     }
     let found = text.find("Line 90").expect("the text has the line");
     crate::native::with_reactive_scope(harness.document_mut(), || {
-        let at = state.layout().get_untracked().caret_rect(found);
-        state.reveal(at.expect("the byte was laid out"));
+        let stop = CursorLeftRightStop::UnicodeGraphemeCluster;
+        state.reveal(state.with_core(|core| core.cursor_stop(found, stop)));
     });
     clear(&mut harness, found, "found");
 }
