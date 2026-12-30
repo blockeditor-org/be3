@@ -99,4 +99,26 @@ fn a_bar_declared_again_after_it_went_while_the_host_showed_it_is_the_docks_own(
     lent.set(true);
     assert!(main(&mut session));
     assert!(declared(&mut session).is_some());
+
+    // The host may not have closed the bar's view by the time it is declared again.
+    let held = hosted_stage(bar, Some(1), DockBarPlacement::Over(edge));
+    session.host().receive_dock_updates(vec![held.clone()]);
+    session.place(&placements, &requests);
+    session.frame(&views);
+    session.frame(&views);
+    lent.set(false);
+    session.frame(&views);
+    let none = hosted_tabs(&[1], &[1], Some(1));
+    session.host().receive_dock_updates(vec![none]);
+    session.frame(&views);
+    session.frame(&views);
+    lent.set(true);
+    session.frame(&views);
+    session.host().receive_dock_updates(vec![held]);
+    session.frame(&views);
+    session.frame(&views);
+    let shown = session.placed_children(ViewId(bar));
+    assert!(!shown.is_empty(), "its view shows it again");
+    let own = session.placed_children(ViewId::MAIN);
+    assert!(own.is_empty(), "and the editor's own does not");
 }

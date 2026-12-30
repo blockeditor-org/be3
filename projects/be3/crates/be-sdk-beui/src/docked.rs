@@ -732,6 +732,11 @@ impl ProtocolLink {
             }
             return Some(panel.node);
         }
+        // One gone from what is declared shows as it was until its view closes, and none is built
+        // for it anew.
+        if !self.declares(tab) {
+            return None;
+        }
         let scope = bodies.scope.child()?;
         let menu = DockTabMenu {
             tab,
@@ -975,10 +980,18 @@ fn own(tab: &DockTabPath) -> Option<TabId> {
 
 impl DockHostLink for ProtocolLink {
     fn declare(&self, declaration: DockDeclaration) {
+        let comes = {
+            let bars = declaration.bars.iter();
+            bars.map(|bar| bar.tab).any(|bar| !self.declares_bar(bar))
+        };
         *self.declared.borrow_mut() = Some(declaration);
         self.number_empties();
         self.work();
         self.send();
+        // Its view may show already, with none of it.
+        if comes {
+            self.bump();
+        }
         self.declares.notify();
         if !self.declaring.get_untracked() {
             self.declaring.set(true);
