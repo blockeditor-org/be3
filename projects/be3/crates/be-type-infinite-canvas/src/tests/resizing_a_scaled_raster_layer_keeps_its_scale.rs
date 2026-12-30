@@ -4,7 +4,7 @@ use crate::CanvasRasterAnchor;
 #[test]
 fn resizing_a_scaled_raster_layer_keeps_its_scale() {
     let (content, id) = raster_layer(&CanvasContent::default(), 4, 2);
-    let mut scaled = content.root().entities()[0].clone();
+    let mut scaled = Canvas::entities(&content)[0].clone();
     scaled.set_size(CanvasPoint::new(40.0, 10.0));
     let content = canvas_run(
         &content,
@@ -22,7 +22,7 @@ fn resizing_a_scaled_raster_layer_keeps_its_scale() {
             anchor: CanvasRasterAnchor::TopLeft,
         },
     );
-    let held = resized.root().entities()[0].clone();
+    let held = Canvas::entities(&resized)[0].clone();
     assert_eq!(
         held.transform().size,
         CanvasPoint::new(60.0, 15.0),

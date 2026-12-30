@@ -55,7 +55,7 @@ pub(crate) fn labels(shape: CanvasShape) -> bool {
 }
 
 pub(crate) fn writes(entity: &CanvasEntity) -> bool {
-    !entity.hidden && (entity.shape == CanvasShape::Text || labels(entity.shape))
+    !entity.is_hidden() && (entity.shape == CanvasShape::Text || labels(entity.shape))
 }
 
 pub(crate) fn text_style(entity: &CanvasEntity) -> CanvasTextStyle {

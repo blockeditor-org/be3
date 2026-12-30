@@ -164,7 +164,7 @@ fn style_value<T: Copy + PartialEq + 'static>(
     read: fn(&CanvasStyle) -> T,
 ) -> Memo<CommonValue<T>> {
     create_memo(move || {
-        let selected = state.selected_entities();
+        let selected = state.selected_members();
         match selected.is_empty() {
             true => CommonValue::Uniform(read(&state.next_style())),
             false => common_value(

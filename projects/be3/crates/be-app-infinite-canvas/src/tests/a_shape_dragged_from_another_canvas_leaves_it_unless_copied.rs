@@ -66,7 +66,7 @@ fn a_shape_dragged_from_another_canvas_leaves_it_unless_copied() {
         let place = target.rect_of(&format!("infinite-canvas.entity.{}", landed[0].id));
         assert_eq!(place.center(), shown.center());
         let left = target.content::<CanvasContent>(Some(from));
-        left.root().entities().len()
+        Canvas::entities(&left).len()
     };
     let (owned, read) = (AccessLevel::Manage, AccessLevel::View);
     assert_eq!(drop(DropAction::Move, owned, true), 0, "a move takes it");

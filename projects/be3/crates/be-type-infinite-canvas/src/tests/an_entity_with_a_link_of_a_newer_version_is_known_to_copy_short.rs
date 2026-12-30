@@ -71,7 +71,7 @@ fn an_entity_with_a_link_of_a_newer_version_is_known_to_copy_short() {
         entities: [entity].into_iter().collect(),
     });
     let canvas = CanvasContent::from_bytes(&newer.to_bytes()).expect("the canvas reads");
-    let entity = &canvas.root().entities()[0];
+    let entity = &Canvas::entities(&canvas)[0];
     let newer = [parent, blocks].map(|field| (field, Misread::Newer));
     assert_eq!(entity.components[0].unread, BTreeMap::from(newer));
     assert!(entity.copies_short());

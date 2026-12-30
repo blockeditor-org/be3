@@ -21,7 +21,7 @@ fn a_raster_layer_starts_at_its_natural_size_and_scales_freely() {
     );
     let raster = Canvas::raster(&content, id).expect("a raster layer");
     assert_eq!((raster.width(), raster.height()), (3, 2));
-    let entity = content.root().entities()[0].clone();
+    let entity = Canvas::entities(&content)[0].clone();
     assert_eq!(entity.transform().rotation, 0.0);
     assert_eq!(
         entity.transform().size,
@@ -59,7 +59,7 @@ fn a_raster_layer_starts_at_its_natural_size_and_scales_freely() {
             entities: vec![scaled],
         },
     );
-    let held = scaled_content.root().entities()[0].clone();
+    let held = Canvas::entities(&scaled_content)[0].clone();
     assert_eq!(
         held.transform(),
         CanvasTransform::new(

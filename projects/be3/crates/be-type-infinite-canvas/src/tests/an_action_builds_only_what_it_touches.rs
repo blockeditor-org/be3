@@ -1,3 +1,4 @@
+use super::found;
 use be_block_content::{ChildChange, Edit, ObjectId, Root};
 use be_type_database::database::{Database, DatabaseContent, DatabaseRow, DatabaseValue, RowRef};
 use uuid::Uuid;
@@ -124,10 +125,7 @@ fn an_action_builds_only_what_it_touches() {
     let on_a_canvas: [fn(&CanvasContent) -> Edit; 4] = [
         |held| Canvas::set_profile(held, CanvasProfile::Vector),
         |held| {
-            let mut entity = held
-                .read::<crate::Entity>(ObjectId::from_uuid(Uuid::from_u128(1)))
-                .and_then(|entity| entity.view(ObjectId::from_uuid(Uuid::from_u128(1))))
-                .unwrap();
+            let mut entity = found(held, Uuid::from_u128(1));
             entity.shift(CanvasPoint::new(1.0, 0.0));
             let entities = vec![entity];
             Canvas::edit_in(held, &InfiniteCanvasOperation::Update { entities })

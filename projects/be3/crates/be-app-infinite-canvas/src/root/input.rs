@@ -63,7 +63,7 @@ impl CanvasState {
             .rev()
             .find_map(|entity| {
                 (entity.shape == CanvasShape::Editor
-                    && !entity.hidden
+                    && !entity.is_hidden()
                     && self.embeds(entity.id)
                     && !self.shows_preview(entity.id)
                     && embedded_side(&entity) * scale >= LEAST_EMBEDDED
@@ -167,11 +167,7 @@ impl CanvasState {
         let hit = self
             .entity_at(world)
             .and_then(|id| self.entities.get_untracked(id));
-        if let Some(entity) = &hit
-            && entity.group_id.is_some()
-            && entity.group_id != self.entered_group.get_untracked()
-        {
-            self.enter_group(entity.id);
+        if hit.as_ref().is_some_and(|hit| self.enter_group(hit.id)) {
             return true;
         }
         match self.written_at(world) {
@@ -240,7 +236,7 @@ impl CanvasState {
                 frame,
                 start_angle: (world.y - center.y).atan2(world.x - center.x),
                 current: world,
-                originals: self.selected_unlocked(),
+                originals: self.selected_members_unlocked(),
                 snap_angle: press.modifiers.shift,
             }));
             return;
@@ -261,7 +257,7 @@ impl CanvasState {
                 frame,
                 current: at,
                 grab: CanvasPoint::new(at.x - world.x, at.y - world.y),
-                originals: self.selected_unlocked(),
+                originals: self.selected_members_unlocked(),
                 default_preserve_aspect_ratio,
                 force_preserve_aspect_ratio,
                 preserve_aspect_ratio,
@@ -291,9 +287,7 @@ impl CanvasState {
                 && self.selection.get_untracked().len() == 1
                 && self.selection.get_untracked().contains(&id);
             self.note_retap(retap.then_some((id, press.pos)));
-            if entity.group_id != self.entered_group.get_untracked() {
-                self.leave_group();
-            }
+            self.leave_groups_without(Some(id));
             if press.modifiers.shift {
                 self.select(id, true);
                 self.begin_gesture(None);
@@ -310,7 +304,7 @@ impl CanvasState {
             self.begin_move(world, press.modifiers.alt);
             return;
         }
-        self.leave_group();
+        self.leave_groups_without(None);
         self.begin_gesture(Some(match lasso {
             true => Gesture::Lasso {
                 points: vec![world],
@@ -574,9 +568,7 @@ impl CanvasState {
                 self.begin_gesture(None);
             } else if self.focused_editor.get_untracked().is_some() {
                 self.focus_editor(None);
-            } else if let Some(group) = self.leave_group() {
-                self.select_group(group);
-            } else {
+            } else if !self.leave_group() {
                 self.begin_gesture(None);
                 self.put_down_tool();
             }
@@ -671,10 +663,7 @@ impl CanvasState {
 const LASSO_STEP: f32 = 4.0;
 
 fn selection_frame_of(state: &CanvasState) -> Option<SelectionFrame> {
-    super::state::selection_frame(
-        &untrack(|| state.selected_entities()),
-        &state.selection.get_untracked(),
-    )
+    super::state::selection_frame(&untrack(|| state.selected_members()))
 }
 
 fn pen_pressure(press: PointerPress) -> f32 {

@@ -38,7 +38,8 @@ enum NewerShape
   9 Editor
   10 Frame
   11 Raster
-  12 Star
+  12 Group
+  13 Star
 
 struct RuinedCanvas
   1 entities

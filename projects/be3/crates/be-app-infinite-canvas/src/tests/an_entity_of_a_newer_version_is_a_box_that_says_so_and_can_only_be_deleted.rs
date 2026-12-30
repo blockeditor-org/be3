@@ -33,6 +33,7 @@ enum NewerShape {
     Editor,
     Frame,
     Raster,
+    Group,
     Star,
 }
 

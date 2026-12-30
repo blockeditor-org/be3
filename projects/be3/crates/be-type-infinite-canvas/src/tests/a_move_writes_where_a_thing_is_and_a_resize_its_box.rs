@@ -26,7 +26,7 @@ fn a_move_writes_where_a_thing_is_and_a_resize_its_box() {
     });
     assert_eq!((moved.0.len(), resized.0.len()), (1, 1));
     for edits in [[moved.clone(), resized.clone()], [resized, moved]] {
-        let [held] = edited(&base, edits).root().entities().try_into().unwrap();
+        let [held] = Canvas::entities(&edited(&base, edits)).try_into().unwrap();
         assert_eq!(
             held.transform(),
             CanvasTransform::new(

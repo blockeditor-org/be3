@@ -38,7 +38,9 @@ fn assert_follows(
 ) {
     let mut moved = target.clone();
     moved.center_at(placing.world(shown(editor, target.id).center()));
-    let expected = placing.screen(item_bounds(&arrow.followed(|_| Some(&moved))));
+    let mut followed = arrow.clone();
+    followed.follow(|_| Some(moved.clone()));
+    let expected = placing.screen(item_bounds(&followed));
     let drawn = shown(editor, arrow.id);
     assert!(
         (drawn.min - expected.min).length() < 1.0 && (drawn.max - expected.max).length() < 1.0,
