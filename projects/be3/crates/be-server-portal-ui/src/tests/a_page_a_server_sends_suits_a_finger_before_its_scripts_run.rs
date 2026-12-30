@@ -11,13 +11,13 @@ fn a_page_a_server_sends_suits_a_finger_before_its_scripts_run() {
         rules("@media not all and (pointer: coarse)"),
         rules("@media (pointer: coarse)"),
     );
-    assert!(mouse.contains("font-size: 14px"), "{mouse}");
-    assert!(finger.contains("font-size: 16px"), "{finger}");
+    assert!(mouse.contains(" 14px Inter"), "{mouse}");
+    assert!(finger.contains(" 16px Inter"), "{finger}");
     let elsewhere: String = sent
         .lines()
         .filter(|line| !line.contains("@media"))
         .collect();
-    for size in ["font-size: 12px", "font-size: 14px"] {
+    for size in [" 12px Inter", " 14px Inter"] {
         assert!(
             !elsewhere.contains(size),
             "{size} waits for a script to change"
