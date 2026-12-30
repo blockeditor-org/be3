@@ -20,8 +20,7 @@ fn a_local_account_whose_settings_do_not_open_loses_nothing_to_starting_over() {
     };
     assert_eq!(failure.why, NotOpened::Settings, "{}", failure.detail);
 
-    let refs =
-        be_host_stack::refs_in(&data).expect("the database opens");
+    let refs = be_host_stack::refs_in(&data).expect("the database opens");
     for keeps in [
         Keeps::Accounts,
         Keeps::Organizations,

@@ -515,11 +515,7 @@ impl Core for InstanceCore {
         &mut self,
         message: &be_block_protocol::PushMessage,
     ) -> be_host_stack::device_push::Shown {
-        be_host_stack::device_push::open_offline(
-            &self.stack.store,
-            &self.data,
-            message,
-        )
+        be_host_stack::device_push::open_offline(&self.stack.store, &self.data, message)
     }
 
     fn keep_push_address(
