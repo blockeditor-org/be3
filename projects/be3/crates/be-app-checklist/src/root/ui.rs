@@ -25,6 +25,66 @@ impl Filter {
     }
 }
 
+/// How many tasks a checklist has, how many of them are done, and that in words, those of one with
+/// none being `empty`.
+struct Tally {
+    total: Memo<usize>,
+    done: Memo<usize>,
+    summary: Memo<String>,
+}
+
+fn tally(checklist: List, empty: &'static str) -> Tally {
+    let done = checklist.project(|checklist| checklist.root().done_count());
+    let ids = checklist.ids(ObjectId::ROOT, ChecklistModel::ITEMS);
+    let total = create_memo(move || ids.with(Vec::len));
+    let summary = create_memo(move || match total.get() {
+        0 => empty.to_owned(),
+        total => format!("{} of {total} complete", done.get()),
+    });
+    Tally {
+        total,
+        done,
+        summary,
+    }
+}
+
+#[component]
+fn Completion(total: Memo<usize>, done: Memo<usize>) -> NodeId {
+    view! {
+        <Progress
+            value={move || match total.get() {
+                0 => Some(0.0),
+                total => Some(done.get() as f32 / total as f32),
+            }}
+            label="Checklist completion"
+        />
+    }
+}
+
+/// The checklist as a picture of it: its tasks, with nothing to add, filter or remove them by.
+#[component]
+pub fn ChecklistPreview(editor: Editor) -> NodeId {
+    let checklist: List = editor.content_signal::<ChecklistContent>(editor.block_id());
+    let ids = checklist.ids(ObjectId::ROOT, ChecklistModel::ITEMS);
+    let Tally {
+        total,
+        done,
+        summary,
+    } = tally(checklist, "No tasks yet");
+    view! {
+        <Page title="Checklist" description={summary}>
+            <Completion total={total} done={done} />
+            <List spacing=Space::Md>
+                <ForEach value={ids}>|id: ObjectId| {
+                    view! {
+                        <ChecklistRow checklist={checklist} id pictured=true />
+                    }
+                }</ForEach>
+            </List>
+        </Page>
+    }
+}
+
 #[component]
 pub fn Checklist(editor: Editor) -> NodeId {
     let checklist: List = editor.content_signal::<ChecklistContent>(editor.block_id());
@@ -36,9 +96,11 @@ pub fn Checklist(editor: Editor) -> NodeId {
             .map(|item| (item.id, item.done))
             .collect::<Vec<_>>()
     });
-    let done_count = checklist.project(|checklist| checklist.root().done_count());
-    let ids = checklist.ids(ObjectId::ROOT, ChecklistModel::ITEMS);
-    let total = create_memo(move || ids.with(Vec::len));
+    let Tally {
+        total,
+        done: done_count,
+        summary,
+    } = tally(checklist, "Add your first task below");
 
     let draft = create_signal(String::new());
     let filter = create_signal(Filter::All);
@@ -53,10 +115,6 @@ pub fn Checklist(editor: Editor) -> NodeId {
                 .collect::<Vec<ObjectId>>()
         })
     });
-    let summary = create_memo(move || match total.get() {
-        0 => "Add your first task below".to_owned(),
-        total => format!("{} of {total} complete", done_count.get()),
-    });
 
     let rows = move |id: ObjectId| {
         view! {
@@ -66,13 +124,7 @@ pub fn Checklist(editor: Editor) -> NodeId {
 
     view! {
         <Page title="Checklist" description={summary}>
-            <Progress
-                value={move || match total.get() {
-                    0 => Some(0.0),
-                    total => Some(done_count.get() as f32 / total as f32),
-                }}
-                label="Checklist completion"
-            />
+            <Completion total={total} done={done_count} />
             <ListItem sticky=true gap={Some(Space::Lg.px())}>
                 <Frame fill=ColorRole::Background padding={Padding::vertical(Space::Md)}>
                     <List spacing=Space::Lg>
@@ -167,7 +219,12 @@ fn add_item(checklist: &List, draft: Signal<String>, value: String) {
 }
 
 #[component]
-fn ChecklistRow(checklist: List, id: ObjectId) -> NodeId {
+fn ChecklistRow(
+    checklist: List,
+    id: ObjectId,
+    /// In a preview: with no way to remove it.
+    #[prop(default = false)] pictured: bool,
+) -> NodeId {
     let item = checklist.object::<ChecklistItem>(id);
     let label = create_memo(move || {
         item.with(|item| {
@@ -193,11 +250,13 @@ fn ChecklistRow(checklist: List, id: ObjectId) -> NodeId {
                         @test_id={format!("checklist.item.{id}.done")}
                     />
                 </ListItem>
-                <Button
-                    label="Remove"
-                    @test_id={format!("checklist.item.{id}.remove")}
-                    on_click={move || checklist.operate(ChecklistModel::remove(id))}
-                />
+                <Show value={move || !pictured}>
+                    <Button
+                        label="Remove"
+                        @test_id={format!("checklist.item.{id}.remove")}
+                        on_click={move || checklist.operate(ChecklistModel::remove(id))}
+                    />
+                </Show>
             </List>
         </Frame>
     }
