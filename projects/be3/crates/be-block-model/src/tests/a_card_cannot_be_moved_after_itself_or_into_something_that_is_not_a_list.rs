@@ -14,12 +14,14 @@ fn a_card_cannot_be_moved_after_itself_or_into_something_that_is_not_a_list() {
                 place: Column::NAME.of(done),
                 anchor: Anchor::End,
                 client: crate::local_client(),
+                placed: Default::default(),
             },
             Change::Move {
                 object: write,
                 place: Column::CARDS.of(ObjectId::new()),
                 anchor: Anchor::End,
                 client: crate::local_client(),
+                placed: Default::default(),
             },
         ],
     );

@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Model, ObjectId};
+use be_block_model::{Anchor, BlockRef, Document, Edit, List, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -274,8 +274,8 @@ impl VideoProject {
         }
     }
 
-    pub fn edit_for(&self, operation: &VideoOperation) -> Edit {
-        let video = self.video();
+    pub fn edit_for(content: &VideoContent, operation: &VideoOperation) -> Edit {
+        let video = content.root().video();
         match operation {
             VideoOperation::InsertClip { clip, index } => {
                 if video.clip(clip.id).is_some() {
@@ -302,7 +302,7 @@ impl VideoProject {
             }
             VideoOperation::RemoveClips { ids } => ids
                 .iter()
-                .map(|id| Change::remove(ObjectId::from_uuid(*id)))
+                .map(|id| content.removal(ObjectId::from_uuid(*id)))
                 .collect(),
             VideoOperation::UpdateClips { clips } => clips
                 .iter()
@@ -430,8 +430,7 @@ impl Root for VideoProject {
     }
 
     fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
-        let held = document.root();
-        let video = held.video();
+        let video = document.root().video();
         let showing = |block: Uuid| {
             video
                 .clips()
@@ -439,8 +438,9 @@ impl Root for VideoProject {
                 .filter(move |clip| clip.block_id == block)
                 .cloned()
         };
-        Some(
-            held.edit_for(&match change {
+        Some(Self::edit_for(
+            document,
+            &match change {
                 ChildChange::Reorder { .. } => return None,
                 ChildChange::Add(block) => VideoOperation::InsertClip {
                     clip: VideoClip::new(
@@ -460,8 +460,8 @@ impl Root for VideoProject {
                         })
                         .collect(),
                 },
-            }),
-        )
+            },
+        ))
     }
 }
 
