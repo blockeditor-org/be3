@@ -11,6 +11,8 @@ use tokio::{
     sync::{mpsc::UnboundedReceiver, mpsc::UnboundedSender, oneshot},
 };
 
+use be_tool_build_helper_protocol::Manifest;
+
 use super::*;
 use crate::queue::{Backend, Log};
 
@@ -20,7 +22,8 @@ mod asking_twice_queues_one_build;
 mod commits_not_on_a_branch_are_refused;
 mod the_log_waits_for_new_bytes_and_says_the_final_state;
 mod the_position_counts_the_builds_ahead;
-mod unknown_products_and_commits_are_not_found;
+mod the_zone_keeps_the_builds_last_asked_for;
+mod what_names_no_build_is_not_found;
 
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 const OTHER: &str = "89abcdef0123456789abcdef0123456789abcdef";
@@ -35,40 +38,29 @@ struct Fake {
 }
 
 impl Backend for Fake {
-    fn published(&self, product: &str, commit: &str) -> bool {
-        self.published
-            .lock()
-            .unwrap()
-            .contains(&format!("{product}/{commit}"))
+    fn published(&self, commit: &str) -> Option<Manifest> {
+        let published = self.published.lock().unwrap().contains(commit);
+        published.then(|| Manifest {
+            sha256: commit.to_owned(),
+            size: 3,
+        })
     }
 
     fn allowed(&self, commit: &str) -> Result<(), String> {
-        if self.refused.contains(commit) {
-            Err(format!("{commit} is not on a branch"))
-        } else {
-            Ok(())
+        match self.refused.contains(commit) {
+            true => Err("it is on no branch".to_owned()),
+            false => Ok(()),
         }
     }
 
-    fn build(
-        &self,
-        product: be_tool_build_helper_protocol::Product,
-        commit: &str,
-        log: &Log,
-    ) -> Result<(), String> {
-        let name = format!("{}/{commit}", product.name());
-        self.built.lock().unwrap().push(name.clone());
-        log.line(&format!("building {name}"));
-        let _ = self.started.send(name.clone());
-        let result = self
-            .finish
-            .lock()
-            .unwrap()
-            .recv()
-            .unwrap_or_else(|_| Err("stopped".into()));
+    fn build(&self, commit: &str, log: &Log) -> Result<(), String> {
+        self.built.lock().unwrap().push(commit.to_owned());
+        log.line(&format!("building {commit}"));
+        let _ = self.started.send(commit.to_owned());
+        let result = (self.finish.lock().unwrap().recv()).unwrap_or_else(|_| Err("stopped".into()));
         log.line("done");
         if result.is_ok() {
-            self.published.lock().unwrap().insert(name);
+            self.published.lock().unwrap().insert(commit.to_owned());
         }
         result
     }
@@ -76,18 +68,10 @@ impl Backend for Fake {
 
 struct Response {
     status: String,
-    headers: Vec<(String, String)>,
     body: String,
 }
 
 impl Response {
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
-    }
-
     fn json(&self) -> serde_json::Value {
         serde_json::from_str(&self.body).unwrap()
     }
@@ -121,11 +105,8 @@ async fn start_with(name: &str, refused: &[&str]) -> Running {
         started: started_sender,
         finish: Mutex::new(finishing),
     });
-    let builds = queue::Builds::new(
-        Arc::clone(&fake) as Arc<dyn Backend>,
-        &directory.join("state"),
-        "https://cdn.example".into(),
-    );
+    let backend = Arc::clone(&fake) as Arc<dyn Backend>;
+    let builds = queue::Builds::new(backend, &directory.join("state")).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let (stop, stopped) = oneshot::channel::<()>();
@@ -153,22 +134,22 @@ impl Running {
         let mut response = String::new();
         stream.read_to_string(&mut response).await.unwrap();
         let (head, body) = response.split_once("\r\n\r\n").unwrap();
-        let mut lines = head.lines();
-        let status = lines.next().unwrap().to_owned();
-        let headers = lines
-            .filter_map(|line| line.split_once(": "))
-            .map(|(name, value)| (name.to_owned(), value.to_owned()))
-            .collect();
         Response {
-            status,
-            headers,
+            status: head.lines().next().unwrap().to_owned(),
             body: body.to_owned(),
         }
     }
 
-    async fn product(&self, method: &str, product: &str, commit: &str) -> Response {
-        self.request(method, &format!("/build/products/{product}/{commit}"))
-            .await
+    async fn ask(&self, commit: &str) -> serde_json::Value {
+        let asked = self.request("POST", &format!("/builds/{commit}")).await;
+        assert_eq!(asked.status, "HTTP/1.1 200 OK", "{}", asked.body);
+        asked.json()
+    }
+
+    /// Waits for news past byte `from` of the log.
+    async fn news(&self, commit: &str, from: u64) -> serde_json::Value {
+        let path = format!("/builds/{commit}?from={from}");
+        self.request("GET", &path).await.json()
     }
 
     async fn started(&mut self) -> String {
@@ -179,19 +160,15 @@ impl Running {
         self.finish.send(result).unwrap();
     }
 
-    async fn finished(&self, product: &str, commit: &str) -> Response {
+    /// What is said of the build once it has ended.
+    async fn ended(&self, commit: &str) -> serde_json::Value {
         let mut from = 0;
         loop {
-            let log = self
-                .request(
-                    "GET",
-                    &format!("/build/products/{product}/{commit}/log?from={from}"),
-                )
-                .await;
-            if matches!(log.header("build-state"), Some("succeeded" | "failed")) {
-                return log;
+            let news = self.news(commit, from).await;
+            if news["state"] == "succeeded" || news["state"] == "failed" {
+                return news;
             }
-            from = log.header("build-log-length").unwrap().parse().unwrap();
+            from = news["length"].as_u64().unwrap();
         }
     }
 

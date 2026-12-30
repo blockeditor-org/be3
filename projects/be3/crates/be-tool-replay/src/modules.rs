@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use be_tool_build_helper_protocol::{Manifest, PUBLIC, Product, file_url, manifest_url};
+use be_tool_build_helper_protocol::{Manifest, PUBLIC, file_url, manifest_url};
 use be_wasm_dylink::identity;
 
 /// Where modules once found are kept, by their SHA-256.
@@ -34,9 +34,8 @@ impl Modules {
         }
     }
 
-    /// The module whose SHA-256 is `sha256`: of the build given, one found before, or a published
-    /// build's. Every file of a native build is published by its hash; an Android one only in its
-    /// APK.
+    /// The module whose SHA-256 is `sha256`: of the build given, one found before, or of the APK the
+    /// build helper published.
     pub fn find(&self, sha256: &str) -> Result<Vec<u8>, String> {
         if self.given_holds.get().is_none() {
             let mut holds = HashMap::new();
@@ -65,10 +64,6 @@ impl Modules {
     }
 
     fn published(&self, sha256: &str) -> Result<Option<Vec<u8>>, String> {
-        let file = download(&file_url(PUBLIC, sha256))?;
-        if let Some(module) = file.filter(|module| identity(module) == sha256) {
-            return Ok(Some(module));
-        }
         if self.published.get().is_none() {
             let _ = self.published.set(self.apk()?);
         }
@@ -96,9 +91,11 @@ impl Modules {
             );
         };
         format!(
-            "The build is of the commit {commit}. If it is the APK of a pull request, download that \
-             (projects/be3/guides/running/replay.md, An APK of a pull request) and name it with \
-             --build; its name ends in {}.apk.",
+            "The build is of the commit {commit}. The build helper keeps only the builds last asked \
+             for: ask for this one again with be-launcher, which finds a commit by its hash, and \
+             run this once it is built; or download the APK of its pull request \
+             (projects/be3/guides/running/replay.md, An APK of a pull request), whose name ends in \
+             {}.apk, and name it with --build.",
             commit.get(..10).unwrap_or(commit)
         )
     }
@@ -107,16 +104,14 @@ impl Modules {
     /// none.
     fn apk(&self) -> Result<HashMap<String, Vec<u8>>, String> {
         for commit in &self.commits()? {
-            let url = manifest_url(PUBLIC, &Product::Android.name(), commit);
+            let url = manifest_url(PUBLIC, commit);
             let Some(manifest) = download(&url)? else {
                 continue;
             };
             let manifest: Manifest =
                 serde_json::from_slice(&manifest).map_err(|why| format!("{url}: {why}"))?;
-            for file in manifest.files {
-                if let Some(apk) = download(&file_url(PUBLIC, &file.sha256))? {
-                    return zipped(apk);
-                }
+            if let Some(apk) = download(&file_url(PUBLIC, &manifest.sha256))? {
+                return zipped(apk);
             }
         }
         Ok(HashMap::new())

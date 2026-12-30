@@ -76,7 +76,7 @@ evicted within hours by test binaries.
   tiers, so split the disk: for example 150 GB fast, 150 GB slow, and room for `content.exec`
   and `/work/run`.
 - **Keep third-party builds warm.** A daily `buck2 build -M none` of the third-party crates for
-  every platform (on the build helper's host, whose checkout persists) costs only cache lookups
+  every platform costs only cache lookups
   and refreshes each crate's outputs and action result.
 - **Write less.** The largest writes are the native test harnesses and be-host; every step
   above that builds less writes less too.
