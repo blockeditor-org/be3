@@ -589,7 +589,7 @@ impl TextAreaState {
     /// Where the text shows `position`: in its line, or at the end of the one it is folded away
     /// under. None in a text that has not heard yet of what it is at.
     pub(super) fn shown_at(&self, position: Position) -> Option<usize> {
-        let byte = self.with_core(|core| core.position_index(position))?;
+        let byte = self.with_core(|core| core.heard_index(position))?;
         self.with_snapshot(|snapshot| {
             let line = snapshot.lines.line_of(byte);
             let mut folds = snapshot.folds.iter();

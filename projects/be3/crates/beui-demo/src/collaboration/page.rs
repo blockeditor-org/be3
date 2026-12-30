@@ -11,7 +11,7 @@ use beui::styled::*;
 use beui::unstyled::{RemoteTextCursor, TextAreaState, narrower_than};
 use beui::{Color32, Direction, NodeId};
 use beui_text_editor_core::schema::basic::{self, Basic};
-use beui_text_editor_core::{CursorPosition, EditorCommand, TextLanguage, Value};
+use beui_text_editor_core::{EditorCommand, TextLanguage, Value};
 
 use super::{Caret, Side, SideDocument, Simulation};
 use crate::rich_text::GLYPHS;
@@ -90,10 +90,11 @@ fn remote(state: &TextAreaState, caret: Option<Caret>, color: Color32) -> Vec<Re
     state.with_core(|core| {
         caret
             .and_then(|caret| {
+                let anchor = core.heard_index(caret.anchor)?;
+                let focus = core.heard_index(caret.focus)?;
                 Some(RemoteTextCursor {
-                    selection: core
-                        .selection_range(&CursorPosition::range(caret.anchor, caret.focus))?,
-                    caret: core.position_index(caret.focus)?,
+                    selection: anchor.min(focus)..anchor.max(focus),
+                    caret: focus,
                     color: color.into(),
                 })
             })

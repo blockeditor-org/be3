@@ -283,7 +283,10 @@ impl State {
             state.text.content().track();
             let mut people = state.people.get();
             state.text.with_core(|core| {
-                people.retain(|(_, cursor)| core.position_index(cursor.caret.focus).is_some());
+                people.retain(|(_, cursor)| {
+                    let SharedCaret { anchor, focus } = cursor.caret;
+                    core.heard_index(anchor).is_some() && core.heard_index(focus).is_some()
+                });
             });
             people.iter().map(|(person, _)| person.client).collect()
         })

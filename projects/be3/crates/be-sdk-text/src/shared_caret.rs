@@ -31,8 +31,8 @@ pub fn remote_carets(
         carets
             .into_iter()
             .filter_map(|(caret, color)| {
-                let anchor = core.position_index(caret.anchor)?;
-                let focus = core.position_index(caret.focus)?;
+                let anchor = core.heard_index(caret.anchor)?;
+                let focus = core.heard_index(caret.focus)?;
                 Some(RemoteTextCursor {
                     selection: anchor.min(focus)..anchor.max(focus),
                     caret: focus,

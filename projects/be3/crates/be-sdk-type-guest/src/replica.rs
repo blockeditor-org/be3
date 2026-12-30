@@ -6894,12 +6894,15 @@ where
         self.unpreviewed
             .retain(|client, _| held::may_hold(&state, *client));
         self.forget_answered(&state);
-        let presence = self.peer_presence();
+        let told = self.presence.len() + self.heard.len();
         self.presence.retain(|(client, _), _| state.has(*client));
         self.heard.retain(|client| state.has(*client));
+        // What one who joins showed already is told now that it has a seat.
+        let mut shown = self.presence.keys();
+        self.presence_changed |= told != self.presence.len() + self.heard.len()
+            || shown.any(|(client, _)| joined.contains(client));
         let was_holder = self.is_holder();
         self.state = state;
-        self.presence_changed |= self.peer_presence() != presence;
         // The session joined after this one opens it again.
         if self.state.is_made_up() {
             self.rejoin_retry.settled();

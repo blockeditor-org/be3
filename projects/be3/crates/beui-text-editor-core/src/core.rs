@@ -415,8 +415,13 @@ impl Core {
         Position::at(&*read, byte_index)
     }
 
-    /// Where `position` is, none in a text that has not heard yet of what it is at.
     pub fn position_index(&self, position: Position) -> Option<usize> {
+        self.document.read().map(|read| position.resolve(&*read))
+    }
+
+    /// Where `position`, which another device told of, is: none in a text that has not heard
+    /// yet of what it is at.
+    pub fn heard_index(&self, position: Position) -> Option<usize> {
         position.index(&*self.document.read()?)
     }
 
