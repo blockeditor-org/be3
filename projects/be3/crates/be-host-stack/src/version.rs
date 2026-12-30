@@ -2431,9 +2431,9 @@ async fn refresh_heads(context: &mut Context<'_>) -> Result<(), String> {
     Ok(())
 }
 
-/// Has the graph hold what this device sent of the blocks under `checkout`, which the loop lists
-/// only once it hears of it.
-async fn catch_up(context: &Context<'_>, checkout: Uuid) -> Result<(), String> {
+/// Has the graph and the open replicas hold what the server has of the blocks under `checkout`,
+/// as this device knows from sending it: the loop lists it, and a replica takes it, only later.
+async fn catch_up(context: &mut Context<'_>, checkout: Uuid) -> Result<(), String> {
     let heads: Vec<(Uuid, Option<CommitId>)> = with_graph(context.shared, |graph| {
         let blocks = graph.subtree(checkout).into_iter();
         blocks
@@ -2442,9 +2442,13 @@ async fn catch_up(context: &Context<'_>, checkout: Uuid) -> Result<(), String> {
     });
     for (block, listed) in heads {
         let known = context.peer.known_remote_head(block);
-        if context.peer.is_attached() && known.is_some() && known != listed {
+        let sent = context.peer.is_attached() && context.peer.pending_commits(block).is_empty();
+        if sent && known.is_some() && known != listed {
             let summary = context.peer.summary(block).await.map_err(failed)?;
             put_summary(context, &summary);
+            if let Some(head) = summary.head {
+                settle(context, block, head).await?;
+            }
         }
     }
     Ok(())
