@@ -1,7 +1,6 @@
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::{BlockInfo, BlockParent};
 use be_type_database::database::RowRef;
-use be_type_database::database_schema::DatabaseRelationOptions;
 
 use super::*;
 
@@ -22,13 +21,7 @@ fn a_list_waits_for_the_rows_its_relations_name() {
     fields.apply(&add_title);
     let (project, add_project) = DatabaseSchema::add_field("Project", DatabaseFieldType::Relation);
     fields.apply(&add_project);
-    fields.apply(&DatabaseSchema::set_relation_options(
-        project,
-        DatabaseRelationOptions {
-            database: Some(projects),
-            ..Default::default()
-        },
-    ));
+    fields.apply(&DatabaseSchema::set_links_to(project, Some(projects)));
     let (row, add_row) = Database::add_row([
         (
             title,

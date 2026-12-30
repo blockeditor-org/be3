@@ -41,9 +41,6 @@ struct Database
   2 prefix
   3 rows
 
-struct DatabaseBlockOptions
-  1 block_type
-
 struct DatabaseColor
   1 red
   2 green
@@ -60,20 +57,9 @@ enum DatabaseFieldType
   7 Datetime
   8 Relation
 
-struct DatabaseNumberOptions
-  1 minimum
-  2 maximum
-  3 step
-  4 scale
-
 enum DatabaseNumberScale
   1 Linear
   2 Logarithmic
-
-struct DatabaseRelationOptions
-  1 database
-  2 multiple
-  3 inverse
 
 struct DatabaseRow
   1 values
@@ -193,11 +179,19 @@ struct SchemaField
   1 name
   2 field_type
   3 enum_options
-  4 number_options
-  5 block_options
-  6 relation_options
+  4 retired number_options
+  5 retired block_options
+  6 retired relation_options
   7 retired default_option
   8 default
+  9 minimum
+  10 maximum
+  11 step
+  12 scale
+  13 block_type
+  14 links_to
+  15 multiple
+  16 inverse
 
 enum SortDirection
   1 Ascending

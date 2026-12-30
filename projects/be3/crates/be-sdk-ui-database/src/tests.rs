@@ -10,7 +10,7 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         field_type,
         enum_options: Vec::new(),
         number_options: Default::default(),
-        block_options: Default::default(),
+        block_type: None,
         relation_options: Default::default(),
         default: None,
         misread: None,
