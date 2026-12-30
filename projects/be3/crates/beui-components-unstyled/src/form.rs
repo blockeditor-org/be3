@@ -1,8 +1,7 @@
-use beui_view::escape::beui_html::{Event, Node, attr, elements as html, flag};
-use beui_view::escape::{Escape, html_escape};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::{CORE, Core};
+
+use crate::browser;
 
 #[derive(Clone, Copy)]
 struct FormRoot {
@@ -11,14 +10,6 @@ struct FormRoot {
 
 pub(crate) fn form_submit() -> Option<Callback<()>> {
     use_context::<FormRoot>().map(|form| form.submit)
-}
-
-pub(crate) fn fill_cell(escape: &Escape) {
-    escape.style("display", "grid".to_owned());
-    escape.style(
-        "grid-template",
-        "minmax(0, 1fr) / minmax(0, 1fr)".to_owned(),
-    );
 }
 
 /// On the HTML core, `content` with a hidden input that posts `value` under `name`
@@ -34,25 +25,12 @@ pub(crate) fn Posted(
     disabled: Memo<bool>,
     content: NodeId,
 ) -> NodeId {
-    if CORE != Core::Html || matches!(&name, Prop::Static(name) if name.is_empty()) {
-        return content;
+    match &name {
+        Prop::Static(name) if name.is_empty() => content,
+        _ => view! {
+            <browser::Post name value disabled>{content}</browser::Post>
+        },
     }
-    html_escape(move |escape| {
-        fill_cell(escape);
-        let content = escape.embed(content);
-        let name = Prop::dynamic(move || Some(name.get()).filter(|name| !name.is_empty()));
-        view! {
-            <html::Div>
-                <html::Input
-                    r#type="hidden"
-                    name={name}
-                    value={move || value.get()}
-                    disabled={move || disabled.get() || value.with(Option::is_none)}
-                />
-                {content}
-            </html::Div>
-        }
-    })
 }
 
 /// On the HTML core a `<form method="post" novalidate>` with the `hidden` inputs,
@@ -71,39 +49,7 @@ pub fn Form(
         provide_context(FormRoot { submit: on_submit });
     }
     let content = content.call();
-    if CORE != Core::Html {
-        return content;
+    view! {
+        <browser::Form action hidden on_submit>{content}</browser::Form>
     }
-    let action = match action {
-        Prop::Static(action) => Prop::Static(Some(action).filter(|action| !action.is_empty())),
-        action => Prop::dynamic(move || Some(action.get()).filter(|action| !action.is_empty())),
-    };
-    html_escape(move |escape| {
-        fill_cell(escape);
-        let content = escape.embed(content);
-        let fields: Children<Node> = hidden
-            .into_iter()
-            .map(|(name, value)| {
-                view! {
-                    <html::Input r#type="hidden" name={name.to_owned()} value={value} />
-                }
-            })
-            .collect();
-        view! {
-            <html::Form
-                @attr={("method", "post".to_owned())}
-                @attr={("action", action)}
-                @flag={("novalidate", true)}
-                on_submit={move |event: Event| {
-                    if !on_submit.is_empty() {
-                        event.prevent_default();
-                        on_submit.call(());
-                    }
-                }}
-            >
-                {fields}
-                {content}
-            </html::Form>
-        }
-    })
 }

@@ -5,6 +5,7 @@ pub mod back_slide;
 pub mod banner;
 pub mod bar_chart;
 pub mod bleed;
+mod browser;
 pub mod button;
 pub mod calendar;
 pub mod choice;

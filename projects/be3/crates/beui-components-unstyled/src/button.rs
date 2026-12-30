@@ -8,12 +8,12 @@ use beui_view::types::icons::Glyph;
 
 use beui_view::types::{CursorIcon, KeyPress, PointerPress};
 
-use beui_view::escape::beui_html::{Node as HtmlNode, elements as html};
-use beui_view::escape::html_escape;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::{CORE, Core};
+
+use crate::browser;
 
 #[derive(Clone, Copy)]
 pub struct ButtonHandle {
@@ -239,16 +239,9 @@ pub fn Button(
     // A submit button on the HTML core is the browser's, which submits its form itself.
     let browser_activates = CORE == Core::Html && submit;
     let content_node = match browser_activates {
-        true => Some(html_escape(move |escape| {
-            crate::form::fill_cell(escape);
-            let inner: Children<HtmlNode> = content_node
-                .map(|child| escape.embed(child))
-                .into_iter()
-                .collect();
-            view! {
-                <html::Button r#type="submit" disabled={disabled}>{inner}</html::Button>
-            }
-        })),
+        true => view! {
+            <browser::SubmitButton disabled content={content_node} />
+        },
         false => content_node,
     };
     let (key_active_change, key_click): (Callback<bool>, Callback<()>) = match browser_activates {

@@ -1,3 +1,4 @@
+use crate::browser;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
 use crate::list::List;
@@ -8,17 +9,13 @@ use crate::theme::{SCROLL_FADE, SCROLLBAR_WIDTH, use_theme};
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::ScrollHandle;
-use beui_view::escape::beui_html::elements as html;
-use beui_view::escape::{Escape, html_escape};
 use beui_view::primitives::{self, Layers, Spacer};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Color;
 use beui_view::types::Justify;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::{ICON_MOVE_HORIZONTAL, ICON_MOVE_VERTICAL};
 use beui_view::types::{Align, Direction, InsetSides, ScrollPosition, Sides};
-use beui_view::{CORE, Core};
 
 const FOCUS_RING_OFFSET: Stroke = Stroke::Custom(-1.0);
 const MARKER_SIZE: Size = Size::Custom(28.0);
@@ -95,11 +92,8 @@ fn ScrollFace(scroll: ScrollHandle, bar: bool, children: Child) -> NodeId {
             <AutoscrollMarker direction />
         </Layers>
     };
-    let face = match CORE {
-        Core::Html => view! {
-            <BrowserBarColors>{face}</BrowserBarColors>
-        },
-        Core::Native => face,
+    let face = view! {
+        <browser::BarColors>{face}</browser::BarColors>
     };
     view! {
         <primitives::Frame takes_insets={InsetSides::ALL} on_insets={taken}>
@@ -142,33 +136,6 @@ fn faded(direction: Direction, position: ScrollPosition) -> Sides {
         Direction::Horizontal => Sides::ZERO.left(before).right(after),
         Direction::Vertical => Sides::ZERO.top(before).bottom(after),
     }
-}
-
-/// Has the browser draw the bars of the scrolls in it in the theme's colours.
-#[component]
-fn BrowserBarColors(children: Child) -> NodeId {
-    let thumb = use_theme().scroll_thumb;
-    html_escape(move |escape| {
-        escape.style("display", "grid".to_owned());
-        escape.style(
-            "grid-template",
-            "minmax(0, 1fr) / minmax(0, 1fr)".to_owned(),
-        );
-        escape.style(
-            "scrollbar-color",
-            Prop::dynamic(move || {
-                Some(format!(
-                    "{} {}",
-                    Escape::color(thumb.get()),
-                    Escape::color(Color::TRANSPARENT)
-                ))
-            }),
-        );
-        let child = escape.embed(children);
-        view! {
-            <html::Div>{child}</html::Div>
-        }
-    })
 }
 
 /// Shown where a middle-button autoscroll started.

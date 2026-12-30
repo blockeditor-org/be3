@@ -5,6 +5,7 @@ pub mod component_ref;
 pub mod components;
 mod contract;
 pub mod drag;
+#[cfg(beui_html)]
 pub mod escape;
 pub mod file_picker;
 pub mod file_saver;

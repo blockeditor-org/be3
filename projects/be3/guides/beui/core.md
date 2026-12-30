@@ -666,7 +666,7 @@ Outside the trait, deliberately:
 
 - Handles that hold a per-core value in a private field: `TextGeometry`
   (`measure.rs`), `Painter` and `TextBlock` (`painter.rs`), `Timer`
-  (`animation.rs`), `Escape` (`escape.rs`) and the data a `TextItem` keeps
+  (`animation.rs`) and the data a `TextItem` keeps
   (`text::ItemData`, `text_children.rs`). Putting them on the trait needs an
   associated type each, for no check the shared field does not already give.
 - Hooks and helpers that are one function per core with no props: `reactive.rs`,

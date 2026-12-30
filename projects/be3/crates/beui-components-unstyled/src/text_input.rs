@@ -8,7 +8,7 @@ use accesskit::{Node, Role};
 use beui_text_editor_core::{EditorCommand, TextBuffer, TextLanguage};
 
 use beui_view::types::PickedFile;
-use beui_view::types::{CursorIcon, FontId, Rect};
+use beui_view::types::{CursorIcon, Rect};
 
 use crate::ContextMenuApi;
 use crate::MenuContentApi;
@@ -17,12 +17,11 @@ use crate::TextAreaApi;
 use crate::TextAreaGeometry;
 use crate::TextAreaState;
 use crate::TextRowHandle;
+use crate::browser::{self, HeldElement};
 use crate::form::Posted;
 use crate::text_menu::TextContextMenu;
 use beui_view::reactive::NodeId;
 
-use beui_view::escape::beui_html::{Event, attr, elements as html};
-use beui_view::escape::{Escape, html_escape};
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::types::Sides;
@@ -82,7 +81,7 @@ struct Input {
     focused: ReadSignal<bool>,
     browser: bool,
     /// The `<input>` on the HTML core, whose selection the browser owns.
-    element: Stored<RefCell<Option<beui_view::escape::beui_html::Node>>>,
+    element: HeldElement,
 }
 
 /// A field of one line bound to `value`.
@@ -301,7 +300,7 @@ fn BrowserField(
     disabled: Memo<bool>,
     focused: Prop<bool>,
     keyboard_on_focus: bool,
-    element: Stored<RefCell<Option<beui_view::escape::beui_html::Node>>>,
+    element: HeldElement,
     geometry: Memo<TextAreaGeometry>,
     accessibility: Prop<Node>,
     on_submit: Callback<String>,
@@ -328,76 +327,21 @@ fn BrowserField(
         }
         node
     }));
-    let present = |text: String| Some(text).filter(|text| !text.is_empty());
-    let field = html_escape(move |escape| {
-        escape.style("align-self", "stretch".to_owned());
-        escape.style("width", "100%".to_owned());
-        escape.style(
-            "font",
-            Prop::dynamic(move || {
-                Some(Escape::font(FontId::proportional(geometry.get().font_size)))
-            }),
-        );
-        escape.style(
-            "padding",
-            Prop::dynamic(move || {
-                let Sides {
-                    left,
-                    top,
-                    right,
-                    bottom,
-                } = geometry.get().padding;
-                Some(format!("{top}px {right}px {bottom}px {left}px"))
-            }),
-        );
-        let take = move |event: &Event| {
-            if let Some(text) = event.target_value() {
-                value.set(text);
-            }
-        };
-        // Without `keyboard_on_focus` the browser's keyboard opens on a press, not when
-        // focus arrives some other way: the policy is manual until a press lands.
-        let pressed = create_signal(false);
-        let input = view! {
-            <html::Input
-                r#type={move || Some(kind.get().html_type().to_owned())}
-                value={move || Some(value.get())}
-                name={move || present(name.get())}
-                autocomplete={move || present(autocomplete.get())}
-                placeholder={move || present(placeholder.get())}
-                disabled={disabled}
-                @attr={("spellcheck", "false".to_owned())}
-                @attr={(
-                    "virtualkeyboardpolicy",
-                    Prop::dynamic(move || (!keyboard_on_focus && !pressed.get()).then(|| "manual".to_owned())),
-                )}
-                on_pointerdown={move |_: Event| pressed.set(true)}
-                on_blur={move |_: Event| pressed.set(false)}
-                @attr={("aria-label", label)}
-                on_input={move |event: Event| take(&event)}
-                on_change={move |event: Event| take(&event)}
-                on_keydown={move |event: Event| {
-                    if event.composing() {
-                        return;
-                    }
-                    let key = event.key().unwrap_or_default();
-                    if key == "Enter" {
-                        take(&event);
-                        if !on_submit.is_empty() {
-                            on_submit.call(value.get_untracked());
-                            event.stop_propagation();
-                        }
-                        return;
-                    }
-                    if edits(&key, event.holds("Control") || event.holds("Meta")) {
-                        event.stop_propagation();
-                    }
-                }}
-            />
-        };
-        element.with(|element| *element.borrow_mut() = Some(input.clone()));
-        input
-    });
+    let field = view! {
+        <browser::Field
+            element
+            value
+            kind
+            name
+            autocomplete
+            placeholder
+            label
+            disabled
+            keyboard_on_focus
+            geometry
+            on_submit
+        />
+    };
     view! {
         <Interactive
             focusable=true
@@ -405,25 +349,8 @@ fn BrowserField(
             on_focus_change={on_focus_change}
             on_hover_change={on_hover_change}
             cursor={move || (!disabled.get()).then_some(CursorIcon::Text)}
-        >
-            {field}
-        </Interactive>
-    }
-}
-
-fn edits(key: &str, command: bool) -> bool {
-    match command {
-        true => matches!(
-            key.to_ascii_lowercase().as_str(),
-            "a" | "c" | "v" | "x" | "z" | "y" | "backspace" | "delete" | "arrowleft" | "arrowright"
-        ),
-        false => {
-            key.chars().count() == 1
-                || matches!(
-                    key,
-                    "Backspace" | "Delete" | "ArrowLeft" | "ArrowRight" | "Home" | "End"
-                )
-        }
+            children={field}
+        />
     }
 }
 
