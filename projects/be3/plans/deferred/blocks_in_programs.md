@@ -31,8 +31,8 @@ second file to its running process opens a window that is not tagged, an ordinar
    2. When an editor opens a block with a program's editor, the stack's instance routes the
       open to the root, which asks the host to show the block in that program.
    3. The host asks the root for the block's plain file, which the root asks of the instance:
-      `be3:stack` gains a plain-file read and a from-file write, as be-host-stack's
-      `plain_file` and `from_file` do natively.
+      `be3:stack` gains a plain-file read, as be-host-stack's `plain_file` does natively, and
+      a from-file write (`Change::FromFile`).
    4. The program's window becomes the child of the editor that placed the block
       (`ChildContent::Window`), shown in its view rather than on the desktop.
    5. What the program saves goes back the same way: the host hands the file to the root,
