@@ -3,7 +3,7 @@ use super::*;
 use be_block_repository::{CheckoutContent, MAIN_BRANCH};
 use be_sdk_api::VersionCommand;
 
-/// Another device never read what a branch holds. Offline it can't show it: it says so with
+/// Another device never read what a branch's files hold. Offline it can't show it: it says so with
 /// nothing changed, goes on working, and shows it once the server is back.
 #[test]
 fn a_branch_not_on_this_device_is_not_shown_offline_and_holds_up_nothing() {
@@ -35,6 +35,13 @@ fn a_branch_not_on_this_device_is_not_shown_offline_and_holds_up_nothing() {
     show_version(checkout, CheckoutContent::CONTENT_TYPE);
     hold(note, be_type_text::TextContent::CONTENT_TYPE);
     on(MAIN_BRANCH, "hello\n");
+    // Which files the branch changed is read for its row, what they hold isn't.
+    wait_until("lists the draft", |shared| {
+        version_status(shared, checkout).is_some_and(|status| {
+            let mut rows = status.branches.iter();
+            rows.any(|row| row.name == "draft" && row.unsaved == 1)
+        })
+    });
     harness.relay().offline(true);
     wait_until("noticed the server was gone", |shared| !shared.connected);
     let to_draft = || {

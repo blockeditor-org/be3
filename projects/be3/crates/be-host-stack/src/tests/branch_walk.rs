@@ -679,7 +679,7 @@ impl Walk {
         }
     }
 
-    /// This device and another work on the checkout apart, and meet. All that was typed is on some
+    /// This device and another work on the checkout apart, and meet. All that was typed is on one
     /// branch, and a branch neither showed reads as it was left.
     pub(super) fn goes_apart(mut self) {
         self.harness.relay().offline(true);
@@ -722,11 +722,11 @@ impl Walk {
             let names = status.branches.iter().map(|row| row.name.clone());
             Some(names.collect::<Vec<_>>())
         });
-        let mut found = String::new();
+        let mut found = Vec::new();
         for branch in rows.flatten().expect("the status is shown") {
             self.shows(&branch, &told);
             let texts = self.read();
-            found += &said(&texts);
+            found.push(said(&texts));
             if !showed.contains(&branch) {
                 let left = self
                     .held
@@ -740,17 +740,18 @@ impl Walk {
             }
         }
         for text in &typed {
-            // Another may have been typed inside it.
-            let mut left = found.clone();
-            for _ in &typed {
-                for other in typed.iter().filter(|other| *other != text) {
-                    left = left.replace(other, "");
+            let has = |read: &&String| {
+                // Another may have been typed inside it.
+                let mut left = (*read).clone();
+                for _ in &typed {
+                    for other in typed.iter().filter(|other| *other != text) {
+                        left = left.replace(other, "");
+                    }
                 }
-            }
-            assert!(
-                left.contains(text),
-                "{text} is on no branch: {told}: {found}"
-            );
+                left.contains(text)
+            };
+            let on = found.iter().filter(has).count();
+            assert_eq!(on, 1, "branches that have {text}: {told}: {found:?}");
         }
         assert_eq!(error(checkout), None, "{told}");
     }
