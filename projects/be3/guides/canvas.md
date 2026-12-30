@@ -43,8 +43,10 @@ style is its own field, so concurrent restyles of different fields merge.
 - Each entity has a space of its own: `position` and `rotation` say where that
   lies, and everything else of it is in it: its box (`area`), or its points,
   whose box is worked out and never stored. A path's points are a list with ids,
-  their handles said from the point, and a pen's stroke a series of samples that
-  `Extend` appends to. `stretch` says where the points lie in that space, so they
+  their handles said from the point, and a pen's stroke a series of steps (`PenStep`) that
+  `Extend` appends to, each from the sample before, in whole parts of `stretch`:
+  `CanvasEntity::pen` picks one no larger than a 32nd of a screen point at the zoom
+  that the stroke is drawn at, so it takes about 4 bytes a sample at rest. `stretch` says where the points lie in that space, so they
   stay as they were drawn. So a move writes `position` alone, a resize `area` or
   `stretch`, and a move, a resize and two bends made at once all hold. A turn is
   about the middle of the box, so it writes `position` too, and one of a turn and
