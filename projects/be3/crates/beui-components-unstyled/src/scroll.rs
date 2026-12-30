@@ -542,6 +542,10 @@ struct Motion {
     browser: Cell<Option<BrowserMoves>>,
     reported: ReadSignal<Option<ScrollPosition>>,
     direction: Prop<Direction>,
+    /// Whether it is as long as its content.
+    fit: bool,
+    /// The size of its window.
+    window: Memo<Vec2>,
     snaps: Prop<Vec<f32>>,
     keep_past_last_stop: bool,
     /// How it moves to a stop.
@@ -605,12 +609,12 @@ impl Joined {
             .map(|(motion, _)| motion)
     }
 
-    /// The one that shows a pull past the end of them all: the outermost that can move at all.
+    /// The one that shows a pull past the end of them all: the outermost that can move at all, or
+    /// where none can the page's own.
     fn outermost(&self) -> Option<&Rc<Motion>> {
-        self.0
-            .iter()
-            .rev()
-            .find(|motion| motion.overscrolls() && motion.can_move())
+        let shows = || self.0.iter().rev().filter(|motion| motion.overscrolls());
+        let moves = shows().find(|motion| motion.can_move());
+        moves.or_else(|| shows().find(|motion| motion.is_page()))
     }
 
     /// Moves them `by` in all, for a finger. What a pull gives back comes before anything moves, and
@@ -839,6 +843,17 @@ impl Motion {
         }
         let latched = self.latch.is_some_and(|latch| latch.held());
         !latched && !gesture.unclaimed && self.chains(along)
+    }
+
+    /// Whether it is what its window shows, more than half of that, and not a box in it. One as long
+    /// as its content (a menu) is a box whatever its size, and a page only goes up and down.
+    fn is_page(&self) -> bool {
+        let shown = self.node.get().and_then(window_rect);
+        let area = |size: Vec2| size.x * size.y;
+        !self.fit
+            && self.axis() == Direction::Vertical
+            && shown
+                .is_some_and(|shown| area(shown.size()) * 2.0 > area(self.window.get_untracked()))
     }
 
     fn can_move(&self) -> bool {
@@ -1383,7 +1398,9 @@ impl Motion {
 /// those around it after; backwards the innermost goes to its start first. Its speed goes on
 /// through them too, but only nudges one that stands at a stop, or that a drag through what it
 /// holds took no further than a flick from there, which comes back to it. A wheel
-/// stays with the scroll it began in. What is left over pulls the outermost that can move at all.
+/// stays with the scroll it began in. What is left over pulls the outermost that can move at all,
+/// and with nothing to scroll the one that shows more than half of its window: a page bounces however
+/// little it holds, and a box in it, or one that is as long as its content, does not.
 /// None of it leaves an overlay for what is under it. Unclaimed input is taken even at the edge,
 /// so there is something to pull.
 ///
@@ -1443,6 +1460,8 @@ pub fn Scroll(
         browser: Cell::default(),
         reported: reported.read_only(),
         direction,
+        fit,
+        window: use_viewport_size(),
         snaps,
         keep_past_last_stop,
         settle: use_settle(),
