@@ -538,16 +538,11 @@ impl Listing<'_> {
                 .filter(|entry| all_games || called_so(&entry.name));
             rows.extend(kinds.chain(games).map(|entry| make(Kind::New, entry, None)));
         }
-        let shown = if all && typed.is_none() {
-            &every
-        } else {
-            &first
-        };
-        rows.extend(
-            shown
-                .iter()
-                .map(|entry| make(Kind::New, entry, named.clone())),
-        );
+        let rest = every.iter().filter(|_| all && typed.is_none());
+        let rest =
+            rest.filter(|entry| !first.iter().any(|first| tile_key(first) == tile_key(entry)));
+        let shown = first.iter().chain(rest);
+        rows.extend(shown.map(|entry| make(Kind::New, entry, named.clone())));
         if !all && typed.is_none() {
             rows.push(
                 Row::new(
@@ -588,15 +583,10 @@ impl Listing<'_> {
         };
         let games = games.iter().filter(|_| all && typed.is_none());
         let mut games: Vec<Row> = games.map(|entry| make(Kind::Games, entry, None)).collect();
-        // Where all the kinds offered are lost they keep their places, the first of which Enter makes.
-        let makes = |row: &Row| {
-            matches!(
-                row.does,
-                PickAction::Make(..) | PickAction::CopyTemplate(..)
-            )
-        };
-        let keeps = rows.iter().any(|row| makes(row) && !is_lost(row));
-        if typed.is_some() || !keeps {
+        // Where all the kinds offered first are lost, every row keeps its place: Enter makes the first.
+        let offered = if first.is_empty() { &every } else { &first };
+        let keeps = |entry: &TemplateEntry| !self.catalog.early(entry.block_type);
+        if typed.is_some() || !offered.iter().any(keeps) {
             for row in rows.iter_mut().chain(&mut games) {
                 row.lost = is_lost(row);
             }

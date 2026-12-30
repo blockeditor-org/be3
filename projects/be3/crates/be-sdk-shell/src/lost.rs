@@ -13,12 +13,11 @@ use super::workspace::Workspace;
 /// as a kept one may hold another as its page. A list of what is in it, in the editor of something
 /// else, says nothing, nor does one that can't be read. The page runs on beneath the
 /// line, whose height it is given as insets, as it is a phone's bar. Nothing is said over one shown
-/// full screen, or that is not `shown` as the page of its document.
+/// full screen.
 #[component]
 pub(crate) fn SaidLost(
     workspace: Workspace,
     of: Vec<ReadSignal<Option<TabInfo>>>,
-    shown: bool,
     children: Child,
 ) -> NodeId {
     let lost = create_memo(move || {
@@ -38,7 +37,7 @@ pub(crate) fn SaidLost(
     });
     // Apart, as the dock changes a moment after a closing tab's `info` is gone.
     let tab = use_dock_tab();
-    let covers = create_memo(move || shown && !tab.is_some_and(|tab| tab.fullscreen()));
+    let covers = create_memo(move || !tab.is_some_and(|tab| tab.fullscreen()));
     let kind = create_memo(move || lost.get().filter(|_| covers.get()));
     let line = NodeRef::new();
     let size = create_signal(Vec2::ZERO);
