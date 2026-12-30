@@ -31,7 +31,7 @@ use beui::dock::{
 };
 use beui::dock_host::styled::DockDisplay;
 use beui::native::{Embed, EmbedSlot};
-use beui::{Direction, Sides, WindowId};
+use beui::{Direction, Sides, Vec2, WindowId};
 
 use super::*;
 use crate::{DOCK_LAYER, DOCK_SURFACE, dock_surface};
@@ -108,6 +108,53 @@ struct Body {
     focused: Cell<bool>,
     /// How far from each of its edges the dock draws over it, as a stacked dock its bar.
     covered: ReadSignal<Sides>,
+}
+
+/// Where the menus and popovers of a body keep to, and how finely the display it is on is drawn.
+struct Bounds {
+    bounds: Rect,
+    insets: Insets,
+    raster: f32,
+}
+
+/// `body` over the whole of `rect` in the dock, whose corner is at `corner`, once it opened.
+fn root_body(body: &Body, rect: Rect, corner: Vec2, bounds: Bounds) -> RootBody {
+    RootBody {
+        placement: ChildPlacement {
+            child: body.id,
+            content: ChildContent::DockTab(body.path.clone()),
+            rect,
+            clip: rect,
+            own_frame: false,
+            top_bar: TopBar::Hidden,
+            corner_radii: [0.0; 4],
+            layer: ChildLayer::Below,
+            mode: ChildMode::Live,
+            intrinsic: None,
+            fit: None,
+            rotation: 0.0,
+            opacity: 1.0,
+            follows_view: false,
+            dialog: None,
+            docks: None,
+            anchor: None,
+            fullscreen: false,
+            stands: 0,
+            keyboard_ask: 0,
+            insets: Insets::default(),
+        },
+        opened: true,
+        inert: false,
+        raster: bounds.raster,
+        space: AnchorSpace {
+            to_host: HostTransform {
+                origin: Pos2::ZERO + corner,
+                scale: ViewVec2 { x: 1.0, y: 1.0 },
+            },
+            bounds: bounds.bounds,
+            insets: bounds.insets,
+        },
+    }
 }
 
 impl Held {
@@ -351,49 +398,58 @@ impl RootDock {
                     .unwrap_or(rect.translate(corner));
                 let insets =
                     display.map(|shown| Insets::beside(shown.area(), shown.clear(), bounds));
+                let bounds = Bounds {
+                    bounds,
+                    insets: insets.unwrap_or_default(),
+                    raster: display.map_or(1.0, |shown| shown.size.pixels_per_point),
+                };
+                let shown = root_body(body, rect, corner, bounds);
                 placed.push(RootBody {
                     placement: ChildPlacement {
-                        child: body.id,
-                        content: ChildContent::DockTab(body.path.clone()),
-                        rect,
                         clip: place.clip,
-                        own_frame: false,
-                        top_bar: TopBar::Hidden,
                         corner_radii: (document.round_clip_of(node).to_array())
                             .map(|radius| (radius - HOLE_LAP).max(0.0)),
-                        layer: ChildLayer::Below,
-                        mode: ChildMode::Live,
-                        intrinsic: None,
-                        fit: None,
-                        rotation: 0.0,
-                        opacity: 1.0,
-                        follows_view: false,
-                        dialog: None,
-                        docks: None,
                         anchor,
-                        fullscreen: false,
-                        stands: 0,
-                        keyboard_ask: 0,
                         insets: Insets::between(rect, body.covered.get_untracked().inside(rect)),
+                        ..shown.placement
                     },
                     opened: opened.with_untracked(|opened| opened.contains(&body.id)),
-                    inert: body
-                        .slot
-                        .node()
-                        .is_some_and(|node| document.is_in_inert(node)),
-                    raster: display.map_or(1.0, |shown| shown.size.pixels_per_point),
-                    space: AnchorSpace {
-                        to_host: HostTransform {
-                            origin: Pos2::ZERO + corner,
-                            scale: ViewVec2 { x: 1.0, y: 1.0 },
-                        },
-                        bounds,
-                        insets: insets.unwrap_or_default(),
-                    },
+                    inert: document.is_in_inert(node),
+                    ..shown
                 });
             }
             (placed, occluders)
         })
+    }
+
+    /// The bars that do not show, as those of a page behind another, and that their owner laid out
+    /// along another direction than they are drawn: past the corner of the desktop until they are
+    /// drawn so (`Children::take_turned_bars`), so that one shows as it lies from the first frame
+    /// that its page does. `placed` are the bodies that show.
+    fn turned_ahead(&self, placed: &[RootBody], raster: f32) -> Vec<RootBody> {
+        let Some(declared) = self.held.docks.borrow().declared(OUTERMOST) else {
+            return Vec::new();
+        };
+        let corner = self.at.to_vec2();
+        let drawn = |body: &Body| {
+            let drawn = self.drawn;
+            drawn.with_untracked(|drawn| drawn.get(&body.id).copied())
+        };
+        let ahead = |body: &Rc<Body>| {
+            let bar = declared.bar(&body.path).filter(|bar| bar.measured())?;
+            let turned = bar.vertical != (drawn(body)? == Direction::Vertical);
+            if !turned || placed.iter().any(|shown| shown.placement.child == body.id) {
+                return None;
+            }
+            let rect = Rect::from_min_size(Pos2::ZERO - corner - bar.size, bar.size);
+            let bounds = Bounds {
+                bounds: rect.translate(corner),
+                insets: Insets::default(),
+                raster,
+            };
+            Some(root_body(body, rect, corner, bounds))
+        };
+        self.held.bodies.borrow().iter().filter_map(ahead).collect()
     }
 
     /// Where the keyboard, now in `focused`, goes if something the dock opened over its bodies (a tab's
@@ -671,7 +727,11 @@ impl Root {
             be_sdk_root::changed();
             dock.shown = Some(layer);
         }
-        let (bodies, occluders) = dock.bodies(shown);
+        let (mut bodies, occluders) = dock.bodies(shown);
+        let raster = shown
+            .first()
+            .map_or(1.0, |shown| shown.size.pixels_per_point);
+        bodies.extend(dock.turned_ahead(&bodies, raster));
         let asks: Rc<[_]> = children.place_docked(hosted, bodies, occluders).into();
         dock.asks = Some((app, editor, Rc::clone(&asks)));
         asks
