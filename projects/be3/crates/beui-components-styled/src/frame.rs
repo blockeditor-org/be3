@@ -43,6 +43,7 @@ pub enum ColorRole {
     DangerSoft,
     OnDanger,
     Warning,
+    WarningSoft,
     Success,
     /// The colours a chart tells its series apart by, in the order series take them
     /// (`BarChart`): never a status, which `Warning`, `Danger` and `Success` say.
@@ -67,7 +68,7 @@ pub enum ColorRole {
 }
 
 impl ColorRole {
-    pub const ROLES: [ColorRole; 44] = [
+    pub const ROLES: [ColorRole; 45] = [
         ColorRole::Background,
         ColorRole::Surface,
         ColorRole::Control,
@@ -93,6 +94,7 @@ impl ColorRole {
         ColorRole::DangerSoft,
         ColorRole::OnDanger,
         ColorRole::Warning,
+        ColorRole::WarningSoft,
         ColorRole::Success,
         ColorRole::Chart1,
         ColorRole::Chart2,
@@ -145,6 +147,7 @@ impl ColorRole {
             ColorRole::DangerSoft => theme.danger_soft.get(),
             ColorRole::OnDanger => theme.on_danger.get(),
             ColorRole::Warning => theme.warning.get(),
+            ColorRole::WarningSoft => theme.warning_soft.get(),
             ColorRole::Success => theme.success.get(),
             ColorRole::Chart1 => theme.chart_1.get(),
             ColorRole::Chart2 => theme.chart_2.get(),
@@ -187,6 +190,7 @@ impl ColorRole {
             ColorRole::DangerSoft => "danger soft",
             ColorRole::OnDanger => "on danger",
             ColorRole::Warning => "warning",
+            ColorRole::WarningSoft => "warning soft",
             ColorRole::Success => "success",
             ColorRole::Chart1 => "chart 1",
             ColorRole::Chart2 => "chart 2",
@@ -218,6 +222,7 @@ impl ColorRole {
             self,
             ColorRole::AccentSoft
                 | ColorRole::DangerSoft
+                | ColorRole::WarningSoft
                 | ColorRole::Track
                 | ColorRole::Picked
                 | ColorRole::State(

@@ -8,7 +8,6 @@ use uuid::Uuid;
 
 use super::menu::ReferenceMenuItem;
 use super::menu::unlink_permission;
-use super::notice::NoticeBar;
 use super::panel::{Refs, TabInfo};
 use super::workspace::Workspace;
 
@@ -67,7 +66,7 @@ pub(crate) fn LinkedBar(
     let nowhere = create_memo(|| None);
     view! {
         <Show value={shown}>
-            <NoticeBar glyph=ICON_LINK title="Linked block" caption>
+            <Banner glyph=ICON_LINK title="Linked block" caption>
                 <Show value={move || !via_reference.get()}>
                     <ReferenceMenu
                         workspace={workspace}
@@ -107,7 +106,7 @@ pub(crate) fn LinkedBar(
                         }}
                     />
                 </Show>
-            </NoticeBar>
+            </Banner>
         </Show>
     }
 }

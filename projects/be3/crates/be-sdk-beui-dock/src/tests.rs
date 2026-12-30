@@ -48,7 +48,6 @@ fn declared(tab: u64, title: &str) -> DockDeclaredTab {
         back_closes: true,
         path: Vec::new(),
         unread: 0,
-        badge: None,
         group: None,
         notice: None,
         may_fullscreen: false,

@@ -17,7 +17,7 @@ use std::time::Duration;
 
 mod a_back_swipe_carries_a_menu_page_out_of_its_sheet_or_lets_it_back;
 mod a_back_swipe_let_go_fast_carries_the_page_off_at_its_speed;
-mod a_banner_says_what_failed_until_it_is_dismissed;
+mod a_banner_stands_over_what_it_speaks_of;
 mod a_bar_carried_into_a_band_moves_the_bars_beside_its_slot_aside;
 mod a_bar_floating_over_the_dock_stays_above_its_windows_which_keep_their_grip_off_its_band;
 mod a_bar_hidden_from_its_grip_menu_takes_no_room_until_the_page_shows_it;
@@ -342,6 +342,11 @@ fn pointed_at(test: &mut DocumentTest, size: Vec2) {
 
 fn demo_in(size: Vec2, theme: beui::ThemeKind) -> DocumentTest {
     let mut test = demo(size);
+    themed(&mut test, theme);
+    test
+}
+
+fn themed(test: &mut DocumentTest, theme: beui::ThemeKind) {
     test.context().preferences().set_layer(
         beui::PreferenceSource::Program,
         beui::PreferenceLayer {
@@ -350,7 +355,6 @@ fn demo_in(size: Vec2, theme: beui::ThemeKind) -> DocumentTest {
         },
     );
     test.frame(Vec::new());
-    test
 }
 
 fn open_pointing_card(test: &mut DocumentTest) -> (beui::Rect, beui::Rect) {
@@ -370,6 +374,13 @@ fn alone(size: Vec2, page: Page) -> DocumentTest {
         // Its sample toasts slide in from the side before they rest.
         test.settle();
     }
+    test
+}
+
+/// `page` by itself, in `theme`.
+fn alone_in(size: Vec2, page: Page, theme: beui::ThemeKind) -> DocumentTest {
+    let mut test = alone(size, page);
+    themed(&mut test, theme);
     test
 }
 

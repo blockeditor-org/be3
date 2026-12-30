@@ -208,7 +208,7 @@ own (`"The slide could not be duplicated. {failure}"`); a reason that already
 says what failed (boat's "Your plan's compute hours are used up for this
 month.") can stand alone. A failure identical to one still showing is not
 shown again, so an editor need not throttle its reports. The editor keeps no
-error signal and no `Banner` for it, and nothing to dismiss. A failure that belongs
+error signal for it, and nothing to dismiss. A failure that belongs
 to a place in the editor (a field that does not parse, a child that could not
 open, a list that could not load) is still drawn there. In a test,
 `BeuiTest::take_reported_failures()` returns the messages reported since the

@@ -12,11 +12,9 @@ use beui::{KeyPress, PointerPress, Pos2, Rect, Vec2};
 #[component]
 pub fn RowsFixture() -> NodeId {
     let chosen = create_signal(String::from("nothing"));
-    let banner = create_signal(Some(String::from("Saving failed")));
     let report = create_memo(move || format!("Chose {}", chosen.get()));
     view! {
         <List spacing=Space::Md>
-            <Banner message={banner} on_dismiss={move || banner.set(None)} />
             <Frame width=Size::Custom(320.0)>
                 <List spacing=Space::Xs2>
                     <ActionRow

@@ -13,7 +13,7 @@ use be_sdk_beui::{
     SubregionContent, block_icon_color, keep,
 };
 use beui::styled::on_back;
-use beui::{Align, Badge, Direction};
+use beui::{Align, Direction};
 
 use super::model::{Pick, PickAction, PickError};
 use super::picking::Picker;
@@ -563,7 +563,6 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
     let detailed = create_memo(move || !detail.with(String::is_empty));
     let unread = create_memo(move || row.with(|row| row.unread));
     let goes_in = create_memo(move || row.with(Row::goes_in));
-    let badge = create_memo(move || row.with(|row| row.badge.clone()));
     let theme = use_theme();
     let color = create_memo(move || block_icon_color(&theme, row.with(|row| row.color)));
     let spoken = create_memo(move || match detailed.get() {
@@ -571,8 +570,13 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
         false => name.get(),
     });
     let row_id = format!("picker.{}.{id}", kind.id());
+    // What a kind says is a warning, which is never cut short.
+    let told = match kind.makes() {
+        true => Overflow::default(),
+        false => Overflow::Ellipsis,
+    };
     let unread_id = format!("{row_id}.unread");
-    let row = view! {
+    view! {
         <SearchResult key={RowKey(kind, id)} label={spoken} @test_id={row_id}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Text color align=TextAlign::Center>
@@ -590,9 +594,7 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
                             {name}
                         </Text>
                         <Show value={detailed}>
-                            <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
-                                {detail}
-                            </Text>
+                            <Text style=TextStyle::CAPTION overflow={told}>{detail}</Text>
                         </Show>
                     </List>
                 </ListItem>
@@ -604,9 +606,6 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
                         <CountBadge count={unread} />
                     </Tooltip>
                 </Show>
-                <Show value={badge}>|badge: ReadSignal<Badge>|
-                    <BadgeIcon badge />
-                </Show>
                 <Show value={goes_in}>
                     <Text color=TextColor::Muted>
                         <Icon glyph=ICON_CHEVRON_RIGHT />
@@ -614,12 +613,7 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
                 </Show>
             </List>
         </SearchResult>
-    };
-    bind_description(
-        row,
-        create_memo(move || badge.get().map(|badge| badge.label).unwrap_or_default()),
-    );
-    row
+    }
 }
 
 /// What makes the block pressed, out of sight.

@@ -40,6 +40,7 @@ mod a_damaged_block_says_so_above_it_and_can_be_deleted;
 mod a_deleted_block_says_so_above_it_and_can_be_restored;
 mod a_deleted_document_leaves_the_closed_tabs;
 mod a_dialog_of_a_programs_dialog_points_at_the_dialog_it_came_from;
+mod a_document_an_update_loses_says_so_above_it;
 mod a_document_closed_while_a_page_of_it_stays_is_the_focus_no_more;
 mod a_failed_creation_is_shown_and_dismissing_it_brings_the_list_back;
 mod a_file_asked_for_is_waited_for_until_something_else_is_or_the_pick_ends;
@@ -86,8 +87,6 @@ mod a_tab_another_device_wrote_over_is_kept_as_it_is_closed;
 mod a_tab_closed_as_soon_as_it_opened_leaves_no_view;
 mod a_template_copied_with_no_place_is_made_in_unfiled;
 mod a_template_of_the_workspace_is_copied_into_place;
-mod a_type_that_is_not_frozen_is_marked_in_its_tab_and_where_it_is_offered;
-mod a_type_that_is_not_frozen_is_marked_on_a_phone;
 mod a_window_tab_is_locked_to_the_blocks_area_like_a_block_tab;
 mod a_window_tab_never_shown_is_named_and_shown_when_its_program_raises_it;
 mod a_window_tab_shows_the_icon_its_program_set;
@@ -121,6 +120,7 @@ mod every_game_is_a_kind_of_its_own_beneath_the_others;
 mod going_out_of_a_folder_by_its_button_gives_the_keyboard_back_to_the_field;
 mod history_opens_beside_its_document_and_closes_with_it;
 mod importing_a_block_file_in_the_picker_answers_the_pick;
+mod kinds_an_update_loses_are_made_from_a_section_of_their_own;
 mod offline_nothing_is_brought_into_a_folder_this_device_does_not_hold;
 mod on_a_desktop_a_touch_opens_the_picker_as_a_sheet_and_a_mouse_as_a_card;
 mod on_a_phone_a_pull_down_from_the_top_of_the_pickers_list_closes_it;
@@ -915,7 +915,6 @@ fn whole(revisions: Vec<be_sdk_beui::Revision>) -> be_sdk_beui::RevisionsPage {
     }
 }
 
-const EARLY: &str = "Early: blocks of this type may not survive an update";
 /// A catalog whose templates' type is not frozen, among types that are.
 fn early_catalog() -> be_sdk_beui::Catalog {
     let mut types = catalog();
@@ -926,13 +925,4 @@ fn early_catalog() -> be_sdk_beui::Catalog {
         .expect("the catalog lists it")
         .frozen = false;
     types
-}
-/// How many controls a screen reader hears the mark's words of.
-fn marked<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(fixture: &Fixture<A>) -> usize {
-    let document = fixture.test.document();
-    let tree = document.accessibility_view().expect("it is read out");
-    let says = |said: Option<&str>| said.is_some_and(|said| said.contains(EARLY));
-    tree.nodes()
-        .filter(|node| says(node.label()) || says(node.description()))
-        .count()
 }
