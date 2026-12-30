@@ -189,7 +189,7 @@ pub async fn connect_live(settings: &Settings) -> Result<Peer<FileStore>, String
 
 async fn connect_to(settings: &Settings, url: String) -> Result<Peer<FileStore>, String> {
     if let Some(token) = &settings.authorization {
-        authorize(&url, token);
+        authorize([(url.as_str(), token.as_str())]);
     }
     if !secure_or_local(&url) {
         return Err(format!(
@@ -245,7 +245,7 @@ pub async fn host_task(
 ) -> Result<(be_wasm_stack_api::HostTask, PathBuf), String> {
     let url = be_block_client::socket_url(&settings.server);
     if let Some(token) = &settings.authorization {
-        authorize(&url, token);
+        authorize([(url.as_str(), token.as_str())]);
     }
     if !secure_or_local(&url) {
         return Err(format!(

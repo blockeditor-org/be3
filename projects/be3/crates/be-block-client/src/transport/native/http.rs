@@ -74,11 +74,16 @@ pub(super) async fn connect(
     Ok((posts, frames))
 }
 
-/// Posts `body` to `url` once, on a connection of its own, and answers the frames of the answer.
-pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, ClientError> {
+/// Posts `body` to `url` once, past its server's `gateway` with that header, on a connection of its
+/// own, and answers the frames of the answer.
+pub(crate) async fn post_once(
+    url: &str,
+    gateway: Option<(String, String)>,
+    body: &[u8],
+) -> Result<Vec<Vec<u8>>, ClientError> {
     let mut client = Client {
         target: Target::parse(url).map_err(ClientError::Disconnected)?,
-        gateway: crate::gateway_header(url),
+        gateway,
         stream: None,
         session: None,
         moved: Moved::new(),
