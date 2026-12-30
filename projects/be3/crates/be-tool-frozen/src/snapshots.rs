@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod s2026_12_30;
+
 /// What opens one zipped server snapshot: the tokens, recovery phrases, link and invite codes and
 /// keys the `freeze` example wrote into `sNAME.rs`. A new snapshot is listed in `SNAPSHOTS`.
 #[derive(Debug)]
@@ -22,8 +25,8 @@ pub struct Snapshot {
     pub program: &'static str,
     pub archive: &'static str,
     pub long: &'static str,
-    pub view: &'static str,
-    pub database: &'static str,
+    pub picture: &'static str,
+    pub file: &'static str,
     pub plan: &'static str,
     /// The address a device's refs database (`device/`) holds its rows of the server under.
     pub device_url: &'static str,
@@ -41,6 +44,8 @@ pub struct Snapshot {
     pub holiday: &'static str,
     pub holiday_note: &'static str,
     pub recipes: &'static str,
+    /// The code of a link that shares `recipes` with every member.
+    pub share_code: &'static str,
     pub usage: Usage,
 }
 
@@ -64,4 +69,5 @@ pub struct Usage {
 }
 
 /// Each kept snapshot, with its zip.
-pub const SNAPSHOTS: &[(&Snapshot, &[u8])] = &[];
+#[cfg(test)]
+pub const SNAPSHOTS: &[(&Snapshot, &[u8])] = &[(&s2026_12_30::SNAPSHOT, s2026_12_30::FILES)];
