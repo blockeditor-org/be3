@@ -53,7 +53,7 @@ fn database(rows: usize) -> DatabaseContent {
         &database,
         [
             Database::link(second, LINK, target),
-            Database::set_value(second, BLOCK, Some(&DatabaseValue::Block(SHOWN))),
+            Database::set_value(second, BLOCK, Some(&DatabaseValue::Block(SHOWN).into())),
         ],
     );
     database.block_refs();

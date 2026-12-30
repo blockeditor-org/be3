@@ -13,7 +13,7 @@ struct DamagedDatabase {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct DamagedRow {
-    values: Map<Uuid, DamagedValue>,
+    values: Map<Uuid, DamagedCell>,
 }
 
 /// As `DatabaseValue`, but its number is a text.
@@ -24,6 +24,12 @@ enum DamagedValue {
     Number(String),
 }
 
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+enum DamagedCell {
+    Value(DamagedValue),
+}
+
 /// A damaged cell is said to be that, not of a newer version, and as it holds nothing to lose it
 /// is cleared or written over.
 #[test]
@@ -32,8 +38,14 @@ fn a_damaged_cell_says_so_and_is_cleared_or_written_over() {
     let (spent, add_spent) = Database::add_field("Spent", DatabaseFieldType::Number);
     let row = DamagedRow {
         values: [
-            (name, DamagedValue::String("Ship it".to_owned())),
-            (spent, DamagedValue::Number("much".to_owned())),
+            (
+                name,
+                DamagedCell::Value(DamagedValue::String("Ship it".to_owned())),
+            ),
+            (
+                spent,
+                DamagedCell::Value(DamagedValue::Number("much".to_owned())),
+            ),
         ]
         .into_iter()
         .collect(),
