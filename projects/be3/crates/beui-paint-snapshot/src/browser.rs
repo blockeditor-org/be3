@@ -7,6 +7,9 @@ const MAGIC: &str = "BE3BROWSER 1\n";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrowserSnapshot {
     pub size: [u32; 2],
+    /// Whether a finger points at it, as at a phone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub touch: bool,
     pub document: Vec<String>,
     pub files: BTreeMap<String, BrowserFile>,
 }
@@ -22,9 +25,16 @@ impl BrowserSnapshot {
     pub fn new(size: [u32; 2], document: &str) -> Self {
         Self {
             size,
+            touch: false,
             document: document.split_inclusive('>').map(str::to_owned).collect(),
             files: BTreeMap::new(),
         }
+    }
+
+    /// It, pointed at by a finger.
+    pub fn touched(mut self) -> Self {
+        self.touch = true;
+        self
     }
 
     pub fn file(mut self, url: &str, content_type: &str, bytes: &[u8]) -> Self {

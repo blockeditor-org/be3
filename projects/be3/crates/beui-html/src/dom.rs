@@ -45,7 +45,7 @@ pub fn mount<C: IntoSegment<Node>>(
 /// Claims the nodes a server rendered from the same view, walking tree and page in
 /// serialization order: elements by tag, text by content, and the `<!--[-->` /
 /// `<!--]-->` markers around each control-flow run. Trusts the server's
-/// attributes. A mismatch warns in debug builds, builds that node fresh and drops
+/// attributes but the style, which goes by preferences only the browser knows. A mismatch warns in debug builds, builds that node fresh and drops
 /// the unclaimed server nodes in that element or run; it never panics. A field a
 /// person typed into before the page hydrated is sent an `input` event once its
 /// handlers are attached, so what they typed reaches the view.
@@ -498,6 +498,7 @@ fn claim(item: &Node, parent: &web_sys::Node, cursor: &mut Option<web_sys::Node>
             *cursor = dom.next_sibling();
             attach(item, dom.clone());
             if matches!(item.0.kind, Kind::Element(_)) {
+                claim_style(item, &dom);
                 claim_children(item, &dom);
             }
         }
@@ -505,6 +506,15 @@ fn claim(item: &Node, parent: &web_sys::Node, cursor: &mut Option<web_sys::Node>
             let dom = ensure_dom(item);
             let _ = parent.insert_before(&dom, cursor.as_ref());
         }
+    }
+}
+
+fn claim_style(item: &Node, dom: &web_sys::Node) {
+    let style = item.attribute("style");
+    if let Some(element) = dom.dyn_ref::<web_sys::Element>()
+        && element.get_attribute("style") != style
+    {
+        set_attribute(item, "style", style.as_deref());
     }
 }
 

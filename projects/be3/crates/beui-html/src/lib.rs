@@ -86,6 +86,12 @@ impl Node {
         set_attr(self, name, value);
     }
 
+    /// The value it holds of the attribute `name`.
+    pub fn attribute(&self, name: &str) -> Option<String> {
+        let attrs = self.0.attrs.borrow();
+        attrs.iter().find(|attr| attr.0 == name)?.1.clone()
+    }
+
     pub fn set_text(&self, value: String) {
         set_text(self, value);
     }
