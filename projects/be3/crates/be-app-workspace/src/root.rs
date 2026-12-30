@@ -71,8 +71,8 @@ fn WorkspaceShell(editor: Editor) -> NodeId {
     create_effect(move || shell.open_files());
     let asked = workspace.history_request();
     create_effect(move || {
-        if let Some(request) = asked.get() {
-            untrack(|| shell.show_history(request));
+        if let Some((tab, request)) = asked.get() {
+            untrack(|| shell.show_history(tab, request));
         }
     });
     view! {
@@ -96,12 +96,9 @@ struct Shell {
 }
 
 impl Shell {
-    /// Shows a block's version history, at a commit when the request names one, as the
-    /// frame's "Can't undo past here" asks.
-    fn show_history(self, request: be_sdk_beui::HistoryRequest) {
-        let Some(tab) = self.workspace.tab_showing(request.block_id) else {
-            return;
-        };
+    /// Shows the version history of the block `tab` shows, at a commit when the request names one,
+    /// as the frame's "Can't undo past here" asks.
+    fn show_history(self, tab: TabId, request: be_sdk_beui::HistoryRequest) {
         self.history.open(tab);
         if let Some(commit) = request.commit {
             self.history.show_at(request.block_id, commit);

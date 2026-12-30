@@ -1310,7 +1310,9 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     });
     host.settles_at_once("the name typed", |host| host.type_text("Talk"));
     host.settles_at_once("the row renamed", |host| host.key("Enter"));
-    host.settles_at_once("the files' menu opening", |host| tap(host, "#dock.files.menu"));
+    host.settles_at_once("the files' menu opening", |host| {
+        tap(host, "#dock.files.menu")
+    });
     host.settles_at_once("the session's menu opening", |host| {
         tap(host, "#dock.files.menu.child.file-tree.host-menu");
     });

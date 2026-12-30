@@ -1,9 +1,9 @@
 use super::*;
 
-/// An app the stack serves shows a dialog or a block's history only once one of its editors is
-/// the session's shell (`ServedApp::set_shell`), which alone shows them.
+/// An app the stack serves shows a dialog only once one of its editors is the session's
+/// shell (`ServedApp::set_shell`), which alone shows them.
 #[test]
-fn an_app_shows_dialogs_and_history_only_with_a_shell() {
+fn an_app_shows_dialogs_only_with_a_shell() {
     let app = be_sdk_manifest::AppManifest {
         identity: be_sdk_api::AppIdentity {
             id: "be3.shell".to_owned(),
@@ -34,8 +34,6 @@ fn an_app_shows_dialogs_and_history_only_with_a_shell() {
     let block = Uuid::from_u128(1);
 
     assert!(!served.show_dialog(block, be_sdk_api::ShellDialog::Share));
-    assert!(!served.show_history(block, None));
     served.set_shell(EditorInstanceId(1));
     assert!(served.show_dialog(block, be_sdk_api::ShellDialog::Share));
-    assert!(served.show_history(block, None));
 }

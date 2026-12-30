@@ -3736,12 +3736,14 @@ pub mod blocks {
         pub from: Option<crate::ChildId>,
     }
 
-    /// A block's version history, at a commit when named.
+    /// A block's version history, at a commit when named, asked for in `from`
+    /// as a block is (`show-block.from`).
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct HistoryRequest {
         pub block_id: BlockId,
         pub commit: Option<CommitId>,
+        pub from: Option<crate::ChildId>,
     }
 
     /// What the host asks a shell editor to show.

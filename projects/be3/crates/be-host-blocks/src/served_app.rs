@@ -243,14 +243,12 @@ impl<H: ServingHost + Default> ServedApp<H> {
         true
     }
 
-    /// Shows `block`'s history at `commit` in its shell.
-    /// Answers whether it has a shell.
-    pub fn show_history(&mut self, block: Uuid, commit: Option<[u8; 32]>) -> bool {
-        let Some(shell) = self.shell else {
-            return false;
-        };
-        self.serving.show_history(shell, block, commit);
-        true
+    pub fn show_history(
+        &mut self,
+        instance: EditorInstanceId,
+        request: be_sdk_api::blocks::HistoryRequest,
+    ) {
+        self.serving.show_history(instance, request);
     }
 
     /// Whether the editor `instance` is the shell (`set_shell`).

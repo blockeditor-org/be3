@@ -1165,6 +1165,7 @@ struct HelloAccepted
 struct HistoryRequest
   1 block_id
   2 commit
+  3 from
 
 struct HostConnectArgs
   1 hello

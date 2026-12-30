@@ -20,6 +20,13 @@ fn pages_of_the_settings_are_gone_into_and_back_from() {
         host.wait("#devices.same");
         host.pause(600);
         host.gone("#settings.display");
+        if !phone {
+            host.synced();
+            host.run(&["settle"]);
+            host.restart();
+            host.wait("#devices.same");
+            host.gone("#settings.display");
+        }
         host.click(back);
         host.wait("#settings.display");
         host.pause(600);
