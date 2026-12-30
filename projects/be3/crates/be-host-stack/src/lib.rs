@@ -1354,7 +1354,7 @@ pub(crate) fn copied_in_place(
             new: source,
         }),
         copying: None,
-        reply: replies::expect(|_: ChildAnswer| {}),
+        reply: replies::Reply::new(|_: ChildAnswer| {}),
     };
     (back, false)
 }
@@ -1838,7 +1838,7 @@ pub fn store_dropped(
         writer,
         chunk,
         last,
-        reply: replies::expect_or(reply, || Err(replies::NO_STACK.to_owned())),
+        reply: replies::expect(reply),
     });
 }
 
@@ -3607,7 +3607,7 @@ pub fn read_stored(stored: &[u8], reply: impl FnOnce(Result<Vec<u8>, String>) + 
     };
     send(Command::ReadStored {
         part,
-        reply: replies::expect_or(reply, || Err(replies::NO_STACK.to_owned())),
+        reply: replies::expect(reply),
     });
 }
 
@@ -3743,14 +3743,13 @@ pub fn import_stored(
         name,
         part,
         kind,
-        reply: replies::expect_or(
+        reply: replies::expect(
             move |made: Result<(Uuid, be_lib_parts::WrittenContent), String>| {
                 reply(made.map(|(content_type, content)| {
                     create(block, content_type, parent, metadata, Some(content), false);
                     content_type
                 }));
             },
-            || Err(replies::NO_STACK.to_owned()),
         ),
     });
 }

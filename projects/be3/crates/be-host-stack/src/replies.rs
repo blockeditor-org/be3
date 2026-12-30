@@ -6,7 +6,8 @@
 pub(crate) type Answer = Box<dyn FnOnce() + Send>;
 
 /// Where the answer to a command goes: none once it was answered. Dropped unanswered, it calls
-/// nothing back; what it holds is dropped by the page too.
+/// nothing back; what it holds is dropped by the page too, or on the worker's thread once the
+/// stack stopped.
 pub(crate) struct Reply<T: 'static>(Option<Box<dyn FnOnce(T) + Send>>);
 
 /// Why a command carrying a reply is refused at once: no stack runs to answer it.
@@ -65,7 +66,7 @@ pub(crate) fn expect_or<T>(
         reply(refused());
         return Reply(None);
     }
-    Reply(Some(Box::new(reply)))
+    Reply::new(reply)
 }
 
 impl<T: Send> Reply<T> {
@@ -73,6 +74,13 @@ impl<T: Send> Reply<T> {
         if let Some(reply) = self.0.take() {
             crate::seen::hold_answer(Box::new(move || reply(answer)));
         }
+    }
+}
+
+impl<T> Reply<T> {
+    /// One the worker asks itself, or whose stack is known to run (`expect`).
+    pub(crate) fn new(reply: impl FnOnce(T) + Send + 'static) -> Self {
+        Self(Some(Box::new(reply)))
     }
 }
 

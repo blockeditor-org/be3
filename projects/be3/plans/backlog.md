@@ -72,6 +72,11 @@ Each fails a whole `./scripts/verify` when it flakes.
   three times in December 2026 after 60 s with "never reached failed", each time in a run of many
   crates' suites, the last two with "listings loading: false, listings failed: 1" in what the stack said. It
   passed 4 of 4 alone. Seen, not explained. Done when: why the listing never failed is found.
+- **`what_a_block_that_left_a_tree_became_is_read_again_when_a_read_of_it_fails`** (be-host-stack)
+  failed once in December 2026 after 60 s, in the same kind of run: "the stack never reached knew the
+  linked block only exists, still linked", with no command, listing or read waiting ("listings
+  loading: false, listings failed: 0, progressed: 40, wakes: 9"). It then passed 175 times, 150 of
+  them beside its suite. Seen, not explained. Done when: why the block's node never came is found.
 - **`opening_a_block_sends_its_editor_the_content_once`** (be-host-blocks) hung once in December 2026
   until its 60 s were over, in the same kind of run. It passed 3 of 3 alone. Seen, not explained.
   Done when: what it waited for is found.
