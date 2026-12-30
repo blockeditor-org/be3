@@ -25,7 +25,11 @@ fn a_page_on_its_way_out_hears_no_key_but_escape() {
                     <Button label="Beneath" on_click={move || ()} />
                 }}
             >
-                <Button label="Over" @test_id="over" on_click={move || pressed.update(|n| *n += 1)} />
+                <Button
+                    label="Over"
+                    @test_id="over"
+                    on_click={move || pressed.update(|n| *n += 1)}
+                />
             </BackSlide>
         }
     });

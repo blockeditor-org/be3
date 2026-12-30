@@ -75,7 +75,9 @@ fn items() -> Children<unstyled::MenuItem> {
 fn a_button_is_not_held_under_the_sheet_it_opened() {
     let buttons: [(&str, fn() -> NodeId); 4] = [
         ("a menu's", || {
-            view! { <Button label="Actions" menu={items()} /> }
+            view! {
+                <Button label="Actions" menu={items()} />
+            }
         }),
         ("a popover's", || {
             view! {
@@ -85,7 +87,9 @@ fn a_button_is_not_held_under_the_sheet_it_opened() {
             }
         }),
         ("a split one's", || {
-            view! { <Button label="Run" menu={items()} on_click={|| {}} /> }
+            view! {
+                <Button label="Run" menu={items()} on_click={|| {}} />
+            }
         }),
         ("one in a bar in pieces", || {
             view! {

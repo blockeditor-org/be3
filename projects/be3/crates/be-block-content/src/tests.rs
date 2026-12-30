@@ -22,6 +22,7 @@ mod defined_metadata_merges_key_by_key;
 mod each_metadata_key_is_found_by_its_id_and_reads_as_its_type;
 mod icon_overrides_round_trip_and_merge_independently;
 mod metadata_that_points_to_a_block_lists_it_as_a_reference;
+mod view_states_of_blocks_written_apart_merge;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
@@ -54,7 +55,6 @@ fn header(name: &str) -> Header {
 fn image(name: &str, payload: &[u8]) -> BytesContent {
     BytesContent::new(header(name), payload.to_vec())
 }
-mod view_states_of_blocks_written_apart_merge;
 
 #[derive(Debug, PartialEq, Schema)]
 #[schema(unfrozen)]

@@ -196,7 +196,9 @@ fn a_page_scrolled_under_a_floating_bar_is_the_page_drawn_whole() {
         let (mut document, page) = page(fade, radius, height);
         let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
         context.set_pixels_per_point(SCALE);
-        context.windows().set_hosted_effect(WindowId::MAIN, glass.then_some(GLASS));
+        context
+            .windows()
+            .set_hosted_effect(WindowId::MAIN, glass.then_some(GLASS));
         let scrolls = ["page", "tools"].map(|id| document.find_test_id(id).expect("it is built"));
         let mut offsets = [0.0_f32; 2];
         picture.frames = 0;

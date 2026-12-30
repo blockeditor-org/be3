@@ -8,8 +8,8 @@ use std::rc::Rc;
 use be_lib_stable_hash::HashMap;
 use be_sdk::toolkit::Toolkit;
 use be_sdk::{
-    Artifact, EditorInstanceId, HostView, OpenRename, Opening, ParentView, View as ShownView, ViewHandler,
-    ViewPlacement,
+    Artifact, EditorInstanceId, HostView, OpenRename, Opening, ParentView, View as ShownView,
+    ViewHandler, ViewPlacement,
 };
 use be_sdk_beui_platform_api::{Report, View};
 use beui::WindowId;
@@ -61,10 +61,7 @@ impl<A: BeuiRoot> BeuiApp<A> {
                 A::Picker().editor(editor).open(open.clone()).build()
             }),
             Opening::Rename(editor, open) => Self::framed(editor, None, false, move |editor| {
-                Renaming::<A>()
-                    .editor(editor)
-                    .open(open.clone())
-                    .build()
+                Renaming::<A>().editor(editor).open(open.clone()).build()
             }),
             Opening::Host(editor) => run(editor, A::host),
             Opening::Creation(creation) => {

@@ -30,7 +30,7 @@ fn a_map_reads_its_tiles_past_a_redirect_that_stays_on_its_host_and_none_that_le
             }
         });
         add_to_my_files(&mut host, "Map");
-        host.wait("#map.error");
+        host.click("#map.error");
         host.wait(shows);
         host.close();
         heard.lock().unwrap_or_else(PoisonError::into_inner).clone()

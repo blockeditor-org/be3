@@ -285,7 +285,11 @@ fn Shown(
     let window = WindowId::next();
     views.expect(id, window);
     view! {
-        <Window id={Some(window)} size={size} placement={views.placement(id)}>|window: WindowHandle| {
+        <Window
+            id={Some(window)}
+            size={size}
+            placement={views.placement(id)}
+        >|window: WindowHandle| {
             if let Some(reported) = &reported {
                 reported.borrow_mut().push((id, window.id));
             }

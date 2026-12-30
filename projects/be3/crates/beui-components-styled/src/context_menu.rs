@@ -191,8 +191,6 @@ pub fn MenuFace(popup: PopupHandle) -> NodeId {
     Place::Page.provide();
     match popup.sheet {
         true => view! {
-            // The padding is each page's own, so one that slides covers the one beneath from edge to
-            // edge.
             <AnchoredSheet popup padding=Space::None>||
                 <unstyled::MenuContent
                     slide={|pages: MenuPages| view! {
