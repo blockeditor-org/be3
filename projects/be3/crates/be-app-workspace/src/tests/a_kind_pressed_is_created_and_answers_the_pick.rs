@@ -3,7 +3,7 @@ use be_sdk_beui::{BlockParent, ChildContent, CreationProgress, PickedBlock};
 use super::*;
 
 #[test]
-fn a_template_without_a_dialog_is_created_and_answers_the_pick() {
+fn a_kind_pressed_is_created_and_answers_the_pick() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(catalog());
     let parent = Uuid::new_v4();
@@ -32,7 +32,7 @@ fn a_template_without_a_dialog_is_created_and_answers_the_pick() {
     assert_eq!(
         fixture.test.take_child_commits(),
         vec![(child, BlockParent::Block(parent), None)],
-        "a template without a dialog is committed at once, under the block that asked"
+        "it is made at once, under the block that asked"
     );
 
     let created = Uuid::new_v4();

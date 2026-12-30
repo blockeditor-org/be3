@@ -21,7 +21,7 @@ impl be_sdk_beui::BeuiRoot for Scene3DRoot {
         }
     }
 
-    fn create_block(creation: &Creation) -> Result<Uuid, String> {
+    async fn create_block(creation: Creation) -> Result<Uuid, String> {
         Ok(creation.create(&Scene3dContent::default()))
     }
 }

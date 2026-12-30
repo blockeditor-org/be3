@@ -24,7 +24,7 @@ impl be_sdk_beui::BeuiRoot for DatabaseRoot {
         }
     }
 
-    fn create_block(creation: &Creation) -> Result<Uuid, String> {
+    async fn create_block(creation: Creation) -> Result<Uuid, String> {
         Ok(create_database(creation.editor()))
     }
 }

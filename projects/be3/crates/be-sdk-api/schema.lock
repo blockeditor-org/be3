@@ -525,10 +525,11 @@ struct CopiedItems
   2 items
 
 enum CreationProgress
-  1 Options
+  1 retired Options
   2 Working
   3 Created
   4 Failed
+  5 Uncommitted
 
 struct CustomAction
   1 id
@@ -1083,6 +1084,10 @@ enum Failure
   2 Unavailable
   3 Failed
 
+struct FileKind
+  1 block_type
+  2 files
+
 enum FitArea
   1 World
   2 Centre
@@ -1237,6 +1242,7 @@ struct HostServicesFileOfContentArgs
 
 struct HostServicesImportBlocksArgs
   1 parent
+  2 kind
 
 struct HostServicesListAccessArgs
   1 block
@@ -2383,7 +2389,8 @@ struct TemplateDescriptor
   4 name
   5 icon_codepoint
   6 category
-  7 dialog
+  7 retired dialog
+  8 file
 
 struct TerminalHostBe
   1 source

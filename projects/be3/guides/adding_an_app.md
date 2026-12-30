@@ -175,7 +175,7 @@ cleared to its `Root`'s `clear_color`.
 ### Examples
 
 The counter editor is the smallest; checklist a larger retained document;
-the deterministic game a creation dialog with a block picker; the
+the deterministic game a block made with another beneath it; the
 presentation children, playback and a preview; the pan-and-zoom example a
 camera with nothing stored; `projects/be3/crates/be-app-example-triangle` an app with no UI
 framework.
@@ -249,7 +249,8 @@ The `be_sdk_manifest` types document every field. What is easy to get wrong:
   offered by Open with or the add menu, and refused if it declares templates.
 - `icon` is a codepoint of the Lucide icon font, not a name.
 - An editor with no `templates` is never in the add menu. Templates appear in
-  the order written; `category` picks the menu tab.
+  the order written; `category` picks the menu tab, and `file` makes the block of a file
+  (projects/be3/guides/apps/editor.md, Making a new block).
 - `accepts` and `opens` are for shell editors: which requests from editors
   inside it it handles (`show_block`, `dialog`, `panel`, `window`; `pick` and `rename`
   mark the editor picker and rename children run in),

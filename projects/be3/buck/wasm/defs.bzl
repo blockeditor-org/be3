@@ -519,7 +519,7 @@ def worker(module, libraries = None, extra_deps = [], visibility = None):
 
 # An app: the guest cdylib, :wasm (wasm32 only; an app is all behind
 # cfg(target_arch = "wasm32")), :module named after its manifest's entry point,
-# :manifest, and its wasm :test. test_env is extra environment for compiling the
+# :manifest (manifest.json, or what is generated of it), and its wasm :test. test_env is extra environment for compiling the
 # tests, which is how a test names a module it loads with include_bytes!.
 # extra_deps are what cargo cannot name, such as a C library the app links.
 # An app is linked against DEFAULT_LIBRARIES, or as libraries says
@@ -536,7 +536,7 @@ def worker(module, libraries = None, extra_deps = [], visibility = None):
 # projects/be3/buck/platforms/plans.bzl plans it there), as the library named after its package, and each
 # examples/NAME.rs is :example-NAME on the host, such as a benchmark that
 # drives the editor through be-sdk-test.
-def app(module, visibility = None, test_env = {}, data = {}, extra_deps = [], types = None, libraries = None, workers = []):
+def app(module, visibility = None, test_env = {}, data = {}, extra_deps = [], types = None, libraries = None, workers = [], manifest = "manifest.json"):
     kwargs = {"visibility": visibility} if visibility != None else {}
     app_module(
         name = "module",
@@ -546,7 +546,7 @@ def app(module, visibility = None, test_env = {}, data = {}, extra_deps = [], ty
         workers = workers,
         visibility = visibility,
     )
-    native.export_file(name = "manifest", src = "manifest.json", **kwargs)
+    native.export_file(name = "manifest", src = manifest, **kwargs)
     app_data(name = "data", files = data, **kwargs)
     app_types(name = "types", module = types, **kwargs)
     app_tests(

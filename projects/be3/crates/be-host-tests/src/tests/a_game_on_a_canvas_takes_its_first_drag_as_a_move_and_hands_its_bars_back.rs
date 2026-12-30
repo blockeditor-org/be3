@@ -11,10 +11,7 @@ fn a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     host.click("#infinite-canvas.dock.block");
-    choose_type(&mut host, "Game");
-    host.click("#game.staged.1");
-    host.click("#creation.confirm");
-    host.gone("#creation.confirm");
+    choose_type(&mut host, "Chess");
     host.wait("#game.tile.4.6");
     host.gone("#editor.loading");
     host.run(&["settle"]);

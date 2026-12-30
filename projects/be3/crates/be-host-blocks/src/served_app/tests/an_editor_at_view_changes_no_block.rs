@@ -61,7 +61,7 @@ fn an_editor_at_view_changes_no_block() {
         Some(Ok(Err(Failure::Denied))),
         "copied into it"
     );
-    let imported = editor.ask(|| services::import_blocks(inside()));
+    let imported = editor.ask(|| services::import_blocks(inside(), None));
     assert_eq!(
         imported.take(),
         Some(Ok(Err(Failure::Denied))),

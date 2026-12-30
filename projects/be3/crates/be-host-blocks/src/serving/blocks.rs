@@ -438,6 +438,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             block,
             name,
             &stored,
+            None,
             parent,
             created_by.as_deref(),
             |made| {

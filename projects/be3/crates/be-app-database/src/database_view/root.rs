@@ -43,7 +43,7 @@ impl be_sdk_beui::BeuiRoot for DatabaseViewRoot {
         }
     }
 
-    fn create_block(creation: &Creation) -> Result<Uuid, String> {
+    async fn create_block(creation: Creation) -> Result<Uuid, String> {
         let database = create_database(creation.editor());
         let view = creation.create(&DatabaseViewContent::new(&database_view::DatabaseView::of(
             database,

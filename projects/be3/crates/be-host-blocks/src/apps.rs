@@ -39,7 +39,11 @@ impl AppCatalog {
                     name: template.name.clone(),
                     icon_codepoint: template.icon.clone(),
                     category: template.category,
-                    dialog: template.dialog,
+                    file: template.file.as_ref().map(|files| be_sdk_api::FileFilter {
+                        name: files.name.clone(),
+                        extensions: files.extensions.clone(),
+                        mime_types: files.mime_types.clone(),
+                    }),
                 });
             }
         }

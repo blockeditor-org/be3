@@ -2,8 +2,8 @@ use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::metadata::clip_name;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockTypes, TemplateCategory, TemplateEntry};
 use be_sdk_beui::{
-    BlockFilter, BlockParent, BlockPick, ChildId, CreationProgress, Failure, ImportedBlock,
-    OpenPicker, PickedBlock, Search, SearchLocation, SearchResults,
+    BlockFilter, BlockParent, BlockPick, CreationProgress, Failure, ImportedBlock, OpenPicker,
+    PickedBlock, Search, SearchLocation, SearchResults,
 };
 use be_type_workspace::FolderContent;
 use uuid::Uuid;
@@ -15,10 +15,7 @@ pub(crate) struct Creating {
     pub(crate) template: TemplateEntry,
     /// The name typed for it, if one was.
     pub(crate) name: Option<String>,
-    pub(crate) committed: bool,
     pub(crate) sent: bool,
-    pub(crate) child: Option<ChildId>,
-    pub(crate) height: Option<f32>,
 }
 
 /// A page of the picker: what it shows, which back returns to as it was left.
@@ -43,6 +40,8 @@ pub(crate) struct Page {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Importing {
     pub(crate) ask: u64,
+    /// The kind a file is chosen for (`tile_key`), none for a copy or a file of any kind.
+    pub(crate) kind: Option<String>,
     pub(crate) place: Option<BlockParent>,
 }
 
@@ -105,8 +104,6 @@ pub(crate) enum PickAction {
     Import,
     /// Copies the template, with the name typed for the copy.
     CopyTemplate(Uuid, Option<String>),
-    Create,
-    CancelCreation,
     Close,
     DismissError,
 }
@@ -163,15 +160,9 @@ impl Pick {
         }
     }
 
+    /// Whether it shows its list: what it makes is made out of sight.
     pub(crate) fn choosing(&self) -> bool {
         self.creating.is_none() && self.error.is_none()
-    }
-
-    /// Whether it shows its list or the dialog of what it makes: one made without a dialog is
-    /// made out of sight.
-    pub(crate) fn surface_open(&self) -> bool {
-        let creating = self.creating.as_ref();
-        self.error.is_none() && creating.is_none_or(|creating| creating.template.dialog)
     }
 
     pub(crate) fn allowed(&self, block_type: Uuid) -> bool {
@@ -224,18 +215,11 @@ impl Pick {
             }
             PickAction::More(kind) => self.page.more.push(kind),
             PickAction::Make(template, name) => {
-                let dialog = template.dialog;
                 self.creating = Some(Creating {
                     template,
                     name,
-                    committed: false,
                     sent: false,
-                    child: None,
-                    height: None,
                 });
-                if !dialog {
-                    return self.act(PickAction::Create);
-                }
             }
             PickAction::Choose(found) => {
                 return PickOutcome::Answered(
@@ -251,13 +235,6 @@ impl Pick {
                 );
             }
             PickAction::Import | PickAction::CopyTemplate(..) | PickAction::Out => {}
-            PickAction::Create => {
-                if let Some(creating) = &mut self.creating {
-                    creating.committed = true;
-                }
-            }
-            // The list it was asked from is there again, as it was left.
-            PickAction::CancelCreation => self.creating = None,
             PickAction::Close => {
                 if self.choosing() {
                     return PickOutcome::Answered(Ok(None), None);
@@ -282,7 +259,7 @@ impl Pick {
                 self.error = Some(PickError::failed(error.clone()));
                 PickOutcome::Open(Box::new(self))
             }
-            CreationProgress::Options | CreationProgress::Working => {
+            CreationProgress::Uncommitted | CreationProgress::Working => {
                 PickOutcome::Open(Box::new(self))
             }
         }
@@ -364,7 +341,7 @@ fn folder(catalog: &BlockCatalog) -> Option<TemplateEntry> {
         name: catalog.display_name(block_type)?.to_owned(),
         icon: catalog.icon(block_type),
         category: TemplateCategory::Important,
-        dialog: false,
+        file: None,
     })
 }
 
@@ -387,7 +364,13 @@ pub(crate) fn common(catalog: &BlockCatalog, pick: &Pick) -> Vec<TemplateEntry> 
     }
 }
 
-/// Every kind of block offered to make: the common ones, then the rest by name.
+/// The kinds that are games.
+pub(crate) fn games(catalog: &BlockCatalog, pick: &Pick) -> Vec<TemplateEntry> {
+    let games = |entry: &TemplateEntry| entry.category == TemplateCategory::Game;
+    sorted(offered(catalog, pick).filter(games).collect())
+}
+
+/// Every other kind of block offered to make: the common ones, then the rest by name.
 pub(crate) fn every(catalog: &BlockCatalog, pick: &Pick) -> Vec<TemplateEntry> {
     [
         TemplateCategory::Important,
