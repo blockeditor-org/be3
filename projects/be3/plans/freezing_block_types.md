@@ -30,8 +30,6 @@ Freezing a root freezes all it holds, so they are more than their names say:
    second way of saying the same:
    - **What two people set at once keeps both**: what `DatabaseRelationOptions` and `DatabaseNumberOptions` hold are fields of
      `SchemaField`.
-   - **The schema names its title**, set as its first text field is made. It is the first text
-     field, so moving a column renames every row.
    - **A field's default is a value of any type**, not a choice's id.
    - **A relation has one stored form**, the row's `links` map, for a single link too, in place of
      `DatabaseValue::Relation`, `DatabaseValue::Links` and the map; a canvas's components hold the
