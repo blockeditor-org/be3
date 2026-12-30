@@ -124,6 +124,9 @@ struct EnumOption
   3 icon
   4 closed
 
+enum FieldDefault
+  1 Value
+
 enum FilterCondition
   1 IsSet
   2 IsEmpty
@@ -166,7 +169,8 @@ struct SchemaField
   4 number_options
   5 block_options
   6 relation_options
-  7 default_option
+  7 retired default_option
+  8 default
 
 enum SortDirection
   1 Ascending

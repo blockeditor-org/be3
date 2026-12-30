@@ -5,6 +5,7 @@ use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_database::{ChoiceMark, choice_color_label, choice_glyph, choice_icon_label};
 use be_type_database::database::DatabaseContent;
+use be_type_database::database::DatabaseValue;
 use be_type_database::database_schema::{
     ChoiceColor, ChoiceIcon, DatabaseBlockOptions, DatabaseEnumOption, DatabaseField,
     DatabaseFieldType, DatabaseNumberOptions, DatabaseNumberScale, DatabaseRelationOptions,
@@ -603,8 +604,8 @@ fn EnumOptionRow(
     let off = create_memo(move || read_only.get() || misread.get() == Some(Misread::Newer));
     let closed = create_memo(move || option.with(|option| option.closed));
     let default = create_memo(move || {
-        field
-            .with(|field| field.as_ref().and_then(|field| field.default_value()) == Some(option_id))
+        let option = DatabaseValue::Enum(option_id);
+        field.with(|field| field.as_ref().and_then(DatabaseField::default_value) == Some(&option))
     });
     let renamed = move |name: String| {
         schema.operate(DatabaseSchema::rename_enum_option(option_id, name));
@@ -616,10 +617,8 @@ fn EnumOptionRow(
         schema.operate(DatabaseSchema::set_option_closed(option_id, on));
     };
     let defaulted = move |on: bool| {
-        schema.operate(DatabaseSchema::set_default_option(
-            id,
-            on.then_some(option_id),
-        ));
+        let value = on.then_some(DatabaseValue::Enum(option_id));
+        schema.operate(DatabaseSchema::set_default(id, value));
     };
     let mover = move |by: isize| {
         let order: Vec<Uuid> = field.with_untracked(|field| {

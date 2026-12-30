@@ -316,7 +316,7 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         number_options: Default::default(),
         block_options: Default::default(),
         relation_options: Default::default(),
-        default_option: None,
+        default: None,
         misread: None,
     }
 }
@@ -417,7 +417,7 @@ fn tracker() -> Tracker {
     );
     fixture.harness.edit::<DatabaseSchemaContent>(
         Some(schema),
-        &DatabaseSchema::set_default_option(status, Some(backlog)),
+        &DatabaseSchema::set_default(status, Some(DatabaseValue::Enum(backlog))),
     );
     let rows = [
         (
