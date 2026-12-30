@@ -2,19 +2,7 @@ use super::*;
 
 #[test]
 fn a_promotion_asks_which_piece_to_become() {
-    let actions = played(
-        CHESS,
-        &[
-            (ACCOUNT, "a4"),
-            (OPPONENT, "b5"),
-            (ACCOUNT, "axb5"),
-            (OPPONENT, "a6"),
-            (ACCOUNT, "bxa6"),
-            (OPPONENT, "Bb7"),
-            (ACCOUNT, "axb7"),
-            (OPPONENT, "Nc6"),
-        ],
-    );
+    let actions = before_a_promotion();
     let knight = offered(CHESS, &actions, ACCOUNT)
         .iter()
         .position(|option| option.label == "b8=N")

@@ -4,7 +4,7 @@ use std::convert::Infallible;
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-pub use board::{Board, Control, Gesture, Move, Scene, Spot};
+pub use board::{Board, Choice, Control, Gesture, Move, Scene, Spot};
 
 pub mod board;
 pub mod cards;
@@ -49,6 +49,7 @@ pub struct Turn {
 pub struct GameActionOption {
     pub label: String,
     pub gesture: Option<Gesture>,
+    pub choice: Option<Choice>,
     pub effect: Vec<u8>,
 }
 
@@ -224,6 +225,7 @@ impl<'a> GameHelper<'a> {
             actions.push(GameActionOption {
                 label: offered.label,
                 gesture: offered.gesture,
+                choice: offered.choice,
                 effect: be_wasm_schema::encode(&index).expect("index encoding is infallible"),
             });
             index += 1;

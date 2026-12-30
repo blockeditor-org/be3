@@ -75,7 +75,10 @@ as an icon. A thing a `.drag` starts from is a focus stop while it can move,
 named for its sprite (a piece's kind and seat, a card's rank and suit) and its
 spot, so a game plays from the keyboard: Tab reaches it, Space or Enter lifts
 it and the arrows step it between its landings. The arrows and Home and End on
-the stage step the history instead. The editor draws the table on a pan-and-zoom canvas, so a game
+the stage step the history instead. Several moves with one gesture (each suit
+an eight can call) each say `.choice(question, answer)`: the editor asks the
+question once and offers the answers, so an answer is as few words as tell it
+from the others. The editor draws the table on a pan-and-zoom canvas, so a game
 plays the same in a tab or inside an infinite canvas, and players can draw
 arrows and circles over it that never reach the game.
 
