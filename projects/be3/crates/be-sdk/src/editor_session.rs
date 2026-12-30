@@ -890,6 +890,9 @@ impl EditorSession {
             state.stopped = frame.stopped.take();
         }
 
+        // What it shows so far is without its content, and it has yet to say what it has (its menu, its
+        // docks).
+        frame.loading |= self.opening();
         self.asks.append(&mut frame.asks);
         if let Some(delay) = self.host.take_frame_request(view) {
             frame.repaint_after = Some(frame.repaint_after.map_or(delay, |held| held.min(delay)));
