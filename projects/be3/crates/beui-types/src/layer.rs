@@ -701,6 +701,9 @@ pub enum OverlayAnchor {
     Node(crate::node::NodeRef),
     Point(be_lib_geometry::Pos2),
     Rect(Rect),
+    /// A control there of whoever shows the window, which opened the layer: a press on it is left
+    /// to it, as one on a node the layer hangs from is.
+    Control(Rect),
     Pinned {
         node: crate::node::NodeRef,
         rect: Rect,
@@ -711,7 +714,7 @@ impl OverlayAnchor {
     pub fn node(&self) -> Option<crate::node::NodeRef> {
         match self {
             OverlayAnchor::Node(node) | OverlayAnchor::Pinned { node, .. } => Some(*node),
-            OverlayAnchor::Point(_) | OverlayAnchor::Rect(_) => None,
+            OverlayAnchor::Point(_) | OverlayAnchor::Rect(_) | OverlayAnchor::Control(_) => None,
         }
     }
 }

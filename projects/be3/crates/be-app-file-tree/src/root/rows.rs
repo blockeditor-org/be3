@@ -957,19 +957,20 @@ impl Tree {
                 Some((id, focused.via.iter().rev().copied().collect::<Vec<Uuid>>()))
             })?;
             path.push(id);
-            while let Some(BlockParent::Block(above)) =
-                editor.info(path[0]).get().and_then(|info| info.parent)
+            if let Some(root) = path.iter().position(|block| Some(*block) == root) {
+                path.drain(..root);
+            }
+            while Some(path[0]) != root
+                && let Some(BlockParent::Block(above)) =
+                    editor.info(path[0]).get().and_then(|info| info.parent)
                 && !path.contains(&above)
                 && let Some(above) = editor.info(above).get()
                 && above.access.can_view()
             {
                 path.insert(0, above.id);
             }
-            let from = match root {
-                Some(root) => path.iter().position(|block| *block == root)?,
-                None => 0,
-            };
-            Some(RowKey::Block(path.split_off(from)))
+            let inside = root.is_none_or(|root| path[0] == root);
+            inside.then_some(RowKey::Block(path))
         })
     }
 }

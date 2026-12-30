@@ -1,7 +1,8 @@
 use be_lib_stable_hash::HashMap;
 use be_wasm_schema::Schema;
+use beui::Rect;
 use beui::canvas::Portal;
-use beui::styled::{MenuNode, menu_action};
+use beui::styled::{Control, MenuNode, menu_action};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -257,10 +258,13 @@ impl DockedTabs {
         link.as_ref().filter(|link| link.has(tab)).cloned()
     }
 
-    /// Runs what was picked in the menu of `tab`, while the dock has it.
-    pub(crate) fn pick(&self, tab: TabId, id: &str) {
+    /// Runs what was picked in the menu of `tab`, by the control at `rect` in its points if one,
+    /// while the dock has it.
+    pub(crate) fn pick(&self, tab: TabId, id: &str, rect: Option<Rect>) {
         if let Some(link) = self.link_of(tab) {
-            untrack(|| link.pick(tab, id));
+            let window = self.window_id(tab.value());
+            let control = rect.map(|rect| Control { rect, window });
+            untrack(|| link.pick(tab, id, control));
         }
     }
 
@@ -554,7 +558,7 @@ impl ProtocolLink {
             .map(|(key, _)| key.clone())
     }
 
-    fn pick(&self, tab: TabId, id: &str) {
+    fn pick(&self, tab: TabId, id: &str, control: Option<Control>) {
         let menus = self.menus.handle();
         let own = menus.with_untracked(|menus| {
             menus
@@ -565,7 +569,7 @@ impl ProtocolLink {
             return;
         };
         self.asking.set(Some(tab));
-        action.run();
+        action.run_from(control);
     }
 
     /// Works what the dock declares, or the layout it is to have, into its layout tree.

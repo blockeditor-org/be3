@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use be_lib_geometry::Vec2;
+use be_lib_geometry::{Rect, Vec2};
 use be_sdk_api::blocks::{ChannelEvent, MemberEvent, ShowRequest};
 use be_sdk_api::{SearchLocation, ShellDialog, ViewId};
 use uuid::Uuid;
@@ -27,7 +27,7 @@ pub(crate) struct Happened {
     pub(crate) members: Events<MemberEvent>,
     pub(crate) channel: Events<ChannelEvent>,
     pub(crate) requests: Events<ShellRequest>,
-    pub(crate) menu_picks: Events<(ViewId, String)>,
+    pub(crate) menu_picks: Events<(ViewId, String, Option<Rect>)>,
     pub(crate) dismissals: Events<()>,
 }
 

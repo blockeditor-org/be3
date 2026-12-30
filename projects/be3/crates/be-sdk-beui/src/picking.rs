@@ -18,6 +18,8 @@ pub enum PickAnchor {
     #[default]
     Centre,
     Rect(Rect),
+    /// The control pressed to run the action it opens in answer to.
+    Control(Control),
     /// A point of the frame that moves, such as one of a canvas as it pans.
     Point(Memo<Pos2>),
     Node(NodeRef),
@@ -48,9 +50,18 @@ impl From<NodeRef> for PickAnchor {
 }
 
 impl PickAnchor {
+    /// Where what the action that is running opens hangs: from the control pressed to run it, else
+    /// from the editor's tab, or where its placer put it.
+    pub fn of_action(editor: Editor) -> Self {
+        match run_by() {
+            Some(control) => Self::Control(control),
+            None => editor.frame_anchor().current().into(),
+        }
+    }
+
     /// Whether the same ask again closes the picker: its button pressed again, or its key.
     pub(crate) fn reopens(self, open: Self) -> bool {
-        matches!(self, Self::Node(_) | Self::Centre) && self == open
+        matches!(self, Self::Node(_) | Self::Control(_) | Self::Centre) && self == open
     }
 }
 

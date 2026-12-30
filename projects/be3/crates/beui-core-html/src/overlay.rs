@@ -488,7 +488,9 @@ impl Layer {
         }
         let blocked = match self.anchor.borrow().clone() {
             OverlayAnchor::Node(node) | OverlayAnchor::Pinned { node, .. } => node.try_get()?,
-            OverlayAnchor::Point(_) | OverlayAnchor::Rect(_) => return None,
+            OverlayAnchor::Point(_) | OverlayAnchor::Rect(_) | OverlayAnchor::Control(_) => {
+                return None;
+            }
         };
         let holds_layer = crate::document::element(blocked)
             .zip(crate::document::element(self.parts.host))
@@ -520,7 +522,9 @@ impl Layer {
                 return Some(name);
             }
             OverlayAnchor::Point(point) => Rect::from_min_size(point, beui_types::Vec2::ZERO),
-            OverlayAnchor::Rect(rect) | OverlayAnchor::Pinned { rect, .. } => rect,
+            OverlayAnchor::Rect(rect)
+            | OverlayAnchor::Control(rect)
+            | OverlayAnchor::Pinned { rect, .. } => rect,
         };
         let proxy = self.parts.proxy;
         set_style(proxy, "anchor-name", Some(self.name.clone()));
@@ -791,7 +795,9 @@ mod web {
                 .as_ref()
                 .and_then(NodeRef::try_get)
                 .and_then(crate::dom::element)
-                .is_some_and(|trigger| within(&trigger, target.as_ref()));
+                .is_some_and(|trigger| within(&trigger, target.as_ref()))
+                || (matches!(*layer.anchor.borrow(), OverlayAnchor::Control(_))
+                    && anchor_rect(&layer).is_some_and(|rect| rect.contains(point)));
             layer.on_press_outside.get().call(on_trigger);
             if shown_modal(&layer) {
                 break;
@@ -1001,7 +1007,9 @@ mod web {
                 .and_then(crate::dom::element)
                 .map(|element| crate::dom::client_rect(&element)),
             OverlayAnchor::Point(point) => Some(shifted(Rect::from_min_size(point, Vec2::ZERO))),
-            OverlayAnchor::Rect(rect) | OverlayAnchor::Pinned { rect, .. } => Some(shifted(rect)),
+            OverlayAnchor::Rect(rect)
+            | OverlayAnchor::Control(rect)
+            | OverlayAnchor::Pinned { rect, .. } => Some(shifted(rect)),
         }
     }
 

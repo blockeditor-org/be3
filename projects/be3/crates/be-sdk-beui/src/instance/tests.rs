@@ -47,6 +47,7 @@ mod an_open_beui_overlay_is_reported_over_the_child_it_covers;
 mod each_frame_of_a_session_moves_its_clock_on_by_one_step;
 mod fingers_that_tap_a_docked_editors_tab_undo_in_the_editor;
 mod the_frame_and_the_preview_of_one_block_both_load_its_content;
+mod what_a_control_of_the_host_opens_hangs_from_it_and_closes_as_it_is_pressed_again;
 mod what_a_frame_changes_of_a_dock_goes_with_it_and_asks_for_no_other;
 
 fn session<A: BeuiRoot>(block_type: Uuid) -> EditorSession {

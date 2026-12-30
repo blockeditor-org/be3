@@ -4,13 +4,13 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::accesskit::{ActionRequest, NodeId, TreeUpdate};
 use be_sdk_api::debug::debug::guest as debug;
 use be_sdk_api::ops::guest::Sender;
-use be_sdk_api::shell_types::{ActionOf, ShellMessage, SurfaceEvent, ViewEnd};
+use be_sdk_api::shell_types::{ShellMessage, SurfaceEvent, ViewEnd};
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, ChildContent, ChildId, ChildPlacement, ChildPlacements,
-    ChildStatus, DockTabPath, EditorContext, EditorInstanceId, EditorReport, EditorShown,
-    EditorState, Failure, FrameReport, HostView, MAX_CHILDREN, MAX_COLLECTION_ITEMS, MenuEntry,
-    Occluder, OpeningKind, ParentView, ScreenPlacement, ScreenRequest, ScreenWindow, TimedInput,
-    View, ViewEffects, ViewId, ViewPlacement, ViewReport, ViewSize, ViewportMetrics,
+    AnchorSpace, AnchoredPlacement, ChildId, ChildPlacement, ChildPlacements, ChildStatus,
+    EditorContext, EditorInstanceId, EditorReport, EditorShown, EditorState, Failure, FrameReport,
+    HostView, MAX_CHILDREN, MAX_COLLECTION_ITEMS, MenuEntry, Occluder, OpeningKind, ParentView,
+    ScreenPlacement, ScreenRequest, ScreenWindow, TimedInput, View, ViewEffects, ViewId,
+    ViewPlacement, ViewReport, ViewSize, ViewportMetrics,
 };
 use be_sdk_ui::BlockCatalog;
 use std::{
@@ -167,33 +167,6 @@ impl EditorSession {
         self.host.push_menu_pick(view, id, anchor);
     }
 
-    fn host_anchor(&self, view: ViewId, anchor: Option<Rect>) -> Option<Rect> {
-        let space = self.views.get(&view)?.anchor_space.as_ref()?;
-        Some(space.to_host.rect(anchor?))
-    }
-
-    fn child_anchor(&self, child: ChildId) -> Option<Rect> {
-        self.views.iter().find_map(|(view, state)| {
-            let placed = state.children.iter().find(|placed| placed.child == child)?;
-            self.host_anchor(*view, placed.anchor)
-        })
-    }
-
-    fn dock_tab_anchor(&self, child: ChildId, tab: &DockTabPath) -> Option<Rect> {
-        let mut via = vec![child];
-        via.extend(tab.via.iter().copied());
-        let shown = DockTabPath { via, tab: tab.tab };
-        self.views
-            .iter()
-            .find_map(|(view, state)| {
-                let placed = state.children.iter().find(|placed| {
-                    matches!(&placed.content, ChildContent::DockTab(path) if *path == shown)
-                })?;
-                Some(self.host_anchor(*view, placed.anchor))
-            })
-            .unwrap_or_else(|| self.child_anchor(child))
-    }
-
     pub(crate) fn set_block_types(&self, catalog: Rc<BlockCatalog>) {
         self.host.set_block_types(catalog);
     }
@@ -282,6 +255,7 @@ impl EditorSession {
         if let Some(size) = shown.size.filter(|_| held.size != shown.size) {
             self.host.resized(size);
         }
+        self.tell_visible();
         self.tell_looking();
     }
 
@@ -325,8 +299,17 @@ impl EditorSession {
     }
 
     pub fn presence_visible(&mut self, visible: bool) {
-        self.host.set_visible(visible);
+        self.context.presence = visible;
+        self.tell_visible();
         self.tell_looking();
+    }
+
+    /// Whether the person sees it: it may be shown to be there, and is no tab behind another.
+    fn tell_visible(&self) {
+        let visible = self.context.presence && !self.hidden();
+        if self.host.visible() != visible {
+            self.host.set_visible(visible);
+        }
     }
 
     /// Shows the block's others whether someone looks at it here (`UserActive`): it has a frame,
@@ -334,7 +317,7 @@ impl EditorSession {
     /// behind another.
     fn tell_looking(&mut self) {
         let framed = self.views.values().any(|view| view.frame.is_some());
-        let looking = framed && !self.hidden() && self.host.visible() && self.own_block.is_some();
+        let looking = framed && self.host.visible() && self.own_block.is_some();
         if std::mem::replace(&mut self.looking, looking) != looking {
             let value = looking.then(|| UserActive.encoded());
             self.host.show_presence(None, UserActive::ID, value);
@@ -613,7 +596,7 @@ impl EditorSession {
                 debug::performance(group, measurements).detach();
             }
         });
-        let mut tell: Vec<ShellMessage> = self.take_told();
+        let mut tell: Vec<ShellMessage> = self.host.take_told();
         self.report_stopped(&mut tell);
         if !tell.is_empty() {
             crate::asked::tell(instance, tell);
@@ -621,20 +604,6 @@ impl EditorSession {
         for opening in self.host.take_watch_openings() {
             opening(&self.host, instance);
         }
-    }
-
-    /// What it told the shell, each command it runs of what it placed with where that is.
-    fn take_told(&self) -> Vec<ShellMessage> {
-        let mut told = self.host.take_told();
-        for message in &mut told {
-            if let ShellMessage::RunAction(run) = message {
-                run.anchor = match &run.of {
-                    ActionOf::Child(child) => self.child_anchor(*child),
-                    ActionOf::DockTab(docked) => self.dock_tab_anchor(docked.child, &docked.tab),
-                };
-            }
-        }
-        told
     }
 
     fn windows(&mut self) -> Vec<ScreenWindow> {

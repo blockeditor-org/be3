@@ -87,8 +87,7 @@ pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Children<MenuItem> {
     }
 }
 
-/// Opens the page of the row's block, which lists what that holds: of a container, all there is to
-/// open.
+/// Opens the page of the row's block, which lists what that holds.
 #[component]
 fn PageItems(editor: Editor, row: Memo<Option<Row>>) -> Children<MenuItem> {
     let open = move |place: PagePlace| {
@@ -96,7 +95,6 @@ fn PageItems(editor: Editor, row: Memo<Option<Row>>) -> Children<MenuItem> {
             open_page(editor, &shown, place, false);
         }
     };
-    let container = move || row.with(|row| row.as_ref().is_some_and(Row::is_container));
     view! {
         <MenuItem
             label="Zoom in"
@@ -104,14 +102,12 @@ fn PageItems(editor: Editor, row: Memo<Option<Row>>) -> Children<MenuItem> {
             @test_id={"file-tree.zoom-in".to_owned()}
             on_click={move || open(PagePlace::Over)}
         />
-        <Show value={container}>
-            <MenuItem
-                label="Open in new tab"
-                glyph=ICON_SQUARE_PLUS
-                @test_id={"file-tree.open-in-new-tab".to_owned()}
-                on_click={move || open(PagePlace::Tab)}
-            />
-        </Show>
+        <MenuItem
+            label="Open in new tab"
+            glyph=ICON_SQUARE_PLUS
+            @test_id={"file-tree.open-in-new-tab".to_owned()}
+            on_click={move || open(PagePlace::Tab)}
+        />
     }
 }
 
