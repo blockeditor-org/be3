@@ -1,6 +1,4 @@
-use be_block_model::{
-    Anchor, BlockRef, Change, Document, Edit, List, Map, Misread, Model, ObjectId,
-};
+use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Misread, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -258,6 +256,22 @@ impl ViewFilter {
     }
 }
 
+/// How a view shows one of its columns, there once anything of that was changed.
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+pub struct ViewColumn {
+    /// Always there, unless this build does not read it.
+    pub column: Option<ColumnRef>,
+    pub hidden: bool,
+    /// How wide it was drawn to be, in logical pixels. Its type says until then.
+    pub width: Option<f64>,
+    /// The function whose result over the rows shown stands below them, by the name it has in a
+    /// formula. None is empty.
+    pub total: String,
+    #[schema(unknown)]
+    pub misread: Option<Misread>,
+}
+
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct DatabaseView {
@@ -270,9 +284,9 @@ pub struct DatabaseView {
     pub scatter_x: Option<ColumnRef>,
     pub scatter_y: Option<ColumnRef>,
     pub filters: List<ViewFilter>,
-    /// Read by its values. A key is the `ColumnRef::id` a column had as it was hidden, for two
-    /// people to hide it once: a copy with new ids keeps the old one's.
-    pub hidden: Map<Uuid, ColumnRef>,
+    /// How its columns are shown, each found by its `column` and not by its id
+    /// (`DatabaseView::change_column`). They are in no order.
+    pub columns: List<ViewColumn>,
     pub show_empty_groups: bool,
     pub calendar_start: Option<ColumnRef>,
     pub calendar_end: Option<ColumnRef>,
@@ -323,13 +337,35 @@ impl DatabaseView {
     }
 
     pub fn set_hidden(&self, view: ObjectId, column: ColumnRef, hidden: bool) -> Edit {
-        if hidden {
-            let key = column.id();
-            return Self::HIDDEN.put(view, &key, Some(&column)).into();
+        self.change_column(view, column, |held| ViewColumn::HIDDEN.set(held, &hidden))
+    }
+
+    /// The edit that makes `change` to how `column` is shown, given its `ViewColumn`. That is made
+    /// if there is none, with an id two people who each do so get alike, so that both their changes
+    /// are to one.
+    pub fn change_column(
+        &self,
+        view: ObjectId,
+        column: ColumnRef,
+        change: impl FnOnce(ObjectId) -> Change,
+    ) -> Edit {
+        let mut held = self.columns.iter();
+        if let Some(held) = held.find(|held| held.column == Some(column)) {
+            return change(held.id).into();
         }
-        let held = self.hidden.iter().filter(|(_, held)| **held == column);
-        held.map(|(key, _)| Self::HIDDEN.put(view, key, None))
-            .collect()
+        let same = view.as_uuid().as_u128() ^ column.id().as_u128() ^ 0x636f_6c75_6d6e;
+        let same = ObjectId::from_uuid(Uuid::from_u128(same));
+        // One of a copied view has the id of the column it was before.
+        let id = match self.columns.get(same) {
+            Some(_) => ObjectId::new(),
+            None => same,
+        };
+        let shown = ViewColumn {
+            column: Some(column),
+            ..ViewColumn::default()
+        };
+        let made = Self::COLUMNS.insert_as(id, view, Anchor::End, &shown);
+        [made, change(id)].into_iter().collect()
     }
 
     pub fn set_show_empty_groups(view: ObjectId, shown: bool) -> Edit {
@@ -403,10 +439,9 @@ impl DatabaseView {
                     .push(DatabaseViewSort::COLUMN.set(sort.id, &Some(column)));
             }
         }
-        for (key, column) in self.hidden.iter() {
-            if let Some(column) = column.relinked(old, new) {
-                edit.0.push(Self::HIDDEN.put(at, key, None));
-                edit.0.extend(self.set_hidden(at, column, true).0);
+        for shown in self.columns.iter() {
+            if let Some(column) = shown.column.and_then(|column| column.relinked(old, new)) {
+                edit.0.push(ViewColumn::COLUMN.set(shown.id, &Some(column)));
             }
         }
         let relinks_cells = self

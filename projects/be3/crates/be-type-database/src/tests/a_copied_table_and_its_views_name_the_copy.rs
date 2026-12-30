@@ -64,7 +64,7 @@ fn a_copied_table_and_its_views_name_the_copy() {
         view_copy.sorts.iter().next().unwrap().column,
         Some(children)
     );
-    assert!(view_copy.hidden.values().eq([&children]));
+    assert_eq!(hidden(&view_copy), [children]);
     let filters = &view_copy.filters;
     let wanted = &filters
         .iter()
@@ -78,7 +78,7 @@ fn a_copied_table_and_its_views_name_the_copy() {
     // The original's is another column, hidden beside it.
     let hide = view_copy.set_hidden(ObjectId::ROOT, ColumnRef::inverse(original, parent), true);
     let both = edited(&edited(&view, edit), [hide]).root();
-    assert_eq!(both.hidden.len(), 2);
+    assert_eq!(hidden(&both).len(), 2);
     let link = RowRef {
         database: copy,
         row,
