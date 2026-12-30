@@ -13,9 +13,12 @@ use uuid::Uuid;
 
 use super::*;
 use be_block_graph::Access;
+use be_block_keys::RecoverySecret;
+use be_block_keys::{Admits, PublicIdentity};
 use be_block_keys::{Authority, Entry, Grant, Level, Record, RecoveryPhrase, Reduced, Step};
 use be_block_keys::{CarriedKey, EntryHash, Heads, Party, RecoveryPublic};
 use be_block_protocol::KeyKind;
+use be_block_protocol::{KeyRow, KeySet, WrappedBy, WrappedKey};
 use be_type_image::{ImageContent, ImageHeader};
 use be_type_text::{TextBlock, TextContent};
 
@@ -206,8 +209,11 @@ mod a_key_a_contact_sealed_to_a_replaced_phrase_opens_after_the_two_link_again;
 mod a_key_a_contact_seals_after_their_revocation_is_not_taken;
 mod a_key_a_stranger_sealed_as_it_took_a_new_phrase_is_sealed_again;
 mod a_key_a_stranger_sealed_as_its_reader_took_a_new_phrase_reaches_the_new_one;
+mod a_key_an_editor_escrowed_is_vouched_for_by_its_blocks_log;
+mod a_key_an_editor_made_is_vouched_for_by_its_blocks_log;
 mod a_key_change_reaches_a_contact_offline_and_is_read_from_its_mailbox;
 mod a_key_judged_while_the_log_it_goes_by_is_being_read_waits_for_the_read;
+mod a_key_naming_a_head_the_log_does_not_reach_waits_for_it;
 mod a_key_nobody_opens_leaves_the_account_free_to_take_a_new_phrase;
 mod a_key_of_a_block_closed_to_the_reader_outlasts_its_new_phrase;
 mod a_key_opened_from_escrow_arrives_and_unlocks_its_block;
@@ -221,6 +227,9 @@ mod a_key_sealed_to_a_replaced_phrase_by_a_contact_known_to_hold_the_new_one_is_
 mod a_key_the_server_labels_as_the_organizations_settings_never_seals_another_block;
 mod a_key_the_server_or_a_stranger_seals_to_a_member_is_never_used;
 mod a_key_the_server_wraps_under_the_settings_key_and_names_current_seals_nothing;
+mod a_key_waits_while_its_logs_root_is_only_its_senders_word;
+mod a_key_waits_while_the_log_hides_whom_it_lowered;
+mod a_key_waits_while_the_log_hides_whose_phrase_was_replaced;
 mod a_key_wrapped_under_the_settings_key_seals_no_other_block;
 mod a_kind_opened_on_authority_from_above_is_offered_to_contacts_inside;
 mod a_kind_opened_then_closed_is_sealed_to_no_contact;
@@ -305,6 +314,7 @@ mod a_reader_cannot_read_a_block_moved_out_of_what_they_were_shared;
 mod a_reader_granted_by_an_administrator_checks_its_path_through_the_organizations;
 mod a_reader_granted_from_above_checks_its_grant_on_the_ancestors_path;
 mod a_reader_granted_from_above_checks_its_grant_past_a_revocation_above;
+mod a_reader_raised_to_edit_writes_under_a_key_a_stranger_made;
 mod a_reader_taken_off_a_workspace_cannot_read_what_is_written_after;
 mod a_real_clock_places_an_instant_ahead_of_now_that_far_ahead;
 mod a_rebased_journal_reads_back_on_its_base_with_what_came_after;
@@ -352,6 +362,7 @@ mod a_shared_head_no_verified_key_signed_is_replaced_and_keeps_no_verdict;
 mod a_signature_is_verified_by_a_contacts_key_pinned_from_the_server_or_refused;
 mod a_stale_card_does_not_make_a_replaced_signing_key_current;
 mod a_stale_save_is_rejected_with_the_head_to_merge_against;
+mod a_strangers_secret_never_replaces_a_vouched_key_under_its_id;
 mod a_submission_reaches_every_participant_numbered_and_sealed;
 mod a_summary_read_before_a_blocks_first_publish_never_takes_its_head_away;
 mod a_summary_read_before_a_move_was_taken_shows_the_move;
@@ -397,6 +408,7 @@ mod an_edit_the_server_kept_without_answering_settles_once_another_device_builds
 mod an_edit_whose_log_stays_withheld_after_a_lost_revocation_is_set_aside_after_some_drains;
 mod an_editor_rotates_a_workspace_a_reader_was_taken_off;
 mod an_editor_served_part_of_the_organizations_log_signs_into_it;
+mod an_editor_writes_under_a_key_made_by_one_who_is_no_contact;
 mod an_entry_appended_offline_with_no_key_here_is_sealed_only_once_its_key_comes;
 mod an_entry_signed_with_a_replaced_key_after_its_replacement_answers_replaced;
 mod an_entry_the_server_could_not_store_waits_and_is_sent_once;
@@ -499,6 +511,7 @@ mod the_account_block_shares_a_bounded_set_of_heads;
 mod the_end_of_a_log_is_read_from_the_length_this_device_last_heard;
 mod the_first_page_of_a_long_log_costs_that_page_and_log_n_hashes;
 mod the_next_editor_seals_once_the_server_writes_a_lost_holders_leave;
+mod the_owner_writes_under_a_key_a_share_links_opener_made;
 mod the_same_organization_log_listed_as_a_block_and_as_an_organization_is_proven_by_its_head;
 mod the_server_naming_itself_in_key_work_is_sealed_nothing;
 mod two_awaited_lowerings_are_kept_across_a_restart_and_a_log_holding_one_is_withheld;
@@ -2144,4 +2157,174 @@ async fn server_journal(
         journal.base.sequence,
         journal.entries.iter().map(|entry| entry.sequence).collect(),
     ))
+}
+
+/// Lowering `account` outdates the block's key, and raising it again leaves whoever writes first
+/// to make the next, which `maker` does here.
+async fn makes_the_next_key(
+    owner: &Peer<MemoryStore>,
+    (account, identity): (Uuid, &PublicIdentity),
+    maker: &Peer<MemoryStore>,
+    block: Uuid,
+) {
+    for access in [Access::View, Access::Edit] {
+        owner.share(block, account, access, identity).await.unwrap();
+    }
+    maker.access_log(block).await.unwrap();
+    let old = maker.keys().scope_key(block);
+    relayed(maker, block).await.unwrap();
+    assert_ne!(maker.keys().scope_key(block), old, "it made the next key");
+}
+async fn relayed(peer: &Peer<MemoryStore>, block: Uuid) -> Result<(), ClientError> {
+    peer.summary(block).await.unwrap();
+    peer.relay(block, None, b"typed").await.map(|_| ())
+}
+
+/// The accounts, block and key a `JudgedKey` is of.
+const VICTIM: Uuid = Uuid::from_u128(1);
+const SENDER: Uuid = Uuid::from_u128(2);
+const OWNER: Uuid = Uuid::from_u128(3);
+const OTHER: Uuid = Uuid::from_u128(4);
+const BLOCK: Uuid = Uuid::from_u128(5);
+const KEY: Uuid = Uuid::from_u128(6);
+
+/// Edits of one block's log and a key of it that one account seals to another, `VICTIM`, whose
+/// device judges it.
+struct JudgedKey {
+    owner: RecoverySecret,
+    victim: RecoverySecret,
+    sender: RecoverySecret,
+    log: Vec<Step>,
+}
+
+impl JudgedKey {
+    /// The owner's log, granting the victim and the sender Edit.
+    fn new() -> Self {
+        let owner = RecoveryPhrase::generate().secret();
+        let root = Entry::root(&owner, OWNER.into_bytes(), log_of(BLOCK));
+        let mut case = Self {
+            owner,
+            victim: RecoveryPhrase::generate().secret(),
+            sender: RecoveryPhrase::generate().secret(),
+            log: vec![root.into()],
+        };
+        case.grant(VICTIM, case.victim.identity(), Level::Edit);
+        case.grant(SENDER, case.sender.identity(), Level::Edit);
+        case
+    }
+
+    fn root(&self) -> EntryHash {
+        self.log[0].hash()
+    }
+
+    fn check(&self, steps: &[Step]) -> be_block_keys::Checked {
+        be_block_keys::check_log(log_of(BLOCK), self.root(), steps, &|_| None).unwrap()
+    }
+
+    fn grant(&mut self, grantee: Uuid, identity: PublicIdentity, level: Level) {
+        let record = Record::Grant(Grant {
+            grantee: grantee.into_bytes(),
+            identity,
+            level,
+            authority: Authority::Log,
+        });
+        let checked = self.check(&self.log);
+        let next = checked.next(&self.owner, OWNER.into_bytes(), log_of(BLOCK), record);
+        self.log.push(next.unwrap().into());
+    }
+
+    /// The log goes on with `account` taking a new phrase, `old` its secret until now.
+    fn retire(&mut self, account: Uuid, old: &RecoverySecret) -> RecoverySecret {
+        let new = RecoveryPhrase::generate().secret();
+        let (account, log) = (account.into_bytes(), log_of(BLOCK));
+        let entry = Entry::retirement(old, &new, account, log, self.head(), false);
+        self.log.push(entry.into());
+        new
+    }
+
+    fn lower_sender(&mut self, level: Level) {
+        self.grant(SENDER, self.sender.identity(), level);
+    }
+
+    /// The log as a server serves it that shows entry `at` reduced to what chains it.
+    fn reduced(&self, at: usize) -> Vec<Step> {
+        let mut log = self.log.clone();
+        log[at] = Step::Reduced(log[at].entry().unwrap().reduced());
+        log
+    }
+
+    fn head(&self) -> EntryHash {
+        self.log.last().unwrap().hash()
+    }
+
+    /// The victim's device, which pinned the log's root.
+    fn device(&self) -> crate::KeyBook {
+        let book = self.unpinned();
+        book.pin_root(BLOCK, self.root());
+        book
+    }
+
+    fn unpinned(&self) -> crate::KeyBook {
+        crate::KeyBook::new(
+            VICTIM,
+            Uuid::from_u128(7),
+            self.victim.clone(),
+            Keyring::new(),
+        )
+    }
+
+    fn read(&self, book: &crate::KeyBook, log: &[Step]) {
+        book.note_log(BLOCK, &self.check(log), log, book.marks());
+        book.absorb(KeySet::default());
+    }
+
+    /// `KEY`, which is `secret`, sealed by `sender` with `by` to the victim, naming `head`.
+    fn sealed(&self, from: (Uuid, &RecoverySecret), secret: u8, head: EntryHash) -> KeySet {
+        let to = Party {
+            account: VICTIM.into_bytes(),
+            public: self.victim.public(),
+        };
+        self.wrapped(from, (WrappedBy::Account(VICTIM), to), secret, head)
+    }
+
+    fn wrapped(
+        &self,
+        (sender, by): (Uuid, &RecoverySecret),
+        (wrapped_by, to): (WrappedBy, Party),
+        secret: u8,
+        head: EntryHash,
+    ) -> KeySet {
+        let row = KeyRow {
+            id: KEY,
+            block: BLOCK,
+            kind: KeyKind::Scope,
+            epoch: 2,
+        };
+        let carried = CarriedKey {
+            key: [secret; 32],
+            label: planted(KEY, "scope", 2),
+            block: BLOCK.into_bytes(),
+            root: Some(self.root()),
+            heads: Heads {
+                block: Some(head),
+                organization: None,
+            },
+        };
+        let sealed = by.seal_for(sender.into_bytes(), &to, KEY.as_bytes(), &carried.encode());
+        KeySet {
+            keys: vec![row],
+            wrapped: vec![WrappedKey {
+                key: KEY,
+                wrapped_by,
+                sealed_by: None,
+                sealed_to: None,
+                sender,
+                sealed: sealed.unwrap(),
+            }],
+        }
+    }
+
+    fn from_sender(&self, head: EntryHash) -> KeySet {
+        self.sealed((SENDER, &self.sender), 7, head)
+    }
 }

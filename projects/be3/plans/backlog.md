@@ -254,6 +254,28 @@ Read in the code, not seen.
   row's `links`, are shown damaged nowhere, so a move or removal refused for one names no row to
   repair. Done when: the refusal, or the table, says which row it is.
 
+## 91. Typing that waits for a key is said nowhere
+
+An edit or a cursor refused for a missing key is held until keys arrive
+(`Replicas::submit`, `HeldRelay`), and the block shows as locked where it is listed, but the open
+one says nothing. Every change of a key leaves others waiting for a moment, so telling at once
+would alarm for nothing. It lasts when whoever made the key lost Edit before it was taken here,
+until another editor's device tends. Done when: a person whose edits have waited for longer than
+such a change takes is told once that they stay on this device for now, and nothing is polled.
+
+## 104. Keys from an editor the block's own log doesn't name
+
+Read in the code, not seen. A key from one who is no contact is vouched for by the block's own log
+alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs").
+
+- **An editor whose right comes from a block above isn't in it**, nor is an administrator who seals to
+  an account directly. One granted on the inner block only, who is no contact of theirs, can neither
+  read nor write under a key they made. Done when: such a key opens and seals, by the logs above that
+  show its maker's right, with a test.
+- **A reader can't open such a block offline after a restart.** What is kept of a log served in part
+  judges no key by itself, so a key from one who is no contact waits until the server is reached. Done
+  when: a test restarts a reader offline and the block opens.
+
 ## 92. Layers drawn again though they look the same
 
 - **A row's hit areas have an app's whole layer composited again.** `changed_area`
