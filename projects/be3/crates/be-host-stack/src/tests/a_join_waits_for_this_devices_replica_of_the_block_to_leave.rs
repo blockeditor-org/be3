@@ -22,7 +22,11 @@ fn a_join_waits_for_this_devices_replica_of_the_block_to_leave() {
         false,
     );
     flush();
-    set_access(block, host.account(), be_block_graph::Access::Edit, |_| {});
+    drop(set_access(
+        block,
+        host.account(),
+        be_block_graph::Access::Edit,
+    ));
     flush_and_send();
     assert_eq!(status().error, None);
     let mut events = host.join_as_editor(block, true);

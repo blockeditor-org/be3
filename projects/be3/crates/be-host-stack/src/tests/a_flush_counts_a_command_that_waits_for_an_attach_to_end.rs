@@ -14,15 +14,7 @@ fn a_flush_counts_a_command_that_waits_for_an_attach_to_end() {
     flush_and_send();
 
     harness.reconnect_unanswered();
-    let (changed, answered) = std::sync::mpsc::channel();
-    set_access(
-        block,
-        harness.account,
-        be_block_graph::Access::View,
-        move |reply| {
-            let _ = changed.send(reply.is_ok());
-        },
-    );
+    let changed = set_access(block, harness.account, be_block_graph::Access::View);
     assert_eq!(
         lost_now(),
         1,
@@ -30,6 +22,7 @@ fn a_flush_counts_a_command_that_waits_for_an_attach_to_end() {
     );
 
     harness.relay().offline(true);
-    assert_eq!(answered.recv(), Ok(false), "it is refused as offline");
+    let changed = runtime().block_on(changed);
+    assert!(changed.is_err(), "it is refused as offline");
     assert_eq!(lost_now(), 0, "nothing waits once it was answered");
 }

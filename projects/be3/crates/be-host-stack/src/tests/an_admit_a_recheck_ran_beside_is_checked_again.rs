@@ -23,12 +23,11 @@ fn an_admit_a_recheck_ran_beside_is_checked_again() {
     );
     flush();
     open(block, CounterContent::CONTENT_TYPE);
-    set_access(
+    drop(set_access(
         block,
         viewer.account(),
         be_block_graph::Access::View,
-        |_| {},
-    );
+    ));
     flush_and_send();
     assert_eq!(status().error, None);
     wait_until("joined the world's session", |shared| {
@@ -67,17 +66,17 @@ fn an_admit_a_recheck_ran_beside_is_checked_again() {
         1,
     ));
 
-    // Banned, the server takes the viewer out, and its word of that is held back: only the
-    // host's own check of the members, run on its ban while the answer is held, finds the
+    // Its access ended, the server takes the viewer out, and its word of that is held back: only the
+    // host's own check of the members, run on the change while the answer is held, finds the
     // viewer no longer let in, and it has no admitted member to check then.
     be_lib_test_pause::hold(crate::hosting::LEAVE_PAUSE, key);
-    let (banned, done) = std::sync::mpsc::channel();
-    ban(block, viewer.account(), move |result| {
-        let _ = banned.send(result);
-    });
-    done.recv()
-        .expect("the worker answered")
-        .expect("the viewer is banned");
+    runtime()
+        .block_on(set_access(
+            block,
+            viewer.account(),
+            be_block_graph::Access::None,
+        ))
+        .expect("the viewer's access ends");
     wait_until("checked the members beside the answer", |shared| {
         !crate::hosting::rechecking(shared)
     });

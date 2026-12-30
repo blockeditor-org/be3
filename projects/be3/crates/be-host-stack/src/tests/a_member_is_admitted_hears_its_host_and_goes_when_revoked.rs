@@ -68,12 +68,11 @@ fn a_member_is_admitted_hears_its_host_and_goes_when_revoked() {
     });
     assert_eq!(told, b"you see a door");
 
-    set_access(
+    drop(set_access(
         block,
         player.account(),
         be_block_graph::Access::None,
-        |_| {},
-    );
+    ));
     flush_and_send();
     let heard = queued_until("heard the player go", block, |events| !events.is_empty());
     assert_eq!(heard, vec![MemberEvent::Left(member)]);

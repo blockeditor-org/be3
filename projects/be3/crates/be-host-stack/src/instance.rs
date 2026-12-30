@@ -761,8 +761,9 @@ impl Stack {
     /// Takes in what the step changed, then counts it in the watches, answering those waiting on
     /// them.
     fn count(&self, executor: &Executor) {
-        // What the core's requests answered, which they posted in the step.
-        be_host_base::host::deliver();
+        // What the core's requests answered, which they posted in the step. Entered, as an answer
+        // may start the next request.
+        executor.enter(be_host_base::host::deliver);
         self.step_core(executor);
         self.page();
         self.hold();
@@ -1366,7 +1367,7 @@ impl stack::Guest for Stack {
     }
 
     fn push_key(&self) -> LocalFuture<Result<Vec<u8>, String>> {
-        answered(&self.0, crate::push_key)
+        waited(&self.0, crate::calls::push_key())
     }
 
     fn register_push(&self, endpoint: PushEndpoint) -> LocalFuture<Result<(), String>> {
@@ -1380,9 +1381,7 @@ impl stack::Guest for Stack {
             auth: endpoint.auth,
         };
         let address = endpoint.address.clone();
-        let registered = answered(&self.0, |reply| {
-            crate::register_push_endpoint(endpoint, reply)
-        });
+        let registered = waited(&self.0, crate::calls::register_push_endpoint(endpoint));
         let stack = self.clone();
         Box::pin(async move {
             let registered = registered.await;
@@ -1394,9 +1393,7 @@ impl stack::Guest for Stack {
     }
 
     fn unregister_push(&self, address: String) -> LocalFuture<Result<(), String>> {
-        let forgotten = answered(&self.0, |reply| {
-            crate::unregister_push_endpoint(address, reply)
-        });
+        let forgotten = waited(&self.0, crate::calls::unregister_push_endpoint(address));
         let stack = self.clone();
         Box::pin(async move {
             let forgotten = forgotten.await;
@@ -1413,12 +1410,12 @@ impl stack::Guest for Stack {
             .with_core(|core| core.keep_push_address(address))
             .unwrap_or_else(|| Err("the stack's state did not open".to_owned()));
         match kept {
-            Ok(Registration::Register(endpoint)) => answered(&self.0, |reply| {
-                crate::register_push_endpoint(endpoint, reply)
-            }),
-            Ok(Registration::Forget(address)) => answered(&self.0, |reply| {
-                crate::unregister_push_endpoint(address, reply)
-            }),
+            Ok(Registration::Register(endpoint)) => {
+                waited(&self.0, crate::calls::register_push_endpoint(endpoint))
+            }
+            Ok(Registration::Forget(address)) => {
+                waited(&self.0, crate::calls::unregister_push_endpoint(address))
+            }
             Ok(Registration::Nothing) => Box::pin(async { Ok(()) }),
             Err(error) => Box::pin(async { Err(error) }),
         }
@@ -1450,7 +1447,7 @@ impl stack::Guest for Stack {
         let Some(message) = message else {
             return Box::pin(async { Ok(None) });
         };
-        let opened = answered(&self.0, |reply| crate::open_push(message.clone(), reply));
+        let opened = waited(&self.0, crate::open_push(message.clone()));
         let stack = self.clone();
         Box::pin(async move {
             let shown = match opened.await {
@@ -1534,11 +1531,23 @@ fn answered<T: Send + 'static>(
     ask(Box::new(move |result| {
         let _ = reply.send(result);
     }));
+    waited(served, async {
+        answer
+            .await
+            .unwrap_or_else(|_| Err("the stack stopped".to_owned()))
+    })
+}
+
+/// What `answer` comes to; `served` is held while it waits.
+fn waited<T: 'static>(
+    served: &Rc<Served>,
+    answer: impl crate::Request<Result<T, String>>,
+) -> LocalFuture<Result<T, String>> {
     let served = Rc::clone(served);
     Box::pin(async move {
         let answer = answer.await;
         drop(served);
-        answer.unwrap_or_else(|_| Err("the stack stopped".to_owned()))
+        answer
     })
 }
 
