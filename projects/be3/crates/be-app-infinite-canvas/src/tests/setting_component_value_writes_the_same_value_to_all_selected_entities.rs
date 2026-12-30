@@ -11,7 +11,7 @@ fn setting_component_value_writes_the_same_value_to_all_selected_entities() {
         DatabaseValue::String("alpha".to_owned()),
         DatabaseValue::Boolean(false),
         DatabaseValue::Block(Uuid::new_v4()),
-        DatabaseValue::Datetime(-1),
+        DatabaseValue::LocalDateTime(-1),
     ]
     .map(CellValue::Value);
 

@@ -1007,7 +1007,8 @@ impl<S: ObjectStore> Tracker<S> {
                 DatabaseFieldType::Number => "number".to_owned(),
                 DatabaseFieldType::Boolean => "boolean".to_owned(),
                 DatabaseFieldType::Color => "color".to_owned(),
-                DatabaseFieldType::Datetime => "date".to_owned(),
+                DatabaseFieldType::Date => "date".to_owned(),
+                DatabaseFieldType::LocalDateTime => "datetime".to_owned(),
                 DatabaseFieldType::Block => "block".to_owned(),
                 DatabaseFieldType::Enum => format!(
                     "one of {}",
@@ -1137,13 +1138,14 @@ impl<S: ObjectStore> Tracker<S> {
             "number" => DatabaseFieldType::Number,
             "enum" | "select" | "option" | "status" => DatabaseFieldType::Enum,
             "bool" | "boolean" | "checkbox" => DatabaseFieldType::Boolean,
-            "date" | "datetime" => DatabaseFieldType::Datetime,
+            "date" => DatabaseFieldType::Date,
+            "datetime" => DatabaseFieldType::LocalDateTime,
             "color" | "colour" => DatabaseFieldType::Color,
             "block" => DatabaseFieldType::Block,
             "relation" | "link" | "links" => DatabaseFieldType::Relation,
             other => {
                 return Err(format!(
-                    "{other} is not a column type; use text, number, enum, boolean, date, color, block or relation"
+                    "{other} is not a column type; use text, number, enum, boolean, date, datetime, color, block or relation"
                 ));
             }
         };

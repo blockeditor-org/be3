@@ -341,7 +341,7 @@ pub fn DateTimePickerContent(
             .get()
             .map(|value| value.date)
             .or_else(|| today.get())
-            .unwrap_or_else(crate::today);
+            .unwrap_or_else(crate::clock::today);
         match (draft.year, draft.month) {
             (None, None) => None,
             (year, month) => Some(Date::new(
@@ -395,12 +395,12 @@ pub fn DateTimePickerContent(
             .get_untracked()
             .map(|value| value.date)
             .or_else(|| today.get_untracked())
-            .unwrap_or_else(crate::today);
+            .unwrap_or_else(crate::clock::today);
         current.set(Some(DateTime::new(date, time)));
         close.call(());
     });
     let now = Callback::new(move |()| {
-        let now = crate::now();
+        let now = crate::clock::now();
         let kept = current.get_untracked();
         let next = match parts {
             DateTimeParts::Date => {
