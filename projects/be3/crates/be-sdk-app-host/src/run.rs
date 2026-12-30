@@ -174,7 +174,7 @@ impl<A> Run<A> {
                 AppCall::Input(AppInput::Batch(batch)) => !screens.contains(&batch.screen),
                 AppCall::Input(AppInput::NodeAction { screen, .. }) => !screens.contains(screen),
                 AppCall::Input(AppInput::RunAction { view, .. }) => view.instance != editor,
-                AppCall::Surface(instance, _) => *instance != editor,
+                AppCall::Input(AppInput::Surface { instance, .. }) => *instance != editor,
                 AppCall::Screens(_)
                 | AppCall::Surroundings(_)
                 | AppCall::Fonts(_)

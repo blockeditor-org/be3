@@ -9,7 +9,10 @@ fn told(updates: &mut DockUpdates, run: &mut Run<()>) -> usize {
     let count = told
         .iter()
         .map(|call| match call {
-            AppCall::Surface(_, SurfaceEvent::Docks(updates)) => updates.len(),
+            AppCall::Input(AppInput::Surface {
+                event: SurfaceEvent::Docks(updates),
+                ..
+            }) => updates.len(),
             _ => 0,
         })
         .sum();

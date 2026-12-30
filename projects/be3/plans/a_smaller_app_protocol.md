@@ -28,50 +28,8 @@ change that replaces a decision there.
 
 ## Steps
 
-In the order 1, 3, 5, 7, 6, 9; 10 whenever nobody else changes the root, 11 whenever. Steps 6 and 9 wait for the tabs, so 5 does not wait for them:
+In the order 5, 7, 6, 9; 10 whenever nobody else changes the root, 11 whenever. Steps 6 and 9 wait for the tabs, so 5 does not wait for them:
 what they remove later leaves the grants as 5 sorted them.
-
-### 1. One handle per editor
-
-The handle is the editor's grant, which the app holds
-(projects/be3/crates/be-sdk-api/PROTOCOL.md, An editor's content).
-
-Today an editor is named three ways: an explicit `EditorInstanceId` argument (`shell.tell`,
-`ScreenRequest.instance`, `ScreenPlacement.instance`, `ChildStatus.instance`), the parent op of a
-call (`host_services`, `blocks`), and the exported `Editor` resource.
-
-Change: `Editor::new` is handed a host-side handle for the instance, and every per-editor call,
-watch and resource is a method of it or made under it. No per-editor call takes an instance id.
-Closing the editor cancels everything made under it, as `host_services` already promises for
-its own calls. An editor's content is already served under its grant; what is left is its surface,
-which the root serves: the app opens one `surface` resource per editor on its own connection, tells
-through it (`shell.tell`) and reads its events from it (`surface_event`).
-
-A frame covers all of an app's editors
-(projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md, An app has one frame
-loop), so the records of one (screens, editors' and views' states) keep a number that says which
-editor each is of. No call or resource takes it.
-
-Done when no method or per-editor resource of the protocol takes an `EditorInstanceId`.
-
-### 3. Two flow shapes
-
-A followed value is a `Watch<T>`, a stream with room for one item, whose changes are merged at the
-host until the app asks past the last; what must all arrive is a `Stream<T>`
-(projects/be3/crates/be-sdk-api/PROTOCOL.md). Each subject is a method that answers one of them. What
-is left are the exports the host waits on no answer from:
-
-- `surface_event` becomes the stream of the `surface` resource. Until then, surface events and
-  screens can overtake a command or other input that waits at the host for the app. Depends on:
-  step 1.
-
-`screens` and `configure` go with step 7, which must cover the screens said without a draw
-(be-sdk-root's `embedded.rs` says an empty list).
-
-An app export is then only a call the host waits on an answer from (`draw`, `shutdown`,
-`paintings`).
-
-Done when no export answers nothing but `screens` and `configure`.
 
 ### 5. A core every app gets, and grants for the rest
 
@@ -149,7 +107,10 @@ Done when each dialog and each way of closing has exactly one form in the protoc
 
 ### 7. The frame cycle
 
-- `screens` and `configure(serial)` always go together: both become part of `draw`'s request.
+- `screens` and `configure(serial)` always go together: both become part of `draw`'s request, which
+  must cover the screens said without a draw (be-sdk-root's `embedded.rs` says an empty list). They
+  are the last exports the host waits on no answer from, and can still overtake input that waits at
+  the host for the app.
 - `host.layout(ScreenLayout)` and `laid_out(LayoutCommit)` both tell the host about the same
   screens: the surface each screen is drawn into becomes part of the layout commit.
 - `ScreenRequest` carries flags that restate `ViewPlacement` (`docked`, `windows`,
@@ -178,8 +139,8 @@ that they did by comparing them with the last (be-sdk's `docks.rs`, `sent`; be-s
 
 Change: each is a stream of changes by identity, the first of them the whole: a tab, pane or
 split by its path, a screen by its id, a body's cover by its tab. The sender names what changed from
-the signal or the edit that changed it. Do it after steps 3 and 7, which settle what a stream is and
-where a frame's screens are said.
+the signal or the edit that changed it. Do it after step 7, which settles where a frame's
+screens are said.
 
 Done when renaming a tab, dragging a divider and moving one screen each send one record, held by
 tests that count them, and nothing compares a declaration, a hosted dock or a list of screens.

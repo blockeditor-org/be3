@@ -2604,7 +2604,7 @@ fn taken<T>(said: &mut Vec<T>) -> Vec<T> {
 }
 
 /// Tells the editor `editor` of the app whose handle is `instance` what happened to it where
-/// the root shows it (`app.surface-event`), if that app still runs.
+/// the root shows it (`app-input.surface`), if that app still runs.
 pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: SurfaceEvent) {
     let Some(state) = running(instance) else {
         return;
@@ -2613,9 +2613,14 @@ pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: SurfaceEvent)
     if state.failure.is_some() || !state.run.session.running() {
         return;
     }
-    state.send_for_frame(vec![AppCall::Surface(editor, event)]);
+    state.send_for_frame(vec![surface(editor, event)]);
     state.retold = true;
     state.flush();
+}
+
+/// What tells the app of the editor `instance` what happened to it.
+fn surface(instance: EditorInstanceId, event: SurfaceEvent) -> AppCall {
+    AppCall::Input(AppInput::Surface { instance, event })
 }
 
 /// What an app's editors have yet to be told of their docks (`Embedded::tell_docks`), so one that
@@ -2645,7 +2650,7 @@ impl DockUpdates {
         }
         std::mem::take(&mut self.waiting)
             .into_iter()
-            .map(|(editor, updates)| AppCall::Surface(editor, SurfaceEvent::Docks(updates)))
+            .map(|(editor, updates)| surface(editor, SurfaceEvent::Docks(updates)))
             .collect()
     }
 

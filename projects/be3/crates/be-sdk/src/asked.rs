@@ -13,11 +13,15 @@ use be_sdk_api::{
         OpError, OpId,
         guest::{self, Pending, Stream},
     },
+    shell::guest as shell,
+    shell_types::ShellMessage,
 };
 
 /// An editor as its host serves it.
 #[derive(Clone, Copy)]
 struct Held {
+    /// The `editor` its host opened it as, under which it tells the shell around it.
+    editor: OpId,
     /// What its calls are made under: the grant it is served by, as held now.
     under: OpId,
     /// The last call made for it that makes a block (`child-placements.after`).
@@ -28,15 +32,26 @@ thread_local! {
     static EDITORS: RefCell<HashMap<EditorInstanceId, Held>> = RefCell::new(HashMap::default());
 }
 
-/// Has the calls of `instance` made under `under` from now on.
-pub(crate) fn held(instance: EditorInstanceId, under: OpId) {
+/// Has the calls of `instance`, open as `editor`, made under `under` from now on.
+pub(crate) fn held(instance: EditorInstanceId, editor: OpId, under: OpId) {
     EDITORS.with(|editors| {
         editors
             .borrow_mut()
             .entry(instance)
-            .or_insert(Held { under, made: None })
+            .or_insert(Held {
+                editor,
+                under,
+                made: None,
+            })
             .under = under;
     });
+}
+
+/// Tells the shell around `instance` its `messages`.
+pub(crate) fn tell(instance: EditorInstanceId, messages: Vec<ShellMessage>) {
+    if let Some(held) = EDITORS.with(|editors| editors.borrow().get(&instance).copied()) {
+        guest::with_parent(held.editor, || shell::tell(messages));
+    }
 }
 
 /// Notes the call `op` of `instance`, which makes a block.

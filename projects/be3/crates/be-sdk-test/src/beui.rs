@@ -1624,10 +1624,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.desk_asked(asked, &reports);
     }
 
-    /// Tells the editor what the person did with it (`app.surface-event`), with the next frame.
+    /// Tells the editor what happened to it (`app-input.surface`), with the next frame.
     fn surface(&mut self, event: SurfaceEvent) {
-        self.wire.send([AppCall::Surface(self.instance, event)]);
-        self.send();
+        let instance = self.instance;
+        self.inbox.push(Inbound::pushed(move |app| {
+            app.input(AppInput::Surface { instance, event })
+        }));
     }
 
     /// Tells the editor `events` (`editor-events`), with the next frame.
