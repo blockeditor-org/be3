@@ -1,0 +1,16 @@
+[package]
+name = "be-tool-games"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "game-templates"
+path = "src/main.rs"
+
+[dependencies]
+serde_json.workspace = true
+tabletop-host = { path = "../tabletop-host" }
+
+[lints]
+workspace = true
