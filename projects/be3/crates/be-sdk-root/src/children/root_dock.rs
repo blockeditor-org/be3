@@ -325,8 +325,8 @@ impl Children {
     }
 
     /// How far down each body of the root's dock the joined dock's tab is clear that it holds, below
-    /// what the session says of it or draws over it, since this was last asked: of those that hold one, where that
-    /// changed.
+    /// what the session says of it or draws over it, since this was last asked: of those that hold
+    /// one, where that changed.
     pub fn take_page_tops(&mut self) -> Vec<(ChildId, f32)> {
         std::mem::take(&mut self.root_dock.moved_tops)
     }
