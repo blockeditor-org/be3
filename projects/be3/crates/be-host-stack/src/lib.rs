@@ -1120,10 +1120,15 @@ fn send_flush(flushed: impl FnOnce(u64) + Send + 'static) {
             .unwrap_or_else(PoisonError::into_inner)
             .peer
             .clone();
-        Some((peer?, shared))
+        Some((peer?, shared, Arc::clone(&stack.handover)))
     });
-    if let Some((peer, shared)) = running.flatten() {
+    if let Some((peer, shared, handover)) = running.flatten() {
         worker::write_now(&peer, &shared);
+        // The page reads what this wrote though the worker waits for a type module.
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        if seen::publish(&mut held, &handover) {
+            handover.wake_page();
+        }
     }
     send(Command::Flush(replies::expect(flushed)));
 }
