@@ -161,7 +161,9 @@ fn BranchRow(editor: Editor, blocked: Memo<bool>, name: String, head: String) ->
             <ListItem grow=1.0 min=NAME_LEAST>
                 <Text overflow=Overflow::Ellipsis>{name}</Text>
             </ListItem>
-            <Text style=TextStyle::CAPTION>{head}</Text>
+            <SelectableText>
+                <Text style=TextStyle::CAPTION>{head}</Text>
+            </SelectableText>
             <Button
                 label="Open a copy to edit"
                 disabled={blocked}

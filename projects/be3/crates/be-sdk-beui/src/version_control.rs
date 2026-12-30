@@ -42,7 +42,9 @@ pub fn VersionHistory(log: Memo<Vec<VersionCommit>>) -> NodeId {
                         spacing=Space::Md
                         @test_id={commit_test_id}
                     >
-                        <Text style=TextStyle::CAPTION>{short_id(change.as_bytes())}</Text>
+                        <SelectableText>
+                            <Text style=TextStyle::CAPTION>{short_id(change.as_bytes())}</Text>
+                        </SelectableText>
                         <ListItem shrink=1.0>
                             <Text>{message}</Text>
                         </ListItem>

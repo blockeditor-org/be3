@@ -45,4 +45,9 @@ fn a_list_shows_each_row_by_its_short_id_and_opens_it_beside_the_list() {
     fixture
         .harness
         .snapshot("a_list_shows_each_row_by_its_short_id_and_opens_it_beside_the_list");
+
+    fixture.harness.click("database-view.detail.more");
+    fixture.harness.click("database-view.detail.copy-id");
+    let copied = fixture.harness.take_copied_text();
+    assert_eq!(copied, [rows.short_id(second)]);
 }

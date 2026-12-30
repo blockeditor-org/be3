@@ -438,21 +438,16 @@ pub(super) fn InvitationsDialog(
         false => Phrase::from(INVITATIONS_TITLE),
     });
     let sheet = beui::reactive::use_share_sheet();
+    let clip =
+        move || link.with_untracked(|link| link.as_ref().and_then(Held::link).map(Clip::text));
     let share = move || {
-        if let Some(text) =
-            link.with_untracked(|link| link.as_ref().and_then(Held::link).map(str::to_owned))
-        {
-            beui::reactive::share(be_lib_window_system::clip::Clip::text(text));
+        if let Some(clip) = clip() {
+            beui::reactive::share(clip);
         }
     };
     let copy = move || {
-        if let Some(text) =
-            link.with_untracked(|link| link.as_ref().and_then(Held::link).map(str::to_owned))
-        {
-            be_wasm_ops::guest::spawn(async move {
-                let item = be_lib_ui_types::ClipItem::text(text);
-                let _ = host::copy(vec![be_wasm_ops::encode(&item)]).await;
-            });
+        if let Some(clip) = clip() {
+            beui::reactive::copy(clip);
         }
     };
     view! {

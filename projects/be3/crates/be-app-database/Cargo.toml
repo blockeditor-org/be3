@@ -9,6 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 beui = { path = "../beui" }
+be-lib-window-system = { path = "../be-lib-window-system" }
 be-sdk-beui = { path = "../be-sdk-beui" }
 be-sdk-database = { path = "../be-sdk-database" }
 be-sdk-ui-database = { path = "../be-sdk-ui-database" }

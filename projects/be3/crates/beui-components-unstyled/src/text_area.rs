@@ -1288,7 +1288,8 @@ fn paste(cx: &Context, pasted: ClipItem, on_image_paste: Callback<PickedFile>) {
     };
     if cx.single_line {
         let text = fragment.plain_text();
-        return insert_text(cx, text.lines().next().unwrap_or_default());
+        let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
+        return insert_text(cx, &lines.join(" "));
     }
     cx.state.set_caret_handle(false);
     cx.state.execute(EditorCommand::Paste(&fragment));

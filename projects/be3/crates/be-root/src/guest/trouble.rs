@@ -260,11 +260,7 @@ pub(super) fn FailureCard(
             Some(sentence) => format!("{sentence}\n\n{}", detail.get_untracked()),
             None => detail.get_untracked(),
         };
-        be_wasm_ops::guest::spawn(async move {
-            let item = be_lib_ui_types::ClipItem::text(text);
-            // A host that cannot hear it has stopped, which the root hears from its frames.
-            let _ = host::copy(vec![be_wasm_ops::encode(&item)]).await;
-        });
+        copy(Clip::text(text));
     };
     let delete = move || {
         asking.set(false);

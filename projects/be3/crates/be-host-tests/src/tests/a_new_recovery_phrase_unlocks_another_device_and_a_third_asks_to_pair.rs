@@ -7,7 +7,7 @@ const PAIRING: &str = "AlertDialog \"Add a device\"";
 
 /// A new recovery phrase, asked for from the host menu, shows its twelve words and asks for
 /// three of them back: wrong, it says so and stays; right, it goes. A new device unlocks with
-/// that phrase, typed. A third shows a code and the first device asks whether to pair it;
+/// that phrase, pasted as it was shown. A third shows a code and the first device asks whether to pair it;
 /// Ignore puts the request aside, and it is asked about no more.
 #[test]
 fn a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair() {
@@ -19,14 +19,15 @@ fn a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair() {
     laptop.click("#host.menu.recovery-phrase");
     laptop.wait(CHECK);
     let tree = laptop.tree();
-    let words: Vec<String> = tree
+    let shown = tree
         .lines()
         .find_map(|line| {
             let (_, value) = line.split_once("value=\"1. ")?;
             Some(format!("1. {}", value.split('"').next()?))
         })
         .expect("the phrase shows")
-        .replace("\\n", " ")
+        .replace("\\n", " ");
+    let words: Vec<String> = shown
         .split_whitespace()
         .filter(|word| !word.ends_with('.'))
         .map(str::to_owned)
@@ -40,6 +41,11 @@ fn a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair() {
         })
         .collect();
     assert_eq!(positions.len(), 3, "it asks for three words: {positions:?}");
+
+    // Copied, it is the words alone.
+    laptop.click("#recovery.copy");
+    let copied = laptop.run(&["clipboard"]);
+    assert!(copied.contains(&words.join(" ")), "it copied {copied:?}");
 
     // Wrong words leave it asking.
     let type_words = |laptop: &mut HostTest, words: &[&str]| {
@@ -71,7 +77,9 @@ fn a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair() {
     phone.wait("Heading \"Unlock Dev\"");
     phone.snapshot("a_new_device_asks_to_be_unlocked");
     phone.click("TextInput \"Recovery phrase\"");
-    phone.type_text(&words.join(" "));
+    // As it was shown, with its numbers.
+    phone.run(&["clipboard", &shown]);
+    phone.key("ctrl+v");
     phone.click("Button \"Unlock\"");
     phone.wait(crate::FILE_TREE);
     phone.close();

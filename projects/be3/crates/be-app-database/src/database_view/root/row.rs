@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
+use be_lib_window_system::clip::Clip;
 use be_sdk_beui::be_block_content::{BlockContent, ObjectId};
 use be_sdk_beui::beui::icons::{
-    ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_ELLIPSIS, ICON_EXTERNAL_LINK, ICON_FILE_PLUS_CORNER,
-    ICON_TRASH, ICON_X,
+    ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_COPY, ICON_ELLIPSIS, ICON_EXTERNAL_LINK,
+    ICON_FILE_PLUS_CORNER, ICON_TRASH, ICON_X,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -103,6 +104,10 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
     let close = move || data.deselect();
     let open_page = move || data.open_page(row);
     let remove = move || data.remove_row(row);
+    let copy_id = move || {
+        let prefix = data.prefix.get_untracked();
+        copy(Clip::text(short_id(&prefix, row.as_uuid())));
+    };
     let add_page = move || {
         data.create_page(row, title.get_untracked());
     };
@@ -155,6 +160,12 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                                 glyph=ICON_ELLIPSIS
                                 @test_id={"database-view.detail.more"}
                                 menu={view! {
+                                    <MenuItem
+                                        label="Copy ID"
+                                        glyph=ICON_COPY
+                                        @test_id={"database-view.detail.copy-id".to_owned()}
+                                        on_click={copy_id}
+                                    />
                                     <MenuItem
                                         label="Delete row"
                                         glyph=ICON_TRASH

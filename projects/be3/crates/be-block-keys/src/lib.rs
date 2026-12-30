@@ -178,9 +178,11 @@ impl RecoveryPhrase {
         Self { entropy: random() }
     }
 
+    /// The phrase of `input`: its words, whatever is between them, such as the numbers it is
+    /// shown with.
     pub fn parse(input: &str) -> Result<Self, KeyError> {
         let words: Vec<String> = input
-            .split(|character: char| character.is_whitespace() || character == ',')
+            .split(|character: char| !character.is_alphabetic())
             .filter(|word| !word.is_empty())
             .map(str::to_ascii_lowercase)
             .collect();

@@ -15,6 +15,7 @@ use be_lib_layers::{Area, Layer, LayerId, LayerInput, LayerList, WindowLayers};
 use be_lib_ui_types::ScreenInputState;
 use be_lib_ui_types::input::{Input, Key, KeyChord, KeyPress, Modifiers};
 use be_lib_ui_types::window::TabEnd;
+use be_lib_window_system::clip::Clip;
 use be_sdk_api::Fonts;
 use be_sdk_beui_root::{BeuiRoot, BeuiSurface};
 use be_sdk_root::{Answers, Delivery, Embedding, Wants};
