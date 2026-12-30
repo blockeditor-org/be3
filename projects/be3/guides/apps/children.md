@@ -115,7 +115,7 @@ and the layer that had the keyboard gets it back.
 A child placed as a preview runs its editor too, asked for its preview view the
 size of its place, at most `PREVIEW_PIXELS` along a side (`preview_screen`; laid out at its
 `intrinsic` size where it was placed with one, so that a zoom of its placer changes only its
-pixels). A place that changes size but not shape, as in a zoom of its placer, has the last picture
+pixels, else as large as its place but at least `PREVIEW_POINTS`, a page in small in a tile). A place that changes size but not shape, as in a zoom of its placer, has the last picture
 stretched until its size stood for `drawn_at::RESTS`, and only then a new one. It
 is a picture, not a layer: the root names one for each frame the editor presents
 that view (`shown-child.picture`: the surface and an image id). The root holds
