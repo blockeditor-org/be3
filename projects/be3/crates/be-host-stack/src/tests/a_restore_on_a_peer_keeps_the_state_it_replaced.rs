@@ -1,5 +1,4 @@
 use super::*;
-use revisions::{Answered, Asked};
 
 #[test]
 fn a_restore_on_a_peer_keeps_the_state_it_replaced() {
@@ -36,18 +35,8 @@ fn a_restore_on_a_peer_keeps_the_state_it_replaced() {
     wait_for_count(block, 7);
     assert!(outside.is_holder(), "the other peer owns the session");
 
-    let (send, receive) = std::sync::mpsc::channel();
-    revisions::request(
-        block,
-        Asked::Restore(*first.hash().as_bytes()),
-        move |reply| {
-            send.send(reply).unwrap();
-        },
-    );
-    assert!(matches!(
-        receive.recv().expect("the restore answers"),
-        Answered::Restored(Ok(()))
-    ));
+    let restored = runtime().block_on(revisions::restore(block, *first.hash().as_bytes()));
+    assert_eq!(restored, Ok(()));
     wait_for_count(block, 5);
 
     let kept: Vec<_> = outside

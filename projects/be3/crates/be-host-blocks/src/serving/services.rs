@@ -13,7 +13,6 @@ use be_sdk_api::ImportedBlock;
 use be_sdk_api::PastedBlock;
 use be_sdk_api::Revision;
 use be_sdk_api::RevisionsPage;
-use be_sdk_api::SavedFile;
 use be_sdk_api::host_services::embed::Call;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
@@ -27,7 +26,7 @@ use crate::transfers::{Changes, UNLISTED_WAIT};
 
 use super::{InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable, looked_up};
 use be_host_base::host;
-use be_host_stack::{Query, revisions};
+use be_host_stack::{Query, files, revisions};
 
 type Visit<'a> = dyn FnMut(&mut Uuid) + 'a;
 
@@ -569,11 +568,8 @@ impl Serving {
                     .map(|entry| entry.listed_revisions.clone())
                     .unwrap_or_default();
                 let answering = self.answering(instance, reply);
-                revisions::request(block, revisions::Asked::List, move |listed| {
-                    if let revisions::Answered::Listed(listed) = listed {
-                        answering.send_or_fail(listed.map(|now| sent.page(block, since, now)));
-                    }
-                });
+                let listed = revisions::list(block);
+                answering.send_once(async move { Ok(sent.page(block, since, listed.await?)) });
             }
             Call::RevisionPreviewNew {
                 resource,
@@ -590,16 +586,14 @@ impl Serving {
                 self.owners.insert(op, instance);
                 self.work(instance, op);
                 let (sender, epoch) = (self.mail.answers.1.clone(), self.epoch);
-                let asked = revisions::Asked::Preview(commit);
-                revisions::request(block, asked, move |previewed| {
-                    if let revisions::Answered::Previewed(previewed) = previewed {
-                        sender.send(Delivered {
-                            epoch,
-                            instance,
-                            op,
-                            answer: Answer::Previewed(previewed.map_err(Failure::Failed)),
-                        });
-                    }
+                let previewed = revisions::preview(block, commit);
+                be_host_stack::spawn_request(async move {
+                    sender.send(Delivered {
+                        epoch,
+                        instance,
+                        op,
+                        answer: Answer::Previewed(previewed.await.map_err(Failure::Failed)),
+                    });
                 });
             }
             Call::RevisionPreviewOpened { this, reply } => {
@@ -629,13 +623,8 @@ impl Serving {
                 block,
                 commit,
             } => {
-                let answering = self.answering(instance, reply);
-                let asked = revisions::Asked::Restore(commit);
-                revisions::request(block, asked, move |restored| {
-                    if let revisions::Answered::Restored(restored) = restored {
-                        answering.send_or_fail(restored);
-                    }
-                });
+                self.answering(instance, reply)
+                    .send_once(revisions::restore(block, commit));
             }
             Call::PickFile { reply, filter } => {
                 let answering = self.answering(instance, reply);
@@ -661,31 +650,21 @@ impl Serving {
                 }
                 let answering = self.answering(instance, reply);
                 let save = host.file_saver(instance);
-                be_host_stack::export(block, move |exported| match exported {
-                    Ok(_) if answering.withdrawn() => {}
-                    Ok((name, data)) => {
-                        let file = SavedFile {
-                            name,
-                            mime_type: be_block_client::transfer::MIME_TYPE.to_owned(),
-                            data,
-                        };
-                        save(file, Box::new(move |saved| answering.send(saved)));
+                let exported = files::export(block);
+                be_host_stack::spawn_request(async move {
+                    match exported.await {
+                        Ok(_) if answering.withdrawn() => {}
+                        Ok(file) => save(file, Box::new(move |saved| answering.send(saved))),
+                        Err(error) => answering.send(FileSave::Failed(error)),
                     }
-                    Err(error) => answering.send(FileSave::Failed(error)),
                 });
             }
             Call::ReadPlainFile { reply, block } => {
                 if let Some(refused) = refused(block) {
                     return self.answer_now(reply, Err(refused));
                 }
-                let answering = self.answering(instance, reply);
-                be_host_stack::plain_file(block, move |read| {
-                    answering.send_or_fail(read.map(|file| SavedFile {
-                        name: file.name.unwrap_or_default(),
-                        mime_type: file.media_type,
-                        data: file.bytes,
-                    }));
-                });
+                self.answering(instance, reply)
+                    .send_once(files::plain_file(block));
             }
             Call::FileOfContent {
                 reply,
@@ -693,14 +672,8 @@ impl Serving {
                 content,
                 name,
             } => {
-                let answering = self.answering(instance, reply);
-                be_host_stack::file_of_content(block_type, content, name, move |file| {
-                    answering.send_or_fail(file.map(|file| SavedFile {
-                        name: file.name.unwrap_or_default(),
-                        mime_type: file.media_type,
-                        data: file.bytes,
-                    }));
-                });
+                let file = files::file_of_content(block_type, content, name);
+                self.answering(instance, reply).send_once(file);
             }
             Call::ImportBlocks {
                 reply,
@@ -746,23 +719,24 @@ impl Serving {
                         let block = Uuid::now_v7();
                         let name = file.name.clone();
                         let aborted = answering.aborted.clone();
-                        return be_host_stack::import_stored(
+                        let made = files::import_stored(
                             block,
                             (file.name, file.stored),
                             kind,
                             parent,
-                            created_by.as_deref(),
+                            created_by,
                             move || !aborted.aborted(),
-                            move |made| {
-                                let made = made.map(|block_type| (block, block_type));
-                                answering.imported(imported(made, name));
-                            },
                         );
+                        return be_host_stack::spawn_request(async move {
+                            let made = made.await.map(|block_type| (block, block_type));
+                            answering.imported(imported(made, name));
+                        });
                     }
                     let name = std::path::Path::new(&file.name).file_stem();
                     let name = name.unwrap_or_default().to_string_lossy().into_owned();
-                    be_host_stack::read_stored(&file.stored, move |read| {
-                        let data = match read {
+                    let read = files::read_stored(file.stored);
+                    be_host_stack::spawn_request(async move {
+                        let data = match read.await {
                             Ok(data) => data,
                             Err(error) => return answering.imported(Err(error)),
                         };
@@ -877,12 +851,14 @@ impl Serving {
                 }
                 let answering = self.answering(instance, reply);
                 let created_by = self.created_by();
-                be_host_stack::export(source, move |exported| {
+                let exported = files::export(source);
+                be_host_stack::spawn_request(async move {
+                    let exported = exported.await;
                     if answering.withdrawn() {
                         return;
                     }
-                    answering.imported(exported.and_then(|(_, bytes)| {
-                        be_host_stack::import(&bytes, parent, created_by.as_deref()).map(
+                    answering.imported(exported.and_then(|file| {
+                        be_host_stack::import(&file.data, parent, created_by.as_deref()).map(
                             |(block, block_type)| {
                                 Some(ImportedBlock {
                                     block_id: block,

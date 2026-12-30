@@ -22,14 +22,17 @@ use crate::{
 
 type Ctx<'a> = (&'a Arc<Peer<Store>>, &'a Arc<Mutex<Shared>>);
 
+/// What work reaches in the worker's loop.
+pub(crate) struct Here<'a> {
+    pub(crate) peer: &'a Arc<Peer<Store>>,
+    pub(crate) replicas: &'a mut Replicas,
+    pub(crate) shared: &'a Arc<Mutex<Shared>>,
+    pub(crate) tasks: &'a Tasks,
+}
+
 /// Work for the loop to do with its replicas, handed over by the lane.
-pub(crate) type LoopCall = Box<
-    dyn for<'a> FnOnce(
-        &'a mut Replicas,
-        &'a Arc<Peer<Store>>,
-        &'a Arc<Mutex<Shared>>,
-    ) -> Pin<Box<dyn Future<Output = ()> + 'a>>,
->;
+pub(crate) type LoopCall =
+    Box<dyn for<'a> FnOnce(Here<'a>) -> Pin<Box<dyn Future<Output = ()> + 'a>>>;
 
 /// Hands calls to the worker's loop, which runs each when it next wakes, and waits on the
 /// outbox's drains as the loop's tasks do.
@@ -46,9 +49,9 @@ impl LoopCalls {
         + 'static,
     ) -> Result<T, String> {
         let (answer, answered) = oneshot::channel();
-        let call: LoopCall = Box::new(move |replicas, peer, shared| {
+        let call: LoopCall = Box::new(move |here: Here<'_>| {
             Box::pin(async move {
-                let _ = answer.send(work(replicas, (peer, shared)).await);
+                let _ = answer.send(work(here.replicas, (here.peer, here.shared)).await);
             })
         });
         self.calls
