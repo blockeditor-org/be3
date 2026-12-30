@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::database::{CellValue, DatabaseRow, DatabaseValue, RowRef};
 use crate::database_schema::DatabaseField;
-use be_block_content::Root;
+use be_block_content::{ChildChange, Root};
 
 /// A column as a view names it: a field of its database's schema, or one of a database that links
 /// to it, shown the other way round.
@@ -29,6 +29,16 @@ pub struct InverseRef {
 impl ColumnRef {
     pub fn inverse(database: Uuid, field: Uuid) -> Self {
         Self::Inverse(InverseRef { database, field })
+    }
+
+    /// The column of `new` where it is one of `old`.
+    fn relinked(self, old: Uuid, new: Uuid) -> Option<Self> {
+        match self {
+            Self::Inverse(InverseRef { database, field }) if database == old => {
+                Some(Self::inverse(new, field))
+            }
+            _ => None,
+        }
     }
 
     /// What the column goes by among the fields shown (`DatabaseField::id`), and what a
@@ -114,6 +124,19 @@ pub enum Wanted {
 }
 
 impl Wanted {
+    /// What it is with `new` in the place of the block `old`, where it names that.
+    fn relinked(&self, old: Uuid, new: Uuid) -> Option<Self> {
+        match *self {
+            Self::Value(DatabaseValue::Block(block)) if block == old => {
+                Some(Self::Value(DatabaseValue::Block(new)))
+            }
+            Self::Row(RowRef { database, row }) if database == old => {
+                Some(Self::Row(RowRef { database: new, row }))
+            }
+            _ => None,
+        }
+    }
+
     pub fn is_in(&self, cell: Option<&CellValue>) -> bool {
         match (self, cell) {
             (Self::Value(wanted), Some(CellValue::Value(value))) => wanted == value,
@@ -356,6 +379,50 @@ impl DatabaseView {
 
 impl Root for DatabaseView {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x0000_6461_7461_6261_7365_2d76_6965_7701);
+
+    fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
+        let ChildChange::Replace { old, new } = change else {
+            return None;
+        };
+        let view = document.root();
+        let mut edit = Edit::default();
+        if view.database == Some(BlockRef(old)) {
+            edit.0.extend(Self::set_database(new).0);
+        }
+        for (field, column) in [
+            (Self::GROUP_BY, view.group_by),
+            (Self::SCATTER_X, view.scatter_x),
+            (Self::SCATTER_Y, view.scatter_y),
+            (Self::CALENDAR_START, view.calendar_start),
+            (Self::CALENDAR_END, view.calendar_end),
+        ] {
+            if let Some(column) = column.and_then(|column| column.relinked(old, new)) {
+                edit.0.push(field.set(ObjectId::ROOT, &Some(column)));
+            }
+        }
+        for sort in view.sorts.iter() {
+            if let Some(column) = sort.column.and_then(|column| column.relinked(old, new)) {
+                edit.0.push(DatabaseViewSort::COLUMN.set(sort.id, &Some(column)));
+            }
+        }
+        for (key, column) in view.hidden.iter() {
+            if let Some(column) = column.relinked(old, new) {
+                edit.0.push(Self::HIDDEN.put(ObjectId::ROOT, key, Some(&column)));
+            }
+        }
+        for filter in view.filters.iter() {
+            if let Some(column) = filter.column.and_then(|column| column.relinked(old, new)) {
+                edit.0.push(ViewFilter::COLUMN.set(filter.id, &Some(column)));
+            }
+            for held in filter.values.iter() {
+                let wanted = held.wanted.as_ref();
+                if let Some(wanted) = wanted.and_then(|wanted| wanted.relinked(old, new)) {
+                    edit.0.push(FilterValue::WANTED.set(held.id, &Some(wanted)));
+                }
+            }
+        }
+        (!edit.0.is_empty()).then_some(edit)
+    }
 }
 
 pub type DatabaseViewContent = Document<DatabaseView>;
