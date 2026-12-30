@@ -25,10 +25,8 @@ Freezing a root freezes all it holds, so they are more than their names say:
 4. **The database types, tidied and then frozen**, with a new snapshot whose scene has a tracker
    database in it (be-tool-frozen). Before the freeze, as each could later only be added to by a
    second way of saying the same:
-   - **A view names a column by a reference**: a field of the schema, or the inverse of a field of a
-     database. `inverse_id` is a formula whose result views store.
-   - **What two people set at once keeps both**: `hidden_fields` and the values a filter matches are
-     maps, and what `DatabaseRelationOptions` and `DatabaseNumberOptions` hold are fields of
+   - **What two people set at once keeps both**: the values a filter matches are a list, and what
+     `DatabaseRelationOptions` and `DatabaseNumberOptions` hold are fields of
      `SchemaField`.
    - **A view sorts by a list**, not by one column.
    - **`Is` and `IsNot` go**, which are `AnyOf` and `NoneOf` of one value.

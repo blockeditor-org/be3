@@ -3,6 +3,7 @@ use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use crate::database::DatabaseRow;
+use crate::database_view::ColumnRef;
 use be_block_content::Root;
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
@@ -210,6 +211,8 @@ pub struct DatabaseEnumOption {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DatabaseField {
     pub id: Uuid,
+    /// The field of another database it shows the other way round, if it does.
+    pub inverse: Option<ColumnRef>,
     pub name: String,
     pub field_type: DatabaseFieldType,
     pub enum_options: Vec<DatabaseEnumOption>,
@@ -223,6 +226,11 @@ pub struct DatabaseField {
 }
 
 impl DatabaseField {
+    /// What a view stores to name the field.
+    pub fn column(&self) -> ColumnRef {
+        self.inverse.unwrap_or(ColumnRef::from(self.id))
+    }
+
     /// Whether `row`'s cell of the field takes no change here: only a newer build reads all the
     /// field is, or the cell. A damaged cell is written over or cleared.
     pub fn locks(&self, row: &DatabaseRow) -> bool {
@@ -287,6 +295,7 @@ impl DatabaseSchema {
             .iter()
             .map(|field| DatabaseField {
                 id: field.id.as_uuid(),
+                inverse: None,
                 name: field.name.clone(),
                 field_type: field.field_type,
                 enum_options: field

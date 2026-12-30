@@ -19,7 +19,9 @@ use be_type_database::database_schema::{
     DatabaseField, DatabaseFieldType, DatabaseRelationOptions, DatabaseSchema,
     DatabaseSchemaContent,
 };
-use be_type_database::database_view::{DatabaseView, DatabaseViewContent, DatabaseViewKind};
+use be_type_database::database_view::{
+    ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind,
+};
 use uuid::Uuid;
 
 use crate::database_view::groups::GroupKey;
@@ -187,7 +189,7 @@ fn board(cards: &[(&str, bool)]) -> Board {
         fixture.set(index, status, DatabaseValue::Enum(state));
         fixture.set(index, name, DatabaseValue::String((*title).into()));
     }
-    fixture.edit_view(DatabaseView::set_group_by(Some(status)));
+    fixture.edit_view(DatabaseView::set_group_by(Some(status.into())));
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Kanban));
     fixture.settle();
     Board {
@@ -296,6 +298,7 @@ fn order(
 fn field(field_type: DatabaseFieldType) -> DatabaseField {
     DatabaseField {
         id: Uuid::new_v4(),
+        inverse: None,
         name: "Field".into(),
         field_type,
         enum_options: Vec::new(),
@@ -444,7 +447,7 @@ fn tracker() -> Tracker {
         .harness
         .edit::<DatabaseContent>(Some(database), &Database::set_prefix("BE"));
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
-    fixture.edit_view(DatabaseView::set_group_by(Some(status)));
+    fixture.edit_view(DatabaseView::set_group_by(Some(status.into())));
     fixture.settle();
     Tracker {
         fixture,

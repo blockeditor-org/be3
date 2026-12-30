@@ -65,7 +65,7 @@ fn a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking() {
         .settle_until("the blocking row to show", |harness| {
             harness.shown(&format!(
                 "database-view.detail.links.{}.{}.remove",
-                be_type_database::database::inverse_id(database, blocked_by),
+                ColumnRef::inverse(database, blocked_by).id(),
                 id(2).as_uuid()
             ))
         });
@@ -75,7 +75,7 @@ fn a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking() {
 
     fixture.harness.click(format!(
         "database-view.detail.links.{}.{}.remove",
-        be_type_database::database::inverse_id(database, blocked_by),
+        ColumnRef::inverse(database, blocked_by).id(),
         id(2).as_uuid()
     ));
     fixture.settle();
