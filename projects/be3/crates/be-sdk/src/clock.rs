@@ -3,7 +3,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 thread_local! {
     static FRAME: Cell<Option<(Instant, Duration)>> = const { Cell::new(None) };
-    static UTC_OFFSET: Cell<i32> = const { Cell::new(0) };
     static WALL_CLOCK: Cell<Option<Duration>> = const { Cell::new(None) };
 }
 
@@ -44,14 +43,6 @@ pub fn instant_at(micros: u64) -> Option<Instant> {
             .get()
             .map(|(epoch, _)| epoch + Duration::from_micros(micros))
     })
-}
-
-pub(crate) fn receive(seconds: i32) {
-    UTC_OFFSET.with(|held| held.set(seconds));
-}
-
-pub fn utc_offset() -> i32 {
-    UTC_OFFSET.with(Cell::get)
 }
 
 pub fn wall_clock() -> Duration {

@@ -220,8 +220,8 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
   - *The switch.* `globalThis.bePush.enable()` asks permission, subscribes and registers the
     endpoint (call it from a gesture); `disable()` unregisters it. The settings
     list's "Notifications" row asks the host through `Account::set_push_device`
-    (`be_host_base::push_device`, installed by `web_push::install` and published as
-    `PushDeviceWatch`).
+    (`be_host_base::push_device`, installed by `web_push::install`), which says whether they
+    are on in `HostDevice::push`.
   - *Registering.* An endpoint is registered per organization, so the host registers the
     browser's subscription again (`bePush.sync`) each time it connects to an organization with
     pushes on, which also finds a subscription the push service replaced

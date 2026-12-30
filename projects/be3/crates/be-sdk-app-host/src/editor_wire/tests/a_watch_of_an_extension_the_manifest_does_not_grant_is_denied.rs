@@ -1,6 +1,6 @@
 use be_sdk_api::PowerAction;
 use be_sdk_api::PowerWatch;
-use be_sdk_api::RoleWatch;
+use be_sdk_api::StandingWatch;
 use be_sdk_api::Watched;
 use be_sdk_api::desktop::power::guest as power;
 use be_sdk_api::ops::OpError;
@@ -25,7 +25,7 @@ fn watched<W: Watched>(holding: &Holding) -> Answer {
 fn a_watch_of_an_extension_the_manifest_does_not_grant_is_denied() {
     let mut holding = Holding::new();
     let power = watched::<PowerWatch>(&holding);
-    let administrator = watched::<RoleWatch>(&holding);
+    let standing = watched::<StandingWatch>(&holding);
     holding.under(|| power::request(PowerAction::PowerOff).detach());
     holding.exchange();
     assert!(
@@ -33,11 +33,11 @@ fn a_watch_of_an_extension_the_manifest_does_not_grant_is_denied() {
         "an app that names no extension may not watch one"
     );
     assert!(
-        matches!(holding.heard.as_slice(), [EditorHeard::Watch(open, _)] if *open == RoleWatch::OPEN),
+        matches!(holding.heard.as_slice(), [EditorHeard::Watch(open, _)] if *open == StandingWatch::OPEN),
         "the account's watches are core, and the call is dropped: {:?}",
         holding.heard
     );
-    assert_eq!(*administrator.borrow(), None, "it waits for the value");
+    assert_eq!(*standing.borrow(), None, "it waits for the value");
 
     let mut holding = Holding::granted(&["be3:desktop"], |_| true);
     let power = watched::<PowerWatch>(&holding);

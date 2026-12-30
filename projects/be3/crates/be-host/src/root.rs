@@ -898,8 +898,8 @@ impl RootShell {
     /// Turns the device's notifications on or off as the root asked for its stack's instance's
     /// editors (`host.set-push-device`), with the handler the platform installed
     /// (`push_device::set`: none natively on Linux, which answers that it cannot), and answers
-    /// the root that asked once done. Whether they are on the root hears as the platform tells it
-    /// (`Lifecycle::PushDevice`).
+    /// the root that asked once done. Whether they are on the root hears with its next frame
+    /// (`HostDevice::push`).
     fn relay_push_device(&mut self) {
         let Some(root) = self.root.as_mut() else {
             return;
@@ -1646,10 +1646,7 @@ impl RootShell {
             time: nanos(time),
             wall_clock: nanos(beui::reactive::wall_clock()),
             utc_offset: self.utc_offset(),
-            preferences: be_sdk_api::ops::encode(&crate::frame::preference_sources(
-                context,
-                self.effects(),
-            )),
+            device: crate::frame::device(context, self.effects()),
             windows,
             reports: Vec::new(),
             // What drive asks of the apps the root runs, as of be-host's own (`drive hold`,

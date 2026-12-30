@@ -574,7 +574,7 @@ impl StackState {
             Some(listed) if listed == open => {}
             Some(listed) => {
                 self.organization = Some(listed);
-                self.publish_role();
+                self.publish_standing();
             }
             None => {
                 let mut account = self.account.clone();
@@ -593,12 +593,6 @@ impl StackState {
         if let Some(organization) = self.organizations.first().cloned() {
             self.open_organization(organization);
         }
-    }
-
-    pub fn publish_role(&self) {
-        be_host_base::watches::publish::<be_sdk_api::RoleWatch>(
-            &self.organization.as_ref().map(|_| self.role()),
-        );
     }
 
     pub fn begin_organization_request(&mut self, operation: OrganizationOperation) {
@@ -1169,15 +1163,17 @@ impl StackState {
         })
     }
 
-    /// Tells the editors what the organization open says of the account, as its stack starts:
-    /// the base of its links and its role.
-    pub fn publish_open(&self) {
+    /// Tells the editors what the organization open says of the account, as its stack starts and
+    /// as its role changes.
+    pub fn publish_standing(&self) {
         let link_base = match self.server_url.is_empty() {
             true => String::new(),
             false => accounts::link_base(&self.server_url),
         };
-        be_host_base::watches::publish::<be_sdk_api::LinkBaseWatch>(&link_base);
-        self.publish_role();
+        be_host_base::watches::publish::<be_sdk_api::StandingWatch>(&be_sdk_api::AccountStanding {
+            role: self.organization.as_ref().map(|_| self.role()),
+            link_base,
+        });
     }
 
     /// Lets go of what was read and chosen of the root settings of the organization open

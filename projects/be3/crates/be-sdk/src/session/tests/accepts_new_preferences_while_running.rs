@@ -9,7 +9,10 @@ fn accepts_new_preferences_while_running() {
         ..Default::default()
     };
     session
-        .receive(&Delivery::Preferences(preferences))
+        .receive(&Delivery::Surroundings(be_sdk_api::Surroundings {
+            preferences,
+            ..Default::default()
+        }))
         .unwrap();
     assert_eq!(session.state(), State::Running);
 }

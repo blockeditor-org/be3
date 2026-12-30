@@ -88,8 +88,6 @@ pub(crate) struct Platform {
     rest: Rc<std::cell::Cell<(bool, bool)>>,
     /// What the platform told of the device (its rest) since the root was last told (`take_told`).
     told: Rc<std::cell::RefCell<Vec<Lifecycle>>>,
-    /// Whether the device shows notifications, as it last told (`take_told`).
-    push_told: be_host_base::push_device::PushDevice,
 }
 
 impl Platform {
@@ -138,7 +136,6 @@ impl Platform {
             #[cfg(target_os = "linux")]
             rest: Rc::default(),
             told: Rc::default(),
-            push_told: Default::default(),
         }
     }
 
@@ -161,9 +158,6 @@ impl Platform {
             data_dir.join(host_state::HOST_STATE_FILE),
         )?);
         platform.data_dir = data_dir;
-        // Whether this device can show notifications (Settings' push switch): natively it cannot
-        // yet.
-        be_host_base::push_device::publish();
         Ok(platform)
     }
 
@@ -438,10 +432,8 @@ impl Platform {
         }
     }
 
-    /// A root that started is told the device as it is now at the next `take_told`: its rest, and
-    /// whether it shows notifications.
+    /// A root that started is told the device's rest as it is now at the next `take_told`.
     pub(crate) fn tell_again(&mut self) {
-        self.push_told = Default::default();
         #[cfg(target_os = "linux")]
         if self.battery.is_some() {
             let (away, on_power) = self.rest.get();
@@ -451,14 +443,9 @@ impl Platform {
         }
     }
 
-    /// What the platform told of the device since this was last asked, oldest first, for the root:
-    /// its rest, and whether it shows notifications once that changed (the handler the platform
-    /// installed keeps it, `push_device`).
+    /// What the platform told of the device's rest since this was last asked, oldest first, for
+    /// the root.
     pub(crate) fn take_told(&mut self) -> Vec<Lifecycle> {
-        let push = be_host_base::push_device::state();
-        if std::mem::replace(&mut self.push_told, push) != push {
-            self.told.borrow_mut().push(Lifecycle::PushDevice(push));
-        }
         self.told.take()
     }
 

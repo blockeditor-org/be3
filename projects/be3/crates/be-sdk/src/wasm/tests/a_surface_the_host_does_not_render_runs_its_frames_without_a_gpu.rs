@@ -57,7 +57,7 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
     screens.deliver(Delivery::Accepted(HelloAccepted {
         host_name: "test host".into(),
         surface: Some(spec),
-        preferences: be_sdk_api::Preferences::default(),
+        surroundings: be_sdk_api::Surroundings::default(),
     }));
     let session = EditorSession::new(
         INSTANCE,

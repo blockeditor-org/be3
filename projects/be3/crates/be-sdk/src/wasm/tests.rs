@@ -235,7 +235,7 @@ fn accepted(spec: SurfaceSpec) -> Delivery {
     Delivery::Accepted(HelloAccepted {
         host_name: "test host".into(),
         surface: Some(spec),
-        preferences: be_sdk_api::Preferences::default(),
+        surroundings: be_sdk_api::Surroundings::default(),
     })
 }
 

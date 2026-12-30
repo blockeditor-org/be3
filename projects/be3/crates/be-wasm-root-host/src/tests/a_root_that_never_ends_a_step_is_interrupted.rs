@@ -13,7 +13,7 @@ fn a_root_that_never_ends_a_step_is_interrupted() {
         time,
         wall_clock: 0,
         utc_offset: 0,
-        preferences: Default::default(),
+        device: Default::default(),
         windows: vec![be_wasm_root_api::ShownWindow {
             window: None,
             size: window(),

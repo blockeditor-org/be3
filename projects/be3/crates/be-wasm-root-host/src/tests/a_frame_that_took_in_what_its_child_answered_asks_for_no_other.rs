@@ -18,7 +18,7 @@ fn a_frame_that_took_in_what_its_child_answered_asks_for_no_other() {
                     time,
                     wall_clock: 0,
                     utc_offset: 0,
-                    preferences: Default::default(),
+                    device: Default::default(),
                     windows: vec![be_wasm_root_api::ShownWindow {
                         window: None,
                         size: window(),
