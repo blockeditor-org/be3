@@ -22,12 +22,25 @@ pub enum Units {
     Points,
 }
 
+/// A place the host tells beside the input's own: where, in the points of what it is over, a
+/// pointer is that pressed elsewhere.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Place {
+    /// In the units of the input, logical for a layer's.
+    Window(WindowId, Pos2),
+    /// In the points of the layer's host.
+    Layer(u64, Pos2),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Incoming {
     Input {
         units: Units,
         window: WindowId,
         input: Input,
+        /// What a pointer that pressed in `window` is over instead, by the places the host shows
+        /// both at as it aims the input, which the app may have others of by the time it reads it.
+        over: Option<Place>,
         /// When it happened, which becomes `PointerEvent::time` and drives fling velocity. Input
         /// without one happens at the frame clock's `now`, so tests step time by stepping
         /// frames.
@@ -36,6 +49,8 @@ pub enum Incoming {
     Layer {
         layer: u64,
         input: Input,
+        /// As `Input`'s.
+        over: Option<Place>,
         /// When it happened, as `Input`'s.
         at: Option<Instant>,
     },
@@ -54,6 +69,7 @@ impl Incoming {
             units,
             window: WindowId::MAIN,
             input,
+            over: None,
             at: None,
         }
     }
@@ -62,6 +78,14 @@ impl Incoming {
     pub fn at(mut self, happened: Option<Instant>) -> Self {
         if let Self::Input { at, .. } | Self::Layer { at, .. } = &mut self {
             *at = happened;
+        }
+        self
+    }
+
+    /// The same input, of a pointer that is over `place` while a press made here holds it.
+    pub fn over(mut self, place: Option<Place>) -> Self {
+        if let Self::Input { over, .. } | Self::Layer { over, .. } = &mut self {
+            *over = place;
         }
         self
     }
@@ -78,6 +102,7 @@ impl Incoming {
         Self::Layer {
             layer,
             input,
+            over: None,
             at: None,
         }
     }
@@ -150,6 +175,7 @@ impl From<be_lib_window_system::event::Event> for Incoming {
                     1.0 => input,
                     scale => input.scaled(1.0 / scale),
                 },
+                over: None,
                 at: Some(at),
             },
             Event::FileDrag { window, drag } => Self::FileDrag { window, drag },
@@ -257,6 +283,29 @@ fn take(drain: &mut Drain<'_>, window: WindowId, input: &Input, time: Option<Ins
     (drain.take)(Taken::Input(window, &physical, scale, time)) && route == Route::Program
 }
 
+/// How much `units` are to a point of a window.
+fn scale_of(drain: &Drain<'_>, units: Units) -> f32 {
+    match units {
+        Units::Physical => drain.pixels_per_point,
+        Units::Logical => drain.pixels_per_point / drain.native_pixels_per_point,
+        Units::Points => 1.0,
+    }
+}
+
+/// The window `place` is in, and where in its points, with a window's in `units`.
+fn placed(drain: &Drain<'_>, units: Units, place: Place) -> Option<(WindowId, Pos2)> {
+    match place {
+        Place::Window(window, pos) => {
+            let scale = scale_of(drain, units);
+            Some((window, Pos2::new(pos.x / scale, pos.y / scale)))
+        }
+        Place::Layer(layer, pos) => {
+            let (window, to_host) = (drain.layer_target)(layer)?;
+            Some((window, to_host.inverse_point(pos)))
+        }
+    }
+}
+
 impl Intake {
     pub(crate) fn modifiers(&self) -> Modifiers {
         self.modifiers
@@ -288,10 +337,16 @@ impl Intake {
                 }
                 Incoming::Window(report) => self.reports.push(report),
                 Incoming::Controller(_) => {}
-                Incoming::Layer { layer, input, at } => {
+                Incoming::Layer {
+                    layer,
+                    input,
+                    over,
+                    at,
+                } => {
                     let Some((window, to_host)) = (drain.layer_target)(layer) else {
                         continue;
                     };
+                    let over = over.and_then(|over| placed(drain, Units::Logical, over));
                     enqueue(
                         &mut queue,
                         Queued {
@@ -299,6 +354,7 @@ impl Intake {
                                 layer,
                                 window,
                                 input: from_host(input, to_host),
+                                over,
                             },
                             time: at,
                         },
@@ -309,13 +365,16 @@ impl Intake {
                     units,
                     window,
                     input,
+                    over,
                     at,
                 } => {
+                    let over = over.and_then(|over| placed(drain, units, over));
                     let queued = |input| Queued {
                         entry: Entry::Input {
                             units,
                             window,
                             input,
+                            over,
                         },
                         time: at,
                     };
@@ -353,12 +412,9 @@ impl Intake {
                     units,
                     window,
                     input,
+                    over,
                 } => {
-                    let scale = match units {
-                        Units::Physical => drain.pixels_per_point,
-                        Units::Logical => drain.pixels_per_point / drain.native_pixels_per_point,
-                        Units::Points => 1.0,
-                    };
+                    let scale = scale_of(drain, units);
                     // The intake's own conversion, so taken and kept input are in the same points.
                     let input = match scale {
                         1.0 => input,
@@ -372,9 +428,15 @@ impl Intake {
                         self.window = window;
                         events.push(Event::PointerWindow(window));
                     }
+                    self.over(&input, over, events);
                     self.input(input, window, drain, events);
                 }
-                Entry::Layer { window, input, .. } => {
+                Entry::Layer {
+                    window,
+                    input,
+                    over,
+                    ..
+                } => {
                     if take(drain, window, &input, time) {
                         self.taken(&input, drain);
                         continue;
@@ -383,6 +445,7 @@ impl Intake {
                         self.window = window;
                         events.push(Event::PointerWindow(window));
                     }
+                    self.over(&input, over, events);
                     self.input(input, window, drain, events);
                 }
             }
@@ -419,6 +482,16 @@ impl Intake {
                 self.input(input.clone(), self.window, drain, &mut unheard)
             }
             _ => {}
+        }
+    }
+
+    /// Says what the pointer of `input` is over instead of its window.
+    fn over(&mut self, input: &Input, over: Option<(WindowId, Pos2)>, events: &mut Vec<Event>) {
+        if let Some((window, pos)) = over
+            && points_into_window(input)
+        {
+            self.left = false;
+            events.push(Event::PointerOver { window, pos });
         }
     }
 
@@ -629,11 +702,13 @@ enum Entry {
         units: Units,
         window: WindowId,
         input: Input,
+        over: Option<(WindowId, Pos2)>,
     },
     Layer {
         layer: u64,
         window: WindowId,
         input: Input,
+        over: Option<(WindowId, Pos2)>,
     },
     FileDrag {
         window: WindowId,

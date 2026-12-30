@@ -107,7 +107,12 @@ struct AnchoringViews {
 }
 
 impl ViewHandler for AnchoringViews {
-    fn input(&mut self, _region: &ShownView, event: &TimedInput, _over: Option<ViewRef>) {
+    fn input(
+        &mut self,
+        _region: &ShownView,
+        event: &TimedInput,
+        _over: Option<(ViewRef, be_lib_geometry::Pos2)>,
+    ) {
         let heard = format!("input on {:?} at {:?}", _region.view.id, event.input);
         self.shared.seen.borrow_mut().heard.push(heard);
     }

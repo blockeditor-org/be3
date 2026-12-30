@@ -84,8 +84,8 @@ fn a_window_opened_where_the_host_places_windows_is_the_hosts_own() {
     );
     surface.input(
         &frame,
-        &TimedInput::from(Input::PointerMoved(pos2(30.0, 40.0))),
-        Some(window.id()),
+        &TimedInput::from(Input::PointerMoved(pos2(330.0, 240.0))),
+        Some((window.id(), pos2(30.0, 40.0))),
     );
     surface.frame(&[frame.clone(), window.clone()]);
     assert_eq!(

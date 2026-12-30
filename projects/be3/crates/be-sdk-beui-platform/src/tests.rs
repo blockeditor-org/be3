@@ -18,6 +18,7 @@ use beui_core::document::Document;
 use super::*;
 use beui_host::native::build;
 
+mod a_bar_that_slides_under_a_finger_moves_nothing_the_finger_drags;
 mod a_copy_in_a_view_reaches_the_host;
 mod a_described_view_finds_what_overflows_only_when_the_host_asks;
 mod a_field_focused_in_a_views_popover_is_its_anchored_views_focus;

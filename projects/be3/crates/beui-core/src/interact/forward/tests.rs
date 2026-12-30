@@ -36,6 +36,7 @@ fn pointer(pointer: PointerId, phase: PointerPhase, pos: Pos2) -> PointerEvent {
         window: beui_types::WindowId::MAIN,
         phase,
         pos,
+        over: None,
         modifiers: Modifiers::NONE,
         clicks: 0,
         force: None,

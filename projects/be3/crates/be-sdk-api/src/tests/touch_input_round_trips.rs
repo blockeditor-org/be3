@@ -17,7 +17,10 @@ fn touch_input_round_trips() {
                 force: Some(0.75),
             },
             time_micros: Some(1_234_567),
-            over: Some(ScreenId(4)),
+            over: Some(InputOver {
+                screen: ScreenId(4),
+                pos: Pos2 { x: 3.0, y: 5.0 },
+            }),
         }],
     };
 

@@ -36,7 +36,7 @@ pub mod renderer;
 mod tasks;
 
 use intake::{Drain, Intake};
-pub use intake::{Incoming, Units};
+pub use intake::{Incoming, Place, Units};
 pub use layer::{Above, Below, Layer, LayerFrame, LayerView, Shown};
 
 type Answered = (FilePickId, FilePick);

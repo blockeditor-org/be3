@@ -191,6 +191,7 @@ impl Replay {
                             self.away = false;
                             let aimed = PointerEvent {
                                 pos: at,
+                                over: None,
                                 predicted: None,
                                 ..*event
                             };
@@ -411,6 +412,7 @@ impl Catch {
                 window,
                 phase,
                 pos,
+                over: None,
                 modifiers,
                 // A press counts once: a compositor counts clicks itself, from their times
                 // and places, as be-host-wayland's does.

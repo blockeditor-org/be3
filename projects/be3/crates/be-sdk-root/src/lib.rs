@@ -1647,7 +1647,8 @@ impl Embedding {
         delivered
             .chunk_by(|left, right| match (left, right) {
                 (ToHost::Input(left), ToHost::Input(right)) => {
-                    (left.surface, left.over) == (right.surface, right.over)
+                    let over = |delivery: &Delivery| delivery.over.map(|(over, _)| over);
+                    (left.surface, over(left)) == (right.surface, over(right))
                 }
                 _ => false,
             })
@@ -1667,7 +1668,7 @@ impl Embedding {
                     return None;
                 };
                 let over = match first.over {
-                    Some(Surface::Host(over)) => Some(over),
+                    Some((Surface::Host(over), _)) => Some(over),
                     _ => None,
                 };
                 let events: Vec<input::Timed> = run
@@ -2283,8 +2284,8 @@ impl Embedding {
                 {
                     continue;
                 }
-                let over = delivery.over.and_then(|over| match over {
-                    Surface::Screen { surface, .. } => Some(surface),
+                let over = delivery.over.and_then(|(over, pos)| match over {
+                    Surface::Screen { surface, .. } => Some((surface, pos)),
                     _ => None,
                 });
                 app.input(surface, delivery.input, delivery.time, over);
