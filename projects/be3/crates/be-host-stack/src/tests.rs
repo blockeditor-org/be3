@@ -1151,13 +1151,24 @@ fn wait_until(what: &str, ready: impl Fn(&Shared) -> bool) {
     crate::wait_until(what, |shared| ready(shared).then_some(()));
 }
 
-/// Waits until this device keeps an edit made in `block`, which it has yet to write. Its replica
-/// answers before the worker counts the edit, so `undurable` alone may be from before it.
+/// Adds `by` to `block`, which then counts `count`, and waits until this device keeps the edit.
+/// It may be on the disk already: what waits to be written goes with any row written at once, such
+/// as a key read before the test cut the server off.
 #[track_caller]
-fn wait_until_kept<S: be_block_store::ObjectStore>(peer: &be_block_client::Peer<S>, block: Uuid) {
-    wait_until("kept the edit", |shared| {
-        shared.undurable == 0 && peer.edits_wait(block)
-    });
+fn add_kept<S: be_block_store::ObjectStore>(
+    peer: &be_block_client::Peer<S>,
+    block: Uuid,
+    by: i64,
+    count: i64,
+) {
+    let kept_through = || {
+        let kept = peer.open_edits(block);
+        kept.map_or(0, |(kept, _)| kept.numbering.number(kept.edits.len() as u64))
+    };
+    let before = kept_through();
+    add(block, by);
+    wait_for_count(block, count);
+    wait_until("kept the edit", |_| kept_through() > before);
 }
 
 /// Makes `block`, blank and nowhere in the tree, for a test to open: opening one that is nowhere
