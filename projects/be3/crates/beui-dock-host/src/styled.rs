@@ -1674,8 +1674,15 @@ fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
     let held = view! {
         <Frame>{body}</Frame>
     };
+    let size = measure(held);
+    // Bars that are all empty (`DockBar`'s `chrome`) are parted from nothing.
+    let lined = create_memo(move || (size.get()).is_none_or(|held| across.main(held.size()) > 0.0));
     let line = view! {
-        <Separator direction=along length=Length::FILL />
+        <List direction=across spacing=Space::None>
+            <Show value={lined}>
+                <Separator direction=along length=Length::FILL />
+            </Show>
+        </List>
     };
     let parts = match edge {
         DockEdge::Top | DockEdge::Left => [held, line],

@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 
 use be_lib_geometry::{Rect, Vec2};
 use be_lib_stable_hash::HashSet;
-use be_sdk_api::{FitArea, ViewChange};
+use be_sdk_api::{FitArea, FrameChrome, ViewChange};
 use uuid::Uuid;
 
 use super::{ChildState, ContentCache, OwnedEditor, PlacedChild, PointScale};
@@ -116,7 +116,8 @@ impl Toolkit {
         shown.placed.set(inner.content_rect.get());
         if pushed {
             let in_frame = |rect: Rect| rect.scaled(ratio);
-            shown.chrome.set(host.chrome_shown());
+            shown.chrome.set(host.chrome() == FrameChrome::Drawn);
+            shown.bars_kept.set(host.chrome() != FrameChrome::None);
             shown
                 .placed_content
                 .set(host.placed_content().map(in_frame));

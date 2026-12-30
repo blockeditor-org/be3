@@ -11,6 +11,7 @@ use crate::live::{Live, Subject, Told};
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum ShownValue {
     Chrome,
+    BarsKept,
     PlacedContent,
     FrameAnchor,
     Editable,
@@ -32,6 +33,7 @@ pub(crate) enum ShownValue {
 pub(super) struct ShownEditor {
     told: Rc<Told>,
     pub(super) chrome: Shown<bool>,
+    pub(super) bars_kept: Shown<bool>,
     pub(super) placed_content: Shown<Option<Rect>>,
     pub(super) frame_anchor: Shown<Option<Rect>>,
     pub(super) editable: Shown<bool>,
@@ -85,6 +87,7 @@ impl ShownEditor {
         let told = &Rc::<Told>::default();
         Self {
             chrome: Shown::new(told, ShownValue::Chrome, true),
+            bars_kept: Shown::new(told, ShownValue::BarsKept, true),
             placed_content: Shown::new(told, ShownValue::PlacedContent, None),
             frame_anchor: Shown::new(told, ShownValue::FrameAnchor, None),
             editable: Shown::new(told, ShownValue::Editable, host.editable()),
@@ -131,6 +134,12 @@ impl Editor {
     /// sidebars and bars when it reads false.
     pub fn chrome_shown(&self) -> Live<bool> {
         self.state().shown.chrome.live()
+    }
+
+    /// Whether the bars of its dock have what they show: while its chrome shows, and while a child
+    /// holds that, so they are there again in the frame the child leaves.
+    pub fn bars_kept(&self) -> Live<bool> {
+        self.state().shown.bars_kept.live()
     }
 
     /// Whether it lies on a canvas, which everyone sees the same amount of.
