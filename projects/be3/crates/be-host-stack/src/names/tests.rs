@@ -43,6 +43,7 @@ fn put(names: &mut Names, id: u128, parent: Option<u128>, name: &str) {
 fn found(names: &Names, text: &str) -> Vec<String> {
     names
         .find(text, &[], |_| None)
+        .blocks
         .into_iter()
         .map(|block| [block.folders, vec![block.name]].concat().join("/"))
         .collect()
@@ -56,7 +57,9 @@ fn looked(names: &Names, text: &str) -> usize {
 }
 
 mod a_find_looks_at_what_matches_and_not_the_table;
+mod a_find_says_whether_more_match_than_it_answers;
 mod a_folder_renamed_or_moved_changes_the_path_of_what_is_in_it;
+mod a_search_is_answered_again_only_once_what_it_reads_changed;
 mod a_search_of_some_types_finds_their_blocks_alone;
 mod blocks_no_app_shows_take_no_place_of_those_one_does;
 mod the_best_matches_come_first;
