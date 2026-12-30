@@ -144,13 +144,12 @@ impl Base {
 
 /// Whether `entry`, which only one side counts, holds edits the other side holds unanswered.
 fn held_unanswered(shared: &SharedEntries, entry: &be_block_protocol::JournalEntry) -> bool {
-    let held = shared.unanswered.iter().any(|edits| {
+    shared.unanswered.iter().any(|edits| {
         edits.origin == entry.origin
             && Submitted::decode(&entry.payload).is_some_and(|sent| {
                 matches!(sent.entry, Entry::Operation(_)) && sent.through <= edits.through
             })
-    });
-    held
+    })
 }
 
 impl Replay {
