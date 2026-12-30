@@ -158,8 +158,13 @@ impl ViewData {
         let group_by = view.field(ObjectId::ROOT, DatabaseView::GROUP_BY);
         let group_by = create_memo(move || group_by.get().map(ColumnRef::id));
         let hidden = view.field(ObjectId::ROOT, DatabaseView::HIDDEN);
-        let hidden_fields =
-            create_memo(move || hidden.get().keys().copied().collect::<Vec<Uuid>>());
+        let hidden_fields = create_memo(move || {
+            hidden
+                .get()
+                .values()
+                .map(|column| column.id())
+                .collect::<Vec<Uuid>>()
+        });
         let show_empty_groups = view.field(ObjectId::ROOT, DatabaseView::SHOW_EMPTY_GROUPS);
         let show_empty_groups = create_memo(move || show_empty_groups.get());
         let defaults = schema.project(|schema| schema.root().defaults());
@@ -429,6 +434,15 @@ impl ViewData {
 
     pub fn sort_by(&self, sort: Option<(ColumnRef, SortDirection)>) {
         let edit = self.view.read(|view| view.root().set_sort(sort));
+        if let Ok(edit) = edit {
+            self.view.operate(edit);
+        }
+    }
+
+    pub fn set_hidden(&self, column: ColumnRef, hidden: bool) {
+        let edit = self
+            .view
+            .read(|view| view.root().set_hidden(column, hidden));
         if let Ok(edit) = edit {
             self.view.operate(edit);
         }

@@ -8,12 +8,12 @@ fn columns_hidden_on_both_sides_are_hidden_in_the_merge() {
     let source = Uuid::new_v4();
     let [shown, ours, theirs] = [(); 3].map(|()| ColumnRef::from(Uuid::new_v4()));
     let inverse = ColumnRef::inverse(source, theirs.id());
-    let hide = |column| DatabaseView::set_hidden(column, true);
+    let hide = |column| DatabaseView::default().set_hidden(column, true);
     let base = edited(&DatabaseViewContent::default(), [hide(shown)]);
 
     let (merged, conflicts) = merged(
         &base,
-        &edited(&base, [hide(ours), DatabaseView::set_hidden(shown, false)]),
+        &edited(&base, [hide(ours), base.root().set_hidden(shown, false)]),
         &edited(&base, [hide(inverse)]),
     );
 

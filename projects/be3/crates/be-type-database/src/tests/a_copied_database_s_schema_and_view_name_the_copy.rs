@@ -25,7 +25,7 @@ fn a_copied_database_s_schema_and_view_name_the_copy() {
                 DatabaseView::set_database(database),
                 DatabaseView::set_group_by(Some(children)),
                 DatabaseView::set_calendar_end(Some(children)),
-                DatabaseView::set_hidden(children, true),
+                content.root().set_hidden(children, true),
                 ViewFilter::add_value(filter, Wanted::Row(RowRef { database, row })),
                 content
                     .root()
@@ -43,7 +43,7 @@ fn a_copied_database_s_schema_and_view_name_the_copy() {
     let edit = DatabaseSchema::child_edit(&schema, copied, 0);
     assert!(edited(&schema, edit) == schema_of(copy));
     let edit = DatabaseView::child_edit(&view, copied, 0);
-    let view_copy = edited(&view, edit).root();
+    let view_copy = edited(&view, edit.clone()).root();
     let children = ColumnRef::inverse(copy, parent);
     assert_eq!(view_copy.database, Some(copy.into()));
     assert_eq!(view_copy.group_by, Some(children));
@@ -53,7 +53,7 @@ fn a_copied_database_s_schema_and_view_name_the_copy() {
         Some(children)
     );
     assert!(view_copy.hidden.values().eq([&children]));
-    let filters = view_copy.filters;
+    let filters = &view_copy.filters;
     let wanted = &filters
         .iter()
         .next()
@@ -63,6 +63,9 @@ fn a_copied_database_s_schema_and_view_name_the_copy() {
         .next()
         .unwrap()
         .wanted;
+    let show = view_copy.set_hidden(children, false);
+    let shown = edited(&edited(&view, edit), [show]).root();
+    assert!(shown.hidden.is_empty());
     let link = RowRef {
         database: copy,
         row,
