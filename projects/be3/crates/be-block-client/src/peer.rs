@@ -5862,6 +5862,25 @@ impl<S: ObjectStore> Peer<S> {
         .and_then(|page| page.map_err(ClientError::from))
     }
 
+    /// `block`'s journal as the server has it now, opened. This device keeps none of it.
+    pub async fn server_journal(
+        &self,
+        block: Uuid,
+    ) -> Result<Option<be_block_protocol::Journal>, ClientError> {
+        if !self.is_attached() {
+            return Err(ClientError::Disconnected("offline".into()));
+        }
+        let journal = be_block_protocol::read::<Option<be_block_protocol::Journal>, _>(
+            &self.connection(),
+            Some(self.organization),
+            be_block_protocol::Query::Journal(block),
+        )
+        .await??;
+        journal
+            .map(|journal| self.open_journal(block, journal))
+            .transpose()
+    }
+
     /// The history a whole `page` lists, kept to be asked after next.
     fn take_whole_history(
         &self,
