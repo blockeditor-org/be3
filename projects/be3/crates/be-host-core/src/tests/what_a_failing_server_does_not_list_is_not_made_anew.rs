@@ -21,7 +21,7 @@ fn what_a_failing_server_does_not_list_is_not_made_anew() {
     });
     let config = be_host_stack::Config {
         server_url: url,
-        ..harness.config(be_host_stack::instance::DATA.into())
+        ..harness.config(data.clone())
     };
     be_host_stack::start_over(&config, kept).expect("what the device kept goes");
 

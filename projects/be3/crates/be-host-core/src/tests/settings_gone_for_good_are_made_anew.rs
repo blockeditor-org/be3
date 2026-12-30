@@ -9,8 +9,8 @@ fn settings_gone_for_good_are_made_anew() {
     let mut core = started(&data, String::new());
     let gone = settings_of(&mut core);
     let content = be_block::SettingsContent::default();
-    stopped_over(core, &harness, &account, gone, &content);
-    let objects = std::path::Path::new(be_host_stack::instance::DATA).join("be-objects");
+    stopped_over(core, &harness, &data, &account, gone, &content);
+    let objects = data.join("be-objects");
     std::fs::remove_dir_all(objects).expect("what blocks hold is kept there");
 
     let mut core = started(&data, String::new());
