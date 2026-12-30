@@ -2,22 +2,26 @@ use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, Pos2, TextAlign, Vec2};
+use be_sdk_beui::beui::{NodeId, Pos2, Rect, TextAlign, Vec2};
 use be_type_database::database::{DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::DatabaseField;
 use uuid::Uuid;
 
 use crate::database_view::root::data::{Data, Line};
 
-const AXIS_LEFT: f32 = 48.0;
-const AXIS_BOTTOM: f32 = 32.0;
-const AXIS_TOP: f32 = 12.0;
+/// The room for the values beside the plot, and for those and the X field's name beneath it.
+const AXIS_LEFT: Size = Size::Custom(48.0);
+const AXIS_BOTTOM: Size = Size::Custom(32.0);
 const AXIS_RIGHT: f32 = 12.0;
 const RULE: f32 = 1.0;
 const POINT: f32 = 8.0;
 const SELECTED_POINT: f32 = 14.0;
 const HIT_RADIUS: f32 = 12.0;
-const LABEL_HEIGHT: f32 = 16.0;
+const LABEL_HEIGHT: Size = Size::Custom(16.0);
+const VALUE_WIDTH: Size = Size::Custom(60.0);
+const NAME_WIDTH: Size = Size::Custom(120.0);
+const NOTE_WIDTH: Size = Size::Custom(260.0);
+const LABEL_GAP: f32 = 4.0;
 
 /// A row with both fields set, and what they are.
 type Values = (ObjectId, f64, f64);
@@ -58,6 +62,28 @@ pub fn Scatter(data: Data) -> NodeId {
 #[component]
 fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeId {
     let size = create_signal(Vec2::ZERO);
+    let [left, below, label, value_width, name_width, note_width] = [
+        AXIS_LEFT,
+        AXIS_BOTTOM,
+        LABEL_HEIGHT,
+        VALUE_WIDTH,
+        NAME_WIDTH,
+        NOTE_WIDTH,
+    ]
+    .map(|size| {
+        let room = use_text_room(size);
+        create_memo(move || room.get().px())
+    });
+    let area = create_memo(move || {
+        let size = size.get();
+        Rect::from_min_max(
+            Pos2::new(left.get(), label.get()),
+            Pos2::new(
+                (size.x - AXIS_RIGHT).max(left.get() + 1.0),
+                (size.y - below.get()).max(label.get() + 1.0),
+            ),
+        )
+    });
     let values = create_memo(move || {
         let Some((x_field, y_field)) = axes.get() else {
             return Vec::new();
@@ -72,15 +98,12 @@ fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeI
     });
     let bounds = create_memo(move || values.with(|values| plot_bounds(values)));
     let placed = create_memo(move || match bounds.get() {
-        Some(bounds) => {
-            let area = plot_area(size.get());
-            values.with(|values| place_points(values, bounds, area))
-        }
+        Some(bounds) => values.with(|values| place_points(values, bounds, area.get())),
         None => Vec::new(),
     });
-    let plot_height = create_memo(move || plot_area(size.get()).1);
-    let plot_width = create_memo(move || plot_area(size.get()).0);
-    let rule_top = create_memo(move || AXIS_TOP + plot_height.get());
+    let plot_height = create_memo(move || area.get().height());
+    let plot_width = create_memo(move || area.get().width());
+    let rule_top = create_memo(move || area.get().bottom());
     let x_low = create_memo(move || {
         bounds
             .get()
@@ -109,11 +132,13 @@ fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeI
         axes.get()
             .map_or_else(String::new, |(_, y_field)| y_field.name)
     });
-    let x_label_x = create_memo(move || AXIS_LEFT + plot_width.get() * 0.5 - 60.0);
-    let x_high_x = create_memo(move || AXIS_LEFT + plot_width.get() - 60.0);
-    let x_label_y = create_memo(move || rule_top.get() + LABEL_HEIGHT);
+    let x_label_x = create_memo(move || area.get().center().x - name_width.get() * 0.5);
+    let x_high_x = create_memo(move || area.get().right() - value_width.get());
+    let x_label_y = create_memo(move || rule_top.get() + label.get());
     let value_y = create_memo(move || rule_top.get() + 2.0);
-    let y_low_y = create_memo(move || rule_top.get() - LABEL_HEIGHT);
+    let y_low_y = create_memo(move || rule_top.get() - label.get());
+    let y_width = create_memo(move || left.get() - LABEL_GAP);
+    let y_name_width = create_memo(move || left.get() * 2.0);
     let pick = move |at: Pos2| {
         let chosen = placed.with_untracked(|placed| nearest(placed, at));
         match chosen {
@@ -130,35 +155,35 @@ fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeI
             on_pointer={press.on_pointer()}
         >
             <Canvas>
-                <CanvasItem x=AXIS_LEFT y=AXIS_TOP width=RULE height={plot_height}>
+                <CanvasItem x={left} y={label} width=RULE height={plot_height}>
                     <Frame fill=ColorRole::Border />
                 </CanvasItem>
-                <CanvasItem x=AXIS_LEFT y={rule_top} width={plot_width} height=RULE>
+                <CanvasItem x={left} y={rule_top} width={plot_width} height=RULE>
                     <Frame fill=ColorRole::Border />
                 </CanvasItem>
-                <CanvasItem x=AXIS_LEFT y={value_y} width=60.0 height=LABEL_HEIGHT>
+                <CanvasItem x={left} y={value_y} width={value_width} height={label}>
                     <Text style=TextStyle::CAPTION>{x_low}</Text>
                 </CanvasItem>
-                <CanvasItem x={x_high_x} y={value_y} width=60.0 height=LABEL_HEIGHT>
+                <CanvasItem x={x_high_x} y={value_y} width={value_width} height={label}>
                     <Text style=TextStyle::CAPTION align=TextAlign::End>{x_high}</Text>
                 </CanvasItem>
-                <CanvasItem x={x_label_x} y={x_label_y} width=120.0 height=LABEL_HEIGHT>
+                <CanvasItem x={x_label_x} y={x_label_y} width={name_width} height={label}>
                     <Text style=TextStyle::CAPTION align=TextAlign::Center>{x_name}</Text>
                 </CanvasItem>
-                <CanvasItem x=0.0 y={y_low_y} width={AXIS_LEFT - 4.0} height=LABEL_HEIGHT>
+                <CanvasItem x=0.0 y={y_low_y} width={y_width} height={label}>
                     <Text style=TextStyle::CAPTION align=TextAlign::End>{y_low}</Text>
                 </CanvasItem>
-                <CanvasItem x=0.0 y=AXIS_TOP width={AXIS_LEFT - 4.0} height=LABEL_HEIGHT>
+                <CanvasItem x=0.0 y={label} width={y_width} height={label}>
                     <Text style=TextStyle::CAPTION align=TextAlign::End>{y_high}</Text>
                 </CanvasItem>
-                <CanvasItem x=0.0 y=0.0 width={AXIS_LEFT * 2.0} height=LABEL_HEIGHT>
+                <CanvasItem x=0.0 y=0.0 width={y_name_width} height={label}>
                     <Text style=TextStyle::CAPTION>{y_name}</Text>
                 </CanvasItem>
                 <ForEach
                     value={placed}
                     key={|point: &Point| point.row}
-                    fallback={|| view! {
-                        <CanvasItem x=AXIS_LEFT y=AXIS_TOP width=260.0 height=LABEL_HEIGHT>
+                    fallback={move || view! {
+                        <CanvasItem x={left} y={label} width={note_width} height={label}>
                             <Text style=TextStyle::CAPTION>"No rows have both fields set"</Text>
                         </CanvasItem>
                     }}
@@ -215,13 +240,6 @@ pub fn axis_fields(data: Data) -> Memo<Option<(DatabaseField, DatabaseField)>> {
     })
 }
 
-fn plot_area(size: be_sdk_beui::beui::Vec2) -> (f32, f32) {
-    (
-        (size.x - AXIS_LEFT - AXIS_RIGHT).max(1.0),
-        (size.y - AXIS_TOP - AXIS_BOTTOM).max(1.0),
-    )
-}
-
 fn number_value(row: &DatabaseRow, field_id: Uuid) -> Option<f64> {
     match row.value(field_id) {
         Some(DatabaseValue::Number(value)) => Some(*value),
@@ -241,14 +259,14 @@ fn plot_bounds(values: &[Values]) -> Option<(f64, f64, f64, f64)> {
 fn place_points(
     values: &[Values],
     (x_min, x_max, y_min, y_max): (f64, f64, f64, f64),
-    (width, height): (f32, f32),
+    area: Rect,
 ) -> Vec<Point> {
     values
         .iter()
         .map(|(row, x, y)| Point {
             row: *row,
-            x: AXIS_LEFT + normalize(*x, x_min, x_max) as f32 * width,
-            y: AXIS_TOP + height - normalize(*y, y_min, y_max) as f32 * height,
+            x: area.left() + normalize(*x, x_min, x_max) as f32 * area.width(),
+            y: area.bottom() - normalize(*y, y_min, y_max) as f32 * area.height(),
         })
         .collect()
 }

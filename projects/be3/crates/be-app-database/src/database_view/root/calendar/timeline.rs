@@ -7,14 +7,17 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, PointerPress, Pos2, Vec2};
 
 use super::{Event, ITEM_PADDING, assign_lanes, events_on, forward, today, weekday_abbreviation};
-use beui::Direction;
+use beui::{Direction, Overflow, WrapAt};
 
 const HEADER_HEIGHT: Size = Size::Custom(22.0);
 const HOUR_HEIGHT: f32 = 40.0;
-const GUTTER: f32 = 52.0;
+const GUTTER: Size = Size::Custom(52.0);
+const HOUR_LABEL_HEIGHT: Size = Size::Custom(16.0);
 const CONTENT_HEIGHT: f32 = HOUR_HEIGHT * 24.0;
-const MIN_EVENT_HEIGHT: f32 = 16.0;
+const MIN_EVENT_HEIGHT: Size = Size::Custom(16.0);
 const MIN_COLUMN_WIDTH: f32 = 90.0;
+/// How many times its size a line of text is high, at most.
+const LINE: f32 = 1.25;
 const RULE: f32 = 1.0;
 
 #[derive(Clone, PartialEq)]
@@ -43,7 +46,7 @@ pub(super) fn Timeline(
     view! {
         <List spacing=Space::None>
             <List direction=Direction::Horizontal spacing=Space::None>
-                <Frame width={Size::Custom(GUTTER)} />
+                <Frame width={use_text_room(GUTTER)} />
                 <ForEach value={columns}>|day: i64|
                     <ListItem grow=1.0>
                         <DayHeader day={day} />
@@ -74,7 +77,7 @@ fn DayHeader(day: i64) -> NodeId {
         false => TextColor::Default,
     };
     view! {
-        <Frame height=HEADER_HEIGHT>
+        <Frame height={use_text_room(HEADER_HEIGHT)}>
             <Text align=TextAlign::Center color={color}>{label}</Text>
         </Frame>
     }
@@ -89,16 +92,27 @@ fn Grid(
     on_pick_event: Callback<ObjectId>,
 ) -> NodeId {
     let size = create_signal(Vec2::ZERO);
+    let [gutter, hour_label, least_event] =
+        [GUTTER, HOUR_LABEL_HEIGHT, MIN_EVENT_HEIGHT].map(|size| {
+            let room = use_text_room(size);
+            create_memo(move || room.get().px())
+        });
     let column_width =
-        create_memo(move || ((size.get().x - GUTTER) / days as f32).max(MIN_COLUMN_WIDTH));
+        create_memo(move || ((size.get().x - gutter.get()) / days as f32).max(MIN_COLUMN_WIDTH));
+    let rule_width = create_memo(move || size.get().x);
     let hours = create_memo(|| (0..=24u8).collect::<Vec<u8>>());
     let rules = create_memo(move || (0..=days).collect::<Vec<usize>>());
-    let placed = placements(first_day, days, events, column_width);
+    let placed = placements(
+        (first_day, days),
+        events,
+        (gutter, column_width),
+        least_event,
+    );
     let keys = create_memo(move || {
         placed.with(|placed| placed.iter().map(|item| item.key).collect::<Vec<_>>())
     });
     let slot = move |at: Pos2| {
-        let x = at.x - GUTTER;
+        let x = at.x - gutter.get_untracked();
         if x < 0.0 {
             return;
         }
@@ -115,7 +129,7 @@ fn Grid(
                     <ForEach value={hours}>|hour: u8| {
                         let top = f32::from(hour) * HOUR_HEIGHT;
                         view! {
-                            <CanvasItem x=0.0 y={top} width=10000.0 height=RULE>
+                            <CanvasItem x=0.0 y={top} width={rule_width} height=RULE>
                                 <Frame fill=ColorRole::Border />
                             </CanvasItem>
                         }
@@ -127,13 +141,13 @@ fn Grid(
                             false => String::new(),
                         };
                         view! {
-                            <CanvasItem x=4.0 y={top} width=GUTTER height=16.0>
+                            <CanvasItem x=4.0 y={top} width={gutter} height={hour_label}>
                                 <Text style=TextStyle::CAPTION>{label}</Text>
                             </CanvasItem>
                         }
                     }</ForEach>
                     <ForEach value={rules}>|index: usize| {
-                        let x = create_memo(move || GUTTER + index as f32 * column_width.get());
+                        let x = create_memo(move || gutter.get() + index as f32 * column_width.get());
                         view! {
                             <CanvasItem x={x} y=0.0 width=RULE height=CONTENT_HEIGHT>
                                 <Frame fill=ColorRole::Border />
@@ -166,6 +180,18 @@ fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<ObjectId>) -> Canvas
     let element_test_id = item.get_untracked().map_or_else(String::new, |item| {
         format!("database-view.calendar.event.{}", item.event.row)
     });
+    let text_scale = use_text_scale();
+    // As many lines as it is high, the last cut short.
+    let overflow = create_memo(move || {
+        let line = TextSize::Sm.at(text_scale.get()) * LINE;
+        match ((height.get() - 2.0 * Space::Xs.px()) / line) as u32 {
+            0 | 1 => Overflow::Ellipsis,
+            lines => Overflow::Wrap {
+                at: WrapAt::default(),
+                max_lines: Some(lines),
+            },
+        }
+    });
     let open = move || {
         if let Some(item) = item.get_untracked() {
             on_pick.call(item.event.row);
@@ -181,21 +207,22 @@ fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<ObjectId>) -> Canvas
                 @test_id={element_test_id}
                 on_click={open}
             >||
-                <Text style=TextStyle::CAPTION color=TextColor::OnAccent>{title}</Text>
+                <Text style=TextStyle::CAPTION color=TextColor::OnAccent overflow>{title}</Text>
             </Pressable>
         </CanvasItem>
     }
 }
 
 fn placements(
-    first_day: Memo<i64>,
-    days: usize,
+    (first_day, days): (Memo<i64>, usize),
     events: Memo<Vec<Event>>,
-    column_width: Memo<f32>,
+    (gutter, column_width): (Memo<f32>, Memo<f32>),
+    least_height: Memo<f32>,
 ) -> Memo<Vec<Placed>> {
     create_memo(move || {
         let first = first_day.get();
         let width = column_width.get();
+        let (gutter, least_height) = (gutter.get(), least_height.get());
         let mut placed = Vec::new();
         for offset in 0..days as i64 {
             let day = first + offset;
@@ -203,20 +230,20 @@ fn placements(
             let day_end = day_start + SECONDS_PER_DAY;
             let day_events = events.with(|events| events_on(events, day));
             let (lanes, lane_count) = assign_lanes(&day_events);
-            let column = GUTTER + offset as f32 * width;
+            let column = gutter + offset as f32 * width;
             let lane_width = (width - 2.0) / lane_count as f32;
             for (event, lane) in day_events.into_iter().zip(lanes) {
                 let start = fraction(event.start.max(day_start) - day_start);
                 let end = fraction(event.end.min(day_end) - day_start);
                 let top = start * CONTENT_HEIGHT;
-                let bottom = (end * CONTENT_HEIGHT).max(top + MIN_EVENT_HEIGHT);
+                let bottom = (end * CONTENT_HEIGHT).max(top + least_height);
                 placed.push(Placed {
                     key: (event.row, day),
                     event,
                     x: column + 1.0 + lane as f32 * lane_width,
                     y: top + 1.0,
                     width: (lane_width - 2.0).max(1.0),
-                    height: (bottom - top - 2.0).max(MIN_EVENT_HEIGHT),
+                    height: (bottom - top - 2.0).max(least_height),
                 });
             }
         }

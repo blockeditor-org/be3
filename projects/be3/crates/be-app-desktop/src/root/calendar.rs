@@ -105,7 +105,7 @@ fn EventRow(event: DayEvent) -> NodeId {
     let at = Time::from_minutes(u32::try_from(minutes).unwrap_or(0)).format(HourCycle::H24);
     view! {
         <List direction=Direction::Horizontal align=Align::Baseline spacing=SPACING>
-            <Frame width=TIME_WIDTH>
+            <Frame width={use_text_room(TIME_WIDTH)}>
                 <Text style=TextStyle::CAPTION>{at}</Text>
             </Frame>
             <ListItem shrink=1.0>

@@ -72,9 +72,9 @@ where
     mute(&handle);
     let (focused, editing) = (handle.focused, handle.editing);
     let (fill, border) = highlight(&handle);
-    let width = create_memo(move || Length::Size(size.get().width()));
-    let height = create_memo(move || Length::Size(size.get().height()));
-    let picture = create_memo(move || Length::Size(size.get().picture()));
+    let width = use_text_room(create_memo(move || size.get().width()));
+    let height = use_text_room(create_memo(move || size.get().height()));
+    let picture = use_text_room(create_memo(move || size.get().picture()));
     let leading = leading.call(handle);
     view! {
         <unstyled::CollectionEntryArea>

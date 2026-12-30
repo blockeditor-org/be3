@@ -29,7 +29,7 @@ use beui::{Align, Direction};
 
 const CELL_LABEL_WIDTH: f32 = 56.0;
 const CELL_EDITOR_HEIGHT: Size = Size::Xl;
-const CELL_EDITOR_WIDTH: f32 = 360.0;
+const CELL_EDITOR_WIDTH: Size = Size::Custom(360.0);
 const STAGE: &str = "stage";
 const ROW: &str = "row";
 const CELL_BAR: &str = "cell-editor";
@@ -230,10 +230,11 @@ fn CellEditor(data: Data) -> NodeId {
         }
     };
     let submitted = move |_: Uuid| data.step_selection(1, 0);
+    let width = use_text_room(CELL_EDITOR_WIDTH);
     let labels = data.labels;
     let read_only = data.read_only;
     view! {
-        <Frame height=CELL_EDITOR_HEIGHT>
+        <Frame height={use_tap_room(CELL_EDITOR_HEIGHT)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <ListItem min=CELL_LABEL_WIDTH>
                     <Frame>
@@ -241,7 +242,7 @@ fn CellEditor(data: Data) -> NodeId {
                     </Frame>
                 </ListItem>
                 <Show value={chosen}>
-                    <ListItem length=CELL_EDITOR_WIDTH>
+                    <ListItem length={move || width.get().px()}>
                         <DatabaseValueEditor
                             fields={move || field.get().into_iter().collect::<Vec<_>>()}
                             values={values}

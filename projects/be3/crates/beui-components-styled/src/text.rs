@@ -307,15 +307,6 @@ pub fn use_text_room(size: impl IntoProp<Size>) -> Memo<Size> {
     })
 }
 
-/// `size`, of a mark beside body text, which grows with that text.
-pub(crate) fn use_mark_size(size: Size) -> Memo<Size> {
-    let scale = use_text_scale();
-    create_memo(move || {
-        let grown = TextSize::Base.at(scale.get()) / TextSize::Base.px();
-        Size::Custom(size.px() * grown)
-    })
-}
-
 /// How large an icon beside text of `size` is shown, for what holds it.
 pub fn use_icon_size(size: impl IntoProp<TextSize>) -> Memo<Size> {
     let size = size.into_prop();

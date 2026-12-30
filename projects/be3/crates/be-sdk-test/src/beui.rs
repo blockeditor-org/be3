@@ -1362,6 +1362,15 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         });
     }
 
+    /// Has the person choose body text of `points`.
+    pub fn body_text(&mut self, points: f32) {
+        let preferences = self.document().preferences().current();
+        self.set_preferences(be_sdk_api::Preferences {
+            text_scale: beui::TextScale::of_body(points),
+            ..preferences
+        });
+    }
+
     pub fn set_preferences(&mut self, preferences: be_sdk_api::Preferences) {
         self.set_surroundings(be_sdk_api::Surroundings {
             preferences,
