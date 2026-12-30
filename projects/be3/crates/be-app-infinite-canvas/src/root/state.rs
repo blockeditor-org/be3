@@ -2706,6 +2706,7 @@ impl CanvasState {
                         .label_of(block)
                         .map(|label| label.name)
                         .unwrap_or_default(),
+                    listed_in: None,
                 })
                 .collect(),
         }

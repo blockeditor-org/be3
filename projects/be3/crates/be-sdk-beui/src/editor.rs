@@ -356,6 +356,7 @@ impl EditorExt for Editor {
                     organization: (!organization.is_nil()).then_some(organization),
                     block_type: *block_type,
                     title: title.clone(),
+                    listed_in: None,
                 })
                 .collect(),
         };

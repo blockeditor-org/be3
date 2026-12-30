@@ -103,11 +103,11 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
         "once listed in the new order, the gap closes with Todo in it"
     );
 
-    // From elsewhere: only onto a folder's tile.
+    // From elsewhere: the same places.
     let carried = Uuid::from_u128(9);
     assert!(
-        !fixture.arrive(carried, along(fixture.row(note.id), 0.1)),
-        "a block carried in from elsewhere is never put among the tiles"
+        fixture.arrive(carried, along(fixture.row(note.id), 0.1)),
+        "a block carried in from elsewhere is put among the tiles"
     );
     let into_inbox = fixture.row(inbox.id).center();
     assert!(

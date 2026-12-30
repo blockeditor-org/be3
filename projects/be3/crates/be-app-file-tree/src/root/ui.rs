@@ -8,7 +8,7 @@ use beui::Overflow;
 use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
 use be_sdk_beui::be_block_content::{Root, VIEW_TYPE};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, bytes_label};
-use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, formats};
+use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, ListedIn, formats};
 use be_sdk_beui::beui::drag::Carry;
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_MOVE, ICON_REFRESH_CW, ICON_SETTINGS, ICON_SHARE_2, ICON_SPARKLES,
@@ -235,6 +235,10 @@ fn FilesPage(
                 organization: None,
                 block_type: row.block_type,
                 title: row.label.clone(),
+                listed_in: row.source.block().map(|container| ListedIn {
+                    container,
+                    linked: row.is_reference,
+                }),
             })
         });
         let blocks = Blocks {
@@ -341,7 +345,13 @@ fn FilesPage(
             on_highlight={highlight}
             on_select={choose}
         >||
-            <Frame @node_ref={&content_node}>
+            <Frame
+                @node_ref={&content_node}
+                border={move || {
+                    let takes = tree.root().is_some_and(|page| collection.get().lands_in(&page));
+                    takes.then_some(Border::new(ColorRole::Accent).width(Stroke::Focus))
+                }}
+            >
                 <PointerOver over={tree.under_pointer()}>
                     <Collection
                         api=collection
@@ -985,6 +995,18 @@ impl CarriedRow {
         })
     }
 
+    /// A block no row here lists, and that is in no other here.
+    fn outside(id: Uuid, block_type: Uuid) -> Self {
+        Self {
+            id,
+            block_type,
+            source: BlockParent::Detached,
+            is_reference: false,
+            key: RowKey::Block(vec![id]),
+            can_reorder: true,
+        }
+    }
+
     /// Whether it is one of the children listed in `parent`.
     fn is_child_of(&self, parent: &RowKey) -> bool {
         container_key(&self.key).as_ref() == Some(parent)
@@ -1020,89 +1042,154 @@ pub(crate) fn each_once(rows: Vec<Row>) -> Vec<Row> {
     once
 }
 
-/// What the files take: their own rows, into folders and among a folder's children, and blocks
-/// carried in from elsewhere, into folders.
+/// What the files take, into folders and among a folder's children: their own rows, and blocks
+/// carried in from elsewhere.
 fn row_drops(tools: RowTools) -> Vec<RowDrops<RowKey>> {
     let RowTools { editor, tree, .. } = tools;
+    let above = containers_above(editor, tree);
     vec![
-        RowDrops::new(
-            move |carried: &Carried| allows(tree, carried.clone()),
-            move |carried: Carried, drop| land(tools, carried, drop),
-        ),
-        RowDrops::new(
-            move |arrival: &Arrival| {
-                let sources = arrival.blocks().map(|blocks| {
-                    let sources = blocks
-                        .iter()
-                        .map(|block| (block.id, source_of(editor, block)));
-                    sources.collect::<Vec<_>>()
+        RowDrops::placed(
+            move |carried: Carried| {
+                RowPlaces::pointed(move || {
+                    places(tools, above, carried.clone(), || DropAction::Move)
+                })
+            },
+            move |carried: Carried, drop| {
+                let Some(landing) = Landing::of(tree, drop) else {
+                    return;
+                };
+                land(tools, carried, landing, DropAction::Move, |row, folder| {
+                    editor.move_block(row.id, row.block_type, row.source, folder, row.is_reference)
                 });
-                move |drop: &RowDrop<RowKey>| match (drop, &sources) {
-                    (RowDrop::Into(key), Some(sources)) => tree.find(key).is_some_and(|row| {
-                        let mut sources = sources.iter();
-                        sources.all(|(id, source)| takes(&row, *id, *source))
-                    }),
-                    _ => false,
-                }
+            },
+        ),
+        RowDrops::placed(
+            move |arrival: Arrival| {
+                RowPlaces::pointed(move || {
+                    let blocks = arrival.blocks().unwrap_or_default();
+                    let arrival = arrival.clone();
+                    places(tools, above, arrived(tools, &blocks), move || {
+                        arrival.action()
+                    })
+                })
             },
             move |arrival: Arrival, drop| {
-                if let RowDrop::Into(key) = drop
-                    && let Some(folder) = tree.find(&key).and_then(|row| row.id)
-                {
-                    let blocks = arrival.blocks().unwrap_or_default();
-                    land_arrivals(tools, &blocks, arrival.action(), folder);
+                let blocks = arrival.blocks().unwrap_or_default();
+                if let Some(landing) = Landing::of(tree, drop) {
+                    land_arrivals(tools, &blocks, arrival.action(), landing);
                 }
             },
         ),
     ]
 }
 
-/// Where a block carried in from elsewhere is.
-fn source_of(editor: Editor, block: &ClipBlock) -> BlockParent {
-    let parent = editor.info(block.id).get().and_then(|info| info.parent);
-    parent.unwrap_or(BlockParent::Detached)
+/// The containers the one whose page this is lies in.
+fn containers_above(editor: Editor, tree: FileTree) -> Memo<HashSet<Uuid>> {
+    let root = tree.root();
+    create_memo(move || {
+        let mut above = HashSet::default();
+        let mut within = match &root {
+            Some(RowKey::Block(path)) => path.first().copied(),
+            _ => None,
+        };
+        while let Some(id) = within {
+            let parent = editor.info(id).get().and_then(|info| info.parent);
+            within = parent.and_then(BlockParent::block);
+            within = within.filter(|parent| above.insert(*parent));
+        }
+        above
+    })
 }
 
-/// Drops blocks carried in from elsewhere into `folder`, as the drag asks: moved there, linked
+/// Blocks carried in from elsewhere as rows: those listed here where they are carried from, or else
+/// where they live, and others.
+fn arrived(tools: RowTools, blocks: &[ClipBlock]) -> Carried {
+    let RowTools { editor, tree, .. } = tools;
+    let row = |block: &ClipBlock| {
+        let source = match block.listed_in {
+            Some(listed) => Some(BlockParent::Block(listed.container)),
+            None => editor.info(block.id).get().and_then(|info| info.parent),
+        };
+        let source = source.unwrap_or(BlockParent::Detached);
+        let listed = tree.outline().with_untracked(|outline| {
+            let mut rows = outline.iter().filter(|row| row.id == Some(block.id));
+            let row = rows.find(|row| {
+                let container = container_key(&row.key).and_then(|key| tree.find(&key));
+                let within = container.and_then(|container| container.id);
+                within.map(BlockParent::Block) == Some(source)
+            });
+            row.map(|row| row.key.clone())
+        });
+        CarriedRow {
+            source,
+            is_reference: block.listed_in.is_some_and(|listed| listed.linked),
+            key: listed.unwrap_or_else(|| RowKey::Block(vec![block.id])),
+            ..CarriedRow::outside(block.id, block.block_type)
+        }
+    };
+    Carried(blocks.iter().map(row).collect())
+}
+
+/// Drops blocks carried in from elsewhere where `landing` says, as the drag asks: moved there, linked
 /// from it, or copied into it.
-fn land_arrivals(tools: RowTools, blocks: &[ClipBlock], action: DropAction, folder: Uuid) {
-    let RowTools {
-        editor, history, ..
-    } = tools;
-    let into = BlockParent::Block(folder);
-    let place = |linked: bool| {
-        let placed = blocks
-            .iter()
-            .map(|block| editor.place_block(block.id, block.block_type, into, linked));
-        history.changed(placed.collect());
+fn land_arrivals(tools: RowTools, blocks: &[ClipBlock], action: DropAction, landing: Landing) {
+    let editor = tools.editor;
+    let place = move |row: &CarriedRow, folder: Uuid, linked: bool| {
+        editor.place_block(row.id, row.block_type, BlockParent::Block(folder), linked)
     };
     match action {
-        // Out of wherever it was, which the host knows of blocks no row here lists.
-        DropAction::Move => place(false),
-        DropAction::Reference => place(true),
+        DropAction::Move => {
+            let listed = |id: Uuid| blocks.iter().find(|block| block.id == id)?.listed_in;
+            land(
+                tools,
+                arrived(tools, blocks),
+                landing,
+                action,
+                |row, folder| {
+                    match listed(row.id) {
+                        Some(_) => editor.move_block(
+                            row.id,
+                            row.block_type,
+                            row.source,
+                            folder,
+                            row.is_reference,
+                        ),
+                        // Out of wherever it is, which the host knows.
+                        None => place(row, folder, false),
+                    }
+                },
+            );
+        }
+        DropAction::Reference => {
+            let linked = |row: &CarriedRow, folder| place(row, folder, true);
+            land(tools, arrived(tools, blocks), landing, action, linked);
+        }
         DropAction::Copy => {
             // One act, once the last copy is made.
-            let placed = Rc::new(RefCell::new((blocks.len(), Vec::new())));
-            for block in blocks {
-                let placed = Rc::clone(&placed);
-                let asked = editor.copy_blocks(block.id, into);
+            let copies = Rc::new(RefCell::new((blocks.len(), vec![None; blocks.len()])));
+            for (at, block) in blocks.iter().enumerate() {
+                let (copies, landing) = (Rc::clone(&copies), landing.clone());
+                let asked = editor.copy_blocks(block.id, BlockParent::Block(landing.folder));
                 let _ = editor.then(asked, move |copied| {
-                    let mut placed = placed.borrow_mut();
+                    let mut copies = copies.borrow_mut();
                     match copied {
-                        Ok(Some((copy, copy_type))) => {
-                            let change = editor.place_block(copy, copy_type, into, false);
-                            placed.1.push(change);
+                        Ok(copy) => {
+                            copies.1[at] =
+                                copy.map(|(copy, copy_type)| CarriedRow::outside(copy, copy_type));
                         }
-                        Ok(None) => {}
                         Err(failure) => {
                             editor.report_failure(format!(
                                 "The block could not be copied here. {failure}"
                             ));
                         }
                     }
-                    placed.0 -= 1;
-                    if placed.0 == 0 {
-                        history.changed(std::mem::take(&mut placed.1));
+                    copies.0 -= 1;
+                    if copies.0 == 0 {
+                        let made = std::mem::take(&mut copies.1).into_iter().flatten();
+                        let made = Carried(made.collect());
+                        land(tools, made, landing, action, |row, folder| {
+                            place(row, folder, false)
+                        });
                     }
                 });
             }
@@ -1140,13 +1227,6 @@ fn container_key(key: &RowKey) -> Option<RowKey> {
     }
 }
 
-/// Whether `row` takes the block `id` that is in `source`: not itself, nor one it is in already.
-fn takes(row: &Row, id: Uuid, source: BlockParent) -> bool {
-    row.id.is_some_and(|folder| {
-        row.can_add && !holds(&row.key, id) && source != BlockParent::Block(folder)
-    })
-}
-
 /// The blocks listed in the row of `parent`, in order.
 fn children_of(tree: FileTree, parent: &RowKey) -> Vec<Uuid> {
     tree.outline().with_untracked(|outline| {
@@ -1158,60 +1238,85 @@ fn children_of(tree: FileTree, parent: &RowKey) -> Vec<Uuid> {
     })
 }
 
-/// Where the rows carried from here may go, as the rows are now: where one of them is not already.
-fn allows(tree: FileTree, Carried(carried): Carried) -> impl Fn(&RowDrop<RowKey>) -> bool {
+/// What dropping the rows carried does at each place, as the rows are now and as `action` says, where
+/// it changes anything. A place among the children of a folder that keeps no order, or is shown
+/// sorted, is into that folder.
+fn places(
+    tools: RowTools,
+    above: Memo<HashSet<Uuid>>,
+    Carried(carried): Carried,
+    action: impl Fn() -> DropAction,
+) -> impl Fn(&RowDrop<RowKey>) -> Option<RowDrop<RowKey>> {
+    let RowTools { editor, tree, .. } = tools;
     let moved: Vec<Uuid> = carried.iter().map(|row| row.id).collect();
-    // The container they are all listed in, and its blocks.
-    let home = carried
-        .first()
-        .and_then(|row| container_key(&row.key))
-        .filter(|home| carried.iter().all(|row| row.is_child_of(home)))
-        .map(|home| {
-            let listed = children_of(tree, &home);
-            (home, listed)
-        });
+    let listed = RefCell::new(None::<(RowKey, Rc<Vec<Uuid>>)>);
+    // Asked of one folder after another as the pointer goes over the rows of each.
+    let listed_in = move |parent: &RowKey| {
+        let mut held = listed.borrow_mut();
+        match &*held {
+            Some((of, listed)) if of == parent => Rc::clone(listed),
+            _ => {
+                let listed = Rc::new(children_of(tree, parent));
+                *held = Some((parent.clone(), Rc::clone(&listed)));
+                listed
+            }
+        }
+    };
     move |drop| {
-        let (parent, after) = match drop {
-            RowDrop::Into(key) => {
-                return tree.find(key).is_some_and(|folder| {
-                    let there = |row: &CarriedRow| {
-                        folder
-                            .id
-                            .is_some_and(|id| row.source == BlockParent::Block(id))
-                    };
-                    let may = |row: &CarriedRow| takes(&folder, row.id, row.source);
-                    carried.iter().any(may) && carried.iter().all(|row| may(row) || there(row))
-                });
-            }
-            RowDrop::Among { parent, after } => (parent, after),
+        let action = action();
+        let folder = tree.find(&parent_of(tree, drop)?)?;
+        let id = folder.id?;
+        let lists = |block: Uuid| {
+            let holds = editor.info(id).get();
+            holds.is_some_and(|holds| holds.references.contains(&block))
         };
-        let parent = parent.clone().or_else(|| tree.root());
-        let Some(parent) = parent.and_then(|parent| tree.find(&parent)) else {
-            return false;
+        let there = |row: &CarriedRow| match action {
+            DropAction::Copy => false,
+            DropAction::Reference => lists(row.id),
+            DropAction::Move => row.source == BlockParent::Block(id),
         };
-        if !parent.orders_children
-            || !matches!(parent.key, RowKey::Block(_))
-            || !carried.iter().all(|row| {
-                row.can_reorder
-                    && (row.is_child_of(&parent.key) || takes(&parent, row.id, row.source))
-            })
-        {
-            return false;
-        }
-        match &home {
-            Some((home, listed)) if *home == parent.key => {
-                let after = place_after(listed, &moved, block_after(tree, after.as_ref()));
-                let mut placed = listed.clone();
-                placed.retain(|block| !moved.contains(block));
-                let at = after.map_or(0, |after| {
-                    let before = placed.iter().position(|block| *block == after);
-                    before.map_or(placed.len(), |before| before + 1)
-                });
-                placed.splice(at..at, moved.iter().copied());
-                placed != *listed
+        // Not into itself, nor into what is in it.
+        let may = |row: &CarriedRow| {
+            folder.can_add
+                && !holds(&folder.key, row.id)
+                && above.with(|above| !above.contains(&row.id))
+                && !there(row)
+        };
+        let after = match drop {
+            RowDrop::Among { after, .. }
+                if folder.orders_children && matches!(folder.key, RowKey::Block(_)) =>
+            {
+                after
             }
-            _ => true,
+            _ => {
+                let into =
+                    carried.iter().any(may) && carried.iter().all(|row| may(row) || there(row));
+                return into.then_some(RowDrop::Into(folder.key));
+            }
+        };
+        let stays = |row: &CarriedRow| match action {
+            DropAction::Copy => false,
+            DropAction::Reference => there(row),
+            DropAction::Move => row.is_child_of(&folder.key),
+        };
+        if !(carried.iter()).all(|row| row.can_reorder && (stays(row) || may(row))) {
+            return None;
         }
+        if carried.iter().all(stays) {
+            let listed = listed_in(&folder.key);
+            let after = place_after(&listed, &moved, block_after(tree, after.as_ref()));
+            let mut placed = Vec::clone(&listed);
+            placed.retain(|block| !moved.contains(block));
+            let at = after.map_or(0, |after| {
+                let before = placed.iter().position(|block| *block == after);
+                before.map_or(placed.len(), |before| before + 1)
+            });
+            placed.splice(at..at, moved.iter().copied());
+            if placed == *listed {
+                return None;
+            }
+        }
+        Some(drop.clone())
     }
 }
 
@@ -1232,43 +1337,82 @@ fn block_after(tree: FileTree, after: Option<&RowKey>) -> Option<Uuid> {
     row.id.filter(|_| matches!(row.key, RowKey::Block(_)))
 }
 
-/// Puts the rows carried from here where they were dropped (`allows`), one after the other.
-fn land(tools: RowTools, Carried(carried): Carried, drop: RowDrop<RowKey>) {
+/// The row of the container a drop goes into.
+fn parent_of(tree: FileTree, drop: &RowDrop<RowKey>) -> Option<RowKey> {
+    match drop {
+        RowDrop::Into(parent) => Some(parent.clone()),
+        RowDrop::Among { parent, .. } => parent.clone().or_else(|| tree.root()),
+    }
+}
+
+/// Where something was dropped, which holds also once the rows it was dropped among are gone.
+#[derive(Clone)]
+struct Landing {
+    parent: RowKey,
+    folder: Uuid,
+    /// The block it goes after, or first, among the folder's children; none for one just put into it.
+    among: Option<Option<Uuid>>,
+}
+
+impl Landing {
+    fn of(tree: FileTree, drop: RowDrop<RowKey>) -> Option<Self> {
+        let row = tree.find(&parent_of(tree, &drop)?)?;
+        Some(Self {
+            folder: row.id?,
+            parent: row.key,
+            among: match drop {
+                RowDrop::Into(_) => None,
+                RowDrop::Among { after, .. } => Some(block_after(tree, after.as_ref())),
+            },
+        })
+    }
+}
+
+/// Puts the rows carried where they were dropped (`places`), one after the other: `put` puts one
+/// into the folder it is not in yet. Where the rows no longer show the place it was among, it is only
+/// put into the folder.
+fn land(
+    tools: RowTools,
+    Carried(carried): Carried,
+    landing: Landing,
+    action: DropAction,
+    put: impl Fn(&CarriedRow, Uuid) -> Uuid,
+) {
     let RowTools {
         editor,
         tree,
         history,
         ..
     } = tools;
-    let (parent, among) = match drop {
-        RowDrop::Into(parent) => (Some(parent), None),
-        RowDrop::Among { parent, after } => (parent.or_else(|| tree.root()), Some(after)),
-    };
-    let row = parent.and_then(|parent| tree.find(&parent));
-    let Some((parent, id)) = row.and_then(|row| Some((row.key, row.id?))) else {
-        return;
-    };
+    let Landing {
+        parent,
+        folder,
+        among,
+    } = landing;
     let moved: Vec<Uuid> = carried.iter().map(|row| row.id).collect();
     // As the moves and reorders before each leave them.
     let mut listed = children_of(tree, &parent);
-    let mut after = among
-        .as_ref()
-        .and_then(|after| place_after(&listed, &moved, block_after(tree, after.as_ref())));
+    let shows = |after: &Option<Uuid>| {
+        tree.find(&parent).is_some() && after.is_none_or(|after| listed.contains(&after))
+    };
+    let among = among.filter(shows);
+    let mut after = among.and_then(|after| place_after(&listed, &moved, after));
     let mut changes = Vec::new();
     for row in carried {
-        let there = match among {
-            Some(_) => row.is_child_of(&parent),
-            None => row.source == BlockParent::Block(id),
+        let there = match action {
+            DropAction::Copy => false,
+            DropAction::Reference => listed.contains(&row.id),
+            DropAction::Move if among.is_some() => row.is_child_of(&parent),
+            DropAction::Move => row.source == BlockParent::Block(folder),
         };
         if !there {
-            let source = row.source;
-            changes.push(editor.move_block(row.id, row.block_type, source, id, row.is_reference));
+            changes.push(put(&row, folder));
             listed.push(row.id);
         }
         if among.is_some() {
             let at = listed.iter().position(|block| *block == row.id);
             let from = at.and_then(|at| listed[..at].last().copied());
-            changes.push(editor.reorder_block(row.id, id, from, after));
+            changes.push(editor.reorder_block(row.id, folder, from, after));
             listed.retain(|block| *block != row.id);
             let place = listed.iter().position(|block| Some(*block) == after);
             listed.insert(place.map_or(0, |place| place + 1), row.id);

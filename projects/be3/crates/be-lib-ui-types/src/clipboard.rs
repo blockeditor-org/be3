@@ -321,7 +321,7 @@ impl TextFragment {
 }
 
 /// One block in `be3/blocks`. Its id travels in the item's refs, one per
-/// block in order.
+/// block in order, and after them the container of each that names one.
 #[derive(Clone, Debug, PartialEq, Eq, Schema)]
 #[schema(unfrozen)]
 pub struct ClipBlock {
@@ -329,6 +329,16 @@ pub struct ClipBlock {
     pub organization: Option<Uuid>,
     pub block_type: Uuid,
     pub title: String,
+    /// Where it is dragged out of, for a drop that moves it to take it from there.
+    pub listed_in: Option<ListedIn>,
+}
+
+/// The block whose list one is dragged out of, and whether that only links to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
+pub struct ListedIn {
+    pub container: Uuid,
+    pub linked: bool,
 }
 
 /// `be3/blocks`: references to blocks. Pasting adds references; whether a
@@ -343,15 +353,24 @@ impl ClipFormat for Blocks {
     const FORMAT: &'static str = formats::BLOCKS;
 
     fn refs(&self) -> Vec<Uuid> {
-        self.blocks.iter().map(|block| block.id).collect()
+        let containers = self.blocks.iter().filter_map(|block| block.listed_in);
+        let containers = containers.map(|listed| listed.container);
+        let ids = self.blocks.iter().map(|block| block.id);
+        ids.chain(containers).collect()
     }
 
     fn set_refs(&mut self, refs: &[Uuid]) -> Option<()> {
-        if refs.len() != self.blocks.len() {
+        let (ids, containers) = refs.split_at_checked(self.blocks.len())?;
+        let mut listed: Vec<&mut ListedIn> = Vec::new();
+        for (block, id) in self.blocks.iter_mut().zip(ids) {
+            block.id = *id;
+            listed.extend(&mut block.listed_in);
+        }
+        if listed.len() != containers.len() {
             return None;
         }
-        for (block, id) in self.blocks.iter_mut().zip(refs) {
-            block.id = *id;
+        for (listed, container) in listed.into_iter().zip(containers) {
+            listed.container = *container;
         }
         Some(())
     }

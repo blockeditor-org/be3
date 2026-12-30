@@ -29,6 +29,7 @@ struct ClipBlock
   2 organization
   3 block_type
   4 title
+  5 listed_in
 
 struct ClipBody
   1 data
@@ -262,6 +263,10 @@ struct Keystroke
   3 repeat
   4 evdev
   5 text
+
+struct ListedIn
+  1 container
+  2 linked
 
 enum MarkValue
   1 Bool
