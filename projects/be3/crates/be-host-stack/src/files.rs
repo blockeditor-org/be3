@@ -144,7 +144,11 @@ impl transfer::Open for Here<'_> {
 
 /// What `block` holds, as the plain file its type writes it as.
 pub fn plain_file(block: Uuid) -> impl Request<Result<SavedFile, String>> {
-    in_loop(LoopAsk::on("plain file", block), async move |mut here| {
+    let ask = LoopAsk {
+        after: After::Lane,
+        ..LoopAsk::on("plain file", block)
+    };
+    in_loop(ask, async move |mut here| {
         let (content_type, name) = here
             .shared
             .lock()
