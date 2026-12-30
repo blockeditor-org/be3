@@ -845,6 +845,8 @@ pub mod types {
         /// The manifest id of the app whose editor drew it: one drawn by
         /// another than the block's editor now is drawn again.
         pub app: String,
+        /// Whether it was drawn in a light theme: it is shown in one like it alone.
+        pub light: bool,
     }
 
     /// What the stack reads of a block placed as a preview (`thumbnail`).
@@ -1829,12 +1831,13 @@ pub mod stack {
         async fn previewed_heads(seen: u64) -> PreviewedHeads;
         /// Keeps `picture` (PNG, `width` by `height` pixels) as `block`'s thumbnail, drawn by
         /// the editor of `app` from `source` (as `thumbnail` answered before the drawing
-        /// began): shared with the block's other readers where this account may edit it, else
+        /// began) in a theme that is `light` or not: shared with the block's other readers where this account may edit it, else
         /// kept for this device alone. Answers why it was not kept.
         async fn keep_thumbnail(
             block: BlockId,
             app: String,
             source: Vec<u8>,
+            light: bool,
             width: u32,
             height: u32,
             picture: Vec<u8>,

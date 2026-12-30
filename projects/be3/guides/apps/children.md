@@ -113,7 +113,10 @@ which the root intercepts meanwhile, and the system back stop it (`Embedded::sto
 and the layer that had the keyboard gets it back.
 
 A child placed as a preview runs its editor too, asked for its preview view the
-size of its place (`preview_screen`, capped as be-host caps a preview), but it
+size of its place, at most `PREVIEW_PIXELS` along a side (`preview_screen`; laid out at its
+`intrinsic` size where it was placed with one, so that a zoom of its placer changes only its
+pixels). A place that changes size but not shape, as in a zoom of its placer, has the last picture
+stretched until its size stood for `drawn_at::RESTS`, and only then a new one. It
 is a picture, not a layer: the root names one for each frame the editor presents
 that view (`shown-child.picture`: the surface and an image id). The root holds
 which pictures each placer's app has (be-sdk-root's `children::pictures`): it
@@ -138,8 +141,7 @@ arrive, and whatever an app holds it for with `hold_picture_while`, as a PDF doe
 its page is rendered; what could not be read, offline say, holds one too, so a failure
 is never kept), which
 be-sdk-root reads as `Embedded::loading`, so a picture kept as a thumbnail is
-taken from a frame that shows the content. The web's sandbox offers no
-pictures yet, so there a root's preview stays waiting. One whose editor draws no
+taken from a frame that shows the content. One whose editor draws no
 preview runs no app, and its placer draws the block's label
 (`ChildPreview::Label`). Promoted,
 it keeps its editor, asked for its main view instead. A child placed in a
