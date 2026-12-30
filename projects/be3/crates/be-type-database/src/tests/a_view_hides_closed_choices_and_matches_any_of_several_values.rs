@@ -48,8 +48,9 @@ fn a_view_hides_closed_choices_and_matches_any_of_several_values() {
             .1
         }),
     );
-    let shown = |condition: FilterCondition| {
-        let (_, filter) = DatabaseView::add_filter(Some(status.into()), condition);
+    let shown = |condition: FilterCondition, values: &[Uuid]| {
+        let values = values.iter().copied().map(DatabaseValue::Enum);
+        let (_, filter) = DatabaseView::add_filter(Some(status.into()), condition, values);
         let view = edited(&DatabaseViewContent::default(), [filter]).root();
         let database = database.root();
         database
@@ -59,17 +60,14 @@ fn a_view_hides_closed_choices_and_matches_any_of_several_values() {
             .map(|row| database.title(row.id, Some(title)))
             .collect::<Vec<_>>()
     };
-    assert_eq!(shown(FilterCondition::IsOpen), ["Plan", "Review it"]);
-    assert_eq!(shown(FilterCondition::IsClosed), ["Ship"]);
+    assert_eq!(shown(FilterCondition::IsOpen, &[]), ["Plan", "Review it"]);
+    assert_eq!(shown(FilterCondition::IsClosed, &[]), ["Ship"]);
     assert_eq!(
-        shown(FilterCondition::AnyOf(vec![
-            DatabaseValue::Enum(backlog),
-            DatabaseValue::Enum(done)
-        ])),
+        shown(FilterCondition::AnyOf, &[backlog, done]),
         ["Plan", "Ship"]
     );
     assert_eq!(
-        shown(FilterCondition::NoneOf(vec![DatabaseValue::Enum(done)])),
+        shown(FilterCondition::NoneOf, &[done]),
         ["Plan", "Review it"]
     );
 }
