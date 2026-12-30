@@ -44,8 +44,8 @@ fn what_a_newer_build_says_beside_a_session_or_contacts_is_written_back() {
         rest: newer.clone(),
     };
     let rows = vec![
-        row(Table::Session, &(), &session(None, newer.clone())),
-        row(Table::Contacts, &(), &kept),
+        row!(Table::Session, &(), &session(None, newer.clone())),
+        row!(Table::Contacts, &(), &kept),
     ];
     db.backend.write(&scope, rows).unwrap();
 

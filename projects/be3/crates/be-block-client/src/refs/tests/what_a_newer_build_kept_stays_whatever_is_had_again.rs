@@ -50,7 +50,7 @@ fn what_a_newer_build_kept_stays_whatever_is_had_again() {
     }
 
     // Its listings stay as one, or it would hear nothing of what this build was told since.
-    let listing = row(
+    let listing = row!(
         Table::Listing,
         &Listing::Children(BlockParent::Root),
         &4_u64,

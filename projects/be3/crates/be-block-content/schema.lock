@@ -13,6 +13,7 @@ struct Announcement
   4 mentions
 
 struct Artifact
+  frozen from 5
   1 source
   2 source_type
   3 exporter
@@ -22,6 +23,7 @@ enum BlobOp
   1 SetHeader
 
 struct BlockMetadata
+  frozen from 3
   1 defined
   2 derived
 
@@ -46,6 +48,7 @@ struct ChildChange#Replace
   2 new
 
 enum DeletedFrom
+  frozen from 3
   1 Root
   2 Block
 
@@ -181,6 +184,7 @@ struct Tabs
   3 scrolled
 
 struct Thumbhash
+  frozen from 4
   1 hash
   2 width
   3 height

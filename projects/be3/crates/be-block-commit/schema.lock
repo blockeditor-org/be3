@@ -3,8 +3,10 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 newtype ChangeId
+  frozen from 1
 
 struct Commit
+  frozen from 12
   1 parents
   2 manifest
   3 author
@@ -18,8 +20,10 @@ struct Commit
   11 ordered
 
 newtype CommitId
+  frozen from 1
 
 enum CommitKind
+  frozen from 6
   1 Autosave
   2 Bookmark
   3 Merge
@@ -27,20 +31,24 @@ enum CommitKind
   5 Snapshot
 
 struct LogThrough
+  frozen from 4
   1 size
   2 root
   3 signature
 
 struct Ordered
+  frozen from 4
   1 run
   2 sequence
   3 from
 
 struct Run
+  frozen from 3
   1 order
   2 number
 
 struct SealedThrough
+  frozen from 4
   1 sequence
   2 offline
   3 run

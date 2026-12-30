@@ -104,7 +104,7 @@ pub struct MetaKey<T> {
     value: PhantomData<fn() -> T>,
 }
 
-impl<T> MetaKey<T> {
+impl<T: Encode> MetaKey<T> {
     pub const fn defined(id: u128, name: &'static str) -> Self {
         Self::new(id, name, Origin::Defined)
     }
@@ -114,6 +114,12 @@ impl<T> MetaKey<T> {
     }
 
     const fn new(id: u128, name: &'static str, origin: Origin) -> Self {
+        const {
+            assert!(
+                T::FROZEN,
+                "every build reads the metadata of every block, so a value of it is frozen"
+            );
+        }
         Self {
             id: Uuid::from_u128(id),
             name,
@@ -121,9 +127,7 @@ impl<T> MetaKey<T> {
             value: PhantomData,
         }
     }
-}
 
-impl<T: Encode> MetaKey<T> {
     pub fn definition(&self, value: Option<&T>) -> Definition {
         (self.id, value.map(encode_value))
     }
@@ -162,14 +166,14 @@ pub fn decode_value<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<T> {
 /// What a block says of itself, by key (`MetaKey`). New data is a new key, never a field: an older
 /// build keeps each entry whose key it does not know, and would drop a field.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, drops_unknown = "what is new is a key, never a field")]
+#[schema(frozen, drops_unknown = "what is new is a key, never a field")]
 pub struct BlockMetadata {
     pub defined: Entries,
     pub derived: Entries,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, drops_unknown = "it is made again from the content")]
+#[schema(frozen, drops_unknown = "it is made again from the content")]
 pub struct Thumbhash {
     pub hash: Vec<u8>,
     pub width: u32,
@@ -177,7 +181,7 @@ pub struct Thumbhash {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct Artifact {
     pub source: BlockRef,
     pub source_type: Uuid,
@@ -190,7 +194,7 @@ pub struct Artifact {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(frozen, grows)]
 pub enum DeletedFrom {
     Root,
     Block(Uuid),

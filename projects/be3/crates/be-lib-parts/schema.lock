@@ -3,24 +3,30 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct ChunkRef
+  frozen from 3
   1 hash
   2 length
 
 newtype Hash
+  frozen from 1
 
 struct Manifest
+  frozen from 3
   1 content_type
   2 root
 
 struct Node
+  frozen from 3
   1 parts
   2 references
 
 struct NodeRef
+  frozen from 3
   1 hash
   2 length
 
 enum PartRef
+  frozen from 4
   1 Chunk
   2 Chunks
   3 Node

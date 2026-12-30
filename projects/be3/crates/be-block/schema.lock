@@ -3,6 +3,7 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct AccountBlock
+  frozen from 7
   1 contacts
   2 links
   3 pins
@@ -159,6 +160,7 @@ struct Tag
   2 color
 
 enum TagColor
+  frozen from 10
   1 Gray
   2 Blue
   3 Teal
