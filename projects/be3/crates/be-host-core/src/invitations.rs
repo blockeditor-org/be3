@@ -4,7 +4,7 @@
 //! (projects/be3/guides/blocks/keys.md, "Inviting").
 
 use be_host_base::host::{Mailbox, Post};
-use be_host_stack::Invite;
+use be_host_stack::{Invite, calls};
 use uuid::Uuid;
 
 enum Reply {
@@ -51,9 +51,9 @@ impl Default for Invitations {
 }
 
 impl Invitations {
-    fn listed(&self) -> Box<dyn FnOnce(Result<Vec<Invite>, String>) + Send> {
+    fn list(&self, asked: impl be_host_stack::Request<Result<Vec<Invite>, String>>) {
         let post = self.replies.1.clone();
-        Box::new(move |reply| post.send(Reply::Listed(reply)))
+        be_host_stack::spawn_request(async move { post.send(Reply::Listed(asked.await)) });
     }
 
     /// Opens the Invite member dialog and makes an invitation at once: there is nothing to
@@ -66,7 +66,8 @@ impl Invitations {
         self.creating = true;
         self.busy = true;
         let post = self.replies.1.clone();
-        be_host_stack::create_invitation(Box::new(move |made| post.send(Reply::Made(made))));
+        let made = calls::create_invitation();
+        be_host_stack::spawn_request(async move { post.send(Reply::Made(made.await)) });
     }
 
     pub fn close_invite(&mut self) {
@@ -79,7 +80,7 @@ impl Invitations {
         self.listing = true;
         self.error = None;
         self.busy = true;
-        be_host_stack::list_invitations(self.listed());
+        self.list(calls::list_invitations());
     }
 
     pub fn close(&mut self) {
@@ -96,7 +97,7 @@ impl Invitations {
     pub fn revoke(&mut self, link: Uuid) {
         self.busy = true;
         self.error = None;
-        be_host_stack::revoke_invitation(link, self.listed());
+        self.list(calls::revoke_invitation(link));
     }
 
     fn replied(&mut self, reply: Reply) {
@@ -109,7 +110,7 @@ impl Invitations {
                 self.made = Some(link);
                 if self.listing {
                     self.busy = true;
-                    be_host_stack::list_invitations(self.listed());
+                    self.list(calls::list_invitations());
                 }
             }
             Reply::Listed(Ok(rows)) => self.rows = rows,

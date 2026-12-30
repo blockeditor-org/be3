@@ -37,12 +37,11 @@ fn a_recheck_drops_only_the_admission_it_checked() {
     );
     flush();
     open(block, CounterContent::CONTENT_TYPE);
-    set_access(
+    drop(set_access(
         block,
         viewer.account(),
         be_block_graph::Access::View,
-        |_| {},
-    );
+    ));
     flush_and_send();
     assert_eq!(status().error, None);
     wait_until("joined the world's session", |shared| {
@@ -98,12 +97,11 @@ fn a_recheck_drops_only_the_admission_it_checked() {
     // A change of access here starts a check, which takes the viewer to check and is held.
     be_lib_test_pause::hold(crate::hosting::RECHECK_PAUSE, key);
     be_lib_test_pause::hold(crate::hosting::RECHECKED_PAUSE, key);
-    set_access(
+    drop(set_access(
         block,
         viewer.account(),
         be_block_graph::Access::Edit,
-        |_| {},
-    );
+    ));
     flush_and_send();
     viewer.runtime.block_on(be_lib_test_pause::reached(
         crate::hosting::RECHECK_PAUSE,
@@ -112,12 +110,11 @@ fn a_recheck_drops_only_the_admission_it_checked() {
     ));
 
     // Revoked, the server takes the viewer out; the check finds it no longer let in.
-    set_access(
+    drop(set_access(
         block,
         viewer.account(),
         be_block_graph::Access::None,
-        |_| {},
-    );
+    ));
     flush_and_send();
     take_member_events_until("the viewer left", block, |events| {
         events.contains(&MemberEvent::Left(member))
@@ -131,12 +128,11 @@ fn a_recheck_drops_only_the_admission_it_checked() {
 
     // Let in again, it joins and is admitted again under the same client, account and key
     // before the check acts on what it found.
-    set_access(
+    drop(set_access(
         block,
         viewer.account(),
         be_block_graph::Access::View,
-        |_| {},
-    );
+    ));
     flush_and_send();
     let (again, _second) = admit(be_sdk_api::AccessLevel::View);
     assert_eq!(again, member, "the same connection, the same client");

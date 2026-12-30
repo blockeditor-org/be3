@@ -58,14 +58,9 @@ fn offline_a_read_or_a_discard_works_out_its_blocks_reach_again_and_no_others() 
     });
     let before = worked_out();
 
-    let (sender, receiver) = std::sync::mpsc::channel();
-    read_head(block, head, move |read| {
-        let _ = sender.send(read.is_ok());
-    });
-    assert!(
-        receiver.recv().expect("the read answers"),
-        "the held head reads"
-    );
+    runtime()
+        .block_on(read_head(block, head))
+        .expect("the held head reads");
     let after_read = worked_out();
     assert!(
         after_read > before && after_read - before < 100,

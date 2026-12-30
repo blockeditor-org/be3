@@ -28,14 +28,9 @@ fn a_failed_drain_drains_again_when_a_lane_command_ends() {
         !shared.unsynced().is_empty()
     });
 
-    let (listed, answer) = std::sync::mpsc::channel();
-    crate::list_access(block, move |list| {
-        let _ = listed.send(list.is_ok());
-    });
-    assert!(
-        answer.recv().expect("the lane answers"),
-        "the access was listed"
-    );
+    runtime()
+        .block_on(list_access(block))
+        .expect("the access was listed");
     wait_until("the edit reached the server", |shared| {
         shared
             .graph

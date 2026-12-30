@@ -76,13 +76,8 @@ fn a_block_offered_to_this_account_is_listed_until_the_offer_is_withdrawn_or_acc
         .block_on(peer.transfer(block, harness.account))
         .expect("the owner offers the block again");
     wait_until("listed the block offered again", offered);
-    let (sender, receiver) = std::sync::mpsc::channel();
-    accept_ownership(block, move |accepted| {
-        let _ = sender.send(accepted);
-    });
-    receiver
-        .recv()
-        .expect("the worker answered")
+    runtime
+        .block_on(accept_ownership(block))
         .expect("this account accepts the block");
     wait_until("dropped the offer accepted", |held| !offered(held));
 }

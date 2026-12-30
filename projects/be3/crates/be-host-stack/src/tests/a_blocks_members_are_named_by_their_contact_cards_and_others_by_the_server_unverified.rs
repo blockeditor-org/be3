@@ -20,7 +20,11 @@ fn a_blocks_members_are_named_by_their_contact_cards_and_others_by_the_server_un
     runtime()
         .block_on(server.update_display_name(harness.account, "Not Counter"))
         .expect("the server renames this account");
-    set_access(block, ada.account(), be_block_graph::Access::Manage, |_| {});
+    drop(set_access(
+        block,
+        ada.account(),
+        be_block_graph::Access::Manage,
+    ));
     flush_and_send();
     assert_eq!(status().error, None);
 
@@ -70,13 +74,8 @@ fn a_blocks_members_are_named_by_their_contact_cards_and_others_by_the_server_un
         ))
         .expect("Ada shares the block with Teo");
 
-    let (sender, receiver) = std::sync::mpsc::channel();
-    list_names(block, move |named| {
-        let _ = sender.send(named);
-    });
-    let named = receiver
-        .recv()
-        .expect("the worker answered")
+    let named = runtime()
+        .block_on(list_names(block))
         .expect("the server named the members");
     let mut members: Vec<(Uuid, String, bool)> = crate::app_graph::members_of(&named)
         .into_iter()

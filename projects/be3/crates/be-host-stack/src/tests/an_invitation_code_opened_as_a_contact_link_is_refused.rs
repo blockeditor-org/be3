@@ -14,7 +14,7 @@ fn an_invitation_code_opened_as_a_contact_link_is_refused() {
     );
     harness.connect();
     let link = runtime()
-        .block_on(crate::invite())
+        .block_on(create_invitation())
         .expect("the owner invites the guest");
     let parsed = crate::invite_link::InviteLink::parse(&link).expect("the link parses");
 

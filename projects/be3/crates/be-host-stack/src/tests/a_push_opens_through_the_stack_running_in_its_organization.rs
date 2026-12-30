@@ -21,7 +21,11 @@ fn a_push_opens_through_the_stack_running_in_its_organization() {
         false,
     );
     flush();
-    set_access(block, ada.account(), be_block_graph::Access::Edit, |_| {});
+    drop(set_access(
+        block,
+        ada.account(),
+        be_block_graph::Access::Edit,
+    ));
     flush_and_send();
     assert_eq!(status().error, None);
     let now = be_block_commit::now_milliseconds();
@@ -52,12 +56,8 @@ fn a_push_opens_through_the_stack_running_in_its_organization() {
     let unsealed = device_push::unseal(&state, &body).expect("the push unseals");
     assert_eq!(unsealed, message);
     assert_eq!(crate::running_organization(), Some(personal));
-    let (reply, answer) = std::sync::mpsc::channel();
-    crate::open_push(unsealed, move |opened| {
-        let _ = reply.send(opened);
-    });
-    let opened = crate::wait_for_answer(&answer, std::time::Duration::from_secs(30))
-        .expect("the stack answers")
+    let opened = runtime()
+        .block_on(crate::open_push(unsealed))
         .expect("the stack opens the push");
     assert_eq!(
         device_push::named_by_stack(opened),

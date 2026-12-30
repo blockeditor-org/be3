@@ -682,7 +682,7 @@ impl StackState {
                         .await
                         .map(OrganizationResult::Joined)
                 }
-                OrganizationOperation::ListAgents => be_host_stack::agents()
+                OrganizationOperation::ListAgents => be_host_stack::calls::agents()
                     .await
                     .map(|agents| OrganizationResult::Agents(Some(agents), None))
                     .map_err(|message| AccountError {
@@ -690,22 +690,24 @@ impl StackState {
                         invalid_token: false,
                     }),
                 OrganizationOperation::CreateAgent(name) => {
-                    let created = be_host_stack::create_agent(name).await.map_err(|message| {
-                        AccountError {
+                    let created = be_host_stack::calls::create_agent(name, None)
+                        .await
+                        .map_err(|message| AccountError {
                             message,
                             invalid_token: false,
-                        }
-                    })?;
-                    let agents = be_host_stack::agents().await.ok();
+                        })?;
+                    let agents = be_host_stack::calls::agents().await.ok();
                     Ok(OrganizationResult::Agents(agents, Some(created)))
                 }
-                OrganizationOperation::RemoveAgent(account) => be_host_stack::remove_agent(account)
-                    .await
-                    .map(|agents| OrganizationResult::Agents(Some(agents), None))
-                    .map_err(|message| AccountError {
-                        message,
-                        invalid_token: false,
-                    }),
+                OrganizationOperation::RemoveAgent(account) => {
+                    be_host_stack::calls::remove_agent(account)
+                        .await
+                        .map(|agents| OrganizationResult::Agents(Some(agents), None))
+                        .map_err(|message| AccountError {
+                            message,
+                            invalid_token: false,
+                        })
+                }
             }
         };
         self.organization_error = None;

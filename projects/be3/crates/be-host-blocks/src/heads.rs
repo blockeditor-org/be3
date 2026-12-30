@@ -66,13 +66,14 @@ impl Heads {
             };
             let post = reads.clone();
             let content_type = node.content_type;
-            be_host_stack::read_head(block, commit, move |read| {
+            let read = be_host_stack::calls::read_head(block, commit);
+            be_host_stack::spawn_request(async move {
                 post.send(HeadRead {
                     epoch,
                     instance,
                     block,
                     commit,
-                    head: read.map(|bytes| StoredHead {
+                    head: read.await.map(|bytes| StoredHead {
                         commit: *commit.hash().as_bytes(),
                         content_type,
                         bytes,

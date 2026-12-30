@@ -33,8 +33,11 @@ fn a_publish_after_a_revoke_lands_on_an_open_block() {
     harness.connect();
     let me = be_host_stack::account().expect("signed in");
     let (block, _) = saved_counter();
-    pollster::block_on(be_host_stack::create_agent("Helper".to_owned()))
-        .expect("the agent is made");
+    pollster::block_on(be_host_stack::calls::create_agent(
+        "Helper".to_owned(),
+        None,
+    ))
+    .expect("the agent is made");
     let agent = be_host_stack::wait_until("the agent is a contact", |shared| {
         shared
             .contacts
@@ -49,7 +52,11 @@ fn a_publish_after_a_revoke_lands_on_an_open_block() {
     both.sort();
 
     for after in [After::Sent, After::Heard, After::Resealed] {
-        be_host_stack::set_access(block, agent, be_block_graph::Access::Edit, |_| {});
+        drop(be_host_stack::calls::set_access(
+            block,
+            agent,
+            be_block_graph::Access::Edit,
+        ));
         members_are(&mut editor, &told, &both);
         let (granted, head) = be_host_stack::node(block)
             .map(|node| (node.changed, node.head))
@@ -57,7 +64,11 @@ fn a_publish_after_a_revoke_lands_on_an_open_block() {
 
         // The revoke reseals the open block under a new key; a publish after it, wherever it
         // falls in that, lands with the flush that sends it.
-        be_host_stack::set_access(block, agent, be_block_graph::Access::None, |_| {});
+        drop(be_host_stack::calls::set_access(
+            block,
+            agent,
+            be_block_graph::Access::None,
+        ));
         if let After::Heard | After::Resealed = after {
             let revoked = be_host_stack::wait_until("the mirror heard the revoke", |shared| {
                 shared

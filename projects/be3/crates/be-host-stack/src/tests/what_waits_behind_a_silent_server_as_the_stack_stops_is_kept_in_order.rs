@@ -28,7 +28,7 @@ fn what_waits_behind_a_silent_server_as_the_stack_stops_is_kept_in_order() {
 
     harness.relay().stall();
     for block in [counter, folder] {
-        list_access(block, |_| {});
+        drop(list_access(block));
     }
     wait_until("the lane holds both", |shared| shared.serving == 2);
     add(counter, 2);
