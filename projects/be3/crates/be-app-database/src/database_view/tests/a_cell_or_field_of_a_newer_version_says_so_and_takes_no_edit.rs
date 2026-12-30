@@ -154,7 +154,7 @@ fn a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit() {
         let filter = ViewFilter {
             column: Some(spent.into()),
             condition,
-            misread: None,
+            ..ViewFilter::default()
         };
         let schema = fixture
             .harness
