@@ -67622,6 +67622,7 @@ third_party = {
                     "RequestCredentials",
                     "RequestInit",
                     "RequestMode",
+                    "RequestRedirect",
                     "Response",
                     "Url",
                     "VideoFrame",

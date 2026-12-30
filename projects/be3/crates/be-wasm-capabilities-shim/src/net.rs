@@ -342,6 +342,10 @@ fn make(request: &Request, signal: &web_sys::AbortSignal) -> Result<web_sys::Req
         true => web_sys::RequestCredentials::Include,
         false => web_sys::RequestCredentials::Omit,
     });
+    // It is for its own server alone, as are the headers it carries.
+    if request.cookies {
+        init.set_redirect(web_sys::RequestRedirect::Error);
+    }
     init.set_headers(&headers);
     init.set_signal(Some(signal));
     if !request.body.is_empty() {

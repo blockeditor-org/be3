@@ -49,11 +49,8 @@ impl InviteLink {
         let text = text.trim();
         let (server, code) = match text.split_once(marker) {
             Some((server, code)) => {
-                let server = server.trim_end_matches('/');
-                (
-                    Some(server.to_owned()).filter(|server| !server.is_empty()),
-                    code,
-                )
+                let server = crate::accounts::server_address(server);
+                (Some(server).filter(|server| !server.is_empty()), code)
             }
             None => (None, text),
         };
@@ -67,7 +64,7 @@ impl InviteLink {
         let base = base.split('#').next().unwrap_or_default();
         self.server
             .as_deref()
-            .is_none_or(|server| server == base.trim_end_matches('/'))
+            .is_none_or(|server| server == crate::accounts::server_address(base))
     }
 }
 

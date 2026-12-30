@@ -61,19 +61,13 @@ impl std::fmt::Display for AccountError {
     }
 }
 
-pub use be_block_client::socket_url;
+pub use be_block_client::{server_address, socket_url};
 
 /// The server this build offers a new account (`be_lib_build_id::DefaultServer`), if any.
 pub fn default_server() -> Option<be_lib_build_id::DefaultServer> {
-    be_lib_build_id::metadata().ok()?.default_server.clone()
-}
-
-pub fn link_base(server_url: &str) -> String {
-    match server_url.split_once("://") {
-        Some(("ws", rest)) => format!("http://{rest}"),
-        Some(("wss", rest)) => format!("https://{rest}"),
-        _ => server_url.to_owned(),
-    }
+    let mut server = be_lib_build_id::metadata().ok()?.default_server.clone()?;
+    server.api_url = server_address(&server.api_url);
+    Some(server)
 }
 
 fn session_of(

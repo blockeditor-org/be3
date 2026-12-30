@@ -49,6 +49,8 @@ pub struct InstanceCore {
     /// The address a browser's subscription was registered at, as its host registered it
     /// (`note_push_address`): its host registers it again as each stack connects.
     registered_push: Option<String>,
+    /// The accounts it signed out, each until it is told that the server heard.
+    signing_out: Vec<be_host_base::host::Mailbox>,
     /// Whether what the stack shows the person may have changed since `view` last built it: a
     /// call that changed its state, a letter delivered, or what the block stack changed.
     dirty: bool,
@@ -179,6 +181,7 @@ impl InstanceCore {
             device: be_block::DeviceClass::Desktop,
             changes: be_host_stack::ChangeWatch::new(),
             registered_push: None,
+            signing_out: Vec::new(),
             connected: false,
             apps: Apps::InUse,
             leaves: 0,
@@ -316,17 +319,23 @@ impl InstanceCore {
                 // The session ends with this device's endpoint, which the server forgets for the
                 // account (`note_push_address`, `keep_push_address`).
                 StackEvent::SignedOut {
-                    url,
+                    server,
                     token,
-                    last: _,
+                    last,
                     push_address,
                 } => {
                     // A browser's subscription, which its host registered, or the endpoint this
                     // device keeps beside its own keys (Android's).
                     let push_address = self.registered_push.clone().or(push_address);
-                    be_host_stack::spawn_request(async move {
-                        let _ = be_host_stack::accounts::logout(url, token, push_address).await;
-                    });
+                    let url = server.url();
+                    self.signing_out.push(crate::request(
+                        be_host_stack::accounts::logout(url, token, push_address),
+                        move |stack, _| {
+                            if last {
+                                stack.store.signed_out(&server);
+                            }
+                        },
+                    ));
                 }
                 // The root opens it, through its host's `open-page`.
                 StackEvent::SignInPage(page) => self.pages.push(page),

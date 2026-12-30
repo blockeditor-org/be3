@@ -67,13 +67,14 @@ pub enum StackEvent {
     LocalAccountAdded,
     /// Signing in goes on at this page in the person's browser, which the host opens.
     SignInPage(String),
-    /// An account at the server `url` is forgotten, signed in with `token`: the host signs it
-    /// out there, through the device's push registration where it has one, which it turns off
-    /// with the `last` account kept. `push_address` is the endpoint this device registered, as
+    /// An account at `server` is forgotten, signed in with `token`: the host signs it
+    /// out there, through the device's push registration where it has one. `last` is whether no
+    /// other account there is kept, so its gateway's token goes once it is
+    /// (`AccountStore::signed_out`). `push_address` is the endpoint this device registered, as
     /// it was before the account went (`AccountStore::push_endpoint`), which the server forgets
     /// for the account.
     SignedOut {
-        url: String,
+        server: ServerLocation,
         token: String,
         last: bool,
         push_address: Option<String>,
@@ -972,7 +973,10 @@ impl StackState {
         if joining.invitation.is_some() || joining.refused.is_some() || !open {
             return;
         }
-        if !joining.link.is_for(&accounts::link_base(&self.server_url)) {
+        if !joining
+            .link
+            .is_for(&accounts::server_address(&self.server_url))
+        {
             self.organization_error = Some(format!(
                 "This invite link is for {}. Switch to an account on that server to join.",
                 joining.link.server.clone().unwrap_or_default()
@@ -1049,7 +1053,7 @@ impl StackState {
         let server = link
             .server
             .clone()
-            .unwrap_or_else(|| accounts::link_base(&self.server_url));
+            .unwrap_or_else(|| accounts::server_address(&self.server_url));
         let code = link.code.clone();
         self.joining = Some(Joining {
             link,
@@ -1087,7 +1091,7 @@ impl StackState {
             be_host_stack::installed_for(self.account.id, organization.id)
         });
         let local = self.account.server == ServerLocation::Local;
-        let base = accounts::link_base(&self.server_url);
+        let base = accounts::server_address(&self.server_url);
         self.contacts.poll(&base, ready, local);
         self.share_links.poll(&base, ready, local);
         let current = self
@@ -1224,7 +1228,7 @@ impl StackState {
             return;
         }
         let server = match &remote_url {
-            Some(url) => ServerLocation::Remote(url.clone()),
+            Some(url) => ServerLocation::Remote(accounts::server_address(url)),
             None => ServerLocation::Local,
         };
         if let Some(account) = self
@@ -1277,7 +1281,7 @@ impl StackState {
     pub fn publish_standing(&self) {
         let link_base = match self.server_url.is_empty() {
             true => String::new(),
-            false => accounts::link_base(&self.server_url),
+            false => accounts::server_address(&self.server_url),
         };
         be_host_base::watches::publish::<be_sdk_api::StandingWatch>(&be_sdk_api::AccountStanding {
             role: self.organization.as_ref().map(|_| self.role()),
@@ -1371,16 +1375,18 @@ impl StackState {
 
     pub fn forget_account(&mut self, account: &Account) {
         // A local account has no server to sign out of.
-        if account.server != ServerLocation::Local {
-            self.events.push(StackEvent::SignedOut {
-                url: account.server.url(),
-                token: account.token.clone(),
-                last: self.book.accounts().len() <= 1,
-                push_address: self.store.push_endpoint().ok().flatten(),
-            });
-        }
+        let push_address = self.store.push_endpoint().ok().flatten();
         if !self.book.forget(&self.store, account) {
             return;
+        }
+        if account.server != ServerLocation::Local {
+            let mut left = self.book.accounts().iter();
+            self.events.push(StackEvent::SignedOut {
+                server: account.server.clone(),
+                token: account.token.clone(),
+                last: !left.any(|left| left.server == account.server),
+                push_address,
+            });
         }
         if self.account.server == account.server && self.account.id == account.id {
             self.signed_in = false;
