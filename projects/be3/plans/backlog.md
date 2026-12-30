@@ -55,11 +55,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   what Chromium wrote (projects/be3/buck/program/web-host-test.mjs): start from those the next
   time it fails. Done when: why the browser's page crashes is found (memory under two pages,
   or the page itself), and the test passes 20 fresh runs.
-- **`a_version_waiting_for_the_servers_order_as_the_stack_stops_is_told_not_made`** (be-host-stack)
-  failed 1 of 9 runs on a loaded build server: the notice was not told. Suspected from the code,
-  not confirmed: the version already counts as held while the type module has yet to take the
-  edit before it, and a stop just then finds nothing the server has to order
-  (`Replicas::ordering`), so it tells nothing.
 - **`an_offline_edit_on_a_head_it_never_held_merges_with_no_base_once_the_server_pruned_it`**
   (be-block-client) fails about 1 of 1000 runs. Suspected, not confirmed: the server drops the
   replaced version just after it answers the save, not before.

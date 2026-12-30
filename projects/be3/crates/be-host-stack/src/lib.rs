@@ -525,10 +525,15 @@ impl Drop for Stack {
     fn drop(&mut self) {
         // The connection is shared (`link::signed_in`): closed now rather than once the worker
         // hears it stopped, so whatever asks for one next (the organizations listed for the
-        // next, the next stack) is handed a new one rather than this, closed under it.
-        worker::cut_off(&self.shared);
+        // next, the next stack) is handed a new one rather than this, closed under it. The
+        // commands end first, for the worker to hear that it stopped rather than went offline.
+        self.shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .stopping = true;
         self.commands = None;
         self.nudges = None;
+        worker::cut_off(&self.shared);
         #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         self.running.stop();
     }
