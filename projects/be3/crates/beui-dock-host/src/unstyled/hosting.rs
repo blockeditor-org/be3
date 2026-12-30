@@ -318,9 +318,17 @@ impl DockHostLayout {
         let current = self.state.get_untracked();
         let mut next = current.clone();
         change(&mut next);
-        if next != current {
-            self.state.set(next);
+        self.becomes(&current, next);
+    }
+
+    fn becomes(&self, current: &DockState, next: DockState) {
+        if next == *current {
+            return;
         }
+        if let Some(dock) = self.inner().dock.get().and_then(|dock| dock.try_get()) {
+            dock.keyboard_between_pages(current, &next);
+        }
+        self.state.set(next);
     }
 
     fn tell(&self, event: DockHostEvent) {
@@ -445,9 +453,7 @@ impl DockHostLayout {
         let hosts: Vec<TabId> = structure.hosts.iter().map(|(host, _, _)| *host).collect();
         let held = self.inner().hosts;
         held.set(hosts);
-        if next != current {
-            self.state.set(next);
-        }
+        self.becomes(&current, next);
         if !opening.is_empty() {
             self.opening.update(|held| held.extend(opening));
         }
@@ -759,6 +765,10 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let adds = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.adds) == Some(true));
     let back_closes =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.back_closes) != Some(false));
+    let path = Func::new(move |tab: TabId| {
+        let path = layout.declared_tab(tab, |tab| tab.path.clone());
+        path.unwrap_or_default()
+    });
     let group_host = Func::new(move |group: GroupId| {
         layout
             .state
@@ -910,6 +920,10 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 closable,
                 adds,
                 back_closes,
+                path,
+                on_path: Callback::new(move |(tab, place)| {
+                    layout.tell(DockHostEvent::GoTo(tab, place));
+                }),
                 menu,
                 stack_below,
                 short_below,

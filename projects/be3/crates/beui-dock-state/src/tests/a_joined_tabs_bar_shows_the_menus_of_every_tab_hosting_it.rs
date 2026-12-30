@@ -4,7 +4,7 @@ use crate::joined_key;
 fn joined(host: u64, root: DockSpecNode) -> DockSpecEntry {
     DockSpecEntry::Group {
         key: joined_key(TabId::new(host)),
-        pinned: true,
+        kind: DockGroupKind::Pinned,
         root: Box::new(root),
     }
 }

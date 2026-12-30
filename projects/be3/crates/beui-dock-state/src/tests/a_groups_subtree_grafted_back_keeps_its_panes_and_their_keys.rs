@@ -16,7 +16,7 @@ fn a_groups_subtree_grafted_back_keeps_its_panes_and_their_keys() {
             DockSpecEntry::Tab(TabId::new(1)),
             DockSpecEntry::Group {
                 key: "nested".to_owned(),
-                pinned: true,
+                kind: DockGroupKind::Pinned,
                 root: Box::new(inner),
             },
         ],

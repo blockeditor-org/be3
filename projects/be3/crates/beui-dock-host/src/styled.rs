@@ -1,7 +1,7 @@
 use beui_components_styled::Material;
 use beui_components_styled::material::Pane;
 use beui_components_styled::place::{AtPlace, Place, WINDOW_RADIUS};
-use beui_components_unstyled::{Beside, MenuNode};
+use beui_components_unstyled::{Action, Beside, MenuNode};
 use beui_view::types::AboveEmbeds;
 use beui_view::types::Overflow;
 use beui_view::types::icons::Glyph;
@@ -17,9 +17,9 @@ pub use crate::unstyled::{
 };
 use crate::unstyled::{
     DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle, DockCoverHandle,
-    DockCurves, DockDialogHandle, DockDialogSheetHandle, DockGripHandle, DockPlateHandle,
-    DockPlateShape, DockPreviewHandle, DockSplitterHandle, DockStackHandle, DockStripHandle,
-    DockSwitchHandle, DockSwitcherHandle, DockTabHandle,
+    DockCurves, DockDialogHandle, DockDialogSheetHandle, DockGripHandle, DockPathHandle,
+    DockPlateHandle, DockPlateShape, DockPreviewHandle, DockSplitterHandle, DockStackHandle,
+    DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle,
 };
 use beui_components_styled::PageEdge;
 use beui_components_styled::Picture;
@@ -28,6 +28,7 @@ use beui_components_styled::button::{Button, title_row};
 use beui_components_styled::card::BEAK;
 use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
+use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{
     Icon, Text, TextColor, TextSize, provide_on_glass, use_text_room,
@@ -41,7 +42,7 @@ use beui_components_unstyled as unstyled;
 use beui_components_unstyled::Container;
 use beui_components_unstyled::PopupHandle;
 use beui_dock::styled::{BAND_FILL, PLATE_EDGE};
-use beui_dock::{DockEdge, DockHostLink, DockMode, Entry};
+use beui_dock::{DockEdge, DockHostLink, DockMode, DockPathPlace, Entry};
 use beui_view::component_ref::ComponentRef;
 use beui_view::measure::measure;
 use beui_view::primitives::Interactive;
@@ -60,8 +61,8 @@ use beui_view::types::Image;
 use beui_view::types::Modifiers;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::{
-    ICON_CHEVRON_DOWN, ICON_ELLIPSIS, ICON_GRIP_VERTICAL, ICON_LOCK, ICON_MAXIMIZE, ICON_MINIMIZE,
-    ICON_X,
+    ICON_ARROW_LEFT, ICON_CHEVRON_DOWN, ICON_ELLIPSIS, ICON_GRIP_VERTICAL, ICON_LOCK,
+    ICON_MAXIMIZE, ICON_MINIMIZE, ICON_X,
 };
 use stack::{DockCover, DockStackBar, DockSwitcher};
 use switch::DockSwitchPanel;
@@ -80,6 +81,9 @@ const LINE_INSET: Space = Space::Xs2;
 const ACCENT_LINE: Size = Size::Custom(Stroke::Focus.px());
 const TAB_SPACING: Space = Space::Md;
 const ROOMY_BAR: f32 = 400.0;
+/// How much of it the places above its page may take, and how many of them it names.
+const PLACES_SHARE: f32 = 0.4;
+const PLACES_NAMED: usize = 2;
 /// Narrower than this a pane's bar has one of its page's tools beside the button for the rest.
 const NAMED_BAR: f32 = 300.0;
 const BAR_PADDING: Space = Space::Xs;
@@ -846,6 +850,7 @@ fn DockBarFace(handle: DockBarHandle) -> NodeId {
         grip,
         tabs,
         title,
+        path,
         closable,
         menu,
         close,
@@ -855,10 +860,10 @@ fn DockBarFace(handle: DockBarHandle) -> NodeId {
     let close = move || close.call(());
     match vertical {
         true => view! {
-            <DockSideBar window grip tabs title menu closable icons_only close test_prefix />
+            <DockSideBar window grip path tabs title menu closable icons_only close test_prefix />
         },
         false => view! {
-            <DockTitleBar window grip tabs title menu closable close test_prefix />
+            <DockTitleBar window grip path tabs title menu closable close test_prefix />
         },
     }
 }
@@ -877,6 +882,7 @@ fn tools_corners(corners: CornerSet, closable: Memo<bool>) -> Memo<CornerSet> {
 fn DockTitleBar(
     window: bool,
     grip: Option<NodeId>,
+    path: Option<DockPathHandle>,
     tabs: Option<NodeId>,
     title: Prop<String>,
     menu: Memo<Vec<MenuNode>>,
@@ -939,6 +945,12 @@ fn DockTitleBar(
                 view! {
                     <List direction=Direction::Horizontal spacing=GAP>
                         {grip}
+                        {path.map(|path| view! {
+                            <DockBack path test_prefix={test_prefix.clone()} />
+                        })}
+                        {path.map(|path| view! {
+                            <DockPlaces path size test_prefix={test_prefix.clone()} />
+                        })}
                         <ListItem grow=1.0>{rest}</ListItem>
                         <DockTools
                             menu
@@ -966,6 +978,7 @@ fn DockTitleBar(
 fn DockSideBar(
     window: bool,
     grip: Option<NodeId>,
+    path: Option<DockPathHandle>,
     tabs: Option<NodeId>,
     title: Prop<String>,
     menu: Memo<Vec<MenuNode>>,
@@ -1004,6 +1017,9 @@ fn DockSideBar(
             <Frame height>
                 <List direction=Direction::Horizontal spacing=GAP>
                     {grip}
+                    {path.map(|path| view! {
+                        <DockBack path test_prefix={test_prefix.clone()} />
+                    })}
                     <ListItem grow=1.0>
                         <Pane material=Material::Bar />
                     </ListItem>
@@ -1037,6 +1053,153 @@ fn DockSideBar(
                 test_prefix={ends_prefix}
             />
         </List>
+    }
+}
+
+/// What the button of back is named, which goes to the page named `beneath`.
+pub(crate) fn back_label(beneath: Memo<Option<String>>) -> Memo<String> {
+    create_memo(move || {
+        let named = beneath.get().filter(|beneath| !beneath.is_empty());
+        named.map_or_else(|| "Back".to_owned(), |beneath| format!("Back to {beneath}"))
+    })
+}
+
+/// Makes the component this is called in the list of the places above a page, to assistive
+/// technology.
+pub(crate) fn is_location() {
+    component_accessibility({
+        let mut node = accesskit::Node::new(accesskit::Role::List);
+        node.set_label("Location");
+        node
+    });
+}
+
+/// Back, a piece of a pane's row while the page there lies over another.
+#[component]
+fn DockBack(path: DockPathHandle, test_prefix: String) -> DynamicSegment<ListItem> {
+    let DockPathHandle { back, go_back, .. } = path;
+    let height = piece_height(|| false);
+    view! {
+        <Show value={move || back.with(Option::is_some)}>
+            <PieceButton
+                named={format!("{test_prefix}.back")}
+                label={back_label(back)}
+                glyph=ICON_ARROW_LEFT
+                height
+                on_click={go_back}
+            />
+        </Show>
+    }
+}
+
+/// The places above the page a pane shows, before its name, where the row, as wide as `size`, has
+/// room for them.
+#[component]
+fn DockPlaces(
+    path: DockPathHandle,
+    size: ReadSignal<Vec2>,
+    test_prefix: String,
+) -> DynamicSegment<ListItem> {
+    let DockPathHandle { places, go_to, .. } = path;
+    let width = create_memo(move || size.get().x);
+    let roomy = create_memo(move || width.get() >= ROOMY_BAR);
+    let shown = create_memo(move || {
+        let places = roomy.get().then(|| places.call(()))?;
+        (!places.is_empty()).then_some(places)
+    });
+    view! {
+        <Dynamic value={shown} fallback=()>|places: Vec<DockPathPlace>| {
+            let test_prefix = test_prefix.clone();
+            view! {
+                <ListItem shrink=1.0 max={move || width.get() * PLACES_SHARE}>
+                    <DockPlaceRow places go_to test_prefix />
+                </ListItem>
+            }
+        }</Dynamic>
+    }
+}
+
+/// The last of `places` by name, and those before them in a menu.
+#[component]
+fn DockPlaceRow(places: Vec<DockPathPlace>, go_to: Callback<usize>, test_prefix: String) -> NodeId {
+    is_location();
+    let named = places.len().saturating_sub(PLACES_NAMED);
+    let before: Vec<MenuNode> = places[..named]
+        .iter()
+        .enumerate()
+        .map(|(at, place)| {
+            let go = Action::new(format!("{at}"), place.title.clone(), move || go_to.call(at));
+            MenuNode::action(&go.glyph(place.icon).detached())
+        })
+        .collect();
+    let test_prefix = format!("{test_prefix}.place");
+    let more = (named > 0).then(|| {
+        let menu = create_memo(move || before.clone());
+        view! {
+            <PieceMenu
+                label="Places above"
+                glyph=ICON_ELLIPSIS
+                menu
+                height={piece_height(|| false)}
+                id={test_prefix.clone()}
+            />
+        }
+    });
+    let last = view! {
+        <Interactive capture_presses=true>
+            <Pane
+                material=Material::Chrome
+                height={piece_height(|| false)}
+                padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}
+                align={Align2::new(Align::Stretch, Align::Center)}
+            >
+                <AtPlace place=Place::Title>||
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+                        <ForEach value={(named..places.len()).collect::<Vec<_>>()}>|at: usize| {
+                            let (title, named) = (places[at].title.clone(), format!("{test_prefix}.{at}"));
+                            view! {
+                                <ListItem shrink=1.0>
+                                    <Pressable
+                                        @test_id={named}
+                                        label={title.clone()}
+                                        radius=Radius::Xs
+                                        on_click={move || go_to.call(at)}
+                                    >|handle: unstyled::ButtonHandle|
+                                        <DockPlaceName handle />
+                                    </Pressable>
+                                </ListItem>
+                                <Text color=TextColor::Muted>"/"</Text>
+                            }
+                        }</ForEach>
+                    </List>
+                </AtPlace>
+            </Pane>
+        </Interactive>
+    };
+    view! {
+        <List direction=Direction::Horizontal spacing=GAP>
+            {more}
+            <ListItem shrink=1.0>{last}</ListItem>
+        </List>
+    }
+}
+
+#[component]
+fn DockPlaceName(handle: unstyled::ButtonHandle) -> NodeId {
+    let unstyled::ButtonHandle {
+        hovered,
+        focused,
+        label,
+        ..
+    } = handle;
+    view! {
+        <Text
+            color=TextColor::Muted
+            underline={move || hovered.get() || focused.get()}
+            overflow=Overflow::Ellipsis
+        >
+            {label}
+        </Text>
     }
 }
 
@@ -1173,7 +1336,14 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
                 />
             </ListItem>
             <Show value={clipped}>
-                <AllTabs direction menu corners id={all_tabs.clone()} />
+                <PieceMenu
+                    label="All tabs"
+                    glyph=ICON_CHEVRON_DOWN
+                    menu
+                    corners
+                    height={rest_height(direction)}
+                    id={all_tabs.clone()}
+                />
             </Show>
         </List>
     }
@@ -1212,12 +1382,14 @@ fn StripCuts(direction: Direction, position: Signal<Option<ScrollPosition>>) -> 
     }
 }
 
-/// The menu a clipped strip ends in.
+/// A menu of a bar, a piece of it.
 #[component]
-fn AllTabs(
-    direction: Direction,
+fn PieceMenu(
+    label: &'static str,
+    glyph: Glyph,
     menu: Memo<Vec<MenuNode>>,
-    corners: Memo<CornerSet>,
+    #[prop(default = CornerSet::NONE)] corners: Prop<CornerSet>,
+    height: Prop<Length>,
     id: String,
 ) -> NodeId {
     let items = view! {
@@ -1228,11 +1400,11 @@ fn AllTabs(
             <List spacing=Space::None>
                 <PieceButton
                     named={id}
-                    label="All tabs"
-                    glyph=ICON_CHEVRON_DOWN
+                    label
+                    glyph
                     opens=unstyled::Opens::Menu
                     corners
-                    height={rest_height(direction)}
+                    height
                 />
                 <unstyled::MenuPopup>|popup: PopupHandle|
                     <MenuFace popup />
@@ -1312,7 +1484,7 @@ fn DockEnd(
 #[component]
 fn PieceButton(
     named: String,
-    label: &'static str,
+    label: Prop<String>,
     glyph: Glyph,
     #[prop(default = Material::Chrome)] material: Material,
     opens: Option<unstyled::Opens>,

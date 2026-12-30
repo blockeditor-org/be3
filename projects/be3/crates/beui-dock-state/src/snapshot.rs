@@ -58,7 +58,7 @@ impl DockState {
                             let group = self.group(*group)?;
                             Some(DockSpecEntry::Group {
                                 key: group.key.clone(),
-                                pinned: group.pinned,
+                                kind: group.kind,
                                 root: Box::new(self.spec_node(&group.root)),
                             })
                         }
@@ -159,14 +159,14 @@ impl DockState {
                     .iter()
                     .map(|entry| match entry {
                         DockSpecEntry::Tab(tab) => Entry::Tab(*tab),
-                        DockSpecEntry::Group { key, pinned, root } => {
+                        DockSpecEntry::Group { key, kind, root } => {
                             let root = self.restore_node(root);
                             let group = GroupId(self.mint());
                             let key = self.named(key);
                             self.groups.push(Group {
                                 id: group,
                                 root,
-                                pinned: *pinned,
+                                kind: *kind,
                                 key,
                             });
                             Entry::Group(group)

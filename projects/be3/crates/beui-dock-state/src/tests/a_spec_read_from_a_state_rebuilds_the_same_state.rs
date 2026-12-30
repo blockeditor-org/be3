@@ -15,7 +15,7 @@ fn a_spec_read_from_a_state_rebuilds_the_same_state() {
             DockSpecEntry::Tab(TabId::new(1)),
             DockSpecEntry::Group {
                 key: "nested".to_owned(),
-                pinned: true,
+                kind: DockGroupKind::Pinned,
                 root: Box::new(inner),
             },
         ],

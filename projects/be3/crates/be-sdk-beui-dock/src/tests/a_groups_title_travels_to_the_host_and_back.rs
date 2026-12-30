@@ -5,7 +5,7 @@ use beui::dock::DockDeclaredGroup;
 fn a_groups_title_travels_to_the_host_and_back() {
     let group = DockSpecEntry::Group {
         key: "notes".to_owned(),
-        pinned: true,
+        kind: DockGroupKind::Pinned,
         root: Box::new(DockSpecNode::Pane(pane("inner", vec![tab(5)]))),
     };
     let main = DockSpecNode::Pane(pane("main", vec![group]));

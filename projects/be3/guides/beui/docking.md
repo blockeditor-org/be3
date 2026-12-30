@@ -400,8 +400,22 @@ them all. The menu of a tab says "tab" for the tab (Add next tab to this tab, Cl
 one inside a tab "document" (Close document), and Separate documents makes each a tab. A tab the
 code starts to declare is a tab of its own after the one its neighbour is in, unless its
 `DockTab opens_in` names a document that is open: then it goes in that one's tab, after it
-(`DockOpensIn::After`), as the workspace has the documents that links open, or in a side pane at its
-right (`Beside`), as it has a document's history. It counts only as the tab is added.
+(`DockOpensIn::After`), as the workspace has the documents that links open, in a side pane at its
+right (`Beside`), as it has a document's history, or over it (`Over`). It counts only as the tab is added.
+
+**Pages over one another.** A tab that opens `Over` another is a page in the same document: the two lie in a group of
+kind `DockGroupKind::Pages`, whose one bare pane runs from the bottom page to the top (`beui-dock-state/src/pages.rs`).
+The page shown stands for all of them in every bar, count and switcher (`DockState::stands_for`), and Back shows the one
+beneath: a stacked dock goes to the opener as from any page, a pane (`DockState::pane_back`) to the opener if that is a
+page of the same tab, else to the page beneath. The two differ after a link elsewhere opened the page. Pages gone back
+from stay in the state (`left_pages`) and the host asks each one's `on_close` once, from the top; closing the tab closes
+every page, so it is closable only if all are. A page laid over the one with the keyboard takes it, and Back returns it.
+Back is a button of the pane's row, named after where it goes, the `dock.back` action (Alt+Left, which text and
+programs keep for themselves, projects/be3/guides/beui_keyboard.md) and the mouse's back button over the pane.
+
+The places above a page are the pages beneath it, or what its `DockTab path` says, each a `DockPathPlace`: a pick then
+calls `on_path` with its index. A row of `ROOMY_BAR` or wider shows them before the tabs, the last two by name and the others in a menu,
+and the switcher starts with them. They are read only where one of those shows. beui-demo's Dock pages page has both.
 
 ## Dragging, groups and locks
 

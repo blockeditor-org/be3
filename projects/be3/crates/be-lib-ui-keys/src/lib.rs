@@ -318,6 +318,14 @@ impl Modifiers {
 }
 
 impl KeyPress {
+    /// Whether it moves by a word where text is typed (Alt+Left and Alt+Right).
+    pub fn moves_by_word(self) -> bool {
+        let Modifiers {
+            alt, ctrl, logo, ..
+        } = self.modifiers;
+        alt && !ctrl && !logo && matches!(self.key, Key::ArrowLeft | Key::ArrowRight)
+    }
+
     pub const fn down(key: Key, modifiers: Modifiers) -> Self {
         Self {
             key,

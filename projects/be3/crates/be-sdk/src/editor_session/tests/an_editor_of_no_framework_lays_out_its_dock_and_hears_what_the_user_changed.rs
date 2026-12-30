@@ -36,6 +36,7 @@ impl Documents {
             closable: true,
             adds: false,
             back_closes: true,
+            path: Vec::new(),
             unread: 0,
             group: None,
             notice: None,

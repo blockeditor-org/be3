@@ -311,8 +311,8 @@ impl DockState {
         loop {
             let (leaf, _) = self.locate(entry)?;
             match self.tree_of(leaf)? {
-                Tree::Group(group) if self.is_pinned(group) => entry = Entry::Group(group),
-                Tree::Group(group) => return Some((group, leaf)),
+                Tree::Group(group) if self.holds_documents(group) => return Some((group, leaf)),
+                Tree::Group(group) => entry = Entry::Group(group),
                 Tree::Surface(_) => return None,
             }
         }
