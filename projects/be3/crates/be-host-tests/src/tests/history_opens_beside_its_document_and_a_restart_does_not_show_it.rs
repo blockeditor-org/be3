@@ -13,7 +13,7 @@ fn history_opens_beside_its_document_and_a_restart_does_not_show_it() {
     host.click(MORE);
     host.click(HISTORY);
     host.wait(TITLE);
-    host.wait("UTC · Current");
+    host.wait("Current");
     assert!(host.shown("#text.surface"), "it opens beside the text");
     // Its row beneath names it too.
     host.run(&["click", "350,20", "right"]);

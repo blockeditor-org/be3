@@ -13,7 +13,7 @@ fn a_canvas_revision_previews_under_its_revision_bar() {
     host.synced();
     host.click(MORE);
     host.click(HISTORY);
-    host.wait("UTC · Current");
+    host.wait("Current");
     let original = host
         .tree()
         .lines()

@@ -25,6 +25,7 @@ fn revision(commit: u8, seconds: i64) -> Revision {
         commit: [commit; 32],
         time: 1_800_000_000_000 + seconds * 1_000,
         current: true,
+        name: None,
     }
 }
 

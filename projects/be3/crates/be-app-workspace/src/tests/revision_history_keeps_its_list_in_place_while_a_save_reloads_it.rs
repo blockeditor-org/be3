@@ -44,6 +44,7 @@ fn revision_history_keeps_its_list_in_place_while_a_save_reloads_it() {
             commit: [1; 32],
             time: 1_800_000_000_000,
             current: true,
+            name: None,
         }])),
     );
     fixture.settle();
@@ -70,11 +71,13 @@ fn revision_history_keeps_its_list_in_place_while_a_save_reloads_it() {
                 commit: [2; 32],
                 time: 1_800_000_001_000,
                 current: true,
+                name: None,
             },
             Revision {
                 commit: [1; 32],
                 time: 1_800_000_000_000,
                 current: false,
+                name: None,
             },
         ])),
     );

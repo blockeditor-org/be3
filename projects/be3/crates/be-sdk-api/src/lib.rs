@@ -4048,12 +4048,14 @@ pub mod host_services {
 
     /// A saved revision of a block: its commit, when it was saved in
     /// milliseconds since the epoch, and whether it is the block's head.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct Revision {
         pub commit: CommitId,
         pub time: i64,
         pub current: bool,
+        /// What it is called, if it was kept under a name.
+        pub name: Option<String>,
     }
 
     /// A block's revisions as listed for an editor (`list-revisions`): `whole`,

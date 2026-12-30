@@ -8,6 +8,7 @@ fn revision(commit: u8, time: i64, current: bool) -> Revision {
         commit: [commit; 32],
         time,
         current,
+        name: None,
     }
 }
 
