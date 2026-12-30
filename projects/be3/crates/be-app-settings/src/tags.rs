@@ -81,22 +81,20 @@ pub fn TagsView(editor: Editor) -> NodeId {
                     <TagRow editor={editor} tag={tag} />
                 </ForEach>
                 <SettingsRow label="New tag">||
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <TextInput
-                            value={Binding::new(name, move |text: String| name.set(text))}
-                            placeholder="Name"
-                            disabled={move || !editable.get()}
-                            @test_id={"tags.new-name"}
-                        />
-                        <Button
-                            icon_only=true
-                            glyph=ICON_PLUS
-                            label="Add tag"
-                            disabled={move || !editable.get() || name.with(|name| name.trim().is_empty())}
-                            @test_id={"tags.add"}
-                            on_click={add}
-                        />
-                    </List>
+                    <TextInput
+                        value={Binding::new(name, move |text: String| name.set(text))}
+                        placeholder="Name"
+                        disabled={move || !editable.get()}
+                        @test_id={"tags.new-name"}
+                    />
+                    <Button
+                        icon_only=true
+                        glyph=ICON_PLUS
+                        label="Add tag"
+                        disabled={move || !editable.get() || name.with(|name| name.trim().is_empty())}
+                        @test_id={"tags.add"}
+                        on_click={add}
+                    />
                 </SettingsRow>
             </Section>
         </Page>
