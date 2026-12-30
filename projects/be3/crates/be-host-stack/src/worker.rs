@@ -4914,8 +4914,12 @@ pub(super) fn set_unreadable(shared: &Arc<Mutex<Shared>>, block: Uuid, status: O
     let unread = status.and_then(|status| Some((status, status.unreadable.as_ref()?)));
     let changed = match unread {
         Some((status, why)) => {
+            let lost = status.gone || status.misread == Some(Misread::Damaged);
             // The rest of it is well, so it is not to be deleted for that.
-            let unsent = (held.peer.as_ref()).is_some_and(|peer| peer.edits_damaged(block));
+            let unsent = held.peer.as_ref().is_some_and(|peer| {
+                let waits = |head| lost && peer.pending_commits(block).contains(&head);
+                peer.edits_damaged(block) || status.head.is_some_and(waits)
+            });
             let told = if unsent {
                 be_block_content::CHANGES_DAMAGED
             } else if status.gone && status.head.is_none() {
@@ -4926,7 +4930,7 @@ pub(super) fn set_unreadable(shared: &Arc<Mutex<Shared>>, block: Uuid, status: O
             let now = Unopened {
                 told: told.to_owned(),
                 damaged: status.misread == Some(Misread::Damaged) && !unsent,
-                gone: status.gone,
+                gone: status.gone && !unsent,
             };
             let changed = held.unreadable.insert(block, now.clone()) != Some(now);
             if changed {

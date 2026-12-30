@@ -377,6 +377,7 @@ mod a_summary_that_does_not_read_is_listed_again_from_the_server;
 mod a_tail_the_server_makes_up_after_a_proof_path_is_not_kept;
 mod a_tail_the_server_makes_up_is_refused;
 mod a_transfer_ends_with_its_connection_lost_or_closed;
+mod a_waiting_commit_that_does_not_read_is_offered_to_discard;
 mod a_watched_folder_gaining_thousands_of_children_writes_in_proportion_to_them;
 mod a_workspace_made_offline_reaches_the_server_with_its_keys;
 mod a_workspace_not_kept_for_offline_use_is_forgotten_but_its_unsent_edits_stay;
@@ -925,7 +926,49 @@ impl Counting {
     }
 }
 
-async fn text(peer: &Peer<MemoryStore>, block: Uuid) -> String {
+/// A store whose copies of some objects are damaged.
+#[derive(Clone)]
+struct Damaged {
+    store: MemoryStore,
+    objects: Vec<Hash>,
+}
+
+impl Damaged {
+    fn of(store: MemoryStore, objects: impl IntoIterator<Item = Hash>) -> Self {
+        let objects = objects.into_iter().collect();
+        Self { store, objects }
+    }
+}
+
+impl ObjectStore for Damaged {
+    fn put(&self, bytes: &[u8]) -> Result<Hash, StoreError> {
+        self.store.put(bytes)
+    }
+
+    fn get(&self, hash: Hash) -> Result<Option<Vec<u8>>, StoreError> {
+        let mut bytes = self.store.get(hash)?;
+        if self.objects.contains(&hash)
+            && let Some(last) = bytes.as_mut().and_then(|bytes| bytes.last_mut())
+        {
+            *last ^= 1;
+        }
+        Ok(bytes)
+    }
+
+    fn has(&self, hash: Hash) -> Result<bool, StoreError> {
+        self.store.has(hash)
+    }
+
+    fn remove(&self, hash: Hash) -> Result<(), StoreError> {
+        self.store.remove(hash)
+    }
+
+    fn identity(&self) -> Option<Vec<u8>> {
+        self.store.identity()
+    }
+}
+
+async fn text<S: ObjectStore>(peer: &Peer<S>, block: Uuid) -> String {
     let opened = peer
         .open::<be_type_text::TextContent>(block)
         .await
@@ -1722,7 +1765,7 @@ async fn made_offline<C: BlockContent>(
 
 /// Discards what `peer` lists as not sent of `block` for what it is listed for, or as damaged where
 /// it is not listed: the blocks anything went of.
-fn discard_listed(peer: &Peer<MemoryStore>, block: Uuid) -> Vec<Uuid> {
+fn discard_listed<S: ObjectStore>(peer: &Peer<S>, block: Uuid) -> Vec<Uuid> {
     let mut listed = peer.unsent().into_iter();
     let listed = listed.find(|unsent| unsent.block == block);
     let shown = listed.map_or(Some(crate::Unsendable::Damaged), |unsent| unsent.refused);

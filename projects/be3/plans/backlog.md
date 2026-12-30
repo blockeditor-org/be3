@@ -260,9 +260,6 @@ Read in the code, not seen.
   is right. Done when: such a block is reset, its name taken from the server's copy of the metadata
   where that opens and the person told where it doesn't, and it is joined, opened offline and saved
   again, with a test for each caller above.
-- **A block whose first commit waits damaged can't be reset.** The server doesn't have the block
-  yet, and the commit that would make it there does not open, so a blank over it has nothing to go
-  on. Done when: its reset makes the block with the blank, or it is let go of and that is said.
 - **A merge of branches may take the wrong base.** Read, not seen: where `common_ancestor`
   (projects/be3/crates/be-host-stack/src/version.rs) can't reach the commit two heads share, as in a
   history that was thinned, the merge goes by the branch's `parent` as if it were that commit, and
