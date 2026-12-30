@@ -14,7 +14,7 @@ fn revision_history_previews_and_restores_a_text_file() {
     host.synced();
     host.click(MORE);
     host.click(HISTORY);
-    host.wait("UTC · Current");
+    host.wait("Current");
     let original = host
         .tree()
         .lines()

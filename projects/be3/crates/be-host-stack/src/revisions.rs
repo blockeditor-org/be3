@@ -1,9 +1,10 @@
+use std::collections::HashSet;
 use std::sync::{Arc, PoisonError};
 
 use std::sync::Mutex;
 
 use be_block_client::{ClientError, Peer};
-use be_block_commit::CommitId;
+use be_block_commit::{CommitId, CommitKind};
 use be_block_content::unopened;
 use be_block_protocol::BlockSummary;
 use be_sdk_api::Revision;
@@ -333,7 +334,27 @@ async fn history(peer: &Arc<Peer<Store>>, block: Uuid) -> Result<Vec<Revision>, 
             kept.push((commit, loaded.time));
         }
     }
-    Ok(listed(&server, &kept, peer.local_head(block)))
+    let mut revisions = listed(&server, &kept, peer.local_head(block));
+    // A commit's name is sealed in it. The server prunes none that has one, so only those it keeps
+    // so are read, once each: they stay on this device.
+    let pinned: HashSet<_> = (server.iter().filter(|entry| entry.pinned))
+        .map(|entry| entry.commit)
+        .chain(kept.iter().map(|(commit, _)| *commit))
+        .map(|commit| *commit.hash().as_bytes())
+        .collect();
+    let named = revisions
+        .iter_mut()
+        .filter(|revision| pinned.contains(&revision.commit))
+        .map(async |revision| {
+            let commit = CommitId::from_hash(be_lib_parts::Hash::from_bytes(revision.commit));
+            if let Ok(commit) = peer.load_reached(commit).await
+                && let CommitKind::Bookmark(name) = commit.kind
+            {
+                revision.name = Some(name).filter(|name| !name.is_empty());
+            }
+        });
+    futures_util::future::join_all(named).await;
+    Ok(revisions)
 }
 
 /// A block's version history to show: the server's (`server`), and the commits this device
@@ -361,6 +382,7 @@ pub(crate) fn listed(
             commit: *entry.commit.hash().as_bytes(),
             time: entry.time,
             current: is_current(entry.commit, entry.head),
+            name: None,
         })
         .collect();
     for (commit, time) in kept {
@@ -374,6 +396,7 @@ pub(crate) fn listed(
                     commit: id,
                     time: *time,
                     current: is_current(*commit, false),
+                    name: None,
                 },
             );
         }

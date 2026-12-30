@@ -26,6 +26,7 @@ fn revision_history_previews_a_file_on_a_phone() {
             commit: [4; 32],
             time: 1_800_000_000_000,
             current: true,
+            name: None,
         }])),
     );
     fixture.settle();

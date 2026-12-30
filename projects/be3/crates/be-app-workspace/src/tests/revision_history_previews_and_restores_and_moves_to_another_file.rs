@@ -59,16 +59,19 @@ fn revision_history_previews_and_restores_and_moves_to_another_file() {
                 commit: [2; 32],
                 time: 1_800_000_001_000,
                 current: true,
+                name: None,
             },
             Revision {
                 commit: [1; 32],
                 time: 1_800_000_000_000,
                 current: false,
+                name: Some("Before restoring".to_owned()),
             },
         ])),
     );
     fixture.settle();
     assert!(fixture.says("Current"));
+    assert!(fixture.says("Before restoring"));
     fixture
         .test
         .snapshot("revision_history_lists_the_active_files_revisions");
