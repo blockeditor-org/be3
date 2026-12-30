@@ -13,13 +13,16 @@ path = "src/main.rs"
 
 [dependencies]
 be-lib-build-id = { path = "../be-lib-build-id" }
+be-lib-prompt = { path = "../../../monorepo/crates/be-lib-prompt" }
 be-lib-sha256 = { path = "../../../monorepo/crates/be-lib-sha256" }
 be-lib-window-system = { path = "../be-lib-window-system" }
+be-tool-build-helper-protocol = { path = "../be-tool-build-helper-protocol" }
 beui = { path = "../beui" }
 beui-host = { path = "../beui-host" }
 beui-host-window = { path = "../beui-host-window" }
 comrak.workspace = true
 image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }
+serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 url.workspace = true
 

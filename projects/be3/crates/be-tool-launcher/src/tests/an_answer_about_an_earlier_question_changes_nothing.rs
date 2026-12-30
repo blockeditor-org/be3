@@ -7,7 +7,7 @@ fn an_answer_about_an_earlier_question_changes_nothing() {
     });
     phone.test.tap(button(App::Host, "install"));
     phone.asked();
-    let earlier = phone.session;
+    let earlier = phone.questions;
     phone.test.tap(button(App::Host, "install"));
     phone.asked();
 

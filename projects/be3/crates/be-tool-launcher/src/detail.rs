@@ -3,7 +3,8 @@ use beui::icons::{ICON_EXTERNAL_LINK, ICON_GIT_COMMIT_HORIZONTAL, ICON_REFRESH_C
 use beui::reactive::*;
 use beui::styled::*;
 
-use crate::github::{Entry, InlineComment, Person, PullRequest, State, Tone};
+use crate::commits::{BuildCard, BuildNote, InstallCommit};
+use crate::github::{Entry, InlineComment, Person, PullRequest, State, Tone, short};
 use crate::markdown::Block;
 use crate::model::{Loaded, Model, is_web};
 use crate::time::{now, relative};
@@ -21,13 +22,17 @@ const BULLET_INDENT: Space = Space::Md;
 const EVENT_INDENT: Space = Space::Lg;
 
 #[derive(Clone, Copy)]
-struct Shown(u64);
+struct Shown {
+    number: u64,
+    fork: bool,
+}
 
 #[component]
 pub(crate) fn Detail(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
-    provide_context(Shown(
-        pull_request.with_untracked(|pull_request| pull_request.number),
-    ));
+    provide_context(pull_request.with_untracked(|pull_request| Shown {
+        number: pull_request.number,
+        fork: pull_request.fork,
+    }));
     let timeline = model.timeline(&pull_request.get_untracked());
     let loading = create_memo(move || timeline.get() == Loaded::Loading);
     let error = create_memo(move || match timeline.get() {
@@ -86,6 +91,7 @@ fn Head(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
         )
     });
     let labels = create_memo(move || pull_request.get().labels);
+    let from_fork = create_memo(move || pull_request.with(|pull_request| pull_request.fork));
     let open = move || model.open(&pull_request.get_untracked().url);
     let refresh = move || model.refresh_timeline(&pull_request.get_untracked());
     view! {
@@ -102,6 +108,15 @@ fn Head(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
                     <Labels labels={labels} />
                 </Show>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <Show value={move || !from_fork.get()}>
+                        <InstallCommit
+                            model
+                            commit={move || pull_request.with(|shown| shown.head.clone())}
+                            title={move || {
+                                pull_request.with(|shown| format!("#{} {}", shown.number, shown.title))
+                            }}
+                        />
+                    </Show>
                     <Button label="Open on GitHub" glyph=ICON_EXTERNAL_LINK on_click={open} />
                     <Spacer />
                     <Button
@@ -111,6 +126,17 @@ fn Head(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
                         on_click={refresh}
                     />
                 </List>
+                <Show
+                    value={from_fork}
+                    fallback={move || view! {
+                        <BuildNote model />
+                    }}
+                >
+                    <Text style=TextStyle::CAPTION>
+                        {"Its branch is in a fork, and only the commits of this repository's own branches are built."}
+                    </Text>
+                </Show>
+                <BuildCard model />
             </List>
         </Frame>
     }
@@ -161,7 +187,7 @@ fn TimelineEntry(model: Model, entry: Memo<Option<Entry>>) -> NodeId {
                         <CommentCard model={model} author verb tone when url body inline />
                     },
                     Entry::Commit { sha, message } => view! {
-                        <CommitRow sha message />
+                        <CommitRow model sha message />
                     },
                     Entry::Event { actor, text, when } => view! {
                         <EventRow actor text when />
@@ -255,17 +281,22 @@ fn InlineCommentView(model: Model, comment: InlineComment) -> NodeId {
 }
 
 #[component]
-fn CommitRow(sha: String, message: String) -> NodeId {
+fn CommitRow(model: Model, sha: String, message: String) -> NodeId {
+    let built = use_context::<Shown>().is_some_and(|shown| !shown.fork);
+    let (hash, title) = (short(&sha).to_owned(), message.clone());
     view! {
         <Frame padding={Padding::symmetric(EVENT_INDENT, Space::Xs2)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Text color=TextColor::Muted align=TextAlign::Center>
                     <Icon glyph=ICON_GIT_COMMIT_HORIZONTAL />
                 </Text>
-                <Text style=TextStyle::CODE color=TextColor::Muted>{sha}</Text>
+                <Text style=TextStyle::CODE color=TextColor::Muted>{hash}</Text>
                 <ListItem grow=1.0>
                     <Text style=TextStyle::CAPTION>{message}</Text>
                 </ListItem>
+                {built.then(|| view! {
+                    <InstallCommit model commit={sha} title plain=true />
+                })}
             </List>
         </Frame>
     }
@@ -433,7 +464,7 @@ fn WebImage(model: Model, url: String, alt: String) -> NodeId {
     };
     let shown = use_context::<Shown>();
     let enlarge = move || {
-        if let Some(Shown(number)) = shown {
+        if let Some(Shown { number, .. }) = shown {
             model.view_image(number, &url);
         }
     };

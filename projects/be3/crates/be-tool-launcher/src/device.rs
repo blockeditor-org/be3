@@ -5,10 +5,14 @@ pub(crate) trait Device: Send + Sync {
     /// The APK `package` is installed from, if it is installed.
     fn apk(&self, package: &str) -> Option<PathBuf>;
 
-    /// Has the device install the APK at `apk`, which must be `package` signed with the launcher's own
-    /// key, instead of what it was asked for before. `apps::Event::Asked` names the session it asks
-    /// the person in, and the `apps::Event::Answered` of that session says what came of it.
-    fn install(&self, apk: &Path, package: &str) -> Result<(), String>;
+    /// Has the device install the APK at `apk`, which must be `package` signed with `certificate`,
+    /// or as the launcher is where that is empty, instead of what it was asked for before.
+    /// `apps::Event::Asked` numbers the question, and the `apps::Event::Answered` of that number says
+    /// what came of it.
+    fn install(&self, apk: &Path, package: &str, certificate: &str) -> Result<(), String>;
+
+    /// Has the device remove `package`, as [`Device::install`] installs.
+    fn uninstall(&self, package: &str) -> Result<(), String>;
 
     fn open(&self, package: &str) -> Result<(), String>;
 
@@ -28,7 +32,11 @@ impl Device for Desktop {
         None
     }
 
-    fn install(&self, _apk: &Path, _package: &str) -> Result<(), String> {
+    fn install(&self, _apk: &Path, _package: &str, _certificate: &str) -> Result<(), String> {
+        Err(ONLY_ON_ANDROID.to_owned())
+    }
+
+    fn uninstall(&self, _package: &str) -> Result<(), String> {
         Err(ONLY_ON_ANDROID.to_owned())
     }
 
