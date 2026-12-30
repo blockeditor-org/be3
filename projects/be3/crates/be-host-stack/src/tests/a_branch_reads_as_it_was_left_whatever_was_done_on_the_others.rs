@@ -565,17 +565,6 @@ impl Walk {
                 && texts.is_none_or(|texts| *texts == reads)
         });
         for (name, change) in &held.changes {
-            eprintln!(
-                "ROWS {name} {change:?} {:?} {:?}",
-                with_shared(|s| version_status(s, checkout).map(|s| (
-                    s.branches
-                        .iter()
-                        .map(|b| (b.name.clone(), b.unsaved))
-                        .collect::<Vec<_>>(),
-                    s.changes.len()
-                ))),
-                with_shared(|s| checkout_state(s, checkout))
-            );
             let (Some(texts), Some(on), Some(holds)) = (&change.texts, &change.on, change.held)
             else {
                 continue;

@@ -1327,7 +1327,7 @@ fn version_status(shared: &Shared, block: Uuid) -> Option<&be_sdk_api::VersionSt
 
 fn settled(shared: &Shared, block: Uuid) -> bool {
     version_status(shared, block).is_some_and(|status| !status.busy)
-        && checkout_state(shared, block).is_none_or(|state| state.writing.is_none())
+        && checkout_state(shared, block).is_none_or(|state| !state.unwritten())
 }
 
 fn checkout_state(shared: &Shared, block: Uuid) -> Option<be_block_repository::Checkout> {

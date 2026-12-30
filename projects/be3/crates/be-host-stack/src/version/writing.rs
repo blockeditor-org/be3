@@ -47,6 +47,14 @@ struct Content {
 }
 
 impl Content {
+    async fn of(context: &Context<'_>, block: Uuid, told: &Manifest) -> Result<Self, String> {
+        let own = context.peer.sealed_for(block, told.clone()).await;
+        Ok(Self {
+            told: told.clone(),
+            own: own.map_err(failed)?,
+        })
+    }
+
     fn is(&self, held: &Manifest) -> bool {
         *held == self.told || *held == self.own
     }
@@ -109,9 +117,10 @@ pub(super) async fn write_blocks(
             contents: Vec::new(),
             since,
         };
-        if over.entries.is_empty() {
+        if !here.contains_key(&local) {
+            // One deleted or moved out as the blocks are written comes back too.
             create(context, block, entry.content_type, parent, metadata.clone()).await?;
-        } else {
+        } else if !over.entries.is_empty() {
             let at = with_graph(context.shared, |graph| graph.get(block)?.parent);
             let placed = over.entries.iter().map(|entry| match entry.parent {
                 Some(parent) => BlockParent::Block(
@@ -149,11 +158,44 @@ pub(super) async fn write_blocks(
         }
     }
     for (local, block) in &here {
-        if !target.entries.contains_key(local) {
-            set_parent(context, *block, BlockParent::Detached).await?;
+        if target.entries.contains_key(local) {
+            continue;
         }
+        let entries = over.iter().filter_map(|tree| tree.entries.get(local));
+        // What someone typed since stays, as an added block.
+        let parent = match edited(context, state, *block, entries.collect()).await? {
+            true => BlockParent::Block(target.root.map_or(checkout, real_of)),
+            false => BlockParent::Detached,
+        };
+        set_parent(context, *block, parent).await?;
     }
     Ok((heads, real))
+}
+
+/// Whether `block` was edited since it read as one of `entries`.
+async fn edited(
+    context: &Context<'_>,
+    state: &Checkout,
+    block: Uuid,
+    entries: Vec<&Entry>,
+) -> Result<bool, String> {
+    let head = match context.peer.pending_commits(block).last() {
+        Some(unsent) => Some(*unsent),
+        None => head_here(context.peer, block).await?,
+    };
+    let Some(head) = head.filter(|head| state.clean.get(&block) != Some(head)) else {
+        return Ok(false);
+    };
+    let held = context.peer.load_head(block, head).await.map_err(failed)?;
+    for content in entries.iter().filter_map(|entry| entry.content.as_ref()) {
+        if Content::of(context, block, content)
+            .await?
+            .is(&held.manifest)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn placement_order(tree: &Tree) -> Vec<Uuid> {
@@ -179,14 +221,8 @@ async fn write_block(
     wanted: Wanted<'_>,
     mut over: Over<'_>,
 ) -> Result<Option<CommitId>, String> {
-    let peer = std::sync::Arc::clone(context.peer);
-    let content = async |told: &Manifest| {
-        let own = peer.sealed_for(block, told.clone()).await.map_err(failed)?;
-        let told = told.clone();
-        Ok::<_, String>(Content { told, own })
-    };
     let to = match &wanted.manifest {
-        Some(manifest) => Some(content(manifest).await?),
+        Some(manifest) => Some(Content::of(context, block, manifest).await?),
         None => None,
     };
     for told in over
@@ -194,7 +230,7 @@ async fn write_block(
         .iter()
         .filter_map(|entry| entry.content.as_ref())
     {
-        over.contents.push(content(told).await?);
+        over.contents.push(Content::of(context, block, told).await?);
     }
     let over = &over;
     let defined = |held: &Entries| defined(&wanted.metadata.defined, over, held);

@@ -2134,6 +2134,7 @@ impl Session<'_> {
                     replicas: Reach::Here(&mut *self.replicas),
                 },
                 due,
+                |block| self.served.holds_block(block),
             )
             .await;
         // A status whose inputs change is computed again at once; one that failed for want of
