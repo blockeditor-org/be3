@@ -2,10 +2,7 @@ use super::*;
 
 #[test]
 fn a_wav_decodes_to_its_frames_in_tenths_of_a_second() {
-    let track = Track {
-        media_type: "audio/wav".to_owned(),
-        bytes: wav(2000).into(),
-    };
+    let track = wav(2000).into();
     let mut decoding = Decoding::open(&track).expect("a WAV opens");
     assert_eq!(
         decoding.format,

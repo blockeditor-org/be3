@@ -131,13 +131,10 @@ fn Track(editor: Editor) -> NodeId {
             return;
         };
         if loaded.get() != Some(revision) {
-            let Ok(media_type) = audio.read(|audio| audio.header().media_type.clone()) else {
-                return;
-            };
             let Ok(bytes) = payload.get_untracked() else {
                 return;
             };
-            player.load(media_type, bytes.to_vec());
+            player.load(bytes.to_vec());
             loaded.set(Some(revision));
         }
         player.toggle();
