@@ -1,4 +1,3 @@
-use be_wasm_schema::Schema;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque, hash_map::Entry},
     error::Error,
@@ -69,8 +68,7 @@ impl BlockParent {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BlockNode {
     pub content_type: Uuid,
     pub author: Uuid,

@@ -15,7 +15,11 @@ fn a_folder_that_does_not_list_a_block_put_back_is_told_of_where_its_list_is_wro
         let lists = |folder| held.graph.get(folder)?.refers_to(orchard);
         lists(attic) == Some(true) && lists(cellar) == Some(false)
     });
-    let shared = with_stack(|stack| std::sync::Arc::clone(&stack.shared)).expect("the stack runs");
+    let (shared, handover) = with_stack(|stack| {
+        let shared = std::sync::Arc::clone(&stack.shared);
+        (shared, std::sync::Arc::clone(&stack.handover))
+    })
+    .expect("the stack runs");
     let peer = with_shared(|held| held.peer.clone())
         .flatten()
         .expect("the stack has a peer");
@@ -30,7 +34,11 @@ fn a_folder_that_does_not_list_a_block_put_back_is_told_of_where_its_list_is_wro
             panic!("no change of a list");
         };
         assert_eq!(block, attic);
-        reply.send(answer);
+        // As the worker answers it, which is heard with its next update.
+        tokio::task::LocalSet::new().block_on(&runtime(), async {
+            let _worker = crate::seen::Worker::enter(&shared, &handover);
+            reply.send(answer);
+        });
     };
     let told = "“Orchard” could not be listed in “Attic” again, though it is there.";
 
