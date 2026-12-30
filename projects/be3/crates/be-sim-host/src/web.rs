@@ -4,11 +4,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
-/// What a host answers a GET with.
+/// What a host answers a request with.
 pub enum Answer {
     Body(Vec<u8>),
     /// A redirect to this URL.
     Redirect(String),
+    /// It wants a token it was not given, as a server's gateway does.
+    Unauthorized,
     NotFound,
 }
 
@@ -51,6 +53,7 @@ impl Web {
             let (status, header, body) = match serve(&format!("{host}{path}")) {
                 Answer::Body(body) => ("200 OK", String::new(), body),
                 Answer::Redirect(to) => ("302 Found", format!("Location: {to}\r\n"), Vec::new()),
+                Answer::Unauthorized => ("401 Unauthorized", String::new(), Vec::new()),
                 Answer::NotFound => ("404 Not Found", String::new(), Vec::new()),
             };
             let head = format!(

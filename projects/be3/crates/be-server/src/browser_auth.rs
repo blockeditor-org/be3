@@ -271,10 +271,9 @@ impl Sessions {
     }
 
     /// Where the sign-in begun with `code` and `secret` stands. A poll sooner than its interval
-    /// is refused with `SlowDown`, and the interval grows by `SLOW_DOWN`. An approved sign-in is
+    /// is refused with `SlowDown`, and the interval grows by `SLOW_DOWN`. One approved or denied is
     /// answered the same until it expires, as the device may not hear an answer (a page frozen
-    /// meanwhile, a connection cut); a denied one is answered once. A wrong secret reads as
-    /// expired.
+    /// meanwhile, a connection cut). A wrong secret reads as expired.
     pub(crate) fn poll(&self, code: &str, secret: &str) -> Result<Polled, ServerError> {
         let mut pending = self.pending.lock().unwrap();
         let now = Instant::now();
@@ -300,7 +299,6 @@ impl Sessions {
         }
         entry.polled = Some(now);
         if entry.denied {
-            pending.remove(code);
             return Ok(Polled::Denied);
         }
         let Some(account) = entry.account else {

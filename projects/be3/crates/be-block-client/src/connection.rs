@@ -371,11 +371,12 @@ impl Connection {
         dial: &be_lib_net::Dial,
     ) -> Result<(Arc<Self>, Authenticated), ClientError> {
         let socket = crate::transport::native::socket(url, Some(dial));
+        let socket = async { socket.await.map_err(ClientError::Disconnected) };
         Self::open(socket, clock, credentials).await
     }
 
     async fn open(
-        opened: impl std::future::Future<Output = Result<(Writer, Reader), String>>,
+        opened: impl std::future::Future<Output = Result<(Writer, Reader), ClientError>>,
         clock: &Clock,
         credentials: &Credentials,
     ) -> Result<(Arc<Self>, Authenticated), ClientError> {
@@ -383,7 +384,7 @@ impl Connection {
             token: credentials.token(),
         };
         let opening = std::pin::pin!(async {
-            let (mut writer, mut reader) = opened.await.map_err(ClientError::Disconnected)?;
+            let (mut writer, mut reader) = opened.await?;
             let signed_in = greet(&mut writer, &mut reader, &greeting).await?;
             Ok::<_, ClientError>((writer, reader, signed_in))
         });

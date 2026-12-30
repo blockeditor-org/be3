@@ -25,9 +25,10 @@ pub(crate) fn spawn(future: impl Future<Output = ()> + Send + 'static) {
     tokio::spawn(future);
 }
 
-pub(crate) async fn connect(url: &str) -> Result<(Writer, Reader), String> {
-    let (writer, reader) = open(url).await?;
-    Ok(match latency()? {
+pub(crate) async fn connect(url: &str) -> Result<(Writer, Reader), crate::ClientError> {
+    let opened = open(url).await.map_err(crate::ClientError::Disconnected)?;
+    let (writer, reader) = opened;
+    Ok(match latency().map_err(crate::ClientError::Disconnected)? {
         Some(latency) => delayed(writer, reader, latency / 2),
         None => (writer, reader),
     })

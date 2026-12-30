@@ -125,6 +125,8 @@ pub const SIGN_IN_TITLE: &str = "Sign in with your browser";
 /// The title of the question the host asks before signing in again to an account whose sign-in
 /// ended (`core-view`'s `reauthenticating`).
 pub const REAUTH_TITLE: &str = "Session expired";
+/// The title of the question of the token a server's gateway wants (`reauthenticating.gateway`).
+pub const GATEWAY_TITLE: &str = "Gateway token needed";
 
 /// The title of the question the host asks before discarding unsaved changes (`core-view`'s
 /// `discarding`).

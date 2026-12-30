@@ -168,8 +168,9 @@ impl StackState {
             reauthenticating: self.reauth.as_ref().map(|reauth| Reauthenticating {
                 key: be_host_stack::accounts::account_key(&reauth.account),
                 name: reauth.account.name.clone(),
-                busy: self.book.signing_in().is_some(),
+                busy: self.signing_in_again(),
                 error: reauth.error.clone(),
+                gateway: reauth.gateway,
             }),
             invitations: self.invitations.root_area(),
             members: self.members.root_area(self.account.id),

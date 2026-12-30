@@ -61,6 +61,11 @@ async fn a_sign_in_is_polled_no_faster_than_its_interval_and_answers_its_approva
         Ok(Polled::Denied)
     ));
     tokio::time::advance(POLL_INTERVAL).await;
+    assert!(
+        matches!(sessions.poll(&denied, &denied_secret), Ok(Polled::Denied)),
+        "a denial whose answer was lost was not answered again"
+    );
+    tokio::time::advance(LIFETIME).await;
     assert!(matches!(
         sessions.poll(&denied, &denied_secret),
         Ok(Polled::Expired)

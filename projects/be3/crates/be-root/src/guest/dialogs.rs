@@ -250,6 +250,60 @@ pub(super) fn ReauthDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
     }
 }
 
+/// The question of the token the gateway in front of an account's server wants, which refused the
+/// one this device holds. Closing it goes on without the server.
+#[component]
+pub(super) fn GatewayDialog(core: Signal<RootView>, done: Callback<Closed>) -> NodeId {
+    let asked = create_memo(move || core.with(|view| view.stack.reauthenticating.clone()));
+    let lead = create_memo(move || {
+        asked.with(|asked| {
+            let name = asked.as_ref().map(|asked| asked.name.as_str());
+            format!(
+                "The server didn’t accept this device’s gateway token for {}. Enter the current one to connect. Until then you can work offline.",
+                name.unwrap_or_default()
+            )
+        })
+    });
+    let error = create_memo(move || asked.with(|asked| asked.as_ref()?.error.clone()));
+    let token = create_signal(String::new());
+    let empty = create_memo(move || token.with(|token| token.trim().is_empty()));
+    let submit = move || {
+        if !empty.get_untracked() {
+            let typed = Password::from(token.get_untracked());
+            token.set(String::new());
+            ask_core(CoreCommand::AuthorizeGateway(Some(typed)));
+        }
+    };
+    view! {
+        <Dialog
+            open=true
+            title=GATEWAY_TITLE
+            id="gateway"
+            actions={vec![
+                DialogAction::cancel("Work offline"),
+                DialogAction::primary("Connect", submit).disabled(empty),
+            ]}
+            on_dismiss={move || done.call(Closed::Dismissed)}
+        >
+            <List spacing=Space::Xl>
+                <Text color=TextColor::Muted>{lead}</Text>
+                <Form on_submit={submit}>
+                    <Field label="Gateway token">
+                        <TextInput
+                            value={token}
+                            label="Gateway token"
+                            kind={InputKind::Password}
+                            focused=true
+                            @test_id="gateway.token"
+                        />
+                    </Field>
+                </Form>
+                <be_root_accounts_ui::ErrorText text={error} />
+            </List>
+        </Dialog>
+    }
+}
+
 /// What the host is, as be-host's About says it: its name, its version, and the build the files
 /// shipped with it say they are of.
 #[component]

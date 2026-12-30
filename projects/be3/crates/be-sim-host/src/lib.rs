@@ -176,11 +176,19 @@ impl Seams {
         Arc::new(self.rounds.clone())
     }
 
-    /// A network of one device's own to the server, through `link` (`Server::link`), on the
-    /// runtime the rounds poll.
+    /// A network of one device's own, to the server through `link` (`Server::link`) and to the hosts
+    /// a test answers for, on the runtime the rounds poll.
     pub fn net_through(&self, link: Arc<be_host_server::testing::Link>) -> be_lib_net::Native {
         let runtime = self.rounds.polled().handle().clone();
-        be_lib_net::Native::dialing(Arc::new(move |_| link.connect()), runtime)
+        let (server, web, connecting) = (self.server.url(), self.web.clone(), runtime.clone());
+        let dial = move |host: &str| {
+            if server.ends_with(host) {
+                link.connect()
+            } else {
+                web.connect(host, &connecting)
+            }
+        };
+        be_lib_net::Native::dialing(Arc::new(dial), runtime)
     }
 
     /// Moves the server's clock, which the rounds poll, on to a time since the host started.

@@ -28,6 +28,8 @@ impl std::fmt::Debug for Session {
 pub struct AccountError {
     pub message: String,
     pub invalid_token: bool,
+    /// The gateway in front of the server refused the token this device holds for it.
+    pub gateway: bool,
 }
 
 impl From<ClientError> for AccountError {
@@ -39,13 +41,16 @@ impl From<ClientError> for AccountError {
                 _
             )
         );
+        let gateway = matches!(error, ClientError::Gateway { token: true });
         let message = match error {
             ClientError::Refused(_, message) => message,
+            ClientError::Gateway { .. } => told(error),
             other => other.to_string(),
         };
         Self {
             message,
             invalid_token,
+            gateway,
         }
     }
 }
@@ -95,9 +100,17 @@ pub struct BrowserLogin {
     pub url: String,
 }
 
+/// A browser sign-in begun at a server.
+#[derive(Clone)]
+pub struct Begun {
+    pub login: be_block_protocol::BrowserLogin,
+    /// When its server has surely let go of it, in milliseconds since 1970.
+    pub until: i64,
+}
+
 pub enum LoginEvent {
     /// The server began a browser sign-in.
-    Begun(be_block_protocol::BrowserLogin),
+    Begun(Begun),
     Finished(Result<Session, String>),
 }
 
@@ -137,15 +150,15 @@ pub const LOGIN_POLL_EVERY: std::time::Duration = std::time::Duration::from_secs
 
 /// Signs in through the browser: begins a sign-in with a one-shot call and tells `notify` of it,
 /// unless `begun` before, and polls it until the person approves or denies it there, or it
-/// expires. Polls come every `LOGIN_POLL_EVERY`, and as soon as the server allows after each
+/// is out of time. One `begun` before is polled only once asked to. Polls come every `LOGIN_POLL_EVERY`, and as soon as the server allows after each
 /// `check_now`, which gives up on a poll not answered yet: a page frozen meanwhile may never hear
 /// it, and the server answers an approval again. A poll the server finds too soon slows them down
 /// (RFC 8628). The approval names the account and carries its token, so nothing is left to fail
 /// once it is heard.
 pub async fn browser_login(
     server_url: String,
-    begun: Option<be_block_protocol::BrowserLogin>,
-    notify: impl FnOnce(be_block_protocol::BrowserLogin),
+    begun: Option<Begun>,
+    notify: impl FnOnce(Begun),
     mut check_now: tokio::sync::mpsc::UnboundedReceiver<()>,
     cancelled: futures_util::future::BoxFuture<'static, ()>,
 ) -> Result<Session, String> {
@@ -158,10 +171,18 @@ pub async fn browser_login(
         })
     };
     let login = async {
-        let begun = match begun {
+        let resumed = begun.is_some();
+        let Begun {
+            login: begun,
+            until,
+        } = match begun {
             Some(begun) => begun,
             None => match step(DeviceLoginStep::Begin).await {
-                Ok(DeviceLoginAnswer::Begun(begun)) => {
+                Ok(DeviceLoginAnswer::Begun(login)) => {
+                    // An approval lasts as long again as the sign-in waited for it did.
+                    let lasts = 2 * 1000 * i64::from(login.expires);
+                    let until = be_block_commit::now_milliseconds() + lasts;
+                    let begun = Begun { login, until };
                     notify(begun.clone());
                     begun
                 }
@@ -171,8 +192,20 @@ pub async fn browser_login(
         };
         let clock = be_block_client::Clock::real();
         let mut interval = Duration::from_secs(u64::from(begun.interval.max(1)));
-        let mut next = clock.now() + LOGIN_POLL_EVERY.max(interval);
-        let mut allowed = clock.now() + interval;
+        // By the wall's time, which goes on while a page is frozen.
+        let left = || {
+            let left = until - be_block_commit::now_milliseconds();
+            Duration::from_millis(u64::try_from(left).unwrap_or(0))
+        };
+        // One gone on with waits to be asked about, or to run out of time.
+        let (mut next, mut allowed) = match resumed {
+            true => (clock.now() + left(), clock.now()),
+            false => (
+                clock.now() + LOGIN_POLL_EVERY.max(interval),
+                clock.now() + interval,
+            ),
+        };
+        let ran_out = || Err("The sign-in ran out of time. Start it again.".to_owned());
         loop {
             // The next poll: at its turn, or once asked for and allowed.
             select(
@@ -180,6 +213,9 @@ pub async fn browser_login(
                 Box::pin(asked(&mut check_now, &clock, allowed)),
             )
             .await;
+            if left().is_zero() {
+                return ran_out();
+            }
             let now = clock.now();
             (next, allowed) = (now + LOGIN_POLL_EVERY.max(interval), now + interval);
             let answered = select(
@@ -207,7 +243,7 @@ pub async fn browser_login(
                     return Err("The sign-in was denied in the browser.".into());
                 }
                 Ok(DeviceLoginAnswer::Polled(BrowserLoginState::Expired)) => {
-                    return Err("The sign-in ran out of time. Start it again.".into());
+                    return ran_out();
                 }
                 Ok(DeviceLoginAnswer::Begun(_)) => return Err(told(ClientError::Unexpected)),
                 Err(ClientError::Refused(ErrorCode::SlowDown, _)) => {
@@ -215,7 +251,8 @@ pub async fn browser_login(
                     allowed = now + interval;
                     next = allowed;
                 }
-                Err(error) if error.is_unreachable() => {}
+                // The gateway's refusal is told below: no poll after it is let past either.
+                Err(ClientError::Disconnected(_) | ClientError::TimedOut(_)) => {}
                 Err(error) => return Err(told(error)),
             }
         }
@@ -477,6 +514,7 @@ fn invitation_of(link: be_block_protocol::Link) -> Result<Invitation, AccountErr
         LinkKind::Contact => Err(AccountError {
             message: "That is a contact link, not an invitation: open it from Contacts.".into(),
             invalid_token: false,
+            gateway: false,
         }),
     }
 }
@@ -595,6 +633,7 @@ pub async fn set_recovery_key(
         .map_err(|_| AccountError {
             message: CANNOT_RESEAL.to_owned(),
             invalid_token: false,
+            gateway: false,
         })
 }
 
@@ -632,6 +671,7 @@ pub async fn pair(
     let ended = || AccountError {
         message: "Pairing didn't complete. Try again with a new code.".into(),
         invalid_token: false,
+        gateway: false,
     };
     // Each answer is tried, and one that does not open (the code typed wrong, or a bogus one
     // the server path brought) asks again, the same question: the other device shows the
@@ -676,6 +716,7 @@ pub async fn pair(
         futures_util::future::Either::Right(_) => Err(AccountError {
             message: "pairing was cancelled".into(),
             invalid_token: false,
+            gateway: false,
         }),
     }
 }

@@ -70,6 +70,8 @@ impl StackState {
             CoreCommand::JoinInvited => self.join_invited(),
             CoreCommand::CancelJoin => self.joining = None,
             CoreCommand::Reauthenticate => self.begin_reauth_request(),
+            CoreCommand::AuthorizeGateway(token) => self.authorize_gateway(token.map(text)),
+            CoreCommand::SignInShown => self.book.show_sign_in(),
             CoreCommand::ListInvitations => self.invitations.show(),
             CoreCommand::RevokeInvitation(invitation) => self.invitations.revoke(invitation),
             CoreCommand::ListMembers => self.members.show(),
@@ -185,7 +187,7 @@ impl StackState {
     /// Signs in or adds the account `form` describes, unless one is being signed in already.
     pub fn submit_account(&mut self, form: AccountForm) {
         if self.book.signing_in().is_none() {
-            self.begin_account_request(form, None);
+            self.begin_account_request(form, None, None);
         }
     }
 
