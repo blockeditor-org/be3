@@ -40,7 +40,6 @@ impl StackState {
                 self.confirm_remove_account();
             }
             CoreCommand::AddAccount(account) => {
-                self.open_add_account();
                 self.submit_account(match account {
                     NewAccount::Local(name) => AccountForm {
                         remote: false,
@@ -57,7 +56,7 @@ impl StackState {
                 });
             }
             CoreCommand::CheckSignIn => self.book.check_sign_in(),
-            CoreCommand::CancelSignIn => self.close_add_account(),
+            CoreCommand::CancelSignIn => self.book.cancel_sign_in(&self.store),
             CoreCommand::SwitchAccount => self.choose_account(),
             CoreCommand::ReloadOrganizations => self.reload_organizations(),
             CoreCommand::OpenOrganization(organization) => {
@@ -140,6 +139,7 @@ impl StackState {
         let Some(mut account) = self.account_by_key(key) else {
             return;
         };
+        self.book.error = None;
         if choose_organization {
             account.last_organization_id = None;
             if let Err(error) = self.store.set_last_organization(&account, None) {
@@ -182,17 +182,6 @@ impl StackState {
         self.marked_clean = None;
     }
 
-    pub fn open_add_account(&mut self) {
-        self.book.error = None;
-        self.add_account_open = true;
-        self.add_account_generation += 1;
-    }
-
-    pub fn close_add_account(&mut self) {
-        self.add_account_open = false;
-        self.book.cancel_sign_in();
-    }
-
     /// Signs in or adds the account `form` describes, unless one is being signed in already.
     pub fn submit_account(&mut self, form: AccountForm) {
         if self.book.signing_in().is_none() {
@@ -202,7 +191,7 @@ impl StackState {
 
     /// Gives up signing in, and asks again where an account is signed in afresh.
     pub fn retry_account(&mut self) {
-        self.book.cancel_sign_in();
+        self.book.cancel_sign_in(&self.store);
         if self.reauth.is_some() {
             self.begin_reauth_request();
         }

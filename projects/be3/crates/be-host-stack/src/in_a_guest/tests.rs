@@ -14,6 +14,7 @@ use be_wasm_host::{
 use be_wasm_sandbox_host::{Holds, Host, Modules};
 use uuid::Uuid;
 
+mod a_sign_in_approved_while_the_app_was_away_adds_its_account;
 mod a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks;
 mod a_block_placed_as_it_is_made_opens_once_the_stack_took_it;
 mod a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant;

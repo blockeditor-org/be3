@@ -1313,7 +1313,11 @@ impl stack::Guest for Stack {
             }
             Lifecycle::Hurried => self.0.hurried.set(true),
             Lifecycle::Unhurried => self.0.hurried.set(false),
-            Lifecycle::Foreground => self.0.away.set(false),
+            Lifecycle::Foreground => {
+                self.0.away.set(false);
+                // The person may have approved a sign-in in flight elsewhere meanwhile.
+                self.with_core(|core| core.ask(CoreCommand::CheckSignIn));
+            }
             Lifecycle::Rest { .. } | Lifecycle::Device(_) | Lifecycle::SavesHeld(_) => {}
         }
         crate::lifecycle(change);

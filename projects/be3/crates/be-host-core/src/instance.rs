@@ -485,6 +485,7 @@ impl Core for InstanceCore {
                 crate::root_settings::RootSettings::new(be_sdk_manifest::DESKTOP_EDITOR);
         }
         self.stack.resume_organization();
+        self.stack.resume_sign_in();
         if let Some(dev) = dev_workspace {
             self.stack.open_dev_workspace(dev.server, dev.token);
         }

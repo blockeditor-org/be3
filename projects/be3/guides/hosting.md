@@ -102,8 +102,9 @@ be-server is not yet trusted to face the internet, so the gateway passes a reque
 with the key, `API_GATEWAY_KEY` in `/mnt/data/secrets/gateway.env` on the server (made once, on
 the volume). It accepts `Be3-Gateway-Authorization` from native clients and, from browsers
 (whose WebSocket API can't set headers), the host-only cookie `be3_gateway` on `api.be3.pfg.pw`:
-the page at `https://api.be3.pfg.pw/` asks for the key, sets the cookie and goes on to the web
-build, and a browser sent anywhere else without it is sent to that page and back. Without the
+an answer to a post of the web build's that carried the key in that header sets it, so its
+sockets pass from then on; the page at `https://api.be3.pfg.pw/` asks for the key, sets the
+cookie and goes on to the web build, and a browser sent anywhere else without it is sent to that page and back. Without the
 key everything else is 401. The public web bundle holds no gateway key; the tracker's CI has it
 as `BE3_TRACKER_AUTHORIZATION`, and `./projects/be3/scripts/be` as `BE3_AUTHORIZATION`. Because the page is on another origin, the proxy must allow the web build's
 exact origin with credentials and let preflights through without the cookie; any HTTP fetch
@@ -208,8 +209,12 @@ Adding a device: be-host begins a ten-minute authorization request with a one-sh
 `/api/be/call` and shows `/auth?code=...`; the user signs in and explicitly approves the code
 (verifying email alone approves nothing). be-host holds a private secret apart from the shown
 code and polls with it, one short post at a time (every ten seconds, or as soon as the server
-allows when the user presses Check now), holding no connection meanwhile; only that secret
-redeems the approval, once, and be-host then connects its websocket with the token. The web
+allows when the user presses Check now or comes back to be-host), holding no connection
+meanwhile. Only that secret redeems the approval, which names the account and carries its token:
+the account is added before any websocket opens, so none that is refused can lose it. A page a
+phone freezes or drops may not hear an answer, so each poll is answered the same token for ten
+minutes from the approval, and the device keeps the sign-in in flight (`PendingSignIn`), which
+its next run goes on with. The web
 build's posts are `fetch`es with credentials and no content type, so they carry the gateway
 cookie, and need a preflight only when the person typed a token, which goes in its header. The portal authenticates the account; unlocking encryption and
 pairing stay in be-host.

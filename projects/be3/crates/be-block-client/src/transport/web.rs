@@ -5,6 +5,7 @@ use futures_util::StreamExt;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 
 use super::Frame;
+use crate::ClientError;
 
 pub(crate) struct Writer(Rc<web_sys::WebSocket>);
 
@@ -22,7 +23,15 @@ pub(crate) fn spawn(future: impl Future<Output = ()> + 'static) {
 /// Posts `body` to `url` with `fetch`, sending the page's cookies for the server's origin (the
 /// gateway's; projects/be3/guides/hosting.md), and answers the frames of the answer. No content type is set,
 /// so the post needs no preflight.
-pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, String> {
+pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, ClientError> {
+    let (status, bytes) = post(url, body).await.map_err(ClientError::Disconnected)?;
+    if status != 200 {
+        return Err(super::refused(status, &bytes, false));
+    }
+    super::frames(&bytes).map_err(ClientError::Disconnected)
+}
+
+async fn post(url: &str, body: &[u8]) -> Result<(u16, Vec<u8>), String> {
     let init = web_sys::RequestInit::new();
     init.set_method("POST");
     init.set_credentials(web_sys::RequestCredentials::Include);
@@ -33,15 +42,10 @@ pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, St
     )
     .await
     .map_err(|error| describe(&error))?;
-    let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
-    if response.status() != 200 {
-        return Err(format!(
-            "the server answered {}: {}",
-            response.status(),
-            String::from_utf8_lossy(&bytes)
-        ));
-    }
-    super::frames(&bytes)
+    Ok((
+        response.status(),
+        js_sys::Uint8Array::new(&buffer).to_vec(),
+    ))
 }
 
 async fn fetch(url: &str, init: &web_sys::RequestInit) -> Result<web_sys::Response, String> {

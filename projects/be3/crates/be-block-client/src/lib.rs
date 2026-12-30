@@ -93,8 +93,7 @@ where
         body.extend_from_slice(&transport::framed(&frame));
     }
     let answer = transport::post_once(&call_url(server_url), &body)
-        .await
-        .map_err(ClientError::Disconnected)?;
+        .await?;
     let mut answer = answer.into_iter();
     let greeting = answer.next();
     let theirs = greeting
@@ -156,6 +155,11 @@ fn origin(url: &str) -> String {
 pub enum ClientError {
     Refused(ErrorCode, String),
     Disconnected(String),
+    /// The gateway in front of the server refused the token this device holds for it
+    /// (`authorize`), or, with no `token` held, wants one.
+    Gateway {
+        token: bool,
+    },
     TimedOut(&'static str),
     /// The server, though there, did not answer: it dropped what was asked, or let a read wait too
     /// long (`connection::READ_WAIT`).
@@ -210,6 +214,12 @@ impl fmt::Display for ClientError {
                 write!(formatter, "the server refused ({code}): {message}")
             }
             Self::Disconnected(reason) => write!(formatter, "the connection is gone: {reason}"),
+            Self::Gateway { token: true } => {
+                formatter.write_str("the server's gateway refused this device's token")
+            }
+            Self::Gateway { token: false } => {
+                formatter.write_str("the server's gateway wants a token")
+            }
             Self::TimedOut(what) => write!(formatter, "{what} timed out"),
             Self::Unanswered => formatter.write_str("the server did not answer"),
             Self::MissingObject(hash) => write!(formatter, "object {hash} is nowhere to be found"),
@@ -264,7 +274,10 @@ impl Error for ClientError {}
 
 impl ClientError {
     pub fn is_unreachable(&self) -> bool {
-        matches!(self, Self::Disconnected(_) | Self::TimedOut(_))
+        matches!(
+            self,
+            Self::Disconnected(_) | Self::Gateway { .. } | Self::TimedOut(_)
+        )
     }
 
     /// Whether the server says that what was asked about is not there for this account.

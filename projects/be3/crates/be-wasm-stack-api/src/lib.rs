@@ -987,8 +987,10 @@ pub mod types {
         pub accounts: Vec<AccountRow>,
         /// Adding an account, while the stack is at it.
         pub signing_in: Option<SigningIn>,
-        /// Why adding, opening or removing an account failed last, in words,
-        /// until the next attempt.
+        /// Why adding an account failed last, in words, until the next attempt: for the
+        /// dialog it is added in alone.
+        pub sign_in_error: Option<String>,
+        /// Why opening or removing an account failed last, in words.
         pub account_error: Option<String>,
         /// The account's organizations.
         pub organizations: OrganizationsArea,

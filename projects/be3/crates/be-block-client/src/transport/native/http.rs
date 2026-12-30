@@ -6,6 +6,7 @@ use be_lib_net::http::{
 };
 
 use super::Frame;
+use crate::ClientError;
 use crate::transport::{framed, frames, refused};
 
 const SESSION_HEADER: &str = "be3-session";
@@ -51,7 +52,9 @@ pub(super) async fn connect(
                 body.extend_from_slice(&framed(&next));
             }
             let moved = client.moved.clone();
-            let answered = while_moving(client.post(&body), &moved).await;
+            let answered = while_moving(client.post(&body), &moved)
+                .await
+                .and_then(|answer| answer.map_err(|refused| refused.to_string()));
             match answered {
                 Ok((answer, further)) => {
                     more = further;
@@ -72,18 +75,23 @@ pub(super) async fn connect(
 }
 
 /// Posts `body` to `url` once, on a connection of its own, and answers the frames of the answer.
-pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, String> {
+pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, ClientError> {
     let mut client = Client {
-        target: Target::parse(url)?,
+        target: Target::parse(url).map_err(ClientError::Disconnected)?,
         gateway: crate::gateway_header(url),
         stream: None,
         session: None,
         moved: Moved::new(),
     };
     let moved = client.moved.clone();
-    let (frames, _) = while_moving(client.post(body), &moved).await?;
+    let (frames, _) = while_moving(client.post(body), &moved)
+        .await
+        .map_err(ClientError::Disconnected)??;
     Ok(frames)
 }
+
+/// The frames a post was answered, and whether the server has more.
+type Answered = (Vec<Vec<u8>>, bool);
 
 struct Client {
     target: Target,
@@ -109,8 +117,9 @@ impl Client {
         })
     }
 
-    /// Posts `body` and returns the frames answered, and whether the server has more.
-    async fn post(&mut self, body: &[u8]) -> Result<(Vec<Vec<u8>>, bool), String> {
+    /// Posts `body` and returns the frames answered, and whether the server has more, or how a
+    /// post outside any session was refused.
+    async fn post(&mut self, body: &[u8]) -> Result<Result<Answered, ClientError>, String> {
         let reused = self.stream.is_some();
         let response = match self.exchange(body).await {
             Err(Stale) if reused => {
@@ -124,19 +133,20 @@ impl Client {
             self.stream = None;
         }
         if response.status != 200 {
-            return Err(match self.session {
-                None => refused(response.status, &response.body, self.gateway.is_some()),
-                Some(_) => format!(
-                    "the server answered {}: {}",
-                    response.status,
-                    String::from_utf8_lossy(&response.body)
-                ),
-            });
+            if self.session.is_none() {
+                let token = self.gateway.is_some();
+                return Ok(Err(refused(response.status, &response.body, token)));
+            }
+            return Err(format!(
+                "the server answered {}: {}",
+                response.status,
+                String::from_utf8_lossy(&response.body)
+            ));
         }
         if let Some(session) = response.session {
             self.session = Some(session);
         }
-        Ok((frames(&response.body)?, response.more))
+        Ok(Ok((frames(&response.body)?, response.more)))
     }
 
     async fn exchange(&mut self, body: &[u8]) -> Result<Result<Response, String>, Stale> {
