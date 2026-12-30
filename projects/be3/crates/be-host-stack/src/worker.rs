@@ -260,7 +260,8 @@ pub(super) enum Command {
     Flush(Reply<u64>),
     /// Answered once the device holds every edit the open blocks were given before it, in a
     /// journal or its kept edits, so they survive the app being ended. It waits for nothing the
-    /// server does, nor for commands that do.
+    /// server does, nor for commands that do, but for what the person made that waits behind one
+    /// (`Command::makes`).
     Keep(Reply<()>),
     /// Seals what the open blocks owe now, waiting for nothing after (`seal_owed`): unlike
     /// `Flush`, nothing stays to seal what is edited later.
@@ -620,7 +621,70 @@ impl Command {
                 | Command::ChangeChild { .. }
                 | Command::Copy { .. }
                 | Command::Export { .. }
+                | Command::FromFile { .. }
+                | Command::Replace { .. }
+                | Command::Thumbnail { .. }
+                | Command::PreviewChild { .. }
+                | Command::StoreDropped { .. }
+                | Command::ReadStored { .. }
+                | Command::OfStoredFile { .. }
+                | Command::PlainFile { .. }
+                | Command::FileOfContent { .. }
+                | Command::Revision {
+                    request: super::revisions::Asked::List | super::revisions::Asked::Preview(_),
+                    ..
+                }
+                | Command::Sync
+                | Command::WantChannels(_)
+                | Command::TellMember { .. }
+                | Command::TellHost { .. }
+                | Command::RestartHost(_)
+                | Command::ReleaseHost(_)
         ) || self.served()
+    }
+
+    /// Whether it is an edit from an editor or an undo, which goes to the block's replica and so to
+    /// the device. An undo left waiting would undo what is typed after it.
+    fn types(&self) -> bool {
+        matches!(
+            self,
+            Command::Operate { .. } | Command::FromEditor { .. } | Command::History { .. }
+        )
+    }
+
+    /// Whether it carries what the person made, which nothing else holds until it is carried out.
+    fn makes(&self) -> bool {
+        self.types()
+            || matches!(
+                self,
+                Command::Create { .. }
+                    | Command::SetParent { .. }
+                    | Command::Define { .. }
+                    | Command::ChangeChild { .. }
+                    | Command::FromFile { .. }
+                    | Command::Replace { .. }
+            )
+    }
+
+    /// Whether it goes behind `earlier`, sent before it, where that still waits. An edit waits only
+    /// for what gives its block a replica or replaces what is in it, and for the edits before it.
+    fn goes_behind(&self, earlier: &Command) -> bool {
+        if self.types() {
+            return earlier.subject() == self.subject()
+                && (earlier.types()
+                    || matches!(
+                        earlier,
+                        Command::Create { .. }
+                            | Command::Open { .. }
+                            | Command::Close(_)
+                            | Command::Attach { .. }
+                            | Command::Detach { .. }
+                            | Command::FromFile { .. }
+                            | Command::Replace { .. }
+                    ));
+        }
+        let needs = self.needs();
+        !self.order_safe() || earlier.needs().iter().any(|block| needs.contains(block))
     }
 
     /// Whether it changes nothing the person made, so it is no change still on its way
@@ -2169,6 +2233,9 @@ impl Session<'_> {
             // The pump wrote what it could of what they were given.
             if !keeps.is_empty()
                 && !sealing
+                && !self.served.makes()
+                && !self.uploads.makes()
+                && self.wanted.after_closing.is_empty()
                 && self.replicas.counts().2.is_empty()
                 && self.write_now()
             {
@@ -2308,7 +2375,7 @@ impl Session<'_> {
                     // Measured now, not read from `Shared::pending` after the answer, which
                     // counts commands sent since: a close asked as the window keeps sending
                     // would otherwise never find the device saved. A flush that itself waited
-                    // its turn in `Served` (behind a command that is not order-safe) may count
+                    // its turn in `Served` may count
                     // commands sent after it that wait there too: that only over-counts.
                     let (.., undurable) = self.replicas.counts();
                     self.write_now();

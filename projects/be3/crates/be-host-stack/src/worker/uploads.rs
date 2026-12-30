@@ -89,6 +89,11 @@ impl Uploads {
         self.deferred.len()
     }
 
+    /// Whether something the person made waits (`Command::makes`).
+    pub(super) fn makes(&self) -> bool {
+        self.deferred.iter().any(Command::makes)
+    }
+
     pub(super) fn runnable(&mut self) -> Vec<Command> {
         let mut runnable = Vec::new();
         let mut waiting: HashSet<Uuid> = HashSet::new();

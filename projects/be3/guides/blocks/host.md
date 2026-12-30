@@ -700,7 +700,11 @@ the lane holds a block it needs (`Command::needs`); one that is not order-safe
 (`Command::order_safe`: it may reach blocks it does not name, as a version
 command or an import reaches a tree) waits until the lane is empty; a change to
 what a block holds (`ChangeChild`) waits only for the version commands there; and none
-overtakes a command deferred before it. An open block whose key the lane
+overtakes a command deferred before it that needs one of its blocks. An edit from
+an editor or an undo waits for none of that, only for its block to be made and
+opened or replaced: until a replica has it, it is in memory alone. `Keep` (the app
+going to the background) is not answered while anything the person made waits
+(`Command::makes`). An open block whose key the lane
 rotates is resealed once that command ends. A version command (merging
 included) is split: the loop seals the open replicas, and the rest runs in the
 lane (`Served::read`), which waits for the outbox to be sent and then reads
