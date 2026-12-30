@@ -236,6 +236,13 @@ struct Object {
     sql: String,
 }
 
+impl Object {
+    /// Whether it is declared as `other` is, but for spaces and comments.
+    fn says(&self, other: &Self) -> bool {
+        tokens(&self.sql) == tokens(&other.sql)
+    }
+}
+
 /// How long a connection waits for another connection to the same database to release its
 /// lock before failing with `SQLITE_BUSY`.
 pub const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -361,7 +368,8 @@ impl Drop for WriteTransaction<'_> {
 }
 
 /// Adds a missing table, index, or a missing column that has a default, within the caller's
-/// transaction, and refuses anything else (a column retyped, a constraint changed). Keep `CHECK`
+/// transaction, and refuses anything else (a column retyped, a constraint changed, a unique index
+/// on a table that is there). Keep `CHECK`
 /// off values that may grow (roles, access levels): SQLite rebuilds a table to change one. A table
 /// or column this build does not know is a newer build's, added in place without a step.
 fn grow(connection: &Connection, declared: &str) -> Result<(), SchemaError> {
@@ -375,14 +383,30 @@ fn grow(connection: &Connection, declared: &str) -> Result<(), SchemaError> {
         .filter(|(name, object)| object.kind == "table" && !wanted_objects.contains_key(*name))
         .map(|(name, _)| format!("{name} is not a table this build knows"))
         .collect();
-    for (name, object) in wanted_objects {
-        let Some(found) = existing.get(&name) else {
+    // An index is made once its table is.
+    let (tables, indexes): (Vec<_>, Vec<_>) = wanted_objects
+        .into_iter()
+        .partition(|(_, object)| object.kind == "table");
+    for (name, object) in tables.into_iter().chain(indexes) {
+        let found = existing.get(&name);
+        // The rows there may have two of what it wants one of, which no check on an empty database
+        // tells.
+        if unique_index(&object)
+            && existing.contains_key(&object.table)
+            && found.is_none_or(|found| !found.says(&object))
+        {
+            problems.push(format!(
+                "{name} is a unique index the table was made without"
+            ));
+            continue;
+        }
+        let Some(found) = found else {
             connection.execute_batch(&object.sql)?;
             continue;
         };
         if found.kind != object.kind || found.table != object.table {
             problems.push(format!("{name} is a {} on {}", found.kind, found.table));
-        } else if object.kind == "index" && found.sql != object.sql {
+        } else if object.kind == "index" && !found.says(&object) {
             connection.execute_batch(&format!("DROP INDEX \"{name}\"; {}", object.sql))?;
         } else if object.kind == "table" {
             add_columns(connection, &wanted, &name, &mut problems, &mut unknown)?;
@@ -420,6 +444,10 @@ fn objects(connection: &Connection) -> Result<BTreeMap<String, Object>, rusqlite
         .collect()
 }
 
+fn unique_index(object: &Object) -> bool {
+    object.kind == "index" && tokens(&object.sql)[1].eq_ignore_ascii_case("UNIQUE")
+}
+
 /// The tables, indexes and columns, a column as `table.column`.
 fn names(connection: &Connection) -> rusqlite::Result<BTreeSet<String>> {
     let mut names = BTreeSet::new();
@@ -454,7 +482,7 @@ fn columns(
         .collect()
 }
 
-/// What the table's foreign keys, `UNIQUE`s and `CHECK`s say, in no order.
+/// What the table's foreign keys, `UNIQUE`s, `CHECK`s and `written` say, in no order.
 fn constraints(connection: &Connection, table: &str) -> rusqlite::Result<BTreeSet<String>> {
     let mut statement = connection.prepare(
         "SELECT 'references ' || \"table\" || group_concat(
@@ -476,7 +504,44 @@ fn constraints(connection: &Connection, table: &str) -> rusqlite::Result<BTreeSe
         |row| row.get(0),
     )?;
     all.extend(checks(&sql));
+    all.extend(written(&sql));
     Ok(all)
+}
+
+/// What else only the words of a `CREATE TABLE` tell: how a column compares (`COLLATE`),
+/// `AUTOINCREMENT`, and what comes after the columns (`STRICT`, `WITHOUT ROWID`).
+fn written(sql: &str) -> Vec<String> {
+    let plain = |token: &str| token.trim_matches('"').to_lowercase();
+    let tokens = tokens(sql);
+    let mut all = Vec::new();
+    let mut depth = 0_usize;
+    let mut column = "";
+    for (at, token) in tokens.iter().enumerate() {
+        let next = tokens.get(at + 1).copied().unwrap_or_default();
+        match *token {
+            "(" => depth += 1,
+            ")" => depth = depth.saturating_sub(1),
+            _ if token.eq_ignore_ascii_case("COLLATE") => {
+                all.push(format!("{} collate {}", plain(column), plain(next)));
+            }
+            _ if token.eq_ignore_ascii_case("AUTOINCREMENT") => all.push("autoincrement".into()),
+            _ => {}
+        }
+        match *token {
+            "(" | "," if depth == 1 => column = next,
+            ")" if depth == 0 => {
+                all.extend(
+                    tokens[at + 1..]
+                        .split(|token| *token == ",")
+                        .map(|said| plain(&said.join(" "))),
+                );
+                break;
+            }
+            _ => {}
+        }
+    }
+    all.retain(|said| !said.is_empty());
+    all
 }
 
 /// The `CHECK`s of a `CREATE TABLE`, which SQLite tells only as it was written: but for spaces, the
