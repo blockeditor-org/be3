@@ -26,7 +26,9 @@ fn what_opens_from_a_panel_of_glass_is_a_solid_panel() {
                 view! {
                     <Dialog open=true title="A form" on_dismiss={|| ()}>
                         {match carded {
-                            true => view! { <Card>{field()}</Card> },
+                            true => view! {
+                                <Card>{field()}</Card>
+                            },
                             false => field(),
                         }}
                     </Dialog>

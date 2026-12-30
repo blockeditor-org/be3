@@ -195,8 +195,8 @@ pub use selectable::{
 pub use settle::{Settle, provide_settle, use_settle};
 pub use sheet::{
     ModalSheet, ModalSheetContent, ModalSheetHandle, Sheet, SheetContent, SheetGrip,
-    SheetGripHandle, SheetPanel, SheetRoom, SheetSurface, sheet_lowered, SheetWhole, StandingSheet, on_sheet_gone,
-    sheet_stands_at, stand_sheet,
+    SheetGripHandle, SheetPanel, SheetRoom, SheetSurface, SheetWhole, StandingSheet, on_sheet_gone,
+    sheet_lowered, sheet_stands_at, stand_sheet,
 };
 pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};
 pub use status::Status;

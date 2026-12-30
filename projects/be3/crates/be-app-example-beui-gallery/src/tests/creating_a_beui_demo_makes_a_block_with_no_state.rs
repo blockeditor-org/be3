@@ -7,8 +7,10 @@ fn creating_a_beui_demo_makes_a_block_with_no_state() {
     let host = Host::default();
     let (creation, _open) = creation(&host, Creation::MAIN);
 
-    let created = at_once(<BeuiGalleryRoot as be_sdk_beui::BeuiRoot>::create_block(creation))
-        .expect("a beui demo can always be made");
+    let created = at_once(<BeuiGalleryRoot as be_sdk_beui::BeuiRoot>::create_block(
+        creation,
+    ))
+    .expect("a beui demo can always be made");
 
     let commands = host.take_graph_commands();
     let [GraphCommand::Create { id, block_type, .. }] = commands.as_slice() else {

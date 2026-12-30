@@ -68,8 +68,7 @@ fn a_buttons_label_on_a_panel_can_be_read_on_its_fill() {
 fn contrast(one: Color32, other: Color32) -> f32 {
     let [one, other] = [one, other].map(|color| {
         let [red, green, blue, _] = color.to_array();
-        let [red, green, blue] =
-            [red, green, blue].map(|part| (f32::from(part) / 255.0).powf(2.2));
+        let [red, green, blue] = [red, green, blue].map(|part| (f32::from(part) / 255.0).powf(2.2));
         0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
     });
     one.max(other) / one.min(other)

@@ -28,7 +28,9 @@ fn a_page_sliding_in_a_panel_has_no_glass_edge() {
             view! {
                 <Dialog open=true title="A form" on_dismiss={|| ()}>
                     {match carded {
-                        true => view! { <Card>{slide()}</Card> },
+                        true => view! {
+                            <Card>{slide()}</Card>
+                        },
                         false => slide(),
                     }}
                 </Dialog>
