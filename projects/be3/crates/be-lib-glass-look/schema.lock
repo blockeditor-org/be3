@@ -20,6 +20,7 @@ struct GlassLook
   11 hang
   12 cut
   13 only
+  14 outline
 
 enum GlassSide
   1 Left
