@@ -281,12 +281,14 @@ pub enum Change {
         object: ObjectId,
         held: BTreeSet<ObjectId>,
     },
+    /// The same, and refused unless `object` itself is as `expected`.
     RemoveIf {
         object: ObjectId,
         expected: Fields,
+        held: BTreeSet<ObjectId>,
     },
-    /// `placed` is the value of each `Placed` field at `place`. It has them all, or none, which is
-    /// refused unless the object is in that list already.
+    /// `placed` is the value of each `Placed` field at `place`: all of them for a move to another
+    /// list, none for one within its list, and refused otherwise.
     Move {
         object: ObjectId,
         place: Place,
@@ -380,6 +382,7 @@ impl Change {
         Self::RemoveIf {
             object,
             expected: M::blank().into(),
+            held: BTreeSet::new(),
         }
     }
 }
