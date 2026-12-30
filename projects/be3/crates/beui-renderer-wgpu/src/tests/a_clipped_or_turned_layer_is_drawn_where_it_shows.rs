@@ -25,7 +25,7 @@ fn a_clipped_or_turned_layer_is_drawn_where_it_shows() {
         keeps_finger: false,
         input: LayerInput::default(),
     };
-    let drawn = quad(&clipped, 2.0, [0.0; 2]);
+    let drawn = quad(&clipped, clipped.size, 2.0, [0.0; 2]);
     assert!(
         close(drawn.rect, [20.0, 40.0, 120.0, 140.0]) && close(drawn.uv, [0.0, 0.0, 0.5, 1.0]),
         "the half its pane lets through is drawn where it shows: {drawn:?}"
@@ -35,6 +35,16 @@ fn a_clipped_or_turned_layer_is_drawn_where_it_shows() {
         ([8.0, 0.0, 0.0, 8.0], 0.5),
         "rounded where it is not cut off, in pixels"
     );
+    let whole = Layer {
+        clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 50.0)),
+        ..clipped.clone()
+    };
+    let drawn = quad(&whole, (128, 64), 2.0, [0.0; 2]);
+    assert_eq!(
+        (drawn.corner_radii, drawn.uv),
+        ([8.0; 4], [0.0, 0.0, 100.0 / 128.0, 50.0 / 64.0]),
+        "a texture larger than what its surface painted has the surface's corners rounded"
+    );
 
     // A quarter turn about its middle, which is where the upright window's would be.
     let turned = Layer {
@@ -42,7 +52,7 @@ fn a_clipped_or_turned_layer_is_drawn_where_it_shows() {
         clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 50.0)),
         ..clipped
     };
-    let drawn = quad(&turned, 2.0, [0.0; 2]);
+    let drawn = quad(&turned, turned.size, 2.0, [0.0; 2]);
     assert!(
         close(drawn.rect, [20.0, 40.0, 220.0, 140.0])
             && (drawn.rotation - std::f32::consts::FRAC_PI_2).abs() < 1e-4,

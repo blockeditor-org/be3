@@ -689,6 +689,7 @@ fn DockPlateFace(handle: DockPlateHandle) -> NodeId {
             fill_insets=true
         >
             <Frame
+                fill_insets=true
                 radius={move || match see_through.get() {
                     true => WINDOW_RADIUS,
                     false => PAGE_RADIUS,

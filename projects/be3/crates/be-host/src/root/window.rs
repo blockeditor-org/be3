@@ -1809,7 +1809,7 @@ impl Draw for ShownLayers {
                 let quad = Quad {
                     uv: [0.0, 0.0, 1.0, 1.0],
                     srgb_encoded: true,
-                    ..compose::quad(layer, at.pixels_per_point, [0.0; 2])
+                    ..compose::quad(layer, layer.size, at.pixels_per_point, [0.0; 2])
                 };
                 steps.push(Step::Quad(pipelines.bind(&pixel), quad));
             }
@@ -1829,7 +1829,7 @@ impl Draw for ShownLayers {
                         uv: [0.0, 0.0, 1.0, 1.0],
                         srgb_encoded: true,
                         corner_radii: pane.radii.map(|radius| radius * scale),
-                        ..compose::quad(&filled, at.pixels_per_point, [0.0; 2])
+                        ..compose::quad(&filled, filled.size, at.pixels_per_point, [0.0; 2])
                     };
                     let pixel = self.fill_pixel(device, queue, at.renderer, pane.fill);
                     steps.push(Step::Quad(pipelines.bind(&pixel), quad));
@@ -1843,14 +1843,11 @@ impl Draw for ShownLayers {
                 Shown::Texture(PresentedTexture { texture, .. }) => {
                     // The root names the layer at the size its surface painted, which the
                     // texture holds at its top left and may be larger than.
-                    let held = Layer {
-                        size: (texture.width(), texture.height()),
-                        ..layer.clone()
-                    };
+                    let held = (texture.width(), texture.height());
                     let quad = Quad {
                         // An app presents sRGB-encoded values.
                         srgb_encoded: true,
-                        ..compose::quad(&held, at.pixels_per_point, [0.0; 2])
+                        ..compose::quad(layer, held, at.pixels_per_point, [0.0; 2])
                     };
                     steps.push(Step::Quad(pipelines.bind(texture), quad));
                 }
@@ -1862,7 +1859,7 @@ impl Draw for ShownLayers {
                         };
                         let mut quad = Quad {
                             opaque: surface.opaque,
-                            ..compose::quad(&placed, at.pixels_per_point, [0.0; 2])
+                            ..compose::quad(&placed, placed.size, at.pixels_per_point, [0.0; 2])
                         };
                         // On whole pixels when upright, so a
                         // buffer drawn one texel a pixel stays sharp.
