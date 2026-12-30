@@ -3124,8 +3124,7 @@ impl Children {
     }
 
     /// Withdraws the chrome of each of `screens`, the screens `app` (the app these are the
-    /// children of) is asked for, that a child of these takes the frame of: the view draws none
-    /// while the child draws it.
+    /// children of) is asked for, that a child of these takes the frame of: the child holds it.
     pub fn withdraw_chrome(&self, app: &Embedded, screens: &mut [ScreenRequest]) {
         let taking = self.framing_in(app, &app.placed(), screens);
         for screen in screens {
@@ -3133,7 +3132,7 @@ impl Children {
                 .iter()
                 .any(|(editor, view, ..)| (*editor, *view) == (screen.instance, screen.view));
             if let Some(frame) = screen.frame.as_mut().filter(|_| taken) {
-                frame.chrome = FrameChrome::None;
+                frame.chrome = FrameChrome::Held;
             }
         }
     }

@@ -118,7 +118,10 @@ impl DockedTabs {
             self.kept.handle(),
             Rc::downgrade(&link),
         ));
-        beui::dock::provide_dock_chrome(editor.chrome_shown().signal());
+        beui::dock::provide_dock_chrome(
+            editor.chrome_shown().signal(),
+            editor.bars_kept().signal(),
+        );
         self.built.set(Some(docked));
         match docked {
             true => {

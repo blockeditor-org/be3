@@ -202,6 +202,9 @@ pub mod types {
         #[default]
         None,
         Drawn,
+        /// A child of the view holds it: the child draws it, and the view has it back once the
+        /// child leaves.
+        Held,
     }
 
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]

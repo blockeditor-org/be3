@@ -93,7 +93,7 @@ view! {
 ```
 
 The stage is bare and focused, every pane of a dock with a stage is locked, a
-`chrome` pane leaves while the frame hides the chrome, the split gives the
+`chrome` pane or `DockBar` leaves while the frame hides the chrome, the split gives the
 panel `SIDE_PANEL_WIDTH` so the stage takes what the frame gains, and the
 panel's body is the standard panel (a `Scroll`, padding). Give an id
 only to what the code names: the stage's tab when a `DockBar` hangs from it, a

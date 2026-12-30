@@ -233,6 +233,7 @@ pub(crate) enum NodeKind {
         placement: DockBarPlacement,
         display: Option<String>,
         like: Option<DockId>,
+        chrome: bool,
         content: BuildFn<NodeId>,
     },
     Closed {
@@ -424,6 +425,8 @@ where
 /// One with no `parent` is on the first display the dock is on, or on `display`, by the name its
 /// host knows that by, until it is moved to another. `like`, a bar of the first display, is the one
 /// it is the counterpart of there, which it starts out placed as.
+///
+/// `chrome` marks one that is empty while the frame hides its chrome (`provide_dock_chrome`).
 #[component]
 pub fn DockBar<K>(
     id: K,
@@ -432,6 +435,7 @@ pub fn DockBar<K>(
     placement: DockBarPlacement,
     display: Option<String>,
     like: Option<K>,
+    #[prop(default = false)] chrome: bool,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> DockNode
 where
@@ -444,6 +448,7 @@ where
             placement,
             display,
             like: like.as_ref().map(DockId::of),
+            chrome,
             content,
         },
     }
