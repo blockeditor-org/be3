@@ -9,7 +9,7 @@ Making a new branch takes the change along: that is the way out for work begun o
 The list of branches says how many changes on each are in no version, so none is forgotten.
 
 Two devices apart may each move to another branch in one checkout. It can show one: that of the
-device that joins the two, whose blocks reach the server after its checkout does. What was typed
+one that moved, or if both did of the device that joins the two, whose blocks reach the server after its checkout does. What was typed
 on both is there. Where both changed what is unsaved on one branch, both changes are kept and
 listed, and one no branch holds can be thrown away, which can be undone.
 
@@ -20,7 +20,9 @@ listed, and one no branch holds can be thrown away, which can be undone.
 - A move that merges nothing makes no conflict, and going there and back changes nothing.
 - What was typed on one branch stays out of what is saved on another. One thing crosses: what is
   typed while a move is under way, here or on a device that has yet to hear of it, was typed in
-  blocks that show the other branch by the time it arrives. It is kept, as a change of that one.
+  blocks that show the other branch by the time it arrives. It is kept, as a change of that one,
+  with its block where that branch has none. Where a block's type cannot merge, the block keeps
+  all it held on the branch left, so what was typed is not lost.
 
 ## Rejected
 
