@@ -3,8 +3,8 @@ mod history;
 mod markup;
 mod toasts;
 
-use be_sdk_beui::LiveExt;
 use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::{LiveExt, utc_offset};
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::time::{Duration, Instant};
@@ -119,6 +119,8 @@ impl DesktopNotifications {
         let inbox = create_memo(move || desktop.notifications().get().unwrap_or_default());
         create_effect(move || {
             let inbox = inbox.get();
+            // The times it lists (`received_at`) are told again in another time zone.
+            utc_offset();
             if let Some(shared) = shared.try_value() {
                 untrack(|| shared.arrive(inbox));
             }

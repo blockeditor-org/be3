@@ -121,7 +121,7 @@ pub use module::Module;
 pub use previews::preview_texture;
 pub use staged_files::StagedFiles;
 pub use state::Subscription;
-pub use surroundings::{host_preferences, utc_offset};
+pub use surroundings::{host_preferences, host_utc_offset};
 #[cfg(target_arch = "wasm32")]
 pub use wgpu;
 

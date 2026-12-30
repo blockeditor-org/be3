@@ -1366,10 +1366,13 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub fn set_preferences(&mut self, preferences: be_sdk_api::Preferences) {
-        let surroundings = be_sdk_api::Surroundings {
+        self.set_surroundings(be_sdk_api::Surroundings {
             preferences,
             ..Default::default()
-        };
+        });
+    }
+
+    pub fn set_surroundings(&mut self, surroundings: be_sdk_api::Surroundings) {
         let surroundings = roundtrip(surroundings, "the host's surroundings");
         self.inbox.push(Inbound::pushed(move |app| {
             app.set_surroundings(surroundings)

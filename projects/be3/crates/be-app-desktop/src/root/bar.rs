@@ -48,7 +48,9 @@ fn wall_clock() -> ReadSignal<String> {
         let into = unix().as_secs() % SECONDS_PER_MINUTE;
         Duration::from_secs(SECONDS_PER_MINUTE - into)
     };
-    let clock = create_signal(shown());
+    let clock = create_signal(untrack(shown));
+    // As the device goes to another time zone too.
+    create_effect(move || clock.set(shown()));
     let ticking = create_timer(move || {
         clock.set(shown());
         Some(until_next_minute())

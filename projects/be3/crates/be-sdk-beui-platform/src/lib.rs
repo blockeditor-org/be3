@@ -1072,6 +1072,7 @@ impl Regions for ModuleRunner {
         self.runner.windows()[0]
             .reports
             .system_preferences(be_sdk::host_preferences().into());
+        be_sdk_beui_platform_api::set_utc_offset(be_sdk::host_utc_offset());
         let ratio = self.ratio(regions);
         self.ratio = ratio;
         let hosting = match regions.iter().any(|region| region.windows) {

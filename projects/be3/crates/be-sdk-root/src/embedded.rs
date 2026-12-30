@@ -62,7 +62,7 @@ use be_sdk_app_host::{
     calls::{AppCall, Heard},
     holds::Held,
     pacing::{Ask, Asking, FRAME_TIMEOUT, Pacing, just_after},
-    run::{Run, Telling},
+    run::Run,
     sent::Sent,
     session::{LOAD_TIMEOUT, Session, SessionFailure, SessionState},
     wire::Wire,
@@ -566,7 +566,7 @@ impl Embedded {
         let instance = instance(app.clone(), module);
         // Its session starts once the instance did (`hear`): how long the host takes to load and
         // link its module is not the app's to answer for.
-        let mut run = Run::new(Session::new(HOST_NAME, Some(surface)), surroundings());
+        let mut run = Run::new(Session::new(HOST_NAME, Some(surface)));
         // Held until the hello: the session does not run yet.
         let _ = run.queue([AppCall::Screens(Vec::new())]);
         run.pacing.need();
@@ -1622,10 +1622,9 @@ impl Embedded {
             state.spring_back();
             state.failed_session();
             state.flush();
-            // Told its surroundings as they change.
-            if state.run.session.running() && state.run.surroundings() != surroundings() {
-                state.tell();
-                state.run.pacing.need();
+            if let Some(told) = state.run.surround(surroundings()) {
+                let send = state.run.send_for_frame(vec![told]);
+                state.wire.send(send);
             }
             // A driven host's frames wait for every answer or take each in a frame late already, and
             // what a pen draws follows its tip as closely as the app can.
@@ -3327,14 +3326,18 @@ impl State {
                     let now = self.now;
                     self.run.session.start(millis(now));
                 }
-                let accepted = self.run.session.connect(&hello, self.run.surroundings());
+                let accepted = self.run.connect(&hello, surroundings());
                 self.wire.accept(&accepted);
                 for editor in self.run.take_opening() {
                     self.open(editor);
                 }
                 let queued = self.run.deliverable();
                 self.wire.send(queued);
-                self.tell();
+                // The fonts its root's host bundles.
+                let fonts = AppCall::Fonts((*self.fonts).clone());
+                let send = self.run.send_for_frame(vec![fonts]);
+                self.wire.send(send);
+                self.tell_types();
             }
             Heard::Layout(layout) => {
                 let layout = self.run.place(layout, |_| false);
@@ -3929,20 +3932,6 @@ impl State {
                 ShellMessage::ViewStopped(_) => {}
             }
         }
-    }
-
-    /// Tells the app what it has yet to hear of what every app is told once it runs: the fonts
-    /// its root's host bundles, and its surroundings.
-    fn tell(&mut self) {
-        let fonts = Rc::clone(&self.fonts);
-        let telling = Telling {
-            fonts: || (*fonts).clone(),
-            surroundings: surroundings(),
-        };
-        let told = self.run.tell(telling);
-        let send = self.run.send_for_frame(told);
-        self.wire.send(send);
-        self.tell_types();
     }
 
     /// Tells the app the stack's instance's catalog (`stack.block-types`) once it runs, if it has yet to hear
