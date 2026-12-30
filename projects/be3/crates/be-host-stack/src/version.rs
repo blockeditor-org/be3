@@ -2610,7 +2610,6 @@ async fn move_change(
         held.set_change(from, None);
         if held.branch == from {
             held.branch = to.to_owned();
-            held.written.turn = Uuid::now_v7();
         }
         Ok(())
     })

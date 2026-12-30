@@ -272,7 +272,7 @@ pub struct Checkout {
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Written {
-    /// Another each time another change or branch is shown: which of two devices apart did that.
+    /// Another each time another change is shown: which of two devices apart did that.
     pub turn: Uuid,
     /// The changes its blocks may read as still, with edits made since on top: one, or as many as
     /// devices apart wrote. None once they are written.
@@ -345,9 +345,9 @@ impl Root for Checkout {
     /// A change both sides rewrote keeps both: ours for its branch, theirs beside it (`apart`).
     /// One that only one side rewrote stays though the other took it off its branch.
     ///
-    /// Where one side turned to another change or branch while the other did so too, or sealed
-    /// edits, the blocks are a mix of the two and are to be written again. If both turned, as
-    /// ours: this device's blocks reach the server after this does, and would mix into theirs.
+    /// The branch shown is that of the side that turned to another change, or ours if both did:
+    /// this device's blocks reach the server after this does, and would mix into theirs. Where the
+    /// other turned too, or sealed edits, the blocks are a mix and are to be written again.
     fn merge_in(
         base: &Document<Self>,
         ours: &Document<Self>,

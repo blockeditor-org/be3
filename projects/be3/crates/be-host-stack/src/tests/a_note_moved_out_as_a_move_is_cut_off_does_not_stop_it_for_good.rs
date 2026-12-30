@@ -49,6 +49,10 @@ fn a_note_moved_out_as_a_move_is_cut_off_does_not_stop_it_for_good() {
         let moved = peer.set_parent(note, root).await;
         moved.expect("another device moves the note out");
     });
+    wait_until("heard of that", |shared| {
+        let node = shared.graph.get(note);
+        node.is_none_or(|node| node.parent == Some(be_block_graph::BlockParent::Root))
+    });
     kill();
     drop(go);
     harness.connect();
