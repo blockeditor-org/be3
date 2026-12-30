@@ -9,10 +9,10 @@ use be_sdk_api::ops::Started;
 use be_sdk_api::shell_types::{ActionRun, ChildCreation, ShellMessage};
 use be_sdk_api::shell_types::{DialogRequest, EditorEvent, SurfaceEvent};
 use be_sdk_api::{
-    BlockTypeDescriptor, Catalog, ChildId, EditorContext, EditorState, FitArea, FrameChrome,
-    FrameReport, HelloAccepted, InputBatch, LayoutCommit, MenuEntry, OpenArtifact, OpenBlock,
-    OpenCreation, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, TopBar, View,
-    ViewId, ViewTarget, ViewportMetrics,
+    AppInput, BlockTypeDescriptor, Catalog, ChildId, EditorContext, EditorState, FitArea,
+    FrameChrome, FrameReport, HelloAccepted, InputBatch, LayoutCommit, MenuEntry, OpenArtifact,
+    OpenBlock, OpenCreation, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput,
+    TopBar, View, ViewId, ViewTarget, ViewportMetrics,
 };
 use be_sdk_api::{Opening, OpeningKind};
 use be_sdk_app_host::{
@@ -1493,11 +1493,15 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 },
                 "the host's input",
             );
-            inbox.push(Inbound::pushed(move |app| app.input(batch)));
+            inbox.push(Inbound::pushed(move |app| {
+                app.input(AppInput::Batch(batch))
+            }));
         }
         for batch in std::mem::take(&mut self.desk_batches) {
             let batch = roundtrip(batch, "the host's input");
-            inbox.push(Inbound::pushed(move |app| app.input(batch)));
+            inbox.push(Inbound::pushed(move |app| {
+                app.input(AppInput::Batch(batch))
+            }));
         }
         let now_micros = self.clock.as_micros() as u64;
         let wall_micros = (beui_core::timer::TEST_WALL_CLOCK + self.clock).as_micros() as u64;
@@ -1914,17 +1918,19 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     /// Runs an action of the editor's view by id, as the host's palette and its menus do
-    /// (`app.run-action`).
+    /// (`app-input.run-action`).
     pub fn run_action(&mut self, id: &str) {
-        self.wire.send([AppCall::RunAction {
+        let command = AppInput::RunAction {
             view: be_sdk_api::ViewRef {
                 instance: self.instance,
                 view: self.view().id,
             },
             id: id.to_owned(),
             anchor: None,
-        }]);
-        self.send();
+        };
+        let command = roundtrip(command, "the host's input");
+        self.inbox
+            .push(Inbound::pushed(move |app| app.input(command)));
         self.run();
     }
 

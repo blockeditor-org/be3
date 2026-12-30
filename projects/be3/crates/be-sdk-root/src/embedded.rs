@@ -18,6 +18,7 @@ use be_lib_ui_types::KeyChord;
 use be_lib_ui_types::input::{Input, Keystroke, Modifiers, PenPhase, TouchPhase};
 use be_sdk_api::AnchorSpace;
 use be_sdk_api::AnchoredPlacement;
+use be_sdk_api::AppInput;
 use be_sdk_api::Catalog;
 use be_sdk_api::ChildPlacement;
 use be_sdk_api::ChildPlacements;
@@ -2139,7 +2140,7 @@ impl Embedded {
             .collect()
     }
 
-    /// Runs the action `id` of its view `view` (`app.run-action`), picked from a menu at
+    /// Runs the action `id` of its view `view` (`app-input.run-action`), picked from a menu at
     /// `anchor` if from one: only while the view still offers it, so a row chosen after its view
     /// went or dropped it runs nothing.
     pub fn run_action(&self, view: ViewRef, id: String, anchor: Option<Rect>) {
@@ -2156,7 +2157,11 @@ impl Embedded {
         }
         let send = state
             .run
-            .send_for_frame(vec![AppCall::RunAction { view, id, anchor }]);
+            .send_for_frame(vec![AppCall::Input(AppInput::RunAction {
+                view,
+                id,
+                anchor,
+            })]);
         state.retold = true;
         state.wire.send(send);
         state.flush();
@@ -2217,7 +2222,7 @@ impl Embedded {
     }
 
     /// Does an assistive technology's action on a node of the screen `screen`, in the app's
-    /// ids (`described_request`): the app hears it there (`app.node-action`), as be-host's apps
+    /// ids (`described_request`): the app hears it there (`app-input.node-action`), as be-host's apps
     /// hear theirs.
     pub(crate) fn node_action(
         &self,
@@ -2228,11 +2233,11 @@ impl Embedded {
         if state.failure.is_some() || !state.run.session.running() {
             return;
         }
-        let action = AppCall::NodeAction {
+        let action = AppInput::NodeAction {
             screen,
             request: request.into(),
         };
-        let send = state.run.send_for_frame(vec![action]);
+        let send = state.run.send_for_frame(vec![AppCall::Input(action)]);
         state.wire.send(send);
         state.flush();
     }
@@ -2348,7 +2353,9 @@ impl Embedded {
         }
         let mut batch = InputBatch::new(screen, false);
         batch.dismissed = views;
-        let send = state.run.send_for_frame(vec![AppCall::Input(batch)]);
+        let send = state
+            .run
+            .send_for_frame(vec![AppCall::Input(AppInput::Batch(batch))]);
         state.wire.send(send);
         state.flush();
     }
@@ -2526,7 +2533,9 @@ impl Embedded {
             time_micros: time.map(|nanos| nanos / 1000),
             over: over.map(|over| over.screen),
         });
-        let send = state.run.send_for_frame(vec![AppCall::Input(batch)]);
+        let send = state
+            .run
+            .send_for_frame(vec![AppCall::Input(AppInput::Batch(batch))]);
         state.wire.send(send);
     }
 
@@ -3715,7 +3724,9 @@ impl State {
                 over: None,
             });
         }
-        let send = self.run.send_for_frame(vec![AppCall::Input(batch)]);
+        let send = self
+            .run
+            .send_for_frame(vec![AppCall::Input(AppInput::Batch(batch))]);
         self.wire.send(send);
         self.flush();
     }

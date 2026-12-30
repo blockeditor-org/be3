@@ -8,7 +8,7 @@ use std::{
 };
 
 use be_sdk_api::{
-    Input, InputBatch, ScreenId,
+    AppInput, Input, ScreenId,
     host::__args::{HOST_INPUT, HOST_LAYOUT, HostLayoutArgs},
 };
 use be_wasm_host::tape::{self, Answer, Call, Called, Loading, Tape, Wake};
@@ -818,9 +818,14 @@ impl Tape for Recording {
                     Ok((FrameHead::Yield { op }, item)) if op == input => Some(item),
                     _ => None,
                 });
-            let batches = item.and_then(be_wasm_ops::decode::<Vec<InputBatch>>);
-            let mut events = batches.iter().flatten().flat_map(|batch| &batch.events);
-            if events.any(|event| is_of_the_person(&event.input)) {
+            let did = item.and_then(be_wasm_ops::decode::<Vec<AppInput>>);
+            if did.iter().flatten().any(|input| match input {
+                AppInput::Batch(batch) => {
+                    let mut events = batch.events.iter();
+                    events.any(|event| is_of_the_person(&event.input))
+                }
+                AppInput::RunAction { .. } | AppInput::NodeAction { .. } => false,
+            }) {
                 self.in_front();
             }
         }
