@@ -229,8 +229,23 @@ impl Tree {
                     stored::sound_objects(kind, objects, self.depth(place.object) + 1)
                 })
             }
-            Change::Set { object, list, .. } | Change::SetIf { object, list, .. } => {
-                list.is_none() || self.object(*object).and_then(Object::parent) == *list
+            Change::Set {
+                object,
+                field,
+                list,
+                ..
+            }
+            | Change::SetIf {
+                object,
+                field,
+                list,
+                ..
+            } => {
+                let parent = || self.object(*object).and_then(Object::parent);
+                match self.is_placed(root, *object, *field) {
+                    true => list.is_some() && parent() == *list,
+                    false => list.is_none(),
+                }
             }
             Change::Move {
                 object,
@@ -242,7 +257,7 @@ impl Tree {
                     && self.places_at(root, *object, *place, placed)
                     && self.nests_at(*object, *place)
             }
-            Change::Remove { object, held } => self
+            Change::Remove { object, held } | Change::RemoveIf { object, held, .. } => self
                 .nested(root, *object)
                 .iter()
                 .all(|inside| held.contains(inside)),
@@ -437,12 +452,16 @@ impl Tree {
         place: Place,
         placed: &BTreeMap<u16, Encoded>,
     ) -> bool {
-        let within = self.object(object).and_then(Object::parent) == Some(place);
-        if within && placed.is_empty() {
-            return true;
+        if self.object(object).and_then(Object::parent) == Some(place) {
+            return placed.is_empty();
         }
         self.listed(root, place)
             .is_some_and(|kind| kind().placed().iter().eq(placed.keys()))
+    }
+
+    fn is_placed(&self, root: fn() -> Kind, object: ObjectId, field: u16) -> bool {
+        let kind = self.kind_of(root, object);
+        kind.is_some_and(|kind| kind.placed().contains(&field))
     }
 
     /// The values of the `Placed` fields of `object`, one of the list at `place`.
@@ -461,7 +480,7 @@ impl Tree {
     }
 
     /// The objects of its own kind `object` holds, and those they hold.
-    fn nested(&self, root: fn() -> Kind, object: ObjectId) -> BTreeSet<ObjectId> {
+    pub(crate) fn nested(&self, root: fn() -> Kind, object: ObjectId) -> BTreeSet<ObjectId> {
         let holds = |held: &Object| {
             let mut fields = held.fields.iter();
             fields.any(|value| matches!(value, Value::List(items) if !items.is_empty()))
@@ -907,9 +926,9 @@ impl Tree {
                 _ => false,
             },
             Change::Remove { object, .. } => self.remove(*object),
-            Change::RemoveIf { object, expected } => {
-                self.holds(*object, expected) && self.remove(*object)
-            }
+            Change::RemoveIf {
+                object, expected, ..
+            } => self.holds(*object, expected) && self.remove(*object),
             Change::Move {
                 object,
                 place,
@@ -1223,7 +1242,7 @@ impl Tree {
                 before.insert(*field, held.clone());
             }
         }
-        if from == place && items.stays(object, after) && before == *placed {
+        if from == place && items.stays(object, after) {
             return None;
         }
         Some((

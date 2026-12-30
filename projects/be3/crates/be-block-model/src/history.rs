@@ -74,6 +74,7 @@ impl Step {
                 Some(object) if tree.same_subtree(&left, object) => Some(Change::RemoveIf {
                     object,
                     expected: tree.fields_of(object)?.clone(),
+                    held: tree.nested(R::kind, object),
                 }),
                 Some(_) => None,
                 None => (!inside.contains(&within(&change))).then_some(change),
