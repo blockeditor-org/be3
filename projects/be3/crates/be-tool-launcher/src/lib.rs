@@ -1,6 +1,8 @@
 #[cfg(target_os = "android")]
 mod android;
 mod apps;
+mod builds;
+mod commits;
 mod detail;
 mod device;
 mod github;

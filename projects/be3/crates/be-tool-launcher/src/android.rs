@@ -56,8 +56,15 @@ impl Device for Phone {
             .map(PathBuf::from)
     }
 
-    fn install(&self, apk: &Path, package: &str) -> Result<(), String> {
-        tell(jni_str!("install"), &[&apk.to_string_lossy(), package])
+    fn install(&self, apk: &Path, package: &str, certificate: &str) -> Result<(), String> {
+        tell(
+            jni_str!("install"),
+            &[&apk.to_string_lossy(), package, certificate],
+        )
+    }
+
+    fn uninstall(&self, package: &str) -> Result<(), String> {
+        tell(jni_str!("uninstall"), &[package])
     }
 
     fn open(&self, package: &str) -> Result<(), String> {
@@ -88,7 +95,9 @@ fn ask(method: &JNIStr, texts: &[&str]) -> Result<Option<String>, String> {
         let given: Vec<JValue<'_>> = given.iter().map(|text| JValue::Object(text)).collect();
         let signature = match given.len() {
             1 => jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
-            _ => jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+            _ => jni_sig!(
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+            ),
         };
         let answer = env.call_method(activity, method, signature, &given)?.l()?;
         if answer.is_null() {
@@ -111,9 +120,9 @@ fn hear(event: Event) {
 pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeAsked(
     _env: EnvUnowned<'_>,
     _: JClass<'_>,
-    session: jint,
+    asked: jint,
 ) {
-    hear(Event::Asked(session));
+    hear(Event::Asked(asked));
 }
 
 // unsafe(ffi)
@@ -121,9 +130,9 @@ pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeAsked(
 pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeUnasked(
     _env: EnvUnowned<'_>,
     _: JClass<'_>,
-    session: jint,
+    asked: jint,
 ) {
-    hear(Event::Unasked(session));
+    hear(Event::Unasked(asked));
 }
 
 // unsafe(ffi)
@@ -131,14 +140,14 @@ pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeUnasked(
 pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeAnswered(
     _env: EnvUnowned<'_>,
     _: JClass<'_>,
-    session: jint,
-    installed: jboolean,
+    asked: jint,
+    done: jboolean,
     error: JString<'_>,
 ) {
-    let answer = match (installed, error.is_null()) {
-        (true, _) => Answer::Installed,
+    let answer = match (done, error.is_null()) {
+        (true, _) => Answer::Done,
         (false, true) => Answer::Declined,
         (false, false) => Answer::Failed(error.to_string()),
     };
-    hear(Event::Answered(session, answer));
+    hear(Event::Answered(asked, answer));
 }

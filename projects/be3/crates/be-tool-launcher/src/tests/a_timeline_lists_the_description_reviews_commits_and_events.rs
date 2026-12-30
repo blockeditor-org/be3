@@ -11,6 +11,8 @@ fn a_timeline_lists_the_description_reviews_commits_and_events() {
             avatar: String::new(),
         },
         branch: "ada/change".to_owned(),
+        head: String::new(),
+        fork: false,
         labels: Vec::new(),
         created: 0,
         updated: 0,
@@ -45,7 +47,7 @@ fn a_timeline_lists_the_description_reviews_commits_and_events() {
     assert_eq!(
         entries[1],
         Entry::Commit {
-            sha: "0123456".to_owned(),
+            sha: "0123456789".to_owned(),
             message: "fix: it".to_owned(),
         }
     );

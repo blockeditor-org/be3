@@ -14,7 +14,9 @@ fn a_conversation_too_long_to_read_here_goes_on_on_github() {
         network.answer(&format!("{pulls}?per_page=100"), 200, "[]");
     });
     phone.model.select(412);
-    let opened = phone.model.opened.get_untracked().expect("it opens");
+    let Some(Opened::PullRequest(opened)) = phone.model.opened.get_untracked() else {
+        panic!("it opens");
+    };
     let timeline = phone.model.timeline(&opened);
     phone.until(|_| timeline.get() != Loaded::Loading);
     let Loaded::Ready(entries) = timeline.get_untracked() else {

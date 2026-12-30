@@ -18,7 +18,7 @@ fn an_apk_stays_until_it_is_installed() {
     assert_eq!(phone.network.asked(&url), 1);
 
     phone.android.hold(App::Host.package(), b"the app");
-    phone.answer(Answer::Installed);
+    phone.answer(Answer::Done);
     phone.model.apps.seen(true);
     let held = phone.android.root.join("downloads");
     phone.until(|_| std::fs::read_dir(&held).unwrap().next().is_none());

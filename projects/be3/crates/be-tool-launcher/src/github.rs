@@ -7,6 +7,9 @@ use crate::pictures::githubs;
 use crate::time::parse_timestamp;
 
 const API: &str = "https://api.github.com/repos/blockeditor-org/be3";
+/// What git asks for the repository's branches, which counts as no request to the API.
+const REFS: &str = "https://github.com/blockeditor-org/be3.git/info/refs?service=git-upload-pack";
+const REPOSITORY: &str = "blockeditor-org/be3";
 const PAGE_SIZE: usize = 100;
 const TIMELINE_PAGES: usize = 5;
 const LABEL_FALLBACK: Color32 = Color32::from_rgb(110, 118, 129);
@@ -53,11 +56,23 @@ pub(crate) struct PullRequest {
     pub(crate) state: State,
     pub(crate) author: Person,
     pub(crate) branch: String,
+    /// The commit at its head.
+    pub(crate) head: String,
+    /// Whether its branch is in a fork, whose commits are not built.
+    pub(crate) fork: bool,
     pub(crate) labels: Vec<Label>,
     pub(crate) created: i64,
     pub(crate) updated: i64,
     pub(crate) url: String,
     pub(crate) body: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Commit {
+    pub(crate) sha: String,
+    pub(crate) title: String,
+    pub(crate) author: String,
+    pub(crate) when: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,6 +136,52 @@ pub(crate) fn pull_requests(http: &dyn Http, filter: Filter) -> Result<Vec<PullR
         ),
     )?;
     Ok(parse_pull_requests(&listed))
+}
+
+/// The names of the repository's branches.
+pub(crate) fn branches(http: &dyn Http) -> Result<Vec<String>, String> {
+    let (status, body) = get(http, REFS, &[])?;
+    if status != 200 {
+        return Err(format!("GitHub answered {status}."));
+    }
+    // Lines of git's protocol, each `LENGTH SHA NAME` but for the first, which goes on to say what
+    // the server can do.
+    let lines = String::from_utf8_lossy(&body);
+    let names = lines
+        .lines()
+        .filter_map(|line| line.split_once(" refs/heads/"));
+    Ok(names.map(|(_, name)| name.to_owned()).collect())
+}
+
+/// The newest commits of `reference`, a branch or a commit's hash.
+pub(crate) fn commits(http: &dyn Http, reference: &str) -> Result<Vec<Commit>, String> {
+    let sha = escaped(reference);
+    let listed = api(http, &format!("commits?sha={sha}&per_page=50"))?;
+    let listed = listed.as_array().map_or(&[][..], Vec::as_slice);
+    let commits = listed.iter().map(|commit| Commit {
+        sha: text(&commit["sha"]),
+        title: first_line(&commit["commit"]["message"]),
+        author: text(&commit["commit"]["author"]["name"]),
+        when: time(&commit["commit"]["committer"]["date"]),
+    });
+    Ok(commits.collect())
+}
+
+fn escaped(text: &str) -> String {
+    let mut escaped = String::new();
+    for byte in text.bytes() {
+        match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'/' => {
+                escaped.push(byte.into());
+            }
+            _ => escaped.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    escaped
+}
+
+pub(crate) fn short(sha: &str) -> &str {
+    sha.get(..7).unwrap_or(sha)
 }
 
 pub(crate) fn timeline(http: &dyn Http, pull_request: &PullRequest) -> Result<Vec<Entry>, String> {
@@ -200,6 +261,8 @@ fn parse_pull_request(entry: &Value) -> Option<PullRequest> {
         state,
         author: person(&entry["user"]),
         branch: text(&entry["head"]["ref"]),
+        head: text(&entry["head"]["sha"]),
+        fork: entry["head"]["repo"]["full_name"] != REPOSITORY,
         labels: entry["labels"]
             .as_array()
             .map(|labels| {
@@ -300,12 +363,8 @@ fn parse_event(event: &Value, review_comments: &[Value]) -> Option<Entry> {
             })
         }
         "committed" => Some(Entry::Commit {
-            sha: text(&event["sha"]).chars().take(7).collect(),
-            message: text(&event["message"])
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .to_owned(),
+            sha: text(&event["sha"]),
+            message: first_line(&event["message"]),
         }),
         "labeled" => happened(format!("added the {} label", text(&event["label"]["name"]))),
         "unlabeled" => happened(format!(
@@ -370,6 +429,11 @@ fn person(user: &Value) -> Person {
 
 fn text(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
+}
+
+fn first_line(value: &Value) -> String {
+    let text = text(value);
+    text.lines().next().unwrap_or_default().to_owned()
 }
 
 fn time(value: &Value) -> i64 {
