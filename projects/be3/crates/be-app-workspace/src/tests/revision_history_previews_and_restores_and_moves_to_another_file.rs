@@ -118,6 +118,9 @@ fn revision_history_previews_and_restores_and_moves_to_another_file() {
             _ => None,
         })
         .expect("restore names the source block and revision");
+    assert!(
+        fixture.says("Restoring. What you type now is kept in the version “Before restoring”.")
+    );
     fixture.test.answer(
         request,
         Err(be_sdk_beui::Failure::Failed(

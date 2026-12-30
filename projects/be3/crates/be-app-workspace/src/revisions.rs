@@ -63,6 +63,8 @@ pub(crate) struct RevisionHistory {
     previewed: Selector<Option<[u8; 32]>>,
     selected: Signal<Option<Selected>>,
     busy: Signal<bool>,
+    /// Whether what it is busy with is a restore.
+    restoring: Signal<bool>,
     confirm: Signal<bool>,
     wanted: Signal<Option<(Uuid, [u8; 32])>>,
     state: Stored<Requests>,
@@ -176,6 +178,7 @@ impl RevisionHistory {
             previewed,
             selected,
             busy: create_signal(false),
+            restoring: create_signal(false),
             confirm: create_signal(false),
             wanted: create_signal(None),
             state,
@@ -276,6 +279,7 @@ impl RevisionHistory {
         let state = self.state.value();
         state.generation.set(state.generation.get() + 1);
         self.busy.set(false);
+        self.restoring.set(false);
         if self.selected.get_untracked().is_some() {
             self.selected.set(None);
         }
@@ -288,6 +292,7 @@ impl RevisionHistory {
             return;
         };
         self.busy.set(true);
+        self.restoring.set(true);
         self.confirm.set(false);
         let generation = self.state.value().generation.get();
         let asked = self
@@ -298,6 +303,7 @@ impl RevisionHistory {
                 return;
             }
             self.busy.set(false);
+            self.restoring.set(false);
             match result {
                 Ok(()) => {
                     self.current();
@@ -383,6 +389,13 @@ fn RevisionHistoryPanel(history: RevisionHistory, of: TabId) -> NodeId {
         Some(item) => workspace.label(item.id, item.block_type).name,
         None => String::new(),
     });
+    let working = create_memo(move || {
+        match history.restoring.get() {
+            true => "Restoring. What you type now is kept in the version “Before restoring”.",
+            false => "Working…",
+        }
+        .to_owned()
+    });
     let revision_row = use_tap_room(REVISION_ROW);
     // The listing has its own boundary, so the workspace never waits for it: before the first
     // listing arrives it says so here.
@@ -402,7 +415,7 @@ fn RevisionHistoryPanel(history: RevisionHistory, of: TabId) -> NodeId {
                         <LoadingState label="Loading revisions" />
                     </Show>
                     <Show value={history.busy}>
-                        <Text style=TextStyle::CAPTION>"Working…"</Text>
+                        <Text style=TextStyle::CAPTION>{working}</Text>
                     </Show>
                     <Show
                         value={move || {

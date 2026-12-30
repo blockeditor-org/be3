@@ -5437,18 +5437,25 @@ impl<H: Host> Replicas<H> {
     /// now would leave them out. A replica whose head is not
     /// to be had yet (`not_yet`) may never load, so nothing waits for it.
     pub fn ordering(&self) -> bool {
-        let opening = self.opening.values().any(|opening| opening.edited);
-        opening
-            || self.open.values().any(|open| {
-                let edits_to_give = open.joining && open.replay.iter().any(Replayed::local_edit);
-                edits_to_give
-                    || (!open.made_up
-                        && !open.joining
-                        && open.sent > open.status.journaled_taken
-                        && !self.not_yet(open.block)
-                        && !open.status.incompatible
-                        && !open.status.diverged)
-            })
+        self.opening.values().any(|opening| opening.edited)
+            || self.open.values().any(|open| self.is_ordering(open))
+    }
+
+    /// `ordering` for `block` alone.
+    pub fn ordering_in(&self, block: Uuid) -> bool {
+        (self.opening.get(&block)).is_some_and(|opening| opening.edited)
+            || (self.open.values()).any(|open| open.block == block && self.is_ordering(open))
+    }
+
+    fn is_ordering(&self, open: &Open) -> bool {
+        let edits_to_give = open.joining && open.replay.iter().any(Replayed::local_edit);
+        edits_to_give
+            || (!open.made_up
+                && !open.joining
+                && open.sent > open.status.journaled_taken
+                && !self.not_yet(open.block)
+                && !open.status.incompatible
+                && !open.status.diverged)
     }
 
     /// Whether a seal of `block` made now leaves out an edit made here, as the server had yet to

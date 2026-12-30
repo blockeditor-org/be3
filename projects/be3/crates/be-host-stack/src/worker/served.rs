@@ -195,6 +195,10 @@ impl Served {
         self.in_lane.get() == 0 && self.deferred() == 0 && self.held.is_empty()
     }
 
+    pub(super) fn waiting(&self) -> std::cell::Ref<'_, VecDeque<Command>> {
+        self.deferred.borrow()
+    }
+
     /// Commands for the loop that wait their turn: sent, but not yet carried out.
     pub(super) fn deferred(&self) -> usize {
         self.deferred.borrow().len()

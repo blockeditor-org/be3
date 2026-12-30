@@ -15,7 +15,7 @@ use super::{
     files::same_organization,
     replies::STOPPED,
     seen::{Edit, Unopened},
-    worker::{Store, reach_may_change},
+    worker::{Store, not_done, reach_may_change, tell_not_done},
 };
 
 #[derive(Clone, PartialEq)]
@@ -219,14 +219,23 @@ fn shown(shared: &Mutex<Shared>, of: &BlockSummary, bytes: Vec<u8>) -> Result<Uu
     Ok(id)
 }
 
+/// `LoopAsk::asked_for` of a restore.
+const RESTORED: (&str, &str) = ("The older version", "restored");
+
 /// Puts what `block` held at `commit` in place of what it holds, which is kept, with what is typed
 /// until then: it waits for that to be ordered, and for no other call of the server's.
 pub fn restore(block: Uuid, commit: [u8; 32]) -> impl Request<Result<(), String>> {
+    let asked_for = Some(RESTORED);
     // About no block, so the lane may hold this one.
-    let read = from_loop(LoopAsk::of("revision"), async move |here, reply| {
+    let ask = LoopAsk {
+        asked_for,
+        ..LoopAsk::of("revision")
+    };
+    let read = from_loop(ask, async move |here, reply| {
         let (peer, shared) = (Arc::clone(here.peer), Arc::clone(here.shared));
         here.loops.tasks.spawn(async move {
             let read = read(&peer, &shared, block, commit).await;
+            not_done(&shared, asked_for, false);
             reply.send(
                 read.and_then(|(summary, bytes)| match summary.access.can_edit() {
                     true => Ok(bytes),
@@ -241,10 +250,11 @@ pub fn restore(block: Uuid, commit: [u8; 32]) -> impl Request<Result<(), String>
     async move {
         let bytes = read.await?;
         if !open() {
+            tell_not_done(RESTORED, false);
             return Err(STOPPED.to_owned());
         }
         let ask = LoopAsk {
-            asked_for: Some(("The older version", "restored")),
+            asked_for,
             after_order: true,
             ..LoopAsk::on("restore", block)
         };

@@ -710,8 +710,9 @@ what a block holds (`ChangeChild`) waits for the version commands there; and non
 overtakes a command deferred before it that needs one of its blocks. An edit from
 an editor, an undo or a restore (`Command::types`) waits for none of that, nor for an
 upload of another block, only for its block to be imported or made, and opened (by its
-own editor) or replaced: until a replica has it, it is in memory alone. An undo also goes
-behind a child's change sent before it, which it takes back. `Keep` (the app
+own editor) or replaced: until a replica has it, it is in memory alone. An undo
+is refused, with a notice, while a child's change of its block waits (`Ran::moves`), as it would
+take back what was done before that. `Keep` (the app
 going to the background) is not answered while anything the person made waits
 (`Command::makes`) or an import is yet to be kept.
 
@@ -719,8 +720,8 @@ Nothing in the loop asks the server (`in_loop`): one that did not answer would h
 all typing. What a call needs of both is read in a task beside the loop, or in the lane
 where two at once would clash (a thumbnail kept), which enters the loop for the replicas'
 part alone (`from_loop`, `LoopCalls`). A restore reads the version so, then waits
-(`LoopAsk::after_order`) for the server to order what was typed, till then too, and
-keeps that as the bookmark. An open block whose key the lane rotates
+(`LoopAsk::after_order`) for the server to order what was typed in its block, till then too, and
+keeps that as the bookmark; the history says so meanwhile. An open block whose key the lane rotates
 is resealed once that command ends. A version command (merging included) is
 split: the loop seals the open replicas, and the rest runs in the lane
 (`Served::version`), which waits for the outbox to be sent and then reads and
