@@ -2988,7 +2988,10 @@ impl CanvasState {
             return false;
         };
         let mut clip = Clip::items(items);
-        let items: Vec<Uuid> = entities.iter().map(|entity| entity.id).collect();
+        // A frame alone is drawn as one.
+        let selected = self.selected_entities();
+        let items = selected.iter().map(|entity| entity.id);
+        let items: Vec<Uuid> = items.filter(|id| Some(*id) != drafted).collect();
         let state = *self;
         clip = clip.with_lazy(formats::PNG, move |answer| {
             if !state.is_alive() {
