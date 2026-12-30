@@ -357,10 +357,10 @@ pub(crate) fn PanelFace(
     /// Whether it is filled though its window has glass, as one that lies over another panel is:
     /// over glass, glass would cut away what is written there.
     #[prop(default = within_panel())]
-    solid: bool,
+    solid: Prop<bool>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
-    provide_panel(solid);
+    provide_panel(solid.get_untracked());
     view! {
         <Pane
             @node_ref={&pointer.frame(BEAK)}
@@ -459,7 +459,7 @@ pub fn Pane(
     #[prop(default = Sides::ZERO)] reach: Prop<Sides>,
     #[prop(default = None)] border: Prop<Option<Border>>,
     #[prop(default = false)] fill_insets: bool,
-    #[prop(default = false)] solid: bool,
+    #[prop(default = false)] solid: Prop<bool>,
     #[prop(default = ColorRole::None)] fill: Prop<ColorRole>,
     #[prop(default = false)] clip: Prop<bool>,
     children: Option<Child>,
@@ -475,7 +475,7 @@ pub fn Pane(
     let around = fill.clone();
     let (fill, palette, border) = filled(fill, border, theme);
     let effect = Prop::dynamic(move || {
-        if solid {
+        if solid.get() {
             return None;
         }
         let [red, green, blue, _] = resolve_color(theme.background.get()).to_array();

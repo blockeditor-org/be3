@@ -229,28 +229,59 @@ pub fn MenuFace(popup: PopupHandle) -> NodeId {
 #[component]
 fn MenuDropdown(
     on_scroll: Callback<ScrollPosition>,
-    /// As the panel it opens from: a submenu lies beside that, not over it.
+    /// As the panel it opens from, which a submenu lies beside.
     #[prop(default = within_panel())]
     solid: bool,
+    /// The rows of the menus it opened from. Where the window has no room beside those, it lies
+    /// over them, and is solid there as any panel over another.
+    #[prop(default = Vec::new())]
+    beneath: Vec<NodeRef>,
 ) -> NodeId {
-    view! {
-        <MenuCard on_scroll solid>
+    let rows = NodeRef::new();
+    let card = NodeRef::new();
+    let mut menus = beneath.clone();
+    menus.push(rows);
+    let sub = BuildFn::new(move || {
+        view! {
+            <MenuDropdown on_scroll solid beneath={menus.clone()} />
+        }
+    });
+    let covering = create_signal(solid);
+    let built = view! {
+        <MenuCard @node_ref=&card on_scroll solid={covering}>
             <unstyled::MenuContent>||
-                <List spacing=Space::None>
+                <List @node_ref=&rows spacing=Space::None>
                     <unstyled::MenuBack>|handle: MenuRowHandle|
                         <MenuRow handle />
                     </unstyled::MenuBack>
-                    <unstyled::MenuItems
-                        sub={BuildFn::new(move || view! {
-                            <MenuDropdown on_scroll solid />
-                        })}
-                    >|handle: MenuRowHandle|
+                    <unstyled::MenuItems sub={sub.clone()}>|handle: MenuRowHandle|
                         <MenuRow handle />
                     </unstyled::MenuItems>
                 </List>
             </unstyled::MenuContent>
         </MenuCard>
+    };
+    // Once they are built: a `NodeRef` filled later is told to nobody.
+    if !solid {
+        create_effect(move || covering.set(beneath.iter().any(|rows| covers(card, *rows))));
     }
+    built
+}
+
+/// Whether the menu in `card` hides something of `rows`, where both are in one window: more than
+/// their padding, which a submenu laps beside its row.
+fn covers(card: NodeRef, rows: NodeRef) -> bool {
+    let (Some(card), Some(rows)) = (card.try_get(), rows.try_get()) else {
+        return false;
+    };
+    if window_of(card) != window_of(rows) {
+        return false;
+    }
+    let shown = follow_window_rect(card).zip(follow_window_rect(rows));
+    shown.is_some_and(|(card, rows)| {
+        let both = card.intersect(rows);
+        both.width() > PADDING_HORIZONTAL.px() && both.height() > 0.0
+    })
 }
 
 #[component]
@@ -675,7 +706,7 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
 #[component]
 fn MenuCard(
     on_scroll: Callback<ScrollPosition>,
-    solid: bool,
+    solid: Prop<bool>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     view! {
