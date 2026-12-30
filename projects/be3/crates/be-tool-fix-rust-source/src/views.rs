@@ -25,8 +25,11 @@ pub fn format_views(source: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
             .map_or(0, |index| index + 1);
         let prefix = text(source, line_start..call.range.start);
         let indent = prefix.len() - prefix.trim_start_matches([' ', '\t']).len();
-        let lines = formatter.view_lines(&call.roots, indent);
-        output.splice(call.range.clone(), lines.join("\n").bytes());
+        let formatted = formatter.view_lines(&call.roots, indent).join("\n");
+        // One with a comment where none has a place is left as it is written.
+        if formatter.keeps_comments(&call.range, &formatted) {
+            output.splice(call.range.clone(), formatted.bytes());
+        }
     }
     Ok(output)
 }
@@ -35,6 +38,15 @@ struct Token {
     kind: SyntaxKind,
     text: String,
     range: Range<usize>,
+    /// The comments between the token before it and this one.
+    comments: Vec<Comment>,
+}
+
+#[derive(Clone)]
+struct Comment {
+    range: Range<usize>,
+    /// Whether it stands behind something on its line.
+    beside: bool,
 }
 
 struct ViewCall {
@@ -48,11 +60,12 @@ enum Child {
     Modified(Box<Child>, Vec<Attribute>),
     Expr(Range<usize>),
     Literal(Range<usize>),
+    Comment(Comment),
 }
 
 struct Element {
     tag: String,
-    attributes: Vec<Attribute>,
+    attributes: Vec<Item>,
     head: Option<Head>,
     children: Option<Vec<Child>>,
 }
@@ -60,6 +73,12 @@ struct Element {
 struct Head {
     pattern: Option<Range<usize>>,
     block: Option<Range<usize>>,
+}
+
+/// What stands between an element's tag and its `>`.
+enum Item {
+    Attribute(Attribute),
+    Comment(Comment),
 }
 
 struct Attribute {
@@ -76,17 +95,26 @@ enum Value {
 
 fn collect_tokens(source: &[u8]) -> Result<Vec<Token>, Box<dyn Error>> {
     let tree = parse(source)?;
-    Ok(tree
-        .syntax()
-        .descendants_with_tokens()
-        .filter_map(NodeOrToken::into_token)
-        .filter(|token| !matches!(token.kind(), SyntaxKind::WHITESPACE | SyntaxKind::COMMENT))
-        .map(|token| Token {
-            kind: token.kind(),
-            text: token.text().to_owned(),
-            range: syntax_range(token.text_range()),
-        })
-        .collect())
+    let mut tokens = Vec::new();
+    let mut comments = Vec::new();
+    let mut beside = false;
+    for token in (tree.syntax().descendants_with_tokens()).filter_map(NodeOrToken::into_token) {
+        let range = syntax_range(token.text_range());
+        match token.kind() {
+            SyntaxKind::WHITESPACE => beside &= !token.text().contains('\n'),
+            SyntaxKind::COMMENT => comments.push(Comment { range, beside }),
+            kind => {
+                beside = true;
+                tokens.push(Token {
+                    kind,
+                    text: token.text().to_owned(),
+                    range,
+                    comments: std::mem::take(&mut comments),
+                });
+            }
+        }
+    }
+    Ok(tokens)
 }
 
 fn matching(tokens: &[Token], open: usize) -> Option<usize> {
@@ -111,7 +139,7 @@ fn scan_views(tokens: &[Token], from: usize, to: usize) -> Vec<ViewCall> {
     let mut index = from;
     while index < to {
         if let Some(end) = view_call_end(tokens, index, to)
-            && let Some(roots) = parse_view(&tokens[index + 3..end])
+            && let Some(roots) = parse_view(&tokens[index + 3..=end])
         {
             calls.push(ViewCall {
                 range: tokens[index].range.start..tokens[end].range.end,
@@ -140,10 +168,11 @@ fn view_call_end(tokens: &[Token], index: usize, to: usize) -> Option<usize> {
     (end < to).then_some(end)
 }
 
+/// The markup of a view whose tokens are `tokens`, the last of them the brace that closes it.
 fn parse_view(tokens: &[Token]) -> Option<Vec<Child>> {
     let mut parser = Parser { tokens, index: 0 };
     let roots = parser.children()?;
-    (parser.index == tokens.len()).then_some(roots)
+    (parser.index + 1 == tokens.len()).then_some(roots)
 }
 
 struct Parser<'a> {
@@ -190,15 +219,27 @@ impl Parser<'_> {
         Some(path)
     }
 
+    /// The comments before what comes next.
+    fn comments(&self) -> impl Iterator<Item = Comment> + use<> {
+        let next = self.tokens.get(self.index);
+        let comments = next.map_or(Vec::new(), |token| token.comments.clone());
+        comments.into_iter()
+    }
+
+    /// What stands between the braces of the group here, the comments at its edges with it.
     fn group(&mut self) -> Option<Range<usize>> {
         let open = self.index;
         let close = matching(self.tokens, open)?;
         self.index = close + 1;
+        let (first, last) = (&self.tokens[open + 1], &self.tokens[close]);
+        let start = first.comments.first().map(|comment| comment.range.start);
+        let end = last.comments.last().map(|comment| comment.range.end);
         if close == open + 1 {
             let empty = self.tokens[open].range.end;
-            return Some(empty..empty);
+            return Some(start.unwrap_or(empty)..end.unwrap_or(empty));
         }
-        Some(self.tokens[open + 1].range.start..self.tokens[close - 1].range.end)
+        let start = start.unwrap_or(first.range.start);
+        Some(start..end.unwrap_or(self.tokens[close - 1].range.end))
     }
 
     fn bare_value(&mut self) -> Option<Range<usize>> {
@@ -228,8 +269,10 @@ impl Parser<'_> {
 
     fn children(&mut self) -> Option<Vec<Child>> {
         let mut children = Vec::new();
-        while self.index < self.tokens.len() {
-            if self.at(0, "<") && self.at(1, "/") {
+        loop {
+            children.extend(self.comments().map(Child::Comment));
+            let closes = self.at(0, "<") && self.at(1, "/");
+            if closes || self.index + 1 >= self.tokens.len() {
                 break;
             }
             children.push(self.child()?);
@@ -302,11 +345,12 @@ impl Parser<'_> {
         self.expect("<")?;
         let tag = self.tag_path()?;
         let mut attributes = Vec::new();
-        while !self.at(0, ">") && !self.at(0, "/") {
-            if self.index >= self.tokens.len() {
-                return None;
+        loop {
+            attributes.extend(self.comments().map(Item::Comment));
+            if self.at(0, ">") || self.at(0, "/") {
+                break;
             }
-            attributes.push(self.attribute()?);
+            attributes.push(Item::Attribute(self.attribute()?));
         }
         if self.eat("/") {
             self.expect(">")?;
@@ -328,7 +372,12 @@ impl Parser<'_> {
                 .partition_point(|token| token.range.end <= block.end);
             let nested = view_call_end(self.tokens, start, end)
                 .filter(|last| last + 1 == end)
-                .and_then(|last| parse_view(&self.tokens[start + 3..last]));
+                .filter(|last| {
+                    // A comment beside the view stays in the block with it.
+                    let view = self.tokens[start].range.start..self.tokens[*last].range.end;
+                    view == *block
+                })
+                .and_then(|last| parse_view(&self.tokens[start + 3..=last]));
             match nested {
                 Some(children) => {
                     head.as_mut()?.block = None;
@@ -363,6 +412,9 @@ impl Parser<'_> {
             let start = self.index;
             while !self.at(0, "|") {
                 let token = self.tokens.get(self.index)?;
+                if !token.comments.is_empty() {
+                    return None;
+                }
                 if matches!(
                     token.kind,
                     SyntaxKind::L_CURLY | SyntaxKind::L_PAREN | SyntaxKind::L_BRACK
@@ -423,12 +475,44 @@ impl Formatter<'_> {
             return vec!["view! {}".to_owned()];
         }
         let mut lines = vec!["view! {".to_owned()];
-        for root in roots {
-            let parts = self.child_lines(root, indent + INDENT, indent + INDENT);
-            push_block(&mut lines, indent + INDENT, parts);
-        }
+        self.push_children(&mut lines, roots, indent + INDENT);
         lines.push(format!("{}}}", spaces(indent)));
         lines
+    }
+
+    /// Whether every comment of the view at `range` stands in `formatted`, in their order.
+    fn keeps_comments(&self, range: &Range<usize>, formatted: &str) -> bool {
+        let (from, to) = self.token_span(range);
+        let mut rest = formatted;
+        let mut comments = self.tokens[from + 1..to]
+            .iter()
+            .flat_map(|token| &token.comments);
+        comments.all(|comment| {
+            let comment = text(self.source, comment.range.clone());
+            let found = rest.find(comment);
+            rest = found.map_or(rest, |at| &rest[at + comment.len()..]);
+            found.is_some()
+        })
+    }
+
+    fn push_children(&self, lines: &mut Vec<String>, children: &[Child], indent: usize) {
+        for child in children {
+            match child {
+                Child::Comment(comment) => self.push_comment(lines, comment, indent),
+                child => push_block(lines, indent, self.child_lines(child, indent, indent)),
+            }
+        }
+    }
+
+    fn push_comment(&self, lines: &mut Vec<String>, comment: &Comment, indent: usize) {
+        let written = text(self.source, comment.range.clone());
+        match lines.last_mut().filter(|_| comment.beside) {
+            Some(line) => {
+                line.push(' ');
+                line.push_str(written);
+            }
+            None => lines.push(format!("{}{written}", spaces(indent))),
+        }
     }
 
     fn child_lines(&self, child: &Child, indent: usize, column: usize) -> Vec<String> {
@@ -438,10 +522,7 @@ impl Formatter<'_> {
                     return vec!["<></>".to_owned()];
                 }
                 let mut lines = vec!["<>".to_owned()];
-                for child in children {
-                    let parts = self.child_lines(child, indent + INDENT, indent + INDENT);
-                    push_block(&mut lines, indent + INDENT, parts);
-                }
+                self.push_children(&mut lines, children, indent + INDENT);
                 lines.push(format!("{}</>", spaces(indent)));
                 lines
             }
@@ -461,8 +542,11 @@ impl Formatter<'_> {
                 lines
             }
             Child::Element(element) => self.element_lines(element, indent, column),
-            Child::Expr(range) => brace(self.expr_lines(range, indent, column + 1)),
+            Child::Expr(range) => self.braced_lines(range, indent, column),
             Child::Literal(range) => vec![text(self.source, range.clone()).to_owned()],
+            Child::Comment(comment) => {
+                vec![text(self.source, comment.range.clone()).to_owned()]
+            }
         }
     }
 
@@ -494,9 +578,15 @@ impl Formatter<'_> {
             Some(head) => lines.push(head),
             None => {
                 lines.push(format!("<{}", element.tag));
-                for attribute in &element.attributes {
-                    let parts = self.attribute_lines(attribute, indent + INDENT, indent + INDENT);
-                    push_block(&mut lines, indent + INDENT, parts);
+                let inner = indent + INDENT;
+                for item in &element.attributes {
+                    match item {
+                        Item::Attribute(attribute) => {
+                            let parts = self.attribute_lines(attribute, inner, inner);
+                            push_block(&mut lines, inner, parts);
+                        }
+                        Item::Comment(comment) => self.push_comment(&mut lines, comment, inner),
+                    }
                 }
                 lines.push(format!("{}{broken_close}", spaces(indent)));
             }
@@ -511,10 +601,7 @@ impl Formatter<'_> {
             None => {}
             Some([]) if element.head.is_none() => {}
             Some(children) => {
-                for child in children {
-                    let parts = self.child_lines(child, indent + INDENT, indent + INDENT);
-                    push_block(&mut lines, indent + INDENT, parts);
-                }
+                self.push_children(&mut lines, children, indent + INDENT);
                 lines.push(format!("{}</{}>", spaces(indent), element.tag));
             }
         }
@@ -532,10 +619,9 @@ impl Formatter<'_> {
             Some(Value::Bare(range)) => {
                 prefix(self.expr_lines(range, indent, column), &format!("{key}="))
             }
-            Some(Value::Braced(range)) => prefix(
-                brace(self.expr_lines(range, indent, column + 1)),
-                &format!("{key}="),
-            ),
+            Some(Value::Braced(range)) => {
+                prefix(self.braced_lines(range, indent, column), &format!("{key}="))
+            }
         }
     }
 
@@ -553,6 +639,7 @@ impl Formatter<'_> {
             Child::Element(element) => self.element_text(element),
             Child::Expr(range) => Some(format!("{{{}}}", self.expr_text(range)?)),
             Child::Literal(range) => one_line(self.source, range.clone()).map(str::to_owned),
+            Child::Comment(_) => None,
         }
     }
 
@@ -594,7 +681,10 @@ impl Formatter<'_> {
 
     fn attributes_text(&self, element: &Element) -> Option<String> {
         let mut text = format!("<{}", element.tag);
-        for attribute in &element.attributes {
+        for item in &element.attributes {
+            let Item::Attribute(attribute) = item else {
+                return None;
+            };
             text.push(' ');
             text.push_str(&self.attribute_text(attribute)?);
         }
@@ -612,10 +702,35 @@ impl Formatter<'_> {
     }
 
     fn expr_text(&self, range: &Range<usize>) -> Option<String> {
-        if !self.nested_views(range).is_empty() {
+        if !self.nested_views(range).is_empty() || self.edged_by_comments(range) {
             return None;
         }
         one_line(self.source, range.clone()).map(str::to_owned)
+    }
+
+    /// Whether what stands at `range` starts or ends with a comment.
+    fn edged_by_comments(&self, range: &Range<usize>) -> bool {
+        let (from, to) = self.token_span(range);
+        let inside = self.tokens[from..to]
+            .first()
+            .zip(self.tokens[from..to].last());
+        !range.is_empty()
+            && inside.is_none_or(|(first, last)| {
+                (first.range.start, last.range.end) != (range.start, range.end)
+            })
+    }
+
+    /// The expression at `range` in its braces, which stand on lines of their own around
+    /// comments at its edges.
+    fn braced_lines(&self, range: &Range<usize>, indent: usize, column: usize) -> Vec<String> {
+        if !self.edged_by_comments(range) {
+            return brace(self.expr_lines(range, indent, column + 1));
+        }
+        let inner = indent + INDENT;
+        let mut lines = vec!["{".to_owned()];
+        push_block(&mut lines, inner, self.expr_lines(range, inner, inner));
+        lines.push(format!("{}}}", spaces(indent)));
+        lines
     }
 
     fn expr_lines(&self, range: &Range<usize>, indent: usize, column: usize) -> Vec<String> {
