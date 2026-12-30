@@ -3389,22 +3389,16 @@ dependencies = [
 name = "be-tool-launcher"
 version = "0.1.0"
 dependencies = [
- "be-block-content",
- "be-lib-prompt",
+ "be-lib-build-id",
  "be-lib-sha256",
  "be-lib-window-system",
- "be-sdk-terminal",
  "be-sdk-test",
- "be-tool-build-helper-protocol",
- "be-tool-terminal-emulator",
- "be-type-terminal",
  "beui",
  "beui-host",
  "beui-host-window",
  "comrak",
  "image",
  "jni 0.22.4",
- "serde",
  "serde_json",
  "ureq",
 ]

@@ -76,7 +76,7 @@ BEUI_LAYERS=space ./scripts/buck run //projects/be3/crates/beui-demo:dev
 ./scripts/buck run //projects/be3/crates/beui-demo:dev
 ./scripts/buck run //projects/be3/crates/be-tool-launcher:dev
 
-# build the APK without a device
+# build the APK without a device (be-tool-launcher has an :android too)
 ./scripts/buck run //projects/be3/crates/be-host:android
 
 # `be` built here, with every app's manifest and type module beside it, which it reads blocks

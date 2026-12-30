@@ -1,33 +1,29 @@
-use std::path::Path;
-use std::sync::OnceLock;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, OnceLock, mpsc};
 
 use beui_host_window::AndroidApp;
-use jni::errors::Error as JniError;
-use jni::objects::{JClass, JObject, JString, JValue};
+use jni::objects::{JClass, JString, JValue};
 use jni::refs::Reference;
-use jni::{Env, EnvUnowned, jni_sig, jni_str};
+use jni::strings::JNIStr;
+use jni::{EnvUnowned, jni_sig, jni_str, sys::jboolean};
 
 use crate::LauncherProgram;
-use crate::runs;
-use crate::tasks::{Event, Tasks};
-
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
-const READ_TIMEOUT: Duration = Duration::from_secs(60);
+use crate::apps::{Answer, Event};
+use crate::device::Device;
+use crate::net::Network;
+use crate::tasks::{self, Tasks};
 
 static TASKS: OnceLock<Tasks> = OnceLock::new();
 
 // unsafe(ffi)
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
+    let (sender, events) = mpsc::channel::<tasks::Event>();
+    let tasks = tasks(app.files(), sender);
+    let _ = TASKS.set(tasks.clone());
+    let launcher = LauncherProgram::new(tasks, events);
     let options = beui_host_window::RunOptions::default();
-    let launcher = match LauncherProgram::new(app.files().to_owned()) {
-        Ok(launcher) => launcher,
-        Err(error) => {
-            eprintln!("The launcher did not start: {error}");
-            std::process::exit(1);
-        }
-    };
     let code = match beui_host_window::block_on(beui_host_window::run_program(options, launcher)) {
         Ok(()) => 0,
         Err(error) => {
@@ -38,147 +34,82 @@ fn android_main(app: AndroidApp) {
     std::process::exit(code);
 }
 
-pub(crate) fn remember(tasks: Tasks) {
-    let _ = TASKS.set(tasks);
+fn tasks(files: &Path, sender: Sender<tasks::Event>) -> Tasks {
+    Tasks::new(
+        files.to_owned(),
+        Arc::new(Network::new()),
+        Arc::new(Phone),
+        sender,
+    )
 }
 
-pub(crate) fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout_connect(CONNECT_TIMEOUT)
-        .timeout_read(READ_TIMEOUT)
-        .build()
-}
+struct Phone;
 
-pub(crate) fn open() -> Result<(), String> {
-    optional_error(with_launcher(|env, class| {
-        let error = env
-            .call_static_method(
-                class,
-                jni_str!("open"),
-                jni_sig!("()Ljava/lang/String;"),
-                &[],
-            )?
-            .l()?;
-        string(env, error)
-    })?)
-}
-
-pub(crate) fn installed() -> bool {
-    with_launcher(|env, class| {
-        env.call_static_method(class, jni_str!("installed"), jni_sig!("()Z"), &[])?
-            .z()
-    })
-    .unwrap_or(false)
-}
-
-pub(crate) fn uninstall() -> Result<(), String> {
-    optional_error(with_launcher(|env, class| {
-        let error = env
-            .call_static_method(
-                class,
-                jni_str!("uninstall"),
-                jni_sig!("()Ljava/lang/String;"),
-                &[],
-            )?
-            .l()?;
-        string(env, error)
-    })?)
-}
-
-pub(crate) fn open_url(url: &str) {
-    let _ = with_launcher(|env, class| {
-        let url = env.new_string(url)?;
-        env.call_static_method(
-            class,
-            jni_str!("openUrl"),
-            jni_sig!("(Ljava/lang/String;)Z"),
-            &[JValue::Object(&url)],
-        )?
-        .z()
-    });
-}
-
-pub(crate) fn install(apk: &Path) -> Result<(), String> {
-    let apk = apk.to_string_lossy().into_owned();
-    optional_error(with_launcher(|env, class| {
-        let apk = env.new_string(&apk)?;
-        let error = env
-            .call_static_method(
-                class,
-                jni_str!("install"),
-                jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
-                &[JValue::Object(&apk)],
-            )?
-            .l()?;
-        string(env, error)
-    })?)
-}
-
-fn string<'local>(
-    env: &mut Env<'local>,
-    value: JObject<'local>,
-) -> Result<Option<String>, JniError> {
-    if value.is_null() {
-        return Ok(None);
+impl Device for Phone {
+    fn apk(&self, package: &str) -> Option<PathBuf> {
+        ask(jni_str!("apk"), package)
+            .ok()
+            .flatten()
+            .map(PathBuf::from)
     }
-    let value = env.cast_local::<JString<'_>>(value)?;
-    Ok(Some(value.to_string()))
+
+    fn install(&self, apk: &Path) -> Result<(), String> {
+        tell(jni_str!("install"), &apk.to_string_lossy())
+    }
+
+    fn open(&self, package: &str) -> Result<(), String> {
+        tell(jni_str!("open"), package)
+    }
+
+    fn open_url(&self, url: &str) {
+        if let Err(error) = tell(jni_str!("openUrl"), url) {
+            eprintln!("{url}: {error}");
+        }
+    }
 }
 
-fn optional_error(error: Option<String>) -> Result<(), String> {
-    match error {
-        Some(error) => Err(error),
+/// Calls a method of LauncherActivity that answers what went wrong.
+fn tell(method: &JNIStr, text: &str) -> Result<(), String> {
+    match ask(method, text)? {
         None => Ok(()),
+        Some(error) => Err(error),
     }
 }
 
-fn with_launcher<T>(
-    call: impl for<'local> FnOnce(&mut Env<'local>, &JClass<'local>) -> Result<T, JniError>,
-) -> Result<T, String> {
+fn ask(method: &JNIStr, text: &str) -> Result<Option<String>, String> {
     beui_host_window::on_activity(|env, activity| {
-        let class = launcher_activity(env, activity)?;
-        call(env, &class)
+        let text = env.new_string(text)?;
+        let answer = env
+            .call_method(
+                activity,
+                method,
+                jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+                &[JValue::Object(&text)],
+            )?
+            .l()?;
+        if answer.is_null() {
+            return Ok(None);
+        }
+        let answer = env.cast_local::<JString<'_>>(answer)?;
+        Ok(Some(answer.to_string()))
     })
     .map_err(|error| error.to_string())
 }
 
-fn launcher_activity<'local>(
-    env: &mut Env<'local>,
-    activity: &JObject<'local>,
-) -> Result<JClass<'local>, JniError> {
-    let class_loader = env
-        .call_method(
-            activity,
-            jni_str!("getClassLoader"),
-            jni_sig!("()Ljava/lang/ClassLoader;"),
-            &[],
-        )?
-        .l()?;
-    let class_name = env.new_string("com.be3.launcher.LauncherActivity")?;
-    let class = env
-        .call_method(
-            &class_loader,
-            jni_str!("loadClass"),
-            jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"),
-            &[JValue::Object(&class_name)],
-        )?
-        .l()?;
-    env.cast_local::<JClass<'local>>(class)
-}
-
 // unsafe(ffi)
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeInstallFinished(
+pub extern "system" fn Java_com_be3_launcher_LauncherActivity_nativeAnswered(
     _env: EnvUnowned<'_>,
     _: JClass<'_>,
+    installed: jboolean,
     error: JString<'_>,
 ) {
-    let result = if error.is_null() {
-        Ok(())
-    } else {
-        Err(error.to_string())
+    let answer = match (installed, error.is_null()) {
+        (true, _) => Answer::Installed,
+        (false, true) => Answer::Declined,
+        (false, false) => Answer::Failed(error.to_string()),
     };
     if let Some(tasks) = TASKS.get() {
-        tasks.send(Event::Run(runs::Event::Finished(result)));
+        tasks.send(tasks::Event::Apps(Event::Answered(answer)));
     }
 }

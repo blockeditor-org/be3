@@ -2,31 +2,15 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use beui::Image;
-#[cfg(not(target_os = "android"))]
-use beui::dock::{DockDocuments, DockSlot, DockingLayout};
 use beui::reactive::*;
 
-use crate::builds::Slot;
+use crate::apps::Apps;
 use crate::github::{Entry, Filter, PullRequest, timeline_images};
-use crate::runs::Runs;
-use crate::tasks::{Event, Tasks, open_url};
+use crate::tasks::{Event, Tasks};
+use crate::time::now;
 
-#[cfg(not(target_os = "android"))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Tab {
-    PullRequest(DockSlot),
-    Log,
-}
-
-#[cfg(not(target_os = "android"))]
-impl beui::dock::DockKey for Tab {
-    fn key(&self) -> String {
-        match self {
-            Tab::PullRequest(slot) => format!("pull-request/{}", slot.value()),
-            Tab::Log => "log".to_owned(),
-        }
-    }
-}
+/// How old, in seconds, what is shown is before coming back to the launcher asks for it again.
+const STALE: i64 = 10 * 60;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Loaded<T> {
@@ -47,75 +31,36 @@ pub(crate) struct Viewer {
 pub(crate) struct Model {
     tasks: Stored<Tasks>,
     owner: Stored<Option<ScopeContext>>,
-    pub(crate) repository: Signal<Loaded<String>>,
     pub(crate) filter: Signal<Filter>,
     pub(crate) listing: Signal<Loaded<()>>,
     pub(crate) pull_requests: KeyedStore<u64, PullRequest>,
     pub(crate) query: Signal<String>,
-    #[cfg(target_os = "android")]
-    pub(crate) opened: Signal<Vec<PullRequest>>,
-    pub(crate) selection: Memo<Option<u64>>,
+    /// The pull request being read.
+    pub(crate) opened: Signal<Option<PullRequest>>,
     timelines: Cache<u64, Vec<Entry>>,
     images: Cache<String, Image>,
     pub(crate) viewer: Signal<Option<Viewer>>,
-    #[cfg(not(target_os = "android"))]
-    pub(crate) layout: DockingLayout<Tab>,
-    #[cfg(not(target_os = "android"))]
-    pub(crate) documents: DockDocuments<Tab, PullRequest, u64>,
-    pub(crate) runs: Runs,
+    pub(crate) apps: Apps,
+    pub(crate) asked: Signal<i64>,
 }
 
 impl Model {
-    pub(crate) fn new(tasks: Tasks, runs: Runs) -> Self {
-        let repository = create_signal(Loaded::Loading);
-        let filter = create_signal(Filter::Open);
-        let listing = create_signal(Loaded::Loading);
-        let query = create_signal(String::new());
-        #[cfg(target_os = "android")]
-        let opened = create_signal(Vec::<PullRequest>::new());
-        #[cfg(not(target_os = "android"))]
-        let layout = DockingLayout::new();
-        #[cfg(not(target_os = "android"))]
-        let documents =
-            DockDocuments::new(layout, Tab::PullRequest, |pull_request: &PullRequest| {
-                pull_request.number
-            });
-        #[cfg(not(target_os = "android"))]
-        let selection = create_memo(move || {
-            shown_pull_request(documents).map(|pull_request| pull_request.number)
-        });
-        #[cfg(target_os = "android")]
-        let selection = create_memo(move || {
-            opened.with(|opened| opened.first().map(|pull_request| pull_request.number))
-        });
+    pub(crate) fn new(tasks: Tasks) -> Self {
+        let apps = Apps::new(tasks.clone());
         Self {
             tasks: store(tasks),
             owner: store(owner_scope()),
-            repository,
-            filter,
-            listing,
+            filter: create_signal(Filter::Open),
+            listing: create_signal(Loaded::Loading),
             pull_requests: KeyedStore::new(),
-            query,
-            #[cfg(target_os = "android")]
-            opened,
-            selection,
+            query: create_signal(String::new()),
+            opened: create_signal(None),
             timelines: store(RefCell::default()),
             images: store(RefCell::default()),
             viewer: create_signal(None),
-            #[cfg(not(target_os = "android"))]
-            layout,
-            #[cfg(not(target_os = "android"))]
-            documents,
-            runs,
+            apps,
+            asked: create_signal(0),
         }
-    }
-
-    pub(crate) fn start(&self) {
-        self.runs
-            .pane
-            .write_line("The log of each build on the build helper shows here.");
-        self.tasks.value().connect();
-        self.tasks.value().list(Filter::Open);
     }
 
     pub(crate) fn show(&self, filter: Filter) {
@@ -123,35 +68,36 @@ impl Model {
             return;
         }
         self.filter.set(filter);
-        self.refresh_list();
+        self.list();
     }
 
-    pub(crate) fn refresh_list(&self) {
+    pub(crate) fn refresh(&self) {
+        self.asked.set(now());
+        self.apps.refresh();
+        self.list();
+    }
+
+    fn list(&self) {
         self.listing.set(Loaded::Loading);
         self.tasks.value().list(self.filter.get_untracked());
     }
 
-    #[cfg(target_os = "android")]
-    pub(crate) fn select(&self, number: u64, _beside: bool) {
-        if let Some(pull_request) = self.pull_requests.try_get(&number) {
-            self.opened.set(vec![pull_request.get_untracked()]);
+    /// Hears whether the person sees the launcher.
+    pub(crate) fn seen(&self, seen: bool) {
+        self.apps.seen(seen);
+        if seen && now() - self.asked.get_untracked() > STALE {
+            self.refresh();
         }
     }
 
-    #[cfg(not(target_os = "android"))]
-    pub(crate) fn select(&self, number: u64, beside: bool) {
+    pub(crate) fn select(&self, number: u64) {
         if let Some(pull_request) = self.pull_requests.try_get(&number) {
-            self.documents.open(pull_request.get_untracked(), beside);
+            self.opened.set(Some(pull_request.get_untracked()));
         }
     }
 
-    #[cfg(target_os = "android")]
     pub(crate) fn deselect(&self) {
-        self.opened.set(Vec::new());
-    }
-
-    pub(crate) fn current(&self, pull_request: &PullRequest) -> bool {
-        self.runs.holds(Slot::PullRequest(pull_request.number))
+        self.opened.set(None);
     }
 
     fn owned<T>(&self, make: impl FnOnce() -> T) -> T {
@@ -230,68 +176,25 @@ impl Model {
         loaded.read_only()
     }
 
-    #[cfg(not(target_os = "android"))]
-    pub(crate) fn open_tab(&self, tab: Tab) {
-        self.layout.open(&tab);
-    }
-
     pub(crate) fn open(&self, url: &str) {
-        open_url(url);
-    }
-
-    #[cfg(not(target_os = "android"))]
-    fn refresh_opened(&self, listed: &[PullRequest]) {
-        let documents = self.documents;
-        for slot in documents.slots().get_untracked() {
-            let Some(held) = documents.content(slot) else {
-                continue;
-            };
-            let number = held.with_untracked(|held| held.number);
-            if let Some(refreshed) = listed
-                .iter()
-                .find(|pull_request| pull_request.number == number)
-            {
-                documents.refresh(refreshed.clone());
-            }
-        }
-    }
-
-    #[cfg(target_os = "android")]
-    fn refresh_opened(&self, listed: &[PullRequest]) {
-        let stale = self.opened.with_untracked(|opened| {
-            opened.iter().any(|held| {
-                listed
-                    .iter()
-                    .any(|pull_request| pull_request.number == held.number && pull_request != held)
-            })
-        });
-        if stale {
-            self.opened.update(|opened| {
-                for held in opened.iter_mut() {
-                    if let Some(refreshed) = listed
-                        .iter()
-                        .find(|pull_request| pull_request.number == held.number)
-                    {
-                        *held = refreshed.clone();
-                    }
-                }
-            });
-        }
+        self.tasks.value().device().open_url(url);
     }
 
     pub(crate) fn receive(&self, event: Event) {
         match event {
-            Event::Connected(repository) => self.repository.set(match repository {
-                Ok(name) => Loaded::Ready(name),
-                Err(error) => Loaded::Failed(error),
-            }),
             Event::PullRequests(filter, listed) => {
                 if filter != self.filter.get_untracked() {
                     return;
                 }
                 match listed {
                     Ok(listed) => {
-                        self.refresh_opened(&listed);
+                        let held = self.opened.get_untracked();
+                        let read = held.and_then(|held| {
+                            listed.iter().find(|listed| listed.number == held.number)
+                        });
+                        if let Some(read) = read {
+                            self.opened.set(Some(read.clone()));
+                        }
                         self.pull_requests.reconcile_owned(
                             listed
                                 .into_iter()
@@ -324,22 +227,7 @@ impl Model {
                     });
                 }
             }
-            Event::Run(event) => {
-                let failed = matches!(event, crate::runs::Event::Ready(Err(_)));
-                self.runs.receive(event);
-                #[cfg(not(target_os = "android"))]
-                if failed {
-                    self.layout.show(&Tab::Log);
-                }
-                #[cfg(target_os = "android")]
-                let _ = failed;
-            }
+            Event::Apps(event) => self.apps.receive(event),
         }
     }
-}
-
-#[cfg(not(target_os = "android"))]
-fn shown_pull_request(documents: DockDocuments<Tab, PullRequest, u64>) -> Option<PullRequest> {
-    let slot = documents.shown()?;
-    Some(documents.content(slot)?.get())
 }

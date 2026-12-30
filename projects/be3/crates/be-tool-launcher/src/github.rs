@@ -2,25 +2,13 @@ use beui::Color32;
 use serde_json::Value;
 
 use crate::markdown::{self, Block, blocks};
-use crate::net::{Network, get};
+use crate::net::{Http, get};
 use crate::time::parse_timestamp;
 
-const API: &str = "https://api.github.com";
+const API: &str = "https://api.github.com/repos/blockeditor-org/be3";
 const PAGE_SIZE: usize = 100;
 const TIMELINE_PAGES: usize = 5;
 const LABEL_FALLBACK: Color32 = Color32::from_rgb(110, 118, 129);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Repository {
-    pub(crate) owner: String,
-    pub(crate) name: String,
-}
-
-impl Repository {
-    pub(crate) fn full_name(&self) -> String {
-        format!("{}/{}", self.owner, self.name)
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Filter {
@@ -64,8 +52,6 @@ pub(crate) struct PullRequest {
     pub(crate) state: State,
     pub(crate) author: Person,
     pub(crate) branch: String,
-    pub(crate) head_sha: String,
-    pub(crate) same_repository: bool,
     pub(crate) labels: Vec<Label>,
     pub(crate) created: i64,
     pub(crate) updated: i64,
@@ -122,110 +108,51 @@ pub(crate) fn timeline_images(entries: &[Entry]) -> Vec<String> {
     found
 }
 
-pub(crate) const BRANCH_DELETED: &str = "deleted the branch";
-pub(crate) const BRANCH_RESTORED: &str = "restored the branch";
-
-pub(crate) fn branch_deleted(entries: &[Entry]) -> bool {
-    entries
-        .iter()
-        .rev()
-        .find_map(|entry| match entry {
-            Entry::Event { text, .. } if text == BRANCH_DELETED => Some(true),
-            Entry::Event { text, .. } if text == BRANCH_RESTORED => Some(false),
-            _ => None,
-        })
-        .unwrap_or(false)
-}
-
-pub(crate) struct GitHub {
-    repository: Repository,
-    token: Option<String>,
-}
-
-impl GitHub {
-    pub(crate) fn connect() -> Result<Self, String> {
-        Ok(Self {
-            repository: Repository {
-                owner: "blockeditor-org".to_owned(),
-                name: "be3".to_owned(),
-            },
-            token: token(),
-        })
-    }
-
-    pub(crate) fn repository(&self) -> &Repository {
-        &self.repository
-    }
-
-    pub(crate) fn pull_requests(&self, filter: Filter) -> Result<Vec<PullRequest>, String> {
-        let listed = self.api(&format!(
-            "repos/{}/pulls?state={}&sort=updated&direction=desc&per_page={PAGE_SIZE}",
-            self.repository.full_name(),
+pub(crate) fn pull_requests(http: &dyn Http, filter: Filter) -> Result<Vec<PullRequest>, String> {
+    let listed = api(
+        http,
+        &format!(
+            "pulls?state={}&sort=updated&direction=desc&per_page={PAGE_SIZE}",
             filter.query()
-        ))?;
-        Ok(parse_pull_requests(&listed, &self.repository))
-    }
-
-    pub(crate) fn timeline(&self, pull_request: &PullRequest) -> Result<Vec<Entry>, String> {
-        let repository = self.repository.full_name();
-        let number = pull_request.number;
-        let mut events = Vec::new();
-        for page in 1..=TIMELINE_PAGES {
-            let listed = self.api(&format!(
-                "repos/{repository}/issues/{number}/timeline?per_page={PAGE_SIZE}&page={page}"
-            ))?;
-            let listed = listed.as_array().cloned().unwrap_or_default();
-            let full = listed.len() == PAGE_SIZE;
-            events.extend(listed);
-            if !full {
-                break;
-            }
-        }
-        let review_comments = self.api(&format!(
-            "repos/{repository}/pulls/{number}/comments?per_page={PAGE_SIZE}"
-        ))?;
-        Ok(parse_timeline(
-            pull_request,
-            &events,
-            review_comments.as_array().map_or(&[], Vec::as_slice),
-        ))
-    }
-
-    pub(crate) fn branch_head(&self, branch: &str) -> Result<String, String> {
-        let described = self.api(&format!(
-            "repos/{}/branches/{branch}",
-            self.repository.full_name()
-        ))?;
-        described["commit"]["sha"]
-            .as_str()
-            .map(str::to_owned)
-            .ok_or_else(|| format!("GitHub did not say which commit {branch} is on"))
-    }
-
-    fn api(&self, path: &str) -> Result<Value, String> {
-        let body = download(&format!("{API}/{path}"), self.token.as_deref())
-            .map_err(|error| self.explain(error))?;
-        serde_json::from_slice(&body).map_err(|error| format!("GitHub sent back {error}"))
-    }
-
-    fn explain(&self, error: String) -> String {
-        if self.token.is_none() && error.contains("rate limit") {
-            format!(
-                "{error} Set GITHUB_TOKEN, or sign in with `gh auth login`, to raise the limit."
-            )
-        } else {
-            error
-        }
-    }
+        ),
+    )?;
+    Ok(parse_pull_requests(&listed))
 }
 
-pub(crate) fn download(url: &str, token: Option<&str>) -> Result<Vec<u8>, String> {
-    let authorization = token.map(|token| format!("Bearer {token}"));
-    let mut headers = vec![("Accept", "application/vnd.github+json")];
-    if let Some(authorization) = &authorization {
-        headers.push(("Authorization", authorization.as_str()));
+pub(crate) fn timeline(http: &dyn Http, pull_request: &PullRequest) -> Result<Vec<Entry>, String> {
+    let number = pull_request.number;
+    let mut events = Vec::new();
+    for page in 1..=TIMELINE_PAGES {
+        let listed = api(
+            http,
+            &format!("issues/{number}/timeline?per_page={PAGE_SIZE}&page={page}"),
+        )?;
+        let listed = listed.as_array().cloned().unwrap_or_default();
+        let full = listed.len() == PAGE_SIZE;
+        events.extend(listed);
+        if !full {
+            break;
+        }
     }
-    let (status, body) = get(&mut Network, url, &headers)?;
+    let review_comments = api(
+        http,
+        &format!("pulls/{number}/comments?per_page={PAGE_SIZE}"),
+    )?;
+    Ok(parse_timeline(
+        pull_request,
+        &events,
+        review_comments.as_array().map_or(&[], Vec::as_slice),
+    ))
+}
+
+/// Asks GitHub as nobody, which it answers 60 times an hour.
+fn api(http: &dyn Http, path: &str) -> Result<Value, String> {
+    let body = download(http, &format!("{API}/{path}"))?;
+    serde_json::from_slice(&body).map_err(|error| format!("GitHub sent back {error}."))
+}
+
+pub(crate) fn download(http: &dyn Http, url: &str) -> Result<Vec<u8>, String> {
+    let (status, body) = get(http, url, &[("Accept", "application/vnd.github+json")])?;
     if (200..300).contains(&status) {
         return Ok(body);
     }
@@ -233,38 +160,29 @@ pub(crate) fn download(url: &str, token: Option<&str>) -> Result<Vec<u8>, String
         .ok()
         .and_then(|body| body["message"].as_str().map(str::to_owned))
         .unwrap_or_else(|| String::from_utf8_lossy(&body).trim().to_owned());
-    Err(format!("{message}."))
+    if message.contains("rate limit") {
+        return Err(
+            "GitHub answers 60 requests an hour, and they are used up. Try again \
+                    within the hour."
+                .to_owned(),
+        );
+    }
+    Err(format!("GitHub answered {status}: {message}"))
 }
 
-#[cfg(target_os = "android")]
-fn token() -> Option<String> {
-    None
-}
-
-#[cfg(not(target_os = "android"))]
-fn token() -> Option<String> {
-    ["GITHUB_TOKEN", "GH_TOKEN"]
-        .iter()
-        .filter_map(|name| std::env::var(name).ok())
-        .find(|token| !token.trim().is_empty())
-        .or_else(|| crate::tasks::capture("gh", &["auth", "token"]).ok())
-        .map(|token| token.trim().to_owned())
-        .filter(|token| !token.is_empty())
-}
-
-pub(crate) fn parse_pull_requests(listed: &Value, repository: &Repository) -> Vec<PullRequest> {
+pub(crate) fn parse_pull_requests(listed: &Value) -> Vec<PullRequest> {
     listed
         .as_array()
         .map(|listed| {
             listed
                 .iter()
-                .filter_map(|entry| parse_pull_request(entry, repository))
+                .filter_map(|entry| parse_pull_request(entry))
                 .collect()
         })
         .unwrap_or_default()
 }
 
-fn parse_pull_request(entry: &Value, repository: &Repository) -> Option<PullRequest> {
+fn parse_pull_request(entry: &Value) -> Option<PullRequest> {
     let state = if !entry["merged_at"].is_null() {
         State::Merged
     } else if entry["state"] == "closed" {
@@ -280,10 +198,6 @@ fn parse_pull_request(entry: &Value, repository: &Repository) -> Option<PullRequ
         state,
         author: person(&entry["user"]),
         branch: text(&entry["head"]["ref"]),
-        head_sha: text(&entry["head"]["sha"]),
-        same_repository: entry["head"]["repo"]["full_name"]
-            .as_str()
-            .is_some_and(|name| name.eq_ignore_ascii_case(&repository.full_name())),
         labels: entry["labels"]
             .as_array()
             .map(|labels| {
@@ -400,8 +314,8 @@ fn parse_event(event: &Value, review_comments: &[Value]) -> Option<Entry> {
         "closed" => happened("closed this pull request".to_owned()),
         "reopened" => happened("reopened this pull request".to_owned()),
         "head_ref_force_pushed" => happened("force-pushed the branch".to_owned()),
-        "head_ref_deleted" => happened(BRANCH_DELETED.to_owned()),
-        "head_ref_restored" => happened(BRANCH_RESTORED.to_owned()),
+        "head_ref_deleted" => happened("deleted the branch".to_owned()),
+        "head_ref_restored" => happened("restored the branch".to_owned()),
         "ready_for_review" => happened("marked this pull request as ready for review".to_owned()),
         "convert_to_draft" => happened("marked this pull request as a draft".to_owned()),
         "review_requested" => {

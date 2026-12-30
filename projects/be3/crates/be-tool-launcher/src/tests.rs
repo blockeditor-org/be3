@@ -1,113 +1,314 @@
 use std::collections::HashMap;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 
-use serde_json::json;
+use be_lib_build_id::{APP_APK, Download, Downloads, LAUNCHER_APK};
+use be_lib_sha256::sha256;
+use be_sdk_test::DocumentTest;
+use be_sdk_test::prelude::*;
+use beui::Vec2;
+use beui::reactive::{Get as _, Set as _, untrack};
+use serde_json::{Value, json};
 
-use crate::builds::{self, Installed, Slot};
+use crate::LauncherProgram;
+use crate::apps::{self, Answer, App, MIRROR, Stage, Work};
+use crate::device::Device;
 use crate::github::{
-    Entry, InlineComment, Person, PullRequest, Repository, State, Tone, branch_deleted, hex_color,
-    parse_pull_requests, parse_timeline, timeline_images,
+    Entry, InlineComment, Person, PullRequest, State, Tone, hex_color, parse_pull_requests,
+    parse_timeline, timeline_images,
 };
-use be_tool_build_helper_protocol::{Manifest, ManifestFile, platform};
-
-use crate::helper::{self, Helper, Product};
 use crate::markdown::{Block, blocks};
+use crate::model::{Loaded, Model};
 use crate::net::Http;
-use crate::time::{parse_timestamp, relative};
+use crate::tasks::{Event, Tasks};
+use crate::time::{now, parse_timestamp, relative};
 
-mod a_file_is_refused_when_it_does_not_match_its_hash;
-mod a_manifest_names_its_files_by_hash_inside_the_app;
+mod a_download_that_is_not_what_was_deployed_is_not_installed;
+mod a_finger_has_48_points_for_everything_it_presses;
+mod a_pull_request_opens_over_the_list_and_back_returns_to_it;
 mod a_timeline_lists_the_description_reviews_commits_and_events;
+mod android_is_asked_only_while_the_launcher_is_seen;
+mod github_is_asked_for_the_list_once_until_it_is_old;
 mod images_in_comments_and_tables_are_gathered_in_order;
 mod markdown_becomes_paragraphs_lists_code_images_and_tables;
-mod only_the_files_not_already_here_are_downloaded;
 mod pull_requests_are_read_from_the_github_api;
-mod pull_requests_open_in_place_of_the_one_shown_unless_ctrl_is_held;
-mod the_build_helper_is_asked_with_the_gateway_key;
+mod the_deployed_app_is_downloaded_installed_and_opened;
 mod the_image_viewer_keeps_its_close_button_on_a_narrow_screen;
+mod the_launcher_says_when_a_newer_one_is_deployed;
 mod timestamps_read_as_relative_times;
 
-fn repository() -> Repository {
-    Repository {
-        owner: "blockeditor-org".to_owned(),
-        name: "be3".to_owned(),
-    }
-}
+const PHONE: Vec2 = Vec2::new(390.0, 844.0);
+const DAY: i64 = 24 * 60 * 60;
+const LIVE: &str = "https://be3.pfg.pw/live/downloads.json";
+const OPEN: &str = "https://api.github.com/repos/blockeditor-org/be3/pulls?state=open&sort=updated&direction=desc&per_page=100";
 
-struct Asked {
-    method: String,
-    url: String,
-    headers: Vec<(String, String)>,
-}
-
+/// What the network answers, by URL, and what was asked of it.
 #[derive(Default)]
-struct Store {
-    answers: HashMap<String, (u16, Vec<u8>)>,
-    asked: Vec<Asked>,
+struct Network {
+    answers: Mutex<HashMap<String, (u16, Vec<u8>)>>,
+    asked: Mutex<Vec<String>>,
 }
 
-impl Store {
-    fn put(&mut self, bytes: &[u8]) -> ManifestFile {
-        let sha256 = be_lib_sha256::sha256(bytes);
-        self.answers
-            .insert(helper::file_url(&sha256), (200, bytes.to_vec()));
-        ManifestFile {
-            path: String::new(),
-            sha256,
-            size: bytes.len() as u64,
-            executable: false,
-        }
+impl Network {
+    fn answer(&self, url: &str, status: u16, body: impl Into<Vec<u8>>) {
+        let mut answers = self.answers.lock().unwrap();
+        answers.insert(url.to_owned(), (status, body.into()));
     }
 
-    fn answer(&mut self, url: &str, status: u16, body: &str) {
-        self.answers
-            .insert(url.to_owned(), (status, body.as_bytes().to_vec()));
+    fn asked(&self, url: &str) -> usize {
+        let asked = self.asked.lock().unwrap();
+        asked.iter().filter(|asked| *asked == url).count()
     }
 
-    fn urls(&self) -> Vec<&str> {
-        self.asked.iter().map(|asked| asked.url.as_str()).collect()
+    /// Deploys `apks`, each the bytes of the file of its name, though said to be as large as the
+    /// real ones.
+    fn deploy(&self, build: &str, apks: &[(&str, &[u8])]) {
+        let files = apks.iter().map(|(name, bytes)| {
+            self.answer(&format!("{MIRROR}/data/{build}/app/{name}"), 200, *bytes);
+            Download {
+                name: (*name).to_owned(),
+                size: large(name).size,
+                sha256: sha256(bytes),
+            }
+        });
+        let downloads = Downloads {
+            build: build.to_owned(),
+            files: files.collect(),
+        };
+        self.answer(LIVE, 200, serde_json::to_vec(&downloads).unwrap());
     }
 }
 
-impl Http for Store {
+impl Http for Network {
     fn send(
-        &mut self,
-        method: &str,
+        &self,
+        _method: &str,
         url: &str,
-        headers: &[(&str, &str)],
+        _headers: &[(&str, &str)],
         into: &mut dyn Write,
     ) -> Result<u16, String> {
-        self.asked.push(Asked {
-            method: method.to_owned(),
-            url: url.to_owned(),
-            headers: headers
-                .iter()
-                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-                .collect(),
-        });
-        let (status, body) = self.answers.get(url).cloned().unwrap_or((404, Vec::new()));
+        self.asked.lock().unwrap().push(url.to_owned());
+        let answers = self.answers.lock().unwrap();
+        let (status, body) = answers.get(url).cloned().unwrap_or((404, Vec::new()));
         into.write_all(&body).map_err(|error| error.to_string())?;
         Ok(status)
     }
 }
 
-fn manifest(files: Vec<(&str, ManifestFile)>) -> Manifest {
-    Manifest {
-        product: "android".to_owned(),
-        commit: "c".repeat(40),
-        files: files
-            .into_iter()
-            .map(|(path, file)| ManifestFile {
-                path: path.to_owned(),
-                ..file
-            })
-            .collect(),
+/// A phone, whose packages are the files its APKs were copied to.
+struct Android {
+    root: PathBuf,
+    packages: Mutex<HashMap<String, PathBuf>>,
+    asked: Mutex<Sender<Vec<u8>>>,
+    opened: Mutex<Vec<String>>,
+}
+
+impl Android {
+    fn hold(&self, package: &str, apk: &[u8]) {
+        let path = self.root.join(format!("{package}-{}.apk", sha256(apk)));
+        std::fs::write(&path, apk).unwrap();
+        let mut packages = self.packages.lock().unwrap();
+        packages.insert(package.to_owned(), path);
     }
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let directory = std::env::temp_dir().join(format!("be-launcher-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&directory);
-    directory
+impl Device for Android {
+    fn apk(&self, package: &str) -> Option<PathBuf> {
+        self.packages.lock().unwrap().get(package).cloned()
+    }
+
+    fn install(&self, apk: &Path) -> Result<(), String> {
+        let apk = std::fs::read(apk).map_err(|error| error.to_string())?;
+        self.asked
+            .lock()
+            .unwrap()
+            .send(apk)
+            .map_err(|error| error.to_string())
+    }
+
+    fn open(&self, package: &str) -> Result<(), String> {
+        self.opened.lock().unwrap().push(package.to_owned());
+        Ok(())
+    }
+
+    fn open_url(&self, url: &str) {
+        self.opened.lock().unwrap().push(url.to_owned());
+    }
+}
+
+/// The launcher on a phone.
+struct Phone {
+    test: DocumentTest,
+    model: Model,
+    events: Receiver<Event>,
+    network: Arc<Network>,
+    android: Arc<Android>,
+    /// The APKs that Android was asked to install.
+    asked: Receiver<Vec<u8>>,
+}
+
+impl Phone {
+    /// Starts the launcher once `set` has said what is deployed and installed, and waits until it
+    /// shows what it found.
+    fn start(size: Vec2, set: impl FnOnce(&Network, &Android)) -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "be-launcher-{}-{}",
+            std::process::id(),
+            std::thread::current()
+                .name()
+                .unwrap_or("test")
+                .replace("::", "-"),
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let network = Arc::new(Network::default());
+        let (asking, asked) = channel();
+        let android = Arc::new(Android {
+            root: root.clone(),
+            packages: Mutex::default(),
+            asked: Mutex::new(asking),
+            opened: Mutex::default(),
+        });
+        network.answer(OPEN, 200, "[]");
+        set(&network, &android);
+        let (sender, events) = channel();
+        let tasks = Tasks::new(root, network.clone(), android.clone(), sender);
+        let LauncherProgram {
+            document,
+            model,
+            events,
+            ..
+        } = LauncherProgram::new(tasks, events);
+        let test = DocumentTest::new(document, size);
+        test.context().preferences().set_layer(
+            beui::PreferenceSource::System,
+            beui::PreferenceLayer {
+                pointer: Some(beui::MainPointer::Coarse),
+                ..beui::PreferenceLayer::EMPTY
+            },
+        );
+        let mut phone = Self {
+            test,
+            model,
+            events,
+            network,
+            android,
+            asked,
+        };
+        phone.until(|model| {
+            model.listing.get() != Loaded::Loading
+                && model.apps.deployed.get() != Loaded::Loading
+                && model.apps.standing(App::Host) != apps::Standing::Looking
+        });
+        phone
+    }
+
+    fn hear(&mut self, event: Event) {
+        self.model.receive(event);
+        self.test.settle();
+    }
+
+    /// Hears what the launcher's tasks send until `done`.
+    fn until(&mut self, done: impl Fn(Model) -> bool) {
+        while !untrack(|| done(self.model)) {
+            let event = self.events.recv().expect("the launcher holds the sender");
+            self.hear(event);
+        }
+        self.test.settle();
+    }
+
+    /// The APK that Android is asked to install next.
+    fn asked(&mut self) -> Vec<u8> {
+        self.until(|model| matches!(stage(model), Some(Stage::Installing(_))));
+        self.asked.recv().expect("the phone holds the sender")
+    }
+
+    fn caption(&self, app: App) -> String {
+        self.test
+            .label(&format!("launcher.{}.caption", app.package()))
+    }
+}
+
+impl Drop for Phone {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.android.root);
+    }
+}
+
+fn large(name: &str) -> Download {
+    Download {
+        name: name.to_owned(),
+        size: match name {
+            APP_APK => 341_000_000,
+            _ => 18_000_000,
+        },
+        sha256: String::new(),
+    }
+}
+
+fn stage(model: Model) -> Option<Stage> {
+    model.apps.work.get().map(|work| work.stage)
+}
+
+fn button(app: App, what: &str) -> String {
+    format!("launcher.{}.{what}", app.package())
+}
+
+/// A pull request as GitHub lists it.
+fn listed(number: u64, title: &str, draft: bool, labels: &[(&str, &str)]) -> Value {
+    let labels: Vec<Value> = labels
+        .iter()
+        .map(|(name, color)| json!({ "name": name, "color": color }))
+        .collect();
+    json!({
+        "number": number,
+        "title": title,
+        "state": "open",
+        "draft": draft,
+        "merged_at": null,
+        "user": { "login": "ada", "avatar_url": "https://avatars.example/ada" },
+        "head": { "ref": format!("ada/{number}"), "sha": format!("{number:040}"), "repo": { "full_name": "blockeditor-org/be3" } },
+        "labels": labels,
+        "created_at": timestamp(now() - 3 * DAY),
+        "updated_at": timestamp(now() - DAY),
+        "html_url": format!("https://github.com/blockeditor-org/be3/pull/{number}"),
+        "body": "Swiping up a sheet targets a **speed**.\n\n- the spring is stiffer\n- a flick is \
+                 heard\n\n```\nlet speed = 1200.0;\n```\n\n> It felt slow\n\n![The sheet](https://images.example/sheet.png)",
+    })
+}
+
+fn timestamp(seconds: i64) -> String {
+    let date = beui::datetime::Date::from_days(seconds.div_euclid(DAY));
+    let time = seconds.rem_euclid(DAY);
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        date.year,
+        date.month,
+        date.day,
+        time / 3600,
+        time / 60 % 60,
+        time % 60
+    )
+}
+
+fn some_pull_requests() -> Vec<u8> {
+    json!([
+        listed(
+            412,
+            "Swiping up a sheet goes at the finger's speed",
+            false,
+            &[("beui", "0e8a16"), ("touch", "d4c5f9")]
+        ),
+        listed(409, "The canvas keeps a drag it has begun", false, &[]),
+        listed(
+            398,
+            "Find in a text closes with Escape",
+            true,
+            &[("text", "fbca04")]
+        ),
+    ])
+    .to_string()
+    .into_bytes()
 }
