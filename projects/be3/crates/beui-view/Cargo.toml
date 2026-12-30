@@ -8,7 +8,6 @@ license.workspace = true
 be-lib-window-system = { path = "../be-lib-window-system" }
 beui-text-layout = { path = "../beui-text-layout" }
 accesskit.workspace = true
-beui-html = { path = "../beui-html" }
 beui-tree = { path = "../beui-tree" }
 beui-types = { path = "../beui-types" }
 beui-reactive = { path = "../beui-reactive" }

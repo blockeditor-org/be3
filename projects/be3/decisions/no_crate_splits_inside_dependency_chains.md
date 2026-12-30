@@ -32,8 +32,7 @@ take crates that are rebuilt less, not more of them.
 - be-sdk and be-sdk-beui off be-block: be-sdk-beui's frame reads most of be-block (settings,
   profiles, display settings, organization and workspace blocks, tags) for every editor; only
   the built-ins some editors read left be-block.
-- beui-components-unstyled off beui-view, or beui-view off beui-html: each uses the other
-  throughout (primitives, overlays, drag; the native core's escape to HTML nodes).
+- beui-components-unstyled off beui-view: it uses it throughout (primitives, overlays, drag).
 - be-host's login session as a crate of its own (2,554 library lines): its dependencies reach
   be-host-desktop, beui and beui-platform-drm, so it would rebuild on nearly every edit that
   rebuilds be-host. 0.1% of recompiled lines per edit.
