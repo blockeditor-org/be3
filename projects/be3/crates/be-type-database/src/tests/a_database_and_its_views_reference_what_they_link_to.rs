@@ -12,11 +12,12 @@ fn a_database_and_its_views_reference_what_they_link_to() {
         (0, DatabaseValue::Block(linked)),
         (1, DatabaseValue::Block(linked)),
     ] {
-        let edit = Database::set_cell(&database, row, field, Some(value.into()));
+        let edit = Database::set_cell(&database, Made::default(), row, field, Some(value.into()));
         database.apply(&edit);
     }
     let edit = Database::set_cell(
         &database,
+        Made::default(),
         0,
         other_field,
         Some(DatabaseValue::Number(1.0).into()),

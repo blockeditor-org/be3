@@ -351,10 +351,15 @@ impl Change {
         Self::Remove { object }
     }
 
-    pub fn remove_if_blank<M: Model>(object: ObjectId) -> Self {
+    /// Removes `object` if it still holds what `expected` does, which holds no other object.
+    pub fn remove_if<M: Model>(object: ObjectId, expected: &M) -> Self {
+        let mut written = Vec::new();
+        expected.write(object, None, &mut written);
+        assert_eq!(written.len(), 1, "it holds no other object");
+        let (_, expected) = written.remove(0);
         Self::RemoveIf {
             object,
-            expected: M::blank().into(),
+            expected: expected.fields,
         }
     }
 }

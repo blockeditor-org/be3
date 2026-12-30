@@ -5,8 +5,8 @@ use crate::database::RowRef;
 fn an_edit_to_a_deleted_row_changes_nothing() {
     let (title, blocks) = (Uuid::from_u128(1), Uuid::from_u128(2));
     let text = |text: &str| DatabaseValue::String(text.into());
-    let (kept, add_kept) = Database::add_row([(title, text("Kept"))]);
-    let (gone, add_gone) = Database::add_row([(title, text("Gone"))]);
+    let (kept, add_kept) = Database::add_row(Made::default(), [(title, text("Kept"))]);
+    let (gone, add_gone) = Database::add_row(Made::default(), [(title, text("Gone"))]);
     let target = RowRef {
         database: Uuid::from_u128(3),
         row: kept.as_uuid(),
