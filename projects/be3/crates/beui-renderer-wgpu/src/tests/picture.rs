@@ -20,6 +20,8 @@ pub(super) struct Picture {
     textures: [wgpu::Texture; 3],
     changed: Option<Vec<[u32; 4]>>,
     pub(super) frames: usize,
+    /// What it is drawn on.
+    pub(super) background: Color32,
 }
 
 impl Picture {
@@ -57,6 +59,7 @@ impl Picture {
             textures,
             changed: None,
             frames: 0,
+            background: PAGE,
         }
     }
 
@@ -65,7 +68,7 @@ impl Picture {
         let screen = vec2(PIXELS.0 as f32, PIXELS.1 as f32);
         let everything = Repaint::Region {
             region: Rect::from_min_size(Pos2::ZERO, screen / SCALE).into(),
-            background: PAGE,
+            background: self.background,
         };
         let [shown, next, whole] = &self.textures;
         let lacks = self.changed.take().unwrap_or_default();
@@ -73,7 +76,7 @@ impl Picture {
             shown,
             lacks: &lacks,
         });
-        let (repaint, moved) = output.repaint_moving(PAGE);
+        let (repaint, moved) = output.repaint_moving(self.background);
         let repaint = match (behind, repaint) {
             (Some(_), Repaint::Region { .. }) => repaint,
             _ => everything,

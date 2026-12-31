@@ -4979,6 +4979,7 @@ dependencies = [
  "be-lib-texture-readback",
  "be-lib-window-system",
  "be-tool-bench",
+ "beui-components-styled",
  "beui-components-unstyled",
  "beui-core",
  "beui-devtools",

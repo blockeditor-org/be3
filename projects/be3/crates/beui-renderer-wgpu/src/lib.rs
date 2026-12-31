@@ -23,6 +23,7 @@ pub mod filter;
 mod group;
 pub mod mips;
 pub mod present;
+mod punches;
 mod resources;
 mod scene;
 
@@ -420,6 +421,19 @@ enum Piece {
     },
 }
 
+impl Piece {
+    fn items(&self) -> &[Item] {
+        match self {
+            Self::Own(items) => items,
+            Self::Listed {
+                encoded,
+                start,
+                count,
+            } => &encoded.items[*start..*start + *count],
+        }
+    }
+}
+
 impl Items {
     fn of(items: Vec<Item>) -> Self {
         Self(vec![Piece::Own(items)])
@@ -430,14 +444,7 @@ impl Items {
     }
 
     fn iter(&self) -> impl DoubleEndedIterator<Item = &Item> {
-        self.0.iter().flat_map(|piece| match piece {
-            Piece::Own(items) => &items[..],
-            Piece::Listed {
-                encoded,
-                start,
-                count,
-            } => &encoded.items[*start..*start + *count],
-        })
+        self.0.iter().flat_map(Piece::items)
     }
 
     fn extend(&mut self, items: Self) {
@@ -723,6 +730,10 @@ impl Walk {
     }
 }
 
+/// How many shapes of a see-through group are looked at for one over another: each is held
+/// against every other, and a group of more is drawn on a layer.
+const SHAPES_APART: usize = 32;
+
 struct Frame<'a> {
     queue: &'a wgpu::Queue,
     damaged: Option<&'a [[f32; 4]]>,
@@ -805,8 +816,65 @@ impl Frame<'_> {
         slot
     }
 
+    /// `space`, with what it holds drawn at `opacity` of its strength.
+    fn dimmed(&mut self, space: u32, opacity: f32) -> u32 {
+        let held = self.spaces[space as usize].clone();
+        let fade = Fade::new(
+            Rect::from_min_max(
+                Pos2::new(held.fade[0], held.fade[1]),
+                Pos2::new(held.fade[2], held.fade[3]),
+            ),
+            held.widths,
+        );
+        self.faded_space(
+            held.translation,
+            held.clip,
+            fade,
+            held.within,
+            held.opacity * opacity,
+        )
+    }
+
+    /// Whether no shape of `steps` lies over another, so that each drawn see-through by itself
+    /// shows what all of them on a see-through layer would. A text is one shape.
+    fn apart(&self, steps: &[Step]) -> bool {
+        let mut shapes: Vec<[f32; 4]> = Vec::new();
+        for step in steps {
+            let Step::Runs(runs) = step else {
+                return false;
+            };
+            for run in runs {
+                let Run::Items { space, items } = run else {
+                    return false;
+                };
+                let space = &self.spaces[*space as usize];
+                let mut texts = false;
+                for item in items.iter() {
+                    if matches!(item, Item::Punch { .. }) {
+                        return false;
+                    }
+                    let reach = scene::reach(space, item);
+                    let follows = matches!(item, Item::Glyph { starts: false, .. });
+                    match shapes.last_mut() {
+                        Some(text) if follows && texts => *text = joined(*text, reach),
+                        _ => shapes.push(reach),
+                    }
+                    texts = matches!(item, Item::Glyph { .. });
+                }
+            }
+            if shapes.len() > SHAPES_APART {
+                return false;
+            }
+        }
+        shapes
+            .iter()
+            .enumerate()
+            .all(|(at, shape)| shapes[..at].iter().all(|before| !overlaps(*before, *shape)))
+    }
+
     /// Wraps steps drawn inside a group at `opacity` over `bounds`, unless it has
-    /// nothing to draw. A punch in the group erases its layer, and also the target
+    /// nothing to draw. One whose shapes lie apart needs no layer: they are drawn at its
+    /// opacity. A punch in the group erases its layer, and also the target
     /// beneath at the group's opacity, as it would if the group were drawn in place.
     fn group(&mut self, opacity: f32, bounds: [f32; 4], steps: Vec<Step>, into: &mut Vec<Step>) {
         if steps.is_empty() || opacity <= 0.0 {
@@ -814,6 +882,19 @@ impl Frame<'_> {
         }
         if opacity >= 1.0 {
             into.extend(steps);
+            return;
+        }
+        if self.apart(&steps) {
+            for step in steps {
+                let Step::Runs(runs) = step else {
+                    continue;
+                };
+                for run in runs {
+                    if let Run::Items { space, items } = run {
+                        push_items(into, self.dimmed(space, opacity), items);
+                    }
+                }
+            }
             return;
         }
         for step in &steps {
@@ -832,21 +913,7 @@ impl Frame<'_> {
                 if punches.is_empty() {
                     continue;
                 }
-                let held = self.spaces[*space as usize].clone();
-                let fade = Fade::new(
-                    Rect::from_min_max(
-                        Pos2::new(held.fade[0], held.fade[1]),
-                        Pos2::new(held.fade[2], held.fade[3]),
-                    ),
-                    held.widths,
-                );
-                let space = self.faded_space(
-                    held.translation,
-                    held.clip,
-                    fade,
-                    held.within,
-                    held.opacity * opacity,
-                );
+                let space = self.dimmed(*space, opacity);
                 push_items(into, space, Items::of(punches));
             }
         }
@@ -865,6 +932,14 @@ impl Frame<'_> {
                 .damaged
                 .is_none_or(|damaged| damaged.iter().any(|damaged| overlaps(*damaged, reach)))
     }
+}
+
+/// The rect around two.
+fn joined(one: [f32; 4], other: [f32; 4]) -> [f32; 4] {
+    std::array::from_fn(|edge| match edge < 2 {
+        true => one[edge].min(other[edge]),
+        false => one[edge].max(other[edge]),
+    })
 }
 
 fn overlaps(left: [f32; 4], right: [f32; 4]) -> bool {
@@ -1526,11 +1601,19 @@ impl Renderer {
         }
         let mut quads = Vec::new();
         push_quads(shape, factor, damaged, &mut quads);
+        let from = out.len();
         out.extend(
             quads
                 .into_iter()
                 .filter_map(|quad| self.encoding(queue, quad)),
         );
+        let first = out[from..].iter_mut().find_map(|encoding| match encoding {
+            Encoding::Item(Item::Glyph { starts, .. }) => Some(starts),
+            _ => None,
+        });
+        if let Some(starts) = first {
+            *starts = true;
+        }
     }
 
     fn encoding(&mut self, queue: &wgpu::Queue, quad: Quad) -> Option<Encoding> {
@@ -1569,6 +1652,7 @@ impl Renderer {
                     color: color.to_array(),
                     region,
                     colored: image.color,
+                    starts: false,
                     turn,
                 }
             }
@@ -1809,7 +1893,14 @@ impl Renderer {
             wgpu::LoadOp::Load | wgpu::LoadOp::DontCare(_) => None,
         };
         let clip = self.scissors.clone();
-        let held = std::mem::take(&mut self.steps);
+        let mut held = std::mem::take(&mut self.steps);
+        let empty = match clear {
+            Some([.., alpha]) => alpha == 0,
+            None => clip.is_some(),
+        };
+        let Vec2 { x, y } = self.origin;
+        let shown = [x, y, x + size.0 as f32, y + size.1 as f32];
+        punches::settle(&mut held, &self.spaces, shown, empty);
         let mut onto = Onto::new(target, size, clear, clip);
         self.begin_scene(&mut onto, &[], &held);
         self.paint_steps(device, queue, encoder, &mut onto, &held, 0);
@@ -2089,7 +2180,11 @@ impl Renderer {
                     let opacity = self.opacities.get(*index).copied().unwrap_or(1.0);
                     if !Step::splits(grouped) {
                         if let Some(vello) = &mut self.vello {
-                            vello.scene.push_opacity_layer(opacity);
+                            beui_vello::Canvas::push_layer(
+                                &mut scene::Gpu(&mut vello.scene),
+                                None,
+                                Some(opacity),
+                            );
                         }
                         // Its holes are cut in its layer alone.
                         let layered = std::mem::replace(&mut onto.layered, true);

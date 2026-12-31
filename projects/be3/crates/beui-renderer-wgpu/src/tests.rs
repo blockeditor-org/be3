@@ -77,8 +77,11 @@ mod a_page_scrolled_under_a_floating_bar_is_the_page_drawn_whole;
 mod a_pictures_changed_parts_are_on_it_and_apart;
 mod a_punch_clears_what_it_covers;
 mod a_punch_in_a_faded_scroll_clears_what_is_beneath_the_scroll;
+mod a_punch_in_a_scrim_alone_takes_no_layer;
+mod a_punch_over_nothing_takes_no_layer;
 mod a_rect_rounds_each_corner_by_its_own_radius;
 mod a_renderer_at_an_origin_paints_the_part_of_the_document_there;
+mod a_renderer_prepared_before_the_atlas_grows_still_paints_its_glyphs;
 mod a_renderer_prepared_before_the_atlas_is_renewed_still_paints_its_glyphs;
 mod a_renderers_encoded_rows_survive_another_renderer_painting_between_its_frames;
 mod a_repaint_leaves_nothing_of_what_was_there;
@@ -89,7 +92,9 @@ mod a_rotated_rectangle_covers_the_corners_it_turned_onto;
 mod a_rounded_texture_quad_leaves_its_corners_uncovered;
 mod a_scroll_changes_a_picture_where_it_landed_too;
 mod a_scrolled_document_moves_the_rows_it_already_encoded;
+mod a_see_through_row_whose_shapes_lie_apart_takes_no_layer;
 mod a_shape_painted_after_a_group_holding_a_drawing_reaches_past_the_group;
+mod a_sheet_of_glass_rises_and_leaves_on_no_layer;
 mod a_sheets_fade_into_its_own_surface_takes_no_layer;
 mod a_square_hole_is_cut_without_a_layer_as_with_one;
 mod a_square_hole_that_moves_and_goes_leaves_nothing_behind;
@@ -168,7 +173,7 @@ fn Hole() -> NodeId {
 }
 
 thread_local! {
-    /// How many layers the renderers of this test's thread have drawn a hole or a fade on.
+    /// How many layers the renderers of this test's thread have drawn a hole, a fade or a see-through group on.
     pub(crate) static LAYERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many paths they have clipped to, around what is drawn.
     pub(crate) static PATH_CLIPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -179,7 +184,7 @@ fn disc(painter: &Painter, center: Pos2, radius: f32, color: Color32) {
     painter.rect_filled(rect, radius, color);
 }
 
-/// How many layers `draw` draws holes and fades on.
+/// How many layers `draw` draws holes, fades and see-through groups on.
 fn layers(draw: impl FnOnce()) -> usize {
     let before = LAYERS.get();
     draw();

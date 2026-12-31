@@ -184,7 +184,7 @@ APPS = {
     "a_shape_dragged_onto_another_canvas_moves_there_and_with_ctrl_is_copied": ["infinite-canvas"],
     "a_sheet_another_app_draws_slides_out_however_it_is_closed": [],
     "a_sheet_gets_where_it_goes_within_a_quarter_second_at_any_frame_rate": [],
-    "a_sheet_rises_and_leaves_drawn_with_no_more_pipelines_than_a_start": [],
+    "a_sheet_rises_and_leaves_drawn_with_no_more_pipelines_than_a_start": ["settings"],
     "a_sheet_taking_anothers_place_dims_the_page_once": ["settings"],
     "a_shipped_module_changes_nothing_but_its_memory_and_does_no_relaxed_simd": None,
     "a_slides_canvas_bar_shares_the_top_band_with_the_presentation_toolbar": ["infinite-canvas", "presentation", "text"],

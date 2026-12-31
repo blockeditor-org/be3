@@ -382,6 +382,20 @@ pub fn fade_into(canvas: &mut impl Canvas, fade: Fade, bounds: [f32; 4], beneath
     }
 }
 
+/// What a fill of `color` is painted in for `fade` to fade it within `bounds`, or nothing where
+/// more than one of its edges ramps there.
+pub fn faded_paint(fade: Fade, bounds: [f32; 4], color: [u8; 4]) -> Option<PaintType> {
+    let mut ramps = ramps(fade, bounds);
+    let (Some(ramp), None) = (ramps.next(), ramps.next()) else {
+        return None;
+    };
+    let [red, green, blue, _] = color;
+    Some(PaintType::Gradient(
+        Gradient::new_linear(ramp.from, ramp.to)
+            .with_stops([[red, green, blue, 0], color].map(self::color)),
+    ))
+}
+
 /// An edge's ramp: from where nothing shows to where all does, and the whole pixels it reaches.
 #[derive(Clone, Copy)]
 struct Ramp {
