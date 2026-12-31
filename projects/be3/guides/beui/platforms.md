@@ -214,8 +214,9 @@ Per-device behaviour that spans platforms:
   Ctrl-wheel in Chrome and Firefox (`PINCH_SPEED` per pixel), Safari's
   `gesturechange`. The web prevents their default so the page never zooms.
 - **Touchpad gestures** (`Input::Touchpad`: swipe, pinch, hold) come from
-  libinput and winit (`touchpad.rs`; winit has no swipes) and go only to the
-  forwarding node under the pointer (a Wayland window in be-host-wayland).
+  libinput and winit (`touchpad.rs`; winit has no swipes) and go to the
+  forwarding node under the pointer (a Wayland window in be-host-wayland); how far a pinch's
+  fingers went together also moves the `PanZoom` there (`WheelInput::PinchMoved`).
 - **Trackpad scrolling.** `Input::ScrollStarted` and `ScrollEnded` bracket
   fingers on the pad; between them a `Scroll` follows the fingers and may
   stretch, and the lift flings. A wheel with no start (a mouse) clamps at the
