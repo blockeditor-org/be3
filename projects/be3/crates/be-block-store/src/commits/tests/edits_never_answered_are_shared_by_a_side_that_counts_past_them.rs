@@ -52,7 +52,14 @@ fn edits_never_answered_are_shared_by_a_side_that_counts_past_them() {
     let next = Run { number: 1, ..FIRST };
     let over = sealed_in(&store, next, 7, &[merge]);
     assert!(store.get(over).unwrap().unanswered.is_empty());
-    // Merged into the later run, they are that run's to pass over.
-    let late = merged(&store, &[over, more]);
-    assert_eq!(store.get(late).unwrap().unanswered, [unanswered(next, 6)]);
+
+    // Both sides go on from a commit that holds them: the base has them already.
+    let on_more = [
+        commit(&store, "beside\n", 3_000, Some(more)),
+        sealed(&store, 8, &[more]),
+    ];
+    assert_eq!(
+        store.common_ancestor(on_more[0], on_more[1], None).unwrap(),
+        MergeBase::Base(more)
+    );
 }

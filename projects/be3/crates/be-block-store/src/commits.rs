@@ -165,7 +165,7 @@ impl<S: ObjectStore> CommitStore<S> {
 
     /// The unanswered edits `commit`, which counts `ordered`, holds: its own and its parents'. A
     /// merge starts a run of the order, which passes over what it holds of them, so a seal of a
-    /// later run than theirs says no more of them, and what is merged into such a run goes by that.
+    /// later run than theirs says no more of them.
     fn unanswered_by(
         &self,
         commit: &Commit,
@@ -180,16 +180,14 @@ impl<S: ObjectStore> CommitStore<S> {
             );
         }
         let seals = commit.sealed_through.is_some_and(|sealed| !sealed.offline);
+        let passed = |edits: &Unanswered| {
+            seals
+                && ordered.is_some_and(|ordered| {
+                    ordered.run.order == edits.run.order && ordered.run.number > edits.run.number
+                })
+        };
         let mut last: BTreeMap<(u64, u64), Unanswered> = BTreeMap::new();
-        for mut edits in held {
-            if let Some(ordered) = ordered.filter(|ordered| {
-                ordered.run.order == edits.run.order && ordered.run.number > edits.run.number
-            }) {
-                if seals {
-                    continue;
-                }
-                edits.run = ordered.run;
-            }
+        for edits in held.into_iter().filter(|edits| !passed(edits)) {
             let kept = last.entry((edits.run.order, edits.origin)).or_insert(edits);
             kept.run.number = kept.run.number.max(edits.run.number);
             kept.through = kept.through.max(edits.through);
