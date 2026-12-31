@@ -4367,10 +4367,7 @@ impl CanvasState {
         }
         let block = embedded(entity);
         if self.child_state(entity.id).available {
-            return match self.has_page(entity) && entity.style.opacity >= 1.0 {
-                true => Beneath::Page(self.picture_rect(entity)),
-                false => Beneath::Nothing,
-            };
+            return Beneath::Nothing;
         }
         let blur = block
             .and_then(|block| self.thumbhash_of(block))

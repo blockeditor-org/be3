@@ -9,7 +9,8 @@ use be_sdk_beui::be_block_content::BlockContent as _;
 use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::be_block_content::presence::PresenceKind;
 use be_sdk_beui::beui::Vec2;
-use be_sdk_beui::{BlockInfo, BlockParent};
+use be_sdk_beui::beui::native::{Pictured, Shape};
+use be_sdk_beui::{BlockInfo, BlockParent, ChildPreview, PreviewImage};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_database::database::{CellValue, DatabaseValue};
@@ -41,6 +42,7 @@ mod a_canvas_placed_in_another_block_shows_the_whole_of_its_drawing;
 mod a_canvas_placed_to_work_in_before_it_loads_shows_the_whole_of_its_drawing_once_it_has;
 mod a_canvas_worked_in_where_it_is_placed_follows_its_first_frame;
 mod a_card_dragged_out_of_a_canvas_is_its_block_elsewhere;
+mod a_card_dropped_into_a_frame_or_out_of_it_keeps_its_picture;
 mod a_card_is_selected_as_any_thing_and_opens_its_block;
 mod a_card_on_the_canvas_points_its_dialogs_at_itself;
 mod a_cards_menu_opens_and_renames_its_block;
@@ -128,6 +130,7 @@ mod a_phone_opens_a_context_submenu_as_a_page_of_its_sheet;
 mod a_picture_dropped_or_pasted_has_its_size_as_its_card_is_made;
 mod a_picture_of_a_block_and_its_page_fade_as_one;
 mod a_picture_of_a_block_is_resized_freely_and_a_double_click_on_a_handle_fits_it;
+mod a_picture_of_a_block_lies_in_the_order_of_its_card;
 mod a_png_export_draws_formatted_text_as_the_canvas_does;
 mod a_png_exported_to_the_workspace_follows_the_canvas;
 mod a_press_called_off_leaves_what_was_chosen_since;
@@ -447,6 +450,33 @@ fn on_screen(
 /// Where the layers panel shows the row of `id`.
 fn layer(editor: &BeuiTest<CanvasRoot>, id: Uuid) -> be_sdk_beui::beui::Rect {
     editor.rect_of(&format!("infinite-canvas.layer.{id}.row"))
+}
+
+/// Answers for each block placed with a picture of it.
+fn show_pictures(editor: &mut BeuiTest<CanvasRoot>) {
+    editor.report_children(|_, status| {
+        status.preview = ChildPreview::Image(PreviewImage {
+            image: 1,
+            width: 320,
+            height: 240,
+        });
+    });
+    editor.run();
+}
+
+/// Where the last frame drew a picture of a block.
+fn pictures(editor: &BeuiTest<CanvasRoot>) -> Vec<be_sdk_beui::beui::Rect> {
+    let drawn = editor.drawn().expect("the canvas has drawn");
+    let shapes = drawn.shapes().into_iter();
+    let pictures = shapes.filter_map(|shape| match shape {
+        Shape::Image {
+            rect,
+            image: Pictured::Texture(_),
+            ..
+        } => Some(rect),
+        _ => None,
+    });
+    pictures.collect()
 }
 
 /// The holder of each of `ids`.
