@@ -14,7 +14,7 @@ fn closing_a_presentation_while_its_notes_wait_for_the_keyboard_leaves_the_host_
     host.run(&["--no-settle", "click", "Button \"Close tab\""]);
     host.type_text(" the team");
     host.run(&["settle"]);
-    host.wait("No file open");
+    host.wait("Tab \"My files\" selected");
     host.gone("Thank");
     host.close();
 }

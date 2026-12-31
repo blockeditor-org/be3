@@ -22,7 +22,6 @@ fn lets_a_player_dig_through_the_editor_that_hosts_the_hunt() {
     laptop.synced();
     laptop.click("Button \"Close tab\"");
     laptop.gone("Button \"Close tab\"");
-    laptop.click("Tab \"Files\"");
     // Named by Dev, which only those who may read the block can see.
     start_adding_to_my_files(&mut laptop, "Gem Hunt");
     laptop.type_text("Treasure");

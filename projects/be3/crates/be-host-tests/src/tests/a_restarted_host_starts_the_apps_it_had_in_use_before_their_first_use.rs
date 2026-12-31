@@ -8,9 +8,9 @@ fn a_restarted_host_starts_the_apps_it_had_in_use_before_their_first_use() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
     host.click("Button \"Close tab\"");
-    host.wait("No file open");
+    host.wait("Tab \"My files\" selected");
     host.restart();
-    host.wait("No file open");
+    host.wait("Tab \"My files\" selected");
     files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");
     host.wait("#debug.apps.kill.be3.text");

@@ -3,6 +3,7 @@ use beui_components_unstyled::{Action, Chord, MenuNode, tidy_menu};
 use beui_view::types::icons::Glyph;
 mod arriving;
 mod bars;
+mod beside;
 mod compact;
 mod dialog;
 mod fluid;
@@ -83,6 +84,7 @@ pub use bars::DockBarBandHandle;
 use bars::{
     BarHolder, BarPanels, DockBarLifted, DockBarWindows, DockBarred, DockDisplayBars, Lifting,
 };
+pub use beside::DockBesideHandle;
 use compact::DockCompactView;
 use dialog::{DialogParts, DockDialogs};
 pub use dialog::{DockDialogHandle, DockDialogSheetHandle};
@@ -300,6 +302,8 @@ pub struct DockBarHandle {
     pub grip: Option<NodeId>,
     pub tabs: Option<NodeId>,
     pub title: Memo<String>,
+    /// To the page that stands beside the panes, where the bar is a pane's.
+    pub beside: Option<DockBesideHandle>,
     /// From the page shown, where the bar is a pane's.
     pub back: Option<DockBackHandle>,
     pub closable: Memo<bool>,
@@ -597,6 +601,11 @@ struct State {
     areas: Memo<Vec<DockArea>>,
     names: Memo<Vec<String>>,
     works: Signal<HashMap<usize, Rect>>,
+    /// The trees with no room for a pane beside the others.
+    cramped: Signal<HashSet<Tree>>,
+    /// How wide a tree has that room from.
+    beside_from: f32,
+    over: RenderFn<NodeId, NodeId>,
     /// The host it lends its bars to (`DockHost`'s `bars`): its answers, and where a lent bar's
     /// choices go, which forwards them while the host holds the bar.
     bars_lent: Option<BarsLent>,
@@ -631,8 +640,10 @@ struct State {
 impl DockTabDriver for State {
     fn shown(&self, tab: TabId) -> bool {
         let mode = self.mode.get();
-        self.state
-            .with(|state| state.shown_tabs(mode).contains(&tab))
+        self.cramped.with(|cramped| {
+            let shown = |state: &DockState| beside::shown_tabs(state, mode, cramped);
+            self.state.with(shown).contains(&tab)
+        })
     }
 
     fn handle(&self, tab: TabId) -> Option<NodeId> {
@@ -923,9 +934,15 @@ impl State {
             .update(|splits| splits.retain(|(held, _)| *held != split));
     }
 
-    /// The shape of `tree` as `state` has it, its splits as they are dragged to; tracked.
+    /// The shape of `tree` as `state` has it, its splits as they are dragged to, without the pane
+    /// it has no room for beside the others; tracked.
     fn shape(&self, state: &DockState, tree: Tree) -> Option<DockShape> {
-        Some(self.dragged(tree_shape(state, tree)?))
+        let shape = tree_shape(state, tree)?;
+        let shape = match self.pane_over(state, tree) {
+            Some(pane) => shape.without(pane)?,
+            None => shape,
+        };
+        Some(self.dragged(shape))
     }
 
     /// `shape` with its splits as they are dragged to; tracked.
@@ -1874,7 +1891,7 @@ impl State {
             if state.back() == Some(visit) {
                 state.go_back(closed.is_some());
             } else if closed.is_some() {
-                state.uncover(visit.to);
+                state.uncover_for(visit);
             } else {
                 state.forget_opener(visit);
             }
@@ -2521,8 +2538,12 @@ fn lines_focus(state: &DockState, leaf: LeafId) -> bool {
     state.focused_bar() == Some(leaf)
 }
 
-/// Whether `leaf` shows no bar at all, holding nothing and hiding its bar while it does.
+/// Whether `leaf` shows no bar at all: it stands beside the others, or holds nothing and hides its bar
+/// while it does.
 fn barless(state: &DockState, leaf: LeafId) -> bool {
+    if state.stands_beside(leaf) {
+        return true;
+    }
     let mut held = (state.entries(leaf).into_iter()).flat_map(|entry| state.standing_tabs(entry));
     held.next().is_none() && state.hides_empty_bar(leaf)
 }
@@ -2559,6 +2580,7 @@ pub(crate) struct DockConfig {
     pub(crate) lifted: Memo<Vec<DockDeclaredLifted>>,
     pub(crate) menu: RenderFn<PopupHandle, NodeId>,
     pub(crate) stack_below: f32,
+    pub(crate) beside_from: f32,
     pub(crate) short_below: f32,
     pub(crate) short_narrower_than: f32,
     pub(crate) mode: Signal<DockMode>,
@@ -2574,6 +2596,7 @@ pub(crate) struct DockConfig {
     pub(crate) tab: RenderFn<DockTabHandle, NodeId>,
     pub(crate) content: RenderFn<TabId, NodeId>,
     pub(crate) empty: RenderFn<LeafId, NodeId>,
+    pub(crate) over: RenderFn<NodeId, NodeId>,
     pub(crate) fullscreen: Option<RenderFn<NodeId, NodeId>>,
     pub(crate) away: Option<RenderFn<DockAwayHandle, NodeId>>,
     pub(crate) loading: Option<RenderFn<DockCoverHandle, NodeId>>,
@@ -2602,6 +2625,7 @@ pub(crate) struct DockConfig {
     pub(crate) area: Signal<Rect>,
     pub(crate) displays: Signal<Vec<DockDisplay>>,
     pub(crate) works: Signal<HashMap<usize, Rect>>,
+    pub(crate) cramped: Signal<HashSet<Tree>>,
     pub(crate) areas: Memo<Vec<DockArea>>,
     pub(crate) holding_page: Signal<bool>,
     pub(crate) left_behind: Signal<Vec<TabId>>,
@@ -2640,6 +2664,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         lifted,
         menu,
         stack_below,
+        beside_from,
         short_below,
         short_narrower_than,
         mode: published,
@@ -2655,6 +2680,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         tab,
         content,
         empty,
+        over,
         fullscreen,
         away,
         loading,
@@ -2683,6 +2709,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         area: dock_rect_held,
         displays,
         works,
+        cramped,
         areas,
         holding_page,
         left_behind,
@@ -2835,6 +2862,9 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         areas,
         names,
         works,
+        cramped,
+        beside_from,
+        over,
         bars_lent,
         bar_band: bar_band
             .unwrap_or_else(|| RenderFn::new(|handle: DockBarBandHandle| handle.body)),
@@ -4062,8 +4092,10 @@ fn DockTreeView(dock: State, tree: Tree) -> NodeId {
     let staged = create_memo(move || {
         mode.get() != DockMode::Tiled && state.with(|state| state.stage_of(tree).is_some())
     });
+    let within = NodeRef::new();
+    let beside = create_memo(move || state.with(|state| state.first_page_pane(tree).is_some()));
     view! {
-        <List spacing=0.0>
+        <List @node_ref=&within spacing=0.0>
             <Show
                 value={staged}
                 fallback={move || view! {
@@ -4075,6 +4107,9 @@ fn DockTreeView(dock: State, tree: Tree) -> NodeId {
                 <ListItem grow=1.0>
                     <DockCompactView dock tree />
                 </ListItem>
+            </Show>
+            <Show value={beside}>
+                <beside::DockPaneOver dock tree within />
             </Show>
         </List>
     }
@@ -4262,6 +4297,7 @@ fn DockPanelView(dock: State, leaf: LeafId, hoisted: bool) -> NodeId {
                             <DockTabBar dock={dock} leaf vertical />
                         }),
                         title: create_memo(String::new),
+                        beside: Some(dock.beside_handle(leaf)),
                         back: Some(dock.back_handle(leaf, None)),
                         closable,
                         menu,
@@ -5700,6 +5736,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                                 grip: Some(grip),
                                                                 tabs,
                                                                 title,
+                                                                beside: None,
                                                                 back: hoisted.map(|leaf| dock.back_handle(leaf, None)),
                                                                 closable,
                                                                 menu,

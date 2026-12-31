@@ -1,7 +1,7 @@
 use super::*;
 
-/// Laid out by the workspace's app in the middle of what the window leaves its editors.
-const MIDDLE: &str = "Heading \"No file open\"";
+/// Laid out by the workspace's app in what the window leaves its editors.
+const MIDDLE: &str = "#workspace.block";
 
 #[test]
 fn resizing_the_window_draws_the_workspace_at_the_new_size_in_the_same_frame() {

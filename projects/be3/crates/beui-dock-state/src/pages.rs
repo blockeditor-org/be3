@@ -98,6 +98,7 @@ impl DockState {
         };
         let bottom = match self.layer(step.from) {
             Some((other, at)) if other == leaf => at + 1,
+            _ if self.first_page_beneath(step.to) == Some(step.from) => 1,
             _ => top.max(1),
         };
         let pages = self.entries(leaf).into_iter().take(top + 1).skip(bottom);
@@ -111,6 +112,20 @@ impl DockState {
         {
             pane.active = index - 1;
         }
+    }
+
+    /// Has the first of the pages that `tab` lies among show in their place.
+    pub(super) fn uncover_all(&mut self, tab: TabId) {
+        if let Some(leaf) = self.pages_around(tab)
+            && let Some(pane) = self.leaf_mut(leaf)
+        {
+            pane.active = 0;
+        }
+    }
+
+    /// The pane of the pages that `tab` lies among.
+    pub(super) fn pages_around(&self, tab: TabId) -> Option<LeafId> {
+        self.layer(tab).map(|(leaf, _)| leaf)
     }
 
     /// The pages that lie over the one shown in their place: they were gone back from, and stay

@@ -1,7 +1,7 @@
 use super::*;
 
 const GRIP: &str = "#dock.window.grip.block.2";
-const PANE: &str = "Pane \"Files\"";
+const PANE: &str = "#workspace.files";
 
 /// The root moves the window it is dragging by itself: neither the desktop's app, whose window it
 /// is, nor the editors in it hear of where it is on the way.
