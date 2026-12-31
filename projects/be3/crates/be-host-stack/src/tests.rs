@@ -204,11 +204,13 @@ mod a_message_written_after_a_late_join_is_cut_off_shows_as_sending;
 mod a_move_another_device_left_half_done_is_finished_here;
 mod a_move_of_one_chats_read_place_recounts_that_chat_alone;
 mod a_move_taken_back_just_before_a_crash_stays_taken_back;
+mod a_move_that_fails_after_the_next_leaves_the_blocks_to_be_written_again;
 mod a_move_that_is_refused_indexes_nothing;
 mod a_name_the_server_refuses_is_taken_back_in_the_files;
 mod a_new_branch_takes_the_change_along_and_undoing_it_loses_none;
 mod a_new_device_gets_the_identity_secret_by_typing_its_code_on_an_open_one;
 mod a_new_name_stays_shown_until_the_server_answers;
+mod a_note_in_a_folder_of_a_shared_checkout_stays_there_as_it_is_edited;
 mod a_note_kept_in_a_presentation_is_on_one_slide_however_often_it_is_written;
 mod a_note_made_and_deleted_before_a_kill_is_deleted_after_it;
 mod a_note_moved_out_as_a_move_is_cut_off_does_not_stop_it_for_good;
@@ -428,6 +430,7 @@ mod version_history_lists_the_commits_kept_here_with_the_head_here_current;
 mod what_a_block_that_left_a_tree_became_is_read_again_when_a_read_of_it_fails;
 mod what_a_device_shows_is_what_the_last_of_its_editors_to_say_shows;
 mod what_a_flush_writes_is_told_while_the_worker_waits_for_a_type_module;
+mod what_a_note_read_as_that_was_thinned_away_stops_no_move;
 mod what_a_stop_forgets_is_gone_from_the_disk;
 mod what_an_editor_shows_before_its_block_opens_is_told_once_it_does;
 mod what_another_device_typed_in_a_note_a_move_took_away_is_listed_and_kept;
@@ -1408,13 +1411,10 @@ fn type_into(editor: &mut Editor<be_type_text::TextContent>, at: usize, text: &s
 }
 
 fn checkouts(shared: &Shared) -> Vec<Uuid> {
-    shared
-        .graph
-        .query(super::graph::Query::Roots)
-        .into_iter()
-        .filter(|node| node.content_type == be_block_repository::CheckoutContent::CONTENT_TYPE)
-        .map(|node| node.id)
-        .collect()
+    let nodes = shared.graph.nodes();
+    let checkouts = nodes
+        .filter(|node| node.content_type == be_block_repository::CheckoutContent::CONTENT_TYPE);
+    checkouts.map(|node| node.id).collect()
 }
 
 struct Versioned {
@@ -1434,6 +1434,11 @@ fn show_version(block: Uuid, content_type: Uuid) {
 }
 
 fn start_versioning(text: &str) -> Versioned {
+    start_versioning_in(be_block_graph::BlockParent::Root, text)
+}
+
+/// `start_versioning`, with all of it in `place`.
+fn start_versioning_in(place: be_block_graph::BlockParent, text: &str) -> Versioned {
     wait_until("loaded the graph", |shared| {
         shared.graph.ready(super::graph::Query::Roots)
     });
@@ -1455,7 +1460,7 @@ fn start_versioning(text: &str) -> Versioned {
     create(
         folder,
         be_type_workspace::FolderContent::CONTENT_TYPE,
-        be_block_graph::BlockParent::Root,
+        place,
         be_block_content::BlockMetadata::named("Notes"),
         Some(be_lib_parts::WrittenContent::of(&parts).expect("the folder is written in parts")),
         false,
@@ -1471,11 +1476,18 @@ fn start_versioning(text: &str) -> Versioned {
     create(
         repository,
         be_block_repository::RepositoryContent::CONTENT_TYPE,
-        be_block_graph::BlockParent::Root,
+        place,
         be_block_content::BlockMetadata::named("History"),
         Some(be_block_repository::RepositoryContent::default().written()),
         false,
     );
+    if let be_block_graph::BlockParent::Block(place) = place {
+        let of = be_type_workspace::WorkspaceContent::CONTENT_TYPE;
+        for block in [folder, repository] {
+            let listing = be_block_content::ChildChange::Add(block);
+            assert!(made(change_child(place, of, listing)));
+        }
+    }
     show_version(
         repository,
         be_block_repository::RepositoryContent::CONTENT_TYPE,
@@ -2425,6 +2437,33 @@ fn sharer(
         .verified_identity(harness.account)
         .expect("the sharer verified this account through the link");
     (peer, runtime, public)
+}
+
+/// A folder someone else shares with this account to edit, which lies in one of theirs that this
+/// account can't see.
+fn folder_in_one_not_seen(harness: &Harness) -> Uuid {
+    let (peer, runtime, public) = sharer(harness);
+    let folder = runtime.block_on(async {
+        let above = be_block_graph::BlockParent::Root;
+        let above = peer
+            .create::<be_type_workspace::WorkspaceContent>(above)
+            .await;
+        let above = be_block_graph::BlockParent::Block(above.expect("the folder above is made"));
+        let folder = peer
+            .create::<be_type_workspace::WorkspaceContent>(above)
+            .await;
+        let folder = folder.expect("the folder is made");
+        let access = be_block_graph::Access::Edit;
+        let shared = peer.share(folder, harness.account, access, &public).await;
+        shared.expect("the folder is shared");
+        folder
+    });
+    ask_for(vec![Query::Roots, Query::Shared, Query::Subtree(folder)]);
+    crate::wait_until("heard of the folder and has its key", move |held| {
+        let node = held.graph.get(folder)?;
+        (node.access.can_edit() && !node.locked && held.waiting == 0).then_some(())
+    });
+    folder
 }
 
 /// A workspace `Someone` made and shares with this account to edit, listed here.
