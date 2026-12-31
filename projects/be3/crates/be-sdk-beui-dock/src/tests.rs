@@ -30,6 +30,7 @@ fn pane(key: &str, entries: Vec<DockSpecEntry>) -> DockSpecPane {
         area: None,
         bare: false,
         hide_empty_bar: false,
+        first_page_of: None,
     }
 }
 

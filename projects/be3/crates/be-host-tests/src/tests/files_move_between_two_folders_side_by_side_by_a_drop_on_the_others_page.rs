@@ -8,20 +8,18 @@ fn files_move_between_two_folders_side_by_side_by_a_drop_on_the_others_page() {
     goes_into(&mut host, "My files");
     makes_a_folder(&mut host, "Here");
     makes_a_folder(&mut host, "There");
+    adds(&mut host, "There", "First");
+    adds(&mut host, "There", "Second");
+    adds(&mut host, "Here", "Loose");
     goes_into(&mut host, "There");
-    adds(&mut host, "First");
-    adds(&mut host, "Second");
-    goes_up_to(&mut host, "My files");
-    goes_into(&mut host, "Here");
-    adds(&mut host, "Loose");
-    goes_up_to(&mut host, "My files");
-    let menu = row_menu(&mut host, "There");
-    host.click(&menu);
-    host.click("MenuItem \"Open in new tab\"");
-    host.wait("SearchInput \"Search There\"");
     let row = file_row(&mut host, "Here");
-    host.click(&row);
+    carry_to(&mut host, &row, (1094.0, 374.0));
+    host.run(&["up"]);
     host.wait("SearchInput \"Search Here\"");
+    glide(&mut host);
+    // The sidebar lists them no more, so each row is on a page.
+    let folds = row_part(&mut host, "My files", "chevron");
+    host.click(&folds);
     host.synced();
     host.wait("TreeItem \"Second\"");
     host.wait("TreeItem \"Loose\"");
@@ -48,6 +46,6 @@ fn files_move_between_two_folders_side_by_side_by_a_drop_on_the_others_page() {
     glide(&mut host);
     host.synced();
     let first = host.place("TreeItem \"First\"");
-    assert!(first.0 < second.0, "it is on the page of Here");
+    assert!(first.0 > second.0, "it is on the page of Here");
     host.close();
 }

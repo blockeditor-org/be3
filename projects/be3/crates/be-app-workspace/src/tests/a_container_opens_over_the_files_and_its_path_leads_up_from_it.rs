@@ -36,7 +36,7 @@ fn open(fixture: &mut Fixture, folder: Uuid, page: Option<PagePlace>) {
 }
 
 /// A container has no editor (projects/be3/guides/blocks/workspaces.md): opened from Ctrl+K or a
-/// card it is a page over the files, and the document shown stays the one the person is in.
+/// card it is a page over My files, and the document shown stays the one the person is in.
 #[test]
 fn a_container_opens_over_the_files_and_its_path_leads_up_from_it() {
     let (mut fixture, _) = profiled_sized(Some(Vec2::new(1100.0, 720.0)), None);
@@ -50,11 +50,12 @@ fn a_container_opens_over_the_files_and_its_path_leads_up_from_it() {
 
     for _ in 0..2 {
         open(&mut fixture, places.work, None);
-        assert_eq!(pages(&fixture), [(places.work, Some(files))]);
+        let shown = [(files, Some(files)), (places.work, Some(files))];
+        assert_eq!(pages(&fixture), shown);
     }
     assert_eq!(fixture.focused(), Some(places.minutes));
     assert_eq!(recent(&mut fixture), [vec![places.minutes]]);
-    fixture.test.click("dock.files.back");
+    fixture.test.click("dock.editors.back");
     fixture.settle();
     fixture.test.settle();
     assert_eq!(pages(&fixture), [(files, Some(files))]);

@@ -15,6 +15,8 @@ fn a_tile_shows_an_edit_made_since_its_picture_was_drawn() {
     files_arranged(&mut host, "display.large-icons");
     host.run(&["settle"]);
 
+    host.click("Tab \"Canvas\"");
+    host.wait("#infinite-canvas.canvas");
     draw(&mut host, "Ellipse", (0.55, 0.4), (0.8, 0.7));
     host.run(&["--no-settle", "click", "Button \"Close tab\""]);
     host.gone("#infinite-canvas.canvas");
