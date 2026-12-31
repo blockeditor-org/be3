@@ -13,7 +13,7 @@ fn what_is_typed_while_a_replacement_is_on_its_way_is_kept() {
         (sim.stash_stalled, sim.stalled_submits) = (stash, submits);
         let mut replacement = CounterContent::default();
         replacement.apply(&Counter::add(100));
-        sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+        sim.replace(0, &replacement);
         sim.settle();
         assert_eq!(sim.held.len(), 1, "the replacement is on its way");
         sim.operate(0, 1, Counter::add(10));

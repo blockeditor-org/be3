@@ -12,7 +12,7 @@ fn a_stash_to_keep_that_was_never_answered_goes_again() {
         sim.stalled_submits = true;
         let mut replacement = CounterContent::default();
         replacement.apply(&Counter::add(100));
-        sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+        sim.replace(0, &replacement);
         sim.settle();
         let (_, Call::Submit { submission, .. }) = sim.held.remove(0) else {
             panic!("the replacement is on its way");

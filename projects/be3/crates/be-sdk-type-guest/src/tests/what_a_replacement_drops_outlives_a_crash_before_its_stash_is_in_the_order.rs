@@ -14,7 +14,7 @@ fn what_a_replacement_drops_outlives_a_crash_before_its_stash_is_in_the_order() 
         sim.stalled_submits = true;
         let mut replacement = CounterContent::default();
         replacement.apply(&Counter::add(100));
-        sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+        sim.replace(0, &replacement);
         sim.settle();
         let (_, call) = sim.held.remove(0);
         sim.stalled_submits = false;

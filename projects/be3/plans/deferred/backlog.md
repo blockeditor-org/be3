@@ -80,7 +80,7 @@ Set aside by the owner.
 
 ## Whole-content replacements
 
-- **A replacement that keeps undo.** A whole-content `Replace` (`FromEditor::Replace`: a
+- **A replacement that keeps undo.** A whole-content `Change::Replace` (a
   revision restore, an import over a block) clears the replica's undo history
   (be-sdk-type-guest's `clear_history`), since it reloads. For a document it could instead go
   through `Document::changes_to`, applying what differs as one ordinary step that undo

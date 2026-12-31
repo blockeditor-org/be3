@@ -12,7 +12,7 @@ fn what_a_replacement_drops_is_kept_once_a_stash_that_failed_goes_through() {
     sim.stalled_submits = true;
     let mut replacement = CounterContent::default();
     replacement.apply(&Counter::add(100));
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     sim.operate(0, 1, Counter::add(10));
     sim.settle();

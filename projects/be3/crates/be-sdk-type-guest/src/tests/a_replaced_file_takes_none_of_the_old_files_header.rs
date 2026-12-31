@@ -13,7 +13,7 @@ fn a_replaced_file_takes_none_of_the_old_files_header() {
     sim.operate(0, 1, BlobOp::SetHeader("old.png 800x600".into()));
     sim.settle();
     let replacement = FileContent::new("new.png 1920x1080".into(), vec![2; 128]);
-    sim.send_from_editor(1, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(1, &replacement);
     sim.settle();
     assert_eq!(sim.head_content(), replacement);
     for device in 0..2 {

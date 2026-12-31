@@ -13,7 +13,7 @@ fn a_replacement_on_the_peer_drops_the_layer_it_previews() {
     sim.deaf.insert(0);
     let mut replacement = sim.content(1);
     replacement.apply(&Checklist::set_text(a, "replaced"));
-    sim.send_from_editor(1, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(1, &replacement);
     sim.settle();
     assert_eq!(texts(sim.mirror(1, 1)), ["replaced", "b"]);
 }
