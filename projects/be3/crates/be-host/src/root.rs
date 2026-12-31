@@ -250,18 +250,15 @@ impl Sim {
 }
 
 /// Runs be-root in a window opened with `options`, until the window
-/// closes or the root stops, which is an error. The root is started with `arguments`, and with
-/// `opened_link`, the link the host was opened at.
+/// closes or the root stops, which is an error. The root is started with `arguments`.
 pub(crate) async fn run(
     core: Platform,
     arguments: be_host_root::Arguments,
-    opened_link: Option<String>,
     options: beui_host_window::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(be_host_root::BE_ROOT.to_owned(), core, Rc::clone(&stopped));
     shell.arguments = arguments;
-    shell.opened_links.extend(opened_link);
     #[cfg(not(target_arch = "wasm32"))]
     shell.keeps(be_host_root::keeper::open(&shell.core.data_dir));
     #[cfg(not(target_arch = "wasm32"))]
@@ -458,9 +455,6 @@ pub struct RootShell {
     settled: bool,
     /// What the host was started with that it does not know itself (`host.arguments`).
     pub(crate) arguments: be_host_root::Arguments,
-    /// The links the host was opened at, until the root that runs first takes them
-    /// (`host.opened-links`).
-    opened_links: Vec<String>,
 }
 
 /// Takes in what the root's frame said of its tree (`frame-done.accessibility`), which the
@@ -815,7 +809,6 @@ impl RootShell {
             #[cfg(target_arch = "wasm32")]
             settled: false,
             arguments: Default::default(),
-            opened_links: Vec::new(),
         }
     }
 
@@ -1217,7 +1210,8 @@ impl RootShell {
         };
         // Whether the window has a share sheet, which the root asks before its first frame.
         root.set_share_sheet(context.requests().has_share_sheet());
-        for link in self.opened_links.drain(..) {
+        #[cfg(target_arch = "wasm32")]
+        for link in crate::web_links::take() {
             root.open_link(be_wasm_root_api::host::Password::from(link));
         }
         // Held where it stands while drive's clock is stopped. Under `sim` always: its frame clock

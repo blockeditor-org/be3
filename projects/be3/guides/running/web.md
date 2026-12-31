@@ -245,6 +245,32 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
     `sw.js` would show, moves its clock on, and raises the press and subscription-change events.
 - The host closes its tab when it exits, unless the page is already leaving.
 
+## Installed as an app
+
+The page is a web app a browser can install: `web/manifest.webmanifest` (its paths name the origin's
+root, where the page is, though the file itself lies under `data/BUILD/web/`), and icons
+`be-tool-local web-icon` draws as the bundle is built (Lucide's "blocks", a placeholder). Nothing of
+ours offers to install it. What makes it fit there:
+
+- *iOS.* "Add to Home Screen" takes the manifest's name, `standalone` and the page's
+  `apple-touch-icon`. The page leaves the status bar's style alone, so the bar lies above the page
+  and follows light and dark; `black-translucent` would lay it over the page with white text always.
+  Pages get pushes on iOS only once installed so.
+- *Insets.* The page reaches under what covers the screen (`viewport-fit=cover`), and
+  beui-platform-web hands the program `env(safe-area-inset-*)` as its `SafeArea`, as Android's
+  insets come (`watch_insets`). DevTools' `Emulation.setSafeAreaInsetsOverride` makes some up.
+- *Colour.* `<meta name=theme-color>`, which the bars around the page take, is the window's
+  background: from `background.js` at the start, then from beui-platform-web (`show_appearance`).
+- *Zoom.* `touch-action: none` on the page, and the hidden textarea's 16 px text, below which iOS
+  zooms into a field it focuses.
+- *Links.* A link of the page's own (`#invite/`, `#contact/`, `#share/`) opens in the page there is:
+  in the address, now or as it changes, from an app (`open_root_page`), or as the system asks the
+  installed app to (`launch_handler`, `launchQueue`: Chromium only), all through `src/web_links.rs`,
+  and the root shows its dialog. One tab holds the files, so a second page would only wait. Any
+  other link opens in the browser.
+
+`//projects/be3/crates/be-host:installed-web-host-test` holds the page to Chromium's own checks and to these.
+
 `web_host_test` (projects/be3/buck/program/drive.bzl) tests the whole page: `//projects/be3/crates/be-host:workspace-web-host-test`
 serves `:web` through caddy with a fresh be-server behind it, signs dev@localhost in through the
 portal (projects/be3/buck/program/web-sign-in.mjs, which registers it first), sizes the page to 960×600 by

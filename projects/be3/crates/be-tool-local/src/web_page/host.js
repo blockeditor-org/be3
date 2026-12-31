@@ -6,6 +6,7 @@ import { fetchModule, release } from "./fetch_module.js";
             import init, {
                 be_letter_arrived,
                 beui_start,
+                link_opened,
                 push_open,
                 push_pressed,
                 push_register,
@@ -33,6 +34,7 @@ import { fetchModule, release } from "./fetch_module.js";
                 },
                 { once: true },
             );
+            const address = location.href;
             // The next start's background, before anything of the program loaded (`background.js`):
             // kept only while the app is light on a dark system or the other way round.
             addEventListener("pagehide", () => {
@@ -256,6 +258,24 @@ import { fetchModule, release } from "./fetch_module.js";
                 } catch (error) {
                     console.warn("what a notification opens could not be opened", error);
                 }
+                // A link of the page's own (an invitation's, a share's or a contact's) in the address, a
+                // bearer secret, is taken out of there, so that a reload does not open it again.
+                const openAddress = () => {
+                    if (link_opened(location.href)) {
+                        history.replaceState(history.state, "", location.pathname + location.search);
+                    }
+                };
+                openAddress();
+                addEventListener("hashchange", openAddress);
+                // One page holds the files, so the installed app opens a link in the page there is
+                // (`launch_handler`). The launch that opened this page has its link in the address.
+                let own = address;
+                globalThis.launchQueue?.setConsumer(({ targetURL }) => {
+                    if (targetURL && targetURL !== own) {
+                        link_opened(targetURL);
+                    }
+                    own = null;
+                });
                 started.resolve();
 
                 // Until the host ends.
