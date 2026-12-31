@@ -5218,7 +5218,8 @@ impl<S: ObjectStore> Peer<S> {
         let discards = self.refs.discards(block);
         // A merge of nothing the head moved on from only brings in what is kept in history: pruned,
         // it would take that with it.
-        let keeps = (write.merging).is_some_and(|(base, _)| base == write.expected);
+        let brings = (write.merging).filter(|(base, _)| *base != write.expected);
+        let mut keeps = write.merging.is_some() && brings.is_none();
         // A write on a commit sealed again since (`reseal`) goes on the one in its place.
         write.expected = write.expected.map(|expected| self.refs.replaced(expected));
         if let Some((_, ours)) = &mut write.merging {
@@ -5268,6 +5269,15 @@ impl<S: ObjectStore> Peer<S> {
         listed.extend(self.resolve(block, self.commits.vault().references(&manifest)?, &[]));
         let listed = deduplicated(listed);
         parents.extend(extra_parents);
+        // Nor would the server keep what waits here to be kept, where it is sent this in place of it.
+        let goes_on = |commit| expected == Some(commit);
+        let alone = brings.is_some() && !self.pending_commits(block).into_iter().any(goes_on);
+        for kept in self.kept_by_waiting(block).filter(|_| alone) {
+            keeps = true;
+            if !parents.contains(&kept) {
+                parents.push(kept);
+            }
+        }
         let pinned = bookmark.is_some() || keeps;
         let kind = match bookmark {
             _ if parents.len() > 1 => be_block_commit::CommitKind::Merge,
