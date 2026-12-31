@@ -358,10 +358,15 @@ impl<S: ObjectStore> Peer<S> {
         let mut entries = Vec::new();
         loop {
             // The newest: after the last replica let go, the order counts from 0 again.
-            let Some((commit, journal)) = held
-                .iter()
-                .find(|(_, journal)| holds_through(journal, run, through))
-            else {
+            let Some((commit, journal)) = held.iter().find(|(commit, journal)| {
+                // A merge starts a run on itself, and what the run before numbered past what
+                // it holds is kept as that run's.
+                let on_merge = commit.is_some() && *commit == on;
+                let began = (shared.after)
+                    .filter(|after| on_merge && after.1 == journal.base.sequence)
+                    .map_or(journal.run.number, |after| after.0);
+                holds_through(journal, began, run, through)
+            }) else {
                 return Ok(None);
             };
             let from = (journal.run.number, journal.base.sequence);
@@ -498,9 +503,9 @@ pub struct SharedJournal {
 }
 
 /// Whether `journal` holds what the server numbered through `through` past its base, in a run no
-/// later than `run` that reaches it: a restart, its own barrier (`JournalEntry::floor`), starts
-/// the next run where it goes on from the numbers before.
-fn holds_through(journal: &Journal, run: u64, through: u64) -> bool {
+/// later than `run` that reaches it, where its base stands in the run `began`: a restart, its own
+/// barrier (`JournalEntry::floor`), starts the next run where it goes on from the numbers before.
+fn holds_through(journal: &Journal, began: u64, run: u64, through: u64) -> bool {
     let numbered: Vec<&JournalEntry> = journal
         .entries
         .iter()
@@ -514,7 +519,7 @@ fn holds_through(journal: &Journal, run: u64, through: u64) -> bool {
         .iter()
         .filter(|entry| entry.floor == entry.sequence)
         .count() as u64;
-    journal.run.number <= run
+    began <= run
         && run <= journal.run.number + barriers
         && numbered.last().is_some_and(|last| last.sequence == through)
 }
