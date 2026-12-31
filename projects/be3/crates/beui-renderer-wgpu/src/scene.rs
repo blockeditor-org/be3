@@ -218,7 +218,8 @@ pub(crate) fn blur(scene: &mut Scene, size: (u32, u32), region: [f32; 4], sigma:
             EdgeMode::Duplicate,
         ))),
     );
-    let mut canvas = Gpu(scene);
+    let mut taken = false;
+    let mut canvas = Gpu(scene, &mut taken);
     beui_vello::image(
         &mut canvas,
         [0.0, 0.0, size.0 as f32, size.1 as f32],
@@ -232,8 +233,8 @@ pub(crate) fn blur(scene: &mut Scene, size: (u32, u32), region: [f32; 4], sigma:
     canvas.0.pop_layer();
 }
 
-/// vello_gpu's scene as the canvas beui's shapes are drawn on.
-pub(crate) struct Gpu<'a>(pub(crate) &'a mut Scene);
+/// vello_gpu's scene as the canvas beui's shapes are drawn on, and whether a layer was.
+pub(crate) struct Gpu<'a>(pub(crate) &'a mut Scene, pub(crate) &'a mut bool);
 
 impl Canvas for Gpu<'_> {
     fn set_transform(&mut self, transform: Affine) {
@@ -275,6 +276,7 @@ impl Canvas for Gpu<'_> {
     fn push_layer(&mut self, blend: Option<BlendMode>, opacity: Option<f32>) {
         #[cfg(test)]
         crate::tests::LAYERS.set(crate::tests::LAYERS.get() + 1);
+        *self.1 = true;
         self.0.push_layer(None, blend, opacity, None, None);
     }
     fn pop_layer(&mut self) {

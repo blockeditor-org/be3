@@ -594,7 +594,7 @@ them:
   group also erases the target beneath it at the group's opacity. A Vello
   layer costs textures as large as itself and draws what it holds twice, so the
   renderer keeps to layers for what needs one. Those textures go with the first
-  frame that shows no such group; Vello's renderer, which each surface has one
+  frame that shows nothing drawn on one (`Renderer::keep_layers`); Vello's renderer, which each surface has one
   of, stays. A square hole on whole pixels at
   full strength takes none: what lies before it in the scene is drawn around it
   (`scene::clipped`), and what earlier scenes, drawings and filters left there is
