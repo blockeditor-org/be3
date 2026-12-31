@@ -160,7 +160,7 @@ fn view_menu(choices: impl Iterator<Item = MenuNode>) -> MenuNode {
 #[component]
 pub(crate) fn SidebarHead(menu: Memo<Vec<MenuNode>>) -> NodeId {
     view! {
-        <Frame height={button::title_row()} padding={Padding::ZERO.left(PADDING)}>
+        <Frame padding={Padding::ZERO.left(PADDING)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                 <ListItem grow=1.0>
                     <Text style=TextStyle::HEADING overflow=Overflow::Ellipsis>"Files"</Text>
