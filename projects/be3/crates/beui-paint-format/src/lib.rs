@@ -670,6 +670,8 @@ impl Painting {
         }
     }
 
+    /// It with each preview picture it draws that `painting_of` knows, by its image, painted as that
+    /// says. Any other stays drawn from its pixels, which who holds them adds.
     pub fn with_previews(mut self, mut painting_of: impl FnMut(u64) -> Option<Painting>) -> Self {
         let primitives = std::mem::take(&mut self.frame.primitives);
         self.frame.primitives = self.previewed(primitives, &mut painting_of);
@@ -694,6 +696,7 @@ impl Painting {
                 continue;
             };
             let Some(preview) = painting_of(image) else {
+                out.push(primitive);
                 continue;
             };
             out.extend(preview.placed(Placement {

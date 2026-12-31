@@ -3733,7 +3733,7 @@ fn with_pictures(painting: Painting, pictured: &HashMap<u64, Painting>, depth: u
     painting.with_previews(|image| {
         let picture = pictured.get(&image)?.clone();
         Some(match depth {
-            0 => picture.with_previews(|_| None),
+            0 => picture,
             _ => with_pictures(picture, pictured, depth - 1),
         })
     })
