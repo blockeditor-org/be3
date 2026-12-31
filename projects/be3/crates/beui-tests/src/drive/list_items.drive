@@ -15,6 +15,14 @@ move '#list_items.text+14,100'
 key Escape
 up
 wait 'value="List \"- three\\n- two\\n  - under\\n- one\\n\""'
+# A second finger puts it back.
+touch down '#list_items.text+14,16'
+pause 600
+touch move '#list_items.text+14,50'
+touch move '#list_items.text+14,100'
+touch down 1='#list_items.text+200,40'
+touch up
+wait 'value="List \"- three\\n- two\\n  - under\\n- one\\n\""'
 # Sideways it goes in under the one above.
 drag '#list_items.text+14,88' '#list_items.text+40,88' 4
 wait 'value="List \"- three\\n- two\\n  - under\\n  - one\\n\""'
