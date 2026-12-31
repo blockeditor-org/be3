@@ -3,7 +3,7 @@ use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Drawing, Interactive}
 use be_sdk_beui::beui::{FingerClaim, PointerId};
 use std::rc::Rc;
 
-use be_type_infinite_canvas::{CanvasColor, CanvasEntity, CanvasShape};
+use be_type_infinite_canvas::{CanvasEntity, CanvasShape};
 use std::cell::RefCell;
 use std::collections::HashSet;
 
@@ -19,10 +19,10 @@ use crate::geometry::*;
 
 use super::arrival::ArrivingCard;
 use super::entities::{Embedding, LEAST_EMBEDDED, Piece, embedded_side, stepped};
-use super::grid::{GridLook, GridTile, GridTileItem};
+use super::grid::{GridLook, GridTile, GridTileItem, zoom_step};
 use super::menu::CanvasMenu;
-use super::overlay::{Badge, FrameBackdrop, Hint, Live, Overlay, PathGrips};
-use super::paint::{EntityPaint, Palette, drawn_bounds, resolve_color};
+use super::overlay::{Badge, FrameName, Hint, Live, Overlay, PathGrips};
+use super::paint::{EntityPaint, Palette, drawn_bounds, frame_fill};
 use super::raster::{RasterGuideDrawing, raster_image, rastering};
 use super::sketch::{Sketch, SketchKey};
 use super::stand_in::StandIns;
@@ -119,17 +119,20 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         ))
     });
     let previewing = state.previewing();
-    let (grid, tiles) = grid_of(state, camera, seen);
-    let frames = create_memo(move || {
-        state.entities.frames().with(|frames| {
-            let shown = frames.iter().filter(|frame| !frame.is_hidden());
-            shown
-                .map(|frame| entity_bounds(frame).rect())
-                .collect::<Vec<_>>()
-        })
+    let framed = create_memo(move || {
+        let frames = state.entities.frames();
+        frames.with(|frames| frames.iter().any(|frame| !frame.is_hidden()))
     });
-    let frame_ids = create_memo(move || {
-        let window = state.entities.window().get();
+    let chrome = Chrome::new(state, camera);
+    // With frames, their own dots alone.
+    let tiles = create_memo(move || match (chrome.grid.get(), camera.get()) {
+        (Some(look), Some(camera)) if !framed.get() => {
+            look.tiles(camera.rect_to_canvas(seen.get()))
+        }
+        _ => Vec::new(),
+    });
+    let named = create_memo(move || {
+        let window = state.entities.window().get().filter(|_| !previewing);
         state.entities.frames().with(|frames| {
             let shown = frames.iter().filter(|frame| {
                 !frame.is_hidden()
@@ -138,13 +141,10 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
             shown.map(|frame| frame.id).collect::<Vec<_>>()
         })
     });
-    let outside_frames =
-        create_memo(
-            move || match !previewing && frames.with(|frames| !frames.is_empty()) {
-                true => ColorRole::Dim,
-                false => ColorRole::None,
-            },
-        );
+    let outside_frames = create_memo(move || match !previewing && framed.get() {
+        true => ColorRole::Dim,
+        false => ColorRole::None,
+    });
     let reaching = NodeRef::new();
     let built = view! {
         <Frame>
@@ -158,20 +158,17 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                                 on_reveal={reveal_by(state.editor())}
                                 @test_id={"infinite-canvas.canvas"}
                             >
-                                <ForEach value={frame_ids}>|id: Uuid| {
-                                    let camera = camera;
-                                    view! {
-                                        <FrameBackdropItem state id camera />
-                                    }
-                                }</ForEach>
                                 <ForEach value={tiles}>|tile: GridTile|
-                                    <GridTileItem tile look={grid} frames />
+                                    <GridTileItem tile look={chrome.grid} within={None} />
                                 </ForEach>
                                 <ForEach
                                     value={pieces}
                                     key={|piece: &Piece| piece.key()}
                                 >|piece: ReadSignal<Piece>|
-                                    <PieceItem state piece />
+                                    <PieceItem state piece chrome />
+                                </ForEach>
+                                <ForEach value={named}>|id: Uuid|
+                                    <FrameNameItem state id camera />
                                 </ForEach>
                                 <ForEach value={embedding}>|id: Uuid|
                                     <EntityEmbed state id scale />
@@ -225,30 +222,28 @@ fn reveal_by(editor: be_sdk_beui::Editor) -> Callback<Vec2> {
     })
 }
 
-fn grid_of(
-    state: CanvasState,
-    camera: Memo<Option<CanvasView>>,
-    stage: Memo<Rect>,
-) -> (Memo<Option<GridLook>>, Memo<Vec<GridTile>>) {
-    let grid = state.grid();
-    let live = !state.previewing();
-    let theme = use_theme();
-    let look = create_memo(move || {
-        let spacing = grid.get().shown().filter(|_| live)?;
-        GridLook::new(
-            spacing,
-            camera.get()?.scale,
-            beui::reactive::resolve_color(theme.border.get()),
-        )
-    });
-    let tiles = create_memo(move || match look.get() {
-        Some(look) => camera
-            .get()
-            .map(|camera| look.tiles(camera.rect_to_canvas(stage.get())))
-            .unwrap_or_default(),
-        None => Vec::new(),
-    });
-    (look, tiles)
+/// What the canvas and its frames draw that is no part of a picture of them.
+#[derive(Clone, Copy)]
+struct Chrome {
+    grid: Memo<Option<GridLook>>,
+    /// About a point on screen, None in a preview.
+    hairline: Memo<Option<f32>>,
+}
+
+impl Chrome {
+    fn new(state: CanvasState, camera: Memo<Option<CanvasView>>) -> Self {
+        let grid = state.grid();
+        let live = !state.previewing();
+        let theme = use_theme();
+        let scale = move || camera.get().map(|camera| camera.scale).filter(|_| live);
+        Self {
+            grid: create_memo(move || {
+                let color = beui::reactive::resolve_color(theme.border.get());
+                GridLook::new(grid.get().shown()?, scale()?, color)
+            }),
+            hairline: create_memo(move || Some(1.0 / zoom_step(scale()?))),
+        }
+    }
 }
 
 #[component]
@@ -544,37 +539,28 @@ fn LiveOverlay(
     }
 }
 
+/// The name over a frame, above all that is on the canvas and as high on screen at any zoom.
 #[component]
-fn FrameBackdropItem(state: CanvasState, id: Uuid, camera: Memo<Option<CanvasView>>) -> CanvasItem {
+fn FrameNameItem(state: CanvasState, id: Uuid, camera: Memo<Option<CanvasView>>) -> CanvasItem {
     let entity = entity_of(state, id);
-    // No label before the camera has a scale: it is a constant height on screen.
-    let label = create_memo(move || {
-        camera
-            .get()
-            .map_or(0.0, |camera| state.frame_label.get().px() / camera.scale)
-    });
     let bounds = create_memo(move || {
-        let Some(entity) = entity.get() else {
+        // None before the camera has a scale.
+        let (Some(entity), Some(camera)) = (entity.get(), camera.get()) else {
             return Rect::ZERO;
         };
         let frame = entity_bounds(&entity).rect();
-        Rect::from_min_max(pos2(frame.left(), frame.top() - label.get()), frame.max)
+        let height = state.frame_label.get().px() / camera.scale;
+        Rect::from_min_size(
+            pos2(frame.left(), frame.top() - height),
+            Vec2::new(frame.width(), height),
+        )
     });
     let theme = use_theme();
     let text_scale = use_text_scale();
-    let chrome = !state.previewing();
-    let backdrop = create_memo(move || {
-        let entity = entity.get()?;
-        Some(FrameBackdrop {
-            name: entity.text.to_str_lossy().into_owned(),
-            fill: match entity.style.filled().unwrap_or_default() {
-                CanvasColor::Auto => beui::reactive::resolve_color(theme.background.get()),
-                color => resolve_color(color, beui::reactive::resolve_color(theme.text.get())),
-            },
-            label: beui::reactive::resolve_color(theme.text_muted.get()),
-            outline: beui::reactive::resolve_color(theme.border.get()),
-            chrome,
-            label_height: state.frame_label.get().px(),
+    let name = create_memo(move || {
+        Some(FrameName {
+            name: entity.get()?.text.to_str_lossy().into_owned(),
+            color: beui::reactive::resolve_color(theme.text_muted.get()),
             text_size: TextSize::Sm.at(text_scale.get()),
         })
     });
@@ -584,18 +570,15 @@ fn FrameBackdropItem(state: CanvasState, id: Uuid, camera: Memo<Option<CanvasVie
             y={move || bounds.get().top()}
             width={move || bounds.get().width().max(1.0)}
             height={move || bounds.get().height().max(1.0)}
-            @test_id={format!("infinite-canvas.backdrop.{id}")}
+            pointer=false
+            @test_id={format!("infinite-canvas.frame-name.{id}")}
         >
             <Drawing
                 draw={move || -> Draw {
-                    let backdrop = backdrop.get();
+                    let name = name.get();
                     Rc::new(move |painter: &Painter, rect: Rect| {
-                        if let Some(backdrop) = backdrop.as_ref() {
-                            let frame = Rect::from_min_max(
-                                pos2(rect.left(), rect.top() + backdrop.label_height),
-                                rect.max,
-                            );
-                            backdrop.draw(painter, frame);
+                        if let Some(name) = name.as_ref() {
+                            name.draw(painter, rect);
                         }
                     })
                 }}
@@ -604,9 +587,81 @@ fn FrameBackdropItem(state: CanvasState, id: Uuid, camera: Memo<Option<CanvasVie
     }
 }
 
+/// What a frame draws where it is among the rest: its background and outline, and the grid from its
+/// own corner on, which goes along with it.
 #[component]
-fn PieceItem(state: CanvasState, piece: ReadSignal<Piece>) -> CanvasItem {
+fn FrameItem(state: CanvasState, id: Uuid, chrome: Chrome) -> CanvasItem {
+    let entity = state.entities.watch(id).drawn();
+    let bounds = create_memo(move || {
+        entity
+            .get()
+            .map_or(Rect::ZERO, |entity| item_bounds(&entity))
+    });
+    let frame = create_memo(move || {
+        let entity = entity.get();
+        let frame = entity.map_or(Rect::ZERO, |entity| entity_bounds(&entity).rect());
+        frame.translate(-bounds.get().min.to_vec2())
+    });
+    let theme = use_theme();
+    let colors = create_memo(move || {
+        let palette = palette(&theme);
+        let fill = entity.with(|entity| entity.as_ref().and_then(|entity| entity.style.filled()));
+        (frame_fill(fill, &palette), palette.border)
+    });
+    let size = create_memo(move || frame.get().size());
+    let tiles = create_memo(move || {
+        let look = chrome.grid.get();
+        look.map_or_else(Vec::new, |look| {
+            look.tiles(Rect::from_min_size(Pos2::ZERO, size.get()))
+        })
+    });
+    let dotted = create_memo(move || tiles.with(|tiles| !tiles.is_empty()));
+    let view = create_memo(move || {
+        let corner = Pos2::ZERO - frame.get().min.to_vec2();
+        Some(CanvasView::from_corner(corner, 1.0))
+    });
+    view! {
+        <CanvasItem
+            x={move || bounds.get().left()}
+            y={move || bounds.get().top()}
+            width={move || bounds.get().width().max(1.0)}
+            height={move || bounds.get().height().max(1.0)}
+            scales=true
+            pointer=false
+            @test_id={format!("infinite-canvas.entity.{id}")}
+        >
+            <Layers>
+                <Drawing
+                    draw={move || -> Draw {
+                        let (frame, (fill, border)) = (frame.get(), colors.get());
+                        let hairline = chrome.hairline.get();
+                        Rc::new(move |painter: &Painter, rect: Rect| {
+                            let frame = frame.translate(rect.min.to_vec2());
+                            painter.rect_filled(frame, 0.0, fill);
+                            if let Some(width) = hairline {
+                                painter.rect_stroke(frame, 0.0, width, border);
+                            }
+                        })
+                    }}
+                />
+                <Show value={dotted}>
+                    <Canvas view>
+                        <ForEach value={tiles}>|tile: GridTile|
+                            <GridTileItem tile look={chrome.grid} within={Some(size)} />
+                        </ForEach>
+                    </Canvas>
+                </Show>
+            </Layers>
+        </CanvasItem>
+    }
+}
+
+#[component]
+fn PieceItem(state: CanvasState, piece: ReadSignal<Piece>, chrome: Chrome) -> CanvasItem {
     match piece.get_untracked() {
+        Piece::Built(id) if state.entities.is_frame(id) => view! {
+            <FrameItem state id chrome />
+        },
         Piece::Built(id) => view! {
             <EntityShape state id />
         },
@@ -620,14 +675,19 @@ fn PieceItem(state: CanvasState, piece: ReadSignal<Piece>) -> CanvasItem {
             }
         }
         Piece::Plane(frame, ..) => view! {
-            <PlaneItem state frame piece />
+            <PlaneItem state frame piece chrome />
         },
     }
 }
 
 /// What is drawn on the plane of `frame`: moving the frame moves this one item.
 #[component]
-fn PlaneItem(state: CanvasState, frame: Uuid, piece: ReadSignal<Piece>) -> CanvasItem {
+fn PlaneItem(
+    state: CanvasState,
+    frame: Uuid,
+    piece: ReadSignal<Piece>,
+    chrome: Chrome,
+) -> CanvasItem {
     let window = create_memo(move || {
         piece.with(|piece| match piece {
             Piece::Plane(_, window, _) => *window,
@@ -668,7 +728,7 @@ fn PlaneItem(state: CanvasState, frame: Uuid, piece: ReadSignal<Piece>) -> Canva
                     value={held}
                     key={|piece: &Piece| piece.key()}
                 >|piece: ReadSignal<Piece>|
-                    <PieceItem state piece />
+                    <PieceItem state piece chrome />
                 </ForEach>
             </Canvas>
         </CanvasItem>
@@ -922,6 +982,7 @@ pub(crate) fn palette(theme: &be_sdk_beui::beui::styled::ThemeStore) -> Palette 
     let selection = beui::reactive::resolve_color(theme.accent.get());
     Palette {
         auto: beui::reactive::resolve_color(theme.text.get()),
+        background: beui::reactive::resolve_color(theme.background.get()),
         surface: beui::reactive::resolve_color(theme.surface.get()),
         control: beui::reactive::resolve_color(theme.control.get()),
         border: beui::reactive::resolve_color(theme.border.get()),

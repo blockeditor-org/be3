@@ -12,7 +12,7 @@ use be_type_infinite_canvas::{CanvasColor, CanvasEntity, CanvasFill, CanvasShape
 use uuid::Uuid;
 
 use super::canvas::palette;
-use super::paint::{PLACEHOLDER, drawn_bounds, resolve_color, with_opacity};
+use super::paint::{PLACEHOLDER, Palette, drawn_bounds, frame_fill, resolve_color, with_opacity};
 use super::state::CanvasState;
 use crate::geometry::{WorldRect, entity_bounds, point};
 
@@ -27,6 +27,7 @@ enum Look {
     Diamond,
     Line(Box<[Pos2]>),
     Text,
+    Frame,
     /// A block's card or picture, in the colour of its thumbhash.
     Block(Option<Uuid>),
 }
@@ -87,7 +88,11 @@ impl StandIn {
                 Look::Block(entity.block)
             }
             // A raster not decoded yet is drawn by nothing: it may be empty where others show.
-            CanvasShape::Raster | CanvasShape::Frame | CanvasShape::Group => return None,
+            CanvasShape::Raster | CanvasShape::Group => return None,
+            CanvasShape::Frame => {
+                rect = entity_bounds(entity).rect();
+                Look::Frame
+            }
         };
         Some(Self {
             look,
@@ -101,7 +106,8 @@ impl StandIn {
         })
     }
 
-    fn draw(&self, painter: &Painter, auto: Color32, block: Option<Color32>) {
+    fn draw(&self, painter: &Painter, palette: &Palette, block: Option<Color32>) {
+        let auto = palette.auto;
         let stroke = with_opacity(resolve_color(self.stroke, auto), self.opacity);
         let fill = self
             .fill
@@ -156,6 +162,10 @@ impl StandIn {
                 );
                 painter.rect_filled(line, 0.0, with_opacity(stroke, 0.4));
             }
+            Look::Frame => {
+                let fill = frame_fill(self.fill, palette);
+                painter.rect_filled(self.rect, 0.0, fill);
+            }
             Look::Block(_) => {
                 let color = block.unwrap_or(PLACEHOLDER);
                 painter.rect_filled(self.rect, 0.0, with_opacity(color, self.opacity));
@@ -177,7 +187,7 @@ pub(crate) fn StandIns(state: CanvasState, of: Memo<Vec<Rc<StandIn>>>) -> Canvas
     let theme = use_theme();
     let draw = create_memo(move || {
         let (of, corner) = (of.get(), bounds.get().min.to_vec2());
-        let auto = palette(&theme).auto;
+        let palette = palette(&theme);
         let blocks: Vec<Option<Color32>> = of
             .iter()
             .map(|stand_in| match stand_in.look {
@@ -188,7 +198,7 @@ pub(crate) fn StandIns(state: CanvasState, of: Memo<Vec<Rc<StandIn>>>) -> Canvas
         Drawn(Rc::new(move |painter: &Painter, _rect| {
             let painter = painter.transformed(-corner, 1.0);
             for (stand_in, block) in of.iter().zip(&blocks) {
-                stand_in.draw(&painter, auto, *block);
+                stand_in.draw(&painter, &palette, *block);
             }
         }))
     });

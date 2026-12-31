@@ -99,8 +99,14 @@ style is its own field, so concurrent restyles of different fields merge.
   `Entities::get` on the canvas. Nothing that a held entity's memos read may tell where
   its frame is, not even one that comes out the same: all it holds would look
   again in every frame of the drag. What a group holds is on the plane the group is on;
-  embeds, the frames' own backgrounds and the overlay are on the canvas itself.
+  embeds, the frames' names and the overlay are on the canvas itself, above all of it.
   A holder never scales what is in it, nor clips it.
+- A frame's background, outline and dots are drawn at the frame's own place in the order
+  (`FrameItem`), so they cover what is listed below it, which is neither picked nor erased
+  there (`FrameCovers`). Its dots are counted from its corner and go along with it, a node for each
+  square of them (`GridTileItem`) whether in view or not; past 400 squares, a frame of more than about 15,000
+  units each way at the usual spacing, it has none until a view from farther away spaces them wider. A canvas with a frame
+  has no dots outside.
 - The layers panel is the same nesting as a tree (`Entities::nested`), what lies on top first. It shows
   and sets what is selected on the canvas (`select_all_of`): a row in a group enters that. A
   row dropped among others or into a holder takes what is selected along in one `Place`
@@ -337,5 +343,6 @@ samples bilinearly.
 - be-host's canvas tests (dock bars, menus, a canvas inside a canvas) are in
   `projects/be3/crates/be-host-tests`.
 - `//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench` times open, pan,
-  zoom, drag and ink on 100 and 10,000 shapes, and the drag of a frame with 1,000 in it or beside it (`frame`); the suite's
+  zoom, drag and ink on 100 and 10,000 shapes, the drag of a frame with 1,000 in it or beside it (`frame`),
+  and a pan and zoom over 100 frames (`frames`); the suite's
   `app-canvas-and-text` times a pen line in be-host (projects/be3/guides/performance.md).

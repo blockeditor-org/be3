@@ -303,6 +303,29 @@ pub(crate) fn embedded_region(frame: Option<WorldRect>, extent: Option<WorldRect
     }
 }
 
+/// The backgrounds of the frames among some entities, each with how many of those are drawn before it.
+pub(crate) struct FrameCovers(Vec<(usize, WorldRect)>);
+
+impl FrameCovers {
+    /// `entities` are in the order they are drawn.
+    pub(crate) fn of(entities: &[CanvasEntity]) -> Self {
+        let frames = entities.iter().enumerate();
+        let frames = frames.filter(|(_, entity)| entity.is_frame() && !entity.is_hidden());
+        Self(
+            frames
+                .map(|(at, frame)| (at, entity_bounds(frame)))
+                .collect(),
+        )
+    }
+
+    /// Whether what is drawn of `entity`, the `at`th of them, is not seen at `point`. A block is
+    /// drawn on top of them all.
+    pub(crate) fn cover(&self, at: usize, entity: &CanvasEntity, point: CanvasPoint) -> bool {
+        let covers = |(frame, bounds): &(usize, WorldRect)| *frame > at && bounds.contains(point);
+        !entity.shape.embeds_block() && self.0.iter().any(covers)
+    }
+}
+
 /// Whether `point` is on the name over a frame, `height` high on the canvas.
 pub(crate) fn frame_label_hit(entity: &CanvasEntity, point: CanvasPoint, height: f32) -> bool {
     if !entity.is_frame() {

@@ -18,6 +18,9 @@ const FEW: usize = 100;
 const COLUMNS: usize = 100;
 const SPACING: Vec2 = Vec2::new(80.0, 60.0);
 const FRAMES: usize = 240;
+/// How many frames are in a row and in a column where a canvas is of frames.
+const FRAMES_ACROSS: usize = 10;
+const FRAME_SIZE: Vec2 = Vec2::new(320.0, 200.0);
 const WARMUP: usize = 20;
 const STROKES: usize = 8;
 /// How many shapes a frame of all of them shows whole, as far as the canvas zooms out.
@@ -76,6 +79,19 @@ fn open_with(entities: impl IntoIterator<Item = CanvasEntity>) -> BeuiTest<Canva
     test.run();
     test.settle();
     test
+}
+
+/// A canvas of many frames.
+fn open_frames() -> (BeuiTest<CanvasRoot>, Vec2) {
+    let apart = FRAME_SIZE * 1.25;
+    let frames = (0..FRAMES_ACROSS * FRAMES_ACROSS).map(|index| {
+        let (row, column) = (index / FRAMES_ACROSS, index % FRAMES_ACROSS);
+        let center = CanvasPoint::new(column as f32 * apart.x, row as f32 * apart.y);
+        let size = CanvasPoint::new(FRAME_SIZE.x, FRAME_SIZE.y);
+        CanvasEntity::new(CanvasShape::Frame, CanvasTransform::new(center, size, 0.0))
+            .with_id(Uuid::from_u128(index as u128 + 1))
+    });
+    (open_with(frames), apart * FRAMES_ACROSS as f32)
 }
 
 /// What the process holds.
@@ -195,10 +211,8 @@ fn camera(test: &mut BeuiTest<CanvasRoot>, shown: Pos2, center: Pos2, scale: f32
     );
 }
 
-fn pan(count: usize, scale: f32) -> Vec<Frame> {
-    let mut test = open(count);
+fn pan(mut test: BeuiTest<CanvasRoot>, world: Vec2, scale: f32) -> Vec<Frame> {
     let shown = shown(&test);
-    let world = world_size(count);
     let start = Pos2::new(world.x * 0.25, world.y * 0.25);
     camera(&mut test, shown, start, scale);
     test.run();
@@ -219,10 +233,8 @@ fn pan(count: usize, scale: f32) -> Vec<Frame> {
         .collect()
 }
 
-fn zoom(count: usize) -> Vec<Frame> {
-    let mut test = open(count);
+fn zoom(mut test: BeuiTest<CanvasRoot>, world: Vec2) -> Vec<Frame> {
     let shown = shown(&test);
-    let world = world_size(count);
     let center = Pos2::new(world.x * 0.5, world.y * 0.5);
     let fit = (test.rect().width() / world.x).min(test.rect().height() / world.y);
     camera(&mut test, shown, center, fit);
@@ -455,11 +467,11 @@ fn drag_frame(count: usize, held: bool) -> Vec<Frame> {
             test.run();
             test.settle();
             let shows = |test: &BeuiTest<CanvasRoot>| {
-                test.rect_of(&format!("infinite-canvas.backdrop.{}", frame_of.id))
+                test.rect_of(&format!("infinite-canvas.entity.{}", frame_of.id))
             };
             let was = shows(&test);
             // Its right edge, between the handles it has once it is selected.
-            let from = was.right_bottom() - Vec2::new(0.0, was.height() * 0.2);
+            let from = was.right_bottom() - Vec2::new(2.0, was.height() * 0.2);
             let at = |along: f32| from + Vec2::new(60.0 * along, 20.0 * (along * 6.0).sin()) * way;
             frame(
                 &mut test,
@@ -488,6 +500,18 @@ fn main() {
         Some(count) => vec![count],
         None => vec![FEW, SHAPES],
     };
+    if wanted("frames") {
+        for scale in [1.0, 0.25] {
+            let (test, world) = open_frames();
+            report(
+                &format!("pan frames at {scale}"),
+                &format!("frames.pan-at-{scale}"),
+                &pan(test, world, scale),
+            );
+        }
+        let (test, world) = open_frames();
+        report("zoom frames", "frames.zoom", &zoom(test, world));
+    }
     for count in counts {
         if wanted("open") {
             let started = Instant::now();
@@ -503,19 +527,19 @@ fn main() {
             report(
                 &format!("pan {count} at 1"),
                 &format!("{count}-shapes.pan-at-1"),
-                &pan(count, 1.0),
+                &pan(open(count), world_size(count), 1.0),
             );
             report(
                 &format!("pan {count} at 0.1"),
                 &format!("{count}-shapes.pan-at-0.1"),
-                &pan(count, 0.1),
+                &pan(open(count), world_size(count), 0.1),
             );
         }
         if wanted("zoom") {
             report(
                 &format!("zoom {count}"),
                 &format!("{count}-shapes.zoom"),
-                &zoom(count),
+                &zoom(open(count), world_size(count)),
             );
         }
         if wanted("long") {
