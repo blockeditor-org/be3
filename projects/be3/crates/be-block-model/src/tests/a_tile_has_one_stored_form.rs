@@ -7,7 +7,7 @@ fn a_tile_has_one_stored_form() {
     let mut cases = Cases(0xf1a7);
     let (mut packed, mut raw) = (0, 0);
     for _ in 0..300 {
-        let size = 1 + cases.below(5) as usize;
+        let size = 1 + cases.below(4) as usize;
         let mut cells = vec![0; 64 * 64 * size];
         // Boxes of a few colors over each other, or many specks.
         let (boxes, side) = match cases.chance(3) {

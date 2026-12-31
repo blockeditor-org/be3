@@ -83,7 +83,7 @@ impl Bounds {
 const TILE: usize = 64;
 
 /// The most bytes a cell takes, so that a few bytes can't ask for a tile of many.
-const LARGEST_CELL: u8 = 16;
+const LARGEST_CELL: u8 = 4;
 
 /// The cells of a grid, in tiles counted from the origin of its coordinates, so other bounds leave
 /// a tile as it was. A tile of blank cells is not kept, and those outside the bounds are blank.
@@ -94,7 +94,15 @@ pub struct Cells {
     tiles: Arc<BTreeMap<At, Tile>>,
 }
 
-type Tile = Arc<[u8]>;
+#[derive(Clone, Debug, Eq)]
+struct Tile(Arc<[u8]>);
+
+impl PartialEq for Tile {
+    /// One that two grids share is not read to tell that it is the same.
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
+    }
+}
 
 /// Where a tile is, counted in tiles from the origin: that of the cell at -1, -1 is at -1, -1. They
 /// are in order row by row.
@@ -146,13 +154,15 @@ fn cells_of(at: At, bounds: Bounds) -> impl Iterator<Item = (usize, i32, i32)> {
 /// Cells as they are written, in tiles of `TILE` by `TILE`, which is 64. The tile at a column and
 /// row has the cells from 64 times those on, so the cell at -1, -1 is in the tile at -1, -1. A cell
 /// is blank when all its bytes are zero. A tile of blank cells is not written, and those of a
-/// tile that are outside the bounds are blank.
+/// tile that are outside the bounds are blank. A cell's column and row are at most those an `i32`
+/// counts to: bounds that reach further have no cells there.
 ///
 /// A tile is in `flat` if its rows, as `rows` writes them, take at most an eighth of the bytes its
 /// cells do, which is 512 for each byte of a cell, and in `tiles` otherwise. Each list has its tiles
-/// row by row and, in a row, by column, none of them twice. Cells written in any other way are not
-/// read, nor are those of more than `LARGEST_CELL` bytes each, nor a grid whose bounds touch so many
-/// tiles, at least one each way, that all their cells would take more than `LARGEST_GRID` bytes.
+/// row by row and, in a row, by column, none of them twice. Tiles written in any other way are not
+/// read, nor are cells of more than `LARGEST_CELL` bytes each, which is 4, nor a grid whose bounds touch
+/// so many tiles, at least one each way, that all their cells would take more than `LARGEST_GRID`
+/// bytes, which is 69,222,400.
 #[derive(Schema)]
 #[schema(unfrozen, gains_critical)]
 struct StoredCells<'a> {
@@ -199,6 +209,7 @@ impl Encode for Cells {
         let mut tiles = Vec::new();
         let mut flat = Vec::new();
         for (&At { row, column }, cells) in &*self.tiles {
+            let cells = &*cells.0;
             match rows::pack(cells, self.size) {
                 Some(rows) => flat.push(StoredFlat {
                     column,
@@ -251,7 +262,7 @@ impl<'de> Decode<'de> for Cells {
             if !fits || is_blank(cells) || rows::pack(cells, size).is_some() {
                 return Err(malformed());
             }
-            tiles.insert(at, Tile::from(cells));
+            tiles.insert(at, Tile(cells.into()));
             last = Some(at);
         }
         // Many are of one color, which are kept once.
@@ -269,7 +280,7 @@ impl<'de> Decode<'de> for Cells {
                 Some(tile) => Tile::clone(tile),
                 None => {
                     let cells = rows::unpack(rows, size).ok_or_else(malformed)?;
-                    let tile = Tile::from(cells);
+                    let tile = Tile(cells.into());
                     read.insert(rows, Tile::clone(&tile));
                     tile
                 }
@@ -337,7 +348,7 @@ impl Cells {
                 let (x, y) = (across.start as i32, y as i32);
                 let to = self.bounds.index(x, y).expect("the cell is in the bounds") * size;
                 let from = placed(x, y).1 * size;
-                bytes[to..to + run].copy_from_slice(&tile[from..from + run]);
+                bytes[to..to + run].copy_from_slice(&tile.0[from..from + run]);
             }
         }
         bytes
@@ -347,7 +358,7 @@ impl Cells {
         const BLANK: [u8; LARGEST_CELL as usize] = [0; LARGEST_CELL as usize];
         let size = usize::from(self.size);
         match tile {
-            Some(cells) => &cells[inside * size..(inside + 1) * size],
+            Some(cells) => &cells.0[inside * size..(inside + 1) * size],
             None => &BLANK[..size],
         }
     }
@@ -373,15 +384,15 @@ impl Cells {
         }
         let (at, inside) = placed(x, y);
         let tile = Arc::make_mut(&mut self.tiles).entry(at);
-        let tile = tile.or_insert_with(|| blank_tile(self.size).into());
+        let tile = tile.or_insert_with(|| Tile(blank_tile(self.size).into()));
         let from = inside * value.len();
-        Arc::make_mut(tile)[from..from + value.len()].copy_from_slice(value);
+        Arc::make_mut(&mut tile.0)[from..from + value.len()].copy_from_slice(value);
         true
     }
 
     fn drop_blank(&mut self, tiles: impl IntoIterator<Item = At>) {
         for at in tiles {
-            if self.tiles.get(&at).is_some_and(|tile| is_blank(tile)) {
+            if self.tiles.get(&at).is_some_and(|tile| is_blank(&tile.0)) {
                 Arc::make_mut(&mut self.tiles).remove(&at);
             }
         }
@@ -410,16 +421,20 @@ impl Cells {
     /// The same cells in other bounds, those outside them left out.
     fn within(&self, bounds: Bounds) -> Self {
         let tile = |(at, held): (&At, &Tile)| {
-            if (stretch(*at, bounds).iter()).all(|cells| cells.end - cells.start == TILE as i64) {
+            let has = stretch(*at, bounds);
+            if has.iter().any(Range::is_empty) {
+                return None;
+            }
+            if (has.iter()).all(|cells| cells.end - cells.start == TILE as i64) {
                 return Some((*at, Tile::clone(held)));
             }
             let size = usize::from(self.size);
             let mut kept = blank_tile(self.size);
             for (inside, ..) in cells_of(*at, bounds) {
                 let cell = inside * size..(inside + 1) * size;
-                kept[cell.clone()].copy_from_slice(&held[cell]);
+                kept[cell.clone()].copy_from_slice(&held.0[cell]);
             }
-            (!is_blank(&kept)).then(|| (*at, kept.into()))
+            (!is_blank(&kept)).then(|| (*at, Tile(kept.into())))
         };
         Self {
             size: self.size,
