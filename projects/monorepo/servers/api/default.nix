@@ -16,8 +16,8 @@ let
     title = "be3";
     about = [
       "The only page api.be3.pfg.pw serves without the gateway key (Caddyfile): it stores the key as the cookie Caddy"
-      "checks, then goes back where the browser was headed (/#next=PATH) or on to the web build. JavaScript can set"
-      "only a cookie it can also read, which is enough here."
+      "checks, then goes back where the browser was headed (/#next=PATH) or on to the web build, with the link a"
+      "fragment names (#contact/CODE). JavaScript can set only a cookie it can also read, which is enough here."
     ];
     field = "key";
     label = "Gateway key";
@@ -25,7 +25,7 @@ let
     cookie = "be3_gateway";
     next = [
       "const next = location.hash.startsWith(\"#next=\") ? location.hash.slice(6) : \"\";"
-      "location.href = next.startsWith(\"/\") && !next.startsWith(\"//\") ? next : \"https://be3.pfg.pw/\";"
+      "location.href = next.startsWith(\"/\") && !next.startsWith(\"//\") ? next : \"https://be3.pfg.pw/\" + (next ? \"\" : location.hash);"
     ];
   };
   caddyVariables = {

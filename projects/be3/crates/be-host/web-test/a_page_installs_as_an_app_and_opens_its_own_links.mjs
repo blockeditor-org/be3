@@ -1,6 +1,48 @@
 // The page can be installed as an app: Chromium finds nothing missing, and its icons are there. As
 // an app it keeps clear of what covers the screen's edges, colours the system's bars as its theme
 // is, and opens a link of its own where it runs, without loading again and out of the address.
+import { createServer, request } from "node:http";
+import { connect } from "node:net";
+
+// The page's server at an address of its own, which lets the page call it, as the deployment's
+// gateway does: answers the address.
+async function serverElsewhere(origin) {
+    const { hostname, port } = new URL(origin);
+    const lets = { "access-control-allow-origin": origin, "access-control-allow-credentials": "true" };
+    const server = createServer((asked, answer) => {
+        if (asked.method === "OPTIONS") {
+            answer.writeHead(204, {
+                ...lets,
+                "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
+                "access-control-allow-headers": asked.headers["access-control-request-headers"] ?? "",
+            });
+            answer.end();
+            return;
+        }
+        const headers = { ...asked.headers, host: `${hostname}:${port}` };
+        const passed = request({ hostname, port, path: asked.url, method: asked.method, headers }, (said) => {
+            answer.writeHead(said.statusCode, { ...said.headers, ...lets });
+            said.pipe(answer);
+        });
+        passed.on("error", () => answer.destroy());
+        asked.pipe(passed);
+    });
+    server.on("upgrade", (asked, socket, head) => {
+        const passed = connect(port, hostname, () => {
+            const headers = Object.entries({ ...asked.headers, host: `${hostname}:${port}` });
+            passed.write([`GET ${asked.url} HTTP/1.1`, ...headers.map(([name, value]) => `${name}: ${value}`), "", ""].join("\r\n"));
+            passed.write(head);
+            passed.pipe(socket);
+            socket.pipe(passed);
+        });
+        passed.on("error", () => socket.destroy());
+        socket.on("error", () => passed.destroy());
+    });
+    await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
+    server.unref();
+    return `http://127.0.0.1:${server.address().port}`;
+}
+
 export default async function (test) {
     const { drive, page } = test;
     const devtools = await page.context().newCDPSession(page);
@@ -57,7 +99,9 @@ export default async function (test) {
         .split("\n")
         .map((line) => line.split('value="')[1]?.split('"')[0])
         .find((value) => value?.includes("#contact/"));
-    const ada = await test.account("Ada");
+    // As deployed: the server is at another address than the page, and links name the server's.
+    const server = await serverElsewhere(new URL(page.url()).origin);
+    const ada = await test.account("Ada", server);
     await ada.page.evaluate((link) => {
         globalThis.sameLoad = true;
         location.hash = new URL(link).hash;
@@ -65,4 +109,13 @@ export default async function (test) {
     await ada.drive("wait", 'AlertDialog "Connect?"');
     const seen = await ada.page.evaluate(() => [location.hash, globalThis.sameLoad]);
     expect("the address, and whether the page is the same still", seen, ["", true]);
+    await ada.drive("click", "#host.contacts.offered.cancel");
+    await ada.drive("key", "Escape");
+    await ada.drive("wait", "not", 'Dialog "Contacts"');
+    const opened = await ada.page.evaluate(async (link) => {
+        const { link_opened } = await import(new URL("be_host.js", document.baseURI).href);
+        return [link, "https://example.com/#contact/ABC"].map((link) => link_opened(link));
+    }, `${server}/${new URL(link).hash}`);
+    expect("whether it opens its server's link, and another's", opened, [true, false]);
+    await ada.drive("wait", 'AlertDialog "Connect?"');
 }

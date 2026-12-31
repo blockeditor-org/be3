@@ -79,6 +79,8 @@ thread_local! {
     static ASKED: Cell<Asked> = const { Cell::new(Asked { presses: None, left: false }) };
     /// How far the screen's edges are covered (`watch_insets`).
     static INSETS: Cell<SafeArea> = Cell::new(SafeArea::default());
+    /// Whether the on-screen keyboard lies over the page, which is as high as it leaves (`fit`).
+    static OVER: Cell<bool> = const { Cell::new(false) };
     static ROOM: Cell<Room> = Cell::new(Room::default());
     /// How many presses and keys came that end a paste asked for before (`AskedPaste`).
     static PRESSES: Cell<u64> = const { Cell::new(0) };
@@ -694,7 +696,12 @@ impl Runner {
         }
         // Asked of the page: a browser may miss telling of the focus it gave back.
         let returned = AWAY.with_borrow(|away| away.since_blur) && has_focus();
-        let frame = self.app.frame(&mut self.platform, INSETS.get());
+        let mut insets = INSETS.get();
+        if OVER.get() {
+            // What covered the bottom edge is under the keyboard.
+            insets.bottom = 0.0;
+        }
+        let frame = self.app.frame(&mut self.platform, insets);
         if returned {
             let (keyboard, waiting) = AWAY.with_borrow_mut(|away| {
                 away.since_blur = false;
@@ -972,6 +979,31 @@ fn covered() -> bool {
     let covered = room.covered(seen.width() * seen.scale(), seen.height() * seen.scale());
     ROOM.set(room);
     covered
+}
+
+/// Fits the page into what the on-screen keyboard leaves of it, where the browser lays it over the
+/// page rather than taking its room out of it (iOS), which nobody could pan to see the rest of. Such
+/// a browser also moves the page to show the textarea the keyboard types into.
+fn fit() {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let page = window.document().and_then(|page| page.document_element());
+    let (Some(page), Some(seen)) = (page, window.visual_viewport()) else {
+        return;
+    };
+    let height = seen.height() * seen.scale();
+    let laid_out = window.inner_height().ok();
+    let over = laid_out.and_then(|laid_out| laid_out.as_f64());
+    let over = covered() && over.is_some_and(|laid_out| height < laid_out - 1.0);
+    OVER.set(over);
+    let style = page.unchecked_ref::<web_sys::HtmlElement>().style();
+    if over {
+        let _ = style.set_property("height", &format!("{height}px"));
+        window.scroll_to_with_x_and_y(0.0, 0.0);
+    } else {
+        let _ = style.remove_property("height");
+    }
 }
 
 fn has_focus() -> bool {
@@ -1423,11 +1455,11 @@ fn listen(
     let window_target: &web_sys::EventTarget = window.as_ref();
     on(window_target, "resize", |_event: web_sys::Event| schedule())?;
     // The room there is without the keyboard is learnt before it first comes up.
-    covered();
+    fit();
     if let Some(seen) = window.visual_viewport() {
-        on(&seen, "resize", |_event: web_sys::Event| {
-            covered();
-        })?;
+        for moved in ["resize", "scroll"] {
+            on(&seen, moved, |_event: web_sys::Event| fit())?;
+        }
     }
     on(window_target, "blur", |_event: web_sys::FocusEvent| {
         AWAY.with_borrow_mut(|away| away.since_blur = true);

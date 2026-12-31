@@ -29,6 +29,8 @@ pub fn ErrorText(text: Memo<Option<String>>) -> NodeId {
 #[component]
 pub fn AccountsScreen(
     accounts: Memo<Vec<AccountRow>>,
+    /// Whether a link waits for an account to open it.
+    link_waits: Memo<bool>,
     error: Memo<Option<String>>,
     on_add: Callback<()>,
     on_open: Callback<String>,
@@ -42,8 +44,12 @@ pub fn AccountsScreen(
             .map(|account| account.key)
             .collect::<Vec<_>>()
     });
+    let asks = create_memo(move || match link_waits.get() {
+        true => "Sign in to open the link.".to_owned(),
+        false => "Choose an account to continue.".to_owned(),
+    });
     view! {
-        <Page narrow=true title="be-host" description="Choose an account to continue.">
+        <Page narrow=true title="be-host" description={asks}>
             <List spacing=Space::Lg>
                 <ForEach
                     value={keys}
