@@ -789,12 +789,15 @@ fn Filters(
 
 const LISTING: &str = "Your files are still being listed, so more may be found.";
 
+const UNREAD: &str = "Not every file that says so was looked at. Type more to find one.";
+
 /// What is still under way of a search that lists `count` files so far, or that it found nothing or
 /// not everything.
 fn told(found: &Found, count: usize, knows_hits: bool) -> String {
     match (found.listing, found.searched && knows_hits) {
         (true, _) => LISTING.to_owned(),
         (false, false) => "Searching in your files\u{2026}".to_owned(),
+        (false, true) if found.unread => UNREAD.to_owned(),
         (false, true) if count == 0 => "No file is named so or says so.".to_owned(),
         (false, true) if found.more => format!(
             "More files are named so. Type more to find one past the first {}.",
