@@ -22,7 +22,7 @@ fn a_folder_and_a_document_carried_out_of_the_files_open_where_they_are_dropped(
         makes_a_folder(&mut host, name);
     }
     for name in ["First", "Second", "Third"] {
-        adds(&mut host, name);
+        adds(&mut host, "My files", name);
     }
     for name in ["Second", "Third"] {
         let tab = format!("Tab \"{name}\"");

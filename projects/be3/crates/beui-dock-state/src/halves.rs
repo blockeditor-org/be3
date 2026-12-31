@@ -74,6 +74,7 @@ impl DockState {
                 id: SplitId::HALVES,
                 direction: along,
                 size: SplitSize::Fraction(share),
+                least: super::MIN_PANE_LENGTH,
                 first: Box::new(DockShape::Leaf(first)),
                 second: Box::new(DockShape::Leaf(second)),
             },

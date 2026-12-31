@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn a_block_tab_unlocked_from_its_grip_moves_into_the_sidebar() {
+fn a_block_tab_unlocked_from_its_grip_is_not_dropped_beside_the_files() {
     let (mut fixture, places) = two_blocks();
     open_grip_menu(&mut fixture, "editors");
     assert!(
@@ -14,13 +14,11 @@ fn a_block_tab_unlocked_from_its_grip_moves_into_the_sidebar() {
     fixture.click_text("Locked");
 
     fixture.drag_text("Minutes", BELOW_SIDEBAR);
+    fixture.click_text("Minutes");
 
     assert_eq!(
         placed_in_sidebar(&fixture, places.minutes),
-        Some(true),
-        "a tab of an unlocked area can be split off below the sidebar's panels"
+        Some(false),
+        "the files' pane takes no other tab, nor a pane above or below it"
     );
-    fixture
-        .test
-        .snapshot("a_block_tab_unlocked_from_its_grip_moves_into_the_sidebar");
 }

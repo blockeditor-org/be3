@@ -25,7 +25,7 @@ use be_sdk_database::tags::{ShownTag, TagChip};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
-use super::bar::{PageHead, page_menu};
+use super::bar::{PageHead, SidebarHead, page_menu};
 use super::history::History;
 use super::hits::{Answer, ContentHits, HitKey, content_hits, open_hit};
 use super::icons::IconGrid;
@@ -56,7 +56,10 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let history = History::new(editor);
     let renaming = Renaming::new(editor, tree, keys, history);
     let collection = ComponentRef::new();
-    let picker = picker(editor, renaming, history, collection);
+    let phone = phone_layout();
+    // Beside or over the tabs it has no tab of its own, whose bar would hold its menu.
+    let sidebar = create_memo(move || tree.root().is_none() && !phone.get());
+    let picker = picker(editor, sidebar, renaming, history, collection);
     let exporter = Exporter::new(editor);
     let inspecting = create_signal(None::<Inspection>);
     let inspected_from = NodeRef::new();
@@ -96,7 +99,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         arrangements,
         selection,
     };
-    page_menu(tools, query);
+    let menu = page_menu(tools, query);
     if tree.root().is_some() {
         focus_first(editor, keys, collection);
     }
@@ -104,6 +107,9 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     editor.frame(&content_node);
     view! {
         <List spacing=Space::None>
+            <Show value={sidebar}>
+                <SidebarHead menu />
+            </Show>
             <ListItem grow=1.0>
                 <FilesPage tools found query selected selecting content_node />
             </ListItem>
@@ -1555,21 +1561,21 @@ impl Picker {
 
 fn picker(
     editor: Editor,
+    sidebar: Memo<bool>,
     renaming: Renaming,
     history: History,
     collection: ComponentRef<CollectionApi<RowKey>>,
 ) -> Picker {
-    // On a phone the block opens in the files' place, so its row cannot be renamed where it
-    // shows: a name field left open there would come back with the files and take their first
-    // tap. It is named from its own title instead. A container (a folder) opens
+    // But for the sidebar the block opens in the page's place, so its row cannot be renamed where it
+    // shows: a name field left open there would come back with the page and take the first
+    // tap on it. It is named from its own title instead. A container (a folder) opens
     // nothing, so it is named in place there too.
-    let phone = phone_layout();
     let picked: Picked = std::rc::Rc::new(move |picked, place| {
         let block_type = picked.block_type;
         // One linked lies elsewhere: it is added where the picker was asked for.
         let into = picked.placed.unwrap_or(place);
         let container = editor.block_types().get().press(block_type) == Press::Zoom;
-        if picked.wants_a_name() && (container || !phone.get_untracked()) {
+        if picked.wants_a_name() && (container || sidebar.get_untracked()) {
             renaming.rename_when_shown(picked.block_id, into.block());
         }
         // One the picker put there stays, and is taken back by deleting it, while it is there.

@@ -17,7 +17,7 @@ fn a_window_the_host_runs_gets_a_tab_until_its_program_closes_it() {
     );
     assert!(fixture.says("Terminal"), "its tab carries its title");
     assert!(
-        !fixture.says("No file open"),
+        !fixture.says("No files of your own"),
         "it takes the pane beside the files"
     );
 
@@ -31,5 +31,8 @@ fn a_window_the_host_runs_gets_a_tab_until_its_program_closes_it() {
     fixture.show_windows(&[]);
 
     assert!(placed_windows(&fixture).is_empty());
-    assert!(fixture.says("No file open"), "the tab goes with the window");
+    assert!(
+        fixture.says("No files of your own"),
+        "the tab goes with the window"
+    );
 }

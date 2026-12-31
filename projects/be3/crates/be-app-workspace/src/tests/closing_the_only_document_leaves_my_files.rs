@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn closing_the_only_tab_leaves_the_blank_workspace() {
+fn closing_the_only_document_leaves_my_files() {
     let (mut fixture, opened) = editor();
 
     show(&mut fixture, opened, None);
@@ -15,7 +15,7 @@ fn closing_the_only_tab_leaves_the_blank_workspace() {
     );
     assert_eq!(fixture.focused(), None);
     assert!(
-        fixture.says("No file open"),
-        "closing the last tab leaves the blank workspace"
+        fixture.says("No files of your own"),
+        "closing the last tab leaves the tab that is always there"
     );
 }

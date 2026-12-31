@@ -68,6 +68,13 @@ impl Renaming {
                 });
             }
         });
+        // The files laid over a page close as what was made opens on it.
+        let visible = editor.visible().signal();
+        create_effect(move || {
+            if !visible.get() {
+                pending.set(None);
+            }
+        });
         // Another block taking the keyboard is the person moving on, as is a press in the files
         // that brings it back: a new block's name is no longer asked for once its row shows. A started rename's field ends itself, as
         // left, when its window loses the keyboard.

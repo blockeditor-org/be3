@@ -16,6 +16,6 @@ fn tabs_out_of_a_host_panel_into_the_workspace() {
     host.key("Tab");
     host.wait("Button \"Copy performance report\" focused");
     host.key("Tab");
-    host.wait("Tab \"Files\" selected focused");
+    host.wait("Tab \"My files\" selected focused");
     host.close();
 }

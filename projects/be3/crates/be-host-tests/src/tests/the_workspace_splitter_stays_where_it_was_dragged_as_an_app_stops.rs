@@ -10,10 +10,10 @@ fn the_workspace_splitter_stays_where_it_was_dragged_as_an_app_stops() {
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
-    host.run(&["drag", SPLITTER, "560,400"]);
+    host.run(&["drag", SPLITTER, "420,400"]);
     host.run(&["settle"]);
     let dragged = host.place(SPLITTER);
-    assert!(dragged.0 > 500.0, "it was dragged, to {}", dragged.0);
+    assert!(dragged.0 > 400.0, "it was dragged, to {}", dragged.0);
 
     files_does(&mut host, "host-menu");
     host.click("#host.menu.panel.Apps");

@@ -251,7 +251,13 @@ impl<'a> Building<'a> {
         let key = self.named.key(layer, Part::Pane, &node.id);
         let mut entries = Vec::new();
         let mut active = None;
-        for (of, tab) in self.held(layer, &node.id) {
+        let held = self.held(layer, &node.id);
+        // One closed since names no tab.
+        let named = stack.active.as_ref().filter(|named| {
+            held.iter()
+                .any(|(of, tab)| *of == layer && tab.id == **named)
+        });
+        for (of, tab) in held {
             let Some(entry) = self.entry(of, tab) else {
                 continue;
             };
@@ -259,9 +265,7 @@ impl<'a> Building<'a> {
                 .shown
                 .get(&key)
                 .is_some_and(|shown| same(shown, &entry));
-            if (of == layer && stack.active.as_ref() == Some(&tab.id))
-                || (stack.active.is_none() && shown)
-            {
+            if (of == layer && named == Some(&tab.id)) || (named.is_none() && shown) {
                 active = Some(entries.len());
             }
             entries.push(entry);
@@ -288,6 +292,7 @@ impl<'a> Building<'a> {
             area,
             bare: stack.bare,
             hide_empty_bar: stack.hide_empty_bar,
+            first_page_of: (stack.first_page_of.as_ref()).and_then(|of| self.named.tab(layer, of)),
         }))
     }
 
@@ -566,6 +571,10 @@ impl Splitting<'_> {
             empty: self.owners.empty(layer, &id, &pane.key),
             bare: pane.bare,
             hide_empty_bar: pane.hide_empty_bar,
+            first_page_of: (pane.first_page_of)
+                .and_then(|of| self.owners.tab(of))
+                .filter(|of| of.layer == layer)
+                .map(|of| of.id),
         };
         self.put(layer, id.clone(), parent, place, DockNodeKind::Stack(stack));
         let mut rank = 0;
@@ -849,14 +858,42 @@ pub fn own_edit(
     let mut put = own_nodes(state, keys, Some(held), empty, opens);
     let kept: HashSet<DockNodeId> = put.iter().map(|node| node.id.clone()).collect();
     let gone = held.iter().map(|node| &node.id);
-    let gone = gone.filter(|id| !kept.contains(id)).cloned().collect();
+    let gone = gone
+        .filter(|id| !kept.contains(id))
+        .cloned()
+        .collect::<Vec<_>>();
+    let held_as: HashMap<&DockNodeId, &DockTreeNode> =
+        held.iter().map(|node| (&node.id, node)).collect();
+    // Whether nothing of what the node was is left: not a group its last tab came out of.
+    let closed = |id: &DockNodeId| {
+        let left = held
+            .iter()
+            .filter(|node| matches!(node.kind, DockNodeKind::Tab(_)) && kept.contains(&node.id));
+        let parent = |node: &&DockTreeNode| held_as.get(&node.parent.as_ref()?.id).copied();
+        gone.contains(id)
+            && !left.into_iter().any(|node| {
+                std::iter::successors(Some(node), parent).any(|around| around.id == *id)
+            })
+    };
+    for node in &mut put {
+        // Which tab shows once the one shown is closed is for the one who shows the dock to say: it
+        // knows what was shown before.
+        if let DockNodeKind::Stack(stack) = &mut node.kind
+            && let Some(DockNodeKind::Stack(before)) = held_as.get(&node.id).map(|held| &held.kind)
+            && before.active.as_ref().is_some_and(closed)
+            && stack
+                .active
+                .as_ref()
+                .is_some_and(|tab| held_as.contains_key(tab))
+        {
+            stack.active = None;
+        }
+    }
     if !anew && !held.is_empty() {
         // What the tree says that a dock does not, such as how many tabs of others are before one
         // of its own, is no change. That a part moved is one, also where it did as the dock was
         // read: a pane left alone in its split takes the place of that.
-        let there: HashMap<&DockNodeId, &DockTreeNode> =
-            held.iter().map(|node| (&node.id, node)).collect();
-        let empty = |key: &str| match &there.get(&Part::Pane.id(key))?.kind {
+        let empty = |key: &str| match &held_as.get(&Part::Pane.id(key))?.kind {
             DockNodeKind::Stack(stack) => stack.empty,
             _ => None,
         };
@@ -866,7 +903,7 @@ pub fn own_edit(
         let before: HashMap<&DockNodeId, &DockTreeNode> =
             before.iter().map(|node| (&node.id, node)).collect();
         put.retain(|node| {
-            let stays = there.get(&node.id).map(|held| &held.parent) == Some(&node.parent);
+            let stays = held_as.get(&node.id).map(|held| &held.parent) == Some(&node.parent);
             !stays || before.get(&node.id) != Some(&node)
         });
     }

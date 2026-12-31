@@ -79,6 +79,13 @@ impl DockState {
         }
         let page = self.page_beside(tab, from);
         if self.leads_back(from, page) {
+            // One nobody opened would show its first page rather than itself (`stacked_as`).
+            if let Some(from) = self.first_page_beneath(tab)
+                && self.opened_from(tab).next().is_none()
+            {
+                let going_back = DockGoingBack::Stays;
+                self.openers.insert(page, DockOpener { from, going_back });
+            }
             return;
         }
         let together = self.tab_of(tab) == self.tab_of(from);
@@ -162,6 +169,7 @@ impl DockState {
             }
             if passed.insert(tab) {
                 next.extend(self.opened_from(tab).chain(self.pages_beneath(tab).pop()));
+                next.extend(self.first_page_beneath(tab));
             }
         }
         false
@@ -195,6 +203,10 @@ impl DockState {
         };
         let mut from = self.opened_from(to).chain(beneath.last().copied());
         let from = from.find(leads)?;
+        let from = match mode {
+            DockMode::Stacked => self.stacked_as(from),
+            DockMode::Compact | DockMode::Tiled => from,
+        };
         Some(DockStep { from, to })
     }
 
@@ -288,7 +300,7 @@ impl DockState {
 
     /// Goes back as `step` says (`back_from`), from a page that `closes` as `go_back`'s does.
     pub fn go_back_by(&mut self, step: DockStep, closes: bool) {
-        self.uncover(step.to);
+        self.uncover_for(step);
         self.show_again(step.from);
         if !closes {
             self.forget_opener(step);

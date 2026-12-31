@@ -1352,10 +1352,15 @@ pub mod types {
     }
 
     /// A stack of tabs. `active` is the tab it shows, `none` where that is
-    /// another owner's or it is empty. `empty` is the view its owner draws in
+    /// another owner's, it is empty, or the one it showed was closed and the
+    /// one shown before that shows. `empty` is the view its owner draws in
     /// it while it holds no tab, which `keep` has it do rather than go. A
     /// `bare` one shows its one tab with no tab bar and takes no other. A
-    /// `hide-empty-bar` one draws no bar while it holds no tab.
+    /// `hide-empty-bar` one draws no bar while it holds no tab. One whose tab is
+    /// the `first-page-of` another stands beside the rest with no tab bar and
+    /// takes no other: a dock with too little room for it lays it over them when
+    /// asked, and a stacked one shows it as the page beneath that other tab. A
+    /// dock has one of them at most.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockStack {
@@ -1368,6 +1373,7 @@ pub mod types {
         pub empty: Option<u64>,
         pub bare: bool,
         pub hide_empty_bar: bool,
+        pub first_page_of: Option<DockNodeId>,
     }
 
     /// Whether the tabs in a tab's body, or in the dock joined in its place,

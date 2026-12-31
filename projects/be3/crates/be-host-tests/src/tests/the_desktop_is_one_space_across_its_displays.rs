@@ -63,16 +63,29 @@ fn the_desktop_is_one_space_across_its_displays() {
     let state = host.run(&["state", "in", &second]);
     assert!(state.contains("cursor Grab"), "over the grip: {state}");
     assert!(host.run(&["state"]).contains("cursor Default"));
-    let filter = host.place("SearchInput \"Search files\"");
     let point = |(x, y, width, height): (f32, f32, f32, f32)| {
         format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0)
     };
+    // The window is as wide as that display, which has the files behind a button.
+    let tree = host.tree();
+    let files = tree
+        .split_whitespace()
+        .find(|word| word.starts_with("#dock.") && word.ends_with(".beside"))
+        .expect("the window's bar has a button for the files");
+    let files = host.place(files);
+    host.run(&["click", &point(files), "in", &second]);
+    host.run(&["settle"]);
+    let filter = host.place("SearchInput \"Search files\"");
     host.run(&["click", &point(filter), "in", &second]);
     host.run(&["settle"]);
     let state = host.run(&["state", "in", &second]);
     assert!(state.contains("asks for an input method"), "{state}");
     let state = host.run(&["state"]);
     assert!(!state.contains("asks for an input method"), "{state}");
+
+    // A press on the page puts the files away.
+    host.run(&["click", "700,400", "in", &second]);
+    host.run(&["settle"]);
 
     // A file dragged from outside over the second display's window lands on what shows there.
     let folder = std::env::temp_dir().join(format!("be3-dropped-there-{}", std::process::id()));
