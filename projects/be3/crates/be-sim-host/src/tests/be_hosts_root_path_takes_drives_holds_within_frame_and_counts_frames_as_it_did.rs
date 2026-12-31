@@ -15,7 +15,8 @@ fn frames(setup: Setup, within: bool) -> (Vec<String>, usize) {
     }
     opened(&mut running);
     let host = &mut running.host;
-    host.drive(&["click", "SearchInput \"Search files\""]);
+    host.drive(&["click", "#file-tree.search"]);
+    host.drive(&["wait", "#picker.search"]);
     host.drive(&["synced"]);
     host.drive(&["clock", "stop"]);
     host.drive(&["step", "on"]);

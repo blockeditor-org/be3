@@ -30,15 +30,15 @@ fn a_block_offered_to_own_is_listed_above_what_is_shared_and_opens_its_share_dia
     fixture.settle();
     let top = |fixture: &Fixture, id: &str| fixture.test.rect_of(id).top();
     let order = [
-        top(&fixture, &format!("file-tree.{MY_FILES}.row")),
         top(&fixture, "file-tree.offered.row"),
         top(&fixture, &format!("file-tree.offer.{plan}.row")),
+        top(&fixture, &format!("file-tree.{MY_FILES}.row")),
         top(&fixture, "file-tree.shared.row"),
         top(&fixture, &format!("file-tree.{notes}.row")),
     ];
     assert!(
         order.windows(2).all(|pair| pair[0] < pair[1]),
-        "Offered to you sits below the workspaces and above what is shared: {order:?}"
+        "Offered to you sits above the places: {order:?}"
     );
     assert!(fixture.says("Offered to you"));
     fixture.test.snapshot(

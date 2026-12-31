@@ -19,7 +19,7 @@ fn typing_after_a_new_session_opens_reaches_the_session() {
     assert!(
         focused
             .iter()
-            .any(|line| line.contains("\"Search files\"") || line.contains("Button \"New\"")),
+            .any(|line| line.contains("\"Search\"") || line.contains("\"Account and settings\"")),
         "Tab moves the focus inside the new session's files, not on the desktop: {focused:?}"
     );
     host.close();

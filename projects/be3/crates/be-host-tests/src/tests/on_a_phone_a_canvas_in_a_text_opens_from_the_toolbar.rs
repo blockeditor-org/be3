@@ -28,6 +28,7 @@ fn on_a_phone_a_canvas_in_a_text_opens_from_the_toolbar() {
     // Opened anew, nothing of it has been pressed.
     tap(&mut host, "#dock.back");
     host.pause(600);
+    goes_into(&mut host, "My files");
     tap(&mut host, "TreeItem \"above\" description=\"Text\"");
     host.pause(600);
     host.wait("#text.embed.0");

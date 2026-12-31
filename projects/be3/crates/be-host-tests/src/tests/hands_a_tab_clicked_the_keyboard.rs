@@ -14,7 +14,7 @@ fn hands_a_tab_clicked_the_keyboard() {
         host.wait(&format!("TreeItem \"{name}\""));
     }
     host.wait("Tab \"Two\" selected");
-    host.click("#file-tree.filter");
+    host.click("TreeItem \"Two\"");
     host.click("Tab \"One\"");
     host.run(&["settle"]);
     host.wait("MultilineTextInput focused");

@@ -15,6 +15,7 @@ fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     host.become_a_phone("390x844");
     host.run(&["tap", "TreeItem \"My files\""]);
     host.wait(FOLDER);
+    host.pause(600);
     open_add_to_my_files(&mut host);
     host.wait("#picker.page");
     host.pause(600);
@@ -38,7 +39,7 @@ fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     host.run(&["back", "cancel"]);
     host.pause(1000);
     assert_eq!(across(&mut host), 0.0, "the text is back whole");
-    host.gone("#file-tree.filter");
+    host.gone("#file-tree.search");
 
     // The next gesture takes hold of the text as it returns, not of the files it still uncovers.
     host.run(&["back", "left"]);

@@ -243,6 +243,7 @@ fn menu_entries(nodes: &[MenuNode], actions: &mut Vec<be_sdk_api::Action>) -> Ve
                         shortcut: action.shortcuts().first().map(|chord| chord.key_chord()),
                         enabled: action.enabled().get(),
                         checked: action.checked().map(|checked| checked.get()),
+                        marked: action.marked().get(),
                         live: false,
                     });
                 }

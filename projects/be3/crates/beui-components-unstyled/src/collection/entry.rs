@@ -509,7 +509,7 @@ pub fn CollectionEntryRename(
         }
     });
     let (submit, leave, changed) = (once.clone(), once, typed.clone());
-    let built = view! {
+    view! {
         <TextInput
             @node_ref=&field
             value={Binding::new(initial, move |text: String| *changed.borrow_mut() = text)}
@@ -528,15 +528,7 @@ pub fn CollectionEntryRename(
                 }
             }}
         />
-    };
-    let measured = measure(field.get());
-    let placed = create_memo(move || measured.with(Option::is_some));
-    create_effect(move || {
-        if placed.get() {
-            field.get().reveal();
-        }
-    });
-    built
+    }
 }
 
 fn finish_edit<K>(root: CollectionRoot<K>, key: &K, item: Memo<CollectionItem>, finish: Finish)

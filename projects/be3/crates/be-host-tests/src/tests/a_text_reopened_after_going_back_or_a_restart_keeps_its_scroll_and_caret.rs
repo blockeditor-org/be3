@@ -27,6 +27,9 @@ fn top_line(host: &mut HostTest) -> (String, f32) {
 }
 
 fn reopen(host: &mut HostTest) {
+    if !host.shown("Button \"New in My files\"") {
+        goes_into(host, "My files");
+    }
     let row = file_row(host, "Line 1");
     host.click(&row);
     host.wait("#text.surface");
@@ -93,7 +96,7 @@ fn a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret() {
     back(&mut host);
     host.restart();
     host.become_a_phone("390x800");
-    host.wait("TreeItem \"Line 1\"");
+    host.wait("#file-tree.search");
     reopen(&mut host);
     assert_eq!(
         top_line(&mut host),

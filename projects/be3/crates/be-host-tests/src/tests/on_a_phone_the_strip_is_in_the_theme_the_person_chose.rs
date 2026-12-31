@@ -9,7 +9,7 @@ fn on_a_phone_the_strip_is_in_the_theme_the_person_chose() {
     });
     host.become_a_phone("390x844");
     host.pause(600);
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
     open_settings(&mut host);
     host.pause(600);
     host.click("#settings.display");

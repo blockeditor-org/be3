@@ -7,6 +7,7 @@ use be_sdk_api::{
     DockTreeNode, DockUpdate, EditorInstanceId, OwnedTree,
 };
 
+use crate::Editor;
 use crate::host::Host;
 use crate::live::Subject;
 use crate::toolkit::Toolkit;
@@ -23,6 +24,13 @@ pub(crate) struct Docks {
     events: Vec<DockTabEvent>,
     /// Something of it is yet to be sent. The commit of the frame that changed it carries it.
     owed: bool,
+}
+
+impl Editor {
+    /// Opens the list of the tabs of the dock it is in, where that shows one at a time.
+    pub fn show_tabs(self) {
+        Toolkit::of(self).request_dock(DockRequest::Switch);
+    }
 }
 
 impl Toolkit {
