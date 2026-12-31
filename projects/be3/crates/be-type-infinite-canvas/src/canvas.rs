@@ -1415,6 +1415,15 @@ impl Canvas {
         }
     }
 
+    /// The one at `index` of what `holder` holds, or the canvas itself, in the order they are drawn.
+    pub fn at_in(content: &CanvasContent, holder: Option<Uuid>, index: usize) -> Option<Uuid> {
+        let id = match holder {
+            Some(holder) => content.id_at(ObjectId::from_uuid(holder), Entity::CHILDREN, index),
+            None => content.id_at(ObjectId::ROOT, Self::ENTITIES, index),
+        };
+        id.map(ObjectId::as_uuid)
+    }
+
     /// `ids` in the order they are drawn, without those the canvas does not hold.
     pub fn in_order(content: &CanvasContent, ids: impl IntoIterator<Item = Uuid>) -> Vec<Uuid> {
         fn place(

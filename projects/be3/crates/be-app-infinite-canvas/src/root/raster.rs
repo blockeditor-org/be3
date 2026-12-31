@@ -19,7 +19,7 @@ use be_type_infinite_canvas::{
 };
 use uuid::Uuid;
 
-use crate::geometry::{WorldRect, entity_bounds};
+use crate::geometry::entity_bounds;
 use crate::raster::{
     ActiveDrawing, Brush, BrushShape, MAX_BRUSH_SIZE, PixelTool, format_hex_color, parse_hex_color,
     rasterize_drawing, stamp,
@@ -219,11 +219,9 @@ impl CanvasState {
     }
 
     pub(crate) fn raster_at(&self, world: CanvasPoint, editable: bool) -> Option<CanvasEntity> {
-        self.entities
-            .near_untracked(WorldRect::from_points(world, world))
+        self.shown_at(world, 0.0)
             .into_iter()
-            .rev()
-            .filter(|entity| entity.shape == CanvasShape::Raster && !entity.is_hidden())
+            .filter(|entity| entity.shape == CanvasShape::Raster)
             .find(|entity| entity_bounds(entity).contains(world))
             .filter(|entity| !editable || !entity.is_locked())
     }

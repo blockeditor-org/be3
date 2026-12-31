@@ -741,6 +741,20 @@ impl<R: Model> Document<R> {
         }
     }
 
+    /// The one at `index` of the list `field` of `owner`.
+    pub fn id_at<M, T>(
+        &self,
+        owner: ObjectId,
+        field: FieldRef<M, List<T>>,
+        index: usize,
+    ) -> Option<ObjectId> {
+        let held = self.tree.object(owner)?;
+        match held.fields.get(usize::from(field.index()))? {
+            Value::List(ids) => ids.at(index),
+            _ => None,
+        }
+    }
+
     pub fn index_of<M, T>(
         &self,
         owner: ObjectId,
