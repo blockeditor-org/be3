@@ -690,7 +690,8 @@ impl Core {
 
     /// Unfolds what a cursor was put in, as a match that was found, for it to be seen, and leaves it
     /// so: it folds again only when asked to, as nothing shifts as the caret moves. A selection over
-    /// all that is folded, as of the whole text, leaves it folded.
+    /// all that is folded, as of the whole text, leaves it folded, and so does one that ends with the
+    /// newline before what is hidden, as of the whole line that folds.
     fn open_folds_at_cursors(&mut self) {
         if self.collapse_state.is_empty() {
             return;
@@ -705,7 +706,11 @@ impl Core {
                 let selected = resolve_selection(&document, cursor.pos);
                 let whole = selected.left <= lines.range(fold.line).end
                     && selected.right >= lines.range(fold.last).end;
-                let ends = [selected.left, selected.right];
+                let right = match selected.right == lines.start(lines.line_of(selected.right)) {
+                    true => selected.left.max(selected.right.saturating_sub(1)),
+                    false => selected.right,
+                };
+                let ends = [selected.left, right];
                 !whole && (ends.into_iter()).any(|end| fold.hidden().contains(&lines.line_of(end)))
             })
         };
