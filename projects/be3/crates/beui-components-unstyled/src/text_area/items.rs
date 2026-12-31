@@ -255,7 +255,8 @@ fn landing(cx: Context, lifted: Lifted, at: Pos2) -> Option<Landing> {
     let left = lifted.margin + depth as f32 * cx.indent();
     let stands = gap.line == item.lines.start;
     let y = match own.filter(|_| stands) {
-        Some(own) => own.min.y,
+        // Its top may be scrolled out.
+        Some(own) => own.min.y.max(*shown.start()),
         None => y,
     };
     Some(Landing {

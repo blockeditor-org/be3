@@ -30,4 +30,17 @@ fn alt_and_shift_with_an_arrow_move_an_item_of_a_list() {
     text.harness.frame(Vec::new());
     assert_eq!(text.text(), "- one\n  - under\n  - two\n");
     assert_eq!(said(&text).as_deref(), Some("Moved to line 3, level 2"));
+    text.harness.key(Key::ArrowUp, keys);
+    text.harness.key(Key::ArrowDown, keys);
+    text.harness.frame(Vec::new());
+    let again = said(&text).expect("it says it once more");
+    assert_eq!(again.trim_end(), "Moved to line 3, level 2");
+    text.harness.document_mut().blur();
+    text.harness.frame(Vec::new());
+    text.harness.click(text.at(2, 40.0));
+    assert_eq!(
+        said(&text),
+        None,
+        "it says nothing old as it is come back to"
+    );
 }

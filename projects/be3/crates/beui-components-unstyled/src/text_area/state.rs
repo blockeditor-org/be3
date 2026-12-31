@@ -735,8 +735,17 @@ impl TextAreaState {
             return;
         };
         let level = depth.map_or_else(String::new, |depth| format!(", level {}", depth + 1));
-        let said = format!("Moved to line {}{level}", line + 1);
-        self.0.value().said.set(said);
+        let mut place = format!("Moved to line {}{level}", line + 1);
+        let said = self.0.value().said;
+        // Said again where it is the same place twice: only what changes is read.
+        if said.with_untracked(|said| *said == place) {
+            place.push('\u{a0}');
+        }
+        said.set(place);
+    }
+
+    pub(super) fn say_no_more(&self) {
+        self.0.value().said.set(String::new());
     }
 
     pub fn grab(&self) -> Option<Grab> {
