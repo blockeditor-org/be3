@@ -9,7 +9,7 @@ use crate::database_view::ColumnRef;
 use be_block_content::{ChildChange, Root};
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum DatabaseFieldType {
     #[default]
     #[schema(default)]
@@ -31,7 +31,7 @@ impl DatabaseFieldType {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum DatabaseNumberScale {
     #[default]
     #[schema(default)]
@@ -87,7 +87,7 @@ pub struct DatabaseRelationOptions {
 /// One a later build adds is kept as it is and drawn as the plain one: it is no more than a look,
 /// so it locks nothing, and is never `#[schema(critical)]`.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub enum ChoiceColor {
     #[default]
     #[schema(default)]
@@ -141,7 +141,7 @@ impl ChoiceColor {
 
 /// As `ChoiceColor`, of one a later build adds.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub enum ChoiceIcon {
     #[default]
     #[schema(default)]
@@ -289,7 +289,7 @@ impl DatabaseField {
 
 /// What a new row has in a field. One that is a row is to be a variant holding a `RowRef`.
 #[derive(Clone, Debug, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum FieldDefault {
     Value(DatabaseValue),
 }
@@ -303,7 +303,7 @@ pub struct DatabaseSchema {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct SchemaField {
     pub name: String,
     pub field_type: DatabaseFieldType,
@@ -325,7 +325,7 @@ pub struct SchemaField {
 }
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct EnumOption {
     pub name: String,
     pub color: ChoiceColor,

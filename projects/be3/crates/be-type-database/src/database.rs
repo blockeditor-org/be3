@@ -16,7 +16,7 @@ use crate::database_view::{ColumnRef, DatabaseView};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(
-    unfrozen,
+    frozen,
     drops_unknown = "another way to say a color is another kind of value"
 )]
 pub struct DatabaseColor {
@@ -27,7 +27,7 @@ pub struct DatabaseColor {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct RowRef {
     #[schema(with = BlockRef)]
     pub database: Uuid,
@@ -35,7 +35,7 @@ pub struct RowRef {
 }
 
 #[derive(Clone, Debug, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum DatabaseValue {
     String(String),
     Number(f64),
@@ -86,7 +86,7 @@ impl CellValue {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct RowLink {
     pub field: Uuid,
     pub target: RowRef,
@@ -94,7 +94,7 @@ pub struct RowLink {
 
 /// What a link holds besides what it links. A key gains no field, so whatever a link gains is here.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct Linked {
     #[schema(unknown)]
     pub rest: Unknown,
@@ -161,7 +161,7 @@ pub fn relinked(
 }
 
 #[derive(Clone, Debug, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct Database {
     pub prefix: String,
     pub rows: List<DatabaseRow>,
@@ -180,7 +180,7 @@ impl Default for Database {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct DatabaseRow {
     pub values: Map<Uuid, DatabaseValue>,
     pub links: Links,
@@ -195,7 +195,7 @@ pub struct DatabaseRow {
 /// The account is one of the organization the row was made in: an imported file, or a copy in
 /// another organization, may name one that nobody there knows.
 #[derive(Clone, Debug, Default, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct Made {
     /// The milliseconds since 1970-01-01 00:00 UTC.
     pub at: i64,

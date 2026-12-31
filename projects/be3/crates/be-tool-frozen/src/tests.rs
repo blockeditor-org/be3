@@ -5,13 +5,20 @@ use std::{
 };
 
 use be_block_client::{Credentials, Peer, PeerConfig};
+use be_block_content::Root;
+use be_block_content::be_block_model::{Document, Edit, List, ObjectId};
 use be_block_store::MemoryStore;
 use be_server::Running;
 use be_tool_cli::tracker::Tracker;
+use be_type_database::database::{DatabaseRow, DatabaseValue};
+use be_type_database::database_schema::SchemaField;
+use be_type_database::database_view::DatabaseViewKind;
+use be_type_database::{Database, DatabaseContent, DatabaseView, DatabaseViewContent};
+use be_type_text::{TextBlock, TextContent};
 use uuid::Uuid;
 
-use crate::scene;
 use crate::snapshots::{SNAPSHOTS, Snapshot};
+use crate::{scene, tables};
 
 mod a_snapshot_made_now_serves_what_it_held;
 mod every_kept_block_file_still_uploads_with_all_it_holds;
@@ -97,6 +104,96 @@ fn outlast(data: &Path) {
             .unwrap();
         assert!(moved > 0, "the scene has {table} that end");
     }
+}
+
+/// The tables `held`, in the order `freeze::write_tables` gives, which name the text `linked`. They
+/// take edits too.
+async fn check_tables(peer: &Peer<MemoryStore>, held: &[Uuid], linked: Uuid) {
+    let [people, tasks, views @ ..] = held else {
+        panic!("the folder holds something else")
+    };
+    assert_eq!(views.len(), tables::VIEWS.len());
+    let table: DatabaseContent = peer.open(*tasks).await.unwrap().unwrap();
+    let named = tables::Named {
+        people: *people,
+        tasks: *tasks,
+        page: table.root().rows[0].page().unwrap(),
+        text: linked,
+    };
+    let page: TextContent = peer.open(named.page).await.unwrap().unwrap();
+    assert_eq!(TextBlock::text(&page), tables::PAGE);
+    let mut read = table.root();
+    let own = read.view[0].value.clone();
+    read.view = List::with_ids([(Database::VIEW_ID, keyed(&own))]);
+    assert_eq!(read, tables::tasks(named));
+    assert!(
+        table.to_parts().children().len() > 1,
+        "its rows are one part"
+    );
+    let linked: DatabaseContent = peer.open(*people).await.unwrap().unwrap();
+    assert_eq!(linked.root(), tables::people(named));
+    for (view, kind) in views.iter().zip(tables::VIEWS) {
+        let content: DatabaseViewContent = peer.open(*view).await.unwrap().unwrap();
+        assert_eq!(keyed(&content.root()), tables::view(kind, named));
+    }
+
+    let paper = DatabaseValue::String("Order paper".to_owned());
+    let row = ObjectId::from_uuid(tables::SECOND);
+    let removed = ObjectId::from_uuid(tables::THIRD);
+    let edits = [
+        Database::set_value(row, tables::TASK, Some(&paper)),
+        SchemaField::rename(tables::COST, "Price"),
+        DatabaseView::set_kind(Database::VIEW_ID, DatabaseViewKind::List),
+        Database::remove_row(removed),
+    ];
+    let table = edited(peer, *tasks, table, &edits).await;
+    let root = table.root();
+    assert_eq!(root.rows.len(), tables::tasks(named).rows.len() - 1);
+    assert_eq!(table.read::<DatabaseRow>(removed), None);
+    let cell = table.read::<DatabaseRow>(row).unwrap();
+    assert_eq!(cell.value(tables::TASK), Some(&paper));
+    let mut fields = root.fields().into_iter();
+    let renamed = fields.find(|field| field.id == tables::COST).unwrap();
+    assert_eq!(renamed.name, "Price");
+    assert_eq!(root.view[0].kind, DatabaseViewKind::List);
+
+    let view: DatabaseViewContent = peer.open(views[0]).await.unwrap().unwrap();
+    let kind = DatabaseView::set_kind(ObjectId::ROOT, DatabaseViewKind::List);
+    let view = edited(peer, views[0], view, &[kind]).await;
+    assert_eq!(view.root().kind, DatabaseViewKind::List);
+}
+
+/// `view` with what it has of each column under that column's own id: a copy keeps the ids that its
+/// columns had, as an uploaded block file does.
+fn keyed(view: &DatabaseView) -> DatabaseView {
+    let hidden = DatabaseView::of_columns(&view.hidden);
+    let widths = DatabaseView::of_columns(&view.widths);
+    DatabaseView {
+        hidden: hidden.into_iter().map(|(id, held)| (id, *held)).collect(),
+        widths: widths
+            .into_iter()
+            .map(|(id, held)| (id, held.clone()))
+            .collect(),
+        ..view.clone()
+    }
+}
+
+/// `content` as `block` is read once `edits` of it are saved.
+async fn edited<M: Root + PartialEq + std::fmt::Debug>(
+    peer: &Peer<MemoryStore>,
+    block: Uuid,
+    mut content: Document<M>,
+    edits: &[Edit],
+) -> Document<M> {
+    let head = peer.summary(block).await.unwrap().head;
+    for edit in edits {
+        content.apply(edit);
+    }
+    let saved = peer.save(block, &content, head).await.unwrap();
+    assert!(saved.published().is_some());
+    let read: Document<M> = peer.open(block).await.unwrap().unwrap();
+    assert_eq!(read.root(), content.root());
+    read
 }
 
 fn id(text: &str) -> Uuid {

@@ -17,7 +17,11 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
 
 - text: `TextBlock`, and the `#block/<org>/<block>` URLs in its text;
 - folder: `Folder` and `Workspace`, which share `FolderEntry`; a workspace is what holds the folders;
-- image and file: `ImageHeader` and `FileHeader`.
+- image and file: `ImageHeader` and `FileHeader`;
+- database: `Database`, a table with its fields and its own view, and `DatabaseView`, another view of
+  one. A text cell is a plain string, whole at each edit: a row's page is for long text. How a row's
+  short id is made from its id (`be_type_database::database::short_id`) is held by a test of recorded
+  values: people write short ids down.
 
 **What is beneath them.** A document is lost if any of these cannot be read, so they are frozen too:
 
@@ -39,15 +43,14 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
 
 ## What is not frozen
 
-- databases and canvases, which are to be next (projects/be3/plans/freezing_block_types.md), and every
+- canvases, which are to be next (projects/be3/plans/freezing_block_types.md) with what else holds a
+  table's types, the fields of a canvas's components (`DatabaseSchema`) and copied cells (`CellValue`), and every
   other block type, terminals, PDFs, audio and video among them: a text keeps its reference to one,
   whose content does not survive an update that changes it. An open document of such a type says so in a
   line across its top (be-sdk-shell's `SaidLost`), and where blocks are made its kind stands under "Lost
   when the app updates", but for what holds nothing a person made, such as settings (`setup` in a type's
   manifest, or for a type of the host's in be-host-stack's apps.rs). A person names
-  tags, so a workspace's tags say it. How a row's
-  short id is made from its id (`be_type_database::database::short_id`) stays all the same, held by a test
-  of recorded values: people write short ids down;
+  tags, so a workspace's tags say it;
 - checkouts and repositories. Freezing `Checkout` takes `written` and the names of changes set apart
   (`be_block_repository::apart`) as critical: a build that passes over the first takes blocks half
   written for what someone changed, and one that passes over the second takes such a change for a
@@ -200,7 +203,7 @@ data").
 - **Whole servers.** `projects/be3/crates/be-tool-frozen/src/snapshots/` holds zipped
   servers (a data directory and a backup of it, what a device keeps that has
   work waiting to be sent, and all that a local account has), made by the `freeze` example
-  (`src/freeze.rs`) from `scene.rs` (whose doc comment lists what is in it) and listed in
+  (`src/freeze.rs`) from `scene.rs` (whose doc comment lists what is in it) and its `tables.rs`, and listed in
   `SNAPSHOTS` (src/snapshots.rs). The scene holds only what is frozen, so that a change allowed to
   another type fails nothing. Its test serves each, with what ends by the clock moved on, and
   reads it as the host and `be` do: signing in by emailed code, token and phrase,
@@ -214,7 +217,7 @@ data").
 ```
 
 - **Block files.** `src/fixtures/` there holds what `be download` wrote of a folder with a text, an
-  image and a file, listed in `BLOCK_FILES` (src/block_file.rs). Its test uploads each into a new
+  image, a file and the scene's tables, listed in `BLOCK_FILES` (src/block_file.rs). Its test uploads each into a new
   server as `be upload` does and reads it back. The `block-file` example writes another.
 
 A type newly frozen has no record: its test fails with one to put into `schema.frozen`, and a scene

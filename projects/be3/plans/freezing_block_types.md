@@ -1,15 +1,20 @@
 # Freezing the first block types
 
-Databases and canvases become formats every later build reads, as texts, folders, images and files
+Canvases become a format every later build reads, as texts, folders, images, files and databases
 are (projects/be3/guides/frozen_formats.md, which says what is frozen and how a format is).
 
 ## What is to be frozen
 
 Freezing a root freezes all it holds, so they are more than their names say:
 
-- database: `Database`, a table with its fields and its own view; `DatabaseView`, another view of one; and
-  `DatabaseSchema`, the fields of a canvas's components;
-- canvas: the canvas's document, with rich text, `Grid` and `DatabaseValue`, which its components hold.
+- canvas: the canvas's document, with rich text and `Grid`;
+- `DatabaseSchema`, the fields of a canvas's components, and `CellValue`, where a clipboard keeps
+  cells. What they hold is frozen already.
+
+The blocks a stored type names by a plain UUID stay so, as they are no references: a setting about a
+block (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was open (`SavedDocument`), the
+picture a thumbnail is of, and a checkout's own bookkeeping (`clean`, a conflict's `block`, an
+operation's `checkout`).
 
 ## What the history shows
 
@@ -23,21 +28,8 @@ Freezing a root freezes all it holds, so they are more than their names say:
 
 ## Steps
 
-4. **The database types, tidied and then frozen**, with a new snapshot whose scene has a tracker
-   database in it (be-tool-frozen), and in that each kind of field and value, and a column of each setting.
-   Formulas and styles come after, as additions: a formula is frozen once step 2 of
-   projects/be3/plans/sheets_in_the_canvas.md has settled what its text means.
-
-   Done: a row says when it was made and by whom (`DatabaseRow::made`); no column shows it yet.
-
-   Text cells stay plain strings, whole at each edit: a row's page is for long text. The other
-   blocks a stored type names by a plain UUID stay so, as they are no references: a setting about a
-   block (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was open
-   (`SavedDocument`), the picture a thumbnail is of, and a checkout's own bookkeeping (`clean`, a
-   conflict's `block`, an operation's `checkout`).
 5. **Freeze the canvas**, with a new snapshot.
-   Depends on: step 4 (components hold `DatabaseValue`) and step 3 of
-   projects/be3/plans/sheets_in_the_canvas.md (a table on a canvas).
+   Depends on: step 3 of projects/be3/plans/sheets_in_the_canvas.md (a table on a canvas).
 
    Before it, a change of its own, **an embed is stored as a picture**.
    Depends on: step 2 of projects/be3/plans/simpler_subeditors.md (embeds are previews).

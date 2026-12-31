@@ -12,7 +12,7 @@ use be_block_content::{ChildChange, Root};
 /// A column as a view names it: a field of its table, or one of a database that links
 /// to it, shown the other way round.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum ColumnRef {
     Field(Uuid),
     Inverse(InverseRef),
@@ -20,7 +20,7 @@ pub enum ColumnRef {
 
 /// `field` of `database`, whose rows link to those of the one it is shown in.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct InverseRef {
     #[schema(with = BlockRef)]
     pub database: Uuid,
@@ -61,7 +61,7 @@ impl From<Uuid> for ColumnRef {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(frozen, closed)]
 pub enum SortDirection {
     #[default]
     #[schema(default)]
@@ -70,7 +70,7 @@ pub enum SortDirection {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct DatabaseViewSort {
     /// Always there, unless this build does not read it.
     pub column: Option<ColumnRef>,
@@ -89,7 +89,7 @@ impl DatabaseViewSort {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum DatabaseViewKind {
     #[default]
     #[schema(default)]
@@ -101,7 +101,7 @@ pub enum DatabaseViewKind {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum FilterCondition {
     #[default]
     #[schema(default)]
@@ -118,7 +118,7 @@ pub enum FilterCondition {
 
 /// What a filter asks a cell for: that it is a value, or links to a row.
 #[derive(Clone, Debug, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum Wanted {
     Value(DatabaseValue),
     Row(RowRef),
@@ -148,7 +148,7 @@ impl Wanted {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct FilterValue {
     /// Always there, unless this build does not read it.
     pub wanted: Option<Wanted>,
@@ -166,7 +166,7 @@ impl From<Wanted> for FilterValue {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct ViewFilter {
     /// Always there, unless this build does not read it.
     pub column: Option<ColumnRef>,
@@ -289,7 +289,7 @@ impl SetOfColumn for ColumnWidth {
 
 /// How wide a column was drawn to be.
 #[derive(Clone, Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen, grows)]
 pub struct ColumnWidth {
     pub column: ColumnRef,
     /// In logical pixels.
@@ -299,7 +299,7 @@ pub struct ColumnWidth {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct DatabaseView {
     /// The table shown, none for the view a table has of its own (`Database::view`).
     pub database: Option<BlockRef>,

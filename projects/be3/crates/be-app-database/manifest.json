@@ -60,7 +60,8 @@
       "icon": "\ue0ad",
       "color": [172, 145, 47],
       "children": {"replace": true},
-      "module": "database_types.wasm"
+      "module": "database_types.wasm",
+      "frozen": true
     },
     "schema": {
       "id": "64617461-6261-7365-2d73-6368656d6101",
@@ -76,7 +77,8 @@
       "icon": "\ue157",
       "color": [44, 158, 128],
       "children": {"replace": true},
-      "module": "database_types.wasm"
+      "module": "database_types.wasm",
+      "frozen": true
     }
   },
   "entry_point": "database.wasm"
