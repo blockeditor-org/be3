@@ -847,22 +847,6 @@ fn glyph_size() -> Memo<TextSize> {
     })
 }
 
-pub(crate) fn add_to_section(
-    editor: Editor,
-    picker: Picker,
-    id: Uuid,
-    anchor: impl Into<be_sdk_beui::PickAnchor>,
-) {
-    picker.open(
-        editor,
-        id,
-        [editor.block_id(), id]
-            .into_iter()
-            .collect::<HashSet<Uuid>>(),
-        anchor,
-    );
-}
-
 #[component]
 pub(crate) fn OpenWith(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
     let block = create_memo(move || {
@@ -1453,7 +1437,7 @@ pub(crate) struct Picker {
     inner: Stored<PickerInner>,
 }
 
-type Picked = std::rc::Rc<dyn Fn(be_sdk_beui::PickedBlock, Uuid)>;
+type Picked = std::rc::Rc<dyn Fn(be_sdk_beui::PickedBlock, BlockParent)>;
 
 struct PickerInner {
     picked: Picked,
@@ -1461,22 +1445,21 @@ struct PickerInner {
 }
 
 impl Picker {
+    /// Opens New, which makes and links in `place`.
     pub(crate) fn open(
         &self,
         editor: Editor,
-        parent: Uuid,
-        excluded: HashSet<Uuid>,
+        place: BlockParent,
         anchor: impl Into<be_sdk_beui::PickAnchor>,
     ) {
         let picked = std::rc::Rc::clone(&self.inner.value().picked);
         editor.pick_block(
             BlockFilter {
-                excluded: excluded.into_iter().collect(),
-                purpose: PickPurpose::New(BlockParent::Block(parent)),
+                purpose: PickPurpose::New(place),
                 ..BlockFilter::default()
             },
             anchor,
-            move |block| picked(block, parent),
+            move |block| picked(block, place),
         );
     }
 
@@ -1497,10 +1480,10 @@ fn picker(
     // tap. It is named from its own title instead. A container (a folder) opens
     // nothing, so it is named in place there too.
     let phone = phone_layout();
-    let picked: Picked = std::rc::Rc::new(move |picked, parent| {
+    let picked: Picked = std::rc::Rc::new(move |picked, place| {
         let block_type = picked.block_type;
         // One linked lies elsewhere: it is added where the picker was asked for.
-        let into = picked.placed.unwrap_or(BlockParent::Block(parent));
+        let into = picked.placed.unwrap_or(place);
         let container = editor.block_types().get().press(block_type) == Press::Zoom;
         if picked.wants_a_name() && (container || !phone.get_untracked()) {
             renaming.rename_when_shown(picked.block_id, into.block());
