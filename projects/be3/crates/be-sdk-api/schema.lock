@@ -1952,6 +1952,7 @@ struct PresentedFrame
   3 painted
   4 loading
   5 effects
+  6 failed
 
 struct PreviewImage
   1 image

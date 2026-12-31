@@ -69,10 +69,6 @@ enum LostAccess
   1 Keep
   2 Delete
 
-struct NestedSource
-  1 block
-  2 source
-
 enum NewerClass
   1 Desktop
   2 Phone
@@ -177,7 +173,7 @@ struct Tags
 
 struct ThumbnailHeader
   1 source
-  2 nested
+  2 retired nested
   3 app
   4 width
   5 height

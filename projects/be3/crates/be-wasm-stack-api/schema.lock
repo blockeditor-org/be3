@@ -158,10 +158,11 @@ struct DeviceSettings
 struct DrawnThumbnail
   1 app
   2 source
-  3 nested
+  3 retired nested
   4 light
   5 width
   6 height
+  7 given
 
 struct EditorApp
   1 app
@@ -182,6 +183,10 @@ struct EditorAsks
   5 broken
   6 leaves
 
+struct EditorGiven
+  1 editor
+  2 given
+
 struct FoundApp
   1 id
   2 version
@@ -190,6 +195,20 @@ struct FoundApp
 enum GatewayToken
   1 Missing
   2 Refused
+
+struct Given
+  1 of
+  2 was
+
+struct GivenNow
+  1 of
+  2 now
+
+enum GivenOf
+  1 Content
+  2 Access
+  3 Listing
+  4 Other
 
 struct HeadlessEditor
   1 key
@@ -304,10 +323,6 @@ struct MembersArea
   3 busy
   4 error
 
-struct NestedPicture
-  1 block
-  2 source
-
 enum NewAccount
   1 Local
   2 Server
@@ -389,13 +404,11 @@ struct PreviewPicture
   2 image
   3 offered
 
-struct PreviewedHead
-  1 block
-  2 head
-
 struct PreviewedHeads
   1 generation
-  2 heads
+  2 retired heads
+  3 given
+  4 editors
 
 struct ProfileRow
   1 id
@@ -568,7 +581,8 @@ struct ShownChild
   13 card
   14 reopens
   15 taken_back
-  16 nested
+  16 retired nested
+  17 given
 
 struct ShownDialog
   1 content
@@ -634,6 +648,7 @@ struct StackKeepThumbnailArgs
   5 retired height
   6 picture
   7 drawn
+  8 editor
 
 struct StackKnownAsArgs
   1 blocks
@@ -774,7 +789,8 @@ struct StoredThumbnail
   3 app
   4 retired source
   5 light
-  6 nested
+  6 retired nested
+  7 given
 
 enum SyncState
   1 Saved
