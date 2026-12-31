@@ -107,7 +107,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
         )))
     });
     let fill = create_memo(move || match disabled.get() {
-        true => ColorRole::Surface,
+        true => ColorRole::State(StateShade::Unavailable),
         false => ColorRole::Control,
     });
     let outer = trigger.is_some();
