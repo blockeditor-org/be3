@@ -28,7 +28,15 @@ fn a_copy_that_comes_after_its_edit_was_merged_counts_in_no_later_merge() {
             fleet.settle();
             let everything = super::fleet::Carries::Everything;
             let up = super::fleet::Carries::Next(carried);
-            edits.take(&mut fleet, &[Carries(1, up, everything), Away(1, false)]);
+            edits.take(
+                &mut fleet,
+                &[
+                    Carries(1, up, everything),
+                    Away(1, false),
+                    Tell(1, Told::Drain),
+                    Settle,
+                ],
+            );
             round(&mut fleet);
             if carried == u64::MAX {
                 assert_eq!(fleet.journal(0).run.number, 1, "the merge landed");
