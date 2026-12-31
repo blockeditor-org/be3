@@ -499,23 +499,23 @@ pub(crate) fn EntityText(
             <Frame rotate={turn}>
                 // A text area cuts what it has no room for off at an upright box.
                 <Frame clip={turned}>
-                <TextArea
-                    @node_ref=&field
-                    @test_id={format!("infinite-canvas.text.{id}")}
-                    state={area}
-                    line_numbers=false
-                    find=false
-                    color
-                    size
-                    padding=TEXT_PADDING
-                    placeholder
-                    disabled
-                    focused={editing}
-                    prose
-                    remote_cursors
-                    on_content_size={move |size: Vec2| content.set(size)}
-                    on_focus_change={left}
-                />
+                    <TextArea
+                        @node_ref=&field
+                        @test_id={format!("infinite-canvas.text.{id}")}
+                        state={area}
+                        line_numbers=false
+                        find=false
+                        color
+                        size
+                        padding=TEXT_PADDING
+                        placeholder
+                        disabled
+                        focused={editing}
+                        prose
+                        remote_cursors
+                        on_content_size={move |size: Vec2| content.set(size)}
+                        on_focus_change={left}
+                    />
                 </Frame>
             </Frame>
         </Frame>

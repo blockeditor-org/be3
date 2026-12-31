@@ -27,16 +27,18 @@ fn a_fade_at_an_edge_that_ended_leaves_no_layers_behind() {
                 view! {
                     <Root clear_color={Color32::BLACK}>
                         <List spacing=8.0>
-                            <Frame fill={beside} width={Extent::px(16.0)} height={Extent::px(16.0)} />
+                            <Frame
+                                fill={beside}
+                                width={Extent::px(16.0)}
+                                height={Extent::px(16.0)}
+                            />
                             <Frame fill={Color32::from_rgb(20, 40, 90)} radius=3.0>
                                 <Frame
                                     height={Extent::px(32.0)}
-                                    fade_edges={
-                                        move || Sides::ZERO.bottom(match shown.get() && !hole {
-                                            true => 12.0,
-                                            false => 0.0,
-                                        })
-                                    }
+                                    fade_edges={move || Sides::ZERO.bottom(match shown.get() && !hole {
+                                        true => 12.0,
+                                        false => 0.0,
+                                    })}
                                 >
                                     <Drawing draw={draw.clone()} />
                                 </Frame>

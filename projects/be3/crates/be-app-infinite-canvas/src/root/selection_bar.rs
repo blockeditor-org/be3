@@ -93,11 +93,7 @@ pub(crate) fn SelectionTools(
                 }</Show>
                 <Show value={embedded}>|| {
                     let open = open.clone(); view! {
-                        <Button
-                            icon_only=true
-                            @test_id={"infinite-canvas.open"}
-                            action={open}
-                        />
+                        <Button icon_only=true @test_id={"infinite-canvas.open"} action={open} />
                     }
                 }</Show>
                 <Show value={inspectable}>
