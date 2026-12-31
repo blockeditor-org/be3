@@ -39,7 +39,7 @@ fn a_sound_dropped_on_a_canvas_becomes_an_audio_block() {
     host.run(&["grab", &path]);
     host.run(&["drop", &format!("{x:.0},{y:.0}")]);
     host.run(&["settle"]);
-    host.double_click("GenericContainer #infinite-canvas.entity.");
+    host.double_click("#infinite-canvas.entity.");
     host.wait("#audio.play");
     host.close();
     let _ = std::fs::remove_dir_all(&folder);

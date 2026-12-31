@@ -15,7 +15,6 @@ use crate::geometry::*;
 use super::sketch::{Ink, Mark, Sketch, rough_reach};
 use super::text::{paint_written, path_label_reach, text_turn};
 
-pub(crate) const PLACEHOLDER: Color32 = Color32::from_rgb(35, 35, 35);
 const ARROW_SPREAD: f32 = 0.45;
 
 pub(crate) fn with_opacity(color: Color32, opacity: f32) -> Color32 {
@@ -71,8 +70,8 @@ pub(crate) struct EntityPaint {
     pub(crate) palette: Palette,
     pub(crate) title: String,
     pub(crate) glyph: Option<Glyph>,
-    pub(crate) automatic: bool,
-    pub(crate) covered: bool,
+    /// Where the picture of its block goes, while there is none.
+    pub(crate) picture: Option<Rect>,
     /// Whether its text is painted here, not by a text area over it.
     pub(crate) written: bool,
     pub(crate) placeholder: Option<Image>,
@@ -87,8 +86,7 @@ impl PartialEq for EntityPaint {
             && self.palette == other.palette
             && self.title == other.title
             && self.glyph == other.glyph
-            && self.automatic == other.automatic
-            && self.covered == other.covered
+            && self.picture == other.picture
             && self.written == other.written
             && self.placeholder == other.placeholder
             && self.raster == other.raster
@@ -119,12 +117,12 @@ impl EntityPaint {
             | CanvasShape::Freehand => self.sketch.draw(painter, color, fill),
             CanvasShape::Text | CanvasShape::Frame | CanvasShape::Group => {}
             CanvasShape::Raster => self.draw_raster(painter, opacity),
-            CanvasShape::Image => {
-                let painter = self.turned(painter);
-                self.fill_uncovered(&painter, self.box_rect(), opacity);
+            CanvasShape::Block => {
+                if let Some(picture) = self.picture {
+                    let place = self.camera.rect_to_screen(picture);
+                    self.draw_unpictured(&self.turned(painter), place, color, opacity);
+                }
             }
-            CanvasShape::Block => self.draw_block(painter, color, opacity),
-            CanvasShape::Editor => self.draw_direct_editor(painter, color, opacity),
         }
         if self.written {
             let center = self.at(self.entity.transform().center);
@@ -138,15 +136,7 @@ impl EntityPaint {
     }
 
     fn box_rect(&self) -> Rect {
-        let center = self.at(self.entity.transform().center);
-        let size = Vec2::new(
-            self.entity.transform().size.x * self.camera.scale,
-            self.entity.transform().size.y * self.camera.scale,
-        );
-        Rect::from_min_max(
-            pos2(center.x - size.x / 2.0, center.y - size.y / 2.0),
-            pos2(center.x + size.x / 2.0, center.y + size.y / 2.0),
-        )
+        self.camera.rect_to_screen(unturned(&self.entity))
     }
 
     fn turned(&self, painter: &Painter) -> Painter {
@@ -190,110 +180,45 @@ impl EntityPaint {
         }
     }
 
-    fn fill_uncovered(&self, painter: &Painter, rect: Rect, opacity: f32) {
-        if self.covered {
-            return;
-        }
-        match &self.placeholder {
-            Some(placeholder) => painter.image(
-                rect,
+    /// A block of which there is no picture: the blur of what it shows, else a box with its name.
+    fn draw_unpictured(&self, painter: &Painter, place: Rect, color: Color32, opacity: f32) {
+        if let Some(placeholder) = &self.placeholder {
+            painter.image(
+                place,
                 Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
                 placeholder,
                 with_opacity(Color32::WHITE, opacity),
                 0.0,
                 true,
-            ),
-            None => painter.rect_filled(rect, 0.0, with_opacity(PLACEHOLDER, opacity)),
-        }
-    }
-
-    fn draw_block(&self, painter: &Painter, color: Color32, opacity: f32) {
-        let painter = self.turned(painter);
-        let rect = self.box_rect();
-        self.fill_uncovered(&painter, rect, opacity);
-        let title_size = (18.0 * self.camera.scale).clamp(8.0, 42.0);
-        let note_size = (12.0 * self.camera.scale).clamp(7.0, 30.0);
-        let title = painter.lay_out_text(
-            &self.title,
-            FontId::proportional(title_size),
-            TextLayout::wrapped(rect.width()),
-        );
-        let note = painter.lay_out_text(
-            "(TODO: preview)",
-            FontId::proportional(note_size),
-            TextLayout::wrapped(rect.width()),
-        );
-        let gap = (4.0 * self.camera.scale).clamp(2.0, 10.0);
-        let total = title.size().y + gap + note.size().y;
-        let top = rect.center().y - total / 2.0;
-        painter.draw_text(
-            pos2(rect.center().x - title.size().x / 2.0, top),
-            &title,
-            color,
-        );
-        painter.draw_text(
-            pos2(
-                rect.center().x - note.size().x / 2.0,
-                top + total - note.size().y,
-            ),
-            &note,
-            color,
-        );
-    }
-
-    fn draw_direct_editor(&self, painter: &Painter, color: Color32, opacity: f32) {
-        let scale = self.entity.scale;
-        let Some(layout) = direct_editor_layout(&self.entity) else {
+            );
             return;
-        };
-        let outer = self
-            .camera
-            .rect_to_screen(entity_bounds(&self.entity).rect());
-        let title_bar = self.camera.rect_to_screen(layout.title_bar.rect());
-        let content = self.camera.rect_to_screen(layout.content.rect());
-        let radius = (6.0 * scale * self.camera.scale).clamp(2.0, 12.0);
-        painter.rect_filled(outer, radius, with_opacity(self.palette.surface, opacity));
-        painter.rect_stroke(
-            outer,
-            radius,
-            self.camera.scale.max(0.5),
-            with_opacity(self.palette.border, opacity),
-        );
-        painter.rect_filled(
-            title_bar,
-            (4.0 * scale * self.camera.scale).clamp(1.0, 8.0),
-            with_opacity(self.palette.shade, opacity),
-        );
-        self.fill_uncovered(painter, content, opacity);
-        let font_size = (16.0 * scale * self.camera.scale).clamp(8.0, 32.0);
-        let padding = (6.0 * scale * self.camera.scale).clamp(3.0, 12.0);
-        let painter = painter.with_clip_rect(title_bar);
-        let mut x = title_bar.left() + padding;
-        if let Some(glyph) = self.glyph {
-            let icon = painter.lay_out_text(
-                glyph.as_str(),
-                FontId::icons(font_size),
-                TextLayout::DEFAULT,
-            );
-            painter.draw_text(
-                pos2(x, title_bar.center().y - icon.size().y / 2.0),
-                &icon,
-                color,
-            );
-            x += font_size + padding;
         }
-        let title = painter.lay_out_text(
+        let edge = self.camera.scale;
+        painter.rect_filled(place, 0.0, with_opacity(self.palette.surface, opacity));
+        painter.rect_stroke(place, 0.0, edge, with_opacity(self.palette.border, opacity));
+        let size = UNPICTURED_TEXT * self.camera.scale;
+        let icon = self.glyph.map(|glyph| {
+            painter.lay_out_text(glyph.as_str(), FontId::icons(size), TextLayout::DEFAULT)
+        });
+        let name = painter.lay_out_text(
             &self.title,
-            FontId::proportional(font_size),
-            TextLayout::wrapped((title_bar.right() - x).max(1.0)),
+            FontId::proportional(size),
+            TextLayout::wrapped((place.width() - size).max(1.0)),
         );
-        painter.draw_text(
-            pos2(x, title_bar.center().y - title.size().y / 2.0),
-            &title,
-            color,
-        );
+        let lines: Vec<_> = icon.into_iter().chain([name]).collect();
+        let height: f32 = lines.iter().map(|line| line.size().y).sum();
+        let painter = painter.with_clip_rect(place);
+        let mut top = (place.center().y - height / 2.0).max(place.top());
+        for line in &lines {
+            let left = place.center().x - line.size().x / 2.0;
+            painter.draw_text(pos2(left, top), line, color);
+            top += line.size().y;
+        }
     }
 }
+
+/// How large the name of a block of which there is no picture is written.
+pub(crate) const UNPICTURED_TEXT: f32 = 16.0;
 
 pub(crate) fn path_middle(line: &[CanvasPoint]) -> CanvasPoint {
     let lengths: Vec<f32> = line

@@ -130,22 +130,25 @@ style is its own field, so concurrent restyles of different fields merge.
   people's edits come to more together, what is too deep lands right above the
   nearest holder it fits beside, its `position` as it was written, so nothing is
   lost but it may show elsewhere.
-- Editors, frames and raster layers stay as upright as what holds them
-  (`normalized_entity`).
-- A block on a canvas is a picture of it (`ChildMode::Preview`), a thing like any other: a double-click,
-  Enter or the selection's Open button opens it where a followed link opens
-  (projects/be3/decisions/an_embedded_block_is_a_preview.md). It is laid out at the size it wants to be
-  shown at (`CanvasState::embed_size`), else at one of its card's shape that fits 640x480, and fitted whole
-  into the card (`geometry::fitted_whole`), so a card made larger shows it larger.
-- A block added or dropped gets a card about the point it went to, a placeholder
-  (`add_direct_editors`, one for each block of a paste or file drop; a dropped
+- Frames and raster layers stay as upright as what holds them (`normalized_entity`).
+- A block on a canvas (`CanvasShape::Block`) is a picture of it (`ChildMode::Preview`) with no title or
+  edge, a thing like any other: it turns, fades and is resized. A double-click, Enter or the selection's
+  Open button opens it where a followed link opens
+  (projects/be3/decisions/an_embedded_block_is_a_preview.md). `Entity::area` says what its box means:
+  the picture lies whole in it (`geometry::fitted_whole`), so its shape need not be the block's. A corner
+  keeps the box's shape unless Shift is held, as a raster layer's does; a double-click on a handle gives it
+  the block's (`fit_to_block`). While there is no picture the box says the block's name (`draw_unpictured`).
+  An export draws an image block's picture and any other block as that box: what pictures of a block a
+  device has differs, and an artifact has to come out the same on each.
+- A block added or dropped gets a box about the point it went to, `NEW_BLOCK` large
+  (`add_blocks`, one for each block of a paste or file drop; a dropped
   file's block is of the type the host's types say takes it,
   `Editor::create_child_of_file`, known by its type once the host lists it; a
-  picture's card has the picture's size at once, `StoredFile.picture`) that
+  picture's box has the picture's size at once, `StoredFile.picture`) that
   `size_new_cards` fits once to the size its block wants, scaled down to fit 640x480
-  (`fit_to_child`), on the device that added it alone. That is known once its editor has drawn it. From then on
-  only a person changes it. The cards of one add, paste or drop are added in one undo
-  group (`Adding`) that the size each card takes joins, committed once every card
+  (`fitted_size`), on the device that added it alone. That is known once its editor has drawn it. From then on
+  only a person changes it. The boxes of one add, paste or drop are added in one undo
+  group (`Adding`) that the size each box takes joins, committed once every one
   has it or at the canvas's next other write, so the add is one undo step. A
   size told after the canvas wrote something else is a step of its own; one
   told after an undo or redo ended the group is not written.
@@ -157,7 +160,7 @@ style is its own field, so concurrent restyles of different fields merge.
 ### Old canvases
 
 What is saved does not say all of how it looks: the sizes behind S, M, L and XL, dashes, arrowheads,
-the outline a stroke gets from its pressures, the lines a `seed` makes by hand. The test
+the outline a stroke gets from its pressures, the lines a `seed` makes by hand, where in its box a block's picture lies. The test
 `an_old_canvas_looks_as_it_did` holds those, so that a canvas saved before keeps its look. Colours may
 change.
 

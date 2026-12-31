@@ -69,7 +69,7 @@ fn row(database: &DatabaseContent, index: usize) -> ObjectId {
 fn canvas(items: usize) -> CanvasContent {
     let canvas = Canvas::with_entities((0..items).map(|item| {
         let (shape, block) = match item {
-            1 => (CanvasShape::Editor, Some(SHOWN)),
+            1 => (CanvasShape::Block, Some(SHOWN)),
             _ => (CanvasShape::Rectangle, None),
         };
         let mut entity = CanvasEntity::new(shape, CanvasTransform::default());

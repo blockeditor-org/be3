@@ -45,7 +45,7 @@ struct CanvasEntity
   2 retired transform
   3 shape
   4 block
-  5 scale
+  5 retired scale
   6 retired points
   7 retired pressures
   8 retired points_frame
@@ -128,9 +128,9 @@ enum CanvasShape
   4 Path
   5 Freehand
   6 Text
-  7 Image
+  7 retired Image
   8 Block
-  9 Editor
+  9 retired Editor
   10 Frame
   11 Raster
   12 Group
@@ -217,7 +217,7 @@ struct Entity
   3 retired size
   4 rotation
   5 block
-  6 scale
+  6 retired scale
   7 retired points
   8 retired pressures
   9 start_binding

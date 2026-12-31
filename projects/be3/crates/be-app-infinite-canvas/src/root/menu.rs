@@ -161,7 +161,8 @@ fn context_menu(actions: &CanvasActions) -> Vec<MenuNode> {
     vec![
         add_menu(actions),
         MenuNode::Separator,
-        act(&actions.edit),
+        act(&actions.open),
+        act(&actions.rename),
         act(&actions.fit_selection),
         MenuNode::Separator,
         act(&actions.cut),

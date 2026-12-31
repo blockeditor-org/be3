@@ -10,11 +10,11 @@ use be_type_example_counter::CounterContent;
 fn a_card_is_selected_as_any_thing_and_opens_its_block() {
     let counter = Uuid::new_v4();
     let mut card = entity(Uuid::from_u128(1));
-    card.shape = CanvasShape::Editor;
+    card.shape = CanvasShape::Block;
     card.block = Some(counter);
     card.set_transform(CanvasTransform::new(
         CanvasPoint::default(),
-        CanvasPoint::new(240.0, 180.0),
+        CanvasPoint::new(240.0, 120.0),
         0.0,
     ));
     let info = BlockInfo::new(counter, CounterContent::CONTENT_TYPE, BlockParent::Root);

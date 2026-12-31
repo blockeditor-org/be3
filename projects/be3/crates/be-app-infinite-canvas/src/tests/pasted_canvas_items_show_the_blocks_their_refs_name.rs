@@ -6,7 +6,7 @@ use be_sdk_test::HostCall;
 #[test]
 fn pasted_canvas_items_show_the_blocks_their_refs_name() {
     let mut shown = card();
-    shown.shape = CanvasShape::Editor;
+    shown.shape = CanvasShape::Block;
     shown.block = Some(Uuid::from_u128(1));
     let mut editor = editor(&[]);
     let center = editor.rect_of("infinite-canvas.canvas").center();

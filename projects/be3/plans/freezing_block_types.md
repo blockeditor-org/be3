@@ -39,27 +39,6 @@ Freezing a root freezes all it holds, so they are more than their names say:
    Depends on: step 4 (components hold `DatabaseValue`) and step 3 of
    projects/be3/plans/sheets_in_the_canvas.md (a table on a canvas).
 
-   Before it, a change of its own, **an embed is stored as a picture**.
-   Depends on: step 2 of projects/be3/plans/simpler_subeditors.md (embeds are previews).
-   - `CanvasShape::Block` is the one shape of an embed: `Editor` and `Image` go, and so does `Entity::scale`.
-     It turns, fades and is resized as a picture is.
-   - `area` is the box of the picture alone. What is drawn around it lies outside and is not stored.
-   - The three rules are written at `area`. The block is laid out at its own size, which its editor says and the
-     canvas never saves, or at 640 by 480 if it says none. The picture is fitted into `area` whole, centred,
-     in its own proportions. A resize keeps those, writes `area` and `position` only, and never gives the
-     block more room.
-   - An embed is added with a default box, and the device that added it writes the child's own size once, in the
-     same undo step. If it goes offline, the write is sent when it is back, as any edit is. If it closes the
-     canvas before the child says its size, the default box stays: neither another device nor a later start
-     writes it. After that only a person's resize does, so two devices with other text sizes never rewrite
-     a card in turns.
-   - Without a picture (no access, or the block is not there yet) the same box says so, and nothing about its
-     place depends on the child. No picture of the block is saved, as it would show it to who may not read it.
-   - `block` says that a field which chooses what is shown of it (a view, a page, a crop) has to be
-     `#[schema(critical)]`; a caption is a plain field.
-   - `an_old_canvas_looks_as_it_did` holds the three rules, the fixed size, and what the box shows without a
-     picture.
-
    What an edit writes back whole keeps the fields it does not know, though it is then no longer `Copy`:
    `CanvasPoint`, `CanvasArea`, `CanvasStretch`, `CanvasBinding`, `CanvasGrid` and `CanvasPixel`, those of
    them that are left. `CanvasStyle`, `CanvasTextStyle`, `CanvasTransform` and `CanvasPathPoint` are not saved.

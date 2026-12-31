@@ -32,7 +32,7 @@ fn a_picture_on_a_canvas_at_rest_has_nothing_drawn() {
     host.run(&["settle"]);
     host.run(&["grab", &file.to_string_lossy()]);
     host.run(&["drop", "#infinite-canvas.canvas"]);
-    host.wait("GenericContainer #infinite-canvas.entity.");
+    host.wait("#infinite-canvas.entity.");
     assert_eq!(at_rest(&mut host), [""; 0], "large");
     assert!(
         host.run(&["running"]).contains("image"),

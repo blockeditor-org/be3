@@ -44,7 +44,7 @@ fn an_embeds_picture_is_drawn_at_the_size_it_shows_once_a_zoom_rests() {
     host.run(&["settle"]);
     host.run(&["grab", &path]);
     host.run(&["drop", "#infinite-canvas.canvas"]);
-    host.wait("GenericContainer #infinite-canvas.entity.");
+    host.wait("#infinite-canvas.entity.");
     host.run(&["settle"]);
     // Small, it is kept as its block's thumbnail.
     zoom(&mut host, "8");

@@ -54,7 +54,7 @@ fn canvas_children_are_removed_repointed_or_merged() {
             ),
         ],
     );
-    let mut card = entity(CanvasShape::Editor, Vec::new());
+    let mut card = entity(CanvasShape::Block, Vec::new());
     card.block = Some(shown);
     let mut content = CanvasContent::default();
     for entity in [card, tagged] {

@@ -1,5 +1,5 @@
 use super::INSPECTOR;
-use super::actions::{CanvasActions, embedded_block};
+use super::actions::CanvasActions;
 use super::paint::resolve_color;
 use super::sidebar::{set_foreground, styled_entities};
 use super::state::{CanvasState, CommonValue, common_value};
@@ -36,7 +36,7 @@ pub(crate) fn SelectionTools(
     let open = actions.open.clone();
     let bind_lines = actions.bind_lines.clone();
     let lining = create_memo(move || state.tool.get().draws_a_line());
-    let embedded = create_memo(move || embedded_block(&state).is_some());
+    let embedded = create_memo(move || state.selected_block().is_some());
     let tune = move || layout.open(&INSPECTOR);
     view! {
         <Frame
@@ -95,7 +95,6 @@ pub(crate) fn SelectionTools(
                     let open = open.clone(); view! {
                         <Button
                             icon_only=true
-                            label="Open"
                             @test_id={"infinite-canvas.open"}
                             action={open}
                         />

@@ -49,6 +49,10 @@ struct Home
   2 pinned
   3 templates
 
+struct IntrinsicSize
+  1 width
+  2 height
+
 struct Kept
   1 offline
 
@@ -178,6 +182,7 @@ struct ThumbnailHeader
   4 width
   5 height
   6 light
+  7 intrinsic
 
 enum WhoMay
   1 Everyone

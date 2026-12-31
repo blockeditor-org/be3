@@ -258,7 +258,7 @@ pub(super) fn layer_label(state: &CanvasState, entity: &CanvasEntity) -> String 
     match (entity.shape, written, entity.block) {
         (_, Some(line), _) => line.to_owned(),
         (CanvasShape::Text, None, _) => entity.placeholder.clone(),
-        (shape, None, Some(block)) if shape.embeds_block() => state
+        (CanvasShape::Block, None, Some(block)) => state
             .label_of(block)
             .map(|label| label.name)
             .unwrap_or_else(|| entity_kind_label(entity).to_owned()),
