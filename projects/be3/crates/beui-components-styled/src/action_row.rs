@@ -6,6 +6,7 @@ use crate::tokens::{Size, Space};
 use accesskit::{Node, Role};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{CompositeEntryHandle, Navigation, Roving, RovingLayout};
+use beui_view::primitives::Interactive;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::Glyph;
@@ -74,7 +75,8 @@ pub fn ActionRow(
 }
 
 /// Rows that do something laid out beside each other, as the [`ActionGridRow`]s of `keys`, which are
-/// one Tab stop that the arrows walk as they lie.
+/// one Tab stop that the arrows walk as they lie. A press on one leaves the keyboard where it is, as
+/// a toolbar's does: what it opens may be typed into, with a screen keyboard up already.
 #[component]
 pub fn ActionGrid<K>(keys: Memo<Vec<K>>, label: Prop<String>, children: Build<NodeId>) -> NodeId
 where
@@ -87,7 +89,9 @@ where
         node
     }));
     provide_context(Roving::new(keys, create_memo(|| None), Default::default()));
-    children.call()
+    view! {
+        <Interactive press_focus=false>{children.call()}</Interactive>
+    }
 }
 
 /// The row of `key` in the [`ActionGrid`] it is placed in, which shows its content and reads as its

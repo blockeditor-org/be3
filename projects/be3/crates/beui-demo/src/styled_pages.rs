@@ -807,6 +807,9 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Action rows" code={vec![ActionRows::SOURCE]}>
                 <ActionRows />
             </Sample>
+            <Sample title="Action tiles" code={vec![ActionTiles::SOURCE]}>
+                <ActionTiles />
+            </Sample>
             <Sample title="Toggle button" code={vec![PinToggle::SOURCE]}>
                 <PinToggle />
             </Sample>
@@ -1019,6 +1022,47 @@ fn ActionRows() -> NodeId {
                         on_click={move || click("Delete")}
                     />
                 </List>
+            </Frame>
+            <Text style=TextStyle::CAPTION>{clicked}</Text>
+        </List>
+    }
+}
+
+/// Things to do beside each other: one Tab stop, which the arrows walk as they lie.
+#[sample]
+#[component]
+fn ActionTiles() -> NodeId {
+    let clicked = create_signal("Nothing clicked yet".to_owned());
+    let tiles = [
+        ("Copy", ICON_COPY),
+        ("Share", ICON_SHARE_2),
+        ("Rename", ICON_PENCIL),
+        ("Appearance", ICON_CONTRAST),
+    ];
+    let keys = create_memo(move || tiles.map(|(name, _)| name).to_vec());
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Frame width={Extent::at_most(360.0)}>
+                <ActionGrid keys label="What to do">||
+                    <Grid
+                        columns={vec![beui::Track::Fraction(1.0); 3]}
+                        column_spacing=Space::Xs2
+                        row_spacing=Space::Xs2
+                    >
+                        <ForEach value={tiles.to_vec()}>|(name, glyph): (&'static str, Glyph)|
+                            <ActionGridRow
+                                key={name}
+                                label={name}
+                                on_click={move || clicked.set(format!("Clicked {name}"))}
+                            >
+                                <List align=Align::Center spacing=Space::Sm>
+                                    <IconTile glyph={glyph} color={None::<beui::Color32>} />
+                                    <Text size=TextSize::Sm>{name}</Text>
+                                </List>
+                            </ActionGridRow>
+                        </ForEach>
+                    </Grid>
+                </ActionGrid>
             </Frame>
             <Text style=TextStyle::CAPTION>{clicked}</Text>
         </List>
