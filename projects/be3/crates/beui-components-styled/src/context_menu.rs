@@ -368,7 +368,6 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
     let chosen = create_memo(move || radio && mark.get() == MenuMark::Checked);
     let lead = lead.memo();
     let detail = detail.memo();
-    let chevron_color = TextColor::Muted;
     let fill_color = create_memo(move || highlight(highlighted.get()));
     let row = use_tap_room(MENU_ROW);
     let height = create_memo(move || Length::AtLeast(row.get()));
@@ -437,9 +436,11 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                         </Frame>
                     </Show>
                     <Show value={has_submenu}>
-                        <Text size=TextSize::Sm color={chevron_color} align=TextAlign::Center>
-                            <Icon glyph=ICON_CHEVRON_RIGHT />
-                        </Text>
+                        <Frame opacity={strength}>
+                            <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::Center>
+                                <Icon glyph=ICON_CHEVRON_RIGHT />
+                            </Text>
+                        </Frame>
                     </Show>
                 </List>
             </Frame>
