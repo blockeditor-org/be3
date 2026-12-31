@@ -27,7 +27,10 @@ fn an_editor_at_view_changes_no_block() {
     editor.until("the editor is told of the block", |_| {
         told.borrow().iter().any(|told| access(told).is_some())
     });
-    assert_eq!(told.borrow().iter().find_map(access), Some(AccessLevel::View));
+    assert_eq!(
+        told.borrow().iter().find_map(access),
+        Some(AccessLevel::View)
+    );
 
     let content = CounterContent::default().written();
     assert!(editor.denied(|| blocks::write_content(viewed, counter, content)));
