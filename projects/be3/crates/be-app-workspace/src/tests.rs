@@ -116,8 +116,10 @@ mod enter_pressed_while_share_members_load_adds_the_match_once_they_arrive;
 mod escape_closes_the_picker_and_answers_no_block;
 mod history_opens_beside_its_document_and_closes_with_it;
 mod importing_a_block_file_in_the_picker_answers_the_pick;
+mod new_adds_nothing_where_one_may_no_longer_add;
 mod new_links_what_is_elsewhere;
 mod new_offers_the_common_kinds_and_all_of_them_behind_more;
+mod news_tiles_are_one_tab_stop;
 mod offline_nothing_is_brought_into_a_folder_this_device_does_not_hold;
 mod on_a_desktop_a_touch_opens_the_picker_as_a_sheet_and_a_mouse_as_a_card;
 mod on_a_phone_a_pull_down_from_the_top_of_the_pickers_list_closes_it;
@@ -619,9 +621,8 @@ fn going_from(place: BlockParent, recent: Vec<Uuid>) -> be_sdk_beui::BlockFilter
 fn typing(text: &str) -> be_sdk_beui::Search {
     be_sdk_beui::Search {
         text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
         most: 50,
+        ..be_sdk_beui::Search::default()
     }
 }
 

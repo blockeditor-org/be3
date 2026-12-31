@@ -96,7 +96,7 @@ pub use be_sdk_api::{
     EffectSlab, HostDevice, HostEffects, KeptStorage, Motion, PreferenceLayer, Preferences,
     PushDevice, ThemeKind,
 };
-pub use be_sdk_api::{NamedBlock, SearchHit, SearchLocation, SearchResults};
+pub use be_sdk_api::{NamedBlock, Search, SearchHit, SearchLocation, SearchResults};
 pub use be_sdk_type_guest::editor::{
     EditorOperation, FromEditor, LackingEdit, PeerMessage, PeerPresence, ToEditor,
 };
@@ -108,7 +108,7 @@ pub use editor::{
     PointScale, Regenerate, SubregionContent, fit_content, short_id,
 };
 pub use events::ShellRequest;
-pub use graph::{BlockInfo, BlockList, Search};
+pub use graph::{BlockInfo, BlockList};
 pub use host::{
     FileFilter, HeadRead, Pasted, PerformanceMeasurementGuard, PerformanceReporter,
     RevisionPreview, SavedFile, StoredFile, Waker,

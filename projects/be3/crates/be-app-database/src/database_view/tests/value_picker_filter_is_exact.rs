@@ -3,7 +3,7 @@ use be_sdk_beui::PickAnchor;
 use super::*;
 
 #[test]
-fn value_picker_filter_is_exact_and_never_includes_templates() {
+fn value_picker_filter_is_exact() {
     let block_type = Uuid::new_v4();
     let filtered = value_block_filter(DatabaseBlockPickRequest {
         field_id: Uuid::new_v4(),
@@ -11,7 +11,6 @@ fn value_picker_filter_is_exact_and_never_includes_templates() {
         anchor: PickAnchor::Centre,
     });
     assert_eq!(filtered.block_types, vec![block_type]);
-    assert!(!filtered.templates);
 
     let unrestricted = value_block_filter(DatabaseBlockPickRequest {
         field_id: Uuid::new_v4(),

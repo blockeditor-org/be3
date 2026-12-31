@@ -16,9 +16,7 @@ fn the_filter_keeps_what_it_found_in_content_until_the_next_letter_is_answered()
     let answer = |fixture: &Fixture, text: &str, hits: Vec<SearchHit>, searched: bool| {
         let search = Search {
             text: text.to_owned(),
-            within: None,
-            types: Vec::new(),
-            most: 50,
+            ..Search::default()
         };
         let found = SearchResults {
             hits,

@@ -108,11 +108,10 @@ fn what_one_of_two_accounts_puts_on_a_branch_is_there_for_both() {
         });
         wait_until("finds what is there by name", |shared| {
             let find = |text: &str| {
-                let ask = crate::search::SearchAsk {
+                let ask = be_sdk_api::Search {
                     text: text.to_owned(),
-                    within: None,
-                    types: Vec::new(),
                     most: 50,
+                    ..be_sdk_api::Search::default()
                 };
                 let found = crate::names::found(shared, &ask).blocks.into_iter();
                 found.map(|block| block.block_id).collect::<Vec<_>>()

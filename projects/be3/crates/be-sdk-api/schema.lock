@@ -235,7 +235,7 @@ struct BlockFilter
   1 retired name
   2 block_types
   3 excluded
-  4 templates
+  4 retired templates
   5 retired place
   6 retired recent
   7 purpose
@@ -354,10 +354,11 @@ struct BlocksReplicaSendArgs
   1 frame
 
 struct BlocksSearchArgs
-  1 text
-  2 within
-  3 types
-  4 most
+  1 retired text
+  2 retired within
+  3 retired types
+  4 retired most
+  5 asked
 
 struct BlocksShowRequestsArgs
 
@@ -2283,6 +2284,14 @@ enum ScrollHint
 enum ScrollUnit
   1 Item
   2 Page
+
+struct Search
+  1 text
+  2 within
+  3 types
+  4 except
+  5 outside
+  6 most
 
 struct SearchHit
   1 block_id
