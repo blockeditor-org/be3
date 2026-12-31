@@ -16,7 +16,8 @@ Guide](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/); each
 control's exact keys are in its code and tests. The patterns that span them:
 
 - Buttons and everything pressable activate on the release of Space or Enter;
-  Escape or losing focus cancels, and key repeats do not activate again.
+  Escape or losing focus cancels, as does a drag that pans while Space is held, and key
+  repeats do not activate again.
 - A group (tabs, radio group, segmented control, collection, treemap,
   calendar grid, time list, dock tab bar) is one Tab stop, at the selected item,
   with arrows inside it; the composites among them build their items as

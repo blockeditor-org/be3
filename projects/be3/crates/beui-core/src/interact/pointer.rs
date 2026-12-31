@@ -743,16 +743,19 @@ fn down(
         )
         .is_none();
     let hit = hit(doc, frame.rects, event.window, event.pos, reaches);
-    let role = match role {
-        Role::Press
-            if kind.buttons
-                && doc.pointers.space
-                && gesture_claimant(doc, frame.rects, &hit.path, event.pos).is_some() =>
-        {
-            Role::Middle
-        }
-        role => role,
+    // A host over this one may have made the press a middle one already.
+    let pans = kind.buttons
+        && doc.pointers.space
+        && matches!(role, Role::Press | Role::Middle)
+        && gesture_claimant(doc, frame.rects, &hit.path, event.pos).is_some();
+    let role = match pans {
+        true => Role::Middle,
+        false => role,
     };
+    if pans && doc.input.activation_key == Some(beui_types::Key::Space) {
+        // Space was held to pan, not to press what has the focus.
+        doc.cancel_focus_activation();
+    }
     let down = Down {
         event,
         button,
