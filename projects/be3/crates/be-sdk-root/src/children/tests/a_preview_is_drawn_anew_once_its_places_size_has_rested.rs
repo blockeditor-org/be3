@@ -47,6 +47,8 @@ fn a_preview_is_drawn_anew_once_its_places_size_has_rested() {
     );
     settle(&mut child, (0.0, 0.0), (800.0, 400.0), rests + ms(20));
     assert_eq!(drawn_at::next(), None);
+    let thin = be_lib_geometry::vec2(300.0, 0.75);
+    assert!(drawn_at::same_shape(thin, thin, 0.0), "however thin");
 
     // In another shape its picture would be out of shape: it is drawn at once.
     assert_eq!(
@@ -54,10 +56,10 @@ fn a_preview_is_drawn_anew_once_its_places_size_has_rested() {
         (800.0, 300.0)
     );
 
-    // Placed to run its editor and as a preview again, it is as one placed first.
-    child.placement.mode = ChildMode::Live;
+    // Placed no more and again, it is as one placed first.
+    child.placed = false;
     drawn_at::settled(&child, rests + ms(40));
-    child.placement.mode = ChildMode::Preview;
+    child.placed = true;
     assert_eq!(
         settle(&mut child, (0.0, 0.0), small, rests + ms(50)),
         small

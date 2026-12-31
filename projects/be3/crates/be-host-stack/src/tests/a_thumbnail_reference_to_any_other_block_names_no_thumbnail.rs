@@ -2,7 +2,7 @@ use super::*;
 use be_block_content::{THUMBNAIL, be_block_model::BlockRef};
 
 fn read(block: Uuid) -> Option<thumbnails::Kept> {
-    let read = runtime().block_on(thumbnails::read(block));
+    let read = runtime().block_on(thumbnails::read(block, false));
     read.expect("the thumbnail is read").kept
 }
 

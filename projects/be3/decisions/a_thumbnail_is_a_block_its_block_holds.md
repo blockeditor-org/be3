@@ -5,8 +5,8 @@ A block's picture for the files' tiles and other previews is a block of
 `THUMBNAIL` metadata reference and held like a search index (projects/be3/guides/blocks/host.md,
 "Thumbnails"). It is current while its header's `source` (the manifest root the block's head
 holds), `nested` blocks and `app` are still the block's, and drawn again only when a place
-shows it and finds it stale. Its header also says whether it was drawn in a light theme: a place in
-a theme of the other kind draws a picture of its own and does not keep it.
+shows it and finds it stale. Its header also says whether it was drawn in a light theme: a picture for a
+theme of the other kind is kept beside it, on the device that drew it alone, while it is current.
 
 ## Why
 

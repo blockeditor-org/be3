@@ -445,3 +445,11 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
   `Peer::force_update`), so one that does not answer stops all typing meanwhile. Read, not seen. Done
   when: each waits beside the loop, with a test as `typing_goes_on_while_a_restore_waits_for_the_server`
   is one.
+
+## 112. A canvas's editor holds much memory
+
+- **The canvas app takes about 15 MB for every 100 things of a canvas it shows**, as an editor or as a
+  preview (`app-embeds` and `app-canvas` of projects/be3/guides/performance.md). Measured; what holds it is
+  not known. It is why no more than `MOST_OPEN` large previews keep their editors
+  (projects/be3/crates/be-sdk-root/src/children/most_open.rs), and it matters as much to a canvas that is
+  open. Done when: a heap profile says what holds it, and it is less or this says why not.

@@ -333,6 +333,7 @@ impl Served {
             &mut self.connection,
             INSTANCE,
             shown,
+            false,
             "editor".to_owned(),
         );
         (self.answer(opening).expect("the editor opens"), app)

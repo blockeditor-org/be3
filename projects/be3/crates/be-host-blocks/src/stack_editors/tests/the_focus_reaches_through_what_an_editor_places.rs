@@ -43,6 +43,7 @@ fn the_focus_reaches_through_what_an_editor_places() {
                 editor: Uuid::nil(),
                 block: Some(block(editor)),
                 view: None,
+                preview: false,
             },
         );
     }
@@ -64,6 +65,7 @@ fn the_focus_reaches_through_what_an_editor_places() {
             reopens: false,
             preview: ShownPreview::None,
             picture: None,
+            nested: Vec::new(),
             room: None,
             card: false,
             frame: Vec::new(),
