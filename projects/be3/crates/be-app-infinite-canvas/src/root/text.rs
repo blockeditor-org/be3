@@ -414,6 +414,7 @@ pub(crate) fn EntityText(
         true => 0.0,
         false => shown.get().map_or(0.0, |shown| shown.turn),
     });
+    let turned = create_memo(move || turn.get() != 0.0);
     let padding = create_memo(move || {
         let (outer, inner) = (
             outer.get(),
@@ -496,6 +497,8 @@ pub(crate) fn EntityText(
     view! {
         <Frame padding={padding}>
             <Frame rotate={turn}>
+                // A text area cuts what it has no room for off at an upright box.
+                <Frame clip={turned}>
                 <TextArea
                     @node_ref=&field
                     @test_id={format!("infinite-canvas.text.{id}")}
@@ -513,6 +516,7 @@ pub(crate) fn EntityText(
                     on_content_size={move |size: Vec2| content.set(size)}
                     on_focus_change={left}
                 />
+                </Frame>
             </Frame>
         </Frame>
     }
