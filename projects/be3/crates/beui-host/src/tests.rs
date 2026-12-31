@@ -1735,6 +1735,7 @@ mod what_is_typed_before_a_group_never_shown_is_seen_reaches_its_page_once_it_is
 mod what_is_typed_on_a_phone_before_a_page_is_seen_reaches_neither_it_nor_the_one_it_covers;
 mod what_is_typed_while_a_pane_shows_what_it_left_reaches_neither_page;
 mod what_lies_on_a_chosen_or_pressed_fill_turns_on_e_paper_alone;
+mod what_lies_on_a_panel_is_seen_through_and_can_be_read_in_every_theme;
 mod what_lies_on_a_frame_is_drawn_in_the_innermost_palette_and_a_layer_in_none;
 mod what_moves_between_two_surfaces_is_always_told_as_if_told_whole;
 mod what_moves_what_it_holds_tells_only_who_follows_it;
@@ -1907,12 +1908,13 @@ pub(crate) fn prompt_and_late<T>(run: impl Fn() -> T) -> (T, T) {
 fn highlights(harness: &mut Harness) -> Vec<f32> {
     let output = harness.frame(Vec::new());
     let theme = styled::Theme::DARK;
+    let hovers = &[theme.hover, theme.on_panel_hover][..];
     let shapes = output.main().shapes();
     let filled = shapes.iter().filter_map(|shape| match shape {
         crate::native::Shape::Rect { rect, color, .. }
-            if [theme.hover, theme.picked, theme.picked_hover].contains(color) =>
+            if [hovers, &[theme.picked, theme.picked_hover]].concat().contains(color) =>
         {
-            assert_eq!(*color, theme.hover);
+            assert!(hovers.contains(color));
             Some(rect.center().y)
         }
         _ => None,

@@ -15,7 +15,8 @@ use beui_view::types::{
 use super::DocumentMarker;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
-use crate::text::{ICON_SCALE, TextColor, TextSize, use_text_room};
+use crate::material::{READABLE, SEEN};
+use crate::text::{self, ICON_SCALE, TextColor, TextSize, use_text_room};
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Padding, Size, Space};
 
@@ -33,13 +34,20 @@ pub(super) struct TextInk {
     theme: ThemeStore,
     /// The one colour of all the text, else each piece has its syntax's.
     plain: Memo<Option<TextColor>>,
+    /// That as it can be read where the text lies, and a placeholder's, which is dimmer: read as
+    /// easily, it would look like what was typed.
+    written: Memo<Option<Color>>,
+    muted: Memo<Color>,
 }
 
 impl TextInk {
     pub(super) fn new(plain: Memo<Option<TextColor>>) -> Self {
+        let (ink, dim) = (text::use_ink(READABLE), text::use_ink(SEEN));
         Self {
             theme: use_theme(),
             plain,
+            written: create_memo(move || plain.get().map(ink)),
+            muted: create_memo(move || dim(TextColor::Muted)),
         }
     }
 
@@ -48,8 +56,8 @@ impl TextInk {
     }
 
     fn scope(&self, scope: SynHlColorScope) -> Color {
-        match self.plain.get() {
-            Some(color) => color.resolve(&self.theme),
+        match self.written.get() {
+            Some(color) => color,
             None => self.theme.syntax.get().scope(scope),
         }
     }
@@ -58,10 +66,10 @@ impl TextInk {
         match tone {
             TextTone::Scope(scope) => self.scope(scope),
             TextTone::Placeholder => match self.plain.get() {
-                None | Some(TextColor::Default) => self.theme.text_muted.get(),
-                Some(color) => color.resolve(&self.theme).scale_alpha(PLACEHOLDER_ALPHA),
+                None | Some(TextColor::Default) => self.muted.get(),
+                Some(_) => self.body().scale_alpha(PLACEHOLDER_ALPHA),
             },
-            TextTone::Fold => self.theme.text_muted.get(),
+            TextTone::Fold => self.muted.get(),
             TextTone::Unseen => Color::TRANSPARENT,
         }
     }
