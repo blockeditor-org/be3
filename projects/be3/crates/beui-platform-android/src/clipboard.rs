@@ -1,6 +1,6 @@
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::clipboard::formats;
-use be_lib_window_system::clip::{Clip, HeldClip};
+use be_lib_window_system::clip::{Brought, Clip, HeldClip, ImageUnpasted, brought};
 use be_lib_window_system::clipboard::PasteAnswer;
 
 /// How many UTF-16 code units a clip may take on the system clipboard, its
@@ -26,7 +26,8 @@ const NONCE: &str = "be3/copy";
 /// description's extras under that id, so another be3 program reads them,
 /// with a nonce of this copy. The clip a copy wrote stays held for its other
 /// representations while the clipboard's nonce is still its own, or, when
-/// the copy could not be put there at all, until the clipboard changes. Written
+/// the copy could not be put there at all, until the clipboard changes. An image
+/// another app copied is there as a URI, which `crate::read_image` reads. Written
 /// without an emulator to run it on: only its compiling is checked.
 #[derive(Default)]
 pub struct Clipboard {
@@ -102,7 +103,19 @@ impl Clipboard {
         let Some(now) = now else {
             return answer.send(None);
         };
-        answer.send(wanted.iter().find_map(|format| now.item(format)));
+        let held = |format: &str| now.item(format).is_some();
+        match brought(wanted, held, now.image.is_some()) {
+            Brought::Held(format) => answer.send(now.item(format)),
+            Brought::Image => match now.image {
+                Some(image) => crate::read_image(&image, answer),
+                None => answer.send(None),
+            },
+            Brought::NotTaken => {
+                crate::notice(&ImageUnpasted::NotTaken.to_string());
+                answer.send(None);
+            }
+            Brought::Nothing => answer.send(None),
+        }
     }
 }
 
@@ -111,10 +124,11 @@ fn fresh_nonce() -> i64 {
     uuid::Uuid::new_v4().as_u64_pair().0 as i64
 }
 
-/// What the system clipboard holds: its text, the be3 formats a be3 program
-/// put in its description's extras, and that copy's nonce.
+/// What the system clipboard holds: its text, the URI of its image, the be3
+/// formats a be3 program put in its description's extras, and that copy's nonce.
 struct Held {
     text: Option<String>,
+    image: Option<jni::refs::Global<jni::objects::JObject<'static>>>,
     be3: Vec<(String, String)>,
     nonce: Option<i64>,
 }
@@ -138,6 +152,7 @@ impl Held {
 mod android {
     use jni::errors::Error;
     use jni::objects::{JObject, JString, JValue};
+    use jni::refs::Global;
     use jni::{Env, jni_sig, jni_str};
 
     fn with_manager<T>(
@@ -263,18 +278,28 @@ mod android {
                     &[JValue::Int(0)],
                 )?
                 .l()?;
-            let text = env
-                .call_method(
+            let image = image_of(env, &clip, &item)?;
+            // An image's URI is no text to paste, but what it was copied with may be.
+            let text = match image {
+                Some(_) => env.call_method(
+                    &item,
+                    jni_str!("getText"),
+                    jni_sig!("()Ljava/lang/CharSequence;"),
+                    &[],
+                )?,
+                None => env.call_method(
                     &item,
                     jni_str!("coerceToText"),
                     jni_sig!("(Landroid/content/Context;)Ljava/lang/CharSequence;"),
                     &[JValue::Object(activity)],
-                )?
-                .l()?;
+                )?,
+            };
+            let text = text.l()?;
             if text.is_null() {
                 let (be3, nonce) = extras_of(env, &clip)?;
                 return Ok(Some(super::Held {
                     text: None,
+                    image,
                     be3,
                     nonce,
                 }));
@@ -293,10 +318,51 @@ mod android {
                 text: Some(be_lib_window_system::clip::text_from_system(
                     text.to_string(),
                 )),
+                image,
                 be3,
                 nonce,
             }))
         })
+    }
+
+    /// The URI of `item`, the first of `clip`, if that is of an image.
+    fn image_of(
+        env: &mut Env<'_>,
+        clip: &JObject<'_>,
+        item: &JObject<'_>,
+    ) -> Result<Option<Global<JObject<'static>>>, Error> {
+        let description = env
+            .call_method(
+                clip,
+                jni_str!("getDescription"),
+                jni_sig!("()Landroid/content/ClipDescription;"),
+                &[],
+            )?
+            .l()?;
+        let images = env.new_string("image/*")?;
+        let is_image = env
+            .call_method(
+                &description,
+                jni_str!("hasMimeType"),
+                jni_sig!("(Ljava/lang/String;)Z"),
+                &[JValue::Object(&images)],
+            )?
+            .z()?;
+        if !is_image {
+            return Ok(None);
+        }
+        let uri = env
+            .call_method(
+                item,
+                jni_str!("getUri"),
+                jni_sig!("()Landroid/net/Uri;"),
+                &[],
+            )?
+            .l()?;
+        match uri.is_null() {
+            true => Ok(None),
+            false => Ok(Some(env.new_global_ref(&uri)?)),
+        }
     }
 
     /// The be3 formats in a clip's description's extras, by format id, and

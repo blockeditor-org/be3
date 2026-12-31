@@ -258,21 +258,28 @@ web writes them as `web ` types where `ClipboardItem.supports` says so
 (Chromium) and reads them from the async clipboard; X11 offers them as targets
 of its selection and reads them from another program's; macOS knows by the
 pasteboard's change count and writes them as pasteboard types, reverse-DNS UTIs
-made from their format id (`org.be3.clip.blocks`); Android lists them among
-the clip's description's MIME types and keeps them, base64, in its extras, with
-a nonce of the copy that tells its clip from another's. A clip crosses Binder,
+made from their format id (`org.be3.clip.blocks`); Android lists them among the
+clip's description's MIME types and keeps them, base64, in its extras, with a
+nonce of the copy that tells its clip from another's. A clip crosses Binder,
 whose transactions stop near 1 MB, so text and extras share a budget of UTF-16
 units: the text has first claim, beyond which it goes there cut short with a
 notice (`clip::cut_short`), and formats that would overrun what it leaves are
 left out (`clip::fitting`); both stay whole in the held clip, which answers
-pastes in the program until the clipboard changes even when nothing could be
-put there
-(`beui-platform-android/src/clipboard.rs`, written without an emulator: only
-its compiling is checked). All of them hold an item's
-`ClipItem::stored` bytes, refs and all. Elsewhere the plain text on the
-clipboard is compared with the text written, as beui's HTML core does too
-(`page::copy` and `page::held`): a `paste` event on a node answers from the
-held clip when its text matches. On the system clipboard a platform puts the
+pastes in the program until the clipboard changes even when nothing could be put
+there (`beui-platform-android/src/clipboard.rs`, written without an emulator:
+only its compiling is checked). An image is on Android's clipboard as a URI
+another app serves: a paste that takes a PNG reads it on a thread of its own
+(`BeuiImages`), decoding any other kind to one, a moving one to its first
+picture. The keyboard's own images (stickers, screenshots: `commitContent`) come
+the same way, as an `Input::Paste`; it is told it may offer them while the
+window's `pastes` hold a PNG. One that nothing takes, too large
+(`clip::MOST_IMAGE_BYTES`) or unreadable is told in a Toast
+(`clip::ImageUnpasted`). Only a paste reads the clipboard: Android tells the
+person of each read, so nothing looks there to decide what a menu shows. All of
+them hold an item's `ClipItem::stored` bytes, refs and all. Elsewhere the plain
+text on the clipboard is compared with the text written, as beui's HTML core
+does too (`page::copy` and `page::held`): a `paste` event on a node answers from
+the held clip when its text matches. On the system clipboard a platform puts the
 plain text and the PNG together where it can: X11 (and Wayland, through
 XWayland) by owning the CLIPBOARD selection from a thread of its own
 (`beui-platform-winit/src/clipboard/x11.rs`, INCR for large data, handing the
