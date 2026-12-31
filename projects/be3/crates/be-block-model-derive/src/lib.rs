@@ -250,10 +250,10 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                 fn examples(depth: u32) -> ::std::vec::Vec<Self> {
                     let _ = depth;
                     s::examples_within(|| {
-                        ::std::vec![Self {
+                        ::std::vec![::be_block_model::schema::as_read(Self {
                             #(#idents: ::be_block_model::schema::example::<#types>(depth),)*
                             #example_unknown
-                        }]
+                        })]
                     })
                 }
             }
