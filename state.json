@@ -1,16 +1,14 @@
 {
-  "version": 1,
+  "version": 2,
   "next_task": 3,
   "next_batch": 2,
   "members": {
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "inbox": 1049,
       "waiting": true
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "inbox": 1048,
       "waiting": true
     }
   },
@@ -68,5 +66,6 @@
     "looked": 1798753044
   },
   "search": null,
-  "landed": []
+  "landed": [],
+  "inbox": 1048
 }
