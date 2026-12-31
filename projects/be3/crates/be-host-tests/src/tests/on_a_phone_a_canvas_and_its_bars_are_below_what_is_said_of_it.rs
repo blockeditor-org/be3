@@ -25,7 +25,7 @@ fn on_a_phone_a_canvas_and_its_bars_are_below_what_is_said_of_it() {
     host.gone("Tab \"Canvas\"");
     host.become_a_phone("390x844");
     host.click("Label value=\" Canvas \"");
-    host.click("#text.embed.open");
+    host.click("#text.embed.0.open");
     host.wait("#infinite-canvas.dock");
     host.pause(600);
     host.snapshot("on_a_phone_a_canvas_and_its_bars_are_below_what_is_said_of_it");

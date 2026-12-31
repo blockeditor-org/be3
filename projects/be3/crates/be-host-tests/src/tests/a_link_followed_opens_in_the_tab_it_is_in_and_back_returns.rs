@@ -14,9 +14,9 @@ fn open_tabs(host: &mut HostTest) -> Vec<String> {
 /// Presses the link to Source in Notes and opens it.
 fn follow(host: &mut HostTest) {
     host.click("Label value=\" Source \"");
-    host.click("#text.embed.open");
+    host.click("#text.embed.0.open");
     host.pause(600);
-    host.gone("#text.embed.open");
+    host.gone("#text.embed.0.open");
 }
 
 /// Notes names Source, which is closed, then in the same tab, then in a tab of its own; each time

@@ -23,6 +23,9 @@ fn a_picture_in_a_text_shows_alone_and_its_line_while_the_caret_is_in_it() {
     let above = shown(&editor).rect;
     editor.key(Key::ArrowDown, Modifiers::NONE);
     editor.run();
+    assert_eq!(shown(&editor).rect, above, "the caret stops at it");
+    editor.key(Key::ArrowRight, Modifiers::NONE);
+    editor.run();
     let within = shown(&editor).rect;
     assert!(
         within.min.y > above.min.y + 15.0,

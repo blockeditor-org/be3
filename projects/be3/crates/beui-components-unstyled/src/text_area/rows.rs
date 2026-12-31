@@ -96,20 +96,22 @@ pub struct TextWidget {
     pub icon: Option<beui_view::types::icons::Glyph>,
     pub italic: bool,
     pub broken: bool,
-    pub place: WidgetPlace,
+    /// Stands in place of its line, whose text shows above it only while the caret is in it, rather
+    /// than in the line, in place of its bytes. The area's `block` draws it, which sizes itself in
+    /// the room its line has. In a code block the line stays as it is written.
+    pub block: bool,
 }
 
-/// Where a widget is shown. The area's `block` draws one that is not `Inline`, which sizes itself in
-/// the room its line has.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum WidgetPlace {
-    /// In the line, in place of its bytes.
-    #[default]
-    Inline,
-    /// Below its line.
-    Below,
-    /// In place of its line, whose text shows above it only while the caret is in it.
-    Instead,
+/// The widget that stands in place of `line`, which looks as `look` says.
+pub(super) fn block_in(
+    widgets: &[TextWidget],
+    line: Range<usize>,
+    look: &LineLook,
+) -> Option<usize> {
+    let within =
+        |widget: &TextWidget| line.start <= widget.range.start && widget.range.end <= line.end;
+    let block = |widget: &TextWidget| widget.block && within(widget);
+    widgets.iter().position(block).filter(|_| !look.code_block)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -240,10 +242,8 @@ pub struct Row {
     pub segments: Vec<Segment>,
     pub inline: Vec<InlineItem>,
     pub line_height: f32,
-    /// The widget its line shows as a block.
+    /// The widget that stands in place of the line's text (`TextWidget::block`).
     pub block: Option<usize>,
-    /// That one is shown in place of the line's text (`WidgetPlace::Instead`).
-    pub instead: bool,
     pub look: LineLook,
     pub hang: usize,
     pub outdent: f32,
@@ -820,6 +820,11 @@ pub fn build_row(inputs: &RowInputs, line: LineRange) -> Row {
         false => highlight.line_look(start),
     };
     builder.row.look = look.shifted(-(start as isize));
+    if !options.mask {
+        builder.row.block = block_in(inputs.widgets, start..end, &look);
+    }
+    // A block in code is written out.
+    let drawn = |widget: &TextWidget| !(widget.block && look.code_block);
     let mut marker = look.marker.start.clamp(start, end)..look.marker.end.clamp(start, end);
     let mut marked = look.list.is_some() || !marker.is_empty();
     // A code line's prefix and marker take its code's monospace, so they make it no taller.
@@ -889,16 +894,11 @@ pub fn build_row(inputs: &RowInputs, line: LineRange) -> Row {
             underline: base.underline || composed(index),
             ..base
         };
-        if let Some((widget_index, widget)) = inputs
-            .widgets
-            .iter()
-            .enumerate()
-            .find(|(_, widget)| widget.range.start == index && widget.range.end <= end)
+        if let Some((widget_index, widget)) =
+            inputs.widgets.iter().enumerate().find(|(_, widget)| {
+                widget.range.start == index && widget.range.end <= end && drawn(widget)
+            })
         {
-            if widget.place != WidgetPlace::Inline {
-                builder.row.block = Some(widget_index);
-                builder.row.instead = widget.place == WidgetPlace::Instead;
-            }
             let label = widget_label(widget);
             builder.inline(
                 Inline::Widget(widget_index),
@@ -956,7 +956,7 @@ pub fn build_row(inputs: &RowInputs, line: LineRange) -> Row {
                 || inputs
                     .widgets
                     .iter()
-                    .any(|widget| widget.range.start == stop)
+                    .any(|widget| widget.range.start == stop && drawn(widget))
                 || style_at(stop) != style
                 || (formats.is_some() && bytes[stop..end].starts_with(VOID.as_bytes()))
                 || (invisibles && control_marker(bytes[stop]).is_some())

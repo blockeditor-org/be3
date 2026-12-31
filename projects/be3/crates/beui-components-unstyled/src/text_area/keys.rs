@@ -7,7 +7,8 @@ use beui_view::reactive::*;
 use beui_view::types::input::apple_keys;
 use beui_view::types::{Key, KeyPress};
 
-use super::{Context, TextAreaState, selected_block, typed};
+use super::blocks::{move_across, move_by_row, stops_deleting};
+use super::{Context, TextAreaState, typed};
 
 pub(super) fn key(cx: &Context, press: KeyPress) -> bool {
     if !press.pressed {
@@ -80,7 +81,7 @@ fn command(cx: &Context, press: KeyPress) -> bool {
     let command = modifiers.ctrl;
     if press.key == Key::Enter
         && !command
-        && let Some(block) = (cx.widgets).with_untracked(|widgets| selected_block(state, widgets))
+        && let Some(block) = cx.selected_block()
     {
         cx.on_widget_open.call(block);
         return true;
@@ -107,14 +108,9 @@ fn command(cx: &Context, press: KeyPress) -> bool {
             false => MoveMode::Move,
         };
         match caret {
-            CaretKey::Across(direction, stop) => {
-                state.execute(EditorCommand::MoveCursorLeftRight {
-                    mode,
-                    direction,
-                    stop,
-                })
-            }
-            CaretKey::Row(direction) => state.move_by_row(
+            CaretKey::Across(direction, stop) => move_across(cx, direction, stop, mode),
+            CaretKey::Row(direction) => move_by_row(
+                cx,
                 direction,
                 match modifiers.shift {
                     true => VerticalMoveMode::Select,
@@ -150,13 +146,18 @@ fn command(cx: &Context, press: KeyPress) -> bool {
     }
 
     match press.key {
-        Key::Backspace | Key::Delete => state.execute(EditorCommand::Delete {
-            direction: match press.key {
+        Key::Backspace | Key::Delete => {
+            let direction = match press.key {
                 Key::Backspace => LRDirection::Left,
                 _ => LRDirection::Right,
-            },
-            stop: delete_stop(press, apple_keys()),
-        }),
+            };
+            if !stops_deleting(cx, direction) {
+                state.execute(EditorCommand::Delete {
+                    direction,
+                    stop: delete_stop(press, apple_keys()),
+                });
+            }
+        }
         Key::Enter if command => state.execute(EditorCommand::InsertLine(match modifiers.shift {
             true => UDDirection::Up,
             false => UDDirection::Down,

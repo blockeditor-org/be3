@@ -1,3 +1,5 @@
+use be_sdk_beui::beui::accesskit::Action;
+
 use super::*;
 
 #[test]
@@ -16,6 +18,23 @@ fn a_picture_in_a_text_opens_at_a_double_click_or_enter_and_by_its_open_button_f
         "a click selects it"
     );
     assert!(!editor.shown("text.embed.0.open"), "for a finger alone");
+    let described = |editor: &BeuiTest<TextRoot>| {
+        let document = editor.document();
+        let picture = document.find_test_id("text.embed.0");
+        let mut around = std::iter::successors(picture, |node| document.arena.parent(*node));
+        let figure = around.find_map(|node| document.accessibility.get(&node));
+        let figure = figure.expect("a screen reader is told of it");
+        assert_eq!(figure.label(), Some("Blue.png"));
+        (
+            figure.supports_action(Action::Click),
+            figure.is_selected() == Some(true),
+        )
+    };
+    assert_eq!(
+        described(&editor),
+        (true, true),
+        "it opens, and is selected"
+    );
     editor.key(Key::Enter, Modifiers::NONE);
     assert_eq!(opened(&mut editor), [LINKED]);
     let before = text(&editor);

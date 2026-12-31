@@ -94,10 +94,10 @@ pub use beui_components_unstyled::{
 };
 pub use beui_components_unstyled::{
     ChoiceItem, CollectionApi, CollectionEntryHandle, CollectionItem, CollectionOpen, Container,
-    DragPoint, Edge, Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes, MenuNote, MenuThen,
-    MouseActions, PointerLock, PointerLockHandle, PointerOver, Prose, ProseLine, RemoteTextCursor,
-    RowDrag, RowDrop, RowDrops, RowPlaces, ScrollAnchor, SliderScale, TextAreaState, TextWidget,
-    WidgetPlace, container_size, lay_out_prose, narrower_than,
+    DragPoint, Edge, Floating, LineSelection, MenuCaption, MenuGrid, MenuItem, MenuNodes, MenuNote,
+    MenuThen, MouseActions, PointerLock, PointerLockHandle, PointerOver, Prose, ProseLine,
+    RemoteTextCursor, RowDrag, RowDrop, RowDrops, RowPlaces, ScrollAnchor, SliderScale,
+    TextAreaState, TextWidget, container_size, lay_out_prose, narrower_than,
 };
 pub use beui_components_unstyled::{CommandPaletteItem, CommandPaletteItems};
 pub use beui_components_unstyled::{DialogDismissal, DialogLayout};

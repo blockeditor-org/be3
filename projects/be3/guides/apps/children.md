@@ -282,19 +282,6 @@ over its windows as layers of the same surface clipped to each
 
 ## Modes
 
-- **Passive** (default): the editor keeps every click. Promoting it to
-  `ChildMode::Active` (a double-click, an Edit button) hands it input; the
-  host takes that away on a click outside. Each promotion has the next serial of its
-  placer's, and the child's status names the one taken back, so
-  the placer can't go on believing that it is inside, whatever order the two hear of
-  each other in, and a click on a child taken back promotes it again. An Escape the placer does not
-  handle takes back only the frame the child took over, keeping it active and
-  the keyboard where it is. A promotion made during a
-  press that began over the child replays that press in the child from where
-  it went down (be-sdk-root's `handoff`, which also gives the child the keyboard and waits for
-  one that takes the frame to be drawn at its new size and, if it pans and zooms,
-  laid out with its new view, `frame-report.laid-view`); a press already
-  released is replayed only within half a second.
 - **Live**: the child is the whole of what the editor shows (the slide a
   presentation edits), live from placement, never taken away.
 - **InPlace**: live from placement but never takes the frame and draws no

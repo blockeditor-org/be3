@@ -1,6 +1,7 @@
 use crate::actions::action_scope;
 mod across;
 mod actions;
+mod blocks;
 mod completion;
 mod cursors;
 pub mod emoji;
@@ -55,6 +56,7 @@ use beui_view::types::{handle_center, handle_reached, on_handle, toolbar_anchor}
 
 use across::{Across, across};
 use beui_text_editor_core::TextFragment;
+use blocks::{extend_over_block, select_block, selected_block, stops_deleting};
 use completion::{Completions, Query, query};
 use cursors::{TextCursors, Told};
 use lines::{AllLines, RowModel, SingleLine};
@@ -74,7 +76,8 @@ use hooks::{Margin, Margins};
 pub use items::CheckColumn;
 use items::{ItemCopy, Items, LandingLine, grab, items};
 pub use lines::TextRuns;
-pub use rows::{Lettering, Prose, RowTable, TextTone, TextWidget, WidgetPlace};
+pub use rows::{Lettering, Prose, RowTable, TextTone, TextWidget};
+pub use state::LineSelection;
 pub use state::{Cursors, ProseLine, ScrollAnchor, TextAreaLayout, TextAreaState, lay_out_prose};
 
 /// How much shorter a view must get, in points, before the caret is kept in sight: less is
@@ -235,6 +238,8 @@ struct Surface {
     landed: StoredCell<Landed>,
     /// Hides the caret's handle, a while after a finger was last on it.
     fade: Timer,
+    /// A finger selected a block, which is nothing to type in: no keyboard comes up for it.
+    on_block: Signal<bool>,
     /// Asks for the toolbar once what it waits for is over: another tap, or the text's scrolling.
     ask: Timer,
     viewport: NodeRef,
@@ -316,6 +321,13 @@ impl AreaGeometry for Surface {
 impl VisualRows for Surface {
     fn caret_x(&self, index: usize) -> Option<f32> {
         let canvas = self.canvas_rect()?;
+        let line = self.line_of(index);
+        // The text it stands in shows nowhere, but what stands in its place is where that starts.
+        let hidden = self.entry(line)?.model.hidden.get_untracked();
+        let index = match hidden {
+            true => self.state.line_at(index).start,
+            false => index,
+        };
         let caret = self.caret_rect_at(index)?;
         Some((caret.min.x - canvas.min.x) / self.scale())
     }
@@ -348,17 +360,6 @@ fn caret_handle(state: TextAreaState, focused: Signal<bool>) -> Option<usize> {
         return None;
     }
     state.caret_indices().first().copied()
-}
-
-/// The widget shown as a block whose line is what is selected.
-fn selected_block(state: TextAreaState, widgets: &[TextWidget]) -> Option<usize> {
-    let ranges = state.selection_ranges();
-    let [selected] = ranges.as_slice() else {
-        return None;
-    };
-    widgets.iter().position(|widget| {
-        widget.place != WidgetPlace::Inline && *selected == state.line_at(widget.range.start)
-    })
 }
 
 /// A block that is selected has none: its line is selected whole.
@@ -439,6 +440,7 @@ impl Surface {
     fn row_step(&self, index: usize, direction: UDDirection, x: f32) -> Option<RowStep> {
         let line = self.line_of(index);
         let entry = self.entry(line)?;
+        let hides = |entry: &RowEntry| entry.model.hidden.get_untracked();
         let text = entry.text()?;
         let rows = text.lines();
         let display = entry.row().to_display(index);
@@ -448,7 +450,8 @@ impl Surface {
         let within = match direction {
             UDDirection::Up => current.checked_sub(1),
             UDDirection::Down => Some(current + 1).filter(|next| *next < rows.len()),
-        };
+        }
+        .filter(|_| !hides(&entry));
         let (entry, text, rows, target) = match within {
             Some(target) => (entry, text, rows, target),
             None => {
@@ -462,6 +465,19 @@ impl Surface {
                     return Some(RowStep::Edge);
                 };
                 let entry = self.entry(visible[next])?;
+                if hides(&entry) {
+                    // What stands in its place is one row, which a selection takes whole.
+                    let row = entry.row();
+                    let bytes = row.start..row.start + row.row.len;
+                    return Some(RowStep::Row {
+                        nearest: match direction {
+                            UDDirection::Up => bytes.start,
+                            UDDirection::Down => bytes.end,
+                        },
+                        bytes,
+                        wrapped_end: false,
+                    });
+                }
                 let text = entry.text()?;
                 let rows = text.lines();
                 let target = match direction {
@@ -613,7 +629,13 @@ impl Surface {
                 let byte = self.state.shown_at(position);
                 byte.and_then(|byte| self.in_content(byte))
             }
-            Reveal::Caret => self.caret_in_content(),
+            Reveal::Caret => {
+                let room = position.clear() - 2.0 * REVEAL_MARGIN.y;
+                let block = self.selected_block_in_content(room);
+                block
+                    .map(|rect| (rect, true))
+                    .or_else(|| self.caret_in_content())
+            }
         };
         let Some((rect, exact)) = place else {
             return;
@@ -1172,6 +1194,9 @@ fn press(cx: &Context, press: PointerPress) {
     cx.state.set_touch_mode(press.touch);
     cx.state.end_grab();
     let block = cx.block_at(press.pos);
+    if block.is_none() {
+        cx.on_block.set(false);
+    }
     if press.touch
         && let Some(handle) = cx.handle_at(press.pos)
         && (press.clicks < WORD_CLICKS || cx.on_handle(press.pos))
@@ -1184,8 +1209,10 @@ fn press(cx: &Context, press: PointerPress) {
     }
     if let Some(block) = block {
         // A finger may yet scroll: its tap or long press selects the block.
-        if !press.touch {
-            select_block(cx, block);
+        match press.touch {
+            true => {}
+            false if press.modifiers.shift => extend_over_block(cx, block),
+            false => select_block(cx, block),
         }
         return;
     }
@@ -1243,6 +1270,7 @@ fn tap(cx: &Context, press: PointerPress) {
     }
     if let Some(block) = block {
         cx.hide_toolbar();
+        cx.on_block.set(true);
         select_block(cx, block);
         return;
     }
@@ -1265,22 +1293,12 @@ fn tap(cx: &Context, press: PointerPress) {
     }
 }
 
-/// Selects the line of a widget shown as a block.
-fn select_block(cx: &Context, block: usize) {
-    let range = (cx.widgets).with_untracked(|widgets| Some(widgets.get(block)?.range.clone()));
-    let Some(range) = range else {
-        return;
-    };
-    cx.focused.set(true);
-    cx.state.select(cx.state.line_at(range.start));
-    cx.state.set_selecting(false);
-}
-
 fn hold(cx: &Context, press: PointerPress) {
     if !press.touch || cx.disabled.get_untracked() || cx.state.grab().is_some() {
         return;
     }
     if let Some(block) = cx.block_at(press.pos) {
+        cx.on_block.set(true);
         select_block(cx, block);
         cx.show_toolbar();
         return;
@@ -1605,6 +1623,13 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
                     text: &text,
                 }));
             typed(cx);
+            return;
+        }
+        ImeEvent::DeleteSurrounding {
+            before: 1..,
+            after: 0,
+        } if stops_deleting(cx, LRDirection::Left) => {
+            cx.state.reveal_cursor();
             return;
         }
         ImeEvent::DeleteSurrounding { before, after } => ImeCommand::DeleteSurrounding {
@@ -1985,6 +2010,7 @@ pub fn TextArea(
         keyboard: use_document_keyboard(),
         autoscroll,
         drag_on: DragOn::new(),
+        on_block: create_signal(false),
         grabbed: StoredCell::new(Pos2::ZERO),
         grip: StoredCell::new(None),
         carried,
@@ -2339,9 +2365,10 @@ fn Editing(field: Field) -> NodeId {
             ime={move || !locked.get()}
             caret=true
             masked={cx.masked}
-            keyboard={move || match keyboard_on_focus || typing_on.get() {
-                true => SoftKeyboard::OnFocus,
-                false => SoftKeyboard::OnPress,
+            keyboard={move || match () {
+                _ if cx.on_block.get() => SoftKeyboard::Held,
+                _ if keyboard_on_focus || typing_on.get() => SoftKeyboard::OnFocus,
+                _ => SoftKeyboard::OnPress,
             }}
             ime_cursor
             ime_text

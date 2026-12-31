@@ -53,7 +53,7 @@ fn folders_of_the_files_are_pages_gone_into_and_back_from() {
         host.wait("Pane \"Text\"");
         host.pause(600);
         host.click("Label value=\" Outer \"");
-        host.click("#text.embed.open");
+        host.click("#text.embed.0.open");
         lists_what_is_in(&mut host, "Outer");
         goes_up_to(&mut host, "Files");
         lists_what_is_in(&mut host, "files");

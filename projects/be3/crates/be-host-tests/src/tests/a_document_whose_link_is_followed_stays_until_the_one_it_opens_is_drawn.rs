@@ -20,11 +20,11 @@ fn a_document_whose_link_is_followed_stays_until_the_one_it_opens_is_drawn() {
     host.type_text(&format!("{url} "));
     host.synced();
     host.click("Label value=\" Canvas \"");
-    host.wait("#text.embed.open");
+    host.wait("#text.embed.0.open");
 
     host.run(&["step", "on"]);
     host.run(&["hold", "be3.infinite-canvas"]);
-    host.run(&["--no-settle", "click", "#text.embed.open"]);
+    host.run(&["--no-settle", "click", "#text.embed.0.open"]);
     host.wait("Tab \"Canvas +1\"");
     host.gone("#text.surface");
     host.record_frame();

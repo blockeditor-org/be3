@@ -115,8 +115,7 @@ impl Position {
                 core.position_index(cursor.pos.focus)?,
             ))
         })?;
-        let unplaced = state.inner().unplaced_caret.get();
-        let placed = (anchor, focus) != (unplaced, unplaced);
+        let placed = state.text.placed().get_untracked();
         Some(Self {
             line_start: Place::at(&bytes, scrolled.line_start),
             within: scrolled.within,
@@ -152,15 +151,15 @@ impl Position {
 /// Brings a caret nobody placed to the first line in view, if it is in none, as typing goes on where the
 /// person looks.
 pub(crate) fn bring_unplaced_caret_in_view(state: State) {
-    let unplaced = &state.inner().unplaced_caret;
-    let caret = unplaced.get();
-    if state.text.selection_ranges() != [caret..caret] {
+    if state.text.placed().get_untracked() {
         return;
     }
+    let Some(&caret) = state.text.caret_indices().first() else {
+        return;
+    };
     let layout = state.text.layout().get_untracked();
     if let Some(shown) = layout.in_view(caret).filter(|shown| *shown != caret) {
-        unplaced.set(shown);
-        state.text.select(shown..shown);
+        state.text.start_at(shown);
     }
 }
 

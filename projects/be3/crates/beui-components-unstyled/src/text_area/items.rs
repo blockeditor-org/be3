@@ -133,6 +133,11 @@ pub(super) fn grab(cx: Context, press: PointerPress) -> Option<Grabbed> {
             let row = window_rect(entry.geometry.get()?)?;
             let lines = entry.text()?.lines().into_iter();
             let right = lines.map(|line| line.rect.max.x).reduce(f32::max)?;
+            // Of one a block stands in place of, only its name is carried.
+            let right = match entry.model.hidden.get_untracked() {
+                true => row.min.x,
+                false => right,
+            };
             let words = Rect::from_min_max(row.min, Pos2::new(right, row.max.y));
             Some((*line, words))
         })
