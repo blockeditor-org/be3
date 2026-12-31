@@ -41,7 +41,7 @@ fn a_tabs_menu_gives_the_keyboard_back_to_what_had_it_as_it_closes() {
 
     // Without its other document the tab shows the one left, which goes on in its place.
     host.run(&["click", "Tab \"Two\"", "right"]);
-    host.click("MenuItem \"Close document\"");
+    host.click("#dock.tab.close");
     host.gone("Tab \"Two\"");
     host.type_text("one");
     host.wait("MultilineTextInput value=\"one\" focused");
