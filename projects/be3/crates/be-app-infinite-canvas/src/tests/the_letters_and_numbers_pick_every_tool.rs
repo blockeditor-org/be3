@@ -81,4 +81,22 @@ fn the_letters_and_numbers_pick_every_tool() {
         count,
         "Shift+V lassoes rather than draws"
     );
+    for (row, key) in [Key::E, Key::Zero].into_iter().enumerate() {
+        editor.key(Key::R, Modifiers::NONE);
+        editor.key(key, Modifiers::NONE);
+        let erased = origin + Vec2::new(30.0, 20.0 + 120.0 * row as f32);
+        editor.drag(erased - Vec2::new(50.0, 0.0), erased);
+        let left = entities(&editor).len();
+        assert_eq!(left, count - row - 1, "{key:?} picks the eraser");
+    }
+    editor.key(Key::Plus, Modifiers::CTRL);
+    editor.settle();
+    assert_ne!(editor.label("editor.zoom"), "100%");
+    editor.key(Key::Zero, Modifiers::CTRL);
+    editor.settle();
+    assert_eq!(
+        editor.label("editor.zoom"),
+        "100%",
+        "Ctrl+0 is the camera's"
+    );
 }

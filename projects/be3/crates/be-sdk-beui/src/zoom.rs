@@ -27,8 +27,6 @@ pub struct ZoomActions {
     pub zoom_out: Action,
     pub reset: Action,
     pub fit: Action,
-    /// Whether the editor has a fit (`camera`, `fit_with`), which `fit` runs.
-    pub fits: Memo<bool>,
     /// Of 100%.
     pub scale: Memo<f32>,
 }
@@ -62,7 +60,6 @@ pub(crate) fn register(editor: Editor, live: Memo<bool>) {
 fn actions(editor: Editor, camera: Camera, live: Memo<bool>) {
     let state = state(editor);
     let fit = state.fit;
-    let fits = create_memo(move || fit.with(Option::is_some));
     state.zoom.set(Some(ZoomActions {
         zoom_in: Action::new("editor.zoom-in", "Zoom in", move || camera.zoom(ZOOM_STEP))
             .glyph(ICON_ZOOM_IN)
@@ -85,9 +82,8 @@ fn actions(editor: Editor, camera: Camera, live: Memo<bool>) {
             }
         })
         .glyph(ICON_SCAN)
-        .enabled(create_memo(move || live.get() && fits.get()))
+        .enabled(live)
         .register(),
-        fits,
         scale: camera.zoomed(),
     }));
 }
@@ -141,8 +137,8 @@ const WIDEST: &str = "2444%";
 /// The widest it keeps room for where there is little.
 const WIDEST_NARROW: &str = "444%";
 
-/// The frame's zoom actions as a bar: out, the zoom (which resets it to 100%), in, and fit
-/// where the editor has one. Empty for an editor that is not pan-and-zoom.
+/// The frame's zoom actions as a bar: out, the zoom (which resets it to 100%), in, and fit.
+/// Empty for an editor that is not pan-and-zoom.
 #[component]
 pub fn ZoomBar(editor: Editor) -> NodeId {
     let actions = editor.zoom_actions();
@@ -185,13 +181,11 @@ pub fn ZoomBar(editor: Editor) -> NodeId {
                             action={zoom.zoom_in.clone()}
                             @test_id={"editor.zoom_in"}
                         />
-                        <Show value={zoom.fits}>
-                            <Button
-                                icon_only=true
-                                action={zoom.fit.clone()}
-                                @test_id={"editor.zoom_fit"}
-                            />
-                        </Show>
+                        <Button
+                            icon_only=true
+                            action={zoom.fit.clone()}
+                            @test_id={"editor.zoom_fit"}
+                        />
                     </DockBarSurface>
                 }
             }</Show>
