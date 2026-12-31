@@ -119,6 +119,15 @@ impl Editor {
         })
     }
 
+    /// Whether an edit of `block` is taken now, as far as is known of it.
+    pub fn can_edit(&self, block: Uuid) -> Live<bool> {
+        let host = self.host();
+        let graph = Rc::clone(&host.graph);
+        Live::new(host.told(), Subject::Info(block), move || {
+            graph.can_edit(block).unwrap_or_default()
+        })
+    }
+
     /// Whether the host failed to list something the editor watches, which it asks for again as
     /// `try_again` says so: read where what failed is shown, so that it offers to try again only
     /// where that helps.

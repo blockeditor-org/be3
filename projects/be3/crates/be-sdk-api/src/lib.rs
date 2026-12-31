@@ -3380,6 +3380,9 @@ pub mod blocks {
         pub parent: Option<BlockParent>,
         pub references: Vec<BlockId>,
         pub access: AccessLevel,
+        /// Edits of the block are refused for now though `access` would allow them, as ones made
+        /// here were discarded. It may still be shared.
+        pub edits_refused: bool,
         pub metadata: BlockMetadata,
         pub locked: bool,
         pub deleted: bool,

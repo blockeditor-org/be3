@@ -4109,7 +4109,7 @@ impl CanvasState {
             };
             let taken_from = match access.get().map(|blocks| blocks.get()) {
                 Some(Err(Pending::Loading)) => return,
-                Some(Ok(blocks)) if blocks.iter().any(|block| block.access.can_edit()) => {
+                Some(Ok(blocks)) if blocks.iter().any(|block| block.can_edit()) => {
                     let from = state.editor.content_signal::<CanvasContent>(paste.canvas);
                     if let Err(Pending::Loading) = from.read(|_| ()) {
                         return;

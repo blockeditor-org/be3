@@ -1266,7 +1266,7 @@ impl Inner {
             self.graph.get(&block),
         ) {
             (Some(host), _) => host.editable(),
-            (None, Some(info)) => info.access.can_edit(),
+            (None, Some(info)) => info.can_edit(),
             (None, None) => true,
         }
     }
@@ -2168,6 +2168,7 @@ impl ContentStore {
             parent: Some(parent),
             references: Vec::new(),
             access: be_sdk_api::AccessLevel::Manage,
+            edits_refused: false,
             metadata: be_sdk_api::BlockMetadata {
                 defined,
                 ..be_sdk_api::BlockMetadata::default()

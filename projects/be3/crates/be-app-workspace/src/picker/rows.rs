@@ -491,7 +491,7 @@ impl Listing<'_> {
             None => "New in Unfiled".to_owned(),
         };
         let takes = into.and_then(|into| self.picker.info(into));
-        if held.page.place.is_some() && takes.is_some_and(|folder| !folder.access.can_edit()) {
+        if held.page.place.is_some() && takes.is_some_and(|folder| !folder.can_edit()) {
             return Vec::new();
         }
         let typed = self.picker.typed();

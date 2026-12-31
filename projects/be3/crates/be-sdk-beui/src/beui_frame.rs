@@ -322,7 +322,7 @@ impl Watched {
     }
 
     fn can_edit(&self) -> bool {
-        self.info().is_none_or(|info| info.access.can_edit())
+        self.info().is_none_or(|info| info.can_edit())
     }
 
     fn can_manage(&self) -> bool {

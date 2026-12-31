@@ -1694,7 +1694,7 @@ impl Workspace {
     }
 
     pub fn can_edit(&self, id: Uuid) -> bool {
-        self.info(id).is_none_or(|info| info.access.can_edit())
+        self.info(id).is_none_or(|info| info.can_edit())
     }
 
     pub(crate) fn can_manage(&self, id: Uuid) -> bool {

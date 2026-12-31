@@ -3961,7 +3961,13 @@ pub(super) fn set_marked(shared: &Arc<Mutex<Shared>>, block: Uuid, marked: bool)
         false => held.marked.remove(&block),
     };
     if changed {
-        crate::changes::stale();
+        // Apps are told of it (`BlockInfo::edits_refused`), so they ask again.
+        held.graph.revision += 1;
+        crate::changes::post(crate::Changes {
+            graph: true,
+            stale: true,
+            ..crate::Changes::default()
+        });
         held.progressed += 1;
         held.touch(block);
         drop(held);

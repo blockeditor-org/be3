@@ -23,6 +23,8 @@ pub struct MenuBlock {
     /// It is listed in a block that only links to it: it lives elsewhere.
     pub is_reference: bool,
     pub access: AccessLevel,
+    /// Whether an edit of it is taken now (`BlockInfo::can_edit`).
+    pub can_edit: bool,
     /// It may be taken out of where it is listed: deleted, moved or cut.
     pub can_delete: bool,
 }
@@ -30,7 +32,7 @@ pub struct MenuBlock {
 impl MenuBlock {
     /// Whether it may be taken out of where it is listed and put elsewhere: moved or cut.
     pub fn can_move(&self) -> bool {
-        self.access.can_edit() && self.can_delete
+        self.can_edit && self.can_delete
     }
 
     fn is_in(&self, container: Uuid) -> bool {

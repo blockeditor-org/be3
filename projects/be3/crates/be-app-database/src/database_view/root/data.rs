@@ -223,7 +223,7 @@ impl ViewData {
             Kept::Table(_) => view_read_only,
             Kept::Block(_) => create_memo(move || {
                 let table = database_id.get();
-                !table.is_some_and(|table| editor.access(table).get().can_edit())
+                !table.is_some_and(|table| editor.can_edit(table).get())
             }),
         };
         let sharing_prefix = keep_registered(editor, database_id, prefix, table_read_only);
@@ -1072,7 +1072,7 @@ fn keep_registered(
                 };
                 let owner = untrack(|| nearest.get().map(|set| set.owner));
                 if registered.unwrap_or_default() != wanted
-                    && owner.is_some_and(|owner| editor.access(owner).get().can_edit())
+                    && owner.is_some_and(|owner| editor.can_edit(owner).get())
                 {
                     untrack(|| held.operate(PrefixRegistry::register(database, Some(&wanted))));
                 }
