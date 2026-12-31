@@ -406,13 +406,14 @@ takes the pointer over, cancelling the press, and carries it from there over
 any editor, drawing the label beside the pointer except over the editor it
 came from, which draws it itself. Once it is carried no more the host says so
 (`surface-event.drag-ended`), and whether another editor took it, or the root's
-dock, which may have the session open it. The editor may take back what it dragged, when that is gone. If it can be
-opened, the editor numbers it (`drag-start.opens`) and asks for it under that
-number (`open-request.lifted`) as soon as it is lifted, before it leaves the view,
-so that the session's dock knows its tab once it does; and says when it is let go
-of, but where the session opens it. The root's dock then has places for its tab, at the
-edges of panes and among the tabs of their bars, ahead of the editors there: dropped
-on one, the tab moves there or, if it is not open, its place is kept until the
+dock, which may have the session open it. The editor may take back what it
+dragged, when that is gone. If it can be opened, the editor numbers it
+(`drag-start.opens`) and asks for it under that number (`open-request.lifted`)
+as soon as it is lifted, before it leaves the view, so that the session's dock
+knows its tab once it does; and says when it is let go of, but where the
+session opens it. The root's dock then has places for its tab, at the edges of
+panes and among the tabs of their bars, ahead of the editors there: dropped on
+one, the tab moves there or, if it is not open, its place is kept until the
 owner's declaration has it, or has neither it nor what was lifted.
 
 An editor instance may ask the host to act on one of the blocks it draws: to

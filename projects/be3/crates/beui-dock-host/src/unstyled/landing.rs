@@ -31,11 +31,20 @@ impl State {
         }
     }
 
-    pub(super) fn carry_lifted(&self, lifted: u64) -> Option<Carry> {
-        let tab = self.lifted.with_untracked(|held| {
+    fn lifted_tab(&self, lifted: u64) -> Option<TabId> {
+        self.lifted.with_untracked(|held| {
             let mut held = held.iter();
             held.find(|held| held.lifted == lifted).map(|held| held.tab)
-        })?;
+        })
+    }
+
+    pub(super) fn asks_for(&self, lifted: u64) -> bool {
+        let landing = self.landing.get_untracked();
+        landing.is_some_and(|landing| self.lifted_tab(lifted) == Some(landing.tab))
+    }
+
+    pub(super) fn carry_lifted(&self, lifted: u64) -> Option<Carry> {
+        let tab = self.lifted_tab(lifted)?;
         let entry = self.state.with_untracked(|state| state.document_of(tab));
         let entry = entry.unwrap_or(Entry::Tab(tab));
         Some(Carry::new(self.carry(DockDragged::Lifted(entry))).item(Rect::ZERO))
