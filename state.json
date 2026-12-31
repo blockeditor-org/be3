@@ -11,7 +11,7 @@
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
       "inbox": 1048,
-      "waiting": true
+      "waiting": false
     }
   },
   "tasks": [
@@ -23,15 +23,15 @@
       "builder": "one",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798750355,
+      "stage": "submitted",
+      "since": 1798750873,
       "review": {
         "commit": "307615d75a8a166c0420927044d2e7f348994829",
         "passed": true,
         "notes": "Reviewed 307615d7 on top of cf4ecfb8, by reading only: nothing was built or run.\n\nNothing left that must be fixed. The stamp is now removed by the directory's whole name, so an interrupted `X-KEY.PID` no longer takes the stamp of `X-KEY`. The test would catch that coming back: `two` would be unpacked again through `two-KEY.<the test's id>`, which is its `unpacking` directory, so `assert!(unpacking.is_dir())` would fail. (The new assertion on `two`'s stamp alone would not, as unpacking again writes the stamp anew.) Running programs are now matched by the directory's resolved path, so a symlinked `target` is safe, and the test stops its `sleep` before asserting what was kept.\n\nSuggestion, not blocking:\n- The short gap remains between a directory being unpacked and its program starting, in which another launch can remove it. The program then fails to start and a second launch unpacks it again."
       },
-      "commit": null,
-      "report": "",
+      "commit": "307615d75a8a166c0420927044d2e7f348994829",
+      "report": "Unpacking a program (:dev, buck2 run) now removes the folders in target/apps that no process runs from, in be-host-archive, instead of only documenting that they pile up. An archive's path holds a hash of its content, so there was a new folder for each changed build, not only for each configuration.\n\nTests: //projects/be3/crates/be-host-archive:test, 4 passed, one of them new; clippy clean; rustfmt applied. By hand, on the first commit (cf4ecfb8), not repeated after the review fix: with be-host :dev for two sets of apps at once, the first folder stayed while its host ran and was removed at the next start after it stopped.\n\nLeft undone: folders are only removed where /proc exists (Linux). Switching between two programs unpacks the other again each time. Two launches within the same moment can remove a folder just before its program starts; that launch then fails and a second one works.\n\nNoticed:\n- native.md named the folder dev-app-*, which is now dev-host*; fixed.\n- The parallel agents' protocol says to apply formatting but not how: rustfmt is not installed for the pinned toolchain on a fresh machine (rustup component add rustfmt fixes it).\n- ./scripts/test be_host_archive finds nothing, as a crate's name is not part of a test's name; the target has to be given.\n- Subscribing to the inbox also delivers harness guidance to watch the pull request's CI and schedule check-ins, which contradicts the protocol. I followed the protocol.",
       "returned": null
     },
     {
