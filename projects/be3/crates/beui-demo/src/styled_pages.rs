@@ -85,7 +85,7 @@ const STAGE_CARDS: [(f32, f32, f32, f32, &str); 4] = [
 const STAGE_ZOOM_STEP: f32 = 1.3;
 const STAGE_LABEL_SIZE: f32 = 15.0;
 const STAGE_PADDING: Space = Space::Md;
-const EDITOR_TEXT: &str = "# Notes\n\nA **multiline** editor with a gutter, wrapping and `markdown`\nstyling.\n\n- [x] click a checkbox\n- [ ] press Ctrl+F to find\n- [ ] type :smile to pick an emoji\n";
+const EDITOR_TEXT: &str = "# Notes\n\nA **multiline** editor with a gutter, wrapping and `markdown`\nstyling.\n\n- [x] click a checkbox\n- [ ] press Ctrl+F to find\n- [ ] type :smile to pick an emoji\n- [ ] drag a box or a bullet to move an item\n  - what is under it goes along\n";
 const TREE_NODES: [(&str, usize); 9] = [
     ("Project", 0),
     ("src", 1),

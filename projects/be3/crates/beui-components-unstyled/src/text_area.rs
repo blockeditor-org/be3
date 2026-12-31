@@ -6,6 +6,7 @@ mod cursors;
 pub mod emoji;
 pub mod geometry;
 pub mod hooks;
+mod items;
 pub mod keys;
 mod lines;
 pub mod rows;
@@ -29,6 +30,7 @@ use beui_text_editor_core::{
 
 use crate::scroll::{Scroll, ScrollHandle, ScrollViewport};
 use crate::secrets::Copies;
+use beui_view::drag::Carry;
 use beui_view::primitives::*;
 use beui_view::reactive::ImeCursor;
 use beui_view::reactive::NodeId;
@@ -45,6 +47,7 @@ use beui_view::types::{Area, Claim, SoftKeyboard};
 
 use crate::drag_on::{DragOn, WORD_CLICKS};
 use crate::text_menu::copied_lately;
+use crate::{Carried, DragSource};
 use beui_view::types::input::MULTI_CLICK_DELAY;
 use beui_view::types::{CursorIcon, ImeEvent, ImeText, Key, KeyPhase, KeyPress, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2};
@@ -68,6 +71,8 @@ pub use hooks::{
     TextRowHandle, TextSelection, TextWidgetHandle,
 };
 use hooks::{Margin, Margins};
+pub use items::CheckColumn;
+use items::{ItemCopy, Items, LandingLine, grab, items};
 pub use lines::TextRuns;
 pub use rows::{Lettering, Prose, RowTable, TextTone, TextWidget};
 pub use state::{Cursors, ProseLine, ScrollAnchor, TextAreaLayout, TextAreaState};
@@ -220,6 +225,14 @@ struct Surface {
     drag_on: DragOn,
     /// Whether a widget of the text took the last press.
     in_widget: StoredCell<bool>,
+    /// Where the last press went down.
+    grabbed: StoredCell<Pos2>,
+    /// What a press on a task's box carries its item by.
+    grip: StoredCell<Option<Carried>>,
+    /// What the copy of a carried item is drawn on.
+    carried: Option<RenderFn<NodeId, NodeId>>,
+    /// The item that is carried, in a text of many lines.
+    items: Option<Items>,
     /// What the text was as a finger landed on it.
     landed: StoredCell<Landed>,
     /// Hides the caret's handle, a while after a finger was last on it.
@@ -1098,6 +1111,7 @@ fn press(cx: &Context, press: PointerPress) {
     if cx.disabled.get_untracked() {
         return;
     }
+    cx.grabbed.set(press.pos);
     // One the person was at: not while they were in a widget of the text.
     let at_caret = !cx.in_widget.replace(false) && cx.focused.get_untracked();
     let caret = cx.caret().filter(|_| at_caret);
@@ -1107,7 +1121,10 @@ fn press(cx: &Context, press: PointerPress) {
     });
     cx.ask.stop();
     cx.fade.stop();
-    cx.focused.set(true);
+    // A finger may yet scroll: a tap or a hold gives the text the focus.
+    if !press.touch {
+        cx.focused.set(true);
+    }
     cx.state.set_touch_mode(press.touch);
     cx.state.end_grab();
     let block = cx.block_at(press.pos);
@@ -1219,6 +1236,7 @@ fn hold(cx: &Context, press: PointerPress) {
     if press_widget(cx, press) {
         return;
     }
+    cx.focused.set(true);
     let inside = cx
         .hit(press.pos)
         .is_some_and(|target| cx.state.selection_contains(target));
@@ -1601,7 +1619,8 @@ pub struct TextAreaScrollHandle {
 
 /// Beyond the usual editing keys: Ctrl or Alt with Left/Right and
 /// Backspace/Delete go by a word; Alt+Up/Down grow and shrink the selection by
-/// syntax node; Ctrl+Alt+Up/Down add a cursor above or below; Ctrl+Enter and
+/// syntax node; Alt+Shift+Up/Down move the lines, or an item of a list with all
+/// under it; Ctrl+Alt+Up/Down add a cursor above or below; Ctrl+Enter and
 /// Ctrl+Shift+Enter insert a line below or above; Ctrl+Shift+Z and Ctrl+Y redo.
 /// Tab and Shift+Tab indent and outdent; Escape then Tab or Shift+Tab moves the
 /// focus out instead. Find (Ctrl+F), Find and replace (Ctrl+H), the next and
@@ -1648,6 +1667,10 @@ pub fn TextArea(
     #[prop(default = None)] prose: Prop<Option<Prose>>,
     /// The scroll its text moves in, else one that shows nothing of itself.
     scroll: Option<RenderFn<TextAreaScrollHandle, NodeId>>,
+    /// The line that shows where a carried item of a list lands.
+    landing: Option<BuildFn<NodeId>>,
+    /// What the copy of one, which goes with the pointer, is drawn on.
+    carried: Option<RenderFn<NodeId, NodeId>>,
     accessibility: Option<Prop<Node>>,
     frame: Option<Render<NodeId, NodeId>>,
     block: Option<RenderFn<usize, NodeId>>,
@@ -1875,6 +1898,7 @@ pub fn TextArea(
         <Frame width=caret_width />
     };
 
+    let context = StoredCell::new(None::<Context>);
     let cx = Surface {
         state,
         single_line,
@@ -1910,6 +1934,10 @@ pub fn TextArea(
         autoscroll,
         drag_on: DragOn::new(),
         in_widget: StoredCell::new(false),
+        grabbed: StoredCell::new(Pos2::ZERO),
+        grip: StoredCell::new(None),
+        carried,
+        items: (!single_line).then(|| items(state, context)),
         landed: StoredCell::new(Landed::default()),
         fade: create_timer(move || {
             state.set_caret_handle(false);
@@ -1947,6 +1975,7 @@ pub fn TextArea(
         on_submit,
     };
     state.publish_layout(TextAreaLayout::new(Rc::new(cx)));
+    context.set(Some(cx));
     keep_toolbar_placed(cx);
 
     if single_line {
@@ -2122,6 +2151,9 @@ pub fn TextArea(
                                         })}
                                     </Frame>
                                 </CanvasItem>
+                                {cx.items.zip(landing).map(|(items, face)| view! {
+                                    <LandingLine items face />
+                                })}
                             </Canvas>
                         </ListItem>
                     },
@@ -2214,10 +2246,33 @@ fn Editing(field: Field) -> NodeId {
         .on_drag(move |event: PointerPress| extend(&cx, event))
         .repeat(autoscroll)
         .press(press.on_pressed_change(move |active: bool| release(&cx, active)));
+    // A document's lists are carried by their markers.
+    let carry = move |press: PointerPress| {
+        let item = grab(cx, press)?;
+        let (lifted, rect) = (item.lifted, item.rect);
+        let copy = move || {
+            view! {
+                <ItemCopy cx lifted shown={item.shown.clone()} width={item.width} />
+            }
+        };
+        Some(Carry::new(lifted).preview(copy).item(rect))
+    };
+    let carries = || {
+        DragSource::new(carry)
+            .lifts_on_long_press(true)
+            .lifts_by_keys(false)
+    };
+    let source = (!single_line).then(|| carries().node(field_node).drag(gesture).build());
+    let grip = (!single_line).then(|| carries().build());
+    cx.grip.set(grip);
+    let on_pointer = match source {
+        Some(source) => source.on_pointer(),
+        None => gesture.on_pointer(),
+    };
     view! {
         <Interactive
             presses={gesture.presses()}
-            on_pointer={gesture.on_pointer()}
+            on_pointer
             @node_ref=&field_node
             focusable=true
             focused
@@ -2264,9 +2319,15 @@ fn Editing(field: Field) -> NodeId {
         >
             {{
                 match single_line {
-                    false => view! {
-                        <AllLines cx={cx} />
-                    },
+                    false => {
+                        let mut lines = view! {
+                            <AllLines cx={cx} />
+                        };
+                        for carried in [source, grip].into_iter().flatten() {
+                            lines = carried.face(lines);
+                        }
+                        lines
+                    }
                     true => {
                         let field = view! {
                             <FieldFrame @node_ref=&inner size>
@@ -2293,13 +2354,12 @@ fn FieldFrame(size: Signal<Vec2>, children: Child) -> NodeId {
     built
 }
 
-/// The area's own cursor. A checkbox marker's hook draws its own control, which shows its
-/// pointing hand and takes a mouse's clicks over exactly its rect; the rest of the marker's column
-/// is text to a mouse, so it is not treated as part of the checkbox here.
+/// The area's own cursor. A task's box shows its own (`CheckColumn`).
 fn hover_cursor(cx: &Context, pos: Pos2) -> CursorIcon {
-    match cx.fold_at(pos).is_some() {
-        true => CursorIcon::PointingHand,
-        false => CursorIcon::Text,
+    match () {
+        _ if cx.fold_at(pos).is_some() => CursorIcon::PointingHand,
+        _ if !cx.locked.get_untracked() && cx.marker_at(pos).is_some() => CursorIcon::Grab,
+        _ => CursorIcon::Text,
     }
 }
 

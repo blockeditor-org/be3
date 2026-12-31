@@ -1299,6 +1299,11 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                 let point = session.drag_point(modifiers);
                 doc.lend(|| drags.track(point, &drag_order));
             }
+            // What carried something pressed nothing.
+            let carried = doc
+                .drags
+                .as_ref()
+                .is_some_and(|drags| !drags.lifts(session.pointer));
             // Its owners hear the release innermost first, as the browser's click bubbles: an
             // owner inside another (a menu button in a toolbar's grip) is done with the press
             // before the one around it lets go of it.
@@ -1314,6 +1319,7 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
             }
             if session.kind.settles
                 && !cancelled
+                && !carried
                 && doc.input().focused() == focused
                 // The focus stays where it moved since the press began, which presses what it
                 // landed on if that is where it is: a view handed the keyboard by a tap focuses
@@ -1609,6 +1615,10 @@ fn cancel_primary(
     session.dragged = true;
     session.long_press = None;
     session.drag_target = None;
+    // What it carried is put down now, not as it lifts.
+    if let Some(drags) = doc.drags.clone() {
+        doc.lend(|| drags.release(session.pointer, true, &drag_order));
+    }
 }
 
 fn tell_hold(

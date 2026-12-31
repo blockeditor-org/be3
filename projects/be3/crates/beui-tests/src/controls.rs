@@ -282,6 +282,27 @@ pub fn TextAreaFixture() -> NodeId {
     }
 }
 
+/// A list whose items are carried by their markers.
+#[component]
+pub fn ListItemsFixture() -> NodeId {
+    let document = std::sync::Arc::new(TextBuffer::new("- one\n- two\n  - under\n- three\n"));
+    let state = TextAreaState::new(document);
+    state.execute(EditorCommand::SetLanguage(TextLanguage::Markdown));
+    let content = state.content();
+    let report = create_memo(move || {
+        content.track();
+        format!("List {:?}", String::from_utf8_lossy(&state.bytes()))
+    });
+    view! {
+        <List spacing=Space::Md>
+            <Frame width=Size::Custom(240.0) height=Size::Custom(160.0)>
+                <TextArea state line_numbers=false find=false @test_id="list_items.text" />
+            </Frame>
+            <Text>{report}</Text>
+        </List>
+    }
+}
+
 /// A text in a layer whose place in the tree is in a scroll far smaller than the layer: a menu over
 /// the text is cut by nothing around the layer.
 #[component]

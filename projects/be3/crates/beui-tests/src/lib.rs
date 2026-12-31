@@ -256,6 +256,9 @@ pub fn Fixture(name: String) -> Root {
         "swipe_row" => view! {
             <rows::SwipeRowFixture />
         },
+        "list_items" => view! {
+            <controls::ListItemsFixture />
+        },
         "layered_text" => view! {
             <controls::LayeredTextFixture />
         },

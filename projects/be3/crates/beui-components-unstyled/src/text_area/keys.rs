@@ -190,6 +190,10 @@ pub fn caret_key(press: KeyPress, apple: bool) -> Option<CaretKey> {
         Some(CaretKey::Across(direction, stop))
     };
     let vertical = |direction: UDDirection| {
+        // They move the lines (`actions`).
+        if modifiers.alt && modifiers.shift && !modifiers.ctrl {
+            return None;
+        }
         Some(if modifiers.alt && modifiers.ctrl {
             CaretKey::Duplicate(direction)
         } else if apple && modifiers.ctrl {
