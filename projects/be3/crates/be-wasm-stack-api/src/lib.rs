@@ -262,8 +262,6 @@ pub mod types {
     pub struct SigningIn {
         /// The browser sign-in, once the server gave one.
         pub browser: Option<BrowserSignIn>,
-        /// Why the server cannot answer it for now, though it goes on.
-        pub waits: Option<ServerError>,
     }
 
     /// A new account on the server at `url`, which the person signs in to in

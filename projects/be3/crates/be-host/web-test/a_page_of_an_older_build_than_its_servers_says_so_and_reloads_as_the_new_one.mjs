@@ -43,21 +43,34 @@ export default async function (test) {
     await drive("wait", "Soup and bread");
     await drive("wait", reload);
 
-    await test.context.unroute("**/build-info.json", older);
-    // Typed just before, which it saves first: the browser has nothing to ask about.
-    await press("#text.surface");
-    await drive("key", "ctrl+End");
-    await drive("type", " and wine");
     const asked = [];
     test.page.on("dialog", async (dialog) => {
         asked.push(dialog.type());
         await dialog.accept();
     });
-    const loaded = test.page.waitForEvent("load");
-    // The page may go before it answers.
-    await Promise.all([loaded, test.drive("click", reload).catch(() => {})]);
+    const reloads = async () => {
+        const loaded = test.page.waitForEvent("load");
+        // The page may go before it answers.
+        await Promise.all([loaded, test.drive("--no-settle", "click", reload).catch(() => {})]);
+    };
+    // What a slow disk keeps from being saved holds the page up for a moment, and the browser asks.
+    await press("#text.surface");
+    await drive("key", "ctrl+End");
+    await drive("store", "hold");
+    await drive("--no-settle", "type", " and salt");
+    await reloads();
+    if (asked.splice(0).length !== 1) throw new Error("a page with something unsaved went unasked");
+    await drive("wait", reload);
+    await drive("wait", "Soup and bread");
+
+    await test.context.unroute("**/build-info.json", older);
+    // Typed just before, which it saves first: the browser has nothing to ask about.
+    await press("#text.surface");
+    await drive("key", "ctrl+End");
+    await drive("type", " and wine");
+    await reloads();
     await test.until(() => test.drive("synced").then(() => true, () => false), "the page to sync once it is of the server's build");
     await drive("wait", "not", reload);
-    await drive("wait", "Soup and bread and wine");
+    await drive("wait", " and wine");
     if (asked.length > 0) throw new Error("the browser asked about what was typed");
 }

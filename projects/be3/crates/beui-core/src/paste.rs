@@ -128,8 +128,8 @@ impl Document {
     /// Gives `pasted` to the nearest taker of its format (`paste_takers`), else, as typing, to
     /// a focus that takes text.
     ///
-    /// One the document asked for goes nowhere if it moved the focus meanwhile, a dialog opening
-    /// say, with no press or key of the person's: it was for what had it.
+    /// One the document asked for goes nowhere if the focus moved meanwhile, by a press or a dialog
+    /// opening say: it was for what had it.
     pub(crate) fn paste_focused(&mut self, pasted: ClipItem) {
         if (self.input.paste_for.take()).is_some_and(|asked| asked != self.input.focused) {
             return;

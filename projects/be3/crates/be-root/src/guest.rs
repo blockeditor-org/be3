@@ -1438,6 +1438,12 @@ impl Root {
             ..CloseWait::default()
         };
         let (stops, unsaved) = (waits.stops.clone(), Rc::clone(&waits.unsaved));
+        let (late, redraws) = (Rc::clone(&waits.late), self.redraw.clone());
+        be_wasm_ops::guest::spawn(async move {
+            be_sdk_root::frame_after(CLOSE_WAIT).await;
+            late.set(true);
+            redraws.ask();
+        });
         *self.close_waits.borrow_mut() = Some(waits);
         let redraw = self.redraw.clone();
         be_wasm_ops::guest::spawn(async move {
@@ -1472,22 +1478,10 @@ impl Root {
         self.redraw.ask();
     }
 
-    /// Whether closing the host has waited for a while (`CLOSE_WAIT`).
+    /// Whether closing the host has waited for a while (`CLOSE_WAIT`), with someone to tell.
     fn late_to_close(&self) -> bool {
-        let waits = self.close_waits.borrow();
-        let asks = waits.as_ref().filter(|waits| !waits.stopping);
-        asks.is_some_and(|waits| {
-            let now = be_sdk_root::now();
-            let since = waits.since.get().unwrap_or(now);
-            waits.since.set(Some(since));
-            since + CLOSE_WAIT <= now
-        })
-    }
-
-    /// When on the frame clock its dialog says what closing the host waits for, if it is yet to.
-    fn close_wait_next(&self) -> Option<Duration> {
-        let shows = self.close_waits.borrow().as_ref()?.since.get()? + CLOSE_WAIT;
-        (shows > be_sdk_root::now()).then_some(shows)
+        (self.close_waits.borrow().as_ref())
+            .is_some_and(|waits| !waits.stopping && waits.late.get())
     }
 
     /// Waits to close the host no more, and asks nothing about it (`ask_close`): it does
@@ -1604,12 +1598,10 @@ impl Root {
             && view.stack.settings.is_some()
             && let Some(account) = view.stack.accounts.iter().find(|account| account.current)
         {
-            let added = (self.account_added.borrow_mut())
-                .take_if(|added| *added == account.key)
-                .is_some();
-            if MADE_HERE.take() || added {
+            let mut added = self.account_added.borrow_mut();
+            if added.take_if(|added| *added == account.key).is_some() {
                 // One on a server is there still if the browser drops it.
-                let tells = added && account.server.is_none();
+                let tells = account.server.is_none();
                 be_wasm_ops::guest::spawn(self.clone().keep_storage(tells));
             }
         }
@@ -2626,8 +2618,8 @@ fn secret_asker(
 struct CloseWait {
     /// Whether the system stops the host, so there is nobody to ask.
     stopping: bool,
-    /// The frame clock's time of the first frame since.
-    since: Cell<Option<Duration>>,
+    /// Whether it has waited for `CLOSE_WAIT`.
+    late: Rc<Cell<bool>>,
     /// Whether the host raised its window for it since it was last asked to close.
     raised: Cell<bool>,
     /// Whether anything is unsaved, once that is known, or an editor did not finish closing.
@@ -2636,7 +2628,8 @@ struct CloseWait {
     stops: Closing,
 }
 
-/// How long closing the host waits before the root says what for.
+/// How long closing the host waits before the root says what for, and starting it again for an
+/// update at most.
 const CLOSE_WAIT: Duration = Duration::from_secs(1);
 
 /// Rung once, as a dialog closes, waking whatever waits for it.
@@ -2671,20 +2664,8 @@ impl PartialEq for Held {
     }
 }
 
-thread_local! {
-    /// Whether the person made or joined an organization here since the browser was last asked to
-    /// keep this site's storage (`Root::show_core`).
-    static MADE_HERE: Cell<bool> = const { Cell::new(false) };
-}
-
 /// Asks its host's block stack to do `command`.
 fn ask_core(command: CoreCommand) {
-    if matches!(
-        command,
-        CoreCommand::CreateOrganization(_) | CoreCommand::JoinInvited
-    ) {
-        MADE_HERE.set(true);
-    }
     be_wasm_ops::guest::spawn(async move {
         // A host that cannot hear it has stopped, which the root hears from its frames.
         let _ = be_sdk_root::stack::reached(|stack| stack.ask_core(command)).await;
@@ -2737,8 +2718,7 @@ async fn reload() {
         let late = Closing::default();
         let ends = late.clone();
         be_wasm_ops::guest::spawn(async move {
-            let by = be_sdk_root::next_frame().await + CLOSE_WAIT;
-            while be_sdk_root::next_frame().await < by {}
+            be_sdk_root::frame_after(CLOSE_WAIT).await;
             ends.close();
         });
         let saved = async {
@@ -3260,7 +3240,6 @@ impl frames::exports::Guest for Root {
                 .chain(dock)
                 .chain(root.palette_next())
                 .chain(root.carried_next(&embedding))
-                .chain(root.close_wait_next())
                 .chain(root.arrival.next())
                 .chain(root.silence.next())
                 .chain(lock)
