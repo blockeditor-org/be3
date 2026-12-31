@@ -69,10 +69,7 @@ Freezing a root freezes all it holds, so they are more than their names say:
    `CanvasPoint`, `CanvasArea`, `CanvasStretch`, `CanvasBinding`, `CanvasGrid` and `CanvasPixel`, those of
    them that are left. `CanvasStyle`, `CanvasTextStyle`, `CanvasTransform` and `CanvasPathPoint` are not saved.
 
-   A test holds what changes old drawings with the same bytes: the text sizes behind S, M, L and XL, the
-   text inset, `BINDING_GAP`, dashes and arrowheads, the outline a stroke gets from its pressures, and the
-   hand-drawn lines a `seed` makes. The colours of the palette may improve, so no test holds them. The
-   units are written at the fields: a point is one at 100 % zoom, rotation is in radians, pressure 0 to 1
+   The units are written at the fields: a point is one at 100 % zoom, rotation is in radians, pressure 0 to 1
    with 0.5 for a mouse, and a pixel is sRGB with its alpha not multiplied in.
 
    These wait, as a frozen type takes them later: positions as `f64` (a field may widen), new shapes, fills
