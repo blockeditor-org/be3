@@ -702,6 +702,11 @@ impl DocumentEdit for Transaction<'_> {
         self.run(op);
     }
 
+    fn append(&mut self, insert: &[u8]) {
+        let op = self.visible().append(self.side.client(), insert.to_vec());
+        self.run(op);
+    }
+
     fn move_range(&mut self, range: Range<usize>, to: usize) {
         let op = self.visible().move_range(range, to);
         self.run(op);

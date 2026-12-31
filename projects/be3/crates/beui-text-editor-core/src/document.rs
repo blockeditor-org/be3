@@ -132,6 +132,9 @@ pub trait DocumentEdit {
 
     fn replace_atomically(&mut self, index: usize, delete: usize, insert: &[u8]);
 
+    /// Adds to the end of the text, after what others typed there meanwhile.
+    fn append(&mut self, insert: &[u8]);
+
     /// Moves `range` to before `to`, an index of the text as it is: it stays the same text, so
     /// positions in it, and what others type in it meanwhile, go along.
     fn move_range(&mut self, range: Range<usize>, to: usize);
@@ -532,6 +535,11 @@ impl DocumentEdit for BufferEdit<'_> {
             .state
             .text
             .replace(LOCAL, index..index + delete, insert.to_vec());
+        self.run(operation);
+    }
+
+    fn append(&mut self, insert: &[u8]) {
+        let operation = self.state.text.append(LOCAL, insert.to_vec());
         self.run(operation);
     }
 

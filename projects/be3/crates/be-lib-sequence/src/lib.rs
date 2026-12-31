@@ -94,6 +94,13 @@ pub enum SeqOp<T> {
         show: Vec<Span>,
         items: Vec<T>,
     },
+    /// Adds to the end of all there is when it applies: past what others put there meanwhile,
+    /// which an insert after the last element known would come before.
+    Append {
+        client: u64,
+        start: u64,
+        items: Vec<T>,
+    },
     /// Moves tombstones and concurrent inserts inside the range too. Ends out of order, or a
     /// destination inside the range, change nothing. Its undo is unconditional.
     Move {
@@ -393,6 +400,14 @@ impl<T: Clone> Sequence<T> {
         })
     }
 
+    pub fn append(&self, client: u64, items: Vec<T>) -> Option<SeqOp<T>> {
+        (client != LOADED && !items.is_empty()).then(|| SeqOp::Append {
+            client,
+            start: self.next_offset(client),
+            items,
+        })
+    }
+
     pub fn replace(&self, client: u64, range: Range<usize>, items: Vec<T>) -> Option<SeqOp<T>> {
         if client == LOADED {
             return None;
@@ -588,6 +603,11 @@ impl<T> Sequence<T> {
                 start,
                 items,
             } => !items.is_empty() && self.can_insert(*after, *client, *start),
+            SeqOp::Append {
+                client,
+                start,
+                items,
+            } => !items.is_empty() && self.can_insert(None, *client, *start),
             SeqOp::Delete { spans } => !self.placed().parts(spans, true).is_empty(),
             SeqOp::Undelete { spans, items } => {
                 Self::carries(spans, items) && !self.placed().parts(spans, false).is_empty()
@@ -626,6 +646,11 @@ impl<T> Sequence<T> {
                 start,
                 items,
                 ..
+            }
+            | SeqOp::Append {
+                client,
+                start,
+                items,
             } => {
                 let spans = vec![Span {
                     client: *client,
@@ -721,6 +746,14 @@ impl<T> Sequence<T> {
                 start,
                 items,
             } => self.add(*after, *client, *start, items, &mut splices)?,
+            SeqOp::Append {
+                client,
+                start,
+                items,
+            } => {
+                let after = self.placed().last();
+                self.add(after, *client, *start, items, &mut splices)?;
+            }
             SeqOp::Delete { spans } => self.set_visible(spans, false, &mut splices),
             SeqOp::Undelete { spans, items } => self.show(spans, items, &mut splices),
             SeqOp::Replace {
@@ -1336,6 +1369,15 @@ impl Places {
                 })
                 .collect(),
         )
+    }
+
+    fn last(&self) -> Option<Pos> {
+        let mut chunks = self.chunks.iter().rev();
+        let last = chunks.find_map(|chunk| chunk.fragments.last())?;
+        Some(Pos {
+            client: last.client,
+            offset: last.end() - 1,
+        })
     }
 
     fn next_first(&self, pos: Pos) -> Option<Pos> {
