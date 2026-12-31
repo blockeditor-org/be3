@@ -2311,6 +2311,7 @@ struct SearchResults
   5 searched
   6 more
   7 kinds
+  8 unread
 
 enum SessionEnd
   1 Close

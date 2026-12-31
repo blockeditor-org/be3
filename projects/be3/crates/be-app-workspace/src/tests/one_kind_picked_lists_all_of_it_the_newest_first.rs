@@ -98,10 +98,20 @@ fn one_kind_picked_lists_all_of_it_the_newest_first() {
         types: vec![TEMPLATE_TYPE],
         ..typing("zebra")
     };
-    fixture.host.set_search(striped, none);
+    fixture.host.set_search(striped.clone(), none.clone());
     fixture.settle();
     let told = fixture.test.label("picker.told");
     assert_eq!(told, "No file is named so or says so.");
+    let unread = SearchResults {
+        unread: true,
+        ..none
+    };
+    fixture.host.set_search(striped, unread);
+    fixture.settle();
+    assert_eq!(
+        fixture.test.label("picker.told"),
+        "Not every file that says so was looked at. Type more to find one."
+    );
     for _ in 0..5 {
         fixture.test.key(Key::Backspace, Default::default());
     }

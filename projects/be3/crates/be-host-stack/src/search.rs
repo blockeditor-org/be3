@@ -66,11 +66,10 @@ const MAX_WRITE_FAILURES: u32 = 3;
 const FAILING_FIRST: Duration = Duration::from_secs(30);
 const FAILING_MOST: Duration = Duration::from_secs(300);
 
-/// Hits a search reads from each index, the best first: at first, how many times more while too few
-/// of them are of what it asks for, and at most.
+/// Hits a search reads from each index, the best first: at first, and where too few of them are of
+/// what it asks for.
 const HITS: usize = 50;
-const HITS_MORE: usize = 8;
-const HITS_MOST: usize = HITS * HITS_MORE * HITS_MORE;
+const HITS_MOST: usize = if cfg!(test) { 100 } else { 400 };
 
 /// Hits a search answers with a snippet.
 const SHOWN: usize = 20;
@@ -107,6 +106,8 @@ struct Answer {
     /// The heads of the indexes it read (`heads`).
     read: u64,
     found: Vec<Found>,
+    /// `SearchResults::unread`.
+    unread: bool,
     /// What readers see: the snippets cut for `found`, or, until they are (`cut`), for the
     /// answer before it, so a search running again never shows no hits meanwhile.
     shown: Option<SearchResults>,
@@ -3668,7 +3669,7 @@ fn search(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks) -
         let forgotten = held.search.forgotten;
         let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
         tasks.spawn(async move {
-            let (found, exact) = run(&peer, &shared, &asked, &indexes).await;
+            let (found, unread, exact) = run(&peer, &shared, &asked, &indexes).await;
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             held.search.running.remove(&asked);
             if held.search.wanted().any(|wanted| *wanted == asked) {
@@ -3687,6 +3688,7 @@ fn search(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks) -
                     Answer {
                         read,
                         found,
+                        unread,
                         shown,
                         cut: false,
                         unlisted: false,
@@ -3746,16 +3748,17 @@ fn finds(held: &Shared, asked: &Search, block: Uuid) -> bool {
 
 /// Every index's best hits, one per document: where two indexes hold a document, the later
 /// commit. Each index is searched at the head the graph listed when the search started
-/// (`listed`), which is what its answer is kept for (`heads`).
+/// (`listed`), which is what its answer is kept for (`heads`). Then whether some were left unread
+/// (`SearchResults::unread`), and whether every index was read at that head.
 async fn run(
     peer: &Peer<Store>,
     shared: &Mutex<Shared>,
     asked: &Search,
     indexes: &[(Uuid, Option<CommitId>)],
-) -> (Vec<Found>, bool) {
+) -> (Vec<Found>, bool, bool) {
     let query = Query::parse(&asked.text);
     let mut best: HashMap<DocId, (f64, be_lib_search::Commit)> = HashMap::new();
-    let mut exact = true;
+    let (mut unread, mut exact) = (false, true);
     for (index, listed) in indexes {
         let (head, newest) = search_head(peer, *index, *listed).await;
         exact &= newest;
@@ -3780,10 +3783,12 @@ async fn run(
                     block.is_ok_and(|block| finds(&held, asked, block))
                 });
             }
-            if all || hits.len() >= SHOWN || most >= HITS_MOST {
+            let enough = all || hits.len() >= SHOWN;
+            if enough || most == HITS_MOST {
+                unread |= !enough;
                 break Some(hits);
             }
-            most *= HITS_MORE;
+            most = HITS_MOST;
         };
         let Some(hits) = hits else {
             exact = false;
@@ -3814,7 +3819,8 @@ async fn run(
             .then(second.commit.cmp(&first.commit))
             .then(first.block.cmp(&second.block))
     });
-    (found.into_iter().map(|(_, found)| found).collect(), exact)
+    let found = found.into_iter().map(|(_, found)| found);
+    (found.collect(), unread, exact)
 }
 
 /// Cuts the snippets of every answer not shown yet, from its hits' text, and drops hits it no
@@ -3824,19 +3830,26 @@ async fn show(
     shared: &Arc<Mutex<Shared>>,
     replicas: &mut Replicas,
 ) -> bool {
-    let unshown: Vec<(Search, u64, Vec<Found>)> = {
+    let unshown: Vec<(Search, u64, Vec<Found>, bool)> = {
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         held.search
             .answers
             .iter()
             .filter(|(_, answer)| !answer.cut)
-            .map(|(asked, answer)| (asked.clone(), answer.run, answer.found.clone()))
+            .map(|(asked, answer)| {
+                (
+                    asked.clone(),
+                    answer.run,
+                    answer.found.clone(),
+                    answer.unread,
+                )
+            })
             .collect()
     };
     if unshown.is_empty() {
         return false;
     }
-    for (asked, run, found) in unshown {
+    for (asked, run, found, unread) in unshown {
         let query = Query::parse(&asked.text);
         let mut hits = Vec::new();
         let mut unlisted = false;
@@ -3887,6 +3900,7 @@ async fn show(
             answer.shown = Some(SearchResults {
                 searched: true,
                 hits,
+                unread,
                 ..SearchResults::default()
             });
             answer.cut = true;
