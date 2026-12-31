@@ -13,7 +13,7 @@ use be_type_infinite_canvas::{
 use crate::geometry::*;
 
 use super::sketch::{Ink, Mark, Sketch, rough_reach};
-use super::text::path_label_reach;
+use super::text::{paint_written, path_label_reach, text_turn};
 
 pub(crate) const PLACEHOLDER: Color32 = Color32::from_rgb(35, 35, 35);
 const ARROW_SPREAD: f32 = 0.45;
@@ -73,6 +73,8 @@ pub(crate) struct EntityPaint {
     pub(crate) glyph: Option<Glyph>,
     pub(crate) automatic: bool,
     pub(crate) covered: bool,
+    /// Whether its text is painted here, not by a text area over it.
+    pub(crate) written: bool,
     pub(crate) placeholder: Option<Image>,
     pub(crate) raster: Option<Image>,
     pub(crate) sketch: Rc<Sketch>,
@@ -87,6 +89,7 @@ impl PartialEq for EntityPaint {
             && self.glyph == other.glyph
             && self.automatic == other.automatic
             && self.covered == other.covered
+            && self.written == other.written
             && self.placeholder == other.placeholder
             && self.raster == other.raster
             && Rc::ptr_eq(&self.sketch, &other.sketch)
@@ -122,6 +125,11 @@ impl EntityPaint {
             }
             CanvasShape::Block => self.draw_block(painter, color, opacity),
             CanvasShape::Editor => self.draw_direct_editor(painter, color, opacity),
+        }
+        if self.written {
+            let center = self.at(self.entity.transform().center);
+            let turned = painter.rotated(center, text_turn(&self.entity));
+            paint_written(&turned, &self.entity, color, self.camera);
         }
     }
 

@@ -156,6 +156,7 @@ mod a_text_box_and_a_stroke_begun_on_a_frame_are_in_it;
 mod a_text_box_begun_goes_along_with_its_frame;
 mod a_text_box_begun_in_an_empty_frame_shows_where_it_was_pressed;
 mod a_text_label_draws_its_lists_and_quotes;
+mod a_text_nobody_writes_in_is_painted_as_its_text_area_draws_it;
 mod a_text_tapped_in_starts_at_the_tap;
 mod a_tools_badge_follows_a_hovering_mouse_and_not_a_pen;
 mod a_typed_transform_value_is_one_edit;
@@ -608,6 +609,46 @@ fn edited_text(editor: &BeuiTest<CanvasRoot>) -> Option<String> {
         .iter()
         .flat_map(|node| document.node_test_ids(*node).to_vec())
         .find(|id| id.starts_with("infinite-canvas.text."))
+}
+
+/// What is written on the canvas, with where, in what colour and how it is turned.
+fn drawn_words(editor: &BeuiTest<CanvasRoot>) -> Vec<String> {
+    let output = editor.drawn().expect("the canvas has drawn");
+    let mut shapes = Vec::new();
+    for layer in output.layers.iter() {
+        layer.flatten(&mut shapes);
+    }
+    let mut words: Vec<String> = shapes
+        .into_iter()
+        .filter_map(|shape| match shape {
+            be_sdk_beui::beui::native::Shape::Text {
+                origin,
+                galley,
+                color,
+                rotation,
+                clip,
+                ..
+            } => {
+                let shown =
+                    be_sdk_beui::beui::Rect::from_min_size(origin, galley.size()).intersect(clip);
+                let words = galley
+                    .text()
+                    .contains(|letter: char| letter.is_ascii_alphabetic());
+                (words && shown.is_positive()).then(|| {
+                    format!(
+                        "{:?} at {:.2} {:.2} in {color:?} turned {:.2}",
+                        galley.text().trim(),
+                        origin.x,
+                        origin.y,
+                        rotation.angle
+                    )
+                })
+            }
+            _ => None,
+        })
+        .collect();
+    words.sort();
+    words
 }
 
 fn forward_presence(

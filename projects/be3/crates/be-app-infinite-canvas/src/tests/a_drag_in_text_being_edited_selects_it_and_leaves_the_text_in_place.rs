@@ -14,9 +14,9 @@ fn a_drag_in_text_being_edited_selects_it_and_leaves_the_text_in_place() {
     note.text = "Hello world".into();
     let mut editor = editor(std::slice::from_ref(&note));
     let field = format!("infinite-canvas.text.{}", note.id);
-    let rect = editor.rect_of(&field);
+    let rect = editor.rect_of(&format!("infinite-canvas.entity.{}", note.id));
 
-    editor.double_click(pos2(rect.right() - 2.0, rect.center().y));
+    editor.double_click(pos2(rect.right() - 4.0, rect.center().y));
     assert_eq!(
         entities(&editor)[0].transform(),
         note.transform(),

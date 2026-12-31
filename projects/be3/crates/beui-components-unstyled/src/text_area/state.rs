@@ -60,6 +60,26 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    fn of(core: &mut Core) -> Self {
+        let highlight = core.highlight();
+        let bytes = highlight.bytes().unwrap_or_else(|| read_bytes(core).into());
+        let language = core.language();
+        let read = core.document().read();
+        let formats = (read.as_ref())
+            .filter(|_| language == TextLanguage::RichText)
+            .and_then(|read| read.formats());
+        Self {
+            loaded: read.is_some(),
+            revision: core.document().revision(),
+            lines: core.lines(),
+            bytes,
+            language,
+            folds: core.folds(),
+            highlight: Some(highlight),
+            formats,
+        }
+    }
+
     pub fn highlight(&self) -> &SyntaxHighlight {
         self.highlight
             .as_ref()
@@ -235,6 +255,71 @@ fn from_the_start(mut core: Core) -> Core {
         focus: start,
     });
     core
+}
+
+/// The lines of `document` as a text area shows them in `prose`, each laid out by `lay_out`, for one
+/// that paints them without an area. None until the document has loaded.
+pub fn lay_out_prose<L>(
+    document: Arc<dyn beui_text_editor_core::Document>,
+    schema: Arc<dyn Schema>,
+    font_size: f32,
+    prose: Prose,
+    placeholder: &str,
+    wrap_width: f32,
+    color: Color,
+    geometry: DocumentGeometry,
+    pixels_per_point: f32,
+    square: f32,
+    mut lay_out: impl FnMut(&[Piece], RichOptions) -> Option<L>,
+) -> Option<Vec<ProseLine<L>>> {
+    let mut core = Core::new(document);
+    core.set_schema(schema);
+    let snapshot = Snapshot::of(&mut core);
+    if !snapshot.loaded {
+        return None;
+    }
+    let options = RowOptions {
+        body_size: font_size,
+        pixels_per_point,
+        mask: false,
+        single_line: false,
+        prose: Some(prose),
+        geometry,
+        code_padding: 0.0,
+    };
+    let font = FontId::proportional(font_size).bold(prose.bold);
+    let wrap = match prose.wrap {
+        true => wrap_width.max(1.0),
+        false => f32::INFINITY,
+    };
+    let mut lines = Vec::with_capacity(snapshot.lines.count());
+    for (line, range) in snapshot.lines.ranges().enumerate() {
+        let shown = (snapshot.bytes.is_empty() && !placeholder.is_empty() && line == 0)
+            .then_some(placeholder);
+        let inputs = RowInputs {
+            snapshot: &snapshot,
+            widgets: &[],
+            composition: None,
+            options,
+            placeholder: shown,
+            columns: None,
+            collapsed: snapshot.collapsed(line),
+        };
+        let row = build_row(&inputs, range);
+        let quote = row.look.quote;
+        let options = RichOptions {
+            wrap_width: (wrap - quote as f32 * square).max(1.0),
+            padding: options.padding(),
+            style: SpanStyle::new(font, color),
+            hang: row.hang,
+            anywhere: false,
+        };
+        lines.push(ProseLine {
+            layout: lay_out(&row.pieces(Vec2::splat(square), color), options)?,
+            quote,
+        });
+    }
+    Some(lines)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -776,67 +861,6 @@ impl TextAreaState {
         inner.layout.get_untracked().index_at(pos)
     }
 
-    pub fn lay_out_prose<L>(
-        &self,
-        font_size: f32,
-        prose: Prose,
-        placeholder: &str,
-        wrap_width: f32,
-        color: Color,
-        geometry: DocumentGeometry,
-        pixels_per_point: f32,
-        square: f32,
-        mut lay_out: impl FnMut(&[Piece], RichOptions) -> Option<L>,
-    ) -> Option<Vec<ProseLine<L>>> {
-        let inner = self.0.value();
-        let snapshot = inner.snapshot.borrow();
-        if !snapshot.loaded {
-            return None;
-        }
-        let options = RowOptions {
-            body_size: font_size,
-            pixels_per_point,
-            mask: false,
-            single_line: false,
-            prose: Some(prose),
-            geometry,
-            code_padding: 0.0,
-        };
-        let font = FontId::proportional(font_size).bold(prose.bold);
-        let wrap = match prose.wrap {
-            true => wrap_width.max(1.0),
-            false => f32::INFINITY,
-        };
-        let mut lines = Vec::with_capacity(snapshot.lines.count());
-        for (line, range) in snapshot.lines.ranges().enumerate() {
-            let shown = (snapshot.bytes.is_empty() && !placeholder.is_empty() && line == 0)
-                .then_some(placeholder);
-            let inputs = RowInputs {
-                snapshot: &snapshot,
-                widgets: &[],
-                composition: None,
-                options,
-                placeholder: shown,
-                columns: None,
-                collapsed: snapshot.collapsed(line),
-            };
-            let row = build_row(&inputs, range);
-            let quote = row.look.quote;
-            let options = RichOptions {
-                wrap_width: (wrap - quote as f32 * square).max(1.0),
-                padding: options.padding(),
-                style: SpanStyle::new(font, color),
-                hang: row.hang,
-                anywhere: false,
-            };
-            lines.push(ProseLine {
-                layout: lay_out(&row.pieces(Vec2::splat(square), color), options)?,
-                quote,
-            });
-        }
-        Some(lines)
-    }
-
     pub fn find_open(&self) -> ReadSignal<bool> {
         let inner = self.0.value();
         inner.find.open.read_only()
@@ -1025,27 +1049,8 @@ impl TextAreaState {
                 return;
             }
         }
-        let highlight = inner.core.borrow_mut().highlight();
-        let bytes = highlight
-            .bytes()
-            .unwrap_or_else(|| read_bytes(&inner.core.borrow()).into());
-        let lines = inner.core.borrow().lines();
-        let formats = (language == TextLanguage::RichText)
-            .then(|| {
-                let core = inner.core.borrow();
-                core.document().read().and_then(|read| read.formats())
-            })
-            .flatten();
-        *inner.snapshot.borrow_mut() = Snapshot {
-            loaded,
-            revision,
-            lines,
-            bytes,
-            language,
-            folds,
-            highlight: Some(highlight),
-            formats,
-        };
+        let snapshot = Snapshot::of(&mut inner.core.borrow_mut());
+        *inner.snapshot.borrow_mut() = snapshot;
         inner.content.notify();
     }
 

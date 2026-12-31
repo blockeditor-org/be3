@@ -2,11 +2,13 @@ use std::sync::Arc;
 
 use be_sdk_beui::be_block_content::be_block_model::{ObjectId, Sequence};
 use be_sdk_beui::beui::TextScale;
-use be_sdk_beui::beui::native::with_document;
+use be_sdk_beui::beui::native::rich::RichLayout;
+use be_sdk_beui::beui::native::{core_painter, with_document};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
-    Color32, Key, KeyAt, KeyPhase, NodeId, Rect, TextAlign, Vec2, native::line_height, pos2,
+    CanvasView, Color32, Key, KeyAt, KeyPhase, NodeId, Pos2, Rect, TextAlign, Vec2,
+    native::line_height, pos2, reactive::Painter,
 };
 use be_sdk_text::live_text::{FieldOf, LiveText, Synced};
 use be_sdk_text::{SharedCaret, remote_carets};
@@ -14,7 +16,9 @@ use be_type_infinite_canvas::{
     Canvas, CanvasEntity, CanvasPoint, CanvasShape, CanvasTextAlign, CanvasTextStyle,
     CanvasTextVerticalAlign, CanvasTextWeight, Entity,
 };
-use beui_text_editor_core::schema::basic::Basic;
+use beui_text_editor_core::schema::basic::{
+    BOLD, Basic, HEADING, ITALIC, STRIKETHROUGH, UNDERLINE,
+};
 use beui_text_editor_core::{EditorCommand, TextBuffer};
 use uuid::Uuid;
 
@@ -76,9 +80,133 @@ pub(crate) fn text_style(entity: &CanvasEntity) -> CanvasTextStyle {
     }
 }
 
-pub(crate) fn rich_state(entity: &CanvasEntity) -> TextAreaState {
-    let buffer = TextBuffer::rich(entity.text.bytes(), entity.text.seeds());
-    TextAreaState::with_schema(Arc::new(buffer), Arc::new(Basic))
+/// Whether an entity's text has nothing that only a text area draws, such as a list, a quote, code
+/// or a link.
+pub(crate) fn is_plain(entity: &CanvasEntity) -> bool {
+    const PAINTED: [&str; 5] = [BOLD, ITALIC, UNDERLINE, STRIKETHROUGH, HEADING];
+    let mut seeds = entity.text.seeds().iter();
+    seeds.all(|seed| PAINTED.contains(&seed.key.as_str()))
+}
+
+pub(crate) fn paint_written(
+    painter: &Painter,
+    entity: &CanvasEntity,
+    ink: Color32,
+    camera: CanvasView,
+) {
+    let lines = written(painter, entity, ink, camera);
+    let shown = on_screen(entity, camera);
+    let fits = |line: &Written| {
+        let line = Rect::from_min_size(Pos2::ZERO + line.origin, line.layout.size);
+        shown.contains(line.min) && shown.contains(line.max)
+    };
+    // A clip keeps shapes from being drawn together, so only what reaches out of its box has one.
+    let clipped = (!lines.iter().all(fits)).then(|| painter.with_clip_rect(shown));
+    let painter = clipped.as_ref().unwrap_or(painter);
+    for Written {
+        origin,
+        layout,
+        missing,
+    } in lines
+    {
+        for rect in missing {
+            painter.rect_filled(rect, 0.0, MISSING);
+        }
+        core_painter(painter).rich_runs(&layout, origin, |run| {
+            (
+                run.style.color.resolve(|_| None),
+                run.style.underline,
+                run.style.strikethrough,
+            )
+        });
+    }
+}
+
+pub(crate) const MISSING: Color32 = Color32::from_rgb(255, 105, 180);
+
+/// The box an entity's text is written in, where `camera` shows it.
+fn on_screen(entity: &CanvasEntity, camera: CanvasView) -> Rect {
+    let region = text_region(entity);
+    let world = WorldRect::from_points(
+        CanvasPoint::new(region.min.x, region.min.y),
+        CanvasPoint::new(region.max.x, region.max.y),
+    );
+    camera.rect_to_screen(world.rect())
+}
+
+/// A line of an entity's text, painted without a text area.
+pub(crate) struct Written {
+    pub(crate) origin: Vec2,
+    pub(crate) layout: RichLayout,
+    /// Where it has what only a text area draws.
+    pub(crate) missing: Vec<Rect>,
+}
+
+pub(crate) fn written(
+    painter: &Painter,
+    entity: &CanvasEntity,
+    ink: Color32,
+    camera: CanvasView,
+) -> Vec<Written> {
+    if entity.text.is_empty() || !writes(entity) {
+        return Vec::new();
+    }
+    let px = font_px(entity, 1.0) * camera.scale;
+    let prose = prose(text_style(entity), px);
+    let inner = on_screen(entity, camera).shrink(TEXT_INSET * camera.scale);
+    let square = line_height(px);
+    let Some(lines) = lay_out_prose(
+        Arc::new(TextBuffer::rich(entity.text.bytes(), entity.text.seeds())),
+        Arc::new(Basic),
+        px,
+        prose,
+        "",
+        inner.width(),
+        ink.into(),
+        document_geometry(TextScale::default()),
+        core_painter(painter).ctx().pixels_per_point(),
+        square,
+        |pieces, options| Some(core_painter(painter).rich_layout(pieces, options)),
+    ) else {
+        return Vec::new();
+    };
+    // Where a text area lays them out: on whole pixels, from the top once they have no room.
+    let grid = core_painter(painter).pixel_grid();
+    let height = |line: &ProseLine<RichLayout>| grid.snap_up(line.layout.size.y);
+    let room = inner.height() - lines.iter().map(height).sum::<f32>();
+    let room = room.max(0.0);
+    let mut top = match prose.vertical_align {
+        TextAlign::Start => inner.top(),
+        TextAlign::Center => inner.top() + grid.snap(room / 2.0),
+        TextAlign::End => inner.top() + room,
+    };
+    lines
+        .into_iter()
+        .map(|line| {
+            let height = height(&line);
+            let ProseLine { mut layout, quote } = line;
+            let indent = quote as f32 * square;
+            layout.align(inner.width() - indent, prose.align, |x| grid.snap(x));
+            let origin = Vec2::new(inner.left() + indent, top);
+            let mut missing: Vec<Rect> = layout
+                .inline_rects()
+                .into_iter()
+                .map(|(_, rect)| rect.translate(origin))
+                .collect();
+            if quote > 0 {
+                missing.push(Rect::from_min_size(
+                    pos2(inner.left(), top),
+                    Vec2::new(indent, layout.size.y),
+                ));
+            }
+            top += height;
+            Written {
+                origin,
+                layout,
+                missing,
+            }
+        })
+        .collect()
 }
 
 pub(crate) fn text_turn(entity: &CanvasEntity) -> f32 {
@@ -239,12 +367,14 @@ pub(crate) fn EntityText(
     let remote_cursors = peer_carets(state, id, area);
     share_caret(state, id, field, area, editing);
     create_effect(move || {
+        // Its rows are there to be pressed once it has a size.
+        let laid_out = content.get() != Vec2::ZERO;
         if !editing.get() {
             return;
         }
         untrack(|| {
             state.type_into(field);
-            if let Some(entry) = state.take_text_entry() {
+            if laid_out && let Some(entry) = state.take_text_entry() {
                 with_document(|document| {
                     document.report_after_layout(move || enter(area, field, entry))
                 });

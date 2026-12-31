@@ -75,7 +75,7 @@ pub use items::CheckColumn;
 use items::{ItemCopy, Items, LandingLine, grab, items};
 pub use lines::TextRuns;
 pub use rows::{Lettering, Prose, RowTable, TextTone, TextWidget};
-pub use state::{Cursors, ProseLine, ScrollAnchor, TextAreaLayout, TextAreaState};
+pub use state::{Cursors, ProseLine, ScrollAnchor, TextAreaLayout, TextAreaState, lay_out_prose};
 
 /// How much shorter a view must get, in points, before the caret is kept in sight: less is
 /// layout rounding, not a keyboard or a bar.

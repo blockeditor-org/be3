@@ -11,7 +11,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Color32, Image, NodeId, Pos2, Rect, pos2, reactive::Painter};
+use be_sdk_beui::beui::{Color32, Image, NodeId, Rect, pos2, reactive::Painter};
 use be_type_infinite_canvas::{
     Canvas, CanvasEntity, CanvasPixel, CanvasPixelUpdate, CanvasPoint, CanvasProfile, CanvasRaster,
     CanvasRasterAnchor, CanvasShape, CanvasTransform, DEFAULT_RASTER_SIZE, InfiniteCanvasOperation,
@@ -494,7 +494,7 @@ pub(crate) fn RasterGuideDrawing(
     state: CanvasState,
     entity: Memo<Option<CanvasEntity>>,
     raster: Memo<Option<CanvasRaster>>,
-    corner: Memo<Pos2>,
+    item: Memo<Rect>,
 ) -> NodeId {
     let theme = use_theme();
     let scale = state.editor().scale().signal();
@@ -506,7 +506,7 @@ pub(crate) fn RasterGuideDrawing(
                 .as_ref()
                 .map(|raster| (raster.width(), raster.height()))
         })?;
-        let corner = corner.get();
+        let corner = item.get().min;
         let bounds = entity_bounds(&entity);
         Some(RasterGuide {
             layer: Rect::from_min_max(

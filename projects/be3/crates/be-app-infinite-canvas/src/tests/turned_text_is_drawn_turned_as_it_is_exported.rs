@@ -57,7 +57,7 @@ fn turned_text_is_drawn_turned_as_it_is_exported() {
     }
     editor.snapshot("turned_text_is_drawn_turned_as_it_is_exported");
 
-    editor.double_click(format!("infinite-canvas.text.{}", note.id));
+    editor.double_click(format!("infinite-canvas.entity.{}", note.id));
     let (angle, ..) = turned(&editor, "Turned note");
     assert_eq!(angle, 0.0, "text being edited is drawn upright");
 

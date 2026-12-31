@@ -40,7 +40,7 @@ fn text_left_empty_leaves_nothing_behind() {
         let shown: Vec<be_sdk_beui::beui::Rect> = editor
             .test_ids()
             .iter()
-            .filter(|(id, _)| id.starts_with("infinite-canvas.text."))
+            .filter(|(id, _)| id.starts_with("infinite-canvas.entity."))
             .flat_map(|(_, at)| at.iter().map(|at| at.rect).collect::<Vec<_>>())
             .collect();
         assert_eq!(
