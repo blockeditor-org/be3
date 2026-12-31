@@ -61,6 +61,13 @@ impl<S: ObjectStore> Peer<S> {
                 missing.push(*hash);
             }
         }
+        // No one else has what a local account lacks.
+        if self.local {
+            return match missing.first() {
+                Some(hash) if all => Err(ClientError::MissingObject(*hash)),
+                _ => Ok(()),
+            };
+        }
         for batch in missing.chunks(MAX_OBJECT_URLS) {
             // One a reconnect made since the last batch, if any.
             let connection = self.connection();

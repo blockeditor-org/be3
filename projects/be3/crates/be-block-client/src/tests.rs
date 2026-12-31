@@ -230,6 +230,7 @@ mod a_key_sealed_to_a_phrase_the_reader_replaced_opens_with_the_new_one;
 mod a_key_sealed_to_a_replaced_phrase_by_a_contact_known_to_hold_the_new_one_is_refused;
 mod a_key_the_server_labels_as_the_organizations_settings_never_seals_another_block;
 mod a_key_the_server_or_a_stranger_seals_to_a_member_is_never_used;
+mod a_key_the_server_says_is_another_blocks_is_carried_nowhere;
 mod a_key_the_server_wraps_under_the_settings_key_and_names_current_seals_nothing;
 mod a_key_waits_while_its_logs_root_is_only_its_senders_word;
 mod a_key_waits_while_the_log_hides_whom_it_lowered;
@@ -251,6 +252,7 @@ mod a_local_accounts_block_whose_summary_does_not_read_is_not_missing;
 mod a_local_accounts_key_that_does_not_read_closes_what_it_opens;
 mod a_local_accounts_log_is_numbered_on_the_device;
 mod a_local_move_into_the_blocks_own_descendant_is_refused;
+mod a_log_a_local_account_wrote_on_goes_on_where_nobody_else_wrote;
 mod a_log_appended_offline_is_sent_in_order_once_the_device_reconnects;
 mod a_log_entry_made_offline_is_sent_under_a_key_one_revoked_meanwhile_never_gets;
 mod a_log_entry_waits_for_a_key_on_its_way_however_many_drains_it_takes;
@@ -286,6 +288,7 @@ mod a_move_refused_to_an_editor_drops_only_the_move;
 mod a_name_given_offline_is_sealed_again_once_its_scope_is_outdated;
 mod a_name_given_offline_with_no_key_to_seal_it_is_set_aside_alone;
 mod a_new_device_opens_a_company_organization_from_the_pin_in_the_accounts_block;
+mod a_new_name_of_a_block_without_content_is_carried;
 mod a_new_phrase_in_an_organization_log_the_server_labels_a_blocks_says_it_may_administer;
 mod a_new_phrase_is_taken_by_an_account_offered_a_block_or_banned_from_one;
 mod a_new_phrase_leaves_the_old_one_unable_to_read_the_accounts_next_commit;
@@ -390,7 +393,7 @@ mod a_transfer_ends_with_its_connection_lost_or_closed;
 mod a_waiting_commit_that_does_not_read_is_offered_to_discard;
 mod a_waiting_commit_the_server_took_and_let_go_of_is_not_damaged;
 mod a_watched_folder_gaining_thousands_of_children_writes_in_proportion_to_them;
-mod a_workspace_handed_from_one_account_to_another_takes_what_a_local_account_made_of_it;
+mod a_workspace_another_account_has_is_carried_once_that_account_lets_this_one_edit_it;
 mod a_workspace_made_offline_reaches_the_server_with_its_keys;
 mod a_workspace_not_kept_for_offline_use_is_forgotten_but_its_unsent_edits_stay;
 mod a_wrap_the_server_seals_to_the_escrow_carries_no_root_anyone_trusts;
@@ -542,6 +545,7 @@ mod two_devices_sealing_one_head_keep_only_the_winners_trim;
 mod two_lost_revocations_to_one_log_that_go_through_are_told_once;
 mod two_peers_of_one_account_read_each_others_blocks;
 mod what_a_block_references_is_unknown_while_only_some_of_it_is_known;
+mod what_a_local_block_holds_for_good_is_held_on_the_server;
 mod what_a_policy_governs_waits_while_the_server_cannot_read_it;
 mod what_another_scope_on_the_device_names_survives_a_collection;
 mod what_changed_of_a_history_let_go_meanwhile_is_never_kept_as_the_whole;
@@ -798,6 +802,25 @@ fn local_peer_on(store: &MemoryStore) -> Peer<MemoryStore> {
 
 fn local_peer() -> Peer<MemoryStore> {
     local_peer_on(&MemoryStore::new())
+}
+
+/// Carries `blocks` from one account of a device to another, with what they bring.
+async fn carry(
+    from: &Peer<MemoryStore>,
+    to: &Peer<MemoryStore>,
+    blocks: &[(Uuid, BlockParent)],
+) -> Result<(), ClientError> {
+    let ids: Vec<Uuid> = blocks.iter().map(|(block, _)| *block).collect();
+    let there = to.known_summaries(&ids).await?;
+    to.learn(&there).await?;
+    let mut brought = Vec::new();
+    for (block, parent) in blocks {
+        let summary = from.summary(*block).await?;
+        let there = there.iter().find(|there| there.id == *block);
+        let brings = to.brings(from, &summary, there).await?;
+        brought.extend(brings.map(|brings| (brings, *parent)));
+    }
+    to.carry(from, &[], &brought).await
 }
 
 /// Saves each of `words` into the text `block` in turn, on from `head`: the commits made.

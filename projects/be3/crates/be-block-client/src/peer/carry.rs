@@ -5,15 +5,17 @@
 use std::collections::HashMap;
 
 use be_block_commit::CommitId;
+use be_block_content::BlockMetadata;
 use be_block_graph::BlockParent;
 use be_block_protocol::{BlockSummary, ErrorCode, KeyKind, KeySet};
 use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::{Peer, import::Scopes, scope_of};
 use crate::{
-    ClientError,
-    refs::{Creation, Op, Pending},
+    ClientError, ExportedEntry,
+    refs::{Creation, Defining, Holding, Op, Pending},
     transfer::SavedBlock,
 };
 
@@ -26,20 +28,41 @@ pub struct Made {
     pub over: Option<CommitId>,
 }
 
+/// What a block of one account of this device brings to another (`Peer::brings`).
+pub struct Brings {
+    /// The account it comes from tells this of it.
+    summary: BlockSummary,
+    metadata: BlockMetadata,
+    /// Whether the account it goes to has the block.
+    there: bool,
+    /// Defined since it was made, where no commit holds that.
+    defined: bool,
+    commits: Vec<Pending>,
+    /// What it holds for good, which no commit names.
+    for_good: Vec<Hash>,
+    /// Its data keys, oldest first.
+    keys: Vec<Uuid>,
+    log: Vec<ExportedEntry>,
+    /// How many of the entries of its log the account it goes to has.
+    logged: usize,
+}
+
 /// What of a block goes into the outbox of the account it is carried to.
 struct Carried {
     block: Uuid,
     /// None where that account has the block.
     creation: Option<Creation>,
+    /// Sent before the commits.
+    before: Vec<Op>,
     commits: Vec<Pending>,
     history: Vec<Op>,
 }
 
 impl<S: ObjectStore> Peer<S> {
-    /// Carries `blocks`, each after the one it goes under, from `from`, another account of this
-    /// device whose objects lie in the same store, beside `made`, which come first. Each is made
-    /// under the parent named where this account does not have it, with all of its history held
-    /// here. On one it has goes what was made of it since, to be merged as edits made offline
+    /// Carries what `blocks` bring, each after the one it goes under, from `from`, another account
+    /// of this device whose objects lie in the same store, beside `made`, which come first. Each is
+    /// made under the parent named where this account does not have it, with all of its history
+    /// held here. On one it has goes what was made of it since, to be merged as edits made offline
     /// are, and it stays where it is.
     ///
     /// All of it waits in the outbox from one write on, or nothing does: done again after a stop,
@@ -48,12 +71,13 @@ impl<S: ObjectStore> Peer<S> {
         &self,
         from: &Self,
         made: &[Made],
-        blocks: &[(Uuid, BlockParent)],
+        blocks: &[(Brings, BlockParent)],
     ) -> Result<(), ClientError> {
         let (mut prepared, mut carried) = (Vec::with_capacity(made.len()), Vec::new());
         let kept: Result<(), ClientError> = async {
             let made_ids = made.iter().map(|made| made.block.id);
-            let ids: Vec<Uuid> = (made_ids.chain(blocks.iter().map(|(block, _)| *block))).collect();
+            let ids: Vec<Uuid> =
+                (made_ids.chain(blocks.iter().map(|(brings, _)| brings.summary.id))).collect();
             let there: HashMap<Uuid, BlockSummary> = (self.known_summaries(&ids).await?)
                 .into_iter()
                 .map(|summary| (summary.id, summary))
@@ -67,19 +91,22 @@ impl<S: ObjectStore> Peer<S> {
                 let ready = self.prepare(&made.block, made.parent, &mut scopes, &async || {});
                 prepared.push(ready.await?);
             }
-            for (block, parent) in blocks {
-                carried.push(match there.get(block) {
-                    Some(there) => self.carried_onto(from, there).await?,
-                    None => {
-                        self.carried_whole(from, *block, *parent, &mut scopes)
+            for (brings, parent) in blocks {
+                carried.push(match (there.get(&brings.summary.id), brings.there) {
+                    (Some(there), true) => self.carried_onto(from, brings, there).await?,
+                    (None, false) => {
+                        self.carried_whole(from, brings, *parent, &mut scopes)
                             .await?
                     }
+                    // Made or gone since they were compared.
+                    _ => return Err(ClientError::Contended),
                 });
             }
             let beside = |batch: &mut crate::refs::batch::Batch<'_>| {
                 for Carried {
                     block,
                     creation,
+                    before,
                     commits,
                     history,
                 } in &carried
@@ -89,6 +116,7 @@ impl<S: ObjectStore> Peer<S> {
                         batch.push(vec![Op::Create(creation.clone())]);
                         self.keep_made_log(batch, creation);
                     }
+                    batch.push(before.clone());
                     if let Some(newest) = commits.last() {
                         batch.set_head(*block, newest.commit);
                     }
@@ -108,26 +136,28 @@ impl<S: ObjectStore> Peer<S> {
             }
         }
         kept?;
+        // What was defined of them went: the next time, only what is defined after it does.
+        for summary in blocks.iter().map(|(brings, _)| &brings.summary) {
+            if from.local && summary.version.is_some() {
+                from.refs.revise(BlockSummary {
+                    version: None,
+                    ..summary.clone()
+                })?;
+            }
+        }
         self.settle_locally()?;
         Ok(())
-    }
-
-    /// Takes `block`, which its owner `from` offered this account (`transfer`), with all that lies
-    /// in it: it moves to the top of this account's files, whose space it counts against from
-    /// then on, and `from` opens none of it any more. Done again after a stop, it does what is
-    /// left.
-    pub async fn take_over(&self, block: Uuid, from: Uuid) -> Result<(), ClientError> {
-        if self.summary(block).await?.author != Some(self.account) {
-            self.accept_ownership(block).await?;
-        }
-        self.refresh_keys(Some(vec![block])).await?;
-        self.set_parent(block, BlockParent::Root).await?;
-        self.grant(block, from, be_block_graph::Access::None).await
     }
 
     /// The blocks this account keeps summaries of on this device: all it has, for a local one.
     pub fn held_summaries(&self) -> Vec<BlockSummary> {
         self.refs.summaries()
+    }
+
+    /// The blocks this device keeps things of without a summary that reads, with where each lies if
+    /// that is known (`Refs::unsummarized`).
+    pub fn unsummarized(&self) -> Vec<(Uuid, Option<BlockParent>)> {
+        self.refs.unsummarized()
     }
 
     /// Those of `blocks` the server has, whoever's they are.
@@ -154,16 +184,69 @@ impl<S: ObjectStore> Peer<S> {
         .await
     }
 
-    /// Whether `from` made anything of the block `there` tells of that this account does not have.
-    pub async fn has_less_than(
+    /// What the block of `from` that `summary` tells of brings to this account, which tells `there`
+    /// of it where it has it: none where it has all of it. Fails where `from` holds not all of it,
+    /// and with `ClientError::Contended` where both sides wrote on in its log, whose entries name
+    /// each other by their places: they have no order that keeps both.
+    pub async fn brings(
         &self,
         from: &Self,
+        summary: &BlockSummary,
+        there: Option<&BlockSummary>,
+    ) -> Result<Option<Brings>, ClientError> {
+        let block = summary.id;
+        let has = there.and_then(|there| self.head_of(there));
+        let commits = self.sent_after(from, summary, has).await?;
+        let log = from.export_log(block).await?;
+        let logged = match there {
+            Some(there) if !log.is_empty() => self.logged_of(there, &log).await?,
+            _ => 0,
+        };
+        let metadata = from.metadata(summary)?;
+        let defined = match there {
+            Some(there) => {
+                from.newest(summary).is_none()
+                    && summary.version.is_some()
+                    && self.metadata(there)?.defined != metadata.defined
+            }
+            None => false,
+        };
+        if there.is_some() && commits.is_empty() && logged == log.len() && !defined {
+            return Ok(None);
+        }
+        let for_good = from.refs.held_for_good(block);
+        for object in &for_good {
+            if !from.commits.vault().store().has(*object)? {
+                return Err(ClientError::MissingObject(*object));
+            }
+        }
+        Ok(Some(Brings {
+            summary: summary.clone(),
+            metadata,
+            there: there.is_some(),
+            defined,
+            commits,
+            for_good,
+            keys: from.data_keys(summary)?,
+            log,
+            logged,
+        }))
+    }
+
+    /// How many entries of `log`, its first, are what the log of the block `there` tells of holds.
+    async fn logged_of(
+        &self,
         there: &BlockSummary,
-    ) -> Result<bool, ClientError> {
-        let summary = from.summary(there.id).await?;
-        match (from.newest(&summary), self.head_of(there)) {
-            (Some(newest), Some(has)) => Ok(!self.contains(has, newest).await?),
-            (newest, _) => Ok(newest.is_some()),
+        log: &[ExportedEntry],
+    ) -> Result<usize, ClientError> {
+        let has = self.export_log(there.id).await?;
+        let same = (has.iter().zip(log)).take_while(|(has, entry)| has.id == entry.id);
+        let same = same.count();
+        // Only its creator may add to its history (`verify_imported`).
+        let goes_on = same == has.len() && there.author == Some(self.account);
+        match same == log.len() || goes_on {
+            true => Ok(same),
+            false => Err(ClientError::Contended),
         }
     }
 
@@ -186,25 +269,22 @@ impl<S: ObjectStore> Peer<S> {
         Ok(Carried {
             block,
             creation: None,
+            before: Vec::new(),
             commits,
             history: Vec::new(),
         })
     }
 
-    /// `block` of `from`, which this account does not have.
+    /// What `brings` holds of a block of `from` that this account does not have.
     async fn carried_whole(
         &self,
         from: &Self,
-        block: Uuid,
+        brings: &Brings,
         parent: BlockParent,
         scopes: &mut Scopes,
     ) -> Result<Carried, ClientError> {
-        let summary = from.summary(block).await?;
-        let commits = self.sent_after(from, &summary, None).await?;
-        let owner_only = summary.owner_only;
-        let kept = from.data_keys(&summary)?;
-        let log = from.export_log(block).await?;
-        let metadata = from.metadata(&summary)?;
+        let (summary, metadata, kept) = (&brings.summary, &brings.metadata, &brings.keys);
+        let (block, owner_only) = (summary.id, summary.owner_only);
         let under = match owner_only {
             true => None,
             false => self.scope_among(parent, scopes).await?,
@@ -214,7 +294,7 @@ impl<S: ObjectStore> Peer<S> {
         let ready: Result<Carried, ClientError> = async {
             let scope = self.scope_made(block, under, owner_only)?;
             scopes.insert(block, (scope.0, unchecked));
-            let (key, keys) = self.keys_under(block, scope, (&from.keys, &kept))?;
+            let (key, keys) = self.keys_under(block, scope, (&from.keys, kept))?;
             let creation = Creation {
                 block,
                 content_type: summary.content_type,
@@ -229,60 +309,68 @@ impl<S: ObjectStore> Peer<S> {
                 unchecked,
             };
             let history = self
-                .imported_history(block, &log, key, &async || {})
+                .imported_history(block, &brings.log, 0, key, &async || {})
                 .await?;
             Ok(Carried {
                 block,
                 creation: Some(creation),
-                commits,
+                before: brings.held(),
+                commits: brings.commits.clone(),
                 history,
             })
         }
         .await;
         match ready {
             Ok(_) => made.hold(),
-            Err(_) => self.keys.let_go(&kept),
+            Err(_) => self.keys.let_go(kept),
         }
         ready
     }
 
-    /// What `from` made of the block `there` tells of, since it was last what this account has.
-    /// Its keys are given to those who read the block only where the signed logs, not the
-    /// server's word, say that it lies in the scope named and that this account may edit it.
+    /// What `brings` holds of the block `there` tells of, which `from` made since it was last what
+    /// this account has. Its keys are given to those who read the block only where the signed logs,
+    /// not the server's word, say that it lies in the scope named and that this account may edit it.
     async fn carried_onto(
         &self,
         from: &Self,
+        brings: &Brings,
         there: &BlockSummary,
     ) -> Result<Carried, ClientError> {
         let block = there.id;
-        let summary = from.summary(block).await?;
-        let commits = self.sent_after(from, &summary, self.head_of(there)).await?;
-        if !commits.is_empty() {
-            let kept = from.data_keys(&summary)?;
-            self.note(std::slice::from_ref(there));
-            let scope = scope_of(there)?;
-            self.signed_below(block, scope).await?;
-            if !self.may_write_signed(block).await? {
-                return Err(ClientError::Refused(
-                    ErrorCode::PermissionDenied,
-                    format!(
-                        "block {block} is another account's, which does not let this one edit it"
-                    ),
-                ));
-            }
-            self.keep_online(from, &summary, scope, &kept).await?;
+        self.note(std::slice::from_ref(there));
+        let scope = scope_of(there)?;
+        self.signed_below(block, scope).await?;
+        if !self.may_write_signed(block).await? {
+            return Err(ClientError::Refused(
+                ErrorCode::PermissionDenied,
+                format!("block {block} is another account's, which does not let this one edit it"),
+            ));
         }
+        self.keep_online(from, &brings.summary, scope, &brings.keys)
+            .await?;
+        let key = self.sealing_key(block).await?;
+        let mut before = brings.held();
+        if brings.defined {
+            let metadata = &brings.metadata;
+            before.push(Op::Define(Defining {
+                block,
+                metadata: self.commits.vault().seal(key, &metadata.encode())?,
+                references: metadata.references(),
+            }));
+        }
+        let history = self.imported_history(block, &brings.log, brings.logged, key, &async || {});
         Ok(Carried {
             block,
             creation: None,
-            commits,
-            history: Vec::new(),
+            before,
+            commits: brings.commits.clone(),
+            history: history.await?,
         })
     }
 
     /// Puts those of `kept`, data keys that `from` holds of the block `summary` tells of, on the
-    /// server that this account does not have. Before what is sealed under them waits here: a stop in between leaves keys
-    /// that nothing is sealed under, which are found there the next time.
+    /// server that this account does not have, before what is sealed under them waits here: a stop in
+    /// between leaves keys that nothing is sealed under, which are found there the next time.
     async fn keep_online(
         &self,
         from: &Self,
@@ -398,5 +486,19 @@ impl<S: ObjectStore> Peer<S> {
         }
         sent.reverse();
         Ok(sent)
+    }
+}
+
+impl Brings {
+    /// The hold of what it holds for good.
+    fn held(&self) -> Vec<Op> {
+        let hold = (!self.for_good.is_empty()).then(|| {
+            Op::Hold(Holding {
+                block: self.summary.id,
+                objects: self.for_good.clone(),
+                lasting: true,
+            })
+        });
+        hold.into_iter().collect()
     }
 }
