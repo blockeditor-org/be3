@@ -32,7 +32,7 @@ mod a_control_focused_in_the_desktops_apps_panel_reads_as_focused;
 mod a_deleted_blocks_panel_left_alone_says_so_until_its_page_shows;
 mod a_deleted_deck_says_so_once_with_a_slide_as_its_page;
 mod a_deleted_joined_block_says_so_once_over_its_page;
-mod a_demo_tab_unlocked_from_its_grip_moves_beside_the_files_with_its_page;
+mod a_demo_tab_unlocked_from_its_grip_moves_beneath_the_demo_with_its_page;
 mod a_desktop_bar_dragged_to_another_display_stays_there_after_a_restart;
 mod a_desktop_bars_panel_too_tall_for_the_display_scrolls_over_the_bars;
 mod a_desktop_session_whose_app_is_not_staged_says_its_block_could_not_be_opened;
@@ -225,7 +225,7 @@ mod an_idle_text_steps_the_root_once_a_frame;
 mod an_invitations_contact_link_offers_the_block_it_shares_in_its_place;
 mod an_offline_device_refuses_to_move_a_block_into_a_folder_it_never_opened;
 mod an_offline_device_says_a_block_it_never_opened_is_not_on_it_yet;
-mod an_offline_device_that_never_opened_my_files_is_told_it_cannot_add_to_it;
+mod an_offline_device_that_never_opened_a_workspace_is_told_it_cannot_add_to_it;
 mod an_unused_desktop_locks_at_the_set_time;
 mod asks_before_connecting_two_accounts_by_a_contact_link;
 mod asks_before_leaving_a_workspace_someone_shared;
@@ -422,7 +422,7 @@ mod tabs_out_of_a_host_panel_into_the_workspace;
 mod takes_an_invite_link_on_its_organizations;
 mod text_copied_outside_the_desktop_replaces_what_a_program_copied;
 mod the_add_menu_fits_a_short_window_and_scrolls_inside_itself;
-mod the_add_menu_opens_at_the_tab_of_the_files;
+mod the_add_menu_opens_at_the_files_new;
 mod the_add_menu_reaches_past_narrow_files_and_closes_on_a_press_outside;
 mod the_add_menu_takes_the_pointer_over_the_splitter_beneath_it;
 mod the_add_picker_settles_at_a_fractional_scale;
@@ -959,9 +959,13 @@ fn carry_to(host: &mut HostTest, from: &str, to: (f32, f32)) {
     host.wait("#root.carried");
 }
 
-/// Adds a text called `name` in the folder the files show.
-fn adds(host: &mut HostTest, name: &str) {
-    start_adding_to_my_files(host, "Text");
+/// Adds a text called `name` in the container `into`, by its row's menu.
+fn adds(host: &mut HostTest, into: &str, name: &str) {
+    let menu = row_menu(host, into);
+    host.click(&menu);
+    host.click("MenuItem \"Add\"");
+    choose_type(host, "Text");
+    host.wait("TextInput \"Name\" value=\"Text\" focused");
     host.type_text(name);
     host.key("Enter");
     host.wait(&format!("TreeItem \"{name}\""));
@@ -1040,28 +1044,63 @@ fn hosts(host: &mut HostTest, hosting: bool) {
     host.gone(DETAILS);
 }
 
+/// Opens New of the files, not of a folder's page beside them.
 fn open_add_to_my_files(host: &mut HostTest) {
-    files_does(host, "new");
+    host.wait("#file-tree.filter");
+    let FilesBar { id, within } = sidebar_or_phone(host);
+    host.click(&format!("{id}.pin.{within}new"));
 }
 
-/// What runs `action` of the files' page, the page shown: its button on the page or in the row of its
-/// tab, or in the menu behind More, which this opens.
+/// What runs `action` of the files' page, the page shown: its button on the page or in its bar, or in
+/// the menu behind More, which this opens.
 fn files_button(host: &mut HostTest, action: &str) -> String {
     host.wait("#file-tree.filter");
     let on_page = format!("#file-tree.{action}");
     if host.shown(&on_page) {
         return on_page;
     }
-    let phone = host.shown("#dock.switch");
-    let row = if phone { "#dock" } else { "#workspace.files" };
-    let pinned = format!("{row}.pin.child.file-tree.{action}");
+    let bar = match action {
+        "new-workspace" => sidebar_or_phone(host),
+        _ => files_bar(host),
+    };
+    let pinned = format!("{}.pin.{}{action}", bar.id, bar.within);
     if host.shown(&pinned) {
         return pinned;
     }
-    host.click(&format!("{row}.menu"));
-    let item = format!("{row}.menu.child.file-tree.{action}");
+    host.click(&format!("{}.menu", bar.id));
+    let item = format!("{}.menu.{}{action}", bar.id, bar.within);
     host.wait(&item);
     item
+}
+
+/// A bar with what is done in a page of the files, and what the names of that start with there.
+struct FilesBar {
+    id: String,
+    within: &'static str,
+}
+
+/// The bar of the files' page on show: of its tab where that shows one, else the sidebar's.
+fn files_bar(host: &mut HostTest) -> FilesBar {
+    let tree = host.tree();
+    let mut ids = tree.split_whitespace();
+    match ids.find_map(|id| id.strip_suffix("editors.pin.child.file-tree.new")) {
+        Some(dock) => FilesBar {
+            id: format!("{dock}editors"),
+            within: "child.file-tree.",
+        },
+        None => sidebar_or_phone(host),
+    }
+}
+
+fn sidebar_or_phone(host: &mut HostTest) -> FilesBar {
+    let (id, within) = match host.shown("#dock.switch") {
+        true => ("#dock", "child.file-tree."),
+        false => ("#file-tree.tools", "file-tree."),
+    };
+    FilesBar {
+        id: id.to_owned(),
+        within,
+    }
 }
 
 /// Has the files' page list its rows as `how` says (`display.large-icons`, `sort.size`).
@@ -1073,20 +1112,17 @@ fn files_arranged(host: &mut HostTest, how: &str) {
 /// The row of the files' View menu, which this opens, that lists them as `how` says.
 fn files_view(host: &mut HostTest, how: &str) -> String {
     host.wait("#file-tree.filter");
-    let phone = host.shown("#dock.switch");
-    let more = if phone {
-        "#dock.menu"
-    } else {
-        "#workspace.files.menu"
-    };
-    host.click(more);
-    host.click(&format!("{more}.file-tree.view"));
-    format!("{more}.child.file-tree.{how}")
+    let FilesBar { id, within } = files_bar(host);
+    host.click(&format!("{id}.menu"));
+    host.click(&format!("{id}.menu.file-tree.view"));
+    format!("{id}.menu.{within}{how}")
 }
 
-/// Makes a folder `name` where the files' New does, in the container whose page they show.
+/// Makes a folder `name` in the container whose page shows.
 fn makes_a_folder(host: &mut HostTest, name: &str) {
-    start_adding_folder_to_my_files(host);
+    files_does(host, "new");
+    choose_type(host, "Folder");
+    host.wait("TextInput \"Name\" value=\"Folder\" focused");
     host.type_text(name);
     host.key("Enter");
     host.wait(&format!("TreeItem \"{name}\" focused"));
@@ -1100,12 +1136,13 @@ fn goes_into(host: &mut HostTest, name: &str) {
     lists_what_is_in(host, name);
 }
 
-/// Waits until the page of the container `name` shows, and it alone.
+/// Waits until the page of the container `name` shows, and it alone but for the sidebar.
 fn lists_what_is_in(host: &mut HostTest, name: &str) {
     host.wait(&format!("SearchInput \"Search {name}\""));
     host.pause(600);
     let filters = host.count("SearchInput \"Search ");
-    assert_eq!(filters, 1, "the page of {name} shows alone");
+    let beside = usize::from(!host.shown("#dock.switch"));
+    assert_eq!(filters, 1 + beside, "the page of {name} shows alone");
 }
 
 /// Goes up from the page the files' tab shows to the place `name` of its path.
@@ -1114,6 +1151,8 @@ fn goes_up_to(host: &mut HostTest, name: &str) {
         host.click("#dock.switch");
         host.pause(600);
         host.click(&format!("Button \"{name}\""));
+    } else if host.shown(&format!("Button \"{name}\" #dock.editors.place.")) {
+        host.click(&format!("Button \"{name}\" #dock.editors.place."));
     } else {
         host.click("Button \"Places above\"");
         host.click(&format!("MenuItem \"{name}\""));

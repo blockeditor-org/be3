@@ -33,6 +33,15 @@ fn nothing_is_dropped_beside_the_panes_where_a_first_page_stands() {
     };
     assert!(state.admits(Entry::Tab(TabId::new(2)), split));
 
+    let opening = DockDrop::Tab {
+        leaf: editors,
+        index: 1,
+    };
+    assert!(
+        state.admits(Entry::Tab(TabId::new(9)), opening),
+        "one yet to open goes among the tabs"
+    );
+
     let kept = DockState::from_spec(&state.spec());
     let main = Tree::Surface(kept.main());
     assert_eq!(kept.first_page_pane(main), Some(leaf_of(&kept, 1)));

@@ -39,7 +39,7 @@ pub mod version_control;
 mod zoom;
 
 pub use be_sdk_beui_platform_api::utc_offset;
-pub use beui_frame::phone_layout;
+pub use beui_frame::{frame_menu, phone_layout};
 pub use block_link::{BlockDisplay, BlockLink, block_icon_color, label_glyph, watch_block_label};
 pub use child::{ChildBlock, ChildBlockHandle, ChildDockTab, Subregion};
 pub use chrome::{NARROW_WIDTH, SIDE_PANEL_WIDTH, narrow_chrome};

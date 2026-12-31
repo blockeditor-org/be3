@@ -4,7 +4,7 @@ use super::*;
 fn the_inspector_chord_in_the_pickers_search_inspects_the_workspace() {
     let mut host = HostTest::start(Options::default());
     host.click("Label value=\"My files\"");
-    files_does(&mut host, "new");
+    open_add_to_my_files(&mut host);
     host.wait("SearchInput \"Search your files\" focused");
     host.run(&["keydown", "ctrl"]);
     host.run(&["keydown", "shift"]);

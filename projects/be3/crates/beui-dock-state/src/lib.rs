@@ -2244,16 +2244,19 @@ impl DockState {
         self.lives_in(entry, group)
     }
 
-    /// Whether `lock` is of a part whose pane stays without tabs, for those that open.
+    /// Whether `lock` is of a part for the tabs that open: its pane stays without any, or holds one
+    /// whose first page stands beside it.
     fn opens_tabs(&self, lock: &DockLock) -> bool {
         let DockLock::Area(area) = lock else {
             return false;
         };
         let mut panes = Vec::new();
         self.roots().for_each(|root| root.walk(&mut panes));
-        panes
-            .iter()
-            .any(|leaf| leaf.keep && leaf.area.as_ref() == Some(area))
+        let first_pages = panes.iter().filter_map(|leaf| leaf.first_page_of);
+        let beside: Vec<LeafId> = first_pages.filter_map(|of| Some(self.find(of)?.leaf)).collect();
+        panes.iter().any(|leaf| {
+            (leaf.keep || beside.contains(&leaf.id)) && leaf.area.as_ref() == Some(area)
+        })
     }
 
     /// Whether `target` puts a pane beside an editor's stage, which shows no bar to unlock it by and

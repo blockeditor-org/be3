@@ -7,6 +7,6 @@ fn closing_a_demos_block_tab_closes_the_tabs_its_dock_put_in_the_workspace() {
     host.click("#dock.tab.2.close");
     host.gone("Tab \"Components\"");
     host.gone("Tab \"Docking\"");
-    host.wait("No file open");
+    host.wait("Tab \"My files\" selected");
     host.close();
 }

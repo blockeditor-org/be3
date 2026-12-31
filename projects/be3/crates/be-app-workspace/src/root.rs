@@ -20,7 +20,7 @@ use be_sdk_shell::{
     BlockTab, ClosedTab, FilesTab, LiftedOpen, LiftedTab, MY_FILES_TAB, PanelStatus, PanelWindow, ProgramTab,
     ProgramWindow, UnshownWindows, WindowDialog, Workspace, WorkspaceDialogs,
 };
-use beui::{Align, Direction, Key, KeyAt, Overflow};
+use beui::{Key, KeyAt};
 use uuid::Uuid;
 
 use crate::phone::{DetailsSheet, PhoneSheet};
@@ -183,7 +183,7 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
                                 first_page_of={DockId::of(&MY_FILES_TAB)}
                             >
                                 <DockTab id=FILES title=FILES_TITLE icon=ICON_FOLDER>
-                                    <FilesPanel workspace files={shell.files} mode />
+                                    <FilesPanel workspace files={shell.files} />
                                 </DockTab>
                             </DockPane>
                             <DockPane id="editors" locked=true>
@@ -287,14 +287,8 @@ fn WorkspaceBlockTab(shell: Shell, tab: TabId) -> DockEntry {
     }
 }
 
-/// The files, below a row with what is done in them, but where the bar of the dock's one page has it.
 #[component]
-fn FilesPanel(
-    workspace: Workspace,
-    files: Signal<Option<Uuid>>,
-    mode: ReadSignal<DockMode>,
-) -> NodeId {
-    let menu = create_signal(Vec::<MenuNode>::new());
+fn FilesPanel(workspace: Workspace, files: Signal<Option<Uuid>>) -> NodeId {
     let target = create_memo(move || {
         files.get().map(|id| {
             ChildTarget::new(id, EditorViewContent::CONTENT_TYPE)
@@ -304,47 +298,19 @@ fn FilesPanel(
     });
     let editor = workspace.editor();
     view! {
-        <List spacing=Space::None>
-            <Show value={move || mode.get() == DockMode::Tiled}>
-                <FilesHead menu={menu.read_only()} />
-            </Show>
-            <ListItem grow=1.0>
-                <ChildBlock
-                    editor={editor}
-                    block={target}
-                    mode=ChildMode::Live
-                    own_frame=true
-                    top_bar=TopBar::Hidden
-                    @test_id={"workspace.files"}
-                >|handle: ChildBlockHandle| {
-                    workspace.follow_child(FILES, handle.state);
-                    dock_menu(handle.menu);
-                    let own = handle.menu;
-                    create_effect(move || menu.set(own.get()));
-                    view! {
-                        <PanelStatus editor state={handle.state} loading="Loading the files" />
-                    }
-                }</ChildBlock>
-            </ListItem>
-        </List>
-    }
-}
-
-#[component]
-fn FilesHead(menu: ReadSignal<Vec<MenuNode>>) -> NodeId {
-    view! {
-        <Frame height={button::title_row()} padding={Padding::horizontal(Space::Md).right(Space::None)}>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                <ListItem grow=1.0>
-                    <Text style=TextStyle::HEADING overflow=Overflow::Ellipsis>{FILES_TITLE}</Text>
-                </ListItem>
-                <Toolbar
-                    label="Files tools"
-                    actions={menu}
-                    room=ToolbarRoom::Narrow
-                    test_prefix="workspace.files"
-                />
-            </List>
-        </Frame>
+        <ChildBlock
+            editor={editor}
+            block={target}
+            mode=ChildMode::Live
+            own_frame=true
+            top_bar=TopBar::Hidden
+            @test_id={"workspace.files"}
+        >|handle: ChildBlockHandle| {
+            workspace.follow_child(FILES, handle.state);
+            dock_menu(handle.menu);
+            view! {
+                <PanelStatus editor state={handle.state} loading="Loading the files" />
+            }
+        }</ChildBlock>
     }
 }

@@ -20,9 +20,9 @@ fn folders_of_the_files_are_pages_gone_into_and_back_from() {
         goes_into(&mut host, "Outer");
         makes_a_folder(&mut host, "Inner");
         goes_into(&mut host, "Inner");
-        start_adding_to_my_files(&mut host, "Canvas");
-        host.key("Enter");
-        host.wait("TreeItem \"Canvas\"");
+        files_does(&mut host, "new");
+        choose_type(&mut host, "Canvas");
+        host.wait("Pane \"Canvas\"");
         host.synced();
         if phone {
             host.become_a_phone("390x844");
@@ -31,18 +31,15 @@ fn folders_of_the_files_are_pages_gone_into_and_back_from() {
         }
         let back = if phone { FOLDER } else { "#dock.editors.back" };
 
-        if phone {
-            host.pause(600);
-            host.click(back);
-        }
+        let leaves = if phone { back } else { "Tab \"Inner\"" };
+        host.pause(600);
+        host.click(leaves);
         lists_what_is_in(&mut host, "Inner");
         host.click("TreeItem \"Canvas\"");
         host.wait("Pane \"Canvas\"");
         host.pause(600);
-        if phone {
-            assert!(!host.shown("SearchInput \"Search Inner\""));
-            host.click(back);
-        }
+        assert!(!host.shown("SearchInput \"Search Inner\""));
+        host.click(leaves);
         lists_what_is_in(&mut host, "Inner");
         host.click(back);
         lists_what_is_in(&mut host, "Outer");
@@ -55,8 +52,9 @@ fn folders_of_the_files_are_pages_gone_into_and_back_from() {
         host.click("Label value=\" Outer \"");
         host.click("#text.embed.open");
         lists_what_is_in(&mut host, "Outer");
-        goes_up_to(&mut host, "Files");
-        lists_what_is_in(&mut host, "files");
+        let first = if phone { "Files" } else { "My files" };
+        goes_up_to(&mut host, first);
+        lists_what_is_in(&mut host, if phone { "files" } else { first });
         assert!(!host.shown(back), "nothing lies beneath them");
         host.close();
     }

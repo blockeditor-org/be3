@@ -1,7 +1,7 @@
 use super::*;
 
-/// A text opened in a session on the desktop takes the place of "No file open", which the frames
-/// that follow never show again, and its Undo is in its tab's bar once however far its dock is
+/// A text opened in a session on the desktop takes the place of My files, which the frames that
+/// follow never show again, and its Undo is in its tab's bar once however far its dock is
 /// joined.
 #[test]
 fn a_text_opening_in_a_session_never_shows_what_was_there_again() {
@@ -16,8 +16,9 @@ fn a_text_opening_in_a_session_never_shows_what_was_there_again() {
     add_to_my_files(&mut host, "Text");
     host.wait("Tab \"Text\" selected");
     host.click("Button \"Close tab\" #dock.tab.2/");
-    host.wait("Heading \"No file open\"");
-    let (left, top, width, height) = host.place("Heading \"No file open\"");
+    let search = "Label value=\"Search My files\"";
+    host.wait(search);
+    let (left, top, width, height) = host.place(search);
 
     host.run(&["settle"]);
     host.run(&["step", "on"]);

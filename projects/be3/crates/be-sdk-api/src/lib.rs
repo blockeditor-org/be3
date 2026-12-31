@@ -1390,7 +1390,8 @@ pub mod types {
     }
 
     /// A stack of tabs. `active` is the tab it shows, `none` where that is
-    /// another owner's or it is empty. `empty` is the view its owner draws in
+    /// another owner's, it is empty, or the one it showed was closed and the
+    /// one shown before that shows. `empty` is the view its owner draws in
     /// it while it holds no tab, which `keep` has it do rather than go. A
     /// `bare` one shows its one tab with no tab bar and takes no other. A
     /// `hide-empty-bar` one draws no bar while it holds no tab. One whose tab is

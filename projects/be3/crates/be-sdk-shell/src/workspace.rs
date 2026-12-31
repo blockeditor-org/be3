@@ -40,7 +40,7 @@ use super::tab::TabItem;
 pub const SHELL_BARS: u64 = 1 << 42;
 /// The tab of My files, which is always there in a shell with files (`FilesTab`): the containers gone
 /// into lie over it.
-pub const MY_FILES_TAB: TabId = TabId::new(0);
+pub const MY_FILES_TAB: TabId = TabId::new(1 << 38);
 const FIRST_BLOCK_TAB: u64 = 2;
 const MAX_OPENED_VIA_HOPS: usize = 64;
 const MAX_PLACES_ABOVE: usize = 64;
@@ -436,9 +436,8 @@ impl Workspace {
         create_memo(move || {
             let mut tabs: Vec<TabId> = workspace.tabs.with(|tabs| tabs.keys().copied().collect());
             let files = workspace.state.value().files.get();
-            tabs.extend(files.map(|_| MY_FILES_TAB));
             tabs.sort();
-            tabs
+            files.map(|_| MY_FILES_TAB).into_iter().chain(tabs).collect()
         })
     }
 
