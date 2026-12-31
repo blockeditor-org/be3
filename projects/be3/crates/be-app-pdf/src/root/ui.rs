@@ -24,6 +24,7 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
     let block = editor.content_signal::<PdfContent>(editor.block_id());
     let payload = block.payload();
     let pages = Pages::new();
+    pages.keep(editor);
     let shown = pages.shown();
     let performance = editor.measure(format!("PDF ({})", editor.block_id()));
 

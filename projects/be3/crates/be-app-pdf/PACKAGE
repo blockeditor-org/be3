@@ -19,15 +19,16 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-type-pdf:be-type-pdf",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//projects/be3/crates/be-worker-pdf:be-worker-pdf",
                 "//projects/be3/crates/beui:beui",
+                "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-worker-pdf-render:be-worker-pdf-render",
-                "//third-party/rust:uuid-1.29.1",
             ],
             "test_features": [],
         },

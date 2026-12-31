@@ -9,6 +9,7 @@ use be_type_pdf::{BlobFile, PdfContent};
 mod a_new_one_is_made_of_the_files_its_type_reads;
 mod a_page_is_dragged_from_beside_a_bar_the_host_draws_over_it;
 mod a_page_is_rendered_with_pdfium;
+mod a_pdf_is_at_the_page_its_tab_was_left_at;
 mod a_pdf_on_a_phone_on_its_side_shows_its_sidebar_beside_the_page;
 mod a_pdf_on_a_phone_shows_its_sidebar_below_the_page;
 mod the_renderer_renders_twice_from_one_open;
@@ -22,9 +23,15 @@ fn editor(content: PdfContent) -> BeuiTest<PdfRoot> {
 }
 
 fn document(content: &str) -> Vec<u8> {
+    pages(content, 1)
+}
+
+/// So many pages that all show `content`.
+fn pages(content: &str, count: usize) -> Vec<u8> {
+    let kids = "3 0 R ".repeat(count);
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        format!("<< /Type /Pages /Kids [{kids}] /Count {count} >>"),
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 150] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_owned(),
         format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),

@@ -1094,6 +1094,7 @@ dependencies = [
  "be-sdk-beui",
  "be-sdk-test",
  "be-type-pdf",
+ "be-wasm-schema",
  "be-worker-pdf",
  "be-worker-pdf-render",
  "beui",
