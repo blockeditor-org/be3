@@ -47,7 +47,7 @@ use std::fs::File;
 use std::io::{PipeReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use progress::Progress;
@@ -59,6 +59,9 @@ pub const USAGE: &str = "usage: run-test [--library-path PATHS] [--time-limit 20
 /// What starts the line that says how much CPU the test used, which a build's
 /// record (projects/monorepo/crates/be-lib-build-record) reads back out of the action's output.
 pub use be_lib_build_record::{USAGE_LINE, cpu_seconds};
+
+/// How long the launcher waits, once the test ended, for what it could not stop.
+const LEFT_BEHIND: Duration = Duration::from_secs(5);
 
 /// The status a test the time limit stopped exits with, as timeout(1)'s.
 pub const TIMED_OUT: i32 = 124;
@@ -243,8 +246,9 @@ fn run_command(
     let id = child.id();
     process::stop_with_launcher(id);
     let (sender, events) = mpsc::channel();
-    let moved = sender.clone();
-    let reader = std::thread::spawn(move || copy_output(output, copy, &moved));
+    let progress = Arc::new(Mutex::new(Progress::default()));
+    let (read, moved) = (progress.clone(), sender.clone());
+    std::thread::spawn(move || copy_output(output, copy, &read, &moved));
     let waiter = std::thread::spawn(move || {
         let status = wait(child);
         let _ = sender.send(Event::Exited);
@@ -268,9 +272,12 @@ fn run_command(
         .join()
         .map_err(|_| "the test's waiter panicked".to_owned())??;
     process::reap_orphans();
-    let progress = reader
-        .join()
-        .map_err(|_| "the test's reader panicked".to_owned())?;
+    // The output ends once nothing holds it open, which what could not be stopped still does.
+    while events.recv_timeout(LEFT_BEHIND).is_ok() {}
+    let progress = progress
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
     Ok((if timed_out { TIMED_OUT } else { status }, progress))
 }
 
@@ -283,9 +290,10 @@ enum Event {
 fn copy_output(
     mut output: PipeReader,
     mut copy: Box<dyn Write + Send>,
+    progress: &Mutex<Progress>,
     moved: &mpsc::Sender<Event>,
-) -> Progress {
-    let mut progress = Progress::default();
+) {
+    let progress = || progress.lock().unwrap_or_else(PoisonError::into_inner);
     let mut buffer = vec![0; 64 * 1024];
     loop {
         let came = match output.read(&mut buffer) {
@@ -296,16 +304,15 @@ fn copy_output(
         };
         let _ = copy.write_all(came);
         let _ = copy.flush();
-        if progress.read(came) {
+        if progress().read(came) {
             let _ = moved.send(Event::Moved);
         }
     }
     // The launcher's own lines come next.
-    if progress.mid_line() {
+    if progress().mid_line() {
         let _ = copy.write_all(b"\n");
         let _ = copy.flush();
     }
-    progress
 }
 
 /// Waits for the test to exit, then stops what it left running in its group, so that a server or a browser it
@@ -529,7 +536,7 @@ mod process {
             }
             let _ = sender.send(());
         });
-        let _ = receiver.recv_timeout(std::time::Duration::from_secs(5));
+        let _ = receiver.recv_timeout(super::LEFT_BEHIND);
     }
 
     /// The launcher's own children, from each of its threads' /proc children list.
