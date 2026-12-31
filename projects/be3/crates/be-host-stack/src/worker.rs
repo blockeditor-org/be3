@@ -6049,6 +6049,7 @@ pub(super) fn node_of(peer: &Peer<Store>, summary: &BlockSummary) -> Node {
         held: summary.held,
         unplaced: summary.unplaced,
         sets_access: summary.sets_access,
+        owner_only: summary.owner_only,
         size: summary.size,
         tree_size: summary.tree_size,
         changed: summary.changed,

@@ -1218,7 +1218,7 @@ impl stack::Guest for Stack {
         });
         let header = be_block::ThumbnailHeader {
             source: drawn.source,
-            nested: nested.take(crate::thumbnails::MAX_NESTED).collect(),
+            nested: nested.collect(),
             app: drawn.app,
             light: drawn.light,
             width: drawn.width,

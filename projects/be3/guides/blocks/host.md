@@ -1213,11 +1213,10 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   (`be_block_graph::held_by_metadata`). Its content is `be_block::ThumbnailContent`: a PNG of at
   most `THUMBNAIL_PIXELS` along its longer side, its header naming the `source` (the manifest
   root of the commit it shows, so a rename or define leaves it current), the `nested` blocks whose
-  previews it shows inside it with their `source`s (the `MAX_NESTED` largest: an edit of a smaller
-  one alone does not show), the
+  previews it shows inside it with their `source`s (none for one that shows as its label alone), the
   `app` that drew it, and whether that was in a `light` theme: a picture has no background, so it
   is shown in a theme like its own alone. It is current while all of those are still the block's
-  (`thumbnails::current`; a header naming more blocks than that never is); a stale one is still
+  (`thumbnails::current`); a stale one is still
   shown while a new one is drawn. Every preview draws its text at the usual size, whatever the
   person's, as others see it too.
 - **Reading and writing.** `be_host_stack::thumbnails::read` answers the
@@ -1230,16 +1229,21 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   drain. Two devices that both make one leave an extra that no reference holds: it stays, unheld
   and listed nowhere, until its block is trashed; redefining `THUMBNAIL` keeps one named. A
   `THUMBNAIL` naming anything but a `THUMBNAIL_TYPE` block under this one names none (any editor
-  writes metadata), and the next write replaces it. One commit holds at most
+  writes metadata), and the next write replaces it, as it does one that does not decode. One commit holds at most
   `MAX_THUMBNAIL_BYTES`, which the server holds it to as it does a search index
   (`max_thumbnail_bytes`). A picture is kept on this device alone where it would take one from
-  others: by a reader without Edit; in the other theme than a shared one that is current; and
-  where the shared one shows of the same content a block this account cannot read. There is one
-  such a block (`Peer::keep_local_thumbnail`, the refs table `LocalThumbnail`, its picture apart in
+  others: by a reader without Edit; and in the other theme than a shared one that is current. So is one
+  that would show others what they may not see, or less than they may: a picture is shared only if
+  every `nested` block lies beneath its block, where access is only ever added, with none between
+  them its author's alone (`read_with`), if they are `MAX_NESTED` at most, and if this account may read
+  all its block references. No picture, shared or not, is answered to an account that may not read
+  every block in it (`all_readable`). A block moved out from beneath the pictured one stays in a shared
+  picture's content until that is drawn anew. A device follows the `MAX_NESTED` largest blocks of its
+  own picture: an edit of a smaller one alone does not show. There is one own picture a block (`Peer::keep_local_thumbnail`, the refs table `LocalThumbnail`, its picture apart in
   `LocalThumbnailPicture`, which loading a scope skips): sealed under the block's current key,
   at most `LOCAL_THUMBNAIL_BYTES` per organization, those shown longest ago going first (their
   shows kept across restarts), shown only while the mirror says the account may read the block
-  and forgotten once it may not, its key is no longer current or the account loses the block,
+  and each in it, and forgotten once it may not, its key is no longer current or the account loses the block,
   never synced. A read answers the one of the theme asked for, a current shared one first
   (`thumbnails::chosen`).
 - **Drawing.** Under a root a preview first asks the stack's instance for its thumbnail
@@ -1250,7 +1254,10 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   at once (`host.keep-picture`, answering the PNG) and the root has the instance keep it (`be3:stack`'s
   `keep-thumbnail`): the editor closes with no second ask. A thumbnail has one shape, that of the place
   that drew it: while it is current, a place of another shape draws a picture of its own, which is not
-  kept (`own`). Pictures are decoded and offered at most `THUMBNAIL_PIXELS` along a side (`pixels_of`,
+  kept (`own`). Nor is one that lacks something (`Contents::whole`): a preview inside it failed or came
+  late, on this device or as its content could not be read. One inside that no app opens, or that is
+  the block drawn itself, lacks nothing: every device draws it so. One that is open above the block
+  drawn is left out there alone (`Contents::above`), so that picture is not kept either. Pictures are decoded and offered at most `THUMBNAIL_PIXELS` along a side (`pixels_of`,
   `MAX_PICTURE_SIDE`). Nothing is drawn in a place under a pixel high or wide. On a host that draws
   nothing (`surface.render` false) a preview is drawn live; a block whose editor draws no preview gets
   its label.
@@ -1264,7 +1271,8 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   is kept. A render that fails (its editor does not open, it times out, or its picture is not kept) is
   remembered per block and `source` (`MOST_FAILED` at most) and not run again for that content; the
   preview goes on with the picture it had if that suits its place, else with its label
-  (`Thumb::Failed`).
+  (`Thumb::Failed`), which asks again in another theme or shape, and once its block's head or that of
+  one inside it moves.
 - **Large previews.** One in a place larger on screen than `THUMBNAIL_PIXELS` is drawn by an editor that
   stays open (`Thumb::Open`), shown once its own content is in, its thumbnail stretched until then. Only
   the `MOST_OPEN` largest that show are so (be-sdk-root's `children/most_open.rs`), chosen as the view
@@ -1278,7 +1286,9 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   elsewhere, once it arrives) and the preview had its turn: a tenth of a second for one alone, and with
   many changed at once as long as those before it take, two at a time, each up to `RENDER_TIMEOUT`. A
   block that was deleted or is shared with the person no more has an empty head there: its picture goes
-  at once.
+  at once, as does every picture it is in and a render that draws one.
+- **Preview to live and back.** They are two editors: the one that takes the other's place shows its
+  last picture until it draws (`Editor::last`).
 
 ## Artifacts
 

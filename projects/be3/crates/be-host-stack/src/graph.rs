@@ -64,6 +64,8 @@ pub struct Node {
     pub held: bool,
     pub unplaced: Option<Unplaced>,
     pub sets_access: bool,
+    /// Only its author reads it, whoever reads the block it lies in.
+    pub owner_only: bool,
     /// Bytes the server keeps for this block alone, and with every block below it.
     pub size: u64,
     pub tree_size: u64,
@@ -104,6 +106,7 @@ impl Clone for Node {
             held: self.held,
             unplaced: self.unplaced,
             sets_access: self.sets_access,
+            owner_only: self.owner_only,
             size: self.size,
             tree_size: self.tree_size,
             changed: self.changed,

@@ -14,6 +14,9 @@ theme of the other kind is kept beside it, on the device that drew it alone, whi
   replace the thumbnail's content and never touch the source.
 - The server knows it by its type and parent, so it holds it to exactly its source's access:
   it is never readable by someone who cannot read the block.
+- It is shared only if whoever reads its block may read every block it shows. A canvas holds blocks
+  of others by reference, and its editor may read more than its readers. Such a picture stays on the
+  device that drew it.
 - Keying it on the content alone keeps a rename, a define (the `THUMBNAIL` define itself) or a
   settings change from making it stale.
 - Drawing only for a place that asks makes the cost follow what is looked at.
@@ -35,6 +38,8 @@ theme of the other kind is kept beside it, on the device that drew it alone, whi
   thumbnail keeps its look until its content changes.
 - **Drawing on every head change, or a whole folder when it opens.** Only a place that asks
   draws.
+- **A picture for each set of readers**, or one drawn with what not all may read left out: what each
+  reader may read changes with no edit of the block, and the editor's app cannot draw as another.
 - **Viewers writing shared thumbnails.** Someone who cannot change a block would change what
   everyone sees of it; a reader without Edit keeps its picture on its device alone.
 - **Keeping a picture of a live preview once its block is saved.** A live preview is laid out

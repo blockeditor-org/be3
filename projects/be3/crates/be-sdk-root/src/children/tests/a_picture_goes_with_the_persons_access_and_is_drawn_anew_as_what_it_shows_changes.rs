@@ -17,17 +17,17 @@ fn a_picture_goes_with_the_persons_access_and_is_drawn_anew_as_what_it_shows_cha
     let child = queued(1);
     let inside = NestedPicture {
         block: Uuid::from_bytes([2; 16]),
-        source: Vec::new(),
+        source: Some(b"its content".to_vec()),
     };
     let of = Rc::new(Contents {
-        nested: vec![inside],
+        nested: vec![inside.clone()],
         ..Contents::default()
     });
     let kept = thumbnails::Picture {
         of,
         ..picture((384.0, 384.0))
     };
-    *child.editor.thumbnail.borrow_mut() = Thumb::Kept(kept);
+    *child.editor.thumbnail.borrow_mut() = Thumb::Kept(kept.clone());
     let next = || thumbnails::next_turn(&child, be_lib_geometry::vec2(100.0, 100.0), false);
     // Not listed yet as its thumbnail was asked for, as no head was read: not gone.
     heads(&[(1, b"")]);
@@ -42,16 +42,35 @@ fn a_picture_goes_with_the_persons_access_and_is_drawn_anew_as_what_it_shows_cha
     heads(&[(1, b"two"), (2, b"second")]);
     assert_eq!(next(), Turn::Ask, "its own did");
 
+    // The block inside it is shared with the person no more.
+    heads(&[(1, b"two"), (2, b"")]);
+    assert_eq!(next(), Turn::Forget);
+    let open = Thumb::Open { stale: Some(kept.clone()) };
+    *child.editor.thumbnail.borrow_mut() = open;
+    assert_eq!(next(), Turn::Unread, "its editor draws it as it is now");
+    *child.editor.thumbnail.borrow_mut() = Thumb::Kept(picture((384.0, 384.0)));
+
     // Deleted, or shared with the person no more.
     heads(&[(1, b"")]);
     assert_eq!(next(), Turn::Forget);
     assert_eq!(next(), Turn::Stay, "its editor says so from then on");
 
     // A label its render left is tried again too once its block changed.
-    *child.editor.thumbnail.borrow_mut() = Thumb::Failed { large: false };
+    *child.editor.thumbnail.borrow_mut() = Thumb::Failed(thumbnails::Failed {
+        large: false,
+        place: be_lib_geometry::vec2(100.0, 100.0),
+        light: crate::settings::light(),
+        nested: vec![inside],
+    });
     thumbnails::read_at(&child.editor, b"two");
-    heads(&[(1, b"two")]);
+    heads(&[(1, b"two"), (2, b"broken")]);
     assert_eq!(next(), Turn::Stay);
-    heads(&[(1, b"three")]);
+    heads(&[(1, b"three"), (2, b"broken")]);
     assert_eq!(next(), Turn::Ask);
+    // Or one it placed, which its render may have failed for.
+    let block = Uuid::from_bytes([1; 16]);
+    thumbnails::remember_failed(block, b"content".to_vec());
+    heads(&[(1, b"three"), (2, b"mended")]);
+    assert_eq!(next(), Turn::Ask);
+    assert!(!thumbnails::failed(block, b"content"));
 }

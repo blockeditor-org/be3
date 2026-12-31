@@ -493,6 +493,9 @@ struct Editor {
     drawn_at: RefCell<drawn_at::DrawnAt>,
     /// What its thumbnail was asked for at.
     heads: RefCell<thumbnails::Heads>,
+    /// The last picture of the editor its place showed before it, when that was shown as a
+    /// preview and this is not, or the other way round: shown until it draws its own.
+    last: Marked<Option<thumbnails::Picture>>,
     /// How it stands among the large previews, few of which are open.
     rank: most_open::Rank,
     /// How many renders draw what it lies in, each inside the one before.
@@ -611,6 +614,7 @@ impl Editor {
             preview: RefCell::new(None),
             places: RefCell::default(),
             thumbnail: Marked::new(thumbnails::Thumb::Live),
+            last: Marked::new(None),
             drawn_at: RefCell::default(),
             heads: RefCell::default(),
             rank: most_open::Rank::default(),
@@ -1582,7 +1586,10 @@ impl Child {
     /// editor's preview view, or its block's label when its editor draws none.
     fn shown_preview(&self) -> ShownPreview {
         if !self.previewed() {
-            return ShownPreview::None;
+            return match thumbnails::last(self) {
+                Some(_) => ShownPreview::View,
+                None => ShownPreview::None,
+            };
         }
         match self.editor.draws_preview() {
             true => ShownPreview::View,
@@ -1596,11 +1603,22 @@ impl Child {
         if self.shown_preview() != ShownPreview::View {
             return None;
         }
+        // What a render draws is kept with this in it: not before it is as it stays.
+        let drawn_in = self.editor.lane.get() > 0;
+        if drawn_in && thumbnails::waits(&self.editor) {
+            return None;
+        }
         if let Some(picture) = thumbnails::picture(self) {
             return Some(picture);
         }
+        if !self.previewed() {
+            return None;
+        }
         let (app, editor) = self.hosted()?;
         let screen = preview_screen_of(editor);
+        if drawn_in && app.loading(screen) {
+            return None;
+        }
         let (surface, presents) = app.presented(screen)?;
         Some(PreviewPicture {
             surface: Some(surface),
@@ -2326,6 +2344,16 @@ impl Children {
             changed();
         }
         self.released.clear();
+        for child in &opened {
+            let child = &kept[*child];
+            let before = gone.iter().find(|gone| {
+                let (placer, view, id, shows, previewed) = gone.key();
+                (placer, view, id, shows, !previewed) == child.key()
+            });
+            if let Some(before) = before {
+                *child.editor.last.borrow_mut() = thumbnails::left(before, self.instance);
+            }
+        }
         for child in &opened {
             spawn(
                 &kept[*child],
@@ -5226,7 +5254,8 @@ fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Duration) {
     *child.editor.showing.borrow_mut() = Showing::Opening;
     // A block placed as a preview is shown from its kept thumbnail where it has one.
     if child.previewed() && matches!(child.shown, Shown::Block(_)) {
-        thumbnails::spawn(child, placer, None, spawning, now);
+        let last = child.editor.last.borrow_mut().take();
+        thumbnails::spawn(child, placer, last, spawning, now);
         return;
     }
     let editor = Rc::downgrade(&child.editor);

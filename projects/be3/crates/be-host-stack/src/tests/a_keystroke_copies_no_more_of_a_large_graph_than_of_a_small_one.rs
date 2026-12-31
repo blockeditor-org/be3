@@ -40,6 +40,7 @@ fn a_keystroke_copies_no_more_of_a_large_graph_than_of_a_small_one() {
                 held: true,
                 unplaced: None,
                 sets_access: false,
+                owner_only: false,
                 size: 0,
                 tree_size: 0,
                 changed: 0,

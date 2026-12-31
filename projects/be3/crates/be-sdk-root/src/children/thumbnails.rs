@@ -38,7 +38,7 @@ use crate::stack::Keep;
 
 use super::drawn_at::same_shape;
 use super::{
-    Child, Editor, Embedding, PREVIEW_PIXELS, Showing, SpawnWith, Spawning, close, most_open,
+    ALREADY_OPEN_ABOVE, Child, Editor, Embedding, PREVIEW_PIXELS, Showing, SpawnWith, Spawning, Unopened, close, most_open,
     open_with, preview_screen_of,
 };
 use be_lib_geometry::{Vec2, vec2};
@@ -74,12 +74,36 @@ pub(super) struct Picture {
 }
 
 /// What a picture shows.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug)]
 pub(super) struct Contents {
     /// Its block's content (`ThumbnailAnswer::source`), or some later one.
     pub(super) source: Vec<u8>,
-    /// The blocks whose previews it shows inside it, the largest first.
+    /// The blocks whose previews it shows inside it, or their labels, the largest first.
     pub(super) nested: Vec<NestedPicture>,
+    /// Whether each of those shows as it should, none a label or an older picture in place of one
+    /// that failed or came late.
+    pub(super) whole: bool,
+    /// The blocks it leaves out as they are open above it, not in it themselves: drawn anywhere
+    /// else it would show them.
+    pub(super) above: Vec<Uuid>,
+}
+
+impl Contents {
+    /// Whether it is its block's wherever that is shown: only such a one is kept.
+    fn anywhere(&self) -> bool {
+        self.whole && self.above.is_empty()
+    }
+}
+
+impl Default for Contents {
+    fn default() -> Self {
+        Self {
+            source: Vec::new(),
+            nested: Vec::new(),
+            whole: true,
+            above: Vec::new(),
+        }
+    }
 }
 
 impl Picture {
@@ -146,9 +170,9 @@ pub(super) enum Thumb {
         kept: Option<Picture>,
         large: bool,
     },
-    /// Its render failed, `large` or as a thumbnail, and it has no picture that suits its place: it
-    /// shows its label, until its block changes or its place is large when it was not.
-    Failed { large: bool },
+    /// Its render failed, or its editor did not open, and it has no picture that suits its place: it
+    /// shows its label, until its block or one inside it changes, or its place does.
+    Failed(Failed),
     /// Its place is under a pixel high or wide: nothing is drawn for it.
     Unseen { stale: Option<Picture> },
     /// What it shows could not be read while the stack was not connected, or had not come when its
@@ -157,11 +181,39 @@ pub(super) enum Thumb {
     Late { stale: Option<Picture>, again: bool },
 }
 
+/// What a render that failed was for.
+#[derive(Clone, Debug)]
+pub(super) struct Failed {
+    pub(super) large: bool,
+    /// The size of its place in pixels.
+    pub(super) place: Vec2,
+    pub(super) light: bool,
+    /// The blocks it placed as previews, any of which may be why.
+    pub(super) nested: Vec<NestedPicture>,
+}
+
+impl Failed {
+    /// Whether another place, or theme, may show it.
+    fn elsewhere(&self, place: Vec2, light: bool) -> bool {
+        (large(place) && !self.large)
+            || self.light != light
+            || !same_shape(self.place, place, SHAPE)
+    }
+}
+
 impl Thumb {
+    /// The blocks inside what it shows, or in what failed, which it is drawn anew with.
+    fn nested(&self) -> &[NestedPicture] {
+        match self {
+            Self::Failed(failed) => &failed.nested,
+            _ => self.picture().map_or(&[], |picture| &picture.of.nested),
+        }
+    }
+
     /// The picture it shows that no editor of its draws.
     fn picture(&self) -> Option<&Picture> {
         match self {
-            Self::Live | Self::Failed { .. } => None,
+            Self::Live | Self::Failed(_) => None,
             Self::Kept(picture) => Some(picture),
             Self::Open { stale }
             | Self::Asking { stale }
@@ -377,17 +429,32 @@ fn moved(child: &Child) -> bool {
             heads.heard.clone_from(own);
             return true;
         }
-        let thumb = child.editor.thumbnail.borrow();
-        let nested = thumb.picture().map(|picture| Rc::clone(&picture.of));
-        let nested = nested.iter().flat_map(|of| &of.nested);
         let mut moved = false;
-        for nested in nested {
+        let thumb = child.editor.thumbnail.borrow();
+        for nested in thumb.nested().iter().filter(|nested| nested.source.is_some()) {
             if let Some(now) = now.get(&nested.block) {
                 let before = heads.nested.insert(nested.block, now.clone());
                 moved |= before.is_some_and(|before| before != *now);
             }
         }
+        // It may have failed for what changed.
+        if moved && let Some(block) = child.block {
+            forget_failed(block);
+        }
         moved
+    })
+}
+
+/// Whether the picture `child` shows shows a block inside it that cannot be read any more.
+fn shows_gone(child: &Child) -> bool {
+    HEADS.with_borrow(|now| {
+        let thumb = child.editor.thumbnail.borrow();
+        let picture = thumb.picture();
+        let mut nested = picture.iter().flat_map(|picture| &picture.of.nested);
+        nested.any(|nested| {
+            nested.source.as_ref().is_some_and(|source| !source.is_empty())
+                && now.get(&nested.block).is_some_and(Vec::is_empty)
+        })
     })
 }
 
@@ -429,16 +496,57 @@ fn next_image(placer: u64) -> u64 {
 pub(super) fn picture(child: &Child) -> Option<PreviewPicture> {
     Some(PreviewPicture {
         surface: None,
-        image: shown(child)?.image,
+        image: shown(child).or_else(|| last(child))?.image,
         offered: None,
     })
 }
 
-/// The blocks whose previews that picture shows inside it.
+/// Whether its picture is asked for or drawn anew, a stale one meanwhile.
+pub(super) fn waits(editor: &Editor) -> bool {
+    matches!(
+        &*editor.thumbnail.borrow(),
+        Thumb::Asking { .. } | Thumb::Queued { .. } | Thumb::Rendering { .. } | Thumb::Rendered { .. }
+    )
+}
+
+/// Whether one that `editor` places does.
+fn inner_waits(editor: &Editor) -> bool {
+    let children = editor.nested.borrow();
+    let mut placed = children.shown.iter().filter(|child| child.placed && child.previewed());
+    placed.any(|child| waits(&child.editor))
+}
+
+/// The picture `child`, not shown as a preview, shows until its editor draws it: the last of the
+/// one that showed it as one (`Editor::last`).
+pub(super) fn last(child: &Child) -> Option<Picture> {
+    let editor = &child.editor;
+    if child.previewed() || matches!(&*editor.showing.borrow(), Showing::Failed(_)) {
+        return None;
+    }
+    let drawn = (child.hosted()).is_some_and(|(app, editor)| app.has_content(child.screen(editor)));
+    editor.last.borrow().clone().filter(|_| !drawn)
+}
+
+/// The last picture `child` showed in the app `placer`, for the editor that takes its place.
+pub(super) fn left(child: &Child, placer: u64) -> Option<Picture> {
+    let own = || shown(child).or_else(|| drawn(child, placer));
+    let last = || child.editor.last.borrow().clone();
+    let picture = match child.previewed() {
+        true => own(),
+        false => last(),
+    };
+    picture.filter(|_| !gone(child))
+}
+
+/// The blocks whose previews that picture shows inside it, or that its render that failed placed.
 pub(super) fn nested(child: &Child) -> Vec<Uuid> {
-    let shown = shown(child).filter(|_| child.previewed());
-    let nested = shown.iter().flat_map(|picture| &picture.of.nested);
-    nested.map(|nested| nested.block).collect()
+    let of = |nested: &[NestedPicture]| nested.iter().map(|nested| nested.block).collect();
+    match &*child.editor.thumbnail.borrow() {
+        Thumb::Failed(failed) => return of(&failed.nested),
+        _ if !child.previewed() => return Vec::new(),
+        _ => {}
+    }
+    shown(child).map_or_else(Vec::new, |picture| of(&picture.of.nested))
 }
 
 fn shown(child: &Child) -> Option<Picture> {
@@ -476,7 +584,7 @@ pub(super) fn rendering(editor: &Editor) -> bool {
 /// the stack is not connected.
 pub(super) fn kept(editor: &Editor) -> bool {
     match &*editor.thumbnail.borrow() {
-        Thumb::Kept { .. } | Thumb::Late { .. } | Thumb::Failed { .. } | Thumb::Unseen { .. } => {
+        Thumb::Kept { .. } | Thumb::Late { .. } | Thumb::Failed(_) | Thumb::Unseen { .. } => {
             true
         }
         Thumb::Queued { .. } => {
@@ -600,6 +708,7 @@ pub(super) fn spawn(
                 // One that is stale is of some other content, which none is compared with.
                 source: current.then(|| source.clone()).unwrap_or_default(),
                 nested: kept.nested,
+                ..Contents::default()
             }),
         });
         // One of another shape alone: the stack keeps one for another theme beside it.
@@ -620,8 +729,14 @@ pub(super) fn spawn(
             None if source.is_empty() && !large => None,
             // Drawn from this content already and failed.
             None if !large && failed(block, &source) => {
-                let thumb = failure(picture, place, light, large);
-                if matches!(thumb, Thumb::Failed { .. }) {
+                let failed = Failed {
+                    large,
+                    place,
+                    light,
+                    nested: Vec::new(),
+                };
+                let thumb = failure(picture, failed);
+                if matches!(thumb, Thumb::Failed(_)) {
                     *held.showing.borrow_mut() = Showing::Label;
                 }
                 Some(thumb)
@@ -682,16 +797,19 @@ fn hide(editor: &Editor, stale: Option<Picture>) {
     *editor.thumbnail.borrow_mut() = Thumb::Unseen { stale };
 }
 
-/// What a render that failed leaves of one whose picture was `stale`, in a place `place` pixels
-/// big, in a theme that is `light` or not.
-fn failure(stale: Option<Picture>, place: Vec2, light: bool, large: bool) -> Thumb {
-    match stale.filter(|stale| stale.suits(place, light)) {
+/// What a render that `failed` leaves of one whose picture was `stale`.
+fn failure(stale: Option<Picture>, failed: Failed) -> Thumb {
+    match stale.filter(|stale| stale.suits(failed.place, failed.light)) {
         Some(stale) => Thumb::Kept(Picture {
             // As good as it gets until its block changes.
-            size: place,
+            size: failed.place,
+            of: Rc::new(Contents {
+                whole: false,
+                ..Contents::clone(&stale.of)
+            }),
             ..stale
         }),
-        None => Thumb::Failed { large },
+        None => Thumb::Failed(failed),
     }
 }
 
@@ -771,10 +889,15 @@ pub(super) fn pump(spawning: &Spawning, now: Duration) {
         let wake = Rc::clone(&spawning.wake);
         be_wasm_ops::guest::spawn(async move {
             let opened = open_with(app, shown, true, &with).await;
-            if opened.is_err()
-                && let Some(editor) = weak.upgrade()
-            {
-                kept_as(&editor, None);
+            match (&opened, weak.upgrade()) {
+                // Shows its label, or its stale picture, and is tried again as any that failed.
+                (Err(Unopened::Failed(_)), Some(editor)) => {
+                    kept_as(&editor, None);
+                    return wake();
+                }
+                // Its editor draws no preview, or its app stopped too often.
+                (Err(_), Some(editor)) => *editor.thumbnail.borrow_mut() = Thumb::Live,
+                _ => {}
             }
             super::opened_editor(&weak, opened, true, &wake);
         });
@@ -923,6 +1046,8 @@ pub(super) fn step(
         Some((embedded, opened)) if embedded.loading(preview_screen_of(opened)) => {
             Progress::Loading
         }
+        // One inside it may be drawn anew for the place its last frame gave it.
+        Some(_) if inner_waits(editor) => Progress::Loading,
         Some(_) => Progress::Loaded,
     };
     if !gave_up(editor, now, progress) && progress == Progress::Loaded {
@@ -935,15 +1060,21 @@ pub(super) fn step(
     else {
         return;
     };
+    let failed = Failed {
+        large,
+        place,
+        light: crate::settings::light(),
+        nested: contents(child, Vec::new()).nested,
+    };
     close(editor, embedding, None);
     // Kept: shown from what was kept, as any preview with a current thumbnail is. Not kept (it took
     // too long, or the picture could not be read): its stale picture, or its label.
     let thumb = match kept {
         Some(kept) => Thumb::Kept(kept),
-        None => failure(stale, place, crate::settings::light(), large),
+        None => failure(stale, failed),
     };
     *editor.showing.borrow_mut() = match &thumb {
-        Thumb::Failed { .. } => Showing::Label,
+        Thumb::Failed(_) => Showing::Label,
         _ => Showing::Opening,
     };
     *editor.thumbnail.borrow_mut() = thumb;
@@ -957,7 +1088,8 @@ pub(super) enum Turn {
     Open,
     /// The same, which is open.
     Stand,
-    /// Its block cannot be read any more, as its editor says itself: no picture of it is shown.
+    /// Its block, or one its picture shows, cannot be read any more, as its editor says itself: no
+    /// picture of it is shown.
     Unread,
     /// Its thumbnail asked for again, showing the picture it has meanwhile.
     Ask,
@@ -978,7 +1110,7 @@ pub(super) fn next_turn(child: &Child, place: Vec2, beside: bool) -> Turn {
     let large = large(place);
     // Drawn live too while its block is, not from a picture the edits made there would outdate.
     let opens = beside || editor.rank.open() == Some(true);
-    let gone = gone(child);
+    let gone = gone(child) || shows_gone(child);
     match &*editor.thumbnail.borrow() {
         Thumb::Unseen { .. } if gone => Turn::Forget,
         Thumb::Unseen { .. } if unseen(place) => Turn::Stay,
@@ -986,16 +1118,16 @@ pub(super) fn next_turn(child: &Child, place: Vec2, beside: bool) -> Turn {
         // Its label, which its editor draws no preview for, or one that is opening.
         Thumb::Live if !hosted => Turn::Stay,
         _ if unseen(place) => Turn::Hide,
-        Thumb::Live | Thumb::Open { .. } | Thumb::Rendering { .. } if gone => Turn::Unread,
+        Thumb::Live | Thumb::Open { .. } if gone => Turn::Unread,
         _ if gone => Turn::Forget,
         Thumb::Asking { .. } if beside => Turn::Open,
-        Thumb::Kept(_) | Thumb::Queued { .. } | Thumb::Late { .. } | Thumb::Failed { .. }
+        Thumb::Kept(_) | Thumb::Queued { .. } | Thumb::Late { .. } | Thumb::Failed(_)
             if opens =>
         {
             Turn::Open
         }
         Thumb::Kept(picture) if !picture.serves(place, light) || moved(child) => Turn::Ask,
-        Thumb::Failed { large: before } if (large && !before) || moved(child) => Turn::Ask,
+        Thumb::Failed(failed) if failed.elsewhere(place, light) || moved(child) => Turn::Ask,
         Thumb::Late { again, .. } if *again || moved(child) => Turn::Ask,
         Thumb::Live if opens => Turn::Stand,
         // One with no content to draw a thumbnail from yet has some now, maybe.
@@ -1035,9 +1167,7 @@ fn turn(
         Turn::Stay => {}
         Turn::Stand => *editor.thumbnail.borrow_mut() = Thumb::Open { stale: None },
         Turn::Unread => {
-            if let Thumb::Open { stale } | Thumb::Rendering { stale, .. } =
-                &mut *editor.thumbnail.borrow_mut()
-            {
+            if let Thumb::Open { stale } = &mut *editor.thumbnail.borrow_mut() {
                 *stale = None;
             }
         }
@@ -1098,20 +1228,63 @@ fn asked(child: &Child) -> Option<(Vec2, (u32, u32))> {
 }
 
 /// What the picture `child`'s editor draws now shows, of its block's content `source`.
-fn contents(child: &Child, source: Vec<u8>) -> Contents {
+pub(super) fn contents(child: &Child, source: Vec<u8>) -> Contents {
     let mut nested = Vec::new();
     nested_in(&child.editor, &mut nested);
     nested.sort_by(|(_, one), (_, other)| f32::total_cmp(other, one));
+    let mut above = Vec::new();
+    let whole = whole(&child.editor, &mut child.block.into_iter().collect(), &mut above);
     Contents {
         source,
         nested: nested.into_iter().map(|(nested, _)| nested).collect(),
+        whole,
+        above,
     }
+}
+
+/// Whether each preview `editor` places shows as it should, any number deep (`Contents::whole`), with
+/// those it leaves out as they are open above it, but for the ones `inside` the picture themselves
+/// (`Contents::above`).
+fn whole(editor: &Editor, inside: &mut Vec<Uuid>, above: &mut Vec<Uuid>) -> bool {
+    let children = editor.nested.borrow();
+    let mut placed = children.shown.iter().filter(|child| child.placed && child.previewed());
+    placed.all(|child| {
+        let editor = &child.editor;
+        match &*editor.thumbnail.borrow() {
+            Thumb::Failed(_) | Thumb::Late { .. } => return false,
+            Thumb::Unseen { .. } => return true,
+            _ if waits(editor) || editor.closed.borrow().is_some() => return false,
+            _ => {}
+        }
+        if let Some(picture) = shown(child) {
+            let left_out = picture.of.above.iter().filter(|block| !inside.contains(block));
+            above.extend(left_out);
+            return picture.of.whole;
+        }
+        if child.hosted().is_some() {
+            inside.extend(child.block);
+            let whole = whole(editor, inside, above);
+            inside.truncate(inside.len() - usize::from(child.block.is_some()));
+            return whole;
+        }
+        match &*editor.showing.borrow() {
+            // Its label, as its editor draws no preview.
+            Showing::Label => true,
+            Showing::Failed(why) if why == ALREADY_OPEN_ABOVE => {
+                above.extend(child.block.filter(|block| !inside.contains(block)));
+                true
+            }
+            // No app opens it, wherever it is drawn: one offline knows too little to say so.
+            Showing::Failed(_) => RENDERS.with_borrow(|renders| renders.connected),
+            Showing::Opening | Showing::Shown { .. } => false,
+        }
+    })
 }
 
 /// The blocks whose previews `editor`'s picture shows inside it, any number deep, each with the size
 /// of the largest of its places: one inside another counts as that one's.
 fn nested_in(editor: &Editor, nested: &mut Vec<(NestedPicture, f32)>) {
-    let mut add = |block: Uuid, source: Vec<u8>, area: f32| {
+    let mut add = |block: Uuid, source: Option<Vec<u8>>, area: f32| {
         if !nested.iter().any(|(held, _)| held.block == block) {
             nested.push((NestedPicture { block, source }, area));
         }
@@ -1131,22 +1304,29 @@ fn nested_in(editor: &Editor, nested: &mut Vec<(NestedPicture, f32)>) {
         };
         match shown(child) {
             Some(picture) => {
-                add(block, picture.of.source.clone(), area);
+                add(block, Some(picture.of.source.clone()), area);
                 for inner in &picture.of.nested {
                     add(inner.block, inner.source.clone(), area);
                 }
             }
             // Its editor draws it: what that shows was read before it opened, or later.
             None if child.hosted().is_some() => {
-                add(block, child.editor.heads.borrow().source.clone(), area);
+                add(block, Some(child.editor.heads.borrow().source.clone()), area);
                 let mut inner = Vec::new();
                 nested_in(&child.editor, &mut inner);
                 for (inner, _) in inner {
                     add(inner.block, inner.source, area);
                 }
             }
-            // Its label, which says nothing of its content.
-            None => {}
+            // Its label. What it lacks may come with other content.
+            None => {
+                let lacks = matches!(
+                    &*child.editor.thumbnail.borrow(),
+                    Thumb::Failed(_) | Thumb::Late { .. }
+                );
+                let source = lacks.then(|| child.editor.heads.borrow().source.clone());
+                add(block, source, area);
+            }
         }
     }
 }
@@ -1191,7 +1371,7 @@ fn keep_drawn(child: &Child, placer: u64, spawning: &Spawning) {
         source: source.clone(),
         nested: of.nested.clone(),
         light,
-        own: *own,
+        own: *own || !of.anywhere(),
     };
     let picture = Picture {
         image: next_image(placer),
@@ -1253,6 +1433,11 @@ pub(super) fn kept_as(editor: &Editor, kept: Option<Picture>) -> bool {
     }
     *editor.thumbnail.borrow_mut() = Thumb::Rendered { stale, kept, large };
     true
+}
+
+/// `block` may be drawn again from any content: one shown inside it changed.
+fn forget_failed(block: Uuid) {
+    RENDERS.with_borrow_mut(|renders| renders.failed.retain(|(failed, _)| *failed != block));
 }
 
 /// Remembers that a render of `block` from its content `source` failed (`failed`). Each block's

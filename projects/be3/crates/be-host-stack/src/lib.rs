@@ -2900,6 +2900,7 @@ pub fn create(
         held: true,
         unplaced: None,
         sets_access: false,
+        owner_only,
         size: 0,
         tree_size: 0,
         // Its tree is the server's word, once the drain sends it.
@@ -3138,6 +3139,7 @@ pub(crate) fn placed(
             held: true,
             unplaced: None,
             sets_access: false,
+            owner_only: false,
             size: 0,
             tree_size: 0,
             // Its tree is the server's word, once the drain sends it.

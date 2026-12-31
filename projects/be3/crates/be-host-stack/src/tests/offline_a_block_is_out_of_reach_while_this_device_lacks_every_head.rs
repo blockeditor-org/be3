@@ -51,6 +51,7 @@ fn offline_a_block_is_out_of_reach_while_this_device_lacks_every_head() {
             held: true,
             unplaced: None,
             sets_access: false,
+            owner_only: false,
             size: 0,
             tree_size: 0,
             changed: 0,
