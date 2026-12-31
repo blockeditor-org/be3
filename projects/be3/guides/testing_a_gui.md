@@ -373,7 +373,8 @@ compares the layers alone, not what the placers were told of their children nor 
   with the variables `drive env` gives programs. Its window is still open as the host closes,
   which closes it first as its session ends (`close` answers once it has). drive's `settle` waits for a
   program window shown to draw what it was last configured to (be-host-wayland's
-  `Compositor::busy`), so a painting of it is settled once its program answered.
+  `Compositor::busy`), so a painting of it is settled once its program answered. It waits for
+  what draws glass too, which is made beside the frames (`Glazier`).
 - Paintings are `drive paint` and fail on overflow (`drive overflows`) in the host or any app
   shown, whatever the crop.
 - Each test names the apps it uses in `APPS` in projects/be3/crates/be-host-tests/BUCK (the comment there

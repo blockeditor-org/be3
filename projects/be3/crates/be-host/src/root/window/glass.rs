@@ -78,7 +78,7 @@ impl Glazier {
     }
 
     /// What draws glass on `device`, once it is made.
-    pub(super) fn glass(
+    pub(crate) fn glass(
         &self,
         device: &wgpu::Device,
         display: &be_wasm_host::Display,
@@ -108,6 +108,11 @@ impl Glazier {
         let ready = made.iter().filter(|(_, glass)| glass.get().is_some());
         let ready = ready.count();
         self.heard.replace(ready) < ready
+    }
+
+    /// Whether some of it is still being made, or was since a frame last asked (`newly_ready`).
+    pub(crate) fn making(&self) -> bool {
+        self.heard.get() < self.made.borrow().len()
     }
 
     fn pool(&self) -> Rc<Pool> {

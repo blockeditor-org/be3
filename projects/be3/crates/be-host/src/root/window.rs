@@ -829,6 +829,11 @@ impl Surfaces {
         }
     }
 
+    /// Whether what draws the windows' glass is being made (`Glazier::making`).
+    pub(super) fn making_glass(&self) -> bool {
+        self.glazier.making()
+    }
+
     /// Waits until what draws glass on `device` is made.
     #[cfg(test)]
     pub(super) fn glass_made(&self, device: &wgpu::Device) {

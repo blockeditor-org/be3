@@ -2185,6 +2185,11 @@ impl RootShell {
             busy.push(format!("the root {} has a frame to draw", over.app));
         }
         #[cfg(not(target_arch = "wasm32"))]
+        if self.surfaces.making_glass() || self.over.as_ref().is_some_and(space::Over::making_glass)
+        {
+            busy.push("what draws glass is being made".to_owned());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(why) = self.reports.as_ref().and_then(reports::Reports::busy) {
             busy.push(why.to_owned());
         }
