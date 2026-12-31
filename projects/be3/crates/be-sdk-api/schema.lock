@@ -451,7 +451,7 @@ struct ChildPlacement
   9 mode
   10 intrinsic
   11 fit
-  12 rotation
+  12 retired rotation
   13 opacity
   14 follows_view
   15 dialog
