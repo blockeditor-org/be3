@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::root::PanZoomRoot;
 
-mod a_pan_is_shown_in_the_frame_it_is_made_in_and_asks_the_host_nothing;
+mod a_pan_is_shown_in_the_frame_it_is_made_in;
 mod a_view_that_was_moved_is_where_it_was_once_opened_again;
 mod clicking_a_card_selects_it;
 mod closing_the_cards_tab_hides_the_sidebar_until_the_bar_brings_it_back;

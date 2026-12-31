@@ -84,9 +84,9 @@ pub use be_sdk_api::{
     TemplateDescriptor, TerminalHostBe, TerminalHostDownload, TerminalHostFile, TerminalHostSource,
     TimedInput, TopBar, TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest,
     TrayStatus, TrayToggle, Unreadable, VersionBranch, VersionChange, VersionChangeKind,
-    VersionCommand, VersionCommit, VersionOperation, VersionStatus, ViewChange, ViewState, Watched,
-    WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WindowKind,
-    WindowOrigin, WindowRequests,
+    VersionCommand, VersionCommit, VersionOperation, VersionStatus, ViewState, Watched, WheelTurn,
+    WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WindowKind, WindowOrigin,
+    WindowRequests,
 };
 pub use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, HostTransform, HostView, ParentView, View, ViewAnchor,
@@ -104,8 +104,8 @@ pub use be_sdk_ui;
 pub use clock::{frame_time, instant_at, wall_clock};
 pub use content::{ContentGesture, LiveContent, Objects, Projected};
 pub use editor::{
-    Artifact, ChildState, ChildTarget, Creation, Editor, Fit, NewBlock, OwnedEditor, Peer,
-    PlacedChild, PointScale, Regenerate, SubregionContent, fit_content, short_id,
+    Artifact, ChildState, ChildTarget, Creation, Editor, NewBlock, OwnedEditor, Peer, PlacedChild,
+    PointScale, Regenerate, SubregionContent, fit_content, short_id,
 };
 pub use events::ShellRequest;
 pub use graph::{BlockInfo, BlockList, Search};

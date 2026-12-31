@@ -478,11 +478,11 @@ fn drag_notes() -> Vec<Frame> {
         note
     });
     let mut test = open_with(notes);
-    let (shown, room) = (shown(&test), test.rect_of("infinite-canvas.canvas"));
+    let room = test.rect_of("infinite-canvas.canvas");
     let scale = (room.width() / world.x).min(room.height() / world.y) * 0.8;
-    camera(&mut test, shown, Pos2::ZERO + world * 0.5, scale);
+    camera(&mut test, Pos2::ZERO + world * 0.5, scale);
     test.run();
-    test.click(shown);
+    test.click(room.center());
     test.key(Key::A, Modifiers::CTRL);
     test.settle();
     let first = format!("infinite-canvas.entity.{}", Uuid::from_u128(1));

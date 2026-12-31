@@ -20,15 +20,7 @@ and other translucent children are shown not to need them.
 
 ## Steps
 
-### 3. The canvas has a camera of its own
-
-Every app has its own camera but the infinite canvas, which moves over in one commit: its edge scroll, its
-fit of all it holds, going to a person, and what a preview of it shows. The zoom commands and `ZoomBar` go on
-working, from the palette too.
-
 ### 4. What nothing uses goes
-
-Depends on: step 3.
 
 First look at each `Live` child placed without `own_frame`, such as the schema pane, since those can take the
 frame too: each gets a frame of its own, or what it needs said here.
@@ -37,7 +29,7 @@ Then these go, with their tests, their protocol and what only they use:
 
 - `ChildMode::Passive`, `Active` and `InPlace`, the takeover of a frame and its giving back, the
   replay of a press (`be-sdk-root/src/handoff.rs`), `FrameChrome::Held` and `DockChrome::Held`;
-- `be-sdk-root/src/camera.rs`, the capabilities `pan_and_zoom` and `pan`, `change-view`, `view-frame`,
+- `be-sdk-root/src/camera.rs`, the capabilities `pan_and_zoom`, `pan` and `max_zoom`, `change-view`, `view-frame`,
   `laid-view`, `pan-drag`, `drawing` and what else of the protocol speaks of a view;
 - turned and scaled children, `follows_view`, `on-canvas` and `PlacedHole`;
 - a child's bars spliced into its parent's;
@@ -47,9 +39,7 @@ Report the lines this removes, without tests.
 
 ### 5. The guides and decisions
 
-With the step each belongs to, not at the end. One decision, that the camera belongs to beui's `PanZoom`,
-replaces `pan_and_zoom_camera_belongs_to_the_host.md` and
-`a_roots_camera_is_the_host_camera_for_its_editors.md`. children.md, pan_and_zoom.md, canvas.md and `a_child_lies_under_its_placer…` follow. The entries
+With the step each belongs to, not at the end. children.md, pan_and_zoom.md, canvas.md and `a_child_lies_under_its_placer…` follow. The entries
 of other plans and of the backlog about entering a card, takeover or the host's camera go.
 
 ## Done when
