@@ -42,15 +42,15 @@
       "builder": "one",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798750878,
+      "stage": "submitted",
+      "since": 1798752028,
       "review": {
         "commit": "91cdd4a961a8fdffb127770ba1d31d66dd255d45",
         "passed": true,
         "notes": "Reviewed 91cdd4a9, one line since ddcfd2a6: the test waits for MenuItem \"Close document\" before pressing #dock.tab.close, so the label of a tab of several is checked again, as the last review suggested. The rest stands as reviewed: the id is named like its neighbours, every press of the row by its words is moved to it, and no painting changes. Read only, nothing was built or run. No further suggestions."
       },
-      "commit": null,
-      "report": "",
+      "commit": "91cdd4a961a8fdffb127770ba1d31d66dd255d45",
+      "report": "The dock menu's row that closes has the test id dock.tab.close, like dock.tab.pop-out, dock.tab.hide and dock.tab.fullscreen. The tests that pressed the row by its words press it by the id. The beui-host helper pick_dock_tab_menu had no callers left and is gone.\n\nTests: beui-host, 1741 passed. be-host-tests, 13 passed, run one at a time: every test that presses the row by the new id, and 2 others that open a tab's menu. Not run: the rest of be-host-tests, and the other crates that use the dock. No painting was updated.\n\nLeft undone: nothing. Tests that only wait for the row still name its words, as they check what it says.\n\nNoticed:\n- The task says the menu is in Group; it is TabItems in beui-dock-host/src/unstyled/tab_menu.rs.\n- The same row says 'Close document' in a tab of several and 'Close' in a dialog, and has the one id in all three. One test pressed it as 'Close document'; it uses the id too, and still checks the words.\n- The rows 'Add next tab to this tab', 'Split with next tab' and 'Separate documents' have no test id either.\n- ./scripts/test takes one NAME, so running a dozen chosen host tests takes a dozen commands.",
       "returned": null
     }
   ],
