@@ -73,7 +73,7 @@ fn copy_report(report: String) {
 const OPEN_LINK: &str = "open-link";
 
 /// The ids of the root's own toasts start here, past the host's notices and the stack's
-/// (`STACK_NOTICES`), below `OTHER_BUILD_TOAST`, `CLOCK_AHEAD_TOAST` and `SLOW_SAVE_TOAST`.
+/// (`STACK_NOTICES`), below `TOUCH_IGNORED_TOAST`, `OTHER_BUILD_TOAST`, `CLOCK_AHEAD_TOAST` and `SLOW_SAVE_TOAST`.
 const OWN_TOASTS: u64 = 1 << 63;
 
 /// The key of a toast's action that copies its report.
@@ -81,6 +81,9 @@ const COPY_REPORT: &str = "copy-report";
 
 /// The key of a toast's action that updates the app (`run_update`).
 const UPDATE: &str = "update";
+
+/// The key of the action that has fingers draw on canvases (`Notices`' `turn_touch_on`).
+const TOUCH_ON: &str = "touch-on";
 
 /// What a server of another build is said with, if it is.
 #[derive(Clone, PartialEq)]
@@ -188,7 +191,8 @@ pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast
 /// as whoever showed it lets go of it; and its `own`, which say something of its own failed,
 /// gone when dismissed. `clock_ahead` is what says this device's clock is ahead, while it is,
 /// until it is dismissed. While the server runs another build one says so, with the `update` that
-/// mends it, until it is dismissed.
+/// mends it, until it is dismissed. `touch_ignored` is whether to say that touch is, until it is
+/// dismissed, with `turn_touch_on` its button.
 #[component]
 pub(super) fn Notices(
     notices: Signal<Vec<Notice>>,
@@ -197,6 +201,8 @@ pub(super) fn Notices(
     saving: Signal<SavingState>,
     clock_ahead: Signal<Option<String>>,
     update: Signal<Option<Updating>>,
+    touch_ignored: Signal<bool>,
+    turn_touch_on: Callback<()>,
 ) -> NodeId {
     let other_build =
         create_memo(move || saving.with(|saving| matches!(saving.sync, SyncState::OtherBuild(_))));
@@ -215,9 +221,27 @@ pub(super) fn Notices(
             clock_dismissed.set(false);
         }
     });
+    let touch_dismissed = create_signal(false);
+    create_effect(move || {
+        if !touch_ignored.get() {
+            touch_dismissed.set(false);
+        }
+    });
     let shown = create_memo(move || {
         let mut shown: Vec<Toast> = notices.with(|notices| notices.iter().map(toast).collect());
         own.with(|own| shown.extend(own.iter().map(|own| own.toast.clone())));
+        if touch_ignored.get() && !touch_dismissed.get() {
+            shown.push(Toast {
+                id: TOUCH_IGNORED_TOAST,
+                message: "Touch is ignored on this device".to_owned(),
+                sticky: true,
+                actions: vec![ToastAction {
+                    key: TOUCH_ON.to_owned(),
+                    label: "Turn touch on".to_owned(),
+                }],
+                ..Toast::default()
+            });
+        }
         if !clock_dismissed.get()
             && let Some(message) = clock_ahead.get()
         {
@@ -293,6 +317,10 @@ pub(super) fn Notices(
                         clock_dismissed.set(true);
                         return;
                     }
+                    if id == TOUCH_IGNORED_TOAST {
+                        touch_dismissed.set(true);
+                        return;
+                    }
                     if id >= OWN_TOASTS {
                         own.update(|own| own.retain(|own| own.toast.id != id));
                         return;
@@ -301,6 +329,10 @@ pub(super) fn Notices(
                     dismiss(id, &dismissing);
                 }}
                 on_action={move |(id, key): (u64, String)| {
+                    if key == TOUCH_ON {
+                        turn_touch_on.call(());
+                        return;
+                    }
                     if key == UPDATE {
                         if let Some(update) = update.get_untracked().and_then(|update| update.by) {
                             run_update(update);

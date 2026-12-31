@@ -722,6 +722,9 @@ struct StackReportEditorArgs
 struct StackSavingArgs
   1 seen
 
+struct StackSetCanvasTouchArgs
+  1 touch
+
 struct StackSetPushAddressArgs
   1 address
 
@@ -909,3 +912,4 @@ interface stack
   58 known_as
   59 put_away
   60 given
+  61 set_canvas_touch

@@ -719,6 +719,9 @@ impl Embedding {
         events: &[u8],
     ) -> Result<Routed, String> {
         let mut events = input::decode(events)?;
+        if (events.iter()).any(|event| matches!(event.input, input::Input::Pen { .. })) {
+            settings::saw_pen();
+        }
         if scale != 1.0 {
             for event in &mut events {
                 event.input = event.input.clone().scaled(1.0 / scale);

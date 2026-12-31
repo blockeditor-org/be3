@@ -316,6 +316,10 @@ like any other, so peers preview it from their replicas, as they do a resize.
   keeps every sample in the frame a stroke starts in.
 - Touch: the dock's Ignore touch button is the this-device display setting
   `canvas_touch` (projects/be3/decisions/touch_off_toggle_instead_of_palm_rejection.md). A
+  finger it ignores is told of by beui (`on_finger_refused`), and the editor's
+  frame tells the root (`ShellMessage::TouchIgnored`), which shows one notice with
+  a button that turns touch on, unless a pen has been in reach since it started
+  (`be_sdk_root::settings::touch_ignored`); the canvas does nothing for it. A
   long press opens the context menu.
 - Web: the pen tool keeps every coalesced sample and draws the predicted tail
   without storing it (`beui-platform-web`).

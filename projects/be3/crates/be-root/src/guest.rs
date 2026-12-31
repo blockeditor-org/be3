@@ -57,7 +57,7 @@ use crate::{
     ORGANIZATIONS_TITLE, OTHER_BUILD_TOAST, PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE,
     RECOVERY_TITLE, REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE, ROOT_LAYER, SESSION_NOTICE_SURFACE,
     SHARE_LINK_TITLE, SIGN_IN_TITLE, SLOW_SAVE_TITLE, SLOW_SAVE_TOAST, STATISTICS_TITLE,
-    TOAST_LAYER, TOAST_SURFACE, UNSENT_TITLE, lock_layer, lock_surface,
+    TOAST_LAYER, TOAST_SURFACE, TOUCH_IGNORED_TOAST, UNSENT_TITLE, lock_layer, lock_surface,
 };
 
 mod arguments;
@@ -170,6 +170,8 @@ struct Root {
     /// What the toasts' document says of this device's clock while a session shows
     /// (`session::clock_ahead_toast`).
     clock_ahead: Rc<Cell<Option<Signal<Option<String>>>>>,
+    /// Whether its toasts say that touch is ignored (`settings::touch_ignored`).
+    touch_ignored: Rc<Cell<Option<Signal<bool>>>>,
     /// How its host is updated, which the toasts' document offers.
     update: Rc<Cell<Option<Signal<Option<notices::Updating>>>>>,
     /// The display settings its host asks to keep, as it said last: kept while the session is
@@ -612,6 +614,7 @@ impl Root {
             stack_notices: Rc::default(),
             saving: Rc::default(),
             clock_ahead: Rc::default(),
+            touch_ignored: Rc::default(),
             update: Rc::default(),
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
@@ -745,6 +748,29 @@ impl Root {
         }
     }
 
+    /// Says that touch is ignored, or no longer, as `settings::touch_ignored` says.
+    fn tell_of_ignored_touch(&self) {
+        let ignored = be_sdk_root::settings::touch_ignored();
+        if let (Some(toasts), Some(shown)) =
+            (&mut *self.toasts.borrow_mut(), self.touch_ignored.get())
+            && shown.get_untracked() != ignored
+        {
+            toasts.enter(|| shown.set(ignored));
+        }
+    }
+
+    /// Has fingers draw on canvases (`be_sdk_root::settings::turn_touch_on`).
+    fn turn_touch_on(&self) {
+        let guest = self.clone();
+        self.redraw.ask();
+        be_wasm_ops::guest::spawn(async move {
+            if let Err(why) = be_sdk_root::settings::turn_touch_on().await {
+                guest.redraw.ask();
+                guest.toast_failure(NOT_SAVED, &why);
+            }
+        });
+    }
+
     /// Moves the person's theme on (`be_sdk_root::settings::cycle_theme`).
     fn cycle_theme(&self) {
         let guest = self.clone();
@@ -780,6 +806,9 @@ impl Root {
         let saved = Rc::clone(&self.saving);
         let clock_shown = Rc::clone(&self.clock_ahead);
         let clock_ahead = session::clock_ahead_toast(&self.core.borrow());
+        let touch_shown = Rc::clone(&self.touch_ignored);
+        let guest = self.clone();
+        let turn_touch_on = move || guest.turn_touch_on();
         let update_shown = Rc::clone(&self.update);
         let update = notices::Updating::of(&self.core.borrow());
         let own_toasts = Rc::clone(&self.own_toasts);
@@ -811,6 +840,9 @@ impl Root {
                 clock_shown.set(Some(clock));
                 let update = create_signal(update);
                 update_shown.set(Some(update));
+                let touch_ignored = create_signal(be_sdk_root::settings::touch_ignored());
+                touch_shown.set(Some(touch_ignored));
+                let turn_touch_on = turn_touch_on.clone();
                 view! {
                     <Root clear_color=ColorRole::None>
                         <Notices
@@ -820,6 +852,8 @@ impl Root {
                             saving={saving}
                             clock_ahead={clock}
                             update={update}
+                            touch_ignored
+                            turn_touch_on={move |()| turn_touch_on()}
                         />
                     </Root>
                 }
@@ -3091,6 +3125,7 @@ impl frames::exports::Guest for Root {
             );
             let preferences = be_sdk_root::settings::preferences(request.device);
             be_sdk_root::set_preferences(preferences);
+            root.tell_of_ignored_touch();
             root.theme_background
                 .set(Theme::of(preferences.theme).background);
             root.embedding.borrow_mut().step_cameras(time);

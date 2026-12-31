@@ -620,6 +620,9 @@ pub(crate) fn FrameMenu(
     };
     tabs.hear_taps(tapped);
     on_finger_tap(tapped);
+    let refused = move || editor.touch_ignored();
+    tabs.hear_refused(refused);
+    on_finger_refused(refused);
     create_effect(move || {
         if answering.get() {
             state.set(watched.with(Watched::read));

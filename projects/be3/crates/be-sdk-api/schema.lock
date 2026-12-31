@@ -2346,6 +2346,7 @@ enum ShellMessage
   31 ApplySettings
   32 ReopenChild
   33 TryAgain
+  34 TouchIgnored
 
 struct ShellOpeningArgs
 

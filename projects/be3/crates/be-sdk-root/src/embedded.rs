@@ -4120,6 +4120,11 @@ impl State {
                         self.wake();
                     }
                 }
+                // What its root says (`settings::touch_ignored`).
+                ShellMessage::TouchIgnored => {
+                    crate::settings::ignore_touch();
+                    self.wake();
+                }
                 // A drag its root carries once it hears it (`Embedding::input`).
                 ShellMessage::Drag(start) => {
                     self.drags.push((instance, start));

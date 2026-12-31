@@ -209,6 +209,16 @@ pub(crate) fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     on_cleanup(move || drop(tap));
 }
 
+pub(crate) fn on_finger_refused(refused: impl Fn() + 'static) {
+    let refused: Rc<beui_core::document_input::FingerRefused> = Rc::new(refused);
+    let window = crate::window::use_window().map_or(beui_types::WindowId::MAIN, |window| window.id);
+    with_document(|document| {
+        let input = document.input();
+        input.register_finger_refused(window, Rc::downgrade(&refused));
+    });
+    on_cleanup(move || drop(refused));
+}
+
 pub(crate) fn fingers_tapped() -> bool {
     with_document(|document| document.fingers_tapped())
 }

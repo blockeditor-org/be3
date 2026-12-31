@@ -12,6 +12,7 @@ use crate::document::Acted;
 
 /// Hears a tap by so many fingers at once, and says whether it took it.
 pub type FingerTap = dyn Fn(usize) -> bool;
+pub type FingerRefused = dyn Fn();
 
 /// A document's input state (`Document::input`): views read and follow it through these
 /// methods; its fields are the document's own and private to beui-core.
@@ -52,6 +53,7 @@ pub struct DocumentInput {
     pub(crate) intercepted_keys: ::beui_reactive::OwnedSignal<Vec<KeyChord>>,
     pub(crate) tab_hands_on: Cell<bool>,
     finger_taps: RefCell<Vec<(WindowId, Weak<FingerTap>)>>,
+    fingers_refused: RefCell<Vec<(WindowId, Weak<FingerRefused>)>>,
 }
 
 impl DocumentInput {
@@ -141,6 +143,20 @@ impl DocumentInput {
         there.filter_map(|(_, tap)| tap.upgrade()).collect()
     }
 
+    /// Has `refused` hear each finger in `window` kept off a surface one draws on, as canvas touch
+    /// is off, for as long as it is held.
+    pub fn register_finger_refused(&self, window: WindowId, refused: Weak<FingerRefused>) {
+        self.fingers_refused.borrow_mut().push((window, refused));
+    }
+
+    /// Who hears a finger kept off in `window`.
+    pub(crate) fn fingers_refused(&self, window: WindowId) -> Vec<Rc<FingerRefused>> {
+        let mut heard = self.fingers_refused.borrow_mut();
+        heard.retain(|(_, refused)| refused.strong_count() > 0);
+        let there = heard.iter().filter(|(held, _)| *held == window);
+        there.filter_map(|(_, refused)| refused.upgrade()).collect()
+    }
+
     pub(crate) fn new() -> Self {
         Self {
             focused: None,
@@ -170,6 +186,7 @@ impl DocumentInput {
             intercepted_keys: ::beui_reactive::OwnedSignal::new(Vec::new()),
             tab_hands_on: Cell::new(false),
             finger_taps: RefCell::default(),
+            fingers_refused: RefCell::default(),
         }
     }
 }
