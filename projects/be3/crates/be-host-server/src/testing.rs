@@ -352,15 +352,17 @@ impl Server {
         }
     }
 
+    /// The organization of its personal accounts.
+    pub fn personal_organization(&self) -> Uuid {
+        self.block_on(self.inner.store.personal_organization())
+            .expect("the test server has its personal organization")
+    }
+
     /// The addresses `account`'s devices registered for pushes in the server's personal
     /// organization, oldest first.
     pub fn push_addresses(&self, account: Uuid) -> Vec<String> {
-        let store = &self.inner.store;
+        let (store, organization) = (&self.inner.store, self.personal_organization());
         self.block_on(async {
-            let organization = store
-                .personal_organization()
-                .await
-                .expect("the test server has its personal organization");
             store
                 .push_endpoints(account, organization)
                 .await

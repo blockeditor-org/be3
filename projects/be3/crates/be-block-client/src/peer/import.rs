@@ -1,6 +1,6 @@
 use std::{collections::HashMap, future::Future, pin::Pin};
 
-use be_block_commit::{Commit, CommitKind};
+use be_block_commit::{Commit, CommitId, CommitKind};
 use be_block_graph::BlockParent;
 use be_block_protocol::{BlockSummary, ErrorCode, KeySet, PublishOutcome};
 use be_block_store::{ObjectStore, StoreError};
@@ -331,13 +331,42 @@ impl<S: ObjectStore> Peer<S> {
                 history,
             });
         };
+        let (publish, objects) = self.commit_of(block, content, key, None)?;
+        made.hold();
+        Ok(Prepared {
+            id: block.id,
+            keys,
+            creation,
+            publish: Some(publish),
+            objects,
+            queued: Vec::new(),
+            history,
+        })
+    }
+
+    /// The commit of `content`, which `block` holds, sealed under `key`, on `over`, and the objects
+    /// it is made of.
+    pub(super) fn commit_of(
+        &self,
+        block: &SavedBlock,
+        content: &[u8],
+        key: Uuid,
+        over: Option<CommitId>,
+    ) -> Result<(Pending, Vec<Hash>), ClientError> {
+        let vault = self.commits.vault();
         let manifest = vault.write(key, block.block_type, content)?;
         let mut references = block.references.clone();
         references.extend(block.metadata.references());
         let references = deduplicated(references);
         let encoded = block.metadata.encode();
-        let commit = Commit::new(manifest.clone(), self.account, self.commit_time(None))
-            .with_parents(Vec::new())
+        let before = match over {
+            Some(over) => self.commits.try_get(over)?,
+            None => None,
+        };
+        let parents: Vec<CommitId> = over.into_iter().collect();
+        let time = self.commit_time(before.as_ref());
+        let commit = Commit::new(manifest.clone(), self.account, time)
+            .with_parents(parents.clone())
             .with_kind(CommitKind::Autosave)
             .with_references(references.clone())
             .with_metadata(encoded.clone());
@@ -345,28 +374,20 @@ impl<S: ObjectStore> Peer<S> {
         let chunks = vault.objects(&manifest)?;
         let mut objects = vec![id.hash()];
         objects.extend(chunks.iter().copied());
-        made.hold();
-        Ok(Prepared {
-            id: block.id,
-            keys,
-            creation,
-            publish: Some(Pending {
-                block: block.id,
-                commit: id,
-                expected: None,
-                parents: Vec::new(),
-                chunks,
-                time: commit.time,
-                pinned: false,
-                whole: false,
-                references,
-                metadata: vault.seal(key, &encoded)?,
-                journals: Default::default(),
-            }),
-            objects,
-            queued: Vec::new(),
-            history,
-        })
+        let pending = Pending {
+            block: block.id,
+            commit: id,
+            expected: over,
+            parents,
+            chunks,
+            time: commit.time,
+            pinned: false,
+            whole: false,
+            references,
+            metadata: vault.seal(key, &encoded)?,
+            journals: Default::default(),
+        };
+        Ok((pending, objects))
     }
 
     fn send_batch(&self, group: Vec<Prepared>) -> Sent<'_> {
