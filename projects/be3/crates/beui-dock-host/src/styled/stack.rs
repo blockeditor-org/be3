@@ -51,7 +51,7 @@ const TITLE_SPACING: Space = Space::Md;
 const TITLE_ARROW_SPACING: Space = Space::Xs;
 const SHEET_PADDING: Space = Space::Lg;
 /// How far a title goes with its page as another takes its place.
-const TITLE_NUDGE: Space = Space::Xl3;
+const TITLE_NUDGE: Space = Space::Xl2;
 const MARKS: usize = 9;
 /// A mark, and the longer one over it that says which is shown, which reaches as far past it as
 /// `MARK_ENDS`.
@@ -838,7 +838,7 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
     let card = view! {
         <Frame
             height=CARD_HEIGHT
-            radius=Radius::Lg
+            radius=Radius::Card
             fill=ColorRole::Control
             border={outline}
             padding=CARD_PADDING

@@ -143,7 +143,7 @@ fn Track(editor: Editor) -> NodeId {
     view! {
         <Frame padding=PADDING>
             <List spacing=SPACING>
-                <Text size=TextSize::Xl4 align=TextAlign::Center>
+                <Text size=TextSize::Hero align=TextAlign::Center>
                     <Icon glyph=ICON_FILE_HEADPHONE />
                 </Text>
                 <Text align=TextAlign::Center>{source}</Text>

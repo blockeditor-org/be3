@@ -78,11 +78,11 @@ where
                             />
                         </AtPlace>
                         <ListItem shrink=1.0>
-                            <Text size=TextSize::Sm overflow=Overflow::Ellipsis>{level}</Text>
+                            <Text size=TextSize::Small overflow=Overflow::Ellipsis>{level}</Text>
                         </ListItem>
                         <ListItem grow=1.0 shrink=1.0>
                             <Text
-                                size=TextSize::Sm
+                                size=TextSize::Small
                                 color=TextColor::Muted
                                 align={Some(TextAlign::End)}
                                 overflow=Overflow::Ellipsis
@@ -148,15 +148,19 @@ where
                 fill
                 border
                 focus={focused}
-                radius=Radius::Sm
+                radius=Radius::Inner
                 padding=TILE_PADDING
             >
                 <List spacing=Space::None>
                     <Show value={labelled}>
-                        <Text size=TextSize::Xs overflow=Overflow::Ellipsis>{label}</Text>
+                        <Text size=TextSize::Small overflow=Overflow::Ellipsis>{label}</Text>
                     </Show>
                     <Show value={detailed}>
-                        <Text size=TextSize::Xs color=TextColor::Muted overflow=Overflow::Ellipsis>
+                        <Text
+                            size=TextSize::Small
+                            color=TextColor::Muted
+                            overflow=Overflow::Ellipsis
+                        >
                             {detail}
                         </Text>
                     </Show>

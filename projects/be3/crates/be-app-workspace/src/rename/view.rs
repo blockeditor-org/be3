@@ -235,7 +235,7 @@ fn RenameBody(
                     <Frame
                         width=TILE
                         height=TILE
-                        radius=Radius::Md
+                        radius=Radius::Group
                         fill=ColorRole::Shade
                         align={Align2::CENTER}
                     >
@@ -245,7 +245,7 @@ fn RenameBody(
                                     .get()
                                     .map_or(TextColor::Muted, |color| TextColor::Custom(theme.own_color(color)))
                             }}
-                            size=TextSize::Xl
+                            size=TextSize::Title
                             align=TextAlign::Center
                         >
                             <Icon
@@ -373,7 +373,7 @@ fn IconTile(
                 Tile::Icon(name) => Some(name),
             })}
         >
-            <Text color size=TextSize::Xl align=TextAlign::Center>
+            <Text color size=TextSize::Title align=TextAlign::Center>
                 <Icon glyph />
             </Text>
         </TileButton>

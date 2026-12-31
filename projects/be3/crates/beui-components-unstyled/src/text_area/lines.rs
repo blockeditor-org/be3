@@ -633,7 +633,8 @@ fn row_model(cx: Context, line: Memo<usize>, names_block: bool) -> RowModel {
 }
 
 fn text_font(cx: Context) -> FontId {
-    FontId::proportional(cx.font_size.get()).weight(cx.prose.get().map_or(Weight::Regular, |prose| prose.weight))
+    FontId::proportional(cx.font_size.get())
+        .weight(cx.prose.get().map_or(Weight::Regular, |prose| prose.weight))
 }
 
 #[component]

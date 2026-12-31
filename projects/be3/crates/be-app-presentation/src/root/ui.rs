@@ -624,7 +624,7 @@ fn SlideGhost(slides: Slides, id: Uuid) -> NodeId {
             width=THUMBNAIL_WIDTH
             fill=ColorRole::Control
             border={Border::FOCUS}
-            radius=Radius::Md
+            radius=Radius::Group
             padding=Space::Md
             @test_id="presentation.slide-ghost"
         >
@@ -669,7 +669,7 @@ fn SlideTile(editor: Editor, slides: Slides, direction: Memo<Direction>, id: Mem
                 aspect_ratio=DEFAULT_RATIO
                 fill=ColorRole::Control
                 border={Border::DEFAULT}
-                radius=Radius::Sm
+                radius=Radius::Row
                 @test_id={move || format!("presentation.slide.{}.picture", id.get())}
             >
                 <ChildBlock

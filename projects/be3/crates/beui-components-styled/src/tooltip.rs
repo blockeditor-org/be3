@@ -53,8 +53,8 @@ fn TooltipBubble(handle: TooltipHandle) -> NodeId {
                 <Frame
                     @test_id={"tooltip"}
                     fill=ColorRole::Surface
-                    border={Border::DEFAULT}
-                    radius=Radius::Md
+                    border=Border::EDGE
+                    radius=Radius::Row
                     padding=PADDING
                 >
                     <Text style=TextStyle::CAPTION color=TextColor::Default>{label}</Text>

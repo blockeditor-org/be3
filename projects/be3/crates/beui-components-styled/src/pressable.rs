@@ -18,7 +18,7 @@ pub fn Pressable(
     #[prop(default = false)] disabled: Prop<bool>,
     expanded: Option<Prop<bool>>,
     #[prop(default = ButtonRole::Secondary)] role: ButtonRole,
-    #[prop(default = Radius::Md)] radius: Radius,
+    #[prop(default = Radius::Control)] radius: Radius,
     #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
     on_click: Callback<()>,
     #[prop(children)] content: Render<ButtonHandle, NodeId>,

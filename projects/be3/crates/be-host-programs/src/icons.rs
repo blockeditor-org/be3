@@ -316,6 +316,9 @@ fn fitted(decoded: image::RgbaImage, pixels: u32) -> Image {
     Image::from_rgba(width, height, decoded.into_raw())
 }
 
+/// What the bundled Inter calls its family.
+const INTER: &str = "Inter Variable";
+
 #[cfg(test)]
 pub(super) fn bundled_fonts() -> fontdb::Database {
     let mut fonts = fontdb::Database::new();
@@ -333,16 +336,16 @@ fn with_bundled(fonts: &mut fontdb::Database) {
             .any(|face| face.families.iter().any(|(named, _)| named == name))
     };
     if missing(fonts, fontdb::Family::Serif) {
-        fonts.set_serif_family("Inter");
+        fonts.set_serif_family(INTER);
     }
     if missing(fonts, fontdb::Family::SansSerif) {
-        fonts.set_sans_serif_family("Inter");
+        fonts.set_sans_serif_family(INTER);
     }
     if missing(fonts, fontdb::Family::Cursive) {
-        fonts.set_cursive_family("Inter");
+        fonts.set_cursive_family(INTER);
     }
     if missing(fonts, fontdb::Family::Fantasy) {
-        fonts.set_fantasy_family("Inter");
+        fonts.set_fantasy_family(INTER);
     }
     if missing(fonts, fontdb::Family::Monospace) {
         fonts.set_monospace_family("Hack");

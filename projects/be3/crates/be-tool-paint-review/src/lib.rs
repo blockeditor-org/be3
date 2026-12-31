@@ -21,7 +21,7 @@ use review::Review;
 use viewer::Viewer;
 
 const MESSAGE_SPACING: Space = Space::Md;
-const MESSAGE_PADDING: Space = Space::Xl3;
+const MESSAGE_PADDING: Space = Space::Xl2;
 const HINT_PADDING: Padding = Padding::symmetric(Space::Xl, Space::Sm);
 
 #[derive(Clone, Debug, PartialEq)]

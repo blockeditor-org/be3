@@ -89,18 +89,18 @@ impl Place {
 
     pub(crate) fn radius(self) -> Radius {
         match self {
-            Place::Bar(_) => Radius::Tab,
+            Place::Bar(_) => Radius::Control,
             Place::Title | Place::PageTitle | Place::Slab(_) => Radius::None,
-            Place::Field => Radius::Sm,
-            _ => Radius::Md,
+            Place::Field => Radius::Control.within(FIELD_INSET.px()),
+            _ => Radius::Control,
         }
     }
 
     pub(crate) fn text(self, icon_only: bool) -> TextSize {
         match (self, icon_only) {
-            (Place::Row | Place::Title, true) => TextSize::Xs,
-            (Place::Row | Place::Title, false) => TextSize::Sm,
-            _ => TextSize::Base,
+            (Place::Row | Place::Title, true) => TextSize::Small,
+            (Place::Row | Place::Title, false) => TextSize::Detail,
+            _ => TextSize::Body,
         }
     }
 
@@ -175,9 +175,9 @@ impl ButtonRole {
             };
         }
         match (self, hovered, active) {
-            (ButtonRole::Primary, _, true) => ColorRole::State(StateShade::AccentActive),
-            (ButtonRole::Primary, true, false) => ColorRole::State(StateShade::AccentHover),
-            (ButtonRole::Primary, false, false) => ColorRole::Accent,
+            (ButtonRole::Primary, _, true) => ColorRole::State(StateShade::AccentFillActive),
+            (ButtonRole::Primary, true, false) => ColorRole::State(StateShade::AccentFillHover),
+            (ButtonRole::Primary, false, false) => ColorRole::AccentFill,
             (ButtonRole::Destructive, _, true) => ColorRole::State(StateShade::DangerFillActive),
             (ButtonRole::Destructive, true, false) => ColorRole::State(StateShade::DangerFillHover),
             (ButtonRole::Destructive, false, false) => ColorRole::DangerFill,

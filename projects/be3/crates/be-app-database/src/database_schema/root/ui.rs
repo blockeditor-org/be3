@@ -172,7 +172,7 @@ pub fn SchemaView(editor: Editor, schema: Schema, read_only: Memo<bool>) -> Node
                 width=NAME_WIDTH
                 fill=ColorRole::Control
                 border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Md
+                radius=Radius::Row
                 padding={Padding::symmetric(Space::Md, Space::Sm)}
             >
                 <Text>{name(id)}</Text>
@@ -280,7 +280,7 @@ fn FieldRow(
     view! {
         <List spacing=ROW_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                <Text size=TextSize::Lg color=TextColor::Muted align=TextAlign::Center>
+                <Text size=TextSize::Name color=TextColor::Muted align=TextAlign::Center>
                     <Icon glyph={glyph} />
                 </Text>
                 <ListItem grow=1.0>
@@ -440,7 +440,7 @@ fn NumberOptions(
     };
     view! {
         <List spacing=ROW_SPACING>
-            <Frame padding={Padding::ZERO.left(Space::Xl3)}>
+            <Frame padding={Padding::ZERO.left(Space::Xl2)}>
                 <List spacing=ROW_SPACING>
                     <OptionalNumber
                         schema={schema}
@@ -603,7 +603,7 @@ fn EnumOptions(
         schema.operate(SchemaField::add_option(id, format!("Option {}", count + 1)).1);
     };
     view! {
-        <Frame padding={Padding::ZERO.left(Space::Xl3)}>
+        <Frame padding={Padding::ZERO.left(Space::Xl2)}>
             <List spacing=ROW_SPACING>
                 <ForEach
                     value={options}
@@ -710,7 +710,7 @@ fn EnumOptionRow(
                 disabled={off}
                 icon_only=true
                 leading={view! {
-                    <ChoiceMark option={marked} size=TextSize::Base />
+                    <ChoiceMark option={marked} size=TextSize::Body />
                 }}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.icon")}
                 menu={view! {
@@ -740,7 +740,7 @@ fn EnumOptionRow(
                 label={color_label}
                 disabled={off}
                 leading={view! {
-                    <ChoiceMark option={dotted} size=TextSize::Sm />
+                    <ChoiceMark option={dotted} size=TextSize::Small />
                 }}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.color")}
                 menu={view! {
@@ -838,7 +838,7 @@ fn BlockOptions(
         schema.operate(SchemaField::set_block_type(id, block_type));
     };
     view! {
-        <Frame padding={Padding::ZERO.left(Space::Xl3)}>
+        <Frame padding={Padding::ZERO.left(Space::Xl2)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
                 <Text>"Block type"</Text>
                 <Select
@@ -919,7 +919,7 @@ fn RelationOptions(
         schema.operate(SchemaField::set_inverse(id, inverse));
     };
     view! {
-        <Frame padding={Padding::ZERO.left(Space::Xl3)}>
+        <Frame padding={Padding::ZERO.left(Space::Xl2)}>
             <List spacing=ROW_SPACING>
                 <List
                     direction=Direction::Horizontal

@@ -207,7 +207,7 @@ fn RunningAppsPanel(apps: Signal<AppsListed>, stop: Callback<(String, bool)>) ->
                                 align=Align::Center
                                 spacing=Space::Md
                             >
-                                <Text size=TextSize::Lg>{id}</Text>
+                                <Text size=TextSize::Name>{id}</Text>
                                 <ListItem grow=1.0>
                                     <Text style=TextStyle::CAPTION>{state}</Text>
                                 </ListItem>

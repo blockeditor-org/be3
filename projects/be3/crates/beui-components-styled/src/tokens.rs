@@ -44,7 +44,7 @@ impl Space {
             Space::Lg => 12.0,
             Space::Xl => 16.0,
             Space::Xl2 => 20.0,
-            Space::Xl3 => 24.0,
+            Space::Xl3 => 32.0,
             Space::Custom(px) => px,
         }
     }
@@ -266,8 +266,8 @@ impl TileSize {
     /// The size of an icon that is the picture.
     pub const fn icon(self) -> TextSize {
         match self {
-            TileSize::Small => TextSize::Xl2,
-            TileSize::Large => TextSize::Xl4,
+            TileSize::Small => TextSize::Page,
+            TileSize::Large => TextSize::Hero,
         }
     }
 }

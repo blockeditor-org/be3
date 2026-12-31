@@ -203,7 +203,7 @@ where
             <Frame
                 height={move || size.get().height()}
                 padding={move || size.get().padding()}
-                radius=Radius::Md
+                radius=Radius::Row
                 fill={fill}
                 border={border}
                 focus={focused}

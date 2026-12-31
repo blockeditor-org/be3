@@ -105,7 +105,11 @@ pub(crate) fn ArtifactBar(workspace: Workspace, said: Subject) -> DynamicSegment
                         spacing=SPACING
                     >
                         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                            <Text size=TextSize::Xs color={heading_color} align=TextAlign::Center>
+                            <Text
+                                size=TextSize::Small
+                                color={heading_color}
+                                align=TextAlign::Center
+                            >
                                 <Icon glyph=ICON_SPARKLES />
                             </Text>
                             <Text>{said.titled("Dynamic artifact")}</Text>

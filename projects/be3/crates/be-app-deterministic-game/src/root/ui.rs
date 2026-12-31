@@ -572,13 +572,13 @@ fn Banner(anchor: NodeRef, table: Memo<Table>) -> NodeId {
             <Frame padding=BANNER_MARGIN>
                 <Frame
                     fill=ColorRole::Surface
-                    radius={Radius::Tab}
+                    radius={Radius::Card}
                     padding={Padding::symmetric(Space::Lg, Space::Md)}
                     border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
                     @test_id={"game.banner"}
                 >
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <Text size=TextSize::Lg weight=Weight::Bold color={color}>{text}</Text>
+                        <Text size=TextSize::Name weight=Weight::Bold color={color}>{text}</Text>
                         <Interactive capture_presses=true>
                             <Toolbar>||
                                 <Button

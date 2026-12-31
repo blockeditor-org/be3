@@ -378,7 +378,7 @@ fn encoded(part: f32, toward: f32) -> u8 {
 /// where the panel is not glass.
 #[component]
 pub(crate) fn PanelFace(
-    #[prop(default = Radius::Lg)] radius: Prop<Radius>,
+    #[prop(default = Radius::Panel)] radius: Prop<Radius>,
     #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
     #[prop(default = Length::INTRINSIC)] width: Prop<Length>,
     #[prop(default = Beak::new())] pointer: Beak,
@@ -393,7 +393,7 @@ pub(crate) fn PanelFace(
         <Pane
             @node_ref={&pointer.frame(BEAK)}
             material=Material::Panel
-            border={Border::DEFAULT}
+            border=Border::EDGE
             corners=CornerSet::ALL
             radius
             padding

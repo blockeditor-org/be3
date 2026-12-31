@@ -27,13 +27,15 @@ pub enum ColorRole {
     Shade,
     Border,
     /// Around a floating window.
-    WindowEdge,
+    Edge,
     /// Between two groups of a menu's rows.
     MenuLine,
     Text,
     TextMuted,
     Accent,
     /// Tinted in the accent, and not chosen: one's own message, a place to drop.
+    /// Filled behind text in `OnAccent`.
+    AccentFill,
     AccentSoft,
     /// Chosen: a row, a tile, a segment. What lies on it is drawn in colours that show there.
     Picked,
@@ -68,7 +70,7 @@ pub enum ColorRole {
 }
 
 impl ColorRole {
-    pub const ROLES: [ColorRole; 45] = [
+    pub const ROLES: [ColorRole; 48] = [
         ColorRole::Background,
         ColorRole::Surface,
         ColorRole::Control,
@@ -76,13 +78,16 @@ impl ColorRole {
         ColorRole::State(StateShade::Hover),
         ColorRole::State(StateShade::Pressed),
         ColorRole::Border,
-        ColorRole::WindowEdge,
+        ColorRole::Edge,
         ColorRole::MenuLine,
         ColorRole::Text,
         ColorRole::TextMuted,
         ColorRole::Accent,
         ColorRole::State(StateShade::AccentHover),
         ColorRole::State(StateShade::AccentActive),
+        ColorRole::AccentFill,
+        ColorRole::State(StateShade::AccentFillHover),
+        ColorRole::State(StateShade::AccentFillActive),
         ColorRole::AccentSoft,
         ColorRole::Picked,
         ColorRole::State(StateShade::PickedHover),
@@ -134,11 +139,12 @@ impl ColorRole {
             ColorRole::Control => theme.control.get(),
             ColorRole::Shade => theme.shade.get(),
             ColorRole::Border => theme.border.get(),
-            ColorRole::WindowEdge => theme.window_edge.get(),
+            ColorRole::Edge => theme.edge.get(),
             ColorRole::MenuLine => theme.menu_line.get(),
             ColorRole::Text => theme.text.get(),
             ColorRole::TextMuted => theme.text_muted.get(),
             ColorRole::Accent => theme.accent.get(),
+            ColorRole::AccentFill => theme.accent_fill.get(),
             ColorRole::AccentSoft => theme.accent_soft.get(),
             ColorRole::Picked => theme.picked.get(),
             ColorRole::OnAccent => theme.on_accent.get(),
@@ -177,11 +183,12 @@ impl ColorRole {
             ColorRole::Control => "control",
             ColorRole::Shade => "shade",
             ColorRole::Border => "border",
-            ColorRole::WindowEdge => "window edge",
+            ColorRole::Edge => "edge",
             ColorRole::MenuLine => "menu line",
             ColorRole::Text => "text",
             ColorRole::TextMuted => "text muted",
             ColorRole::Accent => "accent",
+            ColorRole::AccentFill => "accent fill",
             ColorRole::AccentSoft => "accent soft",
             ColorRole::Picked => "picked",
             ColorRole::OnAccent => "on accent",
@@ -249,10 +256,13 @@ impl ColorRole {
         matches!(
             self,
             ColorRole::Accent
+                | ColorRole::AccentFill
                 | ColorRole::DangerFill
                 | ColorRole::State(
                     StateShade::AccentHover
                         | StateShade::AccentActive
+                        | StateShade::AccentFillHover
+                        | StateShade::AccentFillActive
                         | StateShade::DangerFillHover
                         | StateShade::DangerFillActive
                 )
@@ -264,40 +274,61 @@ impl ColorRole {
     }
 }
 
+/// How round the corners are of what is each of these. What lies within something round is rounder
+/// or squarer with it: `within`.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Radius {
     None,
-    Xs,
-    Sm,
-    Md,
-    Tab,
-    Lg,
+    /// What is too small for more: a bar of a chart, a quote's line.
+    Mark,
+    /// What is inside a control: a key cap, a tick box.
+    Inner,
+    /// A row, of a list, a tree or a menu.
+    Row,
+    /// A button or a field.
+    Control,
+    /// A tile, or controls that are together.
+    Group,
+    /// A card, a menu, a notice.
+    Card,
+    /// A panel, a popover, a dialog, a window.
+    Panel,
     Full,
     Custom(f32),
 }
 
 impl Radius {
-    pub const ALL: [Radius; 7] = [
+    pub const ALL: [Radius; 9] = [
         Radius::None,
-        Radius::Xs,
-        Radius::Sm,
-        Radius::Md,
-        Radius::Tab,
-        Radius::Lg,
+        Radius::Mark,
+        Radius::Inner,
+        Radius::Row,
+        Radius::Control,
+        Radius::Group,
+        Radius::Card,
+        Radius::Panel,
         Radius::Full,
     ];
 
     pub const fn px(self) -> f32 {
         match self {
             Radius::None => 0.0,
-            Radius::Xs => 2.0,
-            Radius::Sm => 4.0,
-            Radius::Md => 6.0,
-            Radius::Tab => 7.0,
-            Radius::Lg => 10.0,
+            Radius::Mark => 2.0,
+            Radius::Inner => 6.0,
+            Radius::Row => 8.0,
+            Radius::Control => 10.0,
+            Radius::Group => 12.0,
+            Radius::Card => 14.0,
+            Radius::Panel => 16.0,
             Radius::Full => 10_000.0,
             Radius::Custom(radius) => radius,
         }
+    }
+
+    /// The radius of what lies `inset` within something of this one, so that the two run side by
+    /// side around the corner.
+    pub const fn within(self, inset: f32) -> Radius {
+        Radius::Custom((self.px() - inset).max(0.0))
     }
 
     pub const fn corners(self) -> Corners {
@@ -318,11 +349,13 @@ impl Radius {
     pub const fn name(self) -> &'static str {
         match self {
             Radius::None => "none",
-            Radius::Xs => "xs",
-            Radius::Sm => "sm",
-            Radius::Md => "md",
-            Radius::Tab => "tab",
-            Radius::Lg => "lg",
+            Radius::Mark => "mark",
+            Radius::Inner => "inner",
+            Radius::Row => "row",
+            Radius::Control => "control",
+            Radius::Group => "group",
+            Radius::Card => "card",
+            Radius::Panel => "panel",
             Radius::Full => "full",
             Radius::Custom(_) => "custom",
         }
@@ -338,6 +371,8 @@ pub struct Border {
 
 impl Border {
     pub const DEFAULT: Border = Border::new(ColorRole::Border);
+    /// Of what floats over a page, or can be picked.
+    pub const EDGE: Border = Border::new(ColorRole::Edge);
     pub const FOCUS: Border = Border {
         color: ColorRole::Accent,
         width: Stroke::Focus,
