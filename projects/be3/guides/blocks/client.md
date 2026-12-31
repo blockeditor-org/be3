@@ -744,10 +744,11 @@ attach ended.
 
 A summary's head is the server's newest: it names neither this device's own commit waiting in
 the outbox nor one the server took since the summary was read, so whatever shows a block goes by
-`Peer::head_of`. This device may never have read it either (another device moved it). Offline, content is read at `Peer::held_head`: the
-first whose objects the store holds whole of the local head, the server's, and
-the head last read whole (`Peer::read_whole`, which `read_contents` and a
-replica's whole load record). A block with none has nothing to read offline.
+`Peer::head_of`. This device may never have read it either (another device moved it). Offline,
+content is read at `Peer::held_head`: the first whose objects the store holds whole of this
+device's own while it waits in the outbox, the server's, the last one this device wrote, and the
+head last read whole (`Peer::read_whole`, which `read_contents` and a replica's whole load record).
+A block with none has nothing to read offline.
 
 A push notification (projects/be3/guides/blocks/server.md, "Notifications") opens with
 `be_lib_web_push::open` (the device's own RFC 8291 keys; a browser does this
