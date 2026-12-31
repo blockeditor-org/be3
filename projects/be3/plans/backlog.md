@@ -453,3 +453,11 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
   the server (`read` in projects/be3/crates/be-host-stack/src/version.rs). Nothing is changed or held
   up. Seen in a test. Done when: a checkout's status keeps what its commands read, and
   `a_branch_not_on_this_device_is_not_shown_offline_and_holds_up_nothing` needs no branch of its own.
+
+## 113. What is typed as a move takes a note away can end up in a deleted one
+
+- **A note deleted on the branch moved to, typed in while the move writes the blocks**, keeps what was
+  typed, but stays deleted there, so nobody sees it listed (`write_blocks` in
+  projects/be3/crates/be-host-stack/src/version/writing.rs). One that branch never had is listed.
+  Seen in a seeded test (`walk::branches`, seed 248). Done when: it is listed again, as one the branch
+  lacks is.
