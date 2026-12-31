@@ -338,7 +338,9 @@ impl<A: BeuiRoot> Parts<A> {
         let loads = self.preview_loads.clone();
         RenderFn::new(move |_: WindowHandle| {
             beui::reactive::provide_context(loads.clone());
-            beui::reactive::provide_text_scale(state(editor).text_scale());
+            // The usual size, whatever the person's: a picture of it is kept, and shown to others.
+            let usual = beui::reactive::create_signal(Default::default());
+            beui::reactive::provide_text_scale(usual.read_only());
             beui::reactive::view! {
                 <beui::styled::Root clear_color=beui::styled::ColorRole::None>
                     <A::Preview editor />
