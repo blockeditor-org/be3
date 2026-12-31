@@ -2,13 +2,13 @@ use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::be_block_model::ObjectId;
 use be_wasm_schema::Schema;
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block_content::ViewStateKind;
-use be_sdk_beui::{BlockInfo, BlockList, EditorExt, LiveExt, Person};
+use be_sdk_beui::{BlockList, EditorExt, LiveExt, Person};
 use be_sdk_beui::{ContentProjection, Editor};
 use be_sdk_text::SharedCaret;
 use be_sdk_text::live_text::Synced;
@@ -68,9 +68,9 @@ pub(crate) struct Inner {
     /// The view had the keyboard when a text of it last looked: one built anew, back from its bytes,
     /// was not given it.
     pub had_keyboard: Cell<bool>,
-    /// The blocks the text named as its references were last heard of anew: one that is not among
-    /// those cannot be shown, where one named since may yet come.
-    pub known: RefCell<Option<(Vec<BlockInfo>, HashSet<Uuid>)>>,
+    /// What is asked of the blocks shown in place of their line that its references leave out: one
+    /// just put in, or one that is not there.
+    pub unlisted: RefCell<HashMap<Uuid, BlockList>>,
     pub hex_pending_nibble: Cell<Option<u8>>,
     pub hex_selection_anchor: Cell<Option<usize>>,
 }
@@ -131,7 +131,7 @@ impl State {
                 dependencies,
                 published_cursor: Cell::new(None),
                 had_keyboard: Cell::new(false),
-                known: RefCell::default(),
+                unlisted: RefCell::default(),
                 hex_pending_nibble: Cell::new(None),
                 hex_selection_anchor: Cell::new(None),
             }),

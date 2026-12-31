@@ -25,15 +25,22 @@ fn a_block_that_cannot_be_shown_says_so_in_a_line() {
     assert!(shows(&editor, "No access") && shows(&editor, "Blue.png"));
     assert!(shows(&editor, "Block unavailable") && shows(&editor, "Gone.png"));
 
-    // One just put in is heard of a moment later.
+    // One just put in is heard of a moment later, that it is not there as well.
     peer_insert(&mut editor, 0, &line("New.png", new));
     editor.run();
+    let unavailable = |editor: &BeuiTest<TextRoot>| {
+        let document = editor.document();
+        let root = document.root().expect("the text shows");
+        let told = document.texts_within(root).into_iter();
+        let told = told.filter(|text| document.text(*text) == "Block unavailable");
+        told.count()
+    };
+    host.await_blocks(BlockQuery::Block(new));
+    editor.run();
     assert!(shows(&editor, "New.png"));
-    let document = editor.document();
-    let root = document.root().expect("the text shows");
-    let told = document.texts_within(root).into_iter();
-    let unavailable = told.filter(|text| document.text(*text) == "Block unavailable");
-    assert_eq!(unavailable.count(), 1, "the one gone alone");
-    drop(document);
+    assert_eq!(unavailable(&editor), 1, "the one gone alone");
     editor.snapshot("a_block_that_cannot_be_shown_says_so_in_a_line");
+    host.set_blocks(BlockQuery::Block(new), Vec::new());
+    editor.run();
+    assert_eq!(unavailable(&editor), 2);
 }

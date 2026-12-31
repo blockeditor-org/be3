@@ -56,7 +56,10 @@ use beui_view::types::{handle_center, handle_reached, on_handle, toolbar_anchor}
 
 use across::{Across, across};
 use beui_text_editor_core::TextFragment;
-use blocks::{extend_over_block, select_block, selected_block, stops_deleting};
+use blocks::{
+    extend_over_block, select_block, selected_block, stop_at_block, stops_deleting, tap_block,
+    tapped_still,
+};
 use completion::{Completions, Query, query};
 use cursors::{TextCursors, Told};
 use lines::{AllLines, RowModel, SingleLine};
@@ -238,8 +241,8 @@ struct Surface {
     landed: StoredCell<Landed>,
     /// Hides the caret's handle, a while after a finger was last on it.
     fade: Timer,
-    /// A finger selected a block, which is nothing to type in: no keyboard comes up for it.
-    on_block: Signal<bool>,
+    /// Where the line of the block a finger selected last starts (`tapped_still`).
+    tapped: Signal<Option<Position>>,
     /// Asks for the toolbar once what it waits for is over: another tap, or the text's scrolling.
     ask: Timer,
     viewport: NodeRef,
@@ -542,6 +545,17 @@ impl Surface {
             .map(|rect| rect.max.y)
             .reduce(f32::max)
             .is_some_and(|bottom| pos.y > bottom)
+    }
+
+    /// The block that a press at `pos`, on no block, would put the caret in the hidden line of.
+    fn block_beside(&self, pos: Pos2) -> Option<usize> {
+        let target = match self.below_end(pos) {
+            true => self.state.with_snapshot(|snapshot| snapshot.bytes.len()),
+            false => self.hit(pos)?,
+        };
+        let line = self.line_of(target);
+        let open = self.revealed().contains(&line);
+        (!open).then(|| self.block_on(line)).flatten()
     }
 
     fn hit(&self, pos: Pos2) -> Option<usize> {
@@ -1195,7 +1209,7 @@ fn press(cx: &Context, press: PointerPress) {
     cx.state.end_grab();
     let block = cx.block_at(press.pos);
     if block.is_none() {
-        cx.on_block.set(false);
+        cx.tapped.set(None);
     }
     if press.touch
         && let Some(handle) = cx.handle_at(press.pos)
@@ -1270,11 +1284,15 @@ fn tap(cx: &Context, press: PointerPress) {
     }
     if let Some(block) = block {
         cx.hide_toolbar();
-        cx.on_block.set(true);
-        select_block(cx, block);
+        tap_block(cx, block);
         return;
     }
     if cx.hit(press.pos).is_none() {
+        return;
+    }
+    if let Some(block) = cx.block_beside(press.pos) {
+        cx.hide_toolbar();
+        tap_block(cx, block);
         return;
     }
     select_at(cx, press.pos, press.clicks, false, false);
@@ -1298,8 +1316,7 @@ fn hold(cx: &Context, press: PointerPress) {
         return;
     }
     if let Some(block) = cx.block_at(press.pos) {
-        cx.on_block.set(true);
-        select_block(cx, block);
+        tap_block(cx, block);
         cx.show_toolbar();
         return;
     }
@@ -1367,6 +1384,10 @@ fn select_at(cx: &Context, pos: Pos2, clicks: u32, extend: bool, syntax: bool) {
     if clicks >= SELECT_ALL_CLICKS {
         cx.state.execute(EditorCommand::SelectAll);
         cx.state.set_selecting(false);
+        return;
+    }
+    if !extend && let Some(block) = cx.block_beside(pos) {
+        select_block(cx, block);
         return;
     }
     let mode = match clicks {
@@ -1625,6 +1646,18 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
             typed(cx);
             return;
         }
+        // A phone's Backspace that is held says so again before it heard of what the first selected.
+        ImeEvent::DeleteSurrounding {
+            before: 1..,
+            after: 0,
+        } if cx.selected_block().is_some() => {
+            cx.state.execute(EditorCommand::Delete {
+                direction: LRDirection::Left,
+                stop: CursorLeftRightStop::UnicodeGraphemeCluster,
+            });
+            typed(cx);
+            return;
+        }
         ImeEvent::DeleteSurrounding {
             before: 1..,
             after: 0,
@@ -1636,10 +1669,17 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
             before: *before,
             after: *after,
         },
-        ImeEvent::SetSelection { anchor, focus } => ImeCommand::SetSelection {
-            anchor: *anchor,
-            focus: *focus,
-        },
+        ImeEvent::SetSelection { anchor, focus } => {
+            let open = cx.revealed();
+            cx.state
+                .execute(EditorCommand::Ime(ImeCommand::SetSelection {
+                    anchor: *anchor,
+                    focus: *focus,
+                }));
+            stop_at_block(cx, &open);
+            cx.state.reveal_cursor();
+            return;
+        }
     };
     cx.state.execute(EditorCommand::Ime(command));
     cx.state.reveal_cursor();
@@ -2010,7 +2050,7 @@ pub fn TextArea(
         keyboard: use_document_keyboard(),
         autoscroll,
         drag_on: DragOn::new(),
-        on_block: create_signal(false),
+        tapped: create_signal(None),
         grabbed: StoredCell::new(Pos2::ZERO),
         grip: StoredCell::new(None),
         carried,
@@ -2310,6 +2350,7 @@ fn Editing(field: Field) -> NodeId {
         .collect::<Vec<_>>();
     let focused = cx.focused;
     let typing_on = cx.state.typing_on();
+    let held_back = create_memo(move || tapped_still(&cx));
     let field_node = NodeRef::new();
     beui_view::reactive::on_paste(field_node, pastes, move |pasted: ClipItem| {
         paste(&cx, pasted, on_image_paste)
@@ -2366,7 +2407,7 @@ fn Editing(field: Field) -> NodeId {
             caret=true
             masked={cx.masked}
             keyboard={move || match () {
-                _ if cx.on_block.get() => SoftKeyboard::Held,
+                _ if held_back.get() => SoftKeyboard::Held,
                 _ if keyboard_on_focus || typing_on.get() => SoftKeyboard::OnFocus,
                 _ => SoftKeyboard::OnPress,
             }}
