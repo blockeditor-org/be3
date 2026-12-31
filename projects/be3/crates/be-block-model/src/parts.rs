@@ -78,6 +78,32 @@ impl DocumentPart {
         }
     }
 
+    /// As `new`, from the last split where it made the same part (`Chunked`).
+    fn list(contents: &[u8], mut children: Vec<DocumentPart>, chunking: &mut Chunking) -> Self {
+        let part = match chunking.before.lists.remove(ListPart::found_by(contents)) {
+            Some(held) if held.contents == contents => held,
+            _ => {
+                let bytes = part_bytes(Wire::List, contents);
+                ListPart {
+                    contents: contents.to_vec(),
+                    hash: hashed(&bytes),
+                    references: crate::references::within(&bytes),
+                }
+            }
+        };
+        let mut seen = HashSet::new();
+        children.retain(|child| seen.insert(child.hash));
+        let made = Self {
+            hash: part.hash,
+            bytes: part_bytes(Wire::List, contents),
+            references: part.references.clone(),
+            children,
+        };
+        let key = ListPart::found_by(contents).to_vec();
+        chunking.now.lists.insert(key, part);
+        made
+    }
+
     /// The part holding `chunk`, a stretch of long bytes, whose part hashes to `hash` as they
     /// were chunked before (`Chunked`): it names nothing and references nothing.
     fn chunk(wire: Wire, chunk: &[u8], hash: Hash) -> Self {
@@ -176,6 +202,23 @@ pub(crate) fn split_document(document: &[u8], chunked: &std::sync::Mutex<Chunked
 #[derive(Debug, Default)]
 pub(crate) struct Chunked {
     strings: Vec<ChunkedString>,
+    /// The parts it made of long lists, by what their first item starts with: one that is as it was
+    /// (a layer's pixels, where a text was typed) is not hashed again.
+    lists: HashMap<Vec<u8>, ListPart>,
+}
+
+#[derive(Debug)]
+struct ListPart {
+    contents: Vec<u8>,
+    hash: Hash,
+    references: Vec<Uuid>,
+}
+
+impl ListPart {
+    /// Enough of a part's start to hold the id or the place of its first item.
+    fn found_by(contents: &[u8]) -> &[u8] {
+        &contents[..contents.len().min(48)]
+    }
 }
 
 #[derive(Debug)]
@@ -191,7 +234,7 @@ struct Chunking {
     now: Chunked,
 }
 
-/// How many chunks were cut and hashed anew, for the tests that count what a seal costs.
+/// How many chunks and parts of lists were hashed anew, for the tests that count what a seal costs.
 #[cfg(test)]
 pub(crate) mod counted {
     thread_local! {
@@ -205,9 +248,13 @@ pub(crate) mod counted {
 
 /// The hash naming the part that holds `chunk`.
 fn chunk_hash(wire: Wire, chunk: &[u8]) -> Hash {
+    hashed(&part_bytes(wire, chunk))
+}
+
+fn hashed(part: &[u8]) -> Hash {
     #[cfg(test)]
     counted::HASHED.with(|hashed| hashed.set(hashed.get() + 1));
-    Hash::of(&part_bytes(wire, chunk))
+    Hash::of(part)
 }
 
 impl Chunked {
@@ -326,6 +373,9 @@ fn anew(wire: Wire, bytes: &[u8], mut start: usize, resume: Option<&[(usize, usi
 /// Whether an item whose key hashes to `key` ends a part when parts hold
 /// `2^level` items on average.
 fn ends_part(key: &[u8], level: u32) -> bool {
+    if level == 0 {
+        return true;
+    }
     let hash = Hash::of(key);
     let mut first = [0u8; 8];
     first.copy_from_slice(&hash.as_bytes()[..8]);
@@ -465,11 +515,8 @@ fn list(
             let mut part = Writer::new();
             part.list_header(wire, count);
             part.bytes(&std::mem::take(&mut items));
-            parts.push(DocumentPart::new(
-                Wire::List,
-                &part.into_bytes(),
-                std::mem::take(&mut named),
-            ));
+            let named = std::mem::take(&mut named);
+            parts.push(DocumentPart::list(&part.into_bytes(), named, chunking));
             count = 0;
         }
     }
