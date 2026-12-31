@@ -118,7 +118,8 @@ pub(super) enum MenuShape {
 /// one would; its unsent edits while there are
 /// some; why the escrow key is not trusted yet, while it is not; the blocks it keeps hosting, each
 /// to stop; contacts and opening a share link; inviting a member to a company's organization, and
-/// its members and invitations for an administrator; agents, the account's settings, sessions,
+/// its members and invitations for an administrator; agents, the account's settings, the blocks
+/// those hold (its profiles, sessions and tags), sessions,
 /// switching organization or account, and a new recovery phrase; About, and Close be-host where the
 /// host can close; every host panel, and the host's inspector. Each row has be-host's test id.
 #[component]
@@ -298,6 +299,15 @@ pub(super) fn HostMenu(
                 separated=true
                 on_click={move || {
                     open_block(settings.get_untracked());
+                    done.call(());
+                }}
+            />
+            <MenuItem
+                @test_id={"host.menu.system"}
+                label="System"
+                glyph=ICON_DATABASE
+                on_click={move || {
+                    open_block(OpenableBlock { contents: true, ..settings.get_untracked() });
                     done.call(());
                 }}
             />

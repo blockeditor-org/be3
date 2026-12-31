@@ -5,6 +5,7 @@ use be_sdk_beui::{Editor, Loaded};
 pub(crate) mod arrange;
 mod bar;
 mod history;
+mod home;
 mod hits;
 mod icons;
 mod kept;

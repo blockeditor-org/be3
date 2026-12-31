@@ -149,6 +149,7 @@ struct ActionData {
     shortcuts: Vec<Chord>,
     enabled: Prop<bool>,
     checked: Option<Prop<bool>>,
+    marked: Prop<bool>,
     radio: bool,
     danger: bool,
     pin: Option<Pin>,
@@ -215,6 +216,7 @@ impl Action {
             shortcuts: Vec::new(),
             enabled: Prop::Static(true),
             checked: None,
+            marked: Prop::Static(false),
             radio: false,
             danger: false,
             pin: None,
@@ -260,6 +262,11 @@ impl Action {
         self.0.checked
     }
 
+    /// Whether something behind it waits to be looked at (`ActionBuilder::marked`).
+    pub fn marked(&self) -> Prop<bool> {
+        self.0.marked
+    }
+
     pub fn is_danger(&self) -> bool {
         self.0.danger
     }
@@ -272,6 +279,7 @@ impl Action {
         self.0.label.is_alive()
             && self.0.glyph.is_alive()
             && self.0.enabled.is_alive()
+            && self.0.marked.is_alive()
             && self.0.checked.is_none_or(|checked| checked.is_alive())
     }
 
@@ -356,6 +364,7 @@ pub struct ActionBuilder {
     shortcuts: Vec<Chord>,
     enabled: Prop<bool>,
     checked: Option<Prop<bool>>,
+    marked: Prop<bool>,
     radio: bool,
     danger: bool,
     pin: Option<Pin>,
@@ -383,6 +392,13 @@ impl ActionBuilder {
     pub fn checked<M>(mut self, checked: impl IntoPropValue<Prop<bool>, M>) -> Self {
         self.checked = Some(checked.into_prop_value());
         self.radio = false;
+        self
+    }
+
+    /// Shows a dot on its button while something behind it waits to be looked at, which its label
+    /// says too.
+    pub fn marked<M>(mut self, marked: impl IntoPropValue<Prop<bool>, M>) -> Self {
+        self.marked = marked.into_prop_value();
         self
     }
 
@@ -425,6 +441,7 @@ impl ActionBuilder {
             shortcuts: self.shortcuts,
             enabled: self.enabled,
             checked: self.checked,
+            marked: self.marked,
             radio: self.radio,
             danger: self.danger,
             pin: self.pin,
