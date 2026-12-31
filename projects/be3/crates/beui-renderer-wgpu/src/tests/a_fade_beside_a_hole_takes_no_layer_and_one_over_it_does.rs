@@ -11,6 +11,7 @@ fn a_fade_beside_a_hole_takes_no_layer_and_one_over_it_does() {
         let ground = Color32::from_rgb(20, 40, 90);
         let draw: Draw = Rc::new(|painter: &Painter, rect: Rect| {
             painter.rect_filled(rect, 0.0, Color32::WHITE);
+            painter.rect_filled(rect, 0.0, Color32::WHITE);
         });
         let mut document = build(move || {
             view! {
