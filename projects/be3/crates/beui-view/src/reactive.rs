@@ -266,6 +266,12 @@ pub fn request_paste() {
     core::request_paste();
 }
 
+/// Whether the paste being handled (`on_paste`) is one asked for with `request_paste`, not one the
+/// person typed.
+pub fn paste_asked() -> bool {
+    core::paste_asked()
+}
+
 pub fn type_events(events: Vec<crate::types::Input>) {
     core::type_events(events);
 }
