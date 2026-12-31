@@ -120,12 +120,17 @@ pub fn preferences(device: HostDevice) -> Preferences {
         .over(chosen())
         .over(device.system)
         .resolve();
-    let light = matches!(preferences.theme, ThemeKind::Light | ThemeKind::EPaper);
+    let light = is_light(preferences.theme);
     if SESSION.with_borrow_mut(|held| std::mem::replace(&mut held.light, light)) != light {
         // Pictures kept of blocks are of one or the other.
         changed();
     }
     preferences
+}
+
+/// Whether `theme` is a light one, as a picture with no background must know to be read on it.
+pub(crate) fn is_light(theme: ThemeKind) -> bool {
+    matches!(theme, ThemeKind::Light | ThemeKind::EPaper)
 }
 
 /// Whether the theme the root draws in, as its last frame did, is a light one.

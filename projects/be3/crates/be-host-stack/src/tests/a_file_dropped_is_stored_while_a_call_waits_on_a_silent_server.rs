@@ -20,7 +20,7 @@ fn a_file_dropped_is_stored_while_a_call_waits_on_a_silent_server() {
     let mute = set_mute(muted, be_block_protocol::NotifyMode::Off);
     let stored = runtime().block_on(files::store_dropped(held, 1, b"dropped".to_vec(), true));
     assert!(matches!(stored, Ok(Some(_))), "{stored:?}");
-    let read = runtime().block_on(thumbnails::read(held));
+    let read = runtime().block_on(thumbnails::read(held, false));
     assert!(read.is_ok_and(|read| read.source.is_some()));
     assert!(
         mute.now_or_never().is_none(),

@@ -24,8 +24,8 @@ use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
-    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp,
-    EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, Keeps, NotOpened, OpenableBlock,
+    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, DrawnThumbnail, EditorApp,
+    EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, Keeps, NestedPicture, NotOpened, OpenableBlock,
     OpenedEditor, Opening, OpeningFailure, PlacedAfter, PreviewedHead, PreviewedHeads, SavingState,
     SecretCommand, Shown, ShownChild, StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead,
     stack::exports as stack,
@@ -90,6 +90,7 @@ pub trait Editors {
         &mut self,
         instance: u64,
         shown: &Shown,
+        preview: bool,
         grant: &str,
         device: Device,
         shell: Option<Shell>,
@@ -1177,19 +1178,26 @@ impl stack::Guest for Stack {
         })
     }
 
-    fn thumbnail(&self, block: Uuid) -> LocalFuture<Result<ThumbnailRead, String>> {
-        let read = waited(&self.0, crate::thumbnails::read(block));
+    fn thumbnail(&self, block: Uuid, light: bool) -> LocalFuture<Result<ThumbnailRead, String>> {
+        let read = waited(&self.0, crate::thumbnails::read(block, light));
         Box::pin(async move {
             let read = read.await?;
+            let kept = read.kept.map(|kept| StoredThumbnail {
+                picture: kept.picture,
+                current: kept.current,
+                light: kept.header.light,
+                app: kept.header.app,
+                nested: (kept.header.nested.into_iter())
+                    .map(|nested| NestedPicture {
+                        block: nested.block,
+                        source: nested.source,
+                    })
+                    .collect(),
+            });
             Ok(ThumbnailRead {
                 head: read.head.map(head_bytes).unwrap_or_default(),
                 source: read.source.unwrap_or_default(),
-                kept: read.kept.map(|kept| StoredThumbnail {
-                    picture: kept.picture,
-                    current: kept.current,
-                    light: kept.header.light,
-                    app: kept.header.app,
-                }),
+                kept,
             })
         })
     }
@@ -1201,20 +1209,20 @@ impl stack::Guest for Stack {
     fn keep_thumbnail(
         &self,
         block: Uuid,
-        app: String,
-        source: Vec<u8>,
-        light: bool,
-        width: u32,
-        height: u32,
+        drawn: DrawnThumbnail,
         picture: Vec<u8>,
     ) -> LocalFuture<Result<(), String>> {
+        let nested = drawn.nested.into_iter().map(|nested| be_block::NestedSource {
+            block: nested.block,
+            source: nested.source,
+        });
         let header = be_block::ThumbnailHeader {
-            source,
-            nested: Vec::new(),
-            app,
-            light,
-            width,
-            height,
+            source: drawn.source,
+            nested: nested.take(crate::thumbnails::MAX_NESTED).collect(),
+            app: drawn.app,
+            light: drawn.light,
+            width: drawn.width,
+            height: drawn.height,
         };
         waited(&self.0, crate::thumbnails::keep(block, header, picture))
     }
@@ -1250,6 +1258,7 @@ impl stack::Guest for Stack {
         &self,
         instance: u64,
         shown: Shown,
+        preview: bool,
         grant: String,
     ) -> LocalFuture<Result<OpenedEditor, String>> {
         let device = match self.device() {
@@ -1260,7 +1269,7 @@ impl stack::Guest for Stack {
         let opened = self.0.asks.ask(move || {
             let shell = stack.shell();
             let mut editors = stack.0.editors.borrow_mut();
-            editors.open_editor(instance, &shown, &grant, device.clone(), shell)
+            editors.open_editor(instance, &shown, preview, &grant, device.clone(), shell)
         });
         Box::pin(async move { opened.await.unwrap_or_else(|| Err(STOPPED.to_owned())) })
     }
@@ -1525,16 +1534,18 @@ fn waited<T: 'static>(
     })
 }
 
-/// The heads of `blocks` the graph holds (`previewed-heads`).
+/// The heads of `blocks` the graph holds, none of one this account cannot read (`previewed-heads`).
 fn heads_of(blocks: std::collections::BTreeSet<Uuid>) -> PreviewedHeads {
     let heads = crate::with_seen(|seen| {
         blocks
             .into_iter()
             .filter_map(|block| {
-                Some(PreviewedHead {
-                    block,
-                    head: head_bytes(seen.graph.get(block)?.head?),
-                })
+                let readable = (seen.graph.get(block)).filter(|node| node.access.can_view());
+                let head = match readable {
+                    Some(node) => head_bytes(node.head?),
+                    None => Vec::new(),
+                };
+                Some(PreviewedHead { block, head })
             })
             .collect()
     });

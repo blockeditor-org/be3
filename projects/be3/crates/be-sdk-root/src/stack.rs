@@ -14,7 +14,7 @@ use std::{
 };
 
 use be_lib_ui_types::ThemeKind;
-use be_wasm_host_types::{DisplayChange, InStep, ShownNotices};
+use be_wasm_host_types::{DisplayChange, InStep, PictureSize, ShownNotices};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket};
 use be_wasm_root_api::host::guest as host;
@@ -721,6 +721,8 @@ pub struct Keep {
     pub block: be_wasm_ops::ids::BlockId,
     pub app: String,
     pub source: Vec<u8>,
+    /// The blocks whose previews it shows inside it, the largest first.
+    pub nested: Vec<be_wasm_stack_api::NestedPicture>,
     /// Whether it was drawn in a light theme.
     pub light: bool,
     /// Whether it is for its place alone, and only offered to its placer.
@@ -825,8 +827,9 @@ impl Stack {
         placer: u64,
         block: be_wasm_ops::ids::BlockId,
         image: u64,
+        light: bool,
     ) -> Answer<Result<ThumbnailAnswer, String>> {
-        let read = self.ask(|connection| stack::thumbnail(connection, block));
+        let read = self.ask(|connection| stack::thumbnail(connection, block, light));
         Box::pin(async move {
             let be_wasm_stack_api::ThumbnailRead { head, source, kept } = match read.await? {
                 Ok(read) => read,
@@ -841,6 +844,7 @@ impl Stack {
                         current: kept.current,
                         app: kept.app,
                         light: kept.light,
+                        nested: kept.nested,
                     }),
                 None => None,
             };
@@ -851,7 +855,7 @@ impl Stack {
     /// Keeps as `keep.block`'s thumbnail what a render painted, offered to its placer as
     /// `image`. Through the instance, the host reads the picture back and offers it, and the
     /// stack keeps it, which the picture shows without waiting for.
-    pub fn keep_thumbnail(&self, keep: Keep, image: u64) -> Answer<Result<KeptThumbnail, String>> {
+    pub fn keep_thumbnail(&self, keep: Keep, image: u64) -> Answer<Result<PictureSize, String>> {
         let stack = self.clone();
         let picture = hosted(host::keep_picture(
             keep.placer,
@@ -868,29 +872,22 @@ impl Stack {
             };
             let (width, height) = (picture.width, picture.height);
             if !keep.own {
+                let drawn = be_wasm_stack_api::DrawnThumbnail {
+                    app: keep.app,
+                    source: keep.source,
+                    nested: keep.nested,
+                    light: keep.light,
+                    width,
+                    height,
+                };
                 let written = stack.ask(|connection| {
-                    stack::keep_thumbnail(
-                        connection,
-                        keep.block,
-                        keep.app.clone(),
-                        keep.source.clone(),
-                        keep.light,
-                        width,
-                        height,
-                        picture.picture,
-                    )
+                    stack::keep_thumbnail(connection, keep.block, drawn, picture.picture)
                 });
                 be_wasm_ops::guest::spawn(async move {
                     let _ = written.await;
                 });
             }
-            Ok(Ok(KeptThumbnail {
-                width,
-                height,
-                current: true,
-                app: keep.app,
-                light: keep.light,
-            }))
+            Ok(Ok(PictureSize { width, height }))
         })
     }
 
@@ -932,9 +929,10 @@ impl Stack {
         &self,
         instance: u64,
         shown: Shown,
+        preview: bool,
         grant: String,
     ) -> Answer<Result<OpenedEditor, String>> {
-        self.ask(|connection| stack::open_editor(connection, instance, shown, grant))
+        self.ask(|connection| stack::open_editor(connection, instance, shown, preview, grant))
     }
 
     pub fn tell_shell(&self, instance: u64, editor: u64, messages: Vec<u8>) -> Answer<()> {
@@ -1023,6 +1021,8 @@ pub struct KeptThumbnail {
     pub app: String,
     /// Whether it was drawn in a light theme.
     pub light: bool,
+    /// The blocks whose previews it shows inside it.
+    pub nested: Vec<be_wasm_stack_api::NestedPicture>,
 }
 
 /// How a block placed as a preview is shown (`Stack::thumbnail`).

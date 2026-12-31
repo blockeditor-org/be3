@@ -189,6 +189,9 @@ pub struct OpenedEditor {
     pub editor: Uuid,
     pub block: Option<Uuid>,
     pub view: Option<Uuid>,
+    /// Whether it only draws a picture in its placer's view, as long as it is open: this device
+    /// does not host its block for it, and closing the block leaves it.
+    pub preview: bool,
 }
 
 impl OpenedEditor {
@@ -224,8 +227,6 @@ pub type PlacingView = (u64, u64, u64);
 pub struct Placed {
     pub placers: std::collections::HashMap<(u64, u64), (u64, u64)>,
     pub shown: std::collections::HashMap<PlacingView, Vec<ShownChild>>,
-    /// The editors that only draw a preview.
-    previewing: std::collections::HashSet<(u64, u64)>,
 }
 
 impl Placed {
@@ -252,19 +253,6 @@ impl Placed {
                 }
             }
         }
-        let previewing = self
-            .shown
-            .values()
-            .flatten()
-            .filter(|child| child.preview != ShownPreview::None)
-            .filter_map(|child| child.shown_in.as_ref())
-            .map(|shown| (shown.instance, shown.editor))
-            .collect();
-        if self.previewing != previewing {
-            self.previewing = previewing;
-            // Which blocks are open in an editor here, for their host components, changed too.
-            crate::serving::roles_changed();
-        }
         view
     }
 
@@ -281,23 +269,20 @@ impl Placed {
         Some(be_sdk_api::ChildId(placed.find(shows)?.child))
     }
 
-    /// The blocks shown as previews, each once.
+    /// The blocks shown as previews, and those inside their pictures, each once.
     pub fn previewed(&self) -> std::collections::BTreeSet<Uuid> {
         self.shown
             .values()
             .flatten()
             .filter(|child| child.preview == ShownPreview::View)
-            .filter_map(|child| match &child.shows {
-                Some(Shown::Block(shown)) => Some(shown.block),
-                _ => None,
+            .flat_map(|child| {
+                let own = match &child.shows {
+                    Some(Shown::Block(shown)) => Some(shown.block),
+                    _ => None,
+                };
+                own.into_iter().chain(child.nested.iter().copied())
             })
             .collect()
-    }
-
-    /// Whether the editor `opened` only draws a preview: a picture in its placer's view, which
-    /// closing its block elsewhere leaves, and for which this device does not host the block.
-    pub fn previews(&self, opened: &(u64, u64)) -> bool {
-        self.previewing.contains(opened)
     }
 
     /// The views showing a child whose block's error (`error`, a revision's that cannot be read)

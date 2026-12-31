@@ -315,6 +315,11 @@ struct State {
     /// The presents the app made of all its screens so far: a screen laid out again never
     /// reuses an earlier one's number.
     present_serial: u64,
+    /// What each screen's last painting is of.
+    painted_of: HashMap<ScreenId, PaintedOf>,
+    /// Whether the app draws the frame it was asked for last in a light theme: what it was told
+    /// before.
+    asked_light: bool,
     /// The screens whose last frame was painted while their view still waited for something it
     /// shows (`presented-frame.loading`).
     loading: HashSet<ScreenId>,
@@ -622,6 +627,8 @@ impl Embedded {
             laid_serial: 0,
             presents: HashMap::default(),
             present_serial: 0,
+            painted_of: HashMap::default(),
+            asked_light: false,
             loading: HashSet::default(),
             surfaces: HashMap::default(),
             slabs: HashMap::default(),
@@ -690,8 +697,9 @@ impl Embedded {
     /// run the app that edits it, and serve it from then on: the editor's instance, once the app
     /// is told of it, or why the host would not.
     pub async fn open_editor(&self, shown: Shown, kind: Kind) -> Result<EditorInstanceId, String> {
+        let preview = kind == Kind::Preview;
         self.open(kind, |stack, instance, grant| {
-            stack.open_editor(instance, shown, grant)
+            stack.open_editor(instance, shown, preview, grant)
         })
         .await
         .map_err(|why| format!("the stack did not open the block's editor: {why}"))
@@ -1801,6 +1809,17 @@ impl Embedded {
             surface,
             state.presents.get(&screen).copied().unwrap_or_default(),
         ))
+    }
+
+    /// Whether its screen `screen` was last painted in a light theme, once it was.
+    pub(crate) fn painted_light(&self, screen: ScreenId) -> Option<bool> {
+        Some(self.state.borrow().painted_of.get(&screen)?.light)
+    }
+
+    /// Whether its screen `screen` was last painted with its editor's own content in, or known not
+    /// to come, though a part of it may still load (`loading`).
+    pub(crate) fn has_content(&self, screen: ScreenId) -> bool {
+        (self.state.borrow().painted_of.get(&screen)).is_some_and(|shown| shown.content)
     }
 
     /// The size in pixels its screen `screen` was last painted at, once it was.
@@ -3273,6 +3292,7 @@ impl State {
                 now_micros: micros(self.now),
                 wall_micros: micros(wall_clock_at(self.now)),
             });
+            self.asked_light = crate::settings::is_light(preferences().theme);
             self.wire.send(told);
             self.flush();
         }
@@ -3496,6 +3516,7 @@ impl State {
                 };
                 self.painted.retain(|screen, _| laid_out(screen));
                 self.presents.retain(|screen, _| laid_out(screen));
+                self.painted_of.retain(|screen, _| laid_out(screen));
                 self.loading.retain(laid_out);
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
@@ -3740,6 +3761,11 @@ impl State {
                         self.surfaces.insert(placement.surface, placement.clone());
                         self.present_serial += 1;
                         self.presents.insert(placement.screen, self.present_serial);
+                        let of = PaintedOf {
+                            light: self.asked_light,
+                            content: self.editors.contains_key(&placement.instance),
+                        };
+                        self.painted_of.insert(placement.screen, of);
                         self.painted.insert(placement.screen, placement);
                     }
                     self.missed &= !self.shows();
@@ -4597,6 +4623,15 @@ fn surroundings() -> Surroundings {
         preferences: preferences(),
         utc_offset: CLOCK.get().2,
     }
+}
+
+/// What a screen's painting is of.
+struct PaintedOf {
+    /// Whether it is in a light theme.
+    light: bool,
+    /// Whether its editor had its content, or knew that it does not come: its first word waits for
+    /// that (`Embedded::said`).
+    content: bool,
 }
 
 thread_local! {

@@ -43,6 +43,7 @@ fn an_undo_takes_back_what_an_editor_of_the_same_view_did_and_closed() {
             editor: Uuid::nil(),
             block: Some(block),
             view: Some(view),
+            preview: false,
         };
         editors.opened.insert((7, editor), opened);
         (7, editor)
