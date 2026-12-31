@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use be_sdk_descriptors::{
     AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
-    ParentView, Press, ResizeMode, TemplateCategory,
+    ParentView, Press, TemplateCategory,
 };
 
 use crate::{
@@ -96,8 +96,6 @@ pub struct EditorDocument {
     pub interaction: InteractionMode,
     #[serde(default, with = "be_wasm_schema_json::within")]
     pub capabilities: EditorCapabilities,
-    #[serde(default, with = "be_wasm_schema_json::within")]
-    pub resize: ResizeMode,
     /// The screens the host may give an instance: `Main`, `Preview`, `ArtifactSettings`.
     #[serde(with = "be_wasm_schema_json::within")]
     pub views: Vec<ParentView>,
@@ -387,7 +385,6 @@ impl EditorDocument {
             templates,
             interaction: self.interaction,
             capabilities: self.capabilities,
-            resize: self.resize,
             views: self.views,
             accepts: self.accepts,
             opens: self

@@ -8,7 +8,6 @@
       "display_name": "Desktop",
       "icon": "\ue11d",
       "interaction": "Live",
-      "resize": "None",
       "views": [
         "Main"
       ],

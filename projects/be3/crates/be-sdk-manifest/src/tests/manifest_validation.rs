@@ -19,7 +19,6 @@ fn manifest_validation() {
         }],
         interaction: InteractionMode::Live,
         capabilities: EditorCapabilities::default(),
-        resize: ResizeMode::Both,
         views: vec![ParentView::Main, ParentView::Preview],
         accepts: Vec::new(),
         opens: Vec::new(),

@@ -2,8 +2,8 @@
 //! that serves the editor words it: be-host's root serving and the stack's instance alike.
 
 use be_sdk_api::{
-    ChildId, ChildPreview, ChildStatus, CreationProgress, DialogAnswer, EditorCapabilities,
-    EditorInstanceId, EditorState, InteractionMode, ResizeMode, ViewId,
+    ChildId, ChildPreview, ChildStatus, CreationProgress, DialogAnswer, EditorInstanceId,
+    EditorState, InteractionMode, ViewId,
 };
 use be_sdk_manifest::EditorManifest;
 use be_wasm_stack_api::{PictureGiven, Shown, ShownChild, ShownPreview};
@@ -23,7 +23,7 @@ pub struct ChildFacts<'a, H: ServingHost + Default> {
         EditorInstanceId,
     )>,
     /// Until it is open, the editor that will show it, which says how it is placed (its
-    /// interaction, capabilities and resizing), as the host knows it at once.
+    /// interaction), as the host knows it at once.
     pub will_show: Option<&'a EditorManifest>,
     /// How far a creation's block got.
     pub creation: Option<CreationProgress>,
@@ -102,9 +102,6 @@ pub fn child_status<H: ServingHost + Default>(
         active: available && child.active,
         taken_back: child.taken_back,
         interaction: described.map_or(InteractionMode::Preview, |editor| editor.interaction),
-        capabilities: described
-            .map_or_else(EditorCapabilities::default, |editor| editor.capabilities),
-        resize: described.map_or(ResizeMode::None, |editor| editor.resize),
         error,
         reopens: child.reopens,
         creation: facts.creation,
@@ -158,8 +155,6 @@ fn window_status(
         active: available && child.active,
         taken_back: child.taken_back,
         interaction: InteractionMode::Preview,
-        capabilities: EditorCapabilities::default(),
-        resize: ResizeMode::None,
         error: (!available).then(|| WINDOW_UNAVAILABLE.to_owned()),
         reopens: false,
         creation: None,

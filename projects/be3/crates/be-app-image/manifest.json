@@ -18,11 +18,6 @@
         }
       },
       "interaction": "Preview",
-      "capabilities": {
-        "rotation": false,
-        "preserve_aspect_ratio": true
-      },
-      "resize": "None",
       "views": [
         "Main",
         "Preview"

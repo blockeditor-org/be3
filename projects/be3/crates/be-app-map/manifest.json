@@ -11,10 +11,6 @@
       "templates": {
         "main": {}
       },
-      "capabilities": {
-        "rotation": false,
-        "preserve_aspect_ratio": true
-      },
       "views": [
         "Main",
         "Preview"

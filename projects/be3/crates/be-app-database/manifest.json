@@ -12,12 +12,6 @@
         "main": {}
       },
       "interaction": "Live",
-      "capabilities": {
-        "rotation": false,
-        "preserve_aspect_ratio": true,
-        "pan_and_zoom": false
-      },
-      "resize": "None",
       "views": [
         "Main",
         "Preview"
@@ -41,12 +35,6 @@
       "display_name": "Database View",
       "icon": "\ue157",
       "interaction": "Live",
-      "capabilities": {
-        "rotation": false,
-        "preserve_aspect_ratio": true,
-        "pan_and_zoom": false
-      },
-      "resize": "None",
       "views": [
         "Main",
         "Preview"

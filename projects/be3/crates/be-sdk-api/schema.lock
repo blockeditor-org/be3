@@ -484,8 +484,8 @@ struct ChildStatus
   5 retired intrinsic
   6 active
   7 interaction
-  8 capabilities
-  9 resize
+  8 retired capabilities
+  9 retired resize
   10 error
   11 retired menu
   12 creation
