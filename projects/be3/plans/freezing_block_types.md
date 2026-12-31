@@ -41,7 +41,6 @@ Freezing a root freezes all it holds, so they are more than their names say:
    Before it, each a change of its own:
    - Pixels are kept in tiles of 64×64, empty ones not at all: now a vertical line on a layer of 2048×2048
      writes all of its 16 MiB again.
-   - The raster palette is a list: of two colours added at once one is lost now.
    - A card is written with its child's size after an edit, not as it is shown, if two devices with other
      text sizes are seen to rewrite it in turns.
 

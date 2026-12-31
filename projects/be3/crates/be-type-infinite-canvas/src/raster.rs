@@ -179,19 +179,6 @@ pub fn default_raster_palette() -> Vec<CanvasPixel> {
     .to_vec()
 }
 
-pub(crate) fn normalized_palette(colors: &[CanvasPixel]) -> Vec<CanvasPixel> {
-    let mut palette = Vec::with_capacity(colors.len().min(MAX_RASTER_PALETTE_COLORS));
-    for &color in colors {
-        if palette.len() == MAX_RASTER_PALETTE_COLORS {
-            break;
-        }
-        if !palette.contains(&color) {
-            palette.push(color);
-        }
-    }
-    palette
-}
-
 pub(crate) type Cells = Vec<(i32, i32, [u8; 4])>;
 
 pub(crate) fn paint(object: ObjectId, cells: Cells) -> Option<Change> {
