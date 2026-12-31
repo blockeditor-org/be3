@@ -9,7 +9,7 @@ use beui_view::types::{FontFamily, FontId, Overflow, TextAlign};
 use beui_view::types::{TextCaret, TextMark, TextScale};
 
 use crate::frame::ColorRole;
-use crate::material::{READABLE, SEEN, has_glass, held};
+use crate::material::{READABLE, SEEN, has_glass, held, within_panel};
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Size, Space};
 use beui_view::types::SpanBackground;
@@ -458,9 +458,12 @@ pub fn provide_on_glass(on: impl Fn() -> bool + 'static) {
     provide_context(OnGlass(create_memo(on)));
 }
 
-/// Says that the component's own opaque fill lies under what it holds while it is `filled`, whatever
-/// is around it.
+/// Says that a control's own fill lies under what the component holds while it is `filled`. It hides
+/// what is around it, but on a panel, where it is seen through.
 pub(crate) fn provide_on_fill(filled: impl Fn() -> bool + 'static) {
+    if within_panel() {
+        return;
+    }
     let around = use_context::<OnGlass>();
     provide_on_glass(move || !filled() && around.is_some_and(|OnGlass(on)| on.get()));
 }
