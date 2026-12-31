@@ -440,7 +440,9 @@ impl PlatformHandle for Window {
         let formats = formats.to_vec();
         be_wasm_ops::guest::spawn(async move {
             let pasted = host::paste(formats).await.ok().flatten();
-            answer.send(pasted.and_then(|item| be_wasm_ops::decode::<ClipItem>(&item)));
+            let pasted = pasted.and_then(|item| be_wasm_ops::decode::<ClipItem>(&item));
+            // An empty one says that nothing came.
+            answer.send(Some(pasted.unwrap_or_else(|| ClipItem::text(""))));
         });
     }
 

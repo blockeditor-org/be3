@@ -735,7 +735,6 @@ fn down(
         return None;
     }
     doc.input.acted = Acted::Pointer(event.pos + down.hit.shift);
-    doc.input.paste_for = None;
     if kind.settles {
         press_down(doc, frame, down);
         return None;

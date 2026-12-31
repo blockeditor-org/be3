@@ -197,6 +197,11 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
             doc.reveal_focus();
             return Ok(false);
         }
+        // Nothing came of what the document asked for.
+        Event::Paste(pasted) if !forward::takes_keys(doc) && pasted.data.is_empty() => {
+            doc.input.paste_for = None;
+            return Ok(false);
+        }
         Event::Paste(pasted) if !forward::takes_keys(doc) => {
             doc.paste_focused(pasted.clone());
             doc.reveal_focus();

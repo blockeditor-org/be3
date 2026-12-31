@@ -358,9 +358,7 @@ pub struct RootShell {
     /// said (`frame-done.pastes`): what a window that delivers the paste shortcut itself (a
     /// page's) reads the clipboard as.
     pastes: Vec<String>,
-    /// Where the root's last frame edits: its frames can take several of the page's, each of which
-    /// says it anew.
-    #[cfg(target_arch = "wasm32")]
+    /// Where the root's last frame edits (`follow_edits`).
     edited: Option<beui::ImeArea>,
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
@@ -774,7 +772,6 @@ impl RootShell {
             requests: Requests::default(),
             fullscreen: false,
             pastes: Vec::new(),
-            #[cfg(target_arch = "wasm32")]
             edited: None,
             painting: false,
             hit_at: None,
@@ -1068,6 +1065,7 @@ impl RootShell {
     /// of the window and the shell it named.
     fn let_go_of_root(&mut self) {
         self.push.stopped();
+        self.edited = None;
         self.next = None;
         self.owes.clear();
         self.requests = Requests::default();
@@ -1280,7 +1278,7 @@ impl RootShell {
         if self.over.is_some() && !context.clock().stopped() {
             let started = since(Instant::now());
             if let Some(window) = self.step_compositor(context, time, area, deadline) {
-                if !self.edits(context, &window) {
+                if !self.edits(&window) {
                     return;
                 }
                 self.show_window(context, window);
@@ -1328,7 +1326,7 @@ impl RootShell {
                 let Some(window) = self.served(context, time, done) else {
                     return;
                 };
-                if !self.edits(context, &window) {
+                if !self.edits(&window) {
                     return;
                 }
                 passes += 1;
@@ -1461,14 +1459,10 @@ impl RootShell {
                 until = Instant::now();
             };
             if let Some(window) = shown {
-                if !self.edits(context, &window) {
+                if !self.edits(&window) {
                     return;
                 }
                 self.show_window(context, window);
-            } else {
-                // Still being drawn: what is edited is what the last frame said.
-                context.text_input().set_ime_area(self.edited.clone());
-                context.software_keyboard().follow();
             }
             // While a frame is still being drawn, the window's tree holds the root's as its last
             // frame described it: beui drops a document no frame publishes, and the next answer
@@ -1997,17 +1991,9 @@ impl RootShell {
         })
     }
 
-    /// Has the platform's input method, or the on-screen keyboard, follow what the root's focused
-    /// surface edits, and answers whether the root still runs.
-    fn edits(&mut self, context: &beui::native::Context, window: &RootWindow) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        let covered = (self.reports.as_ref()).is_some_and(reports::Reports::has_keyboard);
-        #[cfg(target_arch = "wasm32")]
-        let covered = false;
-        if self.platform.holds_back(&self.core) || covered {
-            return true;
-        }
-        let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
+    /// Keeps where the root's focused surface edits, and answers whether the root still runs.
+    fn edits(&mut self, window: &RootWindow) -> bool {
+        self.edited = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
             Ok(ime) => ime.map(|area| beui::ImeArea {
                 rect: window.ime_in.bounds(area.rect),
                 cursor: window.ime_in.bounds(area.cursor),
@@ -2018,11 +2004,20 @@ impl RootShell {
                 return false;
             }
         };
-        #[cfg(target_arch = "wasm32")]
-        self.edited.clone_from(&ime);
-        context.text_input().set_ime_area(ime);
-        context.software_keyboard().follow();
         true
+    }
+
+    /// Has the platform's input method, or the on-screen keyboard, follow what the root edits
+    /// (`edits`): said anew each frame, as several of a page's may pass within one of the root's.
+    fn follow_edits(&self, context: &beui::native::Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let covered = (self.reports.as_ref()).is_some_and(reports::Reports::has_keyboard);
+        #[cfg(target_arch = "wasm32")]
+        let covered = false;
+        if !covered && !self.platform.holds_back(&self.core) {
+            context.text_input().set_ime_area(self.edited.clone());
+            context.software_keyboard().follow();
+        }
     }
 
     /// Shows the layer list of the root's frame.
@@ -2343,6 +2338,7 @@ impl beui::native::Program for RootShell {
         #[cfg(target_arch = "wasm32")]
         let area = rect;
         self.frame(context, time, area);
+        self.follow_edits(context);
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.frame_over(context, time, area);

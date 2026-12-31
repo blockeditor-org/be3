@@ -138,8 +138,6 @@ pub struct Begun {
 pub enum LoginEvent {
     /// The server began a browser sign-in.
     Begun(Begun),
-    /// Whether the server runs another build than this device, so it answers once they match.
-    OtherBuild(bool),
     Finished(Result<Session, AccountError>),
 }
 
@@ -181,12 +179,12 @@ pub async fn token_login(server_url: String, token: String) -> Result<Session, A
 /// `browser_login`'s `check_now`; neither polls sooner than the server's interval.
 pub const LOGIN_POLL_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Signs in through the browser: begins a sign-in with a one-shot call and tells `notify` of it
-/// (`LoginEvent::Begun`), unless `begun` before, and polls it until the person approves or denies
+/// Signs in through the browser: begins a sign-in with a one-shot call and tells `notify` of it,
+/// unless `begun` before, and polls it until the person approves or denies
 /// it there, or it is out of time. One `begun` before is polled only once asked to. Polls come
 /// every `LOGIN_POLL_EVERY`, and as soon as the server allows after each `check_now`, which gives
 /// up on a poll not answered yet: a page frozen meanwhile may never hear it, and the server answers
-/// an approval again. A server of another build is waited out, and said (`LoginEvent::OtherBuild`). A poll the server finds too soon slows them down
+/// an approval again. A poll the server finds too soon slows them down
 /// (RFC 8628). The approval names the account and carries its token, so nothing is left to fail
 /// once it is heard. `gateway` is the token given for the gateway in front of the server, if one
 /// was (`be_block_client::call_once`).
@@ -194,7 +192,7 @@ pub async fn browser_login(
     server_url: String,
     gateway: Option<String>,
     begun: Option<Begun>,
-    notify: impl Fn(LoginEvent),
+    notify: impl FnOnce(Begun),
     mut check_now: tokio::sync::mpsc::UnboundedReceiver<()>,
     cancelled: futures_util::future::BoxFuture<'static, ()>,
 ) -> Result<Session, AccountError> {
@@ -219,7 +217,7 @@ pub async fn browser_login(
                     let lasts = 2 * 1000 * i64::from(login.expires);
                     let until = be_block_commit::now_milliseconds() + lasts;
                     let begun = Begun { login, until };
-                    notify(LoginEvent::Begun(begun.clone()));
+                    notify(begun.clone());
                     begun
                 }
                 Ok(DeviceLoginAnswer::Polled(_)) => {
@@ -248,7 +246,6 @@ pub async fn browser_login(
                 "The sign-in ran out of time. Start it again.",
             ))
         };
-        let mut other_build = false;
         loop {
             // The next poll: at its turn, or once asked for and allowed.
             select(
@@ -277,15 +274,6 @@ pub async fn browser_login(
                 next = clock.now();
                 continue;
             };
-            let is_other = match &answer {
-                Err(ClientError::Incompatible { .. }) => true,
-                // These say nothing of its build.
-                Err(error) if error.is_unreachable() => other_build,
-                _ => false,
-            };
-            if std::mem::replace(&mut other_build, is_other) != is_other {
-                notify(LoginEvent::OtherBuild(is_other));
-            }
             match answer {
                 Ok(DeviceLoginAnswer::Polled(BrowserLoginState::Pending)) => {}
                 Ok(DeviceLoginAnswer::Polled(BrowserLoginState::Approved(authenticated))) => {
@@ -306,11 +294,7 @@ pub async fn browser_login(
                     next = allowed;
                 }
                 // The gateway's refusal is told below: no poll after it is let past either.
-                Err(
-                    ClientError::Disconnected(_)
-                    | ClientError::TimedOut(_)
-                    | ClientError::Incompatible { .. },
-                ) => {}
+                Err(ClientError::Disconnected(_) | ClientError::TimedOut(_)) => {}
                 Err(error) => return Err(AccountError::signing_in(error)),
             }
         }

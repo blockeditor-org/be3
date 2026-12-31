@@ -25,7 +25,7 @@ static ATTEMPTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 
 /// `error` for one more caller, if it says that the server was not reached.
 fn unreached(error: &ClientError) -> Option<ClientError> {
-    error.is_unreachable().then(|| match error {
+    Some(match error {
         ClientError::TimedOut(what) => ClientError::TimedOut(what),
         ClientError::Gateway { token } => ClientError::Gateway { token: *token },
         ClientError::Incompatible { ours, theirs } => ClientError::Incompatible {
@@ -33,7 +33,7 @@ fn unreached(error: &ClientError) -> Option<ClientError> {
             theirs: theirs.clone(),
         },
         ClientError::Disconnected(why) => ClientError::Disconnected(why.clone()),
-        other => ClientError::Disconnected(other.to_string()),
+        _ => return None,
     })
 }
 

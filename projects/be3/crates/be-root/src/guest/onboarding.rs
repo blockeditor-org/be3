@@ -998,9 +998,6 @@ pub(super) fn AddAccountDialog(
     let link = create_memo(move || {
         browser.with(|it| it.as_ref().map(|it| it.url.clone()).unwrap_or_default())
     });
-    let waits = create_memo(move || {
-        signing.with(|signing| signing.as_ref().and_then(|signing| signing.waits.clone()))
-    });
     let choose = Callback::new(move |()| selection.set(None));
     view! {
         <Dialog
@@ -1189,9 +1186,6 @@ pub(super) fn AddAccountDialog(
                 </Show>
                 <Show value={move || error.with(Option::is_some)}>
                     <WhyNot core error />
-                </Show>
-                <Show value={move || waits.with(Option::is_some)}>
-                    <WhyNot core error={waits} />
                 </Show>
             </List>
         </Dialog>

@@ -29,8 +29,6 @@ pub struct SigningIn {
     _answers: Mailbox,
     /// The page to sign in at and its code, once the server gave them (`LoginEvent::Browser`).
     pub browser: Option<BrowserLogin>,
-    /// Whether its server runs another build now, which it waits out.
-    other_build: bool,
     _cancel: tokio::sync::oneshot::Sender<()>,
     check_now: tokio::sync::mpsc::UnboundedSender<()>,
     request: Request,
@@ -261,7 +259,7 @@ impl Book {
                         requested,
                         gateway,
                         begun,
-                        move |event| notify.send(event),
+                        move |begun| notify.send(LoginEvent::Begun(begun)),
                         checks,
                         Box::pin(async {
                             let _ = cancelled.await;
@@ -276,7 +274,6 @@ impl Book {
         self.signing_in = Some(SigningIn {
             _answers: mailbox,
             browser: None,
-            other_build: false,
             _cancel: cancel,
             check_now,
             request,
@@ -335,10 +332,6 @@ impl Book {
                     }),
                 );
                 Some(Answered::Browser(browser))
-            }
-            LoginEvent::OtherBuild(other) => {
-                self.signing_in.as_mut()?.other_build = other;
-                None
             }
             LoginEvent::Finished(result) => {
                 let signing_in = self.signing_in.take()?;
@@ -419,13 +412,6 @@ impl Book {
                         url: browser.url.clone(),
                         code: browser.code.clone(),
                     }
-                }),
-                waits: signing_in.other_build.then(|| ServerError {
-                    why: format!(
-                        "{} Once they match, start the sign-in again.",
-                        be_wasm_stack_api::OTHER_BUILD
-                    ),
-                    other_build: Some(signing_in.request.url.clone()),
                 }),
             })
     }
