@@ -34,10 +34,7 @@ fn clicking_the_focused_windows_chip_hides_it_and_the_next_window_takes_the_focu
 
     let block = Uuid::new_v4();
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest::of(block, SHOWN_TYPE),
-            from: None,
-        }),
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest::of(block, SHOWN_TYPE)),
     ));
     fixture.settle();
     let chip = fixture.block_chip();

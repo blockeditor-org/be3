@@ -19,10 +19,7 @@ fn shown(fixture: &Fixture, id: Uuid) -> Vec<Option<Uuid>> {
 
 fn open(fixture: &mut Fixture, id: Uuid) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest::of(id, BOOK_TYPE),
-            from: None,
-        }),
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest::of(id, BOOK_TYPE)),
     ));
     fixture.settle();
 }

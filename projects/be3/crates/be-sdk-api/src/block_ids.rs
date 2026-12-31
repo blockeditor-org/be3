@@ -260,6 +260,7 @@ impl OpenRequest {
             keyboard: false,
             page: None,
             lifted: None,
+            from: None,
         }
     }
 
@@ -268,12 +269,6 @@ impl OpenRequest {
         if let Some(via) = &mut self.via {
             visit(BlockIdRole::Existing, via);
         }
-    }
-}
-
-impl crate::blocks::ShowBlock {
-    pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
-        self.open.visit_block_ids(visit);
     }
 }
 

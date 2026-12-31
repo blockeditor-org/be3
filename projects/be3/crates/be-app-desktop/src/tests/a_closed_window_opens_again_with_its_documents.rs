@@ -7,12 +7,10 @@ fn show(
     from: Option<be_sdk_beui::ChildId>,
 ) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                via,
-                ..be_sdk_beui::OpenRequest::of(block_id, block_type)
-            },
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest {
             from,
+            via,
+            ..be_sdk_beui::OpenRequest::of(block_id, block_type)
         }),
     ));
     fixture.settle();

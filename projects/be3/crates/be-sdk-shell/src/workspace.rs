@@ -24,7 +24,7 @@ use be_sdk_beui::{
     Failure, Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LiveExt, LoadingPane,
     NewBlock, NotifyMode, PagePlace, PickAnchor, PickedBlock, Press, Recent, RecentTab,
     SavedDockLayout, SavedDocument, SecretText, SettingsExt, ShareLink, ShellDialog, ShellRequest,
-    ShowBlock, ShowRequest, documents_there,
+    ShowRequest, documents_there,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, ChildTarget};
 use uuid::Uuid;
@@ -540,7 +540,7 @@ impl Workspace {
         }
     }
 
-    fn show_block(&self, ShowBlock { open, from }: ShowBlock) {
+    fn show_block(&self, open: OpenRequest) {
         match open.lifted {
             Some(Lifted::As(number)) => {
                 let tab = self.tab_of_open(&open);
@@ -559,7 +559,7 @@ impl Workspace {
             }
             None => {}
         }
-        let tab = self.show_open(&open, from, None);
+        let tab = self.show_open(&open, None);
         if let Some(tab) = tab.filter(|_| open.keyboard) {
             self.layout().give_keyboard(&tab);
         }
@@ -580,19 +580,14 @@ impl Workspace {
             return;
         };
         // The dock has the tab in the change that takes back what was lifted, else it opens nothing.
-        if let Some(tab) = self.show_open(&open, None, Some(tab)) {
+        if let Some(tab) = self.show_open(&open, Some(tab)) {
             self.layout().give_keyboard(&tab);
         }
         self.lifted.set(None);
     }
 
     /// Shows what `open` asks for, as the tab `new` if it is not open and that is given.
-    fn show_open(
-        &self,
-        open: &OpenRequest,
-        from: Option<ChildId>,
-        new: Option<TabId>,
-    ) -> Option<TabId> {
+    fn show_open(&self, open: &OpenRequest, new: Option<TabId>) -> Option<TabId> {
         // One of the tabs shown last, which the session holds the views of.
         if open.via.is_some() && open.via == self.editor.view_block() {
             return self.show_recent(open.block_id, new);
@@ -600,7 +595,7 @@ impl Workspace {
         let item = TabItem::new(open.block_id, open.block_type).edited_with(open.editor);
         let landing = open.block_type == WORKSPACE_TYPE && open.editor.is_none();
         self.landing_for.set(landing.then_some(open.block_id));
-        let from = self.tab_of_child(from);
+        let from = self.tab_of_child(open.from);
         let item = match open.page {
             // What the files open is a tab of its own, not one beside them.
             None => item.after(from.filter(|from| !self.shows_files(*from))),
@@ -667,7 +662,15 @@ impl Workspace {
         self.state.value().children.borrow().get(&child?).copied()
     }
 
-    /// Follows which child shows `tab`, as what is opened from it goes by (`ShowBlock::from`).
+    fn child_of(&self, tab: TabId) -> Option<ChildId> {
+        let inner = self.state.value();
+        let children = inner.children.borrow();
+        let mut shown = children.iter();
+        let shown = shown.find(|(_, held)| **held == tab);
+        shown.map(|(child, _)| *child)
+    }
+
+    /// Follows which child shows `tab`, as what is opened from it goes by (`OpenRequest::from`).
     pub fn follow_child(&self, tab: TabId, state: ReadSignal<ChildState>) {
         let workspace = *self;
         let child = create_memo(move || state.with(|state| state.child));
@@ -1819,23 +1822,19 @@ impl Workspace {
                 if !workspace.state.is_alive() {
                     return;
                 }
-                let to = OpenRequest {
-                    at: picked.at.clone(),
-                    keyboard: true,
-                    ..OpenRequest::of(picked.block_id, picked.block_type)
-                };
-                // The host has its editor find the words, and shows it where it is or in a tab of
-                // its own.
-                if to.at.is_some() && beside.is_none() {
-                    return workspace.editor().open(to);
+                // The host has its editor find the words, and asks to show it.
+                if picked.at.is_some() {
+                    return workspace.editor().open(OpenRequest {
+                        at: picked.at,
+                        keyboard: true,
+                        from: beside.and_then(|tab| workspace.child_of(tab)),
+                        ..OpenRequest::of(picked.block_id, picked.block_type)
+                    });
                 }
                 let name = picked.wants_a_name();
                 let item = TabItem::new(picked.block_id, picked.block_type).after(beside);
                 let tab = workspace.open(item, None);
                 workspace.layout().give_keyboard(&tab);
-                if to.at.is_some() {
-                    workspace.editor().open(to);
-                }
                 if name {
                     workspace.open_rename(picked.block_id, PickAnchor::Centre);
                 }
