@@ -1828,10 +1828,11 @@ impl Open {
 
     /// Whether it is cut off from the server while that has yet to answer an edit it was given
     /// (`went`): a seal made now leaves that edit out.
-    fn in_doubt(&self) -> bool {
+    fn in_doubt(&self, attached: bool) -> bool {
         let dropped = self.sent.saturating_sub(self.kept_edits());
         let next = self.journaled_taken.saturating_sub(dropped) + 1;
-        self.made_up
+        // For a moment after the connection went the session is not made up yet.
+        (self.made_up || !attached)
             && !self.joining
             && self.sent > self.journaled_taken
             && self.went(self.numbering.number(next))
@@ -5276,11 +5277,12 @@ impl<H: Host> Replicas<H> {
     /// is replaced while `in_doubt` would lose the edit in doubt.
     pub fn replace(
         &mut self,
+        peer: &Peer<H::Store>,
         block: Uuid,
         bytes: Vec<u8>,
         restores: bool,
     ) -> Result<impl Future<Output = Changed> + use<H>, &'static str> {
-        if self.in_doubt(block) {
+        if self.in_doubt(peer, block) {
             return Err(UNANSWERED);
         }
         let replaced = self.change_answered(block, Change::Replace { bytes, restores });
@@ -5460,9 +5462,9 @@ impl<H: Host> Replicas<H> {
 
     /// Whether a seal of `block` made now leaves out an edit made here, as the server had yet to
     /// answer it when the connection went.
-    pub fn in_doubt(&self, block: Uuid) -> bool {
+    pub fn in_doubt(&self, peer: &Peer<H::Store>, block: Uuid) -> bool {
         self.replica_of(block)
-            .is_some_and(|(_, open)| open.in_doubt())
+            .is_some_and(|(_, open)| open.in_doubt(peer.is_attached()))
     }
 
     pub fn reported(&self) -> bool {
