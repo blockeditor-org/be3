@@ -98,7 +98,7 @@ impl From<ClientError> for AccountError {
         let other_build = matches!(error, ClientError::Incompatible { .. });
         let passing = passes(&error);
         let message = match error {
-            ClientError::Refused(_, message) => servers_words(&message),
+            ClientError::Refused(_, message) => message,
             ClientError::Gateway { .. }
             | ClientError::Incompatible { .. }
             | ClientError::NoBuild(_) => told(error),
@@ -513,9 +513,10 @@ pub struct Invited {
 
 /// How a person is named from their card: their name, and their email when it has one.
 fn named(card: &be_block_keys::ContactCard) -> String {
+    let name = clip_name(&card.display_name);
     match card.email.is_empty() {
-        true => card.display_name.clone(),
-        false => format!("{} ({})", card.display_name, card.email),
+        true => name.to_owned(),
+        false => format!("{name} ({})", clip_name(&card.email)),
     }
 }
 
