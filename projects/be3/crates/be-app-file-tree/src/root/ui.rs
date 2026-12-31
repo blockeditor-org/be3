@@ -364,6 +364,7 @@ fn FilesPage(
         >||
             <Frame
                 @node_ref={&content_node}
+                fill_insets=true
                 border={move || {
                     let takes = tree.root().is_some_and(|page| collection.get().lands_in(&page));
                     takes.then_some(Border::new(ColorRole::Accent).width(Stroke::Focus))
