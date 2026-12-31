@@ -8,9 +8,9 @@ use std::collections::{BTreeSet, HashMap};
 use be_block::root_settings::{SettingsGraph, Unopened};
 use be_block::settings::{Settings, SettingsProfile};
 use be_block::{
-    DeviceClass, DisplaySettingsContent, OfflineSettings, OfflineSettingsContent, Resolution,
-    ResolutionLayers, SettingsContent, SettingsProfileContent, UNFILED_TYPE, WORKSPACE_TYPE,
-    organization_settings,
+    DeviceClass, DisplaySettingsContent, FilesPage, OfflineSettings, OfflineSettingsContent,
+    Resolution, ResolutionLayers, SettingsContent, SettingsProfileContent, UNFILED_TYPE,
+    WORKSPACE_TYPE, organization_settings,
 };
 use be_block_content::{
     BlockContent, BlockMetadata, LiveEdit, NAME, Root, SettingsLayer, VIEW_EDITOR, VIEW_TYPE,
@@ -214,6 +214,7 @@ pub struct RootSettings {
     root: be_block::root_settings::RootSettings,
     created_files: Option<Uuid>,
     created_unfiled: Option<Uuid>,
+    created_pages: Vec<Uuid>,
     created_session: Option<Uuid>,
     chosen_session: Option<Uuid>,
     created_profile: Option<Uuid>,
@@ -234,6 +235,7 @@ impl RootSettings {
             root: be_block::root_settings::RootSettings::default(),
             created_files: None,
             created_unfiled: None,
+            created_pages: Vec::new(),
             created_session: None,
             chosen_session: None,
             created_profile: None,
@@ -359,6 +361,37 @@ impl RootSettings {
             self.created_unfiled = Some(block);
         }
         self.unfiled()
+    }
+
+    /// Makes the account's pages of the files (`FilesPage`), once it is known which it has.
+    pub fn ensure_pages(&mut self) {
+        let Some((settings, held)) = self.find().zip(self.settings()) else {
+            return;
+        };
+        let Some((account, organization)) = be_host_stack::identity() else {
+            return;
+        };
+        for page in FilesPage::ALL {
+            let block = page.block(organization, account);
+            if held.lists_page(block)
+                || self.created_pages.contains(&block)
+                || !be_host_stack::ready(be_host_stack::Query::Block(block))
+            {
+                continue;
+            }
+            if be_host_stack::node(block).is_none() {
+                be_host_stack::create(
+                    block,
+                    VIEW_TYPE,
+                    BlockParent::Block(settings),
+                    page.metadata(),
+                    None,
+                    false,
+                );
+            }
+            self.edit(&Settings::list_page(block));
+            self.created_pages.push(block);
+        }
     }
 
     pub fn settings(&self) -> Option<Settings> {
