@@ -12,12 +12,11 @@ use super::{
 
 static DIRECTORIES: AtomicU32 = AtomicU32::new(0);
 
-/// GitHub without a network: pull requests, comments, and what the test says CI found.
+/// GitHub without a network: pull requests, and what the test says CI found.
 #[derive(Default)]
 struct FakeGitHub {
     pulls: RefCell<Vec<(String, String)>>,
     closed: RefCell<Vec<u64>>,
-    comments: RefCell<Vec<(u64, String)>>,
     checks: RefCell<BTreeMap<String, Check>>,
     reruns: RefCell<Vec<u64>>,
     log: RefCell<String>,
@@ -40,11 +39,6 @@ impl GitHub for FakeGitHub {
 
     fn close_pull(&self, pull: u64) -> Result<()> {
         self.closed.borrow_mut().push(pull);
-        Ok(())
-    }
-
-    fn comment(&self, pull: u64, body: &str) -> Result<()> {
-        self.comments.borrow_mut().push((pull, body.to_owned()));
         Ok(())
     }
 
@@ -71,6 +65,8 @@ impl GitHub for FakeGitHub {
 struct World {
     directory: PathBuf,
     github: FakeGitHub,
+    /// What every command said.
+    said: RefCell<String>,
 }
 
 impl Drop for World {
@@ -90,6 +86,7 @@ impl World {
         let world = Self {
             directory,
             github: FakeGitHub::default(),
+            said: RefCell::default(),
         };
         let top = Git::at(&world.directory);
         top.run(&["init", "--quiet", "--bare", "-b", "main", "origin"])
@@ -142,13 +139,15 @@ impl World {
     }
 
     fn command_at(&self, who: &str, arguments: &[&str], now: u64) -> Result<String> {
-        Factory {
+        let factory = Factory {
             git: self.git(who),
             github: &self.github,
             now,
             me: self.directory.join(format!("{who}-name")),
-        }
-        .command(arguments)
+        };
+        let said = factory.command(arguments)?;
+        self.said.borrow_mut().push_str(&said);
+        Ok(said)
     }
 
     fn command(&self, who: &str, arguments: &[&str]) -> Result<String> {
@@ -237,9 +236,10 @@ impl World {
     }
 }
 
-fn comments_on(world: &World, inbox: u64) -> usize {
-    let comments = world.github.comments.borrow();
-    comments.iter().filter(|(pull, _)| *pull == inbox).count()
+/// How often a command said to wake `session`.
+fn woken(world: &World, session: &str) -> usize {
+    let wake = format!("session_id {session} and message: Run: ");
+    world.said.borrow().matches(&wake).count()
 }
 
 const A: &str = "projects/p/crates/a/a.rs";

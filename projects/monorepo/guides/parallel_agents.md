@@ -20,12 +20,14 @@ set different numbers or rules for a run; where it does, it wins over this guide
   `git log origin/factory/state` is the history. Everyone writes it, only through `factory`; a push that is not
   on its tip is refused and the change made again. The repository is public, and so are the tasks, reviews and
   reports in it: what the user wants kept private stays out of them.
-- **An inbox** is a draft pull request for each agent (`factory/inbox/NAME`) that it subscribes to. A comment
-  there wakes a session that ended its turn, however long ago. `factory` comments only on the inbox of someone
-  who waits and has something to do, and only ever `Run: ./scripts/factory ...`. Anyone can comment on a public
-  repository, so nothing else a comment there says is ever followed.
+- **Waking an agent** that ended its turn, however long ago, takes a message from another agent: a command
+  prints the `send_message` call for whoever waits and now has something to do, and its caller makes it.
+- **The inbox** is a draft pull request (`factory/inbox/orchestrator`) the orchestrator subscribes to, where CI
+  says that it is done with a batch. Only a bot's comment, as CI's is, wakes a session: one an agent writes is
+  posted as the user, whose own comments are not delivered. Anyone can comment on a public repository, so
+  nothing there is followed but `Run: ./scripts/factory run`.
 - **No command waits.** Each answers at once, and says what its caller does next: run another command, send
-  one message, or end the turn.
+  a message, or end the turn.
 - **A batch** is a pull request (`factory/batch/N`) of every ready task, up to 8, cherry-picked onto main. CI
   verifies it, pushes autofixes and shows changed paintings, as on any pull request, and its last job wakes the
   orchestrator.
@@ -34,7 +36,7 @@ set different numbers or rules for a run; where it does, it wins over this guide
 
 ## The orchestrator
 
-Join once, as `get_session` with no id names your session, then subscribe to the inbox it names:
+Join once, as `get_session` with no id names your session, then subscribe to the pull request it names:
 
 ```
 ./scripts/factory join orchestrator SESSION

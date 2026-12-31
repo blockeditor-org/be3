@@ -244,7 +244,9 @@ impl Factory<'_> {
         let mut state = state.clone();
         let ids = state.next_batch_tasks();
         if ids.is_empty() {
-            said.push_str("Nothing is ready to land.\nEnd your turn; a comment on your inbox wakes you when something is.\n");
+            said.push_str(
+                "Nothing is ready to land.\nEnd your turn; you are woken when something is.\n",
+            );
             return Ok(Step::Stop);
         }
         let main = self.git.needed_tip(crate::git::MAIN)?;
@@ -286,7 +288,7 @@ impl Factory<'_> {
             "origin",
             &format!("{}:refs/heads/{branch}", built.tip),
         ])?;
-        let inbox = state.members[ORCHESTRATOR].inbox;
+        let inbox = state.inbox.ok_or("the orchestrator has not joined")?;
         // .github/workflows/ci.yml reads the inbox from the first line.
         let mut body = format!(
             "<!-- factory-inbox: {inbox} -->\nVerified as one and landed by `./scripts/factory run` (projects/monorepo/guides/parallel_agents.md). Merging it by hand is never needed.\n\n"
