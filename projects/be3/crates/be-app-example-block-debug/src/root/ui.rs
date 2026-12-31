@@ -36,12 +36,17 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                 CollectionItem::default,
                 |row: &Row| CollectionItem {
                     label: row.label.clone(),
-                    depth: row.depth,
                     expandable: row.expandable,
                     expanded: row.expanded,
                     ..CollectionItem::default()
                 },
             )
+        })
+    });
+    let depth = Func::new(move |path: String| {
+        rows.with(|rows| {
+            let row = rows.iter().find(|row| row.path == path);
+            row.map_or(0, |row| row.depth)
         })
     });
     // The block's first child, in an editor of its own: a block is never placed inside itself.
@@ -77,6 +82,7 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                 <Collection item={item}>||
                     <CollectionTree
                         keys={keys}
+                        depth
                         spacing=ROW_SPACING
                         padding=PADDING
                         entry_test_id={Func::new(|path: String| format!("block-debug.{path}"))}

@@ -36,7 +36,7 @@ pub(crate) struct RowTools {
     pub(crate) collection: ComponentRef<CollectionApi<RowKey>>,
     pub(crate) arrangements: Arrangements,
     /// The rows selected.
-    pub(crate) selection: Signal<Vec<RowKey>>,
+    pub(crate) selection: Memo<Vec<RowKey>>,
 }
 
 impl RowTools {

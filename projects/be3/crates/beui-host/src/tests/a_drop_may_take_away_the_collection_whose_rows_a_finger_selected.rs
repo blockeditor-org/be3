@@ -34,13 +34,15 @@ fn a_drop_may_take_away_the_collection_whose_rows_a_finger_selected() {
 
 #[component]
 fn Rows(taken: Callback<()>) -> NodeId {
+    let selected = create_signal(Vec::<usize>::new());
     view! {
         <Collection
             item={|key: usize| CollectionItem {
                 label: format!("row {key}"),
                 ..CollectionItem::default()
             }}
-            on_select={|_: Vec<usize>| {}}
+            selected={create_memo(move || selected.get())}
+            on_select={selected}
             drag={|keys: Vec<usize>| Some(crate::drag::Carry::new(keys))}
             drops={vec![RowDrops::new(
                 |_: &Vec<usize>| |_: &RowDrop<usize>| true,

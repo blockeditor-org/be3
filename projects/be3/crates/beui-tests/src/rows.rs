@@ -800,6 +800,7 @@ pub fn HeldSelectionFixture() -> NodeId {
                         label: format!("Row {row}"),
                         ..CollectionItem::default()
                     }}
+                    selected={create_memo(move || selected.get())}
                     on_select={selected}
                 >||
                     <Scroll>

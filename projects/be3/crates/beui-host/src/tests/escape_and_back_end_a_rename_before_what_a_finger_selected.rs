@@ -18,6 +18,7 @@ fn escape_and_back_end_a_rename_before_what_a_finger_selected() {
                 on_edit={move |key: usize| editing.set(Some(key))}
                 on_rename={move |_: (usize, String)| editing.set(None)}
                 on_cancel_edit={move |_: usize| editing.set(None)}
+                selected={create_memo(move || selected.get())}
                 on_select={selected}
             >||
                 <CollectionList

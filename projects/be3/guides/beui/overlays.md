@@ -470,13 +470,13 @@ reveal button).
 
 ## Collections
 
-`Collection` (unstyled and styled) is items named by keys: it holds the selection, renaming,
+`Collection` (unstyled and styled) is items named by keys: it does the selecting, renaming,
 menus, pastes, dragging and opening, and lays out nothing. In it goes an arrangement, which says
 which keys are shown, how they are laid out and what the arrow keys do. Everything else is the
 collection's, so a program that changes the arrangement (the files pane's tree and icons, the demo's)
 puts one `Collection` around a `Dynamic` and keeps what was selected.
 
-- `CollectionTree`: rows indented by their `depth`, Up and Down along them, Left and Right to
+- `CollectionTree`: rows indented by their `depth` (a function of the key), Up and Down along them, Left and Right to
   collapse and expand (`on_expand`). Choosing a row never expands, collapses or scrolls anything;
   given `ancestors`, it offers a button that shows a current item scrolled away or collapsed, and
   reports `on_reveal` for the caller to expand.
@@ -520,9 +520,11 @@ A collection behaves one way, whatever its arrangement:
   and a selection of all or of a range pass it by. Its chevron still shows what is beneath it, and
   its menu opens, so give it one (`menu`) only for what can be done with it.
 
-One given `on_select` selects several, which is all that tells it to. Where the selection is the
-caller's (what is selected on a canvas, whose layers the rows are), it gives that as `selected`, and
-`on_select` only asks for another, when a person selects. Any other picks one item, and
+One given `on_select` selects several, which is all that tells it to. Its selection is the caller's,
+who gives it as `selected`: `on_select` only asks for another, when a person selects, with the entries
+shown first and in their order. What is selected and has no entry shown (a layer that is folded away)
+stays so while others are put in or taken out, is counted, and is dragged along; a caller that wants
+none of that leaves it out of `selected`, as the file tree does. Any other picks one item, and
 in it a click with Ctrl (Command) opens an item beside, as a middle click does, and Shift changes
 nothing. Where several are selected, none of these opens anything:
 
@@ -536,16 +538,15 @@ nothing. Where several are selected, none of these opens anything:
   a `CollectionSelection` (styled's `Collection` places it, a bar beneath the arrangement) says how
   many there are, selects all and has their menu, which is the `menu` of the first of them. "Select",
   first in an item's menu unless a mouse or a key opened it (`keys_at_hand`), starts the same. It ends with its close
-  button, Escape, back, no selected item being shown any more, or a drag that dropped them somewhere,
+  button, Escape, back, nothing being selected any more, or a drag that dropped them somewhere,
   and what was selected with it. The bar is beneath all that the `Collection` holds, so a `Scroll`
   goes in the collection, not around it, or the bar is at the scroll's far end.
 
 `on_open` is given a `CollectionOpen`: the key, whether it is to open `beside`, and how many
 `clicks` it was, two for a double click and for Enter, by which the link picker takes the item it
-selects on one. `current` is the item that is open, which is not the selection: it is what gets
-selected when it changes, and an entry that is current and not selected shows it apart. `on_select`
-reports what is selected of the entries shown, in their order, for what acts on all of it, as the
-menu of any of several selected rows does in the files pane. An item's `menu` is an `ItemMenu`, which
+selects on one. `current` is the item that is open, which is not the selection: where one item is
+picked it is what gets picked when it changes, Shift selects on from it, and an entry that is current
+and not selected shows it apart. An item's `menu` is an `ItemMenu`, which
 builds its items as it opens. `label` names the collection to a screen reader. F2 asks to rename (`on_edit`), leaving the field keeps the name, and Escape and back do not. The file tree
 and the beui inspector are the full examples.
 
