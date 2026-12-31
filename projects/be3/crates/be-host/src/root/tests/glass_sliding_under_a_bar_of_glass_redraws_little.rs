@@ -13,7 +13,7 @@ fn glass_sliding_under_a_bar_of_glass_redraws_little() {
         let sliding = slab(&page, 0, Rect::from_min_size(at, vec2(60.0, 60.0)));
         let bar = Rect::from_min_size(pos2(0.0, 0.0), vec2(480.0, 40.0));
         let layers = vec![page.clone(), sliding, slab(&page, 1, bar)];
-        let drew = staged.frame(layers, &presented, 1.0);
+        let (drew, _) = staged.frame(layers, &presented, 1.0);
         assert!(step == 0 || drew < 0.3, "step {step} drew {drew} of the window");
     }
 }

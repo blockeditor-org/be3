@@ -151,9 +151,8 @@ pub(crate) struct Glazed {
     changed: (Region, Region),
     /// What the frame prepared last was for the topmost slab, and how many in a row were.
     row: (Frame, u32),
-    /// Where the frame prepared last drew what is under its topmost slab anew, in pixels.
-    #[cfg(test)]
-    pub(super) drawn_under: Vec<Rect>,
+    /// How many pixels it has drawn of what lies under its topmost slab, and of that slab.
+    pub(super) drew: (u64, u64),
 }
 
 /// How many frames of one kind follow each other before what they need is kept whole for more:
@@ -202,6 +201,12 @@ impl Kept {
             ..self
         }
     }
+}
+
+/// How many pixels `parts` have, whole ones, no part over another.
+fn pixels_in(parts: &[Rect]) -> u64 {
+    let pixels = |part: &Rect| u64::from(part.width() as u32) * u64::from(part.height() as u32);
+    parts.iter().map(pixels).sum()
 }
 
 /// Something a window draws, bottom first.
@@ -334,8 +339,6 @@ impl Glazed {
             runs: &mut self.runs,
             whole,
             reach: REACH * scale,
-            #[cfg(test)]
-            anew: Vec::new(),
         };
         let [left, top, right, bottom] = at.clip;
         let clip = Rect::from_min_max(pos2(left, top), pos2(right, bottom)).intersect(whole);
@@ -377,6 +380,8 @@ impl Glazed {
         kept = kept.but(changed, &[]);
         self.kept = Some(if kept.glazed {
             let (anew, spoilt) = canvas.lacking(slabs, &damage, &kept.stale);
+            self.drew.0 += pixels_in(&anew);
+            self.drew.1 += pixels_in(&anew);
             canvas.put_back(&without(&damage, &anew));
             canvas.keep(&anew);
             kept.but(spoilt, &anew)
@@ -397,6 +402,8 @@ impl Glazed {
             canvas.put_back(&without(&damage, &anew));
             let kept = kept.but(spoilt, &keeps);
             canvas.slab(slab, &damage, seen);
+            self.drew.0 += pixels_in(&anew);
+            self.drew.1 += pixels_in(&damage);
             if rests && goes_on {
                 canvas.keep(&damage);
                 nothing(true).but(Vec::new(), &damage)
@@ -405,11 +412,6 @@ impl Glazed {
             }
         });
         canvas.quads(slab + 1, &steps[topmost + 1..], |_| &damage);
-        #[cfg(test)]
-        {
-            self.drawn_under = std::mem::take(&mut canvas.anew);
-        }
-
         let picture = canvas.picture;
         let (width, height) = picture.size();
         let shown = Quad {
@@ -446,8 +448,6 @@ struct Canvas<'a> {
     runs: &'a mut Vec<Quads>,
     whole: Rect,
     reach: f32,
-    #[cfg(test)]
-    anew: Vec<Rect>,
 }
 
 impl Canvas<'_> {
@@ -475,8 +475,6 @@ impl Canvas<'_> {
             anew = wanted.to_vec();
             areas = self.areas(steps, &anew);
         }
-        #[cfg(test)]
-        self.anew.clone_from(&anew);
         // Where glass is the lowest, it shows that there is nothing under it.
         let lowest = areas.first().map_or([&anew, &[][..]], |area| [&area.drawn, &area.seen]);
         for cleared in lowest {

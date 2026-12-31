@@ -19,7 +19,7 @@ fn glass_that_moves_between_frames_that_leave_it_alone_redraws_little() {
             let shade = (step % 2 * 200) as u8;
             presented[1].present(&staged.gpu, [4, 4, 8, 8], [shade, shade, shade, 255]);
             let layers = vec![page.clone(), sheet, on.clone()];
-            drew.push(staged.frame(layers, &presented, 1.0));
+            drew.push(staged.frame(layers, &presented, 1.0).0);
         }
         let whole = drew.iter().skip(1).filter(|drew| **drew > 0.5).count();
         assert!(whole <= 1, "with {still} still frames between, they drew {drew:?}");

@@ -46,9 +46,16 @@ impl Staged {
         }
     }
 
-    /// Shows `layers`, whose surfaces are `presented` by index, and draws them at `scale`: the
-    /// share of the window under glass that was drawn anew.
-    pub(super) fn frame(&mut self, layers: Vec<Layer>, presented: &[Presents], scale: f32) -> f32 {
+    /// Shows `layers`, whose surfaces are `presented` by index, and draws them at `scale`: how much
+    /// was drawn anew of what lies under the topmost glass and of that glass, as shares of the
+    /// window.
+    pub(super) fn frame(
+        &mut self,
+        layers: Vec<Layer>,
+        presented: &[Presents],
+        scale: f32,
+    ) -> (f32, f32) {
+        let before = self.surfaces.drew();
         let list = LayerList {
             windows: vec![WindowLayers {
                 window: None,
@@ -70,9 +77,9 @@ impl Staged {
         }
         self.window.prepare(&output, scale, BACKGROUND);
         self.window.present(BACKGROUND);
-        let drawn = self.surfaces.drawn_under_glass();
-        let drawn: f32 = drawn.iter().map(|part| part.width() * part.height()).sum();
-        drawn / (SIZE.0 * SIZE.1) as f32
+        let drew = self.surfaces.drew();
+        let share = |pixels: u64| pixels as f32 / (SIZE.0 * SIZE.1) as f32;
+        (share(drew.0 - before.0), share(drew.1 - before.1))
     }
 
     /// Has the next frame drawn from nothing.
