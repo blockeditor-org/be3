@@ -18,3 +18,4 @@ bootstrap_sha256_aarch64_pc_windows_msvc='0639f532c92f0db223a6c2222270b16ae80f4c
 # own bootstrap, has every script build projects/monorepo/crates/be-tool-bootstrap with cargo and
 # run that, as BE3_BOOTSTRAP=cargo does (projects/monorepo/guides/bootstrap.md). CI removes the
 # line in the commit that pins the release built from that change.
+bootstrap_from='cargo'

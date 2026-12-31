@@ -335,11 +335,11 @@
   "re-storage": {
     "files": {
       "": {
-        "sha256": "481b63bab90912a35c6220f7dfde4c7fd53ebf2ef3d81b0bd89a1822981100cd",
-        "size": 11798520
+        "sha256": "c4c910ffbc6b54a9bbff6f7a0acd03bdac0e50f3ace7a8b7494e32b71553abac",
+        "size": 12143696
       }
     },
-    "version": "2026-12-29"
+    "version": "2026-12-31"
   },
   "rust-nightly": {
     "files": {

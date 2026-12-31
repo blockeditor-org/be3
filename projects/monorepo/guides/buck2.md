@@ -112,17 +112,21 @@ build id rebuilds nothing else:
   (projects/monorepo/guides/build_server.md). `.buckconfig.local` is only ever a person's
   (projects/monorepo/guides/running/local_buck2.md).
 - **An HTTPS proxy relay.** buck2's remote execution client never reads `HTTPS_PROXY`, so when it
-  is set `./scripts/buck` builds `scripts/internal/re-relay` with Go (1.24+) and runs one relay, on a
-  port picked from the checkout's path, which carries every call, executions and storage alike,
-  through nl.be3.pfg.pw's tunnel (projects/monorepo/guides/build_server.md); errors go to `target/re-relay.log`. The
+  is set `./scripts/buck` runs one relay, `bootstrap re-relay serve`
+  (projects/monorepo/crates/be-tool-bootstrap/src/relay.rs) from a copy of the bootstrap in
+  `target/tools/re-relay-*/` that outlives the command, on a port picked from the checkout's path, which carries every call, executions and storage alike,
+  through nl.be3.pfg.pw's tunnel (projects/monorepo/guides/build_server.md); errors go to `target/re-relay.log`. It reaches
+  the proxy `HTTPS_PROXY` names (`http://` or `https://`) unless `NO_PROXY` names the server, and trusts the machine's certificates or `SSL_CERT_FILE`'s. Its
+  version is a hash of the bootstrap and of what it took from that environment. A command that finds another version starts its own, which
+  asks the one before for the port once it is ready; that one finishes the calls under way. The
   relay remembers which blobs the server said it holds and answers `FindMissingBlobs` about them
   itself, and holds back a caller asking about a blob another is uploading, so a slow link carries
-  each blob once (`cas.go`). It forgets a blob when the server says it is missing (an `Execute`
+  each blob once (`relay/cas.rs`). An upload waits in a file beside the relay, not in memory. It forgets a blob when the server says it is missing (an `Execute`
   refused FAILED_PRECONDITION, a read NOT_FOUND), which is why one relay carries both: the
   `Execute` that finds an input missing has to reach the cache that answers `FindMissingBlobs`.
   buck2's daemon keeps its own record for `cas_ttl_secs`, which only `./scripts/buck kill` clears.
   The relay also preloads the server's recent action results and answers cache lookups itself
-  (`results.go`, projects/monorepo/guides/build_server.md).
+  (`relay/results.rs`, projects/monorepo/guides/build_server.md).
 - **Retries.** buck2 exits 2 on an infrastructure error, such as a reset partway through a
   download, and does not retry; the wrapper runs the command three times in all
   (`BE3_BUCK_ATTEMPTS`). For `run` it retries the build, not the program: it builds with

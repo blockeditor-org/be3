@@ -195,7 +195,7 @@
     "about": "The build server's storage as projects/monorepo/servers/build runs it: buck2's release build of //projects/monorepo/crates/be-tool-re-storage:bin, pinned with ./scripts/deps pin (projects/monorepo/guides/build_server.md, Deploying). Its version is the day it was built.",
     "license": "MIT",
     "url": null,
-    "version": "2026-12-29"
+    "version": "2026-12-31"
   },
   "rust-nightly": {
     "about": "The nightly cargo and rustc buckify plans the workspace with: --unit-graph is nightly-only (projects/monorepo/buck/rust).",

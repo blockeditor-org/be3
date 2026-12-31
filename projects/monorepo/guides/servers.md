@@ -38,7 +38,7 @@ generation in GRUB. `nix flake update --flake ./projects/monorepo/servers` moves
 Without Nix, the server builds a copy of the source (HEAD's):
 
 ```
-git archive HEAD Cargo.toml Cargo.lock projects/monorepo scripts third-party/dependencies.lock.json | ssh root@nl.be3.pfg.pw \
+git archive HEAD Cargo.toml Cargo.lock projects/monorepo third-party/dependencies.lock.json | ssh root@nl.be3.pfg.pw \
   'rm -rf /root/config && mkdir /root/config && tar x -C /root/config &&
    nixos-rebuild switch --flake "path:/root/config?dir=projects/monorepo/servers#build"'
 ```
@@ -46,8 +46,8 @@ git archive HEAD Cargo.toml Cargo.lock projects/monorepo scripts third-party/dep
 A change is checked short of deploying by evaluating it, such as
 `nix eval .#nixosConfigurations.build.config.system.build.toplevel.drvPath` in `projects/monorepo/servers/`, and comparing what it
 names before and after (`nix derivation show -r`). In a git worktree Nix cannot read the git objects, so evaluate a
-copy of the repository as `path:COPY?dir=projects/monorepo/servers#...` instead; a plain `path:` of projects/monorepo/servers/ alone leaves out the
-re-relay source the build server takes from scripts/.
+copy of the repository as `path:COPY?dir=projects/monorepo/servers#...` instead; a plain `path:` of projects/monorepo/servers/ alone leaves out
+third-party/dependencies.lock.json, which names the build server's programs.
 
 be-server itself is not part of the configuration: `./scripts/deploy` copies the binary and its `build-info.json` to
 `/srv/be-server` and restarts the unit, which runs it through `programs.nix-ld` (buck2 builds it for any Linux).

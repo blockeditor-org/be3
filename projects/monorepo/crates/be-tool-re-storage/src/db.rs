@@ -138,7 +138,9 @@ fn unpack(packed: &[u8]) -> Option<Vec<Key>> {
     }
     Some(
         packed
-            .chunks_exact(40)
+            .as_chunks::<40>()
+            .0
+            .iter()
             .map(|chunk| Key {
                 hash: chunk[..32].try_into().expect("40 bytes"),
                 size: u64::from_le_bytes(chunk[32..].try_into().expect("40 bytes")),

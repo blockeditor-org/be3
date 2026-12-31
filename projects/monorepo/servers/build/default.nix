@@ -3,7 +3,7 @@
 # re-storage (projects/monorepo/crates/be-tool-re-storage) is the cache and the front end, which passes executions on to Buildbarn
 # (buildbarn.nix): bb-scheduler; bb-worker, which takes them from the scheduler; and bb-runner, which runs each inside
 # the image projects/monorepo/buck/tools/defs.bzl's worker_properties() names, so actions run there exactly as they would anywhere else. Caddy
-# (Caddyfile) is the only way in from outside; re-relay's tunnel-server carries the calls of clients behind a slow
+# (Caddyfile) is the only way in from outside; `re-storage tunnel` carries the calls of clients behind a slow
 # proxy; the build helper builds be-host's Android app on request for be-launcher; and the dashboard (dashboard/) is node_exporter, Prometheus, nl-stats.py and Grafana. Everything is on the
 # server's own disk: the cache, the dashboard's history and Caddy's tokens.
 { modulesPath, pkgs, ... }:
@@ -42,15 +42,6 @@ let
   # What builds be-host's Android app at a commit (projects/be3/guides/build_helper.md).
   build-helper = pinned "build-helper";
   builds = "/var/lib/build-helper";
-
-  # The tunnel's server end, from the same source clients run (projects/monorepo/guides/build_server.md, Behind a proxy).
-  re-relay = pkgs.buildGoModule {
-    pname = "re-relay";
-    version = "0";
-    src = ../../../../scripts/internal/re-relay;
-    vendorHash = null;
-    env.CGO_ENABLED = 0;
-  };
 
   common = import ../common.nix;
   # The dashboard token's page, which goes on to the dashboard.
@@ -267,15 +258,23 @@ in
     ];
   };
 
+  # The server end of the relay's tunnel (projects/monorepo/guides/build_server.md, Behind a proxy).
   systemd.services.nl-tunnel = {
-    description = "re-relay's tunnel-server: carries a client's calls to re-storage inside a few long HTTP/1.1 requests";
+    description = "re-storage tunnel: carries a client's calls to re-storage inside a few long HTTP/1.1 requests";
     after = [ "network-online.target" "re-storage.service" ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
     startLimitIntervalSec = 0;
+    environment.NIX_LD_LIBRARY_PATH = nixLd;
     serviceConfig = {
-      ExecStart = "${re-relay}/bin/re-relay tunnel-server -listen 127.0.0.1:50070 -upstream 127.0.0.1:50052";
+      ExecStart = "${re-storage}/bin/re-storage tunnel --listen 127.0.0.1:50070 --upstream ${buildbarn.storage}";
       DynamicUser = true;
+      # One for each session's connection to re-storage, and one for each request Caddy has under way or keeps a
+      # connection for: 80 sessions of two long ones and a short.
+      LimitNOFILE = 4096;
+      # With all its 80 sessions' relays behind on their answers (MOST_SESSIONS and DOWN_BUFFER in
+      # projects/monorepo/crates/be-tool-re-storage/src/tunnel.rs) it takes 2.7 GB, and their sockets up to 0.8 GB.
+      MemoryMax = "4G";
       Restart = "always";
       RestartSec = 3;
     };

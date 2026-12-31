@@ -884,6 +884,12 @@ downloads = {
         "size_bytes": 24083,
         "version": "0.10.0",
     },
+    "core-foundation-0.10.1": {
+        "name": "core-foundation",
+        "sha256": "b2a6cd9ae233e7f62ba4e9353e81a88df7fc8a5987b8d445b4d90c879bd156f6",
+        "size_bytes": 28886,
+        "version": "0.10.1",
+    },
     "core-foundation-sys-0.8.7": {
         "name": "core-foundation-sys",
         "sha256": "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b",
@@ -2924,6 +2930,12 @@ downloads = {
         "size_bytes": 177756,
         "version": "4.1.0",
     },
+    "openssl-probe-0.2.2": {
+        "name": "openssl-probe",
+        "sha256": "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1",
+        "size_bytes": 9148,
+        "version": "0.2.2",
+    },
     "openxr-0.22.0": {
         "name": "openxr",
         "sha256": "53770c8f7d3f185bcb577b78f2ed8e33bbf7cdf5cd57fb68b5ec0b4117b79de6",
@@ -3734,6 +3746,12 @@ downloads = {
         "size_bytes": 375868,
         "version": "0.23.43",
     },
+    "rustls-native-certs-0.8.5": {
+        "name": "rustls-native-certs",
+        "sha256": "4a073f5dc7469f984c52ad2752b63b0807745133b6de880b7b64c1ac4c48aec4",
+        "size_bytes": 21110,
+        "version": "0.8.5",
+    },
     "rustls-pki-types-1.15.1": {
         "name": "rustls-pki-types",
         "sha256": "2f4925028c7eb5d1fcdaf196971378ed9d2c1c4efc7dc5d011256f76c99c0a96",
@@ -3818,6 +3836,12 @@ downloads = {
         "size_bytes": 10183,
         "version": "1.0.6",
     },
+    "schannel-0.1.31": {
+        "name": "schannel",
+        "sha256": "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078",
+        "size_bytes": 44972,
+        "version": "0.1.31",
+    },
     "schemars-0.9.0": {
         "name": "schemars",
         "sha256": "4cd191f9397d57d581cddd31014772520aa448f65ef991055d7f61582c65165f",
@@ -3865,6 +3889,18 @@ downloads = {
         "sha256": "d56d437c2f19203ce5f7122e507831de96f3d2d4d3be5af44a0b0a09d8a80e4d",
         "size_bytes": 22369,
         "version": "0.8.1",
+    },
+    "security-framework-3.7.0": {
+        "name": "security-framework",
+        "sha256": "b7f4bc775c73d9a02cde8bf7b2ec4c9d12743edf609006c7facc23998404cd1d",
+        "size_bytes": 89115,
+        "version": "3.7.0",
+    },
+    "security-framework-sys-2.17.0": {
+        "name": "security-framework-sys",
+        "sha256": "6ce2691df843ecc5d231c0b14ece2acc3efb62c0a398c7e1d875f3983ce020e3",
+        "size_bytes": 21078,
+        "version": "2.17.0",
     },
     "semver-1.0.28": {
         "name": "semver",

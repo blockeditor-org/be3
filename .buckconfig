@@ -86,7 +86,7 @@ restarter = true
 # cache), and assumes the outputs of a result it was given are there. The server
 # keeps whatever it said it holds for half as long again (re-storage's
 # --window-minutes, projects/monorepo/servers/build/default.nix), and the relay answers from what
-# it holds for part of the rest (scripts/internal/re-relay), so both must move
+# it holds for part of the rest (projects/monorepo/crates/be-tool-bootstrap/src/relay), so both must move
 # with this. The default, 3 hours, is more than the server's disk holds at
 # agents' rate of writing.
 #
