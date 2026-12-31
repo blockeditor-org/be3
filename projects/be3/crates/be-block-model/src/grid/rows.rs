@@ -4,12 +4,12 @@
 //! whose cells are all those of the row above it (blank ones, above the top row) is the byte 0. Any
 //! other is the number of its runs, in one byte, then each run from the left: how many cells it has,
 //! in one byte, and the bytes of the cell they all are. A run has at least one cell, those of a row
-//! come to `TILE` together, and two runs beside each other have different cells.
+//! come to `TILE`, 64, together, and two runs beside each other have different cells.
 //!
-//! So there is one way to write a tile, and `unpack` reads no other. A tile is written so where its
-//! rows take at most an eighth of the bytes its cells do, and cell by cell otherwise.
+//! So there is one way to write a tile, and `unpack` reads no other. Which tiles are written so
+//! is said at `StoredCells`.
 
-use super::{TILE, blank_tile, is_blank};
+use super::{LARGEST_CELL, TILE, blank_tile, is_blank};
 
 /// The most bytes the rows of a tile whose cells take `size` bytes each come to.
 const fn most(size: usize) -> usize {
@@ -20,7 +20,7 @@ const fn most(size: usize) -> usize {
 /// which it finds out without reading the tile any further.
 pub(crate) fn pack(cells: &[u8], size: u8) -> Option<Vec<u8>> {
     let size = usize::from(size);
-    let blank = [0; TILE * u8::MAX as usize];
+    let blank = [0; TILE * LARGEST_CELL as usize];
     let mut above = &blank[..TILE * size];
     let mut rows = Vec::new();
     for row in cells.chunks_exact(TILE * size) {
@@ -81,6 +81,5 @@ pub(crate) fn unpack(rows: &[u8], size: u8) -> Option<Vec<u8>> {
         }
     }
     // Written any other way than `pack` does, one tile would have two forms.
-    let whole = rest.is_empty() && !is_blank(&cells);
-    (whole && pack(&cells, size).as_deref() == Some(rows)).then_some(cells)
+    (!is_blank(&cells) && pack(&cells, size).as_deref() == Some(rows)).then_some(cells)
 }

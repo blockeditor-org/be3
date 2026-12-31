@@ -8,7 +8,7 @@ fn stored(tiles: &[&[u8]], flat: &[&[u8]]) -> Grid<[u8; 1]> {
     grid.field(Key::new(1), &1_u8).expect("it encodes");
     grid.field(Key::new(4), &64_u32).expect("it encodes");
     grid.field(Key::new(5), &64_u32).expect("it encodes");
-    for (field, held) in [(7, tiles), (8, flat)] {
+    for (field, held) in [(6, tiles), (7, flat)] {
         let mut list = Writer::new();
         list.list_header(Wire::Message, held.len());
         for cells in held {
