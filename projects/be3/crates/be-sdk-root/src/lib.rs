@@ -1535,9 +1535,7 @@ impl Embedding {
                 self.in_window(&over.app, over.editor, over.view, put)
                     .unwrap_or(Rect::from_min_size(carried.at, Vec2::ZERO)),
             ),
-            (None, _) if opened.is_some() => {
-                Some(Rect::from_min_size(carried.at, Vec2::ZERO))
-            }
+            (None, _) if opened.is_some() => Some(Rect::from_min_size(carried.at, Vec2::ZERO)),
             _ => None,
         };
         // Let go of before the editor it was dropped on heard of it, it is not dropped there.
