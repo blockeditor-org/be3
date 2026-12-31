@@ -75,6 +75,7 @@ mod palette;
 mod panels;
 mod redraw;
 mod session;
+mod sign_in;
 mod stack_panel;
 mod statistics;
 mod trouble;
@@ -83,6 +84,7 @@ use accounts::*;
 use dialogs::*;
 use displays::*;
 use lock::*;
+use sign_in::*;
 
 /// A child that holds the keyboard, as its placer was told (`Session::follow_focus`): the
 /// root's instance and the editor placing it, and the child.
