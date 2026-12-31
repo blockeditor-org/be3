@@ -33,7 +33,8 @@ use be_wasm_stack_api::{
     CoreView, CoreWait, GatewayToken, HostTask, HostedBlock, HostingStands, InvitationRow,
     InvitationState, Keeps, MemberRole, MemberRow, NewAccount, OTHER_BUILD, OpenableBlock,
     OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, RoleChange, SavingState,
-    SecretCommand, ServerAccount, SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit,
+    SecretCommand, ServerAccount, ServerError, SetAside, ShareAccess, SharePreview, SyncState,
+    UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -2721,8 +2722,24 @@ fn update_label(update: &Update) -> &'static str {
 
 fn run_update(update: Update) {
     match update {
-        Update::Reload => ask_host(HostCommand::Restart),
+        Update::Reload => be_wasm_ops::guest::spawn(reload()),
         Update::Page(page) => open_page(page),
+    }
+}
+
+/// Starts the host again once this device holds what was edited, as when the app goes to the
+/// background. A browser may ask the person first: one who stays goes on as before.
+async fn reload() {
+    use be_wasm_host_types::Lifecycle;
+    be_sdk_root::input_taken().await;
+    if let Some(stack) = be_sdk_root::stack::reach() {
+        stack.taken_in().await;
+        let _ = stack.lifecycle(Lifecycle::Background).await;
+    }
+    // A host that cannot hear it has stopped, which the root hears from its frames.
+    let _ = host::ask_host(HostCommand::Restart).await;
+    if let Some(stack) = be_sdk_root::stack::reach() {
+        let _ = stack.lifecycle(Lifecycle::Foreground).await;
     }
 }
 

@@ -287,6 +287,11 @@ pub struct UnsentEdit {
     pub made_in: usize,
 }
 
+/// What the person is told by an app that cannot tell a server which build it is
+/// (`ClientError::NoBuild`).
+pub(crate) const NO_BUILD: &str = "This app does not know its own version, which its server asks \
+     for. Install it again.";
+
 /// Why the server refused something of a block, in words for the person; its code goes to the log.
 pub fn refusal(code: be_block_protocol::ErrorCode) -> &'static str {
     refused_for(code).why()
@@ -323,9 +328,10 @@ pub(crate) fn why(error: &be_block_client::ClientError) -> String {
             "there is no connection to the server".to_owned()
         }
         ClientError::TimedOut(_) => "the server did not answer in time".to_owned(),
-        ClientError::Incompatible { .. } | ClientError::NoBuild(_) => {
+        ClientError::Incompatible { .. } => {
             "this app and the server are different versions".to_owned()
         }
+        ClientError::NoBuild(_) => "this app does not know its own version".to_owned(),
         // These name nothing.
         ClientError::Unanswered
         | ClientError::Contended

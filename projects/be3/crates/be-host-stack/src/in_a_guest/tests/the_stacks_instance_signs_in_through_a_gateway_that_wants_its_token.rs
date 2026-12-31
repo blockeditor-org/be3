@@ -100,7 +100,7 @@ fn the_stacks_instance_signs_in_through_a_gateway_that_wants_its_token() {
         (None, "This server needs a gateway token."),
     ] {
         view = sign_in(&mut served, &view, &url, typed);
-        assert_eq!(view.sign_in_error.as_deref(), Some(told), "with {typed:?}");
+        assert_eq!(view.sign_in_error.as_ref().map(|error| error.why.as_str()), Some(told), "with {typed:?}");
     }
     view = sign_in(&mut served, &view, &url, Some(TOKEN));
     let signing_in = view.signing_in.as_ref().expect("the server gave a sign-in");
@@ -110,7 +110,7 @@ fn the_stacks_instance_signs_in_through_a_gateway_that_wants_its_token() {
     served.answer(cancelled);
     view.signing_in = None;
     view = sign_in(&mut served, &view, &url, None);
-    let told = view.sign_in_error.as_deref();
+    let told = view.sign_in_error.as_ref().map(|error| error.why.as_str());
     assert_eq!(told, Some("This server needs a gateway token."));
     drop(served);
     let _ = std::fs::remove_dir_all(&directory);

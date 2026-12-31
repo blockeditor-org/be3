@@ -448,21 +448,23 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
             <Section title="Create an organization">
                 <CreateOrganization busy={busy} />
             </Section>
-            <WhyNot error update={create_memo(move || core.with(RootView::update))} />
+            <WhyNot core error />
         </Page>
     }
 }
 
-/// Why something was not done, with the `update` of the app where that is for the versions.
+/// Why something was not done, with the update of the app that mends it, if one does.
 #[component]
-fn WhyNot(error: Memo<Option<String>>, update: Memo<Option<Update>>) -> NodeId {
-    let mends = create_memo(move || {
-        let other_build = error.with(|error| error.as_deref() == Some(OTHER_BUILD));
-        other_build.then(|| update.get()).flatten()
-    });
+fn WhyNot(core: Signal<RootView>, error: Memo<Option<ServerError>>) -> NodeId {
+    let mends =
+        create_memo(move || error.with(|error| core.with(|view| view.mends(error.as_ref()?))));
+    let why =
+        create_memo(move || error.with(|error| error.as_ref().map(|error| error.why.clone())));
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-            <be_root_accounts_ui::ErrorText text={error} />
+            <ListItem grow=1.0>
+                <be_root_accounts_ui::ErrorText text={why} />
+            </ListItem>
             <Show value={mends}>|mends: ReadSignal<Update>|
                 <Button
                     label={create_memo(move || mends.with(update_label).to_owned())}
@@ -995,10 +997,8 @@ pub(super) fn AddAccountDialog(
     let link = create_memo(move || {
         browser.with(|it| it.as_ref().map(|it| it.url.clone()).unwrap_or_default())
     });
-    let update = create_memo(move || {
-        (selection.get() == Some(Keeping::Default))
-            .then(|| core.with(|view| view.host.update.clone()))
-            .flatten()
+    let waits = create_memo(move || {
+        signing.with(|signing| signing.as_ref().and_then(|signing| signing.waits.clone()))
     });
     let choose = Callback::new(move |()| selection.set(None));
     view! {
@@ -1187,7 +1187,10 @@ pub(super) fn AddAccountDialog(
                     <Text color=TextColor::Muted>"Connecting to the server…"</Text>
                 </Show>
                 <Show value={move || error.with(Option::is_some)}>
-                    <WhyNot error update />
+                    <WhyNot core error />
+                </Show>
+                <Show value={move || waits.with(Option::is_some)}>
+                    <WhyNot core error={waits} />
                 </Show>
             </List>
         </Dialog>

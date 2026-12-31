@@ -2,6 +2,7 @@ use super::*;
 
 mod a_sign_in_ends_at_once_when_the_gateway_refuses_it;
 mod a_sign_in_out_of_time_ends;
+mod a_sign_in_waits_out_a_server_of_another_build;
 mod browser_approval_finishes_the_hosts_login;
 mod one_connection_carries_sign_in_and_account_requests;
 

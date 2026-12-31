@@ -201,8 +201,10 @@ pub(super) fn Notices(
     let other_build =
         create_memo(move || saving.with(|saving| matches!(saving.sync, SyncState::OtherBuild(_))));
     let other_build_dismissed = create_signal(false);
+    // The next time comes only once it was connected: what else is said meanwhile (a write that
+    // failed) does not say that they match.
     create_effect(move || {
-        if !other_build.get() {
+        if saving.with(|saving| matches!(saving.sync, SyncState::Saved | SyncState::Syncing)) {
             other_build_dismissed.set(false);
         }
     });

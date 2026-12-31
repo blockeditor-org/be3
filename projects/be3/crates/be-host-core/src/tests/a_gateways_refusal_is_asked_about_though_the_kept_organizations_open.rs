@@ -9,9 +9,8 @@ fn a_gateways_refusal_is_asked_about_though_the_kept_organizations_open() {
     stack.organization_answered(Ok(crate::OrganizationResult::Cached(
         Vec::new(),
         be_host_stack::accounts::AccountError {
-            message: String::new(),
-            invalid_token: false,
             gateway: true,
+            ..Default::default()
         },
     )));
 

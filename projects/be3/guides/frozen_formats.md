@@ -65,7 +65,9 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
   local thumbnails, the names shown of contacts (`ContactNames`, `NameCards`) and what is still to be
   announced (`Announcement`). `LogRedactions` and `LetGo` are frozen;
 - the app protocol, the server's protocol and presence. Builds refuse each other unless their build
-  ids match. So nothing saved holds a type of theirs: it has a form of its own, but for what
+  ids match. The form of the greeting that tells them so never changes (`be_block_protocol::hello`: its
+  first words, the build, a zero byte, and then what that build says), as one that does not read is taken
+  for a lost connection. So nothing saved holds a type of theirs: it has a form of its own, but for what
   is itself signed or sealed (`EscrowKey`) and the letters in a mailbox (`Letter`), whose cases hold
   only ids, text and sealed bytes: those are frozen where they are.
 

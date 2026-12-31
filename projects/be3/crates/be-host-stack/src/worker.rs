@@ -6117,9 +6117,9 @@ pub(crate) fn note_refused(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     match error {
         ClientError::Incompatible { .. } => held.other_build = true,
-        // These say nothing of its build.
-        ClientError::Disconnected(_) | ClientError::TimedOut(_) => {}
-        _ => held.other_build = false,
+        // It answered. Nothing else says anything of its build.
+        ClientError::Refused(..) => held.other_build = false,
+        _ => {}
     }
     if matches!(error, ClientError::Gateway { .. }) {
         held.gateway_refusals += 1;
