@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -38,25 +38,6 @@
     }
   },
   "tasks": [
-    {
-      "id": 4,
-      "title": "The reviewed work of the batch that was being put together by hand",
-      "body": "Commits of several builders, each reviewed already: a test suite is stopped for hanging only when none of its tests ends for the limit's time; any press stops a view that runs on, and a pan called off by Escape isn't thrown; straight level and upright lines lie on whole pixels; Space held to pan presses nothing that has the focus; a folded line selected whole stays folded; a block in a text says its name in its menu.",
-      "branch": "b/gathered-341",
-      "builder": null,
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798759868,
-      "review": {
-        "commit": "bf33bc834524679b73875a0ad7eb7c25acb182e3",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "bf33bc834524679b73875a0ad7eb7c25acb182e3",
-      "report": "",
-      "returned": null
-    },
     {
       "id": 5,
       "title": "New and Search: cheap searches, tiles as one stop",
@@ -302,19 +283,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 6,
-    "pull": 1055,
-    "branch": "factory/batch/6",
-    "base": "c173478fa6e2e225b3c4b1796f869bfed67fe8fa",
-    "built": "fdb3dd41877ebb1c7fb3d60558a7744239c10f93",
-    "tasks": [
-      4
-    ],
-    "approved": null,
-    "since": 1798759875,
-    "looked": 1798759875
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -330,6 +299,13 @@
       "batch": 4,
       "commit": "5589d1c00955be7b5edeb9c281b99f86a8fe9e39",
       "at": 1798755917
+    },
+    {
+      "id": 4,
+      "title": "The reviewed work of the batch that was being put together by hand",
+      "batch": 6,
+      "commit": "fdb3dd41877ebb1c7fb3d60558a7744239c10f93",
+      "at": 1798761214
     }
   ]
 }
