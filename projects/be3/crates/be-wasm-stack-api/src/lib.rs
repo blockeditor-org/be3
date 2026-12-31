@@ -2030,9 +2030,8 @@ pub mod stack {
         /// (`picked`) and how it asked to be closed (`close-dialog`), which its
         /// placer's status says; the commit its placer sent it
         /// (`commit-child`); an artifact's settings its dialog accepts
-        /// (`apply-settings`), to store and make it again with; what it copied
-        /// (`copy`), for the clipboard; and a failure it reports to the person
-        /// (`report-failure`). The root acts on the rest itself, and the stack
+        /// (`apply-settings`), to store and make it again with; and what it copied
+        /// (`copy`), for the clipboard. The root acts on the rest itself, and the stack
         /// drops any other.
         async fn tell_shell(instance: u64, editor: u64, messages: Vec<u8>);
         /// What the editor `editor`, opened in the root's `instance`, says of

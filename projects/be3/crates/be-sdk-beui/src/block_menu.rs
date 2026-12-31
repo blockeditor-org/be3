@@ -1,6 +1,6 @@
 //! The items of a block row's menu that every editor listing blocks offers the same way (the
 //! files pane, a folder): move it to a workspace, delete it, export it, and rename it, refusing
-//! a name too long with a toast that says why. Each editor puts them in its own menu, beside its
+//! a name too long with a notice that says why. Each editor puts them in its own menu, beside its
 //! own items, for a `MenuBlock` it describes its row as.
 
 use std::cell::RefCell;
@@ -11,7 +11,7 @@ use beui::reactive::*;
 use beui::styled::*;
 use uuid::Uuid;
 
-use crate::{AccessLevel, BlockParent, Editor, EditorExt, FileSave, LiveExt, Task};
+use crate::{AccessLevel, BlockParent, Editor, FileSave, LiveExt, Task};
 
 /// A block as a row's menu acts on it.
 #[derive(Clone, Debug, PartialEq)]
@@ -40,21 +40,12 @@ impl MenuBlock {
     }
 }
 
-/// The toast that says why a rename was refused, one at a time.
-pub const RENAME_REFUSED: u64 = 0x6669_6c65_7472_6565;
-
-/// Names block `id` `name`. Refused (a name too long), the name stays as it was, and the editor
+/// Names block `id` `name`. Refused (a name too long), the name stays as it was, and the host
 /// says why. Answers the change's id, for `Editor::step_changes`, if it was named.
 pub fn rename_block(editor: Editor, id: Uuid, name: &str) -> Option<Uuid> {
     let named = editor.set_name(id, Some(name.to_owned()));
     if let Err(reason) = &named {
-        editor.notify(Toast {
-            id: RENAME_REFUSED,
-            title: "Not renamed".to_owned(),
-            message: reason.clone(),
-            danger: true,
-            ..Toast::default()
-        });
+        editor.report_failure(format!("The block could not be renamed. {reason}"));
     }
     named.ok()
 }

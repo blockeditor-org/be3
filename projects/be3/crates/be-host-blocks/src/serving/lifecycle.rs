@@ -93,7 +93,7 @@ impl Serving {
 
     /// Takes what a root relays of what `instance` told the shell: as a dialog, the block it
     /// picked and how it asked to be closed, the first of each, which its placer's status says;
-    /// what it copied, which goes on the clipboard, a failure it reports to the person, and that
+    /// what it copied, which goes on the clipboard, and that
     /// what could not be listed is tried again.
     /// Anything else is the root's to act on, and is dropped.
     pub fn hear_shell(
@@ -120,7 +120,6 @@ impl Serving {
                 }
                 ShellMessage::Copying(copy) => host.copying(instance, copy),
                 ShellMessage::Copy(copied) => host.copy(instance, copied),
-                ShellMessage::ReportFailure(message) => host.report_failure(message),
                 ShellMessage::TryAgain => be_host_stack::try_again(),
                 _ => {}
             }

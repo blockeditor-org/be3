@@ -156,13 +156,10 @@ pub(crate) fn FrameChrome(
     );
     let root: Rc<Cell<Option<beui::styled::Root>>> = Rc::default();
     let rooted = Rc::clone(&root);
-    let notices = state(editor).notices;
-    let area = NodeRef::new();
-    let block = editor.block_id();
     let frame = view! {
         <Layers>
             <PlacedHole editor />
-            <List @node_ref=&area spacing=Space::None>
+            <List spacing=Space::None>
                 <FrameMenu
                     editor
                     joined
@@ -188,18 +185,6 @@ pub(crate) fn FrameChrome(
                 </ListItem>
             </List>
             <Pickers editor />
-            <Toasts
-                anchor=area
-                toasts={notices}
-                on_dismiss={move |id: u64| notices.update(|shown| shown.retain(|toast| toast.id != id))}
-                on_action={move |(id, key): (u64, String)| {
-                    notices.update(|shown| shown.retain(|toast| toast.id != id));
-                    if key == VERSION_HISTORY {
-                        let history = editor.history(block).current();
-                        editor.show_history(block, history.and_then(|it| it.restarted_at));
-                    }
-                }}
-            />
         </Layers>
     };
     // The one that hears picks, so that each reaches the menu it was made in. It hears those kept
@@ -299,12 +284,6 @@ struct Watched {
     history: Memo<Option<BlockHistory>>,
 }
 
-/// The notice undo shows when it reaches a session restart.
-const UNDO_STOPPED: u64 = 1;
-/// The notice that edits of the block were lost.
-const EDITS_LOST: u64 = 2;
-const VERSION_HISTORY: &str = "history";
-
 impl Watched {
     fn info(&self) -> Option<BlockInfo> {
         let mut list = self.list.borrow_mut();
@@ -360,10 +339,6 @@ impl Watched {
         history.restarted_at.filter(|_| !history.can_undo)
     }
 
-    fn tell(&self, toast: Toast) {
-        self.editor.notify(toast);
-    }
-
     fn finger_tap(&self, fingers: usize) -> bool {
         match fingers {
             2 => self.try_step(false),
@@ -383,14 +358,9 @@ impl Watched {
             false => history.can_undo,
         };
         if !redo && self.stopped_at().is_some() {
-            self.tell(Toast {
-                id: UNDO_STOPPED,
-                message: "Can't undo past here".to_owned(),
-                actions: vec![ToastAction {
-                    key: VERSION_HISTORY.to_owned(),
-                    label: "Version history".to_owned(),
-                }],
-                ..Toast::default()
+            let (editor, stopped) = (self.editor, self.stopped_at());
+            editor.offer("Can't undo past here", "Version history", move || {
+                editor.show_history(editor.block_id(), stopped);
             });
             return true;
         }
@@ -581,14 +551,13 @@ pub(crate) fn FrameMenu(
         let lost = watched.with(|watched| watched.history().lost_edits);
         if lost && !told_lost.replace(true) {
             untrack(|| {
-                watched.with(|watched| {
-                    watched.tell(Toast {
-                        id: EDITS_LOST,
-                        message: "Some edits were lost".to_owned(),
-                        sticky: true,
-                        ..Toast::default()
-                    })
-                })
+                let types = editor.block_types().get();
+                let named = watched.with(Watched::info);
+                let name = named.map(|info| info.label(types.as_ref()).name);
+                editor.report_failure(match name {
+                    Some(name) => format!("Some edits to “{name}” were lost."),
+                    None => "Some edits were lost.".to_owned(),
+                });
             });
         }
     });

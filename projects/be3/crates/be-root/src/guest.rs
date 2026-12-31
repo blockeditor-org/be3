@@ -756,6 +756,25 @@ impl Root {
         }
     }
 
+    /// Says what the embedded editors have it say (`Embedding::take_notices`), once it has toasts.
+    fn tell_editors_notices(&self) {
+        let (Some(toasts), Some(own)) = (&mut *self.toasts.borrow_mut(), self.own_toasts.get())
+        else {
+            return;
+        };
+        let notices = self.embedding.borrow().take_notices();
+        if notices.is_empty() {
+            return;
+        }
+        toasts.enter(|| {
+            own.update(|own| {
+                for (app, editor, notice) in notices {
+                    notices::show_editor_notice(own, app, editor, notice);
+                }
+            });
+        });
+    }
+
     /// Has fingers draw on canvases (`be_sdk_root::settings::turn_touch_on`).
     fn turn_touch_on(&self) {
         let guest = self.clone();
@@ -3139,6 +3158,7 @@ impl frames::exports::Guest for Root {
                 root.toggle_palette();
             }
             root.ask_palette();
+            root.tell_editors_notices();
             root.name_rows();
             if let Some(back) = root.cycle_asked.take() {
                 root.cycle_focus(back);
