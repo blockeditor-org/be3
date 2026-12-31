@@ -3351,6 +3351,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-tool-factory"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "be-tool-fix-rust"
 version = "0.1.0"
 dependencies = [

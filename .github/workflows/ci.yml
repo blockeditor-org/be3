@@ -66,8 +66,12 @@ jobs:
   # compared are the ones committed on the head, so a painting the autofix job
   # accepts shows up in the run its commit starts. A fork's run has no build
   # server token to build with and no token to comment with, so it has no previews.
+  #
+  # A factory inbox (projects/monorepo/guides/parallel_agents.md) is a pull request for its
+  # comments alone, so nothing runs on one.
   ci:
     name: ci
+    if: ${{ !startsWith(github.head_ref, 'factory/inbox/') }}
     runs-on: ubuntu-24.04
     env:
       # The build server: Buildbarn on a Hetzner server, behind Caddy (projects/monorepo/guides/build_server.md).
@@ -219,12 +223,14 @@ jobs:
   # runs the pull request's code, so it holds the build server's token as ci
   # does, and not the key the APK is signed with: apk-sign puts a key made on
   # the spot on it, and sign-android replaces that signature. It is no part of
-  # the gate. A fork's run has no token to build with, so it has no APK.
+  # the gate. A fork's run has no token to build with, so it has no APK. A factory batch has
+  # none until it is on main, so that its verification has the build server to itself.
   android:
     name: build the Android app
     if: >-
       github.event_name == 'push' ||
       (github.event_name == 'pull_request' &&
+      !startsWith(github.head_ref, 'factory/') &&
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     env:
@@ -293,6 +299,7 @@ jobs:
     if: >-
       github.event_name == 'push' ||
       (github.event_name == 'pull_request' &&
+      !startsWith(github.head_ref, 'factory/') &&
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     env:
@@ -428,6 +435,8 @@ jobs:
       needs.publish-bootstrap.result != 'failure'
     needs: [ci, publish-bootstrap]
     runs-on: ubuntu-24.04
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
     steps:
       # A run that failed without changing anything uploaded nothing, so
       # finding no patch here is the ordinary way for this job to have nothing
@@ -480,6 +489,7 @@ jobs:
       # pushed while this ran, their commit wins, and the run their push
       # started has fixes of its own to make.
       - name: Push the fixes to the pull request
+        id: push
         if: steps.patches.outputs.found == 'true'
         env:
           TOKEN: ${{ steps.app-token.outputs.token }}
@@ -503,6 +513,39 @@ jobs:
           git show --stat HEAD
 
           git push "https://x-access-token:$TOKEN@github.com/$REPOSITORY.git" "HEAD:refs/heads/$BRANCH"
+          echo 'pushed=true' >> "$GITHUB_OUTPUT"
+
+  # Wakes the factory's orchestrator (projects/monorepo/guides/parallel_agents.md) once a batch's
+  # verification is over, by a comment on the pull request it is subscribed to, which the first
+  # line of the batch's description names. When autofixes were pushed, the run they start does.
+  # projects/monorepo/crates/be-tool-factory/src/github.rs knows this job by its name.
+  wake-factory:
+    name: wake the factory
+    needs: [ci, autofix]
+    if: >-
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      startsWith(github.head_ref, 'factory/batch/') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.autofix.outputs.pushed != 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment on the inbox
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DESCRIPTION: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          inbox="$(printf '%s\n' "$DESCRIPTION" | tr -d '\r' | sed -n '1s/^<!-- factory-inbox: \([0-9][0-9]*\) -->$/\1/p')"
+          if [ -z "$inbox" ]; then
+            echo '::error::The description names no inbox.'
+            exit 1
+          fi
+          gh api --method POST "repos/$REPOSITORY/issues/$inbox/comments" \
+            -f body='Run: ./scripts/factory run' > /dev/null
 
   # Every script runs projects/monorepo/crates/be-tool-bootstrap's release that scripts/internal/pins
   # names (projects/monorepo/guides/bootstrap.md). When a pull request changes the crate, ci
