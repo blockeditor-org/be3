@@ -10416,6 +10416,7 @@ fn mirror_afresh<S: be_block_store::ObjectStore>(
     head: Option<CommitId>,
 ) -> Result<(), ClientError> {
     let Some(mut mirror) = peer.sealed_journal(block) else {
+        peer.begin_journal(block, head);
         return Ok(());
     };
     mirror.run = peer.first_run();

@@ -4413,6 +4413,14 @@ impl Refs {
             .or_insert_with(|| Journaled::empty(tag, run))
     }
 
+    /// Has the first entry kept of `block`'s order, which this device has none of, go on `head`.
+    /// Written with that entry.
+    pub fn begin_journal(&self, block: Uuid, head: Option<CommitId>) {
+        let mut state = self.state.lock().unwrap();
+        let held = Self::journaled(&mut state, block, Hash::from_bytes([0; 32]));
+        held.head.base.commit = head;
+    }
+
     /// Makes `change` to `block`'s journal and writes the rows it answers.
     fn write_journal(
         &self,
