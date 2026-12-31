@@ -334,12 +334,9 @@ fn BlockChild(
     let target = create_memo(move || {
         info.with(|info| {
             info.as_ref().map(|info| {
-                let target =
-                    ChildTarget::new(info.item.id, info.item.block_type).edited_with(info.editor);
-                match info.view {
-                    Some(view) => target.viewed_by(view),
-                    None => target,
-                }
+                ChildTarget::new(info.item.id, info.item.block_type)
+                    .edited_with(info.editor)
+                    .viewed_by(info.view)
             })
         })
     });

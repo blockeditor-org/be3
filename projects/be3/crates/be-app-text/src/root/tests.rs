@@ -338,10 +338,11 @@ fn opened(block: Uuid, view: Uuid, text: &str, saved: EditorViewContent) -> Beui
     editor
 }
 fn line_numbers(editor: &mut BeuiTest<TextRoot>, view: Uuid) -> Option<bool> {
+    let block = editor.editor().block_id();
     editor
         .kept_view(Some(view))
         .root()
-        .view_state::<LineNumbers>()
+        .view_state::<LineNumbers>(Some(block))
         .and_then(Result::ok)
         .map(|kept| kept.0)
 }

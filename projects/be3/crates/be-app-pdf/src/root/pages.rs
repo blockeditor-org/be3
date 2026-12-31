@@ -72,7 +72,8 @@ impl Pages {
     /// Shows the page its tab was left at.
     pub(crate) fn keep(&self, editor: Editor) {
         let page = self.page;
-        editor.view_state::<ShownPage>().keep(
+        let kept = editor.view_state::<ShownPage>().of(editor.block_id());
+        kept.keep(
             move |kept| page.set(kept.map_or(0, |kept| kept.0 as usize)),
             move || match page.get() {
                 0 => None,

@@ -111,9 +111,10 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
     let add_page = move || {
         data.create_page(row, title.get_untracked());
     };
+    let view = data.editor().view_block();
     let target = create_memo(move || {
         page.get()
-            .map(|page| ChildTarget::new(page, TextContent::CONTENT_TYPE))
+            .map(|page| ChildTarget::new(page, TextContent::CONTENT_TYPE).viewed_by(view))
     });
     let title_off = create_memo(move || data.table_read_only.get() || title_locked.get());
     let (page_off, delete_off) = (data.table_read_only, data.table_read_only);

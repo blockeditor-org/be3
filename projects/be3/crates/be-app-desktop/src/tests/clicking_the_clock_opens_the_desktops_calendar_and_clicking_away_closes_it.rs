@@ -37,7 +37,7 @@ fn clicking_the_clock_opens_the_desktops_calendar_and_clicking_away_closes_it() 
         .test
         .kept_view(None)
         .root()
-        .view_state::<KeptCalendar>()
+        .view_state::<KeptCalendar>(None)
         .and_then(Result::ok)
         .and_then(|kept| kept.0.block());
     assert_eq!(remembered, Some(calendar), "the desktop remembers it");

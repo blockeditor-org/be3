@@ -73,8 +73,10 @@ impl ChildTarget {
         self
     }
 
-    pub fn viewed_by(mut self, view_block: Uuid) -> Self {
-        self.view_block = Some(view_block);
+    /// Has the child keep how it shows its block in `view_block`: one of its own, or the placer's
+    /// (`Editor::view_block`), where it keeps it by its block.
+    pub fn viewed_by(mut self, view_block: impl Into<Option<Uuid>>) -> Self {
+        self.view_block = view_block.into();
         self
     }
 }

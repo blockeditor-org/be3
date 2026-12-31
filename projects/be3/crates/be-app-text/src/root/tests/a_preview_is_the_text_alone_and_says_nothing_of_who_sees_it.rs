@@ -26,7 +26,7 @@ fn a_preview_is_the_text_alone_and_says_nothing_of_who_sees_it() {
         editor
             .kept_view(Some(view))
             .root()
-            .view_state::<crate::root::position::Position>()
+            .view_state::<crate::root::position::Position>(Some(block))
             .is_none(),
         "where a picture stands is not where its reader was"
     );

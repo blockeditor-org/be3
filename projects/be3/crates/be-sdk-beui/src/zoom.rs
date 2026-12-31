@@ -88,8 +88,8 @@ fn actions(editor: Editor, camera: Camera, live: Memo<bool>) {
     }));
 }
 
-/// Where an editor's own camera was moved to, by the view block of the tab it is in: so of a person
-/// on a device, and no other tab's. None while it follows its fit.
+/// Where an editor's own camera was moved to, by the view block of the tab it is in and by its block: so
+/// of a person on a device, and no other tab's. None while it follows its fit.
 #[derive(PartialEq, Schema)]
 #[schema(unfrozen)]
 struct Looked {
@@ -112,7 +112,8 @@ pub(crate) fn camera(editor: Editor, camera: Camera) -> Camera {
             state.camera.set(None);
         }
     });
-    editor.view_state::<Looked>().keep(
+    let kept = editor.view_state::<Looked>().of(editor.block_id());
+    kept.keep(
         move |looked| {
             if let Some(Looked { x, y, scale }) = looked {
                 camera.keep(Some(PanZoomView {

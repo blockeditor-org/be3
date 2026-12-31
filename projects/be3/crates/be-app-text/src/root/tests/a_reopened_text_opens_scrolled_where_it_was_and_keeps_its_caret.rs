@@ -32,7 +32,9 @@ fn opened(
 
 fn saved(editor: &mut BeuiTest<TextRoot>, view: Uuid) -> (EditorViewContent, Option<Position>) {
     let content = editor.kept_view(Some(view));
-    let position = content.root().view_state::<Position>().and_then(Result::ok);
+    let block = editor.editor().block_id();
+    let position = content.root().view_state::<Position>(Some(block));
+    let position = position.and_then(Result::ok);
     (content, position)
 }
 

@@ -193,7 +193,9 @@ fn Stage(
     fit: Prop<bool>,
     report_size: bool,
 ) -> NodeId {
-    let target = create_memo(move || slides.target(selected.get()));
+    let view = (mode == ChildMode::Live).then(|| editor.view_block());
+    let target =
+        create_memo(move || Some(slides.target(selected.get())?.viewed_by(view.flatten())));
     let empty = create_memo(move || slides.count() == 0);
     let ratio = create_signal(DEFAULT_RATIO);
     let report = move |_state: ChildState| {
@@ -402,7 +404,7 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
             .map_or(Notes::Loading, |slide| slide.notes)
     });
     let target = create_memo(move || match notes.get() {
-        Notes::Block(target) => Some(target),
+        Notes::Block(target) => Some(target.viewed_by(editor.view_block())),
         Notes::None | Notes::Loading | Notes::Missing => None,
     });
     let add = move || {

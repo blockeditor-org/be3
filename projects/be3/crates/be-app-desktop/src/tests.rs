@@ -721,7 +721,7 @@ impl Fixture {
         self.test
             .kept_view(None)
             .root()
-            .view_state::<KeptCalendar>()
+            .view_state::<KeptCalendar>(None)
             .and_then(Result::ok)
             .and_then(|kept| kept.0.block())
     }

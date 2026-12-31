@@ -281,7 +281,9 @@ deleted child is blanked (`ViewRef::block()` reads `None`) and a replaced one
 repointed in place, without the type knowing the value's type.
 
 An editor learns its view block from `Open { view_block }`
-(`ChildTarget::viewed_by(view)`). `editor.view_state::<K>()` is a `Copy` handle:
+(`ChildTarget::viewed_by(view)`). One that places editors it makes anew (a deck its slides, a
+database its rows' pages) hands them its own, so how an editor shows its block (its camera, its
+caret) is kept `of(editor.block_id())`: another block's lies in the same view. `editor.view_state::<K>()` is a `Copy` handle:
 `get()` is tracked and returns `Ready<Option<K>>` (`Loading` until the view
 block is read, `Ok(None)` when nothing is kept or there is no view block,
 `Failed` when what is kept does not decode). Most kinds, and `keep`, start

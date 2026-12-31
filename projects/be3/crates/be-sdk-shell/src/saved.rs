@@ -60,7 +60,7 @@ pub(crate) fn save(
 
 /// The programs a session's view keeps in its layout.
 pub fn saved_programs(view: &EditorView) -> Vec<SavedProgram> {
-    view.view_state::<SavedLayout>()
+    view.view_state::<SavedLayout>(None)
         .and_then(Result::ok)
         .map(|saved| saved.programs)
         .unwrap_or_default()

@@ -167,6 +167,7 @@ pub(crate) fn bring_unplaced_caret_in_view(state: State) {
 /// view and caret are whenever they change.
 pub(crate) fn keep_position(state: State) {
     let saved = state.editor.view_state::<Position>();
+    let saved = saved.of(state.editor.block_id());
     let loaded = state.loaded;
     let restored = state.position_restored;
     create_binding(move || {
