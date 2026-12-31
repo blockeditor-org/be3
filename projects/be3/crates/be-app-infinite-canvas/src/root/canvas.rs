@@ -915,7 +915,13 @@ fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
         let entity = entity.get();
         entity.map_or(Vec2::splat(1.0), |entity| state.embed_size(&entity))
     });
-    let punch = create_memo(move || state.child_state(id).available);
+    let page = create_memo(move || {
+        let faded = entity.get().filter(|entity| entity.style.opacity < 1.0);
+        match faded.is_some_and(|entity| state.has_page(&entity)) {
+            true => ColorRole::Background,
+            false => ColorRole::None,
+        }
+    });
     on_cleanup(move || state.forget_child(id));
     let editor = state.editor();
     let linked = create_memo(move || entity.get().as_ref().and_then(embedded).is_some());
@@ -940,16 +946,21 @@ fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
                     <Frame />
                 }}
             >
-                <ChildBlock
-                    editor={editor}
-                    block={target}
-                    mode=ChildMode::Preview
-                    punch={punch}
-                    rotation={rotation}
-                    opacity={opacity}
-                    intrinsic={move || Some(size.get())}
-                    on_state={move |child: ChildState| state.report_child(id, child)}
-                />
+                <Frame opacity={opacity}>
+                    <Layers>
+                        <Frame rotate={rotation}>
+                            <Frame fill={page} />
+                        </Frame>
+                        <ChildBlock
+                            editor={editor}
+                            block={target}
+                            mode=ChildMode::Preview
+                            rotation={rotation}
+                            intrinsic={move || Some(size.get())}
+                            on_state={move |child: ChildState| state.report_child(id, child)}
+                        />
+                    </Layers>
+                </Frame>
             </Show>
         </CanvasItem>
     }

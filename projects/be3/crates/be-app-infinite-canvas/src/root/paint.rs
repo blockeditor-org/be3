@@ -68,14 +68,17 @@ pub(crate) struct Palette {
 /// What is drawn where the picture of a block goes, which the host lays over it.
 #[derive(Clone, PartialEq)]
 pub(crate) enum Beneath {
-    /// An image may be clear in part.
     Nothing,
-    /// The colour of a page, which no app paints itself.
+    /// The colour of a page (`CanvasState::has_page`). A picture that fades has it with it, so that
+    /// the two fade as one (`EntityEmbed`).
     Page(Rect),
     /// There is no picture yet, but the blur of it.
     Blur(Image),
     /// There is no picture.
-    Name { name: String, glyph: Option<Glyph> },
+    Name {
+        name: String,
+        glyph: Option<Glyph>,
+    },
 }
 
 #[derive(Clone)]
@@ -133,8 +136,7 @@ impl EntityPaint {
                     Beneath::Nothing => {}
                     Beneath::Page(place) => {
                         let place = self.camera.rect_to_screen(*place);
-                        let page = with_opacity(self.palette.background, opacity);
-                        painter.rect_filled(place, 0.0, page);
+                        painter.rect_filled(place, 0.0, self.palette.background);
                     }
                     Beneath::Blur(blur) => painter.image(
                         self.box_rect(),

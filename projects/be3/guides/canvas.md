@@ -136,8 +136,8 @@ style is its own field, so concurrent restyles of different fields merge.
   Open button opens it where a followed link opens
   (projects/be3/decisions/an_embedded_block_is_a_preview.md). `Entity::area` says what its box means:
   the picture lies whole in it (`geometry::fitted_whole`), so its shape need not be the block's. A block's
-  and a raster layer's corners keep its shape unless Shift is held and its sides are free, other things the
-  other way about (`resize_keeps_shape`); a double-click on a handle gives the box the block's (`fit_to_block`).
+  and a raster layer's corners keep its shape unless Shift is held and its sides are free, and one of
+  them in a selection sets that for all of it; other things the other way about (`resize_keeps_shape`); a double-click on a handle gives the box the block's (`fit_to_block`).
   What the canvas draws where the picture goes is `Beneath`: the colour of a page under it, as no app paints
   one, nothing under an image, and while there is no picture its blur or a box with the block's name.
   Of its `style` only `opacity` is read. An export draws an image block's picture and any other block as that

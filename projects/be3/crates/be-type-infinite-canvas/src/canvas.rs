@@ -1023,11 +1023,12 @@ pub struct Entity {
     /// - A resize writes the box and never gives the block more room. Its first size is written once,
     ///   by the device that added it, and from then on only a person changes it.
     pub area: CanvasArea,
-    /// The block a `CanvasShape::Block` shows, and nothing on another shape. Of its `style` only
-    /// `opacity` is read: the rest may hold anything, so an outline or a caption is to be a field of its
-    /// own. A field that chooses what is shown of it (a view, a
-    /// page, a crop) has to be `#[schema(critical)]`: a build that doesn't know it would show the
-    /// block as if it weren't there. One that only adds to it, a caption, is a plain field.
+    /// The block a `CanvasShape::Block` shows. It means nothing on another shape.
+    /// - Of such a one's look only `opacity` is read, at which its picture and the page under that fade as
+    ///   one. The rest may hold anything: an outline or a caption is to be a field of its own.
+    /// - A field that chooses what is shown of the block (a view, a page, a crop) has to be
+    ///   `#[schema(critical)]`: a build that doesn't know it would show the block as if it weren't there.
+    /// - One that only adds to it, a caption, is a plain field.
     pub block: Option<BlockRef>,
     pub path: List<PathPoint>,
     pub stroke: Series<PenStep>,
@@ -2273,8 +2274,11 @@ impl Root for Canvas {
                 let mut gone = Vec::new();
                 for held in document.referencing::<Entity>(old) {
                     if held.block == Some(BlockRef(old)) {
-                        gone.push(held.id.as_uuid());
-                        continue;
+                        if held.shape == Some(CanvasShape::Block) {
+                            gone.push(held.id.as_uuid());
+                            continue;
+                        }
+                        changes.push(Entity::BLOCK.set(held.id, &None));
                     }
                     for component in held.components.iter() {
                         if component.schema == Some(BlockRef(old)) {

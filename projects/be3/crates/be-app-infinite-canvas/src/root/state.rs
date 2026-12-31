@@ -4351,6 +4351,15 @@ impl CanvasState {
         fitted_whole(unturned(entity), self.embed_size(entity))
     }
 
+    /// Whether the picture of the block `entity` shows needs a page under it, which no app paints itself.
+    /// An image may be clear in part.
+    pub(crate) fn has_page(&self, entity: &CanvasEntity) -> bool {
+        embedded(entity)
+            .and_then(|block| self.block_type_of(block))
+            .is_some_and(|block_type| block_type != ImageContent::CONTENT_TYPE)
+            && self.child_state(entity.id).available
+    }
+
     /// What the canvas draws for `entity` where the picture of a block goes.
     pub(crate) fn beneath(&self, entity: &CanvasEntity) -> Beneath {
         if entity.shape != CanvasShape::Block {
@@ -4358,11 +4367,9 @@ impl CanvasState {
         }
         let block = embedded(entity);
         if self.child_state(entity.id).available {
-            return match block.and_then(|block| self.block_type_of(block)) {
-                Some(other) if other != ImageContent::CONTENT_TYPE => {
-                    Beneath::Page(self.picture_rect(entity))
-                }
-                _ => Beneath::Nothing,
+            return match self.has_page(entity) && entity.style.opacity >= 1.0 {
+                true => Beneath::Page(self.picture_rect(entity)),
+                false => Beneath::Nothing,
             };
         }
         let blur = block
