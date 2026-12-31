@@ -3,6 +3,7 @@ use std::cell::Cell;
 use crate::bleed::{self, Bleed};
 use crate::gestures;
 use accesskit::{Node, Role};
+use be_lib_motion::rubber_band::MINIMUM_VELOCITY;
 use be_lib_motion::zoom::Glide;
 
 use beui_view::animation::{Animation, create_animation};
@@ -93,6 +94,9 @@ impl PanZoomView {
     }
 }
 
+/// A camera let go of as it was dragged: how it runs on, and which way.
+type Throw = (Fling, Vec2);
+
 /// A camera's way to where it goes, as seen from the middle of that as it set out.
 type Way = (Glide, [f64; 2]);
 
@@ -102,7 +106,7 @@ type Way = (Glide, [f64; 2]);
 /// float over that.
 ///
 /// A command (`zoom`, `zoom_to`, `fit`) is glided to and goes on from where the one before goes;
-/// `pan`, `reveal` and `keep` move it at once.
+/// `pan`, `reveal` and `keep` move it at once, and `drag` and `throw` as a finger that drags it does.
 ///
 /// A world with more to it than an `f32` tells apart (a map) is seen from a point beside where the
 /// camera looks (`anchored`): what the camera says and takes is from there, all but its fit.
@@ -113,6 +117,7 @@ pub struct Camera {
     /// Where it looks, or goes to while it glides.
     target: Memo<PanZoomView>,
     glide: Signal<Option<Way>>,
+    thrown: Signal<Option<Throw>>,
     /// How large its fit may be, and it with that, of 100%.
     fits_to: Signal<f32>,
     /// The scale that is 100%.
@@ -152,6 +157,7 @@ impl Camera {
         let fit = fit.into_prop_value().memo();
         let kept = create_signal(None::<PanZoomView>);
         let glide = create_signal(None::<Way>);
+        let thrown = create_signal(None::<Throw>);
         let fits_to = create_signal(1.0_f32);
         let fulls = create_signal(None::<Memo<f32>>);
         let full = create_memo(move || fulls.get().map_or(1.0, |full| full.get()));
@@ -196,6 +202,13 @@ impl Camera {
         };
         let frames = create_animation(
             move |frame| {
+                if let Some((mut fling, way)) = thrown.get_untracked() {
+                    let by = way * fling.advance(frame.delta.as_secs_f32());
+                    kept.set(Some(target.get_untracked().panned(by)));
+                    let moving = !fling.done();
+                    thrown.set(moving.then_some((fling, way)));
+                    return moving;
+                }
                 let Some((mut gliding, from)) = glide.get_untracked() else {
                     return false;
                 };
@@ -203,12 +216,16 @@ impl Camera {
                 glide.set(moving.then_some((gliding, from)));
                 moving
             },
-            move || glide.set(None),
+            move || {
+                thrown.set(None);
+                glide.set(None);
+            },
         );
         Self {
             kept,
             target,
             glide,
+            thrown,
             fits_to,
             full,
             fulls,
@@ -298,6 +315,7 @@ impl Camera {
 
     /// Looks at `view` at once, or follows its fit again.
     pub fn keep(self, view: Option<PanZoomView>) {
+        self.thrown.set(None);
         self.glide.set(None);
         self.kept.set(view);
     }
@@ -318,6 +336,7 @@ impl Camera {
         if by == Vec2::ZERO {
             return;
         }
+        self.thrown.set(None);
         self.kept.set(Some(self.target.get_untracked().panned(by)));
         if self.glide.get_untracked().is_some() {
             self.glide.update(|glide| {
@@ -326,6 +345,30 @@ impl Camera {
                 }
             });
         }
+    }
+
+    /// Pans so that `grabbed`, a point of the world, shows at `at` of the window, where what dragged
+    /// it there is now.
+    pub fn drag(self, grabbed: Pos2, at: Pos2) {
+        self.pan(self.local(at) - self.camera().to_screen(grabbed));
+    }
+
+    /// Lets go of it as it was dragged at `velocity`, in points of the window a second: it runs on
+    /// and slows to a stop, unless something moves it before.
+    pub fn throw(self, velocity: Vec2) {
+        let velocity = velocity / self.placed().1.max(f32::EPSILON);
+        let speed = velocity.length();
+        let Some(fling) = Fling::new(speed).filter(|_| speed >= MINIMUM_VELOCITY) else {
+            return;
+        };
+        self.stop();
+        self.thrown.set(Some((fling, velocity / speed)));
+        self.frames.start();
+    }
+
+    /// Whether it runs on as it was let go of (`throw`).
+    pub fn thrown(self) -> bool {
+        self.thrown.get_untracked().is_some()
     }
 
     /// Zooms by `factor` about the middle of what is clear.
@@ -346,6 +389,7 @@ impl Camera {
         let to = self.target.get_untracked();
         let at = CanvasView::new(Pos2::ZERO - area.center().to_vec2(), 1.0);
         let at = PanZoomView::of(at, self.anchor.get_untracked());
+        self.thrown.set(None);
         self.kept.set(Some(
             PanZoomView {
                 scale: to.scale,
@@ -371,6 +415,7 @@ impl Camera {
     }
 
     fn glide_to(self, to: Option<PanZoomView>) {
+        self.thrown.set(None);
         let from = self.shown.get_untracked();
         self.kept.set(to);
         let to = self.target.get_untracked();
@@ -386,6 +431,7 @@ impl Camera {
 
     /// Stops it where it looks.
     fn stop(self) {
+        self.thrown.set(None);
         if self.glide.get_untracked().is_some() {
             self.keep(Some(self.shown.get_untracked()));
         }
@@ -495,7 +541,8 @@ fn space_held() -> ReadSignal<bool> {
 /// finger dragged beside a still one is its holder's instead (`gestures::secondary_drag`), until the
 /// other moves too.
 ///
-/// A drag of what holds nothing to drag is the caller's, who pans by it with `Camera::pan`.
+/// A drag of what holds nothing to drag is the caller's, who pans by it with `Camera::drag` and lets
+/// go with `Camera::throw`.
 ///
 /// Focused, it answers the keys of `Camera::key` and keeps them from any scroll around it. One in
 /// something with keys of its own isn't `focusable`: a press on it leaves the keyboard with that,

@@ -33,6 +33,9 @@ of the host is in a pan: no message, no other app's frame.
   world follows it. The dock says what its bars cover (`provide_covers`).
 - **A plain drag is the content's**: an `Interactive` within says what it takes, and pans
   with `camera.pan(by)` where the press was on nothing (the map, the PDF's page, a game's table).
+  `camera.drag(grabbed, at)` keeps the point of the world grabbed under the pointer, and
+  `camera.throw(velocity)`, with a `DragEnd`'s, has it run on as it is let go of (a finger's pan
+  of the canvas).
 - **A fit of another kind** ("the whole world" of a map that opens on a region) is
   `editor.fit_with(..)` after it.
 - **A world wider than an `f32` tells points apart in** has `anchored(at)` say a point near
@@ -87,8 +90,8 @@ cancelled in the editor, which leaves everything as it was before the press (a c
 selection). Once the first has begun a drag it keeps it: every finger that lands meanwhile, anywhere in
 the window, does nothing until it lifts, even once the drag ends. A drag has begun once a claim
 takes the finger past the threshold, unless the claim is of a surface a finger draws on or
-pinches (`FingerClaim::keeps_finger`; a canvas claims as a drawing surface but while a select
-tool's gesture is under way); beui says so of its window (`window-requests.keeps-finger`), the
+pinches (`FingerClaim::keeps_finger`; a canvas claims as a drawing surface but while a gesture that
+selects, moves or resizes is under way); beui says so of its window (`window-requests.keeps-finger`), the
 root notes it on the layer (`Layer::keeps_finger`), and the router gives the second finger to
 no surface, so it holds for an editor, a card on it and a list that scrolls. Where no router is,
 as in the demo, beui's core does the same. A
@@ -107,7 +110,8 @@ and holds nothing.
 camera's target is where it goes at once, and what it shows is on its way there, so a second step
 goes on from the first, and a fit still followed as the window changes. A finger that lands stops
 it where it is, a wheel's zoom goes on from there, and a pan moves it on its way. All is there at
-once under reduced motion.
+once under reduced motion. What was thrown (`throw`) runs on as a list does, until a finger lands
+or anything else moves it.
 
 Both are `be_lib_motion::zoom` (`PinchHold`, `Glide`).
 
