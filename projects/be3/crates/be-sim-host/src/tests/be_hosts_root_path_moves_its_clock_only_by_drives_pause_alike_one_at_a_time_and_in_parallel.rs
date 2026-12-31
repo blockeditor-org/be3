@@ -12,9 +12,8 @@ fn painted(
     let mut running = in_host(run);
     let host = &mut running.host;
     host.drive(&["settle"]);
-    host.drive(&["click", "Button \"Add account\""]);
-    host.drive(&["click", "#account.local"]);
-    host.drive(&["click", "#account.name"]);
+    host.drive(&["click", "#welcome.sign-in"]);
+    host.drive(&["click", "#account.server"]);
     host.drive(&["settle"]);
     let settled = host.painting();
     host.drive(&["settle"]);

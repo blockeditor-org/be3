@@ -2098,6 +2098,7 @@ pub const MAX_SERVICE_REQUESTS: usize = 64;
 /// instance's to keep), and the root refuses a call past `MAX_SERVICE_REQUESTS` waiting.
 #[be_wasm_ops::interface(package = "be3:stack")]
 pub mod services {
+    use be_lib_ui_types::KeptStorage;
     use be_wasm_ops::ids::BlockId;
 
     // Each names the root's instance the editor runs in and `app`, the staged app the stack
@@ -2122,6 +2123,9 @@ pub mod services {
         /// platform does: answered once done, or why not. Whether they are on comes back in
         /// `Lifecycle::Device`.
         async fn set_push_device(instance: u64, app: String, on: bool) -> Result<(), String>;
+        /// Whether what this device holds stays kept, asking a browser that may delete it not to
+        /// first if `ask` (`host.keep-storage`).
+        async fn keep_storage(instance: u64, app: String, ask: bool) -> KeptStorage;
         /// Puts what an editor copied on the clipboard, every representation rendered
         /// (be-sdk-api's `ClipItem`s). It answers at once.
         async fn copy(instance: u64, app: String, items: Vec<Vec<u8>>);

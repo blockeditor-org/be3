@@ -31,6 +31,8 @@ use js_sys::{Function, Object, Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::JsFuture;
 
+use be_lib_ui_types::KeptStorage;
+
 use crate::{Core, FileReply, Inline, Password, Progress, WindowScale};
 
 /// What hears a drawn frame, or why the root drew none.
@@ -1463,10 +1465,13 @@ impl Inline for PageGuest {
         });
     }
 
-    fn keep_storage(core: &mut Core<Self>, reply: crate::Reply<bool>) {
+    fn keep_storage(core: &mut Core<Self>, ask: bool, reply: crate::Reply<KeptStorage>) {
         let id = core.guest.id;
         wasm_bindgen_futures::spawn_local(async move {
-            let kept = keep_storage().await;
+            let kept = match keep_storage(ask).await {
+                true => KeptStorage::Kept,
+                false => KeptStorage::MayGo,
+            };
             if let Some(shared) = root(id) {
                 reply.send(&mut shared.core.borrow_mut().connection, &kept);
                 ring(id);
@@ -1475,10 +1480,10 @@ impl Inline for PageGuest {
     }
 }
 
-/// Asks the browser to keep this origin's storage rather than evict it under pressure, unless
-/// it already does (`navigator.storage.persisted()`, then `persist()`): true once it will, false
-/// when it refuses or cannot say.
-async fn keep_storage() -> bool {
+/// Whether the browser keeps this origin's storage rather than evict it under pressure
+/// (`navigator.storage.persisted()`), asking it to first if `ask` (`persist()`): false when it
+/// refuses or cannot say.
+async fn keep_storage(ask: bool) -> bool {
     let get = |of: &JsValue, name: &str| {
         Reflect::get(of, &JsValue::from_str(name))
             .ok()
@@ -1489,7 +1494,7 @@ async fn keep_storage() -> bool {
     else {
         return false;
     };
-    let ask = |name: &str| {
+    let answered = |name: &str| {
         let storage = storage.clone();
         let call = get(&storage, name)
             .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
@@ -1506,7 +1511,7 @@ async fn keep_storage() -> bool {
                 .unwrap_or(false)
         }
     };
-    ask("persisted").await || ask("persist").await
+    answered("persisted").await || ask && answered("persist").await
 }
 
 fn describe(error: &JsValue) -> String {

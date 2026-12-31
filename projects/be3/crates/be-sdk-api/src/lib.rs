@@ -4082,6 +4082,7 @@ pub mod host_services {
     pub use super::account::NotifyMode;
     pub use super::types::BlockParent;
     pub use super::types::Failure;
+    pub use be_lib_ui_types::KeptStorage;
     pub use be_lib_ui_types::types::FileFilter;
     pub use be_lib_ui_types::types::FileSave;
     pub use be_lib_ui_types::types::SavedFile;
@@ -4446,6 +4447,10 @@ pub mod host_services {
         /// follows them). Turning them on asks the person's permission, so it must
         /// follow their press; a refusal answers a failure.
         async fn set_push_device(on: bool) -> Result<(), Failure>;
+        /// Whether what this device holds stays kept. A browser that may delete it when it runs
+        /// short of space is asked not to first, if `ask` says so, which may ask the person's
+        /// permission, so it must follow their press.
+        async fn keep_storage(ask: bool) -> Result<KeptStorage, Failure>;
         /// The shell lays out as on a phone, or no longer does. The host tells every
         /// editor it shows (`editor-shown.on-phone`), and that it does not when the shell changes.
         /// Any other app is answered with a failure, and changes nothing.
@@ -5638,7 +5643,7 @@ pub use be_lib_ui_types::{
 };
 pub use be_lib_ui_types::{
     CanvasTouch, DisplayMode, HostDevice, InputDevice, MainPointer, Motion, PointerSettings,
-    PointerSpeed, PreferenceLayer, Preferences, PushDevice, Rotation, ThemeKind,
+    PointerSpeed, KeptStorage, PreferenceLayer, Preferences, PushDevice, Rotation, ThemeKind,
 };
 pub use be_lib_ui_types::{ImeArea, WindowEdge, WindowLevel, WindowRequests};
 use be_sdk_descriptors::extension_of;

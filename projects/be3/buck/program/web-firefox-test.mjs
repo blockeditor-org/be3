@@ -80,12 +80,7 @@ try {
         await page.evaluate(() => globalThis.blockStarted);
     });
 
-    await press('Button "Add account"');
-    await press("#account.local");
-    await press("#account.name");
-    await page.keyboard.type("Ada");
-    await press("#account.confirm");
-    await press('Button "Personal"');
+    await press("#welcome.device");
     await press("#dock.files.pin.child.file-tree.new");
     await press('ListBoxOption "Text"');
     await drive("wait", 'TextInput "Name" value="Text" focused');

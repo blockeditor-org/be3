@@ -573,6 +573,14 @@ impl StackEditors {
                         let _ = services::copy(instance, app, items).await;
                         None
                     }
+                    Asked::KeepStorage(ask) => {
+                        let kept = services::keep_storage(instance, app, ask).await;
+                        answered.answer_storage(
+                            id,
+                            kept.map_err(|error| format!("the root answered {error:?}")),
+                        );
+                        None
+                    }
                     Asked::SetPushDevice(on) => {
                         let set = services::set_push_device(instance, app, on).await;
                         answered.answer_push(

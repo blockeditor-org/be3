@@ -25,23 +25,23 @@ fn warns_of_an_unverified_escrow_key_and_offers_a_new_recovery_phrase() {
     host.snapshot("be_root_warns_its_escrow_key_is_not_verified");
 
     host.click("#host.menu.recovery-phrase");
-    host.wait("Heading \"New recovery phrase\"");
+    host.wait("Heading \"Write down your new recovery words\"");
     host.click("Button \"Cancel\"");
-    host.gone("Heading \"New recovery phrase\"");
+    host.gone("Heading \"Write down your new recovery words\"");
     host.wait("#file-tree.filter");
     // Escape cancels it too, and the menu opens again after.
     files_does(&mut host, "host-menu");
     host.click("#host.menu.recovery-phrase");
-    host.wait("Heading \"New recovery phrase\"");
+    host.wait("Heading \"Write down your new recovery words\"");
     host.key("Escape");
-    host.gone("Heading \"New recovery phrase\"");
+    host.gone("Heading \"Write down your new recovery words\"");
     files_does(&mut host, "host-menu");
     host.wait("#host.menu.status");
     host.key("Escape");
 
     files_does(&mut host, "host-menu");
     host.click("#host.menu.accounts");
-    host.wait("Button \"Add account\"");
+    host.wait("#account.add");
     host.gone("#file-tree.filter");
     host.gone("Button \"Menu\"");
     host.close();
