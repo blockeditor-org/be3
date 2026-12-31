@@ -76,25 +76,25 @@ pub use be_sdk_api::{
     MediaLevels, MediaRequest, MenuAction, MenuEntry, MenuPin, MenuSubmenu, Modifiers,
     NotificationCloseReason, NotificationInbox, NotificationReport, NotificationRequest,
     NotificationSignal, NotificationUrgency, NotifyMode, Occluder, OfferedLevel, OpenArtifact,
-    OpenExport, OpenPicker, OpenProgram, OpenRename, PastedBlock, PenPhase, PickableWindow,
-    PickedBlock, Picture, PlayerCommand, PointerButton, PointerDevice, Pointing, PowerAction,
-    PowerAvailability, Press, PressClaim, PreviewImage, ProgramAction, ProgramCatalog, RemapState,
-    Revision, RevisionsPage, Rotation, ScreenPlacement, ScrollDelta, SecretText, SessionEnd,
-    ShareLink, ShellDialog, Stepped, Stopped, StoredHead, SurfaceRect, TemplateCategory,
-    TemplateDescriptor, TerminalHostBe, TerminalHostDownload, TerminalHostFile, TerminalHostSource,
-    TimedInput, TopBar, TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest,
-    TrayStatus, TrayToggle, Unreadable, VersionBranch, VersionChange, VersionChangeKind,
-    VersionCommand, VersionCommit, VersionOperation, VersionStatus, ViewState, Watched, WheelTurn,
-    WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WindowKind, WindowOrigin,
-    WindowRequests,
+    OpenExport, OpenPicker, OpenProgram, OpenRename, PastedBlock, PenPhase, PickPurpose,
+    PickableWindow, PickedBlock, Picture, PlayerCommand, PointerButton, PointerDevice, Pointing,
+    PowerAction, PowerAvailability, Press, PressClaim, PreviewImage, ProgramAction, ProgramCatalog,
+    RemapState, Revision, RevisionsPage, Rotation, ScreenPlacement, ScrollDelta, SecretText,
+    SessionEnd, ShareLink, ShellDialog, Stepped, Stopped, StoredHead, SurfaceRect,
+    TemplateCategory, TemplateDescriptor, TerminalHostBe, TerminalHostDownload, TerminalHostFile,
+    TerminalHostSource, TimedInput, TopBar, TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem,
+    TrayRequest, TrayStatus, TrayToggle, Unreadable, VersionBranch, VersionChange,
+    VersionChangeKind, VersionCommand, VersionCommit, VersionOperation, VersionStatus, ViewState,
+    Watched, WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WindowKind,
+    WindowOrigin, WindowRequests,
 };
 pub use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, HostTransform, HostView, ParentView, View, ViewAnchor,
     ViewEdge, ViewEffects, ViewId, ViewPlacement, ViewRef,
 };
 pub use be_sdk_api::{
-    EffectSlab, HostDevice, HostEffects, Motion, PreferenceLayer, Preferences, PushDevice,
-    ThemeKind,
+    EffectSlab, HostDevice, HostEffects, KeptStorage, Motion, PreferenceLayer, Preferences,
+    PushDevice, ThemeKind,
 };
 pub use be_sdk_api::{NamedBlock, SearchHit, SearchLocation, SearchResults};
 pub use be_sdk_type_guest::editor::{

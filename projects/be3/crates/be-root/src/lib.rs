@@ -97,6 +97,9 @@ pub const CLOCK_AHEAD_TOAST: u64 = u64::MAX - 1;
 /// the host's has.
 pub const OTHER_BUILD_TOAST: u64 = u64::MAX - 2;
 
+/// The id among the toasts of the one that says touch is ignored, which no notice of the host's has.
+pub const TOUCH_IGNORED_TOAST: u64 = u64::MAX - 3;
+
 /// The slow save's toast's title.
 pub const SLOW_SAVE_TITLE: &str = "Saving changes…";
 
@@ -120,11 +123,8 @@ pub const ONBOARDING_SURFACE: u32 = 9;
 /// The title of the organizations while the block stack waits for one to be chosen.
 pub const ORGANIZATIONS_TITLE: &str = "Organizations";
 
-/// The title of the dialog that adds an account, before it knows where.
-pub const ADD_ACCOUNT_TITLE: &str = "Add account";
-
 /// The title of the dialog while the person signs in in their browser.
-pub const SIGN_IN_TITLE: &str = "Sign in with your browser";
+pub const SIGN_IN_TITLE: &str = "Sign in";
 
 /// The title of the question the host asks before signing in again to an account whose sign-in
 /// ended (`core-view`'s `reauthenticating`).
@@ -156,9 +156,6 @@ pub const REMOVE_CONTACT_TITLE: &str = "Remove contact?";
 
 /// The title of the dialog opening a share link.
 pub const SHARE_LINK_TITLE: &str = "Open a share link";
-
-/// The title of the recovery phrase while the person writes it down.
-pub const RECOVERY_TITLE: &str = "Save your recovery phrase";
 
 /// The title of what the block stack's failure leaves the person to do.
 pub const FAILURE_TITLE: &str = "Something went wrong";

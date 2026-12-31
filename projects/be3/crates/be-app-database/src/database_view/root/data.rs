@@ -989,23 +989,12 @@ impl ViewData {
     }
 
     pub fn pick_value(&self, line: Line, request: DatabaseBlockPickRequest) {
-        let Some(name) = self.fields.with_untracked(|fields| {
-            fields
-                .iter()
-                .find(|field| field.id == request.field_id)
-                .map(|field| field.name.clone())
-        }) else {
-            return;
-        };
         let data = *self;
-        self.editor.pick_block(
-            value_block_filter(&name, request),
-            request.anchor,
-            move |picked| {
+        self.editor
+            .pick_block(value_block_filter(request), request.anchor, move |picked| {
                 let value = DatabaseValue::Block(picked.block_id);
                 data.set_cell(line, request.field_id, Some(value.into()));
-            },
-        );
+            });
     }
 }
 
@@ -1023,9 +1012,8 @@ fn shown_row(
     row
 }
 
-pub fn value_block_filter(field_name: &str, request: DatabaseBlockPickRequest) -> BlockFilter {
+pub fn value_block_filter(request: DatabaseBlockPickRequest) -> BlockFilter {
     BlockFilter {
-        name: field_name.to_owned(),
         block_types: request.block_type.into_iter().collect(),
         ..BlockFilter::default()
     }

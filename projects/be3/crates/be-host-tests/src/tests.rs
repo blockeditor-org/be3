@@ -19,6 +19,7 @@ mod a_canvas_tool_bar_dragged_by_its_grip_goes_where_it_is_dropped_and_stays_the
 mod a_canvas_tool_bar_goes_where_its_grip_menu_puts_it;
 mod a_canvas_tool_bar_on_a_phone_scrolls_and_goes_where_a_finger_drops_or_throws_it;
 mod a_canvas_tool_bar_popped_out_lifts_out_of_its_window_and_follows_its_grip;
+mod a_canvas_whose_edits_were_lost_says_so_once_in_a_wide_window;
 mod a_card_dragged_from_a_canvas_to_another_goes_back_with_one_undo_in_either;
 mod a_card_dragged_out_of_a_canvas_onto_a_folder_moves_its_block_there;
 mod a_card_on_a_canvas_shows_its_block_and_opens_it;
@@ -87,7 +88,6 @@ mod a_link_followed_opens_in_the_tab_it_is_in_and_back_returns;
 mod a_list_flung_in_an_apps_sheet_paints_only_the_strip_it_uncovers;
 mod a_listing_the_server_refused_is_listed_once_it_is_tried_again;
 mod a_local_account_whose_blocks_do_not_read_says_so_rather_than_opening_empty;
-mod a_local_accounts_block_menus_offer_no_share;
 mod a_lock_time_chosen_in_settings_is_the_one_a_desktop_locks_at;
 mod a_locked_session_leaves_nothing_to_a_root_in_space_that_goes_on_drawing_an_old_picture;
 mod a_locked_session_shows_no_reports_and_marks_a_moment;
@@ -205,9 +205,8 @@ mod a_window_dragged_on_the_desktop_sends_the_apps_nothing_until_it_is_let_go;
 mod a_window_never_shows_the_frame_in_which_its_root_locks_the_session;
 mod a_window_over_a_tab_docked_on_the_desktop_draws_above_it;
 mod a_window_over_two_displays_meets_itself_at_their_edge;
-mod a_workspace_gone_into_in_the_picker_is_where_it_adds;
-mod adds_a_local_account_with_only_a_display_name;
-mod adds_an_account_on_a_local_or_custom_server;
+mod adds_a_local_account_with_nothing_to_fill_in;
+mod adds_an_account_at_a_server_typed_with_its_gateways_token;
 mod adds_an_image_a_canvas_picks_through_the_root;
 mod an_animating_editor_in_a_hidden_tab_draws_nothing_until_it_shows;
 mod an_app_ended_from_running_apps_stays_closed_until_it_is_opened_again;
@@ -302,6 +301,7 @@ mod moving_the_pointer_over_an_empty_part_of_the_workspace_steps_no_other_app;
 mod names_an_app_that_stopped_though_it_opened_again;
 mod names_an_app_that_stopped_while_a_wait_ran;
 mod names_what_it_shows_to_drive;
+mod new_adds_where_the_document_shown_lies;
 mod no_file_of_a_devices_recording_holds_its_secrets;
 mod no_file_of_a_recording_holds_a_key_an_app_keeps_in_a_block;
 mod no_file_of_a_recording_holds_a_secret;
@@ -312,6 +312,7 @@ mod on_a_phone_a_block_put_in_a_text_is_there_after_a_back_right_away;
 mod on_a_phone_a_button_on_a_texts_tool_bar_leaves_the_keyboard_open;
 mod on_a_phone_a_canvas_and_its_bars_are_below_what_is_said_of_it;
 mod on_a_phone_a_canvas_in_a_text_opens_from_its_open_button;
+mod on_a_phone_a_canvas_whose_edits_were_lost_says_so_over_its_page;
 mod on_a_phone_a_closed_texts_picture_goes_with_its_tab;
 mod on_a_phone_a_demos_dock_tabs_are_tabs_of_the_workspace;
 mod on_a_phone_a_document_a_link_opens_slides_in_over_the_one_it_was_in;
@@ -321,6 +322,7 @@ mod on_a_phone_a_document_swiped_to_again_goes_back_the_way_it_came;
 mod on_a_phone_a_document_swiped_to_before_it_opened_is_named_while_it_is_held;
 mod on_a_phone_a_document_that_takes_long_slides_in_bare_and_then_says_that_it_loads;
 mod on_a_phone_a_files_menu_rises_as_a_sheet_over_the_whole_host;
+mod on_a_phone_a_finger_a_canvas_ignores_is_offered_to_turn_touch_on;
 mod on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back;
 mod on_a_phone_a_page_fades_out_beneath_the_clock;
 mod on_a_phone_a_page_picked_from_the_switcher_opens_as_from_the_files;
@@ -337,7 +339,6 @@ mod on_a_phone_a_start_that_records_shows_the_strip_with_the_first_screen;
 mod on_a_phone_a_start_whose_workspace_hangs_shows_a_bar_and_later_the_menu;
 mod on_a_phone_a_swipe_home_over_a_texts_tool_bar_leaves_the_text_where_it_was;
 mod on_a_phone_a_swipe_on_the_title_goes_to_the_next_document_of_the_tab;
-mod on_a_phone_a_tap_beside_adding_an_account_steps_back_and_keeps_what_was_typed;
 mod on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage;
 mod on_a_phone_an_opened_texts_bar_is_in_pieces_from_its_first_picture;
 mod on_a_phone_back_at_the_accounts_leaves_the_app;
@@ -354,6 +355,8 @@ mod on_a_phone_pages_run_on_beneath_the_bar;
 mod on_a_phone_rename_is_first_in_more_and_opens_a_sheet;
 mod on_a_phone_renaming_a_canvas_opens_a_sheet;
 mod on_a_phone_short_swipes_that_slow_down_go_through_the_documents;
+mod on_a_phone_swiping_a_canvas_tool_bar_presses_none_of_its_buttons;
+mod on_a_phone_the_files_and_settings_run_on_beneath_the_bar;
 mod on_a_phone_the_files_are_under_whatever_the_app_opens_on;
 mod on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops;
 mod on_a_phone_the_files_wait_beneath_a_text_however_long_it_is_read;
@@ -408,6 +411,7 @@ mod revision_history_previews_and_restores_a_text_file;
 mod rises_the_host_menu_as_a_sheet_on_a_phone;
 mod settings_open_from_the_profile_menu_and_a_phone_goes_back;
 mod settles_while_an_app_is_held;
+mod sharing_from_a_local_account_says_that_it_needs_an_account;
 mod shows_a_picker_a_canvas_places;
 mod shows_a_presentations_slides_as_previews;
 mod shows_an_artifacts_settings;
@@ -861,23 +865,22 @@ fn reach_policies(host: &mut HostTest) {
 fn choose_type(host: &mut HostTest, label: &str) {
     let kind = kind_of_block(host, label);
     host.click(&kind);
-    host.gone("#picker.search");
+    host.gone("#picker.page");
 }
 
 /// Makes a block of the kind `label`, one made of a file, of the file at `path`.
 fn choose_file_type(host: &mut HostTest, label: &str, path: &str) {
     let kind = kind_of_block(host, label);
     host.run(&["upload", path, &kind]);
-    host.gone("#picker.search");
+    host.gone("#picker.page");
 }
 
-/// The open picker's row that makes a block of the kind `label`, one of the common ones or one that
-/// More kinds shows.
+/// The open picker's row that makes a block of the kind `label`: one of the common ones, one called what
+/// is typed, or one that More kinds shows.
 fn kind_of_block(host: &mut HostTest, label: &str) -> String {
-    host.wait("#picker.search");
-    // What an update loses says so after its name where something is typed.
-    let names = ["", ", Lost when the app updates"];
-    let names = names.map(|said| format!("ListBoxOption \"{label}{said}\" "));
+    host.wait("#picker.page");
+    // What it says after the name is where it makes one, or that an update loses it.
+    let names = ["\"", ", "].map(|end| format!(" \"{label}{end}"));
     let row = |host: &mut HostTest| {
         let tree = host.tree();
         let mut named = tree
@@ -886,7 +889,7 @@ fn kind_of_block(host: &mut HostTest, label: &str) -> String {
         named.find_map(|line| {
             let mut words = line.split_whitespace();
             let makes = |word: &&str| {
-                let made = ["new", "kinds", "games", "lost"];
+                let made = ["new", "kind", "create"];
                 let picker = word.strip_prefix("#picker.");
                 let kind = picker.and_then(|row| Some(row.split_once('.')?.0));
                 kind.is_some_and(|kind| made.contains(&kind))
@@ -897,7 +900,9 @@ fn kind_of_block(host: &mut HostTest, label: &str) -> String {
     if let Some(row) = row(host) {
         return row;
     }
-    host.click("#picker.new.every");
+    host.click("#picker.every");
+    // The page slides in, on a phone's clock too.
+    host.pause(600);
     host.run(&["settle"]);
     row(host).unwrap_or_else(|| panic!("the picker makes a {label}:\n{}", host.tree()))
 }
@@ -1009,6 +1014,20 @@ const MORE: &str = "#dock.editors.menu";
 const KEEP_HOSTING: &str = "#dock.editors.menu.child.editor.keep-hosting";
 const DETAILS: &str = "#dock.editors.menu.child.editor.details";
 const HISTORY: &str = "#dock.editors.menu.workspace.history";
+
+const EDITS_LOST: &str = "Some edits to “Canvas” were lost.";
+
+/// Has `one` draw in a new canvas, which it keeps open, and its server say edits of it were lost.
+fn lose_a_canvas_edits(server: &crate::Server, one: &mut HostTest) {
+    add_to_my_files(one, "Canvas");
+    one.wait("#infinite-canvas.canvas");
+    let (x, y, _, _) = one.place("#infinite-canvas.canvas");
+    let at = |by: f32| format!("{:.0},{:.0}", x + by, y + by);
+    one.click("#infinite-canvas.dock.tool.Rectangle");
+    one.run(&["drag", &at(200.0), &at(300.0)]);
+    one.synced();
+    server.lose_edits();
+}
 
 /// Opens the settings from the profile menu, which the files' button opens.
 fn open_settings(host: &mut HostTest) {
@@ -1218,12 +1237,12 @@ fn open_contact_link(host: &mut HostTest, link: &str) {
 /// Answers what `state` said after that frame.
 fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     open_add_to_my_files(host);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.run(&["settle"]);
     let middle = |(x, y, width, height): (f32, f32, f32, f32)| {
         format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0)
     };
-    let from = middle(host.place("ListBoxOption \"Folder\""));
+    let from = middle(host.place("Button \"Folder\""));
     host.run(&["move", &from]);
     let to = middle(host.place("#picker.new.import"));
     host.run(&["clock", "stop"]);
@@ -1348,7 +1367,7 @@ fn work_in_a_text(host: &mut HostTest) {
 /// panel.
 fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     open_add_to_my_files(host);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.settles_at_once("the block types searched", |host| host.type_text("Chat"));
     let chat = kind_of_block(host, "Chat");
     host.settles_at_once("a chat made", |host| tap(host, &chat));
@@ -1421,5 +1440,28 @@ fn stepped(host: &mut HostTest) -> Vec<String> {
     let apps = frames.lines().filter_map(|line| line.split_once(": "));
     apps.map(|(app, _)| app.to_owned())
         .filter(|app| app.starts_with("be3.") && app != "be3.stack")
+        .collect()
+}
+
+/// The ways to one more account, from the accounts the files' menu manages.
+fn ways_to_an_account(host: &mut HostTest) {
+    files_does(host, "host-menu");
+    host.click("#host.menu.accounts");
+    host.click("#account.add");
+    host.wait("#welcome.device");
+}
+
+/// The recovery words `tree` shows, six to a column, each after its number.
+fn recovery_words(tree: &str) -> Vec<String> {
+    let columns = tree.lines().filter_map(|line| {
+        let (_, value) = line.split_once("value=\"")?;
+        let value = value.split('"').next()?;
+        (value.starts_with("1. ") || value.starts_with("7. ")).then(|| value.replace("\\n", " "))
+    });
+    let words = columns.collect::<Vec<_>>().join(" ");
+    let words = words.split_whitespace();
+    words
+        .filter(|word| !word.ends_with('.'))
+        .map(str::to_owned)
         .collect()
 }

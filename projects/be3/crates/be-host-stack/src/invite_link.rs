@@ -45,6 +45,13 @@ impl InviteLink {
         Self::parse_marked(text, SHARE)
     }
 
+    /// Whether `text` is a link of any of the three kinds, whole.
+    pub fn names_one(text: &str) -> bool {
+        [INVITE, CONTACT, SHARE]
+            .into_iter()
+            .any(|marker| text.contains(marker) && Self::parse_marked(text, marker).is_some())
+    }
+
     fn parse_marked(text: &str, marker: &str) -> Option<Self> {
         let text = text.trim();
         let (server, code) = match text.split_once(marker) {

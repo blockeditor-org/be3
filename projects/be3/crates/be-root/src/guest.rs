@@ -14,7 +14,7 @@ use be_lib_geometry::pos2;
 use be_lib_layers::{Area, Layer, LayerId, LayerInput, LayerList, WindowLayers};
 use be_lib_ui_types::input::{Input, Key, KeyChord, KeyPress, Modifiers};
 use be_lib_ui_types::window::TabEnd;
-use be_lib_ui_types::{ImeArea, Keyboard, ScreenInputState};
+use be_lib_ui_types::{ImeArea, KeptStorage, Keyboard, ScreenInputState};
 use be_lib_window_system::clip::Clip;
 use be_sdk_api::Fonts;
 use be_sdk_beui_root::{BeuiRoot, BeuiSurface};
@@ -33,8 +33,8 @@ use be_wasm_stack_api::{
     CoreView, CoreWait, GatewayToken, HostTask, HostedBlock, HostingStands, InvitationRow,
     InvitationState, Keeps, MemberRole, MemberRow, NewAccount, OTHER_BUILD, OpenableBlock,
     OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, RoleChange, SavingState,
-    SecretCommand, ServerAccount, ServerError, SetAside, ShareAccess, SharePreview, SyncState,
-    UnsentEdit,
+    SecretCommand, ServerAccount, ServerError, SetAside, ShareAccess, SharePreview, SignInFailed,
+    SyncState, UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -50,16 +50,17 @@ use beui::{
 };
 
 use crate::{
-    ADD_ACCOUNT_TITLE, AGENTS_TITLE, CARRIED_LAYER, CARRIED_SURFACE, CLOCK_AHEAD_TOAST,
-    CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE, DISCARD_UNSENT_TITLE, DOCK_LAYER,
-    DOCK_SURFACE, FAILURE_TITLE, GATEWAY_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE,
-    MEMBERS_TITLE, MENU_BUTTON, MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE,
-    ORGANIZATIONS_TITLE, OTHER_BUILD_TOAST, PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE,
-    RECOVERY_TITLE, REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE, ROOT_LAYER, SESSION_NOTICE_SURFACE,
-    SHARE_LINK_TITLE, SIGN_IN_TITLE, SLOW_SAVE_TITLE, SLOW_SAVE_TOAST, STATISTICS_TITLE,
-    TOAST_LAYER, TOAST_SURFACE, UNSENT_TITLE, lock_layer, lock_surface,
+    AGENTS_TITLE, CARRIED_LAYER, CARRIED_SURFACE, CLOCK_AHEAD_TOAST, CONTACTS_TITLE, DIALOG_LAYER,
+    DIALOG_SURFACE, DISCARD_TITLE, DISCARD_UNSENT_TITLE, DOCK_LAYER, DOCK_SURFACE, FAILURE_TITLE,
+    GATEWAY_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE, MEMBERS_TITLE, MENU_BUTTON, MENU_LAYER,
+    MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE, ORGANIZATIONS_TITLE, OTHER_BUILD_TOAST,
+    PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE, REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE,
+    ROOT_LAYER, SESSION_NOTICE_SURFACE, SHARE_LINK_TITLE, SIGN_IN_TITLE, SLOW_SAVE_TITLE,
+    SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER, TOAST_SURFACE, TOUCH_IGNORED_TOAST,
+    UNSENT_TITLE, lock_layer, lock_surface,
 };
 
+mod accounts;
 mod arguments;
 mod arrival;
 mod carried;
@@ -74,13 +75,16 @@ mod palette;
 mod panels;
 mod redraw;
 mod session;
+mod sign_in;
 mod stack_panel;
 mod statistics;
 mod trouble;
 
+use accounts::*;
 use dialogs::*;
 use displays::*;
 use lock::*;
+use sign_in::*;
 
 /// A child that holds the keyboard, as its placer was told (`Session::follow_focus`): the
 /// root's instance and the editor placing it, and the child.
@@ -170,6 +174,8 @@ struct Root {
     /// What the toasts' document says of this device's clock while a session shows
     /// (`session::clock_ahead_toast`).
     clock_ahead: Rc<Cell<Option<Signal<Option<String>>>>>,
+    /// Whether its toasts say that touch is ignored (`settings::touch_ignored`).
+    touch_ignored: Rc<Cell<Option<Signal<bool>>>>,
     /// How its host is updated, which the toasts' document offers.
     update: Rc<Cell<Option<Signal<Option<notices::Updating>>>>>,
     /// The display settings its host asks to keep, as it said last: kept while the session is
@@ -182,8 +188,6 @@ struct Root {
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
     core: Rc<RefCell<RootView>>,
-    /// The key of the account the person added last, until its workspace shows.
-    account_added: Rc<RefCell<Option<String>>>,
     /// The surface whose field last had the keyboard, with how often its document had asked for
     /// it, and how often that was another than before: what its host hears, as two documents'
     /// counts say nothing of each other.
@@ -470,9 +474,8 @@ enum Closed {
     Kept(u64),
     /// Reverted the display settings of this round, or the time to answer ran out.
     Reverted(u64),
-    /// The account of this key was added, or one signed in to again, which closed the dialog
-    /// adding it.
-    Added(Option<String>),
+    /// The person signed in again.
+    SignedIn,
     /// The host's question was answered yes (discarding unsaved changes).
     Confirmed,
     /// Members' Invite member: a new invite link shows in its place, as be-host's does.
@@ -501,11 +504,8 @@ enum Asking {
     KeepDisplay(DisplayQuestion),
     /// The list of the block stack's unsent edits.
     Unsent,
-    /// Adding an account: afresh, or `resumed` mid sign-in once a question that replaced it
-    /// went.
-    AddAccount {
-        resumed: bool,
-    },
+    /// Signing in again to the account open.
+    SignIn,
     /// The question before removing the account of `key`, named `name`, kept on this device
     /// alone.
     ForgetAccount {
@@ -612,11 +612,11 @@ impl Root {
             stack_notices: Rc::default(),
             saving: Rc::default(),
             clock_ahead: Rc::default(),
+            touch_ignored: Rc::default(),
             update: Rc::default(),
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
             core: Rc::new(RefCell::new(RootView::default())),
-            account_added: Rc::default(),
             keyboard_asked: Rc::default(),
             core_shown: Rc::default(),
             closing_shown: Rc::default(),
@@ -745,6 +745,48 @@ impl Root {
         }
     }
 
+    /// Says that touch is ignored, or no longer, as `settings::touch_ignored` says.
+    fn tell_of_ignored_touch(&self) {
+        let ignored = be_sdk_root::settings::touch_ignored();
+        if let (Some(toasts), Some(shown)) =
+            (&mut *self.toasts.borrow_mut(), self.touch_ignored.get())
+            && shown.get_untracked() != ignored
+        {
+            toasts.enter(|| shown.set(ignored));
+        }
+    }
+
+    /// Says what the embedded editors have it say (`Embedding::take_notices`), once it has toasts.
+    fn tell_editors_notices(&self) {
+        let (Some(toasts), Some(own)) = (&mut *self.toasts.borrow_mut(), self.own_toasts.get())
+        else {
+            return;
+        };
+        let notices = self.embedding.borrow().take_notices();
+        if notices.is_empty() {
+            return;
+        }
+        toasts.enter(|| {
+            own.update(|own| {
+                for (app, editor, notice) in notices {
+                    notices::show_editor_notice(own, app, editor, notice);
+                }
+            });
+        });
+    }
+
+    /// Has fingers draw on canvases (`be_sdk_root::settings::turn_touch_on`).
+    fn turn_touch_on(&self) {
+        let guest = self.clone();
+        self.redraw.ask();
+        be_wasm_ops::guest::spawn(async move {
+            if let Err(why) = be_sdk_root::settings::turn_touch_on().await {
+                guest.redraw.ask();
+                guest.toast_failure(NOT_SAVED, &why);
+            }
+        });
+    }
+
     /// Moves the person's theme on (`be_sdk_root::settings::cycle_theme`).
     fn cycle_theme(&self) {
         let guest = self.clone();
@@ -780,6 +822,9 @@ impl Root {
         let saved = Rc::clone(&self.saving);
         let clock_shown = Rc::clone(&self.clock_ahead);
         let clock_ahead = session::clock_ahead_toast(&self.core.borrow());
+        let touch_shown = Rc::clone(&self.touch_ignored);
+        let guest = self.clone();
+        let turn_touch_on = move || guest.turn_touch_on();
         let update_shown = Rc::clone(&self.update);
         let update = notices::Updating::of(&self.core.borrow());
         let own_toasts = Rc::clone(&self.own_toasts);
@@ -811,6 +856,9 @@ impl Root {
                 clock_shown.set(Some(clock));
                 let update = create_signal(update);
                 update_shown.set(Some(update));
+                let touch_ignored = create_signal(be_sdk_root::settings::touch_ignored());
+                touch_shown.set(Some(touch_ignored));
+                let turn_touch_on = turn_touch_on.clone();
                 view! {
                     <Root clear_color=ColorRole::None>
                         <Notices
@@ -820,6 +868,8 @@ impl Root {
                             saving={saving}
                             clock_ahead={clock}
                             update={update}
+                            touch_ignored
+                            turn_touch_on={move |()| turn_touch_on()}
                         />
                     </Root>
                 }
@@ -954,13 +1004,14 @@ impl Root {
         area
     }
 
-    /// Asks the browser to keep this site's storage, and `tells` the person if it would not.
-    async fn keep_storage(self, tells: bool) {
-        if host::keep_storage().await == Ok(false) && tells {
+    /// Asks the browser to keep this site's storage for an account on this device alone, and tells
+    /// the person if it would not.
+    async fn keep_storage(self) {
+        if host::keep_storage(true).await == Ok(KeptStorage::MayGo) {
             self.toast_failure(
-                "This browser may delete your local account",
-                "It did not agree to keep this site's data, so it may delete the account and \
-                 everything in it when it runs short of space.",
+                "This browser may delete your files",
+                "It did not agree to keep this site's data, so it may delete the files kept in it \
+                 when it runs short of space.",
             );
         }
     }
@@ -1648,20 +1699,6 @@ impl Root {
     fn show_core(&self, view: RootView) {
         self.hear_links(&view.stack);
         *self.core.borrow_mut() = view.clone();
-        // An account added here whose workspace shows, or a workspace made or joined here, where
-        // the host keeps it in a browser's storage: the browser is asked to keep it. Not at each
-        // start, nor before there is a workspace to keep, as a browser may ask the person.
-        if view.host.kept_in_browser
-            && view.stack.settings.is_some()
-            && let Some(account) = view.stack.accounts.iter().find(|account| account.current)
-        {
-            let mut added = self.account_added.borrow_mut();
-            if added.take_if(|added| *added == account.key).is_some() {
-                // One on a server is there still if the browser drops it.
-                let tells = account.server.is_none();
-                be_wasm_ops::guest::spawn(self.clone().keep_storage(tells));
-            }
-        }
         self.menus_show(Some(&view), None);
         let clock_ahead = session::clock_ahead_toast(&view);
         if let (Some(toasts), Some(shown)) =
@@ -1766,6 +1803,10 @@ impl Root {
                     secret_asker(&secret_shown, &answered, &asks_wake, &closes);
                 let starts_over = root.clone();
                 let start_over = Callback::new(move |keeps| starts_over.start_over(keeps));
+                let keeps = root.clone();
+                let keep_storage = Callback::new(move |()| {
+                    be_wasm_ops::guest::spawn(keeps.clone().keep_storage());
+                });
                 let try_again = Callback::new(move |()| root.try_again());
                 view! {
                     <Root>
@@ -1778,6 +1819,7 @@ impl Root {
                             ask={ask}
                             try_again={try_again}
                             start_over={start_over}
+                            keep_storage={keep_storage}
                         />
                     </Root>
                 }
@@ -2162,11 +2204,13 @@ impl Root {
         let (reauthenticating, gateway, signing_in, sign_in_failed, leaving, pairing) = {
             let core = self.core.borrow();
             let dismissed = self.pairing_dismissed.borrow();
+            // The account pages show a sign-in themselves, and need no dialog.
+            let on_pages = waits_for(&core) == Some(Wait::Account);
             (
                 (core.stack.reauthenticating.as_ref()).is_some_and(|asked| asked.gateway.is_none()),
                 (core.stack.reauthenticating.as_ref()).is_some_and(|asked| asked.gateway.is_some()),
-                core.stack.signing_in.is_some(),
-                core.stack.sign_in_error.is_some(),
+                core.stack.signing_in.is_some() && !on_pages,
+                core.stack.sign_in_failed.is_some() && !on_pages,
                 core.stack.leaving.as_ref().map(|leaving| leaving.block),
                 core.stack
                     .pairing
@@ -2213,7 +2257,7 @@ impl Root {
         match &closed {
             Some(Closed::Kept(round)) => self.answer_display(*round, true),
             Some(Closed::Reverted(round)) => self.answer_display(*round, false),
-            Some(Closed::Dismissed | Closed::Confirmed | Closed::Added(_) | Closed::Invite)
+            Some(Closed::Dismissed | Closed::Confirmed | Closed::SignedIn | Closed::Invite)
             | None => {}
         }
         // Escape before it is drawn closes it, which for the question reverts at once.
@@ -2244,13 +2288,12 @@ impl Root {
         // A question not shown yet replaces whatever dialog is open, which closes unanswered.
         let opening = match keep {
             Some(asking) if !locked && open_keep != keep_round => Some(Asking::KeepDisplay(asking)),
-            // Signing in again goes on as adding an account does, showing its sign-in.
             _ if !locked
                 && reauthenticating
                 && signing_in
                 && (open_host == Some(HostAsks::Reauth) || self.dialog.borrow().is_none()) =>
             {
-                Some(Asking::AddAccount { resumed: true })
+                Some(Asking::SignIn)
             }
             _ if !locked
                 && self.dialog.borrow().is_none()
@@ -2263,7 +2306,7 @@ impl Root {
             // dismissed (which cancels it) does not show again meanwhile: as soon as nothing keeps
             // it from opening, though the sign-in failed by then.
             _ if !locked && self.dialog.borrow().is_none() && self.resuming.get() => {
-                Some(Asking::AddAccount { resumed: true })
+                Some(Asking::SignIn)
             }
             _ if !locked && self.dialog.borrow().is_none() => wanted.or_else(|| self.link_says()),
             // What an invitation shares, once its contact link made the contact.
@@ -2274,9 +2317,9 @@ impl Root {
         let withdrawn = withdrawn && !holding;
         let closing =
             closed.is_some() || asked == Some(Asked::Close) || withdrawn || opening.is_some();
-        // The host's question replacing the dialog adding an account mid sign-in leaves the
-        // sign-in going, and the dialog reopens once the question goes. Closing it otherwise,
-        // other than for the account added, stops adding.
+        // The host's question replacing the dialog mid sign-in leaves the sign-in going, and the
+        // dialog reopens once the question goes. Closing it otherwise, other than for being signed
+        // in, cancels it.
         let replaced = closed.is_none()
             && asked != Some(Asked::Close)
             && matches!(opening, Some(Asking::KeepDisplay(_)));
@@ -2289,7 +2332,7 @@ impl Root {
                 // Not now: the root asks about that request no more.
                 Some(HostAsks::Pairing(id)) => self.pairing_dismissed.borrow_mut().push(id),
                 Some(HostAsks::Gateway) => ask_core(CoreCommand::AuthorizeGateway(None)),
-                Some(HostAsks::Reauth) if !matches!(opening, Some(Asking::AddAccount { .. })) => {
+                Some(HostAsks::Reauth) if !matches!(opening, Some(Asking::SignIn)) => {
                     ask_core(CoreCommand::SwitchAccount)
                 }
                 _ => {}
@@ -2300,10 +2343,7 @@ impl Root {
                 _ if replaced && self.core.borrow().stack.signing_in.is_some() => {
                     self.resuming.set(true);
                 }
-                Some(Closed::Added(Some(key))) => {
-                    *self.account_added.borrow_mut() = Some(key.clone());
-                }
-                Some(Closed::Added(None)) => {}
+                Some(Closed::SignedIn) => {}
                 _ => ask_core(CoreCommand::CancelSignIn),
             }
         }
@@ -2381,7 +2421,7 @@ impl Root {
         let keep = match &opening {
             Asking::KeepDisplay(asked) => Some(asked.round),
             Asking::Unsent
-            | Asking::AddAccount { .. }
+            | Asking::SignIn
             | Asking::ForgetAccount { .. }
             | Asking::Host(_)
             | Asking::Invitations
@@ -2417,16 +2457,10 @@ impl Root {
         let closes = rings.clone();
         let answered = Rc::clone(&self.secret);
         let wakes = self.redraw.clone();
-        let signs_in = matches!(opening, Asking::AddAccount { .. });
-        // Adding an account starts afresh, unless resumed: whatever was being added, and why it
-        // failed, goes.
-        match opening {
-            Asking::AddAccount { resumed: false } => ask_core(CoreCommand::CancelSignIn),
-            Asking::AddAccount { resumed: true } => {
-                self.resuming.set(false);
-                ask_core(CoreCommand::SignInShown);
-            }
-            _ => {}
+        let signs_in = matches!(opening, Asking::SignIn);
+        if signs_in {
+            self.resuming.set(false);
+            ask_core(CoreCommand::SignInShown);
         }
         let core = self.core.borrow().clone();
         let core_shown = Rc::clone(&self.core_shown);
@@ -2456,17 +2490,11 @@ impl Root {
                             <UnsentDialog core={core} done={done} />
                         }
                     }
-                    Asking::AddAccount { .. } => {
-                        let known: Vec<String> = core
-                            .stack
-                            .accounts
-                            .iter()
-                            .map(|row| row.key.clone())
-                            .collect();
+                    Asking::SignIn => {
                         let core = create_signal(core);
                         core_shown.set(Some(core));
                         view! {
-                            <AddAccountDialog core={core} known done={done} />
+                            <SignInDialog core={core} done={done} />
                         }
                     }
                     Asking::Host(HostAsks::Gateway) => {
@@ -2846,6 +2874,7 @@ fn ask_host(command: HostCommand) {
 enum Wait {
     Failure,
     Account,
+    Arriving,
     Organization,
     Recovery,
     Unlock,
@@ -2859,6 +2888,7 @@ fn waits_for(view: &RootView) -> Option<Wait> {
     }
     match view.stack.waits_for {
         Some(CoreWait::Account) => Some(Wait::Account),
+        Some(CoreWait::Arriving) => Some(Wait::Arriving),
         Some(CoreWait::Organization) => Some(Wait::Organization),
         Some(CoreWait::Recovery) => Some(Wait::Recovery),
         Some(CoreWait::Unlock) => Some(Wait::Unlock),
@@ -3091,6 +3121,7 @@ impl frames::exports::Guest for Root {
             );
             let preferences = be_sdk_root::settings::preferences(request.device);
             be_sdk_root::set_preferences(preferences);
+            root.tell_of_ignored_touch();
             root.theme_background
                 .set(Theme::of(preferences.theme).background);
             root.embedding.borrow_mut().step_cameras(time);
@@ -3127,6 +3158,7 @@ impl frames::exports::Guest for Root {
                 root.toggle_palette();
             }
             root.ask_palette();
+            root.tell_editors_notices();
             root.name_rows();
             if let Some(back) = root.cycle_asked.take() {
                 root.cycle_focus(back);

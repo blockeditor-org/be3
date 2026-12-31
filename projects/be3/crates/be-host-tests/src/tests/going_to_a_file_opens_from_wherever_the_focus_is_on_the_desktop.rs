@@ -16,11 +16,11 @@ fn going_to_a_file_opens_from_wherever_the_focus_is_on_the_desktop() {
     host.click("#infinite-canvas.canvas");
     host.run(&["settle"]);
     host.key("ctrl+k");
-    host.wait("Heading \"New in My files\"");
+    host.wait("#picker.page");
     host.run(&["settle"]);
     host.snapshot("the_picker_over_a_canvas_on_the_desktop");
     host.key("Escape");
-    host.gone("#picker.search");
+    host.gone("#picker.page");
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
     host.type_text("kept");
@@ -44,7 +44,7 @@ fn going_to_a_file_opens_from_wherever_the_focus_is_on_the_desktop() {
     host.wait("Button \"Pressed — Test window\"");
     host.key("ctrl+k");
     host.run(&["settle"]);
-    assert_eq!(host.count("#picker.search"), 0, "the program has it");
+    assert_eq!(host.count("#picker.page"), 0, "the program has it");
     host.close();
 }
 
@@ -58,18 +58,18 @@ fn new_session(host: &mut HostTest) {
 /// Opens what `typed` finds first.
 fn go_to(host: &mut HostTest, typed: &str) {
     host.key("ctrl+k");
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.type_text(typed);
     host.run(&["settle"]);
     host.key("Enter");
-    host.gone("#picker.search");
+    host.gone("#picker.page");
     host.run(&["settle"]);
 }
 
 fn ask_and_close(host: &mut HostTest) {
     host.run(&["settle"]);
     host.key("ctrl+k");
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.key("Escape");
-    host.gone("#picker.search");
+    host.gone("#picker.page");
 }

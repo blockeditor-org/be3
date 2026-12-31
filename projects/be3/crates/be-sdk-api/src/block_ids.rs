@@ -1,7 +1,8 @@
 use crate::{
-    ArtifactState, BlockCommand, BlockInfo, BlockParent, BlockQuery, BlockSize, ChildContent,
-    ChildPlacements, EditorContext, EditorInstanceId, EditorState, Focus, LayoutCommit, Opening,
-    OpeningKind, SearchResults, VersionCommand, blocks::OpenRequest,
+    ArtifactState, BlockCommand, BlockFilter, BlockInfo, BlockParent, BlockQuery, BlockSize,
+    ChildContent, ChildPlacements, EditorContext, EditorInstanceId, EditorState, Focus,
+    LayoutCommit, Opening, OpeningKind, PickPurpose, SearchResults, VersionCommand,
+    blocks::OpenRequest,
 };
 use uuid::Uuid;
 
@@ -53,11 +54,7 @@ impl ChildPlacements {
                 ChildContent::Picker { filter, parent, .. } => {
                     let instance = self.instance;
                     let mut existing = |id: &mut Uuid| visit(instance, BlockIdRole::Existing, id);
-                    filter.excluded.iter_mut().for_each(&mut existing);
-                    filter.recent.iter_mut().flatten().for_each(&mut existing);
-                    if let Some(place) = &mut filter.place {
-                        location(place, &mut existing);
-                    }
+                    picked(filter, &mut existing);
                     location(parent, &mut existing);
                 }
             }
@@ -81,15 +78,7 @@ impl Opening {
                 existing(&mut open.source);
             }
             OpeningKind::Picker(open) => {
-                open.filter.excluded.iter_mut().for_each(&mut existing);
-                open.filter
-                    .recent
-                    .iter_mut()
-                    .flatten()
-                    .for_each(&mut existing);
-                if let Some(place) = &mut open.filter.place {
-                    location(place, &mut existing);
-                }
+                picked(&mut open.filter, &mut existing);
                 location(&mut open.parent, &mut existing);
             }
             OpeningKind::Rename(open) => existing(&mut open.block_id),
@@ -120,6 +109,18 @@ impl EditorState {
 fn focused(focus: &mut Focus, visit: &mut impl FnMut(&mut Uuid)) {
     focus.block_id.iter_mut().for_each(&mut *visit);
     focus.via.iter_mut().for_each(visit);
+}
+
+fn picked(filter: &mut BlockFilter, visit: &mut impl FnMut(&mut Uuid)) {
+    filter.excluded.iter_mut().for_each(&mut *visit);
+    match &mut filter.purpose {
+        PickPurpose::Put => {}
+        PickPurpose::New(place) => location(place, visit),
+        PickPurpose::GoTo { place, recent } => {
+            location(place, visit);
+            recent.iter_mut().for_each(visit);
+        }
+    }
 }
 
 fn location(location: &mut BlockParent, visit: &mut impl FnMut(&mut Uuid)) {
@@ -170,6 +171,7 @@ impl crate::host_services::embed::Call {
             | Self::TerminalHostBuild { .. }
             | Self::ListData { .. }
             | Self::SetPushDevice { .. }
+            | Self::KeepStorage { .. }
             | Self::SetPhoneLayout { .. }
             | Self::ReadData { .. } => {}
         }

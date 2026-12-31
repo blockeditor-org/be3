@@ -375,7 +375,7 @@ impl HostTest {
         };
         let mut other = Self::join(account, SHOW_A_CODE, &options);
         other.click(SHOW_A_CODE);
-        other.wait("Type this code on the other device:");
+        other.wait("#unlock.code");
         let tree = other.tree();
         let code = tree
             .split('"')
@@ -682,6 +682,16 @@ impl HostTest {
         link.hold_new(false);
         link.cut();
         link.offline(false);
+        self.run(&["network"]);
+    }
+
+    /// Has a gateway in front of the server refuse whatever token this device brings from now on,
+    /// ending its connections.
+    pub fn refused_at_a_gateway(&mut self) {
+        self.steps.push("# refused at a gateway".to_owned());
+        let link = self.link("refused_at_a_gateway");
+        link.refuse_at_a_gateway(true);
+        link.cut();
         self.run(&["network"]);
     }
 

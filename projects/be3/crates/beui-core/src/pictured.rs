@@ -30,17 +30,26 @@ pub struct TextureImage(Rc<Held>);
 struct Held {
     id: ImageId,
     key: TextureKey,
-    texture: Box<dyn Any>,
+    texture: Option<Rc<dyn Any>>,
 }
 
 impl TextureImage {
-    /// `texture` is what the renderer that draws it takes (beui-renderer-wgpu: an
-    /// `Rc<wgpu::Texture>`; it draws nothing for any other). A painting names it by `key`.
-    pub fn new(texture: impl Any, key: TextureKey) -> Self {
+    /// `texture` is what the renderer that draws it takes (beui-renderer-wgpu: a `wgpu::Texture`;
+    /// a debug build of it panics at any other). A painting names it by `key`.
+    pub fn new<T: Any>(texture: Rc<T>, key: TextureKey) -> Self {
+        Self::of(Some(texture), key)
+    }
+
+    /// One whose texture isn't at hand: a painting names it, and a renderer draws nothing for it.
+    pub fn named(key: TextureKey) -> Self {
+        Self::of(None, key)
+    }
+
+    fn of(texture: Option<Rc<dyn Any>>, key: TextureKey) -> Self {
         Self(Rc::new(Held {
             id: ImageId::fresh(),
             key,
-            texture: Box::new(texture),
+            texture,
         }))
     }
 
@@ -52,8 +61,8 @@ impl TextureImage {
         self.0.key
     }
 
-    pub fn texture<T: 'static>(&self) -> Option<&T> {
-        self.0.texture.downcast_ref()
+    pub fn texture(&self) -> Option<&dyn Any> {
+        self.0.texture.as_deref()
     }
 }
 

@@ -182,11 +182,10 @@ fn first_device(
     be_tool_bench::time("first.start", started.elapsed());
     host.add_account(server, url)?;
     let phrase = host.save_phrase()?;
-    host.click("Button \"Personal\"")?;
     host.wait("Pane \"Files\"")?;
     host.run(&["settle"])?;
     host.files_does("new")?;
-    host.click("ListBoxOption \"Folder\"")?;
+    host.click("Button \"Folder\"")?;
     host.wait("TextInput \"Name\" value=\"Folder\" focused")?;
     host.run(&["key", "Enter"])?;
     host.run(&["wait", "not", "TextInput \"Name\""])?;
@@ -329,11 +328,8 @@ fn second_device(
     let signing_in = Instant::now();
     host.add_account(server, url)?;
     be_tool_bench::time("second.sign-in", signing_in.elapsed());
-    let recovering = Instant::now();
-    host.recover(phrase)?;
-    be_tool_bench::time("second.recover", recovering.elapsed());
     let opening = Instant::now();
-    host.click("Button \"Personal\"")?;
+    host.recover(phrase)?;
     host.within(LONG, &["wait", "Pane \"Files\""])?;
     host.run(&["settle"])?;
     be_tool_bench::time("second.open-organization", opening.elapsed());
@@ -444,7 +440,6 @@ impl Host {
     fn signs_in(&mut self, server: &server::Server) -> Result<Vec<String>, String> {
         self.add_account(server, &server.url)?;
         let phrase = self.save_phrase()?;
-        self.click("Button \"Personal\"")?;
         self.wait("Pane \"Files\"")?;
         self.run(&["settle"])?;
         self.run(&["hurry", "off"])?;
@@ -480,9 +475,7 @@ impl Host {
     /// Adds a block of the type `label` to My files, open in a tab.
     fn adds(&mut self, label: &str) -> Result<(), String> {
         self.files_does("new")?;
-        self.click("#picker.search")?;
-        self.run(&["type", label])?;
-        self.click(&format!("ListBoxOption \"{label}\""))?;
+        self.click(&format!("Button \"{label}"))?;
         self.wait(&format!("TextInput \"Name\" value=\"{label}\" focused"))?;
         self.run(&["key", "Enter"])?;
         self.within(LONG, &["wait", &format!("Tab \"{label}\"")])
@@ -647,17 +640,17 @@ impl Host {
     }
 
     fn add_account(&mut self, server: &server::Server, url: &str) -> Result<(), String> {
-        self.click("Button \"Add account\"")?;
-        self.click("#account.custom")?;
-        self.click("TextInput \"Server address\"")?;
+        self.click("#welcome.sign-in")?;
+        self.click("#account.server")?;
         self.run(&["type", url])?;
-        self.click("#account.confirm")?;
+        self.click("#account.continue")?;
         self.wait("#account.browser-code")?;
         let tree = self.run(&["tree"])?;
         let code = tree
             .lines()
-            .find(|line| line.contains("#account.browser-code"))
-            .and_then(value)
+            .skip_while(|line| !line.contains("#account.browser-code"))
+            .filter_map(value)
+            .find(|value| value.contains('-'))
             .ok_or_else(|| format!("the sign-in shows no code:\n{tree}"))?;
         server.approve(&code)?;
         self.run(&["wait", "not", "#account.browser-code"])?;
@@ -665,18 +658,25 @@ impl Host {
     }
 
     fn save_phrase(&mut self) -> Result<Vec<String>, String> {
-        self.wait("Label value=\"1. ")?;
+        self.wait("#recovery.copy")?;
         let tree = self.run(&["tree"])?;
-        let phrase: Vec<String> = tree
-            .lines()
-            .find(|line| line.contains("value=\"1. "))
-            .and_then(value)
-            .ok_or_else(|| format!("the recovery phrase is not shown:\n{tree}"))?
-            .replace("\\n", " ")
-            .split_whitespace()
-            .filter(|word| !word.ends_with('.'))
-            .map(str::to_owned)
+        let shown = tree.lines().filter_map(value);
+        let shown = shown.filter(|value| value.starts_with("1. ") || value.starts_with("7. "));
+        let phrase: Vec<String> = shown
+            .flat_map(|column| {
+                let column = column.replace("\\n", " ");
+                let words = column
+                    .split_whitespace()
+                    .filter(|word| !word.ends_with('.'));
+                words.map(str::to_owned).collect::<Vec<_>>()
+            })
             .collect();
+        if phrase.len() != 12 {
+            return Err(format!("the recovery words are not shown:\n{tree}"));
+        }
+        self.click("#recovery.written")?;
+        self.wait("#recovery.done")?;
+        let tree = self.run(&["tree"])?;
         let asked: Vec<usize> = tree
             .lines()
             .filter_map(|line| {
@@ -688,20 +688,19 @@ impl Host {
             self.click(&format!("TextInput \"Word {position}\""))?;
             self.run(&["type", &phrase[position - 1]])?;
         }
-        self.click("Button \"I saved them\"")?;
+        self.click("#recovery.done")?;
         Ok(phrase)
     }
 
     fn recover(&mut self, phrase: &[String]) -> Result<(), String> {
-        self.click("TextInput \"Recovery phrase\"")?;
+        self.click("#unlock.words")?;
         self.run(&["type", &phrase.join(" ")])?;
-        self.click("Button \"Unlock\"")?;
-        self.wait("Button \"Personal\"")
+        self.click("#unlock.unlock")
     }
 
     fn add(&mut self, label: &str, metric: &str) -> Result<(), String> {
         self.files_does("new")?;
-        let item = format!("ListBoxOption \"{label}\"");
+        let item = format!("Button \"{label}");
         self.wait(&item)?;
         let started = Instant::now();
         self.run(&["--no-settle", "click", &item])?;

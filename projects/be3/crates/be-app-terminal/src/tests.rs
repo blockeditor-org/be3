@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::root::{TerminalRoot, setup_command};
 
+mod a_phones_terminal_runs_on_beneath_what_covers_its_foot;
 mod a_selection_copies_a_wrapped_line_as_one_and_select_all_copies_unbuilt_history;
 mod keys_and_text_reach_the_host_as_input;
 mod the_alternate_screen_sends_the_wheel_and_peeks_at_the_main_screen;

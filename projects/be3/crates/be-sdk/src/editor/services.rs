@@ -1,5 +1,6 @@
 use std::any::TypeId;
 use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use be_block_content::presence::PresenceKind;
@@ -8,7 +9,7 @@ use be_sdk_api::blocks::{BlockCommand, HostingHere};
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
-use be_sdk_api::shell_types::ShellMessage;
+use be_sdk_api::shell_types::{EditorNotice, NoticeOffer, ShellMessage};
 use be_sdk_api::{
     AccountRole, BlockParent, Failure, FileFilter, FileSave, Focus, ImportedBlock, SavedFile,
     StandingWatch, Watched,
@@ -342,12 +343,43 @@ impl Editor {
         self.host().tell_latest(ShellMessage::Paste);
     }
 
+    /// Tells the host that a finger landed where one draws and did nothing, as canvas touch is off:
+    /// it offers to turn it on.
+    pub fn touch_ignored(&self) {
+        self.host().tell_latest(ShellMessage::TouchIgnored);
+        self.host().changed();
+    }
+
     /// Tells the person that something they asked for failed: `message` says what and why,
     /// for them to read. The host shows it as it shows its own failures, so the editor draws
     /// nothing and keeps no error of its own.
     pub fn report_failure(&self, message: impl Into<String>) {
-        self.host()
-            .tell(ShellMessage::ReportFailure(message.into()));
+        self.host().tell(ShellMessage::Notify(EditorNotice {
+            message: message.into(),
+            failure: true,
+            offer: None,
+        }));
+        self.host().changed();
+    }
+
+    /// Tells the person `message`, with a button that says `label` and does `run`. The host shows
+    /// it as `report_failure`'s, but it goes by itself.
+    pub fn offer(
+        &self,
+        message: impl Into<String>,
+        label: impl Into<String>,
+        run: impl Fn() + 'static,
+    ) {
+        let message = message.into();
+        let offer = NoticeOffer {
+            id: self.host().offered(&message, Rc::new(run)),
+            label: label.into(),
+        };
+        self.host().tell(ShellMessage::Notify(EditorNotice {
+            message,
+            failure: false,
+            offer: Some(offer),
+        }));
         self.host().changed();
     }
 

@@ -10,5 +10,5 @@ pub(crate) fn picture(image: PreviewImage) -> TextureImage {
         return TextureImage::new(texture, key);
     }
     // A test has the painting of it alone.
-    TextureImage::new((), key)
+    TextureImage::named(key)
 }

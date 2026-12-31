@@ -3,7 +3,7 @@
 //! carried from the switcher is put on a half, for which the page parts as the dock's panes do.
 
 use beui_components_unstyled::{DragSource, use_overlay_presence};
-use beui_view::drag::{Candidate, DragSpec, closest};
+use beui_view::drag::{Candidate, CarryScrolls, DragSpec, closest};
 use beui_view::measure::window_rect;
 
 use super::*;
@@ -496,6 +496,7 @@ pub(crate) fn DockCarriedCard(carry: DockCardCarry, children: NodeId) -> NodeId 
         let icons = create_memo(move || dock.entry_icons(entry));
         Some(
             Carry::new(dock.carry(DockDragged::Entry(entry)))
+                .scrolls(CarryScrolls::Lists)
                 .preview(move || preview.call(DockPreviewHandle::Floating { title, icons })),
         )
     });

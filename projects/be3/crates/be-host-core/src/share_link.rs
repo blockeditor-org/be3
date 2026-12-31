@@ -27,7 +27,7 @@ pub struct ShareLinks {
     /// open (`take_elsewhere`).
     landed: Option<Uuid>,
     /// A link from the address bar, opened once the account is ready.
-    waiting: Option<String>,
+    pub(crate) waiting: Option<String>,
     pub busy: bool,
     pub error: Option<String>,
     /// Dropped as the dialog closes or another link opens: a late answer greets no one.
@@ -85,11 +85,6 @@ impl ShareLinks {
             waiting: self.waiting.take(),
             ..Self::default()
         };
-    }
-
-    /// Whether a link the host was opened at waits for the organization open (`poll`).
-    pub fn link_waits(&self) -> bool {
-        self.waiting.is_some()
     }
 
     /// Holds the link the host was opened at (`StackState::open_address`) until the

@@ -54,6 +54,10 @@ pub(crate) fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     let _ = tap;
 }
 
+pub(crate) fn on_finger_refused(refused: impl Fn() + 'static) {
+    let _ = refused;
+}
+
 pub(crate) fn use_fullscreen() -> ReadSignal<bool> {
     create_signal(false).read_only()
 }

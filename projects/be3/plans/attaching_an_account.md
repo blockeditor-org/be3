@@ -1,6 +1,6 @@
 # Attaching an online account to an offline one, and detaching it
 
-Depends on: none at the plan level. Its pages come after step 6 of files_pages.md (first launch).
+Depends on: none.
 
 ## Goal
 
@@ -127,7 +127,10 @@ sweep. Room is checked before.
 
 ### 3. The page of what will be added, and links
 
-Depends on: step 2, and step 6 of files_pages.md.
+Depends on: step 2.
+
+The pages that sign in are `SignInPages` (projects/be3/crates/be-root/src/guest/sign_in.rs), and the account that
+came of them is the view's `current` one: here the offline account must stay open instead.
 
 "Attach an account" in the account's settings, and where sharing says that it needs an account. The comparison is made by
 the code that carries, not beside it, so the page can't say anything else than what happens.

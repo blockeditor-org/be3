@@ -51,27 +51,22 @@ pub(super) fn paste(host: &mut HostTest, text: &str) {
     host.run(&["settle"]);
 }
 
-/// A password typed where it shows as dots, in the root and in an app, leaves what was recorded
-/// before the field came, and so does a link pasted where it shows as pasted, though it is never
-/// opened.
+/// A link typed in the root and a password typed where it shows as dots in an app leave what was
+/// recorded before the field came, and so does a link pasted where it shows as pasted, though it
+/// is never opened.
 #[test]
 fn no_file_of_a_recording_holds_a_secret() {
     let mut host = HostTest::start(Options {
         reports: true,
         ..Options::default()
     });
-    files_does(&mut host, "host-menu");
-    host.click("#host.menu.accounts");
-    host.click("Button \"Add account\"");
-    host.click("#account.custom");
+    ways_to_an_account(&mut host);
+    host.click("#welcome.link");
     host.wait("Not recorded: root (a secret)");
     let before = root(&host).expect("what came before it is kept");
-    host.click("#account.gateway");
-    paste(&mut host, "s3cret of the gateway");
-    assert_eq!(
-        holding(&host, "s3cret of the gateway"),
-        Vec::<String>::new()
-    );
+    host.click("#account.link");
+    paste(&mut host, "s3cret of a link");
+    assert_eq!(holding(&host, "s3cret of a link"), Vec::<String>::new());
     assert_eq!(root(&host).as_ref(), Some(&before), "nothing after it is");
 
     host.restart();

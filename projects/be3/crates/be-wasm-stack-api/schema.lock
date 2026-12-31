@@ -134,11 +134,12 @@ enum CoreWait
   2 Organization
   3 Recovery
   4 Unlock
+  5 Arriving
 
 struct DefaultServer
   1 name
   2 url
-  3 gateway_required
+  3 retired gateway_required
 
 struct DevWorkspace
   1 server
@@ -490,6 +491,11 @@ struct ServicesCopyArgs
   2 items
   3 app
 
+struct ServicesKeepStorageArgs
+  1 instance
+  2 app
+  3 ask
+
 struct ServicesOpenLinkArgs
   1 instance
   2 url
@@ -610,9 +616,15 @@ struct ShownWindow
   1 id
   2 state
 
+struct SignInFailed
+  1 server
+  2 gateway
+  3 error
+
 struct SigningIn
   1 browser
   2 retired waits
+  3 server
 
 struct StackAskCoreArgs
   1 command
@@ -721,6 +733,9 @@ struct StackReportEditorArgs
 
 struct StackSavingArgs
   1 seen
+
+struct StackSetCanvasTouchArgs
+  1 touch
 
 struct StackSetPushAddressArgs
   1 address
@@ -840,6 +855,10 @@ struct UnsentEdit
   6 entries
   7 made_in
 
+struct WaitingLink
+  1 server
+  2 invitation
+
 interface services
   1 pick_file
   2 save_file
@@ -847,6 +866,7 @@ interface services
   4 copy
   5 read_data
   6 set_push_device
+  7 keep_storage
 
 interface stack
   1 start
@@ -909,3 +929,4 @@ interface stack
   58 known_as
   59 put_away
   60 given
+  61 set_canvas_touch

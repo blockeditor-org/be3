@@ -6,13 +6,13 @@ fn a_second_click_on_new_closes_the_picker_it_opened() {
     host.click("TreeItem \"My files\"");
     let new = "#file-tree.tools.pin.file-tree.new";
     host.click(new);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.click(new);
     assert!(
-        !host.shown("#picker.search"),
+        !host.shown("#picker.page"),
         "a second click on New closes what it opened rather than closing it and loading it again"
     );
     host.click(new);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.close();
 }

@@ -24,6 +24,7 @@ fn a_file_named_just_as_typed_comes_before_a_kind_so_called() {
                 text: typed.to_owned(),
                 within: None,
                 types: Vec::new(),
+                most: 50,
             },
             SearchResults {
                 names: vec![NamedBlock {

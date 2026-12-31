@@ -21,7 +21,7 @@ export default async function (test) {
         const answer = await route.fetch();
         const info = await answer.json();
         const url = new URL(test.page.url()).origin;
-        const default_server = { name: "The server", api_url: url, auth_url: url, gateway_required: false };
+        const default_server = { name: "The server", api_url: url, auth_url: url };
         await route.fulfill({ response: answer, json: { ...info, id: "x".repeat(info.id.length), default_server } });
     };
     await test.context.route("**/build-info.json", older);
@@ -32,14 +32,13 @@ export default async function (test) {
     await drive("key", "ctrl+End");
     await drive("type", " and bread");
     await drive("wait", "Soup and bread");
-    // Kept, and opened again by the older build still, from the organizations this browser knows.
+    // Kept, and opened again by the older build still, in the only organization this browser knows.
     // Leaving the workspace saves what a reload right after the typing would have asked about.
     await press("#file-tree.host-menu");
     await press("#host.menu.switch-organization");
     await drive("wait", 'Button "Personal"');
     await drive("settle");
     await test.page.reload();
-    await press('Button "Personal"');
     await drive("wait", "Soup and bread");
     await drive("wait", reload);
 

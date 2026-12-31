@@ -28,7 +28,8 @@ use be_sdk_beui::beui::{
     pos2,
 };
 use be_sdk_beui::{
-    Arrival, BlockFilter, ChildState, Editor, EditorExt, LiveExt, OpenRequest, Person, keep,
+    Arrival, BlockFilter, ChildPreview, ChildState, Editor, EditorExt, LiveExt, OpenRequest,
+    Person, keep,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
@@ -1171,11 +1172,6 @@ impl CanvasState {
                 held.remove(&entity);
             });
         }
-    }
-
-    /// Whether the stage shows the block of `entity` by its app.
-    pub(crate) fn embeds(&self, entity: Uuid) -> bool {
-        self.cells.value().children.borrow().contains_key(&entity)
     }
 
     pub(super) fn peek_child(&self, entity: Uuid) -> ChildState {
@@ -2374,12 +2370,9 @@ impl CanvasState {
         let mut shown = self.shown_at(point, radius);
         shown.retain(|entity| hit_entity(entity, point, radius));
         let hit = |frame| shown.iter().find(|entity| entity.is_frame() == frame);
-        let thing = hit(false).map(|entity| entity.id);
-        // The names of frames lie above all but what is shown by its app.
-        thing
-            .filter(|id| self.embeds(*id))
-            .or_else(|| self.frame_named_at(point))
-            .or(thing)
+        // The names of frames lie above all else.
+        self.frame_named_at(point)
+            .or_else(|| hit(false).map(|entity| entity.id))
             .or_else(|| hit(true).map(|frame| frame.id))
     }
 
@@ -2411,7 +2404,7 @@ impl CanvasState {
     pub(crate) fn shown_at(&self, point: CanvasPoint, reach: f32) -> Vec<CanvasEntity> {
         let near = WorldRect::from_points(point, point).expanded(reach);
         let near = self.entities.near_untracked(near);
-        showing_at(near, point, |id| self.embeds(id)).collect()
+        showing_at(near, point).collect()
     }
 
     pub(crate) fn begin_erasing(&self, at: CanvasPoint) {
@@ -2475,7 +2468,7 @@ impl CanvasState {
         let near = self.entities.near_untracked(swept);
         let mut crossed = HashSet::new();
         for point in samples {
-            let shown = showing_at(&near, point, |id| self.embeds(id));
+            let shown = showing_at(&near, point);
             let hit = shown.filter(|entity| erasable(entity) && hit_entity(entity, point, radius));
             crossed.extend(hit.map(|entity| entity.id));
         }
@@ -3329,7 +3322,6 @@ impl CanvasState {
         let state = self;
         self.editor.pick_block(
             BlockFilter {
-                name: "Component".to_owned(),
                 block_types: vec![DatabaseSchemaContent::CONTENT_TYPE],
                 ..BlockFilter::default()
             },
@@ -3354,7 +3346,6 @@ impl CanvasState {
         let selected = self.selection.get_untracked();
         let filter = match request.block_type {
             Some(block_type) => BlockFilter {
-                name: "Value".to_owned(),
                 block_types: vec![block_type],
                 ..BlockFilter::default()
             },
@@ -4290,7 +4281,13 @@ impl CanvasState {
         embedded(entity)
             .and_then(|block| self.block_type_of(block))
             .is_some_and(|block_type| block_type != ImageContent::CONTENT_TYPE)
-            && self.child_state(entity.id).available
+            && self.shows_picture(entity.id)
+    }
+
+    /// Whether the block `entity` shows has a picture, or one is on its way.
+    fn shows_picture(&self, entity: Uuid) -> bool {
+        let child = self.child_state(entity);
+        child.available && child.preview != ChildPreview::Label
     }
 
     /// What the canvas draws for `entity` where the picture of a block goes.
@@ -4299,11 +4296,8 @@ impl CanvasState {
             return Beneath::Nothing;
         }
         let block = embedded(entity);
-        if self.child_state(entity.id).available {
-            return match self.has_page(entity) && entity.style.opacity >= 1.0 {
-                true => Beneath::Page(self.picture_rect(entity)),
-                false => Beneath::Nothing,
-            };
+        if self.shows_picture(entity.id) {
+            return Beneath::Nothing;
         }
         let blur = block
             .and_then(|block| self.thumbhash_of(block))

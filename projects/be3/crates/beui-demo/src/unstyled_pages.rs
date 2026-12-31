@@ -1441,7 +1441,7 @@ fn PressedThumb(thumb: usize) -> NodeId {
         Some(
             drag::Carry::new(CarriedThumb(thumb))
                 .drawn_by_site()
-                .scrolls_nothing(),
+                .scrolls(drag::CarryScrolls::Nothing),
         )
     }))
     .drag(beui::styled::Drag::new())

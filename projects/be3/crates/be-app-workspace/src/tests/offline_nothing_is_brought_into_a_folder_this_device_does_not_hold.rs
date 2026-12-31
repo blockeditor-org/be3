@@ -17,8 +17,7 @@ fn offline_nothing_is_brought_into_a_folder_this_device_does_not_hold() {
         .test
         .store()
         .leave_listing(BlockQuery::Block(folder));
-    let mut placing = filter();
-    placing.place = Some(BlockParent::Block(folder));
+    let placing = making_in(BlockParent::Block(folder));
     let mut fixture = picking(&fixture, placing, BlockParent::Block(folder));
     fixture
         .host

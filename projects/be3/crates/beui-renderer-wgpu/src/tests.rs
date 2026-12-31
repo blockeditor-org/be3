@@ -36,6 +36,7 @@ fn PlainScroll(
         }</Scroll>
     }
 }
+mod a_bar_with_a_hole_moving_over_a_picture_is_the_frame_drawn_whole;
 mod a_blur_repaints_the_light_it_spreads_outside_the_damaged_region;
 mod a_blur_thinner_than_a_pixel_spreads_less_light_than_a_whole_one;
 mod a_blurred_region_spreads_light_past_the_shape_that_made_it;
@@ -76,7 +77,9 @@ mod a_layer_painted_above_a_filter_keeps_its_own_colours;
 mod a_miter_and_a_turned_corner_go_around_a_hole_only_they_reach;
 mod a_page_over_a_hole_in_a_round_clip_shows_all_it_holds;
 mod a_page_scrolled_under_a_floating_bar_is_the_page_drawn_whole;
+mod a_picture_larger_or_smaller_than_its_texels_is_blended;
 mod a_picture_let_go_before_its_frame_is_rendered_still_shows;
+mod a_picture_replaced_in_place_is_drawn_where_it_changed_alone;
 mod a_picture_shown_at_its_size_is_its_texels;
 mod a_picture_turns_and_fades_with_what_is_around_it;
 mod a_pictures_changed_parts_are_on_it_and_apart;
@@ -118,6 +121,7 @@ mod a_window_whose_surface_went_away_paints_only_what_changed_on_its_next;
 mod an_atlas_starts_small_and_keeps_its_glyphs_as_it_grows;
 mod an_even_odd_path_leaves_a_hole_inside_its_inner_ring;
 mod an_icon_glyph_paints_over_the_background;
+mod an_image_at_any_size_is_drawn_as_the_rasterizer_draws_it;
 mod an_image_drawn_smaller_averages_the_texels_it_covers;
 mod an_offscreen_surface_draws_every_frame_it_noted_once_it_is_looked_at;
 mod an_outline_that_gives_way_to_another_across_a_hole_clips_to_no_path;

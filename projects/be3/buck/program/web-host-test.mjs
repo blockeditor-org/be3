@@ -499,24 +499,17 @@ try {
         if (apart) {
             await context.route("**/build-info.json", async (route) => {
                 const response = await route.fetch();
-                const default_server = { name: "Server", api_url: apart, auth_url: `${origin}/auth`, gateway_required: false };
+                const default_server = { name: "Server", api_url: apart, auth_url: `${origin}/auth` };
                 await route.fulfill({ response, json: { ...(await response.json()), default_server } });
             });
             await opened.page.goto(`${origin}/?automation`);
             await opened.page.waitForFunction(() => globalThis.blockStarted !== undefined, null, { timeout: TIMEOUT * 1000 });
-            for (const target of ['Button "Add account"', "#account.default", 'Button "Continue"']) {
-                await opened.drive("wait", target);
-                await opened.drive("click", target);
-            }
+            await opened.drive("wait", "#welcome.sign-in");
+            await opened.drive("click", "#welcome.sign-in");
         } else {
             await opened.page.goto(`${origin}/?dev-workspace&automation`);
         }
         await signIn(opened.page, serverLog, invite, TIMEOUT, { name, email });
-        if (apart) {
-            // The dev workspace's opens by itself.
-            await opened.drive("wait", 'Button "Personal"');
-            await opened.drive("click", 'Button "Personal"');
-        }
         await ready();
         return opened;
     };

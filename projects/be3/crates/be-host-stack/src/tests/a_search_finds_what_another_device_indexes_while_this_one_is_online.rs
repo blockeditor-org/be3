@@ -11,6 +11,7 @@ fn finds(text: &str, blocks: &[Uuid]) {
         text: text.to_owned(),
         within: None,
         types: Vec::new(),
+        most: 50,
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     let mut expected = blocks.to_vec();

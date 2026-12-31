@@ -101,7 +101,7 @@ style is its own field, so concurrent restyles of different fields merge.
   `Entities::get` on the canvas. Nothing that a held entity's memos read may tell where
   its frame is, not even one that comes out the same: all it holds would look
   again in every frame of the drag. What a group holds is on the plane the group is on;
-  embeds, the frames' names and the overlay are on the canvas itself, above all of it.
+  the frames' names and the overlay are on the canvas itself, above all of it.
   A holder never scales what is in it, nor clips it.
 - A frame's background, outline and dots are drawn at the frame's own place in the order
   (`FrameItem`), so they cover what is listed below it, which is neither picked, written in, painted on, bound to nor erased
@@ -132,7 +132,9 @@ style is its own field, so concurrent restyles of different fields merge.
   lost but it may show elsewhere.
 - Frames and raster layers stay as upright as what holds them (`normalized_entity`).
 - A block on a canvas (`CanvasShape::Block`) is a picture of it (`ChildMode::Preview`) with no title or
-  edge, a thing like any other: it turns, fades and is resized. A double-click, Enter or the selection's
+  edge, a thing like any other: it lies in the order of its card, turns, fades and is resized. Its node is
+  kept while the canvas shows the block (`Kept`), so a card put on another plane, which is another item
+  there, shows its picture in every frame. A double-click, Enter or the selection's
   Open button opens it where a followed link opens
   (projects/be3/decisions/an_embedded_block_is_a_preview.md). `Entity::area` says what its box means:
   the picture lies whole in it (`geometry::fitted_whole`), so its shape need not be the block's. A block's
@@ -316,6 +318,10 @@ like any other, so peers preview it from their replicas, as they do a resize.
   keeps every sample in the frame a stroke starts in.
 - Touch: the dock's Ignore touch button is the this-device display setting
   `canvas_touch` (projects/be3/decisions/touch_off_toggle_instead_of_palm_rejection.md). A
+  finger it ignores is told of by beui (`on_finger_refused`), and the editor's
+  frame tells the root (`ShellMessage::TouchIgnored`), which shows one notice with
+  a button that turns touch on, unless a pen has been in reach since it started
+  (`be_sdk_root::settings::touch_ignored`); the canvas does nothing for it. A
   long press opens the context menu.
 - Web: the pen tool keeps every coalesced sample and draws the predicted tail
   without storing it (`beui-platform-web`).

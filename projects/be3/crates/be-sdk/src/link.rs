@@ -152,7 +152,12 @@ impl Link {
             let parent = self.instance;
             reconcile(&mut self.searches, wanted, |search| {
                 let found = under(parent, || {
-                    blocks::search(search.text.clone(), search.within, search.types.clone())
+                    blocks::search(
+                        search.text.clone(),
+                        search.within,
+                        search.types.clone(),
+                        search.most,
+                    )
                 });
                 follow(host, found, move |host, results| {
                     host.set_search(search.clone(), results);

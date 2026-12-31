@@ -1,5 +1,10 @@
 //! Its host's notices and the stack's instance's as toasts, the slow save's toast, the one that
-//! says this device's clock is ahead, and the one that says the server runs another build.
+//! says this device's clock is ahead, the one that says the server runs another build, and what the
+//! embedded editors have it say.
+
+use be_sdk_api::EditorInstanceId;
+use be_sdk_api::shell_types::{EditorNotice, SurfaceEvent};
+use be_sdk_root::tell_editor;
 
 use super::*;
 
@@ -73,7 +78,7 @@ fn copy_report(report: String) {
 const OPEN_LINK: &str = "open-link";
 
 /// The ids of the root's own toasts start here, past the host's notices and the stack's
-/// (`STACK_NOTICES`), below `OTHER_BUILD_TOAST`, `CLOCK_AHEAD_TOAST` and `SLOW_SAVE_TOAST`.
+/// (`STACK_NOTICES`), below `TOUCH_IGNORED_TOAST`, `OTHER_BUILD_TOAST`, `CLOCK_AHEAD_TOAST` and `SLOW_SAVE_TOAST`.
 const OWN_TOASTS: u64 = 1 << 63;
 
 /// The key of a toast's action that copies its report.
@@ -81,6 +86,9 @@ const COPY_REPORT: &str = "copy-report";
 
 /// The key of a toast's action that updates the app (`run_update`).
 const UPDATE: &str = "update";
+
+/// The key of the action that has fingers draw on canvases (`Notices`' `turn_touch_on`).
+const TOUCH_ON: &str = "touch-on";
 
 /// What a server of another build is said with, if it is.
 #[derive(Clone, PartialEq)]
@@ -97,10 +105,50 @@ impl Updating {
     }
 }
 
-/// A toast of the root's own, with the report its Copy report copies.
+/// The key of the action that does what an editor's notice offers.
+const OFFER: &str = "offer";
+
+/// A toast of the root's own, or one an embedded editor has it show.
 pub(super) struct OwnToast {
     toast: Toast,
+    /// What its Copy report copies.
     report: String,
+    /// The app and the editor of it that hear its offer taken, and their number for it.
+    offers: Option<(u64, EditorInstanceId, u64)>,
+}
+
+/// Shows what `editor` of the app `instance` has the root say, in place of one that says the same.
+pub(super) fn show_editor_notice(
+    own: &mut Vec<OwnToast>,
+    instance: u64,
+    editor: EditorInstanceId,
+    notice: EditorNotice,
+) {
+    let same = own
+        .iter()
+        .position(|own| own.toast.message == notice.message);
+    let offer = notice.offer.as_ref();
+    let toast = OwnToast {
+        toast: Toast {
+            id: same.map_or_else(|| next_toast(own), |at| own[at].toast.id),
+            message: notice.message,
+            danger: notice.failure,
+            actions: offer
+                .map(|offer| ToastAction {
+                    key: OFFER.to_owned(),
+                    label: offer.label.clone(),
+                })
+                .into_iter()
+                .collect(),
+            ..Toast::default()
+        },
+        report: String::new(),
+        offers: offer.map(|offer| (instance, editor, offer.id)),
+    };
+    match same {
+        Some(at) => own[at] = toast,
+        None => own.push(toast),
+    }
 }
 
 /// The id of the next toast of the root's own, after those in `own`.
@@ -120,6 +168,7 @@ fn said_toast(own: &[OwnToast], message: &str) -> OwnToast {
             ..Toast::default()
         },
         report: String::new(),
+        offers: None,
     }
 }
 
@@ -180,15 +229,17 @@ pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast
             ..Toast::default()
         },
         report: why.to_owned(),
+        offers: None,
     }
 }
 
 /// The notices of its host and of the stack's instance (`notices`, made of `cached`) as toasts
 /// at the top right of its surface, each gone at once from here when dismissed,
-/// as whoever showed it lets go of it; and its `own`, which say something of its own failed,
-/// gone when dismissed. `clock_ahead` is what says this device's clock is ahead, while it is,
+/// as whoever showed it lets go of it; and its `own`, which say something of its own or of an
+/// embedded editor's, gone when dismissed. `clock_ahead` is what says this device's clock is ahead, while it is,
 /// until it is dismissed. While the server runs another build one says so, with the `update` that
-/// mends it, until it is dismissed.
+/// mends it, until it is dismissed. `touch_ignored` is whether to say that touch is, until it is
+/// dismissed, with `turn_touch_on` its button.
 #[component]
 pub(super) fn Notices(
     notices: Signal<Vec<Notice>>,
@@ -197,6 +248,8 @@ pub(super) fn Notices(
     saving: Signal<SavingState>,
     clock_ahead: Signal<Option<String>>,
     update: Signal<Option<Updating>>,
+    touch_ignored: Signal<bool>,
+    turn_touch_on: Callback<()>,
 ) -> NodeId {
     let other_build =
         create_memo(move || saving.with(|saving| matches!(saving.sync, SyncState::OtherBuild(_))));
@@ -215,9 +268,27 @@ pub(super) fn Notices(
             clock_dismissed.set(false);
         }
     });
+    let touch_dismissed = create_signal(false);
+    create_effect(move || {
+        if !touch_ignored.get() {
+            touch_dismissed.set(false);
+        }
+    });
     let shown = create_memo(move || {
         let mut shown: Vec<Toast> = notices.with(|notices| notices.iter().map(toast).collect());
         own.with(|own| shown.extend(own.iter().map(|own| own.toast.clone())));
+        if touch_ignored.get() && !touch_dismissed.get() {
+            shown.push(Toast {
+                id: TOUCH_IGNORED_TOAST,
+                message: "Touch is ignored on this device".to_owned(),
+                sticky: true,
+                actions: vec![ToastAction {
+                    key: TOUCH_ON.to_owned(),
+                    label: "Turn touch on".to_owned(),
+                }],
+                ..Toast::default()
+            });
+        }
         if !clock_dismissed.get()
             && let Some(message) = clock_ahead.get()
         {
@@ -293,6 +364,10 @@ pub(super) fn Notices(
                         clock_dismissed.set(true);
                         return;
                     }
+                    if id == TOUCH_IGNORED_TOAST {
+                        touch_dismissed.set(true);
+                        return;
+                    }
                     if id >= OWN_TOASTS {
                         own.update(|own| own.retain(|own| own.toast.id != id));
                         return;
@@ -301,6 +376,10 @@ pub(super) fn Notices(
                     dismiss(id, &dismissing);
                 }}
                 on_action={move |(id, key): (u64, String)| {
+                    if key == TOUCH_ON {
+                        turn_touch_on.call(());
+                        return;
+                    }
                     if key == UPDATE {
                         if let Some(update) = update.get_untracked().and_then(|update| update.by) {
                             run_update(update);
@@ -321,6 +400,20 @@ pub(super) fn Notices(
                         }
                         notices.update(|notices| notices.retain(|notice| notice.id != id));
                         dismiss(id, &cached);
+                        return;
+                    }
+                    if key == OFFER {
+                        let mut offers = None;
+                        own.update(|own| {
+                            own.retain(|own| {
+                                let taken = own.toast.id == id;
+                                offers = offers.or(own.offers.filter(|_| taken));
+                                !taken
+                            });
+                        });
+                        if let Some((app, editor, offer)) = offers {
+                            tell_editor(app, editor, SurfaceEvent::NoticeTaken(offer));
+                        }
                         return;
                     }
                     let report = own.with_untracked(|own| {

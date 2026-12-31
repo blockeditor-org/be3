@@ -18,6 +18,7 @@ fn the_filter_keeps_what_it_found_in_content_until_the_next_letter_is_answered()
             text: text.to_owned(),
             within: None,
             types: Vec::new(),
+            most: 50,
         };
         let found = SearchResults {
             hits,

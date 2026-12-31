@@ -21,15 +21,15 @@ fn goes_to_a_file_shown_lately_or_by_its_name() {
     host.run(&["settle"]);
     host.snapshot("the_picker_goes_to_a_file_shown_lately");
     host.key("Enter");
-    host.gone("#picker.search");
+    host.gone("#picker.page");
     host.wait("Tab \"One\" selected");
 
     host.key("ctrl+k");
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.type_text("two");
     host.run(&["settle"]);
     host.key("Enter");
-    host.gone("#picker.search");
+    host.gone("#picker.page");
     host.wait("Tab \"Two\" selected");
     assert_eq!(host.count("Tab \"Two\""), 1, "it shows where it is open");
     host.close();

@@ -533,6 +533,16 @@ impl Server {
             .unwrap_or_else(|error| panic!("the test server could not spoil the keys: {error}"));
     }
 
+    /// Marks every block's journal as one that was started over without entries it held, as when
+    /// a build of other formats finds one it cannot replay: a device that opens the block from now
+    /// on says edits of it were lost, until the journal moves to another commit.
+    pub fn lose_edits(&self) {
+        be_lib_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
+            .unwrap_or_else(|error| panic!("the test server's database did not open: {error}"))
+            .execute("UPDATE block_journals SET lost = 1", [])
+            .unwrap_or_else(|error| panic!("the test server could not lose the edits: {error}"));
+    }
+
     /// Adds `joiner` to the organization named `name` that `of` belongs to, as an editor,
     /// straight into the server's data, as a server adding a member on its own would: no
     /// invitation signed them into the organization's log.
@@ -640,6 +650,14 @@ impl Link {
         self.wire.cut();
     }
 
+    /// Has a gateway in front of the server answer each request from now on, or not, with that it
+    /// takes no token the request brings, as one the device was given no token for does.
+    pub fn refuse_at_a_gateway(&self, refuses: bool) {
+        self.wire
+            .gated
+            .store(refuses, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// Has the server greet this device's new connections as another build than it is, while
     /// `another`: as one updated before the device, once its connections so far are `cut`.
     pub fn serve_as_another_build(&self, another: bool) {
@@ -668,6 +686,9 @@ struct Wire {
     refusing: Arc<Mutex<Option<Refused>>>,
     /// Which requests a pipe answers itself, and with what (`answer`).
     answering: Answering,
+    /// Whether its new connections reach a gateway that lets nothing past
+    /// (`Link::refuse_at_a_gateway`).
+    gated: std::sync::atomic::AtomicBool,
     /// Whether its new connections reach a server of another build (`Link::serve_as_another_build`).
     another_build: std::sync::atomic::AtomicBool,
 }
@@ -736,6 +757,10 @@ impl Wire {
             });
             return Some(device);
         }
+        if self.gated.load(Ordering::SeqCst) {
+            handle.spawn(refuse(near));
+            return Some(device);
+        }
         let mut far = far()?;
         let mut stalls = self.stalls.0.subscribe();
         let refusing = Arc::clone(&self.refusing);
@@ -757,6 +782,18 @@ impl Wire {
         });
         Some(device)
     }
+}
+
+/// Answers the request `near` sends as a gateway that lets it no further does.
+async fn refuse(mut near: tokio::io::DuplexStream) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut asked = [0; PIPE_BYTES];
+    let _read = near.read(&mut asked).await;
+    let refused = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    let _written = near.write_all(refused.as_bytes()).await;
+    // Closed with what is asked still unread, the answer would be lost with it.
+    let _ended = near.shutdown().await;
+    while matches!(near.read(&mut asked).await, Ok(1..)) {}
 }
 
 /// Carries bytes both ways between `near` and `far` until either ends, what `far` sends each

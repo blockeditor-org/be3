@@ -10,6 +10,7 @@ fn what_the_host_says_is_told_only_to_who_reads_what_changed() {
         text: "notes".to_owned(),
         within: None,
         types: Vec::new(),
+        most: 50,
     };
     let told = Rc::<RefCell<Vec<&str>>>::default();
     let hear = |name| {

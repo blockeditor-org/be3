@@ -47,8 +47,8 @@
 //! draws no preview runs no app: its placer draws its block's label.
 //! Promoted (a canvas focusing its card), it keeps its editor, asked for its main view.
 //!
-//! Each child's layer is placed through its placer's (`placed_transform`): turned by its
-//! rotation, faded by its opacity, and drawn at the zoom of its place over its intrinsic size
+//! Each child's layer is placed through its placer's (`placed_transform`): faded by its
+//! opacity, and drawn at the zoom of its place over its intrinsic size
 //! when it has one (`placed_zoom`). A child placed to fit its content is asked for at most that
 //! room, and a view's occluders give their presses to the placer.
 //!
@@ -523,8 +523,8 @@ impl Place {
     }
 
     /// From its view's points to its placer's, and what of its placer's it may show: the whole of
-    /// its placer's view while it takes the frame, else its place, laid out at its zoom and turned
-    /// by its rotation about its middle, within its clip.
+    /// its placer's view while it takes the frame, else its place, laid out at its zoom, within
+    /// its clip.
     fn shows(&self) -> (Affine, Rect) {
         if let Some(frame) = self.frame {
             return (Affine::IDENTITY, Rect::from_min_size(Pos2::ZERO, frame));
@@ -4641,7 +4641,7 @@ fn framing_hit(
 }
 
 /// The part of its placer's layer, in its pixels (`pixels` a point), that a child placed as
-/// `placement` takes the presses of: its place, `room` big from its top left and turned as it
+/// `placement` takes the presses of: its place, `room` big from its top left as it
 /// is drawn (`placed_transform`), within its clip and the placer's `clip`. Presses on the rest,
 /// where the child is clipped away, stay its placer's, and so do those on the occluders placed
 /// after it, which hide it: the caller adds those.
@@ -4689,22 +4689,12 @@ fn without(hit: Area, size: (u32, u32), occluded: &[Rect]) -> Area {
 }
 
 /// From the points of a child's view to its placer's: at its place as `placement` says, scaled
-/// by `scale` (its zoom) and turned by its rotation (radians, clockwise on screen) about
-/// the middle of its place, as be-host draws a placed child.
+/// by `scale` (its zoom).
 fn placed_transform(placement: &ChildPlacement, scale: be_lib_geometry::Vec2) -> Affine {
-    let (sin, cos) = match placement.rotation.is_finite() {
-        true => placement.rotation.sin_cos(),
-        false => (0.0, 1.0),
-    };
-    let middle = placement.rect.size() / 2.0;
-    let turned = be_lib_geometry::vec2(
-        cos * middle.x - sin * middle.y,
-        sin * middle.x + cos * middle.y,
-    );
     Affine::from_axes(
-        be_lib_geometry::vec2(cos * scale.x, sin * scale.x),
-        be_lib_geometry::vec2(-sin * scale.y, cos * scale.y),
-        placement.rect.min + middle - turned,
+        be_lib_geometry::vec2(scale.x, 0.0),
+        be_lib_geometry::vec2(0.0, scale.y),
+        placement.rect.min,
     )
 }
 

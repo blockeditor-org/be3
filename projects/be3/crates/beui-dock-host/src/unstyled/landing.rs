@@ -1,7 +1,7 @@
 //! What an editor drags out of itself, as the tab it is or would be (`DockLiftedTab`): one the dock has
 //! moves as any other, and one that is not open yet is asked for once it is dropped, and lands there.
 
-use beui_view::drag::Carry;
+use beui_view::drag::{Carry, CarryScrolls};
 use beui_view::reactive::*;
 use beui_view::types::Rect;
 
@@ -47,7 +47,11 @@ impl State {
         let tab = self.lifted_tab(lifted)?;
         let entry = self.state.with_untracked(|state| state.document_of(tab));
         let entry = entry.unwrap_or(Entry::Tab(tab));
-        Some(Carry::new(self.carry(DockDragged::Lifted(entry))).item(Rect::ZERO))
+        Some(
+            Carry::new(self.carry(DockDragged::Lifted(entry)))
+                .item(Rect::ZERO)
+                .scrolls(CarryScrolls::Lists),
+        )
     }
 
     /// Puts the tab that was asked for where it was dropped, once `state` has it, or lets go of it, once

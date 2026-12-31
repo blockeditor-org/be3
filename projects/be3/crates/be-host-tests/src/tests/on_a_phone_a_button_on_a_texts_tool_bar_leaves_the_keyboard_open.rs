@@ -6,7 +6,7 @@ fn on_a_phone_a_button_on_a_texts_tool_bar_leaves_the_keyboard_open() {
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("390x844");
     open_add_to_my_files(&mut host);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.pause(600);
     let kind = kind_of_block(&mut host, "Text");
     host.run(&["tap", &kind]);

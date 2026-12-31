@@ -8,7 +8,7 @@ fn a_link_that_waits_for_an_account_says_so() {
             <beui::styled::Root>
                 <AccountsScreen
                     accounts={create_memo(Vec::new)}
-                    link_waits={create_memo(|| true)}
+                    waits={create_memo(|| Some("Choose an account to open the link.".to_owned()))}
                     error={create_memo(|| None)}
                     on_add={|| {}}
                     on_open={|_: String| {}}

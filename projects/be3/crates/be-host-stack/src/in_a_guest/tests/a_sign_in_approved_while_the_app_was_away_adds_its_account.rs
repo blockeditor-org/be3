@@ -146,7 +146,7 @@ fn a_sign_in_approved_while_the_app_was_away_adds_its_account() {
     came_back(&mut served);
     while view.accounts.is_empty() {
         view = served.core(&view);
-        assert_eq!(view.sign_in_error, None);
+        assert_eq!(view.sign_in_failed, None);
     }
     assert_eq!(view.accounts[0].email, "ada@example.com");
     assert_eq!(view.signing_in, None);

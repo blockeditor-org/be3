@@ -57,8 +57,8 @@ use be_sdk_api::ViewportMetrics;
 use be_sdk_api::WindowRequests;
 use be_sdk_api::accessibility::Color;
 use be_sdk_api::shell_types::DragStart;
-use be_sdk_api::shell_types::SurfaceEvent;
 use be_sdk_api::shell_types::{ChildCreation, ShellMessage};
+use be_sdk_api::shell_types::{EditorNotice, SurfaceEvent};
 use be_sdk_app_host::{
     accessibility::{Graft, Placing},
     anchored,
@@ -364,6 +364,8 @@ struct State {
     /// The palette an editor of it asked the root to open (`shell-message.open-palette`),
     /// until the root takes it.
     palette_asked: Option<EditorInstanceId>,
+    /// What its editors have the root say to the person, until it does.
+    notices: Vec<(EditorInstanceId, EditorNotice)>,
     /// The screens whose layer has the keyboard, as the root's router last said.
     keyboard: HashSet<ScreenId>,
     /// Itself, for what the root's host answers after (a paste read for one of its screens,
@@ -646,6 +648,7 @@ impl Embedded {
             view_states: HashMap::default(),
             view_menus: HashMap::default(),
             palette_asked: None,
+            notices: Vec::new(),
             keyboard: HashSet::default(),
             this: Weak::new(),
             described: HashMap::default(),
@@ -2407,6 +2410,11 @@ impl Embedded {
         self.state.quietly().palette_asked.take()
     }
 
+    /// What its editors had the root say since it was last asked.
+    pub(crate) fn take_notices(&self) -> Vec<(EditorInstanceId, EditorNotice)> {
+        std::mem::take(&mut self.state.quietly().notices)
+    }
+
     /// Tells the app that a press outside them closed its anchored views `views`, which all hang
     /// from its view shown on `screen` (`input-batch.dismissed`), as be-host does: each hears it
     /// before anything else the app is sent.
@@ -4084,12 +4092,10 @@ impl State {
                     }
                 }
                 // What a dialog's placer's status says (its pick, its answer), which its host words
-                // that status from, what it copied, which its host puts on the clipboard, a
-                // failure it reports to the person, which its host shows as a notice, and that it
+                // that status from, what it copied, which its host puts on the clipboard, and that it
                 // tries again what its host could not list.
                 ShellMessage::Copying(_)
                 | ShellMessage::Copy(_)
-                | ShellMessage::ReportFailure(_)
                 | ShellMessage::TryAgain
                 | ShellMessage::Picked(_)
                 | ShellMessage::ApplySettings(_)
@@ -4119,6 +4125,16 @@ impl State {
                         self.palette_asked = Some(instance);
                         self.wake();
                     }
+                }
+                // What its root says to the person (`Embedding::take_notices`).
+                ShellMessage::Notify(notice) => {
+                    self.notices.push((instance, notice));
+                    self.wake();
+                }
+                // What its root says (`settings::touch_ignored`).
+                ShellMessage::TouchIgnored => {
+                    crate::settings::ignore_touch();
+                    self.wake();
                 }
                 // A drag its root carries once it hears it (`Embedding::input`).
                 ShellMessage::Drag(start) => {

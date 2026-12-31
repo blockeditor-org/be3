@@ -55,8 +55,7 @@ export default async function (test) {
 
     // Dev makes a chat, Roadmap, and shares it with Ada, who opens it.
     await press(test, "#dock.files.pin.child.file-tree.new");
-    await press(test, "#picker.new.every");
-    await press(test, "#picker.lost.27821013-ef15-4549-b70b-da531a44edd4/main");
+    await press(test, "#picker.new.27821013-ef15-4549-b70b-da531a44edd4/main");
     await test.drive("wait", 'TextInput "Name" value="Chat"');
     await press(test, 'TextInput "Name" value="Chat"');
     await test.drive("key", "ctrl+a");
@@ -164,7 +163,7 @@ export default async function (test) {
     await press(test, "#account.options.Dev");
     await test.drive("wait", 'MenuItem "Log out"');
     await press(test, 'MenuItem "Log out"');
-    await test.drive("wait", 'Heading "No accounts yet"');
+    await test.drive("wait", "#welcome.device");
     await test.until(
         async () => !(await test.endpoints()).some((held) => held.address === endpoint.address),
         "the server forgetting Dev's endpoint once Dev signed out",

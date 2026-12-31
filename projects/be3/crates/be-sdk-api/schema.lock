@@ -232,12 +232,13 @@ struct BlockCommand#Unlink
   1 container
 
 struct BlockFilter
-  1 name
+  1 retired name
   2 block_types
   3 excluded
   4 templates
-  5 place
-  6 recent
+  5 retired place
+  6 retired recent
+  7 purpose
 
 struct BlockHistory
   1 head
@@ -356,6 +357,7 @@ struct BlocksSearchArgs
   1 text
   2 within
   3 types
+  4 most
 
 struct BlocksShowRequestsArgs
 
@@ -451,7 +453,7 @@ struct ChildPlacement
   9 mode
   10 intrinsic
   11 fit
-  12 rotation
+  12 retired rotation
   13 opacity
   14 follows_view
   15 dialog
@@ -1066,6 +1068,11 @@ enum EditorEvent
 
 newtype EditorInstanceId
 
+struct EditorNotice
+  1 message
+  2 failure
+  3 offer
+
 struct EditorReport
   1 instance
   2 opened
@@ -1263,6 +1270,9 @@ struct HostServicesFileOfContentArgs
 struct HostServicesImportBlocksArgs
   1 parent
   2 kind
+
+struct HostServicesKeepStorageArgs
+  1 ask
 
 struct HostServicesListAccessArgs
   1 block
@@ -1718,6 +1728,10 @@ struct NodeRect
   3 x1
   4 y1
 
+struct NoticeOffer
+  1 id
+  2 label
+
 enum NotificationCloseReason
   1 Expired
   2 Dismissed
@@ -1879,6 +1893,15 @@ struct PerformanceMeasurement#Count
 struct PerformanceMeasurement#Duration
   1 name
   2 nanoseconds
+
+enum PickPurpose
+  1 Put
+  2 New
+  3 GoTo
+
+struct PickPurpose#GoTo
+  1 place
+  2 recent
 
 struct PickableWindow
   1 id
@@ -2274,6 +2297,7 @@ struct SearchResults
   4 listing
   5 searched
   6 more
+  7 kinds
 
 enum SessionEnd
   1 Close
@@ -2338,7 +2362,7 @@ enum ShellMessage
   23 retired ArtifactDescribed
   24 retired ArtifactEdited
   25 retired ArtifactFailed
-  26 ReportFailure
+  26 retired ReportFailure
   27 RunAction
   28 Copying
   29 Drag
@@ -2346,6 +2370,8 @@ enum ShellMessage
   31 ApplySettings
   32 ReopenChild
   33 TryAgain
+  34 TouchIgnored
+  35 Notify
 
 struct ShellOpeningArgs
 
@@ -2387,6 +2413,7 @@ enum SurfaceEvent
   6 StopPresenting
   7 retired ChildGrabbed
   8 Docks
+  9 NoticeTaken
 
 enum SurfaceFormat
   1 Rgba8Unorm
@@ -2419,6 +2446,7 @@ struct TemplateDescriptor
   6 category
   7 retired dialog
   8 file
+  9 common
 
 struct TerminalHostBe
   1 source
@@ -2965,6 +2993,7 @@ interface host_services
   30 list_data
   31 read_data
   32 step_changes
+  33 keep_storage
 
 interface input
   1 retired input_devices_watch.new

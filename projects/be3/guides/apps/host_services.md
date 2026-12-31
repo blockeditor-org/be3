@@ -196,6 +196,9 @@ Notes on particular calls:
   it (`Unsupported` on a host that cannot receive them, which is every host but the web build and Android); turning
   them on asks for the person's permission, so call it from their press. The settings list's
   "Notifications" switch is its one user (projects/be3/guides/running/web.md, push notifications).
+- `Account::keep_storage(ask)` answers whether what the device holds stays kept (`KeptStorage`), asking
+  a browser that may delete it to keep it first if `ask`, so ask from a press. The settings list's
+  "Keep files in this browser" row is its one user.
 - `be_sdk::shell::Shell` (share dialog, contacts, mutes, show and dialog requests, closing
   another editor, ...) serves the instance that draws the host's window, `placer::Placer` what is
   placed as a dialog, `account::Account` the settings, `StagedFiles` the files an app was staged with;
@@ -217,16 +220,20 @@ written, a file that could not be read or saved, a block that could not be
 copied. The SDK reports a failed `pick_block` and `paste_blocks` itself.
 `editor.report_failure(message)` hands the message, written for the
 person to read (a `Failure`'s `Display` usually is), to the host, which shows
-it as it shows its own failures: a toast (`be_host_base::notices::report`,
-drawn by the root, be-root's `guest/notices.rs`). It is the
-`report-failure` shell message (`be_sdk_api::shell`), told in order with the editor's
+it as it shows its own failures: a toast the root draws over the whole window
+(be-root's `guest/notices.rs`), whatever of the editor is in sight. It is the
+`notify` shell message (`be_sdk_api::shell`), told in order with the editor's
 other messages; a revision preview may tell it too. Lead with what failed,
 "The X could not be Y.", and follow it with the reason as a sentence of its
 own (`"The slide could not be duplicated. {failure}"`); a reason that already
 says what failed (boat's "Your plan's compute hours are used up for this
 month.") can stand alone. A failure identical to one still showing is not
 shown again, so an editor need not throttle its reports. The editor keeps no
-error signal for it, and nothing to dismiss. A failure that belongs
+error signal for it, and nothing to dismiss. `editor.offer(message, label,
+run)` says something that did not fail, with one button, as the frame's
+"Can't undo past here" does: the root answers `surface-event.notice-taken` when
+the person takes it. An editor has no toasts of its own in its frame: one whose
+dock joins another shows only its tabs and bars, never its main view. A failure that belongs
 to a place in the editor (a field that does not parse, a child that could not
 open, a list that could not load) is still drawn there. In a test,
 `BeuiTest::take_reported_failures()` returns the messages reported since the
@@ -318,16 +325,27 @@ copy (`copy_blocks`), Ctrl+Shift for a reference.
 for one to be dragged in. The SDK places a picker child
 (`SubregionContent::Picker`) in an anchored view
 (`projects/be3/crates/be-sdk-beui/src/popover.rs`, `ChildPopover`); the host runs it in the
-editor that accepts `pick` (`be-app-workspace/src/picker.rs`). It is one list under one search
-field. With nothing typed it holds what is in the folder it opened at, each folder there to go
-into, every workspace, and what may be made: in the folder shown, or for an editor's own pick in
-its block, whatever folder is shown. Typing finds names and the
+editor that accepts `pick` (`be-app-workspace/src/picker.rs`). A `BlockFilter` says which types
+answer and what the pick is for (`PickPurpose`), which decides the panel it opens with:
+
+- `Put`, an editor's own: Search, among the types the editor takes, with those to make as tiles above
+  what is there while nothing is typed. What is made lies in the editor's block.
+- `New(place)`: New, which makes a block in that place (`Workspace::create_in`). Where the place is a
+  block, a row at the end of More kinds links one that is there already.
+- `GoTo`: Search, which answers any block the account may see to go to it, and offers to make one in the
+  place given or the folder that lies in (`Workspace::go_to`: Ctrl+K, and Add in a stacked dock's
+  switcher).
+
+New is a name, the common kinds as tiles (the manifest's `common`), a file to import, and More kinds: every
+kind, each before the workspace's templates of it, the games and the kinds to test with under headings of their
+own, and a field to find one. A kind an update loses has a mark (`LOST`), and no heading. Search
+is one field and one list. With nothing typed it lists what was shown lately, or the newest of the types
+taken, or of the one picked in the row of kinds; typed, the names and the
 names of the folders over them (the `blocks.search` watch, projects/be3/guides/blocks/host.md, Search), then
-what says it, then what may be made of that name. A `BlockFilter` says which types answer and
-where it opens; one with `recent` goes to a block instead of putting one somewhere, and lists
-those first (`Workspace::go_to`: Ctrl+K, and Add in a stacked dock's switcher). After a touch
+what says it, then up to three kinds so called and New with the name typed (for a `Put` before the names).
+Each panel opened from another is a page over it, which Back leads out of (`Pick::before`). After a touch
 or on a phone the view sits on the bottom edge and the picker draws itself as
-a sheet. Asked for from a sheet that is closing (a menu's row), that one stands where it is, and
+a sheet, New as high as what it offers. Asked for from a sheet that is closing (a menu's row), that one stands where it is, and
 shuts out what it covers, until the picker reports a size, which it does as its own sheet shows; the
 picker is told how high it stands (`ChildPlacement::stands`) and goes on from there. A popover is
 closed as its page goes out of sight, as when what was picked opens over it on a phone: the page
@@ -445,7 +463,8 @@ which an editor makes a block of the type that takes it with
 `Editor::create_child_of_file`, as an import the stack makes of one does,
 `be_host_stack::files::import_stored`), the device's notifications turned
 on or off (`set-push-device`; `host.set-push-device`, which the host does with
-its platform's handler), and the app's staged data read
+its platform's handler), a browser asked to keep the device's storage
+(`keep-storage`; `host.keep-storage`), and the app's staged data read
 (`list-data`, `read-data`, which the root reads among the files shipped with
 the host, `host.read-file`). The instance asks it for what an
 editor asks directly and for what it needs behind another of its calls (an
@@ -466,14 +485,13 @@ editor that closes has what it asked answered as cancelled.
 
 ## Offered and permitted
 
-Whether an editor shows a way to share is two questions. Whether sharing is
-offered at all is the host's (`opening.offers-share`,
-`Editor::offers_share`): false for a local account, which has no server,
-so the frame registers no `editor.share` and menus leave out Share and the
-access a block is viewed at rather than disable them. Whether this account may
+Whether the account has a server to share through is the host's
+(`opening.offers-share`, `Editor::offers_share`): false for a local account,
+where Share opens a dialog that says it needs an account and menus leave out
+the access a block is viewed at. Whether this account may
 share a given block is its access (it manages the block: the frame's
 `can_share`, be-sdk-shell's `Permissions::share`), which only enables or
-disables a Share that is offered. `offers-share` holds for the instance's
+disables Share. `offers-share` holds for the instance's
 life, as the account it opens for does.
 
 ## Naming a block's members

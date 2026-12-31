@@ -21,7 +21,9 @@ use ops::{
 /// (projects/be3/plans/host_as_platform_adapter.md, The root guest).
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
-    use be_lib_ui_types::{DisplayConfig, InputConfig, ScreenInputState, WatchedScreen};
+    use be_lib_ui_types::{
+        DisplayConfig, InputConfig, KeptStorage, ScreenInputState, WatchedScreen,
+    };
     use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::Lifecycle;
     use be_wasm_host_types::PictureSize;
@@ -690,10 +692,9 @@ pub mod host {
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
         async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
-        /// Asks the browser a host keeps what this device holds in (`kept-in-browser`) not to
-        /// delete it when it runs short of space, and answers whether it will not. True on a
-        /// host that keeps it in files of its own.
-        async fn keep_storage() -> bool;
+        /// Whether what this device holds stays kept. A browser that may delete it when it runs
+        /// short of space is asked not to first, if `ask` says so.
+        async fn keep_storage(ask: bool) -> KeptStorage;
         /// Reads the file at `path` among those shipped with the host, a relative path of plain
         /// names, or says why not: how the root finds the apps staged and what each says and
         /// holds. The modules among them it spawns by the same paths (`be3:sandbox`'s

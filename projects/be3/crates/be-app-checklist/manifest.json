@@ -9,7 +9,9 @@
       "display_name": "Checklist",
       "icon": "\ue1d0",
       "templates": {
-        "main": {}
+        "main": {
+          "common": 2
+        }
       },
       "views": [
         "Main",

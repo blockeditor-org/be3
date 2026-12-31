@@ -315,11 +315,6 @@ and finds the deletion finished once.
   a finger has no such key. The way that exists is the tab's menu, "Pop out into a window". No new
   gesture is wanted for now. Done when: a tablet has a way of dragging a tab into a window that is
   not hit by mistake, shown in the preview as Alt's is.
-- **A carried tab scrolls the page it is held over.** Near the edge of a beui page in the dock's own
-  document (the demo's; an app scrolls in its own) the page scrolls, and so does the carried page itself
-  where it is previewed. A tab lands only in a row of tabs, so only those should scroll for it: a `Carry`
-  can say only that it `scrolls_nothing`, and `Reorder` makes the tabs'. Done when: neither page has
-  moved after a tab is held at the bottom of one and dropped.
 - **A page uncovered in a carry takes the size of the page over it, with that page's tool bar taken
   off**: a canvas under a text is 48 points short until the drop. Knowing its size exactly needs a
   second measured wrapper around the tool bars, and a rule for bars that wrap in a narrow place, or

@@ -46,6 +46,7 @@ fn a_search_index_write_that_fails_is_queued_again() {
         text: "apples".to_owned(),
         within: None,
         types: Vec::new(),
+        most: 50,
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until("found \"apples\" in the note", |shared| {

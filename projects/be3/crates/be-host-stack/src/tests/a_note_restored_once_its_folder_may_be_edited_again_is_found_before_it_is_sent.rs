@@ -10,6 +10,7 @@ fn finds(text: &str, count: usize) {
         text: text.to_owned(),
         within: None,
         types: Vec::new(),
+        most: 50,
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until(&format!("found {text:?} {count} times"), |held| {

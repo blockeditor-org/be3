@@ -497,6 +497,12 @@ where
             }
         }
     });
+    // Its key may be highlighted on, with another row shown for it or none.
+    on_cleanup(move || {
+        if active.get_untracked() == Some(own) {
+            active.set(None);
+        }
+    });
     built
 }
 

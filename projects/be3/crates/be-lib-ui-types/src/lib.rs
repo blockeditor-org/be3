@@ -773,7 +773,7 @@ pub use be_lib_ui_preferences::{
 };
 pub use be_wasm_password::Masked;
 pub use clipboard::ClipItem;
-pub use device::{HostDevice, PushDevice};
+pub use device::{HostDevice, KeptStorage, PushDevice};
 pub use devices::{
     DisplayConfig, DisplaySetup, InputConfig, InputRemap, KeyboardConfig, PointerDevice,
     PointerSetup, Pointing,

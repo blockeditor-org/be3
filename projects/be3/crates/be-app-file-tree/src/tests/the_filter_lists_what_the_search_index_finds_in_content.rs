@@ -41,6 +41,7 @@ fn the_filter_lists_what_the_search_index_finds_in_content() {
             text: "launch".to_owned(),
             within: None,
             types: Vec::new(),
+            most: 50,
         },
         SearchResults {
             searched: true,

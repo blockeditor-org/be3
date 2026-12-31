@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockParent, Search, SearchHit, SearchResults};
+use be_sdk_beui::{BlockParent, SearchHit, SearchResults};
 
 use super::*;
 
@@ -21,11 +21,6 @@ fn the_picker_follows_only_the_blocks_it_shows() {
         }],
         ..SearchResults::default()
     };
-    let search = |text: &str| Search {
-        text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
-    };
     let follows = |fixture: &Fixture<PickerRoot>, block| {
         let of = be_sdk_api::BlockQuery::Block(block);
         let watches = fixture.test.block_watches();
@@ -36,7 +31,7 @@ fn the_picker_follows_only_the_blocks_it_shows() {
 
     fixture.test.type_text("b");
     fixture.settle();
-    fixture.host.set_search(search("b"), says(places.minutes));
+    fixture.host.set_search(typing("b"), says(places.minutes));
     fixture.settle();
     assert!(
         fixture
@@ -47,7 +42,7 @@ fn the_picker_follows_only_the_blocks_it_shows() {
 
     fixture.test.type_text("u");
     fixture.settle();
-    fixture.host.set_search(search("bu"), says(places.budget));
+    fixture.host.set_search(typing("bu"), says(places.budget));
     fixture.settle();
     assert!(
         fixture

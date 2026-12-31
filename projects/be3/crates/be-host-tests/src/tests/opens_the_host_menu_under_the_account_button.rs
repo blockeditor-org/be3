@@ -39,7 +39,7 @@ fn open_the_host_menu(host: &mut HostTest, painted: &str) {
     host.click(&new);
     host.gone("#host.menu.status");
     // The press goes on to what it landed on.
-    host.wait("#picker.search");
+    host.wait("#picker.page");
 }
 
 #[test]

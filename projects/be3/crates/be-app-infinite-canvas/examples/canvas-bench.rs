@@ -5,6 +5,7 @@ use be_sdk_beui::beui::canvas::{Camera, PanZoomView};
 use be_sdk_beui::beui::{
     Input, Key, Modifiers, Pen, PenPhase, PointerButton, Pos2, Vec2, native::FramePerformance,
 };
+use be_sdk_beui::{BlockInfo, BlockParent};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_infinite_canvas::CanvasContent;
@@ -25,6 +26,7 @@ const FRAME_SIZE: Vec2 = Vec2::new(320.0, 200.0);
 const WARMUP: usize = 20;
 const STROKES: usize = 8;
 const NOTES: usize = 300;
+const CARDS: usize = 150;
 /// How many shapes a frame of all of them shows whole, as far as the canvas zooms out.
 const MOST_FRAMED: usize = 1_000;
 const STROKE_MOVES: usize = 60;
@@ -509,6 +511,74 @@ fn drag_notes() -> Vec<Frame> {
     moves
 }
 
+/// A board of `CARDS` cards with a shape over each, all in view and all shown by their apps, and the
+/// size of it.
+fn open_cards() -> (BeuiTest<CanvasRoot>, Vec2) {
+    const ACROSS: usize = 15;
+    let apart = Vec2::new(200.0, 150.0);
+    let entities = (0..CARDS * 2).map(|index| {
+        let (row, column) = (index / 2 / ACROSS, index / 2 % ACROSS);
+        let center = CanvasPoint::new(column as f32 * apart.x, row as f32 * apart.y);
+        let (shape, size) = match index % 2 {
+            0 => (CanvasShape::Block, CanvasPoint::new(160.0, 120.0)),
+            _ => (CanvasShape::Ellipse, CanvasPoint::new(60.0, 40.0)),
+        };
+        let mut entity = CanvasEntity::new(shape, CanvasTransform::new(center, size, 0.0))
+            .with_id(Uuid::from_u128(index as u128 + 1));
+        entity.block = (index % 2 == 0).then(|| Uuid::from_u128(1000 + index as u128));
+        entity
+    });
+    let mut test = open_with(entities);
+    for card in 0..CARDS {
+        let block = Uuid::from_u128(1000 + card as u128 * 2);
+        let info = BlockInfo::new(block, Uuid::from_u128(77), BlockParent::Root);
+        test.store().add_block(info);
+    }
+    let world = apart * Vec2::new(ACROSS as f32, CARDS.div_ceil(ACROSS) as f32);
+    let scale = (test.rect().width() / world.x).min(test.rect().height() / world.y) * 0.8;
+    camera(&mut test, Pos2::ZERO + (world - apart) * 0.5, scale);
+    test.run();
+    test.settle();
+    test.available_children();
+    test.run();
+    test.settle();
+    assert_eq!(test.children().len(), CARDS, "each card's block is shown");
+    (test, world)
+}
+
+/// Pans the board to and fro, zooms out of it and back, and drags one of its cards.
+fn cards() -> [Vec<Frame>; 3] {
+    let (mut test, world) = open_cards();
+    let middle = Pos2::ZERO + (world - Vec2::new(200.0, 150.0)) * 0.5;
+    let scale = (test.rect().width() / world.x).min(test.rect().height() / world.y) * 0.8;
+    let mut moved = |by: Vec2, zoom: f32| {
+        camera(&mut test, middle + by, scale * zoom);
+        frame(&mut test, Vec::new())
+    };
+    let turn = |step: usize| (step as f32 / 60.0 * std::f32::consts::TAU).sin();
+    let pan = (0..FRAMES).map(|step| moved(Vec2::new(100.0 * turn(step), 0.0), 1.0));
+    let pan = pan.collect();
+    let zoom = (0..FRAMES).map(|step| moved(Vec2::ZERO, 1.0 + 0.1 * turn(step)));
+    let zoom = zoom.collect();
+    camera(&mut test, middle, scale);
+    test.run();
+    test.settle();
+    let card = format!("infinite-canvas.entity.{}", Uuid::from_u128(1));
+    let was = test.rect_of(&card);
+    let from = was.min + was.size() * 0.2;
+    let events = vec![Input::PointerMoved(from), button(from, true)];
+    frame(&mut test, events);
+    let to = |step: usize| from + Vec2::new(60.0, 40.0) * step as f32 / STROKE_MOVES as f32;
+    let drag = (1..=STROKE_MOVES)
+        .map(|step| frame(&mut test, vec![Input::PointerMoved(to(step))]))
+        .collect();
+    assert!(
+        (test.rect_of(&card).min - was.min - Vec2::new(60.0, 40.0)).length() < 1.0,
+        "the card is dragged"
+    );
+    [pan, zoom, drag]
+}
+
 fn main() {
     let only = std::env::args().nth(1);
     let wanted = |name: &str| only.as_deref().is_none_or(|only| name.contains(only));
@@ -530,6 +600,11 @@ fn main() {
     }
     if wanted("notes") {
         report("drag notes", "notes.drag", &drag_notes());
+    }
+    if wanted("cards") {
+        for (name, frames) in ["pan", "zoom", "drag"].into_iter().zip(cards()) {
+            report(&format!("{name} cards"), &format!("cards.{name}"), &frames);
+        }
     }
     for count in counts {
         if wanted("open") {

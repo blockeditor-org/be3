@@ -6,7 +6,7 @@
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use beui_view::drag::{Carry, free};
+use beui_view::drag::{Carry, CarryScrolls, free};
 use beui_view::reactive::*;
 use beui_view::types::{PointerPress, Pos2, Rect, Vec2};
 
@@ -240,7 +240,7 @@ impl ThumbCarry {
                 Carry::new(self.payload)
                     .item(Rect::ZERO)
                     .drawn_by_site()
-                    .scrolls_nothing()
+                    .scrolls(CarryScrolls::Nothing)
                     .reads_outside(),
             )
         })

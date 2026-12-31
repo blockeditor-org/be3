@@ -260,8 +260,22 @@ pub mod types {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SigningIn {
+        /// The server's address.
+        pub server: String,
         /// The browser sign-in, once the server gave one.
         pub browser: Option<BrowserSignIn>,
+    }
+
+    /// Why adding an account failed.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SignInFailed {
+        /// The server's address: none for an account kept on this device alone.
+        pub server: Option<String>,
+        /// Whether the gateway in front of the server wants a token, or another than it was
+        /// given (`server-account.gateway`).
+        pub gateway: bool,
+        pub error: ServerError,
     }
 
     /// A new account on the server at `url`, which the person signs in to in
@@ -279,8 +293,8 @@ pub mod types {
     #[derive(Debug, Schema)]
     #[schema(unfrozen, closed)]
     pub enum NewAccount {
-        /// On this device alone, under this name.
-        Local(String),
+        /// On this device alone.
+        Local,
         /// On a server.
         Server(ServerAccount),
     }
@@ -373,6 +387,8 @@ pub mod types {
         /// Unlock the account's keys on this device: with the recovery phrase,
         /// or by pairing with a device that holds them.
         Unlock,
+        /// Nothing yet: the server is asked what the account just opened holds.
+        Arriving,
     }
 
     /// An organization the account belongs to.
@@ -710,6 +726,16 @@ pub mod types {
         /// (the code itself is `make-secret`'s `pairing-code`).
         pub pairing: bool,
         pub error: Option<String>,
+    }
+
+    /// A link that waits for an account to open it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct WaitingLink {
+        /// The address of the server it is for, if it names one.
+        pub server: Option<String>,
+        /// Whose invitation it is, once the server said.
+        pub invitation: Option<Invitation>,
     }
 
     /// Another device asking to pair, which shows a code its person types
@@ -1108,9 +1134,8 @@ pub mod types {
         pub accounts: Vec<AccountRow>,
         /// Adding an account, while the stack is at it.
         pub signing_in: Option<SigningIn>,
-        /// Why adding an account failed last, until the next attempt: for the
-        /// dialog it is added in alone.
-        pub sign_in_error: Option<ServerError>,
+        /// Why adding an account failed last, until the next attempt.
+        pub sign_in_failed: Option<SignInFailed>,
         /// Why opening or removing an account failed last, in words.
         pub account_error: Option<String>,
         /// The account's organizations.
@@ -1124,9 +1149,10 @@ pub mod types {
         pub members: MembersArea,
         /// The organization's agents.
         pub agents: AgentsArea,
-        /// Whether a contact's or a share's link the host was opened at waits until an
-        /// organization is open.
-        pub link_waits: bool,
+        /// The link that waits for an account to open it, if one does.
+        pub waiting_link: Option<WaitingLink>,
+        /// Why the link the person pasted before there was an account opens nothing, in words.
+        pub link_error: Option<String>,
         /// The person's contacts.
         pub contacts: ContactsArea,
         /// Opening a share link.
@@ -1190,8 +1216,6 @@ pub mod types {
         pub name: String,
         /// Its address.
         pub url: String,
-        /// Whether signing in needs a gateway token.
-        pub gateway_required: bool,
     }
 
     /// A block this device keeps hosting with no editor open (Keep hosting).
@@ -1332,10 +1356,10 @@ pub mod types {
         /// Open the invitation of the link the person pasted: a bearer
         /// secret, so a `password`, zeroed once decoded.
         OpenInvitation(Password),
-        /// Open a link the host was opened at (`host.opened-links`): an
+        /// Open a link the host was opened at (`host.opened-links`), or one the
+        /// person pasted before there was an account (`waiting-link`): an
         /// invitation's at once, a share's or a contact's once the
-        /// organization open is ready, as the host's address names it. A
-        /// bearer secret, so a `password`.
+        /// organization open is ready. A bearer secret, so a `password`.
         OpenLink(Password),
         /// Join the organization of the invitation opened.
         JoinInvited,
@@ -1751,7 +1775,7 @@ pub mod stack {
     use super::types::StackStateShown;
     use super::types::ThumbnailRead;
     use super::types::{SavingState, StackStopped};
-    use be_lib_ui_types::ThemeKind;
+    use be_lib_ui_types::{CanvasTouch, ThemeKind};
     use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::InStep;
     use be_wasm_host_types::Lifecycle;
@@ -1960,6 +1984,9 @@ pub mod stack {
         /// Writes the theme the person chose, none for the system's, as `change-displays`
         /// writes a setting.
         async fn set_theme(theme: Option<ThemeKind>);
+        /// Writes whether fingers draw on canvases on this device, as `set-theme` writes the
+        /// theme.
+        async fn set_canvas_touch(touch: CanvasTouch);
         /// The editor that shows `shown`, or why none does: no app edits its
         /// block's type, or the person may not view it. For a child an editor placed it is
         /// answered once the stack took the call `after`, or serves that editor no more.
@@ -2003,9 +2030,8 @@ pub mod stack {
         /// (`picked`) and how it asked to be closed (`close-dialog`), which its
         /// placer's status says; the commit its placer sent it
         /// (`commit-child`); an artifact's settings its dialog accepts
-        /// (`apply-settings`), to store and make it again with; what it copied
-        /// (`copy`), for the clipboard; and a failure it reports to the person
-        /// (`report-failure`). The root acts on the rest itself, and the stack
+        /// (`apply-settings`), to store and make it again with; and what it copied
+        /// (`copy`), for the clipboard. The root acts on the rest itself, and the stack
         /// drops any other.
         async fn tell_shell(instance: u64, editor: u64, messages: Vec<u8>);
         /// What the editor `editor`, opened in the root's `instance`, says of
@@ -2074,6 +2100,7 @@ pub const MAX_SERVICE_REQUESTS: usize = 64;
 /// instance's to keep), and the root refuses a call past `MAX_SERVICE_REQUESTS` waiting.
 #[be_wasm_ops::interface(package = "be3:stack")]
 pub mod services {
+    use be_lib_ui_types::KeptStorage;
     use be_wasm_ops::ids::BlockId;
 
     // Each names the root's instance the editor runs in and `app`, the staged app the stack
@@ -2098,6 +2125,9 @@ pub mod services {
         /// platform does: answered once done, or why not. Whether they are on comes back in
         /// `Lifecycle::Device`.
         async fn set_push_device(instance: u64, app: String, on: bool) -> Result<(), String>;
+        /// Whether what this device holds stays kept, asking a browser that may delete it not to
+        /// first if `ask` (`host.keep-storage`).
+        async fn keep_storage(instance: u64, app: String, ask: bool) -> KeptStorage;
         /// Puts what an editor copied on the clipboard, every representation rendered
         /// (be-sdk-api's `ClipItem`s). It answers at once.
         async fn copy(instance: u64, app: String, items: Vec<Vec<u8>>);
@@ -2126,9 +2156,9 @@ pub use types::{
     PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea,
     Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, ServerError, SessionKind,
     SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview,
-    Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn,
+    Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SignInFailed, SigningIn,
     StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea,
-    UnsentEdit,
+    UnsentEdit, WaitingLink,
 };
 
 impl Refusal {

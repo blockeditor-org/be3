@@ -230,6 +230,7 @@ struct HostKeepPictureArgs
   6 image
 
 struct HostKeepStorageArgs
+  1 ask
 
 struct HostKeptArgs
 

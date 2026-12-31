@@ -929,11 +929,11 @@ fn catalog(catalog: &Catalog, debug: &[DebugTemplate]) -> BlockCatalog {
                 {
                     be_sdk_ui::TemplateCategory::Debug
                 }
-                TemplateCategory::Important => be_sdk_ui::TemplateCategory::Important,
                 TemplateCategory::Regular => be_sdk_ui::TemplateCategory::Regular,
                 TemplateCategory::Game => be_sdk_ui::TemplateCategory::Game,
                 TemplateCategory::Template => be_sdk_ui::TemplateCategory::Template,
             },
+            common: template.common,
             file: template.file.clone(),
         }
     }))

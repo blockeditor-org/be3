@@ -559,19 +559,33 @@ pub mod types {
         Unfiled,
     }
 
+    /// What a block is picked for.
+    #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum PickPurpose {
+        /// To put in the block that asks: one there already, or made in it.
+        #[default]
+        Put,
+        /// To make in this place, or link there.
+        New(BlockParent),
+        /// To go to: any the person may see, the `recent` ones first, or one made
+        /// where `place` lies.
+        GoTo {
+            place: BlockParent,
+            recent: Vec<BlockId>,
+        },
+    }
+
     /// Which blocks a pick offers: of these types (any when empty), never the
-    /// excluded ones, with templates to make new ones from or not, and placed
-    /// in `place` once chosen. One with `recent` is to go to the block chosen,
-    /// any the person may see, and offers these first.
+    /// excluded ones, and the asking editor's own templates to make new ones
+    /// from first, or not.
     #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct BlockFilter {
-        pub name: String,
+        pub purpose: PickPurpose,
         pub block_types: Vec<BlockTypeId>,
         pub excluded: Vec<BlockId>,
         pub templates: bool,
-        pub place: Option<BlockParent>,
-        pub recent: Option<Vec<BlockId>>,
     }
 
     /// Where in a block a search found something (`search-hit`): the document
@@ -668,7 +682,6 @@ pub mod types {
         /// how much it took, and the host shows it from `rect`'s top-left,
         /// clipped to `rect`.
         pub fit: Option<be_lib_geometry::Vec2>,
-        pub rotation: f32,
         pub opacity: f32,
         pub follows_view: bool,
         /// Set when the editor shows the child as a dialog, which the host
@@ -1278,9 +1291,9 @@ pub mod types {
         /// editor that reads settings holds those it reads by at once, where reading each to
         /// learn of the next would have it wait for one after the other.
         pub settings: Vec<(BlockId, BlockTypeId)>,
-        /// Whether editors offer sharing at all (Share, and the access a block
-        /// is viewed at): false for a local account, which has no server to
-        /// share through (projects/be3/guides/hosting.md, Local accounts). Whether the
+        /// Whether the account has a server to share through, which a local account has not
+        /// (projects/be3/guides/hosting.md, Local accounts): its editors show no access a block is
+        /// viewed at, and Share says that it needs an account. Whether the
         /// account may share a given block is its access, apart from this. It
         /// holds for the instance's life, as the account it opens for does.
         pub offers_share: bool,
@@ -2990,6 +3003,9 @@ pub mod shell_types {
         pub name: String,
         pub icon_codepoint: String,
         pub category: TemplateCategory,
+        /// Its place among the common kinds, which are offered at once, the least
+        /// first.
+        pub common: Option<u8>,
         /// The files a block of it is made of: a picker asks for one of them
         /// (`import-blocks`) rather than have the editor make the block.
         pub file: Option<FileFilter>,
@@ -3173,9 +3189,31 @@ pub mod shell_types {
         /// Opens the host's command palette (`open-block.host-palette`) on the
         /// instance's actions and those of the instances around it.
         OpenPalette,
-        /// Something the user asked the editor for failed, and why, said for
-        /// the user to read. The host shows it as it shows its own failures.
-        ReportFailure(String),
+        /// A finger landed where one draws in the editor and did nothing, as the person has
+        /// touch off on canvases (`preferences.canvas-touch`). The host may say so.
+        TouchIgnored,
+        /// Something the host says to the person for the editor, over whatever it shows.
+        Notify(EditorNotice),
+    }
+
+    /// Something said to the person for an editor. One that says the same as another still
+    /// showing takes its place.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct EditorNotice {
+        pub message: String,
+        /// Something went wrong: it reads as an alert and stays until it is dismissed.
+        pub failure: bool,
+        pub offer: Option<NoticeOffer>,
+    }
+
+    /// What a notice offers to do: a button that says `label`. Chosen, the notice goes and the
+    /// editor hears `surface-event.notice-taken` with `id`, its own number for it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct NoticeOffer {
+        pub id: u64,
+        pub label: String,
     }
 
     /// What the instance that draws the window does for a block it shows:
@@ -3234,6 +3272,8 @@ pub mod shell_types {
         /// The user ended the full screen the editor asked for: pressed Escape
         /// or back. The editor asks for it no longer (`editor-state.presents`).
         StopPresenting,
+        /// The person took what a notice of the editor's offers (`notice-offer.id`).
+        NoticeTaken(u64),
         /// What the root's docks have for the editor, in order: of the docks it declares, and of
         /// the docks of the children it placed. What it says back travels in its frames, as
         /// `dock-message`s.
@@ -3922,11 +3962,14 @@ pub mod blocks {
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SearchResults {
-        /// The blocks whose names match, the best first and 50 at most, which are answered at once;
-        /// none for a search within a block.
+        /// The blocks whose names match, the best first, which are answered at once; none for a
+        /// search within a block.
         pub names: Vec<NamedBlock>,
         /// Whether names that are not answered match too.
         pub more: bool,
+        /// The types of all the blocks the account may view, whatever is searched for; none for a
+        /// search within a block.
+        pub kinds: Vec<BlockTypeId>,
         /// Whether more names may yet come: this device has still to learn of all the blocks the
         /// account may view, or some of them do not open yet.
         pub listing: bool,
@@ -3944,12 +3987,15 @@ pub mod blocks {
         fn watch(subject: BlockSubject) -> Watch<BlockValue>;
         /// Full-text search over names and content, of everything the account views in the
         /// open organization or of `within`'s tree: words, `"quoted phrases"`, the last word
-        /// a prefix. The names found are of blocks of `types` alone, unless it names none. It is
-        /// told again whenever a name or an index it read changes.
+        /// a prefix. At most `most` names are found, of blocks of `types` alone unless it names
+        /// none. With no text they are those of the blocks there are: of `types` the newest first,
+        /// and of any those opened last before the others. It is told again whenever a name or an
+        /// index it read changes.
         fn search(
             text: String,
             within: Option<BlockId>,
             types: Vec<BlockTypeId>,
+            most: u32,
         ) -> Watch<SearchResults>;
         /// What the host asks the editor to show, in order; a request already waiting
         /// moves to the end instead of waiting twice.
@@ -4089,6 +4135,7 @@ pub mod host_services {
     pub use super::account::NotifyMode;
     pub use super::types::BlockParent;
     pub use super::types::Failure;
+    pub use be_lib_ui_types::KeptStorage;
     pub use be_lib_ui_types::types::FileFilter;
     pub use be_lib_ui_types::types::FileSave;
     pub use be_lib_ui_types::types::SavedFile;
@@ -4453,6 +4500,10 @@ pub mod host_services {
         /// follows them). Turning them on asks the person's permission, so it must
         /// follow their press; a refusal answers a failure.
         async fn set_push_device(on: bool) -> Result<(), Failure>;
+        /// Whether what this device holds stays kept. A browser that may delete it when it runs
+        /// short of space is asked not to first, if `ask` says so, which may ask the person's
+        /// permission, so it must follow their press.
+        async fn keep_storage(ask: bool) -> Result<KeptStorage, Failure>;
         /// The shell lays out as on a phone, or no longer does. The host tells every
         /// editor it shows (`editor-shown.on-phone`), and that it does not when the shell changes.
         /// Any other app is answered with a failure, and changes nothing.
@@ -5565,7 +5616,7 @@ pub use types::{
 };
 pub use types::{
     BlockFilter, BlockParent, BlockPick, ExportRequest, OpenExport, OpenPicker, OpenRename,
-    PickedBlock,
+    PickPurpose, PickedBlock,
 };
 pub use types::{
     DockAlign, DockArea, DockArranged, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove,
@@ -5644,8 +5695,8 @@ pub use be_lib_ui_types::{
     PressClaim, SavedFile, ScrollDelta, StoredFile, StoredPick, TouchId, TouchPhase,
 };
 pub use be_lib_ui_types::{
-    CanvasTouch, DisplayMode, HostDevice, InputDevice, MainPointer, Motion, PointerSettings,
-    PointerSpeed, PreferenceLayer, Preferences, PushDevice, Rotation, ThemeKind,
+    CanvasTouch, DisplayMode, HostDevice, InputDevice, KeptStorage, MainPointer, Motion,
+    PointerSettings, PointerSpeed, PreferenceLayer, Preferences, PushDevice, Rotation, ThemeKind,
 };
 pub use be_lib_ui_types::{ImeArea, WindowEdge, WindowLevel, WindowRequests};
 use be_sdk_descriptors::extension_of;

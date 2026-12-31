@@ -47,6 +47,7 @@ fn a_local_account_finds_the_text_it_wrote() {
         text: "ripen".to_owned(),
         within: None,
         types: Vec::new(),
+        most: 50,
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until("found the text it wrote, with its snippet", |shared| {

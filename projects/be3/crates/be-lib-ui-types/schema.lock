@@ -243,6 +243,11 @@ struct InputRemap
   2 module
   3 config
 
+enum KeptStorage
+  1 InFiles
+  2 Kept
+  3 MayGo
+
 enum Keyboard
   1 Held
   2 Shown

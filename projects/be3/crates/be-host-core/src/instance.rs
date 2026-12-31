@@ -15,7 +15,7 @@ use be_host_base::notices;
 use be_host_stack::Device;
 use be_host_stack::accounts::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings, SettingsLayers};
-use be_lib_ui_types::ThemeKind;
+use be_lib_ui_types::{CanvasTouch, ThemeKind};
 use be_wasm_host_types::DisplayChange;
 use be_wasm_password::Password;
 use be_wasm_stack_api::{
@@ -219,10 +219,7 @@ impl InstanceCore {
             && state.signed_in
             && std::mem::take(&mut state.scheduled_organization_list)
         {
-            let mut account = state.account.clone();
-            account.last_organization_id = None;
-            let _ = state.store.set_last_organization(&account, None);
-            state.switch_account(account);
+            state.choose_organization_of(state.account.clone());
         }
         let opened = |event: &StackEvent| {
             matches!(
@@ -348,9 +345,6 @@ impl InstanceCore {
                     be_host_stack::offline_choice::forget();
                     be_host_stack::unread::forget();
                 }
-                // Asking the browser to keep a local account's storage is the root's
-                // (`host.ask-host`'s `keep-storage`).
-                StackEvent::LocalAccountAdded => {}
             }
         }
     }
@@ -629,6 +623,10 @@ impl Settings for InstanceSettings {
 
     fn set_theme(&mut self, theme: Option<ThemeKind>) {
         device_settings::set_theme(&mut self.display, theme);
+    }
+
+    fn set_canvas_touch(&mut self, touch: CanvasTouch) {
+        device_settings::set_canvas_touch(&mut self.display, touch);
     }
 
     fn step(&mut self) {

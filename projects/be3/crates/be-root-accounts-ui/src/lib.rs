@@ -3,6 +3,19 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::{Align, Direction, Justify, NodeId, TextAlign};
 
+mod keys;
+mod open_link;
+mod sign_in;
+mod sketches;
+mod step;
+mod welcome;
+
+pub use keys::{RecoveryCheck, RecoveryWords, UnlockPage};
+pub use open_link::LinkPage;
+pub use sign_in::{GatewayPage, ServerPage, SignInAt, SignInCode, SignInFailedPage, SignInPage};
+pub use step::StepPage;
+pub use welcome::{AddAccount, Welcome};
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AccountRow {
     pub key: String,
@@ -29,8 +42,8 @@ pub fn ErrorText(text: Memo<Option<String>>) -> NodeId {
 #[component]
 pub fn AccountsScreen(
     accounts: Memo<Vec<AccountRow>>,
-    /// Whether a link waits for an account to open it.
-    link_waits: Memo<bool>,
+    /// What waits for an account, in words: a link that was opened.
+    waits: Memo<Option<String>>,
     error: Memo<Option<String>>,
     on_add: Callback<()>,
     on_open: Callback<String>,
@@ -44,19 +57,14 @@ pub fn AccountsScreen(
             .map(|account| account.key)
             .collect::<Vec<_>>()
     });
-    let asks = create_memo(move || match link_waits.get() {
-        true => "Sign in to open the link.".to_owned(),
-        false => "Choose an account to continue.".to_owned(),
+    let asks = create_memo(move || {
+        let waits = waits.get();
+        waits.unwrap_or_else(|| "Choose an account to continue.".to_owned())
     });
     view! {
-        <Page narrow=true title="be-host" description={asks}>
+        <Page narrow=true title="BE3" description={asks}>
             <List spacing=Space::Lg>
-                <ForEach
-                    value={keys}
-                    fallback={|| view! {
-                        <EmptyState title="No accounts yet" message="Add one to get started." />
-                    }}
-                >|key: String| {
+                <ForEach value={keys}>|key: String| {
                     let account = create_memo(move || {
                         accounts
                             .get()
@@ -68,7 +76,12 @@ pub fn AccountsScreen(
                         <AccountCard account on_open on_choose_organization on_log_out />
                     }
                 }</ForEach>
-                <Button label="Add account" glyph=ICON_PLUS on_click={move || on_add.call(())} />
+                <Button
+                    label="Add account"
+                    glyph=ICON_PLUS
+                    @test_id="account.add"
+                    on_click={move || on_add.call(())}
+                />
                 <ErrorText text={error} />
             </List>
         </Page>
