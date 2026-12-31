@@ -170,6 +170,20 @@ impl Reach<'_> {
         }
     }
 
+    /// Has every open block seal what it owes, and waits until all have.
+    pub(crate) async fn seal_all(&mut self) {
+        match self {
+            Reach::Here(replicas) => replicas.seal_all().await,
+            Reach::Loop(calls) => {
+                let sealing = calls
+                    .call(move |replicas, _| Box::pin(std::future::ready(replicas.seal_all())));
+                if let Ok(sealed) = sealing.await {
+                    sealed.await;
+                }
+            }
+        }
+    }
+
     /// Waits for what this device made of `block`, its content included, to be sent: in the
     /// lane, through a drain of the outbox; in the loop there is nothing to wait on, as nothing
     /// there writes a block.
