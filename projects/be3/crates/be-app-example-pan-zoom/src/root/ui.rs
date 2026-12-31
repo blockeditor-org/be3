@@ -99,7 +99,10 @@ pub fn PanZoom(editor: Editor) -> NodeId {
     let selected = create_signal(None::<usize>);
     let stage = NodeRef::new();
     editor.frame(&stage);
-    let camera = editor.camera(|| Some(Rect::from_min_size(pos2(0.0, 0.0), WORLD)));
+    let camera = editor.camera(Camera::new(Some(Rect::from_min_size(
+        pos2(0.0, 0.0),
+        WORLD,
+    ))));
 
     view! {
         <Docking>

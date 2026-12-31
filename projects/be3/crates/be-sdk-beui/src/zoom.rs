@@ -8,13 +8,13 @@ use std::rc::Rc;
 
 use be_block_content::ViewStateKind;
 use be_wasm_schema::Schema;
+use beui::NodeId;
 use beui::canvas::{Camera, PanZoomView};
 use beui::dock::styled::{DockBarGrip, DockBarSurface};
 use beui::icons::{ICON_SCAN, ICON_ZOOM_IN, ICON_ZOOM_OUT};
 use beui::reactive::*;
 use beui::styled::ZOOM_STEP;
 use beui::styled::*;
-use beui::{NodeId, Pos2, Rect};
 use uuid::Uuid;
 
 use crate::chrome::narrow_chrome;
@@ -130,7 +130,8 @@ fn actions(editor: Editor, zoomed: Zoomed, live: Memo<bool>) {
 #[derive(PartialEq, Schema)]
 #[schema(unfrozen)]
 struct Looked {
-    center: Pos2,
+    x: f64,
+    y: f64,
     scale: f32,
 }
 
@@ -138,9 +139,8 @@ impl ViewStateKind for Looked {
     const ID: Uuid = Uuid::from_u128(0xe94d_2ac9_61c8_4d0f_9ab6_27d6_4b0c_1f35);
 }
 
-/// A camera of `editor`'s own, which keeps `fit` fitted.
-pub(crate) fn camera(editor: Editor, fit: impl Fn() -> Option<Rect> + 'static) -> Camera {
-    let camera = Camera::new(fit);
+/// Has the frame's zoom actions move `camera`, and keeps where it looks with the tab.
+pub(crate) fn camera(editor: Editor, camera: Camera) -> Camera {
     let state = state(editor);
     state.camera.set(Some(camera));
     state.fit.set(Some(Fitter(Rc::new(move || camera.fit()))));
@@ -151,13 +151,19 @@ pub(crate) fn camera(editor: Editor, fit: impl Fn() -> Option<Rect> + 'static) -
     });
     editor.view_state::<Looked>().keep(
         move |looked| {
-            if let Some(Looked { center, scale }) = looked {
-                camera.keep(Some(PanZoomView::new(center, scale)));
+            if let Some(Looked { x, y, scale }) = looked {
+                camera.keep(Some(PanZoomView {
+                    center: [x, y],
+                    scale,
+                }));
             }
         },
         move || {
-            let PanZoomView { center, scale } = camera.kept().get()?;
-            Some(Looked { center, scale })
+            let PanZoomView {
+                center: [x, y],
+                scale,
+            } = camera.kept().get()?;
+            Some(Looked { x, y, scale })
         },
     );
     camera

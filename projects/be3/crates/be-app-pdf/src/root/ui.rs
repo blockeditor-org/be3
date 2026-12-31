@@ -27,10 +27,10 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
     let shown = pages.shown();
     let performance = editor.measure(format!("PDF ({})", editor.block_id()));
 
-    let camera = editor.camera(move || {
+    let camera = editor.camera(Camera::new(move || {
         let size = shown.get().size();
         (size.x > 0.0 && size.y > 0.0).then(|| Rect::from_min_size(Pos2::ZERO, size))
-    });
+    }));
     let device = editor.pixels_per_point().signal();
     let rendered = create_trigger();
     let (waker, woken) = editor.on_wake(move || rendered.notify());

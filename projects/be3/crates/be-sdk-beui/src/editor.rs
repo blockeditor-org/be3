@@ -154,10 +154,10 @@ pub trait EditorExt {
     /// fit-all). One that keeps an area fitted (`keep_fitted`) needs none.
     fn fit_with(&self, fit: impl Fn() + 'static);
 
-    /// The camera over the editor's world, for its `beui::canvas::PanZoom`, which the frame's zoom
-    /// actions and `ZoomBar` move. It keeps what `fit` says fitted, until the person moves it, and
-    /// from then on it is kept with the tab: closed and opened again, it looks where it was left.
-    fn camera(&self, fit: impl Fn() -> Option<Rect> + 'static) -> beui::canvas::Camera;
+    /// Has `camera`, over the editor's world in its `beui::canvas::PanZoom`, be the one the frame's
+    /// zoom actions and `ZoomBar` move, and keeps where the person moved it with the tab: closed
+    /// and opened again, it looks where it was left. `fit_with` after it says another "fit".
+    fn camera(&self, camera: beui::canvas::Camera) -> beui::canvas::Camera;
 
     /// The frame's zoom actions, while the editor pans and zooms.
     fn zoom_actions(&self) -> ReadSignal<Option<ZoomActions>>;
@@ -265,8 +265,8 @@ impl EditorExt for Editor {
         state(*self).fit.set(Some(Fitter(Rc::new(fit))));
     }
 
-    fn camera(&self, fit: impl Fn() -> Option<Rect> + 'static) -> beui::canvas::Camera {
-        crate::zoom::camera(*self, fit)
+    fn camera(&self, camera: beui::canvas::Camera) -> beui::canvas::Camera {
+        crate::zoom::camera(*self, camera)
     }
 
     fn zoom_actions(&self) -> ReadSignal<Option<ZoomActions>> {

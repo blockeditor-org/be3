@@ -24,7 +24,9 @@ struct View {
 pub fn ImageEditor(editor: Editor) -> NodeId {
     let placeholder = thumbhash(editor);
     let room = create_signal(Vec2::ZERO);
-    let camera = editor.camera(move || Some(Rect::from_center_size(Pos2::ZERO, room.get())));
+    let camera = editor.camera(Camera::new(move || {
+        Some(Rect::from_center_size(Pos2::ZERO, room.get()))
+    }));
     let view = View { camera, room };
 
     let fallback = move |pending: Pending| {
