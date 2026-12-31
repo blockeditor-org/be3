@@ -56,7 +56,7 @@ impl CanvasState {
             }
             self.begin_move(self.world_at(press.pos)?, false);
         }
-        self.settle_finger(press);
+        self.settle_finger();
         let (start, bounds, clip) = self.gesture.with_untracked(|gesture| match gesture {
             Some(Gesture::Move {
                 start,

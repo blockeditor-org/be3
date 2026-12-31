@@ -1,7 +1,5 @@
-use be_sdk_beui::beui::unstyled::Camera;
-use be_sdk_beui::beui::{
-    CursorIcon, Key, KeyPress, Modifiers, PointerPress, Pos2, TOUCH_DRAG_THRESHOLD, Vec2,
-};
+use be_sdk_beui::beui::canvas::Camera;
+use be_sdk_beui::beui::{CursorIcon, Key, KeyPress, Modifiers, PointerPress, Pos2};
 use be_sdk_beui::reactive::{Get, Set, untrack};
 use be_type_infinite_canvas::{
     CanvasArrowhead, CanvasEntity, CanvasPoint, CanvasProfile, CanvasSample, CanvasShape,
@@ -306,7 +304,7 @@ impl CanvasState {
 
     /// Has the cursor's finger drag, now that it has moved away from where it landed: what can be
     /// moved there, or else the canvas.
-    pub(crate) fn settle_finger(&self, press: PointerPress) {
+    pub(crate) fn settle_finger(&self) {
         let Some(Gesture::Finger {
             start,
             press: landed,
@@ -334,11 +332,9 @@ impl CanvasState {
         if moves {
             return self.begin_move(start, landed.modifiers.alt);
         }
-        // It goes on from where it began to drag, not from where it landed, so nothing jumps.
-        let moved = press.pos - landed.pos;
-        let grabbed = landed.pos + moved * (TOUCH_DRAG_THRESHOLD / moved.length()).min(1.0);
-        self.begin_gesture(self.camera.map(|camera| Gesture::Pan {
-            grabbed: camera.to_world(grabbed),
+        self.begin_gesture(self.camera.map(|camera| {
+            camera.grab(landed);
+            Gesture::Pan
         }));
     }
 
@@ -371,15 +367,6 @@ impl CanvasState {
         let begun = self.gesture.with_untracked(waits);
         if let Some(world) = self.world_at(press.pos).filter(|_| begun) {
             self.begin_box(press, world, true);
-        }
-    }
-
-    /// A drag was let go of at `velocity`, in points of the window a second: the canvas it panned
-    /// runs on.
-    pub(crate) fn throw(&self, velocity: Vec2) {
-        let pans = |gesture: &Option<Gesture>| matches!(gesture, Some(Gesture::Pan { .. }));
-        if let Some(camera) = self.camera.filter(|_| self.gesture.with_untracked(pans)) {
-            camera.throw(velocity);
         }
     }
 
@@ -506,11 +493,11 @@ impl CanvasState {
         };
         self.note_pointer(world, press.pointer);
         let modifiers = press.modifiers;
-        self.settle_finger(press);
+        self.settle_finger();
         match self.gesture.get_untracked() {
-            Some(Gesture::Pan { grabbed }) => {
+            Some(Gesture::Pan) => {
                 if let Some(camera) = self.camera {
-                    camera.drag(grabbed, press.pos);
+                    camera.drag(press);
                 }
                 return;
             }
@@ -583,7 +570,7 @@ impl CanvasState {
                 }
             }
             // The board carries a move (`lift_move`).
-            Gesture::Move { .. } | Gesture::Finger { .. } | Gesture::Pan { .. } => {}
+            Gesture::Move { .. } | Gesture::Finger { .. } | Gesture::Pan => {}
             Gesture::Bend { current, grab, .. } => {
                 *current = CanvasPoint::new(world.x + grab.x, world.y + grab.y);
             }

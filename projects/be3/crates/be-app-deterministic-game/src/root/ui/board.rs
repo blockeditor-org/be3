@@ -33,10 +33,11 @@ const HOVERED: Color32 = Color32::from_rgba_unmultiplied(20, 85, 30, 70);
 
 struct Press {
     start: Pos2,
-    last: Pos2,
     spot: Option<Spot>,
     carried: bool,
     panning: bool,
+    /// Whether it only stopped the table as that ran on.
+    caught: bool,
 }
 
 /// A piece or card carried from its spot.
@@ -224,12 +225,14 @@ pub(crate) fn Stage(
 
     let press = store(RefCell::new(None::<Press>));
     let on_press = move |pointer: PointerPress| {
+        let caught = camera.thrown();
+        camera.grab(pointer);
         *press.value().borrow_mut() = Some(Press {
             start: pointer.pos,
-            last: pointer.pos,
-            spot: hit(pointer.pos),
+            spot: hit(pointer.pos).filter(|_| !caught),
             carried: false,
             panning: false,
+            caught,
         });
     };
     // A press on a piece that can move lifts it; any other press goes on as a pan. The
@@ -269,20 +272,16 @@ pub(crate) fn Stage(
         let Some(state) = held.as_mut() else {
             return;
         };
-        let delta = pointer.pos - state.last;
-        state.last = pointer.pos;
-        if state.panning {
-            camera.pan(delta);
-        } else if !in_bar(state.start) {
+        if state.panning || !in_bar(state.start) {
             state.panning = true;
-            camera.pan(pointer.pos - state.start);
+            camera.drag(pointer);
         }
     };
     let on_click_at = move |pointer: PointerPress| {
         let state = press.value().borrow_mut().take();
         annotations.set(Vec::new());
         match state {
-            Some(state) if state.carried || state.panning => {}
+            Some(state) if state.carried || state.panning || state.caught => {}
             _ => match hit(pointer.pos) {
                 Some(spot) => play.click(spot),
                 None => play.cancel(),
@@ -395,6 +394,7 @@ pub(crate) fn Stage(
             .drag(
                 beui::styled::Drag::new()
                     .on_drag(on_drag)
+                    .on_drag_end(move |end: DragEnd| camera.throw(end))
                     .press(press.on_pressed_change(on_active_change)),
             )
             .focusable(true)

@@ -1,6 +1,7 @@
 use std::cell::Cell;
 
 use crate::bleed::{self, Bleed};
+use crate::drag::DragEnd;
 use crate::gestures;
 use accesskit::{Node, Role};
 use be_lib_motion::rubber_band::MINIMUM_VELOCITY;
@@ -15,7 +16,8 @@ use beui_view::types::CanvasView;
 use beui_view::types::region::Area;
 use beui_view::types::{
     CursorIcon, FingerClaim, Key, KeyAt, KeyEvent, KeyPhase, KeyPress, KeyReveal, PointerButton,
-    PointerId, PointerInput, PointerStage, Presses, ScrollGesture, Sides, ZoomGesture,
+    PointerId, PointerInput, PointerPress, PointerStage, Presses, ScrollGesture, Sides,
+    TOUCH_DRAG_THRESHOLD, ZoomGesture,
 };
 use beui_view::types::{Pos2, Rect, Vec2, pos2};
 
@@ -94,6 +96,16 @@ impl PanZoomView {
     }
 }
 
+/// What a press on a camera's world took hold of (`Camera::grab`).
+#[derive(Clone, Copy)]
+struct Grabbed {
+    /// Where in the window it landed.
+    landed: Pos2,
+    /// The point of the world, from its origin: where it is seen from changes on the way.
+    world: [f64; 2],
+    dragged: bool,
+}
+
 /// A camera let go of as it was dragged: how it runs on, and which way.
 type Throw = (Fling, Vec2);
 
@@ -106,7 +118,8 @@ type Way = (Glide, [f64; 2]);
 /// float over that.
 ///
 /// A command (`zoom`, `zoom_to`, `fit`) is glided to and goes on from where the one before goes;
-/// `pan`, `reveal` and `keep` move it at once, and `drag` and `throw` as a finger that drags it does.
+/// `pan`, `reveal` and `keep` move it at once, and `grab`, `drag` and `throw` as what is pressed on
+/// it does.
 ///
 /// A world with more to it than an `f32` tells apart (a map) is seen from a point beside where the
 /// camera looks (`anchored`): what the camera says and takes is from there, all but its fit.
@@ -118,6 +131,7 @@ pub struct Camera {
     target: Memo<PanZoomView>,
     glide: Signal<Option<Way>>,
     thrown: Signal<Option<Throw>>,
+    grabbed: StoredCell<Option<Grabbed>>,
     /// How large its fit may be, and it with that, of 100%.
     fits_to: Signal<f32>,
     /// The scale that is 100%.
@@ -226,6 +240,7 @@ impl Camera {
             target,
             glide,
             thrown,
+            grabbed: StoredCell::new(None),
             fits_to,
             full,
             fulls,
@@ -347,16 +362,43 @@ impl Camera {
         }
     }
 
-    /// Pans so that `grabbed`, a point of the world, shows at `at` of the window, where what dragged
-    /// it there is now.
-    pub fn drag(self, grabbed: Pos2, at: Pos2) {
-        self.pan(self.local(at) - self.camera().to_screen(grabbed));
+    /// Notes where in the world `press` is, for `drag` to keep under it.
+    pub fn grab(self, press: PointerPress) {
+        self.grabbed.set(Some(Grabbed {
+            landed: press.pos,
+            world: self.found(press.pos),
+            dragged: false,
+        }));
     }
 
-    /// Lets go of it as it was dragged at `velocity`, in points of the window a second: it runs on
-    /// and slows to a stop, unless something moves it before.
-    pub fn throw(self, velocity: Vec2) {
-        let velocity = velocity / self.placed().1.max(f32::EPSILON);
+    /// Pans so that what `grab` noted is under `press`.
+    pub fn drag(self, press: PointerPress) {
+        let Some(mut grabbed) = self.grabbed.get() else {
+            return;
+        };
+        if !grabbed.dragged {
+            grabbed.dragged = true;
+            if press.touch {
+                // It goes on from where it began to drag, not from where it landed, so nothing jumps.
+                let moved = press.pos - grabbed.landed;
+                let still = moved * (TOUCH_DRAG_THRESHOLD / moved.length()).min(1.0);
+                grabbed.world = self.found(grabbed.landed + still);
+            }
+            self.grabbed.set(Some(grabbed));
+        }
+        let middle = middle(self.size.get_untracked());
+        let shown = self.shown.get_untracked().about(middle, grabbed.world);
+        self.pan(self.local(press.pos) - shown.origin);
+    }
+
+    /// Lets go of it as it was dragged (`drag`): it runs on from a finger and slows to a stop,
+    /// unless something moves it before. A mouse or a pen leaves it where it is.
+    pub fn throw(self, end: DragEnd) {
+        let dragged = self.grabbed.take().is_some_and(|grabbed| grabbed.dragged);
+        if !dragged || end.cancelled || !end.press.touch {
+            return;
+        }
+        let velocity = end.velocity / self.placed().1.max(f32::EPSILON);
         let speed = velocity.length();
         let Some(fling) = Fling::new(speed).filter(|_| speed >= MINIMUM_VELOCITY) else {
             return;
@@ -454,6 +496,12 @@ impl Camera {
         clear_of(size, self.covered.get_untracked()).center() - middle(size)
     }
 
+    /// The point of the world, from its origin, that shows at `point` of the window.
+    fn found(self, point: Pos2) -> [f64; 2] {
+        let about = self.local(point) - middle(self.size.get_untracked());
+        self.shown.get_untracked().panned(-about).center
+    }
+
     fn camera(self) -> CanvasView {
         self.view
             .get_untracked()
@@ -541,8 +589,8 @@ fn space_held() -> ReadSignal<bool> {
 /// finger dragged beside a still one is its holder's instead (`gestures::secondary_drag`), until the
 /// other moves too.
 ///
-/// A drag of what holds nothing to drag is the caller's, who pans by it with `Camera::drag` and lets
-/// go with `Camera::throw`.
+/// A drag of what holds nothing to drag is the caller's, who hands it to `Camera::grab` as it
+/// is pressed, to `Camera::drag` as it moves and to `Camera::throw` as it ends.
 ///
 /// Focused, it answers the keys of `Camera::key` and keeps them from any scroll around it. One in
 /// something with keys of its own isn't `focusable`: a press on it leaves the keyboard with that,

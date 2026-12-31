@@ -32,10 +32,11 @@ of the host is in a pan: no message, no other app's frame.
   comes, goes, folds or is carried moves nothing the person put where it is, while a fitted
   world follows it. The dock says what its bars cover (`provide_covers`).
 - **A plain drag is the content's**: an `Interactive` within says what it takes, and pans
-  with `camera.pan(by)` where the press was on nothing (the map, the PDF's page, a game's table).
-  `camera.drag(grabbed, at)` keeps the point of the world grabbed under the pointer, and
-  `camera.throw(velocity)`, with a `DragEnd`'s, has it run on as it is let go of (a finger's pan
-  of the canvas).
+  where the press was on nothing (the map, the PDF's page, a game's table, the canvas) by handing
+  the camera its press: `camera.grab(press)` as it lands, `camera.drag(press)` as it moves, which
+  keeps the point grabbed under it, and `camera.throw(end)` as it ends, which has it run on from
+  a finger. A finger that lands while it runs (`camera.thrown()`) only stops it, so it picks
+  nothing there.
 - **A fit of another kind** ("the whole world" of a map that opens on a region) is
   `editor.fit_with(..)` after it.
 - **A world wider than an `f32` tells points apart in** has `anchored(at)` say a point near
