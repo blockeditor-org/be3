@@ -1,0 +1,79 @@
+// Makes random edits. After each one, updates the stored build and compares it with a build from nothing.
+//   node test/edits.ts SEED EDITS [pig|basics|proofs]
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import vm from 'node:vm'
+import { outputs, recover, write } from '../src/build.ts'
+import { differences, open } from '../src/cli.ts'
+import { RunProblem } from '../src/core.ts'
+import type { Compiler } from '../src/facts.ts'
+import { plain } from '../src/link.ts'
+
+let seed = Number(process.argv[2] ?? 1) * 7919 + 1
+const random = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
+const pick = <T>(xs: T[]): T => xs[random(xs.length)]
+const from = path.join(import.meta.dirname, '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), which = process.argv[4] ?? 'pig', files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'runtime.js'] : [which + '.cvl']
+for (const f of files) fs.copyFileSync(path.join(from, f), path.join(dir, f))
+const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8'), main = path.join(dir, files[0])
+let count = 0
+const edits: Record<string, (s: string, f: string) => string> = {
+  number: s => { const all = [...s.matchAll(/\b\d+\b/g)]; if (!all.length) return s; const m = pick(all); return s.slice(0, m.index) + random(120) + s.slice(m.index! + m[0].length) },
+  comment: s => { const l = s.split('\n'); l.splice(random(l.length), 0, '// note ' + ++count); return l.join('\n') },
+  blank: s => { const l = s.split('\n'); l.splice(random(l.length), 0, ''); return l.join('\n') },
+  words: s => { const all = [...s.matchAll(/"([a-zA-Z ]{4,})"/g)]; if (!all.length) return s; const m = pick(all); return s.slice(0, m.index) + `"${m[1]}${pick([' now', ' again and again and again', ''])}"` + s.slice(m.index! + m[0].length) },
+  deleteLine: s => { const l = s.split('\n'); l.splice(random(l.length), 1); return l.join('\n') },
+  swapLines: s => { const l = s.split('\n'), i = random(l.length - 1); [l[i], l[i + 1]] = [l[i + 1], l[i]]; return l.join('\n') },
+  deleteWord: s => { const all = [...s.matchAll(/[A-Za-z]+/g)], m = pick(all); return s.slice(0, m.index) + s.slice(m.index! + m[0].length) },
+  copyWord: s => { const all = [...s.matchAll(/[A-Za-z]+/g)], m = pick(all), n = pick(all); return s.slice(0, m.index) + n[0] + s.slice(m.index! + m[0].length) },
+  moveDefinition: s => { const p = s.split(/\n(?=\w[^\n]*:)/); if (p.length < 3) return s; const [x] = p.splice(1 + random(p.length - 1), 1); p.splice(1 + random(p.length), 0, x.endsWith('\n') ? x : x + '\n'); return p.join('\n') },
+  add: (s, f) => f !== 'pig.cvl' ? s : (n => s.replace(/\n {4}takeTurn\(\)/, `\n    takeTurn()\n    extra${n}()`) + `\nextra${n} "do extra thing ${n}" := () {\n${'  score += 1\n'.repeat(1 + random(6))}}\n`)(++count),
+  grow: (s, f) => f !== 'pig.cvl' ? s : s.replace(/\n {2}turnTotal = 0/, '\n  turnTotal = 0' + '\n  score += 0'.repeat(random(12))),
+  circle: (s, f) => f !== 'pig.cvl' ? s : s.includes('ping :=') ? s.replace(/\nping := [^]*?\n}\n/, '\n') : s + '\nping := () {\n  pong()\n}\n\npong := () {\n  ping()\n}\n',
+  compiler: (s, f) => f !== 'dice-js.cvl' ? s : s.replace(/ >= \\\(| > \\\(/, m => m === ' >= \\(' ? ' > \\(' : ' >= \\('),
+}
+const last: Record<string, string> = {}; let good = 0, wrong = 0, bytes = 0, sizes = 0, ms = 0, redone = 0, facts = 0, played = 0
+const total = Number(process.argv[3] ?? 60)
+for (let e = 0; e < total; e++) {
+  const broken = Object.keys(last), f = broken.length ? broken[0] : pick(files.slice(0, 4)), kind = broken.length ? 'undo' : pick(Object.keys(edits)), was = read(f)
+  if (kind === 'undo') { fs.writeFileSync(path.join(dir, f), last[f]); delete last[f] } else fs.writeFileSync(path.join(dir, f), edits[kind](was, f))
+  const t = performance.now(), a = open(main); recover(a.c)
+  const all = (c: Compiler, mod: string) => { if (which !== 'pig') return { outs: [], errs: [] }; try { return outputs(c, mod) } catch (x) { if (x instanceof RunProblem) return { outs: [], errs: [{ g: mod + '#build', id: 0, message: x.message, notes: [] }] }; throw x } }
+  const errs = a.c.problems(a.mod), built = errs.length ? null : all(a.c, a.mod)
+  if (built && !built.errs.length) { const w = write(a.c, built.outs); bytes += w.reduce((n, x) => n + x.bytes, 0); sizes += w.reduce((n, x) => n + x.size, 0); good++ } else a.c.store.save()
+  ms += performance.now() - t; redone += a.c.store.ran.length
+  const b = open(main, true), errs2 = b.c.problems(b.mod), built2 = errs2.length ? null : all(b.c, b.mod); facts += b.c.store.facts.size
+  const bad = differences(a.c, b.c); let silent = false
+  const text = (es: any[] | undefined) => JSON.stringify(es ?? null)
+  if (text(errs) !== text(errs2)) bad.push('mistakes')
+  if (text(built?.errs) !== text(built2?.errs)) bad.push('target mistakes')
+  if (built && !built.errs.length) built.outs.forEach((o, i) => {
+    if (plain(o.pieces, o.fixed) !== plain(built2!.outs[i].pieces, o.fixed)) bad.push(o.path)
+    const link = a.c.store.meta('link ' + o.path), file = fs.readFileSync(path.join(dir, o.path)), name = (r: string) => o.fixed ? String(link.names[r]) : 'f_' + String(link.names[r]).padStart(6, '0')
+    let covered = 0
+    for (const s of [...link.slots].sort((x: any, y: any) => x.off - y.off)) {
+      if (s.off !== covered) bad.push(o.path + ' has a gap'); covered = s.off + s.cap
+      const p = o.pieces.find(p => p.key === s.key), want = p ? p.chunk.map(x => typeof x === 'string' ? x : name(x.r)).join('') : ''
+      if (file.subarray(s.off, s.off + s.cap).toString() !== want + o.padding.repeat(s.cap - Buffer.byteLength(want))) bad.push(`${o.path} is wrong at ${s.key}`)
+    }
+    if (covered !== file.length) bad.push(o.path + ' has the wrong size')
+    if (o.path.endsWith('.js')) {
+      const rel = path.join(dir, 'fresh.js'); fs.writeFileSync(rel, plain(o.pieces, o.fixed))
+      const go = (f: string) => {                                     // stops after 3000 lines, or when a loop does nothing at all
+        const out: string[] = []; let cut = false; const later: (() => void)[] = [], stop = new Error('stop')
+        const box = { console: { log: (x: string) => { out.push(x); if (out.length > 3000) throw stop } }, process: { argv: ['', '', '7'], getBuiltinModule: () => null, exit: () => { throw stop } }, setImmediate: (g: () => void) => later.push(g) }
+        try { vm.createContext(box); vm.runInContext(fs.readFileSync(f, 'utf8'), box, { timeout: 300 }); (box as any).later = () => later.forEach(g => g()); vm.runInContext('later()', box, { timeout: 300 }) } catch (x: any) { if (x.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') cut = true; else if (x !== stop) out.push(x.name) }
+        return { cut, text: out.join('\n').replace(/f_\d+/g, 'f') }      // a function's own source shows its name
+      }
+      const x = go(path.join(dir, o.path)), y = go(rel); if (x.cut || y.cut || !x.text) silent = true; else played++
+      // How far a game got when its time ran out depends on the machine, so only what both printed is compared then.
+      if (x.cut || y.cut ? !x.text.startsWith(y.text) && !y.text.startsWith(x.text) : x.text !== y.text) { bad.push('the patched game plays differently'); if (process.env.SHOW) { console.log('--- patched\n' + x.text.slice(0, 300) + '\n--- fresh\n' + y.text.slice(0, 300)); console.log(file.toString().replace(/ +/g, ' ').slice(-1500)) } }
+    }
+  })
+  a.c.store.save(); a.c.store.close(); b.c.store.close()
+  // A mistake is undone by the next edit, and so is a game that says nothing or never ends, which would show little from then on.
+  if ((errs.length || built?.errs.length || silent) && kind !== 'undo') last[f] = was
+  if (bad.length) { wrong++; console.log(`edit ${e} (${kind} ${f}): ${bad.length} differ: ${bad.slice(0, 4).join(', ')}`); if (wrong > 4) break }
+}
+console.log(`${which}, seed ${process.argv[2] ?? 1}: ${total} edits, ${good} built, ${wrong} wrong, ${played} played to the end. Average ${(ms / total).toFixed(0)} ms, ${(redone / total).toFixed(0)} of ${(facts / total).toFixed(0)} facts redone, ${(bytes / Math.max(1, good)).toFixed(0)} of ${(sizes / Math.max(1, good)).toFixed(0)} bytes written`)
+process.exitCode = wrong ? 1 : 0

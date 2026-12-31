@@ -298,7 +298,6 @@ members = [
     "projects/be3/crates/tabletop-rules-connect-four",
     "projects/be3/crates/tabletop-rules-crazy-8s",
     "projects/be3/crates/tabletop-rules-tic-tac-toe",
-    "projects/cvl2/crates/cvl2",
     "projects/monorepo/crates/be-lib-build-record",
     "projects/monorepo/crates/be-lib-crate-pins",
     "projects/monorepo/crates/be-lib-deps",

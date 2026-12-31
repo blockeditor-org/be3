@@ -1,0 +1,66 @@
+// What a target is, and the tree it is given.
+
+(Bool, Integer, List, Never, Text, Type, enum, struct, type) := #import("std")
+
+Reference := struct(name: Text, title: Text, key: Text)
+
+Local := struct(name: Text, title: Text, id: Integer)
+
+Node := (Op: Type) Type :: enum(
+  local: (Local) Node(Op)
+  integer: (Integer) Node(Op)
+  text: (Text) Node(Op)
+  .unit
+  use: (Reference) Node(Op)
+  call: (function: Reference, arguments: List(Node(Op))) Node(Op)
+  emit: (instruction: Op, operands: List(Node(Op))) Node(Op)
+  steps: (List(Node(Op))) Node(Op)
+  let: (name: Local, value: Node(Op)) Node(Op)
+  block: (parameters: List(Local), body: Node(Op)) Node(Op)
+  exit: (label: Local, body: Node(Op)) Node(Op)
+  leave: (label: Local, value: Node(Op)) Node(Op)
+)
+
+Function := (Op: Type) Type :: struct(
+  self: Reference
+  isFunction: Bool
+  parameters: List(Local)
+  returns: Bool
+  body: Node(Op)
+)
+
+Part := enum(text: (Text) Part, reference: (Reference) Part)
+
+// A piece of output. References are filled in by the linker.
+Chunk := type(
+  struct(parts: List(Part))
+  text: (text: Text) Chunk :: Chunk((.text(text)))
+  joined: (chunks: List(Chunk)) Chunk :: Chunk(chunks.fold((), (all, chunk) all + chunk.parts))
+  between: (chunks: List(Chunk), separator: Chunk) Chunk :: {
+    parts := chunks.numbered((chunk, i) if(i == 0) { chunk.parts } else { separator.parts + chunk.parts })
+    Chunk(parts.fold((), (all, more) all + more))
+  }
+)
+
+ref := (reference: Reference) Chunk :: Chunk((.reference(reference)))
+
+Order := enum(.any, .fixed)
+
+// The padding fills the spare room after each piece. Pieces in any order can move; the others stay in a row.
+slots := struct(padding: Text, order: Order)
+
+Target := (Op: Type) Type :: struct(
+  unit: (Function(Op)) Chunk
+  layout: slots
+  first: Chunk = ""
+  last: (Reference) Chunk = (_) ""
+)
+
+Output := struct(path: Text)
+
+// Used in `build`. The target and the definition to start from have to be named directly.
+output := (Op: Type = _, Main: Type = _, path: Text, target: Target(Op), main: Main) Output :: Output(path)
+
+error := (Op: Type = _, node: Node(Op), message: Text) Never :: #failAt(node, message)
+
+(if) := #import("std")

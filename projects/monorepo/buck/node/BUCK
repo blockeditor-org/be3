@@ -1,0 +1,5 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+
+# The package of projects/monorepo/buck/node's rules (defs.bzl).
+
+package_fix()

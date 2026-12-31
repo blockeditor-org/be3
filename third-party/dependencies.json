@@ -176,7 +176,7 @@
     "version": "15.5"
   },
   "node": {
-    "about": "Node, which the browser tests run Playwright on (projects/monorepo/buck/tools).",
+    "about": "Node, which the browser tests run Playwright on, and projects/monorepo/buck/node's programs (projects/monorepo/buck/tools).",
     "check": {
       "node": "22"
     },
