@@ -880,9 +880,6 @@ impl EditorSession {
         // docks).
         frame.loading |= self.opening();
         self.asks.append(&mut frame.asks);
-        if let Some(delay) = self.host.take_frame_request(view) {
-            frame.repaint_after = Some(frame.repaint_after.map_or(delay, |held| held.min(delay)));
-        }
         let (mut placed, mut occluders) = self.host.end_view(view);
         if let Some(anchored) = self.views.get(&view).and_then(|state| state.anchored) {
             let from = anchored.rect.min.to_vec2();

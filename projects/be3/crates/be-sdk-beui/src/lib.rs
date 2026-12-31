@@ -20,7 +20,6 @@ mod drags;
 mod editor;
 mod export;
 mod file_replace;
-mod fitting;
 pub mod headless;
 mod instance;
 mod layered_settings;
@@ -51,7 +50,6 @@ pub use editor::{
 };
 pub use export::{ExportSettings, Exporter, ExporterOf, Made};
 pub use file_replace::ContentFileReplace;
-pub use fitting::Fitting;
 pub use instance::BeuiApp;
 pub use layered_settings::{
     ChangesToast, LayeredSettings, LayeredSettingsRow, SettingHandle, SettingsChanges,

@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use be_lib_geometry::{CanvasView, Rect, Vec2};
+use be_lib_geometry::{Rect, Vec2};
 use be_sdk_api::FrameChrome;
 
 use super::Editor;
@@ -19,10 +19,7 @@ pub(crate) enum ShownValue {
     OnCanvas,
     OnPhone,
     Placed,
-    Canvas,
-    CanvasRect,
     World,
-    Scale,
     InPlace,
     PixelsPerPoint,
     Visible,
@@ -40,10 +37,7 @@ pub(super) struct ShownEditor {
     pub(super) on_canvas: Shown<bool>,
     pub(super) on_phone: Shown<bool>,
     pub(super) placed: Shown<Rect>,
-    pub(super) canvas: Shown<Option<CanvasView>>,
-    pub(super) canvas_rect: Shown<Rect>,
     pub(super) world: Shown<Option<Vec2>>,
-    pub(super) scale: Shown<f32>,
     pub(super) in_place: Shown<bool>,
     pub(super) pixels_per_point: Shown<f32>,
     pub(super) visible: Shown<bool>,
@@ -62,10 +56,6 @@ impl<T: Copy + PartialEq + 'static> Shown<T> {
             subject: Subject::Shown(subject),
             value: Rc::new(Cell::new(value)),
         }
-    }
-
-    pub(super) fn get(&self) -> T {
-        self.value.get()
     }
 
     /// Sets it, which the next `ShownEditor::tell` tells if it changed.
@@ -93,10 +83,7 @@ impl ShownEditor {
             on_canvas: Shown::new(told, ShownValue::OnCanvas, false),
             on_phone: Shown::new(told, ShownValue::OnPhone, false),
             placed: Shown::new(told, ShownValue::Placed, Rect::ZERO),
-            canvas: Shown::new(told, ShownValue::Canvas, None),
-            canvas_rect: Shown::new(told, ShownValue::CanvasRect, Rect::ZERO),
             world: Shown::new(told, ShownValue::World, None),
-            scale: Shown::new(told, ShownValue::Scale, 1.0),
             in_place: Shown::new(told, ShownValue::InPlace, false),
             pixels_per_point: Shown::new(told, ShownValue::PixelsPerPoint, 1.0),
             visible: Shown::new(told, ShownValue::Visible, false),
@@ -169,26 +156,9 @@ impl Editor {
         self.state().shown.pixels_per_point.live()
     }
 
-    /// The host's camera in the points of the editor's canvas (`place_canvas`). Until the canvas is
-    /// first laid out it is taken to be at the frame's corner.
-    pub fn canvas(&self) -> Live<Option<CanvasView>> {
-        self.state().shown.canvas.live()
-    }
-
-    /// Where the editor's canvas is laid out: the corner to take off a point the pointer gives to
-    /// have it in `canvas()`'s points. The two change together, so they never disagree for a
-    /// frame. It is `Rect::ZERO` until the canvas is first laid out.
-    pub fn canvas_rect(&self) -> Live<Rect> {
-        self.state().shown.canvas_rect.live()
-    }
-
     /// The size of the world the host's camera shows, none without one.
     pub fn world(&self) -> Live<Option<Vec2>> {
         self.state().shown.world.live()
-    }
-
-    pub fn scale(&self) -> Live<f32> {
-        self.state().shown.scale.live()
     }
 
     /// Whether it shows where another editor placed it, with no camera of its own: `world()` is

@@ -1111,11 +1111,6 @@ enum Failure
   2 Unavailable
   3 Failed
 
-enum FitArea
-  1 World
-  2 Centre
-  3 Rect
-
 struct Focus
   1 block_id
   2 block_type
@@ -2651,8 +2646,8 @@ enum ViewAnchor
 enum ViewChange
   1 Pan
   2 Zoom
-  3 KeepFitted
-  4 Fit
+  3 retired KeepFitted
+  4 retired Fit
   5 PanDrag
   6 Show
 

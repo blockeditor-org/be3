@@ -1,6 +1,6 @@
 # Canvas
 
-The infinite canvas is a 2D vector and raster editor. Its camera is the host's
+The infinite canvas is a 2D vector and raster editor. Its camera is its own
 (projects/be3/guides/pan_and_zoom.md). Like every format, its format is
 not frozen (projects/be3/guides/frozen_formats.md). projects/be3/plans/deferred/canvas.md has the work left.
 
@@ -319,8 +319,8 @@ like any other, so peers preview it from their replicas, as they do a resize.
   long press opens the context menu.
 - Web: the pen tool keeps every coalesced sample and draws the predicted tail
   without storing it (`beui-platform-web`).
-- Wheels, trackpads and two-finger pans move the host's camera; the canvas
-  handles none of them.
+- Wheels, trackpads and two fingers move the camera through `PanZoom`; the canvas
+  handles none of them, and hands `camera.key` the keys it has no use for.
 
 ## Export
 

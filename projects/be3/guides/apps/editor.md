@@ -119,7 +119,7 @@ stacks (`DockMode::Stacked`): one screen at a time, filling the window, with the
 dock's stacked bar floating over its top. The app's view is as large as the
 window and is offered what the bar covers as insets
 (projects/be3/guides/beui/core.md, Insets): a `Scroll` and a `TextArea` that
-reach the top run on beneath the bar and rest clear of it, a canvas in a `Bleed`
+reach the top run on beneath the bar and rest clear of it, a `PanZoom`
 does too (projects/be3/guides/pan_and_zoom.md), and everything else is laid out
 below it, so an editor writes nothing for it. An editor's own dock keeps its stage and gathers every other pane's tabs
 into one foldable pane below it (beside it when wider than tall), so an editor
@@ -140,12 +140,9 @@ every editor hears as the shell says it, `Shell::set_phone_layout`).
 
 An editor whose content is a world to pan and zoom makes a camera of its own,
 `editor.camera(Camera::new(fit))`, and shows the world in a `PanZoom`
-(projects/be3/guides/pan_and_zoom.md, A camera of the editor's own; the map, the games, the PDF).
+(projects/be3/guides/pan_and_zoom.md: the canvas, the map, the games, the PDF).
 The frame then has the zoom actions and `ZoomBar`, and keeps where the person moved it. The host has
 no part in it, and the manifest says nothing of it.
-
-`capabilities.pan_and_zoom` is for an editor whose camera the host still owns, which is the
-infinite canvas alone (the same guide, What the editor is given and asks for).
 
 A `Canvas` places items; it does not transform them, so text inside keeps its
 size. An editor whose content should grow with the zoom sizes its text by the

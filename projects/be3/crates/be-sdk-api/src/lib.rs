@@ -2846,14 +2846,6 @@ pub mod shell_types {
         Failed(String),
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum FitArea {
-        World,
-        Centre,
-        Rect(be_lib_geometry::Rect),
-    }
-
     /// What an editor asks its camera to show: the world's point `world` at `at` in the
     /// editor's points, at `scale`, or as near it as the camera zooms, or at the scale it has.
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
@@ -2870,8 +2862,6 @@ pub mod shell_types {
         Pan(be_lib_geometry::Vec2),
         Zoom(f32),
         Show(ViewTarget),
-        KeepFitted(Option<FitArea>),
-        Fit,
         PanDrag,
     }
 
@@ -5552,7 +5542,7 @@ pub use host_services::{
 pub use shell_types::ChildStatus;
 pub use shell_types::{
     ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DragEnd,
-    DropAction, EditorDescriptor, ExporterDescriptor, FitArea, PreviewImage, ShellDialog, Stopped,
+    DropAction, EditorDescriptor, ExporterDescriptor, PreviewImage, ShellDialog, Stopped,
     TemplateDescriptor, ViewChange, ViewTarget,
 };
 pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu};
@@ -6291,21 +6281,6 @@ impl Insets {
             right: kept(around.right, short.right),
             bottom: kept(around.bottom, short.bottom),
         }
-    }
-}
-
-impl FitArea {
-    pub fn fit(self, world: Vec2, room: Vec2) -> (f32, Pos2) {
-        let area = match self {
-            Self::World => Rect::from_min_size(Pos2::ZERO, world),
-            Self::Centre => Rect::from_min_size(Pos2::ZERO + world * 0.5, Vec2::ZERO),
-            Self::Rect(rect) => rect,
-        };
-        let size = area.size();
-        let scale = (room.x.max(1.0) / size.x.max(f32::EPSILON))
-            .min(room.y.max(1.0) / size.y.max(f32::EPSILON))
-            .min(1.0);
-        (scale, area.center())
     }
 }
 

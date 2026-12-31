@@ -9,10 +9,10 @@ use be_sdk_api::ops::Started;
 use be_sdk_api::shell_types::{ActionRun, ChildCreation, ShellMessage};
 use be_sdk_api::shell_types::{DialogRequest, DragEnd, EditorEvent, SurfaceEvent};
 use be_sdk_api::{
-    AppInput, BlockTypeDescriptor, Catalog, ChildId, EditorContext, EditorState, FitArea,
-    FrameChrome, FrameReport, HelloAccepted, InputBatch, LayoutCommit, MenuEntry, OpenArtifact,
-    OpenBlock, OpenCreation, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput,
-    TopBar, View, ViewId, ViewTarget, ViewportMetrics,
+    AppInput, BlockTypeDescriptor, Catalog, ChildId, EditorContext, EditorState, FrameChrome,
+    FrameReport, HelloAccepted, InputBatch, LayoutCommit, MenuEntry, OpenArtifact, OpenBlock,
+    OpenCreation, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, TopBar, View,
+    ViewId, ViewportMetrics,
 };
 use be_sdk_api::{Opening, OpeningKind};
 use be_sdk_app_host::{
@@ -28,7 +28,7 @@ use be_sdk_beui::testing::ShownPresence;
 use be_sdk_beui::toolkit::Toolkit;
 use be_sdk_beui::{
     AppEditor, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, EditorInstanceId, Occluder,
-    OwnedEditor, PeerPresence, ViewChange,
+    OwnedEditor, PeerPresence,
 };
 use be_wasm_sandbox_api::held::embed::Call as HeldCall;
 use beui::native::Document;
@@ -65,10 +65,6 @@ mod desk;
 
 const SIZE: Vec2 = Vec2::new(800.0, 600.0);
 const HOST_ROUNDS: usize = 8;
-const MINIMUM_ZOOM: f32 = 1.0 / 64.0;
-/// The deepest the host zooms an editor whose manifest names no `max_zoom`, as be-host does.
-const MAXIMUM_ZOOM: f32 = 32.0;
-
 /// The grant the app holds the editor by.
 const GRANT: &str = "editor";
 
@@ -160,9 +156,6 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     /// The last frame left some of its input to the next.
     input_waiting: bool,
     recording: Recording,
-    viewport: Option<Viewport>,
-    /// The deepest the viewport zooms: the `max_zoom` the app's manifest gives the editor.
-    max_zoom: f32,
     children: Vec<ChildPlacement>,
     /// The highest `keyboard-ask` a child placed carried, as `take_keyboard_asks` last read.
     keyboard_ask: u64,
@@ -523,8 +516,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             input_waiting: false,
             recording: Recording::default(),
             insets: Default::default(),
-            viewport: None,
-            max_zoom: max_zoom::<A>(),
             children: Vec::new(),
             keyboard_ask: 0,
             views_children: Vec::new(),
@@ -634,15 +625,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 effects: Default::default(),
             }]
         })
-    }
-
-    /// Hands the editor the part of its world the host's camera shows, with its screen asked
-    /// for again: what goes to it next, held for the frame it comes with.
-    fn reframed(&mut self, view: be_sdk_api::ViewFrame) -> Inbound {
-        self.shown.view_frame = Some(view);
-        let screens = self.screens();
-        self.wire.send([AppCall::Screens(screens)]);
-        Inbound::Frames(self.outbound())
     }
 
     pub fn block_id(&self) -> Option<Uuid> {
@@ -906,50 +888,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.surface(SurfaceEvent::ChildDetails(child));
     }
 
-    pub fn set_view(&mut self, view: Rect, scale: f32) {
-        let rect = self.rect();
-        let band = self.band(rect);
-        if let Some(viewport) = &mut self.viewport {
-            viewport.show(view, scale, band, rect.min);
-        }
-        let reframed = self.reframed(camera_view(view, scale));
-        self.inbox.push(reframed);
-    }
-
-    /// Shows the editor at `place` of its placer's frame, at the scale the size it told fits there,
-    /// as a root does a child with no frame of its own: taking that frame, giving it on to a child of
-    /// its own or having no part in it, as `chrome` says.
-    pub fn place_in(&mut self, place: Rect, chrome: FrameChrome) {
-        self.frame = Some(be_sdk_api::FrameSpec {
-            chrome,
-            content: (chrome != FrameChrome::None).then_some(place),
-            ..Default::default()
-        });
-        let told = self.intrinsic_size().unwrap_or(place.size());
-        let reframed = self.reframed(be_sdk_api::ViewFrame {
-            view: place,
-            scale: (place.width() / told.x).min(place.height() / told.y),
-            placed: true,
-        });
-        self.inbox.push(reframed);
-    }
-
-    /// Zooms the editor's view about its middle as a pinch does, read with the next frame.
-    pub fn pinch_view(&mut self, factor: f32) {
-        let rect = self.rect();
-        let middle = self.band(rect).center();
-        self.pinch_view_at(factor, middle);
-    }
-
-    fn pinch_view_at(&mut self, factor: f32, at: Pos2) {
-        let at = Pos2::ZERO + (at - self.rect().min);
-        self.viewport
-            .as_mut()
-            .expect("only an editor in a viewport has a view to zoom")
-            .pinches
-            .push((factor, at));
-    }
-
     pub fn drag_block(&mut self, position: Pos2, block_id: Uuid, block_type: Uuid, dropped: bool) {
         self.drag_block_as(
             position,
@@ -1192,29 +1130,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self
     }
 
-    pub fn in_viewport(mut self) -> Self {
-        self.viewport = Some(Viewport::new(self.max_zoom));
-        self.run();
-        self
-    }
-
-    pub fn in_moved_viewport(mut self, zoom: f32, pan: Vec2) -> Self {
-        self.viewport = Some(Viewport {
-            zoom,
-            pan,
-            moved: true,
-            ..Viewport::new(self.max_zoom)
-        });
-        self.run();
-        self
-    }
-
-    /// How many presses the editor gave its host to pan the view with (`Editor::pan_drag`), which
-    /// this only counts: what the pointer does after that is the host's.
-    pub fn pan_drags(&self) -> usize {
-        self.viewport.as_ref().map_or(0, |held| held.pan_drags)
-    }
-
     pub fn wants_another_frame(&self) -> bool {
         self.output.as_ref().is_some_and(|output| {
             self.shown_changed() || output.repaint_after < std::time::Duration::MAX
@@ -1239,12 +1154,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     pub fn occluders(&self) -> &[Occluder] {
         &self.occluders
-    }
-
-    fn band(&self, rect: Rect) -> Rect {
-        self.content_rect()
-            .filter(|content| content.is_positive())
-            .unwrap_or(rect)
     }
 
     pub fn content_rect(&self) -> Option<Rect> {
@@ -1470,16 +1379,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         if !frames.is_empty() {
             inbox.push(Inbound::Frames(frames));
         }
-        let rect = self.rect();
-        let band = self.band(rect);
-        let intrinsic = self.intrinsic_size();
-        if let Some((view, scale)) = self
-            .viewport
-            .as_mut()
-            .and_then(|viewport| viewport.place(band, rect.min, intrinsic))
-        {
-            inbox.push(self.reframed(camera_view(view, scale)));
-        }
         self.clock += FRAME_INTERVAL;
         if !events.is_empty() {
             let now = self.clock.as_micros() as u64;
@@ -1554,19 +1453,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             self.committed(roundtrip(commit, "the app's frame"));
         }
         self.hear();
-        let intrinsic = self.intrinsic_size();
-        let band = self.band(rect);
-        let drawn = self
-            .frame
-            .is_none_or(|frame| frame.chrome == FrameChrome::Drawn);
-        let placed = self.viewport.as_mut().and_then(|viewport| {
-            viewport.settle(&mut self.calls, band, rect.min, intrinsic, drawn);
-            viewport.place(band, rect.min, intrinsic)
-        });
-        if let Some((view, scale)) = placed {
-            let framed = self.reframed(camera_view(view, scale));
-            self.inbox.push(framed);
-        }
     }
 
     fn committed(&mut self, commit: LayoutCommit) {
@@ -2090,13 +1976,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         })
     }
 
-    pub fn take_view_changes(&mut self) -> Vec<ViewChange> {
-        self.take_shell_messages(|call| match call {
-            ShellMessage::ChangeView(change) => Some(*change),
-            _ => None,
-        })
-    }
-
     /// The commands the editor ran of what it placed.
     pub fn take_child_runs(&mut self) -> Vec<ActionRun> {
         self.take_shell_messages(|call| match call {
@@ -2395,17 +2274,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.perform(frames);
     }
 
-    /// Zooms the editor's view as the host does for a pinch on it, without the pinch
-    /// reaching the editor (a `pinch` gesture is the pinch itself).
-    pub fn zoom_view(&mut self, pos: Pos2, factor: f32) {
-        self.steps.push(format!(
-            "drive pinch {} {factor}",
-            Target::point(pos).word(1.0)
-        ));
-        self.pinch_view_at(factor, pos);
-        self.run();
-    }
-
     /// Gives where the device predicts the pointer goes next, painting the frame that takes
     /// it; `in_one_frame` gives it with the samples it follows.
     pub fn predict(&mut self, pos: Pos2) {
@@ -2672,159 +2540,6 @@ fn is_host(manifest: &be_sdk_manifest::ManifestDocument, name: &str) -> bool {
     manifest.hosts.0.iter().any(|(host, _)| host == name)
 }
 
-/// The deepest the host zooms the editor `A`: its manifest's `max_zoom`, or be-host's default.
-/// A root several editors share must be given the same by each.
-fn max_zoom<A: AppEditor>() -> f32 {
-    let manifest =
-        be_sdk_manifest::ManifestDocument::parse(A::MANIFEST).expect("the app's manifest parses");
-    let zooms: Vec<f32> = A::EDITORS
-        .iter()
-        .filter(|editor| !is_host(&manifest, editor))
-        .map(|editor| {
-            let (_, document) = manifest
-                .editors
-                .0
-                .iter()
-                .find(|(name, _)| name == editor)
-                .unwrap_or_else(|| panic!("the app's manifest names no editor {editor:?}"));
-            document
-                .capabilities
-                .max_zoom
-                .map_or(MAXIMUM_ZOOM, |zoom| zoom as f32)
-        })
-        .collect();
-    let Some(&first) = zooms.first() else {
-        // A host component's root, which is never zoomed.
-        return MAXIMUM_ZOOM;
-    };
-    assert!(
-        zooms.iter().all(|zoom| *zoom == first),
-        "the editors {:?} share a root but not a max_zoom",
-        A::EDITORS
-    );
-    first
-}
-
-struct Viewport {
-    zoom: f32,
-    max_zoom: f32,
-    pan: Vec2,
-    moved: bool,
-    /// The pinches read since it last settled, each by how much and about where.
-    pinches: Vec<(f32, Pos2)>,
-    world: Option<Vec2>,
-    fitted: Option<FitArea>,
-    sent: Option<(Rect, f32)>,
-    pan_drags: usize,
-}
-
-impl Viewport {
-    fn new(max_zoom: f32) -> Self {
-        Self {
-            zoom: 1.0,
-            max_zoom,
-            pan: Vec2::ZERO,
-            moved: false,
-            pinches: Vec::new(),
-            world: None,
-            fitted: None,
-            sent: None,
-            pan_drags: 0,
-        }
-    }
-
-    fn show(&mut self, view: Rect, scale: f32, region: Rect, origin: Pos2) {
-        let scale = scale.max(f32::EPSILON);
-        self.zoom = scale;
-        self.pan = view.center() + origin.to_vec2() - region.center();
-        self.world = Some(view.size() / scale);
-        self.moved = true;
-        self.sent = Some((view, scale));
-    }
-
-    fn content(&self, region: Rect, intrinsic: Option<Vec2>) -> Vec2 {
-        self.world.unwrap_or_else(|| {
-            intrinsic
-                .unwrap_or(Vec2::ZERO)
-                .max(region.size())
-                .max(Vec2::new(1.0, 1.0))
-        })
-    }
-
-    fn place(
-        &mut self,
-        region: Rect,
-        origin: Pos2,
-        intrinsic: Option<Vec2>,
-    ) -> Option<(Rect, f32)> {
-        let size = self.content(region, intrinsic) * self.zoom;
-        let center = region.center() + self.pan;
-        let view = Rect::from_min_size(center - size * 0.5, size).translate(-origin.to_vec2());
-        let sent = (view, self.zoom);
-        if self.sent == Some(sent) {
-            return None;
-        }
-        self.sent = Some(sent);
-        Some(sent)
-    }
-
-    fn settle(
-        &mut self,
-        sent: &mut Vec<ShellMessage>,
-        region: Rect,
-        origin: Pos2,
-        intrinsic: Option<Vec2>,
-        drawn: bool,
-    ) {
-        let mut changes = Vec::new();
-        sent.retain(|call| match call {
-            ShellMessage::ChangeView(change) => {
-                changes.push(*change);
-                false
-            }
-            _ => true,
-        });
-        for (factor, at) in std::mem::take(&mut self.pinches) {
-            self.zoom_at(factor, at + origin.to_vec2(), region);
-        }
-        for change in changes {
-            match change {
-                ViewChange::KeepFitted(area) => self.fitted = area,
-                ViewChange::Fit => self.moved = false,
-                ViewChange::Pan(by) => {
-                    self.pan += by;
-                    self.moved = true;
-                }
-                ViewChange::Zoom(factor) => self.zoom_at(factor, region.center(), region),
-                ViewChange::Show(ViewTarget { world, at, scale }) => {
-                    let scale = scale.unwrap_or(self.zoom);
-                    self.zoom = scale.clamp(MINIMUM_ZOOM, self.max_zoom);
-                    self.pan = at - world.to_vec2() * self.zoom
-                        + origin.to_vec2()
-                        + self.content(region, intrinsic) * (self.zoom * 0.5)
-                        - region.center();
-                    self.moved = true;
-                }
-                ViewChange::PanDrag => self.pan_drags += 1,
-            }
-        }
-        if let Some(area) = self.fitted.filter(|_| drawn && !self.moved) {
-            let content = self.content(region, intrinsic);
-            let (scale, centre) = area.fit(content, region.size());
-            self.zoom = scale.clamp(MINIMUM_ZOOM, self.max_zoom);
-            self.pan = (content * 0.5 - centre.to_vec2()) * self.zoom;
-        }
-    }
-
-    fn zoom_at(&mut self, factor: f32, anchor: Pos2, region: Rect) {
-        let zoom = (self.zoom * factor).clamp(MINIMUM_ZOOM, self.max_zoom);
-        let anchor = anchor - region.center();
-        self.pan = anchor - (anchor - self.pan) * (zoom / self.zoom);
-        self.zoom = zoom;
-        self.moved = true;
-    }
-}
-
 fn action_of(view: &be_sdk_api::ViewState, id: &str) -> be_sdk_api::Action {
     let action = view.actions.iter().find(|action| action.id == id);
     action
@@ -2861,14 +2576,5 @@ fn available_status(
         rung: 0,
         unresponsive: false,
         notice: None,
-    }
-}
-
-/// The part of its world an editor is told its host's camera shows.
-fn camera_view(view: Rect, scale: f32) -> be_sdk_api::ViewFrame {
-    be_sdk_api::ViewFrame {
-        view,
-        scale,
-        placed: false,
     }
 }
