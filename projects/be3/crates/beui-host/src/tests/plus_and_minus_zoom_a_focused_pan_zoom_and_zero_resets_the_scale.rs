@@ -32,7 +32,7 @@ fn plus_and_minus_zoom_a_focused_pan_zoom_and_zero_resets_the_scale() {
         .get()
         .expect("it moved");
     assert!((zoomed.scale - 1.25).abs() < 0.001, "{zoomed:?}");
-    assert_eq!(zoomed.center, pos2(0.0, 0.0));
+    assert_eq!(zoomed.center, [0.0, 0.0]);
 
     harness.key(Key::Minus, Modifiers::NONE);
     harness.settle();

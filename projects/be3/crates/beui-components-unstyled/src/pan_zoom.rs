@@ -3,7 +3,7 @@ use std::cell::Cell;
 use crate::bleed::{self, Bleed};
 use crate::gestures;
 use accesskit::{Node, Role};
-use be_lib_motion::zoom::{self, Glide};
+use be_lib_motion::zoom::Glide;
 
 use beui_view::animation::{Animation, create_animation};
 use beui_view::measure::window_scale;
@@ -20,7 +20,6 @@ use beui_view::types::{Pos2, Rect, Vec2, pos2};
 
 pub const MIN_SCALE: f32 = 1.0 / 64.0;
 pub const MAX_SCALE: f32 = 32.0;
-const LIMITS: (f32, f32) = (MIN_SCALE, MAX_SCALE);
 
 const ZOOM_PER_SCROLL_POINT: f32 = 0.002;
 const KEY_STEP: f32 = 40.0;
@@ -33,68 +32,69 @@ const STILL: f32 = 0.01;
 /// over that too, and how large. So a bar that comes, goes or is carried moves nothing.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct PanZoomView {
-    pub center: Pos2,
+    pub center: [f64; 2],
     pub scale: f32,
 }
 
 impl PanZoomView {
-    pub const IDENTITY: Self = Self {
-        center: Pos2::ZERO,
-        scale: 1.0,
-    };
-
-    pub const fn new(center: Pos2, scale: f32) -> Self {
-        Self { center, scale }
+    pub fn new(center: Pos2, scale: f32) -> Self {
+        Self {
+            center: [center.x, center.y].map(f64::from),
+            scale,
+        }
     }
 
     /// The whole of `area` in the middle of a `room` that lies `aside` of the middle, no larger
-    /// than it is.
-    fn fitted(area: Rect, room: Vec2, aside: Vec2) -> Self {
+    /// than `most`.
+    fn fitted(area: Rect, room: Vec2, aside: Vec2, most: f32) -> Self {
         let fits = |room: f32, length: f32| match length > 0.0 && room > 0.0 {
             true => room / length,
             false => 1.0,
         };
         let scale = fits(room.x, area.width())
             .min(fits(room.y, area.height()))
-            .clamp(MIN_SCALE, 1.0);
-        Self::showing(area.center(), aside, scale)
+            .clamp(MIN_SCALE, most);
+        Self::new(area.center(), scale).panned(aside)
     }
 
-    /// `point` of the world `aside` of the middle.
-    fn showing(point: Pos2, aside: Vec2, scale: f32) -> Self {
-        Self::new(point - aside / scale, scale)
-    }
-
+    /// Moved by `by` points of what shows it.
     fn panned(self, by: Vec2) -> Self {
-        Self::new(self.center - by * self.scale.recip(), self.scale)
+        let by = [by.x, by.y].map(|by| f64::from(by) / f64::from(self.scale));
+        Self {
+            center: [self.center[0] - by[0], self.center[1] - by[1]],
+            ..self
+        }
     }
 
     /// Zoomed by `factor`, what shows at `about`, from the middle, staying there.
-    fn zoomed(self, factor: f32, about: Vec2) -> Self {
-        Self::of(zoom::zoomed(
-            self.about(Pos2::ZERO),
-            factor,
-            Pos2::ZERO + about,
-            LIMITS,
-        ))
+    fn zoomed(self, factor: f32, about: Vec2, most: f32) -> Self {
+        let scale = (self.scale * factor).clamp(MIN_SCALE, most);
+        let beside = self.panned(-about);
+        Self { scale, ..beside }.panned(about)
     }
 
-    /// The camera in the points `middle`, the middle of what shows it, is in.
-    fn about(self, middle: Pos2) -> CanvasView {
-        CanvasView::new(
-            pos2(
-                middle.x - self.center.x * self.scale,
-                middle.y - self.center.y * self.scale,
-            ),
-            self.scale,
-        )
+    /// The camera in the points `middle`, the middle of what shows it, is in, over the world as
+    /// seen from `anchor`.
+    fn about(self, middle: Pos2, anchor: [f64; 2]) -> CanvasView {
+        let from = |middle: f32, axis: usize| {
+            let beside = self.center[axis] - anchor[axis];
+            (f64::from(middle) - beside * f64::from(self.scale)) as f32
+        };
+        CanvasView::new(pos2(from(middle.x, 0), from(middle.y, 1)), self.scale)
     }
 
-    /// `camera`, which is about the origin.
-    fn of(camera: CanvasView) -> Self {
-        Self::new(camera.to_canvas(Pos2::ZERO), camera.scale)
+    /// `camera`, which is about the origin, as seen from `anchor`.
+    fn of(camera: CanvasView, anchor: [f64; 2]) -> Self {
+        let view = Self::new(camera.to_canvas(Pos2::ZERO), camera.scale);
+        Self {
+            center: [view.center[0] + anchor[0], view.center[1] + anchor[1]],
+            ..view
+        }
     }
 }
+
+/// A camera's way to where it goes, as seen from the middle of that as it set out.
+type Way = (Glide, [f64; 2]);
 
 /// The camera over a world that a [`PanZoom`] shows and moves. It fits `fit` in what is clear of
 /// the bars over it, whatever room there is, until something moves it, and again from `fit()`;
@@ -102,13 +102,21 @@ impl PanZoomView {
 ///
 /// A command (`zoom`, `zoom_to`, `fit`) is glided to and goes on from where the one before goes;
 /// `pan`, `reveal` and `keep` move it at once.
+///
+/// A world with more to it than an `f32` tells apart (a map) is seen from a point beside where the
+/// camera looks (`anchored`): what the camera says and takes is from there, all but its fit.
 #[derive(Clone, Copy)]
 pub struct Camera {
     /// Where it was moved to: none while it follows its fit.
     kept: Signal<Option<PanZoomView>>,
     /// Where it looks, or goes to while it glides.
     target: Memo<PanZoomView>,
-    glide: Signal<Option<Glide>>,
+    glide: Signal<Option<Way>>,
+    /// How large its fit and it may be.
+    fits_to: Signal<f32>,
+    most: Signal<f32>,
+    anchors: Signal<Option<Memo<[f64; 2]>>>,
+    anchor: Memo<[f64; 2]>,
     frames: Animation,
     shown: Memo<PanZoomView>,
     /// Where it looks, in the points of what shows it.
@@ -138,7 +146,9 @@ impl Camera {
     pub fn new<M>(fit: impl IntoPropValue<Prop<Option<Rect>>, M>) -> Self {
         let fit = fit.into_prop_value().memo();
         let kept = create_signal(None::<PanZoomView>);
-        let glide = create_signal(None::<Glide>);
+        let glide = create_signal(None::<Way>);
+        let (fits_to, most) = (create_signal(1.0_f32), create_signal(MAX_SCALE));
+        let anchors = create_signal(None::<Memo<[f64; 2]>>);
         let size = create_signal(Vec2::ZERO);
         let insets = create_signal(Sides::ZERO);
         let covers = create_signal(Vec::new());
@@ -152,27 +162,29 @@ impl Camera {
             kept.get().unwrap_or_else(|| {
                 let area = fit.get().unwrap_or(Rect::ZERO);
                 let clear = clear.get();
-                PanZoomView::fitted(area, clear.size(), clear.center() - middle(size.get()))
+                let aside = clear.center() - middle(size.get());
+                PanZoomView::fitted(area, clear.size(), aside, fits_to.get().min(most.get()))
             })
         });
         let shown = create_memo(move || {
             let to = target.get();
-            glide
-                .get()
-                .map_or(to, |glide| PanZoomView::of(glide.at(to.about(Pos2::ZERO))))
+            glide.get().map_or(to, |(glide, from)| {
+                PanZoomView::of(glide.at(to.about(Pos2::ZERO, from)), from)
+            })
         });
-        let camera = move || shown.get().about(middle(size.get()));
+        let anchor = create_memo(move || anchors.get().map_or([0.0; 2], |anchor| anchor.get()));
+        let camera = move || shown.get().about(middle(size.get()), anchor.get());
         let world = move |shown: Rect| {
             let camera = camera();
             Rect::from_min_max(camera.to_canvas(shown.min), camera.to_canvas(shown.max))
         };
         let frames = create_animation(
             move |frame| {
-                let Some(mut gliding) = glide.get_untracked() else {
+                let Some((mut gliding, from)) = glide.get_untracked() else {
                     return false;
                 };
                 let moving = gliding.step(frame.delta);
-                glide.set(moving.then_some(gliding));
+                glide.set(moving.then_some((gliding, from)));
                 moving
             },
             move || glide.set(None),
@@ -181,6 +193,10 @@ impl Camera {
             kept,
             target,
             glide,
+            fits_to,
+            most,
+            anchors,
+            anchor,
             frames,
             shown,
             view: create_memo(move || Some(camera())),
@@ -195,6 +211,30 @@ impl Camera {
             panning: create_signal(false),
             focused: create_signal(false),
         }
+    }
+
+    /// Fits as large as `scale`, rather than no larger than the world is.
+    pub fn fits_to(self, scale: f32) -> Self {
+        self.fits_to.set(scale);
+        self
+    }
+
+    /// Zooms in up to `scale`, rather than `MAX_SCALE`.
+    pub fn zooms_to(self, scale: f32) -> Self {
+        self.most.set(scale);
+        self
+    }
+
+    /// Is seen from the point of the world that `at` gives for where it looks. One that seldom
+    /// changes as it looks elsewhere has little laid out again.
+    pub fn anchored(self, at: impl Fn(PanZoomView) -> [f64; 2] + 'static) -> Self {
+        let anchor = create_memo(move || at(self.shown.get()));
+        self.anchors.set(Some(anchor));
+        self
+    }
+
+    pub fn anchor(self) -> Memo<[f64; 2]> {
+        self.anchor
     }
 
     /// The camera for the `Canvas` that a `PanZoom` holds, in that one's points.
@@ -256,7 +296,7 @@ impl Camera {
         self.kept.set(Some(self.target.get_untracked().panned(by)));
         if self.glide.get_untracked().is_some() {
             self.glide.update(|glide| {
-                if let Some(glide) = glide {
+                if let Some((glide, _)) = glide {
                     glide.pan(by);
                 }
             });
@@ -265,8 +305,9 @@ impl Camera {
 
     /// Zooms by `factor` about the middle of what is clear.
     pub fn zoom(self, factor: f32) {
-        let to = self.target.get_untracked().zoomed(factor, self.aside());
-        self.glide_to(Some(to));
+        let most = self.most.get_untracked();
+        let to = self.target.get_untracked();
+        self.glide_to(Some(to.zoomed(factor, self.aside(), most)));
     }
 
     pub fn zoom_to(self, scale: f32) {
@@ -275,12 +316,16 @@ impl Camera {
 
     /// Has the middle of `area`, a part of the world, in the middle of what is clear.
     pub fn reveal(self, area: Rect) {
-        let scale = self.target.get_untracked().scale;
-        self.kept.set(Some(PanZoomView::showing(
-            area.center(),
-            self.aside(),
-            scale,
-        )));
+        let to = self.target.get_untracked();
+        let at = CanvasView::new(Pos2::ZERO - area.center().to_vec2(), 1.0);
+        let at = PanZoomView::of(at, self.anchor.get_untracked());
+        self.kept.set(Some(
+            PanZoomView {
+                scale: to.scale,
+                ..at
+            }
+            .panned(self.aside()),
+        ));
     }
 
     /// Follows its fit again.
@@ -289,12 +334,14 @@ impl Camera {
     }
 
     fn glide_to(self, to: Option<PanZoomView>) {
-        let from = self.shown.get_untracked().about(Pos2::ZERO);
+        let from = self.shown.get_untracked();
         self.kept.set(to);
-        let to = self.target.get_untracked().about(Pos2::ZERO);
+        let to = self.target.get_untracked();
+        let base = to.center;
+        let [from, to] = [from, to].map(|view| view.about(Pos2::ZERO, base));
         let far =
             (to.scale / from.scale - 1.0).abs() > 1e-4 || to.origin.distance(from.origin) > STILL;
-        self.glide.set(far.then(|| Glide::new(from)));
+        self.glide.set(far.then(|| (Glide::new(from), base)));
         if far {
             self.frames.start();
         }
@@ -313,7 +360,8 @@ impl Camera {
             return;
         }
         let about = self.local(at) - middle(self.size.get_untracked());
-        self.keep(Some(self.shown.get_untracked().zoomed(factor, about)));
+        let most = self.most.get_untracked();
+        self.keep(Some(self.shown.get_untracked().zoomed(factor, about, most)));
     }
 
     /// How far the middle of what is clear is from the middle of it all.
@@ -428,7 +476,7 @@ fn PanZoomStage(camera: Camera, children: Child) -> NodeId {
         move |gesture: ZoomGesture| camera.zoom_at(gesture.factor, gesture.pos),
         move || {
             let scale = camera.target.get_untracked().scale;
-            (MIN_SCALE / scale, MAX_SCALE / scale)
+            (MIN_SCALE / scale, camera.most.get_untracked() / scale)
         },
     );
     create_effect(move || camera.panning.set(recognised.panning.get()));
