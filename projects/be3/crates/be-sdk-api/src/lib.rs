@@ -3169,9 +3169,28 @@ pub mod shell_types {
         /// A finger landed where one draws in the editor and did nothing, as the person has
         /// touch off on canvases (`preferences.canvas-touch`). The host may say so.
         TouchIgnored,
-        /// Something the user asked the editor for failed, and why, said for
-        /// the user to read. The host shows it as it shows its own failures.
-        ReportFailure(String),
+        /// Something the host says to the person for the editor, over whatever it shows.
+        Notify(EditorNotice),
+    }
+
+    /// Something said to the person for an editor. One that says the same as another still
+    /// showing takes its place.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct EditorNotice {
+        pub message: String,
+        /// Something went wrong: it reads as an alert and stays until it is dismissed.
+        pub failure: bool,
+        pub offer: Option<NoticeOffer>,
+    }
+
+    /// What a notice offers to do: a button that says `label`. Chosen, the notice goes and the
+    /// editor hears `surface-event.notice-taken` with `id`, its own number for it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct NoticeOffer {
+        pub id: u64,
+        pub label: String,
     }
 
     /// What the instance that draws the window does for a block it shows:
@@ -3230,6 +3249,8 @@ pub mod shell_types {
         /// The user ended the full screen the editor asked for: pressed Escape
         /// or back. The editor asks for it no longer (`editor-state.presents`).
         StopPresenting,
+        /// The person took what a notice of the editor's offers (`notice-offer.id`).
+        NoticeTaken(u64),
         /// What the root's docks have for the editor, in order: of the docks it declares, and of
         /// the docks of the children it placed. What it says back travels in its frames, as
         /// `dock-message`s.

@@ -219,8 +219,6 @@ pub trait ServingHost {
     fn copying(&self, instance: EditorInstanceId, copy: u64);
     /// What a copy of its holds (`shell-message.copy`).
     fn copy(&self, instance: EditorInstanceId, copied: be_sdk_api::shell_types::CopiedItems);
-    /// It reported a failure for the person to see.
-    fn report_failure(&self, message: String);
     /// Asks the person to pick a file, for the editor `instance`, until `withdrawn` says that what
     /// asked no longer waits for it.
     fn pick_file(
