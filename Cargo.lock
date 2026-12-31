@@ -1522,6 +1522,7 @@ dependencies = [
  "be-wasm-schema",
  "futures-util",
  "pollster",
+ "rusqlite",
  "tokio",
  "uuid",
 ]
