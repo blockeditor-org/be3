@@ -53,7 +53,7 @@ use beui_components_unstyled::{
 };
 use beui_components_unstyled::{Scroll, ScrollHandle, ScrollViewport};
 use beui_view::components::root::Root;
-use beui_view::drag::Carry;
+use beui_view::drag::{Carry, CarryScrolls};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
@@ -4281,6 +4281,7 @@ fn DockPaneGrip(dock: State, leaf: LeafId, vertical: bool, pane: GripPane) -> No
     let drag = Func::new(move |_: PointerPress| {
         Some(
             Carry::new(dock.carry(dragged))
+                .scrolls(CarryScrolls::Lists)
                 .preview(move || preview.call(DockPreviewHandle::Floating { title, icons }))
                 .outside(move |_| dock.drop_outside(dragged)),
         )
@@ -4586,6 +4587,7 @@ fn DockTabBar(
             accepts={Func::new(move |carry: DockCarry| {
                 carry.dock == dock.id && dock.bar_admits(leaf, carry.dragged)
             })}
+            scrolls=CarryScrolls::Lists
             text={move |entry: Entry| dock.entry_title(entry)}
             into={Func::new(move |(carry, onto): (DockCarry, Entry)| {
                 dock.bar_takes_into(leaf, carry.dragged, onto)
@@ -5057,7 +5059,7 @@ fn DockSplitterView(dock: State, tree: Option<Tree>, split: SplitId) -> NodeId {
         Some(
             Carry::new(carried)
                 .drawn_by_site()
-                .scrolls_nothing()
+                .scrolls(CarryScrolls::Nothing)
                 .reads_outside(),
         )
     })

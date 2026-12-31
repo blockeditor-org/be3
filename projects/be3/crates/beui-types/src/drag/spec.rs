@@ -516,8 +516,8 @@ pub struct Carry {
     pub dropped: Option<Rc<dyn Fn()>>,
     /// The window the carry is read in, whatever window the pointer is over (`kept_in`).
     pub window: Option<crate::window::WindowId>,
-    /// Whether the carry scrolls the edge scroller whose band holds it (`scrolls_nothing`).
-    pub scrolls: bool,
+    /// Which edge scroller whose band holds it the carry scrolls.
+    pub scrolls: CarryScrolls,
     /// Whether its places are still read with the pointer outside every window
     /// (`reads_outside`).
     pub reads_outside: bool,
@@ -525,6 +525,19 @@ pub struct Carry {
     pub clip: Option<Rc<CarriedClip>>,
     /// Where the press that lifts it began, which it may have left by then (`pressed_at`).
     pub pressed: Option<DragPoint>,
+}
+
+/// What a carry held near the edge of a scroll scrolls.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CarryScrolls {
+    #[default]
+    Any,
+    /// Only what it is over a list in that takes it: an item that lands in a row of its like or
+    /// beside what is shown (a dock's tab), which no scrolling of a page brings nearer.
+    Lists,
+    /// A control's thumb, whose drag moves a value, not an item, so a form scrolling under it would
+    /// move the value too.
+    Nothing,
 }
 
 /// What a carried item is to another program it is carried into: a clip, as on the clipboard,
@@ -567,7 +580,7 @@ impl Carry {
             outside: None,
             dropped: None,
             window: None,
-            scrolls: true,
+            scrolls: CarryScrolls::Any,
             reads_outside: false,
             clip: None,
             pressed: None,
@@ -629,13 +642,9 @@ impl Carry {
         }
     }
 
-    /// Scrolls nothing while carried, wherever it is held: a control's thumb, whose drag moves
-    /// a value, not an item, so a form scrolling under it would move the value too.
-    pub fn scrolls_nothing(self) -> Self {
-        Self {
-            scrolls: false,
-            ..self
-        }
+    /// What it scrolls while held near the edge of a scroll, else any.
+    pub fn scrolls(self, scrolls: CarryScrolls) -> Self {
+        Self { scrolls, ..self }
     }
 
     /// Reads every point in `window`'s points, where the pointer's window relates to it

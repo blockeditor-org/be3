@@ -19,7 +19,9 @@ use beui_components_unstyled::Window;
 use beui_components_unstyled::{Glide, drag_board};
 use beui_view::components::overlay::Overlay;
 use beui_view::components::root::Root;
-use beui_view::drag::{Candidate, Carry, DragPoint, DragSpec, Driver, closest, custom, floating};
+use beui_view::drag::{
+    Candidate, Carry, CarryScrolls, DragPoint, DragSpec, Driver, closest, custom, floating,
+};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
@@ -406,6 +408,7 @@ impl State {
         let length = rect.width().max(rect.height());
         Carry::new(self.carry(DockDragged::Bar(bar)))
             .drawn_by_site()
+            .scrolls(CarryScrolls::Nothing)
             .kept_in(self.home())
             .item(Rect::from_center_size(Pos2::ZERO, Vec2::splat(length)))
             .outside(move |point| dock.bar_outside(bar, point))

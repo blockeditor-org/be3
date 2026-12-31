@@ -8,7 +8,8 @@ use std::any::{Any, TypeId};
 use std::rc::Rc;
 
 use beui_view::drag::{
-    CandidateId, Carry, CarryId, DragFrame, DragPoint, DragSpec, Evaluation, STICKY, evaluate,
+    CandidateId, Carry, CarryId, CarryScrolls, DragFrame, DragPoint, DragSpec, Evaluation, STICKY,
+    evaluate,
 };
 use beui_view::reactive::{
     Get, NodeId, OwnedTrigger, Set, Trigger, input_time, on_cleanup, tracking,
@@ -575,13 +576,17 @@ impl Board {
         }
     }
 
-    /// Whether `pointer`'s carry scrolls the edge scroller holding it (not `scrolls_nothing`).
-    pub(crate) fn placing_scrolls(&self, pointer: PointerId) -> bool {
-        self.placing
-            .borrow()
+    /// Whether the carry of `point`'s pointer scrolls the edge scroller holding it there.
+    pub(crate) fn placing_scrolls(&self, point: DragPoint) -> bool {
+        let placing = self.placing.borrow();
+        let placing = placing
             .iter()
-            .find(|placing| placing.pointer == pointer)
-            .is_none_or(|placing| placing.carry.scrolls)
+            .find(|placing| placing.pointer == point.pointer);
+        placing.is_none_or(|placing| match placing.carry.scrolls {
+            CarryScrolls::Any => true,
+            CarryScrolls::Lists => self.over_list_taking(&*placing.carry.payload, point),
+            CarryScrolls::Nothing => false,
+        })
     }
 
     /// Every carried payload that is a `P`, in the order they were lifted: tracked, so a

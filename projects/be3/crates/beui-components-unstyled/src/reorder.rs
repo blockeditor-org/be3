@@ -8,6 +8,7 @@
 use crate::CarryFace;
 use crate::status::Status;
 use beui_view::types::InertBelow;
+use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::hash::Hash;
 use std::rc::Rc;
@@ -16,8 +17,8 @@ use crate::drag_board::drag_board;
 use crate::drop_site::{rows_in, slots_in, use_drop_site};
 use beui_view::components::overlay::Overlay;
 use beui_view::drag::{
-    After, Candidate, Carry, DragPoint, DragSpec, REACH, Stop, closest, custom, floating,
-    move_after,
+    After, Candidate, Carry, CarryScrolls, DragPoint, DragSpec, REACH, Stop, closest, custom,
+    floating, move_after,
 };
 use beui_view::primitives::*;
 use beui_view::reactive::*;
@@ -100,6 +101,7 @@ struct State<K: 'static, P: 'static> {
     payload: Func<K, Option<P>>,
     disabled: Prop<bool>,
     lifts_on_long_press: bool,
+    scrolls: CarryScrolls,
     text: Callback<K, String>,
     into: Option<Func<(P, K), bool>>,
     ground: Option<Func<(), Option<(NodeRef, Rect)>>>,
@@ -525,6 +527,7 @@ where
         Some(
             Carry::new(payload)
                 .drawn_by_site()
+                .scrolls(state.scrolls)
                 .outside(move |point| on_outside.call((outside.clone(), point))),
         )
     })
@@ -543,6 +546,9 @@ pub fn Reorder<K, P>(
     /// a finger lifts a row by dragging it across the list.
     #[prop(default = false)]
     lifts_on_long_press: bool,
+    /// What a row held near the edge of a scroll scrolls.
+    #[prop(default = CarryScrolls::Any)]
+    scrolls: CarryScrolls,
     text: Callback<K, String>,
     /// Whether what a carry holds can go into a row, let go on its middle (`on_into`).
     into: Option<Func<(P, K), bool>>,
@@ -569,7 +575,15 @@ where
     let visited = create_signal(false);
     let announcement = create_signal(String::new());
     let area = NodeRef::new();
-    drag_board().add_list(area);
+    let takes = move |payload: P| {
+        carried.with_untracked(Option::is_some)
+            || (!disabled.get_untracked() && accepts.is_some_and(|accepts| accepts.call(payload)))
+    };
+    let taken = move |payload: &dyn Any| {
+        let payload = payload.downcast_ref::<P>();
+        payload.is_some_and(|payload| takes(payload.clone()))
+    };
+    drag_board().add_list(area, Rc::new(taken));
     // The list's state, once built: the site's places and drops read it, which only a carry
     // asks for, after the list is built.
     let built = StoredCell::new(None::<Stored<State<K, P>>>);
@@ -579,11 +593,7 @@ where
             .expect("a Reorder is carried over only once it is built")
     };
     let site = use_drop_site(
-        Func::new(move |payload: P| {
-            carried.with_untracked(Option::is_some)
-                || (!disabled.get_untracked()
-                    && accepts.is_some_and(|accepts| accepts.call(payload)))
-        }),
+        Func::new(takes),
         Func::new(move |payload: P| {
             serving.set(Some(payload.clone()));
             spec(built_state(), payload)
@@ -628,6 +638,7 @@ where
         payload,
         disabled,
         lifts_on_long_press,
+        scrolls,
         text,
         into,
         ground,
