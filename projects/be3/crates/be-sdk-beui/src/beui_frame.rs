@@ -427,8 +427,6 @@ struct FrameActions {
     /// `editor.export.<name>` for each exporter the editor declares (`BeuiRoot::exporters`),
     /// which shows the block's Export dialog.
     exports: Vec<Action>,
-    /// Zoom in, out, to 100% and fit, while the manifest declares `pan_and_zoom` (`zoom.rs`).
-    _zoom: Option<crate::ZoomActions>,
 }
 
 /// The frame's actions on the block's content, for an editor that holds it.
@@ -509,10 +507,7 @@ fn frame_actions(
         });
         keep_hosting.set(action);
     });
-    let zoom = Toolkit::of(editor)
-        .capabilities()
-        .pan_and_zoom
-        .then(|| crate::zoom::register(editor, live));
+    crate::zoom::register(editor, live);
     let content = (!joined).then(|| ContentActions {
         undo: Action::new("editor.undo", "Undo", move || {
             untrack(|| watched.with(|watched| watched.try_step(false)));
@@ -562,7 +557,6 @@ fn frame_actions(
             true => Vec::new(),
             false => export_actions(editor, live),
         },
-        _zoom: zoom,
     }
 }
 
@@ -637,7 +631,6 @@ pub(crate) fn FrameMenu(
         keep_hosting,
         close,
         exports,
-        _zoom: _,
     } = actions;
     let menu = create_memo(move || {
         if !menued.get() {

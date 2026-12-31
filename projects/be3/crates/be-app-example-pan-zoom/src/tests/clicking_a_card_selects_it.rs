@@ -2,8 +2,7 @@ use super::*;
 
 #[test]
 fn clicking_a_card_selects_it() {
-    let (test, _editor) = editor();
-    let mut test = test.in_viewport();
+    let mut test = editor();
 
     test.click("pan_zoom.card.0");
 
