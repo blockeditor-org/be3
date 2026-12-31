@@ -41,6 +41,10 @@ pub(super) struct Wire {
     /// What it carries to the server, and from it.
     up: watch::Sender<Carries>,
     down: watch::Sender<Carries>,
+    /// The file that `written` is told the length of, where a test asks.
+    writes: std::sync::OnceLock<std::path::PathBuf>,
+    /// How long that file was as the last message was carried to the server.
+    written: std::sync::atomic::AtomicU64,
 }
 
 impl Wire {
@@ -50,6 +54,8 @@ impl Wire {
             cuts: watch::Sender::new(0),
             up: watch::Sender::new(Carries::Everything),
             down: watch::Sender::new(Carries::Everything),
+            writes: std::sync::OnceLock::new(),
+            written: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
@@ -67,19 +73,27 @@ impl Wire {
             tokio::select! {
                 biased;
                 _ = cuts.changed() => {}
-                () = carry(near_reads, far_writes, &wire.up) => {}
-                () = carry(far_reads, near_writes, &wire.down) => {}
+                () = carry(near_reads, far_writes, &wire.up, || wire.note_written()) => {}
+                () = carry(far_reads, near_writes, &wire.down, || ()) => {}
             }
         });
         Some(device)
     }
+
+    fn note_written(&self) {
+        if let Some(file) = self.writes.get() {
+            let length = std::fs::metadata(file).map_or(0, |file| file.len());
+            self.written.store(length, Ordering::SeqCst);
+        }
+    }
 }
 
-/// Carries what `from` says to `to`, as `carries` allows.
+/// Carries what `from` says to `to`, as `carries` allows, telling `carried` of each message.
 async fn carry(
     mut from: impl tokio::io::AsyncRead + Unpin,
     mut to: impl tokio::io::AsyncWrite + Unpin,
     carries: &watch::Sender<Carries>,
+    carried: impl Fn(),
 ) {
     let mut bytes = vec![0; 1 << 20];
     let mut allowed = carries.subscribe();
@@ -100,6 +114,7 @@ async fn carry(
                 *left = left.saturating_sub(1);
             }
         });
+        carried();
         if to.write_all(&bytes[..read]).await.is_err() {
             return;
         }

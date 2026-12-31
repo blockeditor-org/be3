@@ -6,7 +6,8 @@ use be_block_protocol::Listing;
 use be_type_workspace::WorkspaceContent;
 
 use super::*;
-use crate::attach::{Arrives, Names, NotAttached, Row, Survey, attach, survey};
+use crate::attach::{Arrives, Lists, Names, NotAttached, Row, Survey, attach, survey};
+use crate::transfer::Asked;
 
 pub(in crate::tests) const FILES_FROM: &str = "Files from Laptop";
 
@@ -31,12 +32,39 @@ pub(in crate::tests) struct Attaching {
 
 impl Drop for Attaching {
     fn drop(&mut self) {
-        for end in ["", "-wal", "-shm"] {
-            let mut file = self.file.clone().into_os_string();
-            file.push(end);
-            let _ = std::fs::remove_file(file);
-        }
+        forget(&self.file);
     }
+}
+
+fn database() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("be-attaching-{}.sqlite3", Uuid::new_v4()))
+}
+
+/// The file SQLite keeps beside the database `file`, with this at its end.
+fn beside(file: &std::path::Path, end: &str) -> std::path::PathBuf {
+    let mut beside = file.to_owned().into_os_string();
+    beside.push(end);
+    beside.into()
+}
+
+fn forget(file: &std::path::Path) {
+    for end in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(beside(file, end));
+    }
+}
+
+/// Where each transaction in `log`, a write-ahead log of SQLite, ends.
+fn writes_in(log: &[u8]) -> impl Iterator<Item = usize> {
+    let number = |at: usize| u32::from_be_bytes(log[at..at + 4].try_into().expect("four bytes"));
+    let frame = 24 + number(8) as usize;
+    let of_this_log = move |at: &usize| log[at + 8..at + 16] == log[16..24];
+    // A transaction's last frame alone says how long the database is.
+    (32..)
+        .step_by(frame)
+        .take_while(move |at| at + frame <= log.len())
+        .take_while(of_this_log)
+        .filter(move |at| number(at + 4) != 0)
+        .map(move |at| at + frame)
 }
 
 /// The device's two accounts, open.
@@ -53,7 +81,7 @@ impl Attaching {
         let token = server.token(server.account("Owner").id);
         let phrase = be_block_keys::RecoveryPhrase::generate();
         let elsewhere = signed_in(&server, &rounds, &phrase, &token);
-        let file = std::env::temp_dir().join(format!("be-attaching-{}.sqlite3", Uuid::new_v4()));
+        let file = database();
         Self {
             server,
             rounds,
@@ -111,13 +139,49 @@ impl Attaching {
         ran
     }
 
-    /// Damages what the device keeps as the summary of `block`, which one account has.
-    pub(in crate::tests) fn damage_summary(&mut self, block: Uuid) {
-        // `Table::Summary`.
+    /// `run`, with a network that carries `up`, of a process that ends once it wrote `writes` times to its database after the last
+    /// message it sent. False where it wrote no more than that.
+    pub(in crate::tests) fn run_until<T>(
+        &mut self,
+        writes: usize,
+        up: Carries,
+        with: impl AsyncFnOnce(&mut Accounts) -> T,
+    ) -> (Option<T>, bool) {
+        let log = beside(&self.file, "-wal");
+        self.wire = Wire::new();
+        self.wire.up.send_replace(up);
+        self.wire.writes.set(log.clone()).expect("it is new");
+        self.wire.note_written();
+        let whole = std::fs::read(&self.file).expect("the database is there");
+        let ran = self.run(with);
+        self.carries(Carries::Everything, Carries::Everything);
+        // The log of the database holds all it wrote, in the order it did.
+        assert!(
+            std::fs::read(&self.file).expect("the database is there") == whole,
+            "the log was written into the database"
+        );
+        let mut log = std::fs::read(log).expect("the log is there");
+        let sent = self.wire.written.load(Ordering::SeqCst) as usize;
+        let ends: Vec<usize> = writes_in(&log).filter(|end| *end > sent).collect();
+        if writes >= ends.len() {
+            return (ran, false);
+        }
+        log.truncate(writes.checked_sub(1).map_or(sent, |last| ends[last]));
+        let file = database();
+        std::fs::write(&file, whole).expect("the database is copied");
+        std::fs::write(beside(&file, "-wal"), log).expect("the log is copied");
+        self.refs = RefsDb::open(&file).expect("the device's refs open as they were");
+        forget(&std::mem::replace(&mut self.file, file));
+        (ran, true)
+    }
+
+    /// Damages the row of `table` (`Table`, by its number) that the device keeps of `block`, which
+    /// one account has.
+    pub(in crate::tests) fn damage(&mut self, table: i64, block: Uuid) {
         let damaged = rusqlite::Connection::open(&self.file).and_then(|database| {
             database.execute(
-                "UPDATE refs SET value = X'' WHERE kind = 15 AND instr(key, ?1) > 0",
-                [block.as_bytes()],
+                "UPDATE refs SET value = X'' WHERE kind = ?1 AND instr(key, ?2) > 0",
+                (table, block.as_bytes()),
             )
         });
         assert_eq!(damaged.expect("the row is damaged"), 1);
@@ -181,15 +245,37 @@ async fn attached_modules() -> crate::Modules {
     started(modules, be_block_client::Clock::manual()).await
 }
 
+/// The type modules, asked for an attach as the app does.
+struct ListsIn<'a>(&'a mut Replicas<Quiet>, crate::Ctx<'a, Quiet>);
+
+impl Lists for ListsIn<'_> {
+    fn folder(&mut self, name: &str) -> Asked<'_, Option<Uuid>> {
+        let name = name.to_owned();
+        Box::pin(async move { self.0.folder(self.1, &name).await })
+    }
+
+    fn list(
+        &mut self,
+        kind: Uuid,
+        content: Option<Vec<u8>>,
+        change: be_sdk_type_api::Change,
+    ) -> Asked<'_, Result<Option<(Vec<u8>, be_sdk_type_api::Description)>, String>> {
+        Box::pin(async move {
+            let client = be_block_content::be_block_model::local_client();
+            let Some(listed) = (self.0.apply(self.1, kind, content, client, change)).await? else {
+                return Ok(None);
+            };
+            let described = self.0.describe(self.1, kind, &listed).await;
+            Ok(Some((listed, described.expect("what it lists reads"))))
+        })
+    }
+}
+
 impl Accounts {
     pub(in crate::tests) async fn survey(&mut self) -> Survey {
-        let surveyed = survey(
-            &self.local,
-            &*self.online,
-            &mut self.replicas.modules,
-            &names(),
-        )
-        .await;
+        let (local, online) = (&self.local, &*self.online);
+        let mut modules = ListsIn(&mut self.replicas, (&self.online, &self.shared));
+        let surveyed = survey(local, online, &mut modules, &names()).await;
         surveyed.expect("the two accounts are compared")
     }
 
@@ -202,7 +288,8 @@ impl Accounts {
 
     pub(in crate::tests) async fn attach_as(&mut self, shown: &[Row]) -> Result<(), NotAttached> {
         let (local, online) = (&self.local, &*self.online);
-        attach(local, online, &mut self.replicas.modules, &names(), shown).await
+        let mut modules = ListsIn(&mut self.replicas, (&self.online, &self.shared));
+        attach(local, online, &mut modules, &names(), shown).await
     }
 
     /// Sends all that waits, merging what was changed on the server too, as the app does.
@@ -211,7 +298,10 @@ impl Accounts {
             let drained = self.online.drain(|_| false).await;
             for outcome in drained.expect("the outbox drains") {
                 match outcome {
-                    Drained::Created { .. } | Drained::Published { .. } => {}
+                    Drained::Created { .. }
+                    | Drained::Published { .. }
+                    | Drained::Held { .. }
+                    | Drained::Appended { .. } => {}
                     Drained::Diverged { block, remote, .. } => {
                         let ctx = (&self.online, &self.shared);
                         let merged = self.replicas.merge_diverged(ctx, block, remote).await;
@@ -306,12 +396,54 @@ pub(in crate::tests) async fn write(peer: &Peer<MemoryStore>, block: Uuid, text:
     saved.expect("it is saved");
 }
 
+/// Writes `words` in the log of `block`.
+pub(in crate::tests) async fn say(peer: &Peer<MemoryStore>, block: Uuid, words: &str) {
+    let said = peer.append(block, "test", words.as_bytes(), Default::default());
+    said.await.expect("it is said");
+}
+
+/// What a local account said in the log of `block`, which `peer` has as history.
+pub(in crate::tests) async fn said(peer: &Peer<MemoryStore>, block: Uuid) -> Vec<String> {
+    let read = peer.read_log(block, 0, u32::MAX).await.expect("it is read");
+    (read.entries.into_iter())
+        .map(|entry| entry.imported.expect("it is history").said)
+        .map(|said| String::from_utf8(said.expect("it opens").bytes).expect("words"))
+        .collect()
+}
+
+/// Has `repository` hold a version for good, as a commit of its own.
+pub(in crate::tests) async fn hold_version(
+    peer: &Peer<MemoryStore>,
+    repository: Uuid,
+) -> be_lib_parts::Hash {
+    let summary = peer.summary(repository).await.expect("it is there");
+    let head = peer.head_of(&summary).expect("it was written");
+    let mut version = peer.commits().get(head).expect("it is here");
+    version.time += 1;
+    let key = peer.sealing_key(repository).await.expect("it is sealed");
+    let version = peer
+        .commits()
+        .put(key, &version)
+        .expect("it is kept")
+        .hash();
+    let objects = [version];
+    let held = peer.hold(repository, &objects, be_block_protocol::Hold::Lasting);
+    held.await.expect("it is held");
+    version
+}
+
 /// Makes a workspace named `name`, empty.
 pub(in crate::tests) async fn workspace(peer: &Peer<MemoryStore>, name: &str) -> Uuid {
-    let (block, metadata) = (Uuid::now_v7(), named(name));
+    let block = Uuid::now_v7();
+    workspace_as(peer, block, name).await;
+    block
+}
+
+/// Makes the workspace `block`, named `name`, empty.
+pub(in crate::tests) async fn workspace_as(peer: &Peer<MemoryStore>, block: Uuid, name: &str) {
+    let metadata = named(name);
     let made = peer.create_block(block, WORKSPACE_TYPE, BlockParent::Root, &metadata, false);
     made.await.expect("it is made");
-    block
 }
 
 /// Has `workspace` list `children`, and nothing else.

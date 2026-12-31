@@ -858,14 +858,18 @@ sends it. `Peer::write` does both.
   into the place it has. My files and Unfiled are each account's own: what
   lies in them goes into the account's where those are empty or it came from
   there, else into a workspace made for it, whose id is worked out from the local
-  account, so a second attach finds it.
+  account, so a second attach finds it, or makes the next one where it was deleted or is another's.
+  Whose a block is that something goes onto or into is read from its signed logs
+  (`Peer::signed_onto`), never from its summary, and told where it isn't the account's.
   What a block brings is `Peer::brings`: its commits, what it holds for good
   (`Table::ForGood`: a repository's versions, which none of its commits names),
-  its name where no commit holds that, and its signed log as imported history. A
+  its name where no commit holds that, and its signed log as imported history, each
+  entry under an id worked out from its own, so one sent twice is there once. A
   log's entries name each other by place, so one that went on on both sides has no
-  order to be merged in. That, a block that doesn't read, with what lies in it,
-  and edits no commit holds or that were set aside make a row of their own
-  (`Arrives::Stays`): the rest goes, and the local account is not empty until none is left.
+  order to be merged in. That, a block that doesn't read, with what lies in it, one
+  the server says of what its signed logs don't, and edits no commit holds or that
+  were set aside make a row of their own (`Arrives::Stays`, `Why`): the rest goes, and the
+  local account is not empty until none is left.
 - **Links** (`contacts.rs`): `make_link` and `invite` make a contact link or an
   invitation, and `open_link` and `accept_link` read and accept the kind the
   caller asks consent for (`Expected`), refusing the other, and answer the
