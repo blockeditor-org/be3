@@ -58,8 +58,7 @@ Where it stands:
 
 The root (be-root, over be-sdk-root, be-sdk-beui-root and be-sdk-app-host) holds the compositor:
 app views and the children they place, anchored views, the desktop's floating windows
-(be-sdk-window-stack), the camera of pan-and-zoom editors
-(projects/be3/decisions/a_roots_camera_is_the_host_camera_for_its_editors.md), the palette, the focus and F6
+(be-sdk-window-stack), the camera of pan-and-zoom editors, the palette, the focus and F6
 between surfaces, routing input (Input, below), pacing and settling its apps, grafting their
 accessibility trees, and every piece of the host's UI: the lock screen, onboarding and accounts,
 dialogs, toasts, the menu and the host panels. These moved, and be-host's own copies of them

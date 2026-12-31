@@ -1,9 +1,8 @@
-//! The zoom of an editor that pans and zooms, by a camera of its own (`EditorExt::camera`) or the
-//! host's (`capabilities.pan_and_zoom`): the frame registers `editor.zoom-in`, `editor.zoom-out`, `editor.zoom-reset` and `editor.zoom-fit` for it, by one
-//! step (`beui::styled::ZOOM_STEP`), and `ZoomBar` shows them. "Fit" fits what the editor
-//! keeps fitted (`EditorExt::keep_fitted`), or what it says fitting means (`EditorExt::fit_with`).
+//! The zoom of an editor that pans and zooms, by its camera (`EditorExt::camera`): the frame
+//! registers `editor.zoom-in`, `editor.zoom-out`, `editor.zoom-reset` and `editor.zoom-fit` for it,
+//! by one step (`beui::styled::ZOOM_STEP`), and `ZoomBar` shows them. "Fit" follows the camera's fit
+//! again, or does what the editor says fitting means (`EditorExt::fit_with`).
 
-use crate::LiveExt;
 use std::rc::Rc;
 
 use be_block_content::ViewStateKind;
@@ -19,7 +18,6 @@ use uuid::Uuid;
 
 use crate::chrome::narrow_chrome;
 use crate::editor::state;
-use crate::toolkit::Toolkit;
 use crate::{Editor, EditorExt};
 
 /// The frame's zoom actions for one editor.
@@ -29,7 +27,7 @@ pub struct ZoomActions {
     pub zoom_out: Action,
     pub reset: Action,
     pub fit: Action,
-    /// Whether the editor has a fit (`keep_fitted`, `fit_with`), which `fit` runs.
+    /// Whether the editor has a fit (`camera`, `fit_with`), which `fit` runs.
     pub fits: Memo<bool>,
     /// Of 100%.
     pub scale: Memo<f32>,
@@ -51,68 +49,36 @@ impl PartialEq for Fitter {
     }
 }
 
-/// What the zoom actions move: the host's camera, or one of the editor's own (`EditorExt::camera`).
-#[derive(Clone, Copy)]
-enum Zoomed {
-    Host(Editor),
-    Own(Camera),
-}
-
-impl Zoomed {
-    fn zoom(self, factor: f32) {
-        match self {
-            Zoomed::Host(editor) => editor.zoom(factor),
-            Zoomed::Own(camera) => camera.zoom(factor),
-        }
-    }
-
-    fn reset(self) {
-        match self {
-            Zoomed::Host(editor) => editor.zoom_to(1.0),
-            Zoomed::Own(camera) => camera.zoom_to(1.0),
-        }
-    }
-
-    fn scale(self) -> Memo<f32> {
-        match self {
-            Zoomed::Host(editor) => editor.scale().signal(),
-            Zoomed::Own(camera) => camera.zoomed(),
-        }
-    }
-}
-
-/// Registers the zoom actions of `editor` while `live`: for the host's camera, or for one of its own
-/// while it has one.
+/// Registers the zoom actions of `editor` while `live`, for as long as it has a camera.
 pub(crate) fn register(editor: Editor, live: Memo<bool>) {
-    if Toolkit::of(editor).capabilities().pan_and_zoom {
-        actions(editor, Zoomed::Host(editor), live);
-    }
     let own = state(editor).camera;
     create_effect(move || {
         if let Some(camera) = own.get() {
-            untrack(|| actions(editor, Zoomed::Own(camera), live));
+            untrack(|| actions(editor, camera, live));
         }
     });
 }
 
-fn actions(editor: Editor, zoomed: Zoomed, live: Memo<bool>) {
+fn actions(editor: Editor, camera: Camera, live: Memo<bool>) {
     let state = state(editor);
     let fit = state.fit;
     let fits = create_memo(move || fit.with(Option::is_some));
     state.zoom.set(Some(ZoomActions {
-        zoom_in: Action::new("editor.zoom-in", "Zoom in", move || zoomed.zoom(ZOOM_STEP))
+        zoom_in: Action::new("editor.zoom-in", "Zoom in", move || camera.zoom(ZOOM_STEP))
             .glyph(ICON_ZOOM_IN)
             .enabled(live)
             .register(),
         zoom_out: Action::new("editor.zoom-out", "Zoom out", move || {
-            zoomed.zoom(ZOOM_STEP.recip())
+            camera.zoom(ZOOM_STEP.recip())
         })
         .glyph(ICON_ZOOM_OUT)
         .enabled(live)
         .register(),
-        reset: Action::new("editor.zoom-reset", "Zoom to 100%", move || zoomed.reset())
-            .enabled(live)
-            .register(),
+        reset: Action::new("editor.zoom-reset", "Zoom to 100%", move || {
+            camera.zoom_to(1.0)
+        })
+        .enabled(live)
+        .register(),
         fit: Action::new("editor.zoom-fit", "Fit", move || {
             if let Some(Fitter(fit)) = fit.get_untracked() {
                 fit();
@@ -122,7 +88,7 @@ fn actions(editor: Editor, zoomed: Zoomed, live: Memo<bool>) {
         .enabled(create_memo(move || live.get() && fits.get()))
         .register(),
         fits,
-        scale: zoomed.scale(),
+        scale: camera.zoomed(),
     }));
 }
 

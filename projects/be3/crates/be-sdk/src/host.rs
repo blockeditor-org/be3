@@ -23,8 +23,7 @@ use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{
     BlockCommand, ChildContent, ChildId, ChildPlacement, ChildStatus, EditorInstanceId,
     EditorState, Failure, Focus, HostPanel, HostView, HostWindowId, Occluder, ParentView,
-    PerformanceMeasurement, StoredHead, ViewChange, ViewFrame, ViewId, ViewPlacement, ViewState,
-    Watched,
+    PerformanceMeasurement, StoredHead, ViewFrame, ViewId, ViewPlacement, ViewState, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{FromEditor, PeerPresence, Snapshot, ToEditor};
@@ -473,7 +472,6 @@ pub struct Fields {
     pub(crate) chrome: Cell<Option<FrameChrome>>,
     pub(crate) placed_content: Cell<Option<Rect>>,
     pub(crate) frame_anchor: Cell<Option<Rect>>,
-    pub(crate) next_frame: RefCell<HashMap<Option<ViewId>, Duration>>,
     pub(crate) content_updates: RefCell<HashMap<Option<Uuid>, Vec<ToEditor>>>,
     /// The projection of each block other than the instance's own, while one is held: every
     /// editor of the instance shares it, since all take the block's one queue of updates.
@@ -1237,11 +1235,6 @@ impl Host {
         .flatten()
     }
 
-    /// Asks its host to move the camera.
-    pub(crate) fn change_view(&self, change: ViewChange) {
-        self.tell(ShellMessage::ChangeView(change));
-    }
-
     pub(crate) fn shown_view(&self) -> Option<ViewId> {
         self.showing.get().map(|shown| shown.id)
     }
@@ -1274,19 +1267,6 @@ impl Host {
             crate::link::send_graph(instance, self);
         }
         asking(instance, ask)
-    }
-
-    pub(crate) fn request_frame_in(&self, delay: Duration) {
-        let mut next = self.next_frame.borrow_mut();
-        let held = next.entry(self.shown_view()).or_insert(delay);
-        *held = (*held).min(delay);
-    }
-
-    pub(crate) fn take_frame_request(&self, view: ViewId) -> Option<Duration> {
-        let mut next = self.next_frame.borrow_mut();
-        let own = next.remove(&Some(view));
-        let any = next.remove(&None);
-        own.into_iter().chain(any).min()
     }
 
     pub(crate) fn chrome(&self) -> FrameChrome {

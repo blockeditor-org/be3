@@ -1,11 +1,11 @@
 //! The camera of each pan-and-zoom editor the root shows with a frame of its own (a canvas in a
-//! tab, or a joined dock's tab holding its content) (projects/be3/guides/pan_and_zoom.md, Who owns the camera;
-//! projects/be3/decisions/a_roots_camera_is_the_host_camera_for_its_editors.md). It is the root's: the editor
-//! asks it to move (`shell-message.change-view`, which its app sends the root as it sends
-//! everything it tells the shell), the gestures over its content move it (the wheel, Ctrl and
+//! tab, or a joined dock's tab holding its content). No app uses one any more: each has a camera of
+//! its own (projects/be3/decisions/a_camera_belongs_to_the_app.md), and this goes by
+//! projects/be3/plans/simpler_subeditors.md. It is the root's: the editor asks it to move
+//! (`shell-message.change-view`, which its app sends the root as it sends everything it tells the
+//! shell), the gestures over its content move it (the wheel, Ctrl and
 //! the wheel, a pinch, a middle drag or a drag with Space held, and the editor's own
-//! `pan-drag`), and it keeps a fit the editor declares followed until something moves it. Each
-//! change tells the editor the part of its world it shows, at the camera's scale
+//! `pan-drag`). Each change tells the editor the part of its world it shows, at the camera's scale
 //! (`editor-shown.view-frame`, `Embedded::set_view`).
 //!
 //! A gesture is the camera's only over its content: its area less the floating chrome its
@@ -27,7 +27,7 @@ use be_lib_ui_types::input::{
     Input, Key, Modifiers, PenPhase, PointerButton, ScrollDelta, Tapping, TouchId, TouchPhase,
     TouchpadGesture,
 };
-use be_sdk_api::{EditorInstanceId, FitArea, ViewChange, ViewFrame, ViewTarget};
+use be_sdk_api::{EditorInstanceId, ViewChange, ViewFrame, ViewTarget};
 use be_wasm_stack_api::PanMode;
 
 use crate::Delivery;
@@ -165,8 +165,6 @@ pub(crate) fn through(rect: Rect, laid: (Rect, f32), view: (Rect, f32)) -> Rect 
 struct Viewport {
     zoom: f32,
     pan: Vec2,
-    /// Whether anything moved it since it last fitted: it follows its fit until then.
-    moved: bool,
 }
 
 impl Default for Viewport {
@@ -174,7 +172,6 @@ impl Default for Viewport {
         Self {
             zoom: 1.0,
             pan: Vec2::ZERO,
-            moved: false,
         }
     }
 }
@@ -212,8 +209,6 @@ struct Camera {
     /// Whether the person did anything since it first showed: until then its editor still opens,
     /// and what it asks for is there at once.
     used: bool,
-    /// The fit the editor keeps (`view-change.keep-fitted`).
-    fitted: Option<FitArea>,
     /// What the host was told last: the rect its content shows at, and the scale.
     told: Option<(Rect, f32)>,
     /// A pan under way, by the pointer holding it, from where it last was in the camera's
@@ -260,7 +255,6 @@ impl Camera {
             viewport: Viewport::default(),
             glide: None,
             used: false,
-            fitted: None,
             told: None,
             dragging: None,
             pressed: None,
@@ -294,7 +288,6 @@ impl Camera {
         self.viewport = Viewport {
             zoom: view.scale,
             pan: view.origin.to_vec2(),
-            moved: true,
         };
     }
 
@@ -315,7 +308,6 @@ impl Camera {
     /// Pans it, on its way too.
     fn pan(&mut self, by: Vec2) {
         self.viewport.pan += by;
-        self.viewport.moved = true;
         if let Some(glide) = &mut self.glide {
             glide.pan(by);
         }
@@ -392,17 +384,6 @@ impl Camera {
         self.glide.is_some() || self.hold.is_some_and(|(hold, _)| hold.moving())
     }
 
-    /// Fits what the editor keeps fitted, unless something moved it since.
-    fn follow(&mut self) {
-        let Some(area) = self.fitted.filter(|_| !self.viewport.moved) else {
-            return;
-        };
-        let content = self.content();
-        let (scale, centre) = area.fit(content, self.spec.area.size());
-        self.viewport.zoom = scale.clamp(MIN_ZOOM, MAX_ZOOM);
-        self.viewport.pan = (content * 0.5 - centre.to_vec2()) * self.viewport.zoom;
-    }
-
     /// Hears what the editor asked of it, answering what the layer holding a press the editor
     /// hands it hears: the press cancelled, as be-host's camera cancels it when it takes over.
     fn hear(&mut self, change: ViewChange) -> Option<Delivery> {
@@ -415,25 +396,18 @@ impl Camera {
                 let from = shown.min + target.world.to_vec2() * zoom;
                 self.show(from, target.at, target.scale);
             }
-            ViewChange::KeepFitted(area) => self.fitted = area,
-            ViewChange::Fit => self.glide(|camera| {
-                camera.viewport.moved = false;
-                camera.follow();
-            }),
             // Only an editor that pans with one finger hands its presses over, as under be-host.
             ViewChange::PanDrag if self.spec.pan == PanMode::OneFinger => {
                 cancel = self.take_press(self.spec.layer);
             }
             ViewChange::PanDrag => {}
         }
-        self.follow();
         cancel
     }
 
     /// Hears what `placed`, an editor its editor places and was last told `told`, asked of a
-    /// camera: a pan, a zoom, a view of its own world, or its press handed over. A fit is the
-    /// placed editor's own, which it asks as a view. `layer` answers each layer as the window was
-    /// drawn last.
+    /// camera: a pan, a zoom, a view of its own world, or its press handed over. `layer`
+    /// answers each layer as the window was drawn last.
     fn hear_placed<'a>(
         &mut self,
         placed: PlacedPanner,
@@ -463,9 +437,8 @@ impl Camera {
             ViewChange::PanDrag if placed.pan == PanMode::OneFinger => {
                 cancel = self.take_press(placed.layer);
             }
-            ViewChange::PanDrag | ViewChange::KeepFitted(_) | ViewChange::Fit => {}
+            ViewChange::PanDrag => {}
         }
-        self.follow();
         cancel
     }
 
@@ -579,23 +552,15 @@ fn spread(fingers: &[Finger]) -> Option<(Pos2, f32)> {
 }
 
 /// What an editor asked of its camera while none was kept for it (it was not shown yet), kept
-/// until one is, compacted as be-host's `HeldChanges` keeps them: the latest `keep-fitted`, a
-/// `fit`, which clears the moves before it, then a capped run of moves.
+/// until one is, compacted as be-host's `HeldChanges` keeps them: a capped run of moves.
 #[derive(Debug, Default)]
 struct Held {
-    keep_fitted: Option<Option<FitArea>>,
-    fit: bool,
     moves: Vec<ViewChange>,
 }
 
 impl Held {
     fn hold(&mut self, change: ViewChange) {
         match change {
-            ViewChange::KeepFitted(area) => self.keep_fitted = Some(area),
-            ViewChange::Fit => {
-                self.fit = true;
-                self.moves.clear();
-            }
             ViewChange::Show(ViewTarget { scale: Some(_), .. }) => {
                 self.moves.clear();
                 self.moves.push(change);
@@ -618,9 +583,7 @@ impl Held {
     }
 
     fn changes(self) -> impl Iterator<Item = ViewChange> {
-        let keep = self.keep_fitted.map(ViewChange::KeepFitted);
-        let fit = self.fit.then_some(ViewChange::Fit);
-        keep.into_iter().chain(fit).chain(self.moves)
+        self.moves.into_iter()
     }
 }
 
@@ -746,11 +709,9 @@ impl Cameras {
         cancels
     }
 
-    /// Follows each camera's fit and tells the editor of each that moved, remembering where it
-    /// looks.
+    /// Tells the editor of each camera that moved, remembering where it looks.
     fn settled(&mut self) {
         for camera in &mut self.cameras {
-            camera.follow();
             if let Some(placed) = camera.tell() {
                 if let Some(block) = camera.spec.block {
                     self.remembered.insert(block, camera.viewport);
@@ -1030,7 +991,6 @@ impl Cameras {
             };
             if taken {
                 moved = true;
-                camera.follow();
             } else {
                 out.push(delivery);
             }
@@ -1206,9 +1166,7 @@ impl Cameras {
                 });
             }
         }
-        if moved {
-            camera.follow();
-        }
+        if moved {}
         Touched::Taken { hears, moved }
     }
 

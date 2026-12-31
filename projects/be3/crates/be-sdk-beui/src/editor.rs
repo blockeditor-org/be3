@@ -21,12 +21,11 @@ use beui::reactive::*;
 use beui::{Rect, Vec2};
 use uuid::Uuid;
 
-use crate::fitting::Fitting;
 use crate::live::LiveExt;
 use crate::zoom::{Fitter, ZoomActions};
 use crate::{
     BlockFilter, BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, ContentProjection,
-    Editor, Fit, NewBlock, OwnedEditor, PickedBlock, PlacedChild, SubregionContent,
+    Editor, NewBlock, OwnedEditor, PickedBlock, PlacedChild, SubregionContent,
 };
 use be_sdk_beui_dock::{Placed, stacked};
 
@@ -139,19 +138,8 @@ pub trait EditorExt {
     /// the layout that made it.
     fn frame(&self, node: &NodeRef);
 
-    /// Names the `Canvas` the editor draws its world on. `canvas()` is the camera in that
-    /// node's own points, which is what the `Canvas` takes: the framework follows where the
-    /// node is laid out, so a canvas beside a sidebar or below a bar gets the view that puts
-    /// the world where the host's camera shows it. A move of the canvas is answered in the
-    /// layout that made it, before anything is painted or pressed.
-    fn name_canvas(&self, node: &NodeRef);
-
-    /// Keeps what `fit` says in view, whatever room there is, until the person moves the camera,
-    /// and has the frame's `editor.zoom-fit` fit it.
-    fn keep_fitted(&self, fit: impl Fn() -> Option<Fit> + 'static) -> Fitting;
-
     /// What `editor.zoom-fit` does here, for an editor whose "fit" is its own (the canvas's
-    /// fit-all). One that keeps an area fitted (`keep_fitted`) needs none.
+    /// fit-all), rather than its camera's.
     fn fit_with(&self, fit: impl Fn() + 'static);
 
     /// Has `camera`, over the editor's world in its `beui::canvas::PanZoom`, be the one the frame's
@@ -236,29 +224,6 @@ impl EditorExt for Editor {
         let state = state(*self);
         state.content.replace(Some((*node, document_zone())));
         state.follow_nodes();
-    }
-
-    fn name_canvas(&self, node: &NodeRef) {
-        let state = state(*self);
-        state.canvas.replace(Some((*node, document_zone())));
-        state.follow_nodes();
-    }
-
-    fn keep_fitted(&self, fit: impl Fn() -> Option<Fit> + 'static) -> Fitting {
-        let (editor, toolkit) = (*self, Toolkit::of(*self));
-        let fit = create_memo(fit);
-        let world = editor.world();
-        let area = create_memo(move || {
-            world.get();
-            fit.get().map(|fit| toolkit.fit_area(fit))
-        });
-        create_effect(move || {
-            let area = area.get();
-            untrack(|| toolkit.keep_fitted(area));
-        });
-        let fitting = Fitting { toolkit, fit };
-        self.fit_with(move || fitting.fit());
-        fitting
     }
 
     fn fit_with(&self, fit: impl Fn() + 'static) {
@@ -434,7 +399,6 @@ pub(crate) struct EditorState {
     named: RefCell<BTreeMap<Uuid, BlockList>>,
     settings: RefCell<settings::SettingsCache>,
     content: RefCell<Option<(NodeRef, u64)>>,
-    canvas: RefCell<Option<(NodeRef, u64)>>,
     pub(crate) contents: Rc<Contents>,
     children: RefCell<Vec<(u64, Rc<ChildRecord>)>>,
     next_child: Cell<u64>,
@@ -453,8 +417,7 @@ pub(crate) struct EditorState {
     pub(crate) camera: Signal<Option<beui::canvas::Camera>>,
     /// The frame's zoom actions, while it pans and zooms (`zoom.rs`).
     pub(crate) zoom: Signal<Option<crate::zoom::ZoomActions>>,
-    /// What "fit" does here: what the editor keeps fitted (`keep_fitted`), or its own
-    /// (`fit_with`).
+    /// What "fit" does here: its camera's, or its own (`fit_with`).
     pub(crate) fit: Signal<Option<crate::zoom::Fitter>>,
     /// The toasts the frame shows over the editor (`notify`).
     pub(crate) notices: Signal<Vec<beui::styled::Toast>>,
@@ -491,7 +454,6 @@ impl EditorState {
             named: RefCell::default(),
             settings: RefCell::default(),
             content: RefCell::default(),
-            canvas: RefCell::default(),
             contents,
             children: RefCell::default(),
             next_child: Cell::default(),
@@ -868,32 +830,16 @@ impl EditorState {
             self.toolkit.place_content(rect);
         }
     }
-
-    /// Reads where the named canvas of this editor is laid out in its document.
-    pub(crate) fn follow_canvas(&self) {
-        let content = self.content_window();
-        let laid = beui::native::with_document(|document| {
-            // A canvas in a popup or a floated window is not laid out where the editor's
-            // frame is: its rect is not the camera's corner.
-            laid_out(&self.canvas, document).filter(|(node, _)| {
-                content.is_none_or(|window| document.window_of(*node) == window)
-            })
-        });
-        if let Some((_, rect)) = laid {
-            self.toolkit.place_canvas(rect);
-        }
-    }
 }
 
 thread_local! {
-    /// The editors that named their content or a canvas (`EditorExt::frame`,
-    /// `EditorExt::name_canvas`), which `follow_laid_out` keeps where those are laid out.
+    /// The editors that named their content (`EditorExt::frame`), which `follow_laid_out` keeps
+    /// where that is laid out.
     static FOLLOWED: RefCell<Vec<Editor>> = const { RefCell::new(Vec::new()) };
 }
 
-/// After each layout of an app's document: hands every editor whose content or named canvas moved
-/// its new place, and the camera in the canvas's new points, which the document lays out again
-/// before it paints.
+/// After each layout of an app's document: hands every editor whose content moved its new place,
+/// which the document lays out again before it paints.
 pub(crate) fn follow_laid_out() {
     let named: Vec<Editor> = FOLLOWED.with_borrow_mut(|named| {
         named.retain(|editor| Toolkit::of(*editor).is_open());
@@ -901,7 +847,6 @@ pub(crate) fn follow_laid_out() {
     });
     for editor in named {
         let editor = state(editor);
-        editor.follow_canvas();
         editor.follow_content();
     }
 }

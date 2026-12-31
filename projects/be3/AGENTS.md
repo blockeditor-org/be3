@@ -36,7 +36,7 @@ Guides:
 - projects/be3/guides/desktop/login_session.md: the Linux login session: installing it, the log, panics, screens turning off, switching terminals, power and logging out, the lock screen, rotation and pointing devices, input remaps
 - projects/be3/guides/desktop/linux_services.md: the D-Bus services in be-host-services: notifications, the tray, media and hardware keys, Wi-Fi
 - projects/be3/guides/desktop/windows.md: the Windows host, its crates (be-host-win32, be-host-win32-capture, be-host-win32-input) and focus mode
-- projects/be3/guides/pan_and_zoom.md: the camera an editor is handed by its host: fitting, gestures, who owns the camera, drawing and scaled items on a Canvas
+- projects/be3/guides/pan_and_zoom.md: an editor's camera: fitting, zoom controls, gestures, drawing and scaled items on a Canvas
 - projects/be3/guides/performance.md: benchmarks, comparing builds, profiling with perf, keeping verify cheap on the build server (what tests and compiles cost in CPU, how to measure it), and ideas already set aside
 - projects/be3/guides/app_libraries.md: the libraries apps are linked against, how they are linked and loaded, and the raw app interface
 - projects/be3/guides/pinenote.md: be-host's session on the PineNote: e-paper, a display device that cannot draw, building for it

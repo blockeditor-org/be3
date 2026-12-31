@@ -58,12 +58,4 @@ fn what_a_placed_child_asks_moves_the_camera_placing_it() {
         shown(&mut cameras).map(|rect| rect.min),
         Some(zoomed.min + vec2(10.0, 0.0))
     );
-    // What it asks for a fit is its own to ask as a view.
-    keep(
-        &mut cameras,
-        vec![spec(PanMode::TwoFinger)],
-        vec![(3, child, ViewChange::Fit)],
-        &[1, 3],
-    );
-    assert_eq!(shown(&mut cameras), None);
 }
