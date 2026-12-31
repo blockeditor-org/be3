@@ -1489,6 +1489,7 @@ dependencies = [
 name = "be-block-type-host"
 version = "0.1.0"
 dependencies = [
+ "be-block",
  "be-block-client",
  "be-block-commit",
  "be-block-content",
@@ -1512,6 +1513,7 @@ dependencies = [
  "be-type-checklist",
  "be-type-example-counter",
  "be-type-text",
+ "be-type-workspace",
  "be-wasm-guest-abi",
  "be-wasm-guest-host",
  "be-wasm-host",
