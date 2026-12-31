@@ -45,9 +45,9 @@
       "stage": "working",
       "since": 1798750878,
       "review": {
-        "commit": "ddcfd2a6ef5da2adba4de900c9574d75edd8822c",
+        "commit": "91cdd4a961a8fdffb127770ba1d31d66dd255d45",
         "passed": true,
-        "notes": "Reviewed ddcfd2a6. The row has @test_id=\"dock.tab.close\", named like dock.tab.pop-out, .hide and .fullscreen, and the same as the action that does it. Every test that pressed the row by its words now presses it by the id; the presses left by words are of the tab's own close button, which is another control. pick_dock_tab_menu had no callers left and is rightly gone. No painting changes. Read only, nothing was built or run. Suggestion, not blocking: a_tabs_menu_gives_the_keyboard_back_to_what_had_it_as_it_closes was the only test naming \"Close document\", so nothing now checks that a tab of several says that rather than \"Close tab\"; a host.wait(\"MenuItem \\\"Close document\\\"\") before the press would keep it."
+        "notes": "Reviewed 91cdd4a9, one line since ddcfd2a6: the test waits for MenuItem \"Close document\" before pressing #dock.tab.close, so the label of a tab of several is checked again, as the last review suggested. The rest stands as reviewed: the id is named like its neighbours, every press of the row by its words is moved to it, and no painting changes. Read only, nothing was built or run. No further suggestions."
       },
       "commit": null,
       "report": "",
