@@ -826,8 +826,7 @@ impl Board {
         }) else {
             return false;
         };
-        let dropped = commit && placing.chosen.is_some()
-            || matches!(end, End::Taken | End::Opened);
+        let dropped = commit && placing.chosen.is_some() || matches!(end, End::Taken | End::Opened);
         self.say(
             placing.id,
             match dropped {

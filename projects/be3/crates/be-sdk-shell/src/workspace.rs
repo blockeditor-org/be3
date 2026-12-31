@@ -1,9 +1,9 @@
-use be_sdk_beui::{Lifted, OpenRequest};
 use be_sdk_beui::be_block::{Home, PREFERRED_EDITOR, WORKSPACE_TYPE};
 use be_sdk_beui::be_block_content::{BlockContent, BlockMetadata, VIEW_EDITOR};
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent, ViewRef};
 use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::shell::Shell;
+use be_sdk_beui::{Lifted, OpenRequest};
 use be_type_settings::EditorSettings;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -549,7 +549,10 @@ impl Workspace {
             }
             Some(Lifted::LetGo(number)) => {
                 let held = |held: &LiftedOpen| held.number == number;
-                if self.lifted.with_untracked(|lifted| lifted.as_ref().is_some_and(held)) {
+                if self
+                    .lifted
+                    .with_untracked(|lifted| lifted.as_ref().is_some_and(held))
+                {
                     self.lifted.set(None);
                 }
                 return;

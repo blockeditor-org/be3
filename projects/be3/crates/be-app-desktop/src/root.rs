@@ -27,8 +27,8 @@ use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::{Editor, EditorExt, Loaded};
 use be_sdk_beui::{HostPanel, HostWindowId};
 use be_sdk_shell::{
-    BlockTab, LiftedOpen, LiftedTab, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog, Workspace,
-    WorkspaceDialogs,
+    BlockTab, LiftedOpen, LiftedTab, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog,
+    Workspace, WorkspaceDialogs,
 };
 
 use bar::{Shell, ShellBar};
