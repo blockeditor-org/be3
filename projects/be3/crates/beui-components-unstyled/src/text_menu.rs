@@ -1,5 +1,4 @@
-use std::cell::Cell;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use beui_text_editor_core::{CopyMode, EditorCommand};
 
@@ -61,11 +60,11 @@ pub fn TextContextMenu(
         .filter_map(|(action, shown)| shown.then_some(action))
         .collect::<Vec<_>>()
     });
-    let off = create_memo(move || off.get() || actions.with(Vec::is_empty));
+    let nothing = create_memo(move || off.get() || actions.with(Vec::is_empty));
     view! {
         <ContextMenu
-            disabled={off}
-            toolbar_at={Binding::new(toolbar_at, move |at| state.set_toolbar(at))}
+            disabled={nothing}
+            toolbar_at={Binding::new(toolbar_at, move |_| state.hide_toolbar())}
             items={view! {
                 <ForEach value={actions}>|action: MenuAction|
                     <MenuItem
@@ -102,20 +101,9 @@ fn run(state: &TextAreaState, action: MenuAction) {
     }
 }
 
-thread_local! {
-    static COPIED: Cell<Option<Instant>> = const { Cell::new(None) };
-}
-
-/// Notes that a text was copied or cut.
-pub(crate) fn copied() {
-    COPIED.set(Some(now()));
-}
-
-/// Whether a text was copied so lately that a tap where it may go offers to paste it, as on
+/// Whether something was copied so lately that a tap where it may go offers to paste it, as on
 /// Android.
 pub(crate) fn copied_lately() -> bool {
     const LATELY: Duration = Duration::from_secs(15);
-    COPIED
-        .get()
-        .is_some_and(|at| now().saturating_duration_since(at) < LATELY)
+    copied_at().is_some_and(|at| now().saturating_duration_since(at) < LATELY)
 }

@@ -849,7 +849,8 @@ impl Surface {
             (None, None) => return None,
         };
         let view = self.clear_rect()?.expand(HANDLE_SLACK);
-        let shown = carets.intersect(view);
+        let clip = visible_rect(self.viewport.try_get()?)?.expand(HANDLE_SLACK);
+        let shown = carets.intersect(view).intersect(clip);
         shown
             .is_positive()
             .then(|| toolbar_anchor(shown, self.scale()))
@@ -864,12 +865,12 @@ impl Surface {
 
     fn show_toolbar(&self) {
         self.ask.stop();
-        self.state.set_toolbar(self.toolbar_rect());
+        self.state.ask_toolbar(self.toolbar_rect());
     }
 
     fn hide_toolbar(&self) {
         self.ask.stop();
-        self.state.set_toolbar(None);
+        self.state.hide_toolbar();
     }
 
     /// Shows the handle under the caret, for a while.
@@ -893,10 +894,15 @@ impl Surface {
             return false;
         };
         let ends = self.state.with_snapshot(|snapshot| {
-            matches!(snapshot.bytes.get(target), None | Some(b'\n' | b'\r'))
+            let line = snapshot.lines.line_of(target);
+            snapshot.lines.range(line).end
         });
-        let past = || (self.caret_rect_at(target)).is_none_or(|caret| pos.x > caret.max.x);
-        !self.below_end(pos) && !(ends && past())
+        // Marks that don't show may stand between what is hit and the end.
+        let carets = self.caret_rect_at(target).zip(self.caret_rect_at(ends));
+        let past = carets.is_none_or(|(hit, end)| {
+            pos.x > end.max.x && (hit.center().y - end.center().y).abs() < end.height() / 2.0
+        });
+        !self.below_end(pos) && !past
     }
 
     fn on_handle(&self, pos: Pos2) -> bool {
@@ -1182,7 +1188,7 @@ fn tap(cx: &Context, press: PointerPress) {
         true => cx.show_toolbar(),
         false => {
             cx.hide_toolbar();
-            if !again && copied_lately() {
+            if !again && !cx.locked.get_untracked() && copied_lately() {
                 cx.ask.start(Duration::from_secs_f32(MULTI_CLICK_DELAY));
             }
         }
@@ -1194,7 +1200,7 @@ fn tap_block(cx: &Context, press: PointerPress) -> bool {
     let block = cx.block_at(press.pos);
     let taken = block.is_some() && cx.on_widget_press.call(block);
     if taken {
-        cx.state.set_toolbar(None);
+        cx.hide_toolbar();
     }
     taken
 }
@@ -1221,11 +1227,12 @@ fn hold(cx: &Context, press: PointerPress) {
         cx.show_toolbar();
         return;
     }
-    // What it selected grows by words as it drags on, and `release` shows the toolbar.
     cx.state.set_caret_handle(true);
     select_at(cx, press.pos, WORD_CLICKS, false, false);
-    if cx.state.selecting() {
-        cx.drag_on.landed(press.pos);
+    // A word it selected grows by words as it drags on, and `release` shows the toolbar.
+    match cx.state.selecting() {
+        true => cx.drag_on.landed(press.pos),
+        false => cx.show_toolbar(),
     }
 }
 
@@ -1340,7 +1347,7 @@ fn extend(cx: &Context, press: PointerPress) {
 }
 
 fn blur(cx: &Context) {
-    cx.state.set_toolbar(None);
+    cx.hide_toolbar();
     cx.state
         .execute(EditorCommand::Ime(ImeCommand::FinishComposing));
     cx.state.end_grab();
@@ -1371,6 +1378,47 @@ fn release(cx: &Context, active: bool) {
     cx.state.set_selecting(false);
     cx.drag_on.lifted();
     cx.autoscroll.set(false);
+}
+
+/// Has the toolbar away while the text scrolls or its field moves in the window, and where its
+/// carets are after.
+fn keep_toolbar_placed(cx: Context) {
+    let state = cx.state;
+    let scrolled = create_memo(move || {
+        let scroll = cx.scroll.get();
+        (scroll.offset, scroll.clear())
+    });
+    let asked = create_memo(move || state.toolbar_asked());
+    let field = create_memo(move || match asked.get() {
+        true => cx.viewport.try_get().and_then(follow_window_rect),
+        false => None,
+    });
+    let was = StoredCell::new((scrolled.get_untracked(), None));
+    create_effect(move || {
+        let now = (scrolled.get(), field.get());
+        let (scroll, stood) = was.replace(now);
+        let moved = stood.is_some() && now.1.is_some() && now.1 != stood;
+        untrack(|| {
+            if scroll == now.0 && !moved {
+                return;
+            }
+            if state.toolbar_asked() {
+                state.ask_toolbar(None);
+            } else if !cx.ask.running() {
+                return;
+            }
+            cx.ask.start(SCROLL_RESTS);
+        });
+    });
+    let content = state.content();
+    create_effect(move || {
+        content.track();
+        // Once what changed is laid out.
+        if untrack(|| state.toolbar()).is_some() {
+            cx.ask.start(Duration::ZERO);
+        }
+    });
+    on_cleanup(move || state.hide_toolbar());
 }
 
 /// A paste: an image to `on_image_paste`; text as a fragment, whose shape the
@@ -1816,13 +1864,6 @@ pub fn TextArea(
         <Frame width=caret_width />
     };
 
-    let asking = StoredCell::new(None::<Context>);
-    let ask = create_timer(move || {
-        if let Some(cx) = asking.get().filter(|cx| cx.focused.get_untracked()) {
-            cx.show_toolbar();
-        }
-        None
-    });
     let cx = Surface {
         state,
         single_line,
@@ -1862,7 +1903,12 @@ pub fn TextArea(
             state.set_caret_handle(false);
             None
         }),
-        ask,
+        ask: create_timer(move || {
+            if untrack(|| state.toolbar_asked()) || copied_lately() {
+                state.layout().get_untracked().show_toolbar();
+            }
+            None
+        }),
         viewport,
         covers: covers.read_only(),
         list: NodeRef::new(),
@@ -1889,16 +1935,7 @@ pub fn TextArea(
         on_submit,
     };
     state.publish_layout(TextAreaLayout::new(Rc::new(cx)));
-    asking.set(Some(cx));
-    create_effect(move || {
-        scrolled.track();
-        untrack(|| {
-            if cx.state.toolbar().is_some() || cx.ask.running() {
-                cx.hide_toolbar();
-                cx.ask.start(SCROLL_RESTS);
-            }
-        });
-    });
+    keep_toolbar_placed(cx);
 
     if single_line {
         let content = state.content();

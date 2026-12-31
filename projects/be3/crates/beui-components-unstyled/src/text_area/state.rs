@@ -189,6 +189,14 @@ pub(super) enum Reveal {
     Middle(Position),
 }
 
+/// A toolbar asked for: where it shows, unless it is away for now, and the cursors it was asked at,
+/// which stay the same as others edit around them.
+#[derive(PartialEq)]
+struct AskedToolbar {
+    at: Option<Rect>,
+    cursors: Vec<CursorPosition>,
+}
+
 struct Inner {
     core: RefCell<Core>,
     snapshot: RefCell<Snapshot>,
@@ -198,8 +206,7 @@ struct Inner {
     copies: Cell<Copies>,
     touch_mode: Signal<bool>,
     caret_handle: Signal<bool>,
-    /// Where a toolbar is asked for, for the cursors it was asked at.
-    toolbar: Signal<Option<(Rect, Cursors)>>,
+    toolbar: Signal<Option<AskedToolbar>>,
     grab: Cell<Option<Grab>>,
     grab_offset: Cell<Vec2>,
     tab_released: Cell<bool>,
@@ -317,8 +324,14 @@ impl TextAreaState {
 
     pub fn execute(&self, command: EditorCommand<'_>) {
         let inner = self.0.value();
+        let revision = || inner.core.borrow().document().revision();
+        let before = revision();
         inner.core.borrow_mut().execute_command(command);
         self.sync();
+        if revision() != before {
+            self.hide_toolbar();
+            copy_used();
+        }
     }
 
     /// Moves every caret a row up or down through the rows the area shows, so a
@@ -671,18 +684,34 @@ impl TextAreaState {
         inner.caret_handle.set(shown);
     }
 
-    /// Where the text's toolbar is asked for: what a finger selected, or its caret. A request
-    /// lapses as the cursors move.
-    pub(crate) fn toolbar(&self) -> Option<Rect> {
+    /// Whether the text's toolbar is asked for, over what a finger selected or at its caret,
+    /// shown now or not. A request lapses as the cursors move or the area's own text changes.
+    pub(crate) fn toolbar_asked(&self) -> bool {
         let inner = self.0.value();
-        let (rect, made_at) = inner.toolbar.get()?;
-        inner.cursors.with(|now| *now == made_at).then_some(rect)
+        inner.toolbar.with(|asked| {
+            let made_at = asked.as_ref().map(|asked| &asked.cursors);
+            made_at.is_some_and(|made_at| inner.cursors.with(|now| now.positions == *made_at))
+        })
     }
 
-    pub(crate) fn set_toolbar(&self, at: Option<Rect>) {
+    /// Where the toolbar shows.
+    pub(crate) fn toolbar(&self) -> Option<Rect> {
         let inner = self.0.value();
-        let at = at.map(|rect| (rect, inner.cursors.get_untracked()));
-        inner.toolbar.set(at);
+        let at = inner.toolbar.with(|asked| asked.as_ref()?.at)?;
+        self.toolbar_asked().then_some(at)
+    }
+
+    /// Asks for the toolbar `at` a place, or with `None` for one that is to show later.
+    pub(crate) fn ask_toolbar(&self, at: Option<Rect>) {
+        let inner = self.0.value();
+        let cursors = inner
+            .cursors
+            .with_untracked(|cursors| cursors.positions.clone());
+        inner.toolbar.set(Some(AskedToolbar { at, cursors }));
+    }
+
+    pub(crate) fn hide_toolbar(&self) {
+        self.0.value().toolbar.set(None);
     }
 
     pub fn grab(&self) -> Option<Grab> {

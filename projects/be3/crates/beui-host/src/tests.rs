@@ -282,8 +282,12 @@ mod a_finger_dragging_a_scroll_moves_it_no_further_than_itself_over_another_wind
 mod a_finger_dragging_a_tab_out_of_its_bar_moves_it_where_it_is_dropped;
 mod a_finger_dragging_on_after_a_double_tap_selects_by_words;
 mod a_finger_held_on_a_source_lifts_its_carry_and_drops_it_where_it_moves;
+mod a_finger_held_on_a_text_closes_a_popup_elsewhere;
+mod a_finger_held_on_a_text_opens_the_keyboard_dragged_on_or_not;
+mod a_finger_held_on_a_widget_in_a_text_opens_the_menu_over_it;
 mod a_finger_held_on_an_item_of_a_collection_selects_it_and_taps_put_in_others;
 mod a_finger_held_past_a_lines_end_opens_the_menu_at_the_caret_there;
+mod a_finger_held_past_marks_that_do_not_show_is_past_the_lines_end;
 mod a_finger_in_a_list_inside_a_swipe_row_goes_to_the_owner_of_its_axis;
 mod a_finger_landing_outside_a_narrowed_drawing_claim_is_lost_to_the_scroll_around_it;
 mod a_finger_lifts_from_a_control_that_went_as_it_was_held;
@@ -909,6 +913,7 @@ mod a_taller_window_keeps_the_layout_and_paint_of_what_it_did_not_resize;
 mod a_tap_a_late_frame_brings_whole_is_a_tap_and_a_finger_still_down_then_is_held;
 mod a_tap_beside_a_flinging_scroll_reaches_the_control_it_lands_on;
 mod a_tap_during_a_fling_stops_it_without_clicking_a_row;
+mod a_tap_in_a_text_only_read_offers_nothing_to_paste;
 mod a_tap_intercepted_for_a_document_runs_its_tap_action;
 mod a_tap_on_a_sheet_still_sliding_up_lands_on_the_row_drawn_under_it;
 mod a_tap_on_a_sliders_track_moves_it_there;
@@ -939,6 +944,7 @@ mod a_text_scrolled_to_a_far_line_from_cold_settles_in_one_frame;
 mod a_text_that_becomes_empty_is_told_so;
 mod a_text_with_breaks_draws_its_lines_apart_but_keeps_its_text_whole;
 mod a_texts_label_leaves_out_clear_spans_and_inline_items;
+mod a_texts_menu_comes_back_with_the_text_it_is_over;
 mod a_texts_menu_is_away_while_the_text_scrolls;
 mod a_theme_provider_restyles_its_subtree_when_its_theme_changes;
 mod a_thin_bar_beside_a_page_keeps_clear_of_a_thick_one_pushed_out_of_a_corner;
@@ -1493,6 +1499,7 @@ mod showing_the_program_again_in_a_stacked_inspector_keeps_its_accessibility_tre
 mod shrinking_list_items_share_their_room_alike_inside_a_glide;
 mod simulating_a_device_pixel_ratio_in_the_inspector_changes_the_pixels_per_point;
 mod slider_home_end_and_page_keys_clamp_at_the_bounds;
+mod someone_elses_words_above_a_texts_menu_move_it_with_its_text;
 mod space_toggles_checkboxes_switches_and_toggle_buttons;
 mod spaces_typed_at_the_end_of_a_wrapped_line_keep_the_caret_inside_the_text;
 mod splitting_a_dock_tab_with_the_next_shows_both_side_by_side;
@@ -1586,6 +1593,7 @@ mod the_marks_of_more_than_nine_documents_move_along_as_one_is_swiped_to;
 mod the_marks_stay_one_row_as_a_document_closes_while_one_is_swiped_to;
 mod the_menu_key_opens_a_dock_tabs_menu_beneath_the_tab;
 mod the_menu_key_opens_a_tree_rows_menu_beneath_the_row;
+mod the_menu_of_a_field_scrolled_out_of_sight_is_away_with_it;
 mod the_menu_of_a_selectable_text_copies_what_is_selected;
 mod the_more_button_of_a_selection_toolbar_opens_the_full_menu;
 mod the_mouse_and_a_finger_each_carry_their_own_source_at_once;
@@ -1689,6 +1697,7 @@ mod what_on_laid_out_changes_is_laid_out_before_the_frame_is_painted;
 mod what_opens_after_a_toast_covers_it_and_a_toast_comes_over_what_is_open;
 mod what_opens_from_a_panel_of_glass_is_a_solid_panel;
 mod what_the_system_prefers_changes_under_a_press_and_a_drag;
+mod what_was_copied_is_offered_no_more_once_something_is_typed;
 mod with_a_second_window_open_each_windows_scroll_is_copied_in_that_window_alone;
 mod with_motion_reduced_a_dragged_dock_bar_moves_and_docks_at_once;
 mod with_nothing_focused_keys_reach_only_the_view_that_has_the_keyboard;
@@ -1878,22 +1887,32 @@ struct TouchedText {
 
 impl TouchedText {
     fn new(text: &str) -> Self {
+        Self::placed(text, |state, area| {
+            view! {
+                <styled::TextArea @node_ref=&area state={state} />
+            }
+        })
+    }
+
+    /// As `new`, the area `area` builds, which fills the ref it is given.
+    fn placed(
+        text: &str,
+        area: impl FnOnce(crate::unstyled::TextAreaState, NodeRef) -> NodeId + 'static,
+    ) -> Self {
         let held = create_signal::<Option<crate::unstyled::TextAreaState>>(None);
-        let area = NodeRef::new();
+        let placed = NodeRef::new();
         let text = text.to_owned();
         let document = build_node(move || {
             let document =
                 std::sync::Arc::new(beui_text_editor_core::TextBuffer::new(text.as_bytes()));
             let state = crate::unstyled::TextAreaState::new(document);
             held.update(|held| *held = Some(state));
-            view! {
-                <styled::TextArea @node_ref=&area state={state} />
-            }
+            area(state, placed)
         });
         let mut harness = Harness::sized(document, vec2(400.0, 300.0));
         harness.settle();
         let state = held.get_untracked().expect("the text area was built");
-        let root = area.get();
+        let root = placed.get();
         Self {
             harness,
             state,
@@ -1930,6 +1949,32 @@ impl TouchedText {
             .api::<styled::TextAreaSurfaceApi>(self.root);
         let surface = area.surface();
         text_handles(&mut self.harness, surface)
+    }
+
+    /// Has someone else write `words` before the text.
+    fn edited_behind(&mut self, words: &str) {
+        let state = self.state;
+        crate::native::with_reactive_scope(self.harness.document_mut(), || {
+            state.with_core(|core| {
+                core.document().edit(Vec::new(), &mut |edit| {
+                    edit.replace(0, 0, words.as_bytes());
+                });
+            });
+            state.sync();
+        });
+    }
+
+    /// Where its toolbar offers to paste.
+    fn paste(&self) -> Option<Rect> {
+        let paste = find_text(self.harness.document(), self.root, "Paste", Match::Exact);
+        paste.map(|paste| self.harness.rect(paste))
+    }
+
+    /// The keyboard the last frame asked for.
+    fn keyboard(&mut self) -> Option<Keyboard> {
+        let shown = self.harness.frame(Vec::new());
+        let ime = shown.main().window.requests.ime.as_ref();
+        ime.map(|area| area.keyboard)
     }
 
     /// What its toolbar offers.
