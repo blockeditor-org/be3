@@ -453,11 +453,3 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
   the server (`read` in projects/be3/crates/be-host-stack/src/version.rs). Nothing is changed or held
   up. Seen in a test. Done when: a checkout's status keeps what its commands read, and
   `a_branch_not_on_this_device_is_not_shown_offline_and_holds_up_nothing` needs no branch of its own.
-
-## 113. A canvas's editor holds much memory
-
-- **The canvas app takes about 15 MB for every 100 things of a canvas it shows**, as an editor or as a
-  preview (`app-embeds` and `app-canvas` of projects/be3/guides/performance.md). Measured; what holds it is
-  not known. It is why no more than `MOST_OPEN` large previews keep their editors
-  (projects/be3/crates/be-sdk-root/src/children/most_open.rs), and it matters as much to a canvas that is
-  open. Done when: a heap profile says what holds it, and it is less or this says why not.

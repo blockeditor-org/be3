@@ -16,10 +16,9 @@ use std::{
 
 use super::{Child, Editor, changed, drawn_at::RESTS};
 
-/// The most large previews that keep their editors open. A canvas's editor holds up to 30 MB and an
-/// app's memory never shrinks, so on a phone, whose browser ends a tab somewhere past half a
-/// gigabyte, twelve and the app they lie in still fit; and twelve large ones fill any screen, so a
-/// larger device has nothing from more.
+/// The most large previews that keep their editors open. Twelve large ones fill any screen, so
+/// more would show nothing sooner; and an editor holds a few megabytes, a full one much more, of a
+/// memory that never shrinks, on a phone whose browser ends a tab somewhere past half a gigabyte.
 pub(super) const MOST_OPEN: usize = 12;
 
 /// How much larger than one that is open another is that takes its place.

@@ -20,7 +20,7 @@ Set aside until the user picks them up.
 - `Break`'s copy test across Firefox and WebKit
   (projects/be3/decisions/beui_break_copies_without_a_newline.md): the shared scripts run
   only in Chromium, and only Chromium is installed.
-- **Prose layout through `measure_text`.** `TextAreaState::lay_out_prose` and
+- **Prose layout through `measure_text`.** `lay_out_prose` and
   the `TextArea` rows still lay prose out through `Piece` and `RichOptions` from
   `beui_view::types`, and the infinite canvas's export calls it too. Deferred:
   the canvas export lays out mixed runs (bold, links, inline rects)

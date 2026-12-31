@@ -425,6 +425,10 @@ as lines of KiB, each wasm guest's memory too, for plotting elsewhere.
   buffers of Wayland programs' windows, which their own processes count too.
 - An app's wasm memory never shrinks, so it is that app's peak heap
   (`be_wasm_host::memories`, kept by be-wasm-host after each call into the guest).
+- What an app holds is mostly its tree: the memos, effects and nodes of its components, not its
+  documents. In a native release build a shape of a canvas, a component of its own, holds about 30 KB,
+  a button of a bar 50 KB and a text area 340 KB; in wasm, about half. So what there are hundreds of is
+  painted, and has a component for what is worked with alone.
 - `malloc heap, free` is what glibc holds and has not given back (`mallinfo2`). If it grows
   while nothing leaks, the allocator is fragmenting, not leaking. The code cache's thread hands
   it back after each write (`give_back_freed_memory` in be-wasm-host's `cache.rs`), as compiling
