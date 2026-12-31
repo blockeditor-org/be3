@@ -37,10 +37,10 @@ struct Carried {
 
 impl<S: ObjectStore> Peer<S> {
     /// Carries `blocks`, each after the one it goes under, from `from`, another account of this
-    /// device whose objects lie in the same store, beside `made`, which come first. Each
-    /// is made under the parent named where this account does not have it, with all of
-    /// its history held here. On one it has goes what was made of it since, to be merged as
-    /// edits made offline are, and it stays where it is.
+    /// device whose objects lie in the same store, beside `made`, which come first. Each is made
+    /// under the parent named where this account does not have it, with all of its history held
+    /// here. On one it has goes what was made of it since, to be merged as edits made offline
+    /// are, and it stays where it is.
     ///
     /// All of it waits in the outbox from one write on, or nothing does: done again after a stop,
     /// it carries what is not here yet.
@@ -242,8 +242,9 @@ impl<S: ObjectStore> Peer<S> {
         ready
     }
 
-    /// What `from` made of the block `there` tells of, since it was last what this account has. Its keys are given to those who read the block only where the signed logs, not
-    /// the server's word, say that it lies in the scope named and that this account may edit it.
+    /// What `from` made of the block `there` tells of, since it was last what this account has.
+    /// Its keys are given to those who read the block only where the signed logs, not the
+    /// server's word, say that it lies in the scope named and that this account may edit it.
     async fn carried_onto(
         &self,
         from: &Self,
