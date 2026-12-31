@@ -133,19 +133,10 @@ fn WaysIn(ways: Ways) -> NodeId {
 
 /// One way in: a card that is pressed.
 #[component]
-fn Way(
-    label: Prop<String>,
-    detail: Prop<String>,
-    glyph: Glyph,
-    on_click: Callback<()>,
-) -> NodeId {
+fn Way(label: Prop<String>, detail: Prop<String>, glyph: Glyph, on_click: Callback<()>) -> NodeId {
     let (label, detail) = (label.memo(), detail.memo());
     view! {
-        <Frame
-            fill=ColorRole::Surface
-            border=Border::DEFAULT
-            radius=Radius::Lg
-        >
+        <Frame fill=ColorRole::Surface border=Border::DEFAULT radius=Radius::Lg>
             <Pressable
                 label
                 description={detail}
