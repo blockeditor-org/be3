@@ -577,15 +577,13 @@ pub mod types {
     }
 
     /// Which blocks a pick offers: of these types (any when empty), never the
-    /// excluded ones, and the asking editor's own templates to make new ones
-    /// from first, or not.
+    /// excluded ones.
     #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct BlockFilter {
         pub purpose: PickPurpose,
         pub block_types: Vec<BlockTypeId>,
         pub excluded: Vec<BlockId>,
-        pub templates: bool,
     }
 
     /// Where in a block a search found something (`search-hit`): the document
@@ -3942,6 +3940,25 @@ pub mod blocks {
         Members(Result<Vec<BlockMember>, Failure>),
     }
 
+    /// A full-text search over names and content (projects/be3/guides/blocks/host.md, "Search"):
+    /// words, `"quoted phrases"`, the last word a prefix. With no text it lists the blocks there
+    /// are: of `types` the newest first, and of any those opened last before the others.
+    #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct Search {
+        pub text: String,
+        /// The tree it is within; everything the account views in the open organization, for none.
+        pub within: Option<BlockId>,
+        /// The types whose blocks are found; any, for none.
+        pub types: Vec<BlockTypeId>,
+        /// Blocks it finds none of.
+        pub except: Vec<BlockId>,
+        /// Where a block lies that it does not find, which one deeper in that is found all the same.
+        pub outside: Option<BlockParent>,
+        /// The most blocks found by name.
+        pub most: u32,
+    }
+
     /// A document full-text search found (projects/be3/guides/blocks/host.md, "Search").
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -3997,18 +4014,8 @@ pub mod blocks {
         /// Follows a subject: its latest value each time it differs from the last told, so the
         /// first is the current one. So does `search`.
         fn watch(subject: BlockSubject) -> Watch<BlockValue>;
-        /// Full-text search over names and content, of everything the account views in the
-        /// open organization or of `within`'s tree: words, `"quoted phrases"`, the last word
-        /// a prefix. At most `most` names are found, of blocks of `types` alone unless it names
-        /// none. With no text they are those of the blocks there are: of `types` the newest first,
-        /// and of any those opened last before the others. It is told again whenever a name or an
-        /// index it read changes.
-        fn search(
-            text: String,
-            within: Option<BlockId>,
-            types: Vec<BlockTypeId>,
-            most: u32,
-        ) -> Watch<SearchResults>;
+        /// It is told again whenever a name or an index it read changes.
+        fn search(asked: Search) -> Watch<SearchResults>;
         /// What the host asks the editor to show, in order; a request already waiting
         /// moves to the end instead of waiting twice.
         fn show_requests() -> Watch<Vec<ShowRequest>>;
@@ -5598,9 +5605,9 @@ pub use be_wasm_ops::access::AccessLevel;
 pub use be_wasm_password::{HoldsSecrets, SecretText};
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,
-    BlockSize, ConflictSide, NamedBlock, ReplicaFrame, SearchHit, SearchLocation, SearchResults,
-    StoredHead, Unreadable, VersionBranch, VersionChange, VersionChangeKind, VersionCommand,
-    VersionCommit, VersionOperation, VersionStatus,
+    BlockSize, ConflictSide, NamedBlock, ReplicaFrame, Search, SearchHit, SearchLocation,
+    SearchResults, StoredHead, Unreadable, VersionBranch, VersionChange, VersionChangeKind,
+    VersionCommand, VersionCommit, VersionOperation, VersionStatus,
 };
 pub use debug::debug::{DebugTemplate, PerformanceMeasurement};
 pub use host_services::{

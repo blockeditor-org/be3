@@ -47,10 +47,19 @@ fn put_of(names: &mut Names, kind: Uuid, id: u128, parent: Option<u128>, name: &
     names.put(&summary, Some(name.to_owned()));
 }
 
+fn search(text: &str, types: &[Uuid], most: usize) -> Search {
+    Search {
+        text: text.to_owned(),
+        types: types.to_vec(),
+        most: most as u32,
+        ..Search::default()
+    }
+}
+
 /// What a find for `text` answers, each as its path.
 fn found(names: &Names, text: &str) -> Vec<String> {
     names
-        .find(text, &[], FOUND, |_| None)
+        .find(&search(text, &[], FOUND), |_| None)
         .blocks
         .into_iter()
         .map(|block| [block.folders, vec![block.name]].concat().join("/"))
@@ -60,7 +69,7 @@ fn found(names: &Names, text: &str) -> Vec<String> {
 /// How many rows and words a find for `text` looks at.
 fn looked(names: &Names, text: &str) -> usize {
     names.looked.set(0);
-    names.find(text, &[], FOUND, |_| None);
+    names.find(&search(text, &[], FOUND), |_| None);
     names.looked.get()
 }
 

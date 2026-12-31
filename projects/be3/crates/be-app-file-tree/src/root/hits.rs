@@ -25,9 +25,7 @@ pub(crate) fn content_hits(
         let text = filter.get();
         (!text.is_empty()).then_some(Search {
             text,
-            within: None,
-            types: Vec::new(),
-            most: 50,
+            ..Search::default()
         })
     });
     // What a page beneath another found stays, and is looked for again as it shows.

@@ -1505,7 +1505,7 @@ fn picker(
     // nothing, so it is named in place there too.
     let picked: Picked = std::rc::Rc::new(move |picked, parent| {
         let block_type = picked.block_type;
-        // One made lies where the picker put it, which may be a folder gone into.
+        // One linked lies elsewhere: it is added where the picker was asked for.
         let into = picked.placed.unwrap_or(BlockParent::Block(parent));
         let container = editor.block_types().get().press(block_type) == Press::Zoom;
         if picked.wants_a_name() && (container || sidebar.get_untracked()) {

@@ -93,7 +93,7 @@ mod the_filter_menu_keeps_only_the_rows_of_the_values_ticked;
 mod the_scatter_plot_places_and_selects_a_point_for_each_row;
 mod the_table_is_the_first_of_the_tabs_of_its_views;
 mod typing_a_prefix_puts_it_in_front_of_every_row_id;
-mod value_picker_filter_is_exact_and_never_includes_templates;
+mod value_picker_filter_is_exact;
 mod what_is_chosen_in_a_table_or_a_calendar_is_black_on_e_paper;
 
 struct Fixture {
