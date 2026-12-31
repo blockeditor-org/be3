@@ -173,7 +173,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
         }
         data.new_row(values);
     };
-    let read_only = data.read_only;
+    let read_only = data.table_read_only;
     let test_key = match key {
         GroupKey::Option(option) => option.to_string(),
         _ => "none".to_owned(),
@@ -214,7 +214,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
     );
     let drag = move |rows: Vec<ObjectId>| {
         let row = *rows.first()?;
-        (!data.read_only.get_untracked()).then(|| {
+        (!data.table_read_only.get_untracked()).then(|| {
             Carry::new(Carried(row)).preview(move || {
                 view! {
                     <Frame

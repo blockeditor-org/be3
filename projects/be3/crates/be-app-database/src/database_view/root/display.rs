@@ -24,8 +24,9 @@ pub const KINDS: [(DatabaseViewKind, &str, Glyph); 5] = [
     (DatabaseViewKind::Calendar, "Calendar", ICON_CALENDAR),
 ];
 
+/// `close` closes what it is in.
 #[component]
-pub fn DisplayOptions(data: Data) -> NodeId {
+pub fn DisplayOptions(data: Data, close: Callback<()>) -> NodeId {
     let grouped = create_memo(move || {
         matches!(
             data.kind.get(),
@@ -39,9 +40,12 @@ pub fn DisplayOptions(data: Data) -> NodeId {
         )
     });
     let prefix = data.prefix;
-    let prefix_off = data.read_only;
+    let prefix_off = data.table_read_only;
     let reprefix = move |text: String| data.set_prefix(text);
-    let fields_open = move || data.fields_open.set(true);
+    let edit_fields = move || {
+        close.call(());
+        data.open_fields();
+    };
     let shared = create_memo(move || !data.sharing_prefix.with(Vec::is_empty));
     let sharing = create_memo(move || {
         format!(
@@ -110,7 +114,7 @@ pub fn DisplayOptions(data: Data) -> NodeId {
                     glyph=ICON_TABLE_PROPERTIES
                     label="Edit fields"
                     @test_id={"database-view.columns"}
-                    on_click={fields_open}
+                    on_click={edit_fields}
                 />
             </List>
         </Form>
@@ -119,6 +123,7 @@ pub fn DisplayOptions(data: Data) -> NodeId {
 
 #[component]
 fn KindSwitch(data: Data) -> NodeId {
+    let off = data.view_read_only;
     let keys = create_memo(|| (0..KINDS.len()).collect::<Vec<usize>>());
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm wrap=true>
@@ -146,6 +151,7 @@ fn KindSwitch(data: Data) -> NodeId {
                         label={label}
                         glyph={glyph}
                         pressed={Binding::new(pressed, choose)}
+                        disabled={off}
                         @test_id={format!("database-view.kind.{label}")}
                     />
                 }
@@ -188,6 +194,7 @@ fn GroupPicker(data: Data) -> NodeId {
                 chosen={chosen}
                 none="No grouping"
                 label="Group by"
+                disabled={data.view_read_only}
                 picker_id={"database-view.group-by".to_owned()}
                 on_change={picked}
             />
@@ -197,6 +204,7 @@ fn GroupPicker(data: Data) -> NodeId {
 
 #[component]
 fn OrderPicker(data: Data) -> NodeId {
+    let off = data.view_read_only;
     let options = create_memo(move || {
         data.fields.with(|fields| {
             fields
@@ -235,6 +243,7 @@ fn OrderPicker(data: Data) -> NodeId {
                         chosen={chosen}
                         none="Manual"
                         label="Order by"
+                        disabled={off}
                         picker_id={"database-view.order-by".to_owned()}
                         on_change={picked}
                     />
@@ -252,6 +261,7 @@ fn OrderPicker(data: Data) -> NodeId {
                             SortDirection::Ascending => "Ascending".to_owned(),
                             SortDirection::Descending => "Descending".to_owned(),
                         }}
+                        disabled={off}
                         @test_id={"database-view.order-direction"}
                         on_click={flip}
                     />
@@ -293,6 +303,7 @@ fn AxisPickers(data: Data) -> NodeId {
                     chosen={x_chosen}
                     none="None"
                     label="X axis"
+                    disabled={data.view_read_only}
                     picker_id={"database-view.scatter-x".to_owned()}
                     on_change={pick_x}
                 />
@@ -303,6 +314,7 @@ fn AxisPickers(data: Data) -> NodeId {
                     chosen={y_chosen}
                     none="None"
                     label="Y axis"
+                    disabled={data.view_read_only}
                     picker_id={"database-view.scatter-y".to_owned()}
                     on_change={pick_y}
                 />
@@ -342,6 +354,7 @@ fn DatePickers(data: Data) -> NodeId {
                     chosen={data.calendar_start}
                     none="None"
                     label="Starts"
+                    disabled={data.view_read_only}
                     picker_id={"database-view.calendar-start".to_owned()}
                     on_change={pick_start}
                 />
@@ -352,6 +365,7 @@ fn DatePickers(data: Data) -> NodeId {
                     chosen={data.calendar_end}
                     none="None"
                     label="Ends"
+                    disabled={data.view_read_only}
                     picker_id={"database-view.calendar-end".to_owned()}
                     on_change={pick_end}
                 />
@@ -373,6 +387,7 @@ fn EmptyGroups(data: Data) -> NodeId {
             <Switch
                 on={Binding::new(on, toggle)}
                 label="Show empty groups"
+                disabled={data.view_read_only}
                 @test_id={"database-view.empty-groups"}
             />
         </List>
@@ -381,6 +396,7 @@ fn EmptyGroups(data: Data) -> NodeId {
 
 #[component]
 fn ShownFields(data: Data) -> NodeId {
+    let off = data.view_read_only;
     let keys = create_memo(move || {
         let title = data.title_field.get();
         data.fields.with(|fields| {
@@ -413,6 +429,7 @@ fn ShownFields(data: Data) -> NodeId {
                         <ToggleButton
                             label={name}
                             pressed={Binding::new(pressed, toggle)}
+                            disabled={off}
                             @test_id={format!("database-view.shown.{field}")}
                         />
                     }
@@ -428,6 +445,7 @@ pub fn FieldPicker(
     chosen: Memo<Option<Uuid>>,
     none: &'static str,
     label: &'static str,
+    disabled: Memo<bool>,
     picker_id: String,
     on_change: Callback<Option<Uuid>>,
 ) -> NodeId {
@@ -454,6 +472,7 @@ pub fn FieldPicker(
             }}
             selected={Binding::new(selected, picked)}
             label={label}
+            disabled={disabled}
             @test_id={picker_id}
         />
     }

@@ -11,6 +11,7 @@ use be_sdk_beui::be_block_content::Edit;
 use be_sdk_beui::be_block_content::be_block_model::{FieldRef, List, Model, ReadWhole};
 use be_sdk_beui::be_block_content::{Misread, ObjectId};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
+use be_sdk_beui::beui::dock::DockingLayout;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
     BlockFilter, ContentProjection, Editor, EditorExt, LiveExt, NewBlock, Objects, OpenRequest,
@@ -36,6 +37,9 @@ use crate::database_view::sort::{BlockLabels, column_width};
 use be_type_text::{TextBlock, TextContent};
 
 pub type Data = ViewData;
+
+/// The tab of the table's fields.
+pub const FIELDS: &str = "fields";
 
 /// A line of the table: a row, or one of the blank lines past the last, counted from 0, where
 /// typing makes a row.
@@ -177,10 +181,16 @@ pub struct ViewData {
     selected_at: Signal<usize>,
     /// The row whose clearing selected the blank line it left, selected again if it comes back.
     cleared: Signal<Option<(ObjectId, Line)>>,
-    pub read_only: Memo<bool>,
+    /// Whether what the view keeps (its kind, filters, order and columns) takes no change here.
+    pub view_read_only: Memo<bool>,
+    /// Whether the table's rows, fields and prefix take none, which a view that is a block of its
+    /// own does not say.
+    pub table_read_only: Memo<bool>,
     pub reorderable: Memo<bool>,
     pub sharing_prefix: Memo<Vec<Uuid>>,
-    /// Whether the table's fields are shown beside it, to change them.
+    /// The tabs of its editor.
+    pub layout: DockingLayout<&'static str>,
+    /// Whether one of them is of the table's fields (`open_fields`).
     pub fields_open: Signal<bool>,
 }
 
@@ -208,7 +218,15 @@ impl ViewData {
         let inverses = create_memo(move || found_inverses.get().unwrap_or_default());
         let prefix = database.field(ObjectId::ROOT, Database::PREFIX);
         let prefix = create_memo(move || prefix.get());
-        let sharing_prefix = keep_registered(editor, database_id, prefix);
+        let view_read_only = create_memo(move || !editor.editable().get());
+        let table_read_only = match view {
+            Kept::Table(_) => view_read_only,
+            Kept::Block(_) => create_memo(move || {
+                let table = database_id.get();
+                !table.is_some_and(|table| editor.access(table).get().can_edit())
+            }),
+        };
+        let sharing_prefix = keep_registered(editor, database_id, prefix, table_read_only);
         let own_fields = watch_fields(database.objects(ObjectId::ROOT, Database::FIELDS));
         let named = database.field(ObjectId::ROOT, Database::TITLE);
         let title_field = watch_title(own_fields, named);
@@ -386,8 +404,7 @@ impl ViewData {
             }
         });
 
-        let read_only = create_memo(move || !editor.editable().get());
-        let reorderable = create_memo(move || !read_only.get() && sort.get().is_none());
+        let reorderable = create_memo(move || !table_read_only.get() && sort.get().is_none());
 
         Self {
             editor,
@@ -423,9 +440,11 @@ impl ViewData {
             selected,
             selected_at,
             cleared,
-            read_only,
+            view_read_only,
+            table_read_only,
             reorderable,
             sharing_prefix,
+            layout: DockingLayout::new(),
             fields_open: create_signal(false),
         }
     }
@@ -594,10 +613,16 @@ impl ViewData {
         self.database
     }
 
+    /// Shows the table's fields beside it, to change them.
+    pub fn open_fields(&self) {
+        self.fields_open.set(true);
+        self.layout.open(&FIELDS);
+    }
+
     pub fn open_page(&self, row: ObjectId) {
         let page = match self.page_of(row) {
             Some(page) => Some(page),
-            None if !self.read_only.get_untracked() => {
+            None if !self.table_read_only.get_untracked() => {
                 let title = self.title_field.get_untracked().and_then(|field| {
                     match untrack(|| self.row(row))?.value(field)? {
                         DatabaseValue::String(text) => Some(text.clone()),
@@ -1028,12 +1053,12 @@ fn keep_registered(
     editor: Editor,
     database_id: Memo<Option<Uuid>>,
     prefix: Memo<String>,
+    read_only: Memo<bool>,
 ) -> Memo<Vec<Uuid>> {
     let nearest = editor.nearest_settings(editor.block_id(), PrefixRegistryContent::CONTENT_TYPE);
     let registry = create_memo(move || nearest.get().map(|set| set.block));
-    let editable = editor.editable().signal();
     create_effect(move || {
-        let (Some(database), true) = (database_id.get(), editable.get()) else {
+        let (Some(database), true) = (database_id.get(), !read_only.get()) else {
             return;
         };
         let wanted = normal_prefix(&prefix.get());

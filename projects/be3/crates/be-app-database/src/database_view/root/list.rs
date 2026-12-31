@@ -336,7 +336,7 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: Memo<GroupKey>) -> Nod
         }
         data.new_row(values);
     };
-    let read_only = data.read_only;
+    let read_only = data.table_read_only;
     let named = move |part: &'static str| {
         move || format!("database-view.group.{}.{part}", group_test_key(key.get()))
     };

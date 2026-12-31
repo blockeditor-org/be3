@@ -237,7 +237,7 @@ fn add_event(data: Data, day: i64, hour: u8) {
     let Some(start) = data.calendar_start.get_untracked() else {
         return;
     };
-    if data.read_only.get_untracked() {
+    if data.table_read_only.get_untracked() {
         return;
     }
     let starts = day * DAY + i64::from(hour) * HOUR;
