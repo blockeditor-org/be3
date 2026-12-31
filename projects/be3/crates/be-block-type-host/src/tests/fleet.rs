@@ -24,6 +24,8 @@ use tokio::{
 
 use super::*;
 
+pub(super) mod attaching;
+
 /// How much one direction of a device's network carries.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Carries {
@@ -204,22 +206,28 @@ const POLLS: usize = 5_000;
 
 const STARTED: &str = "the fleet runs until nothing is ready";
 
+/// A server reached over streams in memory, and what polls it.
+fn served() -> (Server, Rounds) {
+    be_lib_build_id::install("test");
+    let rounds = Rounds::new(Run::OneAtATime);
+    rounds.poll(Polled::new());
+    let runtime = rounds.polled().handle().clone();
+    let server = Server::with(Options {
+        starts_at: Some(be_block_commit::now_milliseconds()),
+        transport: Transport::Memory {
+            runtime,
+            polling: rounds.polling(),
+            seed: 1,
+            ticks: rounds.polled().ticks(),
+        },
+        ..Options::default()
+    });
+    (server, rounds)
+}
+
 impl Fleet {
     pub(super) fn new(devices: usize) -> Self {
-        be_lib_build_id::install("test");
-        let rounds = Rounds::new(Run::OneAtATime);
-        rounds.poll(Polled::new());
-        let runtime = rounds.polled().handle().clone();
-        let server = Server::with(Options {
-            starts_at: Some(be_block_commit::now_milliseconds()),
-            transport: Transport::Memory {
-                runtime,
-                polling: rounds.polling(),
-                seed: 1,
-                ticks: rounds.polled().ticks(),
-            },
-            ..Options::default()
-        });
+        let (server, rounds) = served();
         let account = server.account("Owner").id;
         let token = server.token(account);
         let phrase = be_block_keys::RecoveryPhrase::generate();
