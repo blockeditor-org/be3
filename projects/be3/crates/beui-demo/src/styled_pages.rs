@@ -2219,7 +2219,7 @@ fn CardMenu() -> NodeId {
                         @test_id="demo.menu.copy"
                         label="Copy"
                         glyph=ICON_COPY
-                        detail="Ctrl+C"
+                        shortcut="Ctrl+C"
                         on_click={move || {
                             copied.set(true);
                             menu_text.set("Chose: Copy".to_owned());
@@ -2229,7 +2229,7 @@ fn CardMenu() -> NodeId {
                         @test_id="demo.menu.paste"
                         label="Paste"
                         glyph=ICON_CLIPBOARD
-                        detail="Ctrl+V"
+                        shortcut="Ctrl+V"
                         disabled={move || !copied.get()}
                         on_click={move || menu_text.set("Chose: Paste".to_owned())}
                     />
@@ -3381,7 +3381,7 @@ fn ActionsSheet() -> NodeId {
                         <MenuItem
                             label="Rename"
                             glyph=ICON_PENCIL
-                            detail="Ctrl+R"
+                            shortcut="Ctrl+R"
                             on_click={move || outcome.set("Renamed".to_owned())}
                         />
                         <MenuItem label="Share" glyph=ICON_SHARE_2 disabled=true />
