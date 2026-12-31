@@ -270,6 +270,7 @@ mod a_drop_goes_into_the_tab_it_was_over_though_one_before_it_closed;
 mod a_drop_may_take_away_the_collection_whose_rows_a_finger_selected;
 mod a_dropped_document_leaves_its_context_no_actions_and_the_runtime_no_zone;
 mod a_dynamic_child_can_fill_its_available_height;
+mod a_field_built_since_a_copy_leaves_what_was_copied_on_offer;
 mod a_field_covered_by_the_keyboard_is_scrolled_clear_of_it;
 mod a_field_flicked_by_a_finger_coasts_until_it_is_pressed;
 mod a_field_left_while_a_pane_shows_what_it_left_takes_the_keyboard_from_what_was_given_it;
@@ -387,6 +388,7 @@ mod a_grouped_section_rules_between_the_rows_it_shows;
 mod a_growing_child_stops_at_its_max_and_hands_the_rest_on;
 mod a_growing_child_wraps_its_text_before_its_row_breaks;
 mod a_half_typed_date_field_goes_back_to_its_value_when_the_focus_leaves;
+mod a_handle_held_before_it_is_dragged_leaves_the_keyboard_as_one_dragged_at_once_does;
 mod a_handle_that_moves_or_is_scrolled_damages_nothing_between_it_and_the_other;
 mod a_handle_under_an_outer_lists_sticky_header_is_neither_drawn_nor_pressed;
 mod a_heading_is_never_one_of_several_selected;
@@ -488,6 +490,7 @@ mod a_markdown_text_reopened_just_below_a_code_block_settles_at_its_line;
 mod a_masked_field_is_told_from_the_frame_it_appears_in_until_it_goes;
 mod a_measured_row_inside_a_scroll_follows_it_without_laying_its_content_out_again;
 mod a_menu_at_a_point_of_a_zoomed_node_opens_there_and_moves_with_it;
+mod a_menu_away_with_its_text_is_closed_by_a_press_elsewhere_or_escape;
 mod a_menu_closed_with_a_page_open_or_leaving_opens_again_from_its_top;
 mod a_menu_filling_a_window_fills_it_again_when_its_host_resizes_it;
 mod a_menu_from_a_zoomed_out_window_escapes_at_full_size;
@@ -948,6 +951,7 @@ mod a_text_scrolled_to_a_far_line_from_cold_settles_in_one_frame;
 mod a_text_that_becomes_empty_is_told_so;
 mod a_text_with_breaks_draws_its_lines_apart_but_keeps_its_text_whole;
 mod a_texts_label_leaves_out_clear_spans_and_inline_items;
+mod a_texts_menu_comes_back_as_an_edit_brings_its_text_in_sight;
 mod a_texts_menu_comes_back_with_the_text_it_is_over;
 mod a_texts_menu_is_away_while_the_text_scrolls;
 mod a_theme_provider_restyles_its_subtree_when_its_theme_changes;
@@ -1958,13 +1962,13 @@ impl TouchedText {
         text_handles(&mut self.harness, surface)
     }
 
-    /// Has someone else write `words` before the text.
-    fn edited_behind(&mut self, words: &str) {
+    /// Has someone else write `words` for the first `replaced` bytes of the text.
+    fn edited_behind(&mut self, replaced: usize, words: &str) {
         let state = self.state;
         crate::native::with_reactive_scope(self.harness.document_mut(), || {
             state.with_core(|core| {
                 core.document().edit(Vec::new(), &mut |edit| {
-                    edit.replace(0, 0, words.as_bytes());
+                    edit.replace(0, replaced, words.as_bytes());
                 });
             });
             state.sync();

@@ -90,7 +90,7 @@ impl MenuToolbarRoot {
             .at
             .get_untracked()
             .is_some_and(|rect| rect.contains(pos));
-        if self.shown.get_untracked() && !on_bar && !on_selection {
+        if !on_bar && !on_selection {
             self.on_close.call(());
         }
     }
