@@ -71,7 +71,10 @@ pub fn TextContextMenu(
             (MenuAction::Cut, copies && edits),
             (MenuAction::Paste, edits),
             // A block's own are as many as a phone has room for.
-            (MenuAction::SelectAll, opens.get().is_none() && !ranges.contains(&all)),
+            (
+                MenuAction::SelectAll,
+                opens.get().is_none() && !ranges.contains(&all),
+            ),
         ]
         .into_iter()
         .filter_map(|(action, shown)| shown.then_some(action))

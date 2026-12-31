@@ -45,7 +45,10 @@ fn a_picture_in_a_text_opens_at_a_double_click_or_enter_and_from_the_toolbar_for
     let low = linked(Uuid::from_u128(7), "Canvas");
     let shows = [
         (picture([360, 240]), "a_picture_in_a_text_tapped_on_a_phone"),
-        (picture([160, 40]), "a_low_picture_in_a_text_tapped_on_a_phone"),
+        (
+            picture([160, 40]),
+            "a_low_picture_in_a_text_tapped_on_a_phone",
+        ),
         (low, "a_canvas_in_a_text_tapped_on_a_phone"),
     ];
     for (block, name) in shows {

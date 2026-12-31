@@ -46,9 +46,9 @@ impl Surface {
     pub(super) fn revealed(&self) -> Vec<usize> {
         let held = self.held.value();
         let rows = held.rows.borrow();
-        let revealed = rows.iter().filter(|(_, entry)| {
-            entry.model.over.get_untracked()
-        });
+        let revealed = rows
+            .iter()
+            .filter(|(_, entry)| entry.model.over.get_untracked());
         revealed.map(|(line, _)| *line).collect()
     }
 
