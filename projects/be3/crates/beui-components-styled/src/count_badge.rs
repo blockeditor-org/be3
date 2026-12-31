@@ -38,7 +38,7 @@ pub fn CountBadge(count: Prop<u32>) -> NodeId {
             <Frame width=LEAST_WIDTH fill=ColorRole::Accent radius=Radius::Full padding=PADDING>
                 <Text
                     size=TextSize::Xs
-                    weight=Weight::Bold
+                    weight=Weight::Semibold
                     color=TextColor::OnAccent
                     align=TextAlign::Center
                 >

@@ -306,7 +306,7 @@ impl Schema for Basic {
                 Some(level) if !code_block => SynHlTextSize::Heading(level as u8),
                 _ => SynHlTextSize::Body,
             },
-            bold: on(marks, BOLD) || (heading.is_some() && !code_block),
+            bold: on(marks, BOLD),
             italic: on(marks, ITALIC),
             underline: on(marks, UNDERLINE) || link,
             strikethrough: on(marks, STRIKETHROUGH) || checked,

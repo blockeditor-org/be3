@@ -12,10 +12,10 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
     Color32, FontFamily, FontId, Image, LineCap, LineJoin, NodeId, Path, PathElement, Pos2, Rect,
-    Stroke, Vec2, pos2, reactive::Painter,
+    Stroke, Vec2, Weight, pos2, reactive::Painter,
 };
 use be_sdk_beui::{Editor, EditorExt, ExportSettings, ExporterOf, LiveExt, Made, ThemeKind};
-use be_type_infinite_canvas::{CanvasEntity, CanvasRaster, CanvasShape, CanvasTextWeight};
+use be_type_infinite_canvas::{CanvasEntity, CanvasRaster, CanvasShape};
 use be_type_workspace::{FileContent, FileHeader};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
@@ -811,11 +811,11 @@ fn svg_written(
         ));
     }
     let body = FontId::proportional(font_px(entity, 1.0))
-        .bold(text_style(entity).weight == CanvasTextWeight::Bold);
+        .weight(super::text::weight(text_style(entity).weight));
     out.push_str(&format!(
         "<text font-family=\"sans-serif\" font-size=\"{}\"{}{}{turn}>",
         number(body.size),
-        weight_of(body.bold),
+        weight_of(body.weight),
         paint("fill", ink)
     ));
     for Written { origin, layout, .. } in &lines {
@@ -853,11 +853,8 @@ fn span_attributes(run: &RichRun, body: FontId, ink: Color32) -> String {
     if font.size != body.size {
         attributes.push_str(&format!(" font-size=\"{}\"", number(font.size)));
     }
-    if font.bold != body.bold {
-        attributes.push_str(match font.bold {
-            true => " font-weight=\"bold\"",
-            false => " font-weight=\"normal\"",
-        });
+    if font.weight != body.weight {
+        attributes.push_str(&format!(" font-weight=\"{}\"", font.weight.number()));
     }
     if font.italic {
         attributes.push_str(" font-style=\"italic\"");
@@ -879,10 +876,10 @@ fn span_attributes(run: &RichRun, body: FontId, ink: Color32) -> String {
     attributes
 }
 
-fn weight_of(bold: bool) -> &'static str {
-    match bold {
-        true => " font-weight=\"bold\"",
-        false => "",
+fn weight_of(weight: Weight) -> String {
+    match weight {
+        Weight::Regular => String::new(),
+        weight => format!(" font-weight=\"{}\"", weight.number()),
     }
 }
 
@@ -908,7 +905,7 @@ fn svg_text(out: &mut String, at: Pos2, block: &TextBlock, color: Color32, turn:
     out.push_str(&format!(
         "<text font-family=\"sans-serif\" font-size=\"{}\"{}{}{turn}>",
         number(font.size),
-        weight_of(font.bold),
+        weight_of(font.weight),
         paint("fill", color)
     ));
     for line in block.lines() {

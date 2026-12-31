@@ -30,7 +30,7 @@ use beui::unstyled::on_back;
 use beui::{
     Align, Align2, CanvasView, Color, Color32, Corners, Direction, Dismiss, Extent, FontId,
     InertBelow, InsetSides, Key, KeyPress, LayerReport, Placement, PointerInput, PointerStage,
-    Rect, ScrollPosition, Sides, TextCaret, TextGlyph, TextMark, Track, Vec2, vec2,
+    Rect, ScrollPosition, Sides, TextCaret, TextGlyph, TextMark, Track, Vec2, Weight, vec2,
 };
 
 mod collections;
@@ -692,7 +692,7 @@ fn TextFixture() -> NodeId {
         <List spacing=12.0>
             <Text color={INK} @test_id="text.styled">
                 "Plain, "
-                <Span bold={Some(true)}>"bold"</Span>
+                <Span weight={Some(Weight::Bold)}>"bold"</Span>
                 " and "
                 <Span italic={Some(true)}>{last}</Span>
             </Text>

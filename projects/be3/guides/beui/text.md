@@ -50,7 +50,7 @@ Styled text in a named `TextSize` is drawn at the scale in whole points, and the
 
 ## Styled text
 
-`styled::Text`, `Span` and `Icon` take the base children and resolve tokens into a font and colour: `size` (a `TextSize`), `weight`, `family`, `italic`, `color` (a `TextColor` role resolved through the theme, `Custom` only for colours that are data), `style` (a `TextStyle` preset whose props a given prop overrides) and `overflow`. Text wraps by default, so a one-line label in a button, row or bar takes `overflow=Overflow::Ellipsis`. `TITLE` and `HEADING` are accessibility headings on both cores. The sizes are 14 for body text and rows (`Base`), 12 for secondary text and code (`Sm`), 10 for small labels (`Xs`), and headings from 16; a phone draws them at 16, 14, 11 and from 18.
+`styled::Text`, `Span` and `Icon` take the base children and resolve tokens into a font and colour: `size` (a `TextSize`), `weight` (a `Weight`: regular, medium, semibold for headings and what is chosen, bold), `family`, `italic`, `color` (a `TextColor` role resolved through the theme, `Custom` only for colours that are data), `style` (a `TextStyle` preset whose props a given prop overrides) and `overflow`. Text wraps by default, so a one-line label in a button, row or bar takes `overflow=Overflow::Ellipsis`. `TITLE` and `HEADING` are accessibility headings on both cores. The sizes are 14 for body text and rows (`Base`), 12 for secondary text and code (`Sm`), 10 for small labels (`Xs`), and headings from 16; a phone draws them at 16, 14, 11 and from 18.
 
 An icon beside a label is one `Text`, not a row of two; the icon sizes itself from the text:
 
@@ -69,11 +69,19 @@ view! {
 
 `projects/be3/crates/beui-fonts` holds the faces (Inter, Hack for monospace, Noto Emoji as fallback, Lucide for icons): their bytes, which beui-font-skrifa loads, and `FACES`, from which the HTML core writes `@font-face` rules. Its BUCK exports each file for web bundles.
 
+Inter is one variable file with the weights 400 to 700. It is the release's `InterVariable.ttf` (github.com/rsms/inter, whose licence is `Inter-Variable.txt`) less the optical sizes and other weights nothing uses, which halves it; to update it, with fonttools:
+
+```sh
+fonttools varLib.instancer InterVariable.ttf opsz=14 wght=400:700 --no-recalc-timestamp --output cut.ttf
+fonttools subset cut.ttf --unicodes='*' --glyphs='*' --layout-features='*' --notdef-outline --name-IDs='*' --no-recalc-timestamp --output-file=Inter-Variable.ttf
+```
+
 On the native core `beui_font_skrifa::SkrifaFonts` is the `FontBackend` (beui-core's `font.rs`), all Rust ([decision](../../decisions/fonts_are_read_shaped_and_drawn_in_rust.md)):
 
 - **Shaping.** Text is split into runs of one script (`icu_properties`) and one face (the first in the family's chain whose cmap covers the character; a character none covers asks `FontLibrary`'s fallback, which natively is `system::fallback`: fontconfig, or a scan of the font directories). harfrust shapes each run at the pixel size, its positions scaled to 26.6 and rounded as HarfBuzz rounds; what is laid out is kept by `Fonts` (beui-core) for the next that asks, up to a number of glyphs (`GALLEY_CACHE_GLYPHS`).
+- **Weights.** `FontId::weight` is a `Weight`. A face with a `wght` axis is shaped and drawn at that place on it (`weights.rs`); one with no weight as heavy as semibold (Hack, emoji, icons, a fallback) is thickened for semibold and bold, as a browser does, and shows its regular for medium.
 - **Metrics.** A family's ascender and descender are its first face's hhea values fitted to the grid as FreeType fits them (outward to whole pixels, or to the nearest for a TrueType face whose head asks for integer scaling), so the baseline sits on a pixel.
-- **Drawing.** skrifa draws a glyph's outline hinted at the layout size (a `HintingInstance` per face and size: the font's own instructions, or the autohinter for a font without them), or unhinted under another raster; zeno fills it into a coverage mask, moved right by the glyph's subpixel phase. Synthetic bold emboldens the outline by a 24th of the pixel size and synthetic italic shears it as FreeType's oblique does, both at the layout size before the raster's scale (`outline.rs`). A COLR v0 glyph is its layers in their first-palette colours; a face of bitmaps alone (CBDT, sbix) draws from the smallest strike at least the text's size, else the largest, scaled (`color.rs`).
+- **Drawing.** skrifa draws a glyph's outline hinted at the layout size (a `HintingInstance` per face, size and weight: the font's own instructions, or the autohinter, which moves nothing sideways, for a font without them, as Inter is), or unhinted under another raster; zeno fills it into a coverage mask, moved right by the glyph's subpixel phase. Thickening emboldens the outline by a 24th of the pixel size and synthetic italic shears it as FreeType's oblique does, both at the layout size before the raster's scale (`outline.rs`). A COLR v0 glyph is its layers in their first-palette colours; a face of bitmaps alone (CBDT, sbix) draws from the smallest strike at least the text's size, else the largest, scaled (`color.rs`).
 
 The HTML core keeps the browser's text, and measures text in a `Drawing` with skrifa (`text_block/faces.rs`).
 
