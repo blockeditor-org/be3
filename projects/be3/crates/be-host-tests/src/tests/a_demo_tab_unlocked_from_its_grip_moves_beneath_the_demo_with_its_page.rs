@@ -14,9 +14,10 @@ fn a_demo_tab_unlocked_from_its_grip_moves_beneath_the_demo_with_its_page() {
     host.run(&["click", &grip, "right"]);
     host.click("MenuItemCheckBox \"Locked\"");
     host.gone("MenuItemCheckBox \"Locked\"");
-    let area = host.place("#workspace.block");
-    let middle = area.1 + area.3 * 0.5;
-    let below = format!("{:.0},{:.0}", area.0 + area.2 * 0.5, area.1 + area.3 - 6.0);
+    let tab = host.place("Tab \"Docking\"");
+    let (_, _, _, height) = host.place("#root.dock");
+    let middle = height * 0.5;
+    let below = format!("{:.0},{:.0}", tab.0 + 300.0, height - 6.0);
     host.run(&["drag", "Tab \"Docking\"", &below]);
     host.run(&["settle"]);
     // The panes glide into the layout the drop made on the stopped clock: the settle

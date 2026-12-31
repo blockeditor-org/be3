@@ -44,7 +44,6 @@ fn an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens() {
     let text = kind_of_block(&mut host, "Text");
     host.run(&["tap", &text]);
     host.gone("#picker.search");
-    host.run(&["tap", "#keyboard.close"]);
     host.gone("#keyboard.close");
 
     let file = std::env::temp_dir().join(format!("be3-imported-{}.png", std::process::id()));
