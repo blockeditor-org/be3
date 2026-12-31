@@ -34,7 +34,7 @@ fn double_clicking_a_text_in_the_files_goes_on_in_it() {
 
     for name in ["One", "Two"] {
         host.run(&["click", &format!("Tab \"{name}\""), "right"]);
-        host.click("MenuItem \"Close tab\"");
+        host.click("#dock.tab.close");
         host.gone(&format!("Tab \"{name}\""));
     }
     host.double_click("TreeItem \"One\"");

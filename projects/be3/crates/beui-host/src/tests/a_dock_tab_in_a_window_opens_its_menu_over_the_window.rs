@@ -29,9 +29,7 @@ fn a_dock_tab_in_a_window_opens_its_menu_over_the_window() {
     );
 
     right_click(&mut harness, dock, "Tab 2");
-    let row = find_text(harness.document(), dock, "Close tab", Match::Exact)
-        .expect("the tab in the window opens its menu too");
-    harness.click(harness.center(row));
+    harness.click(harness.center(harness.find("dock.tab.close")));
     harness.frame(Vec::new());
 
     let state = harness.document().api::<DockApi>(dock).state();

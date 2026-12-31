@@ -25,7 +25,7 @@ fn a_programs_window_menu_is_its_tabs_opened_where_it_asked() {
         "the menu opens where the program asked, {menu:?} for a window at {left}, {top}"
     );
     host.snapshot("a_programs_window_menu");
-    host.click("MenuItem \"Close tab\"");
+    host.click("#dock.tab.close");
     host.wait(" #desktop.windows.none");
     host.close();
 }

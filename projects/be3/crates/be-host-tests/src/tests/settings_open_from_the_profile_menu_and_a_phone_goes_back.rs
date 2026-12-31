@@ -12,7 +12,7 @@ fn settings_open_from_the_profile_menu_and_a_phone_goes_back() {
     host.run(&["settle"]);
     host.snapshot("a_setting_opens_over_the_settings_in_their_tab");
     host.run(&["click", "Tab \"Display\"", "right"]);
-    host.click("MenuItem \"Close tab\"");
+    host.click("#dock.tab.close");
     host.gone("#display.theme");
     host.gone("#settings.display");
 
