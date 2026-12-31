@@ -3031,12 +3031,15 @@ impl<S: ObjectStore> Peer<S> {
             .or(summary.head)
     }
 
-    /// This device's own commit of `block` while one waits in the outbox.
+    /// This device's own commit of `block` while one waits in the outbox, or something that does
+    /// not read, which may be one.
     fn waiting_head(&self, block: Uuid) -> Option<CommitId> {
-        match self.pending_commits(block).is_empty() {
-            true => None,
-            false => self.local_head(block),
-        }
+        use crate::refs::Op::{Publish, Unread};
+        let waits = self.refs.pending_for(block, |ops| {
+            let mut ours = ops.filter(|(_, op)| matches!(op, Publish(_) | Unread(_)));
+            ours.next().is_some()
+        });
+        waits.then(|| self.local_head(block)).flatten()
     }
 
     /// Whether the server's head of `block`, as this device knows it, has moved on past `head`
@@ -5003,12 +5006,14 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// The newest head of a block whose content this device holds whole, for reading it
-    /// offline: its own commit, else what the server last said, else what it last read whole. A
-    /// head the server moved to while this device was not reading the block is not held.
+    /// offline: its own commit while that waits in the outbox, else what the server last said, else
+    /// what this device last wrote or read whole. A head the server moved to while this device was
+    /// not reading the block is not held.
     pub fn held_head(&self, block: Uuid) -> Option<CommitId> {
         [
-            self.local_head(block),
+            self.waiting_head(block),
             self.known_remote_head(block),
+            self.local_head(block),
             self.refs.summary(block).and_then(|summary| summary.head),
             self.refs.held(block),
         ]
