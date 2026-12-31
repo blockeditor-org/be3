@@ -3,6 +3,7 @@ use tree_sitter_md::{MarkdownCursor, MarkdownTree};
 
 use super::{Language, SynHlColorScope, SynHlFontFamily, SynHlStyle, SynHlTextSize};
 use crate::TextChanges;
+use crate::core::{is_markdown_checkbox, markdown_list_marker};
 use crate::schema::{LineLook, ListMarker, TableLine, TableRow, join_neighbours};
 
 pub(super) fn styles_in(tree: &MarkdownTree, window: Range<usize>) -> Vec<SynHlStyle> {
@@ -22,21 +23,20 @@ fn code_blocks(tree: &MarkdownTree) -> Vec<Range<usize>> {
 fn looks(tree: &MarkdownTree, source: &[u8]) -> Vec<(usize, LineLook)> {
     let blocks = code_blocks(tree);
     let root = tree.block_tree().root_node();
-    let mut lines = Vec::new();
     let mut held = Vec::new();
     let mut code = Vec::new();
     let mut start = 0;
     loop {
         let end = memchr::memchr(b'\n', &source[start..]).map_or(source.len(), |at| start + at);
         let (look, block) = line_look(root, source, &blocks, start..end);
-        lines.push(start);
-        held.push(look);
+        held.push((start, look));
         code.push(block);
         if end == source.len() {
             break;
         }
         start = end + 1;
     }
+    let (lines, mut held): (Vec<_>, Vec<_>) = held.into_iter().unzip();
     join_neighbours(&mut held, &code);
     lines
         .into_iter()
@@ -238,9 +238,6 @@ fn list_marker(node: tree_sitter::Node<'_>, source: &[u8]) -> Option<(ListMarker
         let checked = checked == "task_list_marker_checked";
         return Some((ListMarker::Check(checked), task.end_byte()));
     }
-    if let Some(empty) = empty_task(node, source) {
-        return Some(empty);
-    }
     let marker = match bullet {
         true => ListMarker::Bullet,
         false => {
@@ -254,21 +251,6 @@ fn list_marker(node: tree_sitter::Node<'_>, source: &[u8]) -> Option<(ListMarker
         }
     };
     Some((marker, node.end_byte()))
-}
-
-/// The box of the item whose marker is `node` where nothing follows it on its line. GFM has one only
-/// before a paragraph, so the parser reads `- [ ] ` as text in brackets, but it is a task the
-/// person has yet to name.
-fn empty_task(node: tree_sitter::Node<'_>, source: &[u8]) -> Option<(ListMarker, usize)> {
-    let open = skip_spaces(source, node.end_byte(), source.len());
-    let checked = match source.get(open..open + 4)? {
-        b"[ ] " => false,
-        b"[x] " | b"[X] " => true,
-        _ => return None,
-    };
-    let end = skip_spaces(source, open + 4, source.len());
-    matches!(source.get(end), None | Some(b'\r' | b'\n'))
-        .then_some((ListMarker::Check(checked), open + 3))
 }
 
 fn collect_code_blocks(cursor: &mut MarkdownCursor<'_>, blocks: &mut Vec<Range<usize>>) {
@@ -648,36 +630,109 @@ pub(super) fn window_range(
     start..end.max(around.end.min(bytes.len()))
 }
 
-/// `bytes` with its last line ended. CommonMark ends a line at the end of the input as at a
-/// newline, but tree-sitter-md reads a last line without one as something else: `---`, `***`,
-/// a setext underline, a closing fence or a table's delimiter row as a paragraph, and `# a` or
-/// `- [ ] ` as an error. So the parser always reads whole lines.
-fn ended(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
-    match bytes.last() {
-        None | Some(b'\n') => std::borrow::Cow::Borrowed(bytes),
-        Some(_) => std::borrow::Cow::Owned([bytes, b"\n"].concat()),
+/// A text as the parser is given it, which differs from the source where that reads what a person
+/// has yet to finish as something else.
+struct Given {
+    /// Where the source has nothing for a letter the text has: at the end of a line, in order.
+    letters: Vec<usize>,
+    tree: MarkdownTree,
+    text: Vec<u8>,
+}
+
+impl Given {
+    fn new(source: &[u8]) -> Option<Self> {
+        let mut text = Vec::with_capacity(source.len() + 1);
+        let mut letters = Vec::new();
+        let mut above = false;
+        for line in source.split_inclusive(|byte| *byte == b'\n') {
+            let words = line.strip_suffix(b"\n").unwrap_or(line);
+            let words = words.strip_suffix(b"\r").unwrap_or(words);
+            text.extend_from_slice(words);
+            if names_nothing(words, above) {
+                letters.push(text.len() - letters.len());
+                text.push(b'x');
+            }
+            text.extend_from_slice(&line[words.len()..]);
+            above = !words.trim_ascii().is_empty();
+        }
+        // CommonMark ends a line at the end of the input as at a newline, but tree-sitter-md reads
+        // a last line without one as something else: `---`, `***`, a setext underline, a closing
+        // fence or a table's delimiter row as a paragraph, and `# a` or `- [ ] ` as an error.
+        if text.last().is_some_and(|last| *last != b'\n') {
+            text.push(b'\n');
+        }
+        let tree = tree_sitter_md::MarkdownParser::default().parse(&text, None)?;
+        Some(Self {
+            letters,
+            tree,
+            text,
+        })
+    }
+
+    /// Where in the source `at` in the text is.
+    fn source(&self, at: usize) -> usize {
+        let letters = self.letters.iter().enumerate();
+        at - letters
+            .take_while(|(before, letter)| *letter + before < at)
+            .count()
+    }
+
+    /// Where in the text `at` in the source is.
+    fn text(&self, at: usize) -> usize {
+        at + self.letters.partition_point(|letter| *letter < at)
     }
 }
 
-fn parse(bytes: &[u8]) -> Option<MarkdownTree> {
-    tree_sitter_md::MarkdownParser::default().parse(bytes, None)
+/// Whether `line` is a list's marker with nothing after it yet, which is no item to the parser: it
+/// reads `- a` with `  - ` under it as a heading, `1. ` there as more words, and `- [ ] ` as text in
+/// brackets. An item that names nothing yet looks as it will once it does.
+fn names_nothing(line: &[u8], under_words: bool) -> bool {
+    let marks = line
+        .iter()
+        .take_while(|byte| matches!(byte, b' ' | b'\t' | b'>'));
+    let start = marks.count();
+    markdown_list_marker(line, start).is_some_and(|marker| {
+        let task = is_markdown_checkbox(&line[start..]);
+        (task || under_words) && line[start + marker.len..].trim_ascii().is_empty()
+    })
 }
 
 pub(super) fn parse_window(source: &[u8]) -> MarkdownWindow {
-    let text = ended(source);
-    let Some(tree) = parse(&text) else {
+    let Some(given) = Given::new(source) else {
         return MarkdownWindow {
             styles: vec![SynHlStyle::plain(SynHlColorScope::MarkdownPlainText); source.len()],
             len: source.len(),
             looks: Vec::new(),
         };
     };
-    let mut styles = styles_in(&tree, 0..text.len());
-    highlight_code(&tree, &text, &mut styles);
+    let mut styles = styles_in(&given.tree, 0..given.text.len());
+    highlight_code(&given.tree, &given.text, &mut styles);
+    let mut letters = given.letters.iter().enumerate().peekable();
+    let mut at = 0;
+    styles.retain(|_| {
+        let letter = letters.next_if(|(before, letter)| **letter + before == at);
+        at += 1;
+        letter.is_none()
+    });
     styles.truncate(source.len());
-    let mut looks = looks(&tree, &text);
-    // The line the added newline opens is not in `source`.
-    looks.retain(|(start, _)| *start <= source.len());
+    let looks = looks(&given.tree, &given.text)
+        .into_iter()
+        .map(|(start, look)| {
+            let range = |range: &Range<usize>| given.source(range.start)..given.source(range.end);
+            let look = LineLook {
+                marker: range(&look.marker),
+                hang: range(&look.hang),
+                table: look.table.map(|table| TableLine {
+                    start: given.source(table.start),
+                    ..table
+                }),
+                ..look
+            };
+            (given.source(start), look)
+        })
+        // The line the added newline opens is not in `source`.
+        .filter(|(start, _)| *start <= source.len())
+        .collect();
     MarkdownWindow {
         len: source.len(),
         styles,
@@ -748,7 +803,7 @@ pub(super) fn chain(
     end: usize,
 ) -> Vec<(usize, usize)> {
     let range = window_range(bytes, fences, start..end);
-    let Some(tree) = parse(&ended(&bytes[range.clone()])) else {
+    let Some(given) = Given::new(&bytes[range.clone()]) else {
         return Vec::new();
     };
     let document_len = range.len();
@@ -759,12 +814,14 @@ pub(super) fn chain(
         (end - range.start).min(document_len)
     };
     let mut result = Vec::new();
-    let mut cursor = tree.walk();
-    collect_chain(&mut cursor, local_start, local_end, &mut result);
+    let mut cursor = given.tree.walk();
+    let (text_start, text_end) = (given.text(local_start), given.text(local_end));
+    collect_chain(&mut cursor, text_start, text_end, &mut result);
     result.reverse();
     let mut chain: Vec<(usize, usize)> = result
         .into_iter()
         .map(|(from, to)| {
+            let (from, to) = (given.source(from), given.source(to));
             (
                 from.min(document_len) + range.start,
                 to.min(document_len) + range.start,
