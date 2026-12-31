@@ -199,10 +199,7 @@ impl ButtonRole {
         (self == ButtonRole::Secondary && !place.plain()).then_some(Border::DEFAULT)
     }
 
-    pub fn label(self, disabled: bool) -> TextColor {
-        if disabled {
-            return TextColor::Muted;
-        }
+    pub(crate) fn label(self) -> TextColor {
         match self {
             ButtonRole::Primary => TextColor::OnAccent,
             ButtonRole::Destructive => TextColor::OnDanger,
@@ -584,13 +581,12 @@ fn ButtonContent(
     } = handle;
     // What a piece of a bar is for shows in the piece, not in its text.
     let place = Placed::here();
-    let (piece_color, strength) = unavailable(create_memo(move || {
-        place.get().in_pieces() && disabled.get()
-    }));
-    let label_color = create_memo(move || match (placeholder.get(), place.get().in_pieces()) {
-        (true, _) => TextColor::Muted,
-        (false, true) => piece_color.get(),
-        (false, false) => role.get().label(disabled.get()),
+    let (label_color, strength) = unavailable(disabled, move || {
+        match (placeholder.get(), place.get().in_pieces()) {
+            (true, _) => TextColor::Muted,
+            (false, true) => TextColor::Default,
+            (false, false) => role.get().label(),
+        }
     });
     // The Copy handles the closures below share.
     let image = image.memo();
@@ -601,39 +597,37 @@ fn ButtonContent(
     let text = text.memo();
     let justify = justify.memo();
     let picture = use_icon_size(text);
-    let content = view! {
-        <List direction=Direction::Horizontal align=Align::Center justify spacing=GLYPH_SPACING>
-            <Show value={busy}>
-                <Progress width=INLINE_PROGRESS_WIDTH />
-            </Show>
-            {leading}
-            <Show value={pictured}>
-                <Frame width={picture} height={picture}>
-                    <Picture image />
-                </Frame>
-            </Show>
-            <Show value={move || !has_leading && !pictured.get() && glyph.with(Option::is_some)}>
-                <Text size={text} color={label_color} align=TextAlign::Center>
-                    <Icon glyph={glyph} />
-                </Text>
-            </Show>
-            <Show value={move || !icon_only.get()}>
-                <ListItem shrink=1.0>
-                    <ButtonLabel size={text} color={label_color} label={label} justify widest />
-                </ListItem>
-            </Show>
-            <Show value={move || trailing_glyph.with(Option::is_some)}>
-                <Text size={text} color={label_color} align=TextAlign::Center>
-                    <Icon glyph={trailing_glyph} />
-                </Text>
-            </Show>
-        </List>
-    };
-    match place.never_pieces() {
-        true => content,
-        false => view! {
-            <Frame opacity={strength}>{content}</Frame>
-        },
+    view! {
+        <Frame opacity={strength}>
+            <List direction=Direction::Horizontal align=Align::Center justify spacing=GLYPH_SPACING>
+                <Show value={busy}>
+                    <Progress width=INLINE_PROGRESS_WIDTH />
+                </Show>
+                {leading}
+                <Show value={pictured}>
+                    <Frame width={picture} height={picture}>
+                        <Picture image />
+                    </Frame>
+                </Show>
+                <Show
+                    value={move || !has_leading && !pictured.get() && glyph.with(Option::is_some)}
+                >
+                    <Text size={text} color={label_color} align=TextAlign::Center>
+                        <Icon glyph={glyph} />
+                    </Text>
+                </Show>
+                <Show value={move || !icon_only.get()}>
+                    <ListItem shrink=1.0>
+                        <ButtonLabel size={text} color={label_color} label={label} justify widest />
+                    </ListItem>
+                </Show>
+                <Show value={move || trailing_glyph.with(Option::is_some)}>
+                    <Text size={text} color={label_color} align=TextAlign::Center>
+                        <Icon glyph={trailing_glyph} />
+                    </Text>
+                </Show>
+            </List>
+        </Frame>
     }
 }
 
