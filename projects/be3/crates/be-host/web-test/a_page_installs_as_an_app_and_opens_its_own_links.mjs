@@ -114,8 +114,20 @@ export default async function (test) {
     await ada.drive("wait", "not", 'Dialog "Contacts"');
     const opened = await ada.page.evaluate(async (link) => {
         const { link_opened } = await import(new URL("be_host.js", document.baseURI).href);
-        return [link, "https://example.com/#contact/ABC"].map((link) => link_opened(link));
+        return Promise.all([link, "https://example.com/#contact/ABC"].map((link) => link_opened(link)));
     }, `${server}/${new URL(link).hash}`);
     expect("whether it opens its server's link, and another's", opened, [true, false]);
     await ada.drive("wait", 'AlertDialog "Connect?"');
+
+    // A page that can't tell its server opens no link, which stays in the address for a reload.
+    await ada.page.addInitScript(() => {
+        const { fetch } = globalThis;
+        globalThis.fetch = (asked, ...rest) =>
+            String(asked).endsWith("build-info.json") ? Promise.reject(new TypeError("offline")) : fetch(asked, ...rest);
+    });
+    const { hash } = new URL(link);
+    await ada.page.evaluate((hash) => history.replaceState(null, "", hash), hash);
+    await ada.page.reload();
+    await ada.drive("wait", 'Label value="Reload to open the link."');
+    expect("the address of a page that can't open its link", await ada.page.evaluate("location.hash"), hash);
 }

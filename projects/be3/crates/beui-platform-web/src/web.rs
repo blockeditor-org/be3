@@ -981,6 +981,9 @@ fn covered() -> bool {
     covered
 }
 
+/// By how much a browser's two heights of a page may differ with nothing over it.
+const ROUNDING: f64 = 10.0;
+
 /// Fits the page into what the on-screen keyboard leaves of it, where the browser lays it over the
 /// page rather than taking its room out of it (iOS), which nobody could pan to see the rest of. Such
 /// a browser also moves the page to show the textarea the keyboard types into.
@@ -993,16 +996,21 @@ fn fit() {
         return;
     };
     let height = seen.height() * seen.scale();
+    // Learns the room as it changes. Whether some is covered is not asked of it: it starts anew as a
+    // phone is turned, the keyboard still up.
+    covered();
     let laid_out = window.inner_height().ok();
-    let over = laid_out.and_then(|laid_out| laid_out.as_f64());
-    let over = covered() && over.is_some_and(|laid_out| height < laid_out - 1.0);
-    OVER.set(over);
+    let laid_out = laid_out.and_then(|laid_out| laid_out.as_f64());
+    let over = laid_out.is_some_and(|laid_out| laid_out - height > ROUNDING);
+    let was = OVER.replace(over);
     let style = page.unchecked_ref::<web_sys::HtmlElement>().style();
     if over {
         let _ = style.set_property("height", &format!("{height}px"));
-        window.scroll_to_with_x_and_y(0.0, 0.0);
     } else {
         let _ = style.remove_property("height");
+    }
+    if over || was {
+        window.scroll_to_with_x_and_y(0.0, 0.0);
     }
 }
 

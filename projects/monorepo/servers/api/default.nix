@@ -24,8 +24,9 @@ let
     button = "Continue";
     cookie = "be3_gateway";
     next = [
-      "const next = location.hash.startsWith(\"#next=\") ? location.hash.slice(6) : \"\";"
-      "location.href = next.startsWith(\"/\") && !next.startsWith(\"//\") ? next : \"https://be3.pfg.pw/\" + (next ? \"\" : location.hash);"
+      "const next = location.hash.startsWith(\"#next=\") ? location.hash.slice(6) : null;"
+      "const to = next !== null && URL.canParse(next, location.origin) ? new URL(next, location.origin) : null;"
+      "location.href = to?.origin === location.origin ? to.href : \"https://be3.pfg.pw/\" + (next === null ? location.hash : \"\");"
     ];
   };
   caddyVariables = {

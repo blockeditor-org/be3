@@ -114,15 +114,19 @@ export default async function (test) {
     // A keyboard laid over the page, whose own height stays, leaves the page what it doesn't cover.
     const surface = () => page.evaluate(() => document.querySelector("#host").getBoundingClientRect().height);
     const whole = await surface();
-    const cover = (covered) =>
-        page.evaluate((covered) => {
+    const cover = (covered, narrower) =>
+        page.evaluate(({ covered, narrower }) => {
             delete visualViewport.height;
+            delete visualViewport.width;
             const height = visualViewport.height - covered;
+            const width = visualViewport.width - narrower;
             if (covered) Object.defineProperty(visualViewport, "height", { configurable: true, get: () => height });
+            if (narrower) Object.defineProperty(visualViewport, "width", { configurable: true, get: () => width });
             visualViewport.dispatchEvent(new Event("resize"));
-        }, covered);
-    for (const covered of [300, 0]) {
-        await cover(covered);
+        }, { covered, narrower });
+    // Another width under it is a phone's that was turned.
+    for (const [covered, narrower] of [[300, 0], [250, 100], [0, 0]]) {
+        await cover(covered, narrower);
         await drive("settle");
         const height = await surface();
         if (height !== whole - covered) {
