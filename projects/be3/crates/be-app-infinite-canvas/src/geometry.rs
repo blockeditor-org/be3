@@ -1,3 +1,5 @@
+use std::borrow::Borrow;
+
 use be_sdk_beui::be_sdk_ui::{
     EMBEDDED_EDITOR_PADDING, EMBEDDED_EDITOR_TITLE_GAP, EMBEDDED_EDITOR_TITLE_HEIGHT,
 };
@@ -305,30 +307,20 @@ pub(crate) fn embedded_region(frame: Option<WorldRect>, extent: Option<WorldRect
 
 /// Those of `near`, in the order they are drawn, that show at `point`, the topmost first: what is
 /// hidden does not, nor what a frame's background covers. What is `embedded` lies above all else.
-pub(crate) fn showing_at<'a>(
-    near: &'a [CanvasEntity],
+pub(crate) fn showing_at<E: Borrow<CanvasEntity>>(
+    near: impl IntoIterator<Item = E, IntoIter: DoubleEndedIterator>,
     point: CanvasPoint,
     embedded: impl Fn(Uuid) -> bool,
-) -> impl Iterator<Item = &'a CanvasEntity> {
-    let shown = near.iter().rev().filter(|entity| !entity.is_hidden());
-    let (above, among): (Vec<_>, Vec<_>) = shown.partition(|entity| embedded(entity.id));
-    let covers =
-        |entity: &&CanvasEntity| entity.is_frame() && entity_bounds(entity).contains(point);
+) -> impl Iterator<Item = E> {
+    let shown = (near.into_iter().rev()).filter(|entity| !entity.borrow().is_hidden());
+    let (above, among): (Vec<_>, Vec<_>) = shown.partition(|entity| embedded(entity.borrow().id));
+    let covers = |entity: &E| {
+        let entity = entity.borrow();
+        entity.is_frame() && entity_bounds(entity).contains(point)
+    };
     let last = among.iter().position(covers);
     let seen = last.map_or(among.len(), |frame| frame + 1);
     above.into_iter().chain(among.into_iter().take(seen))
-}
-
-/// Whether `point` is on the name over a frame, `height` high on the canvas.
-pub(crate) fn frame_label_hit(entity: &CanvasEntity, point: CanvasPoint, height: f32) -> bool {
-    if !entity.is_frame() {
-        return false;
-    }
-    let bounds = entity_bounds(entity);
-    point.x >= bounds.min.x
-        && point.x <= bounds.max.x
-        && point.y >= bounds.min.y - height
-        && point.y <= bounds.min.y
 }
 
 pub(crate) fn distance(a: CanvasPoint, b: CanvasPoint) -> f32 {
