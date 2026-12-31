@@ -164,7 +164,7 @@ export default async function (test) {
     await press(test, "#account.options.Dev");
     await test.drive("wait", 'MenuItem "Log out"');
     await press(test, 'MenuItem "Log out"');
-    await test.drive("wait", 'Heading "No accounts yet"');
+    await test.drive("wait", "#welcome.device");
     await test.until(
         async () => !(await test.endpoints()).some((held) => held.address === endpoint.address),
         "the server forgetting Dev's endpoint once Dev signed out",
