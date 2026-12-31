@@ -188,6 +188,8 @@ struct Root {
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
     core: Rc<RefCell<RootView>>,
+    /// Whether an account on this device alone was asked for, until it is made or not.
+    making_local: Rc<Cell<bool>>,
     /// The surface whose field last had the keyboard, with how often its document had asked for
     /// it, and how often that was another than before: what its host hears, as two documents'
     /// counts say nothing of each other.
@@ -617,6 +619,7 @@ impl Root {
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
             core: Rc::new(RefCell::new(RootView::default())),
+            making_local: Rc::default(),
             keyboard_asked: Rc::default(),
             core_shown: Rc::default(),
             closing_shown: Rc::default(),
@@ -1699,6 +1702,16 @@ impl Root {
     fn show_core(&self, view: RootView) {
         self.hear_links(&view.stack);
         *self.core.borrow_mut() = view.clone();
+        if self.making_local.get() {
+            let made = (view.stack.accounts.iter())
+                .any(|account| account.current && account.server.is_none());
+            if made && view.host.kept_in_browser {
+                be_wasm_ops::guest::spawn(self.clone().keep_storage());
+            }
+            if made || view.stack.sign_in_failed.is_some() {
+                self.making_local.set(false);
+            }
+        }
         self.menus_show(Some(&view), None);
         let clock_ahead = session::clock_ahead_toast(&view);
         if let (Some(toasts), Some(shown)) =
@@ -1803,9 +1816,10 @@ impl Root {
                     secret_asker(&secret_shown, &answered, &asks_wake, &closes);
                 let starts_over = root.clone();
                 let start_over = Callback::new(move |keeps| starts_over.start_over(keeps));
-                let keeps = root.clone();
-                let keep_storage = Callback::new(move |()| {
-                    be_wasm_ops::guest::spawn(keeps.clone().keep_storage());
+                let makes = root.clone();
+                let on_device = Callback::new(move |()| {
+                    makes.making_local.set(true);
+                    ask_core(CoreCommand::AddAccount(NewAccount::Local));
                 });
                 let try_again = Callback::new(move |()| root.try_again());
                 view! {
@@ -1819,7 +1833,7 @@ impl Root {
                             ask={ask}
                             try_again={try_again}
                             start_over={start_over}
-                            keep_storage={keep_storage}
+                            on_device={on_device}
                         />
                     </Root>
                 }

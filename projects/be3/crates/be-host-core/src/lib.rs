@@ -106,6 +106,8 @@ pub struct StackState {
     arriving: Arriving,
     /// Why the link the person pasted before there was an account opens nothing.
     pub link_error: Option<String>,
+    /// How many links were opened, by which one that waits is told from another.
+    links_opened: u64,
     pub organization: Option<Organization>,
     pub organizations: Vec<Organization>,
     pub joining: Option<Joining>,
@@ -204,6 +206,8 @@ enum Arriving {
 
 pub struct Joining {
     pub link: InviteLink,
+    /// The link as it was opened, for a later run to open again.
+    pub text: String,
     /// Read before signing in: whose invitation it is, into what, and where it stands.
     pub preview: Option<accounts::InvitationPreview>,
     /// Read by the account signed in, which may accept it.
@@ -212,6 +216,8 @@ pub struct Joining {
     pub refused: Option<String>,
     /// Its preview's answer, while it is on its way.
     pub previewing: Option<host::Mailbox>,
+    /// Why it could not be read before there was an account.
+    pub unread: Option<AccountError>,
 }
 
 pub enum OrganizationOperation {
@@ -314,6 +320,7 @@ impl StackState {
                 false => Arriving::No,
             },
             link_error: None,
+            links_opened: 0,
             organization: None,
             organizations: Vec::new(),
             joining: None,
@@ -477,7 +484,8 @@ impl StackState {
     }
 
     pub fn account_answered(&mut self, event: accounts::LoginEvent) {
-        let (result, request) = match self.book.answered(&self.store, event) {
+        let link = self.waiting_text();
+        let (result, request) = match self.book.answered(&self.store, event, link) {
             Some(accounts::Answered::Browser(browser)) => {
                 self.events
                     .push(StackEvent::SignInPage(browser.url.clone()));
@@ -504,10 +512,16 @@ impl StackState {
         }
     }
 
-    /// Goes on with the sign-in the last run left in flight (`Book::resume`).
+    /// Goes on with the sign-in the last run left in flight (`Book::resume`), and with the link
+    /// that waits for its account unless this run was opened at another.
     pub fn resume_sign_in(&mut self) {
-        self.book
-            .resume(&self.store, desk().mailbox(StackState::account_answered));
+        let answers = desk().mailbox(StackState::account_answered);
+        if let Some(link) = self.book.resume(&self.store, answers)
+            && !self.signed_in
+            && self.waiting_text().is_none()
+        {
+            self.open_link(&link);
+        }
     }
 
     /// The key of the account to sign in to again, if one is.
@@ -557,11 +571,7 @@ impl StackState {
             Ok(session) => {
                 if session.account != reauth.account.id {
                     self.book.sign_in_ended(&self.store, None);
-                    let url = request.url.clone();
-                    let token = session.token;
-                    be_host_stack::spawn_request(async move {
-                        let _ = accounts::logout(url, token, None).await;
-                    });
+                    accounts::let_go(request.url.clone(), session.token);
                     reauth.error = Some(ServerError::said(
                         "Sign in to the same account to restore this session.",
                     ));
@@ -574,6 +584,8 @@ impl StackState {
                 updated.name = session.display_name;
                 updated.token = session.token;
                 if let Err(error) = self.store.save_account(&updated) {
+                    accounts::let_go(request.url.clone(), updated.token);
+                    self.book.sign_in_ended(&self.store, None);
                     reauth.error = Some(ServerError::said(accounts::not_kept(&error)));
                     self.reauth = Some(reauth);
                     return;
@@ -1016,6 +1028,7 @@ impl StackState {
     ) {
         if let Some(joining) = &mut self.joining {
             joining.previewing = None;
+            joining.unread = None;
         }
         match previewed {
             Ok(preview) => {
@@ -1030,11 +1043,11 @@ impl StackState {
                     self.look_up_invite();
                 }
             }
-            // Read again once an account is signed in, with the token the person gives.
-            Err(error) if error.gateway && !self.signed_in => {}
+            // Read again once an account is signed in, which says why it can't be.
             Err(error) if !self.signed_in => {
-                self.joining = None;
-                self.link_error = Some(error.message);
+                if let Some(joining) = &mut self.joining {
+                    joining.unread = Some(error);
+                }
             }
             Err(error) => {
                 let joining = self.joining.take();
@@ -1079,15 +1092,45 @@ impl StackState {
             self.contacts.waiting = None;
             self.share_links.waiting = None;
         }
+        self.links_opened += 1;
         self.open_address(text);
+    }
+
+    /// Why the link opened before there was an account opens nothing, once that is known.
+    pub fn link_error(&self) -> Option<String> {
+        let dead = || self.joining.as_ref().filter(|_| !self.signed_in)?.dead();
+        self.link_error.clone().or_else(dead)
+    }
+
+    /// Puts the link that opens nothing aside, with why. One that waits stays.
+    pub fn leave_link(&mut self) {
+        self.link_error = None;
+        self.joining.take_if(|joining| joining.dead().is_some());
+    }
+
+    /// The link that waits for an account, as it was opened.
+    fn waiting_text(&self) -> Option<String> {
+        let joining = self.joining.as_ref().map(|joining| &joining.text);
+        joining
+            .or(self.contacts.waiting.as_ref())
+            .or(self.share_links.waiting.as_ref())
+            .cloned()
     }
 
     /// The link that waits for an account, as the person is shown it.
     pub fn waiting_link(&self) -> Option<be_wasm_stack_api::WaitingLink> {
         if let Some(joining) = &self.joining {
+            if joining.dead().is_some() {
+                return None;
+            }
+            // A gateway's token is asked for as the person signs in.
+            let unread = joining.unread.as_ref().filter(|error| !error.gateway);
             return Some(be_wasm_stack_api::WaitingLink {
+                number: self.links_opened,
                 server: joining.link.server.clone(),
                 invitation: joining.invitation(),
+                reading: joining.previewing.is_some(),
+                unread: unread.map(|error| error.message.clone()),
             });
         }
         let contact = (self.contacts.waiting.as_deref()).map(InviteLink::parse_contact);
@@ -1095,8 +1138,11 @@ impl StackState {
         contact
             .or(share)
             .map(|link| be_wasm_stack_api::WaitingLink {
+                number: self.links_opened,
                 server: link.and_then(|link| link.server),
                 invitation: None,
+                reading: false,
+                unread: None,
             })
     }
 
@@ -1119,23 +1165,26 @@ impl StackState {
         }
         self.joining = Some(Joining {
             link,
+            text: text.to_owned(),
             preview: None,
             invitation: None,
             refused: None,
             previewing: None,
+            unread: None,
         });
         self.preview_invite();
     }
 
     /// Reads the invitation being opened at the server its link names, before signing in too, so
     /// whoever has no account here yet sees who invited them and to what.
-    fn preview_invite(&mut self) {
+    pub fn preview_invite(&mut self) {
         let Some(joining) = &mut self.joining else {
             return;
         };
         let server = (joining.link.server.clone())
             .unwrap_or_else(|| accounts::server_address(&self.server_url));
         let preview = accounts::preview_invitation(server, joining.link.code.clone());
+        joining.unread = None;
         joining.previewing = Some(request(preview, StackState::invitation_previewed));
     }
 

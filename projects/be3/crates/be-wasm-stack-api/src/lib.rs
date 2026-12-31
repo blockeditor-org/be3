@@ -732,10 +732,17 @@ pub mod types {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct WaitingLink {
+        /// Which of the links opened it is, counted by the host: another one of the same server is
+        /// another link.
+        pub number: u64,
         /// The address of the server it is for, if it names one.
         pub server: Option<String>,
         /// Whose invitation it is, once the server said.
         pub invitation: Option<Invitation>,
+        /// Whether the server is asked whose it is.
+        pub reading: bool,
+        /// Why the server could not be asked, which `ReadLinkAgain` tries again.
+        pub unread: Option<String>,
     }
 
     /// Another device asking to pair, which shows a code its person types
@@ -1149,9 +1156,10 @@ pub mod types {
         pub members: MembersArea,
         /// The organization's agents.
         pub agents: AgentsArea,
-        /// The link that waits for an account to open it, if one does.
+        /// The link that waits for an account to open it, if one does and it still opens something.
         pub waiting_link: Option<WaitingLink>,
-        /// Why the link the person pasted before there was an account opens nothing, in words.
+        /// Why the link opened before there was an account opens nothing, in words, until
+        /// `LeaveLink`.
         pub link_error: Option<String>,
         /// The person's contacts.
         pub contacts: ContactsArea,
@@ -1338,7 +1346,8 @@ pub mod types {
         /// root asks the person to confirm first.
         ForgetAccount(String),
         /// Add an account, which `signing-in` shows until it is added or
-        /// fails, unless one is being added already.
+        /// fails, unless one is being added already. One on this device alone is added only
+        /// while no account is open.
         AddAccount(NewAccount),
         /// Ask the server now whether the browser sign-in finished, rather
         /// than at its next turn.
@@ -1361,6 +1370,10 @@ pub mod types {
         /// invitation's at once, a share's or a contact's once the
         /// organization open is ready. A bearer secret, so a `password`.
         OpenLink(Password),
+        /// Ask the server again about the link that waits (`waiting-link`'s `unread`).
+        ReadLinkAgain,
+        /// Put the link that opens nothing aside, with why (`link-error`). One that waits stays.
+        LeaveLink,
         /// Join the organization of the invitation opened.
         JoinInvited,
         /// Put the invitation opened aside.

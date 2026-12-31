@@ -339,7 +339,7 @@ fn StorageRow(editor: Editor) -> NodeId {
                 <SettingsRow
                     label="Keep files in this browser"
                     description={move || match may_go.get() {
-                        true => "The browser may delete what it keeps when it runs short of space. It comes back from the server.",
+                        true => "The browser may delete these files when it runs short of space: changes not sent yet would be lost, and opening the rest here again may need your recovery words.",
                         false => "The browser agreed to keep them until you clear its site data.",
                     }.to_owned()}
                     note={move || match (failed.get(), asked.get() && may_go.get()) {
