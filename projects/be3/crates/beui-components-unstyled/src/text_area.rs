@@ -2170,6 +2170,11 @@ pub fn TextArea(
         return built;
     }
     report_size(built, size);
+    create_effect(move || {
+        if !focused.get() {
+            state.say_no_more();
+        }
+    });
     view! {
         <List @node_ref=&whole spacing=0.0>
             {find.map(|bar| bar.call())}
