@@ -56,6 +56,11 @@ pub enum Query {
         contents: bool,
         held: Vec<CommitId>,
     },
+    /// Those of these blocks (at most `be_block_protocol::MAX_SUMMARIES_ASKED`) that are there,
+    /// whether or not the caller may know of them: `Self::Blocks` answers none for one it may not
+    /// know of and for one that isn't there alike. That an id is taken is no secret, as anyone may
+    /// know that a block exists by naming it (`Access::KnowExists`); nothing else of it is said.
+    Taken(Vec<BlockId>),
     /// A page of the blocks of a listing, in the order of their ids: from the first, or from the
     /// first id past `after` (a `Listed::next`) as the listing is now. A block that stays in the
     /// listing is on exactly one page; one that joins or leaves between pages has a `changed` past
@@ -278,6 +283,7 @@ pub struct LogRedactions {
 #[schema(unfrozen, closed)]
 pub enum Page {
     Summaries(Vec<Option<BlockSummary>>),
+    Taken(Vec<BlockId>),
     Contents(Contents),
     Listed(Listed),
     Tree(ChangedPage),
