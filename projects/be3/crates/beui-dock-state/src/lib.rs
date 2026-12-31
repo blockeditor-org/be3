@@ -1415,9 +1415,14 @@ impl DockState {
         let beneath = self.pages_beneath(tab).pop();
         // The rest of its pane, or of the tab it was a document of.
         let beside: Vec<TabId> = self.find(tab).map_or_else(Vec::new, |position| {
-            let entries = self.entries(self.standing_leaf(position.leaf));
+            let leaf = self.standing_leaf(position.leaf);
+            let entries = self.entries(leaf);
             let tabs = entries.iter().flat_map(|entry| self.entry_tabs(*entry));
-            tabs.collect()
+            let tabs: Vec<TabId> = tabs.collect();
+            match self.document_group_of(leaf) {
+                Some(group) if tabs == [tab] => self.group_tabs(group),
+                _ => tabs,
+            }
         });
         if !self.remove(tab) {
             return false;
