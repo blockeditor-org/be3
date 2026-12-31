@@ -10,10 +10,12 @@ const ONE_TEST: &str = "running 1 test";
 
 const SLOW: &str = " has been running for over 60 seconds";
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Progress {
     /// What came of the line the output is in the middle of.
     line: Vec<u8>,
+    /// Whether that line named a test already.
+    named: bool,
     /// The test named last, until it is said to have ended.
     begun: Option<String>,
     /// Those said to have been running for long, until they are said to have ended.
@@ -28,26 +30,30 @@ impl Progress {
     pub fn read(&mut self, output: &[u8]) -> bool {
         let mut moved = false;
         for piece in output.split_inclusive(|byte| *byte == b'\n') {
-            let was_named = named(&String::from_utf8_lossy(&self.line)).is_some();
             self.line.extend(piece);
+            let whole = piece.ends_with(b"\n");
+            if !whole && (self.named || !self.line.starts_with(b"test ")) {
+                continue;
+            }
             let text = String::from_utf8_lossy(&self.line).into_owned();
             let line = text.trim_end_matches('\n');
             let named = named(line);
             if let Some((name, _)) = named
-                && !was_named
+                && !self.named
             {
                 self.end();
                 self.begun = Some(name.to_owned());
+                self.named = true;
                 moved = true;
             }
-            if line.len() == text.len() {
+            if !whole {
                 continue;
             }
             self.line.clear();
+            self.named = false;
             let result = named.map_or(line, |(_, result)| result);
             if result == "ok" || result == "FAILED" || result.starts_with("ignored") {
-                moved |= self.begun.is_some();
-                self.end();
+                moved |= self.end();
             }
             if let Some(name) = line
                 .strip_prefix("test ")
@@ -60,11 +66,14 @@ impl Progress {
         moved
     }
 
-    fn end(&mut self) {
-        if let Some(name) = self.begun.take() {
-            self.slow.retain(|slow| *slow != name);
-            self.last_ended = Some(name);
-        }
+    /// The test named last ended, if it had not. Says whether it did.
+    fn end(&mut self) -> bool {
+        let Some(name) = self.begun.take() else {
+            return false;
+        };
+        self.slow.retain(|slow| *slow != name);
+        self.last_ended = Some(name);
+        true
     }
 
     /// Whether the output stopped in the middle of a line.
