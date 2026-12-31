@@ -25,8 +25,8 @@ struct ChildOperations
   4 reorder
 
 struct EditorCapabilities
-  1 rotation
-  2 preserve_aspect_ratio
+  1 retired rotation
+  2 retired preserve_aspect_ratio
   3 pan_and_zoom
   4 max_zoom
   5 pan
@@ -54,12 +54,6 @@ enum ParentView
 enum Press
   1 Open
   2 Zoom
-
-enum ResizeMode
-  1 Both
-  2 None
-  3 Horizontal
-  4 Vertical
 
 enum TemplateCategory
   1 Regular

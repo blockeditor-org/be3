@@ -30,7 +30,6 @@
         }
       },
       "interaction": "Playback",
-      "resize": "Both",
       "views": [
         "Main",
         "Preview"

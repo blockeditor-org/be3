@@ -33,23 +33,11 @@ pub enum PanMode {
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct EditorCapabilities {
-    pub rotation: bool,
-    pub preserve_aspect_ratio: bool,
     /// The content has a view of its own, a camera the host owns.
     pub pan_and_zoom: bool,
     /// How far past its fitted size the host lets the view zoom; 32 when none.
     pub max_zoom: Option<u32>,
     pub pan: PanMode,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, closed)]
-pub enum ResizeMode {
-    #[default]
-    Both,
-    None,
-    Horizontal,
-    Vertical,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -145,16 +133,6 @@ impl Edits {
             Self::Type(block_type) => Some(block_type),
             Self::Any | Self::Nothing => None,
         }
-    }
-}
-
-impl ResizeMode {
-    pub fn horizontal(self) -> bool {
-        matches!(self, Self::Horizontal | Self::Both)
-    }
-
-    pub fn vertical(self) -> bool {
-        matches!(self, Self::Vertical | Self::Both)
     }
 }
 

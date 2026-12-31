@@ -3,8 +3,8 @@ use std::num::NonZeroU64;
 use std::rc::Rc;
 
 use be_sdk_api::{
-    BlockPick, ChildId, ChildMode, ChildPreview, CreationProgress, DialogAnswer,
-    EditorCapabilities, EditorState, InteractionMode, Picture, ResizeMode, ViewState,
+    BlockPick, ChildId, ChildMode, ChildPreview, CreationProgress, DialogAnswer, EditorState,
+    InteractionMode, Picture, ViewState,
 };
 
 use crate::SubregionContent;
@@ -22,8 +22,6 @@ pub struct ChildState {
     /// Whether it is a picker showing a card the size it wants, which its placer frames.
     pub card: bool,
     pub interaction: Option<InteractionMode>,
-    pub capabilities: EditorCapabilities,
-    pub resize: ResizeMode,
     pub error: Option<String>,
     /// Whether `Toolkit::reopen_child` opens it again, after `error`.
     pub reopens: bool,
@@ -68,8 +66,6 @@ impl ChildState {
             card: status.card,
             said: status.state,
             interaction: Some(status.interaction),
-            capabilities: status.capabilities,
-            resize: status.resize,
             error: status.error,
             reopens: status.reopens,
             child,

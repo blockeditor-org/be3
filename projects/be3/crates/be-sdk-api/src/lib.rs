@@ -2795,7 +2795,6 @@ pub mod shell_types {
     pub use be_sdk_descriptors::EditorCapabilities;
     pub use be_sdk_descriptors::Edits;
     pub use be_sdk_descriptors::InteractionMode;
-    pub use be_sdk_descriptors::ResizeMode;
     pub use be_sdk_descriptors::TemplateCategory;
     pub use be_wasm_ops::ids::BlockId;
     pub use be_wasm_ops::ids::BlockTypeId;
@@ -2951,8 +2950,6 @@ pub mod shell_types {
         /// took that back.
         pub taken_back: Option<std::num::NonZeroU64>,
         pub interaction: InteractionMode,
-        pub capabilities: EditorCapabilities,
-        pub resize: ResizeMode,
         pub error: Option<String>,
         /// Whether its app stopped too often on what it shows for the host to
         /// open it again, until its placer asks to (`reopen-child`): `error`
@@ -5663,7 +5660,7 @@ pub use be_lib_ui_types::{ImeArea, WindowEdge, WindowLevel, WindowRequests};
 use be_sdk_descriptors::extension_of;
 pub use be_sdk_descriptors::{
     AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
-    MAX_STRING_BYTES, PanMode, ParentView, Press, ResizeMode, TemplateCategory,
+    MAX_STRING_BYTES, PanMode, ParentView, Press, TemplateCategory,
 };
 pub use block_ids::BlockIdRole;
 pub use docking::{

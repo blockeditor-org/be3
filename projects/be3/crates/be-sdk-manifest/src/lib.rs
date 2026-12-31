@@ -2,7 +2,7 @@ use std::fmt;
 
 use be_sdk_descriptors::{
     AppIdentity, BlockTypeDescriptor, EXTENSIONS, EditorCapabilities, Edits, InteractionMode,
-    MAX_STRING_BYTES, ParentView, ResizeMode, TemplateCategory,
+    MAX_STRING_BYTES, ParentView, TemplateCategory,
 };
 use serde::{Deserialize, Serialize};
 
@@ -110,7 +110,6 @@ pub struct EditorManifest {
     pub templates: Vec<TemplateManifest>,
     pub interaction: InteractionMode,
     pub capabilities: EditorCapabilities,
-    pub resize: ResizeMode,
     pub views: Vec<ParentView>,
     pub accepts: Vec<ShellRequest>,
     pub opens: Vec<Uuid>,

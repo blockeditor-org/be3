@@ -6,7 +6,6 @@ fn manifest_document_defaults_what_the_host_can() {
     let (_, editor) = &document.editors.0[0];
     assert_eq!(editor.interaction, InteractionMode::default());
     assert_eq!(editor.capabilities, EditorCapabilities::default());
-    assert_eq!(editor.resize, ResizeMode::default());
     assert!(document.network.is_empty());
     assert!(!document.block_agents);
     let (_, another) = &editor.templates.0[2];
