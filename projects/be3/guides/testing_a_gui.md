@@ -531,11 +531,11 @@ Debugging:
   host tests once and runs the tests whose names contain NAME N times (20), K at a time (twice
   the cores). Each run is the test's own command, its `[command]` sub-target (projects/monorepo/buck/dev/test.bzl:
   projects/monorepo/crates/be-tool-run-test with the test's environment), which stops the run and everything it
-  started once it takes more than SECONDS (300). It prints how many
+  started once no test of it ended for SECONDS (300). It prints how many
   runs failed, grouped by the panic's message with the numbers blurred and the first logs of
   each group, which are under target/stress/NAME/: a failing run's output as N.log, and in
   N.logs/ the whole log of each program it drove, which each writes there as it runs, so a run
-  stopped for passing SECONDS keeps them too (a failure carries only the end of one, and says
+  stopped at that limit keeps them too (a failure carries only the end of one, and says
   when it logged nothing). Every run uses `:test`, the host that has every app, unless
   `--apart`: then each test runs as its own `:test-NAME`, staging only the apps it names in
   `APPS`, as verify does, which changes the timing, so try both (with several tests matched,
