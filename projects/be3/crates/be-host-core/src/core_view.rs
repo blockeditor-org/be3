@@ -328,10 +328,9 @@ impl Joining {
             (None, Some(preview)) => (preview.organization_name.clone(), preview.inviter.clone()),
             (None, None) => return None,
         };
-        // An ended invitation names neither.
-        let (organization, inviter) = match organization.is_empty() {
-            true => ("an organization".to_owned(), "Someone".to_owned()),
-            false => (organization, inviter),
+        let organization = match organization.is_empty() {
+            true => "an organization".to_owned(),
+            false => organization,
         };
         let problem = match (self.ended(), &self.refused) {
             (Some(ended), _) => Some(ended),

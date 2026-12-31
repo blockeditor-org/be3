@@ -5,6 +5,7 @@ mod a_sign_in_ends_once_its_server_is_of_another_build;
 mod a_sign_in_out_of_time_ends;
 mod browser_approval_finishes_the_hosts_login;
 mod one_connection_carries_sign_in_and_account_requests;
+mod what_a_server_refuses_with_is_told_as_its_words_and_cut;
 
 /// Approves the sign-in `code` at the server at `url` as the browser whose cookie is `cookie`.
 pub(crate) fn approve(url: &str, cookie: &str, code: &str) {
