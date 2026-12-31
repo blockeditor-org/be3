@@ -76,9 +76,12 @@ impl TextSize {
 
     /// How far apart its lines are where text is shown `scale` times as large, or none for one that
     /// leaves that to the font: a `Custom` size, and what is large and never more than a line or two.
-    pub fn line(self, scale: TextScale) -> Option<f32> {
+    /// A detail that never `wraps` is one line under a name, and close enough to be seen as one with
+    /// it.
+    pub fn line(self, scale: TextScale, wraps: bool) -> Option<f32> {
         let ratio = match self {
-            TextSize::Detail => 1.35,
+            TextSize::Detail if wraps => 1.35,
+            TextSize::Detail => 1.1,
             TextSize::Small | TextSize::Body | TextSize::Name | TextSize::Title => 1.25,
             TextSize::Page | TextSize::Hero | TextSize::Display | TextSize::Custom(_) => {
                 return None;
@@ -422,9 +425,10 @@ pub fn Text(
     }
     let scale = use_text_scale();
     let font = create_memo(move || style.get().font(scale.get()));
+    let overflow = overflow.memo();
     let line_height = create_memo(move || {
         let size = style.get().size.unwrap_or(TextSize::Body);
-        size.line(scale.get())
+        size.line(scale.get(), overflow.get().wraps())
     });
     let color = create_memo(move || ink(style.get().color.unwrap_or(TextColor::Default)));
     view! {

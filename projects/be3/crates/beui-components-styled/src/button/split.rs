@@ -189,7 +189,7 @@ fn HalfFace(
         >
             <Frame
                 fill={fill}
-                radius={Radius::Control.within(INSET.px())}
+                radius=Radius::Row
                 corners={side.corners()}
                 padding
                 height

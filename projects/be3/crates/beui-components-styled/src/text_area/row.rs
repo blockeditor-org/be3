@@ -22,7 +22,6 @@ use crate::tokens::{Padding, Size, Space};
 const PLACEHOLDER_ALPHA: f32 = 0.4;
 const REMOTE_SELECTION_ALPHA: f32 = 70.0 / 255.0;
 const WIDGET_HEIGHT: Size = Size::Md;
-const WIDGET_RADIUS: Radius = Radius::Custom(5.0);
 const WIDGET_ICON_WIDTH: Size = Size::Custom(26.0);
 const CODE_OUTSET: Vec2 = Vec2::new(super::CODE_INSET, -1.0);
 pub(super) const GUTTER_PADDING: Space = Space::Custom(10.0);
@@ -225,7 +224,7 @@ fn WidgetPill(widget: TextWidgetHandle) -> NodeId {
         FontId::proportional(size.min(icon_width.get().px()))
     });
     view! {
-        <Frame height={use_text_room(WIDGET_HEIGHT)} fill radius=WIDGET_RADIUS>
+        <Frame height={use_text_room(WIDGET_HEIGHT)} fill radius=Radius::Inner>
             <List direction=Direction::Horizontal spacing=Space::None>
                 <Show value={move || icon.with(Option::is_some)}>
                     <Frame width={icon_width}>
