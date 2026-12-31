@@ -3301,7 +3301,6 @@ impl CanvasState {
         let state = self;
         self.editor.pick_block(
             BlockFilter {
-                name: "Component".to_owned(),
                 block_types: vec![DatabaseSchemaContent::CONTENT_TYPE],
                 ..BlockFilter::default()
             },
@@ -3326,7 +3325,6 @@ impl CanvasState {
         let selected = self.selection.get_untracked();
         let filter = match request.block_type {
             Some(block_type) => BlockFilter {
-                name: "Value".to_owned(),
                 block_types: vec![block_type],
                 ..BlockFilter::default()
             },

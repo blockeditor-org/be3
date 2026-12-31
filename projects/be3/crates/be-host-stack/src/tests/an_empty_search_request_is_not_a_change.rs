@@ -16,6 +16,7 @@ fn an_empty_search_request_is_not_a_change() {
         text: "word".into(),
         within: None,
         types: Vec::new(),
+        most: 50,
     }];
     assert!(
         search.want(Owner::Host, ask.clone()),

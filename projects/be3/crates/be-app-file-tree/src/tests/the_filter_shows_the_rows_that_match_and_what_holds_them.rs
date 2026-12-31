@@ -62,6 +62,7 @@ fn the_filter_shows_the_rows_that_match_and_what_holds_them() {
             text: "planzzz".to_owned(),
             within: None,
             types: Vec::new(),
+            most: 50,
         },
         SearchResults {
             searched: true,

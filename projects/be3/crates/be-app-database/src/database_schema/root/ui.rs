@@ -901,7 +901,6 @@ fn RelationOptions(
     let choose = move || {
         editor.pick_block(
             BlockFilter {
-                name: "Linked database".to_owned(),
                 block_types: vec![DatabaseContent::CONTENT_TYPE],
                 ..BlockFilter::default()
             },

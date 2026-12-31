@@ -28,6 +28,7 @@ fn a_phrase_hit_marks_and_opens_at_its_words_in_a_row() {
             text: typed.to_owned(),
             within: None,
             types: Vec::new(),
+            most: 50,
         },
         SearchResults {
             searched: true,

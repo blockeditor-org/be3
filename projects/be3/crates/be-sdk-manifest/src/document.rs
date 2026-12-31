@@ -172,6 +172,10 @@ pub struct TemplateDocument {
     pub icon: Option<String>,
     #[serde(default)]
     pub category: CategoryDocument,
+    /// Its place among the common kinds, which New offers at once, the least first; the others are
+    /// under More kinds.
+    #[serde(default)]
+    pub common: Option<u8>,
     /// The block is made of a file: the picker opens the file chooser for one of these rather
     /// than the editor, and the block's type takes the file.
     #[serde(default)]
@@ -195,10 +199,9 @@ pub struct FilesDocument {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-/// Where the block picker offers a template: among the common kinds, only once More kinds is
-/// asked for, there under Games, or as a template of the declaring editor.
+/// Where More kinds lists a template: among the kinds, under Games, under Testing, or as a template
+/// of the declaring editor.
 pub enum CategoryDocument {
-    Important,
     #[default]
     Regular,
     Game,
@@ -209,7 +212,6 @@ pub enum CategoryDocument {
 impl From<CategoryDocument> for TemplateCategory {
     fn from(category: CategoryDocument) -> Self {
         match category {
-            CategoryDocument::Important => Self::Important,
             CategoryDocument::Regular | CategoryDocument::Debug => Self::Regular,
             CategoryDocument::Game => Self::Game,
             CategoryDocument::Template => Self::Template,
@@ -365,6 +367,7 @@ impl EditorDocument {
                     name: template.name.unwrap_or_else(|| self.display_name.clone()),
                     icon: template.icon.unwrap_or_else(|| self.icon.clone()),
                     category: template.category.into(),
+                    common: template.common,
                     debug: template.category == CategoryDocument::Debug,
                     file: template.file,
                     block_type: match template.block_type {

@@ -150,6 +150,7 @@ pub struct TemplateManifest {
     pub name: String,
     pub icon: String,
     pub category: TemplateCategory,
+    pub common: Option<u8>,
     pub debug: bool,
     pub file: Option<FilesDocument>,
     pub block_type: Uuid,

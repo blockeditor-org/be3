@@ -13,6 +13,7 @@ fn manifest_validation() {
             name: "Counter".into(),
             icon: "123".into(),
             category: TemplateCategory::Regular,
+            common: None,
             debug: true,
             file: None,
             block_type: Uuid::from_bytes([1; 16]),

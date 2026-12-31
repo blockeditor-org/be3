@@ -39,7 +39,7 @@ fn a_kind_made_of_a_file_asks_for_one_of_its_files_at_once() {
         (BlockParent::Block(parent), Some(TEMPLATE_TYPE))
     );
     assert!(fixture.says("Importing\u{2026}"));
-    assert!(fixture.says("Import a file\u{2026}"), "its own row waits");
+    assert!(fixture.says("Import a file"), "its own row waits");
     assert!(
         fixture.test.take_child_commits().is_empty(),
         "no editor is opened to make it"

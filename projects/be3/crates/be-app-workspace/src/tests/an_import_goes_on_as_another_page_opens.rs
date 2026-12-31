@@ -1,20 +1,18 @@
-use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{BlockCommand, BlockInfo, BlockParent, ImportedBlock, PickedBlock};
+use be_sdk_beui::{BlockCommand, BlockParent, ImportedBlock, PickedBlock};
 use be_sdk_test::HostCall;
-use be_type_workspace::FolderContent;
 
 use super::*;
 
 #[test]
-fn an_import_keeps_the_folder_it_started_in() {
+fn an_import_goes_on_as_another_page_opens() {
     let (mut fixture, _) = editor();
-    fixture.test.catalog(catalog());
-    let folder = Uuid::new_v4();
-    let mut info = BlockInfo::new(folder, FolderContent::CONTENT_TYPE, BlockParent::Root);
-    info.set_name("Trips".to_owned());
-    fixture.test.store().add_block(info);
-    let mut placing = filter();
-    placing.place = Some(BlockParent::Root);
+    let mut types = catalog();
+    let mut chess = types.templates[0].clone();
+    chess.template = "chess".to_owned();
+    chess.common = None;
+    types.templates.push(chess);
+    fixture.test.catalog(types);
+    let placing = making_in(BlockParent::Root);
     let mut fixture = picking(&fixture, placing, BlockParent::Block(Uuid::new_v4()));
     fixture.settle();
     fixture.test.take_requests();
@@ -30,14 +28,9 @@ fn an_import_keeps_the_folder_it_started_in() {
             _ => None,
         })
         .expect("choosing a file asks the host to import one");
-    assert_eq!(
-        place,
-        BlockParent::Root,
-        "the import goes to the folder shown"
-    );
+    assert_eq!(place, BlockParent::Root, "the import is made where it goes");
 
-    fixture.test.click(format!("picker.folders.{folder}"));
-    fixture.settle();
+    more_kinds(&mut fixture);
 
     let imported = Uuid::new_v4();
     fixture.test.answer(
@@ -67,6 +60,6 @@ fn an_import_keeps_the_folder_it_started_in() {
             .take_block_commands()
             .iter()
             .any(|(_, command)| matches!(command, BlockCommand::Place { .. })),
-        "a folder gone into while importing does not move the copy"
+        "so it is not moved"
     );
 }

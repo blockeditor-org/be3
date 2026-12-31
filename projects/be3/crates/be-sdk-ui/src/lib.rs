@@ -60,7 +60,6 @@ pub struct BlockTypeEntry {
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum TemplateCategory {
-    Important,
     #[default]
     Regular,
     Game,
@@ -77,6 +76,7 @@ pub struct TemplateEntry {
     pub name: String,
     pub icon: Option<Glyph>,
     pub category: TemplateCategory,
+    pub common: Option<u8>,
     /// The files a block of it is made of, which the picker asks for one of.
     pub file: Option<FileFilter>,
 }

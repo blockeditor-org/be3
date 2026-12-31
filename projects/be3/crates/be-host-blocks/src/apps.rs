@@ -63,6 +63,7 @@ impl AppCatalog {
                     name: template.name.clone(),
                     icon_codepoint: template.icon.clone(),
                     category: template.category,
+                    common: template.common,
                     file: template.file.as_ref().map(filter),
                 });
             }

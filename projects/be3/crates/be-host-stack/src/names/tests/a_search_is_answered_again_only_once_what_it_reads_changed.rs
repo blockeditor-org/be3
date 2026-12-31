@@ -33,6 +33,7 @@ fn a_search_is_answered_again_only_once_what_it_reads_changed() {
         text: "note".to_owned(),
         within: None,
         types: Vec::new(),
+        most: 50,
     };
     shared.search.want(Owner::Host, vec![asked]);
     let (folder, inside) = (Uuid::from_u128(1), Uuid::from_u128(2));
