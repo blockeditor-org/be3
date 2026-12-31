@@ -130,6 +130,7 @@ mod tiles_in_large_icons_take_drops_as_rows_do;
 mod undo_in_the_filter_stays_with_it;
 mod undo_takes_back_what_was_done_to_the_files_here;
 mod unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted;
+mod what_is_typed_in_the_filter_keeps_it_in_view_above_many_hits;
 
 struct Fixture {
     test: BeuiTest<FileTreeRoot>,

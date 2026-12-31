@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::hash::Hash;
 
 use accesskit::{Node, Role};
+use beui_view::measure::{visible_rect, window_rect};
 use beui_view::primitives::{Frame, List};
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
@@ -31,8 +32,10 @@ struct SearchListRoot<K: 'static> {
     highlighted: Signal<Option<K>>,
     roving: Roving<K>,
     active: Signal<Option<NodeId>>,
-    /// The list box the rows are in, once it is placed (`SearchListOptions`).
-    options: StoredCell<Option<NodeId>>,
+    /// The list box the rows are in, where one is placed (`SearchListOptions`).
+    options: NodeRef,
+    /// The row a press is on.
+    pressed: Stored<RefCell<Option<K>>>,
     quiet: Stored<RefCell<Option<K>>>,
     /// The row highlighted for being the first, until the person highlights one.
     first: Stored<RefCell<Option<K>>>,
@@ -47,7 +50,7 @@ struct SearchListRoot<K: 'static> {
 #[derive(Clone, Copy)]
 struct SearchListFieldRoot {
     search: NodeRef,
-    options: StoredCell<Option<NodeId>>,
+    options: NodeRef,
     query: Signal<String>,
     focused: Memo<bool>,
     accessibility: Memo<Node>,
@@ -100,11 +103,31 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
         }
     }
 
-    /// Scrolls back to where the rows start, headings and all.
+    /// Scrolls back to where the rows start, headings and all, and to the field where it scrolls with
+    /// them.
     fn reveal_start(&self) {
-        if let Some(options) = self.options.get() {
+        if let Some(options) = self.options.try_get() {
             options.reveal_part(Rect::from_min_size(Pos2::ZERO, vec2(1.0, 0.0)));
         }
+        if let Some(search) = self.search.try_get() {
+            search.reveal();
+        }
+    }
+
+    /// Whether where the rows start is in view and no press is on one, so better ones may come above
+    /// them.
+    fn rests_at_start(&self) -> bool {
+        let pressed = self.pressed.value();
+        let pressed = pressed.borrow();
+        if pressed
+            .as_ref()
+            .is_some_and(|key| self.shown.with_untracked(|shown| shown.contains(key)))
+        {
+            return false;
+        }
+        let options = self.options.try_get();
+        let placed = options.and_then(|options| window_rect(options).zip(visible_rect(options)));
+        placed.is_some_and(|(all, seen)| seen.is_positive() && seen.top() - all.top() < 1.0)
     }
 
     /// Chooses the highlighted row, unless the rows are still those of the text before.
@@ -218,7 +241,8 @@ where
         highlighted,
         roving,
         active: create_signal(None),
-        options: StoredCell::new(None),
+        options: NodeRef::new(),
+        pressed: store(RefCell::default()),
         quiet: store(RefCell::default()),
         first: store(RefCell::default()),
         moved: StoredCell::new(false),
@@ -233,6 +257,8 @@ where
         state.moved.set(false);
     });
 
+    // Counts the times the rows are to be shown from the first.
+    let starts = create_signal(0_u64);
     let searched = store(RefCell::new(query.get_untracked()));
     create_effect(move || {
         let shown = shown.get();
@@ -259,8 +285,8 @@ where
             let first = shown.iter().find(|key| choosable(key)).cloned();
             *state.first.value().borrow_mut() = first.clone();
             // Another first row is of better matches, which come above those shown.
-            if requeried || (!empty && first != current) {
-                state.reveal_start();
+            if requeried || (!empty && first != current && state.rests_at_start()) {
+                starts.update(|starts| *starts += 1);
             }
             state.highlight_quietly(first);
         });
@@ -310,6 +336,18 @@ where
         on_focus_change,
     });
     let built = face.call(shown);
+    // Once the rows are built: a first one that is none of them is shown elsewhere, by who builds it.
+    create_effect(move || {
+        if starts.get() == 0 {
+            return;
+        }
+        untrack(|| {
+            let first = state.first.value().borrow().clone();
+            if first.is_some_and(|first| state.roving.node_of(&first).is_some()) {
+                state.reveal_start();
+            }
+        });
+    });
     create_effect(move || {
         let Some(key) = highlighted.get() else {
             return;
@@ -381,17 +419,9 @@ pub fn SearchListOptions(children: Child) -> NodeId {
         });
         node
     }));
-    let built = view! {
-        <Frame>{children}</Frame>
-    };
-    let options = root.options;
-    options.set(Some(built));
-    on_cleanup(move || {
-        if options.is_alive() && options.get() == Some(built) {
-            options.set(None);
-        }
-    });
-    built
+    view! {
+        <Frame @node_ref={&root.options}>{children}</Frame>
+    }
 }
 
 /// The row of `key` in the [`SearchList`] it is placed in: the pointer over it highlights it and
@@ -424,9 +454,12 @@ where
     });
     let selected = selected.unwrap_or_else(|| highlighted.into_prop());
     let (hover_key, click_key) = (key.clone(), key.clone());
+    let entry = ComponentRef::new();
+    let pressed = Some(key.clone());
     let built = view! {
         <CompositeEntry
             @node_ref={&button}
+            api=entry
             roving={state.roving}
             item_key=key
             role=Role::ListBoxOption
@@ -446,6 +479,16 @@ where
     };
     let active = state.active;
     let own = button.get();
+    let pressing = entry.get().active();
+    create_effect(move || {
+        let held = state.pressed.value();
+        let mut held = held.borrow_mut();
+        match pressing.get() {
+            true => held.clone_from(&pressed),
+            false if *held == pressed => *held = None,
+            false => {}
+        }
+    });
     create_effect(move || match highlighted.get() {
         true => active.set(Some(own)),
         false => {
