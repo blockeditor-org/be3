@@ -29,7 +29,7 @@ use crate::geometry::{TEXT_INSET, WorldRect, entity_bounds, point};
 use be_sdk_beui::beui::CanvasView;
 
 use super::entities::Entities;
-use super::paint::{EntityPaint, Palette, drawn_bounds, resolve_color, with_opacity};
+use super::paint::{EntityPaint, Palette, drawn_bounds, frame_fill, resolve_color, with_opacity};
 use super::sketch::{Ink, Mark, Sketch};
 use super::text::{font_px, prose, rich_state, text_region, text_style, text_turn, writes};
 use crate::raster::nearest_upscaled;
@@ -127,21 +127,28 @@ impl Scene {
             })
             .cloned()
             .collect();
+        let palette = Palette {
+            auto: theme.text,
+            background: theme.background,
+            surface: theme.surface,
+            control: theme.control,
+            border: theme.border,
+            muted: theme.text_muted,
+            shade: theme.shade,
+            selection: Color32::TRANSPARENT,
+            selecting: Color32::TRANSPARENT,
+        };
         let (entities, area, clipped, background, name) = match selected.as_slice() {
             [frame, held @ ..] if frame.is_frame() && items.len() == 1 => {
                 let area = entity_bounds(frame).rect();
                 let inside = held
                     .iter()
                     .filter(|entity| {
-                        !entity.is_frame()
-                            && !entity.is_group()
-                            && drawn_bounds(entity).rect().intersects(area)
+                        !entity.is_group() && drawn_bounds(entity).rect().intersects(area)
                     })
                     .cloned()
                     .collect();
-                let background = frame.style.filled().map_or(theme.background, |fill| {
-                    resolve_color(fill, theme.background)
-                });
+                let background = frame_fill(frame.style.filled(), &palette);
                 let name = frame.text.to_str_lossy();
                 let name = match name.trim().is_empty() {
                     true => "Frame".to_owned(),
@@ -156,7 +163,7 @@ impl Scene {
                 };
                 let chosen: Vec<CanvasEntity> = chosen
                     .into_iter()
-                    .filter(|entity| !entity.is_frame() && !entity.is_group())
+                    .filter(|entity| !entity.is_group())
                     .collect();
                 let Some(area) = chosen.iter().map(drawn_bounds).reduce(WorldRect::union) else {
                     return Err(Pending::Failed("There is nothing to export.".to_owned()));
@@ -219,17 +226,7 @@ impl Scene {
             area,
             clipped,
             background,
-            palette: Palette {
-                auto: theme.text,
-                background: theme.background,
-                surface: theme.surface,
-                control: theme.control,
-                border: theme.border,
-                muted: theme.text_muted,
-                shade: theme.shade,
-                selection: Color32::TRANSPARENT,
-                selecting: Color32::TRANSPARENT,
-            },
+            palette,
             theme,
             embeds,
             rasters,
@@ -559,6 +556,11 @@ fn draw(
     camera: CanvasView,
     images: &BTreeMap<Uuid, Image>,
 ) {
+    if entity.is_frame() {
+        let rect = camera.rect_to_screen(entity_bounds(entity).rect());
+        painter.rect_filled(rect, 0.0, frame_fill(entity.style.filled(), &scene.palette));
+        return;
+    }
     let opacity = entity.style.opacity.clamp(0.0, 1.0);
     let ink = with_opacity(
         resolve_color(entity.style.stroke_color, scene.palette.auto),
@@ -762,6 +764,18 @@ fn svg_entity(
     images: &Images,
 ) {
     let style = entity.style;
+    if entity.is_frame() {
+        let rect = entity_bounds(entity).rect();
+        out.push_str(&format!(
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{}/>\n",
+            number(rect.min.x),
+            number(rect.min.y),
+            number(rect.width()),
+            number(rect.height()),
+            paint("fill", frame_fill(style.filled(), &scene.palette))
+        ));
+        return;
+    }
     let opacity = style.opacity.clamp(0.0, 1.0);
     let ink = with_opacity(
         resolve_color(style.stroke_color, scene.palette.auto),

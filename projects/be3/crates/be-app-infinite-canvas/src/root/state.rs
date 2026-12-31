@@ -1709,6 +1709,32 @@ impl CanvasState {
         self.operate_all(&operations);
     }
 
+    /// Writes `entity` as it is drawn now, from `start` on. A frame goes below all it touches, which
+    /// its background would cover.
+    fn put_drawn(&self, entity: CanvasEntity, start: CanvasPoint) {
+        let (id, framed) = (entity.id, entity.is_frame());
+        self.put_live(vec![entity], &Rasters::new(), Some(start));
+        if !framed {
+            return;
+        }
+        let Some(lowest) = self.entities.lying_on(id).first().map(|entity| entity.id) else {
+            return;
+        };
+        let place = self.entities.read(|content| {
+            let holder = Canvas::holder_of(content, id)?;
+            let index = |id| Canvas::index_in(content, holder, id);
+            let below = Some(lowest);
+            (index(lowest) < index(id)).then_some(InfiniteCanvasOperation::Place {
+                ids: vec![id],
+                holder,
+                below,
+            })
+        });
+        if let Some(place) = place {
+            self.operate(&place);
+        }
+    }
+
     fn write_gesture(&self) {
         let Some(gesture) = self.gesture.get_untracked() else {
             return;
@@ -1724,7 +1750,7 @@ impl CanvasState {
                 Some(entity) if entity.shape == CanvasShape::Text => {
                     self.entities.set_draft(Some(entity))
                 }
-                Some(entity) => self.put_live(vec![entity], &Rasters::new(), Some(*start)),
+                Some(entity) => self.put_drawn(entity, *start),
                 None if self.holds(*id) => {
                     self.operate(&InfiniteCanvasOperation::Remove { ids: vec![*id] })
                 }
@@ -2279,11 +2305,9 @@ impl CanvasState {
 
     fn binding_at(&self, point: CanvasPoint, path: Uuid) -> Option<CanvasBinding> {
         let radius = HIT_RADIUS / self.scale();
-        self.entities
-            .near_untracked(WorldRect::from_points(point, point).expanded(radius))
+        self.shown_at(point, radius)
             .into_iter()
-            .rev()
-            .filter(|entity| entity.id != path && !entity.is_hidden() && entity.shape.bindable())
+            .filter(|entity| entity.id != path && entity.shape.bindable())
             .find(|entity| {
                 let local = entity.transform().to_local(point);
                 let grown = CanvasPoint::new(
@@ -2431,10 +2455,8 @@ impl CanvasState {
         match self.entity_at(point) {
             Some(id) => self.entities.get_untracked(id).filter(writes),
             None => self
-                .entities
-                .near_untracked(WorldRect::from_points(point, point))
+                .shown_at(point, 0.0)
                 .into_iter()
-                .rev()
                 .filter(writes)
                 .find(|entity| {
                     entity.shape != CanvasShape::Path
@@ -2468,26 +2490,35 @@ impl CanvasState {
     pub(crate) fn entity_at(&self, point: CanvasPoint) -> Option<Uuid> {
         let scale = self.scale();
         let radius = HIT_RADIUS / scale;
-        let near = WorldRect::from_points(point, point).expanded(radius);
+        let mut shown = self.shown_at(point, radius);
+        shown.retain(|entity| hit_entity(entity, point, radius));
+        let hit = |frame| shown.iter().find(|entity| entity.is_frame() == frame);
+        let thing = hit(false).map(|entity| entity.id);
+        // The names of frames lie above all but what is shown by its app.
+        thing
+            .filter(|id| self.embeds(*id))
+            .or_else(|| self.frame_named_at(point))
+            .or(thing)
+            .or_else(|| hit(true).map(|frame| frame.id))
+    }
+
+    /// The frame whose name is at `point`.
+    fn frame_named_at(&self, point: CanvasPoint) -> Option<Uuid> {
+        let height = self.frame_label.get_untracked().px() / self.scale();
+        self.entities.frames().with_untracked(|frames| {
+            let named =
+                |frame: &&CanvasEntity| !frame.is_hidden() && frame_label_hit(frame, point, height);
+            frames.iter().rev().find(named).map(|frame| frame.id)
+        })
+    }
+
+    /// What shows at `point` of what draws within `reach` of it, the topmost first.
+    pub(crate) fn shown_at(&self, point: CanvasPoint, reach: f32) -> Vec<CanvasEntity> {
+        let near = WorldRect::from_points(point, point).expanded(reach);
         let near = self.entities.near_untracked(near);
-        let covers = FrameCovers::of(&near);
-        (near.iter().enumerate().rev())
-            .filter(|(_, entity)| !entity.is_hidden() && !entity.is_frame())
-            .find(|(at, entity)| {
-                hit_entity(entity, point, radius) && !covers.cover(*at, entity, point)
-            })
-            .map(|(_, entity)| entity.id)
-            .or_else(|| {
-                let label = self.frame_label.get_untracked().px() / scale;
-                self.entities.frames().with_untracked(|frames| {
-                    let hit = |entity: &&CanvasEntity| {
-                        !entity.is_hidden()
-                            && (frame_label_hit(entity, point, label)
-                                || hit_entity(entity, point, radius))
-                    };
-                    frames.iter().rev().find(hit).map(|entity| entity.id)
-                })
-            })
+        showing_at(&near, point, |id| self.embeds(id))
+            .cloned()
+            .collect()
     }
 
     pub(crate) fn begin_erasing(&self, at: CanvasPoint) {
@@ -2549,15 +2580,14 @@ impl CanvasState {
             !entity.is_hidden() && !entity.is_locked() && !entity.is_frame() && !entity.is_group()
         };
         let near = self.entities.near_untracked(swept);
-        let covers = FrameCovers::of(&near);
-        let crossed: HashSet<Uuid> = (near.iter().enumerate())
-            .filter(|(at, entity)| {
-                let hit = |point: &CanvasPoint| {
-                    hit_entity(entity, *point, radius) && !covers.cover(*at, entity, *point)
-                };
-                erasable(entity) && samples.iter().any(hit)
-            })
-            .filter_map(|(_, entity)| self.selection_of(entity.id))
+        let mut crossed = HashSet::new();
+        for point in samples {
+            let shown = showing_at(&near, point, |id| self.embeds(id));
+            let hit = shown.filter(|entity| erasable(entity) && hit_entity(entity, point, radius));
+            crossed.extend(hit.map(|entity| entity.id));
+        }
+        let crossed = (crossed.into_iter())
+            .filter_map(|id| self.selection_of(id))
             .collect();
         self.entities
             .with_held(&self.entities.among_untracked(&crossed))
@@ -2716,10 +2746,18 @@ impl CanvasState {
             }
             // What another of them holds goes along with that.
             let ids: Vec<Uuid> = moved.iter().copied().filter(|id| !holds(*id)).collect();
+            // Right below one of them is right below what lies over that.
+            let below = below.and_then(|below| match taken.contains(&below) {
+                true => {
+                    let at = Canvas::index_in(content, holder, below)?;
+                    let mut over = (at..).map_while(|at| Canvas::at_in(content, holder, at));
+                    over.find(|over| !taken.contains(over))
+                }
+                false => Some(below),
+            });
             let first = Canvas::index_in(content, holder, *ids.first()?);
             let stays = first.is_some_and(|first| {
                 let next = first + ids.len();
-                let below = below.filter(|below| !taken.contains(below));
                 (first..)
                     .zip(&ids)
                     .all(|(at, id)| Canvas::index_in(content, holder, *id) == Some(at))
@@ -3837,20 +3875,10 @@ impl CanvasState {
                 };
                 match shape {
                     CanvasShape::Text => self.draft_text(entity, start),
-                    _ => self.put_live(vec![entity], &Rasters::new(), Some(start)),
+                    _ => self.put_drawn(entity, start),
                 }
                 if shape == CanvasShape::Frame {
                     let ids = self.entities.lying_in(created);
-                    // Where the lowest of them is, so that none rises above what lies over it.
-                    if let Some(lowest) = ids.first() {
-                        let holder = (self.entities)
-                            .read(|content| Canvas::holder_of(content, created).flatten());
-                        self.operate(&InfiniteCanvasOperation::Place {
-                            ids: vec![created],
-                            holder,
-                            below: Some(*lowest),
-                        });
-                    }
                     let (holder, below) = (Some(created), None);
                     self.hold(InfiniteCanvasOperation::Place { ids, holder, below });
                 }

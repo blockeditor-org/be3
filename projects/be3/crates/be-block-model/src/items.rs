@@ -83,6 +83,10 @@ impl Items {
         }
     }
 
+    pub fn at(&self, index: usize) -> Option<ObjectId> {
+        self.sequence.chunk(index).first().copied()
+    }
+
     pub(crate) fn is_fresh(&self) -> bool {
         self.sequence.is_fresh()
     }
