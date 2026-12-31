@@ -40,20 +40,16 @@ impl StackState {
                 self.confirm_remove_account();
             }
             CoreCommand::AddAccount(account) => {
-                self.submit_account(match account {
-                    NewAccount::Local(name) => AccountForm {
-                        remote: false,
-                        remote_url: String::new(),
-                        authorization: String::new(),
-                        display_name: name,
-                    },
-                    NewAccount::Server(server) => AccountForm {
-                        remote: true,
-                        remote_url: server.url,
+                if self.book.signing_in().is_some() {
+                    return;
+                }
+                match account {
+                    NewAccount::Local => self.add_local_account(self.book.local_name()),
+                    NewAccount::Server(server) => self.submit_account(AccountForm {
+                        url: server.url,
                         authorization: server.gateway.map(text).unwrap_or_default(),
-                        display_name: String::new(),
-                    },
-                });
+                    }),
+                }
             }
             CoreCommand::CheckSignIn => self.book.check_sign_in(),
             CoreCommand::CancelSignIn => self.book.cancel_sign_in(&self.store),
@@ -67,9 +63,7 @@ impl StackState {
             }
             CoreCommand::CreateOrganization(name) => self.create_organization(name),
             CoreCommand::OpenInvitation(link) => self.open_invite(&text(link)),
-            CoreCommand::OpenLink(link) => {
-                self.open_address(&text(link));
-            }
+            CoreCommand::OpenLink(link) => self.open_link(&text(link)),
             CoreCommand::JoinInvited => self.join_invited(),
             CoreCommand::CancelJoin => self.joining = None,
             CoreCommand::Reauthenticate => self.begin_reauth_request(),
@@ -141,17 +135,14 @@ impl StackState {
     /// Opens the account `key` names, its organizations to choose from when
     /// `choose_organization`, else the one it last had open.
     pub fn open_account_by_key(&mut self, key: &str, choose_organization: bool) {
-        let Some(mut account) = self.account_by_key(key) else {
+        let Some(account) = self.account_by_key(key) else {
             return;
         };
         self.book.error = None;
-        if choose_organization {
-            account.last_organization_id = None;
-            if let Err(error) = self.store.set_last_organization(&account, None) {
-                self.book.error = Some(error.to_string());
-            }
+        match choose_organization {
+            true => self.choose_organization_of(account),
+            false => self.switch_account(account),
         }
-        self.switch_account(account);
     }
 
     /// Signs the account `key` names out: a local one, once the person confirms

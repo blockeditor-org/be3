@@ -219,10 +219,7 @@ impl InstanceCore {
             && state.signed_in
             && std::mem::take(&mut state.scheduled_organization_list)
         {
-            let mut account = state.account.clone();
-            account.last_organization_id = None;
-            let _ = state.store.set_last_organization(&account, None);
-            state.switch_account(account);
+            state.choose_organization_of(state.account.clone());
         }
         let opened = |event: &StackEvent| {
             matches!(
@@ -348,9 +345,6 @@ impl InstanceCore {
                     be_host_stack::offline_choice::forget();
                     be_host_stack::unread::forget();
                 }
-                // Asking the browser to keep a local account's storage is the root's
-                // (`host.ask-host`'s `keep-storage`).
-                StackEvent::LocalAccountAdded => {}
             }
         }
     }

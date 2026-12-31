@@ -11,10 +11,8 @@ use super::*;
 fn a_sign_in_answered_is_kept_until_its_account_is() {
     let (mut stack, _) = signed_in("https://one.test");
     stack.submit_account(crate::AccountForm {
-        remote: true,
-        remote_url: "https://two.test".to_owned(),
+        url: "https://two.test".to_owned(),
         authorization: String::new(),
-        display_name: String::new(),
     });
     stack.account_answered(LoginEvent::Begun(begun()));
     let kept = |stack: &StackState| stack.store.sign_in().expect("it is read").is_some();
