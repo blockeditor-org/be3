@@ -81,6 +81,8 @@ pub trait AreaGeometry: VisualRows {
     /// `byte` where a caret there is in view, else the start of the first row all of which is.
     fn in_view(&self, byte: usize) -> Option<usize>;
     fn index_at(&self, pos: Pos2) -> Option<usize>;
+    /// Asks for the toolbar over what a finger selected, or at the caret it set.
+    fn show_toolbar(&self);
 }
 
 #[derive(Clone, Default)]
@@ -106,6 +108,12 @@ impl TextAreaLayout {
 
     pub fn index_at(&self, pos: Pos2) -> Option<usize> {
         self.geometry.as_ref()?.index_at(pos)
+    }
+
+    pub(crate) fn show_toolbar(&self) {
+        if let Some(geometry) = &self.geometry {
+            geometry.show_toolbar();
+        }
     }
 }
 
@@ -190,6 +198,8 @@ struct Inner {
     copies: Cell<Copies>,
     touch_mode: Signal<bool>,
     caret_handle: Signal<bool>,
+    /// Where a toolbar is asked for, for the cursors it was asked at.
+    toolbar: Signal<Option<(Rect, Cursors)>>,
     grab: Cell<Option<Grab>>,
     grab_offset: Cell<Vec2>,
     tab_released: Cell<bool>,
@@ -248,6 +258,7 @@ impl TextAreaState {
         let typing_on = create_signal(false);
         let touch_mode = create_signal(false);
         let caret_handle = create_signal(false);
+        let toolbar = create_signal(None);
         let selected = create_signal(None);
         let state = Self(store(Inner {
             core: RefCell::new(core),
@@ -258,6 +269,7 @@ impl TextAreaState {
             copies: Cell::default(),
             touch_mode,
             caret_handle,
+            toolbar,
             grab: Cell::new(None),
             grab_offset: Cell::new(Vec2::ZERO),
             tab_released: Cell::new(false),
@@ -657,6 +669,20 @@ impl TextAreaState {
     pub fn set_caret_handle(&self, shown: bool) {
         let inner = self.0.value();
         inner.caret_handle.set(shown);
+    }
+
+    /// Where the text's toolbar is asked for: what a finger selected, or its caret. A request
+    /// lapses as the cursors move.
+    pub(crate) fn toolbar(&self) -> Option<Rect> {
+        let inner = self.0.value();
+        let (rect, made_at) = inner.toolbar.get()?;
+        inner.cursors.with(|now| *now == made_at).then_some(rect)
+    }
+
+    pub(crate) fn set_toolbar(&self, at: Option<Rect>) {
+        let inner = self.0.value();
+        let at = at.map(|rect| (rect, inner.cursors.get_untracked()));
+        inner.toolbar.set(at);
     }
 
     pub fn grab(&self) -> Option<Grab> {
