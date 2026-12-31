@@ -28,6 +28,8 @@ pub struct DocumentInput {
     /// What had the focus as the document asked for a paste, until it is answered or the person
     /// presses a key.
     pub(crate) paste_for: Option<Option<NodeId>>,
+    /// Whether the paste being handled is one the document asked for.
+    pub(crate) paste_asked: bool,
     pub(crate) activated: Option<NodeId>,
     pub(crate) activation_key: Option<Key>,
     pub(crate) screen_pointer: Option<Pos2>,
@@ -168,6 +170,7 @@ impl DocumentInput {
             keys_at_hand: false,
             keyboard_asks: 0,
             paste_for: None,
+            paste_asked: false,
             activated: None,
             activation_key: None,
             screen_pointer: None,

@@ -1,6 +1,7 @@
 use super::*;
 use be_sdk_beui::beui::clipboard::formats;
 use be_sdk_beui::beui::{Input, Key, Modifiers, PointerButton};
+use be_sdk_beui::clipboard::ClipItem;
 
 /// From the context menu under the pointer, from the frame's in the middle of what shows.
 #[test]
@@ -46,5 +47,29 @@ fn a_paste_goes_where_its_menu_was_opened() {
     assert!(
         (place - middle).length() < 1.0,
         "{place:?} is not at {middle:?}"
+    );
+
+    // One asked for there that brings nothing leaves no place behind for one typed.
+    let known = entities(&editor)
+        .iter()
+        .map(|entity| entity.id)
+        .collect::<Vec<_>>();
+    editor.click_with(at + Vec2::new(0.0, 100.0), PointerButton::Secondary);
+    editor.settle();
+    editor.click("infinite-canvas.menu.canvas.paste");
+    editor.step(vec![Input::Paste(ClipItem {
+        data: Vec::new(),
+        ..items.clone()
+    })]);
+    editor.settle();
+    let pointer = middle + Vec2::new(150.0, -120.0);
+    editor.hover(pointer);
+    editor.key(Key::V, Modifiers::CTRL);
+    editor.step(vec![Input::Paste(items.clone())]);
+    editor.settle();
+    let (_, place) = pasted(&editor, &known);
+    assert!(
+        (place - pointer).length() < 1.0,
+        "{place:?} is not at {pointer:?}"
     );
 }

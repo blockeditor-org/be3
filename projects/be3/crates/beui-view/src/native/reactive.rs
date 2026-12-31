@@ -51,6 +51,10 @@ pub(crate) fn request_paste() {
     with_document(|document| document.requests().request_paste());
 }
 
+pub(crate) fn paste_asked() -> bool {
+    with_document(|document| document.paste_asked())
+}
+
 pub(crate) fn pixels_per_point() -> ReadSignal<f32> {
     with_document(|document| document.watch_pixels_per_point())
 }

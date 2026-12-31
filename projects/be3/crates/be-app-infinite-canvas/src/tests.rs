@@ -72,10 +72,14 @@ mod a_duplicating_move_writes_its_copies_as_it_goes;
 mod a_file_lands_where_it_is_dropped_not_where_it_was_last_dragged_over;
 mod a_finger_drags_a_transform_field_in_the_unfolded_inspector;
 mod a_finger_drops_a_shape_into_a_frame_but_not_a_locked_one;
+mod a_finger_held_on_a_handle_resizes_from_there;
 mod a_finger_held_on_a_layer_carries_it_into_a_frame;
 mod a_finger_held_still_drags_a_box_from_there;
 mod a_finger_just_outside_a_corner_resizes_the_selection;
+mod a_finger_lost_as_it_pans_leaves_the_canvas_there;
 mod a_finger_on_the_pen_tool_draws_before_it_moves;
+mod a_finger_pans_a_canvas_that_is_only_read_from_on_what_is_in_it;
+mod a_finger_pans_from_a_locked_thing_inside_the_selections_box;
 mod a_finger_with_the_cursor_moves_what_can_be_moved_and_else_the_canvas;
 mod a_frame_background_is_picked_in_the_sidebar;
 mod a_frame_being_drawn_lies_right_below_what_is_wholly_within_it;
@@ -150,6 +154,7 @@ mod a_resize_handle_follows_the_drag_rather_than_jumping_to_the_pointer;
 mod a_scrubbed_number_previews_and_is_written_once_released;
 mod a_second_finger_calls_off_the_shape_being_drawn;
 mod a_selected_bound_arrow_shows_where_each_end_is_anchored;
+mod a_selection_around_the_view_pans_by_a_finger_beside_what_is_selected;
 mod a_selection_carried_from_the_keyboard_steps_and_drops_as_one_edit;
 mod a_selection_is_copied_and_exported_as_png;
 mod a_setting_is_kept_beside_settings_gone_for_good_and_refused_beside_ones_that_may_open;
@@ -305,6 +310,7 @@ mod what_a_frame_holds_comes_into_view_as_the_frame_is_dragged;
 mod what_a_frame_holds_is_drawn_where_it_is_between_points;
 mod what_a_peer_reorders_updates_the_order_buttons;
 mod what_a_zoom_brings_into_view_is_built_over_several_frames;
+mod what_covers_the_view_is_a_surface_to_a_finger_until_it_is_selected;
 mod what_hangs_over_a_frames_edge_stays_in_it_as_long_as_it_touches_it;
 mod what_hangs_over_its_frames_edge_can_be_dropped_into_another_frame;
 mod what_is_being_drawn_is_built_at_once_on_a_crowded_board;
@@ -659,6 +665,22 @@ fn vector(entities: impl IntoIterator<Item = CanvasEntity>) -> Canvas {
 
 fn vector_editor(entities: &[CanvasEntity]) -> BeuiTest<CanvasRoot> {
     open(&vector(entities.to_vec()), false, &[])
+}
+
+/// Where a finger's drag by `by` from `from` leaves the entity `id`, less where it was, once it has
+/// rested so that nothing runs on. A canvas the finger pans follows but for `TOUCH_DRAG_THRESHOLD`.
+fn finger_drags(editor: &mut BeuiTest<CanvasRoot>, from: Pos2, by: Vec2, id: Uuid) -> Vec2 {
+    use be_sdk_beui::beui::TouchPhase;
+    let id = format!("infinite-canvas.entity.{id}");
+    let was = editor.rect_of(&id).min;
+    editor.fingers(TouchPhase::Start, &[(1, from)]);
+    editor.fingers(TouchPhase::Move, &[(1, from + by * 0.5)]);
+    editor.fingers(TouchPhase::Move, &[(1, from + by)]);
+    editor.advance(std::time::Duration::from_millis(300));
+    editor.run();
+    editor.fingers(TouchPhase::End, &[(1, from + by)]);
+    editor.settle();
+    editor.rect_of(&id).min - was
 }
 
 fn vector_phone(entities: &[CanvasEntity]) -> BeuiTest<CanvasRoot> {
