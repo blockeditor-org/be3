@@ -61,12 +61,28 @@ fn none<T: Clone + PartialEq + 'static>() -> Memo<Option<T>> {
     create_memo(|| None)
 }
 
+/// The ways in, with what waits and why it could not be asked about.
+fn ways(waits: Memo<Option<String>>, unread: Memo<Option<String>>) -> Ways {
+    Ways {
+        kept_in_browser: create_memo(|| false),
+        opens_browser: true,
+        waits,
+        unread,
+        error: none(),
+        on_device: Callback::new(|()| {}),
+        on_sign_in: Callback::new(|()| {}),
+        on_link: Callback::new(|()| {}),
+        on_link_again: Callback::new(|()| {}),
+    }
+}
+
 fn said(words: &str) -> Memo<String> {
     let words = words.to_owned();
     create_memo(move || words.clone())
 }
 
 mod a_link_that_waits_for_an_account_says_so;
+mod a_link_whose_server_is_not_reached_is_tried_again;
 mod a_new_account_writes_down_its_recovery_words;
 mod a_person_signs_in_with_a_code_shown_here;
 mod an_account_in_a_company_says_its_administrators_can_read_it;

@@ -9,9 +9,14 @@ use crate::step::StepPage;
 /// contact's, which names its server.
 #[component]
 pub fn LinkPage(
+    /// Whether what was handed over is being asked about.
+    reading: Memo<bool>,
+    /// Why it opens nothing.
     error: Memo<Option<String>>,
+    unread: Memo<Option<String>>,
     back: Callback<()>,
     on_open: Callback<String>,
+    on_again: Callback<()>,
 ) -> NodeId {
     let link = create_signal(String::new());
     // Shown as typed, and a secret all the same: whoever has the link can use it.
@@ -20,7 +25,9 @@ pub fn LinkPage(
     let empty = create_memo(move || link.with(|link| link.trim().is_empty()));
     let go = Callback::new(move |()| {
         if !empty.get_untracked() {
-            on_open.call(link.get_untracked());
+            let typed = link.get_untracked();
+            link.set(String::new());
+            on_open.call(typed);
         }
     });
     view! {
@@ -33,6 +40,7 @@ pub fn LinkPage(
                     label="Continue"
                     role=ButtonRole::Primary
                     wide=true
+                    busy={reading}
                     disabled={empty}
                     @test_id="account.continue"
                     on_click={go}
@@ -43,8 +51,31 @@ pub fn LinkPage(
                 <Field label="Link">
                     <TextInput value={link} label="Link" focused=true @test_id="account.link" />
                 </Field>
-                <ErrorText text={error} />
+                <List spacing=Space::None>
+                    <ErrorText text={error} />
+                    <UnreadLink why={unread} on_again />
+                </List>
             </Form>
         </StepPage>
+    }
+}
+
+/// Why the link that waits could not be asked about, and asking again.
+#[component]
+pub(crate) fn UnreadLink(why: Memo<Option<String>>, on_again: Callback<()>) -> NodeId {
+    view! {
+        <List spacing=Space::None>
+            <Show value={why}>|why: ReadSignal<String>|
+                <List spacing=Space::Md>
+                    <Text color=TextColor::Danger>{why}</Text>
+                    <Button
+                        label="Try the link again"
+                        wide=true
+                        @test_id="account.link-again"
+                        on_click={move || on_again.call(())}
+                    />
+                </List>
+            </Show>
+        </List>
     }
 }

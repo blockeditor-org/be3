@@ -215,7 +215,7 @@ impl StackState {
                     .flatten(),
             },
             waiting_link: self.waiting_link(),
-            link_error: self.link_error.clone(),
+            link_error: self.link_error(),
             contacts: self.contacts.root_area(),
             share_links: self.share_links.root_area(),
             leaving: self.leaving.map(|block| {
@@ -333,14 +333,8 @@ impl Joining {
             true => ("an organization".to_owned(), "Someone".to_owned()),
             false => (organization, inviter),
         };
-        let ended = match self.preview.as_ref().map(|preview| preview.state) {
-            Some(InvitationState::Accepted) => Some("This invitation was already used."),
-            Some(InvitationState::Expired) => Some("This invitation expired."),
-            Some(InvitationState::Revoked) => Some("This invitation was revoked."),
-            _ => None,
-        };
-        let problem = match (ended, &self.refused) {
-            (Some(ended), _) => Some(format!("{ended} Ask whoever invited you for a new link.")),
+        let problem = match (self.ended(), &self.refused) {
+            (Some(ended), _) => Some(ended),
             (None, Some(refused)) => Some(format!(
                 "{} Sign in with another account to accept it.",
                 sentence(refused)
@@ -353,6 +347,25 @@ impl Joining {
             can_join: self.invitation.is_some() && problem.is_none(),
             problem,
         })
+    }
+
+    /// Why nobody can take the invitation any more, once it was read.
+    fn ended(&self) -> Option<String> {
+        let ended = match self.preview.as_ref()?.state {
+            InvitationState::Accepted => "This invitation was already used.",
+            InvitationState::Expired => "This invitation expired.",
+            InvitationState::Revoked => "This invitation was revoked.",
+            InvitationState::Waiting | InvitationState::Opened => return None,
+        };
+        Some(format!("{ended} Ask whoever invited you for a new link."))
+    }
+
+    /// Why the link opens nothing, whoever signs in: its invitation ended, or its server knows of
+    /// none.
+    pub fn dead(&self) -> Option<String> {
+        let refused = self.unread.as_ref().filter(|error| !error.passing);
+        self.ended()
+            .or_else(|| refused.map(|error| error.message.clone()))
     }
 }
 

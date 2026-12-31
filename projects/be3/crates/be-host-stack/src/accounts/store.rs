@@ -124,6 +124,8 @@ const ACTIVE: &str = "active_account";
 const UNCLEAN: &str = "active_unclean_runs";
 /// The browser sign-in in flight (`PendingSignIn`).
 const SIGN_IN: &str = "sign_in";
+/// The link that waits for its account (`PendingSignIn::link`).
+const SIGN_IN_LINK: &str = "sign_in_link";
 
 /// A browser sign-in begun and not answered yet, kept for the next run to go on with: a browser
 /// may drop a page left for the one the person signs in on.
@@ -136,6 +138,8 @@ pub struct PendingSignIn {
     pub interval: u32,
     /// When its server has surely let go of it, in milliseconds since 1970.
     pub until: i64,
+    /// The link that waits for the account, which opens it.
+    pub link: Option<String>,
 }
 
 /// What `ACTIVE` holds while `saved` is the active account.
@@ -450,10 +454,18 @@ impl AccountStore {
             secret,
             interval,
             until,
+            link,
         }) = pending
         else {
-            return self.write(AccountWrite::RemoveSettings(vec![SIGN_IN.to_owned()]));
+            return self.write(AccountWrite::RemoveSettings(vec![
+                SIGN_IN.to_owned(),
+                SIGN_IN_LINK.to_owned(),
+            ]));
         };
+        match link {
+            Some(link) => self.set_setting(SIGN_IN_LINK, &link)?,
+            None => self.write(AccountWrite::RemoveSettings(vec![SIGN_IN_LINK.to_owned()]))?,
+        }
         self.set_setting(
             SIGN_IN,
             &((url, authorization), (code, secret), interval, until),
@@ -462,6 +474,7 @@ impl AccountStore {
 
     pub fn sign_in(&self) -> Result<Option<PendingSignIn>, HostStateError> {
         let kept = self.setting(SIGN_IN)?;
+        let link = self.setting(SIGN_IN_LINK)?;
         Ok(kept.map(
             |((url, authorization), (code, secret), interval, until)| PendingSignIn {
                 url,
@@ -470,6 +483,7 @@ impl AccountStore {
                 secret,
                 interval,
                 until,
+                link,
             },
         ))
     }

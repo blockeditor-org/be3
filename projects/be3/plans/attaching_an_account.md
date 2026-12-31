@@ -130,7 +130,13 @@ sweep. Room is checked before.
 Depends on: step 2.
 
 The pages that sign in are `SignInPages` (projects/be3/crates/be-root/src/guest/sign_in.rs), and the account that
-came of them is the view's `current` one: here the offline account must stay open instead.
+came of them is the view's `current` one. Here the offline account must stay open instead, and two things assume that
+the account signed in to is the one opened:
+
+- `StackState::account_answered` (projects/be3/crates/be-host-core/src/lib.rs) always calls `switch_account`. The
+  request needs a purpose, to open the account or to attach it.
+- The pages that write down or ask for the recovery words read the open account's keys (`StackState::keys`). They need
+  an account that isn't the open one.
 
 "Attach an account" in the account's settings, and where sharing says that it needs an account. The comparison is made by
 the code that carries, not beside it, so the page can't say anything else than what happens.

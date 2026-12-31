@@ -118,6 +118,8 @@ enum CoreCommand
   52 StartOver
   53 AuthorizeGateway
   54 SignInShown
+  55 ReadLinkAgain
+  56 LeaveLink
 
 struct CoreCommand#DiscardUnsent
   1 block
@@ -855,6 +857,9 @@ struct UnsentEdit
 struct WaitingLink
   1 server
   2 invitation
+  3 number
+  4 reading
+  5 unread
 
 interface services
   1 pick_file
