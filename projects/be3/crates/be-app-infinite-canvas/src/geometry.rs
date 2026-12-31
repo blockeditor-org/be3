@@ -294,21 +294,19 @@ pub(crate) fn embedded_region(frame: Option<WorldRect>, extent: Option<WorldRect
 }
 
 /// Those of `near`, in the order they are drawn, that show at `point`, the topmost first: what is
-/// hidden does not, nor what a frame's background covers. What is `embedded` lies above all else.
+/// hidden does not, nor what a frame's background covers.
 pub(crate) fn showing_at<E: Borrow<CanvasEntity>>(
     near: impl IntoIterator<Item = E, IntoIter: DoubleEndedIterator>,
     point: CanvasPoint,
-    embedded: impl Fn(Uuid) -> bool,
 ) -> impl Iterator<Item = E> {
     let shown = (near.into_iter().rev()).filter(|entity| !entity.borrow().is_hidden());
-    let (above, among): (Vec<_>, Vec<_>) = shown.partition(|entity| embedded(entity.borrow().id));
-    let covers = |entity: &E| {
+    let mut covered = false;
+    shown.take_while(move |entity| {
         let entity = entity.borrow();
-        entity.is_frame() && entity_bounds(entity).contains(point)
-    };
-    let last = among.iter().position(covers);
-    let seen = last.map_or(among.len(), |frame| frame + 1);
-    above.into_iter().chain(among.into_iter().take(seen))
+        let seen = !covered;
+        covered |= entity.is_frame() && entity_bounds(entity).contains(point);
+        seen
+    })
 }
 
 pub(crate) fn distance(a: CanvasPoint, b: CanvasPoint) -> f32 {
