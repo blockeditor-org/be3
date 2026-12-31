@@ -4018,7 +4018,6 @@ fn DiskFiles() -> NodeId {
                         label: names.with(|names| names[at].clone()),
                         description: disk_size(DISK[at].2),
                         heading: DISK[at].3 && shown.get() == Arranged::Groups,
-                        depth: disk_depth(at),
                         expandable: DISK[at].3,
                         expanded: expanded.with(|expanded| expanded.contains(&at)),
                         ..CollectionItem::default()
@@ -4041,6 +4040,7 @@ fn DiskFiles() -> NodeId {
                             Arranged::Tree => view! {
                                 <CollectionTree
                                     keys={rows}
+                                    depth={disk_depth}
                                     entry_test_id={|at: usize| format!("demo.disk.{at}")}
                                     on_expand={expand}
                                     leading={move |row: CollectionEntryHandle<usize>| {
@@ -4071,6 +4071,7 @@ fn DiskFiles() -> NodeId {
                                 <Scroll>
                                     <CollectionGroups
                                         keys={disk_groups}
+                                        depth={disk_depth}
                                         item_size=GROUP_ROW
                                         entry_test_id={|at: usize| format!("demo.disk.{at}")}
                                         on_expand={expand}
@@ -4375,6 +4376,7 @@ fn ProjectTree() -> NodeId {
                             }}
                         />
                     }))}
+                    selected={create_memo(move || selected.get())}
                     on_select={selected}
                     on_edit={move |row: usize| editing.set(Some(row))}
                     on_rename={move |(row, renamed): (usize, String)| {
@@ -4396,6 +4398,7 @@ fn ProjectTree() -> NodeId {
                 >||
                     <CollectionTree
                         keys
+                        depth={move |row: usize| nodes.with(|nodes| depth_of(nodes, row))}
                         ancestors={move |row: usize| nodes.with(|nodes| tree_ancestors(nodes, row))}
                         entry_test_id={|row: usize| format!("demo.tree.{row}")}
                         on_reveal={move |row: usize| {
@@ -4442,7 +4445,6 @@ fn tree_item(
 ) -> CollectionItem {
     CollectionItem {
         label: name.to_owned(),
-        depth: depth_of(nodes, row),
         expandable: has_children(nodes, row),
         expanded: !collapsed.contains(&row),
         ..CollectionItem::default()

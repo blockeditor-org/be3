@@ -1483,6 +1483,7 @@ mod shift_arrow_selects_the_character_that_typing_then_replaces;
 mod shift_f10_opens_the_context_menu_around_the_focused_control;
 mod shift_scrolling_a_horizontal_scroll_moves_it_sideways;
 mod shift_scrolling_a_pan_zoom_pans_it_sideways;
+mod shift_selects_on_from_the_same_row_where_the_one_selected_is_the_current_one;
 mod shift_tab_moves_focus_to_the_previous_button;
 mod short_swipes_in_quick_succession_each_go_to_the_next_document;
 mod show_builds_its_child_each_time_it_is_shown_and_disposes_it_when_hidden;
@@ -1663,6 +1664,7 @@ mod view_children_can_pick_fixed_and_growing_sizing;
 mod walking_a_long_menu_with_keys_under_a_resting_pointer_leaves_the_focus_to_the_keys;
 mod walking_a_search_list_with_keys_under_a_resting_pointer_leaves_the_highlight_to_the_keys;
 mod web_codes_and_typed_characters_name_the_same_keys;
+mod what_a_collection_does_not_show_stays_selected_with_the_rest;
 mod what_a_finger_selected_ends_with_its_bar_and_outlives_a_change_of_arrangement;
 mod what_a_frame_left_as_it_was_is_not_drawn_anew_at_another_scale;
 mod what_a_node_removed_during_layout_changes_is_laid_out_in_the_same_frame;
@@ -2666,6 +2668,7 @@ impl CollectionRows {
                         heading: headings.with(|headings: &Vec<usize>| headings.contains(&key)),
                         ..CollectionItem::default()
                     }}
+                    selected={several.then(|| create_memo(move || selected.get()))}
                     on_select={match several {
                         true => Callback::from(selected),
                         false => Callback::empty(),

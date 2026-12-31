@@ -13,8 +13,8 @@ use crate::tokens::{Padding, Size, Space};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ButtonHandle, CollectionEntriesHandle, CollectionEntryHandle, CollectionItem,
-    CollectionRevealHandle, CollectionTreeToggleHandle, Edge,
+    ButtonHandle, CollectionEntriesHandle, CollectionEntryHandle, CollectionRevealHandle,
+    CollectionTreeToggleHandle, Edge,
 };
 use beui_view::primitives::{KeepAlive, Kept};
 use beui_view::reactive::NodeId;
@@ -129,6 +129,7 @@ fn metrics(size: TreeSize) -> Metrics {
 #[component]
 pub fn CollectionTree<K>(
     keys: Prop<Vec<K>>,
+    #[prop(default = Func::new(|_| 0))] depth: Func<K, usize>,
     ancestors: Option<Func<K, Vec<K>>>,
     size: Option<Prop<TreeSize>>,
     #[prop(default = Space::None)] padding: Prop<Space>,
@@ -177,6 +178,7 @@ where
                             {above.map(|above| above.call())}
                             <unstyled::CollectionTree
                                 keys
+                                depth
                                 ancestors
                                 on_expand={on_expand}
                             >|rows: CollectionEntriesHandle<K>|
@@ -233,7 +235,7 @@ where
     Place::Row.provide();
     mute(&handle);
     let CollectionEntryHandle {
-        item,
+        depth,
         buries_current,
         focused,
         editing,
@@ -289,7 +291,7 @@ where
         <Frame height={height}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                 <Chevron
-                    item={item}
+                    depth
                     marked={buries_current}
                     sized
                     height
@@ -326,7 +328,7 @@ fn LeadingAnd(leading: Children<ListItem>, children: Child) -> NodeId {
 
 #[component]
 fn Chevron(
-    item: Memo<CollectionItem>,
+    depth: Memo<usize>,
     marked: Memo<bool>,
     sized: Memo<Metrics>,
     height: Memo<Size>,
@@ -334,7 +336,7 @@ fn Chevron(
 ) -> NodeId {
     let zone = create_memo(move || {
         let sized = sized.get();
-        Size::Custom(item.get().depth as f32 * sized.indent + sized.chevron + sized.spacing)
+        Size::Custom(depth.get() as f32 * sized.indent + sized.chevron + sized.spacing)
     });
     view! {
         <Frame width={zone}>
@@ -342,7 +344,7 @@ fn Chevron(
                 <unstyled::CollectionTreeToggle
                     button_test_id=named
                 >|handle: CollectionTreeToggleHandle|
-                    <ChevronFace handle item marked={marked} sized height />
+                    <ChevronFace handle depth marked={marked} sized height />
                 </unstyled::CollectionTreeToggle>
             </List>
         </Frame>
@@ -352,7 +354,7 @@ fn Chevron(
 #[component]
 fn ChevronFace(
     handle: CollectionTreeToggleHandle,
-    item: Memo<CollectionItem>,
+    depth: Memo<usize>,
     marked: Memo<bool>,
     sized: Memo<Metrics>,
     height: Memo<Size>,
@@ -382,7 +384,7 @@ fn ChevronFace(
         true => ICON_CHEVRON_DOWN,
         false => ICON_CHEVRON_RIGHT,
     });
-    let indent = create_memo(move || Space::Custom(item.get().depth as f32 * sized.get().indent));
+    let indent = create_memo(move || Space::Custom(depth.get() as f32 * sized.get().indent));
     let width = create_memo(move || Size::Custom(sized.get().chevron));
     let glyph_size = create_memo(move || sized.get().glyph);
     view! {

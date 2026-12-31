@@ -2,7 +2,8 @@ use super::*;
 use crate::reactive::*;
 use crate::styled::*;
 
-/// What its rows do not show stays selected until a person selects.
+/// What its rows do not show stays selected with what a person adds, and goes with what they pick
+/// alone.
 #[test]
 fn a_collection_shows_the_selection_its_caller_holds_and_asks_for_another() {
     let _root = crate::reactive::RootScope::new();
@@ -39,10 +40,17 @@ fn a_collection_shows_the_selection_its_caller_holds_and_asks_for_another() {
     };
     harness.frame(vec![crate::Input::Modifiers(ctrl)]);
     harness.click(row);
-    assert_eq!(asked.get_untracked(), [vec![1, 2]]);
+    assert_eq!(asked.get_untracked(), [vec![1, 2, 7]]);
     harness.click(row);
-    assert_eq!(asked.get_untracked()[1..], [vec![1, 2]], "it was not given");
-    held.set(vec![1, 2]);
+    assert_eq!(
+        asked.get_untracked()[1..],
+        [vec![1, 2, 7]],
+        "it was not given"
+    );
+    held.set(vec![1, 2, 7]);
     harness.click(row);
-    assert_eq!(asked.get_untracked()[2..], [vec![1]]);
+    assert_eq!(asked.get_untracked()[2..], [vec![1, 7]]);
+    harness.frame(vec![crate::Input::Modifiers(Modifiers::NONE)]);
+    harness.click(row);
+    assert_eq!(asked.get_untracked()[3..], [vec![2]]);
 }

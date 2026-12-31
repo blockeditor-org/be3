@@ -16,7 +16,6 @@ fn clicking_a_tree_marker_expands_the_row_without_opening_it() {
         });
         let item = move |key: usize| CollectionItem {
             label: format!("row {key}"),
-            depth: usize::from(key > 0),
             expandable: key == 0,
             expanded: expanded.get(),
             ..CollectionItem::default()
@@ -28,6 +27,7 @@ fn clicking_a_tree_marker_expands_the_row_without_opening_it() {
             >||
                 <CollectionTree
                     keys
+                    depth={|key: usize| usize::from(key > 0)}
                     on_expand={move |(_, open): (usize, bool)| expanded.set(open)}
                 >|row: CollectionEntryHandle<usize>|
                     <Text @test_id={move || format!("row.{}", row.key.get())}>

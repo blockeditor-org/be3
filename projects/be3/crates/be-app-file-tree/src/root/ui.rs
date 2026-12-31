@@ -59,7 +59,19 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let exporter = Exporter::new(editor);
     let inspecting = create_signal(None::<Inspection>);
     let inspected_from = NodeRef::new();
-    let selection = create_signal(Vec::<RowKey>::new());
+    let query = create_signal(String::new());
+    let found = create_memo(move || query.with(|query| filtered(tree, keys, &filter_of(query))));
+    // Of the rows that are not shown, none is acted on.
+    let selected = create_signal(Vec::<RowKey>::new());
+    let selection = create_memo(move || {
+        let selected = selected.with(|rows| rows.iter().cloned().collect::<HashSet<_>>());
+        let shown = found.with(|found| found.keys.clone()).into_iter();
+        shown
+            .filter(|key| selected.contains(key))
+            .collect::<Vec<_>>()
+    });
+    let focused = tree.focused();
+    create_effect(move || selected.set(Vec::from_iter(focused.get())));
     let tools = RowTools {
         editor,
         tree,
@@ -73,7 +85,6 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         arrangements,
         selection,
     };
-    let query = create_signal(String::new());
     page_menu(tools, query);
     if tree.root().is_some() {
         focus_first(editor, keys, collection);
@@ -83,7 +94,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
-                <FilesPage tools keys query content_node />
+                <FilesPage tools found query selected content_node />
             </ListItem>
             <Inspector editor inspecting={inspecting} opened_from={inspected_from} />
         </List>
@@ -119,8 +130,9 @@ fn focus_first(
 #[component]
 fn FilesPage(
     tools: RowTools,
-    keys: Memo<Vec<RowKey>>,
+    found: Memo<Found>,
     query: Signal<String>,
+    selected: Signal<Vec<RowKey>>,
     content_node: NodeRef,
 ) -> NodeId {
     let RowTools {
@@ -156,7 +168,6 @@ fn FilesPage(
             heading: row
                 .as_ref()
                 .is_some_and(|row| row.section || row.id.is_none()),
-            depth: row.as_ref().map_or(0, |row| row.depth),
             expandable: row.as_ref().is_some_and(|row| row.expandable),
             expanded: row.as_ref().is_some_and(|row| row.expanded),
             ..CollectionItem::default()
@@ -245,9 +256,8 @@ fn FilesPage(
     });
 
     let chrome = editor.chrome_shown().signal();
-    let filter = create_memo(move || query.get().trim().to_lowercase());
+    let filter = create_memo(move || query.with(|query| filter_of(query)));
     let filtering = create_memo(move || !filter.with(String::is_empty));
-    let found = create_memo(move || filter.with(|filter| filtered(tree, keys, filter)));
     let shown_keys = create_memo(move || found.get().keys);
     let (content, looking) = content_hits(editor, filter);
     let count = create_memo(move |before: Option<&String>| {
@@ -374,7 +384,8 @@ fn FilesPage(
                             paste_into(tools, tree.find(&key), pasted)
                         }}
                         on_open={open}
-                        on_select={selection}
+                        selected={selection}
+                        on_select={selected}
                         on_edit={move |key: RowKey| renaming.start(key)}
                         on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
                         on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
@@ -419,6 +430,7 @@ fn RowTree(
     view! {
         <CollectionTree
             keys={shown}
+            depth={move |key: RowKey| tree.find(&key).map_or(0, |row| row.depth)}
             ancestors={move |key: RowKey| ancestors(&key)}
             size
             padding=PADDING
@@ -1510,6 +1522,11 @@ struct Found {
     hits: usize,
     /// The first whose own name matches and that opens.
     first: Option<RowKey>,
+}
+
+/// What is looked for of what is typed.
+fn filter_of(query: &str) -> String {
+    query.trim().to_lowercase()
 }
 
 fn filtered(tree: FileTree, keys: Memo<Vec<RowKey>>, filter: &str) -> Found {

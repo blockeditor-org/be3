@@ -63,7 +63,6 @@ pub fn TreeFixture() -> NodeId {
                 <Collection
                     item={move |row: usize| CollectionItem {
                         label: NODES[row].0.to_owned(),
-                        depth: NODES[row].1,
                         expandable: has_children(row),
                         expanded: !collapsed.with_untracked(|collapsed| collapsed.contains(&row)),
                         ..CollectionItem::default()
@@ -80,6 +79,7 @@ pub fn TreeFixture() -> NodeId {
                 >||
                     <CollectionTree
                         keys
+                        depth={|row: usize| NODES[row].1}
                         entry_test_id={|row: usize| format!("tree.{}", NODES[row].0)}
                         on_expand={move |(row, expanded): (usize, bool)| {
                             collapsed.update(|collapsed| {

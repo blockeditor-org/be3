@@ -101,14 +101,19 @@ pub(crate) fn CanvasLayers(state: CanvasState) -> NodeId {
     });
     let ids = create_memo(move || rows.with(|rows| rows.ids.clone()));
     let empty = create_memo(move || ids.with(Vec::is_empty));
+    let nested =
+        move |id: Uuid| rows.with(|rows| rows.nested.get(&id).copied().unwrap_or_default());
     let item = move |id: Uuid| {
-        let Nested { depth, holds } =
-            rows.with(|rows| rows.nested.get(&id).copied().unwrap_or_default());
+        let holds = nested(id).holds;
+        let entity = entities.named(id);
         CollectionItem {
-            label: (entities.named(id))
-                .map(|entity| layer_label(&state, &entity))
+            label: (entity.as_ref())
+                .map(|entity| layer_label(&state, entity))
                 .unwrap_or_default(),
-            depth,
+            description: match entity.is_some_and(|entity| entity.is_hidden()) {
+                true => "Hidden".to_owned(),
+                false => String::new(),
+            },
             expandable: holds,
             expanded: holds && collapsed.with(|collapsed| !collapsed.contains(&id)),
             ..CollectionItem::default()
@@ -185,6 +190,7 @@ pub(crate) fn CanvasLayers(state: CanvasState) -> NodeId {
                     <CollectionTree
                         @test_id={"infinite-canvas.layers"}
                         keys={ids}
+                        depth={move |id: Uuid| nested(id).depth}
                         ancestors
                         padding=Space::Xs
                         entry_test_id={|id: Uuid| format!("infinite-canvas.layer.{id}")}
