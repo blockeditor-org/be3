@@ -11,6 +11,7 @@ use be_type_image::{ImageContent, ImageFile};
 
 mod a_decoded_image_is_painted_at_its_shape;
 mod a_new_one_is_made_of_the_files_its_type_reads;
+mod a_view_of_a_picture_stays_on_it_as_the_window_is_resized;
 mod an_image_on_a_phone_on_its_side_shows_its_panel_beside_the_picture;
 mod an_image_on_a_phone_shows_its_panel_below_the_picture;
 mod an_image_still_loading_shows_its_thumbhash;

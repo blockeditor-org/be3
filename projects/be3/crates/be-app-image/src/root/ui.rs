@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::canvas::{Camera, Canvas, CanvasItem, PanZoom};
+use be_sdk_beui::beui::canvas::{Camera, Canvas, CanvasItem, MAX_SCALE, PanZoom};
 use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -12,22 +12,23 @@ use beui::Align;
 
 const PANEL_SPACING: Space = Space::Md;
 
-/// The camera over the picture, and how large the room is that it is laid out in, the world's
-/// middle its own.
+/// How long the picture's longer side is in the world it is looked at in, however many pixels it
+/// has and however large it shows.
+const LENGTH: f32 = 1000.0;
+
+/// The camera over the picture, and where that is in the world, its middle at the origin.
 #[derive(Clone, Copy)]
 struct View {
     camera: Camera,
-    room: Signal<Vec2>,
+    shape: Signal<Rect>,
 }
 
 #[component]
 pub fn ImageEditor(editor: Editor) -> NodeId {
     let placeholder = thumbhash(editor);
-    let room = create_signal(Vec2::ZERO);
-    let camera = editor.camera(Camera::new(move || {
-        Some(Rect::from_center_size(Pos2::ZERO, room.get()))
-    }));
-    let view = View { camera, room };
+    let shape = create_signal(Rect::ZERO);
+    let camera = editor.camera(Camera::new(move || Some(shape.get())).fits_to(MAX_SCALE));
+    let view = View { camera, shape };
 
     let fallback = move |pending: Pending| {
         let image = create_memo(|| None);
@@ -107,22 +108,18 @@ fn ImageArea(
 
 #[component]
 fn Artwork(view: View, image: Memo<Option<Image>>, thumbhash: Memo<Option<Thumbhash>>) -> NodeId {
-    let View { camera, room } = view;
-    let placeholder = create_memo(move || thumbhash.get().map(|thumbhash| thumbhash.size()));
-    let shape = create_memo(move || {
-        let Some(size) = image
-            .get()
-            .map(|image| image.size())
-            .or_else(|| placeholder.get())
-        else {
-            return Rect::ZERO;
-        };
-        let room = room.get().max(Vec2::new(1.0, 1.0));
-        fit_content(Rect::from_center_size(Pos2::ZERO, room), size)
+    let View { camera, shape } = view;
+    create_effect(move || {
+        let image = image.with(|image| image.as_ref().map(Image::size));
+        let size = image.or_else(|| thumbhash.get().map(|thumbhash| thumbhash.size()));
+        if let Some(size) = size {
+            let world = Rect::from_center_size(Pos2::ZERO, Vec2::splat(LENGTH));
+            shape.set(fit_content(world, size));
+        }
     });
-    let built = view! {
+    view! {
         <Frame>
-            <PanZoom camera>
+            <PanZoom camera @test_id={"image.stage"}>
                 <Canvas view={camera.view()}>
                     <CanvasItem
                         x={move || shape.get().left()}
@@ -136,9 +133,7 @@ fn Artwork(view: View, image: Memo<Option<Image>>, thumbhash: Memo<Option<Thumbh
                 </Canvas>
             </PanZoom>
         </Frame>
-    };
-    report_size(built, room);
-    built
+    }
 }
 
 #[component]
