@@ -2299,33 +2299,51 @@ impl KeyBook {
         })
     }
 
-    fn mint(&self, block: Uuid, kind: KeyKind, owner_only: bool) -> KeyRow {
-        let epoch = self
-            .keys_of(block, kind)
-            .last()
-            .map_or(1, |row| row.epoch + 1);
+    fn mint_scope_key(&self, block: Uuid, owner_only: bool) -> KeyRow {
         let row = KeyRow {
             id: match owner_only {
                 true => be_block_protocol::owner_only_key_id(),
                 false => Uuid::new_v4(),
             },
             block,
-            kind,
-            epoch,
+            kind: KeyKind::Scope,
+            epoch: self.next_epoch(block, KeyKind::Scope),
         };
-        let heads = self.current_heads(block);
-        self.ring.insert(row.id, ContentKey::random(), block);
-        self.trusted.lock().unwrap().insert(row.id);
-        let mut roots = self.roots.lock().unwrap();
-        roots.blocks.insert(row.id, block);
-        roots.labels.insert(row.id, label(row));
-        roots.heads.insert(row.id, heads);
+        self.take(row, ContentKey::random());
         row
     }
 
+    fn next_epoch(&self, block: Uuid, kind: KeyKind) -> u64 {
+        self.keys_of(block, kind)
+            .last()
+            .map_or(1, |row| row.epoch + 1)
+    }
+
+    /// Holds `key` as the key `row` names, made here now.
+    fn take(&self, row: KeyRow, key: ContentKey) {
+        let heads = self.current_heads(row.block);
+        self.ring.insert(row.id, key, row.block);
+        self.trusted.lock().unwrap().insert(row.id);
+        let mut roots = self.roots.lock().unwrap();
+        roots.blocks.insert(row.id, row.block);
+        roots.labels.insert(row.id, label(row));
+        roots.heads.insert(row.id, heads);
+    }
+
     pub fn mint_data(&self, block: Uuid, under: Uuid) -> Result<(Uuid, KeySet), StoreError> {
+        let row = KeyRow {
+            id: Uuid::new_v4(),
+            block,
+            kind: KeyKind::Data,
+            epoch: self.next_epoch(block, KeyKind::Data),
+        };
+        Ok((row.id, self.take_data(row, ContentKey::random(), under)?))
+    }
+
+    /// Holds `key` as the data key `row` names, wrapped under `under`.
+    fn take_data(&self, row: KeyRow, key: ContentKey, under: Uuid) -> Result<KeySet, StoreError> {
         self.trusted_plain(under)?;
-        let row = self.mint(block, KeyKind::Data, false);
+        self.take(row, key);
         // A data key's epoch is its scope's: it names the heads of the log of the scope it is
         // wrapped under, which grants who reads it.
         if let Some(scope) = self.block_of(under) {
@@ -2335,14 +2353,28 @@ impl KeyBook {
         if self.owner_only_covers(under) {
             self.under_owner_only.lock().unwrap().insert(row.id);
         }
-        let wrapped = self.wrap(row.id, under)?;
-        Ok((
-            row.id,
-            KeySet {
-                keys: vec![row],
-                wrapped: vec![wrapped],
-            },
-        ))
+        Ok(KeySet {
+            keys: vec![row],
+            wrapped: vec![self.wrap(row.id, under)?],
+        })
+    }
+
+    /// Every data key of `block` this device trusts among `from`'s, another account's, and does not
+    /// hold here, kept as it is and wrapped under `under`. What was sealed under one still opens,
+    /// as a seal names its key and its block alone. Its epoch and the heads it names are of a log,
+    /// so it takes the next epoch here, in their order, and names the log's head now.
+    pub fn keep_data(&self, from: &Self, block: Uuid, under: Uuid) -> Result<KeySet, StoreError> {
+        let mut kept = KeySet::default();
+        let mut epoch = self.next_epoch(block, KeyKind::Data);
+        for row in from.keys_of(block, KeyKind::Data) {
+            if self.row(row.id).is_some() || !from.trusted(row.id) || from.unmade(row.id) {
+                continue;
+            }
+            let row = KeyRow { epoch, ..row };
+            kept.extend(self.take_data(row, from.trusted_plain(row.id)?, under)?);
+            epoch += 1;
+        }
+        Ok(kept)
     }
 
     pub fn mint_scope(
@@ -2353,7 +2385,7 @@ impl KeyBook {
         if let Some(parent) = parent_scope {
             self.trusted_plain(parent)?;
         }
-        let row = self.mint(block, KeyKind::Scope, false);
+        let row = self.mint_scope_key(block, false);
         let mut wrapped = vec![self.seal_to(row.id, self.account, &self.identity.public())?];
         if let Some(parent) = parent_scope {
             wrapped.push(self.wrap(row.id, parent)?);
@@ -2371,7 +2403,7 @@ impl KeyBook {
     /// The scope key of an owner-only block, sealed to this account alone: never wrapped under
     /// the scope above nor escrowed.
     pub fn mint_own_scope(&self, block: Uuid) -> Result<(Uuid, KeySet), StoreError> {
-        let row = self.mint(block, KeyKind::Scope, true);
+        let row = self.mint_scope_key(block, true);
         let wrapped = vec![self.seal_to(row.id, self.account, &self.identity.public())?];
         Ok((
             row.id,
