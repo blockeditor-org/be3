@@ -116,7 +116,8 @@ pub struct Commit {
     pub ordered: Option<Ordered>,
     /// The edits this commit and its history hold that were sent to the server's order and never
     /// answered, so that the order may hold them too: a merge with what does counts them once
-    /// (`MergeBase::Replayed`). The store adds its parents' (`CommitStore::put`).
+    /// (`MergeBase::Replayed`). The store adds its parents' (`CommitStore::put`). One that adds
+    /// edits here holds nothing else past its parent.
     #[schema(critical)]
     pub unanswered: Vec<Unanswered>,
     /// The head of the block's signed log its maker's device had verified as it made the

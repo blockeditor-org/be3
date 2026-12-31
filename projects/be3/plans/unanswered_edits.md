@@ -10,21 +10,16 @@ once in the end.
 
 The edits are sealed as any made offline, and the commit says which they are (`Commit::unanswered`).
 A merge with a side whose order holds them replays them on its base too
-(projects/be3/decisions/a_merge_base_replays_the_shared_entries.md). Nothing makes such a commit yet.
+(projects/be3/decisions/a_merge_base_replays_the_shared_entries.md), having asked the order for them.
+Nothing makes such a commit yet.
 
-1. **The outbox asks the order first.** Before it merges a commit with unanswered edits, the drain
-   reads the block's journal from the server (one read more, for such a block only), so it knows
-   whether the order took them. One that arrives after the merge must be passed over by everyone:
-   the base the order starts from names the replica's origin through those edits
-   (`BaseState::origins`). Where another device's seal trimmed the entries, this device's own copy is
-   replayed, kept with the waiting commit as `InJournals::numbered` is. Where that is gone too, what
-   waits is set aside and told, as today (`Aside::Uncombined`). `Base::replay`'s module passes over a
-   late copy as every replica does (`Replica::holds_already`).
-2. **A replica seals them offline.** Depends on: step 1. It first stashes the server's order alone,
-   then numbers each edit in doubt in this device's own order, one entry an edit, and marks the
-   commit. A closed block whose edits were kept is opened and sealed before a version command. The
-   layer that shows edits in doubt, `doubtful_through`, the refusals and `Open::in_doubt` go, and
-   `Open::went` and `held_joining` if the tests agree.
+1. **A replica seals them offline.** It first stashes the server's order alone, then numbers each
+   edit in doubt in this device's own order, one entry an edit, and marks the commit, which holds
+   nothing else past its parent. A closed block whose edits were kept is opened and sealed before a
+   version command. The layer that shows edits in doubt, `doubtful_through`, the refusals and
+   `Open::in_doubt` go, and `Open::went` and `held_joining` if the tests agree. The same goes for a
+   restore or Replace whose reload was sent and never answered: it is made on this device all the
+   same, and "may not have been changed" goes with the refusals.
 
 Tests, on a counter and a text: the edit stalls, then the connection drops, with the server having
 taken it, not, or late; the block open or closed; then Finish, a switch to a tree without the block, a
