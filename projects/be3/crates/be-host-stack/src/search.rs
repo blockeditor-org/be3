@@ -42,7 +42,7 @@ use be_block_search_index::{AsyncRead, MERGE_BYTES, SavedParts, SearchIndexConte
 use be_block_store::{ObjectStore, PartWriter, Vault, Written};
 use be_lib_parts::PartRef;
 use be_lib_search::{Batch, DocId, Put, Query, Text};
-use be_sdk_api::{SearchHit, SearchResults};
+use be_sdk_api::{Search, SearchHit, SearchResults};
 use std::sync::Mutex;
 use uuid::Uuid;
 
@@ -66,8 +66,11 @@ const MAX_WRITE_FAILURES: u32 = 3;
 const FAILING_FIRST: Duration = Duration::from_secs(30);
 const FAILING_MOST: Duration = Duration::from_secs(300);
 
-/// Hits a search reads from each index, the best first.
+/// Hits a search reads from each index, the best first: at first, how many times more while too few
+/// of them are of what it asks for, and at most.
 const HITS: usize = 50;
+const HITS_MORE: usize = 8;
+const HITS_MOST: usize = HITS * HITS_MORE * HITS_MORE;
 
 /// Hits a search answers with a snippet.
 const SHOWN: usize = 20;
@@ -88,24 +91,9 @@ pub(crate) const LOOKED_AT: usize = 64;
 const GATHERED: usize = 64;
 const GATHERED_TEXT: usize = 1 << 20;
 
-/// A search an owner shows: words, `"quoted phrases"`, the last word a prefix
-/// (`be_lib_search::Query::parse`), within a block's tree or everything the account views. One
-/// without text lists what there is (`crate::names`).
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct SearchAsk {
-    pub text: String,
-    pub within: Option<Uuid>,
-    /// The types whose blocks are found by name; of any, for none.
-    pub types: Vec<Uuid>,
-    /// The most blocks found by name.
-    pub most: u32,
-}
-
-impl SearchAsk {
-    /// Whether it asks for what content says, not only for blocks by name.
-    fn of_content(&self) -> bool {
-        !self.text.trim().is_empty()
-    }
+/// Whether `asked` is of what content says, not only of blocks by name.
+fn of_content(asked: &Search) -> bool {
+    !asked.text.trim().is_empty()
 }
 
 #[derive(Clone, Debug)]
@@ -329,13 +317,13 @@ pub struct Searching {
     named: HashMap<Uuid, Uuid>,
     /// The graph revision `unindexed_roots` last looked at.
     scanned: Option<u64>,
-    wanted: HashMap<Owner, Vec<SearchAsk>>,
+    wanted: HashMap<Owner, Vec<Search>>,
     /// Counts the changes of `wanted`.
     wanted_revision: u64,
-    answers: HashMap<SearchAsk, Answer>,
+    answers: HashMap<Search, Answer>,
     /// Counts the changes to what `shown` answers, for the worker to make it again only then.
     shown_revision: u64,
-    running: HashSet<SearchAsk>,
+    running: HashSet<Search>,
     /// Counts the searches run, to number each answer (`Answer::run`).
     runs: u64,
     /// Counts `forget_answers`: a search that started before an index it read changed answers
@@ -564,7 +552,7 @@ impl Searching {
             (!self.running.is_empty(), "a search runs"),
             (
                 self.wanted()
-                    .filter(|asked| asked.of_content())
+                    .filter(|asked| of_content(asked))
                     .any(|asked| {
                         self.answers
                             .get(asked)
@@ -618,11 +606,11 @@ impl Searching {
             .all(|(index, last)| last.looked || !is_newest(peer, *index, last.head))
     }
 
-    pub(crate) fn wanted(&self) -> impl Iterator<Item = &SearchAsk> {
+    pub(crate) fn wanted(&self) -> impl Iterator<Item = &Search> {
         self.wanted.values().flatten()
     }
 
-    pub(crate) fn want(&mut self, owner: Owner, asked: Vec<SearchAsk>) -> bool {
+    pub(crate) fn want(&mut self, owner: Owner, asked: Vec<Search>) -> bool {
         // Nothing asked, and nothing was: not a change, and callers say so every frame.
         if self.wanted.get(&owner) == Some(&asked)
             || (asked.is_empty() && !self.wanted.contains_key(&owner))
@@ -634,7 +622,7 @@ impl Searching {
             false => self.wanted.insert(owner, asked),
         };
         self.wanted_revision += 1;
-        let wanted: HashSet<SearchAsk> = self.wanted().cloned().collect();
+        let wanted: HashSet<Search> = self.wanted().cloned().collect();
         self.answers.retain(|asked, _| wanted.contains(asked));
         self.shown_revision += 1;
         true
@@ -642,7 +630,7 @@ impl Searching {
 
     /// Each search's answer as shown so far, `complete` while it is the answer for what the
     /// indexes hold now, left for the reader to clear unless `indexed` (`Seen::searched`).
-    pub(crate) fn shown(&self) -> HashMap<SearchAsk, SearchResults> {
+    pub(crate) fn shown(&self) -> HashMap<Search, SearchResults> {
         self.answers
             .iter()
             .filter_map(|(asked, answer)| {
@@ -661,7 +649,7 @@ impl Searching {
 
     /// A search's answer as the page reads it (`crate::searched`).
     #[cfg(test)]
-    pub(crate) fn answer(&self, asked: &SearchAsk) -> Option<SearchResults> {
+    pub(crate) fn answer(&self, asked: &Search) -> Option<SearchResults> {
         let answer = self.answers.get(asked)?;
         let mut shown = answer.shown.clone()?;
         shown.complete = answer.current() && self.indexed();
@@ -3656,8 +3644,8 @@ fn search(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks) -
         }
     }
     held.search.shown_revision += u64::from(unshown);
-    let wanted = held.search.wanted().filter(|asked| asked.of_content());
-    let wanted: Vec<SearchAsk> = wanted.cloned().collect();
+    let wanted = held.search.wanted().filter(|asked| of_content(asked));
+    let wanted: Vec<Search> = wanted.cloned().collect();
     let mut followed = Vec::new();
     let mut started = false;
     for asked in wanted {
@@ -3680,7 +3668,7 @@ fn search(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks) -
         let forgotten = held.search.forgotten;
         let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
         tasks.spawn(async move {
-            let (found, exact) = run(&peer, &asked, &indexes).await;
+            let (found, exact) = run(&peer, &shared, &asked, &indexes).await;
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             held.search.running.remove(&asked);
             if held.search.wanted().any(|wanted| *wanted == asked) {
@@ -3743,12 +3731,26 @@ fn search(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks) -
     started
 }
 
+/// Whether `asked` finds the hits in `block`. One not listed here yet may be found.
+fn finds(held: &Shared, asked: &Search, block: Uuid) -> bool {
+    let Some(node) = held.graph.get(block) else {
+        return held.names.may_find(asked, block);
+    };
+    let detached = matches!(place(&held.graph, block), Place::Detached(_));
+    let within = (asked.within).is_none_or(|within| held.graph.is_within(block, within));
+    let asks = held
+        .names
+        .asks(asked, block, node.content_type, node.parent);
+    node.access.can_view() && !detached && within && asks
+}
+
 /// Every index's best hits, one per document: where two indexes hold a document, the later
 /// commit. Each index is searched at the head the graph listed when the search started
 /// (`listed`), which is what its answer is kept for (`heads`).
 async fn run(
     peer: &Peer<Store>,
-    asked: &SearchAsk,
+    shared: &Mutex<Shared>,
+    asked: &Search,
     indexes: &[(Uuid, Option<CommitId>)],
 ) -> (Vec<Found>, bool) {
     let query = Query::parse(&asked.text);
@@ -3760,14 +3762,30 @@ async fn run(
         let Some(head) = head else {
             continue;
         };
-        let hits = match load(peer, *index, head).await {
-            Ok(content) => content
-                .search(&PeerParts::new(peer), &query, HITS, peer.latest_believed())
-                .await
-                .map_err(|error| error.to_string()),
-            Err(error) => Err(error.to_string()),
+        let Ok(content) = load(peer, *index, head).await else {
+            exact = false;
+            continue;
         };
-        let Ok(hits) = hits else {
+        let (parts, mut most) = (PeerParts::new(peer), HITS);
+        let hits = loop {
+            let hits = content.search(&parts, &query, most, peer.latest_believed());
+            let Ok(mut hits) = hits.await else {
+                break None;
+            };
+            let all = hits.len() < most;
+            {
+                let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                hits.retain(|hit| {
+                    let block = Uuid::from_slice(&hit.doc.block);
+                    block.is_ok_and(|block| finds(&held, asked, block))
+                });
+            }
+            if all || hits.len() >= SHOWN || most >= HITS_MOST {
+                break Some(hits);
+            }
+            most *= HITS_MORE;
+        };
+        let Some(hits) = hits else {
             exact = false;
             continue;
         };
@@ -3799,14 +3817,14 @@ async fn run(
     (found.into_iter().map(|(_, found)| found).collect(), exact)
 }
 
-/// Cuts the snippets of every answer not shown yet, from its hits' text, and drops hits the
-/// account may no longer view or that left the tree asked for.
+/// Cuts the snippets of every answer not shown yet, from its hits' text, and drops hits it no
+/// longer finds (`finds`).
 async fn show(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
     replicas: &mut Replicas,
 ) -> bool {
-    let unshown: Vec<(SearchAsk, u64, Vec<Found>)> = {
+    let unshown: Vec<(Search, u64, Vec<Found>)> = {
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         held.search
             .answers
@@ -3829,12 +3847,7 @@ async fn show(
                     unlisted = true;
                     continue;
                 };
-                let detached = matches!(place(&held.graph, found.block), Place::Detached(_));
-                let viewable = node.access.can_view() && !detached;
-                let within = asked
-                    .within
-                    .is_none_or(|within| held.graph.is_within(found.block, within));
-                if !viewable || !within {
+                if !finds(&held, &asked, found.block) {
                     continue;
                 }
                 (node.content_type, node.head)

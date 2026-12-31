@@ -17,9 +17,7 @@ fn the_filter_looks_in_no_content_while_nobody_sees_the_files() {
     let answer = |fixture: &Fixture, hits: Vec<SearchHit>| {
         let search = Search {
             text: "l".to_owned(),
-            within: None,
-            types: Vec::new(),
-            most: 50,
+            ..Search::default()
         };
         let found = SearchResults {
             hits,

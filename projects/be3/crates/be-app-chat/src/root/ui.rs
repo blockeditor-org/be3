@@ -238,27 +238,20 @@ fn attached(editor: Editor, block: Uuid) -> Attached {
 /// Picks a block to send with the next message: an existing one is referenced where it is, and
 /// one made in the picker is made in the chat.
 fn attach(editor: Editor, chat: Chat, me: Uuid, composer: Composer, anchor: NodeRef) {
-    editor.pick_block(
-        BlockFilter {
-            templates: true,
-            ..BlockFilter::default()
-        },
-        anchor,
-        move |picked| {
-            let block_type = picked.block_type;
-            match picked.linked {
-                true => pend(
-                    composer,
-                    Pending {
-                        id: picked.block_id,
-                        block_type,
-                        made: false,
-                    },
-                ),
-                false => draft_made(chat, me, composer, picked.block_id, block_type),
-            }
-        },
-    );
+    editor.pick_block(BlockFilter::default(), anchor, move |picked| {
+        let block_type = picked.block_type;
+        match picked.linked {
+            true => pend(
+                composer,
+                Pending {
+                    id: picked.block_id,
+                    block_type,
+                    made: false,
+                },
+            ),
+            false => draft_made(chat, me, composer, picked.block_id, block_type),
+        }
+    });
 }
 
 fn pend(composer: Composer, pending: Pending) {

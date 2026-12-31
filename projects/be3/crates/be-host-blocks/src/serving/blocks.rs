@@ -587,15 +587,9 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         &mut self,
         instance: EditorInstanceId,
         op: OpId,
-        (text, within, types, most): (String, Option<Uuid>, Vec<Uuid>, u32),
+        asked: be_sdk_api::Search,
     ) -> bool {
         if let Some(entry) = self.serving.blocks.get_mut(&instance) {
-            let asked = be_host_stack::SearchAsk {
-                text,
-                within,
-                types,
-                most,
-            };
             entry.searches.insert(op, asked);
         }
         self.watch_opened(instance, op, Subject::Search(op))

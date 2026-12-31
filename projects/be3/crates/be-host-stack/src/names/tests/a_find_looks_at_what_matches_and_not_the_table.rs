@@ -29,6 +29,8 @@ fn a_find_looks_at_what_matches_and_not_the_table() {
         );
         assert!(looked(&many, text) < 100, "{text}: {}", looked(&many, text));
     }
+    // With nothing typed they are the newest, which none before them is looked at for.
+    assert_eq!(looked(&few, ""), looked(&many, ""));
     // One letter most names have: the best are found by looking at those that match.
     assert_eq!(found(&many, "b").len(), FOUND);
 }
