@@ -1732,9 +1732,10 @@ mod what_is_paused_asks_for_no_frames_and_goes_on_after;
 mod what_is_typed_before_a_group_never_shown_is_seen_reaches_its_page_once_it_is;
 mod what_is_typed_on_a_phone_before_a_page_is_seen_reaches_neither_it_nor_the_one_it_covers;
 mod what_is_typed_while_a_pane_shows_what_it_left_reaches_neither_page;
+mod what_is_written_on_a_panels_controls_can_be_read_over_any_page;
 mod what_lies_on_a_chosen_or_pressed_fill_turns_on_e_paper_alone;
-mod what_lies_on_a_panel_is_seen_through_and_can_be_read_in_every_theme;
 mod what_lies_on_a_frame_is_drawn_in_the_innermost_palette_and_a_layer_in_none;
+mod what_lies_on_a_panel_is_seen_through_with_glass_and_without;
 mod what_moves_between_two_surfaces_is_always_told_as_if_told_whole;
 mod what_moves_what_it_holds_tells_only_who_follows_it;
 mod what_on_laid_out_changes_is_laid_out_before_the_frame_is_painted;
@@ -1910,7 +1911,9 @@ fn highlights(harness: &mut Harness) -> Vec<f32> {
     let shapes = output.main().shapes();
     let filled = shapes.iter().filter_map(|shape| match shape {
         crate::native::Shape::Rect { rect, color, .. }
-            if [hovers, &[theme.picked, theme.picked_hover]].concat().contains(color) =>
+            if [hovers, &[theme.picked, theme.picked_hover]]
+                .concat()
+                .contains(color) =>
         {
             assert!(hovers.contains(color));
             Some(rect.center().y)
@@ -3780,16 +3783,22 @@ use crate::dock::TabId;
 use crate::dock::dock_opening;
 use crate::dock::{DockDialog, DockPane, DockTab};
 use crate::native::Document;
+use crate::painter::Shape;
 use crate::primitives::{Backdrop, Interactive};
 use crate::styled::Fullscreen;
+use crate::styled::theme::Theme;
+use crate::styled::{ButtonRole, Dialog, ThemeProvider};
 use crate::unstyled::ScrollOverscrollHandle;
 use crate::unstyled::WindowAnchor;
 use crate::{PreferenceLayer, PreferenceSource};
 use crate::{WindowId, WindowPlacement, WindowRequest};
+use be_lib_glass_look::GlassStain;
 use be_lib_glass_look::{GlassLook, GlassSide, NAME, ONLY};
 use be_lib_window_system::app::SafeArea;
 use beui::WHEEL_LATCH_TIMEOUT;
 use beui::input::{BackEdge, BackGesture};
+use beui_core::painting::{Punches, painting};
+use styled::material::{Material, READABLE, held};
 
 fn nested() -> Document {
     build_node(move || {
@@ -5746,4 +5755,20 @@ impl Harness {
         }
         panic!("`{test_id}` slides out");
     }
+}
+
+const SIZE: Vec2 = vec2(520.0, 620.0);
+/// `fill` over an opaque `ground`.
+fn over(fill: Color32, ground: Color32) -> Color32 {
+    let [red, green, blue, alpha] = fill.to_array();
+    let alpha = f32::from(alpha) / 255.0;
+    let mixed = |fill: u8, ground: u8| {
+        (f32::from(fill) * alpha + f32::from(ground) * (1.0 - alpha)).round() as u8
+    };
+    let [under_red, under_green, under_blue, _] = ground.to_array();
+    Color32::from_rgb(
+        mixed(red, under_red),
+        mixed(green, under_green),
+        mixed(blue, under_blue),
+    )
 }
