@@ -10,7 +10,7 @@ use beui::styled::*;
 use beui_text_editor_core::{CursorLeftRightStop, EditorCommand};
 
 use super::embeds::ResolvedEmbed;
-use super::large_embed::{LargeEmbed, open_embed};
+use super::large_embed::{LargeEmbed, OpenButton, open_embed};
 use super::position::bring_unplaced_caret_in_view;
 use super::state::State;
 use beui::{Align, PickedFile, Pos2};
@@ -84,7 +84,11 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
     };
     let open_row = move |widget: usize| {
         view! {
-            <OpenEmbed state widget />
+            <List spacing=Space::None align=Align::Start>
+                <Frame padding={Padding::ZERO.top(Space::Sm)}>
+                    <OpenButton state widget />
+                </Frame>
+            </List>
         }
     };
 
@@ -178,21 +182,6 @@ fn caret_when_given_the_keyboard(state: State, content: NodeRef, surface: NodeRe
             }
         });
     });
-}
-
-#[component]
-fn OpenEmbed(state: State, widget: usize) -> NodeId {
-    view! {
-        <List spacing=Space::None align=Align::Start>
-            <Frame padding={Padding::ZERO.top(Space::Sm)}>
-                <Button
-                    label="Open"
-                    @test_id={"text.embed.open"}
-                    on_click={move || open_embed(state, widget)}
-                />
-            </Frame>
-        </List>
-    }
 }
 
 /// The byte of the text an embed dropped at `at`, in the window's points, goes in at.

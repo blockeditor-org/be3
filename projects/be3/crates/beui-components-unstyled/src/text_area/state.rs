@@ -217,6 +217,15 @@ struct AskedToolbar {
     cursors: Vec<CursorPosition>,
 }
 
+/// How a line is selected whole.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LineSelection {
+    /// It is all that is selected, with its newline or without.
+    Alone,
+    /// In a selection of more, or beside others.
+    Among,
+}
+
 struct Inner {
     core: RefCell<Core>,
     snapshot: RefCell<Snapshot>,
@@ -243,6 +252,8 @@ struct Inner {
     language: Signal<TextLanguage>,
     indentation: Signal<TextIndentation>,
     cursors: Signal<Cursors>,
+    /// Whether somebody put the caret where it is, or changed the text with it.
+    placed: Signal<bool>,
     selected: Signal<Option<Selected>>,
     rows_built: Cell<u64>,
     layout: Signal<TextAreaLayout>,
@@ -372,6 +383,7 @@ impl TextAreaState {
             language,
             indentation,
             cursors,
+            placed: create_signal(false),
             selected,
             rows_built: Cell::new(0),
             layout,
@@ -393,6 +405,7 @@ impl TextAreaState {
         inner.core.replace(from_the_start(core));
         inner.snapshot.replace(Snapshot::default());
         inner.find.open.set(false);
+        inner.placed.set(false);
         self.sync();
     }
 
@@ -408,11 +421,32 @@ impl TextAreaState {
         let inner = self.0.value();
         let revision = || inner.core.borrow().document().revision();
         let before = revision();
+        let cursors = || {
+            inner
+                .cursors
+                .with_untracked(|cursors| cursors.positions.clone())
+        };
+        let stood = cursors();
         inner.core.borrow_mut().execute_command(command);
         self.sync();
-        if revision() != before {
+        let edited = revision() != before;
+        if edited || cursors() != stood {
+            inner.placed.set(true);
+        }
+        if edited {
             self.hide_toolbar();
         }
+    }
+
+    /// Whether somebody put the caret where it is: one in a text just opened stands where nobody chose.
+    pub fn placed(&self) -> ReadSignal<bool> {
+        self.0.value().placed.read_only()
+    }
+
+    /// Puts the caret at `byte` for a text nobody placed it in yet, which counts as nobody still.
+    pub fn start_at(&self, byte: usize) {
+        self.select(byte..byte);
+        self.0.value().placed.set(false);
     }
 
     /// Moves every caret a row up or down through the rows the area shows, so a
@@ -583,14 +617,21 @@ impl TextAreaState {
         self.execute(EditorCommand::SetSelection { anchor, focus });
     }
 
-    /// Whether a selection holds the whole of the line that `byte` is in.
-    pub fn selects_line_at(&self, byte: usize) -> bool {
+    /// How the line that `byte` is in is selected, if a selection holds the whole of it.
+    pub fn line_selection(&self, byte: usize) -> Option<LineSelection> {
         self.cursors().track();
         self.content().track();
         let line = self.line_at(byte);
-        self.selection_ranges()
-            .iter()
-            .any(|range| !range.is_empty() && range.start <= line.start && range.end >= line.end)
+        let ranges = self.selection_ranges();
+        let holds = |range: &Range<usize>| {
+            !range.is_empty() && range.start <= line.start && range.end >= line.end
+        };
+        let held = ranges.iter().find(|range| holds(range))?;
+        let alone = ranges.len() == 1 && held.start == line.start && held.end <= line.end + 1;
+        Some(match alone {
+            true => LineSelection::Alone,
+            false => LineSelection::Among,
+        })
     }
 
     pub(super) fn line_at(&self, byte: usize) -> Range<usize> {

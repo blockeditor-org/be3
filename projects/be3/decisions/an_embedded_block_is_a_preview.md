@@ -4,8 +4,12 @@ A block on a canvas or in a text is always placed as `ChildMode::Preview`: a pic
 double-click, Enter while it is selected, or the selection's Open button opens it where a followed link opens.
 
 A picture in a text (`![Blue.png](…)`, a line of its own) shows alone, with no frame, name or button: the text is
-read as it would be printed. Its line shows while the caret is in it. A block of any other kind keeps its link's line
-and a card with its name, as its picture alone doesn't say what it is.
+read as it would be printed. A block of any other kind is a card with its name, as its picture alone doesn't say what
+it is. Either stands in place of its line. The caret stops at it with the block selected; the line shows only once the
+caret goes into it from there (Left or Right), so moving past it shifts nothing.
+
+A picture that is an item's text (`- ![…](…)`), and two of them in a line, stay links in their
+line. One in a code block is text as the rest of it.
 
 ## Why
 

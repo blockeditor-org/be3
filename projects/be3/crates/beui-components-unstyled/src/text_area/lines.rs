@@ -3,6 +3,8 @@ use be_lib_stable_hash::HashMap;
 use beui_view::types::Overflow;
 use std::rc::Rc;
 
+use accesskit::{Action, Node, Role};
+
 use crate::layer_stack::Overlay;
 use beui_text_editor_core::{ListMarker, SynHlStyle};
 use beui_view::reactive::NodeId;
@@ -23,7 +25,7 @@ use super::hooks::{
 };
 use super::rows::{
     Inline, InlineItem, Lettering, PlacedRow, Row, RowInputs, RowKey, RowOptions, SpanKind,
-    TableColumns, TextTone, WidgetPlace, build_row, row_key, table_columns,
+    TableColumns, TextTone, block_in, build_row, row_key, table_columns,
 };
 use super::{Context, GUTTER_DIGITS, GeometryCell, Held, RowEntry};
 use beui_view::types::{Align2, Extent};
@@ -129,7 +131,7 @@ pub(super) fn scale_of(held: &Stored<Held>) -> f32 {
 #[component]
 pub(super) fn SingleLine(cx: Context) -> NodeId {
     let canvas = cx.state.canvas();
-    let model = row_model(cx, create_memo(|| 0));
+    let model = row_model(cx, create_memo(|| 0), false);
     let laid = create_signal(Vec2::ZERO);
     let geometry = GeometryCell::default();
     let holds_place = create_memo(move || model.row.with(|row| row.placeholder));
@@ -195,10 +197,9 @@ pub(super) fn SingleLine(cx: Context) -> NodeId {
 #[component]
 fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     let line = create_memo(move || line.get());
-    let model = row_model(cx, line);
+    let model = row_model(cx, line, false);
     let gutter = create_memo(move || Some(cx.gutter.get()));
     let block = create_memo(move || model.row.get().block);
-    let instead = create_memo(move || model.row.with(|row| row.instead));
     let renders = cx.block.is_some();
     let block_ref = NodeRef::new();
     let row = NodeRef::new();
@@ -219,42 +220,37 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
         }
     });
     let width = create_signal(0.0_f32);
-    let text = store(text);
-    let words = move || {
-        view! {
-            <RowText
-                cx
-                model
-                text={text.value().as_ref().clone()}
-                wrap=true
-                on_laid={move |laid: Vec2| width.set(laid.x)}
-            />
-        }
-    };
     let lines = view! {
         <List spacing=0.0>
-            <Show value={instead} fallback={words}>
-                <Frame
-                    height={move || match model.hidden.get() {
-                        true => Extent::px(0.0),
-                        false => Extent::INTRINSIC,
-                    }}
-                    clip={model.hidden}
-                    opacity={move || match model.hidden.get() {
-                        true => 0.0,
-                        false => 1.0,
-                    }}
-                >
-                    {words()}
-                </Frame>
-            </Show>
+            // Laid out while it is hidden, so what an input method composes in it goes on.
+            <Frame
+                height={move || match model.hidden.get() {
+                    true => Extent::px(0.0),
+                    false => Extent::INTRINSIC,
+                }}
+                clip={model.hidden}
+                opacity={move || match model.hidden.get() {
+                    true => 0.0,
+                    false => 1.0,
+                }}
+            >
+                <RowText
+                    cx
+                    model
+                    text
+                    wrap=true
+                    on_laid={move |laid: Vec2| width.set(laid.x)}
+                />
+            </Frame>
             <Dynamic
                 value={move || block.get().filter(|_| renders)}
                 fallback=()
             >|index: usize| {
                 let render = cx.block.expect("a block is only shown when the area renders them");
                 view! {
-                    <Frame @node_ref=&block_ref>{render.call(index)}</Frame>
+                    <Frame @node_ref=&block_ref>
+                        <BlockItem cx model index content={render.call(index)} />
+                    </Frame>
                 }
             }</Dynamic>
         </List>
@@ -295,10 +291,46 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     }
 }
 
-/// The words of a line drawn again, apart from the area's own rows.
+/// What stands in place of a line, which a screen reader is told the name of, and opens.
+#[component]
+fn BlockItem(cx: Context, model: RowModel, index: usize, content: NodeId) -> NodeId {
+    let opens = !cx.on_widget_open.is_empty();
+    component_accessibility(create_memo(move || {
+        let mut node = Node::new(Role::Figure);
+        let label = cx.widgets.with(|widgets| {
+            let widget = widgets.get(index);
+            widget.map_or_else(String::new, |widget| widget.label.clone())
+        });
+        node.set_label(label);
+        node.set_selected(cx.state.line_selection(model.start.get()).is_some());
+        if opens {
+            node.add_action(Action::Click);
+        }
+        node
+    }));
+    if !opens {
+        return view! {
+            <Frame>{content}</Frame>
+        };
+    }
+    // The area takes the presses on it and has its keys.
+    view! {
+        <Interactive
+            focusable=true
+            tab_stop=false
+            press_focus=false
+            on_activate={move || cx.on_widget_open.call(index)}
+        >
+            {content}
+        </Interactive>
+    }
+}
+
+/// The words of a line drawn again, apart from the area's own rows: the name of a widget that stands
+/// in its place.
 #[component]
 pub(super) fn RowCopy(cx: Context, line: Memo<usize>) -> NodeId {
-    let model = row_model(cx, line);
+    let model = row_model(cx, line, true);
     view! {
         <RowText cx model text={GeometryCell::default()} wrap=true on_laid={|_: Vec2| {}} />
     }
@@ -462,7 +494,9 @@ pub(super) struct RowModel {
     pub line: Memo<usize>,
     /// Where its line starts in the document, which every edit above it moves.
     pub start: ReadSignal<usize>,
-    /// What stands in place of the line's text (`WidgetPlace::Instead`) hides it.
+    /// The cursors on it.
+    pub cursors: Memo<LineCursors>,
+    /// What stands in place of the line's text (`Row::block`) hides it.
     pub hidden: Memo<bool>,
 }
 
@@ -475,7 +509,7 @@ impl RowModel {
     }
 }
 
-fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
+fn row_model(cx: Context, line: Memo<usize>, names_block: bool) -> RowModel {
     let content = cx.state.content();
     let row = create_linked_signal(move || {
         content.track();
@@ -516,8 +550,13 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
                 columns: None,
                 collapsed: snapshot.collapsed(line),
             };
+            let look = snapshot.highlight().line_look(start);
+            let named = block_in(&widgets, start..range.end, &look).filter(|_| names_block);
+            if let Some(block) = named {
+                inputs.placeholder = Some(&widgets[block].label);
+            }
             let held = cx.held.value();
-            if let Some(table) = snapshot.highlight().line_look(start).table {
+            if let Some(table) = look.table {
                 let columns =
                     held.row_cache
                         .borrow_mut()
@@ -543,27 +582,25 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
             .with_snapshot(|snapshot| snapshot.lines.start(line))
     });
     let find = cx.state.find_open();
-    let cursors = line_cursors(cx, line);
+    let cursors = create_memo(move || {
+        let line = line.get();
+        cx.cursors.of(&line, |cursors| cursors.on(line))
+    });
+    let placed = cx.state.placed();
     let hidden = create_memo(move || {
-        let Some(len) = row.with(|row| row.instead.then_some(row.len)) else {
+        let Some(len) = row.with(|row| row.block.map(|_| row.len)) else {
             return false;
         };
         let within = cursors.with(|cursors| cursors.within(len));
-        cx.block.is_some() && !(within && (cx.focused.get() || find.get()))
+        cx.block.is_some() && !(within && placed.get() && (cx.focused.get() || find.get()))
     });
     RowModel {
         row: row.read_only(),
         line,
         start: start.read_only(),
+        cursors,
         hidden,
     }
-}
-
-fn line_cursors(cx: Context, line: Memo<usize>) -> Memo<LineCursors> {
-    create_memo(move || {
-        let line = line.get();
-        cx.cursors.of(&line, |cursors| cursors.on(line))
-    })
 }
 
 fn text_font(cx: Context) -> FontId {
@@ -578,7 +615,7 @@ fn RowText(
     wrap: bool,
     on_laid: Callback<Vec2>,
 ) -> NodeId {
-    let cursors = line_cursors(cx, model.line);
+    let cursors = model.cursors;
     let shown = cx.text.call(TextRowHandle {
         font: create_memo(move || text_font(cx)),
         overflow: create_memo(move || {
@@ -930,9 +967,7 @@ fn WidgetItem(
     };
     let selected = create_memo(move || {
         cx.state.cursors().track();
-        let widget = widget
-            .get()
-            .filter(|widget| widget.place == WidgetPlace::Inline)?;
+        let widget = widget.get().filter(|widget| !widget.block)?;
         (cx.state.selection_ranges() == [widget.range]).then_some(index.get()?)
     });
     let pill = NodeRef::new();

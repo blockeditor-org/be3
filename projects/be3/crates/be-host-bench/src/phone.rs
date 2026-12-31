@@ -190,7 +190,7 @@ fn swipes(
     host.run(&["key", "ctrl+End", "Enter"])?;
     host.run(&["type", link])?;
     host.run(&["tap", &format!("Label value=\" {other} \"")])?;
-    host.run(&["tap", "#text.embed.open"])?;
+    host.run(&["tap", "#text.embed.0.open"])?;
     host.wait(shows)?;
     host.run(BACK)?;
     host.wait(&tools)?;

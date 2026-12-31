@@ -203,12 +203,12 @@ pub use status::Status;
 pub use table::{Table, TableCell, TableColumnHeader, TableRow, TableRowHeader};
 pub use text_area::{
     CaretKind, CheckColumn, Completion, CompletionMenu, CompletionRowHandle, Cursors,
-    DocumentGeometry, Lettering, MarkerColumn, MarkerKind, Prose, ProseLine, QuoteBar,
-    RemoteTextCursor, RowTable, ScrollAnchor, TextArea, TextAreaApi, TextAreaGeometry,
+    DocumentGeometry, Lettering, LineSelection, MarkerColumn, MarkerKind, Prose, ProseLine,
+    QuoteBar, RemoteTextCursor, RowTable, ScrollAnchor, TextArea, TextAreaApi, TextAreaGeometry,
     TextAreaLayout, TextAreaScrollHandle, TextAreaState, TextFold, TextGutterHandle,
     TextInlineHandle, TextInvisible, TextLeafHandle, TextLineHandle, TextMarkerHandle,
-    TextRowHandle, TextRuns, TextSelection, TextTone, TextWidget, TextWidgetHandle, WidgetPlace,
-    lay_out_prose, search_emoji,
+    TextRowHandle, TextRuns, TextSelection, TextTone, TextWidget, TextWidgetHandle, lay_out_prose,
+    search_emoji,
 };
 pub use text_input::{InputKind, TextInput, TextInputApi, TextInputHandle};
 pub use text_menu::TextContextMenu;

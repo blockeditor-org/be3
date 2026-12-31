@@ -1,5 +1,4 @@
 use be_sdk_beui::{ChildBlock, ChildMode, ChildPreview, ChildState, ChildTarget, OpenRequest};
-use beui::accesskit::{Node, Role};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{Align, Align2, Direction, ImageFit, NodeId, Overflow, TextAlign, Vec2};
@@ -33,17 +32,18 @@ impl Shown {
         create_memo(move || self.embed.with(|embed| embed.as_ref().map(read)))
     }
 
-    fn is(self, read: fn(&ResolvedEmbed) -> bool) -> Memo<bool> {
-        create_memo(move || self.embed.with(|embed| embed.as_ref().is_some_and(read)))
-    }
-
     fn name(self) -> Memo<String> {
         let name = self.read(|embed| embed.label.clone());
         create_memo(move || name.get().unwrap_or_default())
     }
 
+    fn deleted(self) -> Memo<bool> {
+        let deleted = self.read(|embed| embed.deleted);
+        create_memo(move || deleted.get() == Some(true))
+    }
+
     /// How large it says it is.
-    fn natural(self) -> Memo<Vec2> {
+    fn told(self) -> Memo<Option<Vec2>> {
         let id = self.read(|embed| embed.id);
         let pictured = self.read(ResolvedEmbed::size);
         create_memo(move || {
@@ -56,24 +56,25 @@ impl Shown {
                 .flatten()
                 .or_else(told)
                 .filter(|size| size.x > 0.0 && size.y > 0.0)
-                .unwrap_or(UNTOLD)
         })
     }
 
-    fn selected(self) -> Memo<bool> {
+    fn natural(self) -> Memo<Vec2> {
+        let told = self.told();
+        create_memo(move || told.get().unwrap_or(UNTOLD))
+    }
+
+    /// How a selection holds its line, if one does.
+    fn selected(self) -> Memo<Option<LineSelection>> {
         let start = self.read(|embed| embed.range.start);
-        create_memo(move || {
-            start
-                .get()
-                .is_some_and(|start| self.state.text.selects_line_at(start))
-        })
+        create_memo(move || self.state.text.line_selection(start.get()?))
     }
 
-    /// Whether it has a button to open it: while it is selected by a finger, which has no Enter key.
+    /// Whether it has a button to open it: while a finger selected it alone, which has no Enter key.
     fn offers_to_open(self) -> Memo<bool> {
         let selected = self.selected();
         let touched = self.state.text.touch_mode();
-        create_memo(move || touched.get() && selected.get())
+        create_memo(move || touched.get() && selected.get() == Some(LineSelection::Alone))
     }
 }
 
@@ -111,11 +112,9 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                             <EmbeddedCard shown />
                         },
                         EmbedForm::Missing(why) => view! {
-                            <Highlighted shown>
-                                <Text color=TextColor::Muted>{why}</Text>
-                            </Highlighted>
+                            <MissingBlock shown why />
                         },
-                        EmbedForm::Link | EmbedForm::Waiting => view! {
+                        EmbedForm::Link => view! {
                             <Frame />
                         },
                     }
@@ -125,18 +124,41 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
     }
 }
 
-/// What stands for a selected line shows that it is.
-#[component]
-fn Highlighted(shown: Shown, children: Child) -> NodeId {
+/// What stands in place of a line shows that it is selected.
+fn outline(shown: Shown, resting: Option<Border>) -> impl Fn() -> Option<Border> + Copy {
     let selected = shown.selected();
+    move || match selected.get() {
+        Some(_) => Some(Border::new(ColorRole::Accent).width(Stroke::Focus)),
+        None => resting,
+    }
+}
+
+/// The name the text has for a block that cannot be shown, and `why`, where it is not only yet to be
+/// heard of.
+#[component]
+fn MissingBlock(shown: Shown, why: Option<&'static str>) -> NodeId {
+    let name = shown.name();
+    // Its room is kept while it may yet come back.
+    let told = shown.told();
+    let kept = create_memo(move || told.get().filter(|_| why.is_none()));
+    let named = create_memo(move || name.with(|name| !name.is_empty()));
     view! {
         <Frame
             radius=PICTURE_RADIUS
-            border={move || {
-                selected.get().then(|| Border::new(ColorRole::Accent).width(Stroke::Focus))
+            border={outline(shown, None)}
+            width={move || {
+                kept.get().map_or(Length::INTRINSIC, |size| Length::AtMost(Size::Custom(size.x)))
             }}
+            aspect_ratio={move || kept.get().map(|size| size.x / size.y)}
         >
-            {children}
+            <List direction=Direction::Horizontal spacing=TITLE_SPACING>
+                <Show value={named}>
+                    <Text>{name}</Text>
+                </Show>
+                {why.map(|why| view! {
+                    <Text color=TextColor::Muted>{why}</Text>
+                })}
+            </List>
         </Frame>
     }
 }
@@ -145,19 +167,13 @@ fn Highlighted(shown: Shown, children: Child) -> NodeId {
 #[component]
 fn EmbeddedPicture(shown: Shown) -> NodeId {
     let natural = shown.natural();
-    let name = shown.name();
-    let deleted = shown.is(|embed| embed.deleted);
+    let deleted = shown.deleted();
     let thumbhash = shown.read(|embed| embed.thumbhash.clone());
     let pictured = create_signal(false);
     let offered = shown.offers_to_open();
-    component_accessibility(create_memo(move || {
-        let mut node = Node::new(Role::Figure);
-        node.set_label(name.get());
-        node
-    }));
     view! {
         <List spacing=Space::Xs align=Align::Start>
-            <Highlighted shown>
+            <Frame radius=PICTURE_RADIUS border={outline(shown, None)}>
                 <Frame
                     width={move || Length::AtMost(Size::Custom(natural.get().x))}
                     aspect_ratio={move || Some(natural.get().x / natural.get().y)}
@@ -180,12 +196,12 @@ fn EmbeddedPicture(shown: Shown) -> NodeId {
                         />
                         <Show value={offered}>
                             <Frame padding=Space::Sm align={Align2::new(Align::End, Align::Start)}>
-                                <OpenButton shown />
+                                <OpenButton state={shown.state} widget={shown.widget} />
                             </Frame>
                         </Show>
                     </Layers>
                 </Frame>
-            </Highlighted>
+            </Frame>
             <Show value={deleted}>
                 <DeletedNote />
             </Show>
@@ -200,22 +216,14 @@ fn EmbeddedCard(shown: Shown) -> NodeId {
     let natural = shown.natural();
     let icon = create_memo(move || shown.embed.with(|embed| embed.as_ref()?.icon));
     let has_icon = create_memo(move || icon.get().is_some());
-    let automatic = shown.is(|embed| embed.automatic);
-    let deleted = shown.is(|embed| embed.deleted);
+    let automatic = shown.read(|embed| embed.automatic);
+    let deleted = shown.deleted();
     let label = shown.name();
-    let selected = shown.selected();
     let offered = shown.offers_to_open();
     view! {
         <Frame
             fill=ColorRole::Surface
-            border={move || {
-                Some(
-                    match selected.get() {
-                        true => Border::new(ColorRole::Accent).width(Stroke::Focus),
-                        false => Border::DEFAULT,
-                    },
-                )
-            }}
+            border={outline(shown, Some(Border::DEFAULT))}
             radius=Radius::Md
             padding={Space::Custom(FRAME_PADDING)}
             width={move || {
@@ -237,7 +245,11 @@ fn EmbeddedCard(shown: Shown) -> NodeId {
                             </Text>
                         </Show>
                         <ListItem grow=1.0>
-                            <Text size=TextSize::Lg italic={automatic} overflow=Overflow::Ellipsis>
+                            <Text
+                                size=TextSize::Lg
+                                italic={move || automatic.get() == Some(true)}
+                                overflow=Overflow::Ellipsis
+                            >
                                 {label}
                             </Text>
                         </ListItem>
@@ -245,7 +257,7 @@ fn EmbeddedCard(shown: Shown) -> NodeId {
                             <DeletedNote />
                         </Show>
                         <Show value={offered}>
-                            <OpenButton shown />
+                            <OpenButton state={shown.state} widget={shown.widget} />
                         </Show>
                     </List>
                 </Frame>
@@ -268,8 +280,7 @@ fn DeletedNote() -> NodeId {
 }
 
 #[component]
-fn OpenButton(shown: Shown) -> NodeId {
-    let Shown { state, widget, .. } = shown;
+pub(crate) fn OpenButton(state: State, widget: usize) -> NodeId {
     view! {
         <Button
             label="Open"

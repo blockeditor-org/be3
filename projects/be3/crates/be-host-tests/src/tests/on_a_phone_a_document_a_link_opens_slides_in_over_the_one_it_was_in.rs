@@ -39,12 +39,13 @@ fn on_a_phone_a_document_a_link_opens_slides_in_over_the_one_it_was_in() {
     }
     host.become_a_phone("390x844");
 
-    for name in ["First", "Second"] {
+    for (at, name) in ["First", "Second"].into_iter().enumerate() {
+        let open = format!("#text.embed.{at}.open");
         host.click(&format!("Label value=\" {name} \""));
-        host.wait("#text.embed.open");
+        host.wait(&open);
         host.run(&["present", "late"]);
         host.run(&["step", "on"]);
-        host.run(&["--no-settle", "click", "#text.embed.open"]);
+        host.run(&["--no-settle", "click", &open]);
         let mut lefts = Vec::new();
         let mut bare = 0;
         for frame in 0..20 {

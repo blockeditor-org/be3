@@ -243,6 +243,12 @@ pub enum EditorCommand<'a> {
         anchor: Position,
         focus: Position,
     },
+    /// As `SetSelection`, of a stop on the way up or down: the caret goes on from it in the column
+    /// it came in.
+    SelectOnTheWay {
+        anchor: Position,
+        focus: Position,
+    },
     Find {
         text: &'a str,
         case_sensitive: bool,
@@ -759,6 +765,14 @@ impl Core {
             EditorCommand::Ime(command) => self.ime(command),
             EditorCommand::SetSelection { anchor, focus } => {
                 self.select(Selection::range(anchor, focus));
+            }
+            EditorCommand::SelectOnTheWay { anchor, focus } => {
+                let start = self.cursor_positions.first();
+                let start = start.and_then(|cursor| cursor.vertical_move_start);
+                self.select(Selection::range(anchor, focus));
+                if let [cursor] = &mut self.cursor_positions[..] {
+                    cursor.vertical_move_start = start;
+                }
             }
             EditorCommand::Find {
                 text,

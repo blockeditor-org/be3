@@ -934,7 +934,7 @@ fn notes_and_first_in_a_tab_on_a_phone(host: &mut HostTest, first: &str) {
     host.gone("Tab \"First\"");
     host.become_a_phone("390x844");
     host.click("Label value=\" First \"");
-    host.click("#text.embed.open");
+    host.click("#text.embed.0.open");
     host.wait("Button \"First\"");
     host.run(&["back"]);
     host.pause(600);

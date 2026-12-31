@@ -9,7 +9,7 @@ const TEXT: &str = "see [a] here\n[big]\nafter";
 const BLOCK: Vec2 = Vec2::new(120.0, 60.0);
 
 #[test]
-fn text_widgets_sit_in_the_text_and_blocks_below_their_line() {
+fn text_widgets_sit_in_the_text_and_blocks_in_place_of_their_line() {
     let _root = crate::reactive::RootScope::new();
     let held = create_signal::<Option<TextAreaState>>(None);
     let block = NodeRef::new();
@@ -28,7 +28,7 @@ fn text_widgets_sit_in_the_text_and_blocks_below_their_line() {
             TextWidget {
                 range: 13..18,
                 label: "Large".to_owned(),
-                place: crate::unstyled::WidgetPlace::Below,
+                block: true,
                 ..TextWidget::default()
             },
         ];
@@ -61,10 +61,11 @@ fn text_widgets_sit_in_the_text_and_blocks_below_their_line() {
         "a block widget has the size it gives itself"
     );
     assert!(
-        placed.min.y >= caret(&mut harness, 13).max.y
+        placed.min.y >= caret(&mut harness, 4).max.y
+            && placed.min.y < caret(&mut harness, 4).max.y + 15.0
             && placed.max.y <= caret(&mut harness, 19).min.y,
-        "the block sits between its line {:?} and the next {:?}: {placed:?}",
-        caret(&mut harness, 13),
+        "the block sits where its line would, between {:?} and {:?}: {placed:?}",
+        caret(&mut harness, 4),
         caret(&mut harness, 19)
     );
     assert!(

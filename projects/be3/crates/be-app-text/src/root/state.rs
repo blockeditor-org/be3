@@ -1,14 +1,14 @@
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::be_block_model::ObjectId;
 use be_wasm_schema::Schema;
-use std::cell::Cell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block_content::ViewStateKind;
-use be_sdk_beui::{BlockList, EditorExt, LiveExt, Person};
+use be_sdk_beui::{BlockInfo, BlockList, EditorExt, LiveExt, Person};
 use be_sdk_beui::{ContentProjection, Editor};
 use be_sdk_text::SharedCaret;
 use be_sdk_text::live_text::Synced;
@@ -68,9 +68,9 @@ pub(crate) struct Inner {
     /// The view had the keyboard when a text of it last looked: one built anew, back from its bytes,
     /// was not given it.
     pub had_keyboard: Cell<bool>,
-    /// Where the caret is as long as nobody put it there: at the start of the text, or where the view
-    /// had it as it was given the keyboard.
-    pub unplaced_caret: Cell<usize>,
+    /// The blocks the text named as its references were last heard of anew: one that is not among
+    /// those cannot be shown, where one named since may yet come.
+    pub known: RefCell<Option<(Vec<BlockInfo>, HashSet<Uuid>)>>,
     pub hex_pending_nibble: Cell<Option<u8>>,
     pub hex_selection_anchor: Cell<Option<usize>>,
 }
@@ -131,7 +131,7 @@ impl State {
                 dependencies,
                 published_cursor: Cell::new(None),
                 had_keyboard: Cell::new(false),
-                unplaced_caret: Cell::new(0),
+                known: RefCell::default(),
                 hex_pending_nibble: Cell::new(None),
                 hex_selection_anchor: Cell::new(None),
             }),
@@ -172,11 +172,7 @@ impl State {
         }
         inner.adopted.set(true);
         if first {
-            let start = self.text.with_core(|core| core.position(0));
-            self.text.execute(EditorCommand::SetSelection {
-                anchor: start,
-                focus: start,
-            });
+            self.text.start_at(0);
             self.loaded.set(true);
         }
     }

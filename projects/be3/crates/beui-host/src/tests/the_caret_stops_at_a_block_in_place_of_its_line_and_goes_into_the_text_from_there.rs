@@ -1,17 +1,17 @@
 use super::*;
-use crate::unstyled::{TextWidget, WidgetPlace};
+use crate::unstyled::TextWidget;
 
 const BLOCK: Vec2 = Vec2::new(120.0, 60.0);
 
 #[test]
-fn a_widget_in_place_of_its_line_shows_the_lines_text_while_the_caret_is_in_it() {
+fn the_caret_stops_at_a_block_in_place_of_its_line_and_goes_into_the_text_from_there() {
     let _root = crate::reactive::RootScope::new();
     let block = NodeRef::new();
     let mut text = TouchedText::placed("above\n![big](here)\nafter", move |state, area| {
         let widgets = vec![TextWidget {
             range: 13..17,
             label: "Large".to_owned(),
-            place: WidgetPlace::Instead,
+            block: true,
             ..TextWidget::default()
         }];
         view! {
@@ -40,21 +40,34 @@ fn a_widget_in_place_of_its_line_shows_the_lines_text_while_the_caret_is_in_it()
     assert_eq!(room(&mut text), hidden, "the caret is above it");
     assert!(hidden < BLOCK.y + 50.0, "{hidden}: no line of text shows");
 
-    text.harness.key(Key::ArrowDown, Modifiers::NONE);
-    let shown = room(&mut text);
-    assert!(shown > hidden + 15.0, "{shown} after {hidden}");
-    text.harness.key(Key::ArrowDown, Modifiers::NONE);
-    assert_eq!(room(&mut text), hidden, "the caret went on below it");
-    text.harness.key(Key::ArrowUp, Modifiers::NONE);
-    assert_eq!(room(&mut text), shown, "and back into it");
+    let selected = std::slice::from_ref(&line);
+    let press = |text: &mut TouchedText, key: Key| {
+        text.harness.key(key, Modifiers::NONE);
+        (text.state.selection_ranges(), room(text) > hidden + 15.0)
+    };
+    text.harness.key(Key::ArrowRight, Modifiers::NONE);
+    text.harness.key(Key::ArrowRight, Modifiers::NONE);
+    let stops = (selected.to_vec(), false);
+    assert_eq!(press(&mut text, Key::ArrowDown), stops);
+    let below = press(&mut text, Key::ArrowDown);
+    assert_eq!(below, (vec![22..22], false), "on past it, in its column");
+    assert_eq!(press(&mut text, Key::ArrowUp), stops, "and back");
+    assert_eq!(press(&mut text, Key::ArrowUp), (vec![2..2], false));
+
+    text.harness.key(Key::End, Modifiers::NONE);
+    assert_eq!(press(&mut text, Key::ArrowRight), stops);
+    let at_the_end = (vec![line.end..line.end], true);
+    assert_eq!(press(&mut text, Key::ArrowRight), at_the_end);
+    assert_eq!(press(&mut text, Key::ArrowRight), (vec![19..19], false));
+    assert_eq!(press(&mut text, Key::ArrowLeft), stops);
+    let at_the_start = (vec![line.start..line.start], true);
+    assert_eq!(press(&mut text, Key::ArrowLeft), at_the_start);
+    assert_eq!(press(&mut text, Key::ArrowLeft), (vec![5..5], false));
 
     let on_block = text.harness.rect(block.get()).center();
     text.harness.click(on_block);
     assert_eq!(text.state.selection_ranges(), [line.clone()]);
-    assert_eq!(room(&mut text), hidden, "it is selected whole");
-    text.harness.key(Key::ArrowRight, Modifiers::NONE);
-    assert_eq!(text.state.selection_ranges(), [line.end..line.end]);
-    assert_eq!(room(&mut text), shown);
+    assert_eq!(room(&mut text), hidden);
 
     // Dragged from the line above it onto it, then to the line below.
     let from = text.at(0, 0.0);
