@@ -252,6 +252,7 @@ APPS = {
     "an_editor_without_the_keyboard_that_asks_to_paste_gets_no_clipboard_read": ["example-triangle"],
     "an_idle_app_stops_at_once_while_memory_is_short": ["text"],
     "an_idle_text_steps_the_root_once_a_frame": ["text"],
+    "an_invitations_contact_link_offers_the_block_it_shares_in_its_place": [],
     "an_offline_device_refuses_to_move_a_block_into_a_folder_it_never_opened": ["text"],
     "an_offline_device_says_a_block_it_never_opened_is_not_on_it_yet": ["text"],
     "an_offline_device_that_never_opened_my_files_is_told_it_cannot_add_to_it": ["text"],

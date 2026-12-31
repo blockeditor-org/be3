@@ -111,6 +111,25 @@ export default async function (test) {
     const elsewhere = await tap("#file-tree.unfiled.chevron");
     expect("a tap on a chevron after it", elsewhere, typing.asked, true);
 
+    // A keyboard laid over the page, whose own height stays, leaves the page what it doesn't cover.
+    const surface = () => page.evaluate(() => document.querySelector("#host").getBoundingClientRect().height);
+    const whole = await surface();
+    const cover = (covered) =>
+        page.evaluate((covered) => {
+            delete visualViewport.height;
+            const height = visualViewport.height - covered;
+            if (covered) Object.defineProperty(visualViewport, "height", { configurable: true, get: () => height });
+            visualViewport.dispatchEvent(new Event("resize"));
+        }, covered);
+    for (const covered of [300, 0]) {
+        await cover(covered);
+        await drive("settle");
+        const height = await surface();
+        if (height !== whole - covered) {
+            throw new Error(`under a keyboard of ${covered} the page is ${height} high, of ${whole}`);
+        }
+    }
+
     // A text of its own counts its taps from the first again: as many as the first text's asked
     // anew all the same.
     await press("#dock.files.pin.child.file-tree.new");

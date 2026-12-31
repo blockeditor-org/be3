@@ -199,6 +199,7 @@ impl StackState {
                     })
                     .flatten(),
             },
+            link_waits: self.contacts.link_waits() || self.share_links.link_waits(),
             contacts: self.contacts.root_area(),
             share_links: self.share_links.root_area(),
             leaving: self.leaving.map(|block| {

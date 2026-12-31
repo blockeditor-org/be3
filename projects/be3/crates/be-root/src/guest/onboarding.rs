@@ -823,6 +823,7 @@ pub(super) fn AccountsCard(core: Signal<RootView>, want: Callback<Asking>) -> No
     view! {
         <be_root_accounts_ui::AccountsScreen
             accounts
+            link_waits={create_memo(move || core.with(|view| view.stack.link_waits))}
             error
             on_add={move || want.call(Asking::AddAccount { resumed: false })}
             on_open={|key: String| ask_core(CoreCommand::OpenAccount(key))}
@@ -878,7 +879,8 @@ pub(super) fn AddAccountDialog(
     // Local accounts and the default server).
     let kept = create_memo(move || match core.with(|view| view.host.kept_in_browser) {
         true => "Your data stays in this browser only. Clearing this site's data, or a private \
-                 window, deletes the account and everything in it. You only need a display name."
+                 window, deletes the account and everything in it. On an iPhone, the app on the \
+                 home screen keeps accounts of its own. You only need a display name."
             .to_owned(),
         false => "Your data stays on this device. You only need a display name.".to_owned(),
     });
