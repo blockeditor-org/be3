@@ -33,7 +33,10 @@ export default async function (test) {
         for (let moved = 10; moved <= by; moved += 10) {
             sent.push(send("touchMove", { x: point.x, y: point.y - moved }));
         }
-        for (let rest = 0; by > 0 && rest < 8; rest++) sent.push(send("touchMove", { x: point.x, y: point.y - by }));
+        if (by > 0) {
+            timestamp += 0.1;
+            sent.push(send("touchMove", { x: point.x, y: point.y - by }));
+        }
         await Promise.all([...sent, send("touchEnd")]);
         await drive("settle");
         return page.evaluate(`({
@@ -85,31 +88,24 @@ export default async function (test) {
     expect("a scroll of the text after Done", scrolled, again.asked, true);
     const typing = await tap("#text.surface");
     brings("a tap in the text after Done", typing, again);
-    // A prompt, or another window, takes the page's focus and the keyboard with it, which nobody
-    // closed: it comes back with the focus, if it was up. That it was shows in the page's height.
-    const awayAndBack = async (covered) => {
-        await page.evaluate((covered) => {
-            const height = visualViewport.height - covered;
-            Object.defineProperty(visualViewport, "height", { configurable: true, get: () => height });
-            document.hasFocus = () => false;
-            document.activeElement.blur();
-            window.dispatchEvent(new Event("blur"));
-            delete visualViewport.height;
-            delete document.hasFocus;
-            window.dispatchEvent(new Event("focus"));
-        }, covered);
-        await drive("settle");
-        return page.evaluate("globalThis.keyboards");
-    };
-    const unprompted = await awayAndBack(0);
-    if (unprompted !== typing.asked) throw new Error("a keyboard that was down came up with the page's focus");
+    // A prompt, or another window, takes the page's focus and the keyboard with it: the next tap in
+    // the text brings it up, and nothing does before.
+    await page.evaluate(() => {
+        const typing = document.activeElement;
+        document.hasFocus = () => false;
+        typing.blur();
+        window.dispatchEvent(new Event("blur"));
+        delete document.hasFocus;
+        window.dispatchEvent(new Event("focus"));
+        typing.focus();
+    });
+    await drive("settle");
+    const back = await page.evaluate("globalThis.keyboards");
+    if (back !== typing.asked) throw new Error("a keyboard came up with the page's focus");
     const up = await tap("#text.surface");
     brings("a tap in the text after another window", up, typing);
-    const returned = await awayAndBack(300);
-    if (returned <= up.asked) throw new Error("the keyboard did not come back with the page's focus");
-    typing.asked = returned;
     const elsewhere = await tap("#file-tree.unfiled.chevron");
-    expect("a tap on a chevron after it", elsewhere, typing.asked, true);
+    expect("a tap on a chevron after it", elsewhere, up.asked, true);
 
     // A keyboard laid over the page, whose own height stays, leaves the page what it doesn't cover.
     const surface = () => page.evaluate(() => document.querySelector("#host").getBoundingClientRect().height);

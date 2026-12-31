@@ -96,8 +96,8 @@ pub use children::{
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants,
-    next_document, next_frame, now, phone, set_clock, set_drive, set_preferences, staged_apps,
-    take_in_deferred, tell_editor, when_apps_change,
+    frame_after, next_document, next_frame, now, phone, set_clock, set_drive, set_preferences,
+    staged_apps, take_in_deferred, tell_editor, when_apps_change,
 };
 pub use intercept::Interceptor;
 pub use own::OwnSurface;
@@ -659,18 +659,18 @@ impl Embedding {
     }
 
     /// What the root's apps want of its frames (`Embedded::wants`): the earliest next frame
-    /// any of them wants, a frame at once while a task waits for one (`next_frame`), the next
+    /// any of them wants, the one a task waits for (`next_frame`, `frame_after`), the next
     /// one while a camera moves (`step_cameras`), and
     /// whether any owes the root something now, as `be3:root`'s `frame-done` carries them
     /// (`next`, `owed`).
     pub fn wants(&self) -> Wants {
         let moving = self.cameras.moving();
         let awaited = Wants {
-            next: match embedded::frame_awaited() {
-                true => Some(embedded::now()),
+            next: embedded::frame_awaited()
+                .into_iter()
                 // The next frame, as an app that animates wants it.
-                false => moving.then(|| just_after(embedded::now())),
-            },
+                .chain(moving.then(|| just_after(embedded::now())))
+                .min(),
             owed: false,
         };
         self.apps
