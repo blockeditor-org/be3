@@ -2425,7 +2425,7 @@ fn scan(graph: &Graph, checkout: Uuid, state: &Checkout, saved: &Tree) -> Vec<Sc
                     .map(|parent| graph.to_local(scope, parent)),
             };
             let clean = match node.head {
-                Some(head) => state.clean.get(&real) == Some(&head),
+                Some(_) => state.clean.get(&real) == Some(&node.head),
                 None => saved
                     .entries
                     .get(&local)
@@ -2481,16 +2481,18 @@ fn changes(graph: &Graph, working: &Working, parent: &Tree, checkout: Uuid) -> V
         .collect()
 }
 
-/// The head each block had that a move took out of what a checkout shows: it lies in the checkout
-/// beside its root, where whoever has the checkout has it still. One edited since, as on a device
-/// that had yet to hear of the move, has another (`strays`).
-fn left(graph: &Graph, checkout: Uuid, state: &Checkout) -> BTreeMap<Uuid, CommitId> {
+/// Whether a move took `block` out of what `checkout` shows: it lies in the checkout beside its
+/// root, where whoever has the checkout has it still.
+fn is_out(graph: &Graph, checkout: Uuid, state: &Checkout, block: Uuid) -> bool {
+    let root = state.root.as_ref();
+    root.is_some_and(|root| !graph.is_within(block, root.0)) && graph.is_within(block, checkout)
+}
+
+/// The head each block had that a move took out. One edited since, as on a device that had yet to
+/// hear of the move, has another (`strays`).
+fn left(graph: &Graph, checkout: Uuid, state: &Checkout) -> BTreeMap<Uuid, Option<CommitId>> {
     let clean = state.clean.iter();
-    let shown = |block| {
-        let root = state.root.as_ref();
-        root.is_none_or(|root| graph.is_within(block, root.0))
-    };
-    let left = clean.filter(|(block, _)| graph.is_within(**block, checkout) && !shown(**block));
+    let left = clean.filter(|(block, _)| is_out(graph, checkout, state, **block));
     left.map(|(block, head)| (*block, *head)).collect()
 }
 
@@ -2498,16 +2500,16 @@ fn left(graph: &Graph, checkout: Uuid, state: &Checkout) -> BTreeMap<Uuid, Commi
 fn strays(graph: &Graph, checkout: Uuid, state: &Checkout) -> Vec<(Uuid, CommitId)> {
     let head = |block| graph.get(block).and_then(|node| node.head);
     let left = left(graph, checkout, state).into_iter();
-    left.filter_map(|(block, was)| Some((block, head(block).filter(|head| *head != was)?)))
+    left.filter_map(|(block, was)| Some((block, head(block).filter(|head| Some(*head) != was)?)))
         .collect()
 }
 
-fn clean_heads(working: &Working, tree: &Tree) -> BTreeMap<Uuid, CommitId> {
+fn clean_heads(working: &Working, tree: &Tree) -> BTreeMap<Uuid, Option<CommitId>> {
     working
         .real
         .iter()
         .filter(|(local, _)| tree.entries.contains_key(*local))
-        .filter_map(|(_, real)| Some((*real, (*working.heads.get(real)?)?)))
+        .filter_map(|(_, real)| Some((*real, *working.heads.get(real)?)))
         .collect()
 }
 

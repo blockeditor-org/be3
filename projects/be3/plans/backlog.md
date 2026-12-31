@@ -453,3 +453,10 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
   the server (`read` in projects/be3/crates/be-host-stack/src/version.rs). Nothing is changed or held
   up. Seen in a test. Done when: a checkout's status keeps what its commands read, and
   `a_branch_not_on_this_device_is_not_shown_offline_and_holds_up_nothing` needs no branch of its own.
+
+## 114. The storage page counts what a branch lacks and doesn't show it
+
+- **A checkout is larger in the treemap of storage than what it shows adds up to**: the blocks other
+  branches have, and the versions of clashes sorted out, lie in it beside its root
+  (projects/be3/guides/blocks/version_control.md), and the server's size of its tree counts them, but no
+  tile names them (`Graph::is_put_by`). Read, not seen. Done when: a tile says how much they are.

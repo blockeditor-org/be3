@@ -352,18 +352,33 @@ impl Walk {
         let mut editor = Editor::<be_type_text::TextContent>::attach(note);
         editor.wait("was sent the note", |_| true);
         let length = be_type_text::TextBlock::text(editor.content()).len();
-        let at = self.drawn(length);
+        let at = self.drawn(length.max(1));
         type_into(&mut editor, at, &text);
         // Where a move writes the note just then, the editor sends it again.
         editor.until("had it taken", |editor| editor.mirror.pending() == 0);
         text
     }
 
-    /// Adds the third note, or takes it out of the folder.
+    /// Adds the third note, or takes it out of the folder. One another program made has nothing in it
+    /// yet.
     fn adds_or_removes(&mut self) {
         let folder = folder_of(self.checkout);
         let change = match self.notes(self.checkout)[2].first() {
             Some(&note) => be_block_content::ChildChange::Delete(note),
+            None if self.shared.is_none() && self.drawn(2) == 0 => {
+                let note = runtime().block_on(async {
+                    let metadata = be_block_content::BlockMetadata::named(NAMES[2]);
+                    let other = self.harness.outside_peer().await;
+                    let (note, of) = (Uuid::new_v4(), be_type_text::TextContent::CONTENT_TYPE);
+                    let within = be_block_graph::BlockParent::Block(folder);
+                    let made = other.create_block(note, of, within, &metadata, false).await;
+                    made.expect("the note is made").id
+                });
+                wait_until("heard of the note", |shared| {
+                    shared.graph.get(note).is_some()
+                });
+                be_block_content::ChildChange::Add(note)
+            }
             None => {
                 let note = Uuid::new_v4();
                 self.typed += 1;

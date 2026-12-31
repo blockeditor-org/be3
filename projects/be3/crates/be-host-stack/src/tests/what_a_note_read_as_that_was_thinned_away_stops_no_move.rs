@@ -45,7 +45,7 @@ fn what_a_note_read_as_that_was_thinned_away_stops_no_move() {
                 turn: Uuid::now_v7(),
                 over: state.working().into_iter().collect(),
             },
-            clean: clean.chain([(note, gone)]).collect(),
+            clean: clean.chain([(note, Some(gone))]).collect(),
             ..state
         };
         let content = CheckoutContent::new(&state);
