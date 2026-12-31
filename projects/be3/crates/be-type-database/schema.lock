@@ -36,6 +36,10 @@ enum ColumnRef
   1 Field
   2 Inverse
 
+struct ColumnWidth
+  1 column
+  2 width
+
 struct Database
   1 prefix
   2 rows
@@ -91,10 +95,12 @@ struct DatabaseView
   5 scatter_x
   6 scatter_y
   7 filters
-  8 columns
+  8 retired columns
   9 show_empty_groups
   10 calendar_start
   11 calendar_end
+  12 hidden
+  13 widths
 
 enum DatabaseViewKind
   1 Spreadsheet
@@ -158,11 +164,13 @@ struct LaterView
   5 scatter_x
   6 scatter_y
   7 filters
-  8 columns
+  8 retired columns
   9 show_empty_groups
   10 calendar_start
   11 calendar_end
   12 frozen
+  13 hidden
+  14 widths
 
 struct Linked
 
@@ -225,6 +233,27 @@ enum SortDirection
   1 Ascending
   2 Descending
 
+struct StyledDatabase
+  1 prefix
+  2 rows
+  3 fields
+
+struct StyledField
+  1 name
+  2 field_type
+  3 enum_options
+  4 minimum
+  5 maximum
+  6 step
+  7 scale
+  8 block_type
+  9 links_to
+  10 multiple
+  11 inverse
+  12 default
+  13 style
+  14 formula
+
 struct TimedDatabase
   1 prefix
   2 rows
@@ -235,12 +264,6 @@ struct TimedLink
 struct TimedRow
   1 values
   2 links
-
-struct ViewColumn
-  1 column
-  2 hidden
-  3 width
-  4 total
 
 struct ViewFilter
   1 column

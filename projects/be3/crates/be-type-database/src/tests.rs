@@ -45,6 +45,7 @@ mod enum_options_added_on_both_sides_merge_to_both;
 mod links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at;
 mod settings_of_one_field_set_on_both_sides_are_both_kept;
 mod values_a_filter_takes_on_both_sides_are_all_asked_for;
+mod what_a_later_build_adds_to_a_field_locks_it_only_if_it_must;
 mod what_a_newer_version_sorts_by_or_filters_for_is_kept_as_others_are_chosen;
 
 fn edited<C: LiveEdit + Clone>(start: &C, edits: impl IntoIterator<Item = C::Op>) -> C {
@@ -53,12 +54,6 @@ fn edited<C: LiveEdit + Clone>(start: &C, edits: impl IntoIterator<Item = C::Op>
         content.apply(&edit);
     }
     content
-}
-
-/// The columns `view` hides.
-fn hidden(view: &DatabaseView) -> Vec<ColumnRef> {
-    let columns = view.columns.iter().filter(|shown| shown.hidden);
-    columns.filter_map(|shown| shown.column).collect()
 }
 
 fn merged<C: Merge>(base: &C, ours: &C, theirs: &C) -> (C, usize) {

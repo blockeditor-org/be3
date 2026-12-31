@@ -3,7 +3,9 @@ use be_wasm_schema::Schema;
 
 use super::*;
 use crate::database::{RowLink, RowRef};
-use crate::database_view::{ColumnRef, DatabaseViewKind, DatabaseViewSort, ViewColumn, ViewFilter};
+use crate::database_view::{
+    ColumnRef, ColumnWidth, DatabaseViewKind, DatabaseViewSort, ViewFilter,
+};
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
@@ -45,7 +47,8 @@ struct LaterView {
     scatter_x: Option<ColumnRef>,
     scatter_y: Option<ColumnRef>,
     filters: List<ViewFilter>,
-    columns: List<ViewColumn>,
+    hidden: Map<Uuid, ColumnRef>,
+    widths: Map<Uuid, ColumnWidth>,
     show_empty_groups: bool,
     calendar_start: Option<ColumnRef>,
     calendar_end: Option<ColumnRef>,
