@@ -11,8 +11,8 @@ fn saved_accounts_and_last_organization_survive_reopen() {
     let organization_id = Uuid::new_v4();
     {
         let store = AccountStore::open(&path).unwrap();
-        store.save_account(&local, None).unwrap();
-        store.save_account(&remote, None).unwrap();
+        store.save_account(&local).unwrap();
+        store.save_account(&remote).unwrap();
         store
             .set_last_organization(&local, Some(organization_id))
             .unwrap();

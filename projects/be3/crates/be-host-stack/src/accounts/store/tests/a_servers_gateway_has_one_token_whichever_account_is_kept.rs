@@ -18,11 +18,11 @@ fn a_servers_gateway_has_one_token_whichever_account_is_kept() {
         assert_eq!(read.get("https://blocks.example.com").cloned(), held);
         held
     };
-    store.save_account(&ada, None).unwrap();
+    store.save_account(&ada).unwrap();
     assert_eq!(token(&store), None);
     store.set_gateway(&server, "the-first").unwrap();
-    store.save_account(&grace, None).unwrap();
-    store.save_account(&ada, None).unwrap();
+    store.save_account(&grace).unwrap();
+    store.save_account(&ada).unwrap();
     assert_eq!(token(&store).as_deref(), Some("the-first"));
     store.set_gateway(&server, "the-second").unwrap();
     let clear = ServerLocation::Remote("http://blocks.example.com".to_owned());
@@ -30,7 +30,7 @@ fn a_servers_gateway_has_one_token_whichever_account_is_kept() {
     store.remove_account(&ada).unwrap();
     assert_eq!(token(&store).as_deref(), Some("the-second"));
     store.remove_account(&grace).unwrap();
-    store.save_account(&ada, None).unwrap();
+    store.save_account(&ada).unwrap();
     assert_eq!(token(&store), None);
     drop(store);
     std::fs::remove_file(path).unwrap();

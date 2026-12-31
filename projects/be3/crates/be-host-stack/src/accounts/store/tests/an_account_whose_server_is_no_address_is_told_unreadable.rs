@@ -8,7 +8,7 @@ fn an_account_whose_server_is_no_address_is_told_unreadable() {
         let keeper = AccountKeeper::open(&path).unwrap();
         let saved = account(ServerLocation::Remote(key.to_owned()), "ada@example.com");
         keeper
-            .keep(&AccountWrite::SaveAccount(saved.clone(), None))
+            .keep(&AccountWrite::SaveAccount(saved.clone()))
             .unwrap();
         let error = keeper.read().expect_err(key);
         assert!(error.is_unreadable(), "{key}: {error}");

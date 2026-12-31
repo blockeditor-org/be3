@@ -47,9 +47,7 @@ pub(super) fn signed_in(server: &str) -> (StackState, SavedAccount) {
         token: "a token".to_owned(),
         last_organization_id: None,
     };
-    store
-        .save_account(&account, None)
-        .expect("the account is kept");
+    store.save_account(&account).expect("the account is kept");
     store.set_active_account(&account).expect("and open");
     let stack = StackState::open(store, false).expect("the stack's state opens");
     assert!(stack.signed_in);

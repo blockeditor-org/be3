@@ -158,8 +158,7 @@ fn data_directory() -> std::path::PathBuf {
 fn kept(account: &SavedAccount, identity: [u8; 32]) -> std::path::PathBuf {
     let data = data_directory();
     let kept = AccountStore::open(data.join("accounts.sqlite3")).expect("the accounts open");
-    kept.save_account(account, None)
-        .expect("the account is kept");
+    kept.save_account(account).expect("the account is kept");
     kept.set_identity(account, identity)
         .expect("its keys are kept");
     let organization = be_block_protocol::Organization {
