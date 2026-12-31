@@ -10,7 +10,7 @@ fn a_replica_whose_journal_is_not_yet_to_be_had_tells_its_editors_nothing() {
         0,
         Change::Replace {
             bytes: measured(4.5, 5.5),
-            kept_as: None
+            restores: false
         }
     ));
     sim.settle();

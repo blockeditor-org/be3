@@ -22,7 +22,7 @@ fn an_editor_cancels_a_gesture_the_replica_ended_so_its_late_frames_never_count(
         1,
         Change::Replace {
             bytes: replacement.encode(),
-            kept_as: None
+            restores: false
         }
     ));
     sim.settle();

@@ -34,7 +34,7 @@ fn a_seal_waiting_on_its_state_part_lets_a_reload_land_first() {
         1,
         Change::Replace {
             bytes: prose_of("replaced\n").encode(),
-            kept_as: None
+            restores: false
         }
     ));
     sim.settle();

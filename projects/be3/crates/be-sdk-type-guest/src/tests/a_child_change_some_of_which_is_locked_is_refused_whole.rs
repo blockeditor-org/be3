@@ -41,7 +41,7 @@ fn a_child_change_some_of_which_is_locked_is_refused_whole() {
         0,
         Change::Replace {
             bytes: held.clone(),
-            kept_as: None
+            restores: false
         }
     ));
     let replace = Change::Child(ChildChange::Replace { old, new });

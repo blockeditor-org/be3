@@ -32,6 +32,7 @@ enum Entry
 
 struct Entry#Keep
   1 commit
+  2 dropped_by
 
 struct Entry#Reload
   1 commit

@@ -22,7 +22,7 @@ fn an_editor_after_an_edit_is_not_sent_the_stored_bytes() {
         0,
         Change::Replace {
             bytes: measured(4.5, 5.5),
-            kept_as: None
+            restores: false
         }
     ));
     sim.settle();
