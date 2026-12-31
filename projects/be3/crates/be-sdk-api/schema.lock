@@ -36,6 +36,8 @@ enum AccountRole
 struct AccountStanding
   1 role
   2 link_base
+  3 among
+  4 held_up
 
 struct AccountStandingArgs
 
@@ -54,6 +56,7 @@ struct Action
   5 enabled
   6 checked
   7 live
+  8 marked
 
 enum ActionData
   1 CustomAction
@@ -895,6 +898,7 @@ enum DockRequest
   9 Open
   10 GiveKeyboard
   11 retired Land
+  12 Switch
 
 struct DockSide
   1 second
@@ -919,6 +923,7 @@ struct DockStack
   7 empty
   8 bare
   9 hide_empty_bar
+  10 first_page_of
 
 struct DockTab
   1 tab

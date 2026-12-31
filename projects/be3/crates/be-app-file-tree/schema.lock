@@ -14,11 +14,13 @@ enum Display
   5 ComfortableTree
 
 struct Folded
-  1 orphans_open
+  1 retired orphans_open
   2 shared_closed
-  3 system_open
+  3 retired system_open
   4 unfiled_open
   5 recent_closed
+  6 pinned_closed
+  7 deleted_open
 
 newtype Opened
 
@@ -26,19 +28,29 @@ enum RowKey
   1 Block
   2 Offered
   3 Offer
-  4 Shared
-  5 Orphans
-  6 System
-  7 Unfiled
+  4 retired Shared
+  5 retired Orphans
+  6 retired System
+  7 retired Unfiled
   8 Note
-  9 SharedNote
-  10 OrphansNote
-  11 SystemNote
-  12 UnfiledNote
+  9 retired SharedNote
+  10 retired OrphansNote
+  11 retired SystemNote
+  12 retired UnfiledNote
   13 Pinned
   14 Recent
   15 RecentTab
-  16 RecentMore
+  16 retired RecentMore
+  17 Pin
+  18 Places
+  19 Section
+  20 SectionNote
+  21 NewWorkspace
+
+enum Section
+  1 Unfiled
+  2 Shared
+  3 Deleted
 
 enum Sort
   1 BlockOrder

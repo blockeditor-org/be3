@@ -1,11 +1,10 @@
 //! What Home shows above the places on a narrow dock, where it is a page: the tabs shown last as cards
 //! and the pins as buttons, each with the menu its row has in the sidebar.
 
-use be_sdk_api::DockRequest;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Align, Direction, NodeId, Overflow, Track};
-use be_sdk_beui::{EditorExt, LiveExt, Toolkit, block_icon_color};
+use be_sdk_beui::{EditorExt, LiveExt, block_icon_color};
 
 use super::bar::OrganizationName;
 use super::icons::BlockPicture;
@@ -31,7 +30,7 @@ pub(crate) fn HomeCards(tools: RowTools, on_open: Callback<RowKey>) -> NodeId {
     };
     let recent = of(|key| matches!(key, RowKey::RecentTab(_)));
     let pins = of(|key| matches!(key, RowKey::Pin(_)));
-    let all = move || Toolkit::of(editor).request_dock(DockRequest::Switch);
+    let all = move || editor.show_tabs();
     view! {
         <List spacing=Space::None>
             <OrganizationName tools />
