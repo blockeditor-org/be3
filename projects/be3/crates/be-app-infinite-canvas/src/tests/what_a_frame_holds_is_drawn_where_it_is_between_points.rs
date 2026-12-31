@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::beui::Rect;
+
 
 /// Layout rounds a node's place to whole points, which a zoom would make a jump one sees.
 #[test]
@@ -25,8 +25,7 @@ fn what_a_frame_holds_is_drawn_where_it_is_between_points() {
         inner.center_at(CanvasPoint::new(inner_by.x, inner_by.y));
         let mut editor = vector_editor(&[vec![frame, inner], held.to_vec()].concat());
         let shown = editor.rect_of("infinite-canvas.canvas").center();
-        let size = editor.rect().size() * scale;
-        editor.set_view(Rect::from_center_size(shown, size), scale);
+        look(&mut editor, shown, scale);
         editor.run();
         editor.settle();
         ids.map(|id| editor.rect_of(&format!("infinite-canvas.entity.{id}")))

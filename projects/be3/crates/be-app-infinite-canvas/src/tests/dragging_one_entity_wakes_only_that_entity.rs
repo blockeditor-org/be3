@@ -71,8 +71,7 @@ fn dragging_one_entity_wakes_only_that_entity() {
                 </Loaded>
             </Root>
         }
-    })
-    .in_viewport();
+    });
     editor.hold(None, CanvasContent::new(&Canvas::with_entities(entities)));
     editor.run();
     WOKEN.with_borrow_mut(HashMap::clear);

@@ -98,7 +98,8 @@ type Way = (Glide, [f64; 2]);
 
 /// The camera over a world that a [`PanZoom`] shows and moves. It fits `fit` in what is clear of
 /// the bars over it, whatever room there is, until something moves it, and again from `fit()`;
-/// with nothing to fit it looks at the world's origin.
+/// with nothing to fit it looks at the world's origin, in the middle of what shows it, whatever bars
+/// are over that.
 ///
 /// A command (`zoom`, `zoom_to`, `fit`) is glided to and goes on from where the one before goes;
 /// `pan`, `reveal` and `keep` move it at once.
@@ -119,6 +120,8 @@ pub struct Camera {
     fulls: Signal<Option<Memo<f32>>>,
     /// The least scale it zooms to, and the most.
     limits: Memo<(f32, f32)>,
+    /// Whether it fits beneath the bars.
+    beneath: Signal<Option<Memo<bool>>>,
     anchors: Signal<Option<Memo<[f64; 2]>>>,
     anchor: Memo<[f64; 2]>,
     frames: Animation,
@@ -155,6 +158,7 @@ impl Camera {
         let fulls = create_signal(None::<Memo<f32>>);
         let full = create_memo(move || fulls.get().map_or(1.0, |full| full.get()));
         let anchors = create_signal(None::<Memo<[f64; 2]>>);
+        let beneath = create_signal(None::<Memo<bool>>);
         let size = create_signal(Vec2::ZERO);
         let insets = create_signal(Sides::ZERO);
         let covers = create_signal(Vec::new());
@@ -170,8 +174,13 @@ impl Camera {
         });
         let target = create_memo(move || {
             kept.get().unwrap_or_else(|| {
-                let area = fit.get().unwrap_or(Rect::ZERO);
-                let clear = clear.get();
+                let Some(area) = fit.get() else {
+                    return PanZoomView::new(Pos2::ZERO, 1.0);
+                };
+                let clear = match beneath.get().is_some_and(|beneath| beneath.get()) {
+                    true => Rect::from_min_size(Pos2::ZERO, size.get()),
+                    false => clear.get(),
+                };
                 let aside = clear.center() - middle(size.get());
                 let most = fits_to.get() * full.get();
                 PanZoomView::fitted(area, clear.size(), aside, (limits.get().0, most))
@@ -208,6 +217,7 @@ impl Camera {
             full,
             fulls,
             limits,
+            beneath,
             anchors,
             anchor,
             frames,
@@ -237,6 +247,13 @@ impl Camera {
     /// where it is past `MAX_SCALE`.
     pub fn fits_to(self, scale: f32) -> Self {
         self.fits_to.set(scale);
+        self
+    }
+
+    /// Fits in all there is while `beneath` says so, also beneath the bars over it: in a place made
+    /// for its world, which they must not move.
+    pub fn fits_beneath(self, beneath: Memo<bool>) -> Self {
+        self.beneath.set(Some(beneath));
         self
     }
 
@@ -348,6 +365,16 @@ impl Camera {
             }
             .panned(self.aside()),
         ));
+    }
+
+    /// Has all of `area`, a part of the world, in what is clear, `margin` points within its sides,
+    /// as large as that is, up to `most`.
+    pub fn show(self, area: Rect, margin: f32, most: f32) {
+        let clear = clear_of(self.size.get_untracked(), self.covered.get_untracked());
+        let (least, limit) = self.limits.get_untracked();
+        let room = clear.expand(-margin).size();
+        let limits = (least, limit.min(most));
+        self.glide_to(Some(PanZoomView::fitted(area, room, self.aside(), limits)));
     }
 
     /// Follows its fit again.

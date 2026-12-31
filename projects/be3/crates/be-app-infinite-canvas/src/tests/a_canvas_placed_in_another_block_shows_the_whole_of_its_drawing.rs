@@ -12,14 +12,16 @@ fn a_canvas_placed_in_another_block_shows_the_whole_of_its_drawing() {
         editor.rect_of(&format!("infinite-canvas.entity.{}", far.id))
     };
     let told = editor.intrinsic_size().expect("it tells its size");
-    let place = Rect::from_min_size(Pos2::new(40.0, 30.0), told);
+    let place = Rect::from_min_size(Pos2::ZERO, told);
+    editor.set_size(told);
     editor.place_in(place, FrameChrome::None);
     editor.run();
     assert_eq!(drawn(&editor).center(), place.center());
 
+    let before = drawn(&editor);
     editor.place_in(place, FrameChrome::Drawn);
     editor.run();
-    let before = drawn(&editor);
+    assert_eq!(drawn(&editor), before, "beneath the bars it has now");
     let farther = self::placed(2, CanvasShape::Rectangle, CanvasPoint::new(900.0, 700.0));
     apply(
         &mut editor,

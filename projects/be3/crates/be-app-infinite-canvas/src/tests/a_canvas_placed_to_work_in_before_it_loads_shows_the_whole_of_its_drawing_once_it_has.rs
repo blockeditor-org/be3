@@ -7,9 +7,9 @@ fn a_canvas_placed_to_work_in_before_it_loads_shows_the_whole_of_its_drawing_onc
     let far = placed(1, CanvasShape::Rectangle, CanvasPoint::new(900.0, 700.0));
     let host = Host::default();
     host.set_editable(true);
-    let mut editor = BeuiTest::<CanvasRoot>::new(be_sdk_beui::testing::open(&host, Uuid::new_v4()))
-        .in_viewport();
-    let place = Rect::from_min_size(Pos2::new(40.0, 30.0), Vec2::new(420.0, 240.0));
+    let mut editor = BeuiTest::<CanvasRoot>::new(be_sdk_beui::testing::open(&host, Uuid::new_v4()));
+    let place = Rect::from_min_size(Pos2::ZERO, Vec2::new(420.0, 240.0));
+    editor.set_size(place.size());
     editor.place_in(place, FrameChrome::Drawn);
     editor.run();
 
@@ -17,6 +17,7 @@ fn a_canvas_placed_to_work_in_before_it_loads_shows_the_whole_of_its_drawing_onc
     editor.hold(None, CanvasContent::new(&canvas));
     editor.run();
     let told = editor.intrinsic_size().expect("it tells its size");
+    editor.set_size(told);
     editor.place_in(Rect::from_min_size(place.min, told), FrameChrome::Drawn);
     editor.run();
     let drawn = editor.rect_of(&format!("infinite-canvas.entity.{}", far.id));

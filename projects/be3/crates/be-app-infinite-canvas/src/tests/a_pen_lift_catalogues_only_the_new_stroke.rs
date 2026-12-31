@@ -70,8 +70,7 @@ fn a_pen_lift_catalogues_only_the_new_stroke() {
                 </Loaded>
             </Root>
         }
-    })
-    .in_viewport();
+    });
     editor.hold(
         None,
         CanvasContent::new(&Canvas::with_entities(std::iter::once(frame).chain(shapes))),

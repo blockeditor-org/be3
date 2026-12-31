@@ -7,7 +7,9 @@ use be_sdk_beui::be_block::{
 };
 use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::be_block_content::presence::PresenceKind;
-use be_sdk_beui::beui::Vec2;
+use be_sdk_beui::beui::canvas::{Camera, PanZoomView};
+use be_sdk_beui::beui::reactive::Get;
+use be_sdk_beui::beui::{Pos2, Rect, Vec2};
 use be_sdk_beui::{BlockInfo, BlockParent};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -496,7 +498,7 @@ fn open_sized(
         Some(size) => test.with_size(size).on_phone(),
         None => test,
     };
-    let mut harness = test.in_viewport();
+    let mut harness = test;
     for info in known {
         harness.store().add_block(info.clone());
     }
@@ -504,6 +506,38 @@ fn open_sized(
     harness.store().keep_history::<CanvasContent>(None);
     harness.run();
     harness
+}
+
+fn camera(editor: &BeuiTest<CanvasRoot>) -> Camera {
+    let document = editor.document();
+    let stage = document.find_test_id("infinite-canvas.stage");
+    document.api::<Camera>(stage.expect("the canvas has a stage"))
+}
+
+/// Has the canvas's origin show at `middle` of the window, at `scale`.
+fn look(editor: &mut BeuiTest<CanvasRoot>, middle: Pos2, scale: f32) {
+    let stage = editor.rect_of("infinite-canvas.canvas");
+    let center = Pos2::ZERO + (stage.center() - middle) / scale;
+    camera(editor).keep(Some(PanZoomView::new(center, scale)));
+}
+
+/// Zooms the canvas by `factor`, what shows at `at` of the window staying there.
+fn zoom_at(editor: &mut BeuiTest<CanvasRoot>, at: Pos2, factor: f32) {
+    let camera = camera(editor);
+    let view = camera.view().get_untracked();
+    let view = view.expect("the canvas has a camera");
+    let stage = editor.rect_of("infinite-canvas.canvas");
+    let origin = stage.min + view.origin.to_vec2();
+    look(editor, at + (origin - at) * factor, view.scale * factor);
+    editor.run();
+}
+
+/// What of the canvas shows clear of the bars over it.
+fn clear(editor: &BeuiTest<CanvasRoot>) -> Rect {
+    let (camera, stage) = (camera(editor), editor.rect_of("infinite-canvas.canvas"));
+    let view = camera.view().get_untracked().expect("the canvas has a camera");
+    let clear = view.rect_to_screen(camera.clear().get_untracked());
+    clear.translate(stage.min.to_vec2())
 }
 
 fn editor(entities: &[CanvasEntity]) -> BeuiTest<CanvasRoot> {
@@ -700,7 +734,7 @@ fn raster_canvas(entities: &[CanvasEntity]) -> Canvas {
 fn raster_editor(entities: &[CanvasEntity]) -> BeuiTest<CanvasRoot> {
     let mut editor = open(&raster_canvas(entities), false, &[]);
     let center = editor.rect_of("infinite-canvas.canvas").center();
-    editor.zoom_view(center, RASTER_ZOOM);
+    zoom_at(&mut editor, center, RASTER_ZOOM);
     editor
 }
 
@@ -764,7 +798,6 @@ fn rasters(editor: &BeuiTest<CanvasRoot>) -> Vec<CanvasEntity> {
 }
 
 fn pressed(editor: &BeuiTest<CanvasRoot>, test_id: &str) -> bool {
-    use be_sdk_beui::beui::reactive::Get;
     use be_sdk_beui::beui::styled::ToggleApi;
     let node = editor
         .document()

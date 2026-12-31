@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::CanvasView;
-use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Drawing, Interactive};
+use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Drawing, Interactive, PanZoom};
 use be_sdk_beui::beui::{FingerClaim, PointerId};
 use std::rc::Rc;
 
@@ -12,7 +12,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
     KeyPress, NodeId, PointerPress, Pos2, Rect, Vec2, pos2, reactive::Painter,
 };
-use be_sdk_beui::{ChildBlock, ChildMode, ChildState, ChildTarget, EditorExt, LiveExt};
+use be_sdk_beui::{ChildBlock, ChildMode, ChildState, ChildTarget};
 use uuid::Uuid;
 
 use crate::geometry::*;
@@ -31,33 +31,21 @@ use super::text::{EntityText, text_region, writes};
 use crate::freehand::{self, LiveStroke};
 use crate::raster::PixelTool;
 use beui::clipboard::formats;
-use beui::{ClipItem, Color32, Sides};
+use beui::{ClipItem, Color32};
 
 const ITEM_MARGIN: f32 = 2.0;
 
 #[component]
 pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
-    // The stage, and where its canvas is laid out: beyond the stage, beneath what covers its edges.
-    let clear = create_signal(Rect::ZERO);
-    let placed = create_signal(Rect::ZERO);
-    let parent = state.editor().placed_content().signal();
-    let shown = create_memo(move || match parent.get() {
-        Some(parent) => parent.intersect(placed.get()),
-        None => placed.get(),
-    });
-    let clear_shown = create_memo(move || clear.get().intersect(shown.get()));
-    create_effect(move || state.set_stage(clear_shown.get(), shown.get()));
-
-    // The camera is in the canvas's own points, and the canvas is laid out at `shown`.
     let canvas = NodeRef::new();
-    state.editor().name_canvas(&canvas);
-    let seen = create_memo(move || Rect::from_min_size(Pos2::ZERO, shown.get().size()));
-    let view = state.editor().canvas().signal();
-    let world = state.editor().world().signal();
-    let within = move |rect: Rect| rect.translate(-shown.get().min.to_vec2());
-    let clear_seen = create_memo(move || within(clear_shown.get()));
-    let camera = create_memo(move || {
-        super::state::camera_view(view.get(), world.get(), within(clear.get()), state.framed())
+    let seen = create_memo(move || state.seen());
+    let camera = state.view;
+    let clear = create_memo(move || {
+        let view = camera.get().filter(|_| seen.get().is_positive());
+        view.zip(state.camera)
+            .map_or_else(|| seen.get(), |(view, camera)| {
+                view.rect_to_screen(camera.clear().get())
+            })
     });
     let viewed = create_memo(move || {
         let camera = camera.get().filter(|_| seen.get().is_positive())?;
@@ -110,15 +98,6 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
             })
         })
     });
-    let inset = create_memo(move || {
-        let (placed, shown) = (placed.get(), shown.get());
-        Padding::custom(Sides::new(
-            (shown.left() - placed.left()).max(0.0),
-            (shown.top() - placed.top()).max(0.0),
-            (placed.right() - shown.right()).max(0.0),
-            (placed.bottom() - shown.bottom()).max(0.0),
-        ))
-    });
     let previewing = state.previewing();
     let framed = create_memo(move || {
         let frames = state.entities.frames();
@@ -151,17 +130,14 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         true => ColorRole::Dim,
         false => ColorRole::None,
     });
-    let reaching = NodeRef::new();
-    let built = view! {
-        <Frame>
-            <Bleed @node_ref=&reaching>
+    let world = view! {
                 <CanvasMenu disabled={previewing}>
-                    <Frame padding={inset} fill={outside_frames}>
+                    <Frame fill={outside_frames}>
                         <CanvasSurface state={state}>
                             <Canvas
                                 @node_ref=&canvas
                                 view={camera}
-                                on_reveal={reveal_by(state.editor())}
+                                on_reveal={reveal_by(state)}
                                 @test_id={"infinite-canvas.canvas"}
                             >
                                 <ForEach value={tiles}>|tile: GridTile|
@@ -180,7 +156,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                                     <EntityEmbed state id />
                                 </ForEach>
                                 {(!previewing).then(|| view! {
-                                    <CanvasHint state={state} camera={camera} stage={clear_seen} />
+                                    <CanvasHint state={state} camera={camera} stage={clear} />
                                     <ArrivingCard state={state} />
                                     <CanvasOverlay state={state} camera={camera} />
                                     <LiveOverlay state={state} camera={camera} stage={seen} />
@@ -189,20 +165,24 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                         </CanvasSurface>
                     </Frame>
                 </CanvasMenu>
-            </Bleed>
-        </Frame>
     };
     create_effect(move || {
-        if let Some(shown) = follow_window_rect(built) {
-            clear.set(shown);
+        if let Some(stage) = follow_window_rect(canvas.get()) {
+            state.set_stage(stage);
         }
     });
-    create_effect(move || {
-        if let Some(shown) = follow_window_rect(reaching.get()) {
-            placed.set(shown);
-        }
-    });
-    built
+    match state.camera {
+        Some(camera) => view! {
+            <Frame>
+                <PanZoom @test_id="infinite-canvas.stage" camera focusable=false>{world}</PanZoom>
+            </Frame>
+        },
+        None => view! {
+            <Frame>
+                <Bleed>{world}</Bleed>
+            </Frame>
+        },
+    }
 }
 
 /// Of how many blocks in view those shown by their apps already stay so however small: an app let go
@@ -218,13 +198,32 @@ const LEAST_BUILT: f32 = 8.0;
 
 const REVEAL_STEP: f32 = 0.35;
 
-fn reveal_by(editor: be_sdk_beui::Editor) -> Callback<Vec2> {
+/// Pans what is to be seen into view: part of the way with each frame, as each layout says how far
+/// it still is.
+fn reveal_by(state: CanvasState) -> Callback<Vec2> {
+    let left = StoredCell::new(Vec2::ZERO);
+    let pan = move |by: Vec2| {
+        if let Some(camera) = state.camera {
+            camera.pan(by);
+        }
+    };
+    let frames = create_animation(
+        move |_| {
+            let step = left.replace(Vec2::ZERO);
+            pan(step);
+            step != Vec2::ZERO
+        },
+        move || pan(left.replace(Vec2::ZERO)),
+    );
     Callback::new(move |delta: Vec2| {
-        let step = match motion().animates() && (delta * REVEAL_STEP).length() >= 1.0 {
-            true => delta * REVEAL_STEP,
-            false => delta,
-        };
-        editor.pan(step);
+        let step = delta * REVEAL_STEP;
+        match motion().animates() && step.length() >= 1.0 {
+            true => {
+                left.set(step);
+                frames.start();
+            }
+            false => pan(delta),
+        }
     })
 }
 

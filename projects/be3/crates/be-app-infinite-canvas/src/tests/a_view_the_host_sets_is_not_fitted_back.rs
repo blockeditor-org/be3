@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::beui::Rect;
+
 
 #[test]
 fn a_view_the_host_sets_is_not_fitted_back() {
@@ -7,10 +7,7 @@ fn a_view_the_host_sets_is_not_fitted_back() {
     assert_eq!(editor.label("editor.zoom"), "100%");
     let band = editor.content_rect().expect("the canvas reports its stage");
 
-    editor.set_view(
-        Rect::from_center_size(band.center() + Vec2::new(60.0, -30.0), band.size() * 2.0),
-        2.0,
-    );
+    look(&mut editor, band.center() + Vec2::new(60.0, -30.0), 2.0);
     editor.settle();
     assert_eq!(
         editor.label("editor.zoom"),

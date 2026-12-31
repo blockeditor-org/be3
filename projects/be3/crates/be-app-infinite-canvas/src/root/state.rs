@@ -2,6 +2,7 @@ use be_lib_picture_size::picture_size;
 use be_lib_window_system::clip::Clip;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::CanvasView;
+use be_sdk_beui::beui::canvas::{Camera, MAX_SCALE};
 use be_sdk_beui::beui::icons::Glyph;
 use be_type_database::DatabaseSchemaContent;
 use be_type_image::BlobFile as _;
@@ -660,9 +661,7 @@ struct CanvasCells {
     dragging_value: Cell<bool>,
     written_points: Cell<usize>,
     drafting: Cell<Option<Uuid>>,
-    /// The stage, clear of what covers its canvas's edges.
-    clear: Signal<Rect>,
-    /// Where its canvas is laid out.
+    /// Where its canvas is in the window.
     stage: Signal<Rect>,
     /// The canvas point a block is picked for, and where the frame shows it.
     picking_at: Signal<CanvasPoint>,
@@ -735,6 +734,12 @@ pub(crate) struct CanvasState {
     pub(crate) pointer: Signal<Option<Pointing>>,
     caret: Signal<Option<CanvasCaret>>,
     pub(crate) entities: Entities,
+    /// What the person moves over the canvas: none for a preview, which shows its `region`.
+    pub(crate) camera: Option<Camera>,
+    /// How the stage shows the canvas, in its own points: none for a preview not measured yet,
+    /// which has no scale. A preview takes drops, so what maps a point through it (`world_at`) has
+    /// none either, and bails.
+    pub(crate) view: Memo<Option<CanvasView>>,
     /// The part of the canvas shown where another editor places it, which asks for that size.
     pub(crate) region: Memo<WorldRect>,
     /// The tool the person chose, None until they do and once one is put down that was chosen
@@ -902,14 +907,25 @@ impl CanvasState {
         let pointer = create_signal(None);
         let caret = create_signal(None);
         let stage = create_signal(Rect::ZERO);
+        // Placed as a slide it shows its region, and opened by itself the canvas's origin.
+        let camera = (!preview).then(|| {
+            let fit = move || in_place.get().then(|| region.get().rect());
+            let camera = Camera::new(fit).fits_to(MAX_SCALE).fits_beneath(in_place);
+            editor.camera(camera)
+        });
+        let view = match camera {
+            Some(camera) => camera.view(),
+            None => create_memo(move || {
+                let seen = Rect::from_min_size(Pos2::ZERO, stage.get().size());
+                region_view(seen, region.get())
+            }),
+        };
         let picking_at = create_signal(CanvasPoint::default());
         let picking_from = create_memo(move || {
             let (stage, at) = (stage.get(), picking_at.get());
-            let seen = Rect::from_min_size(Pos2::ZERO, stage.size());
-            camera_view(editor.canvas().get(), editor.world().get(), seen, None)
-                .map_or(stage.center(), |camera| {
-                    camera.to_screen(pos2(at.x, at.y)) + stage.min.to_vec2()
-                })
+            view.get().map_or(stage.center(), |view| {
+                view.to_screen(pos2(at.x, at.y)) + stage.min.to_vec2()
+            })
         });
         let cells = store(CanvasCells {
             content,
@@ -936,7 +952,6 @@ impl CanvasState {
             dragging_value: Cell::new(false),
             written_points: Cell::new(0),
             drafting: Cell::new(None),
-            clear: create_signal(Rect::ZERO),
             stage,
             picking_at,
             picking_from,
@@ -968,6 +983,8 @@ impl CanvasState {
             pointer,
             caret,
             entities,
+            camera,
+            view,
             region,
             chosen,
             pen_near: create_signal(false),
@@ -1040,9 +1057,13 @@ impl CanvasState {
         self.cells.is_alive()
     }
 
-    pub(crate) fn set_stage(&self, clear: Rect, stage: Rect) {
-        self.cells.value().clear.set(clear);
+    pub(crate) fn set_stage(&self, stage: Rect) {
         self.cells.value().stage.set(stage);
+    }
+
+    /// All of the stage, in its own points; tracked.
+    pub(crate) fn seen(&self) -> Rect {
+        Rect::from_min_size(Pos2::ZERO, self.cells.value().stage.get().size())
     }
 
     pub(crate) fn editor(&self) -> Editor {
@@ -1068,22 +1089,8 @@ impl CanvasState {
         self.editor.block_id()
     }
 
-    /// The camera as the stage shows it: none for a preview whose stage is not measured yet
-    /// (`camera_view`), which has no scale. A preview takes drops, so what maps a point through
-    /// it (`world_at`) has none either, and bails.
-    pub(crate) fn camera(&self) -> Option<CanvasView> {
-        camera_view(
-            self.editor.canvas().current(),
-            self.editor.world().current(),
-            self.clear(),
-            self.framed(),
-        )
-    }
-
-    /// The stage in its canvas's own points, which the camera is in.
-    fn clear(&self) -> Rect {
-        let clear = self.cells.value().clear.get_untracked();
-        clear.translate(-self.stage_corner())
+    pub(crate) fn view(&self) -> Option<CanvasView> {
+        self.view.get_untracked()
     }
 
     /// Where the stage's canvas is in the frame, whose points the pointer and drops are in.
@@ -1091,27 +1098,26 @@ impl CanvasState {
         self.cells.value().stage.get_untracked().min.to_vec2()
     }
 
-    pub(crate) fn framed(&self) -> Option<WorldRect> {
-        (self.preview || self.editor.in_place().current()).then(|| self.region.get())
-    }
-
-    /// The camera's scale, which sizes what is drawn or reached at a constant size on screen:
-    /// 1 with no camera, which shows nothing.
+    /// The view's scale, which sizes what is drawn or reached at a constant size on screen:
+    /// 1 with no view, which shows nothing.
     pub(crate) fn scale(&self) -> f32 {
-        self.camera()
-            .map_or(1.0, |camera| camera.scale.max(f32::EPSILON))
+        self.view().map_or(1.0, |view| view.scale.max(f32::EPSILON))
     }
 
-    /// The world point under `at` on the stage: none with no camera.
+    /// The world point under `at` on the stage: none with no view.
     pub(crate) fn world_at(&self, at: Pos2) -> Option<CanvasPoint> {
-        let canvas = self.camera()?.to_canvas(at - self.stage_corner());
+        let canvas = self.view()?.to_canvas(at - self.stage_corner());
         Some(CanvasPoint::new(canvas.x, canvas.y))
     }
 
-    /// The world the stage shows, clear of what covers its canvas: nothing, at the origin, with no camera.
+    /// The world the stage shows, clear of what covers its canvas: nothing, at the origin, with no view.
     pub(crate) fn visible_world(&self) -> Rect {
-        self.camera()
-            .map_or(Rect::ZERO, |camera| camera.rect_to_canvas(self.clear()))
+        match self.camera {
+            Some(camera) => camera.clear().get_untracked(),
+            None => self.view().map_or(Rect::ZERO, |view| {
+                view.rect_to_canvas(untrack(|| self.seen()))
+            }),
+        }
     }
 
     pub(crate) fn viewport_center(&self) -> CanvasPoint {
@@ -1202,38 +1208,14 @@ impl CanvasState {
     }
 }
 
-/// The camera the stage shows the canvas through, in the stage canvas's own points (as `stage`
-/// is): the host's `view`, or, with none, one fitted to `framed` (a preview's). None while fitting to a stage not measured yet, which has no
-/// scale: the canvas is then shown through none, rather than one of nothing.
-pub(crate) fn camera_view(
-    view: Option<CanvasView>,
-    world: Option<Vec2>,
-    stage: Rect,
-    framed: Option<WorldRect>,
-) -> Option<CanvasView> {
-    let centre = framed.map_or_else(CanvasPoint::default, WorldRect::center);
-    let Some(view) = view else {
-        if framed.is_some() && !stage.is_positive() {
-            return None;
-        }
-        let scale = framed.map_or(1.0, |framed| fit_scale(stage, framed));
-        return Some(CanvasView::new(
-            Pos2::new(
-                stage.center().x - centre.x * scale,
-                stage.center().y - centre.y * scale,
-            ),
-            scale,
-        ));
-    };
-    let scale = view.scale.max(f32::EPSILON);
-    let world = world.unwrap_or_else(|| Vec2::new(stage.width() / scale, stage.height() / scale));
-    Some(CanvasView::new(
-        Pos2::new(
-            view.origin.x + (world.x / 2.0 - centre.x) * scale,
-            view.origin.y + (world.y / 2.0 - centre.y) * scale,
-        ),
-        scale,
-    ))
+/// `region` in the middle of a preview's `stage`, as large as fits: none while that is not
+/// measured yet, which has no scale.
+fn region_view(stage: Rect, region: WorldRect) -> Option<CanvasView> {
+    let scale = fit_scale(stage, region);
+    let origin = stage.center() - point(region.center()).to_vec2() * scale;
+    stage
+        .is_positive()
+        .then(|| CanvasView::new(origin, scale))
 }
 
 const FIT_MARGIN: f32 = 20.0;
@@ -2180,12 +2162,7 @@ impl CanvasState {
             .reduce(WorldRect::union);
         match extents {
             Some(extents) => self.fit_into_view_within(extents, 1.0),
-            None => {
-                let centre = self
-                    .framed()
-                    .map_or_else(CanvasPoint::default, WorldRect::center);
-                self.fit_into_view_within(WorldRect::from_points(centre, centre), 1.0);
-            }
+            None => self.fit_into_view_within(WorldRect::of(Rect::ZERO), 1.0),
         }
     }
 
@@ -4276,13 +4253,9 @@ impl CanvasState {
             let mut places = presence.places.iter();
             Some(places.find(|(person, _)| *person == client)?.1)
         });
-        let (Some(place), Some(view), Some(camera)) =
-            (place, self.editor.canvas().current(), self.camera())
-        else {
-            return;
-        };
-        let place = view.to_canvas(camera.to_screen(point(place)));
-        self.editor.reveal(Rect::from_min_max(place, place));
+        if let Some((place, camera)) = place.zip(self.camera) {
+            camera.reveal(Rect::from_min_max(point(place), point(place)));
+        }
     }
 
     fn read_presence(&self) {
@@ -4339,19 +4312,9 @@ impl CanvasState {
     }
 
     fn fit_into_view_within(&self, bounds: WorldRect, max_scale: f32) {
-        let Some(view) = self.editor.canvas().current() else {
-            return;
-        };
-        let Some(camera) = self.camera() else {
-            return;
-        };
-        let shown = camera.rect_to_screen(bounds.rect());
-        let stage = self.cells.value().clear.get_untracked();
-        self.editor.fit(
-            view.rect_to_canvas(shown),
-            stage.expand(-FIT_MARGIN),
-            max_scale,
-        );
+        if let Some(camera) = self.camera {
+            camera.show(bounds.rect(), FIT_MARGIN, max_scale);
+        }
     }
 
     /// Gives each card just added the size its block wants to be shown at, once that is known. From
