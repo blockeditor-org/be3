@@ -196,6 +196,9 @@ Notes on particular calls:
   it (`Unsupported` on a host that cannot receive them, which is every host but the web build and Android); turning
   them on asks for the person's permission, so call it from their press. The settings list's
   "Notifications" switch is its one user (projects/be3/guides/running/web.md, push notifications).
+- `Account::keep_storage(ask)` answers whether what the device holds stays kept (`KeptStorage`), asking
+  a browser that may delete it to keep it first if `ask`, so ask from a press. The settings list's
+  "Keep files in this browser" row is its one user.
 - `be_sdk::shell::Shell` (share dialog, contacts, mutes, show and dialog requests, closing
   another editor, ...) serves the instance that draws the host's window, `placer::Placer` what is
   placed as a dialog, `account::Account` the settings, `StagedFiles` the files an app was staged with;
@@ -445,7 +448,8 @@ which an editor makes a block of the type that takes it with
 `Editor::create_child_of_file`, as an import the stack makes of one does,
 `be_host_stack::files::import_stored`), the device's notifications turned
 on or off (`set-push-device`; `host.set-push-device`, which the host does with
-its platform's handler), and the app's staged data read
+its platform's handler), a browser asked to keep the device's storage
+(`keep-storage`; `host.keep-storage`), and the app's staged data read
 (`list-data`, `read-data`, which the root reads among the files shipped with
 the host, `host.read-file`). The instance asks it for what an
 editor asks directly and for what it needs behind another of its calls (an
@@ -466,14 +470,13 @@ editor that closes has what it asked answered as cancelled.
 
 ## Offered and permitted
 
-Whether an editor shows a way to share is two questions. Whether sharing is
-offered at all is the host's (`opening.offers-share`,
-`Editor::offers_share`): false for a local account, which has no server,
-so the frame registers no `editor.share` and menus leave out Share and the
-access a block is viewed at rather than disable them. Whether this account may
+Whether the account has a server to share through is the host's
+(`opening.offers-share`, `Editor::offers_share`): false for a local account,
+where Share opens a dialog that says it needs an account and menus leave out
+the access a block is viewed at. Whether this account may
 share a given block is its access (it manages the block: the frame's
 `can_share`, be-sdk-shell's `Permissions::share`), which only enables or
-disables a Share that is offered. `offers-share` holds for the instance's
+disables Share. `offers-share` holds for the instance's
 life, as the account it opens for does.
 
 ## Naming a block's members

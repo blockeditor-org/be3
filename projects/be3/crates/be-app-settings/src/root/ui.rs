@@ -16,8 +16,9 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::root_settings::{SETTINGS_LOST, is_own_settings};
 use be_sdk_beui::{
-    BlockParent, BlockQuery, ContentProjection, Editor, EditorExt, FailedPane, LayeredSettings,
-    KeptStorage, LiveExt, LoadingPane, NewBlock, OpenRequest, PagePlace, PushDevice, SettingsExt,
+    BlockParent, BlockQuery, ContentProjection, Editor, EditorExt, FailedPane, KeptStorage,
+    LayeredSettings, LiveExt, LoadingPane, NewBlock, OpenRequest, PagePlace, PushDevice,
+    SettingsExt,
 };
 use be_type_settings::EditorSettingsContent;
 use uuid::Uuid;
@@ -318,13 +319,16 @@ fn StorageRow(editor: Editor) -> NodeId {
     let failed = create_signal(None::<String>);
     let ask = move |ask: bool| {
         failed.set(None);
-        editor.then(Account::of(editor).keep_storage(ask), move |answer| match answer {
-            Ok(answer) => {
-                kept.set(Some(answer));
-                asked.set(ask);
-            }
-            Err(failure) => failed.set(Some(failure.to_string())),
-        });
+        editor.then(
+            Account::of(editor).keep_storage(ask),
+            move |answer| match answer {
+                Ok(answer) => {
+                    kept.set(Some(answer));
+                    asked.set(ask);
+                }
+                Err(failure) => failed.set(Some(failure.to_string())),
+            },
+        );
     };
     ask(false);
     let may_go = create_memo(move || kept.get() == Some(KeptStorage::MayGo));

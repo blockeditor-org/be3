@@ -334,5 +334,5 @@ sure the page reloaded, and `kill -CONT` the server before stopping web-dev.
 The deployed bundle lives at `https://be3.pfg.pw/data/BUILD/web/index.html`; `/` loads the
 build matching the deployed server while keeping the address at `/`, so relative asset URLs
 resolve against a document base pointing at the build directory, and page navigation resolves
-against the page URL instead. Add account offers the deployed `build-info.json`'s default
-server; local and CI builds have none. Bunny's setup is in projects/be3/guides/hosting.md.
+against the page URL instead. Signing in goes to the deployed `build-info.json`'s default
+server; local and CI builds have none, and ask for an address. Bunny's setup is in projects/be3/guides/hosting.md.

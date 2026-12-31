@@ -179,9 +179,9 @@ impl KeyState {
             .map(|(_, position)| (position + 1).to_string())
             .collect();
         if !wrong.is_empty() {
-            let (last, others) = wrong.split_last().map_or(("", &[][..]), |(last, others)| {
-                (last.as_str(), others)
-            });
+            let (last, others) = wrong
+                .split_last()
+                .map_or(("", &[][..]), |(last, others)| (last.as_str(), others));
             self.error = Some(match others.is_empty() {
                 true => format!("Word {last} isn’t right."),
                 false => format!("Words {} and {last} aren’t right.", others.join(", ")),

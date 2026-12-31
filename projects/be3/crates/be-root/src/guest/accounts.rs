@@ -144,9 +144,9 @@ pub(super) fn AccountPages(
             }
             steps.set(Vec::new());
             let known = accounts.with_untracked(|accounts| {
-                accounts.iter().any(|account| {
-                    account.server.is_some() && account.server == link.server
-                })
+                accounts
+                    .iter()
+                    .any(|account| account.server.is_some() && account.server == link.server)
             });
             if !known {
                 sign_in.call(());
@@ -158,7 +158,11 @@ pub(super) fn AccountPages(
         link.with(|link| link.as_ref().map(|link| link_waits(link, known)))
     });
     let shows = move |which: Page| create_memo(move || page.get() == which);
-    let failure = move || view! { <WhyNot core error={why} /> };
+    let failure = move || {
+        view! {
+            <WhyNot core error={why} />
+        }
+    };
     view! {
         <List spacing=Space::None>
             <Show value={shows(Page::Welcome)}>

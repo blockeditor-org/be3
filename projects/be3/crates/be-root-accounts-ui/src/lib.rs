@@ -80,7 +80,8 @@ pub fn AccountsScreen(
                     label="Add account"
                     glyph=ICON_PLUS
                     @test_id="account.add"
-                    on_click={move || on_add.call(())} />
+                    on_click={move || on_add.call(())}
+                />
                 <ErrorText text={error} />
             </List>
         </Page>

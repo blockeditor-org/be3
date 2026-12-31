@@ -81,7 +81,6 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
                 .unwrap_or_default()
         })
     });
-    let offers_share = workspace.editor().offers_share();
     let rights = create_memo(move || {
         info.with(|info| {
             info.as_ref().and_then(|info| {
@@ -167,15 +166,13 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
                     disabled={move || !rights.get().is_some_and(|r| r.0)}
                     on_click={move || act(BlockAction::Rename)}
                 />
-                <Show value={move || offers_share}>
-                    <ActionRow
-                        @test_id={"workspace.details.share"}
-                        label="Share"
-                        glyph=ICON_SHARE_2
-                        disabled={move || !rights.get().is_some_and(|r| r.4)}
-                        on_click={move || act(BlockAction::Share)}
-                    />
-                </Show>
+                <ActionRow
+                    @test_id={"workspace.details.share"}
+                    label="Share"
+                    glyph=ICON_SHARE_2
+                    disabled={move || !rights.get().is_some_and(|r| r.4)}
+                    on_click={move || act(BlockAction::Share)}
+                />
                 <Show value={unlinkable}>
                     <ActionRow
                         @test_id={"workspace.details.unlink"}

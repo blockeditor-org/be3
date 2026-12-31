@@ -667,7 +667,9 @@ impl Host {
         let phrase: Vec<String> = shown
             .flat_map(|column| {
                 let column = column.replace("\\n", " ");
-                let words = column.split_whitespace().filter(|word| !word.ends_with('.'));
+                let words = column
+                    .split_whitespace()
+                    .filter(|word| !word.ends_with('.'));
                 words.map(str::to_owned).collect::<Vec<_>>()
             })
             .collect();

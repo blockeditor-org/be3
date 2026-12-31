@@ -360,7 +360,9 @@ impl Services {
                     FileSave::Failed("the host's answer did not decode".to_owned())
                 }),
             ),
-            other @ (Answering::Push(_) | Answering::Storage(_)) => other.refuse("the host answered another call"),
+            other @ (Answering::Push(_) | Answering::Storage(_)) => {
+                other.refuse("the host answered another call")
+            }
         }
         true
     }

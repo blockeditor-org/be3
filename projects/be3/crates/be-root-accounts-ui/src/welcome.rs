@@ -1,7 +1,6 @@
 use beui::icons::{ICON_CLOUD, ICON_LINK, ICON_MONITOR};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::Container;
 use beui::{Align, Align2, Direction, NodeId};
 
 use crate::ErrorText;
@@ -112,7 +111,10 @@ fn Ways(
             false => "Use on this device".to_owned(),
         }),
         create_memo(move || match kept_in_browser.get() {
-            true => "No account. Files stay in this browser, and clearing its site data deletes them.".to_owned(),
+            true => {
+                "No account. Files stay in this browser, and clearing its site data deletes them."
+                    .to_owned()
+            }
             false => "No account. Files stay on this device.".to_owned(),
         }),
     );

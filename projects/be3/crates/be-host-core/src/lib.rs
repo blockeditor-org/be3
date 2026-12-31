@@ -1092,10 +1092,12 @@ impl StackState {
         }
         let contact = (self.contacts.waiting.as_deref()).map(InviteLink::parse_contact);
         let share = (self.share_links.waiting.as_deref()).map(InviteLink::parse_share);
-        contact.or(share).map(|link| be_wasm_stack_api::WaitingLink {
-            server: link.and_then(|link| link.server),
-            invitation: None,
-        })
+        contact
+            .or(share)
+            .map(|link| be_wasm_stack_api::WaitingLink {
+                server: link.and_then(|link| link.server),
+                invitation: None,
+            })
     }
 
     pub fn open_invite(&mut self, text: &str) {

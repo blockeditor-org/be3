@@ -435,8 +435,7 @@ struct ContentActions {
     undo: Action,
     redo: Action,
     rename: Action,
-    /// None for a local account, which has no server to share through.
-    share: Option<Action>,
+    share: Action,
 }
 
 /// `editor.export.<name>` for each exporter `editor` declares, labelled as its manifest names
@@ -532,14 +531,11 @@ fn frame_actions(
         .glyph(ICON_PENCIL_LINE)
         .enabled(can(|state| state.can_rename))
         .register(),
-        // A local account has no server to share through, so it is offered no Share.
-        share: editor.offers_share().then(|| {
-            Action::new("editor.share", "Share", move || editor.share(id))
-                .glyph(ICON_SHARE_2)
-                .pin(Pin::Label)
-                .enabled(can(|state| state.can_share))
-                .register()
-        }),
+        share: Action::new("editor.share", "Share", move || editor.share(id))
+            .glyph(ICON_SHARE_2)
+            .pin(Pin::Label)
+            .enabled(can(|state| state.can_share))
+            .register(),
     });
     FrameActions {
         content,
@@ -647,9 +643,12 @@ pub(crate) fn FrameMenu(
             return tidy_menu(listed);
         }
         let of_block = content.iter().flat_map(|content| {
-            [&content.rename, &content.undo, &content.redo]
-                .into_iter()
-                .chain(&content.share)
+            [
+                &content.rename,
+                &content.undo,
+                &content.redo,
+                &content.share,
+            ]
         });
         let of_block = of_block.chain([&palette]).map(MenuNode::action).collect();
         let mut parts = [of_block, items.get()];

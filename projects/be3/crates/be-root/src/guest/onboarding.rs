@@ -40,7 +40,11 @@ pub(super) fn Onboarding(
             <List spacing=Space::None>
                 <Show value={account}>
                     <ListItem grow=1.0>
-                        <accounts::AccountPages core={core} want={want} keep_storage={keep_storage} />
+                        <accounts::AccountPages
+                            core={core}
+                            want={want}
+                            keep_storage={keep_storage}
+                        />
                     </ListItem>
                 </Show>
                 <Show value={arriving}>
@@ -140,7 +144,9 @@ pub(super) fn RecoveryCard(
             .iter()
             .map(|word| word.with_untracked(|word| word.trim().to_owned()))
             .collect();
-        ask_core(CoreCommand::ConfirmRecovery(Password::from(words.join(" "))));
+        ask_core(CoreCommand::ConfirmRecovery(Password::from(
+            words.join(" "),
+        )));
     });
     let cancel = Callback::new(|()| ask_core(CoreCommand::CancelRecovery));
     // Escape cancels replacing the phrase, as Cancel does; a first phrase has nothing to go
