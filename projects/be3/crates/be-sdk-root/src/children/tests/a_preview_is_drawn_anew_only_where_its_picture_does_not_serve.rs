@@ -12,12 +12,20 @@ fn next(thumb: Thumb, place: (f32, f32)) -> Turn {
 fn a_preview_is_drawn_anew_only_where_its_picture_does_not_serve() {
     let kept = |size| Thumb::Kept(picture(size));
     assert_eq!(next(kept((384.0, 192.0)), (100.0, 50.0)), Turn::Stay);
-    assert_eq!(next(kept((384.0, 192.0)), (100.0, 80.0)), Turn::Ask, "another shape");
+    assert_eq!(
+        next(kept((384.0, 192.0)), (100.0, 80.0)),
+        Turn::Ask,
+        "another shape"
+    );
     let other = thumbnails::Picture {
         light: !crate::settings::light(),
         ..picture((384.0, 192.0))
     };
-    assert_eq!(next(Thumb::Kept(other), (100.0, 50.0)), Turn::Ask, "another theme");
+    assert_eq!(
+        next(Thumb::Kept(other), (100.0, 50.0)),
+        Turn::Ask,
+        "another theme"
+    );
 
     // Drawn as large as its place, up to what a preview is painted at the most.
     assert_eq!(next(kept((384.0, 192.0)), (800.0, 400.0)), Turn::Ask);

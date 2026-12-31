@@ -24,11 +24,11 @@ use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
-    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, DrawnThumbnail, EditorApp,
-    EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, Keeps, NestedPicture, NotOpened, OpenableBlock,
-    OpenedEditor, Opening, OpeningFailure, PlacedAfter, PreviewedHead, PreviewedHeads, SavingState,
-    SecretCommand, Shown, ShownChild, StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead,
-    stack::exports as stack,
+    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, DrawnThumbnail,
+    EditorApp, EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, Keeps, NestedPicture,
+    NotOpened, OpenableBlock, OpenedEditor, Opening, OpeningFailure, PlacedAfter, PreviewedHead,
+    PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild, StackStateShown, StartConfig,
+    StoredThumbnail, ThumbnailRead, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -1212,10 +1212,13 @@ impl stack::Guest for Stack {
         drawn: DrawnThumbnail,
         picture: Vec<u8>,
     ) -> LocalFuture<Result<(), String>> {
-        let nested = drawn.nested.into_iter().map(|nested| be_block::NestedSource {
-            block: nested.block,
-            source: nested.source,
-        });
+        let nested = drawn
+            .nested
+            .into_iter()
+            .map(|nested| be_block::NestedSource {
+                block: nested.block,
+                source: nested.source,
+            });
         let header = be_block::ThumbnailHeader {
             source: drawn.source,
             nested: nested.collect(),

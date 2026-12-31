@@ -7,7 +7,10 @@ const CHECK: usize = 4;
 /// How many image editors the host's root has open (`drive running`).
 fn editors(host: &mut HostTest) -> usize {
     let running = host.run(&["running"]);
-    running.lines().filter(|line| line.contains("image")).count()
+    running
+        .lines()
+        .filter(|line| line.contains("image"))
+        .count()
 }
 
 /// Zooms the canvas about its middle by `steps` of ctrl and the wheel, and lets it rest.
@@ -63,7 +66,11 @@ fn an_embeds_picture_is_drawn_at_the_size_it_shows_once_a_zoom_rests() {
     host.snapshot("an_embeds_picture_zoomed_out");
 
     zoom(&mut host, "-8");
-    assert_eq!(editors(&mut host), 1, "it is larger than its thumbnail again");
+    assert_eq!(
+        editors(&mut host),
+        1,
+        "it is larger than its thumbnail again"
+    );
     host.snapshot("an_embeds_picture_zoomed_in_again");
     host.close();
     let _ = std::fs::remove_dir_all(&folder);
