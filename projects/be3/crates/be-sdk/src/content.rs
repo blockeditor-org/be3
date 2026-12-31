@@ -129,9 +129,12 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         live
     }
 
-    /// Whether edits are taken now: `operate` drops one where they are not.
+    /// Whether edits are taken now: `operate` drops one where they are not. Another block than the
+    /// editor's takes them by its own access, whatever may be done to the editor's.
     pub fn editable(&self) -> bool {
-        self.0.host.editable()
+        let host = &self.0.host;
+        let related = self.0.block.and_then(|block| host.graph.can_edit(block));
+        related.unwrap_or_else(|| host.editable())
     }
 
     pub fn undo(&self) {

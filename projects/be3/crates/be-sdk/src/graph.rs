@@ -339,6 +339,12 @@ impl GraphState {
         self.known.borrow().get(&id).cloned()
     }
 
+    /// Whether `id` may be edited, once it is listed.
+    pub(crate) fn can_edit(&self, id: Uuid) -> Option<bool> {
+        let known = self.known.borrow();
+        known.get(&id).map(|info| info.access.can_edit())
+    }
+
     pub(crate) fn access(&self, id: Uuid) -> AccessLevel {
         let known = self.known.borrow();
         known.get(&id).map_or(AccessLevel::None, |info| info.access)

@@ -493,6 +493,9 @@ impl InstanceBlocks {
             return;
         }
         let watched: Vec<_> = self.held.watching().collect();
+        // An editor of a revision preview only reads the blocks around it too (`replica_frame`).
+        let own = self.role.block().map(|block| block.id);
+        let reads = own.is_some_and(|own| be_host_stack::revisions::source(own).is_some());
         for subject in watched {
             let (BlockSubject::Blocks(query) | BlockSubject::Sizes(query)) = subject else {
                 continue;
@@ -522,6 +525,11 @@ impl InstanceBlocks {
                 })),
                 _ => BlockValue::Blocks(listed.map(|()| {
                     let mut blocks = be_host_stack::app_graph::answer(query);
+                    if reads {
+                        for block in &mut blocks {
+                            block.access = block.access.min(be_sdk_api::AccessLevel::View);
+                        }
+                    }
                     Serving::translated(scope, false, |visit| {
                         for block in &mut blocks {
                             block.visit_block_ids(visit);
