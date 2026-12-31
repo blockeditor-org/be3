@@ -161,11 +161,11 @@ pub(super) async fn write_blocks(
             references,
             metadata,
         };
-        writes.push((local, block, wanted, over));
+        writes.push((block, wanted, over));
     }
     let mut read = context.peer.known_remote_head(checkout);
     // What lists a block is written after it, so nobody finds it there still empty.
-    for (local, block, wanted, over_block) in writes.into_iter().rev() {
+    for (block, wanted, over) in writes.into_iter().rev() {
         let now = context.peer.known_remote_head(checkout);
         if std::mem::replace(&mut read, now) != now {
             let state_now = super::read::<Checkout>(context.peer, checkout).await?.0;
@@ -173,49 +173,54 @@ pub(super) async fn write_blocks(
                 return Ok((heads, real));
             }
         }
-        if let Some(head) = write_block(context, block, wanted, over_block).await? {
+        if let Some(head) = write_block(context, block, wanted, over).await? {
             heads.insert(block, head);
         }
     }
-    // What the change shown doesn't list, as others did, and someone edited since stays listed.
-    let mut leaving = here;
-    leaving.retain(|local, _| {
-        !lists(target, *local)
-            && Some(*local) != target.root
-            && over.iter().any(|tree| tree.entries.contains_key(local))
+    // Those the change shown doesn't have, or no longer lists. One that someone edited since stays
+    // listed.
+    let listed = |local: &Uuid| over.iter().any(|tree| lists(tree, *local));
+    let mut unlisted = here;
+    unlisted.retain(|local, _| match target.entries.contains_key(local) {
+        true => listed(local) && !lists(target, *local),
+        false => true,
     });
-    if !leaving.is_empty() {
+    if !unlisted.is_empty() {
         context.replicas.seal_all().await;
     }
-    let mut stays = Vec::new();
-    for (local, block) in &leaving {
-        let entries: Vec<&Entry> = match target.entries.get(local) {
-            Some(entry) if over.iter().any(|tree| lists(tree, *local)) => vec![entry],
-            Some(_) => continue,
+    let (mut stays, mut gone) = (Vec::new(), Vec::new());
+    for (local, block) in unlisted {
+        let shown = target.entries.get(&local);
+        let entries = match shown {
+            Some(entry) => vec![entry],
             None => {
                 let trees = over.iter();
-                trees.filter_map(|tree| tree.entries.get(local)).collect()
+                trees.filter_map(|tree| tree.entries.get(&local)).collect()
             }
         };
-        if edited(context, state, *block, entries).await? {
-            stays.push(*block);
+        if edited(context, state, block, entries).await? {
+            stays.push(block);
+        } else if shown.is_none() {
+            gone.push(block);
         }
     }
-    leaving.retain(|local, _| !target.entries.contains_key(local));
-    // One in another that stays, stays there.
-    let within = |block: Uuid, of: &[Uuid]| {
+    // What is in one that stays, stays in it.
+    let with_another = |block: &Uuid| {
         with_graph(context.shared, |graph| {
-            of.iter()
-                .any(|of| *of != block && graph.is_within(block, *of))
+            let mut others = stays.iter().filter(|stays| *stays != block);
+            others.any(|stays| graph.is_within(*block, *stays))
         })
     };
-    let mut edits = stays.clone();
-    edits.retain(|block| !within(*block, &stays));
-    let mut gone: Vec<Uuid> = leaving.values().copied().collect();
-    gone.retain(|block| !stays.contains(block) && !within(*block, &stays));
+    gone.retain(|block| !with_another(block));
+    let alone: Vec<Uuid> = stays
+        .iter()
+        .copied()
+        .filter(|block| !with_another(block))
+        .collect();
     let root = target.root.map_or(checkout, real_of);
-    for block in edits {
-        if !keep(context, root, block).await? && leaving.values().any(|leaves| *leaves == block) {
+    let shown: HashSet<Uuid> = target.entries.keys().map(|local| real_of(*local)).collect();
+    for block in alone {
+        if !keep(context, root, block).await? && !shown.contains(&block) {
             gone.push(block);
         }
     }
