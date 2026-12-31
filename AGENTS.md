@@ -50,6 +50,9 @@ Design principles:
 - Build system (buck2):
   - Keep `./scripts/verify` and `./scripts/ci` to exactly one buck2 invocation each, so buck2 can run everything in parallel.
   - Write anything that runs locally after that invocation in Rust, not shell. Rust has fewer footguns, and it compiles remotely inside the same invocation at almost no cost.
+- Servers:
+  - The Nix configurations in projects/monorepo/servers are the source of truth for the servers. Whatever changes on a server changes there, and an update is one Nix switch: nothing is installed, copied or configured by hand.
+  - Nix never builds our own code. buck2 builds it, and the configurations take what it built.
 
 Frozen formats (projects/be3/guides/frozen_formats.md). Every later build must read what an earlier one saved, so check here before you edit a type that is saved:
 - Never changes:

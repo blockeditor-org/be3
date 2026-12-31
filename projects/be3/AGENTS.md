@@ -100,3 +100,4 @@ Design principles:
   - All plugins are trusted for now; don't filter guest input.
 - GUI:
   - Use icons from the icon library in `beui_core::icons`. Where no icon fits or the library isn't usable, use no icon. Never use emoji or other Unicode symbols as icons. If the user gives you a Unicode icon, that is for illustration, don't use it directly. This rule only applies within the repository, so it doesn't apply to a claude artifact for example.
+  - Don't use drop shadows. Tell a layer apart by its surface or an outline.
