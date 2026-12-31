@@ -1,7 +1,7 @@
 use super::*;
 
 const PANE: &str = "Pane \"Checklist\"";
-const ROW: &str = "MenuItem \"Select All\"";
+const ROW: &str = "MenuItem \"Paste\"";
 
 #[test]
 fn a_menu_from_a_zoomed_out_checklist_on_a_canvas_escapes_its_card_at_full_size() {
