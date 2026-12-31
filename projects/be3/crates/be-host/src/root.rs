@@ -1360,27 +1360,28 @@ impl RootShell {
                             })
                     });
                 let again = self.passes_again(served, passes, longest_work, deadline);
+                if again {
+                    until = Instant::now();
+                    continue;
+                }
                 // What the root edits now opened the on-screen keyboard or closed it: this frame
                 // shows its windows in the room that leaves, so it is drawn again in it, apps
-                // and all, as if the frame had begun with it. Once: a field that lets go of the
-                // keyboard for the room it leaves is followed by the next frame.
+                // and all, as if the frame had begun with it. Asked only of the last pass: between
+                // two, one field may have let go of the keyboard and the next not have it yet.
+                // Once: a field that lets go of the keyboard for the room it leaves is followed by
+                // the next frame.
                 let windows = self.shown_windows(context, area);
-                let changed = windows != request.windows;
-                let moved = changed && !made_room;
-                if moved {
-                    made_room = true;
-                    passes = 0;
-                    request.windows = windows;
-                } else if changed {
-                    context.request_repaint();
-                }
-                if !again && !moved {
+                if windows == request.windows {
                     break window;
                 }
-                until = match moved {
-                    true => deadline,
-                    false => Instant::now(),
-                };
+                if made_room {
+                    context.request_repaint();
+                    break window;
+                }
+                made_room = true;
+                passes = 0;
+                request.windows = windows;
+                until = deadline;
             };
             self.report.root_ran(
                 be_wasm_host::thread_time().saturating_sub(worked),
