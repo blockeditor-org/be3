@@ -936,7 +936,7 @@ impl<S: ObjectStore> Tracker<S> {
         Ok(view)
     }
 
-    pub async fn schema(&self, database: Uuid) -> Result<Vec<String>, String> {
+    pub async fn fields(&self, database: Uuid) -> Result<Vec<String>, String> {
         let loaded = self.load(database).await?;
         let title = loaded.title_field();
         let linked = loaded
