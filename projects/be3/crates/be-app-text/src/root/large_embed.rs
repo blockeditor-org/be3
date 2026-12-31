@@ -181,7 +181,9 @@ fn Unpictured(shown: Shown, named: Memo<bool>) -> NodeId {
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Show value={has_icon}>
-                    <Text color=TextColor::Muted><Icon glyph={icon} /></Text>
+                    <Text color=TextColor::Muted>
+                        <Icon glyph={icon} />
+                    </Text>
                 </Show>
                 <Show value={has_name}>
                     <Text

@@ -3,7 +3,6 @@ use std::sync::Arc;
 use super::*;
 
 mod a_caret_put_in_a_collapsed_section_opens_it_for_good;
-mod left_and_right_arrows_skip_past_a_collapsed_section;
 mod a_delete_to_the_lines_edge_takes_only_the_break_when_already_there;
 mod a_file_replaced_whole_changes_between_characters;
 mod a_file_replaced_whole_keeps_the_cursor_between_two_changes;
@@ -55,6 +54,7 @@ mod ime_delete_surrounding_removes_text_beside_the_selection;
 mod ime_replace_text_swaps_a_typed_word_for_a_suggestion;
 mod ime_state_reports_the_text_around_the_selection;
 mod indentation_width_is_configured_through_operations;
+mod left_and_right_arrows_skip_past_a_collapsed_section;
 mod lines_move_past_the_ones_beside_them_and_items_with_theirs;
 mod looking_where_an_item_lands_in_a_long_text_reads_none_of_it;
 mod markdown_a_last_line_reads_as_if_a_newline_ended_it;
