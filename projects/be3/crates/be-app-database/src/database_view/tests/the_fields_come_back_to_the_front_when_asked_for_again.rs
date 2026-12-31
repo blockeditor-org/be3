@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::{BackGesture, Input, Modifiers};
+use be_sdk_beui::beui::{BackGesture, Input};
 
 use super::*;
 
@@ -14,10 +14,10 @@ fn ask(fixture: &mut Fixture, display: &str) {
     fixture.settle();
 }
 
-/// A row opened since is in front of them in the same pane, and on a phone a back closes the pane.
+/// Each row opened since is in front of them in the same pane, and on a phone a back closes the pane.
 #[test]
 fn the_fields_come_back_to_the_front_when_asked_for_again() {
-    let mut fixture = named_table(&["Ship it"]);
+    let mut fixture = named_table(&["Ship it", "Sail it"]);
     fixture.edit(&DatabaseView::set_kind(
         Database::VIEW_ID,
         DatabaseViewKind::List,
@@ -26,17 +26,17 @@ fn the_fields_come_back_to_the_front_when_asked_for_again() {
     fixture.harness.set_size(WIDE);
     ask(&mut fixture, "database-view.display");
     assert!(fixture.harness.shown("database.fields"));
-    let line = format!("database-view.list.row.{}", fixture.row(0).as_uuid());
-    fixture.harness.key(Key::Escape, Modifiers::NONE);
-    fixture.settle();
-    fixture.harness.click(&line);
-    fixture.settle();
-    assert!(
-        !fixture.harness.shown("database.fields"),
-        "the row is in front"
-    );
-    ask(&mut fixture, "database-view.display");
-    assert!(fixture.harness.shown("database.fields"));
+    for row in 0..2 {
+        let line = format!("database-view.list.row.{}", fixture.row(row).as_uuid());
+        fixture.harness.click(&line);
+        fixture.settle();
+        assert!(
+            !fixture.harness.shown("database.fields"),
+            "row {row} is in front"
+        );
+        ask(&mut fixture, "database-view.display");
+        assert!(fixture.harness.shown("database.fields"));
+    }
 
     fixture.harness.set_size(PHONE);
     fixture.settle();
