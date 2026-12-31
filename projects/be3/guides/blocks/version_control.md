@@ -47,14 +47,15 @@ rewritten, conflicts are data, and every operation can be undone.
   next command finishes the writing first, and so does a stack that shows the checkout
   (`Versions::refresh`): the one that last wrote it once all it sent is through, another after some
   seconds, or at once with no server to hear from the first. A writer that finds another turn
-  (`Written::turn`) stops, and has the blocks written once more. What a block was last written as is
+  (`Written::turn`) stops, and has the blocks written once more, as one that fails after it does. What a block was last written as is
   told by its history, so writing it twice, here and on another device, changes nothing, and what
   someone typed since is brought over and counts as a change of the branch now shown; a block that
   branch lacks, or no longer lists, is listed at the root then, as one added, with what is in it.
   That holds too where the edit comes after the writing: `Checkout::clean` keeps the head of each
-  block taken out, and one with another since (`strays`) is listed. Where two devices apart each
-  showed another change (`Written::turn`), or one did and the other sealed edits, the blocks are a
-  mix of both: merging the checkout has them written again, as the branch of the one that moved, or
+  block taken out, and one with another since (`strays`) is listed. Out is only what is known to
+  be (`Graph::is_taken_out`): of a shared checkout an account may not see where it lies. Where two
+  devices apart each showed another change (`Written::turn`), or one did and the other sealed edits
+  or finished the writing before, the blocks are a mix of both: merging the checkout has them written again, as the branch of the one that moved, or
   of the device that merges if both did.
 - **A command changes a checkout only as it read it** (`change_as_read`): where another device
   has it show or keep another change by then, it is refused and says so, with nothing lost.

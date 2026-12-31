@@ -74,8 +74,8 @@ enum Brings {
 }
 
 /// The blocks of `checkout` written as `target`, over what they are in each of `over`. Answers the
-/// head of each that holds just that, and the id each has here, or none: it stops where another device
-/// shows another change by now, which writes them.
+/// head of each that holds just that, and the id each has here, or none: it stops where another
+/// device shows another change by now, which writes them.
 pub(super) async fn write_blocks(
     context: &mut Context<'_>,
     checkout: Uuid,
