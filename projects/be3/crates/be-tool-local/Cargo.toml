@@ -1,6 +1,6 @@
 [package]
 name = "be-tool-local"
-description = "The developer and CI commands that run on this machine after a buck2 command: paint previews, deploy, fuzz, stress, rasterize, icons, web pages and APK signing"
+description = "The developer and CI commands that run on this machine after a buck2 command: paint previews, deploy, fuzz, stress, rasterize, icons, web pages, their icons and APK signing"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -10,6 +10,7 @@ name = "be-tool-local"
 path = "src/main.rs"
 
 [dependencies]
+beui-paint-format = { path = "../beui-paint-format" }
 beui-paint-raster = { path = "../beui-paint-raster" }
 base64.workspace = true
 beui-html = { path = "../beui-html" }

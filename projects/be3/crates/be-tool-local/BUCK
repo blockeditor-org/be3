@@ -72,3 +72,14 @@ released(
     )
     for name in ["host", "paint-review"]
 ]
+
+# be-host's icon where a system shows its page as an app (be-host's web/manifest.webmanifest),
+# by its side.
+[
+    genrule(
+        name = "web-icon-" + side,
+        cmd = "$(exe :bin) web-icon " + side + " $OUT",
+        out = "icon-" + side + ".png",
+    )
+    for side in ["180", "192", "512"]
+]

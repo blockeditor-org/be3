@@ -194,6 +194,10 @@ impl Platform {
     /// Opens the page the root asked to open (`host.open-page`) as an app's link, which a notice
     /// offers where the browser blocked it. Why it could not open one a notice says.
     pub(crate) fn open_root_page(&mut self, url: &str) {
+        #[cfg(target_arch = "wasm32")]
+        if crate::web_links::open(url) {
+            return;
+        }
         if let Err(error) = be_host_base::platform::open_link(url) {
             be_host_base::notices::report(error);
         }
