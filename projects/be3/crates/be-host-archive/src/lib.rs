@@ -244,11 +244,15 @@ fn remove_unused(root: &Path, keep: &Path) {
         if dir == keep
             || !dir.is_dir()
             || unpacking
-            || running.iter().any(|program| program.starts_with(&dir))
+            || dir
+                .canonicalize()
+                .is_ok_and(|dir| running.iter().any(|program| program.starts_with(&dir)))
         {
             continue;
         }
-        let _ = fs::remove_file(dir.with_extension("stamp"));
+        let mut stamp = dir.clone().into_os_string();
+        stamp.push(".stamp");
+        let _ = fs::remove_file(stamp);
         let _ = fs::remove_dir_all(&dir);
     }
 }
