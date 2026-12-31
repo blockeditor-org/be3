@@ -829,6 +829,7 @@ impl ModuleRunner {
                 shortcut: action.shortcut,
                 enabled: action.enabled,
                 checked: action.checked,
+                marked: action.marked,
                 live: action.live,
             });
         }

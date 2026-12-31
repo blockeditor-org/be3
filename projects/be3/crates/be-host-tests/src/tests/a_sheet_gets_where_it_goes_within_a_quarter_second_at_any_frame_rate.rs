@@ -95,7 +95,7 @@ fn rises_and_leaves(host: &mut HostTest, opens: &str, frame: u32) -> Moved {
 fn a_sheet_gets_where_it_goes_within_a_quarter_second_at_any_frame_rate() {
     let mut host = HostTest::start(Options::default());
     host.restart_on_a_phone("Pane \"Files\"");
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
     host.pause(500);
     let [fast, slow] = [8, 16].map(|frame| {
         let rose = rises_and_leaves(&mut host, "#dock.menu", frame);

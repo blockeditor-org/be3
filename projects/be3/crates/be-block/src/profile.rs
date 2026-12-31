@@ -48,7 +48,7 @@ impl FilesPage {
     pub fn metadata(self) -> BlockMetadata {
         let icon = match self {
             Self::Shared => "users",
-            Self::Deleted => "rotate-ccw-clock",
+            Self::Deleted => "trash",
         };
         let mut metadata = BlockMetadata::view(FILES_EDITOR, Some(self.name().to_owned()));
         metadata.insert(&ICON, &icon.to_owned());

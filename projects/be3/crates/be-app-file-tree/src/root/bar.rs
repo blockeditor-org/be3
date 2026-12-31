@@ -1,78 +1,169 @@
-//! What the dock's bar and its More offer of a page of the files, and what the page starts with: the
-//! filter and, at the top of the files, the account.
-
-use be_lib_stable_hash::HashSet;
+//! What is done in a page of the files as a whole: in the dock's bar and its More, at the head of the
+//! sidebar, and at the foot of a page on a narrow dock.
 
 use be_sdk_beui::beui::icons::{
-    ICON_BOXES, ICON_CIRCLE_USER_ROUND, ICON_EYE, ICON_FILE_PLUS_CORNER, ICON_SETTINGS, ICON_TRASH,
+    ICON_ARROW_LEFT, ICON_BOXES, ICON_CIRCLE_USER_ROUND, ICON_EYE, ICON_PLUS,
+    ICON_SEARCH, ICON_SETTINGS, ICON_TRASH,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Direction, Key, KeyPhase, NodeId};
-use be_sdk_beui::{AccountRole, EditorExt, LiveExt, PickAnchor, SettingsExt, be_block};
-use beui::{Align, Overflow};
+use be_sdk_beui::beui::{Direction, Key, NodeId};
+use be_sdk_beui::{
+    AccountRole, BlockFilter, BlockParent, EditorExt, LiveExt, OpenRequest, PickAnchor,
+    PickPurpose, SettingsExt, be_block,
+};
+use beui::Align;
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
-use super::menu::{RowTools, open_settings};
-use super::rows::{Row, RowKey};
+use super::menu::{MOVE_UNUSED, RowTools, move_unused, open_settings};
+use super::rows::{Row, Section};
 use super::ui::{PADDING, new_workspace};
 
-/// Adds to its frame's menu what is done in the page as a whole: New into its container (at the top
-/// of the files, into My files), and how the container lists what it holds and what is done to it, or
-/// at the top a new workspace and which of the trees it is. Answers what it adds.
-pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) -> Memo<Vec<MenuNode>> {
-    let RowTools { editor, tree, .. } = tools;
-    let place = create_memo(move || {
-        let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
-        let key = tree.root().unwrap_or(RowKey::Block(vec![my_files]));
-        tree.find(&key)
-    });
-    let adds = create_memo(move || {
-        let holds = |row: &Row| row.can_add && !row.marked_deleted;
-        place.with(|row| row.as_ref().filter(|row| holds(row))?.id)
-    });
-    let new = Action::new("file-tree.new", "New", move || {
-        if let Some(id) = adds.get_untracked() {
-            query.set(String::new());
-            let excluded: HashSet<Uuid> = [editor.block_id(), id].into_iter().collect();
-            tools
-                .picker
-                .open(editor, id, excluded, PickAnchor::of_action(editor));
-        }
-    })
-    .glyph(ICON_FILE_PLUS_CORNER)
-    .enabled(move || adds.with(Option::is_some))
-    .pin(Pin::Icon)
-    .register();
+/// What a page is asked to do outside its rows.
+pub(crate) struct Page {
+    /// Makes something in what the page shows.
+    pub(crate) new: Action,
+    /// The account's menu, on Home.
+    pub(crate) account: Option<Action>,
+}
+
+/// Adds to its frame's menu what is done in the page as a whole: New into its container, how that
+/// lists what it holds and what is done to it, and on Home, where it is a page, the account.
+pub(crate) fn page_menu(tools: RowTools) -> Page {
+    let RowTools {
+        editor,
+        tree,
+        history,
+        arrangements,
+        ..
+    } = tools;
+    let narrow = tree.narrow();
     // A guest makes nothing here (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
     let role = editor.role().signal();
     let maker = create_memo(move || role.get() != Some(AccountRole::Guest));
-    if tree.root().is_some() {
-        let menu = create_memo(move || {
-            let made = maker.get().then(|| MenuNode::action(&new));
-            let mut items = Vec::from_iter(made);
-            items.extend(container_menu(tools, place));
-            items
-        });
-        create_effect(move || add_to_menu(menu.get()));
-        return menu;
-    }
-    let workspace = Action::new("file-tree.new-workspace", "New workspace", move || {
-        query.set(String::new());
-        new_workspace(editor, tools.renaming, tools.history);
-    })
-    .glyph(ICON_BOXES)
-    .register();
-    let menu = create_memo(move || {
-        let made = maker.get().then_some([&new, &workspace]);
-        let made = made.into_iter().flatten().map(MenuNode::action);
-        // Its rows are of many containers, each listed in an order of its own.
-        let view = shown_as(tools.arrangements, editor.block_id(), &Display::TREES);
-        made.chain([view_menu(view)]).collect()
+    let place = create_memo(move || tree.find(&tree.root()?));
+    let adds = create_memo(move || {
+        if !maker.get() {
+            return None;
+        }
+        match (tree.root().is_some(), tree.section()) {
+            (false, _) | (_, Some(Section::Unfiled)) => Some(BlockParent::Unfiled),
+            (true, Some(Section::Shared | Section::Deleted)) => None,
+            (true, None) => {
+                let holds = |row: &Row| row.can_add && !row.marked_deleted;
+                let id = place.with(|row| row.as_ref().filter(|row| holds(row))?.id);
+                id.map(BlockParent::Block)
+            }
+        }
     });
-    create_effect(move || add_to_menu(menu.get()));
-    menu
+    let label = create_memo(move || {
+        let into = place.with(|row| Some(row.as_ref()?.label.clone()));
+        let into = match adds.get() {
+            Some(BlockParent::Unfiled) => Some(Section::Unfiled.name().to_owned()),
+            _ => into,
+        };
+        into.map_or_else(|| "New".to_owned(), |into| format!("New in {into}"))
+    });
+    let new = Action::new("file-tree.new", label, move || {
+        if let Some(into) = adds.get_untracked() {
+            let excluded = into.block().into_iter().chain([editor.block_id()]);
+            let anchor = PickAnchor::of_action(editor);
+            tools
+                .picker
+                .open(editor, into, excluded.collect(), anchor);
+        }
+    })
+    .glyph(ICON_PLUS)
+    .enabled(move || adds.with(Option::is_some))
+    .pin(Pin::Icon)
+    .register();
+    let page = Page {
+        new: new.clone(),
+        account: tree.root().is_none().then(|| account(tools)),
+    };
+    if let Some(account) = page.account.clone() {
+        Action::new("file-tree.new-workspace", "New workspace", move || {
+            new_workspace(tools);
+        })
+        .glyph(ICON_BOXES)
+        .enabled(maker)
+        .register();
+        create_effect(move || {
+            let page = narrow.get().then(|| MenuNode::action(&account));
+            add_to_menu(Vec::from_iter(page));
+        });
+        return page;
+    }
+    create_effect(move || {
+        // A narrow page has it at its foot.
+        let offered = !narrow.get() && maker.get();
+        let mut items = Vec::from_iter(offered.then(|| MenuNode::action(&new)));
+        match tree.section() {
+            None => items.extend(container_menu(tools, place)),
+            Some(section) => {
+                let id = section.block(editor).0;
+                items.push(view_menu(shown_as(arrangements, id)));
+                if section == Section::Unfiled {
+                    let unused = create_memo(move || !tree.unused().is_empty());
+                    let clear = Action::new("file-tree.unfiled.move-unused", MOVE_UNUSED, move || {
+                        move_unused(editor, tree, history);
+                    });
+                    let clear = clear.glyph(ICON_TRASH).enabled(unused).detached();
+                    items.push(MenuNode::action(&clear));
+                }
+            }
+        }
+        add_to_menu(items);
+    });
+    page
+}
+
+/// Opens the account's menu. A dot on it says that changes can't be sent.
+fn account(tools: RowTools) -> Action {
+    let editor = tools.editor;
+    let held_up = editor.held_up().signal();
+    let label = create_memo(move || match held_up.get() {
+        true => "Account and settings, changes wait to be sent".to_owned(),
+        false => "Account and settings".to_owned(),
+    });
+    Action::new("file-tree.host-menu", label, move || {
+        editor.show_host_menu(PickAnchor::of_action(editor));
+    })
+    .glyph(ICON_CIRCLE_USER_ROUND)
+    .marked(held_up)
+    .pin(Pin::Icon)
+    .register()
+}
+
+/// Asks where to go: what was shown last, or any block by its name or what it says. One made there goes
+/// where New puts it.
+fn search(tools: RowTools) {
+    let RowTools { editor, tree, .. } = tools;
+    let place = match (tree.root(), tree.section()) {
+        (Some(_), None) => BlockParent::Block(editor.block_id()),
+        _ => BlockParent::Unfiled,
+    };
+    editor.pick_block(
+        BlockFilter {
+            purpose: PickPurpose::GoTo {
+                place,
+                recent: untrack(|| tree.recent()),
+            },
+            ..BlockFilter::default()
+        },
+        PickAnchor::Centre,
+        move |picked| {
+            editor.open(OpenRequest {
+                at: picked.at.clone(),
+                keyboard: true,
+                ..OpenRequest::of(picked.block_id, picked.block_type)
+            });
+            if picked.wants_a_name() {
+                editor.rename_block(picked.block_id, None);
+            }
+        },
+    );
 }
 
 /// How the container `row` lists its children, its settings and Delete.
@@ -114,7 +205,7 @@ fn container_menu(tools: RowTools, row: Memo<Option<Row>>) -> Vec<MenuNode> {
     .detached();
     vec![
         view_menu(
-            shown_as(arrangements, id, &Display::ALL)
+            shown_as(arrangements, id)
                 .chain([MenuNode::Separator])
                 .chain(sorted_by(arrangements, id)),
         ),
@@ -123,14 +214,10 @@ fn container_menu(tools: RowTools, row: Memo<Option<Row>>) -> Vec<MenuNode> {
     ]
 }
 
-/// The choices of `displays` by which page `id` shows its children.
-fn shown_as(
-    arrangements: Arrangements,
-    id: Uuid,
-    displays: &[Display],
-) -> impl Iterator<Item = MenuNode> {
+/// The choices of how page `id` shows its children.
+fn shown_as(arrangements: Arrangements, id: Uuid) -> impl Iterator<Item = MenuNode> {
     let now = arrangements.display(id);
-    displays.iter().map(move |&display| {
+    Display::ALL.into_iter().map(move |display| {
         let name = format!("file-tree.display.{}", display.named());
         let show = Action::new(name, display.label(), move || {
             arrangements.show_as(id, display)
@@ -156,68 +243,86 @@ fn view_menu(choices: impl Iterator<Item = MenuNode>) -> MenuNode {
     MenuNode::submenu("file-tree.view", "View", ICON_EYE, choices.collect())
 }
 
-/// What the files start with as the sidebar: their name, and what is done in them (`page_menu`).
+/// What Home starts with as the sidebar: the search and the account, and the way back to all of the
+/// files where it lists one container alone.
 #[component]
-pub(crate) fn SidebarHead(menu: Memo<Vec<MenuNode>>) -> NodeId {
+pub(crate) fn SidebarHead(tools: RowTools, account: Option<Action>) -> NodeId {
+    let zoomed = tools.tree.zoomed();
     view! {
-        <Frame padding={Padding::ZERO.left(PADDING)}>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                <ListItem grow=1.0>
-                    <Text style=TextStyle::HEADING overflow=Overflow::Ellipsis>"Files"</Text>
-                </ListItem>
-                <Toolbar
-                    label="Files tools"
-                    actions={menu}
-                    room=ToolbarRoom::Narrow
-                    test_prefix="file-tree.tools"
-                />
+        <Frame padding={Padding::all(PADDING).bottom(Space::None)}>
+            <List spacing=Space::None>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+                    <ListItem grow=1.0>
+                        <SearchButton
+                            label="Search"
+                            shortcut={Chord::ctrl(Key::K).label()}
+                            @test_id={"file-tree.search"}
+                            on_click={move || search(tools)}
+                        />
+                    </ListItem>
+                    {account.map(|account| view! {
+                        <Toolbar>||
+                            <Button action={account} icon_only=true @test_id={"file-tree.host-menu"} />
+                        </Toolbar>
+                    })}
+                </List>
+                <OrganizationName tools />
+                <Show value={move || zoomed.with(Option::is_some)}>
+                    <List direction=Direction::Horizontal spacing=Space::None>
+                        <Toolbar>||
+                            <Button
+                                label="All files"
+                                glyph=ICON_ARROW_LEFT
+                                @test_id={"file-tree.all-files"}
+                                on_click={move || zoomed.set(None)}
+                            />
+                        </Toolbar>
+                    </List>
+                </Show>
             </List>
         </Frame>
     }
 }
 
-/// What a page starts with: its filter and, at the top of the files, the account, in reach at once.
+/// The organization the files are of, where the account is in several.
 #[component]
-pub(crate) fn PageHead(tools: RowTools, label: Memo<String>, query: Signal<String>) -> NodeId {
-    let editor = tools.editor;
-    let account = tools.tree.root().is_none().then(|| {
-        Action::new("file-tree.host-menu", "Account and settings", move || {
-            editor.show_host_menu(PickAnchor::of_action(editor));
-        })
-        .glyph(ICON_CIRCLE_USER_ROUND)
-        .register()
-    });
+pub(crate) fn OrganizationName(tools: RowTools) -> DynamicSegment<ListItem> {
+    let among = tools.editor.organization_among().signal();
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-            <ListItem grow=1.0>
-                <FilterField label query />
-            </ListItem>
-            {account.map(|account| view! {
-                <Button action={account} icon_only=true @test_id={"file-tree.host-menu"} />
-            })}
-        </List>
+        <Show value={among}>|name: ReadSignal<String>|
+            <Frame padding={Padding::vertical(Space::Xs)}>
+                <Text style=TextStyle::CAPTION @test_id={"file-tree.organization"}>{name}</Text>
+            </Frame>
+        </Show>
     }
 }
 
+/// What a page ends with on a narrow dock: the search and New.
 #[component]
-fn FilterField(label: Memo<String>, query: Signal<String>) -> NodeId {
-    let field = NodeRef::new();
-    on_key(
-        KeyAt::Node(field),
-        KeyPhase::Capture,
-        KeyReveal::Focus,
-        move |event| {
-            let escaped = event
-                .press()
-                .is_some_and(|press| press.pressed && press.key == Key::Escape);
-            let clears = escaped && !query.with_untracked(String::is_empty);
-            if clears {
-                query.set(String::new());
-            }
-            clears
-        },
-    );
+pub(crate) fn PageFoot(tools: RowTools, new: Action) -> NodeId {
+    let offered = new.enabled();
+    let new = store(new);
     view! {
-        <SearchField @node_ref={&field} placeholder={label} @test_id={"file-tree.filter"} />
+        <Frame padding=PADDING>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                <Button
+                    icon_only=true
+                    label="Search"
+                    glyph=ICON_SEARCH
+                    @test_id={"file-tree.search"}
+                    on_click={move || search(tools)}
+                />
+                <Show value={offered}>||
+                    <ListItem grow=1.0>
+                        <Button
+                            action={Action::clone(&new.value())}
+                            role=ButtonRole::Primary
+                            wide=true
+                            @test_id={"file-tree.new"}
+                        />
+                    </ListItem>
+                </Show>
+            </List>
+        </Frame>
     }
 }

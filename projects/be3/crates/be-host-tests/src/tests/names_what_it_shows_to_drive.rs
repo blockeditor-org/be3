@@ -9,7 +9,7 @@ fn names_what_it_shows_to_drive() {
     // from their own menu.
     let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
-    let (x, y, width, height) = host.place("#file-tree.filter");
+    let (x, y, width, height) = host.place("#file-tree.search");
     assert!(
         x > 0.0 && y > 0.0 && width > 0.0 && height > 0.0,
         "the files' field is placed where it shows, at {x},{y} size {width}x{height}"

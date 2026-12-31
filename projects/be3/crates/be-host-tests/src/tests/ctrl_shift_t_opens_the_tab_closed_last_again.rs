@@ -30,7 +30,7 @@ fn ctrl_shift_t_opens_the_tab_closed_last_again() {
     host.type_text("!");
     host.wait("MultilineTextInput value=\"three!\" focused");
 
-    host.click("SearchInput \"Search files\"");
+    host.click("TreeItem \"Three\"");
     host.key("ctrl+shift+t");
     host.wait("Tab \"Two\" selected");
     host.type_text("two");

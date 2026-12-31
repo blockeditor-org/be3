@@ -19,6 +19,6 @@ fn lists_its_organizations_again_once_they_could_not_be() {
     server.refuse(None);
     host.click("Button \"Retry\"");
     // Listed, the dev workspace opens its organization.
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
     host.close();
 }

@@ -4,7 +4,7 @@ use be_sdk_beui::beui::ClipItem;
 use be_sdk_beui::beui::clipboard::Blocks;
 use be_sdk_beui::beui::icons::{
     ICON_CLIPBOARD_PASTE, ICON_COPY, ICON_FILE_PLUS_CORNER, ICON_FOLDER_OPEN, ICON_INFO,
-    ICON_LOG_OUT, ICON_PALETTE, ICON_PENCIL_LINE, ICON_ROTATE_CCW_CLOCK, ICON_SCISSORS,
+    ICON_LIST_TREE, ICON_LOG_OUT, ICON_PALETTE, ICON_PENCIL_LINE, ICON_ROTATE_CCW_CLOCK, ICON_SCISSORS,
     ICON_SETTINGS, ICON_SHARE_2, ICON_SQUARE_PLUS, ICON_TRASH, ICON_UNLINK,
 };
 use be_sdk_beui::beui::reactive::*;
@@ -20,8 +20,8 @@ use super::arrange::Arrangements;
 use super::history::History;
 use super::kinds::{HomeItems, OpensIn, TagsMenu};
 use super::rename::Renaming;
-use super::rows::{Inspection, Row, RowKey, Tree as FileTree, inspect, shell_view};
-use super::ui::{OpenWith, Picker, add_to_section, each_once, leavable, topmost};
+use super::rows::{Inspection, Row, RowKey, Section, Tree as FileTree, inspect, shell_view};
+use super::ui::{OpenWith, Picker, each_once, leavable, topmost};
 
 #[derive(Clone, Copy)]
 pub(crate) struct RowTools {
@@ -50,7 +50,7 @@ impl RowTools {
 
 /// Whether the row of `key` has a menu (`RowMenu`).
 pub(crate) fn has_menu(tree: FileTree, key: &RowKey) -> bool {
-    untrack(|| tree.find(key)).is_some_and(|shown| shown.id.is_some() || *key == RowKey::Unfiled)
+    untrack(|| tree.find(key)).is_some_and(|shown| !shown.flat && (shown.id.is_some() || *key == RowKey::Section(Section::Unfiled)))
 }
 
 /// The menu of the row of `key`: what can be done to it, or to all the rows selected where it is one
@@ -69,7 +69,7 @@ pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Children<MenuItem> {
         let key = key.clone();
         move || key.clone()
     });
-    if key == RowKey::Unfiled {
+    if key == RowKey::Section(Section::Unfiled) {
         return view! {
             <UnfiledMenu tools />
         };
@@ -90,7 +90,8 @@ pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Children<MenuItem> {
 /// Opens the page of the row's block, which lists what that holds: a folder's is what it opens as,
 /// a document opens as itself.
 #[component]
-fn PageItems(editor: Editor, row: Memo<Option<Row>>) -> Children<MenuItem> {
+fn PageItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
+    let RowTools { editor, tree, .. } = tools;
     let open = move |place: PagePlace| {
         if let Some(shown) = row.get_untracked() {
             open_page(editor, &shown, place, false);
@@ -117,7 +118,26 @@ fn PageItems(editor: Editor, row: Memo<Option<Row>>) -> Children<MenuItem> {
             @test_id={"file-tree.open-in-new-tab".to_owned()}
             on_click={move || open(PagePlace::Tab)}
         />
+        <Show value={move || container.get() && tree.sidebar()}>
+            <MenuItem
+                label="Show only this in sidebar"
+                glyph=ICON_LIST_TREE
+                @test_id={"file-tree.zoom".to_owned()}
+                on_click={move || tree.zoomed().set(row.get_untracked().and_then(|row| row.id))}
+            />
+        </Show>
     }
+}
+
+/// Opens the page of `section`.
+pub(crate) fn open_section(editor: Editor, section: Section, place: PagePlace, keyboard: bool) {
+    let (id, block_type) = section.block(editor);
+    editor.open(OpenRequest {
+        editor: Some(be_block::FILES_EDITOR),
+        page: Some(place),
+        keyboard,
+        ..OpenRequest::of(id, block_type)
+    });
 }
 
 /// Opens the page of `row`'s block, in the files' editor.
@@ -160,8 +180,16 @@ pub(crate) fn tab_of(editor: Editor, row: &Row) -> Option<OpenRequest> {
     })
 }
 
-/// Unfiled's own menu: the one thing to do with the whole section is to move what nothing uses to
-/// Recently Deleted. Nothing there is deleted automatically.
+pub(crate) const MOVE_UNUSED: &str = "Move unused to Recently deleted";
+
+/// Moves what is Unfiled and nothing uses to Recently deleted: nothing there goes by itself.
+pub(crate) fn move_unused(editor: Editor, tree: FileTree, history: History) {
+    let delete = |(id, kind)| editor.delete_block(id, kind, BlockParent::Unfiled);
+    let unused = untrack(|| tree.unused());
+    history.changed(unused.into_iter().map(delete).collect());
+}
+
+/// Unfiled's own menu.
 #[component]
 fn UnfiledMenu(tools: RowTools) -> Children<MenuItem> {
     let RowTools {
@@ -170,38 +198,15 @@ fn UnfiledMenu(tools: RowTools) -> Children<MenuItem> {
         history,
         ..
     } = tools;
-    // Unfiled's own rows alone: another row's change runs it not.
-    let outline = tree.outline();
-    let unused = create_memo(move || {
-        let inside: Vec<RowKey> = outline.with(|outline| {
-            outline
-                .iter()
-                .skip_while(|row| row.key != RowKey::Unfiled)
-                .skip(1)
-                .take_while(|row| row.depth > 0)
-                .filter(|row| row.id.is_some())
-                .map(|row| row.key.clone())
-                .collect()
-        });
-        inside
-            .iter()
-            .filter_map(|key| tree.find(key))
-            .filter(|row| row.unused && row.can_delete)
-            .filter_map(|row| Some((row.id?, row.block_type)))
-            .collect::<Vec<_>>()
-    });
+    let unused = create_memo(move || tree.unused());
     let none = move || unused.with(Vec::is_empty);
-    let move_unused = move || {
-        let delete = |(id, kind)| editor.delete_block(id, kind, BlockParent::Unfiled);
-        history.changed(unused.get_untracked().into_iter().map(delete).collect());
-    };
     Children::from([into_segment(view! {
         <MenuItem
-            label="Move unused to Recently Deleted"
+            label={MOVE_UNUSED}
             glyph=ICON_TRASH
             disabled={none}
             @test_id={"file-tree.unfiled.move-unused".to_owned()}
-            on_click={move_unused}
+            on_click={move || move_unused(editor, tree, history)}
         />
     })])
 }
@@ -243,7 +248,7 @@ fn SectionMenu(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
     let shown = move || row.get_untracked().and_then(|row| Some((row.id?, row)));
     let add = move || {
         if let Some((id, shown)) = shown() {
-            add_to_section(editor, picker, id, picker.row_anchor(&shown.key));
+            picker.open(editor, BlockParent::Block(id), [id].into_iter().collect(), picker.row_anchor(&shown.key));
         }
     };
     let rename = move || {
@@ -257,7 +262,7 @@ fn SectionMenu(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
         }
     };
     view! {
-        <PageItems editor row />
+        <PageItems tools row />
         <MenuItem
             label="Add"
             glyph=ICON_FILE_PLUS_CORNER
@@ -471,14 +476,14 @@ fn OpenItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
         {
             picker.open(
                 editor,
-                id,
+                BlockParent::Block(id),
                 [id].into_iter().collect(),
                 picker.row_anchor(&shown.key),
             );
         }
     };
     view! {
-        <PageItems editor row />
+        <PageItems tools row />
         <OpenWith editor={editor} row={row} />
         <MenuItem
             label="Add"

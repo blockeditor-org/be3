@@ -1,6 +1,5 @@
 use super::*;
 
-const FILES_BAR: &str = "#file-tree.tools.";
 const EDITORS_BAR: &str = "#dock.joined:2/editors.";
 
 #[test]
@@ -16,21 +15,6 @@ fn a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions() {
     host.key("Enter");
     host.wait("Tab \"Canvas\" selected");
     host.run(&["settle"]);
-    let new = format!("{FILES_BAR}pin.file-tree.new");
-    for pin in [&*new, &format!("{FILES_BAR}pin.")] {
-        assert_eq!(host.count(pin), 1, "the Files bar has the files' New alone");
-    }
-    host.click(&format!("{FILES_BAR}menu"));
-    let workspace = format!("{FILES_BAR}menu.file-tree.new-workspace");
-    host.wait(&workspace);
-    for item in ["rename", "palette", "details"] {
-        for of in ["", "child."] {
-            let entry = format!("{FILES_BAR}menu.{of}editor.{item}");
-            assert_eq!(host.count(&entry), 0, "the Files menu has no {item}");
-        }
-    }
-    host.key("Escape");
-    host.gone(&workspace);
     // The dev workspace is a local account's, which offers no Share.
     for action in ["undo", "redo"] {
         let canvas = format!("{EDITORS_BAR}pin.editor.{action} ");

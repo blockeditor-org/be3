@@ -12,9 +12,11 @@ const GRIP: &str = "#sheet.handle";
 pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
     let mut host = Host::start(settings, SIZE)?;
     host.signs_in(server)?;
+    host.run(&["tap", "TreeItem \"My files\""])?;
+    host.wait("#dock.menu")?;
     for (sheet, button) in [
         ("page's menu", "#dock.menu"),
-        ("new picker", "#dock.pin.child.file-tree.new"),
+        ("new picker", "#file-tree.new"),
     ] {
         let open: &[&str] = &["tap", button];
         host.twice(&format!("open the {sheet}"), open, Some(&[GRIP]), &[ABOVE])?;

@@ -449,22 +449,18 @@ impl Host {
         Ok(phrase)
     }
 
-    /// The button that does `action` for the files' page: on it, pinned in its dock's row, or in More, which
-    /// this opens.
+    /// The button that does `action` for the files' page: on it, or pinned in the bar over it. What Home makes
+    /// is in My files, by the plus of its row.
     fn files_button(&mut self, action: &str) -> Result<String, String> {
-        self.wait("#file-tree.filter")?;
+        self.wait("#file-tree.search")?;
         let on_page = format!("#file-tree.{action}");
         if self.shown(&format!("{on_page} "))? {
             return Ok(on_page);
         }
-        let phone = self.shown("#dock.switch")?;
-        let row = if phone { "#dock" } else { "#dock.files" };
-        let pinned = format!("{row}.pin.child.file-tree.{action}");
-        if self.shown(&format!("{pinned} "))? {
-            return Ok(pinned);
+        if action == "new" {
+            return self.row_button("TreeItem \"My files\"", ".add");
         }
-        self.click(&format!("{row}.menu"))?;
-        Ok(format!("{row}.menu.child.file-tree.{action}"))
+        Ok(format!("#dock.pin.child.file-tree.{action}"))
     }
 
     fn files_does(&mut self, action: &str) -> Result<(), String> {

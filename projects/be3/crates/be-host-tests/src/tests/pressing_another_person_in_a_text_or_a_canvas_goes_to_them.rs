@@ -33,8 +33,8 @@ fn pressing_another_person_in_a_text_or_a_canvas_goes_to_them() {
     other.run(&["settle"]);
     other.snapshot("pressing_another_person_on_a_phone_goes_to_them_in_a_text");
     other.click("#dock.back");
-    other.wait("#file-tree.filter");
-    other.wait_still("#file-tree.filter");
+    other.wait("#file-tree.search");
+    other.wait_still("#file-tree.search");
 
     add_to_my_files(&mut one, "Canvas");
     one.wait("#infinite-canvas.canvas");
