@@ -582,18 +582,26 @@ impl<S: ObjectStore> Peer<S> {
         let Some(root) = crate::peer::made_root(creation) else {
             return Ok(());
         };
-        let minted: Vec<Uuid> = creation.keys.keys.iter().map(|row| row.id).collect();
-        let unmade = (creation.block, Some(root), minted);
+        let kept = creation.kept();
+        let minted = creation.keys.keys.iter().map(|row| row.id);
+        let unmade = crate::refs::Unmade {
+            block: creation.block,
+            root: Some(root),
+            minted: minted.filter(|key| !kept.contains(key)).collect(),
+            kept,
+        };
         self.unmake(&unmade);
         Ok(self.refs.unmade_root(&unmade)?)
     }
 
     /// Lets go of the root and keys made with a block no server took, in memory.
-    fn unmake(&self, (block, root, minted): &crate::refs::Unmade) {
-        match root {
-            Some(root) => self.keys.forget_made(*block, *root, minted),
+    fn unmake(&self, unmade: &crate::refs::Unmade) {
+        let (block, minted) = (&unmade.block, &unmade.minted);
+        match unmade.root {
+            Some(root) => self.keys.forget_made(*block, root, minted),
             None => self.keys.set_unmade(minted.iter().copied()),
         }
+        self.keys.let_go(&unmade.kept);
         // Nothing is sealed under its keys any more: the block's key is the server's, read
         // again from its summary (`key_now`).
         let mut current = self.current.lock().unwrap();
@@ -1274,7 +1282,10 @@ impl<S: ObjectStore> Peer<S> {
         if as_made {
             return Ok(Some(creation));
         }
-        let (key, keys, unchecked) = self.new_keys(block, parent, creation.owner_only).await?;
+        let kept = (&self.keys, &creation.kept()[..]);
+        let (key, keys, unchecked) = self
+            .new_keys(block, parent, creation.owner_only, kept)
+            .await?;
         let vault = self.commits.vault();
         let root = crate::peer::made_root(&creation).ok_or(ClientError::Forged(block))?;
         let again = Creation {
@@ -1453,6 +1464,7 @@ impl<S: ObjectStore> Peer<S> {
                     return self.created_unheard(sequence, block).await;
                 }
                 let why = crate::refs::Aside::Refused(ErrorCode::BlockAlreadyExists);
+                let carried = !creation.kept().is_empty();
                 self.forget_made(&creation)?;
                 if let Ok(read) = self.read_keys(Some(vec![block])).await {
                     self.made_as(block, &read.served)?;
@@ -1462,7 +1474,7 @@ impl<S: ObjectStore> Peer<S> {
                 // answer is not needed here: failing, the block's next listing or summary reads
                 // it, and the creation is set aside either way.
                 let _ = self.server_summary(block).await;
-                Ok(match aside {
+                Ok(match aside || carried {
                     true => Drained::SetAside { block, why },
                     // Only opened, so nothing of this account's waits.
                     false => Drained::Created { block },
@@ -2223,15 +2235,23 @@ impl<S: ObjectStore> Peer<S> {
         let whole = goes.iter().filter(|gone| gone.whole).map(|gone| gone.block);
         let unmade: Vec<crate::refs::Unmade> = whole
             .map(|block| {
-                let root = self.refs.made_root(block).or_else(|| self.keys.root(block));
+                let creation = self.refs.creation(block);
+                let root = creation.as_ref().and_then(crate::peer::made_root);
+                let kept = creation.map(|made| made.kept()).unwrap_or_default();
                 let kinds = [KeyKind::Data, KeyKind::Scope].into_iter();
                 let made = kinds.flat_map(|kind| self.keys.keys_of(block, kind));
-                (block, root, made.map(|row| row.id).collect())
+                let made = made.map(|row| row.id).filter(|key| !kept.contains(key));
+                crate::refs::Unmade {
+                    block,
+                    root: root.or_else(|| self.keys.root(block)),
+                    minted: made.collect(),
+                    kept,
+                }
             })
             .collect();
         // Where one was to be made was kept for it alone, if access to that was lost.
         let places: HashSet<Uuid> = (unmade.iter())
-            .filter_map(|(block, ..)| self.refs.summary(*block)?.parent?.block())
+            .filter_map(|unmade| self.refs.summary(unmade.block)?.parent?.block())
             .filter_map(|place| self.refs.summary(place))
             .filter(|place| !place.access.can_know_exists())
             .map(|place| place.id)
@@ -2239,7 +2259,7 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.discard(&goes, &unmade)?;
         for unmade in &unmade {
             self.unmake(unmade);
-            self.gone(unmade.0);
+            self.gone(unmade.block);
         }
         // The discard is done, whatever becomes of these: left, they are only more than is needed.
         let _ = self.refs.forget(&places);

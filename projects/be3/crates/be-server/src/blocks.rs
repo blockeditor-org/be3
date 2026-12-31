@@ -1008,6 +1008,19 @@ impl ServerStore {
         .await
     }
 
+    /// Those of `blocks` the organization has.
+    pub async fn taken(
+        &self,
+        identity: Identity,
+        mut blocks: Vec<Uuid>,
+    ) -> Result<Vec<Uuid>, ServerError> {
+        self.with_graph(identity.organization, move |_, graph, _| {
+            blocks.retain(|block| graph.contains(*block));
+            Ok(blocks)
+        })
+        .await
+    }
+
     /// The summaries of the first of `blocks` that fit in `room` bytes (the first always does),
     /// and the objects of their heads but those `held`.
     pub async fn read_contents(
