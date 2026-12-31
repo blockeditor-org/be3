@@ -1,5 +1,5 @@
 use be_sdk_beui::Fit;
-use be_type_infinite_canvas::CanvasContent;
+use be_type_infinite_canvas::{Canvas, CanvasContent};
 
 use be_sdk_beui::Loaded;
 use be_sdk_beui::beui::NodeId;
@@ -89,7 +89,7 @@ impl be_sdk_beui::BeuiRoot for CanvasRoot {
     }
 
     async fn create_block(creation: Creation) -> Result<Uuid, String> {
-        Ok(creation.create(&CanvasContent::default()))
+        Ok(creation.create(&CanvasContent::new(&Canvas::with_entities([]))))
     }
 
     fn exporters() -> Vec<be_sdk_beui::Exporter> {

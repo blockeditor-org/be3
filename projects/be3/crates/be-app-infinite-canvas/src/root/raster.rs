@@ -638,9 +638,8 @@ fn ColorSection(state: CanvasState) -> NodeId {
             palette.len() >= MAX_RASTER_PALETTE_COLORS || palette.contains(&color.get())
         })
     });
-    let cannot_remove = create_memo(move || {
-        palette.with(|palette| palette.len() == 1 || !palette.contains(&color.get()))
-    });
+    let cannot_remove =
+        create_memo(move || palette.with(|palette| !palette.contains(&color.get())));
     view! {
         <Disclosure title="Colour" open={open}>
             <List spacing=Space::Sm>

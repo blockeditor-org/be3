@@ -39,6 +39,7 @@ fn a_number_that_is_none_reads_as_one() {
             stroke: vec![far; 3].into(),
             stroke_width: bad,
             opacity: bad,
+            line_height: if bad.is_nan() { 0.0 } else { bad },
             ..Entity::default()
         };
         let content = CanvasContent::new(&Canvas {
@@ -55,7 +56,9 @@ fn a_number_that_is_none_reads_as_one() {
             transform.rotation,
             shown.style.stroke_width,
             shown.style.opacity,
+            shown.text_style.line_height,
         ];
+        assert!(shown.text_style.line_height > 0.0);
         let edges = shown.edges().into_iter().flat_map(|at| [at.x, at.y]);
         assert!(
             numbers.into_iter().chain(edges).all(f32::is_finite),

@@ -36,7 +36,8 @@ not frozen (projects/be3/guides/frozen_formats.md). projects/be3/plans/deferred/
 ## The model
 
 `Canvas` holds `entities`, a `List<Entity>` in paint order, the dot grid, the
-last profile used and the raster palette. An `Entity` is one shape; its
+last profile used and the raster palette, which is written once, as the canvas is
+made (`Canvas::with_entities`). An `Entity` is one shape; its
 `shape` decides how the general fields read (`CanvasEntity`, from
 `CanvasReader`, is the plain form the editor passes around). Every part of the
 style is its own field, so concurrent restyles of different fields merge.
