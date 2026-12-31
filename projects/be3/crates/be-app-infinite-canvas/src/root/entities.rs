@@ -1489,8 +1489,20 @@ impl Entities {
         self.each_untracked(self.listed_untracked(self.touching(rect)))
     }
 
-    /// What lies wholly within `frame` of what holds that too, in the order it is drawn.
+    /// What lies wholly within `frame` of what holds that too, but what is locked, in the order it is
+    /// drawn.
     pub(crate) fn lying_in(&self, frame: Uuid) -> Vec<Uuid> {
+        let Some(framed) = self.get_untracked(frame) else {
+            return Vec::new();
+        };
+        let area = entity_bounds(&framed);
+        let mut within = self.lying_on(frame);
+        within.retain(|entity| !entity.is_locked() && area.contains_rect(entity_bounds(entity)));
+        within.iter().map(|entity| entity.id).collect()
+    }
+
+    /// What touches `frame` of what holds that too, in the order it is drawn.
+    pub(crate) fn lying_on(&self, frame: Uuid) -> Vec<CanvasEntity> {
         let Some(framed) = self.get_untracked(frame) else {
             return Vec::new();
         };
@@ -1505,11 +1517,9 @@ impl Entities {
             };
             drawn.filter_map(beside).filter(|id| *id != frame).collect()
         });
-        let within = |entity: &CanvasEntity| {
-            !entity.is_hidden() && !entity.is_locked() && area.contains_rect(entity_bounds(entity))
-        };
-        let beside = self.among_untracked(&beside).into_iter();
-        beside.filter(within).map(|entity| entity.id).collect()
+        let mut beside = self.among_untracked(&beside);
+        beside.retain(|entity| !entity.is_hidden());
+        beside
     }
 
     /// What the entities draw, the draft among them (`drawn_bounds`).

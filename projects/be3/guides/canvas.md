@@ -88,8 +88,8 @@ style is its own field, so concurrent restyles of different fields merge.
   from and what it was pasted as. It lands on top of what is
   held there. What is let go in the frame it was pressed in, as beside its own, over whose edge it
   hangs, stays in its own as long as it touches that. A drag outlines the frames that would hold what it carries. A new frame takes in
-  what lies wholly within it (`Entities::lying_in`) of what it is drawn in itself, and goes
-  where the lowest of that was. A member of a group stays in that, and the arrow keys and a resize
+  what lies wholly within it (`Entities::lying_in`) of what it is drawn in itself. While it is drawn it goes
+  below the lowest of what it touches there (`Entities::lying_on`), so it never covers that, and stays there. A member of a group stays in that, and the arrow keys and a resize
   change no holder. A copy goes beside what it is of, but into no group. Ungroup lets
   out what a frame holds. Resizing a frame leaves what it holds in place; among
   others that are resized with it, that goes along with its top left corner.
@@ -102,8 +102,8 @@ style is its own field, so concurrent restyles of different fields merge.
   embeds, the frames' names and the overlay are on the canvas itself, above all of it.
   A holder never scales what is in it, nor clips it.
 - A frame's background, outline and dots are drawn at the frame's own place in the order
-  (`FrameItem`), so they cover what is listed below it, which is neither picked nor erased
-  there (`FrameCovers`). Its dots are counted from its corner and go along with it, a node for each
+  (`FrameItem`), so they cover what is listed below it, which is neither picked, written in, painted on, bound to nor erased
+  there: whatever asks what is at a point asks `CanvasState::shown_at`, the topmost first. Its dots are counted from its corner and go along with it, a node for each
   square of them (`GridTileItem`) whether in view or not; past 400 squares, a frame of more than about 15,000
   units each way at the usual spacing, it has none until a view from farther away spaces them wider. A canvas with a frame
   has no dots outside.
@@ -306,7 +306,8 @@ like any other, so peers preview it from their replicas, as they do a resize.
 `root/export.rs` is the canvas's two exporters (projects/be3/guides/apps/editor.md,
 "Exporting"): `png` makes an image block and `svg` a plain file block, from
 `ImageExport` settings (scale, background, and the items: what was selected,
-what one selected frame holds, clipped to it, or none for the whole canvas). Of what lies on
+what one selected frame holds, clipped to it, or none for the whole canvas). Frames' backgrounds are
+drawn in their place among the rest, without their outlines, names and dots. Of what lies on
 such a frame without being in it, which the canvas shows there, the dialog says how much is
 left out. Each reads the
 canvas through a `CanvasReader`, the entities and the graph's labels without

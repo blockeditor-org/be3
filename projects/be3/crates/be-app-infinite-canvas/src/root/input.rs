@@ -58,20 +58,15 @@ impl CanvasState {
 
     pub(crate) fn live_child_at(&self, world: CanvasPoint) -> Option<Uuid> {
         let scale = self.scale();
-        self.entities
-            .near_untracked(WorldRect::from_points(world, world))
-            .into_iter()
-            .rev()
-            .find_map(|entity| {
-                (entity.shape == CanvasShape::Editor
-                    && !entity.is_hidden()
-                    && self.embeds(entity.id)
-                    && !self.shows_preview(entity.id)
-                    && embedded_side(&entity) * scale >= LEAST_EMBEDDED
-                    && direct_editor_layout(&entity)
-                        .is_some_and(|layout| layout.content.contains(world)))
-                .then_some(entity.id)
-            })
+        self.shown_at(world, 0.0).into_iter().find_map(|entity| {
+            (entity.shape == CanvasShape::Editor
+                && self.embeds(entity.id)
+                && !self.shows_preview(entity.id)
+                && embedded_side(&entity) * scale >= LEAST_EMBEDDED
+                && direct_editor_layout(&entity)
+                    .is_some_and(|layout| layout.content.contains(world)))
+            .then_some(entity.id)
+        })
     }
 
     pub(crate) fn press(&self, press: PointerPress) {
