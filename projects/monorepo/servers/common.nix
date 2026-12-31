@@ -1,5 +1,5 @@
 # What every server shares (projects/monorepo/guides/servers.md): `module`, which every configuration imports, `caddyAdmin`, and
-# `disk`, `gate` and `caddyfile`, which a server calls with what is its own.
+# `answers`, `disk`, `gate` and `caddyfile`, which a server calls with what is its own.
 {
   # Key-only SSH for the people and agents that run the servers, a firewall with nothing open but SSH (each server
   # opens what it serves), and Nix kept tidy.
@@ -79,6 +79,18 @@
   caddyAdmin = {
     RuntimeDirectory = "caddy";
     RuntimeDirectoryMode = "0700";
+  };
+
+  # What makes a service count as started only once it answers at `url`, however long it takes to bring its data up to
+  # date: a switch to one that stops instead, as when it refuses its data, fails, and is undone.
+  answers = pkgs: url: {
+    ExecStartPost = pkgs.writeShellScript "answers" ''
+      until ${pkgs.curl}/bin/curl -s -m 20 -o /dev/null ${url}; do
+        kill -0 "$MAINPID" || exit 1
+        sleep 1
+      done
+    '';
+    TimeoutStartSec = "30min";
   };
 
   # `file`, a server's Caddyfile, once the Caddy it runs takes it with the `variables` it reads as it is loaded
