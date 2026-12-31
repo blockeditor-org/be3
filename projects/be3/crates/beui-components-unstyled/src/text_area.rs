@@ -848,9 +848,9 @@ impl Surface {
                 .union(self.caret_in_window(range.end)?),
             (None, None) => return None,
         };
-        let view = self.clear_rect()?.expand(HANDLE_SLACK);
-        let clip = visible_rect(self.viewport.try_get()?)?.expand(HANDLE_SLACK);
-        let shown = carets.intersect(view).intersect(clip);
+        let view = self.clear_rect()?;
+        let view = view.intersect(visible_rect(self.viewport.try_get()?)?);
+        let shown = carets.intersect(view.expand(HANDLE_SLACK));
         shown
             .is_positive()
             .then(|| toolbar_anchor(shown, self.scale()))
@@ -1189,6 +1189,7 @@ fn tap(cx: &Context, press: PointerPress) {
         false => {
             cx.hide_toolbar();
             if !again && !cx.locked.get_untracked() && copied_lately() {
+                cx.state.ask_toolbar(None);
                 cx.ask.start(Duration::from_secs_f32(MULTI_CLICK_DELAY));
             }
         }
@@ -1399,22 +1400,17 @@ fn keep_toolbar_placed(cx: Context) {
         let (scroll, stood) = was.replace(now);
         let moved = stood.is_some() && now.1.is_some() && now.1 != stood;
         untrack(|| {
-            if scroll == now.0 && !moved {
-                return;
-            }
-            if state.toolbar_asked() {
+            if (scroll != now.0 || moved) && state.toolbar_asked() {
                 state.ask_toolbar(None);
-            } else if !cx.ask.running() {
-                return;
+                cx.ask.start(SCROLL_RESTS);
             }
-            cx.ask.start(SCROLL_RESTS);
         });
     });
     let content = state.content();
     create_effect(move || {
         content.track();
-        // Once what changed is laid out.
-        if untrack(|| state.toolbar()).is_some() {
+        // Once what changed is laid out, unless it waits for something already.
+        if untrack(|| state.toolbar_asked()) && !cx.ask.running() {
             cx.ask.start(Duration::ZERO);
         }
     });
@@ -1453,9 +1449,8 @@ fn paste(cx: &Context, pasted: ClipItem, on_image_paste: Callback<PickedFile>) {
             .collect();
         return insert_text(cx, &lines.join(" "));
     }
-    cx.state.set_caret_handle(false);
     cx.state.execute(EditorCommand::Paste(&fragment));
-    cx.state.reveal_cursor();
+    typed(cx);
 }
 
 const PASTED_IMAGE: &str = "Pasted Image.png";
@@ -1472,8 +1467,14 @@ fn insert_text(cx: &Context, text: &str) {
     if text.is_empty() {
         return;
     }
-    cx.state.set_caret_handle(false);
     cx.state.execute(EditorCommand::InsertText(text.as_bytes()));
+    typed(cx);
+}
+
+/// The person typed or pasted something.
+fn typed(cx: &Context) {
+    copy_used();
+    cx.state.set_caret_handle(false);
     cx.state.reveal_cursor();
 }
 
@@ -1481,7 +1482,7 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
     if cx.locked.get_untracked() {
         return;
     }
-    let typed = |text: &str| -> String {
+    let letters = |text: &str| -> String {
         text.chars()
             .filter(|letter| !letter.is_control() || (!cx.single_line && *letter == '\t'))
             .collect()
@@ -1490,17 +1491,16 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
         ImeEvent::Enabled => return,
         ImeEvent::Disabled | ImeEvent::FinishComposing => ImeCommand::FinishComposing,
         ImeEvent::SetComposingText(text) => {
-            let text = typed(text);
+            let text = letters(text);
             cx.state
                 .execute(EditorCommand::Ime(ImeCommand::SetComposingText(&text)));
-            cx.state.set_caret_handle(false);
-            cx.state.reveal_cursor();
+            typed(cx);
             return;
         }
         ImeEvent::CommitText(text) => {
             let mut lines = text.split('\n').peekable();
             while let Some(line) = lines.next() {
-                let line = typed(line);
+                let line = letters(line);
                 cx.state
                     .execute(EditorCommand::Ime(ImeCommand::CommitText(&line)));
                 if lines.peek().is_some() {
@@ -1514,20 +1514,18 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
                     }
                 }
             }
-            cx.state.set_caret_handle(false);
-            cx.state.reveal_cursor();
+            typed(cx);
             return;
         }
         ImeEvent::SetComposingRegion(range) => ImeCommand::SetComposingRegion(range.clone()),
         ImeEvent::ReplaceText { range, text } => {
-            let text = typed(text);
+            let text = letters(text);
             cx.state
                 .execute(EditorCommand::Ime(ImeCommand::ReplaceText {
                     range: range.clone(),
                     text: &text,
                 }));
-            cx.state.set_caret_handle(false);
-            cx.state.reveal_cursor();
+            typed(cx);
             return;
         }
         ImeEvent::DeleteSurrounding { before, after } => ImeCommand::DeleteSurrounding {
@@ -1544,6 +1542,10 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
 }
 
 fn field_key(cx: &Context, press: KeyPress) -> bool {
+    // One that shows hears Escape itself.
+    if press.pressed && press.key == Key::Escape {
+        cx.hide_toolbar();
+    }
     !cx.disabled.get_untracked()
         && !keys::leaves_on_tab(cx, press)
         && (cx.completion_key(press) || keys::key(cx, press))
@@ -1904,7 +1906,7 @@ pub fn TextArea(
             None
         }),
         ask: create_timer(move || {
-            if untrack(|| state.toolbar_asked()) || copied_lately() {
+            if untrack(|| state.toolbar_asked()) {
                 state.layout().get_untracked().show_toolbar();
             }
             None

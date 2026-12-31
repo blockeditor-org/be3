@@ -330,7 +330,6 @@ impl TextAreaState {
         self.sync();
         if revision() != before {
             self.hide_toolbar();
-            copy_used();
         }
     }
 

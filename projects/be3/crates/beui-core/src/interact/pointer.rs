@@ -224,7 +224,7 @@ struct Session {
     predicted: Option<Pos2>,
     time: Instant,
     dragged: bool,
-    /// Whether an owner took it as a finger held still.
+    /// Whether an owner took it as a finger held still, and not on a caret's handle.
     held: bool,
     axis: Option<Direction>,
     drag_target: Option<NodeId>,
@@ -1313,7 +1313,6 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                 }
             }
             if session.kind.settles
-                && !session.dragged
                 && !cancelled
                 && doc.input().focused() == focused
                 // The focus stays where it moved since the press began, which presses what it
@@ -1324,15 +1323,12 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                 // What it pressed may have gone since it went down.
                 && target.is_none_or(|target| doc.contains(target))
             {
-                doc.press_focus(target);
-            }
-            // Typing starts where a finger was held on, dragged on or not.
-            if session.held
-                && session.dragged
-                && !cancelled
-                && let Some(Some(target)) = session.focus
-            {
-                doc.press_typed(target);
+                match target {
+                    _ if !session.dragged => doc.press_focus(target),
+                    // Typing starts where a finger was held, dragged on or not.
+                    Some(target) if session.held => doc.press_typed(target),
+                    _ => {}
+                }
             }
             if let Some((outside, triggered)) = session.outside.take()
                 && !session.dragged
@@ -1452,6 +1448,7 @@ fn keeps_hold(doc: &Document, rects: &Rects, id: NodeId, origin: Pos2) -> bool {
 fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     let session = &doc.pointers.sessions[index];
     let (origin, pos, window) = (session.origin, session.pos, session.window);
+    let pressed = origin - session.shift;
     let keeper = session
         .owners
         .iter()
@@ -1470,6 +1467,8 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     if keeper.is_none() && secondary.is_empty() {
         return;
     }
+    let on_text = keeper
+        .is_some_and(|keeper| !crate::base::text::handle_under(doc, frame.rects, keeper, origin));
     let lost: Vec<NodeId> = session
         .owners
         .iter()
@@ -1481,7 +1480,7 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
         session.claimed = true;
         session.owners = keeper.into_iter().collect();
         session.cancelled = keeper.is_none();
-        session.held = keeper.is_some();
+        session.held = on_text;
     }
     let outside = doc.pointers.sessions[index].outside.take();
     with_session(doc, index, |doc, session| {
@@ -1504,7 +1503,7 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     match keeper {
         Some(keeper) => {
             if let Some((outside, triggered)) = outside {
-                doc.pressed_outside(frame.rects, &outside, &triggered, window, origin, true);
+                doc.pressed_outside(frame.rects, &outside, &triggered, window, pressed, true);
             }
             held(doc, keeper, PointerButton::Primary);
         }
