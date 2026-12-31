@@ -89,7 +89,7 @@ impl Snapshot {
     /// Whether lines are hidden under `line`.
     pub fn collapsed(&self, line: usize) -> bool {
         let mut folds = self.folds.iter();
-        folds.any(|fold| fold.line == line && !fold.revealed)
+        folds.any(|fold| fold.line == line)
     }
 }
 

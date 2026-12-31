@@ -199,8 +199,14 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     let line = create_memo(move || line.get());
     let model = row_model(cx, line, false);
     let gutter = create_memo(move || Some(cx.gutter.get()));
-    let block = create_memo(move || model.row.get().block);
     let renders = cx.block.is_some();
+    let block = create_memo(move || model.row.get().block.filter(|_| renders));
+    let stands = create_memo(move || block.get().is_some());
+    // The least a block takes, as a line of text would.
+    let least = create_memo(move || Extent {
+        min: Some(cx.row_estimate()),
+        ..Extent::INTRINSIC
+    });
     let block_ref = NodeRef::new();
     let row = NodeRef::new();
     let text = GeometryCell::default();
@@ -222,33 +228,47 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     let width = create_signal(0.0_f32);
     let lines = view! {
         <List spacing=0.0>
-            // Laid out while it is hidden, so what an input method composes in it goes on.
+            // Laid out while it is hidden, so what an input method composes in it goes on. Over a
+            // block it takes no room, so nothing moves as it shows.
             <Frame
-                height={move || match model.hidden.get() {
+                height={move || match stands.get() {
                     true => Extent::px(0.0),
                     false => Extent::INTRINSIC,
                 }}
                 clip={model.hidden}
+                raised={model.over}
                 opacity={move || match model.hidden.get() {
                     true => 0.0,
                     false => 1.0,
                 }}
             >
-                <RowText
-                    cx
-                    model
-                    text
-                    wrap=true
-                    on_laid={move |laid: Vec2| width.set(laid.x)}
-                />
+                <List spacing=0.0>
+                    <Layers>
+                        <Show value={model.over}>
+                            // Has what is pressed there, over what lies beneath.
+                            <Interactive>
+                                {match cx.over_block {
+                                    Some(face) => face.call(),
+                                    None => view! {
+                                        <Frame />
+                                    },
+                                }}
+                            </Interactive>
+                        </Show>
+                        <RowText
+                            cx
+                            model
+                            text
+                            wrap=true
+                            on_laid={move |laid: Vec2| width.set(laid.x)}
+                        />
+                    </Layers>
+                </List>
             </Frame>
-            <Dynamic
-                value={move || block.get().filter(|_| renders)}
-                fallback=()
-            >|index: usize| {
+            <Dynamic value={block} fallback=()>|index: usize| {
                 let render = cx.block.expect("a block is only shown when the area renders them");
                 view! {
-                    <Frame @node_ref=&block_ref>
+                    <Frame @node_ref=&block_ref height=least>
                         <BlockItem cx model index content={render.call(index)} />
                     </Frame>
                 }
@@ -273,7 +293,7 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
             .map_or(1.0, |items| items.opacity(model.line.get()))
     });
     view! {
-        <Frame @node_ref=&row opacity>
+        <Frame @node_ref=&row opacity raised={model.over}>
             <List direction=beui_view::types::Direction::Horizontal spacing=0.0>
                 <Show value={move || cx.gutter.get() > 0.0}>
                     <Frame width=gutter>
@@ -498,6 +518,8 @@ pub(super) struct RowModel {
     pub cursors: Memo<LineCursors>,
     /// What stands in place of the line's text (`Row::block`) hides it.
     pub hidden: Memo<bool>,
+    /// The line's text shows over what stands in its place.
+    pub over: Memo<bool>,
 }
 
 impl RowModel {
@@ -594,12 +616,17 @@ fn row_model(cx: Context, line: Memo<usize>, names_block: bool) -> RowModel {
         let within = cursors.with(|cursors| cursors.within(len));
         cx.block.is_some() && !(within && placed.get() && (cx.focused.get() || find.get()))
     });
+    let over = create_memo(move || {
+        let stands = cx.block.is_some() && row.with(|row| row.block.is_some());
+        stands && !hidden.get()
+    });
     RowModel {
         row: row.read_only(),
         line,
         start: start.read_only(),
         cursors,
         hidden,
+        over,
     }
 }
 

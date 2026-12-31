@@ -96,9 +96,10 @@ pub struct TextWidget {
     pub icon: Option<beui_view::types::icons::Glyph>,
     pub italic: bool,
     pub broken: bool,
-    /// Stands in place of its line, whose text shows above it only while the caret is in it, rather
-    /// than in the line, in place of its bytes. The area's `block` draws it, which sizes itself in
-    /// the room its line has. In a code block the line stays as it is written.
+    /// Stands in place of its line, whose text shows over it while the caret is in it, rather than in
+    /// the line, in place of its bytes. The area's `block` draws it, which sizes itself in the room
+    /// its line has, and that alone is how high the line is. In a code block the line stays as it
+    /// is written.
     pub block: bool,
 }
 

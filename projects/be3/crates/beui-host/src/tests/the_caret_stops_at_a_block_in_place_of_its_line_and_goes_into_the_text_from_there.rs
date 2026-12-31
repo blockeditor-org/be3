@@ -43,26 +43,27 @@ fn the_caret_stops_at_a_block_in_place_of_its_line_and_goes_into_the_text_from_t
     let selected = std::slice::from_ref(&line);
     let press = |text: &mut TouchedText, key: Key| {
         text.harness.key(key, Modifiers::NONE);
-        (text.state.selection_ranges(), room(text) > hidden + 15.0)
+        assert_eq!(room(text), hidden, "no line shifts");
+        text.state.selection_ranges()
     };
     text.harness.key(Key::ArrowRight, Modifiers::NONE);
     text.harness.key(Key::ArrowRight, Modifiers::NONE);
-    let stops = (selected.to_vec(), false);
+    let stops = selected.to_vec();
     assert_eq!(press(&mut text, Key::ArrowDown), stops);
     let below = press(&mut text, Key::ArrowDown);
-    assert_eq!(below, (vec![22..22], false), "on past it, in its column");
+    assert_eq!(below, [22..22], "on past it, in its column");
     assert_eq!(press(&mut text, Key::ArrowUp), stops, "and back");
-    assert_eq!(press(&mut text, Key::ArrowUp), (vec![2..2], false));
+    assert_eq!(press(&mut text, Key::ArrowUp), [2..2]);
 
     text.harness.key(Key::End, Modifiers::NONE);
     assert_eq!(press(&mut text, Key::ArrowRight), stops);
-    let at_the_end = (vec![line.end..line.end], true);
+    let at_the_end = vec![line.end..line.end];
     assert_eq!(press(&mut text, Key::ArrowRight), at_the_end);
-    assert_eq!(press(&mut text, Key::ArrowRight), (vec![19..19], false));
+    assert_eq!(press(&mut text, Key::ArrowRight), [19..19]);
     assert_eq!(press(&mut text, Key::ArrowLeft), stops);
-    let at_the_start = (vec![line.start..line.start], true);
+    let at_the_start = vec![line.start..line.start];
     assert_eq!(press(&mut text, Key::ArrowLeft), at_the_start);
-    assert_eq!(press(&mut text, Key::ArrowLeft), (vec![5..5], false));
+    assert_eq!(press(&mut text, Key::ArrowLeft), [5..5]);
 
     let on_block = text.harness.rect(block.get()).center();
     text.harness.click(on_block);

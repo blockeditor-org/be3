@@ -24,7 +24,7 @@ fn block_on(state: TextAreaState, widgets: &[TextWidget], line: usize) -> Option
 }
 
 /// The widget standing in place of the line that alone is selected.
-pub(super) fn selected_block(state: TextAreaState, widgets: &[TextWidget]) -> Option<usize> {
+pub(crate) fn selected_block(state: TextAreaState, widgets: &[TextWidget]) -> Option<usize> {
     let selected = state.selection_ranges().into_iter().next()?;
     let alone = state.line_selection(selected.start) == Some(LineSelection::Alone);
     let line = state.with_snapshot(|snapshot| snapshot.lines.line_of(selected.start));
@@ -47,8 +47,7 @@ impl Surface {
         let held = self.held.value();
         let rows = held.rows.borrow();
         let revealed = rows.iter().filter(|(_, entry)| {
-            let model = entry.model;
-            model.row.with_untracked(|row| row.block.is_some()) && !model.hidden.get_untracked()
+            entry.model.over.get_untracked()
         });
         revealed.map(|(line, _)| *line).collect()
     }

@@ -5,11 +5,14 @@ use beui_text_editor_core::{CopyMode, EditorCommand};
 use crate::ContextMenu;
 use crate::MenuItem;
 use crate::TextAreaState;
+use crate::TextWidget;
+use crate::text_area::selected_block;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum MenuAction {
+    Open,
     Copy,
     Cut,
     Paste,
@@ -19,6 +22,7 @@ enum MenuAction {
 impl MenuAction {
     fn label(self) -> &'static str {
         match self {
+            MenuAction::Open => "Open",
             MenuAction::Copy => "Copy",
             MenuAction::Cut => "Cut",
             MenuAction::Paste => "Paste",
@@ -27,8 +31,9 @@ impl MenuAction {
     }
 }
 
-/// The context menu of the text `state` holds: a `ContextMenu` whose items copy, cut, paste and
-/// select all, and whose toolbar is where the text asks for one; place the menu's popup with
+/// The context menu of the text `state` holds: a `ContextMenu` whose items open the one of its
+/// `widgets` that stands in place of the selected line, for `on_widget_open` to do, copy, cut, paste
+/// and select all, and whose toolbar is where the text asks for one; place the menu's popup with
 /// `SheetWhen::Never`, as a sheet would cover the text.
 #[component]
 pub fn TextContextMenu(
@@ -36,12 +41,22 @@ pub fn TextContextMenu(
     #[prop(default = false)] masked: Prop<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] read_only: Prop<bool>,
+    #[prop(default = Vec::new())] widgets: Prop<Vec<TextWidget>>,
+    on_widget_open: Callback<usize>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let off = disabled.memo();
     let cursors = state.cursors();
     let toolbar_at = create_memo(move || state.toolbar().filter(|_| !off.get()));
     let content_changed = state.content();
+    let widgets = widgets.memo();
+    let opens = create_memo(move || {
+        cursors.track();
+        content_changed.track();
+        let opens = |block: &usize| widgets.with(|widgets| !widgets[*block].broken);
+        let block = widgets.with(|widgets| selected_block(state, widgets));
+        block.filter(|_| !on_widget_open.is_empty()).filter(opens)
+    });
     let actions = create_memo(move || {
         cursors.track();
         content_changed.track();
@@ -51,10 +66,12 @@ pub fn TextContextMenu(
         let copies = selected && !masked.get();
         let edits = !read_only.get();
         [
+            (MenuAction::Open, opens.get().is_some()),
             (MenuAction::Copy, copies),
             (MenuAction::Cut, copies && edits),
             (MenuAction::Paste, edits),
-            (MenuAction::SelectAll, !ranges.contains(&all)),
+            // A block's own are as many as a phone has room for.
+            (MenuAction::SelectAll, opens.get().is_none() && !ranges.contains(&all)),
         ]
         .into_iter()
         .filter_map(|(action, shown)| shown.then_some(action))
@@ -71,7 +88,11 @@ pub fn TextContextMenu(
                         label={action.label().to_owned()}
                         on_click={move || {
                             state.focus();
-                            run(&state, action);
+                            run(&state, action, || {
+                                if let Some(block) = opens.get_untracked() {
+                                    on_widget_open.call(block);
+                                }
+                            });
                         }}
                     />
                 </ForEach>
@@ -82,8 +103,9 @@ pub fn TextContextMenu(
     }
 }
 
-fn run(state: &TextAreaState, action: MenuAction) {
+fn run(state: &TextAreaState, action: MenuAction, open: impl FnOnce()) {
     match action {
+        MenuAction::Open => open(),
         MenuAction::Copy | MenuAction::Cut => {
             let mode = match action {
                 MenuAction::Cut => CopyMode::Cut,

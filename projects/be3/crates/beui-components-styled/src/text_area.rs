@@ -108,9 +108,10 @@ pub fn TextArea(
     let surface = NodeRef::new();
     api.fill(TextAreaSurfaceApi(surface));
     let block = block.unwrap_or_else(blank_widget);
+    let widgets = widgets.memo();
     let selected_widget = selected_widget.unwrap_or_else(blank_widget);
     view! {
-        <unstyled::TextContextMenu state={state} disabled read_only>||
+        <unstyled::TextContextMenu state={state} disabled read_only widgets on_widget_open>||
             <TextMenuParts grow=1.0>
                 <unstyled::TextArea
                     @node_ref=&surface
@@ -153,6 +154,9 @@ pub fn TextArea(
                         >
                             {words}
                         </Frame>
+                    }}
+                    over_block={|| view! {
+                        <Frame fill=ColorRole::Background />
                     }}
                     landing={|| view! {
                         <Frame height={Size::Custom(Stroke::Focus.px())} fill=ColorRole::Accent />

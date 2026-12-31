@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use super::*;
 
+mod a_caret_put_in_a_collapsed_section_opens_it_for_good;
+mod left_and_right_arrows_skip_past_a_collapsed_section;
 mod a_delete_to_the_lines_edge_takes_only_the_break_when_already_there;
 mod a_file_replaced_whole_changes_between_characters;
 mod a_file_replaced_whole_keeps_the_cursor_between_two_changes;
@@ -22,7 +24,6 @@ mod changes_since_a_revision_are_told_apart;
 mod changes_tell_what_random_edits_left_as_it_was;
 mod code_over_several_lines_is_coloured_by_what_it_goes_on_from;
 mod collapse_and_uncollapse_affect_touched_lines;
-mod collapsed_section_reveals_temporarily_around_the_cursor;
 mod colours_after_edits_far_apart_match_those_of_a_new_text;
 mod core;
 mod ctrl_d;
@@ -113,7 +114,6 @@ mod rich_text_typing_continues_the_format_before_the_caret;
 mod rich_text_undo_and_redo_bring_formatting_back;
 mod rich_text_undo_and_redo_restore_every_random_edit;
 mod rich_text_undoing_a_join_brings_back_both_lines_blocks;
-mod right_arrow_opens_a_collapsed_line;
 mod rust_syn_hl;
 mod select_up_after_moving_down_starts_from_the_current_column;
 mod several_selected_items_move_whole_past_whole_neighbours;
@@ -263,10 +263,7 @@ impl EditorTester {
     /// The lines whose fold hides what is under them.
     fn folded(&self) -> Vec<usize> {
         let folds = self.editor.folds().into_iter();
-        folds
-            .filter(|fold| !fold.revealed)
-            .map(|fold| fold.line)
-            .collect()
+        folds.map(|fold| fold.line).collect()
     }
 
     fn bytes(&self) -> Vec<u8> {

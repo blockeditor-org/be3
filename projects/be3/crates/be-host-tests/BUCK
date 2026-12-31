@@ -332,7 +332,7 @@ APPS = {
     "on_a_phone_a_block_put_in_a_text_is_there_after_a_back_right_away": ["infinite-canvas", "text"],
     "on_a_phone_a_button_on_a_texts_tool_bar_leaves_the_keyboard_open": ["text"],
     "on_a_phone_a_canvas_and_its_bars_are_below_what_is_said_of_it": ["infinite-canvas", "text"],
-    "on_a_phone_a_canvas_in_a_text_opens_from_its_open_button": ["infinite-canvas", "text"],
+    "on_a_phone_a_canvas_in_a_text_opens_from_the_toolbar": ["infinite-canvas", "text"],
     "on_a_phone_a_canvas_whose_edits_were_lost_says_so_over_its_page": ["infinite-canvas"],
     "on_a_phone_a_closed_texts_picture_goes_with_its_tab": ["text"],
     "on_a_phone_a_demos_dock_tabs_are_tabs_of_the_workspace": ["example-beui-gallery"],
