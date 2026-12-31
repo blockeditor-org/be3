@@ -155,6 +155,14 @@ pub mod types {
         pub content: Loaded,
     }
 
+    /// An edit a device sealed by itself, on what it had then (`with_edits`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SealedEdit {
+        pub before: Loaded,
+        pub after: Loaded,
+    }
+
     /// What a replica's local edits through `through`, from the last one
     /// carried before them, became as it carried them onto the positions its
     /// content has now: an operation of the block's type, or nothing.
@@ -676,6 +684,7 @@ pub mod replicas {
     use super::types::Failure;
     use super::types::Loaded;
     use super::types::LoadedCommit;
+    use super::types::SealedEdit;
     use super::types::Merged;
     use super::types::MergedParts;
     use super::types::PlainFile;
@@ -890,6 +899,14 @@ pub mod replicas {
             journal: be_block_protocol::Journal,
             held: u64,
             commits: Vec<LoadedCommit>,
+            organization: uuid::Uuid,
+        ) -> Result<Written, Failure>;
+        /// `content` with each of `edits` merged into it in turn, for the base of a merge whose
+        /// two sides hold those edits: it fails where one of them doesn't merge cleanly.
+        async fn with_edits(
+            content_type: uuid::Uuid,
+            content: Option<Loaded>,
+            edits: Vec<SealedEdit>,
             organization: uuid::Uuid,
         ) -> Result<Written, Failure>;
         /// A side that is none is the type's default.
