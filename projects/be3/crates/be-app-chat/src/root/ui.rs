@@ -1428,7 +1428,7 @@ fn MessageRow(
                             spacing=Space::Sm
                             wrap=true
                         >
-                            <Text weight=Weight::Bold>{author}</Text>
+                            <Text weight=Weight::Semibold>{author}</Text>
                             <Show value={name_unverified}>
                                 <Text
                                     style=TextStyle::CAPTION

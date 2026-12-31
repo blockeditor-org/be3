@@ -660,8 +660,8 @@ fn TreeRow(
                             false => TextColor::Default,
                         }}
                         weight={move || match row.with(|row| row.as_ref().is_some_and(|row| row.section || row.unread > 0)) {
-                            true => Weight::Bold,
-                            false => Weight::Normal,
+                            true => Weight::Semibold,
+                            false => Weight::Regular,
                         }}
                         overflow=Overflow::Ellipsis
                     >
@@ -762,7 +762,7 @@ fn SectionRow(
         <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
             <ListItem grow=1.0>
                 <List spacing=Space::None>
-                    <Text weight=Weight::Bold overflow=Overflow::Ellipsis>
+                    <Text weight=Weight::Semibold overflow=Overflow::Ellipsis>
                         {before}
                         <Mark>{hit}</Mark>
                         {after}
