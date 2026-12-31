@@ -1,7 +1,8 @@
 use std::time::Duration;
 
-use be_sdk_beui::BlockParent;
 use be_sdk_beui::beui::TouchPhase;
+use be_sdk_beui::shell::Shell;
+use be_sdk_beui::{BlockParent, Focus};
 
 use super::*;
 
@@ -79,4 +80,14 @@ fn rows_are_selected_by_touch_and_acted_on_from_the_bar_beneath_them() {
         .key(be_sdk_beui::beui::Key::Escape, Modifiers::NONE);
     fixture.settle();
     assert!(!fixture.test.shown(bar), "Escape stops too");
+
+    hold(&mut fixture, first);
+    tap(&mut fixture, third);
+    assert!(fixture.says("2 selected"));
+    Shell::of(fixture.test.editor()).report_focus(Focus {
+        block_id: Some(second),
+        ..Focus::default()
+    });
+    fixture.settle();
+    assert!(!fixture.test.shown(bar), "as does another file opening");
 }

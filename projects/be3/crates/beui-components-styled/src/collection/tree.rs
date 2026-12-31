@@ -129,7 +129,7 @@ fn metrics(size: TreeSize) -> Metrics {
 #[component]
 pub fn CollectionTree<K>(
     keys: Prop<Vec<K>>,
-    #[prop(default = Func::new(|_| 0))] depth: Func<K, usize>,
+    depth: Func<K, usize>,
     ancestors: Option<Func<K, Vec<K>>>,
     size: Option<Prop<TreeSize>>,
     #[prop(default = Space::None)] padding: Prop<Space>,

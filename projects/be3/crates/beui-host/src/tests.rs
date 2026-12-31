@@ -1274,7 +1274,7 @@ mod enter_in_a_single_line_text_area_submits_rather_than_breaking_the_line;
 mod enter_lifts_a_source_whose_own_keys_turn_it_down;
 mod enter_on_an_inspector_row_selects_it_without_collapsing_it;
 mod enter_toggles_the_focused_checkbox;
-mod escape_and_back_end_a_rename_before_what_a_finger_selected;
+mod escape_and_back_end_a_rename_before_selecting_with_a_finger;
 mod escape_and_ctrl_f_work_wherever_the_focus_is_in_the_find_bar;
 mod escape_back_and_a_press_outside_all_reach_a_layers_back_handler;
 mod escape_cancels_a_dock_switch_even_from_a_focused_program;
@@ -1474,6 +1474,7 @@ mod select_all_around_a_scroll_copies_the_texts_far_out_of_its_view;
 mod select_all_in_a_selectable_virtual_list_copies_every_row_without_building_them;
 mod selecting_a_leaf_item_in_a_nested_context_menu_closes_the_whole_menu_stack;
 mod selecting_a_node_lists_its_properties_in_the_inspector;
+mod selecting_with_a_finger_ends_with_its_bar_and_outlives_a_change_of_arrangement;
 mod setting_a_scroll_offset_during_a_fling_stops_the_fling;
 mod setting_the_bound_value_of_a_text_input_shows_it;
 mod several_items_of_a_collection_are_selected_and_dragged_together;
@@ -1665,7 +1666,6 @@ mod walking_a_long_menu_with_keys_under_a_resting_pointer_leaves_the_focus_to_th
 mod walking_a_search_list_with_keys_under_a_resting_pointer_leaves_the_highlight_to_the_keys;
 mod web_codes_and_typed_characters_name_the_same_keys;
 mod what_a_collection_does_not_show_stays_selected_with_the_rest;
-mod what_a_finger_selected_ends_with_its_bar_and_outlives_a_change_of_arrangement;
 mod what_a_frame_left_as_it_was_is_not_drawn_anew_at_another_scale;
 mod what_a_node_removed_during_layout_changes_is_laid_out_in_the_same_frame;
 mod what_a_pane_showed_stays_for_no_more_than_a_moment_however_many_tabs_go_by;
@@ -5202,7 +5202,7 @@ impl LongTree {
                     })))}
                     drag={|keys: Vec<usize>| Some(crate::drag::Carry::new(keys))}
                 >||
-                    <CollectionTree
+                    <CollectionTree depth={|_| 0}
                         keys={(0..Self::ROWS).collect::<Vec<_>>()}
                         entry_test_id={|key: usize| format!("row.{key}")}
                     >|row: CollectionEntryHandle<usize>|

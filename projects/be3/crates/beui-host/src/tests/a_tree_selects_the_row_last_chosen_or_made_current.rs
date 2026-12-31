@@ -22,7 +22,7 @@ fn a_tree_selects_the_row_last_chosen_or_made_current() {
                     clicks.update(|clicks| clicks.push((key, count)));
                 }}
             >||
-                <CollectionTree
+                <CollectionTree depth={|_| 0}
                     keys={vec![0usize, 1, 2]}
                     entry_test_id={|key: usize| format!("tree.{key}")}
                 >|row: CollectionEntryHandle<usize>|

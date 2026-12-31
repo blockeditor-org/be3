@@ -14,7 +14,7 @@ fn built_of(rows: usize) -> [usize; 2] {
                     ..CollectionItem::default()
                 }}
             >||
-                <CollectionTree
+                <CollectionTree depth={|_| 0}
                     keys={(0..rows).collect::<Vec<_>>()}
                     entry_test_id={|key: usize| format!("row.{key}")}
                 >|row: CollectionEntryHandle<usize>| {

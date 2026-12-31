@@ -144,9 +144,24 @@ struct Layout<K: 'static> {
     last: Func<Vec<K>, RowDrop<K>>,
     shown: Memo<Option<K>>,
     key_press: Func<(K, KeyPress), bool>,
-    depth: Option<Func<K, usize>>,
-    on_expand: Option<Callback<(K, bool)>>,
+    beneath: Option<Beneath<K>>,
 }
+
+/// What a tree's entries have beyond those of the others.
+struct Beneath<K: 'static> {
+    /// How many others an entry is beneath.
+    depth: Func<K, usize>,
+    /// Expands and collapses entries.
+    on_expand: Callback<(K, bool)>,
+}
+
+impl<K> Clone for Beneath<K> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<K> Copy for Beneath<K> {}
 
 /// What the arrangement shown gives the root and its entries.
 struct Arrangement<K: 'static> {
@@ -168,10 +183,7 @@ struct Arrangement<K: 'static> {
     visited: Memo<bool>,
     parting: Option<Parting<K>>,
     key_press: Func<(K, KeyPress), bool>,
-    /// How many others an entry is beneath, in a tree.
-    depth: Option<Func<K, usize>>,
-    /// Expands and collapses entries, in a tree.
-    on_expand: Option<Callback<(K, bool)>>,
+    beneath: Option<Beneath<K>>,
 }
 
 impl<K> Clone for Arrangement<K> {
@@ -216,8 +228,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             last,
             shown,
             key_press,
-            depth,
-            on_expand,
+            beneath,
         } = layout;
         let (list, virtual_list) = (NodeRef::new(), NodeRef::new());
         let drops = self.drops.with(Vec::clone);
@@ -261,8 +272,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             visited: create_memo(move || over.is_some_and(|over| over.with(Option::is_some))),
             parting,
             key_press,
-            depth,
-            on_expand,
+            beneath,
         };
         arranged.set(Some(arrangement));
         on_cleanup(move || {
@@ -272,7 +282,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             }
         });
         roving.listen_pastes(list, self.pastes, self.on_paste);
-        let role = match on_expand {
+        let role = match beneath {
             Some(_) => Role::Tree,
             None => Role::ListBox,
         };
@@ -375,7 +385,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             false if adding => self.open(key, clicks, true),
             true if held.shift => {
                 self.focus(key.clone());
-                let from = self.range.get_untracked().map(|range| range.from);
+                let from = self.range_from().map(|range| range.from);
                 self.select_to(from.as_ref().unwrap_or(key), key, adding);
             }
             true if adding || self.selecting.get_untracked() => {
@@ -402,19 +412,10 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         self.selecting.set(true);
     }
 
-    /// Lets go of what a finger selected, if it was.
-    fn stop_selecting(self) {
-        if self.selecting.get_untracked() {
-            self.rest();
-        }
-    }
-
-    /// Selects the item that is open alone, as it is with nothing else chosen.
-    fn rest(self) {
-        let current = self.current.get_untracked();
-        self.selecting.set(false);
-        self.selects.call(HashSet::from_iter(current));
-        self.start_from_current();
+    /// The entries last selected from and up to, while the first of them is still selected.
+    fn range_from(self) -> Option<Range<K>> {
+        let range = self.range.get_untracked();
+        range.filter(|range| self.chosen.is_selected(&range.from))
     }
 
     /// Has Shift select from the item that is open.
@@ -446,9 +447,11 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             return;
         }
         let mut selected = self.picked_now();
-        if !selected.remove(key) {
-            selected.insert(key.clone());
+        if selected.remove(key) {
+            self.selects.call(selected);
+            return;
         }
+        selected.insert(key.clone());
         self.select(selected, key, key);
     }
 
@@ -489,7 +492,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             .get_untracked()
             .and_then(|arrangement| arrangement.roving.focused());
         if let Some(to) = focused.filter(|to| to != key) {
-            let range = self.range.get_untracked().filter(|range| range.to == *key);
+            let range = self.range_from().filter(|range| range.to == *key);
             let from = range.map_or_else(|| key.clone(), |range| range.from);
             self.select_to(&from, &to, false);
         }
@@ -512,7 +515,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         // The drop may have taken the collection away.
         Some(carry.on_dropped(move || {
             if self.selecting.is_alive() {
-                self.stop_selecting();
+                self.selecting.set(false);
             }
         }))
     }
@@ -642,6 +645,9 @@ pub fn Collection<K>(
     selected: Option<Memo<Vec<K>>>,
     /// Asks for these to be what is selected, the entries shown first, in their order.
     on_select: Callback<Vec<K>>,
+    /// Whether a finger is selecting, which leaves what is selected as it is when it ends.
+    #[prop(default = create_signal(false))]
+    selecting: Signal<bool>,
     on_edit: Callback<K>,
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
@@ -666,7 +672,7 @@ where
     };
     let selected: Memo<HashSet<K>> =
         create_memo(move || selected.with(|selected| selected.iter().cloned().collect()));
-    let (range, selecting) = (create_signal(None), create_signal(false));
+    let range = create_signal(None);
     let arranged = create_signal(None::<Arrangement<K>>);
     let picked = create_memo(move || {
         let Some(arrangement) = arranged.get() else {
@@ -718,7 +724,7 @@ where
         create_effect(move || {
             // Between two arrangements nothing is known to be selected.
             if picked.with(Vec::is_empty) && arranged.with(Option::is_some) {
-                untrack(|| root.stop_selecting());
+                selecting.set(false);
             }
         });
         // The layer it is in hears Escape only where it may be closed.
@@ -732,7 +738,7 @@ where
                     .is_some_and(|press| press.pressed && press.key == Key::Escape);
                 let ends = escaped && selecting.get_untracked();
                 if ends {
-                    root.rest();
+                    selecting.set(false);
                 }
                 ends
             },

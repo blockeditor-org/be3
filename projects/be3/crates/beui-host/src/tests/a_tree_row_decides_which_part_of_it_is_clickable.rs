@@ -23,7 +23,7 @@ fn a_tree_row_decides_which_part_of_it_is_clickable() {
                 item
                 on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| chosen.update(|chosen| chosen.push(key))}
             >||
-                <unstyled::CollectionTree
+                <unstyled::CollectionTree depth={|_| 0}
                     keys={vec![0usize, 1]}
                 >|rows: CollectionEntriesHandle<usize>|
                     <List spacing=0.0>

@@ -213,8 +213,8 @@ where
             root.focus(key.clone());
         }
         let item = item.get_untracked();
-        if let Some(on_expand) = arrangement.on_expand.filter(|_| item.expandable) {
-            on_expand.call((key, !item.expanded));
+        if let Some(tree) = arrangement.beneath.filter(|_| item.expandable) {
+            tree.on_expand.call((key, !item.expanded));
         }
     });
     // Its name being typed, it stays where it is: a drag there selects the text.
@@ -275,8 +275,9 @@ where
         (false, true) => Held::OpensMenu,
         (false, false) => Held::Lifts,
     };
-    let tree = arrangement.depth.is_some();
-    let depth = create_memo(move || (arrangement.depth).map_or(0, |depth| depth.call(key.get())));
+    let beneath = arrangement.beneath;
+    let tree = beneath.is_some();
+    let depth = create_memo(move || beneath.map_or(0, |tree| tree.depth.call(key.get())));
     let roving = arrangement.roving;
     view! {
         <DraggedRow lift held across={arrangement.across} dragged>
