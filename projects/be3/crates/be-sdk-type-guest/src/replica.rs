@@ -541,8 +541,8 @@ struct PendingReload {
     state: Vec<u8>,
     reply: Option<RequestId>,
     through: u64,
-    /// `Submitted::first`, of a replacement.
-    first: Option<u64>,
+    /// `Submitted::first`.
+    first: u64,
 }
 
 /// What this replica submitted that has not come back numbered.
@@ -616,9 +616,11 @@ struct Dropped<C> {
     /// The replacement's number.
     by: u64,
     content: C,
-    /// It holds edits of this replica's the order never had, so this replica keeps it. Otherwise
-    /// the holder does, whoever that is by then.
+    /// It holds edits of this replica's the order never had, so this replica keeps it, and the host
+    /// those edits until then (`report`). Otherwise the holder does, whoever that is by then.
     own: bool,
+    /// The `Entry::Keep` on its way for it.
+    keep: Option<OpId>,
 }
 
 enum Then {
@@ -992,8 +994,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     rejoining: bool,
     /// The head this replica last published, whose content it holds.
     published: Option<CommitId>,
-    /// A head moved while a restart was on its way: reconciled once that settled.
-    reconcile_after_restart: bool,
+    /// A head moved while something held back taking it (`reconcile_held_back`).
+    reconcile_after: bool,
     /// The last entry applied that the server numbered; entries only this device numbered
     /// come after it, never before.
     server_through: u64,
@@ -1657,7 +1659,7 @@ where
             rejoin_retry: Retry::default(),
             rejoining: false,
             published: None,
-            reconcile_after_restart: false,
+            reconcile_after: false,
             server_through: 0,
             ordered: None,
             boundary: None,
@@ -4187,7 +4189,8 @@ where
                 // so it goes on whatever seal it came due on.
                 if rest.is_none() && self.restart_due() {
                     let state = self.sealed_state.clone();
-                    self.submit_reload(head, None, state, None, through, None);
+                    let first = self.entry_through() + 1;
+                    self.submit_reload(head, None, state, None, through, first);
                 }
             }
             // The order waited for it (`sealing_out`), so it holds all this replica applied.
@@ -4346,17 +4349,17 @@ where
                 first,
                 state,
                 reply,
-            } => self.submit_reload(commit, Some(replaced), state, reply, through, Some(first)),
+            } => self.submit_reload(commit, Some(replaced), state, reply, through, first),
             AfterStash::Dropped { by } => {
                 self.dropped_retry.settled();
                 // Unless another's `Entry::Keep` came first.
                 if let Some(at) = self.dropped.iter().position(|dropped| dropped.by == by) {
-                    self.dropped.remove(at);
                     let entry = Entry::Keep {
                         commit,
                         dropped_by: by,
                     };
-                    self.submit_entry(entry, false, None);
+                    self.dropped[at].keep = Some(self.submit_entry(entry, false, None));
+                    self.flush();
                 }
             }
         }
@@ -4752,10 +4755,14 @@ where
                                 by: sequence,
                                 content,
                                 own: false,
+                                keep: None,
                             });
                         }
                     }
-                    Entry::Keep { commit, dropped_by } => self.keep_stash(commit, dropped_by),
+                    Entry::Keep { commit, dropped_by } => {
+                        self.dropped_kept(dropped_by, mine);
+                        self.keep_stash(commit);
+                    }
                 }
             }
             None => self.incompatible = true,
@@ -4811,7 +4818,7 @@ where
         self.replaced_at = sequence;
         self.history.clear();
         self.lacking.replaced();
-        self.keep_in_history(replaced);
+        self.keep_stash(replaced);
     }
 
     /// The content of the commit a reload in the journal names, afresh and under the session
@@ -4844,10 +4851,10 @@ where
         Some((fresh, content))
     }
 
-    /// `commit` holds what the replacement `dropped_by` dropped: nobody needs to keep that again.
-    fn keep_stash(&mut self, commit: CommitId, dropped_by: u64) {
-        (self.dropped).retain(|dropped| dropped.own || dropped.by != dropped_by);
-        self.keep_in_history(commit);
+    /// The order keeps what the replacement `by` dropped, `mine` with this replica's own edits.
+    fn dropped_kept(&mut self, by: u64, mine: bool) {
+        (self.dropped).retain(|dropped| dropped.by != by || (dropped.own && !mine));
+        self.reconcile_held_back();
     }
 
     /// Whether the order numbered something past `base`, what a replacement of `origin`'s says its
@@ -4862,20 +4869,30 @@ where
     }
 
     /// Whether something dropped is this replica's to keep.
+    ///
+    /// The journal alone holds it until the `Entry::Keep` for it is numbered, so nothing trims that
+    /// before. Refused, as by a full journal, that one waits for a seal, which goes first then.
     fn owes_dropped(&self) -> bool {
         let holder = self.is_holder();
-        (self.dropped.iter()).any(|dropped| dropped.own || holder)
+        let refused = |keep: OpId| {
+            let mut sent = self.pending.iter();
+            sent.any(|sent| sent.id == keep && sent.not_taken.failures() > 0)
+        };
+        (self.dropped.iter())
+            .filter(|dropped| dropped.own || holder)
+            .any(|dropped| !dropped.keep.is_some_and(refused))
     }
 
-    /// Stashes the first of what was dropped that is this replica's to keep. It stays in
-    /// `dropped`, and the holder seals nothing, until that is done.
+    /// Stashes the first of what was dropped that is this replica's to keep and has no stash.
     fn keep_dropped(&mut self) {
         let holder = self.is_holder();
         if self.waiting.is_some() || self.dropped_retry.at.is_some() {
             return;
         }
         let mut dropped = self.dropped.iter();
-        let Some(dropped) = dropped.find(|dropped| dropped.own || holder) else {
+        let Some(dropped) =
+            dropped.find(|dropped| dropped.keep.is_none() && (dropped.own || holder))
+        else {
             return;
         };
         let (by, content) = (dropped.by, self.written(&dropped.content));
@@ -4883,7 +4900,7 @@ where
     }
 
     /// The next seal keeps `commit` in history.
-    fn keep_in_history(&mut self, commit: CommitId) {
+    fn keep_stash(&mut self, commit: CommitId) {
         if !self.keep.contains(&commit) {
             self.keep.push(commit);
         }
@@ -5034,7 +5051,8 @@ where
                 if mine {
                     self.forget_sent(op.id);
                 }
-                self.keep_stash(commit, dropped_by);
+                self.dropped_kept(dropped_by, mine);
+                self.keep_stash(commit);
                 self.applied = op.sequence;
                 self.drop_reached_layers();
                 self.take_heard_seal();
@@ -5285,6 +5303,7 @@ where
                     by: op.sequence,
                     content,
                     own,
+                    keep: None,
                 });
             }
             self.clear_history();
@@ -5295,7 +5314,7 @@ where
             // It drops what was made on the content it replaced.
             self.shown_before.clear();
             if let Some(replaced) = replaced {
-                self.keep_in_history(replaced);
+                self.keep_stash(replaced);
             }
         }
         self.replace_settled();
@@ -5309,11 +5328,10 @@ where
         self.landed_anew(shown, restart);
     }
 
-    /// A restart of this holder's landed, or never will: a head that moved meanwhile is
-    /// reconciled.
+    /// A restart of this holder's landed, or never will.
     fn restart_settled(&mut self, id: OpId) {
         self.reloading.retain(|restart| *restart != id);
-        self.reconcile_once_restarted();
+        self.reconcile_held_back();
     }
 
     fn restarting(&self) -> bool {
@@ -5324,8 +5342,11 @@ where
                 .any(|reload| reload.replaced.is_none())
     }
 
-    fn reconcile_once_restarted(&mut self) {
-        if !self.restarting() && std::mem::take(&mut self.reconcile_after_restart) {
+    /// Reconciles with a head that moved while a restart or what a replacement dropped held that
+    /// back (`reconcile`), once neither does.
+    fn reconcile_held_back(&mut self) {
+        if self.reconcile_after && !self.restarting() && !self.owes_dropped() {
+            self.reconcile_after = false;
             self.jobs.push_back(Job::Reconcile);
         }
     }
@@ -5341,7 +5362,7 @@ where
         self.reloads_putting
             .retain(|reload| reload.replaced.is_some());
         self.reloading.clear();
-        self.reconcile_once_restarted();
+        self.reconcile_held_back();
     }
 
     /// `carried_from_seal`, of what this replica applied after the seal (`through`) and before
@@ -5642,6 +5663,8 @@ where
             || self.diverged
             || self.putting()
             || self.pending.iter().any(|sent| sent.operation.is_some())
+            // Numbered, it would count those before it as held (`Submitted::through`).
+            || (self.dropped.iter()).any(|dropped| dropped.own && dropped.keep.is_none())
         {
             return;
         }
@@ -5760,7 +5783,7 @@ where
         state: Vec<u8>,
         reply: Option<RequestId>,
         through: u64,
-        first: Option<u64>,
+        first: u64,
     ) {
         let reload = PendingReload {
             commit,
@@ -5807,7 +5830,6 @@ where
             state: state.clone(),
         };
         let local = self.entry_through();
-        let first = first.unwrap_or(local + 1);
         self.counter += 1;
         let submission = Submission {
             id: OpId {
@@ -5932,6 +5954,7 @@ where
                 }
                 self.error(format!("an edit did not reach the session: {error}"));
                 self.submit_not_taken(false);
+                self.reconcile_held_back();
             }
             // The order may hold it: the host opens the replica again once it is back in the
             // session, giving it again what this one had not had numbered. (One refused for a
@@ -6868,6 +6891,7 @@ where
         let unconfirmed = !self.pending.is_empty()
             || !self.unsent.is_empty()
             || !self.doubtful.is_empty()
+            || self.dropped.iter().any(|dropped| dropped.own)
             || (!self.loaded && self.taken > 0);
         // Nothing from the first doubtful edit on is held anywhere but by the host.
         let doubtful_cap = self
@@ -7118,7 +7142,7 @@ where
             // A merge that was failing is the new holder's to do.
             self.merge_retry.settled();
             self.reloading.clear();
-            self.reconcile_after_restart = false;
+            self.reconcile_after = false;
         }
     }
 
@@ -7147,9 +7171,9 @@ where
             return;
         }
         // A restart on its way starts over from the commit it was made on: what is merged in
-        // before it lands would be left out of it.
-        if self.restarting() {
-            self.reconcile_after_restart = true;
+        // before it lands would be left out of it. And a merge trims the journal as a seal does.
+        if self.restarting() || self.owes_dropped() {
+            self.reconcile_after = true;
             return;
         }
         // What was stashed of the server's order stands while no more of it came.
