@@ -188,6 +188,10 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   kept summary names, marked `Creation::unchecked`, and goes up only through
   the outbox, which checks it first; one that does not check, or whose root
   this device never pinned, is set aside (`refs::Aside::Misplaced`).
+- **Carried between a device's accounts** (`Peer::carry`): a block keeps its id,
+  data keys, objects and commits, as a seal names its key and its block alone. Its
+  log and scope key are made anew, and each data key is wrapped again with the next
+  epoch of the account it goes to and that log's head (`KeyBook::keep_data`).
 
 ### Access logs
 
