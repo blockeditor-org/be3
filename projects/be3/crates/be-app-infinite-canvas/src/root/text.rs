@@ -208,12 +208,15 @@ pub(crate) fn EntityText(
         ))
     });
     let field = NodeRef::new();
-    // Before it takes the keyboard from the one that was typed into, if any.
-    if editing.get_untracked() {
-        state.type_into(field);
-    }
     let grows = create_signal(false);
     let area = live_text(state, id, editing, grows);
+    // Before it takes the keyboard from the one that was typed into, if any.
+    if editing.get_untracked()
+        && let Some((anchor, focus)) = state.type_into(field)
+    {
+        let end = area.bytes().len();
+        area.select(anchor.min(end)..focus.min(end));
+    }
     let content = create_signal(Vec2::ZERO);
     create_effect(move || {
         if !editing.get() {
@@ -234,7 +237,7 @@ pub(crate) fn EntityText(
         });
     });
     let remote_cursors = peer_carets(state, id, area);
-    share_caret(state, id, area, editing);
+    share_caret(state, id, field, area, editing);
     create_effect(move || {
         if !editing.get() {
             return;
@@ -265,7 +268,7 @@ pub(crate) fn EntityText(
         },
     );
     let left = move |has_focus: bool| {
-        if !has_focus && editing.get_untracked() && state.types_into(field) {
+        if !has_focus && editing.get_untracked() && state.typed_into() == Some(field) {
             state.finish_text();
         }
     };
@@ -317,23 +320,42 @@ fn peer_carets(state: CanvasState, id: Uuid, area: TextAreaState) -> Memo<Vec<Re
     })
 }
 
-fn share_caret(state: CanvasState, id: Uuid, area: TextAreaState, editing: Memo<bool>) {
+fn share_caret(
+    state: CanvasState,
+    id: Uuid,
+    field: NodeRef,
+    area: TextAreaState,
+    editing: Memo<bool>,
+) {
     create_effect(move || {
         let caret = match editing.get() {
             true => {
                 area.cursors().track();
                 area.content().track();
-                untrack(|| SharedCaret::of(area))
+                untrack(|| {
+                    state.note_selected(field, selected_in(area));
+                    SharedCaret::of(area)
+                })
             }
             false => None,
         };
         untrack(|| state.note_caret(id, caret));
     });
     on_cleanup(move || {
-        if state.is_alive() {
+        // Another field may have taken its place, whose caret it is then.
+        if state.is_alive() && state.typed_into().is_none_or(|typed| typed == field) {
             state.note_caret(id, None);
         }
     });
+}
+
+/// From where up to its caret is selected in `area`.
+fn selected_in(area: TextAreaState) -> Option<(usize, usize)> {
+    area.with_core(|core| {
+        let selected = core.cursor_positions().first()?.pos;
+        let index = |at| core.position_index(at);
+        Some((index(selected.anchor)?, index(selected.focus)?))
+    })
 }
 
 fn live_text(
