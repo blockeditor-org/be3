@@ -374,9 +374,6 @@ and finds the deletion finished once.
   one typed in shows its tool bar, with a test.
 - **A document in a window of the desktop's own (be-app-desktop) has no History**: `RevisionHistory` and the bar over a
   previewed revision are be-app-workspace's. Done when: its menu has it and it opens beside the document.
-- **A file found by its words from a dock's Add is opened twice**: once beside the document shown, then once more to go to
-  the words (`Workspace::go_to`, projects/be3/crates/be-sdk-shell/src/workspace.rs), as an `OpenRequest` names no document
-  to open beside. Done when: one request says both, with a test.
 
 ## 105. A dialog another app draws, on a phone
 

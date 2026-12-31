@@ -42,7 +42,7 @@ as a badge at its end, as a messaging app's conversation list does.
 
 A document that is open anywhere is shown where it is. One opened in what a tab shows (a link, a card
 on a canvas) opens in that tab, after it: the request says which of the shell's children it was made in
-(be-sdk-api's `ShowBlock::from`), and the shell knows that one's tab (`TabItem::opens_in`). One
+(be-sdk-api's `OpenRequest::from`), and the shell knows that one's tab (`TabItem::opens_in`). One
 opened from the files or with Ctrl+K is a tab of its own, and one that Add in a phone's switcher picks
 opens in the tab shown (`Workspace::go_to`).
 

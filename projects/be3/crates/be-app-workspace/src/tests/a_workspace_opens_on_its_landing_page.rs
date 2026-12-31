@@ -39,10 +39,7 @@ fn a_workspace_opens_on_its_landing_page() {
     fixture.settle();
 
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest::of(workspace, WORKSPACE_TYPE),
-            from: None,
-        }),
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest::of(workspace, WORKSPACE_TYPE)),
     ));
     fixture.settle();
     let shown: Vec<Uuid> = fixture

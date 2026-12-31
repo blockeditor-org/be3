@@ -1833,6 +1833,7 @@ struct OpenRequest
   7 page
   8 retired place
   9 lifted
+  10 from
 
 struct Opening
   1 instance
@@ -2356,10 +2357,6 @@ struct ShellOpeningArgs
 struct ShellTellArgs
   1 retired instance
   2 messages
-
-struct ShowBlock
-  1 open
-  2 from
 
 enum ShowRequest
   1 Block

@@ -46,15 +46,9 @@ fn a_closed_tab_opens_as_it_was_also_after_a_restart() {
     restarted.settle();
     for fixture in [&mut fixture, &mut restarted] {
         fixture.host.request(be_sdk_beui::ShellRequest::Show(
-            be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-                open: be_sdk_beui::OpenRequest {
-                    via: Some(SESSION),
-                    ..be_sdk_beui::OpenRequest::of(
-                        views[0],
-                        be_sdk_beui::be_block_content::VIEW_TYPE,
-                    )
-                },
-                from: None,
+            be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest {
+                via: Some(SESSION),
+                ..be_sdk_beui::OpenRequest::of(views[0], be_sdk_beui::be_block_content::VIEW_TYPE)
             }),
         ));
         fixture.settle();

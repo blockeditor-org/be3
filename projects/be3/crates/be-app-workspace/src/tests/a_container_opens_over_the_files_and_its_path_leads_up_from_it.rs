@@ -25,13 +25,10 @@ fn pages(fixture: &Fixture) -> Vec<(Uuid, Option<Uuid>)> {
 fn open(fixture: &mut Fixture, folder: Uuid, page: Option<PagePlace>) {
     let editor = page.map(|_| FILES_EDITOR);
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: OpenRequest {
-                editor,
-                page,
-                ..OpenRequest::of(folder, FolderContent::CONTENT_TYPE)
-            },
-            from: None,
+        be_sdk_beui::ShowRequest::Block(OpenRequest {
+            editor,
+            page,
+            ..OpenRequest::of(folder, FolderContent::CONTENT_TYPE)
         }),
     ));
     fixture.settle();
