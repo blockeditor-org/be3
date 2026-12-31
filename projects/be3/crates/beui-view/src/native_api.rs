@@ -12,12 +12,11 @@ pub fn draw_gpu(drawing: Option<beui_core::drawing::Drawing>) -> Draw {
     })
 }
 
-/// Shows `texture`, turned by `rotation` around its middle, its corners round by `radius`.
-pub fn draw_texture(texture: Option<TextureImage>, rotation: f32, radius: f32) -> Draw {
+/// Shows `texture`, its corners round by `radius`.
+pub fn draw_texture(texture: Option<TextureImage>, radius: f32) -> Draw {
     Rc::new(move |painter, rect| {
         if let Some(texture) = texture.as_ref() {
-            let painter = painter.core().rotated(rect.center(), rotation);
-            painter.texture(rect, texture, radius);
+            painter.core().texture(rect, texture, radius);
         }
     })
 }

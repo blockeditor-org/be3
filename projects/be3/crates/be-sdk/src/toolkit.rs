@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use be_lib_geometry::{Rect, Rotation, Vec2};
+use be_lib_geometry::{Rect, Vec2};
 use be_lib_parts::WrittenContent;
 use be_sdk_api::shell_types::DragEnd;
 use be_sdk_api::shell_types::{
@@ -139,8 +139,7 @@ impl Toolkit {
     pub fn place_child(&self, mut placed: ChildPlacement) {
         let host = self.0.host();
         let view = host.shown_view().unwrap_or(ViewId::MAIN);
-        let rotation = Rotation::new(placed.rect.center(), placed.rotation);
-        placed.clip = placed.clip.intersect(rotation.bounds(placed.rect));
+        placed.clip = placed.clip.intersect(placed.rect);
         placed.corner_radii = placed.corner_radii.map(|radius| radius.max(0.0));
         placed.opacity = placed.opacity.clamp(0.0, 1.0);
         for size in [&mut placed.intrinsic, &mut placed.fit]
