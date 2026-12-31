@@ -155,7 +155,8 @@ A raster entity keeps its pixels in a `Grid<[u8; 4]>`, which merges concurrent
 edits per pixel. Its bounds may start anywhere, so a paint made during a
 peer's resize lands where it was painted, and one the other side cropped away
 is a conflict. Pixels are not in `CanvasEntity`; read them with
-`Canvas::raster` or `Entity::raster`, which share the grid's bytes.
+`Canvas::raster` or `Entity::raster`, which share the grid's tiles; `rgba_bytes` copies
+them out row by row.
 
 At natural size one pixel is one world unit. `Update` moves and scales a layer
 like any shape (scaling its pixels); only `Resize` changes the pixel count,

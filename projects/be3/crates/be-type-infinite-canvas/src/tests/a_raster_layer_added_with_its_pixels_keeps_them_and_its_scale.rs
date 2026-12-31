@@ -36,8 +36,8 @@ fn a_raster_layer_added_with_its_pixels_keeps_them_and_its_scale() {
     );
 
     assert_eq!(
-        CanvasRaster::from_rgba(4, 3, pixels.rgba_bytes()),
+        CanvasRaster::from_rgba(4, 3, &pixels.rgba_bytes()),
         Some(pixels.clone())
     );
-    assert_eq!(CanvasRaster::from_rgba(4, 2, pixels.rgba_bytes()), None);
+    assert_eq!(CanvasRaster::from_rgba(4, 2, &pixels.rgba_bytes()), None);
 }

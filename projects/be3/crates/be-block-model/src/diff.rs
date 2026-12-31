@@ -494,22 +494,13 @@ fn mark_changes(
 /// The paint, or reshape and paint, that makes a grid holding `held` hold `wanted`.
 fn grid_change(object: ObjectId, field: u16, held: &Cells, wanted: &Cells) -> Change {
     let bounds = wanted.bounds();
-    let size = match bounds.area() {
-        0 => 0,
-        area => wanted.bytes().len() / area,
-    };
-    let blank = vec![0; size];
-    let cells: Vec<Paint> = bounds
-        .points()
-        .filter_map(|(x, y)| {
-            let value = wanted.get(x, y)?;
-            let kept = held.get(x, y).unwrap_or(&blank);
-            (kept != value).then(|| Paint {
-                x,
-                y,
-                expected: None,
-                value: value.to_vec(),
-            })
+    let cells: Vec<Paint> = wanted
+        .unlike(held)
+        .map(|(x, y, value, _)| Paint {
+            x,
+            y,
+            expected: None,
+            value: value.to_vec(),
         })
         .collect();
     match held.bounds() == bounds {
