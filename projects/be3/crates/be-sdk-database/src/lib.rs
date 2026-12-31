@@ -925,20 +925,35 @@ fn source_inverses(
     let content = editor.content_signal::<DatabaseContent>(source);
     let content_settled = settled(content);
     let fields = watch_fields(content.objects(ObjectId::ROOT, Database::FIELDS));
-    let rows = content.keyed(ObjectId::ROOT, Database::ROWS);
-    let linking = rows.filter(move |_, row| {
-        fields.with(|fields| inverse_fields(target, fields).any(|field| row.cell(field).is_some()))
+    let fields = create_memo(move || {
+        fields.with(|fields| {
+            let linking = inverse_fields(target, fields).cloned();
+            linking.collect::<Vec<DatabaseField>>()
+        })
     });
+    let linked = create_memo(move || fields.with(|fields| !fields.is_empty()));
     let found = create_signal(None);
     create_binding(move || {
-        if content_settled.get() {
+        if !content_settled.get() {
+            return;
+        }
+        // Most tables link to none this way, so their rows are not even held.
+        if !linked.get() {
+            found.set(Some(Vec::new()));
+            return;
+        }
+        let rows = content.keyed(ObjectId::ROOT, Database::ROWS);
+        let linking = rows.filter(move |_, row| {
+            fields.with(|fields| fields.iter().any(|field| row.cell(field).is_some()))
+        });
+        create_binding(move || {
             let linking: Vec<_> = linking
                 .with(|linking| linking.iter().map(|id| (*id, rows.get(id).get())).collect());
             let linking = linking.iter().map(|(id, row)| (*id, row.as_ref()));
             found.set(Some(
                 fields.with(|fields| inverses_of(target, source, linking, fields)),
             ));
-        }
+        });
     });
     found.read_only()
 }
