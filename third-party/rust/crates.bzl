@@ -67423,6 +67423,7 @@ third_party = {
                     "Url",
                     "UrlSearchParams",
                     "VideoFrame",
+                    "VisualViewport",
                     "WebGl2RenderingContext",
                     "WebGlActiveInfo",
                     "WebGlBuffer",

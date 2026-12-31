@@ -422,10 +422,12 @@ in it from its tool bar (`TextAreaState::type_on`). Otherwise it is
 `Keyboard::Shown { asks }`, where `asks` counts the presses that focused a field
 or landed on the focused one, so either reopens a keyboard the person closed;
 focus the program moves by itself does not. Nor does a page or window that gets the
-system's focus back with the count it had. The web's hidden textarea keeps the
+system's focus back with the count it had. be3:root counts anew what its surfaces ask
+(`numbered`), as two documents' counts say nothing of each other. The web's hidden textarea keeps the
 page's focus throughout, for a real keyboard and the clipboard, with
 `inputmode="none"` unless the keyboard is `Shown`: a browser brings one up for
-any text focused after the page's first press. An app's view passes its editor's answer
+any text focused after the page's first press. Whether it is up is judged by how much of
+the page shows (`beui_web_input::room::Room`). An app's view passes its editor's answer
 on as `Interactive`'s `keyboard`, replacing the document's own. beui's own
 on-screen keyboard is in projects/be3/guides/beui/space.md, The on-screen keyboard.
 

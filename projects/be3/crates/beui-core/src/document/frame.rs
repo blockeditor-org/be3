@@ -167,7 +167,9 @@ impl Document {
             ctx.intercept_keys(&[KeyChord::new(Key::Escape, Modifiers::NONE)]);
         }
 
-        self.requests.send_clipboard(ctx);
+        if self.requests.send_clipboard(ctx) {
+            self.input.paste_for = Some(self.input.focused);
+        }
         ctx.requests().accept_pastes(&self.paste_formats());
         ctx.keep_keys(self.clipboard_keys(), self.focus_has_caret());
         let window_resized = std::mem::take(&mut self.windows.focus_resized);

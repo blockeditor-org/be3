@@ -12,9 +12,9 @@ use std::{
 
 use be_lib_geometry::pos2;
 use be_lib_layers::{Area, Layer, LayerId, LayerInput, LayerList, WindowLayers};
-use be_lib_ui_types::ScreenInputState;
 use be_lib_ui_types::input::{Input, Key, KeyChord, KeyPress, Modifiers};
 use be_lib_ui_types::window::TabEnd;
+use be_lib_ui_types::{ImeArea, Keyboard, ScreenInputState};
 use be_lib_window_system::clip::Clip;
 use be_sdk_api::Fonts;
 use be_sdk_beui_root::{BeuiRoot, BeuiSurface};
@@ -181,13 +181,12 @@ struct Root {
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
     core: Rc<RefCell<RootView>>,
-    /// Whether the root asked its host to keep its storage (`host.keep-storage`), which it does
-    /// once, as the first workspace shows.
-    storage_asked: Rc<Cell<bool>>,
-    /// Whether the browser would, once it answered.
-    storage_kept: Rc<Cell<Option<bool>>>,
     /// The key of the account the person added last, until its workspace shows.
     account_added: Rc<RefCell<Option<String>>>,
+    /// The surface whose field last had the keyboard, with how often its document had asked for
+    /// it, and how often that was another than before: what its host hears, as two documents'
+    /// counts say nothing of each other.
+    keyboard_asked: Rc<Cell<(Option<(LayerId, u32)>, u32)>>,
     /// The core's view its open dialog shows, while that dialog shows the core's (the unsent
     /// edits, adding an account).
     core_shown: Rc<Cell<Option<Signal<RootView>>>>,
@@ -589,9 +588,8 @@ impl Root {
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
             core: Rc::new(RefCell::new(RootView::default())),
-            storage_asked: Rc::default(),
-            storage_kept: Rc::default(),
             account_added: Rc::default(),
+            keyboard_asked: Rc::default(),
             core_shown: Rc::default(),
             closing_shown: Rc::default(),
             onboarding: Rc::default(),
@@ -914,14 +912,22 @@ impl Root {
         }
     }
 
-    /// Asks the browser to keep this site's storage, unless it answered before in this run, and
-    /// `tells` the person if it would not.
-    async fn keep_storage(self, tells: bool) {
-        if self.storage_kept.get().is_none() {
-            let kept = host::keep_storage().await != Ok(false);
-            self.storage_kept.set(Some(kept));
+    /// `area`, of the surface `focused` shows, with its asks for the keyboard as the root counts
+    /// them (`keyboard_asked`).
+    fn numbered(&self, mut area: ImeArea, focused: Option<&Layer>) -> ImeArea {
+        if let (Keyboard::Shown { asks }, Some(focused)) = (&mut area.keyboard, focused) {
+            let asked = Some((focused.id, *asks));
+            let (before, count) = self.keyboard_asked.get();
+            let count = count.wrapping_add(u32::from(before != asked));
+            self.keyboard_asked.set((asked, count));
+            *asks = count;
         }
-        if self.storage_kept.get() == Some(false) && tells {
+        area
+    }
+
+    /// Asks the browser to keep this site's storage, and `tells` the person if it would not.
+    async fn keep_storage(self, tells: bool) {
+        if host::keep_storage().await == Ok(false) && tells {
             self.toast_failure(
                 "This browser may delete your local account",
                 "It did not agree to keep this site's data, so it may delete the account and \
@@ -1590,9 +1596,9 @@ impl Root {
     /// its dialog while they show it.
     fn show_core(&self, view: RootView) {
         *self.core.borrow_mut() = view.clone();
-        // An account whose workspace shows, where the host keeps it in a browser's storage: the
-        // browser is asked to keep it. Not before there is a workspace to keep, as a browser may
-        // ask the person.
+        // An account added here whose workspace shows, or a workspace made or joined here, where
+        // the host keeps it in a browser's storage: the browser is asked to keep it. Not at each
+        // start, nor before there is a workspace to keep, as a browser may ask the person.
         if view.host.kept_in_browser
             && view.stack.settings.is_some()
             && let Some(account) = view.stack.accounts.iter().find(|account| account.current)
@@ -1600,9 +1606,9 @@ impl Root {
             let added = (self.account_added.borrow_mut())
                 .take_if(|added| *added == account.key)
                 .is_some();
-            // One on a server is there still if the browser drops it.
-            let tells = added && account.server.is_none();
-            if !self.storage_asked.replace(true) || tells {
+            if MADE_HERE.take() || added {
+                // One on a server is there still if the browser drops it.
+                let tells = added && account.server.is_none();
                 be_wasm_ops::guest::spawn(self.clone().keep_storage(tells));
             }
         }
@@ -2664,8 +2670,20 @@ impl PartialEq for Held {
     }
 }
 
+thread_local! {
+    /// Whether the person made or joined an organization here since the browser was last asked to
+    /// keep this site's storage (`Root::show_core`).
+    static MADE_HERE: Cell<bool> = const { Cell::new(false) };
+}
+
 /// Asks its host's block stack to do `command`.
 fn ask_core(command: CoreCommand) {
+    if matches!(
+        command,
+        CoreCommand::CreateOrganization(_) | CoreCommand::JoinInvited
+    ) {
+        MADE_HERE.set(true);
+    }
     be_wasm_ops::guest::spawn(async move {
         // A host that cannot hear it has stopped, which the root hears from its frames.
         let _ = be_sdk_root::stack::reached(|stack| stack.ask_core(command)).await;
@@ -3232,6 +3250,7 @@ impl frames::exports::Guest for Root {
                     }
                 }
             });
+            let ime = ime.map(|area| root.numbered(area, embedding.focused(None)));
             // What a paste brings the focused surface: an app's screen's formats, or those its
             // own document's focus takes.
             let pastes = embedding.pastes(None).unwrap_or_else(|| {

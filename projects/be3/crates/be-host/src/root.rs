@@ -358,6 +358,10 @@ pub struct RootShell {
     /// said (`frame-done.pastes`): what a window that delivers the paste shortcut itself (a
     /// page's) reads the clipboard as.
     pastes: Vec<String>,
+    /// Where the root's last frame edits: its frames can take several of the page's, each of which
+    /// says it anew.
+    #[cfg(target_arch = "wasm32")]
+    edited: Option<beui::ImeArea>,
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
@@ -770,6 +774,8 @@ impl RootShell {
             requests: Requests::default(),
             fullscreen: false,
             pastes: Vec::new(),
+            #[cfg(target_arch = "wasm32")]
+            edited: None,
             painting: false,
             hit_at: None,
             hitting: None,
@@ -1459,6 +1465,10 @@ impl RootShell {
                     return;
                 }
                 self.show_window(context, window);
+            } else {
+                // Still being drawn: what is edited is what the last frame said.
+                context.text_input().set_ime_area(self.edited.clone());
+                context.software_keyboard().follow();
             }
             // While a frame is still being drawn, the window's tree holds the root's as its last
             // frame described it: beui drops a document no frame publishes, and the next answer
@@ -2008,6 +2018,8 @@ impl RootShell {
                 return false;
             }
         };
+        #[cfg(target_arch = "wasm32")]
+        self.edited.clone_from(&ime);
         context.text_input().set_ime_area(ime);
         context.software_keyboard().follow();
         true
