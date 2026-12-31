@@ -3,9 +3,7 @@ use crate::CanvasRasterAnchor;
 
 #[test]
 fn raster_layers_fill_resize_and_keep_a_paint_made_during_a_resize() {
-    let blank = CanvasContent::default();
-    assert_eq!(Canvas::palette_in(&blank).len(), 16);
-    let (blank, id) = raster_layer(&blank, 32, 32);
+    let (blank, id) = raster_layer(&CanvasContent::default(), 32, 32);
     let raster = Canvas::raster(&blank, id).expect("a raster layer");
     assert_eq!((raster.width(), raster.height()), (32, 32));
     assert_eq!(raster.rgba_bytes().len(), 32 * 32 * 4);

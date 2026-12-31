@@ -943,7 +943,7 @@ pub enum InfiniteCanvasOperation {
     AddColor {
         color: CanvasPixel,
     },
-    /// Takes `color` out of the raster palette, but for its last.
+    /// Takes `color` out of the raster palette.
     RemoveColor {
         color: CanvasPixel,
     },
@@ -990,7 +990,7 @@ pub struct Canvas {
     pub entities: List<Entity>,
     pub grid: CanvasGrid,
     pub profile: CanvasProfile,
-    /// The raster palette, empty for the usual one (`default_raster_palette`).
+    /// The raster palette: the usual one in a canvas as it is made (`Canvas::with_entities`).
     pub palette: List<Swatch>,
 }
 
@@ -1314,12 +1314,17 @@ impl Component {
         unread
     }
 
-    /// The id of the one of `schema` put into `entity`, which two people who add it at once both
-    /// give it, so that it is there once.
-    fn id(entity: ObjectId, schema: Uuid) -> ObjectId {
-        ObjectId::from_uuid(Uuid::from_u128(
-            entity.as_uuid().as_u128() ^ schema.as_u128(),
-        ))
+    /// The id of one of `schema` to put into `entity`, which two people who add it at once both
+    /// give it, so that it is there once. One made for another schema, which a block took the
+    /// place of since, may have that id already.
+    fn id(entity: &Item<Entity>, schema: Uuid) -> ObjectId {
+        let schema = schema.as_u128();
+        let mut id = entity.id.as_uuid().as_u128() ^ schema;
+        let taken = |id| (entity.components.iter()).any(|held| held.id.as_uuid().as_u128() == id);
+        while taken(id) {
+            id = id.rotate_left(1) ^ schema;
+        }
+        ObjectId::from_uuid(Uuid::from_u128(id))
     }
 
     fn view(&self) -> Option<CanvasComponent> {
@@ -1336,25 +1341,16 @@ impl Canvas {
         Self::GRID.set(ObjectId::ROOT, &grid).into()
     }
 
+    /// The raster palette, but for a colour this build does not read.
     pub fn palette_in(content: &CanvasContent) -> Vec<CanvasPixel> {
-        let swatches = content.ids(ObjectId::ROOT, Self::PALETTE).into_iter();
-        let colors: Vec<_> = swatches
-            .map(|swatch| content.field(swatch, Swatch::COLOR))
-            .collect();
-        match colors.is_empty() {
-            true => default_raster_palette(),
-            false => colors,
-        }
+        Self::swatches(content).map(|(_, color)| color).collect()
     }
 
-    /// Writes the usual palette, of which one is to be changed, where that is what shows.
-    fn write_palette(content: &CanvasContent) -> Vec<Change> {
-        match content.count(ObjectId::ROOT, Self::PALETTE) {
-            0 => (default_raster_palette().into_iter())
-                .map(Swatch::insert)
-                .collect(),
-            _ => Vec::new(),
-        }
+    fn swatches(content: &CanvasContent) -> impl Iterator<Item = (ObjectId, CanvasPixel)> {
+        let swatches = content.ids(ObjectId::ROOT, Self::PALETTE).into_iter();
+        swatches
+            .filter(|swatch| content.tree().misread(*swatch).is_none())
+            .map(|swatch| (swatch, content.field(swatch, Swatch::COLOR)))
     }
 
     pub fn raster(content: &CanvasContent, id: Uuid) -> Option<CanvasRaster> {
@@ -1367,6 +1363,7 @@ impl Canvas {
         CanvasRaster::of(&content.field(object, Entity::PIXELS))
     }
 
+    /// A canvas as it is made, with `entities` in it.
     pub fn with_entities(entities: impl IntoIterator<Item = CanvasEntity>) -> Self {
         let mut seen = HashSet::new();
         let entities: Vec<CanvasEntity> = (entities.into_iter())
@@ -1396,6 +1393,10 @@ impl Canvas {
         }
         Self {
             entities: list(&mut held, None),
+            palette: List::with_ids(
+                (default_raster_palette().into_iter())
+                    .map(|color| (Swatch::id(color), Swatch { color })),
+            ),
             ..Self::default()
         }
     }
@@ -1703,18 +1704,11 @@ impl Canvas {
                 if held.contains(color) || held.len() >= MAX_RASTER_PALETTE_COLORS {
                     return Edit::default();
                 }
-                let mut changes = Self::write_palette(content);
-                changes.push(Swatch::insert(*color));
-                Edit(changes)
+                Swatch::insert(*color).into()
             }
             InfiniteCanvasOperation::RemoveColor { color } => {
-                let held = Self::palette_in(content);
-                if !held.contains(color) || held.len() == 1 {
-                    return Edit::default();
-                }
-                let mut changes = Self::write_palette(content);
-                changes.push(Change::remove(Swatch::id(*color)));
-                Edit(changes)
+                let held = Self::swatches(content).find(|(_, held)| held == color);
+                held.map_or_else(Edit::default, |(swatch, _)| Change::remove(swatch).into())
             }
         }
     }
@@ -2202,7 +2196,7 @@ fn update_components(held: &Item<Entity>, wanted: &[CanvasComponent]) -> Vec<Cha
             .any(|existing| existing.schema == Some(BlockRef(component.schema_id)))
         {
             changes.push(Entity::COMPONENTS.insert_as(
-                Component::id(held.id, component.schema_id),
+                Component::id(held, component.schema_id),
                 held.id,
                 Anchor::End,
                 &Component::of(component),
@@ -2313,7 +2307,6 @@ impl Root for Canvas {
                         .iter()
                         .find(|component| component.schema == Some(BlockRef(new)));
                     for component in held.components.iter() {
-                        let mut id = component.id;
                         if component.schema == Some(BlockRef(old)) {
                             match existing {
                                 Some(existing) => {
@@ -2338,32 +2331,16 @@ impl Root for Canvas {
                                     }
                                     changes.push(Change::remove(component.id));
                                 }
-                                // Written again it would lose what this build does not read of it.
-                                None if component.misread.is_some() => {
-                                    changes.push(Component::SCHEMA.set(id, &Some(BlockRef(new))))
-                                }
-                                // By the id of its new schema, so that the old one can be added
-                                // again.
                                 None => {
-                                    id = Component::id(held.id, new);
-                                    let made = Component {
-                                        schema: Some(BlockRef(new)),
-                                        ..Component::clone(component)
-                                    };
-                                    changes.push(Entity::COMPONENTS.insert_as(
-                                        id,
-                                        held.id,
-                                        Anchor::After(component.id),
-                                        &made,
-                                    ));
-                                    changes.push(Change::remove(component.id));
+                                    let schema = Some(BlockRef(new));
+                                    changes.push(Component::SCHEMA.set(component.id, &schema));
                                 }
                             }
                         }
                         for (field, value) in component.values.iter() {
                             if *value == DatabaseValue::Block(old) {
                                 changes.push(Component::VALUES.put(
-                                    id,
+                                    component.id,
                                     field,
                                     Some(&DatabaseValue::Block(new)),
                                 ));
@@ -2731,8 +2708,12 @@ impl CanvasEntity {
         style.roughness = told(style.roughness, plain.roughness);
         style.opacity = told(style.opacity, plain.opacity);
         style.corner_radius = told(style.corner_radius, plain.corner_radius);
-        let line_height = CanvasTextStyle::default().line_height;
-        self.text_style.line_height = told(self.text_style.line_height, line_height);
+        let line_height = &mut self.text_style.line_height;
+        // One that does not read is 0, which no line is high.
+        *line_height = match *line_height > 0.0 {
+            true => told(*line_height, CanvasTextStyle::default().line_height),
+            false => CanvasTextStyle::default().line_height,
+        };
         self.surround_points();
         self
     }
