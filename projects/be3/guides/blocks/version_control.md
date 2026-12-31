@@ -37,18 +37,23 @@ rewritten, conflicts are data, and every operation can be undone.
   `Update`. A new branch takes the change along. Undoing a step acts on the branch its change is
   on, shown or not. A change whose branch is gone (its making was undone) stays listed with no
   version (`VersionBranch::head`): `Finish` makes the branch again, `Discard` lets go of it. Two
-  devices that rewrote one branch's change apart keep both, one beside the branch
-  (`Checkout::apart`), named `main-2` where it is shown (`Checkout::twins`), until sealing the
-  branch's finds that it holds the same.
+  devices that rewrote one branch's change apart keep both, the other's under a name no branch may
+  have, such as `main (1a2b3c4d)` (`be_block_repository::apart`), until sealing the branch's finds
+  that it holds the same.
 - **Writing the blocks can stop anywhere** (be-host-stack/src/version/writing.rs). A command that
-  shows another change first saves that in the checkout, with the changes its blocks may still
-  read as (`Checkout::writing`), then writes them block by block, then takes the mark off. While
-  the mark stands nothing is snapshotted: the next command finishes the writing first, and so does
-  a stack that starts, or connects again, and finds it. What a block was last written as is told
-  by its history, so writing it twice, here and on another device, changes nothing, and what
-  someone typed since is brought over and counts as a change of the branch now shown. Two devices
-  that each moved to another branch apart leave the blocks a mix of both: merging the checkout
-  sets the mark, and the branch of the device that merges is shown.
+  shows another change first reads what it needs, then saves that in the checkout, with the
+  changes its blocks may still read as (`Written::over`), then writes them block by block, then
+  takes these off. Until then (`Checkout::unwritten`) nothing is snapshotted and the status is
+  busy. The next command finishes the writing first, and so does any stack that shows the checkout
+  and finds it unwritten still after a wait, or with no server to hear from another
+  (`Versions::refresh`). What a block was last written as is told by its history, so writing it
+  twice, here and on another device, changes nothing, and what someone typed since is brought over
+  and counts as a change of the branch now shown; a block that branch lacks stays then, as one
+  added. Where two devices apart each showed another change (`Written::turn`), or one did and the
+  other sealed edits, the blocks are a mix of both: merging the checkout has them written again, as
+  the branch of the one that moved, or of the device that merges if both did.
+- **A command changes a checkout only as it read it** (`change_as_read`): where another device
+  has it show or keep another change by then, it is refused and says so, with nothing lost.
 - **Conflicts are data.** `be_block_vcs::merge` records each conflict in the
   merged tree with each side's entry and carries existing ones until resolved.
   Bringing changes in and combining a branch (a second parent, of what is saved on it) never
