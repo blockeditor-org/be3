@@ -1,25 +1,13 @@
 use super::*;
 
-/// Where the row `name` of the panel is, not the page's beneath it.
-fn in_the_panel(host: &mut HostTest, name: &str) -> (f32, f32) {
-    let tree = host.tree();
-    let row = format!("TreeItem \"{name}\"");
-    let panel = tree.split_once("#file-tree.tools").map(|(_, panel)| panel);
-    let line = panel.and_then(|panel| panel.lines().find(|line| line.contains(&row)));
-    let at = line.and_then(|line| line.split_once(" at ")?.1.split_once(' '));
-    let at = at.and_then(|(at, _)| at.split_once(','));
-    let (x, y) = at.unwrap_or_else(|| panic!("no {row} in the panel in\n{tree}"));
-    let point = |text: &str| text.parse::<f32>().expect("a coordinate");
-    (point(x) + 90.0, point(y) + 14.0)
-}
-
 /// Carries the row `name` out of the panel to `to`, by the mouse or, held first, by a finger.
 fn carries_out(host: &mut HostTest, finger: bool, name: &str, to: (f32, f32)) {
     host.click("#dock.editors.beside");
     host.wait("#dock.over");
     host.wait("#file-tree.tools.menu");
     host.pause(600);
-    let (x, y) = in_the_panel(host, name);
+    let (left, top, _, height) = host.place(&format!("TreeItem \"{name}\""));
+    let (x, y) = (left + 90.0, top + height / 2.0);
     let does = |host: &mut HostTest, what: &str, x: f32, y: f32| {
         let at = format!("{x},{y}");
         match finger {

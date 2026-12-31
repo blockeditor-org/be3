@@ -70,6 +70,7 @@ impl Documents {
             keep: false,
             area: None,
             empty: None,
+            first_page_of: None,
             bare: false,
             hide_empty_bar: false,
         });

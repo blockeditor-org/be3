@@ -2,6 +2,7 @@ use be_sdk_type_guest::editor::EditorOperation;
 
 use super::*;
 
+mod a_childs_menu_asks_for_a_frame_as_another_apps_news_does;
 mod a_dismissal_goes_to_the_callbacks_set_or_closes_the_dialog;
 mod a_watched_value_that_changes_wakes_the_editor_to_draw_it;
 mod an_answer_that_comes_as_nobody_watches_is_kept_for_who_watches_next_in_the_step;

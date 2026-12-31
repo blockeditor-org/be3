@@ -2193,11 +2193,9 @@ impl DockState {
         let away = target
             .leaf()
             .is_none_or(|leaf| self.surface_of(leaf) != Some(self.main()));
-        if away
-            && self
-                .entry_tabs(entry)
-                .iter()
-                .any(|tab| self.is_see_through(*tab))
+        // Nor does a tab leave its first page, which stands beside it there.
+        let stays = |tab: &TabId| self.is_see_through(*tab) || self.has_first_page(*tab);
+        if away && self.entry_tabs(entry).iter().any(stays)
         {
             return false;
         }
