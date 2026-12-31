@@ -225,8 +225,7 @@ pub(crate) fn Stage(
 
     let press = store(RefCell::new(None::<Press>));
     let on_press = move |pointer: PointerPress| {
-        let caught = camera.thrown();
-        camera.grab(pointer);
+        let caught = camera.grab(pointer);
         *press.value().borrow_mut() = Some(Press {
             start: pointer.pos,
             spot: hit(pointer.pos).filter(|_| !caught),

@@ -7,6 +7,7 @@ use crate::root::PdfRoot;
 use be_type_pdf::{BlobFile, PdfContent};
 
 mod a_new_one_is_made_of_the_files_its_type_reads;
+mod a_page_a_finger_throws_runs_on_and_a_tap_stops_it;
 mod a_page_is_dragged_from_beside_a_bar_the_host_draws_over_it;
 mod a_page_is_rendered_with_pdfium;
 mod a_pdf_is_at_the_page_its_tab_was_left_at;
