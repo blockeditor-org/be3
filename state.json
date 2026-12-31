@@ -4,6 +4,10 @@
   "next_batch": 6,
   "inbox": 1048,
   "members": {
+    "accounts": {
+      "session": "session_01UbiTY1VZotTv4vC6DztuJ4",
+      "waiting": false
+    },
     "files": {
       "session": "session_01UbiTY4W8NaMRcSHqWEg6c6",
       "waiting": false
