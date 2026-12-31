@@ -2316,7 +2316,7 @@ impl KeyBook {
     fn next_epoch(&self, block: Uuid, kind: KeyKind) -> u64 {
         self.keys_of(block, kind)
             .last()
-            .map_or(1, |row| row.epoch + 1)
+            .map_or(1, |row| row.epoch.saturating_add(1))
     }
 
     /// Holds `key` as the key `row` names, made here now.
@@ -2381,12 +2381,20 @@ impl KeyBook {
         let mut keys = KeySet::default();
         for id in kept {
             let key = from.trusted_plain(*id)?;
-            let row = self.row(*id).unwrap_or_else(|| KeyRow {
-                id: *id,
-                block,
-                kind: KeyKind::Data,
-                epoch: self.next_epoch(block, KeyKind::Data),
-            });
+            let row = match self.row(*id) {
+                // Only the server's word: under another block's name it would open for whoever
+                // reads that one.
+                Some(row) if (row.block, row.kind) != (block, KeyKind::Data) => {
+                    return Err(StoreError::Corrupt);
+                }
+                Some(row) => row,
+                None => KeyRow {
+                    id: *id,
+                    block,
+                    kind: KeyKind::Data,
+                    epoch: self.next_epoch(block, KeyKind::Data),
+                },
+            };
             self.take(row, key);
             let heads = Heads {
                 block: root,

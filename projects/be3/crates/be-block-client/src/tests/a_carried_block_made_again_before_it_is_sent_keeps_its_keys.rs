@@ -28,8 +28,7 @@ async fn a_carried_block_made_again_before_it_is_sent_keeps_its_keys() {
     let key = local.keys().keys_of(note, KeyKind::Data)[0].id;
     let device = harness.device(&owner, &refs, &store).await;
     device.refresh_keys(None).await.unwrap();
-    device
-        .carry(&local, &[], &[(note, BlockParent::Block(team))])
+    carry(&local, &device, &[(note, BlockParent::Block(team))])
         .await
         .unwrap();
     let first = device.keys().keys_of(note, KeyKind::Data);
