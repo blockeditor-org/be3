@@ -10,7 +10,7 @@ use crate::freehand::Ink;
 use crate::geometry::*;
 use crate::raster::PixelTool;
 
-use super::state::{CanvasCommand, CanvasState, Gesture, TextEntry, Tool, own_size};
+use super::state::{CanvasCommand, CanvasState, Gesture, TextEntry, Tool, laid_out_size};
 
 impl CanvasState {
     pub(crate) fn cursor(&self) -> CursorIcon {
@@ -126,23 +126,27 @@ impl CanvasState {
         }
     }
 
-    /// Gives the box of the block selected the block's shape, with the handle at `at` the one that
-    /// moves. Whether that changed it.
-    fn fit_to_block(&self, at: CanvasPoint) -> bool {
-        let selected = self.selected_entities();
-        let [entity] = selected.as_slice() else {
-            return false;
-        };
-        let frame = selection_frame_of(self);
-        let handle =
-            frame.and_then(|frame| resize_handle_at(frame, at, self.scale(), HANDLE_REACH));
-        let (Some((handle, _)), Some(size), false) = (
-            handle,
-            own_size(&self.peek_child(entity.id)),
-            entity.is_locked(),
-        ) else {
-            return false;
-        };
+    /// The one thing selected, if it shows a block, and its handle at `at`.
+    fn block_handle_at(
+        &self,
+        at: CanvasPoint,
+        touch: bool,
+    ) -> Option<(CanvasEntity, ResizeHandle)> {
+        self.selected_block()?;
+        let entity = self.selected_entities().first()?.clone();
+        let (frame, scale) = (selection_frame_of(self)?, self.scale());
+        let (handle, _) = resize_handle_at(frame, at, scale, handle_reach(frame, scale, touch))?;
+        Some((entity, handle))
+    }
+
+    /// Gives the box of `entity` the shape of its block, moving `handle`.
+    fn fit_to_block(&self, entity: CanvasEntity, handle: ResizeHandle) {
+        let child = self.peek_child(entity.id);
+        // Until there is a picture, what size it has is not known.
+        if entity.is_locked() || !child.available {
+            return;
+        }
+        let size = laid_out_size(&child);
         let held = entity.transform();
         let wanted = match handle.y {
             0 => CanvasPoint::new(held.size.y * size.x / size.y, held.size.y),
@@ -150,7 +154,7 @@ impl CanvasState {
         };
         let grown = CanvasPoint::new(wanted.x - held.size.x, wanted.y - held.size.y);
         if grown.x.abs().max(grown.y.abs()) < 0.5 {
-            return false;
+            return;
         }
         let moved = CanvasPoint::new(
             grown.x * handle.x as f32 / 2.0,
@@ -160,11 +164,13 @@ impl CanvasState {
         let center = CanvasPoint::new(held.center.x + moved.x, held.center.y + moved.y);
         let mut fitted = entity.clone();
         fitted.set_transform(CanvasTransform::new(center, wanted, held.rotation));
-        self.record_update(vec![entity.clone()], vec![fitted]);
-        true
+        self.record_update(vec![entity], vec![fitted]);
     }
     fn double_press(&self, press: PointerPress, world: CanvasPoint) -> bool {
-        if press.clicks == 2 && self.fit_to_block(world) {
+        if press.clicks == 2
+            && let Some((entity, handle)) = self.block_handle_at(world, press.touch)
+        {
+            self.fit_to_block(entity, handle);
             return true;
         }
         let hit = self
@@ -250,10 +256,6 @@ impl CanvasState {
             return;
         }
         if let (Some(frame), Some((handle, _))) = (frame, handle) {
-            let default_preserve_aspect_ratio = self.selection_defaults_to_proportional();
-            let scale_text = press.modifiers.alt;
-            let preserve_aspect_ratio =
-                scale_text || default_preserve_aspect_ratio != press.modifiers.shift;
             let at = frame.point(CanvasPoint::new(
                 handle.x as f32 * 0.5,
                 handle.y as f32 * 0.5,
@@ -264,9 +266,8 @@ impl CanvasState {
                 current: at,
                 grab: CanvasPoint::new(at.x - world.x, at.y - world.y),
                 originals: self.selected_members_unlocked(),
-                default_preserve_aspect_ratio,
-                preserve_aspect_ratio,
-                scale_text,
+                shift: press.modifiers.shift,
+                scale_text: press.modifiers.alt,
                 snapped: self.snaps.get_untracked(),
             }));
             return;
@@ -477,15 +478,13 @@ impl CanvasState {
             Gesture::Resize {
                 current,
                 grab,
-                default_preserve_aspect_ratio,
-                preserve_aspect_ratio,
+                shift,
                 scale_text,
                 ..
             } => {
                 *current = CanvasPoint::new(world.x + grab.x, world.y + grab.y);
                 *scale_text = modifiers.alt;
-                *preserve_aspect_ratio =
-                    *scale_text || *default_preserve_aspect_ratio != modifiers.shift;
+                *shift = modifiers.shift;
             }
             Gesture::Erase { .. } | Gesture::Raster { .. } => {}
             Gesture::Pen {

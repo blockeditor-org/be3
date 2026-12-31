@@ -6,7 +6,7 @@ use be_sdk_beui::{Rect, Vec2};
 use be_type_example_counter::CounterContent;
 
 /// The picture lies whole in the box in the block's own proportions, turned as the box is. A corner keeps
-/// the box's shape unless Shift is held, and a double click on the handle of a side or corner gives it the
+/// the box's shape unless Shift is held, a side never does, and a double click on the handle of a side or corner gives it the
 /// block's, with the other side where it was.
 #[test]
 fn a_picture_of_a_block_is_resized_freely_and_a_double_click_on_a_handle_fits_it() {
@@ -40,7 +40,15 @@ fn a_picture_of_a_block_is_resized_freely_and_a_double_click_on_a_handle_fits_it
     editor.run();
     assert_eq!(size(&editor), CanvasPoint::new(300.0, 150.0));
     assert_eq!(shown(&editor).max, held.max, "its bottom stays");
+    editor.double_click(held.center() + Vec2::new(150.0, 75.0));
+    editor.run();
+    assert_eq!(size(&editor), CanvasPoint::new(300.0, 150.0), "it fits");
     assert!(editor.take_opens().is_empty(), "nothing is opened by that");
+
+    let side = held.center() + Vec2::new(150.0, 75.0);
+    editor.drag(side, side - Vec2::new(50.0, 0.0));
+    editor.run();
+    assert_eq!(size(&editor), CanvasPoint::new(250.0, 150.0));
 
     let [mut turned] = <[_; 1]>::try_from(entities(&editor)).expect("there is one card");
     turned.turn_to(0.5);

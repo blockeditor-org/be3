@@ -12,6 +12,12 @@ fn an_export_fits_an_image_whole_into_its_box_and_names_any_other_block() {
         let mut card = placed(id, CanvasShape::Block, CanvasPoint::new(x, 0.0));
         card.set_size(CanvasPoint::new(200.0, 200.0));
         card.block = Some(block);
+        card.style.stroke_color = CanvasColor::Rgba {
+            red: 1,
+            green: 2,
+            blue: 3,
+            alpha: 255,
+        };
         card
     };
     let canvas = Canvas::with_entities([card(1, -100.0, image), card(2, 100.0, counter)]);
@@ -52,4 +58,5 @@ fn an_export_fits_an_image_whole_into_its_box_and_names_any_other_block() {
     );
     assert_eq!(svg.matches("<image ").count(), 1);
     assert!(svg.contains("How often it rained"));
+    assert!(!svg.contains("#010203"), "a block has no colours: {svg}");
 }

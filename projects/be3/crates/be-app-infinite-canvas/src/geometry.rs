@@ -537,8 +537,9 @@ pub(crate) fn unturned(entity: &CanvasEntity) -> Rect {
     Rect::from_center_size(point(transform.center), size)
 }
 
-/// The most room a block just added is given, which one that says no size is laid out in.
-pub(crate) const FITTED_ROOM: Vec2 = Vec2::new(640.0, 480.0);
+/// The size a block that says none is laid out at (`Entity::area`), and the most room one just added is
+/// given.
+pub(crate) const PLAIN_SIZE: Vec2 = Vec2::new(640.0, 480.0);
 
 /// The box of a block just added, until it says its size.
 pub(crate) const NEW_BLOCK: CanvasPoint = CanvasPoint::new(240.0, 180.0);
@@ -554,11 +555,19 @@ pub(crate) fn embedded(entity: &CanvasEntity) -> Option<Uuid> {
     entity.block.filter(|_| entity.shape == CanvasShape::Block)
 }
 
-/// The size a block with a box of `area` is laid out at (`Entity::area`): its `own`. Until it says
-/// that, one of its box's shape, which that was given for it, so it does not change shape then.
-pub(crate) fn laid_out_size(area: Vec2, own: Option<Vec2>) -> Vec2 {
-    let area = area.max(Vec2::splat(MIN_SIZE));
-    own.unwrap_or(area * (FITTED_ROOM.x / area.x).min(FITTED_ROOM.y / area.y))
+/// Whether a resize by `handle` keeps the shape of what is resized. A picture's, a block's or a raster
+/// layer's, corners do unless Shift is held, and its sides never; anything else does while it is.
+pub(crate) fn resize_keeps_shape(
+    handle: ResizeHandle,
+    resized: &[CanvasEntity],
+    shift: bool,
+) -> bool {
+    let picture =
+        |entity: &CanvasEntity| matches!(entity.shape, CanvasShape::Raster | CanvasShape::Block);
+    match resized.iter().any(picture) {
+        true => handle.x != 0 && handle.y != 0 && !shift,
+        false => shift,
+    }
 }
 
 /// Where something of `size` shows whole in `area`: in its middle, as large as fits in its own

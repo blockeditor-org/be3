@@ -802,8 +802,13 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
     let guided = create_memo(move || {
         !state.previewing() && raster_profile.get() && raster.with(Option::is_some)
     });
-    let thumbhash = create_memo(move || state.thumbhash_of(embedded(&entity.get()?)?));
-    let placeholder = create_memo(move || thumbhash.get().and_then(|thumbhash| thumbhash.decode()));
+    let beneath = create_memo(move || {
+        entity.with(|entity| {
+            entity
+                .as_ref()
+                .map_or(Beneath::Nothing, |entity| state.beneath(entity))
+        })
+    });
     let theme = use_theme();
     let draw = create_signal::<Draw>(Rc::new(|_, _| {}));
     let shown = RefCell::new(None::<EntityPaint>);
@@ -848,22 +853,13 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
                 }
             }
         };
-        let reference = embedded(&entity);
-        let label = reference.and_then(|reference| state.label_of(reference));
-        let beneath = match entity.shape {
-            CanvasShape::Block => state.beneath(&entity),
-            _ => Beneath::Nothing,
-        };
         let paint = EntityPaint {
             sketch,
             words: Rc::clone(&words),
-            beneath,
+            beneath: beneath.get(),
             written: wording.get() == Some(Wording::Painted),
             camera: CanvasView::from_corner(corner, 1.0),
             palette: palette(&theme),
-            title: state.name_of(reference),
-            glyph: label.as_ref().and_then(be_sdk_beui::label_glyph),
-            placeholder: placeholder.get(),
             raster: image.get(),
             entity,
         };

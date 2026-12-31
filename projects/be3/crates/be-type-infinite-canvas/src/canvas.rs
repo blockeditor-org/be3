@@ -1018,12 +1018,14 @@ pub struct Entity {
     ///
     /// A block's is the box of its picture alone: what an editor draws around it lies outside.
     /// - The block is laid out at its own size, which its editor says and is never saved here, or, if
-    ///   it says none, at the largest of the box's shape that fits 640 by 480.
+    ///   it says none, at 640 by 480, whatever the box.
     /// - The picture is fitted into the box whole, in its middle, in its own proportions.
     /// - A resize writes the box and never gives the block more room. Its first size is written once,
     ///   by the device that added it, and from then on only a person changes it.
     pub area: CanvasArea,
-    /// The block a `CanvasShape::Block` shows. A field that chooses what is shown of it (a view, a
+    /// The block a `CanvasShape::Block` shows, and nothing on another shape. Of its `style` only
+    /// `opacity` is read: the rest may hold anything, so an outline or a caption is to be a field of its
+    /// own. A field that chooses what is shown of it (a view, a
     /// page, a crop) has to be `#[schema(critical)]`: a build that doesn't know it would show the
     /// block as if it weren't there. One that only adds to it, a caption, is a plain field.
     pub block: Option<BlockRef>,
