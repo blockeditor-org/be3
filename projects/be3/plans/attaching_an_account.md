@@ -124,19 +124,27 @@ needs a connection.
 
 ### 3. The page of what will be added, and links
 
-The pages that sign in are `SignInPages` (projects/be3/crates/be-root/src/guest/sign_in.rs), and the account that
-came of them is the view's `current` one: here the offline account must stay open instead.
+"Attach to an account" in the offline account's settings, and where sharing says that it needs an account. It seals the
+offline account's open edits, keeps on the device that it is being attached (which a restart goes on with) and shows the
+account pages. The account picked or signed in to opens as any does, with its recovery words and unlocking, and shows
+nothing but the page until it is answered. If the page can't be shown yet (offline, still comparing) it says so. It says
+which account is attached to which. Cancel, or a sign-in that fails, opens the offline account again on the file that was
+open, and nothing else has it open meanwhile.
 
-"Attach an account" in the account's settings, and where sharing says that it needs an account. The page
-shows a `be_block_type_host::attach::Survey`, which also says what is carried when the person goes on. Handing over is
-`Peer::transfer` by A and `Peer::take_over` by B. What the server refuses to take as the outbox is sent (a file another
-account made there meanwhile) is set aside as any refused edit is, and has to be discarded before attaching again. The
-offline account's scope goes once a survey shows nothing more and nothing waits or is set aside.
+The page shows a `be_block_type_host::attach::Survey`, a row for a file that stays in the offline account in words of its
+own, and what was moved or deleted on one side only. A file of another account's stops it: another account can be chosen,
+or Cancel (moving it over comes with step 5, as it takes a detach to need it). What the server refuses to take as the
+outbox is sent (a file another account made there meanwhile) is set aside as any refused edit is, and has to be discarded
+before attaching again: the page says so and leads to the list. The offline account's scope goes once a survey shows
+nothing more and nothing waits or is set aside. Until then it can be opened, with a sentence that says why it is still there.
 
 ### 4. Download everything, and detach
 
-A chat goes nowhere on being attached again, so what a detach brings of one is read only: entries of a signed log
-written on both sides have no order to be merged in.
+A chat comes along to read only: what is written in a log on both sides has no order to be merged in, so attached again
+it would stay behind.
+
+What an online account's block holds for good, only the server says (`Hold::Lasting`): it has to be asked, so that a
+repository's versions come along (`Peer::brings` knows them of a local account).
 
 ### 5. Attach again
 
@@ -145,3 +153,9 @@ Depends on: steps 3 and 4.
 Same files on both sides, deletions among them (deleted there and not changed here stays deleted; changed here comes
 back), files made on either side, files shared with the account, and those handed over from another account. Files moved on one
 side: so far a file that is there stays where it is there, and what was made below it goes with it.
+
+Moving a file over from the other account: A offers it (`Peer::transfer`), B accepts, moves it to its own files and takes
+A's grant away. The move has to be sent (`send_parent`), never kept for later, and none may wait already, or A keeps the
+file in its folder. Who owned it and who owns it is read from the signed log, not the summary. A stop after accepting is
+remembered and shown, and finished. That A then opens none of it holds with an honest server only, as the logs of what lies
+inside go on naming A: keys.md says so.

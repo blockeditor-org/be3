@@ -23,7 +23,7 @@ async fn what_is_carried_under_a_key_a_removed_member_holds_is_sealed_again() {
     let key = local.keys().keys_of(note, KeyKind::Data)[0].id;
     let tree = [(team, BlockParent::Root), (note, BlockParent::Block(team))];
     let device = harness.device(&owner, &refs, &store).await;
-    device.carry(&local, &[], &tree).await.unwrap();
+    carry(&local, &device, &tree).await.unwrap();
     device.drain(|_| false).await.unwrap();
     let identity = owner.verified_identity(member.account()).unwrap();
     owner.refresh_keys(None).await.unwrap();
@@ -55,7 +55,7 @@ async fn what_is_carried_under_a_key_a_removed_member_holds_is_sealed_again() {
     let device = harness
         .device(&owner, &refs::RefsDb::memory(), &store)
         .await;
-    device.carry(&local, &[], &tree).await.unwrap();
+    carry(&local, &device, &tree).await.unwrap();
     let drained = device.drain(|_| false).await.unwrap();
     let head = device.local_head(note).unwrap();
     assert_ne!(head, made, "{drained:?}");

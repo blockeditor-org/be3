@@ -48,6 +48,7 @@ be-type-example-counter = { path = "../be-type-example-counter" }
 be-type-text = { path = "../be-type-text" }
 be-type-workspace = { path = "../be-type-workspace" }
 pollster.workspace = true
+rusqlite = { workspace = true, features = ["bundled"] }
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
 
 [lints]
