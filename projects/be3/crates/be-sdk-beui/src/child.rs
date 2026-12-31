@@ -11,7 +11,7 @@ use be_sdk_beui_dock::{MenuMirror, RunAction, keyboard_asks};
 use uuid::Uuid;
 
 use crate::{ChildState, ChildTarget, Editor, FailedChild, SubregionContent, watch_block_label};
-use beui::native::draw_gpu;
+use beui::native::draw_texture;
 use beui::{Align, Align2};
 
 #[derive(Clone, Copy)]
@@ -39,7 +39,6 @@ pub fn ChildBlock(
     #[prop(default = TopBar::Hidden)] top_bar: Prop<TopBar>,
     #[prop(default = true)] punch: Prop<bool>,
     #[prop(default = 0.0)] rotation: Prop<f32>,
-    #[prop(default = 1.0)] opacity: Prop<f32>,
     #[prop(default = None)] intrinsic: Prop<Option<beui::Vec2>>,
     /// How many times the editor asked that the child take the keyboard, a count that only grows:
     /// each time it grows above the highest it reached, the host moves the keyboard to the child
@@ -68,7 +67,7 @@ pub fn ChildBlock(
         top_bar,
         punch,
         rotation,
-        opacity,
+        opacity: Prop::Static(1.0),
         radius: Prop::Static(0.0),
         intrinsic,
         fit: Prop::Static(None),
@@ -213,7 +212,6 @@ fn SubregionView(
     let below = create_memo(move || matches!(layer.get(), ChildLayer::Below));
     let mode = mode.memo();
     let turn = rotation.memo();
-    let fade = opacity.memo();
     let docked = beui::dock::use_dock_tab().filter(|tab| tab.is_hosted());
     let join = beui::dock::use_dock_join();
     let dock_tab = docked
@@ -262,7 +260,7 @@ fn SubregionView(
         own_frame,
         top_bar,
         turn.into_prop(),
-        fade.into_prop(),
+        opacity,
         intrinsic,
         fit,
         dialog,
@@ -344,7 +342,6 @@ fn SubregionView(
             preview={preview}
             waiting={waiting}
             turn={turn}
-            fade={fade}
             labelled={labelled}
             closed
             state
@@ -422,14 +419,13 @@ fn PreviewPicture(
     preview: Memo<ChildPreview>,
     waiting: Memo<bool>,
     turn: Memo<f32>,
-    fade: Memo<f32>,
     labelled: Prop<bool>,
     closed: Memo<bool>,
     state: ReadSignal<ChildState>,
     clear: Memo<beui::styled::Padding>,
 ) -> NodeId {
-    let drawing = create_memo(move || match preview.get() {
-        ChildPreview::Image(image) => Some(crate::preview::picture(image, turn.get(), fade.get())),
+    let picture = create_memo(move || match preview.get() {
+        ChildPreview::Image(image) => Some(crate::preview::picture(image)),
         ChildPreview::Hosted | ChildPreview::Waiting | ChildPreview::Label => None,
     });
     let target = create_memo(move || match placed.get() {
@@ -441,7 +437,7 @@ fn PreviewPicture(
             <Show value={waiting}>
                 <WaitingForPicture />
             </Show>
-            <Drawing draw={move || draw_gpu(drawing.get())} />
+            <Drawing draw={move || draw_texture(picture.get(), turn.get())} />
             <Show value={move || labelled.get() && preview.get() == ChildPreview::Label}>
                 <Frame padding={clear}>
                     <PreviewLabel editor={editor} target={target} />

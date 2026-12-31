@@ -6,8 +6,9 @@ use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 use beui_core::draw::Turn;
+use beui_core::pictured::Pictured;
 use beui_types::geometry::Region;
-use beui_types::{Image, ImageId, Vec2};
+use beui_types::{ImageId, Vec2};
 use beui_vello::vello_common::kurbo::{
     Affine, BezPath, PathEl, Point, Rect, Shape, Stroke, flatten,
 };
@@ -51,7 +52,7 @@ pub(crate) enum Item {
         rect: [f32; 4],
         clip: [f32; 4],
         source: [f32; 4],
-        image: Image,
+        image: Pictured,
         /// The level of the image's mip chain it samples.
         level: u32,
         tint: [u8; 4],
@@ -140,7 +141,7 @@ impl Item {
         crate::overlap(bounds, self.clip())
     }
 
-    pub(crate) fn picture(&self) -> Option<(&Image, u32)> {
+    pub(crate) fn picture(&self) -> Option<(&Pictured, u32)> {
         match self {
             Self::Image { image, level, .. } => Some((image, *level)),
             _ => None,

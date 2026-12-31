@@ -8,6 +8,7 @@ use beui_core::fade::Fade;
 use beui_core::filter::Filter;
 use beui_core::frame_output::{Moved, WindowOutput};
 use beui_core::painter::{Shape, placed_shape};
+use beui_core::pictured::Pictured;
 use beui_core::pixels::{Shift, overlap, pixels, shift_on, translated};
 use beui_core::round::Round;
 use beui_draw::{Draw, DrawAt};
@@ -1677,13 +1678,15 @@ impl Renderer {
                 smooth,
                 turn,
             } => {
-                let texels = [
-                    (source[2] - source[0]).abs() * image.width() as f32,
-                    (source[3] - source[1]).abs() * image.height() as f32,
-                ];
-                let level = match smooth {
-                    true => beui_vello::mip_level(texels, [rect[2] - rect[0], rect[3] - rect[1]]),
-                    false => 0,
+                let level = match &image {
+                    Pictured::Image(image) if smooth => {
+                        let texels = [
+                            (source[2] - source[0]).abs() * image.width() as f32,
+                            (source[3] - source[1]).abs() * image.height() as f32,
+                        ];
+                        beui_vello::mip_level(texels, [rect[2] - rect[0], rect[3] - rect[1]])
+                    }
+                    Pictured::Image(_) | Pictured::Texture(_) => 0,
                 };
                 Item::Image {
                     rect,

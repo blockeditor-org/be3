@@ -7,7 +7,7 @@ fn a_drawing_keeps_its_place_on_a_target_larger_than_its_frame() {
     let mut target = Target::new();
     let red = [255, 0, 0, 255];
     let picture = texture_of(&target, 2, &[red; 4]);
-    let drawing = beui_draw::drawing(beui_draw::texture_quad::TextureDraw::new(picture));
+    let drawing = beui_draw::drawing(Shows::new(picture));
     let rect = Rect::from_min_max(pos2(8.0, 8.0), pos2(24.0, 24.0));
     let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
     let output = context.run(|context| context.painter().drawing(rect, &drawing));

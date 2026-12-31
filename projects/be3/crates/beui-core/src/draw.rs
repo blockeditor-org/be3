@@ -1,9 +1,9 @@
 use crate::drawing::Drawing;
 use crate::frame_output::WindowOutput;
 use crate::painter::Shape;
+use crate::pictured::Pictured;
 use beui_text_layout::Glyph;
 use beui_types::Color32;
-use beui_types::Image;
 use beui_types::{Rect, Rotation, vec2};
 
 pub enum Quad {
@@ -26,7 +26,7 @@ pub enum Quad {
         rect: [f32; 4],
         clip: [f32; 4],
         source: [f32; 4],
-        image: Image,
+        image: Pictured,
         tint: Color32,
         corner_radius: f32,
         smooth: bool,
