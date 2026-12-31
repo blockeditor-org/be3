@@ -262,40 +262,9 @@
       "commit": null,
       "report": "",
       "returned": null
-    },
-    {
-      "id": 19,
-      "title": "The check in Firefox presses the picker as it is now",
-      "body": "CI opens the page in Firefox and still pressed a row of the old picker. The protocol also says how a builder frees its own disk.",
-      "branch": "b/firefox-new",
-      "builder": null,
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798760830,
-      "review": {
-        "commit": "b782a905da1783279095d244c650495cbed89d17",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "b782a905da1783279095d244c650495cbed89d17",
-      "report": "",
-      "returned": null
     }
   ],
-  "batch": {
-    "number": 7,
-    "pull": 1056,
-    "branch": "factory/batch/7",
-    "base": "fdb3dd41877ebb1c7fb3d60558a7744239c10f93",
-    "built": "ae91cfb8a60cd91156684e1d72e0f2bcddfea1ab",
-    "tasks": [
-      19
-    ],
-    "approved": null,
-    "since": 1798761214,
-    "looked": 1798761214
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -318,6 +287,13 @@
       "batch": 6,
       "commit": "fdb3dd41877ebb1c7fb3d60558a7744239c10f93",
       "at": 1798761214
+    },
+    {
+      "id": 19,
+      "title": "The check in Firefox presses the picker as it is now",
+      "batch": 7,
+      "commit": "ae91cfb8a60cd91156684e1d72e0f2bcddfea1ab",
+      "at": 1798761384
     }
   ]
 }
