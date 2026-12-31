@@ -10,7 +10,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     }
   },
   "tasks": [
@@ -22,15 +22,15 @@
       "builder": "one",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798755707,
+      "stage": "submitted",
+      "since": 1798756390,
       "review": {
         "commit": "4558b3dd4a63cc40d77b099ec639d872d8391d32",
         "passed": true,
         "notes": "Reviewed 4558b3dd (on top of 43099ade) by reading; nothing was built or run. Both required fixes are in: projects/be3/guides/testing_a_gui.md and the comment in stress.rs describe the new limit, and the launcher no longer waits without bound for its output (it gives up 5 seconds after the last progress and keeps what was read), with a test that a process left holding the output does not hold it up. Both suggestions were taken too. Nothing further."
       },
-      "commit": null,
-      "report": "",
+      "commit": "4558b3dd4a63cc40d77b099ec639d872d8391d32",
+      "report": "run-test now stops a run once none of its tests ended for the limit, counted from the last that ended (or began, one after another). It reads every run's stdout through a pipe, and stderr too under --record, so the order in the log is kept. The message names the tests still running where libtest said so, and otherwise the last that ended. A harness that says nothing of its tests has the limit for its whole run, as before. No new option. test.bzl, buck2.md, build_server.md, testing_a_gui.md and the stress tool's texts say so.\n\nTests: be-tool-run-test 15 passed, 4 of them new; be-tool-local 24 passed; clippy clean on be-tool-run-test, and on be-tool-local before its last change, to a comment. Through the final launcher: be-app-infinite-canvas 276 passed in 151 s, one host test, and one browser test, which is not libtest's. By hand, before the review's fixes: a real libtest binary with a test that hangs, with --test-threads=1, with 4 threads, with --nocapture and with --record; each was stopped with status 124 and the right message. No suite was run that really takes over 5 minutes; a test does it with a 4 s limit.\n\nLeft undone: nothing.\n\nNoticed:\n- The review found that the launcher would wait forever on output held open by something it cannot stop. It gives up after 5 s now, with a test.\n- While tests run at once, one that hangs is only noticed once the others have ended, so a hung run can hold its worker for the rest of the suite and then the limit.\n- With several tests at once, libtest names a slow test only after 60 s, so a limit under that names the last that ended.\n- Two of the new tests wait about 5 s and one 3 s, in real time.\n- stress --limit has the new meaning too: with --group it is no longer a limit on the whole run.",
       "returned": null
     }
   ],
