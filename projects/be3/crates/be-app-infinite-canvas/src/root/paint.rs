@@ -13,7 +13,7 @@ use be_type_infinite_canvas::{
 use crate::geometry::*;
 
 use super::sketch::{Ink, Mark, Sketch, rough_reach};
-use super::text::{paint_written, path_label_reach, text_turn};
+use super::text::{WrittenText, text_region, text_turn};
 
 pub(crate) const PLACEHOLDER: Color32 = Color32::from_rgb(35, 35, 35);
 const ARROW_SPREAD: f32 = 0.45;
@@ -78,6 +78,8 @@ pub(crate) struct EntityPaint {
     pub(crate) placeholder: Option<Image>,
     pub(crate) raster: Option<Image>,
     pub(crate) sketch: Rc<Sketch>,
+    /// Its text laid out, kept by the entity.
+    pub(crate) words: Rc<WrittenText>,
 }
 
 impl PartialEq for EntityPaint {
@@ -129,7 +131,7 @@ impl EntityPaint {
         if self.written {
             let center = self.at(self.entity.transform().center);
             let turned = painter.rotated(center, text_turn(&self.entity));
-            paint_written(&turned, &self.entity, color, self.camera);
+            self.words.paint(&turned, &self.entity, color, self.camera);
         }
     }
 
@@ -352,7 +354,13 @@ pub(crate) fn drawn_bounds(entity: &CanvasEntity) -> WorldRect {
     let bounds = entity_bounds(entity).expanded(past + rough_reach(entity));
     match entity.text.is_empty() || !entity.shape.has_points() {
         true => bounds,
-        false => bounds.union(path_label_reach(entity)),
+        false => {
+            let label = text_region(entity);
+            bounds.union(WorldRect::from_points(
+                CanvasPoint::new(label.min.x, label.min.y),
+                CanvasPoint::new(label.max.x, label.max.y),
+            ))
+        }
     }
 }
 

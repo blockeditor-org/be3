@@ -1,5 +1,6 @@
 use super::*;
 use be_sdk_beui::be_block_content::be_block_model::RichText;
+use be_sdk_beui::beui::Rect;
 use be_type_infinite_canvas::{
     CanvasTextAlign, CanvasTextStyle, CanvasTextVerticalAlign, CanvasTextWeight,
 };
@@ -98,5 +99,42 @@ fn a_text_nobody_writes_in_is_painted_as_its_text_area_draws_it() {
         assert_eq!(drawn_words(&watcher), painted, "{:?}", text.text);
         writer.key(be_sdk_beui::beui::Key::Escape, Default::default());
         forward_presence(&mut writer, &mut watcher, &mut held);
+    }
+
+    let mut low = label(7, (-45.3, 0.0), (80.3, 61.7), "At the bottom of it");
+    low.text_style = CanvasTextStyle {
+        vertical_alignment: CanvasTextVerticalAlign::Bottom,
+        ..CanvasTextStyle::default()
+    };
+    let mut middle = card();
+    middle.id = Uuid::from_u128(8);
+    middle.set_transform(CanvasTransform::new(
+        CanvasPoint::new(45.6, 0.3),
+        CanvasPoint::new(80.7, 50.9),
+        0.0,
+    ));
+    middle.text = "In the middle of it".into();
+    let mut near = editor(&[low.clone(), middle.clone()]);
+    let band = near.content_rect().expect("the canvas reports its stage");
+    near.set_view(
+        Rect::from_center_size(band.center(), band.size() * 4.0),
+        4.0,
+    );
+    near.settle();
+    assert_eq!(near.label("editor.zoom"), "400%");
+    let painted = drawn_words(&near);
+    for text in [&low, &middle] {
+        let item = format!("infinite-canvas.entity.{}", text.id);
+        let document = near.document();
+        let node = document.find_test_id(&item).expect("it is there");
+        let told = document.accessibility.get(&node).expect("it is told of");
+        let words = text.text.to_str_lossy();
+        assert_eq!(format!("{:?}", told.role()), "Label");
+        assert_eq!(told.value(), Some(&*words));
+        drop(document);
+        near.double_click(&*item);
+        assert!(area(&near, text.id));
+        assert_eq!(drawn_words(&near), painted, "{:?} at 400%", text.text);
+        near.key(be_sdk_beui::beui::Key::Escape, Default::default());
     }
 }

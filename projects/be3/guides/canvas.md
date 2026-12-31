@@ -235,7 +235,7 @@ screen points per millisecond of sample timestamps, so they do not depend on
 the sample rate, frame rate or zoom. They are kept like a pen's, and nothing says which they
 were: every stroke is drawn the same way from what it holds, which is decided.
 
-An entity's text is painted with its shape (`text::paint_written`, which the export
+An entity's text is painted with its shape (`text::WrittenText`, which the export
 uses too): a text area takes ten times the memory of a shape. Only
 one being edited here or by a peer has a text area over it, and one with
 what only an area draws, such as a list, a quote, code or a link
@@ -361,5 +361,5 @@ samples bilinearly.
   `projects/be3/crates/be-host-tests`.
 - `//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench` times open, pan,
   zoom, drag and ink on 100 and 10,000 shapes, the drag of a frame with 1,000 in it or beside it (`frame`),
-  and a pan and zoom over 100 frames (`frames`); the suite's
+  the drag of 300 with words in them (`notes`) and a pan and zoom over 100 frames (`frames`); the suite's
   `app-canvas-and-text` times a pen line in be-host (projects/be3/guides/performance.md).

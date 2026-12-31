@@ -976,7 +976,8 @@ impl Context {
         result
     }
 
-    pub(crate) fn fonts_generation(&self) -> u64 {
+    /// Counts the times its fonts changed: what was laid out with others is laid out again.
+    pub fn fonts_generation(&self) -> u64 {
         self.inner.fonts.borrow_mut().generation()
     }
 

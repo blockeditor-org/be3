@@ -190,7 +190,7 @@ software GPU, as an embed is a picture: read its CPU time, which leaves that dra
 
 ### The canvas
 
-`//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench -- [open|pan|zoom|drag|frame|frames|ink|long] [COUNT]`
+`//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench -- [open|pan|zoom|drag|frame|frames|notes|ink|long] [COUNT]`
 opens the canvas through be-sdk-test on 100 and 10,000 shapes and prints each frame's wall time
 (the whole host round trip, including the test host applying each edit), beui's phases, and the
 most nodes a frame measured, placed, painted and described. For ink it counts frames from a pen

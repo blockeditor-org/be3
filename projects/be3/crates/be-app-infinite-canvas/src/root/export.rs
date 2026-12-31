@@ -7,9 +7,8 @@ use std::rc::Rc;
 
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::blob::Blob;
-use be_sdk_beui::beui::SpanStyle;
 use be_sdk_beui::beui::native::painting::{Punches, painting};
-use be_sdk_beui::beui::native::rich::SpanKind;
+use be_sdk_beui::beui::native::rich::{RichRun, SpanKind};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
@@ -28,7 +27,7 @@ use be_sdk_beui::beui::CanvasView;
 use super::entities::Entities;
 use super::paint::{EntityPaint, Palette, drawn_bounds, frame_fill, resolve_color, with_opacity};
 use super::sketch::{Ink, Mark, Sketch};
-use super::text::{MISSING, Written, font_px, text_style, text_turn, written};
+use super::text::{MISSING, Written, WrittenText, font_px, text_style, text_turn};
 use crate::raster::nearest_upscaled;
 use be_sdk_beui::{BlockInfo, BlockQuery, ContentProjection};
 use be_type_image::{ImageContent, ImageHeader};
@@ -593,6 +592,7 @@ fn draw(
         glyph: embed.and_then(|embed| embed.glyph),
         automatic: false,
         covered: false,
+        words: Rc::default(),
         written: true,
         placeholder: None,
         raster: None,
@@ -787,14 +787,20 @@ fn svg_written(
     ink: Color32,
     turn: &str,
 ) {
-    let lines = written(
-        painter,
-        entity,
-        ink,
-        CanvasView::from_corner(Pos2::ZERO, 1.0),
-    );
+    let camera = CanvasView::from_corner(Pos2::ZERO, 1.0);
+    let (lines, clip) = WrittenText::default().lines(painter, entity, camera);
     if lines.is_empty() {
         return;
+    }
+    if let Some(clip) = clip {
+        out.push_str(&format!(
+            "<clipPath id=\"{id}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{turn}/></clipPath>\n<g clip-path=\"url(#{id})\">\n",
+            number(clip.min.x),
+            number(clip.min.y),
+            number(clip.width()),
+            number(clip.height()),
+            id = format!("text-{}", entity.id),
+        ));
     }
     for rect in lines.iter().flat_map(|line| &line.missing) {
         out.push_str(&format!(
@@ -829,16 +835,20 @@ fn svg_written(
                     "<tspan x=\"{}\" y=\"{}\"{}>{}</tspan>",
                     number(origin.x + line.run_left(run)),
                     number(origin.y + line.top + line.baseline),
-                    span_attributes(run.style, body, ink),
+                    span_attributes(run, body, ink),
                     escape(shown)
                 ));
             }
         }
     }
     out.push_str("</text>\n");
+    if clip.is_some() {
+        out.push_str("</g>\n");
+    }
 }
 
-fn span_attributes(style: SpanStyle, body: FontId, ink: Color32) -> String {
+fn span_attributes(run: &RichRun, body: FontId, ink: Color32) -> String {
+    let style = run.style;
     let font = style.font;
     let mut attributes = String::new();
     if font.family == FontFamily::Monospace {
@@ -866,8 +876,9 @@ fn span_attributes(style: SpanStyle, body: FontId, ink: Color32) -> String {
     if !decorations.is_empty() {
         attributes.push_str(&format!(" text-decoration=\"{}\"", decorations.join(" ")));
     }
-    if style.color != ink.into() {
-        attributes.push_str(&paint("fill", style.color.resolve(|_| None)));
+    let color = Written::ink_of(run, ink);
+    if color != ink {
+        attributes.push_str(&paint("fill", color));
     }
     attributes
 }

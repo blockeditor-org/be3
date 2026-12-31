@@ -30,7 +30,7 @@ use super::raster::{RasterGuideDrawing, raster_image, rastering};
 use super::sketch::{Sketch, SketchKey};
 use super::stand_in::StandIns;
 use super::state::{CanvasState, Gesture, Tool};
-use super::text::{EntityText, is_plain, text_region, writes};
+use super::text::{EntityText, WrittenText, is_plain, text_region, writes};
 use crate::freehand::{self, LiveStroke};
 use crate::raster::PixelTool;
 use beui::clipboard::formats;
@@ -804,6 +804,7 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
     let shown = RefCell::new(None::<EntityPaint>);
     let sketched = RefCell::new(None::<(SketchKey, Sketch, Option<(Pos2, Rc<Sketch>)>)>);
     let inked = RefCell::new(None::<LiveStroke>);
+    let words = Rc::new(WrittenText::default());
     create_effect(move || {
         let Some(entity) = entity.get() else {
             return;
@@ -851,6 +852,7 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
         let paint = EntityPaint {
             sketch,
             covered: state.child_state(entity.id).available,
+            words: Rc::clone(&words),
             written: wording.get() == Some(Wording::Painted),
             camera: CanvasView::from_corner(corner, 1.0),
             palette: palette(&theme),
