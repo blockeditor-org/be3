@@ -845,6 +845,18 @@ sends it. `Peer::write` does both.
   never read from an empty `server_url`): the line never goes up (`Line::Local`), the stack starts
   as arrived (`arrive_locally`), and its status says `local`, which the host
   shows as saved rather than offline.
+- **Attaching a local account to an account on a server**
+  (`be_block_type_host::attach`): `survey` compares the two, sending nothing, and
+  answers the rows a person is shown, by what becomes of each file (`Arrives`),
+  with the blocks and bytes counted by the walk that also makes the lists that are
+  carried. It lists nothing when all is there, so a stop is gone on from by
+  surveying again. `Survey::attach` refuses all of it while a file belongs to
+  another account (`Query::Taken` tells of one this account may not know of) or
+  there is no room, else puts all of it in the outbox in one write
+  (`Peer::carry`; keys.md, "Carried between a device's accounts"). A block goes under its id
+  into the place it has. My files and Unfiled are each account's own: what
+  lies in them goes into the account's where those are empty or it came from
+  there, else into a workspace made for it.
 - **Links** (`contacts.rs`): `make_link` and `invite` make a contact link or an
   invitation, and `open_link` and `accept_link` read and accept the kind the
   caller asks consent for (`Expected`), refusing the other, and answer the
