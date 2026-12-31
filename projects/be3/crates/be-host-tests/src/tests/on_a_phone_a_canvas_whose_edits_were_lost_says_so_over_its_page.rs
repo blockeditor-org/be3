@@ -1,6 +1,7 @@
 use super::*;
 
-/// The canvas's page shows its dock's tabs and bars, never the main view of its frame.
+/// The canvas's page shows its dock's tabs and bars, never the main view of its frame, and
+/// the notice lies below the bars that float over it.
 #[test]
 fn on_a_phone_a_canvas_whose_edits_were_lost_says_so_over_its_page() {
     let server = server();
@@ -16,6 +17,15 @@ fn on_a_phone_a_canvas_whose_edits_were_lost_says_so_over_its_page() {
     other.pause(1000);
     other.wait("#infinite-canvas.dock");
     other.snapshot("on_a_phone_a_canvas_whose_edits_were_lost_says_so");
+    let (_, bar, _, height) = other.place("#dock.back");
+    let (_, notice, _, _) = other.place(&format!("Alert \"{EDITS_LOST}\""));
+    assert!(
+        notice >= bar + height,
+        "the notice is at {notice}, over the page's bar"
+    );
+    other.click("#dock.back");
+    other.pause(1000);
+    other.wait("#file-tree.filter");
     other.close();
     one.close();
 }

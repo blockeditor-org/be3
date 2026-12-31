@@ -14,7 +14,7 @@ cargo_package()
 # builds and reruns only for those. None stages every app: for a test whose
 # paintings show every block type, such as the add menu's. An entry that is a
 # package's label stages that package as an app, such as a root a test runs,
-# which no host ships.
+# which no host ships; nor does any the apps named *-testing.
 APPS = {
     "a_bar_turned_upright_stands_whole_from_the_first_frame_in_another_canvas": ["infinite-canvas"],
     "a_beui_demos_dock_joins_the_workspace_dock_as_a_locked_group": ["example-beui-gallery"],
@@ -497,6 +497,7 @@ APPS = {
     "what_a_keystroke_sends_across_does_not_grow_with_the_texts_length": ["text"],
     "what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times": ["example-counter"],
     "what_arrives_together_reaches_an_app_together": ["text"],
+    "what_editors_have_the_root_say_is_said_once_for_each_and_answered_to_the_one_that_said_it": ["notices-testing", "text"],
     "what_is_done_in_the_files_is_undone_there": ["text"],
     "what_is_typed_before_a_tab_of_two_documents_is_whole_reaches_neither_them_nor_the_one_left": ["infinite-canvas", "text"],
     "what_lies_at_the_foot_of_a_window_is_cut_to_its_round_corners": ["settings", "text"],

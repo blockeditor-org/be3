@@ -22,7 +22,7 @@ fn a_journal_another_build_wrote_is_dropped_and_the_block_marked() {
         "a build cannot replay another build's journal"
     );
     assert!(
-        sim.devices[1].undo.lost_edits,
+        sim.devices[1].undo.lost_edits.is_some(),
         "the block says edits were lost"
     );
 

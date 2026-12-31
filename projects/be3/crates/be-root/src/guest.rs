@@ -286,6 +286,8 @@ struct Root {
     apps_changed: Rc<Cell<bool>>,
     /// Its own toasts, which say an app it runs stopped, beside its host's notices.
     own_toasts: OwnToasts,
+    /// What its editors had it say once (`EditorNotice::once`).
+    told_once: Rc<RefCell<std::collections::HashSet<String>>>,
     /// How many performance panels watch the host's statistics: the host keeps them while any
     /// does.
     statistics_watchers: Rc<Cell<u32>>,
@@ -648,6 +650,7 @@ impl Root {
             apps_asked: Rc::default(),
             apps_changed,
             own_toasts: Rc::default(),
+            told_once: Rc::default(),
             palette: Rc::default(),
             picked: Rc::default(),
             carried: Rc::default(),
@@ -765,7 +768,12 @@ impl Root {
         else {
             return;
         };
-        let notices = self.embedding.borrow().take_notices();
+        let mut notices = self.embedding.borrow().take_notices();
+        let mut told = self.told_once.borrow_mut();
+        notices.retain(|(_, _, notice)| match &notice.once {
+            Some(what) => told.insert(what.clone()),
+            None => true,
+        });
         if notices.is_empty() {
             return;
         }
@@ -776,6 +784,24 @@ impl Root {
                 }
             });
         });
+    }
+
+    /// Draws its toasts clear of what covers the window's edges and of what its dock floats over
+    /// the page there, such as a stacked page's bar.
+    fn toasts_frame(&self) {
+        let window = self.window.get().safe_area;
+        let dock = self.dock.borrow();
+        let over = dock
+            .as_ref()
+            .map_or(Sides::ZERO, dock::RootDock::over_pages);
+        if let Some(toasts) = &mut *self.toasts.borrow_mut() {
+            toasts.set_safe_area(Sides {
+                top: window.top.max(over.top),
+                bottom: window.bottom.max(over.bottom),
+                ..window
+            });
+            toasts.frame();
+        }
     }
 
     /// Has fingers draw on canvases (`be_sdk_root::settings::turn_touch_on`).
@@ -3179,9 +3205,7 @@ impl frames::exports::Guest for Root {
             }
             root.palette_frame();
             root.settle_carried();
-            if let Some(toasts) = &mut *root.toasts.borrow_mut() {
-                toasts.frame();
-            }
+            root.toasts_frame();
             root.menu_frame();
             if let Some(notice) = &mut *root.session_notice.borrow_mut() {
                 notice.frame();
@@ -3231,6 +3255,8 @@ impl frames::exports::Guest for Root {
                         layer.shown = false;
                     }
                 }
+                // The dock may have laid its pages out anew.
+                root.toasts_frame();
                 root.tab_on();
                 root.keys_on();
                 let list = root.layers(session);

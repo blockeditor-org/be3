@@ -25,7 +25,7 @@ fn a_replica_that_gave_up_on_the_journal_opens_again_once_the_holder_seals() {
         sim.advance(60_000);
     }
     assert_eq!(prose(&sim.content(1)), "start\n", "it gave the part up");
-    assert!(sim.devices[1].undo.lost_edits);
+    assert!(sim.devices[1].undo.lost_edits.is_some());
 
     // What is typed meanwhile waits, and the host gives it again as the replica opens again.
     sim.type_at(1, 1, 0, "typed ");

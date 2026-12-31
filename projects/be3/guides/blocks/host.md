@@ -1499,7 +1499,8 @@ says `restarted-at`, and the frame answers an undo with nothing left by saying
 show version history at that commit (the shell gets `show-request::history`).
 `lost-edits` says edits of the block were lost (its
 journal held some this build cannot replay, or the server marked them lost since
-the last commit); the frame says so.
+the last commit), and which commit they were made on; the frame of an editor the
+person opened says so, once for each loss.
 
 A move of blocks between two containers (`be_block_content::BlockMove`: its id, its blocks with the
 parent each had, and the containers) is one step to undo, in whichever container the person is. Each

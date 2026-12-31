@@ -348,7 +348,16 @@ pub mod types {
         pub restarted_at: Option<be_block_commit::CommitId>,
         /// Edits this build cannot replay, of other formats of this type, were
         /// dropped when the block opened.
-        pub lost_edits: bool,
+        pub lost_edits: Option<LostEdits>,
+    }
+
+    /// Edits a session's journal held that were lost.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct LostEdits {
+        /// The commit they were made on, if there was one: until the journal moves to another,
+        /// each opening tells of the same loss.
+        pub since: Option<be_block_commit::CommitId>,
     }
 
     /// What a replica hands its session's order: its id (`origin`,

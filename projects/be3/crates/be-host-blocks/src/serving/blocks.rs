@@ -2,7 +2,9 @@ use be_sdk_api::BlockCommand;
 use be_sdk_api::BlockIdRole;
 use be_sdk_api::ReplicaFrame;
 use be_sdk_api::blocks::embed::Call;
-use be_sdk_api::blocks::{BlockHistory, BlockSubject, BlockValue, OpenRequest, ShowRequest};
+use be_sdk_api::blocks::{
+    BlockHistory, BlockSubject, BlockValue, LostEdits, OpenRequest, ShowRequest,
+};
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_app_host::blocks::{
@@ -43,7 +45,9 @@ impl InstanceBlocks {
             can_undo: history.can_undo,
             can_redo: history.can_redo,
             restarted_at: history.restarted_at.map(|commit| *commit.hash().as_bytes()),
-            lost_edits: history.lost_edits,
+            lost_edits: history.lost_edits.map(|lost| LostEdits {
+                since: lost.since.map(|commit| *commit.hash().as_bytes()),
+            }),
             versions_read: be_host_stack::versions_read(block),
         }
     }

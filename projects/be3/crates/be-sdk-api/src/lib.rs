@@ -3173,14 +3173,17 @@ pub mod shell_types {
         Notify(EditorNotice),
     }
 
-    /// Something said to the person for an editor. One that says the same as another still
-    /// showing takes its place.
+    /// Something said to the person for an editor. One that says the same as another of that
+    /// editor's still showing takes its place.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct EditorNotice {
         pub message: String,
         /// Something went wrong: it reads as an alert and stays until it is dismissed.
         pub failure: bool,
+        /// What it tells of, when that is said only once however many editors come to tell of it:
+        /// one that names what was told of before is not shown.
+        pub once: Option<String>,
         pub offer: Option<NoticeOffer>,
     }
 
@@ -3737,6 +3740,15 @@ pub mod blocks {
         pub operations: Vec<VersionOperation>,
     }
 
+    /// Edits of a block that were lost.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct LostEdits {
+        /// The commit they were made on, if there was one: the same each time the block opens
+        /// until it has another.
+        pub since: Option<CommitId>,
+    }
+
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct BlockHistory {
@@ -3748,7 +3760,7 @@ pub mod blocks {
         pub restarted_at: Option<CommitId>,
         /// Edits in other formats of the block's type were lost when
         /// it opened, since this build cannot replay them.
-        pub lost_edits: bool,
+        pub lost_edits: Option<LostEdits>,
         /// Goes up as the host came by more of the block's versions than it had listed: a name, or a
         /// version of its own. Listed again (`list-revisions`), they are told.
         pub versions_read: u64,

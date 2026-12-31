@@ -12,7 +12,8 @@ beside it. The build's own crates are in projects/monorepo/crates/ under the sam
 families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may have its own name (`be` is built from
 `be-tool-cli`). The prefix gives the family:
 
-- `be-app-*`: the apps, each a manifest.json and an entry module; `be-app-example-*` exercise
+- `be-app-*`: the apps, each a manifest.json and an entry module; `be-app-*-testing` are the
+  tests' own, which no host ships (be-host-tests stages them); `be-app-example-*` exercise
   the platform and aren't apps a person uses.
 - `be-type-*`: the block type module of the app of the same name; `be-type-bundle` holds every
   first-party type module by app id.

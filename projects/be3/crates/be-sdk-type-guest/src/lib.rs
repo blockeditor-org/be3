@@ -21,6 +21,7 @@ use be_sdk_type_api::EditorId;
 use be_sdk_type_api::Endpoint;
 use be_sdk_type_api::FileChange;
 use be_sdk_type_api::Loaded;
+use be_sdk_type_api::LostEdits;
 use be_sdk_type_api::Merged;
 use be_sdk_type_api::MergedParts;
 use be_sdk_type_api::Opening;
@@ -639,7 +640,11 @@ impl Module {
                 session: opening.session.clone(),
                 journal: opening.journal.clone(),
                 sealed_head: opening.sealed_head,
-                lost_edits: opening.journal.as_ref().is_some_and(|journal| journal.lost),
+                lost_edits: (opening.journal.as_ref())
+                    .filter(|journal| journal.lost)
+                    .map(|journal| LostEdits {
+                        since: journal.base.commit,
+                    }),
                 starts_over: opening.starts_over,
                 first_run: opening.first_run,
                 journal_kept: opening.journal_kept,

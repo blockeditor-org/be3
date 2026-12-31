@@ -546,21 +546,6 @@ pub(crate) fn FrameMenu(
         list: RefCell::new(None),
         history: editor.history(editor.block_id()).signal(),
     });
-    let told_lost = Cell::new(false);
-    create_effect(move || {
-        let lost = watched.with(|watched| watched.history().lost_edits);
-        if lost && !told_lost.replace(true) {
-            untrack(|| {
-                let types = editor.block_types().get();
-                let named = watched.with(Watched::info);
-                let name = named.map(|info| info.label(types.as_ref()).name);
-                editor.report_failure(match name {
-                    Some(name) => format!("Some edits to “{name}” were lost."),
-                    None => "Some edits were lost.".to_owned(),
-                });
-            });
-        }
-    });
     let docked = create_memo(move || bar.get().docked);
     let session = create_memo(move || docked.get() && watched.with(Watched::is_session));
     let framed = create_memo(move || bar.get().framed);
@@ -569,6 +554,24 @@ pub(crate) fn FrameMenu(
         create_memo(move || shown.get() || (on_phone.get() && framed.get()) || docked.get());
     let live = create_memo(move || !session.get() && menued.get());
     let answering = create_memo(move || live.get() || framed.get());
+    let lost = create_memo(move || watched.with(|watched| watched.history().lost_edits));
+    // Each editor of the block the person opened comes to tell of it, not one placed in another.
+    create_effect(move || {
+        if let Some(lost) = lost.get().filter(|_| answering.get()) {
+            untrack(|| {
+                let types = editor.block_types().get();
+                let named = watched.with(Watched::info);
+                let name = named.map(|info| info.label(types.as_ref()).name);
+                editor.report_failure_once(
+                    format!("edits of {} lost since {:?}", editor.block_id(), lost.since),
+                    match name {
+                        Some(name) => format!("Some edits to “{name}” were lost."),
+                        None => "Some edits were lost.".to_owned(),
+                    },
+                );
+            });
+        }
+    });
     let own_history = state(editor).own_history;
     let state = create_signal(BarState::default());
     let actions = frame_actions(

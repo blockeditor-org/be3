@@ -35,7 +35,7 @@ fn a_journal_on_a_commit_gone_everywhere_opens_on_the_head() {
             |replicas| {
                 replicas.status(block).is_some_and(|status| {
                     status.head.is_some_and(|head| head != base)
-                        && status.undo.is_some_and(|undo| undo.lost_edits)
+                        && status.undo.is_some_and(|undo| undo.lost_edits.is_some())
                 })
             },
         )

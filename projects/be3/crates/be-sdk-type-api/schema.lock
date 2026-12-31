@@ -208,6 +208,9 @@ struct LogPlace
   1 seq
   2 arrival
 
+struct LostEdits
+  1 since
+
 struct Merged
   1 bytes
   2 conflicts
