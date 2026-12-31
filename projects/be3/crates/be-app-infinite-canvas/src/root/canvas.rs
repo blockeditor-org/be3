@@ -63,7 +63,11 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         let camera = camera.get().filter(|_| seen.get().is_positive())?;
         Some(WorldRect::of(camera.rect_to_canvas(seen.get())))
     });
-    let scale = create_memo(move || camera.get().map_or(1.0, |camera| camera.scale));
+    // A signal, not a memo: a pan has whatever reads a memo of the camera checked again, and a node of
+    // every frame and embed reads this.
+    let zoom = create_signal(None::<f32>);
+    create_effect(move || zoom.set(camera.get().map(|camera| camera.scale)));
+    let scale = create_memo(move || zoom.get().unwrap_or(1.0));
     // None at full size and closer.
     let least = create_memo(move || match scale.get() {
         scale if scale >= 1.0 => 0.0,
@@ -123,7 +127,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         let frames = state.entities.frames();
         frames.with(|frames| frames.iter().any(|frame| !frame.is_hidden()))
     });
-    let chrome = Chrome::new(state, camera);
+    let chrome = Chrome::new(state, zoom);
     // With frames, their own dots alone.
     let tiles = create_memo(move || match (chrome.grid.get(), camera.get()) {
         (Some(look), Some(camera)) if !framed.get() => {
@@ -140,6 +144,11 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
             });
             shown.map(|frame| frame.id).collect::<Vec<_>>()
         })
+    });
+    // As high on screen at any zoom, and none before the camera has a scale.
+    let name_height = create_memo(move || {
+        zoom.get()
+            .map_or(0.0, |scale| state.frame_label.get().px() / scale)
     });
     let outside_frames = create_memo(move || match !previewing && framed.get() {
         true => ColorRole::Dim,
@@ -168,7 +177,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                                     <PieceItem state piece chrome />
                                 </ForEach>
                                 <ForEach value={named}>|id: Uuid|
-                                    <FrameNameItem state id camera />
+                                    <FrameNameItem state id height={name_height} />
                                 </ForEach>
                                 <ForEach value={embedding}>|id: Uuid|
                                     <EntityEmbed state id scale />
@@ -231,11 +240,11 @@ struct Chrome {
 }
 
 impl Chrome {
-    fn new(state: CanvasState, camera: Memo<Option<CanvasView>>) -> Self {
+    fn new(state: CanvasState, zoom: Signal<Option<f32>>) -> Self {
         let grid = state.grid();
         let live = !state.previewing();
         let theme = use_theme();
-        let scale = move || camera.get().map(|camera| camera.scale).filter(|_| live);
+        let scale = move || zoom.get().filter(|_| live);
         Self {
             grid: create_memo(move || {
                 let color = beui::reactive::resolve_color(theme.border.get());
@@ -539,17 +548,15 @@ fn LiveOverlay(
     }
 }
 
-/// The name over a frame, above all that is on the canvas and as high on screen at any zoom.
+/// The name over a frame, `height` high, above all the shapes on the canvas.
 #[component]
-fn FrameNameItem(state: CanvasState, id: Uuid, camera: Memo<Option<CanvasView>>) -> CanvasItem {
+fn FrameNameItem(state: CanvasState, id: Uuid, height: Memo<f32>) -> CanvasItem {
     let entity = entity_of(state, id);
     let bounds = create_memo(move || {
-        // None before the camera has a scale.
-        let (Some(entity), Some(camera)) = (entity.get(), camera.get()) else {
+        let Some(entity) = entity.get() else {
             return Rect::ZERO;
         };
-        let frame = entity_bounds(&entity).rect();
-        let height = state.frame_label.get().px() / camera.scale;
+        let (frame, height) = (entity_bounds(&entity).rect(), height.get());
         Rect::from_min_size(
             pos2(frame.left(), frame.top() - height),
             Vec2::new(frame.width(), height),
