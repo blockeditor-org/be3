@@ -11,8 +11,8 @@ use be_block_content::{ChildChange, Root};
 use be_type_database::database::DatabaseValue;
 
 use crate::raster::{
-    self, CanvasPixel, CanvasPixelUpdate, CanvasRaster, CanvasRasterAnchor, default_raster_palette,
-    normalized_palette, raster_dimensions, valid_dimension,
+    self, CanvasPixel, CanvasPixelUpdate, CanvasRaster, CanvasRasterAnchor,
+    MAX_RASTER_PALETTE_COLORS, default_raster_palette, raster_dimensions, valid_dimension,
 };
 
 mod reader;
@@ -939,8 +939,12 @@ pub enum InfiniteCanvasOperation {
         height: u16,
         anchor: CanvasRasterAnchor,
     },
-    SetPalette {
-        colors: Vec<CanvasPixel>,
+    AddColor {
+        color: CanvasPixel,
+    },
+    /// Takes `color` out of the raster palette, but for its last.
+    RemoveColor {
+        color: CanvasPixel,
     },
 }
 
@@ -985,7 +989,29 @@ pub struct Canvas {
     pub entities: List<Entity>,
     pub grid: CanvasGrid,
     pub profile: CanvasProfile,
-    pub palette: Option<Vec<CanvasPixel>>,
+    /// The raster palette, empty for the usual one (`default_raster_palette`).
+    pub palette: List<Swatch>,
+}
+
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+pub struct Swatch {
+    pub color: CanvasPixel,
+}
+
+impl Swatch {
+    /// Two people who add a colour at once both give it this id, so that it is there once.
+    fn id(color: CanvasPixel) -> ObjectId {
+        const SWATCH: u128 = 0x7bd5_19c2_4e60_4d3f_9a81_c36e_0000_0000;
+        ObjectId::from_uuid(Uuid::from_u128(
+            SWATCH | u128::from(u32::from_be_bytes(color.rgba())),
+        ))
+    }
+
+    fn insert(color: CanvasPixel) -> Change {
+        let id = Self::id(color);
+        Canvas::PALETTE.insert_as(id, ObjectId::ROOT, Anchor::End, &Self { color })
+    }
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -1299,14 +1325,25 @@ impl Canvas {
         Self::GRID.set(ObjectId::ROOT, &grid).into()
     }
 
-    pub fn resolved_palette(&self) -> Vec<CanvasPixel> {
-        self.palette.clone().unwrap_or_else(default_raster_palette)
+    pub fn palette_in(content: &CanvasContent) -> Vec<CanvasPixel> {
+        let swatches = content.ids(ObjectId::ROOT, Self::PALETTE).into_iter();
+        let colors: Vec<_> = swatches
+            .map(|swatch| content.field(swatch, Swatch::COLOR))
+            .collect();
+        match colors.is_empty() {
+            true => default_raster_palette(),
+            false => colors,
+        }
     }
 
-    pub fn palette_in(content: &CanvasContent) -> Vec<CanvasPixel> {
-        content
-            .field(ObjectId::ROOT, Self::PALETTE)
-            .unwrap_or_else(default_raster_palette)
+    /// Writes the usual palette, of which one is to be changed, where that is what shows.
+    fn write_palette(content: &CanvasContent) -> Vec<Change> {
+        match content.count(ObjectId::ROOT, Self::PALETTE) {
+            0 => (default_raster_palette().into_iter())
+                .map(Swatch::insert)
+                .collect(),
+            _ => Vec::new(),
+        }
     }
 
     pub fn raster(content: &CanvasContent, id: Uuid) -> Option<CanvasRaster> {
@@ -1650,12 +1687,23 @@ impl Canvas {
                 height,
                 anchor,
             } => Self::resize(content, *id, *width, *height, *anchor),
-            InfiniteCanvasOperation::SetPalette { colors } => {
-                let colors = normalized_palette(colors);
-                match colors == Self::palette_in(content) {
-                    true => Edit::default(),
-                    false => Self::PALETTE.set(ObjectId::ROOT, &Some(colors)).into(),
+            InfiniteCanvasOperation::AddColor { color } => {
+                let held = Self::palette_in(content);
+                if held.contains(color) || held.len() >= MAX_RASTER_PALETTE_COLORS {
+                    return Edit::default();
                 }
+                let mut changes = Self::write_palette(content);
+                changes.push(Swatch::insert(*color));
+                Edit(changes)
+            }
+            InfiniteCanvasOperation::RemoveColor { color } => {
+                let held = Self::palette_in(content);
+                if !held.contains(color) || held.len() == 1 {
+                    return Edit::default();
+                }
+                let mut changes = Self::write_palette(content);
+                changes.push(Change::remove(Swatch::id(*color)));
+                Edit(changes)
             }
         }
     }
