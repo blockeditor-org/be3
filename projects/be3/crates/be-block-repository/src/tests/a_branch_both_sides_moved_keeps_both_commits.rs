@@ -1,5 +1,5 @@
 use super::*;
-use crate::{MAIN_BRANCH, Repository, RepositoryContent};
+use crate::{MAIN_BRANCH, Repository, RepositoryContent, apart};
 use be_block_commit::{CommitId, MergeResult};
 
 fn commit(name: &str) -> CommitId {
@@ -33,7 +33,10 @@ fn a_branch_both_sides_moved_keeps_both_commits() {
     };
     let root = content.root();
     assert_eq!(root.branch(MAIN_BRANCH), Some(commit("theirs")));
-    assert_eq!(root.branch("main-2"), Some(commit("ours")));
+    assert_eq!(
+        root.branch(&apart(MAIN_BRANCH, commit("ours"))),
+        Some(commit("ours"))
+    );
     assert_eq!(
         root.branch("draft"),
         Some(commit("draft")),
@@ -47,8 +50,14 @@ fn a_branch_both_sides_moved_keeps_both_commits() {
     };
     let root = content.root();
     assert_eq!(root.branch(MAIN_BRANCH), Some(commit("theirs, again")));
-    assert_eq!(root.branch("main-2"), Some(commit("ours")));
-    assert_eq!(root.branch("main-3"), Some(commit("ours, again")));
+    assert_eq!(
+        root.branch(&apart(MAIN_BRANCH, commit("ours"))),
+        Some(commit("ours"))
+    );
+    assert_eq!(
+        root.branch(&apart(MAIN_BRANCH, commit("ours, again"))),
+        Some(commit("ours, again"))
+    );
 
     let same = base.with_branch(MAIN_BRANCH, Some(commit("same")));
     let MergeResult::Clean(content) = merged(&base, &same, &same) else {

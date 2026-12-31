@@ -2133,7 +2133,7 @@ impl Session<'_> {
                     shared,
                     replicas: Reach::Here(&mut *self.replicas),
                 },
-                due,
+                (now, due),
                 |block| self.served.holds_block(block),
             )
             .await;

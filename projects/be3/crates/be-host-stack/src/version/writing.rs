@@ -16,8 +16,8 @@ use be_sdk_api::BlockIdRole;
 use uuid::Uuid;
 
 use super::{
-    Context, MERGE_BASE_DEPTH, create, failed, head_here, put_summary, relist, scope, set_parent,
-    settle, stored, tagged, takes, with_graph,
+    Context, MERGE_BASE_DEPTH, create, failed, head_here, left, put_summary, relist, scope,
+    set_parent, settle, stored, tagged, takes, with_graph,
 };
 
 /// What a block is to hold.
@@ -31,11 +31,10 @@ struct Wanted {
 struct Over<'a> {
     /// What it holds in each change its checkout's blocks were written as.
     entries: Vec<&'a Entry>,
+    /// Its newest commit as it was taken out of the tree, for one that comes back.
+    left: Option<CommitId>,
     /// The content of each.
     contents: Vec<Content>,
-    /// When the writing began. A block none of `entries` tells of, as it comes back into the
-    /// tree, is written over as it was then.
-    since: i64,
 }
 
 /// What a block holds by both names its commits may have for it: as the change has it, which is
@@ -72,14 +71,15 @@ enum Brings {
     Unsent,
 }
 
-/// The blocks of `checkout` written as `target`. Answers the head of each that holds just that,
-/// and the id each has here.
+/// The blocks of `checkout` written as `target`, over what they are in each of `over`. Answers the
+/// head of each that holds just that, and the id each has here. Stops where another device shows
+/// another change by now, which writes them.
 pub(super) async fn write_blocks(
     context: &mut Context<'_>,
     checkout: Uuid,
     state: &Checkout,
     target: &Tree,
-    (over, since): (&[Tree], i64),
+    over: &[Tree],
 ) -> Result<(BTreeMap<Uuid, CommitId>, HashMap<Uuid, Uuid>), String> {
     let mask = scope_mask(checkout);
     let locals: HashSet<Uuid> = over
@@ -87,18 +87,23 @@ pub(super) async fn write_blocks(
         .chain([target])
         .flat_map(|tree| tree.entries.keys().copied())
         .collect();
-    // Only what lies in this checkout: another may hold the block a local id names.
-    let here: HashMap<Uuid, Uuid> = with_graph(context.shared, |graph| {
+    // Only what lies in this checkout, or was taken out of it: another may hold the block a local
+    // id names.
+    let (here, left) = with_graph(context.shared, |graph| {
         let real = |local: Uuid| graph.to_real(scope(checkout), local, BlockIdRole::Existing);
-        let within = |block: &Uuid| graph.is_within(*block, checkout);
-        let placed = locals.iter().map(|local| (*local, real(*local)));
-        placed.filter(|(_, block)| within(block)).collect()
+        let known = locals.iter().map(|local| (*local, real(*local)));
+        let (here, out): (HashMap<_, _>, HashMap<_, _>) =
+            known.partition(|(_, block)| graph.is_within(*block, checkout));
+        let left = left(graph, state);
+        let out = out.into_iter();
+        let left: HashMap<Uuid, Uuid> = out.filter(|(_, it)| left.contains_key(it)).collect();
+        (here, left)
     });
     let real: HashMap<Uuid, Uuid> = target
         .entries
         .keys()
         .map(|local| {
-            let block = here.get(local).copied();
+            let block = here.get(local).or_else(|| left.get(local)).copied();
             (*local, block.unwrap_or_else(|| masked(*local, mask)))
         })
         .collect();
@@ -115,8 +120,10 @@ pub(super) async fn write_blocks(
                 .iter()
                 .filter_map(|tree| tree.entries.get(&local))
                 .collect(),
+            left: left
+                .get(&local)
+                .and_then(|block| state.clean.get(block).copied()),
             contents: Vec::new(),
-            since,
         };
         if !here.contains_key(&local) {
             // One deleted or moved out as the blocks are written comes back too.
@@ -154,12 +161,25 @@ pub(super) async fn write_blocks(
             references,
             metadata,
         };
-        writes.push((block, wanted, over));
+        writes.push((local, block, wanted, over));
     }
+    // What someone edited since, and nothing lists.
+    let mut edits = Vec::new();
+    let mut read = context.peer.known_remote_head(checkout);
     // What lists a block is written after it, so nobody finds it there still empty.
-    for (block, wanted, over) in writes.into_iter().rev() {
-        if let Some(head) = write_block(context, block, wanted, over).await? {
+    for (local, block, wanted, over_block) in writes.into_iter().rev() {
+        let now = context.peer.known_remote_head(checkout);
+        if std::mem::replace(&mut read, now) != now {
+            let state_now = super::read::<Checkout>(context.peer, checkout).await?.0;
+            if state_now.written.turn != state.written.turn {
+                return Ok((heads, real));
+            }
+        }
+        let holds = wanted.manifest.is_some();
+        if let Some(head) = write_block(context, block, wanted, over_block).await? {
             heads.insert(block, head);
+        } else if holds && !lists(target, local) && over.iter().any(|tree| lists(tree, local)) {
+            edits.push(block);
         }
     }
     let mut leaving = here;
@@ -167,25 +187,70 @@ pub(super) async fn write_blocks(
     if !leaving.is_empty() {
         context.replicas.seal_all().await;
     }
+    let mut stays = Vec::new();
     for (local, block) in &leaving {
         let entries = over.iter().filter_map(|tree| tree.entries.get(local));
-        let mut parent = BlockParent::Detached;
         if edited(context, state, *block, entries.collect()).await? {
-            // What someone typed since stays, as an added block, where the root can list it.
-            let root = BlockParent::Block(target.root.map_or(checkout, real_of));
-            let listing = ChildChange::Add(*block);
-            if takes(context, root, listing).await.is_ok() {
-                relist(context, root, listing).await?;
-                parent = root;
-            }
+            stays.push(*block);
         }
-        set_parent(context, *block, parent).await?;
+    }
+    // One in another that stays, stays there.
+    let within = |block: Uuid, of: &[Uuid]| {
+        with_graph(context.shared, |graph| {
+            of.iter()
+                .any(|of| *of != block && graph.is_within(block, *of))
+        })
+    };
+    edits.extend(stays.iter().filter(|block| !within(**block, &stays)));
+    let mut gone: Vec<Uuid> = leaving.into_values().collect();
+    gone.retain(|block| !stays.contains(block) && !within(*block, &stays));
+    let root = target.root.map_or(checkout, real_of);
+    for block in edits {
+        if !keep(context, root, block).await? && stays.contains(&block) {
+            gone.push(block);
+        }
+    }
+    for block in gone {
+        set_parent(context, block, BlockParent::Detached).await?;
     }
     Ok((heads, real))
 }
 
+/// Whether what `local` is under in `tree` lists it: one deleted is under it still.
+fn lists(tree: &Tree, local: Uuid) -> bool {
+    let parent = tree.entries.get(&local).and_then(|entry| entry.parent);
+    let parent = parent.and_then(|parent| tree.entries.get(&parent));
+    parent.is_some_and(|parent| parent.references.contains(&local))
+}
+
+/// Lists `block`, edited where nobody would find it, in the `root` of a checkout, as a block
+/// someone added. Answers whether the root's type can.
+pub(super) async fn keep(
+    context: &mut Context<'_>,
+    root: Uuid,
+    block: Uuid,
+) -> Result<bool, String> {
+    let (at, listing) = (BlockParent::Block(root), ChildChange::Add(block));
+    let listed = match head_here(context.peer, root).await? {
+        Some(head) => {
+            let commit = context.peer.load_head(root, head).await.map_err(failed)?;
+            let listed = context.peer.references_of(root, &commit).await;
+            listed.map_err(failed)?.contains(&block)
+        }
+        None => false,
+    };
+    if !listed {
+        if takes(context, at, listing).await.is_err() {
+            return Ok(false);
+        }
+        relist(context, at, listing).await?;
+    }
+    set_parent(context, block, at).await?;
+    Ok(true)
+}
+
 /// Whether `block` was edited since it read as one of `entries`.
-async fn edited(
+pub(super) async fn edited(
     context: &Context<'_>,
     state: &Checkout,
     block: Uuid,
@@ -243,6 +308,11 @@ async fn write_block(
         .filter_map(|entry| entry.content.as_ref())
     {
         over.contents.push(Content::of(context, block, told).await?);
+    }
+    if let Some(left) = over.left {
+        let left = context.peer.load_head(block, left).await.map_err(failed)?;
+        over.contents
+            .push(Content::of(context, block, &left.manifest).await?);
     }
     let over = &over;
     let defined = |held: &Entries| defined(&wanted.metadata.defined, over, held);
@@ -462,9 +532,8 @@ async fn last_read(
                 Err(ClientError::MissingObject(_)) => continue,
                 Err(error) => return Err(failed(error)),
             };
-            let before = over.entries.is_empty() && commit.time < over.since;
             let mut known = over.contents.iter().chain([wanted]);
-            if before || known.any(|content| content.is(&commit.manifest)) {
+            if known.any(|content| content.is(&commit.manifest)) {
                 found.push((id, commit.manifest));
                 continue;
             }
@@ -602,8 +671,8 @@ async fn version_block(
     };
     let over = Over {
         entries: Vec::new(),
+        left: None,
         contents: Vec::new(),
-        since: i64::MAX,
     };
     write_block(context, id, wanted, over).await?;
     Ok(())
