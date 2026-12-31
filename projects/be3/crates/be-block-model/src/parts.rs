@@ -14,8 +14,8 @@
 //! - a list larger than `MAX`, split after items whose key hashes below a threshold, as a prolly
 //!   tree does: an object's or a map entry's key is its first field when that is a UUID (its id),
 //!   any other item's key is the item. Each part holds a list of its items;
-//! - bytes or packed numbers larger than `MAX` (`Text`, `RichText`'s text, a `Grid`'s cells, a
-//!   `Series` of numbers), by content-defined chunking.
+//! - bytes or packed numbers larger than `MAX` (`Text`, `RichText`'s text, a `Series` of
+//!   numbers), by content-defined chunking.
 //!
 //! Every decision depends only on nearby content, so an edit changes the part holding it and
 //! the parts on the path up to the root.
