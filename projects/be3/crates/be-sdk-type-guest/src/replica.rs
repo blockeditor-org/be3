@@ -6967,6 +6967,8 @@ where
         self.stepped = self.stepped.split_off(&kept_from);
         let sealed_taken = match clean {
             true => ordered,
+            // All the order holds is in the last seal, whichever replica learned of that.
+            false if !self.has_unsealed_work() => journaled_taken,
             false => self.numbering.taken(self.sealed_taken).min(journaled_taken),
         };
         let undo = (self.loaded && !self.released).then(|| UndoState {
