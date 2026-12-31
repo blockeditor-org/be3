@@ -22,7 +22,7 @@ pub use crate::file_picker::{
 pub use crate::file_saver::{FileSave, SavedFile, save_file};
 pub use crate::measure::{
     LineBox, TextGeometry, TextGeometrySignal, follow_window_rect, lay_out_text, measure,
-    measure_text, report_size, window_rect, window_scale,
+    measure_text, report_size, visible_rect, window_rect, window_scale,
 };
 pub use crate::nodes::{Inspect, TreeNode, sort_in_document_order};
 pub use crate::painter::{Draw, Painter, TextBlock};
@@ -231,7 +231,23 @@ pub fn tree_local<T: Clone + 'static>(make: impl FnOnce() -> T) -> T {
 /// Puts `clip` on the clipboard: `Clip::text` for plain text, or several
 /// representations of the same content, richest first.
 pub fn copy(clip: be_lib_window_system::clip::Clip) {
+    COPIED.set(Some(now()));
     core::copy(clip);
+}
+
+thread_local! {
+    static COPIED: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// When something was last copied (`copy`) with nothing pasted or typed since (`copy_used`), by
+/// any document of the program.
+pub fn copied_at() -> Option<Instant> {
+    COPIED.get()
+}
+
+/// Notes that a text was changed since the last copy, which is not to be offered any more.
+pub fn copy_used() {
+    COPIED.set(None);
 }
 
 /// Hands `clip` to the platform's share sheet (the web's `navigator.share`, Android's send

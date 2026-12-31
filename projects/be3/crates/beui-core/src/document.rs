@@ -738,6 +738,11 @@ impl Document {
         self.rects.get(&id)
     }
 
+    /// The part of `node_rect` in sight: none of it where something around it cuts it all off.
+    pub fn visible_rect(&self, id: impl Into<NodeId>) -> Option<Rect> {
+        self.rects.visible(&id.into())
+    }
+
     pub fn set_test_id(&mut self, id: NodeId, test_id: impl Into<String>) {
         let test_id = test_id.into();
         if test_id.is_empty() {

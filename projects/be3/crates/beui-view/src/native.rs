@@ -151,6 +151,10 @@ impl crate::contract::Backend for Native {
         measure::window_rect(node)
     }
 
+    fn visible_rect(node: NodeId) -> Option<Rect> {
+        measure::visible_rect(node)
+    }
+
     fn follow_window_rect(node: NodeId) -> Option<Rect> {
         measure::follow_window_rect(node)
     }
