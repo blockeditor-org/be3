@@ -44,16 +44,16 @@ impl PanZoomView {
         }
     }
 
-    /// The whole of `area` in the middle of a `room` that lies `aside` of the middle, no larger
-    /// than `most`.
-    fn fitted(area: Rect, room: Vec2, aside: Vec2, most: f32) -> Self {
+    /// The whole of `area` in the middle of a `room` that lies `aside` of the middle, no smaller
+    /// than `least` and no larger than `most`.
+    fn fitted(area: Rect, room: Vec2, aside: Vec2, (least, most): (f32, f32)) -> Self {
         let fits = |room: f32, length: f32| match length > 0.0 && room > 0.0 {
             true => room / length,
             false => 1.0,
         };
         let scale = fits(room.x, area.width())
             .min(fits(room.y, area.height()))
-            .clamp(MIN_SCALE, most);
+            .clamp(least, most);
         Self::new(area.center(), scale).panned(aside)
     }
 
@@ -67,8 +67,8 @@ impl PanZoomView {
     }
 
     /// Zoomed by `factor`, what shows at `about`, from the middle, staying there.
-    fn zoomed(self, factor: f32, about: Vec2, most: f32) -> Self {
-        let scale = (self.scale * factor).clamp(MIN_SCALE, most);
+    fn zoomed(self, factor: f32, about: Vec2, (least, most): (f32, f32)) -> Self {
+        let scale = (self.scale * factor).clamp(least, most);
         let beside = self.panned(-about);
         Self { scale, ..beside }.panned(about)
     }
@@ -112,9 +112,13 @@ pub struct Camera {
     /// Where it looks, or goes to while it glides.
     target: Memo<PanZoomView>,
     glide: Signal<Option<Way>>,
-    /// How large its fit may be, and it with that.
+    /// How large its fit may be, and it with that, of 100%.
     fits_to: Signal<f32>,
-    most: Memo<f32>,
+    /// The scale that is 100%.
+    full: Memo<f32>,
+    fulls: Signal<Option<Memo<f32>>>,
+    /// The least scale it zooms to, and the most.
+    limits: Memo<(f32, f32)>,
     anchors: Signal<Option<Memo<[f64; 2]>>>,
     anchor: Memo<[f64; 2]>,
     frames: Animation,
@@ -148,7 +152,8 @@ impl Camera {
         let kept = create_signal(None::<PanZoomView>);
         let glide = create_signal(None::<Way>);
         let fits_to = create_signal(1.0_f32);
-        let most = create_memo(move || fits_to.get().max(MAX_SCALE));
+        let fulls = create_signal(None::<Memo<f32>>);
+        let full = create_memo(move || fulls.get().map_or(1.0, |full| full.get()));
         let anchors = create_signal(None::<Memo<[f64; 2]>>);
         let size = create_signal(Vec2::ZERO);
         let insets = create_signal(Sides::ZERO);
@@ -159,12 +164,17 @@ impl Camera {
             insets + covers.with(|covers| bleed::covered(covers, page))
         });
         let clear = create_memo(move || clear_of(size.get(), covered.get()));
+        let limits = create_memo(move || {
+            let most = fits_to.get().max(MAX_SCALE);
+            (MIN_SCALE * full.get(), most * full.get())
+        });
         let target = create_memo(move || {
             kept.get().unwrap_or_else(|| {
                 let area = fit.get().unwrap_or(Rect::ZERO);
                 let clear = clear.get();
                 let aside = clear.center() - middle(size.get());
-                PanZoomView::fitted(area, clear.size(), aside, fits_to.get())
+                let most = fits_to.get() * full.get();
+                PanZoomView::fitted(area, clear.size(), aside, (limits.get().0, most))
             })
         });
         let shown = create_memo(move || {
@@ -195,7 +205,9 @@ impl Camera {
             target,
             glide,
             fits_to,
-            most,
+            full,
+            fulls,
+            limits,
             anchors,
             anchor,
             frames,
@@ -214,7 +226,14 @@ impl Camera {
         }
     }
 
-    /// Fits as large as `scale`, rather than no larger than the world is, and zooms in that far
+    /// Has `scale` be 100%, which a zoom is said and limited by, rather than a point for each of
+    /// the world's.
+    pub fn full(self, scale: impl Fn() -> f32 + 'static) -> Self {
+        self.fulls.set(Some(create_memo(scale)));
+        self
+    }
+
+    /// Fits as large as `scale` of 100%, rather than no larger than that, and zooms in that far
     /// where it is past `MAX_SCALE`.
     pub fn fits_to(self, scale: f32) -> Self {
         self.fits_to.set(scale);
@@ -240,6 +259,11 @@ impl Camera {
 
     pub fn scale(self) -> Memo<f32> {
         self.scale
+    }
+
+    /// How large it shows the world, of 100%.
+    pub fn zoomed(self) -> Memo<f32> {
+        create_memo(move || self.scale.get() / self.full.get())
     }
 
     /// The part of the world that shows clear of the bars over it.
@@ -301,12 +325,14 @@ impl Camera {
 
     /// Zooms by `factor` about the middle of what is clear.
     pub fn zoom(self, factor: f32) {
-        let most = self.most.get_untracked();
+        let limits = self.limits.get_untracked();
         let to = self.target.get_untracked();
-        self.glide_to(Some(to.zoomed(factor, self.aside(), most)));
+        self.glide_to(Some(to.zoomed(factor, self.aside(), limits)));
     }
 
-    pub fn zoom_to(self, scale: f32) {
+    /// Zooms to `zoomed` of 100%, about the middle of what is clear.
+    pub fn zoom_to(self, zoomed: f32) {
+        let scale = zoomed * self.full.get_untracked();
         self.zoom(scale / self.target.get_untracked().scale);
     }
 
@@ -356,8 +382,9 @@ impl Camera {
             return;
         }
         let about = self.local(at) - middle(self.size.get_untracked());
-        let most = self.most.get_untracked();
-        self.keep(Some(self.shown.get_untracked().zoomed(factor, about, most)));
+        let limits = self.limits.get_untracked();
+        let looked = self.shown.get_untracked();
+        self.keep(Some(looked.zoomed(factor, about, limits)));
     }
 
     /// How far the middle of what is clear is from the middle of it all.
@@ -384,8 +411,8 @@ impl Camera {
         Pos2::ZERO + (point - corner) / scale.max(f32::EPSILON)
     }
 
-    /// Whether it takes the key: the arrows pan by a step, `+` and `-` zoom, and `0` sets the scale
-    /// back to one.
+    /// Whether it takes the key: the arrows pan by a step, `+` and `-` zoom, and `0` goes back to
+    /// 100%.
     pub fn key(self, press: KeyPress) -> bool {
         if press.modifiers.alt {
             return false;
@@ -485,7 +512,8 @@ fn PanZoomStage(camera: Camera, focusable: bool, secondary_drags: bool, children
         move |gesture: ZoomGesture| camera.zoom_at(gesture.factor, gesture.pos),
         move || {
             let scale = camera.target.get_untracked().scale;
-            (MIN_SCALE / scale, camera.most.get_untracked() / scale)
+            let (least, most) = camera.limits.get_untracked();
+            (least / scale, most / scale)
         },
     );
     create_effect(move || camera.panning.set(recognised.panning.get()));

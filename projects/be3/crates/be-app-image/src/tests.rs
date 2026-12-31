@@ -18,6 +18,7 @@ mod an_image_still_loading_shows_its_thumbhash;
 mod an_image_that_will_not_decode_says_so;
 mod an_image_whose_payload_arrives_late_shows_it;
 mod an_image_whose_read_failed_reads_again_at_the_next_revision;
+mod at_a_hundred_percent_a_pictures_pixel_is_a_point;
 mod opening_an_image_that_was_measured_writes_nothing;
 
 fn editor(data: Vec<u8>) -> BeuiTest<ImageRoot> {

@@ -31,6 +31,7 @@ pub struct ZoomActions {
     pub fit: Action,
     /// Whether the editor has a fit (`keep_fitted`, `fit_with`), which `fit` runs.
     pub fits: Memo<bool>,
+    /// Of 100%.
     pub scale: Memo<f32>,
 }
 
@@ -75,7 +76,7 @@ impl Zoomed {
     fn scale(self) -> Memo<f32> {
         match self {
             Zoomed::Host(editor) => editor.scale().signal(),
-            Zoomed::Own(camera) => camera.scale(),
+            Zoomed::Own(camera) => camera.zoomed(),
         }
     }
 }
