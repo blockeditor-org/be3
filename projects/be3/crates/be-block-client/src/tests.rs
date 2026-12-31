@@ -274,6 +274,7 @@ mod a_member_taking_a_new_phrase_signs_that_it_retires_a_member;
 mod a_member_the_server_adds_is_listed_as_signed_in_by_no_one;
 mod a_member_who_roots_a_block_they_do_not_hold_is_taken_only_weakly;
 mod a_member_with_view_is_served_no_other_members_grant;
+mod a_merge_keeps_in_history_what_waits_only_where_it_goes_in_its_place;
 mod a_merge_left_waiting_is_sent_once_the_device_reconnects;
 mod a_merge_on_a_local_commit_under_a_made_up_key_is_set_aside_not_uploaded;
 mod a_merge_sealed_on_a_commit_sealed_again_meanwhile_holds_the_replacements_objects;
@@ -1492,7 +1493,8 @@ impl LostRevocation {
     }
 
     async fn losing(lose: Lose) -> Self {
-        Self::losing_after(lose, false).await
+        // Too much for a test's stack in a debug build.
+        Box::pin(Self::losing_after(lose, false)).await
     }
 
     /// As `losing`, and with `carol_first` the owner granted carol View in the team too, and the
