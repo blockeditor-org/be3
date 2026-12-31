@@ -34,7 +34,8 @@ struct Change#Move
 
 struct Change#Replace
   1 bytes
-  2 kept_as
+  2 retired kept_as
+  3 restores
 
 enum Changed
   1 Not
@@ -162,7 +163,8 @@ struct HostStashArgs
   3 sealed_through
   4 retired restarts
   5 run
-  6 named
+  6 retired named
+  7 before_restoring
 
 struct HostSubmitArgs
   1 epoch

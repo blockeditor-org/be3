@@ -195,7 +195,8 @@ struct KeptChange#Move
 
 struct KeptChange#Replace
   1 bytes
-  2 kept_as
+  2 retired kept_as
+  3 restores
 
 enum KeptCode
   frozen from 9

@@ -49,7 +49,7 @@ fn a_replacement_made_in_a_made_up_session_reaches_the_replica_on_joining() {
                     block,
                     Change::Replace {
                         bytes: socks.encode(),
-                        kept_as: None
+                        restores: false
                     }
                 )
                 .await,

@@ -280,9 +280,7 @@ async fn replaced(
         let replaced = match (replicas.is_open(block), replicas.not_yet(block)) {
             (false, _) => Err("Open this file before restoring a revision.".to_owned()),
             (true, true) => Err(ClientError::NotYet(block).to_string()),
-            (true, false) => {
-                (replicas.replace(block, bytes, Some("Before restoring"))).map_err(str::to_owned)
-            }
+            (true, false) => (replicas.replace(block, bytes, true)).map_err(str::to_owned),
         };
         Box::pin(std::future::ready(replaced))
     });

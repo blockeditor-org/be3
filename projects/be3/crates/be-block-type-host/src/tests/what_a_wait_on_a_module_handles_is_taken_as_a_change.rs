@@ -26,7 +26,7 @@ fn what_a_wait_on_a_module_handles_is_taken_as_a_change() {
             block,
             Change::Replace {
                 bytes: edited.encode(),
-                kept_as: None,
+                restores: false,
             },
         );
         // The replica answers this after the status the change makes it report, so the wait

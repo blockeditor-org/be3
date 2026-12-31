@@ -5271,24 +5271,19 @@ impl<H: Host> Replicas<H> {
         self.wait(ctx, ticket, answered).await.ok().flatten()
     }
 
-    /// Replaces all `block` holds with `bytes`, and answers what that came to once the server has
-    /// it, history keeping what it held as `kept_as`; or why not: what is replaced while `in_doubt` would lose the edit in doubt.
+    /// Replaces all `block` holds with `bytes`, an older version of it when it `restores`
+    /// (`Change::Replace`), and answers what that came to once the server has it; or why not: what
+    /// is replaced while `in_doubt` would lose the edit in doubt.
     pub fn replace(
         &mut self,
         block: Uuid,
         bytes: Vec<u8>,
-        kept_as: Option<&str>,
+        restores: bool,
     ) -> Result<impl Future<Output = Changed> + use<H>, &'static str> {
         if self.in_doubt(block) {
             return Err(UNANSWERED);
         }
-        let replaced = self.change_answered(
-            block,
-            Change::Replace {
-                bytes,
-                kept_as: kept_as.map(str::to_owned),
-            },
-        );
+        let replaced = self.change_answered(block, Change::Replace { bytes, restores });
         Ok(async move {
             match replaced {
                 Some(replaced) => replaced.await.unwrap_or(Changed::Unsure),
@@ -9751,7 +9746,7 @@ impl<H: Host> Replicas<H> {
                 reply,
                 parent,
                 content,
-                named,
+                before_restoring,
                 sealed_through,
                 run,
             } => {
@@ -9772,8 +9767,8 @@ impl<H: Host> Replicas<H> {
                                 )
                                 .described(content.references, content.derived)
                                 .sealed_through(sealed);
-                                if let Some(name) = &named {
-                                    write = write.bookmark(name);
+                                if before_restoring {
+                                    write = write.bookmark("Before restoring");
                                 }
                                 peer.stash(block, write)
                                     .await
@@ -10687,7 +10682,7 @@ fn kept_change(change: &Change) -> be_block_client::KeptChange {
             name: file.name,
             bytes: file.bytes,
         },
-        Change::Replace { bytes, kept_as } => KeptChange::Replace { bytes, kept_as },
+        Change::Replace { bytes, restores } => KeptChange::Replace { bytes, restores },
         Change::Undo => KeptChange::Undo,
         Change::Redo => KeptChange::Redo,
     }
@@ -10711,7 +10706,7 @@ fn api_change(kept: be_block_client::KeptChange) -> Change {
             made,
         },
         KeptChange::FromFile { name, bytes } => Change::FromFile(FileChange { name, bytes }),
-        KeptChange::Replace { bytes, kept_as } => Change::Replace { bytes, kept_as },
+        KeptChange::Replace { bytes, restores } => Change::Replace { bytes, restores },
         KeptChange::Undo => Change::Undo,
         KeptChange::Redo => Change::Redo,
     }

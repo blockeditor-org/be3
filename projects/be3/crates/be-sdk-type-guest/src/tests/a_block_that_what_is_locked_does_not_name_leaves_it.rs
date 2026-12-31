@@ -13,7 +13,7 @@ fn a_block_that_what_is_locked_does_not_name_leaves_it() {
         0,
         Change::Replace {
             bytes: NEWER.to_vec(),
-            kept_as: None
+            restores: false
         }
     ));
     let (block, other) = (Uuid::from_u128(1), Uuid::from_u128(2));

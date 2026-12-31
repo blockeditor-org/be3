@@ -48,7 +48,7 @@ fn a_child_only_something_damaged_names_leaves_and_takes_that_with_it() {
         0,
         Change::Replace {
             bytes: held.clone(),
-            kept_as: None
+            restores: false
         }
     ));
     assert_eq!(misread(&sim), Some(Misread::Damaged));

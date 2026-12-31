@@ -12,7 +12,7 @@ fn an_edit_to_what_this_build_cannot_read_is_sent_nowhere() {
         0,
         Change::Replace {
             bytes: newer.to_bytes(),
-            kept_as: None
+            restores: false
         }
     ));
     sim.attach(0, 1, true);
