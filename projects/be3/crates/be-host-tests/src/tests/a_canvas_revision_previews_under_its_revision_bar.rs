@@ -40,7 +40,7 @@ fn a_canvas_revision_previews_under_its_revision_bar() {
     );
     host.click("#workspace.revision.current");
     host.gone("#workspace.revision.preview");
-    host.wait("GenericContainer #infinite-canvas.entity.");
+    host.wait("Link \"Text\" #infinite-canvas.entity.");
     // The live canvas comes back as it was, kept rather than built again: its dock joined the
     // tab again (its tool bar shows) and the block it had selected still is.
     host.wait("#infinite-canvas.dock");
