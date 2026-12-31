@@ -2,13 +2,12 @@ use be_sdk_beui::beui::Key;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{
     ICON_ALIGN_HORIZONTAL_SPACE_BETWEEN, ICON_ALIGN_VERTICAL_SPACE_BETWEEN, ICON_ARROW_DOWN,
-    ICON_ARROW_UP, ICON_BOXES, ICON_CLIPBOARD, ICON_COMPONENT, ICON_COPY, ICON_COPY_PLUS,
-    ICON_EXTERNAL_LINK, ICON_FILE_PLUS_CORNER, ICON_FOCUS, ICON_GRID_2X2, ICON_IMAGE,
-    ICON_LAYERS_ARROW_UP, ICON_LINE_SQUIGGLE, ICON_LINK, ICON_LOCK, ICON_LOCK_OPEN, ICON_MAGNET,
-    ICON_MINUS, ICON_PAINT_BUCKET, ICON_PENCIL, ICON_PENCIL_LINE, ICON_PIN, ICON_PLUS,
+    ICON_ARROW_UP, ICON_BOXES, ICON_CLIPBOARD, ICON_COMPONENT, ICON_CONTRAST, ICON_COPY,
+    ICON_COPY_PLUS, ICON_EXTERNAL_LINK, ICON_FILE_PLUS_CORNER, ICON_FOCUS, ICON_GRID_2X2,
+    ICON_IMAGE, ICON_LAYERS_ARROW_UP, ICON_LINE_SQUIGGLE, ICON_LINK, ICON_LOCK, ICON_LOCK_OPEN,
+    ICON_MAGNET, ICON_MINUS, ICON_PAINT_BUCKET, ICON_PENCIL, ICON_PENCIL_LINE, ICON_PIN, ICON_PLUS,
     ICON_RECTANGLE_HORIZONTAL, ICON_SCAN, ICON_SCISSORS, ICON_SEND_TO_BACK, ICON_SLASH,
-    ICON_SPLINE_POINTER, ICON_SQUARE_DASHED, ICON_SQUARE_DASHED_MOUSE_POINTER, ICON_TRASH,
-    ICON_TYPE,
+    ICON_SPLINE_POINTER, ICON_SQUARE_DASHED, ICON_TRASH, ICON_TYPE,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{EditorExt, LiveExt};
@@ -22,9 +21,9 @@ use crate::raster::PixelTool;
 
 #[derive(Clone)]
 pub(crate) struct CanvasActions {
-    pub(crate) select: Action,
+    pub(crate) cursor: Action,
+    pub(crate) box_select: Action,
     pub(crate) lasso: Action,
-    pub(crate) select_mode: Action,
     pub(crate) frame: Action,
     pub(crate) line: Action,
     pub(crate) arrow: Action,
@@ -37,9 +36,6 @@ pub(crate) struct CanvasActions {
     pub(crate) tool_lock: Action,
     pub(crate) bind_lines: Action,
     pub(crate) snap: Action,
-    pub(crate) add_rectangle: Action,
-    pub(crate) add_line: Action,
-    pub(crate) add_text: Action,
     pub(crate) add_image: Action,
     pub(crate) add_block: Action,
     pub(crate) open: Action,
@@ -97,7 +93,8 @@ impl RasterActions {
 impl CanvasActions {
     pub(crate) fn tool(&self, tool: Tool) -> Action {
         match tool {
-            Tool::Select => self.select.clone(),
+            Tool::Cursor => self.cursor.clone(),
+            Tool::Box => self.box_select.clone(),
             Tool::Lasso => self.lasso.clone(),
             Tool::Frame => self.frame.clone(),
             Tool::Line => self.line.clone(),
@@ -117,14 +114,16 @@ impl CanvasActions {
     }
 
     pub(crate) fn pixel_tools(&self) -> Vec<&Action> {
-        std::iter::once(&self.select)
+        [&self.cursor, &self.box_select, &self.lasso]
+            .into_iter()
             .chain(self.pixel.iter())
             .collect()
     }
 
-    pub(crate) fn tools(&self) -> [&Action; 11] {
+    pub(crate) fn tools(&self) -> [&Action; 12] {
         [
-            &self.select,
+            &self.cursor,
+            &self.box_select,
             &self.lasso,
             &self.rectangle,
             &self.diamond,
@@ -173,10 +172,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     };
     let add = |id: &str, label: &'static str, glyph: Glyph, tool: Tool| {
         Action::new(id, label, move || {
-            let at = state
-                .take_context_position()
-                .unwrap_or_else(|| state.viewport_center());
-            state.add_at(tool, at);
+            state.add_at(tool, state.viewport_center());
         })
         .glyph(glyph)
         .enabled(live)
@@ -249,7 +245,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     let select_all = run(
         "canvas.select-all",
         "Select all",
-        ICON_SQUARE_DASHED_MOUSE_POINTER,
+        ICON_SQUARE_DASHED,
         CanvasCommand::SelectAll,
     )
     .shortcut(Chord::ctrl(Key::A))
@@ -258,7 +254,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     let invert = run(
         "canvas.invert-selection",
         "Invert selection",
-        ICON_SQUARE_DASHED,
+        ICON_CONTRAST,
         CanvasCommand::InvertSelection,
     )
     .shortcut(Chord::ctrl(Key::A).shift())
@@ -381,9 +377,12 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
         .enabled(rastering)
         .register(),
     };
-    let select = tool("canvas.tool.select", "Select", Tool::Select)
+    let cursor = tool("canvas.tool.cursor", "Cursor", Tool::Cursor)
         .shortcut(Chord::key(Key::V))
         .shortcut(Chord::key(Key::One))
+        .register();
+    let box_select = tool("canvas.tool.box", "Box select", Tool::Box)
+        .shortcut(Chord::key(Key::M))
         .register();
     let rectangle = tool("canvas.tool.rectangle", "Draw a rectangle", Tool::Rectangle)
         .shortcut(Chord::key(Key::R))
@@ -418,14 +417,8 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
         .shortcut(Chord::key(Key::Zero))
         .register();
     let lasso = tool("canvas.tool.lasso", "Lasso select", Tool::Lasso)
-        .shortcut(Chord::key(Key::V).shift())
+        .shortcut(Chord::key(Key::S))
         .register();
-    let select_mode = Action::new("canvas.tool.select-mode", "Select", move || {
-        state.switch_select_tool()
-    })
-    .checked(move || state.tool.get().selects())
-    .enabled(live)
-    .detached();
     let frame = tool("canvas.tool.frame", "Draw a frame", Tool::Frame)
         .shortcut(Chord::key(Key::F))
         .register();
@@ -455,28 +448,25 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .checked(state.snaps)
     .enabled(live)
     .register();
-    let add_rectangle = add(
+    // The palette's alone: a tool's button draws one where it goes.
+    add(
         "canvas.add.rectangle",
         "Add a rectangle",
         ICON_RECTANGLE_HORIZONTAL,
         Tool::Rectangle,
     )
     .register();
-    let add_line = add("canvas.add.line", "Add a line", ICON_SLASH, Tool::Line).register();
-    let add_text = add("canvas.add.text", "Add text", ICON_TYPE, Tool::Text).register();
+    add("canvas.add.line", "Add a line", ICON_SLASH, Tool::Line).register();
+    add("canvas.add.text", "Add text", ICON_TYPE, Tool::Text).register();
     let add_image = Action::new("canvas.add.image", "Add an image…", move || {
-        state.open_image_picker(Some(
-            state
-                .take_context_position()
-                .unwrap_or_else(|| state.viewport_center()),
-        ))
+        state.open_image_picker(state.viewport_center())
     })
     .glyph(ICON_IMAGE)
     .shortcut(Chord::key(Key::Nine))
     .enabled(live)
     .register();
     let add_block = Action::new("canvas.add.block", "Add a block…", move || {
-        state.open_block_picker(state.take_context_position())
+        state.open_block_picker()
     })
     .glyph(ICON_FILE_PLUS_CORNER)
     .enabled(live)
@@ -543,9 +533,9 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     let ignore_touch = touch.action();
     let grid = grid_actions(state);
     CanvasActions {
-        select,
+        cursor,
+        box_select,
         lasso,
-        select_mode,
         frame,
         line,
         arrow,
@@ -558,9 +548,6 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
         tool_lock,
         bind_lines,
         snap,
-        add_rectangle,
-        add_line,
-        add_text,
         add_image,
         add_block,
         open,

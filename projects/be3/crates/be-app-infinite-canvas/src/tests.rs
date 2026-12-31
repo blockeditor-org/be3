@@ -37,6 +37,7 @@ use be_type_infinite_canvas::CanvasContent;
 mod a_block_a_few_pixels_wide_is_shown_as_its_card;
 mod a_block_of_which_there_is_no_picture_is_a_box_with_its_name;
 mod a_block_picker_opened_at_a_point_of_the_canvas_moves_with_it;
+mod a_canvas_a_finger_pans_runs_on_as_it_is_let_go_of;
 mod a_canvas_copy_names_its_blocks_only_in_refs;
 mod a_canvas_hides_its_tools_while_a_child_holds_its_chrome;
 mod a_canvas_paste_refuses_refs_that_do_not_match_its_blocks;
@@ -60,7 +61,7 @@ mod a_dock_too_wide_for_the_canvas_scrolls_to_its_last_tools;
 mod a_drag_in_a_label_being_edited_selects_it_and_leaves_the_shape_in_place;
 mod a_drag_in_text_being_edited_selects_it_and_leaves_the_text_in_place;
 mod a_drag_never_walks_the_canvas;
-mod a_drag_of_a_select_tool_keeps_its_finger_and_a_stroke_does_not;
+mod a_drag_that_selects_or_moves_keeps_its_finger_and_a_pan_or_a_stroke_does_not;
 mod a_drawing_tool_returns_to_select_unless_the_tool_is_locked;
 mod a_drop_past_the_depth_of_a_document_stays_out_and_a_paste_lands_on_the_canvas;
 mod a_dropped_block_moves_is_referenced_or_copied_as_the_modifiers_pick;
@@ -72,9 +73,10 @@ mod a_file_lands_where_it_is_dropped_not_where_it_was_last_dragged_over;
 mod a_finger_drags_a_transform_field_in_the_unfolded_inspector;
 mod a_finger_drops_a_shape_into_a_frame_but_not_a_locked_one;
 mod a_finger_held_on_a_layer_carries_it_into_a_frame;
-mod a_finger_held_on_a_shape_beside_the_selected_one_acts_on_it;
+mod a_finger_held_still_drags_a_box_from_there;
 mod a_finger_just_outside_a_corner_resizes_the_selection;
 mod a_finger_on_the_pen_tool_draws_before_it_moves;
+mod a_finger_with_the_cursor_moves_what_can_be_moved_and_else_the_canvas;
 mod a_frame_background_is_picked_in_the_sidebar;
 mod a_frame_being_drawn_lies_right_below_what_is_wholly_within_it;
 mod a_frame_covers_what_is_listed_below_it;
@@ -92,7 +94,7 @@ mod a_group_with_a_frame_in_it_is_resized_and_moved_with_each_thing_once;
 mod a_growing_stroke_writes_only_its_new_points;
 mod a_hand_drawn_shape_is_the_same_for_the_same_seed;
 mod a_hand_drawn_shape_stays_within_its_reach;
-mod a_held_finger_opens_the_context_menu_in_every_tool;
+mod a_held_finger_opens_no_menu_in_any_tool;
 mod a_held_resize_relays_one_small_message_a_frame;
 mod a_hovering_pen_draws_nothing_with_any_tool;
 mod a_kind_of_group_a_newer_version_has_is_a_box_around_what_it_holds;
@@ -107,6 +109,7 @@ mod a_locked_member_stays_as_its_group_goes_to_another_canvas;
 mod a_long_stroke_being_drawn_shows_no_seams_between_its_pieces;
 mod a_long_text_is_as_high_in_an_svg_as_its_lines_are;
 mod a_member_that_cant_be_brought_along_stays_in_its_group;
+mod a_mouse_or_a_pen_with_the_cursor_moves_a_thing_and_boxes_the_empty_canvas;
 mod a_moved_entity_is_drawn_where_it_was_dropped;
 mod a_multiple_selection_outlines_each_selected_entity;
 mod a_new_frame_takes_in_what_lies_wholly_within_it;
@@ -115,6 +118,7 @@ mod a_new_text_box_is_written_with_its_first_keystroke;
 mod a_new_text_box_left_empty_at_close_leaves_nothing;
 mod a_painted_scaled_raster_layer_duplicates_with_its_pixels_and_scale;
 mod a_paste_goes_into_the_frame_selected_and_a_frames_copy_beside_it;
+mod a_paste_goes_where_its_menu_was_opened;
 mod a_peer_draws_a_bound_line_following_each_frame_of_a_held_resize;
 mod a_peer_sees_a_shape_while_it_is_dragged;
 mod a_peer_sees_a_stroke_while_it_is_drawn;
@@ -126,7 +130,6 @@ mod a_pen_move_paints_and_visits_no_entity_again;
 mod a_pen_selects_in_a_canvas_that_is_only_read;
 mod a_phone_canvas_keeps_its_tools_in_a_dock_and_zoom_pill;
 mod a_phone_canvas_unfolds_its_inspector_from_the_selection_bar;
-mod a_phone_opens_a_context_submenu_as_a_page_of_its_sheet;
 mod a_picture_dropped_or_pasted_has_its_size_as_its_card_is_made;
 mod a_picture_of_a_block_and_its_page_fade_as_one;
 mod a_picture_of_a_block_is_resized_freely_and_a_double_click_on_a_handle_fits_it;
@@ -134,7 +137,6 @@ mod a_picture_of_a_block_lies_exactly_in_its_card;
 mod a_picture_of_a_block_lies_in_the_order_of_its_card;
 mod a_png_export_draws_formatted_text_as_the_canvas_does;
 mod a_png_exported_to_the_workspace_follows_the_canvas;
-mod a_press_called_off_leaves_what_was_chosen_since;
 mod a_press_called_off_leaves_what_was_selected;
 mod a_press_picks_what_lies_over_a_shown_card;
 mod a_preview_with_no_camera_fits_its_frame;
@@ -174,6 +176,7 @@ mod a_turned_text_area_is_cut_off_at_its_box;
 mod a_typed_transform_value_is_one_edit;
 mod a_view_moved_to_stays_as_the_window_is_resized;
 mod a_zoom_out_over_a_few_shapes_and_back_builds_nothing_again;
+mod all_of_the_context_menu_is_in_the_frames_menu_too;
 mod an_arrow_drawn_between_two_shapes_follows_them_when_they_move;
 mod an_artifact_made_again_writes_only_its_content_until_it_is_unlinked;
 mod an_entity_of_a_newer_version_is_a_box_that_says_so_and_can_only_be_deleted;
@@ -189,6 +192,7 @@ mod an_svg_cuts_a_text_too_long_for_its_box_off_as_a_png_does;
 mod an_undo_mid_move_puts_it_back_and_lets_go_of_the_drag;
 mod at_full_size_a_raster_pixel_is_one_screen_point;
 mod attaching_component_fills_only_missing_selected_entities;
+mod box_and_lasso_select_drag_around_things_by_every_pointer;
 mod choosing_a_pixel_tool_marks_it_in_the_dock;
 mod clearing_a_damaged_component_value_leaves_the_others_theirs;
 mod clearing_a_raster_layer_needs_the_dialog;
@@ -261,7 +265,6 @@ mod text_tapped_in_where_the_keyboard_opens_keeps_the_keyboard;
 mod text_written_near_the_bottom_stays_in_view_when_the_keyboard_opens;
 mod the_actions_menu_deletes_the_selection;
 mod the_arrow_keys_and_a_group_keep_a_thing_in_what_holds_it;
-mod the_canvas_opens_with_the_select_tool_so_a_finger_box_selects;
 mod the_canvas_paints_the_entities_it_holds;
 mod the_dock_ends_with_ignore_touch_after_the_block_button;
 mod the_ellipse_and_diamond_tools_draw_their_shapes;
@@ -285,6 +288,7 @@ mod the_pencil_asks_for_every_sample_before_its_stroke_begins;
 mod the_pixel_rectangle_previews_and_lands_as_it_is_dragged;
 mod the_preview_fills_the_frame_with_its_background;
 mod the_preview_shows_the_first_frame;
+mod the_selection_bar_fits_a_phone_whatever_is_selected;
 mod the_style_popover_fits_a_phone_above_the_dock;
 mod the_style_popover_restyles_the_selection;
 mod the_text_tool_drafts_its_box_while_it_is_dragged;
@@ -880,6 +884,21 @@ fn rasters(editor: &BeuiTest<CanvasRoot>) -> Vec<CanvasEntity> {
         .into_iter()
         .filter(|entity| entity.shape == CanvasShape::Raster)
         .collect()
+}
+
+/// What ends each test id shown that begins with `start`, in the order they are laid out in.
+fn shown_under(editor: &BeuiTest<CanvasRoot>, start: &str) -> Vec<String> {
+    let ids = editor.test_ids();
+    let mut shown: Vec<(Rect, &str)> = ids
+        .iter()
+        .filter_map(|(id, at)| Some((at[0].rect, id.strip_prefix(start)?)))
+        .collect();
+    shown.sort_by(|(a, _), (b, _)| {
+        a.top()
+            .total_cmp(&b.top())
+            .then(a.left().total_cmp(&b.left()))
+    });
+    shown.into_iter().map(|(_, id)| id.to_owned()).collect()
 }
 
 fn pressed(editor: &BeuiTest<CanvasRoot>, test_id: &str) -> bool {

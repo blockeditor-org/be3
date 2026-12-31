@@ -11,7 +11,7 @@ fn a_shape_dragged_from_another_canvas_leaves_it_unless_copied() {
     let mut shape = card();
     shape.text = "Plan".into();
     let mut source = editor(std::slice::from_ref(&shape));
-    source.click("infinite-canvas.dock.tool.Select");
+    source.click("infinite-canvas.dock.tool.Cursor");
     let item = format!("infinite-canvas.entity.{}", shape.id);
     let home = source.rect_of(&item);
     source.down(home.center(), PointerButton::Primary);

@@ -134,7 +134,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         false => ColorRole::None,
     });
     let world = view! {
-        <CanvasMenu disabled={previewing}>
+        <CanvasMenu state disabled={previewing}>
             <Frame fill={outside_frames}>
                 <CanvasSurface state={state}>
                     <KeepAlive keep={embedding}>
@@ -285,7 +285,7 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
         })
     });
     // What a finger drags with the select tools keeps it (`FingerClaim::keeps_finger`); a second
-    // one calls off what a finger draws, and the two move the canvas.
+    // one calls off what a finger draws or its pan, and the two move the canvas.
     let selecting = create_memo(move || {
         let selects = state
             .gesture
@@ -312,6 +312,12 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
             .drag(
                 beui::styled::Drag::new()
                     .on_drag(move |press: PointerPress| state.drag(press))
+                    .on_held(move |press: PointerPress| state.hold_still(press))
+                    .on_drag_end(move |end: DragEnd| {
+                        if !end.cancelled {
+                            state.throw(end.velocity);
+                        }
+                    })
                     .every_sample(inking)
                     .press(
                         press
@@ -335,8 +341,9 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
             every_sample={drag_source.every_sample()}
             on_pointer={drag_source.on_pointer()}
             takes={drag_source.takes(move || match (interactive, selecting.get()) {
-                (true, true) => FingerClaim::all(),
-                (true, false) => FingerClaim::drawing(),
+                // Held still it is the canvas's too: no finger opens a menu there.
+                (true, true) => FingerClaim::all().held(),
+                (true, false) => FingerClaim::drawing().held(),
                 (false, _) => FingerClaim::none(),
             })}
             on_key={drag_source.on_key(move |press: KeyPress| state.key(press))}
@@ -432,7 +439,9 @@ fn CanvasOverlay(
         let Some(scale) = scale.get() else {
             return bounds.set(None);
         };
-        let selected_path = state.selected_path();
+        // The others select by whatever they are dragged from.
+        let handles = !matches!(state.tool.get(), Tool::Box | Tool::Lasso);
+        let selected_path = state.selected_path().filter(|_| handles);
         let mut outlines = super::state::selected_outlines(&selected);
         for frame in landing.get() {
             let frame = state.entities.get(frame);
@@ -451,8 +460,10 @@ fn CanvasOverlay(
                 .map(|path| state.anchors(&path))
                 .unwrap_or_default(),
             group: entered_group_bounds(state),
-            resizable: state.selection_has_unlocked(),
-            rotatable: state.selection_has_unlocked() && state.selection_allows_rotation(),
+            resizable: handles && state.selection_has_unlocked(),
+            rotatable: handles
+                && state.selection_has_unlocked()
+                && state.selection_allows_rotation(),
             selections: state.presence.with(|presence| presence.selections.clone()),
         };
         let reach = overlay.reach().map(|reach| {

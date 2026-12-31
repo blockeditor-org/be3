@@ -42,7 +42,7 @@ fn a_sidebar_drag_whose_control_goes_lets_go_of_its_hold() {
 
     let item = format!("infinite-canvas.entity.{}", second.id);
     let at = dragger.rect_of(&item).center();
-    dragger.click("infinite-canvas.dock.tool.Select");
+    dragger.click("infinite-canvas.dock.tool.Cursor");
     dragger.pen(PenPhase::Down(PointerButton::Primary), at, 0.5);
     dragger.pen(PenPhase::Move, at + Vec2::new(40.0, 0.0), 0.5);
     dragger.pen(

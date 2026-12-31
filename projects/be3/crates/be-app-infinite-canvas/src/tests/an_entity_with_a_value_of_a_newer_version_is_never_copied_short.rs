@@ -98,7 +98,7 @@ fn an_entity_with_a_value_of_a_newer_version_is_never_copied_short() {
         },
     );
     editor.run();
-    editor.click("infinite-canvas.dock.tool.Select");
+    editor.click("infinite-canvas.dock.tool.Cursor");
     let held = entities(&editor);
     let component = &held[0].components[0];
     assert_eq!(component.unread, BTreeMap::from([(spent, Misread::Newer)]));

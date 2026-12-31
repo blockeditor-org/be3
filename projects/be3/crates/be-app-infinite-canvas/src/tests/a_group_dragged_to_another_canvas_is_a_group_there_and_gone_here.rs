@@ -16,7 +16,7 @@ fn a_group_dragged_to_another_canvas_is_a_group_there_and_gone_here() {
     let [first, second] = shapes;
     let all = [group, first.clone(), second];
     let mut source = editor(&all);
-    source.click("infinite-canvas.dock.tool.Select");
+    source.click("infinite-canvas.dock.tool.Cursor");
     let home = source.rect_of(&format!("infinite-canvas.entity.{}", first.id));
     source.down(home.center(), PointerButton::Primary);
     source.hover(home.center() + Vec2::new(40.0, 0.0));

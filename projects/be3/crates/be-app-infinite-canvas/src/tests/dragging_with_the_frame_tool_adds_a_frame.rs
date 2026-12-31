@@ -9,7 +9,7 @@ fn dragging_with_the_frame_tool_adds_a_frame() {
         "a canvas has no frame until one is drawn"
     );
 
-    editor.pick_menu("canvas.tool.frame");
+    editor.click("infinite-canvas.dock.tool.Frame");
     let canvas = editor.rect_of("infinite-canvas.canvas");
     let from = canvas.center() - Vec2::new(200.0, 150.0);
     editor.drag(from, from + Vec2::new(300.0, 200.0));

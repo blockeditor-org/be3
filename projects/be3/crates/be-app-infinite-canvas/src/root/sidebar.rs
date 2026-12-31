@@ -1123,7 +1123,7 @@ fn TextOptions(state: CanvasState) -> NodeId {
 }
 
 const SHORTCUTS: [(&str, &str); 9] = [
-    ("Pan", "Drag empty space, space-drag, or two fingers"),
+    ("Pan", "Space-drag, two fingers, or one on empty space"),
     ("Zoom", "Ctrl-scroll or pinch"),
     ("Select all", "Ctrl+A"),
     ("Nudge", "Arrow keys; Shift for 10×"),

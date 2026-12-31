@@ -39,7 +39,7 @@ fn a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions() {
     host.crop("#root.dock");
     host.snapshot("a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions");
     host.click(&format!("{EDITORS_BAR}menu"));
-    host.wait(&format!("{EDITORS_BAR}menu.canvas.add"));
+    host.wait(&format!("{EDITORS_BAR}menu.canvas.arrange"));
     for item in ["rename", "palette", "details"] {
         let entry = format!("{EDITORS_BAR}menu.editor.{item} ");
         assert_eq!(host.count(&entry), 1, "the canvas menu has one {item}");
