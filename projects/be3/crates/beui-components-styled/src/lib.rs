@@ -68,7 +68,7 @@ pub mod toolbar;
 pub mod tooltip;
 pub mod treemap;
 
-pub use action_row::{ActionRow, RowWithControls};
+pub use action_row::{ActionGrid, ActionGridRow, ActionRow, RowWithControls};
 pub use back_button::BackButton;
 pub use back_slide::{BackSlide, Ground, PageEdge};
 pub use backdrop::{Backdrop, Scrim};

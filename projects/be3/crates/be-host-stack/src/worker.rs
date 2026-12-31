@@ -141,7 +141,7 @@ pub(super) enum Command {
     /// The full-text searches an owner shows (`want_searches`).
     WantSearches {
         owner: Owner,
-        searches: Vec<crate::SearchAsk>,
+        searches: Vec<be_sdk_api::Search>,
     },
     /// The page's changes to what it reads, numbered (`seen::Edit`): applied as the worker
     /// takes the command, before any later one.

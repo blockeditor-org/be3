@@ -60,9 +60,7 @@ fn the_filter_shows_the_rows_that_match_and_what_holds_them() {
     fixture.host.set_search(
         Search {
             text: "planzzz".to_owned(),
-            within: None,
-            types: Vec::new(),
-            most: 50,
+            ..Search::default()
         },
         SearchResults {
             searched: true,

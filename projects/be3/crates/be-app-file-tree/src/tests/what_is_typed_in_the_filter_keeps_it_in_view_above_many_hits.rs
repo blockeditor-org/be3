@@ -37,9 +37,7 @@ fn what_is_typed_in_the_filter_keeps_it_in_view_above_many_hits() {
         fixture.host.set_search(
             Search {
                 text: "bud"[..=at].to_owned(),
-                within: None,
-                types: Vec::new(),
-                most: 50,
+                ..Search::default()
             },
             SearchResults {
                 searched: true,

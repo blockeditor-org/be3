@@ -105,7 +105,7 @@ pub(crate) struct PickError {
 impl PickError {
     pub(crate) fn failed(message: impl Into<String>) -> Self {
         Self {
-            title: "Block picker error".to_owned(),
+            title: "Couldn't add it".to_owned(),
             message: message.into(),
             failed: true,
         }
