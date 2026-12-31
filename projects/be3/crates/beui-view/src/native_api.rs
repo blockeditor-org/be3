@@ -1,11 +1,23 @@
 use std::rc::Rc;
 
+use beui_core::pictured::TextureImage;
+
 use crate::painter::{Draw, Painter};
 
 pub fn draw_gpu(drawing: Option<beui_core::drawing::Drawing>) -> Draw {
     Rc::new(move |painter, rect| {
         if let Some(drawing) = drawing.as_ref() {
             painter.core().drawing(rect, drawing);
+        }
+    })
+}
+
+/// Shows `texture`, turned by `rotation` around its middle.
+pub fn draw_texture(texture: Option<TextureImage>, rotation: f32) -> Draw {
+    Rc::new(move |painter, rect| {
+        if let Some(texture) = texture.as_ref() {
+            let painter = painter.core().rotated(rect.center(), rotation);
+            painter.texture(rect, texture);
         }
     })
 }

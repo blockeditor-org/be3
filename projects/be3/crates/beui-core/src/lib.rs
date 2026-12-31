@@ -44,6 +44,7 @@ pub mod painting;
 pub mod paste;
 pub mod path;
 pub mod performance;
+pub mod pictured;
 pub mod pixels;
 mod placements;
 mod platform_requests;

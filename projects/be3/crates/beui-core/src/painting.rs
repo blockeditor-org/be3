@@ -13,9 +13,9 @@ pub use beui_paint_format::{
 use crate::display::Flat;
 use crate::draw::Quad;
 use crate::frame_output::{FrameOutput, WindowOutput};
+use crate::pictured::Pictured;
 use beui_text_layout::GlyphImage;
 use beui_types::Color32;
-use beui_types::Image;
 use beui_types::{Rect, Vec2, pos2};
 
 pub trait Paints {
@@ -574,8 +574,12 @@ fn white(textures: &mut BTreeMap<TextureKey, Pixels>) -> Result<TextureKey, Stri
 
 fn picture(
     textures: &mut BTreeMap<TextureKey, Pixels>,
-    image: &Image,
+    image: &Pictured,
 ) -> Result<TextureKey, String> {
+    let image = match image {
+        Pictured::Image(image) => image,
+        Pictured::Texture(texture) => return Ok(texture.key()),
+    };
     let size = [image.width(), image.height()];
     let pixels: Vec<[u8; 4]> = image
         .pixels()

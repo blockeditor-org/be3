@@ -2662,7 +2662,6 @@ dependencies = [
  "be-block-graph",
  "be-lib-parts",
  "be-lib-stable-hash",
- "be-lib-texture-quad",
  "be-lib-window-system",
  "be-sdk",
  "be-sdk-api",

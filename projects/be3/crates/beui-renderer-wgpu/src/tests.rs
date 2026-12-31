@@ -75,6 +75,9 @@ mod a_layer_painted_above_a_filter_keeps_its_own_colours;
 mod a_miter_and_a_turned_corner_go_around_a_hole_only_they_reach;
 mod a_page_over_a_hole_in_a_round_clip_shows_all_it_holds;
 mod a_page_scrolled_under_a_floating_bar_is_the_page_drawn_whole;
+mod a_picture_let_go_before_its_frame_is_rendered_still_shows;
+mod a_picture_shown_at_its_size_is_its_texels;
+mod a_picture_turns_and_fades_with_what_is_around_it;
 mod a_pictures_changed_parts_are_on_it_and_apart;
 mod a_punch_clears_what_it_covers;
 mod a_punch_in_a_faded_scroll_clears_what_is_beneath_the_scroll;
@@ -103,7 +106,7 @@ mod a_square_hole_that_moves_and_goes_leaves_nothing_behind;
 mod a_stroked_path_joins_caps_and_dashes_its_line;
 mod a_text_scrolled_and_edited_under_its_fades_is_the_page_drawn_whole;
 mod a_text_scrolled_under_a_header_with_its_handles_shown_is_the_page_drawn_whole;
-mod a_texture_drawing_fills_its_rect_and_nothing_else;
+mod a_texture_fills_its_rect_and_nothing_else;
 mod a_translucent_texture_quad_is_blended_once_over_what_is_behind_it;
 mod a_turned_texture_quad_stops_at_its_clip;
 mod a_window_blends_a_thin_rounded_outline_as_dark_as_its_straight_edges;
@@ -125,6 +128,7 @@ mod many_drawings_among_many_holes_clip_to_no_path;
 mod nested_faded_frames_paint_as_the_painting_does_through_partial_repaints;
 mod overlapping_shapes_in_a_faded_frame_do_not_show_through_each_other;
 mod picture;
+mod pictures_between_shapes_are_drawn_in_one_render;
 mod reducing_contrast_pulls_the_filtered_region_toward_grey;
 mod repainting_a_damaged_region_keeps_the_rest_of_the_retained_frame;
 mod repainting_covers_every_region_gathered_since_the_last_draw;
@@ -748,6 +752,11 @@ pub fn texture_of(target: &Target, width: u32, texels: &[[u8; 4]]) -> wgpu::Text
         size,
     );
     texture
+}
+
+/// `texture` as painters take it.
+pub fn shown(texture: wgpu::Texture) -> beui_core::pictured::TextureImage {
+    beui_core::pictured::TextureImage::new(std::rc::Rc::new(texture), 1)
 }
 
 pub fn paint_quad(target: &Target, texture: &wgpu::Texture, quad: be_lib_texture_quad::Quad) {

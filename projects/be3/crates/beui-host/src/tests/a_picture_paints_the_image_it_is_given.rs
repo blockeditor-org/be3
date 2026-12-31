@@ -1,5 +1,6 @@
 use super::*;
 use crate::image::{Image, ImageFit};
+use crate::native::Pictured;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::styled::Picture;
@@ -28,7 +29,11 @@ fn a_picture_paints_the_image_it_is_given() {
         .shapes()
         .iter()
         .filter_map(|shape| match shape {
-            crate::painter::Shape::Image { rect, image, .. } => Some((*rect, image.clone())),
+            crate::painter::Shape::Image {
+                rect,
+                image: Pictured::Image(image),
+                ..
+            } => Some((*rect, image.clone())),
             _ => None,
         })
         .collect();
