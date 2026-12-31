@@ -27,7 +27,7 @@ use beui::Vec2;
 mod a_block_dragged_onto_a_text_is_linked_where_it_is_dropped;
 mod a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_on_behind_it;
 mod a_block_that_cannot_be_shown_says_so_in_a_line;
-mod a_block_that_is_no_picture_is_a_card_with_its_name;
+mod a_block_with_no_picture_shows_its_icon_and_name;
 mod a_bullet_a_peer_makes_a_task_draws_a_checkbox;
 mod a_bullet_typed_into_a_task_draws_a_checkbox;
 mod a_caret_beside_a_table_pipe_stands_by_the_cells_content;
@@ -46,8 +46,8 @@ mod a_peers_edit_in_the_middle_of_a_word_leaves_it_one_undo_step;
 mod a_phone_formats_from_a_bar_above_the_keyboard;
 mod a_picture_at_an_https_address_stays_a_link;
 mod a_picture_in_a_code_block_is_written_out;
-mod a_picture_in_a_text_opens_at_a_double_click_or_enter_and_by_its_open_button_for_a_finger;
-mod a_picture_in_a_text_shows_alone_and_its_line_while_the_caret_is_in_it;
+mod a_picture_in_a_text_opens_at_a_double_click_or_enter_and_from_the_toolbar_for_a_finger;
+mod a_picture_in_a_text_shows_alone_and_its_line_over_it_while_the_caret_is_in_it;
 mod a_picture_not_measured_yet_takes_the_size_it_says;
 mod a_preview_is_the_text_alone_and_says_nothing_of_who_sees_it;
 mod a_quoted_code_lines_prefix_takes_the_gutter_before_its_background;
@@ -85,6 +85,7 @@ mod leaving_the_text_for_its_bytes_closes_the_find_bar_and_asks_for_no_focus;
 mod line_numbers_are_hidden_until_chosen_and_kept_in_the_view;
 mod lists_and_quotes_are_painted_with_bullets_and_bars;
 mod markdown_is_painted_with_its_styles;
+mod moving_the_caret_shifts_nothing;
 mod nested_and_tight_quotes_take_a_column_per_level;
 mod peers_carets_follow_their_presence;
 mod pressing_another_person_brings_their_caret_into_view;
@@ -96,6 +97,7 @@ mod selecting_text_does_not_move_it;
 mod shrinking_the_view_keeps_the_caret_in_sight_and_tells_the_input_method_where_it_is;
 mod someone_whose_caret_is_in_what_was_not_heard_yet_is_shown_once_it_is;
 mod switching_to_hex_view_shows_the_bytes;
+mod tapping_a_picture_partly_in_view_scrolls_nothing;
 mod the_caret_is_shown_to_peers;
 mod the_caret_stands_by_a_dash_until_its_space_is_typed;
 mod the_copy_button_copies_a_code_block_without_its_fences;
@@ -128,6 +130,30 @@ fn editor(text: &str) -> BeuiTest<TextRoot> {
 
 fn text(editor: &BeuiTest<TextRoot>) -> String {
     TextBlock::text(&editor.content::<TextContent>(None))
+}
+
+/// The state of the text as it is drawn.
+fn area(editor: &BeuiTest<TextRoot>) -> TextAreaState {
+    let document = editor.document();
+    let area = document
+        .find_test_id("text.surface")
+        .expect("the text is drawn");
+    let surface = document
+        .api::<beui::styled::TextAreaSurfaceApi>(area)
+        .surface();
+    document.api::<beui::styled::TextAreaApi>(surface).state()
+}
+
+/// Where a caret would be at each byte of the text, from its top.
+fn carets(editor: &mut BeuiTest<TextRoot>) -> Vec<Option<beui::Rect>> {
+    let state = area(editor);
+    let layout = state.layout().get_untracked();
+    let end = state.bytes().len();
+    beui::native::with_reactive_scope(&mut editor.document_mut(), || {
+        (0..=end)
+            .map(|byte| layout.caret_rect(byte))
+            .collect()
+    })
 }
 
 const PEER: u64 = 2;

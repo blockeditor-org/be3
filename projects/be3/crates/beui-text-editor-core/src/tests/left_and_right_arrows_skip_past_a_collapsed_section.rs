@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn right_arrow_opens_a_collapsed_line() {
+fn left_and_right_arrows_skip_past_a_collapsed_section() {
     let content = "# A\nbody a1\nbody a2\n# B\nbody b\n";
     let mut tester = EditorTester::with_language(content.as_bytes(), TextLanguage::Markdown);
 
@@ -17,8 +17,14 @@ fn right_arrow_opens_a_collapsed_line() {
         stop: CursorLeftRightStop::UnicodeGraphemeCluster,
     });
 
-    assert!(tester.folded().is_empty());
-    let cursor = tester.editor.cursor_positions()[0];
-    let focus = tester.editor.position_index(cursor.pos.focus).unwrap();
-    assert_eq!(focus, line_end);
+    assert_eq!(tester.folded(), [0]);
+    tester.expect_content("# A\nbody a1\nbody a2\n|# B\nbody b\n");
+
+    tester.execute(EditorCommand::MoveCursorLeftRight {
+        direction: LRDirection::Left,
+        mode: MoveMode::Move,
+        stop: CursorLeftRightStop::UnicodeGraphemeCluster,
+    });
+    assert_eq!(tester.folded(), [0]);
+    tester.expect_content("# A|\nbody a1\nbody a2\n# B\nbody b\n");
 }

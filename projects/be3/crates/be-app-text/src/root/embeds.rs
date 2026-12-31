@@ -1,12 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::be_block_model::Sequence;
 use be_sdk_beui::be_block_content::block_url::{block_url, block_urls_in};
 use be_sdk_beui::be_sdk_ui::{BlockLabel, Reach};
 use be_sdk_beui::{BlockQuery, LiveExt, label_glyph};
-use be_type_image::ImageContent;
 use beui::reactive::{Get, Pending};
 use beui::styled::TextWidget;
 use beui::{Thumbhash, Vec2};
@@ -35,11 +33,9 @@ pub(crate) struct ResolvedEmbed {
 pub(crate) enum EmbedForm {
     /// Among the words.
     Link,
-    /// A picture alone, in place of its line, as the others are.
-    Picture,
-    /// Any other block, under its name.
-    Card,
-    /// Its name in the text, and why nothing else is shown once that is known.
+    /// Its picture, in place of its line.
+    Pictured,
+    /// Its name in place of its line, and why nothing else is shown once that is known.
     Missing(Option<&'static str>),
 }
 
@@ -127,8 +123,7 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
                 (None, ..) => EmbedForm::Link,
                 (Some(_), false, _) => EmbedForm::Missing(absent.then_some("Block unavailable")),
                 (Some(_), true, Reach::NoAccess) => EmbedForm::Missing(Some("No access")),
-                _ if label.block_type == ImageContent::CONTENT_TYPE => EmbedForm::Picture,
-                _ => EmbedForm::Card,
+                _ => EmbedForm::Pictured,
             };
             let name = match (form, embed.large) {
                 (EmbedForm::Missing(_), Some(name)) => name,

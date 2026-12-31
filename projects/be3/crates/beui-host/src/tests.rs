@@ -2032,7 +2032,7 @@ impl TouchedText {
     fn offers(&mut self) -> Vec<&'static str> {
         self.harness.frame(Vec::new());
         let document = self.harness.document();
-        ["Copy", "Cut", "Paste", "Select All"]
+        ["Open", "Copy", "Cut", "Paste", "Select All"]
             .into_iter()
             .filter(|item| find_text(document, self.root, item, Match::Exact).is_some())
             .collect()

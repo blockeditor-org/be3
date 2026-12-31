@@ -56,8 +56,9 @@ use beui_view::types::{handle_center, handle_reached, on_handle, toolbar_anchor}
 
 use across::{Across, across};
 use beui_text_editor_core::TextFragment;
+pub(crate) use blocks::selected_block;
 use blocks::{
-    extend_over_block, select_block, selected_block, stop_at_block, stops_deleting, tap_block,
+    extend_over_block, select_block, stop_at_block, stops_deleting, tap_block,
     tapped_still,
 };
 use completion::{Completions, Query, query};
@@ -96,6 +97,8 @@ const HANDLE_SHOWN: Duration = Duration::from_secs(4);
 /// How long a text's scrolling has rested as its toolbar comes back.
 const SCROLL_RESTS: Duration = Duration::from_millis(300);
 const HANDLE_SLACK: f32 = 0.5;
+/// How high a toolbar over a text may be, with the room between them.
+const TOOLBAR_ROOM: f32 = 72.0;
 /// How many digits of a line number the gutter has room for.
 const GUTTER_DIGITS: usize = 4;
 
@@ -233,6 +236,8 @@ struct Surface {
     grabbed: StoredCell<Pos2>,
     /// What a press on a task's box carries its item by.
     grip: StoredCell<Option<Carried>>,
+    /// What the text of a line lies on, over the block that stands in place of the line.
+    over_block: Option<BuildFn<NodeId>>,
     /// What the copy of a carried item is drawn on.
     carried: Option<RenderFn<NodeId, NodeId>>,
     /// The item that is carried, in a text of many lines.
@@ -511,7 +516,21 @@ impl Surface {
         Some((rect.min.y - canvas.min.y) / self.scale() + offset)
     }
 
+    /// The row whose text lies over the block in its place at `pos`, and over what follows that.
+    fn over_block_at(&self, pos: Pos2) -> Option<RowEntry> {
+        let held = self.held.value();
+        let rows = held.rows.borrow();
+        let over = |entry: &&RowEntry| {
+            let text = entry.model.over.get_untracked().then(|| entry.text_rect());
+            (text.flatten()).is_some_and(|text| (text.min.y..text.max.y).contains(&pos.y))
+        };
+        rows.values().find(over).cloned()
+    }
+
     fn row_at(&self, pos: Pos2) -> Option<RowEntry> {
+        if let Some(over) = self.over_block_at(pos) {
+            return Some(over);
+        }
         let held = self.held.value();
         let rows = held.rows.borrow();
         let placed: Vec<(Rect, &RowEntry)> = rows
@@ -538,6 +557,9 @@ impl Surface {
     }
 
     fn below_end(&self, pos: Pos2) -> bool {
+        if self.over_block_at(pos).is_some() {
+            return false;
+        }
         let held = self.held.value();
         let rows = held.rows.borrow();
         rows.values()
@@ -608,6 +630,9 @@ impl Surface {
     }
 
     fn block_at(&self, pos: Pos2) -> Option<usize> {
+        if self.over_block_at(pos).is_some() {
+            return None;
+        }
         let held = self.held.value();
         let rows = held.rows.borrow();
         rows.values().find_map(|entry| {
@@ -936,6 +961,9 @@ impl Surface {
     fn toolbar_rect(&self) -> Option<Rect> {
         let carets = match (self.caret(), selection_handles(self.state)) {
             (Some(caret), _) => self.caret_rect_at(caret)?,
+            (None, Some(range)) if self.selected_block().is_some() => {
+                self.node_rect(&self.entry(self.line_of(range.start))?.block)?
+            }
             (None, Some(range)) => self
                 .caret_in_window(range.start)?
                 .union(self.caret_in_window(range.end)?),
@@ -943,7 +971,12 @@ impl Surface {
         };
         let view = self.clear_rect()?;
         let view = view.intersect(visible_rect(self.viewport.try_get()?)?);
-        let shown = carets.intersect(view.expand(HANDLE_SLACK));
+        let mut shown = carets.intersect(view.expand(HANDLE_SLACK));
+        // With no room above or below what fills the view, it lies over the top of that.
+        let room = TOOLBAR_ROOM * self.scale();
+        if shown.min.y < view.min.y + room && shown.max.y > view.max.y - room {
+            shown.min.y = (view.min.y + room).min(shown.max.y);
+        }
         shown
             .is_positive()
             .then(|| toolbar_anchor(shown, self.scale()))
@@ -1283,16 +1316,16 @@ fn tap(cx: &Context, press: PointerPress) {
         return;
     }
     if let Some(block) = block {
-        cx.hide_toolbar();
         tap_block(cx, block);
+        cx.show_toolbar();
         return;
     }
     if cx.hit(press.pos).is_none() {
         return;
     }
     if let Some(block) = cx.block_beside(press.pos) {
-        cx.hide_toolbar();
         tap_block(cx, block);
+        cx.show_toolbar();
         return;
     }
     select_at(cx, press.pos, press.clicks, false, false);
@@ -1784,6 +1817,8 @@ pub fn TextArea(
     #[prop(default = None)] prose: Prop<Option<Prose>>,
     /// The scroll its text moves in, else one that shows nothing of itself.
     scroll: Option<RenderFn<TextAreaScrollHandle, NodeId>>,
+    /// What the text of a line lies on, over the block that stands in place of the line.
+    over_block: Option<BuildFn<NodeId>>,
     /// The line that shows where a carried item of a list lands.
     landing: Option<BuildFn<NodeId>>,
     /// What the copy of one, which goes with the pointer, is drawn on.
@@ -2054,6 +2089,7 @@ pub fn TextArea(
         grabbed: StoredCell::new(Pos2::ZERO),
         grip: StoredCell::new(None),
         carried,
+        over_block,
         items: (!single_line).then(|| items(state, context)),
         landed: StoredCell::new(Landed::default()),
         fade: create_timer(move || {

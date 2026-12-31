@@ -5,15 +5,12 @@ fn a_text_given_the_keyboard_shows_a_picture_it_starts_with_and_not_its_line() {
     let (mut editor, line) = linking(picture([360, 240]));
     peer_delete(&mut editor, 0..line.start);
     editor.run();
-    let top = |editor: &BeuiTest<TextRoot>| {
-        let shown = shown_block(editor).expect("the picture is placed");
-        shown.rect.min.y
-    };
-    let alone = top(&editor);
     let link = text(&editor)[..line.len()].to_owned();
-    let source = |editor: &BeuiTest<TextRoot>| top(editor) > alone + 15.0;
-    assert!(alone < 40.0, "{alone}: no line shows above it");
-
+    // A caret in it is one of a line whose text shows over the picture.
+    let source = |editor: &BeuiTest<TextRoot>| {
+        let selected = area(editor).selection_ranges();
+        selected[0].is_empty()
+    };
     editor.key(Key::ArrowRight, Modifiers::NONE);
     editor.run();
     assert!(!source(&editor), "the first key selects it");
