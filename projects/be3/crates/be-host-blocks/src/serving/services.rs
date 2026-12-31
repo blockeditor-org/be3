@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 use crate::transfers::{Changes, UNLISTED_WAIT};
 
-use super::{InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable, looked_up};
+use super::{InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable, looked_up};
 use be_host_base::host;
 use be_host_stack::{Query, files, revisions};
 
@@ -460,10 +460,7 @@ impl Serving {
 
     /// Whether `instance` shows a revision preview, which may read but change nothing.
     pub(super) fn previewing(&self, instance: EditorInstanceId) -> bool {
-        self.blocks
-            .get(&instance)
-            .and_then(|entry| entry.role.block())
-            .is_some_and(|block| revisions::source(block.id).is_some())
+        (self.blocks.get(&instance)).is_some_and(InstanceBlocks::previews_revision)
     }
 
     /// The block a host component runs on, when `instance` is one: what it may reach of the

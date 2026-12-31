@@ -398,6 +398,11 @@ impl ContentLink {
 }
 
 impl InstanceBlocks {
+    /// Whether it shows a revision preview, which may read but change nothing.
+    pub(crate) fn previews_revision(&self) -> bool {
+        (self.role.block()).is_some_and(|own| be_host_stack::revisions::source(own.id).is_some())
+    }
+
     /// Forgets what a run of the app had of it once the app no longer has it open (it
     /// restarted, or it was closed there to open as another kind), so it is sent its content
     /// and blocks afresh.
@@ -493,9 +498,8 @@ impl InstanceBlocks {
             return;
         }
         let watched: Vec<_> = self.held.watching().collect();
-        // An editor of a revision preview only reads the blocks around it too (`replica_frame`).
-        let own = self.role.block().map(|block| block.id);
-        let reads = own.is_some_and(|own| be_host_stack::revisions::source(own).is_some());
+        // It only reads the blocks around it too (`replica_frame`).
+        let reads = self.previews_revision();
         for subject in watched {
             let (BlockSubject::Blocks(query) | BlockSubject::Sizes(query)) = subject else {
                 continue;
@@ -658,8 +662,8 @@ impl InstanceBlocks {
 
     pub fn reattach(&mut self, instance: EditorInstanceId, app_id: &str) {
         let own = self.role.block().map(|block| block.id);
-        // An editor of a revision preview only reads the blocks it names (`replica_frame`).
-        let reads = own.is_some_and(|own| be_host_stack::revisions::source(own).is_some());
+        // It only reads the blocks it names (`replica_frame`).
+        let reads = self.previews_revision();
         for (block, link) in self
             .content
             .iter_mut()
@@ -795,11 +799,7 @@ impl InstanceBlocks {
     }
 
     pub fn name_content(&mut self) {
-        if self
-            .role
-            .block()
-            .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some())
-        {
+        if self.previews_revision() {
             return;
         }
         if let (Some(block), Some(link)) = (self.role.block(), self.content.as_mut()) {
