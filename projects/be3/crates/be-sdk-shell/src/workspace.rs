@@ -1651,7 +1651,7 @@ impl Workspace {
         }
         let tab = new.unwrap_or_else(|| self.mint_tab());
         let view = match item.opens_in {
-            _ if item.block_type == EditorViewContent::CONTENT_TYPE => Some(item.id),
+            _ if item.block_type == EditorViewContent::CONTENT_TYPE && !item.page => Some(item.id),
             // The pages of a tab share its view.
             Some(DockOpensIn::Over(page)) => untrack(|| self.view_of(page)),
             _ => self.view_for(&item),

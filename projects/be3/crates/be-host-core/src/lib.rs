@@ -426,6 +426,7 @@ impl StackState {
         self.root_settings.ensure_my_files();
         self.root_settings.ensure_unfiled();
         settings?;
+        self.root_settings.ensure_pages();
         self.root_settings
             .ensure_profile(self.client, class, name)?;
         if let Some(profile) = self.root_settings.take_set_up() {
