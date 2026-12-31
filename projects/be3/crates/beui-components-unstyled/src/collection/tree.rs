@@ -3,7 +3,7 @@ use std::hash::Hash;
 use be_lib_stable_hash::HashMap;
 
 use super::entry::CollectionEntryRoot;
-use super::{CollectionEntriesHandle, CollectionItem, CollectionRoot, Layout, RowDrop};
+use super::{Beneath, CollectionEntriesHandle, CollectionItem, CollectionRoot, Layout, RowDrop};
 use crate::button::{Button, ButtonHandle};
 use crate::roving::{Navigation, Roving, RovingLayout};
 use beui_view::primitives::*;
@@ -26,7 +26,7 @@ use beui_view::types::{Direction, Key, KeyPress};
 #[component]
 pub fn CollectionTree<K>(
     keys: Prop<Vec<K>>,
-    #[prop(default = Func::new(|_| 0))] depth: Func<K, usize>,
+    depth: Func<K, usize>,
     ancestors: Option<Func<K, Vec<K>>>,
     on_expand: Callback<(K, bool)>,
     #[prop(children)] face: Render<CollectionEntriesHandle<K>, NodeId>,
@@ -73,8 +73,7 @@ where
             key_press: Func::new(move |(key, press): (K, KeyPress)| {
                 key_press(item, depth, roving, on_expand, &key, press)
             }),
-            depth: Some(depth),
-            on_expand: Some(on_expand),
+            beneath: Some(Beneath { depth, on_expand }),
         },
         face,
     )

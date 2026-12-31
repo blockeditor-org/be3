@@ -60,6 +60,7 @@ pub fn Collection<K>(
     on_open: Callback<unstyled::CollectionOpen<K>>,
     selected: Option<Memo<Vec<K>>>,
     on_select: Callback<Vec<K>>,
+    #[prop(default = create_signal(false))] selecting: Signal<bool>,
     on_edit: Callback<K>,
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
@@ -91,6 +92,7 @@ where
             on_open={on_open}
             selected
             on_select={on_select}
+            selecting
             on_edit={on_edit}
             on_rename={on_rename}
             on_cancel_edit={on_cancel_edit}

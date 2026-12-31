@@ -3,7 +3,7 @@ use crate::reactive::*;
 use crate::styled::*;
 
 #[test]
-fn escape_and_back_end_a_rename_before_what_a_finger_selected() {
+fn escape_and_back_end_a_rename_before_selecting_with_a_finger() {
     let _root = crate::reactive::RootScope::new();
     let editing = create_signal(None::<usize>);
     let selected = create_signal(Vec::<usize>::new());
@@ -30,6 +30,12 @@ fn escape_and_back_end_a_rename_before_what_a_finger_selected() {
     });
     let mut harness = Harness::new(document);
     harness.settle();
+    let selecting = |harness: &Harness| {
+        (harness
+            .document()
+            .find_test_id("collection.selection.count"))
+        .is_some()
+    };
     let ends: [fn(&mut Harness); 2] = [
         |harness| harness.key(Key::Escape, Modifiers::NONE),
         |harness| {
@@ -50,9 +56,10 @@ fn escape_and_back_end_a_rename_before_what_a_finger_selected() {
         end(&mut harness);
         harness.settle();
         assert_eq!(editing.get_untracked(), None);
-        assert_eq!(selected.get_untracked(), [1], "still selected");
+        assert!(selecting(&harness));
         end(&mut harness);
         harness.settle();
-        assert!(selected.with_untracked(Vec::is_empty));
+        assert!(!selecting(&harness));
+        assert_eq!(selected.get_untracked(), [1], "still selected");
     }
 }

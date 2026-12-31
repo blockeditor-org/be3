@@ -531,7 +531,7 @@ in it a click with Ctrl (Command) opens an item beside, as a middle click does, 
 nothing. Where several are selected, none of these opens anything:
 
 - A click with Ctrl and Ctrl+Space put an item in what is selected or take it out.
-- A click with Shift selects from the item last chosen up to it (with Ctrl too, adding to what is
+- A click with Shift selects from the item last chosen or put in, while that is still selected, up to it (with Ctrl too, adding to what is
   selected), and Shift with a key that moves the focus selects as far as it went.
 - Ctrl+A selects every item shown.
 - An item that is a `heading` over others is never one of several: all of these pass it by, and a
@@ -540,8 +540,9 @@ nothing. Where several are selected, none of these opens anything:
   a `CollectionSelection` (styled's `Collection` places it, a bar beneath the arrangement) says how
   many there are, selects all and has their menu, which is the `menu` of the first of them. "Select",
   first in an item's menu unless a mouse or a key opened it (`keys_at_hand`), starts the same. It ends with its close
-  button, Escape, back, nothing being selected any more, or a drag that dropped them somewhere,
-  and what was selected with it. The bar is beneath all that the `Collection` holds, so a `Scroll`
+  button, Escape, back, nothing being selected any more, or a drag that dropped them somewhere, which leaves
+  what is selected as it is. A caller that has something else selected then, or ends it for a reason of its
+  own, as the file tree does both, holds the signal that says so and passes it as `selecting`. The bar is beneath all that the `Collection` holds, so a `Scroll`
   goes in the collection, not around it, or the bar is at the scroll's far end.
 
 `on_open` is given a `CollectionOpen`: the key, whether it is to open `beside`, and how many

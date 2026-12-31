@@ -26,7 +26,7 @@ fn text_follows_the_systems_text_size_and_what_holds_it_grows() {
                             ..CollectionItem::default()
                         }}
                     >||
-                        <CollectionTree
+                        <CollectionTree depth={|_| 0}
                             keys={create_signal(vec![0usize, 1])}
                             entry_test_id={|key: usize| format!("tree.{key}")}
                         >|row: CollectionEntryHandle<usize>|

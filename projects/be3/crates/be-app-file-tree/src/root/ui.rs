@@ -71,7 +71,17 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             .collect::<Vec<_>>()
     });
     let focused = tree.focused();
-    create_effect(move || selected.set(Vec::from_iter(focused.get())));
+    let selecting = create_signal(false);
+    create_effect(move || {
+        focused.track();
+        selecting.set(false);
+    });
+    create_effect(move || {
+        let focused = focused.get();
+        if !selecting.get() {
+            selected.set(Vec::from_iter(focused));
+        }
+    });
     let tools = RowTools {
         editor,
         tree,
@@ -94,7 +104,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
-                <FilesPage tools found query selected content_node />
+                <FilesPage tools found query selected selecting content_node />
             </ListItem>
             <Inspector editor inspecting={inspecting} opened_from={inspected_from} />
         </List>
@@ -133,6 +143,7 @@ fn FilesPage(
     found: Memo<Found>,
     query: Signal<String>,
     selected: Signal<Vec<RowKey>>,
+    selecting: Signal<bool>,
     content_node: NodeRef,
 ) -> NodeId {
     let RowTools {
@@ -386,6 +397,7 @@ fn FilesPage(
                         on_open={open}
                         selected={selection}
                         on_select={selected}
+                        selecting
                         on_edit={move |key: RowKey| renaming.start(key)}
                         on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
                         on_cancel_edit={move |key: RowKey| renaming.finish(&key)}

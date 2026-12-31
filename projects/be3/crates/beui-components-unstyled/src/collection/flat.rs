@@ -41,8 +41,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
                 key_press: Func::new(move |(key, press): (K, KeyPress)| {
                     roving.navigate(&key, &press, Navigation::new(walked.get_untracked()))
                 }),
-                depth: None,
-                on_expand: None,
+                beneath: None,
             },
             face,
         )

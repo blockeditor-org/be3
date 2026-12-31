@@ -47,4 +47,12 @@ fn shift_selects_on_from_the_same_row_where_the_one_selected_is_the_current_one(
         [4, 5],
         "or from one chosen since"
     );
+    click(1, Modifiers::NONE);
+    click(3, Modifiers::SHIFT);
+    selected.set(vec![4, 5]);
+    assert_eq!(
+        click(2, Modifiers::SHIFT),
+        [2],
+        "but from none that is selected no more"
+    );
 }
