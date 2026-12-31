@@ -17,7 +17,7 @@ const UNTOLD: Vec2 = Vec2::new(640.0, 480.0);
 const LEAST_WIDTH: f32 = 240.0;
 /// The room between it and the lines around it.
 const ROOM: Space = Space::Sm;
-const PICTURE_RADIUS: Radius = Radius::Md;
+const PICTURE_RADIUS: Radius = Radius::Group;
 
 /// A block of the text, shown by one of its widgets.
 #[derive(Clone, Copy)]
@@ -224,7 +224,7 @@ fn EmbeddedCard(shown: Shown) -> NodeId {
         <Frame
             fill=ColorRole::Surface
             border={outline(shown, Some(Border::DEFAULT))}
-            radius=Radius::Md
+            radius=Radius::Group
             padding={Space::Custom(FRAME_PADDING)}
             width={move || {
                 Length::AtMost(Size::Custom(natural.get().x.max(LEAST_WIDTH) + FRAME_PADDING * 2.0))
@@ -235,7 +235,7 @@ fn EmbeddedCard(shown: Shown) -> NodeId {
                 <Frame
                     height={Length::AtLeast(Size::Custom(TITLE_HEIGHT))}
                     fill=ColorRole::Shade
-                    radius=Radius::Sm
+                    radius=Radius::Row
                     padding={Padding::horizontal(TITLE_PADDING)}
                 >
                     <List direction=Direction::Horizontal align=Align::Center spacing=TITLE_SPACING>
@@ -246,7 +246,7 @@ fn EmbeddedCard(shown: Shown) -> NodeId {
                         </Show>
                         <ListItem grow=1.0>
                             <Text
-                                size=TextSize::Lg
+                                size=TextSize::Name
                                 italic={move || automatic.get() == Some(true)}
                                 overflow=Overflow::Ellipsis
                             >
@@ -275,7 +275,7 @@ fn EmbeddedCard(shown: Shown) -> NodeId {
 #[component]
 fn DeletedNote() -> NodeId {
     view! {
-        <Text size=TextSize::Sm color=TextColor::Muted>"In Recently Deleted"</Text>
+        <Text size=TextSize::Detail color=TextColor::Muted>"In Recently Deleted"</Text>
     }
 }
 

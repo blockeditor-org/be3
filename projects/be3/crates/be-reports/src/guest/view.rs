@@ -123,7 +123,7 @@ fn Strip(shown: Shown) -> NodeId {
                     on_click={move || tell(reports::open(true))}
                 >|_handle|
                     <Frame align=Align2::CENTER>
-                        <Text size=TextSize::Xs color=TextColor::Accent>{count}</Text>
+                        <Text size=TextSize::Small color=TextColor::Accent>{count}</Text>
                     </Frame>
                 </Pressable>
             </List>
@@ -135,11 +135,11 @@ fn Strip(shown: Shown) -> NodeId {
 fn Line(glyph: Glyph, label: Memo<String>, color: Memo<TextColor>) -> NodeId {
     view! {
         <List direction=Direction::Horizontal spacing=Space::Xs align=Align::Center>
-            <Text size=TextSize::Xs color>
+            <Text size=TextSize::Small color>
                 <Icon glyph />
             </Text>
             <ListItem grow=1.0>
-                <Text size=TextSize::Xs color overflow=Overflow::Ellipsis>{label}</Text>
+                <Text size=TextSize::Small color overflow=Overflow::Ellipsis>{label}</Text>
             </ListItem>
         </List>
     }
@@ -414,7 +414,7 @@ fn Row(
                     </Show>
                     <Show value={move || picture.with(Option::is_some)}>
                         <Frame height={Size::Custom(PICTURE)}>
-                            <Picture image={picture} radius=Radius::Md />
+                            <Picture image={picture} radius=Radius::Group />
                         </Frame>
                     </Show>
                     <TextInput

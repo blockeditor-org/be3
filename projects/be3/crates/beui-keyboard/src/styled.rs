@@ -107,10 +107,10 @@ fn KeyboardBar() -> NodeId {
 
 fn key_fill(pressed: bool, latch: Latch, active: bool, faded: bool, role: Role) -> ColorRole {
     match (pressed, latch, active) {
-        (true, Latch::Locked, _) => ColorRole::State(StateShade::AccentActive),
+        (true, Latch::Locked, _) => ColorRole::State(StateShade::AccentFillActive),
         (true, _, _) => ColorRole::State(StateShade::Pressed),
         _ if faded => ColorRole::None,
-        (_, Latch::Locked, _) => ColorRole::Accent,
+        (_, Latch::Locked, _) => ColorRole::AccentFill,
         (_, Latch::Latched, _) => ColorRole::AccentSoft,
         (_, _, true) => ColorRole::Picked,
         _ if role == Role::Normal => ColorRole::Control,
@@ -157,7 +157,7 @@ fn KeyCap(handle: KeyCapHandle) -> NodeId {
     });
     view! {
         <Frame padding=GAP>
-            <Frame fill border radius=Radius::Sm>
+            <Frame fill border radius=Radius::Inner>
                 <Layers>
                     <Label handle slot=Slot::Center locked align=Align2::CENTER />
                     <Label
@@ -328,7 +328,7 @@ fn EmojiPanel(keyboard: KeyboardHandle) -> NodeId {
 fn drawn(text: &str, scale: f32) -> bool {
     lay_out_text(
         text,
-        beui_view::types::FontId::proportional(TextSize::Xl.px()),
+        beui_view::types::FontId::proportional(TextSize::Title.px()),
         beui_view::types::TextLayout::DEFAULT,
         scale,
     )
@@ -356,10 +356,10 @@ fn EmojiTab(
                             (false, true) => ColorRole::State(StateShade::Hover),
                             (false, false) => ColorRole::None,
                         }}
-                        radius=Radius::Sm
+                        radius=Radius::Inner
                         padding=Space::Sm
                     >
-                        <Text size=TextSize::Lg>{emoji}</Text>
+                        <Text size=TextSize::Name>{emoji}</Text>
                     </Frame>
                 }
             }}
@@ -385,9 +385,9 @@ fn EmojiKey(emoji: &'static str, keyboard: KeyboardHandle) -> NodeId {
                             true => ColorRole::State(StateShade::Pressed),
                             false => ColorRole::None,
                         }}
-                        radius=Radius::Sm
+                        radius=Radius::Inner
                     >
-                        <Text size=TextSize::Xl>{emoji}</Text>
+                        <Text size=TextSize::Title>{emoji}</Text>
                     </Frame>
                 }
             }}
@@ -413,12 +413,12 @@ fn PanelKey(keyboard: KeyboardHandle, value: Value) -> NodeId {
                                 true => ColorRole::State(StateShade::Pressed),
                                 false => ColorRole::Surface,
                             }}
-                            radius=Radius::Sm
+                            radius=Radius::Inner
                             align=Align2::CENTER
                         >
-                            <Text size=TextSize::Lg>
+                            <Text size=TextSize::Name>
                                 {text}
-                                <Icon glyph size=TextSize::Lg />
+                                <Icon glyph size=TextSize::Name />
                             </Text>
                         </Frame>
                     </Frame>

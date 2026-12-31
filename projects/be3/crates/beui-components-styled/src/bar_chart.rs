@@ -181,7 +181,7 @@ fn BarChartFace(
         Rc::new(move |painter: &Painter, rect: Rect| chart.paint(painter, rect)) as Draw
     });
     view! {
-        <Frame height fill=ColorRole::Shade radius=Radius::Sm focus={handle.focused}>
+        <Frame height fill=ColorRole::Shade radius=Radius::Inner focus={handle.focused}>
             <Drawing draw />
         </Frame>
     }
@@ -312,7 +312,7 @@ pub fn ChartLegend(
                     let ink = ink.get();
                     Rc::new(move |painter: &Painter, rect: Rect| match ink {
                         Some((Pattern::Solid, color)) => {
-                            painter.rect_filled(rect, Radius::Xs.px(), color);
+                            painter.rect_filled(rect, Radius::Mark.px(), color);
                         }
                         Some((pattern, color)) => {
                             let rect = painter.pixel_grid().snap_rect(rect);

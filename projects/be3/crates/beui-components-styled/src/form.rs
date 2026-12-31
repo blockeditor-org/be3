@@ -74,7 +74,7 @@ pub fn Field(
             <List spacing=ERROR_SPACING>
                 {children}
                 <Show value={move || !error.with(String::is_empty)}>
-                    <Text size=TextSize::Sm color=TextColor::Danger>{error}</Text>
+                    <Text size=TextSize::Detail color=TextColor::Danger>{error}</Text>
                 </Show>
             </List>
         </Labelled>

@@ -2846,7 +2846,7 @@ fn TextInputFixture() -> NodeId {
                             placeholder=""
                             keyboard_on_focus=false
                             geometry={beui::styled::text_area_geometry(
-                                beui::styled::TextSize::Base,
+                                beui::styled::TextSize::Body,
                                 beui::styled::Padding::horizontal(beui::styled::Space::Md),
                             )}
                             text={|row: beui::unstyled::TextRowHandle| view! {

@@ -15,12 +15,10 @@ use beui::{Direction, Overflow, WrapAt};
 const HEADER_HEIGHT: Size = Size::Custom(22.0);
 const HOUR_HEIGHT: f32 = 40.0;
 const GUTTER: Size = Size::Custom(52.0);
-const HOUR_LABEL_HEIGHT: Size = Size::Custom(16.0);
+const HOUR_LABEL_HEIGHT: Size = Size::Custom(20.0);
 const CONTENT_HEIGHT: f32 = HOUR_HEIGHT * 24.0;
-const MIN_EVENT_HEIGHT: Size = Size::Custom(16.0);
+const MIN_EVENT_HEIGHT: Size = Size::Custom(20.0);
 const MIN_COLUMN_WIDTH: f32 = 90.0;
-/// How many times its size a line of text is high, at most.
-const LINE: f32 = 1.25;
 const RULE: f32 = 1.0;
 
 #[derive(Clone, PartialEq)]
@@ -208,7 +206,9 @@ fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<ObjectId>) -> Canvas
     let text_scale = use_text_scale();
     // As many lines as it is high, the last cut short.
     let overflow = create_memo(move || {
-        let line = TextSize::Sm.at(text_scale.get()) * LINE;
+        let line = TextSize::Detail
+            .line(text_scale.get())
+            .expect("a caption says how far apart its lines are");
         match ((height.get() - 2.0 * Space::Xs.px()) / line) as u32 {
             0 | 1 => Overflow::Ellipsis,
             lines => Overflow::Wrap {
@@ -227,7 +227,7 @@ fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<ObjectId>) -> Canvas
             <Pressable
                 label={title}
                 role=ButtonRole::Primary
-                radius=Radius::Xs
+                radius=Radius::Inner
                 padding=ITEM_PADDING
                 @test_id={element_test_id}
                 on_click={open}

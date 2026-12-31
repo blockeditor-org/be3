@@ -17,7 +17,10 @@ fn every_glyph_draws_inside_the_box_it_is_culled_by() {
         .map(beui_core::icons::Glyph::as_str)
         .concat();
     for size in [9.0, 13.0, 16.0, 24.0, 40.0] {
-        for (weight, italic) in Weight::ALL.into_iter().flat_map(|weight| [(weight, false), (weight, true)]) {
+        for (weight, italic) in Weight::ALL
+            .into_iter()
+            .flat_map(|weight| [(weight, false), (weight, true)])
+        {
             for (family, text) in [
                 (FontFamily::Proportional, text),
                 (FontFamily::Monospace, text),

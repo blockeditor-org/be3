@@ -154,7 +154,7 @@ fn Tile(review: Review, index: usize) -> NodeId {
                         width={Size::Custom(THUMBNAIL_WIDTH)}
                         height={Size::Custom(THUMBNAIL_HEIGHT)}
                         fill=ColorRole::Surface
-                        radius=Radius::Sm
+                        radius=Radius::Row
                         align=Align::Center
                     >
                         <Layers>
@@ -173,11 +173,15 @@ fn Tile(review: Review, index: usize) -> NodeId {
                         </Layers>
                     </Frame>
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                        <Text size=TextSize::Sm color={color(status)}>
+                        <Text size=TextSize::Detail color={color(status)}>
                             <Icon glyph={glyph(status).to_owned()} />
                         </Text>
                         <ListItem length=THUMBNAIL_WIDTH shrink=1.0>
-                            <Text overflow=Overflow::Ellipsis family=Family::Mono size=TextSize::Sm>
+                            <Text
+                                overflow=Overflow::Ellipsis
+                                family=Family::Mono
+                                size=TextSize::Small
+                            >
                                 {name.clone()}
                             </Text>
                         </ListItem>
@@ -242,7 +246,7 @@ fn Preview(review: Review, size: ReadSignal<Vec2>) -> NodeId {
                 <Frame
                     fill=ColorRole::Surface
                     border={Some(Border::DEFAULT)}
-                    radius=Radius::Md
+                    radius=Radius::Card
                     padding=Space::Sm
                     @test_id={"paint_review.preview"}
                 >

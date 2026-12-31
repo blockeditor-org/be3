@@ -552,8 +552,10 @@ fn TypeScale() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::DISPLAY>"Display"</Text>
+            <Text style=TextStyle::PAGE>"Page"</Text>
             <Text style=TextStyle::TITLE>"Title"</Text>
             <Text style=TextStyle::HEADING>"Heading"</Text>
+            <Text style=TextStyle::SECTION>"Section"</Text>
             <Text>"Body text for labels and values."</Text>
             <Text style=TextStyle::CAPTION>"Caption text, muted, for secondary details."</Text>
             <Text color=TextColor::Muted>
@@ -619,7 +621,7 @@ fn InlineIcons() -> NodeId {
                 <Icon glyph=ICON_CLOCK />
                 "Edited five minutes ago"
             </Text>
-            <Text size=TextSize::Lg color=TextColor::Success>
+            <Text size=TextSize::Name color=TextColor::Success>
                 <Icon glyph=ICON_CIRCLE_CHECK />
                 "Every check passed"
             </Text>
@@ -661,7 +663,7 @@ fn QuotedNames() -> NodeId {
 #[component]
 fn InheritedStyle() -> NodeId {
     view! {
-        <TextStyleProvider style={TextStyle::new().size(TextSize::Sm).color(TextColor::Muted)}>
+        <TextStyleProvider style={TextStyle::new().size(TextSize::Detail).color(TextColor::Muted)}>
             <List spacing=SECTION_SPACING>
                 <Text>"Small and muted, from the provider around it."</Text>
                 <Text weight=Weight::Bold>"Still small and muted, but bold."</Text>
@@ -682,7 +684,7 @@ fn IconsAndChips() -> NodeId {
             <Text align=TextAlign::Center>
                 <Icon glyph=ICON_STAR />
             </Text>
-            <Text size=TextSize::Xl color=TextColor::Accent align=TextAlign::Center>
+            <Text size=TextSize::Title color=TextColor::Accent align=TextAlign::Center>
                 <Icon glyph=ICON_PALETTE />
             </Text>
             <Chip label="Chip" />
@@ -857,7 +859,7 @@ fn BackToAlbums() -> NodeId {
 #[component]
 fn ButtonsOnShade() -> NodeId {
     view! {
-        <Frame fill=ColorRole::Shade radius=Radius::Md padding=Space::Md>
+        <Frame fill=ColorRole::Shade radius=Radius::Control padding=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Button label="Secondary" on_click={|| {}} @test_id="buttons.shade.secondary" />
                 <Toolbar>||
@@ -883,7 +885,7 @@ fn FocusedTile() -> NodeId {
                     label="Open the album"
                     on_click={move || opened.set("Opened the album".to_owned())}
                 >|handle: beui::unstyled::ButtonHandle|
-                    <FocusRing focused={handle.focused} radius=Radius::Lg offset=Stroke::Focus>
+                    <FocusRing focused={handle.focused} radius=Radius::Card offset=Stroke::Focus>
                         <Card>
                             <Text>{handle.label}</Text>
                         </Card>
@@ -1577,7 +1579,7 @@ fn PanelSwitches() -> NodeId {
         <Frame
             fill=ColorRole::Surface
             border={Border::DEFAULT}
-            radius=Radius::Lg
+            radius=Radius::Card
             padding={Padding::all(Space::Lg)}
         >
             <List spacing=Space::Md>
@@ -1727,7 +1729,7 @@ fn ShapeTiles() -> NodeId {
                         selected={create_memo(move || chosen.get() == index)}
                         on_click={move || chosen.set(index)}
                     >
-                        <Text size=TextSize::Xl align=TextAlign::Center>
+                        <Text size=TextSize::Title align=TextAlign::Center>
                             <Icon glyph={SHAPES[index].1} />
                         </Text>
                     </TileButton>
@@ -1908,7 +1910,7 @@ fn PaintPicker() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <ColorPicker value={paint} alpha=false />
-            <Frame height=SWATCH_HEIGHT fill={ColorRole::custom(paint)} radius=Radius::Md />
+            <Frame height=SWATCH_HEIGHT fill={ColorRole::custom(paint)} radius=Radius::Control />
             <Text style=TextStyle::CAPTION>{paint_text}</Text>
         </List>
     }
@@ -1953,7 +1955,7 @@ fn HueWheel() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <ColorWheel value={paint} />
-            <Frame height=SWATCH_HEIGHT fill={ColorRole::custom(paint)} radius=Radius::Md />
+            <Frame height=SWATCH_HEIGHT fill={ColorRole::custom(paint)} radius=Radius::Control />
             <Text style=TextStyle::CAPTION>{paint_text}</Text>
         </List>
     }
@@ -1976,7 +1978,7 @@ fn PerceptualWheel() -> NodeId {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>"Turning the hue keeps lightness and chroma"</Text>
             <ColorWheel model=WheelModel::Oklch value={paint} />
-            <Frame height=SWATCH_HEIGHT fill={ColorRole::custom(paint)} radius=Radius::Md />
+            <Frame height=SWATCH_HEIGHT fill={ColorRole::custom(paint)} radius=Radius::Control />
             <Text style=TextStyle::CAPTION>{paint_text}</Text>
         </List>
     }
@@ -2901,7 +2903,7 @@ fn Banners() -> NodeId {
 fn RecipeList() -> NodeId {
     let loading = create_signal(false);
     view! {
-        <Frame fill=ColorRole::Surface radius=Radius::Lg height=RECIPES_HEIGHT>
+        <Frame fill=ColorRole::Surface radius=Radius::Card height=RECIPES_HEIGHT>
             <Show
                 value={loading}
                 fallback={move || view! {
@@ -2929,7 +2931,7 @@ fn RecipeList() -> NodeId {
 #[component]
 fn RecipeOnItsWay() -> NodeId {
     view! {
-        <Frame fill=ColorRole::Surface radius=Radius::Lg height=RECIPES_HEIGHT>
+        <Frame fill=ColorRole::Surface radius=Radius::Card height=RECIPES_HEIGHT>
             <LoadingLate label="Opening the recipe" />
         </Frame>
     }
@@ -2962,8 +2964,8 @@ fn HeldPopover() -> NodeId {
         <Frame
             @node_ref=&place
             border={Border::DEFAULT}
-            radius=Radius::Lg
-            padding={Padding::all(Space::Xl3)}
+            radius=Radius::Card
+            padding={Padding::all(Space::Xl2)}
             align=Align::Center
         >
             <List align=Align::Center spacing=Space::None>
@@ -3434,7 +3436,7 @@ fn ToastArea() -> NodeId {
             @node_ref=&area
             height=TOAST_AREA_HEIGHT
             fill=ColorRole::Surface
-            radius=Radius::Lg
+            radius=Radius::Card
             padding=Space::Lg
         >
             <List spacing=Space::None>
@@ -3603,7 +3605,7 @@ fn SelectableServerLog() -> NodeId {
             </Text>
             <Frame
                 border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Md
+                radius=Radius::Control
             >
                 <Scroll max_length=SERVER_LOG_HEIGHT @test_id="rows.server">
                     <Frame
@@ -3678,7 +3680,7 @@ fn FittedScroll() -> NodeId {
             </List>
             <Frame
                 border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Md
+                radius=Radius::Control
             >
                 <Scroll max_length=FITTED_SCROLL_HEIGHT>
                     <ForEach value={rows}>|index: usize|
@@ -3723,7 +3725,7 @@ fn FollowingLog() -> NodeId {
             <Frame
                 height=LOG_HEIGHT
                 border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Md
+                radius=Radius::Control
             >
                 <Scroll follow_end=true api>
                     <Frame
@@ -3764,7 +3766,7 @@ fn StripCard(index: ReadSignal<usize>) -> NodeId {
             <Frame
                 fill=ColorRole::Control
                 border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Md
+                radius=Radius::Control
                 padding={Padding::symmetric(Space::Lg, Space::Md)}
             >
                 <Text align=TextAlign::Center>{label}</Text>
@@ -3868,7 +3870,7 @@ fn ScrollRowFace(
         <Frame
             fill={fill_color}
             focus={focused}
-            radius=Radius::Md
+            radius=Radius::Control
             height={use_tap_height()}
             align={beui::Align2::new(Align::Stretch, Align::Center)}
             padding={move || Padding::symmetric(ROW_PADDING_HORIZONTAL, vertical.get())}
@@ -4657,7 +4659,7 @@ fn sunset() -> Image {
 #[sample]
 #[component]
 fn Pictures() -> NodeId {
-    const RADII: [Radius; 4] = [Radius::None, Radius::Sm, Radius::Lg, Radius::Full];
+    const RADII: [Radius; 4] = [Radius::None, Radius::Inner, Radius::Card, Radius::Full];
     let image = sunset();
     view! {
         <List direction=Direction::Horizontal wrap=true spacing=ROW_SPACING>
@@ -4687,14 +4689,14 @@ fn SpacedMarks() -> NodeId {
                         width=Size::Xs
                         height=Size::Xs
                         fill=ColorRole::Accent
-                        radius=Radius::Sm
+                        radius=Radius::Inner
                     />
                     <Spacer width={Space::ALL[index]} />
                     <Frame
                         width=Size::Xs
                         height=Size::Xs
                         fill=ColorRole::Accent
-                        radius=Radius::Sm
+                        radius=Radius::Inner
                     />
                     <Spacer />
                     <Text style=TextStyle::CAPTION>{Space::ALL[index].name()}</Text>
@@ -4759,7 +4761,7 @@ fn MovementPlot(points: Vec<f32>) -> NodeId {
     let points = std::rc::Rc::new(points);
     let room = PLOT_HEIGHT - PLOT_DOT;
     view! {
-        <Frame fill=ColorRole::Shade radius=Radius::Sm padding=Space::Xs>
+        <Frame fill=ColorRole::Shade radius=Radius::Inner padding=Space::Xs>
             <List direction=Direction::Horizontal spacing=Space::Xs2>
                 <ForEach value={(0..points.len()).collect::<Vec<_>>()}>|index: usize| {
                     let y = (1.2 - points[index]) / 1.4 * room;
@@ -4815,7 +4817,7 @@ fn FrameTokens() -> NodeId {
                             height={Size::Lg}
                             fill=role
                             border=Border::DEFAULT
-                            radius=Radius::Sm
+                            radius=Radius::Inner
                         />
                         <Text style=TextStyle::CAPTION>{role.name()}</Text>
                     </List>
@@ -4837,7 +4839,7 @@ fn FrameTokens() -> NodeId {
             <List direction=Direction::Horizontal wrap=true spacing=ROW_SPACING>
                 <ForEach value={(0..Space::ALL.len()).collect::<Vec<_>>()}>|index: usize|
                     <List spacing=Space::Xs>
-                        <Frame fill=ColorRole::Surface border=Border::DEFAULT radius=Radius::Sm>
+                        <Frame fill=ColorRole::Surface border=Border::DEFAULT radius=Radius::Inner>
                             <Frame padding={Space::ALL[index]}>
                                 <Frame width=Size::Xs height=Size::Xs fill=ColorRole::AccentSoft />
                             </Frame>
@@ -4853,7 +4855,7 @@ fn FrameTokens() -> NodeId {
                             width={Size::ALL[index]}
                             height={Size::ALL[index]}
                             fill=ColorRole::AccentSoft
-                            radius=Radius::Sm
+                            radius=Radius::Inner
                         />
                         <Text style=TextStyle::CAPTION>{Size::ALL[index].name()}</Text>
                     </List>
@@ -4867,7 +4869,7 @@ fn FrameTokens() -> NodeId {
                             height={Size::Xl2}
                             fill=ColorRole::Surface
                             border={Some(BORDERS[index].1)}
-                            radius=Radius::Md
+                            radius=Radius::Control
                         />
                         <Text style=TextStyle::CAPTION>{BORDERS[index].0}</Text>
                     </List>
@@ -4931,7 +4933,7 @@ fn Disclosures() -> NodeId {
                 <Disclosure
                     title="More options"
                     detail="Repeats, ends at midnight"
-                    size=TextSize::Base
+                    size=TextSize::Body
                     open=false
                 >
                     <Text color=TextColor::Muted>
@@ -4956,7 +4958,7 @@ fn ProfilePage() -> NodeId {
         false => String::new(),
     });
     view! {
-        <Frame height={Size::Custom(PAGE_HEIGHT)} border={Border::DEFAULT} radius=Radius::Lg>
+        <Frame height={Size::Custom(PAGE_HEIGHT)} border={Border::DEFAULT} radius=Radius::Card>
             <Page
                 title="Profile"
                 description="A page insets its sections, keeps them no wider than reads well, and scrolls."
@@ -5147,7 +5149,7 @@ fn Separators() -> NodeId {
                 <Text>"Three"</Text>
             </List>
             <Separator />
-            <Frame border={Border::DEFAULT} radius=Radius::Lg padding=ROW_SPACING>
+            <Frame border={Border::DEFAULT} radius=Radius::Card padding=ROW_SPACING>
                 <Text>"A border drawn around whatever it holds"</Text>
             </Frame>
         </List>
@@ -5253,7 +5255,7 @@ fn ReadOnlyNote() -> NodeId {
                     state={state}
                     read_only=true
                     color=TextColor::Accent
-                    size=TextSize::Lg
+                    size=TextSize::Name
                     line_numbers=false
                     find=false
                 />
@@ -5317,7 +5319,7 @@ fn ZoomableStage() -> NodeId {
 fn CanvasBoard(camera: Camera) -> NodeId {
     let [first, second, third, fourth] = STAGE_CARDS;
     view! {
-        <Frame focus={camera.focused()} radius=Radius::Md>
+        <Frame focus={camera.focused()} radius=Radius::Control>
             <Canvas view={camera.view()}>
                 <StageCard card=first />
                 <StageCard card=second />
@@ -5337,7 +5339,7 @@ fn StageCard(card: (f32, f32, f32, f32, &'static str)) -> CanvasItem {
             <Frame
                 fill=ColorRole::Control
                 border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Lg
+                radius=Radius::Card
                 padding=STAGE_PADDING
             >
                 <Text size=TextSize::Custom(STAGE_LABEL_SIZE)>{label.to_string()}</Text>
@@ -5378,7 +5380,7 @@ fn MaterialSample() -> NodeId {
                 "A pane of a window's frame is made of a material: glass where the window's host \
                  draws glass under it, and a plain fill elsewhere, as here."
             </Text>
-            <Pane material=Material::Seam radius=Radius::Md border={Border::DEFAULT}>
+            <Pane material=Material::Seam radius=Radius::Control border={Border::DEFAULT}>
                 <List direction=Direction::Horizontal spacing={Space::Custom(1.0)}>
                     <ForEach value={Material::ALL.to_vec()}>|material: Material|
                         <ListItem grow=1.0>
@@ -5471,7 +5473,7 @@ fn WindowSample() -> NodeId {
 #[component]
 fn ThemeSample(name: &'static str) -> NodeId {
     view! {
-        <Frame fill=ColorRole::Background radius=Radius::Lg padding=ROW_SPACING>
+        <Frame fill=ColorRole::Background radius=Radius::Card padding=ROW_SPACING>
             <Card>
                 <List spacing=SECTION_SPACING>
                     <Text style=TextStyle::HEADING>{name}</Text>
@@ -5652,7 +5654,7 @@ fn ReorderColumn(column: usize, columns: Signal<Vec<Vec<ReorderCard>>>) -> NodeI
             width=REORDER_COLUMN_WIDTH
             height=REORDER_COLUMN_HEIGHT
             border={Border::DEFAULT}
-            radius=Radius::Lg
+            radius=Radius::Card
             padding=Space::Sm
         >
             <Reorder
@@ -5743,7 +5745,7 @@ fn ReorderChip(label: String) -> NodeId {
         <Frame
             fill=ColorRole::Surface
             border={Border::DEFAULT}
-            radius=Radius::Md
+            radius=Radius::Control
             padding={Padding::symmetric(Space::Md, Space::Sm)}
         >
             <Text>{label}</Text>

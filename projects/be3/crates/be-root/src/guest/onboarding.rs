@@ -282,7 +282,7 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <ListItem grow=1.0>
                         <List spacing=Space::Xs>
-                            <Text size=TextSize::Lg>{name}</Text>
+                            <Text size=TextSize::Name>{name}</Text>
                             <be_root_accounts_ui::AccountDetails account />
                         </List>
                     </ListItem>
@@ -476,7 +476,7 @@ fn JoinOrganization(area: Memo<OrganizationsArea>, busy: Memo<bool>) -> NodeId {
                             >
                                 <ListItem grow=1.0>
                                     <List spacing=Space::Xs2>
-                                        <Text size=TextSize::Lg>{title}</Text>
+                                        <Text size=TextSize::Name>{title}</Text>
                                         <Text style=TextStyle::CAPTION>{invited}</Text>
                                     </List>
                                 </ListItem>

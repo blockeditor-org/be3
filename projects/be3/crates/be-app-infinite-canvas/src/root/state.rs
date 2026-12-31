@@ -2380,7 +2380,7 @@ impl CanvasState {
     fn frame_named_at(&self, point: CanvasPoint) -> Option<Uuid> {
         let scale = self.scale();
         let height = self.frame_label.get_untracked().px() / scale;
-        let text_size = TextSize::Sm.at(self.text_scale.get_untracked());
+        let text_size = TextSize::Small.at(self.text_scale.get_untracked());
         let pixels = self.pixels_per_point.get_untracked();
         let width = |frame: &CanvasEntity| {
             let name = frame.text.to_str_lossy();

@@ -129,7 +129,7 @@ fn choice_literal(color: &ChoiceColor, kind: ThemeKind) -> Color32 {
 #[component]
 pub fn ChoiceMark(
     option: Prop<Option<DatabaseEnumOption>>,
-    #[prop(default = TextSize::Base)] size: TextSize,
+    #[prop(default = TextSize::Body)] size: TextSize,
 ) -> NodeId {
     let colors = use_choice_colors();
     let option = option.memo();

@@ -37,11 +37,11 @@ const PADDING_VERTICAL: Space = Space::Sm;
 const MENU_PADDING: Space = Space::Sm;
 /// How high a row of a menu is where a mouse points at it.
 const MENU_ROW: Size = Size::Custom(34.0);
-const MENU_RADIUS: Radius = Radius::Custom(12.0);
+const MENU_RADIUS: Radius = Radius::Card;
 const MENU_MAX_WIDTH: f32 = 400.0;
 /// Above and below a row that holds more than a line.
 const MENU_ROW_ENDS: Space = Space::Xs;
-const SHORTCUT_SPACING: Space = Space::Xl3;
+const SHORTCUT_SPACING: Space = Space::Xl2;
 const SHEET_PADDING: Space = Space::Md;
 /// Above and below the line between two groups of rows.
 const SEPARATOR_MARGIN: Space = Space::Xs;
@@ -289,7 +289,7 @@ fn covers(card: NodeRef, rows: NodeRef) -> bool {
 fn SelectionToolbar() -> DynamicSegment<ListItem> {
     view! {
         <unstyled::MenuToolbar>||
-            <PanelFace radius=Radius::Md padding=MENU_PADDING>
+            <PanelFace radius=Radius::Card padding=MENU_PADDING>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                     <unstyled::MenuToolbarItems>|handle: ButtonHandle|
                         <ToolbarButton handle />
@@ -363,7 +363,7 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
             .map_or(TextColor::Muted, TextColor::Custom),
     });
     let has_glyph = create_memo(move || mark.get() != MenuMark::None);
-    let mark_width = use_icon_size(TextSize::Base);
+    let mark_width = use_icon_size(TextSize::Body);
     let glyph = create_memo(move || mark_glyph(mark.get()));
     let chosen = create_memo(move || radio && mark.get() == MenuMark::Checked);
     let lead = lead.memo();
@@ -378,7 +378,7 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
             </Show>
             <Frame
                 fill={fill_color}
-                radius=Radius::Md
+                radius=Radius::Row
                 height
                 align={Align2::new(Align::Stretch, Align::Center)}
                 padding={Padding::symmetric(PADDING_HORIZONTAL, MENU_ROW_ENDS)}
@@ -390,7 +390,7 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                 >
                     <MenuTreeLead depth expanded toggle indent=TREE_INDENT chevron=TREE_CHEVRON />
                     <Show value={move || !lead.with(String::is_empty)}>
-                        <Text size=TextSize::Sm color=TextColor::Muted>{lead}</Text>
+                        <Text size=TextSize::Detail color=TextColor::Muted>{lead}</Text>
                     </Show>
                     <Show value={has_glyph}>
                         <Frame width={mark_width} align=Align2::CENTER>
@@ -406,7 +406,7 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                             </Frame>
                             <Show value={move || !detail.with(String::is_empty)}>
                                 <Text
-                                    size=TextSize::Sm
+                                    size=TextSize::Detail
                                     color=TextColor::Muted
                                     align=TextAlign::Start
                                     overflow=Overflow::Ellipsis
@@ -419,7 +419,11 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                     <Show value={move || !shortcut.with(String::is_empty)}>
                         <ListItem gap={SHORTCUT_SPACING.px()}>
                             <Frame opacity={strength}>
-                                <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::End>
+                                <Text
+                                    size=TextSize::Small
+                                    color=TextColor::Muted
+                                    align=TextAlign::End
+                                >
                                     {shortcut}
                                 </Text>
                             </Frame>
@@ -437,7 +441,11 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                     </Show>
                     <Show value={has_submenu}>
                         <Frame opacity={strength}>
-                            <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::Center>
+                            <Text
+                                size=TextSize::Small
+                                color=TextColor::Muted
+                                align=TextAlign::Center
+                            >
                                 <Icon glyph=ICON_CHEVRON_RIGHT />
                             </Text>
                         </Frame>
@@ -490,7 +498,7 @@ pub(crate) fn MenuTreeLead(
                     on_click={toggle}
                 >|_handle: ButtonHandle|
                     <Frame width=chevron align=Align2::CENTER>
-                        <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::Center>
+                        <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::Center>
                             <Icon glyph={glyph} />
                         </Text>
                     </Frame>
@@ -512,7 +520,7 @@ fn MenuCaptionFace(handle: MenuRowHandle, padding: Space) -> NodeId {
             </Show>
             <Frame padding={Padding::symmetric(padding, CAPTION_PADDING_VERTICAL)}>
                 <Text
-                    size=TextSize::Sm
+                    size=TextSize::Detail
                     weight=Weight::Semibold
                     color=TextColor::Muted
                     align=TextAlign::Start
@@ -583,18 +591,18 @@ fn MenuTileFace(handle: MenuRowHandle, padding: Space) -> NodeId {
         <Frame
             fill={fill_color}
             border
-            radius=Radius::Md
+            radius=Radius::Row
             height={use_tap_height()}
             align={Align2::new(Align::Stretch, Align::Center)}
             padding={Padding::symmetric(TILE_PADDING, padding)}
         >
             <Frame opacity={strength}>
                 <List align=Align::Center spacing=TILE_SPACING>
-                    <Text size=TextSize::Xl align=TextAlign::Center>
+                    <Text size=TextSize::Title align=TextAlign::Center>
                         <Icon glyph={glyph} color={icon_color} />
                     </Text>
                     <Text
-                        size=TextSize::Sm
+                        size=TextSize::Small
                         color
                         align=TextAlign::Center
                         overflow=Overflow::Ellipsis
