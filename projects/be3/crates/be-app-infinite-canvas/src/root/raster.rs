@@ -15,7 +15,7 @@ use be_sdk_beui::beui::{Color32, Image, NodeId, Pos2, Rect, pos2, reactive::Pain
 use be_type_infinite_canvas::{
     Canvas, CanvasEntity, CanvasPixel, CanvasPixelUpdate, CanvasPoint, CanvasProfile, CanvasRaster,
     CanvasRasterAnchor, CanvasShape, CanvasTransform, DEFAULT_RASTER_SIZE, InfiniteCanvasOperation,
-    MAX_RASTER_PALETTE_COLORS, MAX_RASTER_SIZE, default_raster_palette,
+    MAX_RASTER_PALETTE_COLORS, MAX_RASTER_SIZE,
 };
 use uuid::Uuid;
 
@@ -207,8 +207,12 @@ impl Stroke {
 
 impl CanvasState {
     pub(crate) fn palette(&self) -> Memo<Vec<CanvasPixel>> {
-        let held = self.content().field(ObjectId::ROOT, Canvas::PALETTE);
-        create_memo(move || held.get().unwrap_or_else(default_raster_palette))
+        let content = self.content();
+        let swatches = content.ids(ObjectId::ROOT, Canvas::PALETTE);
+        create_memo(move || {
+            swatches.track();
+            content.read(Canvas::palette_in).unwrap_or_default()
+        })
     }
 
     pub(crate) fn raster_of(&self, id: Uuid) -> Option<CanvasRaster> {
@@ -435,20 +439,11 @@ impl CanvasState {
     }
 
     pub(crate) fn add_to_palette(&self, color: CanvasPixel) {
-        let mut colors = untrack(|| self.palette().get());
-        if colors.contains(&color) || colors.len() >= MAX_RASTER_PALETTE_COLORS {
-            return;
-        }
-        colors.push(color);
-        self.operate(&InfiniteCanvasOperation::SetPalette { colors });
+        self.operate(&InfiniteCanvasOperation::AddColor { color });
     }
 
     pub(crate) fn remove_from_palette(&self, color: CanvasPixel) {
-        let colors: Vec<CanvasPixel> = untrack(|| self.palette().get())
-            .into_iter()
-            .filter(|held| *held != color)
-            .collect();
-        self.operate(&InfiniteCanvasOperation::SetPalette { colors });
+        self.operate(&InfiniteCanvasOperation::RemoveColor { color });
     }
 }
 
@@ -645,8 +640,9 @@ fn ColorSection(state: CanvasState) -> NodeId {
             palette.len() >= MAX_RASTER_PALETTE_COLORS || palette.contains(&color.get())
         })
     });
-    let cannot_remove =
-        create_memo(move || palette.with(|palette| !palette.contains(&color.get())));
+    let cannot_remove = create_memo(move || {
+        palette.with(|palette| palette.len() == 1 || !palette.contains(&color.get()))
+    });
     view! {
         <Disclosure title="Colour" open={open}>
             <List spacing=Space::Sm>
