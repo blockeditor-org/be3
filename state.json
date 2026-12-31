@@ -2,6 +2,7 @@
   "version": 2,
   "next_task": 3,
   "next_batch": 2,
+  "inbox": 1048,
   "members": {
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
@@ -9,7 +10,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     }
   },
   "tasks": [
@@ -52,20 +53,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 1,
-    "pull": 1050,
-    "branch": "factory/batch/1",
-    "base": "a8e058aee6870ebe61ca24607f415d622fecc39d",
-    "built": "03d4c25927907a5f6128ec587460e0948271b7fe",
-    "tasks": [
-      1
-    ],
-    "approved": null,
-    "since": 1798751397,
-    "looked": 1798753044
-  },
+  "batch": null,
   "search": null,
-  "landed": [],
-  "inbox": 1048
+  "landed": []
 }
