@@ -264,6 +264,7 @@ struct BlockInfo
   14 unread
   15 retired damaged
   16 unreadable
+  17 edits_refused
 
 struct BlockMember
   1 account

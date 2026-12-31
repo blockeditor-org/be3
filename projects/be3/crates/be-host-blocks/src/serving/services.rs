@@ -24,7 +24,9 @@ use uuid::Uuid;
 
 use crate::transfers::{Changes, UNLISTED_WAIT};
 
-use super::{InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable, looked_up};
+use super::{
+    InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable, looked_up,
+};
 use be_host_base::host;
 use be_host_stack::{Query, files, revisions};
 
