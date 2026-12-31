@@ -1,4 +1,5 @@
 use be_block_client::{ClientError, Connection, ask};
+use be_block_content::metadata::clip_name;
 use be_block_protocol::{Authenticated, ErrorCode, Invitation, LinkKind, Organization, server};
 use be_wasm_password::Password;
 use be_wasm_stack_api::{ServerError, SignInFailed};
@@ -97,7 +98,7 @@ impl From<ClientError> for AccountError {
         let other_build = matches!(error, ClientError::Incompatible { .. });
         let passing = passes(&error);
         let message = match error {
-            ClientError::Refused(_, message) => message,
+            ClientError::Refused(_, message) => servers_words(&message),
             ClientError::Gateway { .. }
             | ClientError::Incompatible { .. }
             | ClientError::NoBuild(_) => told(error),
@@ -166,6 +167,18 @@ pub enum LoginEvent {
     Finished(Result<Session, AccountError>),
 }
 
+/// The most of a server's own words the person is told, in characters.
+const MOST_SAID: usize = 200;
+
+/// `message`, which a server sent, as the person is told it: as the server's words, not this app's.
+fn servers_words(message: &str) -> String {
+    let mut words: String = message.chars().take(MOST_SAID).collect();
+    if words.len() < message.len() {
+        words.push('…');
+    }
+    format!("The server says: {words}")
+}
+
 /// Why an account was not added, for the person who adds it.
 fn told(error: ClientError) -> String {
     match error {
@@ -181,7 +194,7 @@ fn told(error: ClientError) -> String {
             eprintln!("be-host: {error}");
             crate::NO_BUILD.to_owned()
         }
-        ClientError::Refused(_, message) => message,
+        ClientError::Refused(_, message) => servers_words(&message),
         error if error.is_unreachable() => {
             "The server can’t be reached. Check its address and your connection, then try again."
                 .to_owned()
@@ -523,7 +536,7 @@ pub async fn invitation(
         .await
     })
     .await?;
-    let organization_name = link.organization_name.clone();
+    let organization_name = clip_name(&link.organization_name).to_owned();
     Ok(Invited {
         organization_name,
         invitation: invitation_of(link)?,
@@ -532,7 +545,7 @@ pub async fn invitation(
 }
 
 /// An invitation as anyone holding its link reads it before signing in: whose it is, into what,
-/// and where it stands; an ended one names neither, so both are empty.
+/// and where it stands. An ended one names neither: its organization's name is empty.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InvitationPreview {
     pub organization_name: String,
@@ -549,8 +562,8 @@ pub async fn preview_invitation(
         .await
         .map_err(AccountError::signing_in)?;
     Ok(InvitationPreview {
-        organization_name: preview.organization_name,
-        inviter: card.as_ref().map(named).unwrap_or_default(),
+        organization_name: clip_name(&preview.organization_name).to_owned(),
+        inviter: card.as_ref().map_or_else(|| "Someone".to_owned(), named),
         state: preview.state,
     })
 }
@@ -781,10 +794,7 @@ pub mod notices;
 mod store;
 
 pub use book::{Answered, Book, Request, SigningIn, account_key, not_kept};
-pub use store::{
-    ACCOUNTS_FILE, AccountStore, PendingSignIn,
-    SavedAccount, ServerLocation,
-};
+pub use store::{ACCOUNTS_FILE, AccountStore, PendingSignIn, SavedAccount, ServerLocation};
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(crate) mod tests;

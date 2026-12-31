@@ -740,7 +740,8 @@ impl SharePreview {
     fn of(link: &be_block_protocol::ShareLink, name: String) -> Self {
         Self {
             organization: link.organization,
-            organization_name: link.organization_name.clone(),
+            organization_name: be_block_content::metadata::clip_name(&link.organization_name)
+                .to_owned(),
             block: link.block,
             name,
             access: link.access,
