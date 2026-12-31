@@ -21,22 +21,23 @@ fn unpacking_an_archive_removes_the_directories_nothing_runs_from() {
         .arg("600")
         .spawn()
         .unwrap();
-    let apps = one.parent().unwrap();
-    let unpacking = apps.join(format!("three-0.{}", std::process::id()));
-    let interrupted = apps.join(format!("three-0.{}", running.id()));
+    let two = unpacked(&archives[1], &[]).unwrap();
+    let unpacking = two.with_extension(std::process::id().to_string());
+    let interrupted = two.with_extension(running.id().to_string());
     fs::create_dir(&unpacking).unwrap();
     fs::create_dir(&interrupted).unwrap();
-    let two = unpacked(&archives[1], &[]).unwrap();
-    assert!(one.join("sleep").is_file());
-    assert!(interrupted.is_dir());
-
+    unpacked(&archives[1], &[]).unwrap();
+    let kept = one.join("sleep").is_file() && interrupted.is_dir();
     running.kill().unwrap();
     running.wait().unwrap();
+    assert!(kept);
+
     assert_eq!(unpacked(&archives[1], &[]).unwrap(), two);
     assert!(!one.exists());
     assert!(!one.with_extension("stamp").exists());
     assert!(!interrupted.exists());
     assert!(unpacking.is_dir());
     assert!(two.join("sleep").is_file());
+    assert!(two.with_extension("stamp").is_file());
     fs::remove_dir_all(&scratch).unwrap();
 }
