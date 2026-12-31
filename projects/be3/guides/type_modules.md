@@ -774,7 +774,7 @@ order: presence, channel messages and held layers. The rules an agent most needs
   and whoever holds the lease by then stashes it and submits a `Keep`, trying again while that
   fails. Until the `Keep` is numbered the journal alone holds it, so the holder neither seals nor
   merges (`owes_dropped`). A replica with edits of its own the order never had stashes what it
-  showed the same way: until then the host keeps those, and what is typed next waits for the stash. Every editor is sent a new snapshot. The change is answered once the server holds the reload, not when the order brings it
+  showed the same way: until its `Keep` is numbered the host keeps those, and what is typed next waits. Every editor is sent a new snapshot. The change is answered once the server holds the reload, not when the order brings it
   back: a host that waits on the answer may be what would hand the replica the order.
 - **Who sends what.** The server takes submissions and claims only from editors,
   submissions of the session's build alone. Relayed messages are presence,

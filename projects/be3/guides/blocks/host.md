@@ -391,11 +391,11 @@ the connection a stopping stack closed.
   before it, or read from that commit after a stop: given as typed, it would land in other text.
   The host keeps what each became, as over a restart. An edit that names what that content does
   not hold (made in text of an order that is gone) is told to its editor as not sent.
-  A reload or a stash names as its `through` only what the order holds already
+  A reload names as its `through` only what the order holds already
   (`Replica::entry_through`), never edits still unsent, which a replica opened
-  again would take as ordered, except those a replacement from elsewhere
-  dropped (`Replica::replaced_through`), which are gone and must not be sent
-  onto the content that replaced them.
+  again would take as ordered. The stash of edits a replacement from elsewhere dropped unsent
+  names those (`Dropped::own`): they are gone and must not be sent onto the content that replaced
+  them. Until it is numbered nothing made after them is submitted, which would name them too.
 
   Kept edits that do not open while the block's own key is not on the
   device stay as they are, and the block waits locked until keys arrive
