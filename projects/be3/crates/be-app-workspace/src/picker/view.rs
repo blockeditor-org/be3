@@ -4,7 +4,7 @@ use be_sdk_beui::beui::icons::{ICON_ARROW_LEFT, ICON_BLOCKS, ICON_TRIANGLE_ALERT
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
-    Align2, BackGesture, Key, KeyAt, KeyPhase, NodeId, Overflow, TextAlign, Track, Vec2,
+    BackGesture, Color32, Key, KeyAt, KeyPhase, NodeId, Overflow, TextAlign, Track, Vec2,
 };
 use be_sdk_beui::placer::Placer;
 use be_sdk_beui::toolkit::Toolkit;
@@ -27,10 +27,6 @@ const FINDS_SIZE: Vec2 = Vec2::new(600.0, 600.0);
 const PADDING: Space = Space::Md;
 /// How many tiles are beside each other.
 const TILES_ACROSS: usize = 3;
-/// Behind the icon of a kind, as much of its colour.
-const TINT: f32 = 0.16;
-/// In that icon, as much of the colour of text.
-const INK: f32 = 0.2;
 const LISTED_WITHIN: Duration = Duration::from_millis(50);
 
 type Act = Callback<PickAction>;
@@ -882,31 +878,6 @@ fn row_id(row: ReadSignal<Row>) -> String {
     })
 }
 
-/// A kind's icon on a tint of its colour.
-#[component]
-fn KindIcon(row: ReadSignal<Row>) -> NodeId {
-    let theme = use_theme();
-    let color = create_memo(move || block_icon_color(&theme, row.with(|row| row.color)));
-    let fill = create_memo(move || match color.get() {
-        TextColor::Custom(color) if !theme.lined.get() => {
-            ColorRole::Custom(color.scale_alpha(TINT))
-        }
-        _ => ColorRole::Control,
-    });
-    // On its own tint a kind's colour is too faint in a light theme.
-    let ink = create_memo(move || match color.get() {
-        TextColor::Custom(color) => TextColor::Custom(color.mix(theme.text.get(), INK)),
-        plain => plain,
-    });
-    view! {
-        <Frame width=Size::Touch height=Size::Touch radius=Radius::Lg fill align={Align2::CENTER}>
-            <Text size=TextSize::Lg color={ink} align=TextAlign::Center>
-                <Icon glyph={move || row.with(|row| row.glyph)} />
-            </Text>
-        </Frame>
-    }
-}
-
 /// Marks a kind whose blocks an update loses.
 #[component]
 fn LostMark(row: ReadSignal<Row>) -> DynamicSegment<ListItem> {
@@ -926,7 +897,13 @@ fn TileFace(row: ReadSignal<Row>) -> NodeId {
     let name = create_memo(move || row.with(|row| row.name.text.clone()));
     view! {
         <List align=Align::Center spacing=Space::Sm>
-            <KindIcon row />
+            <IconTile
+                glyph={move || row.with(|row| row.glyph)}
+                color={move || {
+                    row.with(|row| row.color)
+                        .map(|[r, g, b]| Color32::from_rgb(r, g, b))
+                }}
+            />
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
                 <Text size=TextSize::Sm overflow=Overflow::Ellipsis align=TextAlign::Center>
                     {name}
