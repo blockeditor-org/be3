@@ -74,6 +74,7 @@ mod a_folder_an_apps_dock_opens_over_another_goes_back_by_the_key_the_mouse_and_
 mod a_folder_and_a_document_carried_out_of_the_files_open_where_they_are_dropped;
 mod a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online;
 mod a_folder_open_in_a_tab_of_its_own_follows_its_folder;
+mod a_folder_is_made_renamed_and_has_its_menu_in_the_panel_over_a_page;
 mod a_folders_settings_lead_to_the_tags_above_and_to_a_block_a_tag_is_on;
 mod a_host_panel_over_a_canvas_draws_and_takes_its_presses;
 mod a_host_whose_frame_panics_ended_by_itself_at_the_next_start;
@@ -156,6 +157,7 @@ mod a_server_of_another_build_is_said_with_the_update_to_get;
 mod a_server_of_another_build_keeps_nobody_from_what_is_on_the_device;
 mod a_server_slow_to_answer_keeps_the_host_busy_until_it_does;
 mod a_server_whose_gateway_takes_another_token_asks_for_it;
+mod a_session_docked_from_its_window_keeps_the_files_behind_their_button;
 mod a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions;
 mod a_settings_page_of_the_same_block_lies_over_the_list;
 mod a_shape_dragged_onto_another_canvas_moves_there_and_with_ctrl_is_copied;
@@ -1407,6 +1409,9 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     });
     tap(host, "Button \"Close tab\"");
     host.settles_at_once("the chat opening", |host| tap(host, "TreeItem \"Talk\""));
+    open_add_to_my_files(host);
+    let chat = kind_of_block(host, "Chat");
+    host.settles_at_once("another chat made", |host| tap(host, &chat));
 }
 
 /// What a person does with a pen and their fingers on a canvas, each settling at once on an
