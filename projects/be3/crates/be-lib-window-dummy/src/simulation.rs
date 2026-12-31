@@ -174,7 +174,8 @@ impl PlatformHandle for Simulation {
     fn paste(&mut self, formats: &[String], answer: PasteAnswer) {
         match &self.clipboard {
             Some(clip) => clip.resolve(formats, move |item| answer.send(item)),
-            None => answer.send(None),
+            // Whoever set none hands the paste in as input.
+            None => drop(answer),
         }
     }
 

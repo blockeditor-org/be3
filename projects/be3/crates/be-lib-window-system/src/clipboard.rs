@@ -10,6 +10,7 @@ pub enum PasteRequest {
     Typed,
 }
 
+/// Where what is read of the clipboard goes, or a clip with nothing in it once nothing is.
 pub struct PasteAnswer {
     sender: std::sync::mpsc::Sender<ClipItem>,
     waker: Option<crate::app::Waker>,
@@ -24,9 +25,7 @@ impl PasteAnswer {
     }
 
     pub fn send(self, pasted: Option<ClipItem>) {
-        if let Some(pasted) = pasted {
-            let _ = self.sender.send(pasted);
-        }
+        let _ = (self.sender).send(pasted.unwrap_or_else(|| ClipItem::text("")));
         if let Some(waker) = &self.waker {
             waker.wake();
         }

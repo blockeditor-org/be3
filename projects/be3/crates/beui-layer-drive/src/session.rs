@@ -2435,6 +2435,7 @@ fn action_name(action: accesskit::Action) -> &'static str {
 
 fn clipboard_text(pasted: &std::sync::mpsc::Receiver<ClipItem>) -> Option<String> {
     match pasted.try_recv() {
+        Ok(item) if item.data.is_empty() => Some(String::new()),
         Ok(item) => Some(format!("{}\n", item.as_text().unwrap_or_default())),
         Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(String::new()),
         Err(std::sync::mpsc::TryRecvError::Empty) => None,

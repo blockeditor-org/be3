@@ -245,7 +245,7 @@ pub(super) fn ReauthDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
             on_dismiss={move || done.call(Closed::Dismissed)}
         >
             <DialogMessage text={lead} />
-            <be_root_accounts_ui::ErrorText text={error} />
+            <onboarding::WhyNot core error />
         </Dialog>
     }
 }
@@ -303,7 +303,7 @@ pub(super) fn GatewayDialog(core: Signal<RootView>, done: Callback<Closed>) -> N
                         />
                     </Field>
                 </Form>
-                <be_root_accounts_ui::ErrorText text={error} />
+                <onboarding::WhyNot core error />
             </List>
         </Dialog>
     }

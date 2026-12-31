@@ -27,7 +27,7 @@ pub struct Book {
 /// An account being added at a server: the sign-in in flight, which answers its mailbox.
 pub struct SigningIn {
     _answers: Mailbox,
-    /// The page to sign in at and its code, once the server gave them (`LoginEvent::Browser`).
+    /// The page to sign in at and its code, once the server gave them (`LoginEvent::Begun`).
     pub browser: Option<BrowserLogin>,
     _cancel: tokio::sync::oneshot::Sender<()>,
     check_now: tokio::sync::mpsc::UnboundedSender<()>,

@@ -451,7 +451,7 @@ impl Runner {
         type_pastes(&self.typed_pastes.1, held, &mut self.intake.incoming);
         for (pasted, read) in std::mem::take(&mut self.clipboard_reads) {
             match pasted.try_recv() {
-                Ok(item) => read.answer(Some(item)),
+                Ok(item) => read.answer(Some(item).filter(|item| !item.data.is_empty())),
                 Err(mpsc::TryRecvError::Disconnected) => read.answer(None),
                 Err(mpsc::TryRecvError::Empty) => self.clipboard_reads.push((pasted, read)),
             }

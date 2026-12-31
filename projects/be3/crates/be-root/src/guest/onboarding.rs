@@ -455,7 +455,7 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
 
 /// Why something was not done, with the update of the app that mends it, if one does.
 #[component]
-fn WhyNot(core: Signal<RootView>, error: Memo<Option<ServerError>>) -> NodeId {
+pub(super) fn WhyNot(core: Signal<RootView>, error: Memo<Option<ServerError>>) -> NodeId {
     let mends =
         create_memo(move || error.with(|error| core.with(|view| view.mends(error.as_ref()?))));
     let why =

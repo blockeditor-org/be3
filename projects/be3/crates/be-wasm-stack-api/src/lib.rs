@@ -434,8 +434,8 @@ pub mod types {
         pub name: String,
         /// Whether its sign-in is under way.
         pub busy: bool,
-        /// Why signing in again failed, in words.
-        pub error: Option<String>,
+        /// Why signing in again failed.
+        pub error: Option<ServerError>,
         /// Its sign-in stands, and only the gateway in front of its server refused this device,
         /// which `authorize-gateway` gives a token for it.
         pub gateway: Option<GatewayToken>,
