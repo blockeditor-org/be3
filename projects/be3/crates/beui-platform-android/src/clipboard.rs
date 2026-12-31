@@ -1,6 +1,6 @@
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::clipboard::formats;
-use be_lib_window_system::clip::{Brought, Clip, HeldClip, ImageUnpasted, brought};
+use be_lib_window_system::clip::{Brought, Clip, HeldClip, brought};
 use be_lib_window_system::clipboard::PasteAnswer;
 
 /// How many UTF-16 code units a clip may take on the system clipboard, its
@@ -25,36 +25,14 @@ const NONCE: &str = "be3/copy";
 /// MIME types, and its `ClipItem::stored` bytes, as base64, in the
 /// description's extras under that id, so another be3 program reads them,
 /// with a nonce of this copy. The clip a copy wrote stays held for its other
-/// representations while the clipboard's nonce is still its own, or, when
-/// the copy could not be put there at all, until the clipboard changes. An image
+/// representations while the clipboard's nonce is still its own. An image
 /// another app copied is there as a URI, which `crate::read_image` reads. Written
 /// without an emulator to run it on: only its compiling is checked.
 #[derive(Default)]
 pub struct Clipboard {
     held: HeldClip,
-    mark: Option<Mark>,
-}
-
-/// How a paste tells the clipboard is still the held clip's.
-enum Mark {
-    /// The copy's nonce is in the clipboard's extras.
-    Nonce(i64),
-    /// The copy could not be put there, so the held clip answers pastes in
-    /// this program until the clipboard changes from what it then held.
-    Unchanged(Option<(Option<String>, Option<i64>)>),
-}
-
-impl Mark {
-    fn of(held: Option<&Held>) -> Option<(Option<String>, Option<i64>)> {
-        held.map(|held| (held.text.clone(), held.nonce))
-    }
-
-    fn ours(&self, now: Option<&Held>) -> bool {
-        match self {
-            Mark::Nonce(nonce) => now.is_some_and(|now| now.nonce == Some(*nonce)),
-            Mark::Unchanged(then) => *then == Mark::of(now),
-        }
-    }
+    /// The nonce of the copy the held clip is of, once the clipboard has that.
+    nonce: Option<i64>,
 }
 
 impl Clipboard {
@@ -84,34 +62,25 @@ impl Clipboard {
         let secret = clip.is_secret();
         let set = android::set(&text, &fitting, nonce, secret)
             .or_else(|_| android::set(&text, &[], nonce, secret));
-        self.mark = Some(match set {
-            Ok(()) => Mark::Nonce(nonce),
-            Err(_) => Mark::Unchanged(Mark::of(android::get().ok().flatten().as_ref())),
-        });
+        self.nonce = set.is_ok().then_some(nonce);
         self.held.copy(clip);
     }
 
     pub fn paste(&mut self, wanted: &[String], answer: PasteAnswer) {
         let now = android::get().ok().flatten();
-        let ours = self
-            .mark
-            .as_ref()
-            .is_some_and(|mark| mark.ours(now.as_ref()));
+        let there = now.as_ref().and_then(|now| now.nonce);
+        let ours = self.nonce.is_some() && self.nonce == there;
         if let Some(clip) = self.held.current(ours) {
             return clip.resolve(wanted, move |item| answer.send(item));
         }
         let Some(now) = now else {
             return answer.send(None);
         };
-        let held = |format: &str| now.item(format).is_some();
-        match brought(wanted, held, now.image.is_some()) {
-            Brought::Held(format) => answer.send(now.item(format)),
-            Brought::Image => match now.image {
-                Some(image) => crate::read_image(&image, answer),
-                None => answer.send(None),
-            },
+        match brought(wanted, |format| now.item(format), now.image.as_ref()) {
+            Brought::Held(item) => answer.send(Some(item)),
+            Brought::Image(image) => crate::read_image(image, answer),
             Brought::NotTaken => {
-                crate::notice(&ImageUnpasted::NotTaken.to_string());
+                crate::notice("An image can't be pasted here");
                 answer.send(None);
             }
             Brought::Nothing => answer.send(None),
@@ -152,7 +121,6 @@ impl Held {
 mod android {
     use jni::errors::Error;
     use jni::objects::{JObject, JString, JValue};
-    use jni::refs::Global;
     use jni::{Env, jni_sig, jni_str};
 
     fn with_manager<T>(
@@ -278,7 +246,18 @@ mod android {
                     &[JValue::Int(0)],
                 )?
                 .l()?;
-            let image = image_of(env, &clip, &item)?;
+            let image = env
+                .call_method(
+                    activity,
+                    jni_str!("imageOf"),
+                    jni_sig!("(Landroid/content/ClipData;)Landroid/net/Uri;"),
+                    &[JValue::Object(&clip)],
+                )?
+                .l()?;
+            let image = match image.is_null() {
+                true => None,
+                false => Some(env.new_global_ref(&image)?),
+            };
             // An image's URI is no text to paste, but what it was copied with may be.
             let text = match image {
                 Some(_) => env.call_method(
@@ -323,46 +302,6 @@ mod android {
                 nonce,
             }))
         })
-    }
-
-    /// The URI of `item`, the first of `clip`, if that is of an image.
-    fn image_of(
-        env: &mut Env<'_>,
-        clip: &JObject<'_>,
-        item: &JObject<'_>,
-    ) -> Result<Option<Global<JObject<'static>>>, Error> {
-        let description = env
-            .call_method(
-                clip,
-                jni_str!("getDescription"),
-                jni_sig!("()Landroid/content/ClipDescription;"),
-                &[],
-            )?
-            .l()?;
-        let images = env.new_string("image/*")?;
-        let is_image = env
-            .call_method(
-                &description,
-                jni_str!("hasMimeType"),
-                jni_sig!("(Ljava/lang/String;)Z"),
-                &[JValue::Object(&images)],
-            )?
-            .z()?;
-        if !is_image {
-            return Ok(None);
-        }
-        let uri = env
-            .call_method(
-                item,
-                jni_str!("getUri"),
-                jni_sig!("()Landroid/net/Uri;"),
-                &[],
-            )?
-            .l()?;
-        match uri.is_null() {
-            true => Ok(None),
-            false => Ok(Some(env.new_global_ref(&uri)?)),
-        }
     }
 
     /// The be3 formats in a clip's description's extras, by format id, and

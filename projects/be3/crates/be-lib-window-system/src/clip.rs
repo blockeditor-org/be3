@@ -298,65 +298,39 @@ pub fn cut_short<'a>(text: &'a str, units: usize, notice: &str) -> std::borrow::
     std::borrow::Cow::Owned(format!("{}{notice}", &text[..end]))
 }
 
-/// The most bytes of a PNG a paste reads: what crosses the app protocol as one blob.
-pub const MOST_IMAGE_BYTES: usize = 64 * 1024 * 1024;
-
-const PNG_START: &[u8] = b"\x89PNG\r\n\x1a\n";
-
-/// Why an image on a system clipboard is not pasted, as it is told the person.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ImageUnpasted {
-    NotTaken,
-    TooLarge,
-    Unreadable,
-}
-
-impl std::fmt::Display for ImageUnpasted {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::NotTaken => "An image can't be pasted here",
-            Self::TooLarge => "This image is too large to paste",
-            Self::Unreadable => "This image couldn't be read",
-        })
-    }
-}
-
 /// What a paste brings from a system clipboard that names its image apart from what it holds
 /// itself, as Android's gives a URI to read it from.
 #[derive(PartialEq, Eq, Debug)]
-pub enum Brought<'a> {
-    Held(&'a str),
+pub enum Brought<I> {
+    Held(ClipItem),
     /// The image, once it is read, as a PNG.
-    Image,
+    Image(I),
     /// It holds an image, and nothing the paste takes.
     NotTaken,
     Nothing,
 }
 
-/// The first of the formats `wanted` that the clipboard brings, which `holds` some itself and has
-/// an `image` or none.
-pub fn brought(wanted: &[String], holds: impl Fn(&str) -> bool, image: bool) -> Brought<'_> {
-    let brings = wanted.iter().find_map(|format| match format.as_str() {
-        held if holds(held) => Some(Brought::Held(held)),
-        formats::PNG if image => Some(Brought::Image),
-        _ => None,
-    });
-    brings.unwrap_or(match image {
+/// The first of the formats `wanted` that the clipboard brings, which holds an item of some itself
+/// and has an `image` or none. A paste of plain text alone passes over an image without a word.
+pub fn brought<I>(
+    wanted: &[String],
+    held: impl Fn(&str) -> Option<ClipItem>,
+    image: Option<I>,
+) -> Brought<I> {
+    for format in wanted {
+        if let Some(item) = held(format) {
+            return Brought::Held(item);
+        }
+        if format == formats::PNG
+            && let Some(image) = image
+        {
+            return Brought::Image(image);
+        }
+    }
+    let plain = wanted.iter().all(|format| format == formats::TEXT);
+    match image.is_some() && !plain {
         true => Brought::NotTaken,
         false => Brought::Nothing,
-    })
-}
-
-/// Reads a PNG of at most `most` bytes, and no further than shows that it has more.
-pub fn read_png(from: impl std::io::Read, most: usize) -> Result<Vec<u8>, ImageUnpasted> {
-    let mut png = Vec::new();
-    let up_to = u64::try_from(most).unwrap_or(u64::MAX).saturating_add(1);
-    std::io::Read::read_to_end(&mut std::io::Read::take(from, up_to), &mut png)
-        .map_err(|_| ImageUnpasted::Unreadable)?;
-    match png {
-        png if !png.starts_with(PNG_START) => Err(ImageUnpasted::Unreadable),
-        png if png.len() > most => Err(ImageUnpasted::TooLarge),
-        png => Ok(png),
     }
 }
 

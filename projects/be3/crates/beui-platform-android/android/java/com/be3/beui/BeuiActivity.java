@@ -1,6 +1,7 @@
 package com.be3.beui;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
@@ -19,7 +20,6 @@ import android.view.Window;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.MimeTypeMap;
-import android.widget.Toast;
 import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedCallback;
@@ -237,11 +237,22 @@ public class BeuiActivity extends Activity {
 
     /** Reads the image at `uri`, which a paste brings, as `id`. */
     public void readImage(long id, Uri uri) {
-        BeuiImages.read(this, id, uri, () -> {});
+        BeuiImages.read(this, uri, png -> BeuiView.nativeImageRead(id, png));
+    }
+
+    /** The first image of what was copied, the one a paste brings, if there is any. */
+    public Uri imageOf(ClipData clip) {
+        if (!clip.getDescription().hasMimeType("image/*")) return null;
+        for (int at = 0; at < clip.getItemCount(); at++) {
+            Uri uri = clip.getItemAt(at).getUri();
+            String type = uri == null ? null : getContentResolver().getType(uri);
+            if (type != null && type.startsWith("image/")) return uri;
+        }
+        return null;
     }
 
     public void notice(String text) {
-        runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
+        BeuiImages.say(this, text);
     }
 
     void saveFile(long id, String name, String mimeType, byte[] data) {

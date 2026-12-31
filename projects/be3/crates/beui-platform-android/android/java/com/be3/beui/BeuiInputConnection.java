@@ -192,10 +192,20 @@ final class BeuiInputConnection extends BaseInputConnection {
         } catch (RuntimeException refused) {
             return false;
         }
-        BeuiImages.read(view.getContext(), 0, content.getContentUri(), () -> {
+        BeuiImages.read(view.getContext(), content.getContentUri(), png -> {
             if (asks) content.releasePermission();
+            if (png != null) view.post(() -> give(png));
         });
         return true;
+    }
+
+    /** Pastes a picture the keyboard gave, unless something else has the focus since. */
+    private void give(byte[] png) {
+        if (closed) {
+            BeuiImages.say(view.getContext(), "The image wasn't pasted, as you had moved on");
+        } else {
+            BeuiView.nativeImageRead(0, png);
+        }
     }
 
     private void follow(int expected) {

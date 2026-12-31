@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate};
 use accesskit_android::InjectingAdapter;
 use jni::errors::{Error as JniError, LogErrorAndDefault};
-use jni::objects::{JClass, JObject, JString, JValue};
+use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::refs::Global;
 use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::vm::JavaVM;
@@ -37,7 +37,7 @@ use be_lib_ui_types::{ClipItem, FileSave};
 use be_lib_ui_types::{DroppedFile, FilePick, FileSource};
 use be_lib_ui_types::{MainPointer, Motion, PreferenceLayer, TextScale, ThemeKind};
 use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Waker};
-use be_lib_window_system::clip::{Clip, ImageUnpasted, MOST_IMAGE_BYTES, read_png};
+use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::event::Event;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId, FilePickRequest};
@@ -382,21 +382,18 @@ impl PlatformHandle for AndroidPlatform {
             self.set_back_handled(window.requests.handles_back);
         }
         self.sync_ime(window.requests.ime.as_ref());
-        if takes_images(window) != takes_images(shown) {
-            self.set_takes_images(takes_images(window));
-        }
-        let ime = window.requests.ime.as_ref();
         // What it is asked for: again once another field, or the same one unmasked, asks.
-        let asks = |ime: Option<&ImeArea>| {
+        let asks = |window: &WindowState| {
+            let ime = window.requests.ime.as_ref();
             ime.filter(|area| area.keyboard.shown())
-                .map(|area| (area.keyboard, area.masked))
+                .map(|area| (area.keyboard, area.masked, takes_images(window)))
         };
-        let (wanted, asked) = (asks(ime), asks(shown.requests.ime.as_ref()));
+        let (wanted, asked) = (asks(window), asks(shown));
         if wanted != asked {
-            self.set_keyboard(wanted.is_some(), ime);
+            self.set_keyboard(wanted.is_some(), window);
         }
         if window.requests.keyboard_toggles != shown.requests.keyboard_toggles {
-            self.set_keyboard(!self.keyboard_shown.get(), ime);
+            self.set_keyboard(!self.keyboard_shown.get(), window);
         }
     }
 
@@ -477,8 +474,10 @@ impl AndroidPlatform {
         });
     }
 
-    /// Shows the keyboard for what `ime` edits, or puts it away.
-    fn set_keyboard(&self, shown: bool, ime: Option<&ImeArea>) {
+    /// Shows the keyboard for what has the focus of `window`, or puts it away. It offers images
+    /// (stickers, screenshots) where they can be pasted.
+    fn set_keyboard(&self, shown: bool, window: &WindowState) {
+        let ime = window.requests.ime.as_ref();
         self.keyboard_shown.set(shown);
         let Some(view) = &self.view else {
             return;
@@ -487,27 +486,12 @@ impl AndroidPlatform {
             env.call_method(
                 view.as_obj(),
                 jni_str!("setKeyboard"),
-                jni_sig!("(ZZ)V"),
+                jni_sig!("(ZZZ)V"),
                 &[
                     JValue::Bool(shown),
                     JValue::Bool(ime.is_some_and(|area| area.masked)),
+                    JValue::Bool(takes_images(window)),
                 ],
-            )?;
-            Ok(())
-        });
-    }
-
-    /// Has the keyboard offer images (stickers, screenshots) where they can be pasted.
-    fn set_takes_images(&self, takes: bool) {
-        let Some(view) = &self.view else {
-            return;
-        };
-        self.tell_java(|env| {
-            env.call_method(
-                view.as_obj(),
-                jni_str!("setTakesImages"),
-                jni_sig!("(Z)V"),
-                &[JValue::Bool(takes)],
             )?;
             Ok(())
         });
@@ -815,10 +799,7 @@ impl Runner {
                 let ime = window.requests.ime.as_ref();
                 platform.sync_ime(ime);
                 if ime.is_some_and(|area| area.keyboard.shown()) {
-                    platform.set_keyboard(true, ime);
-                }
-                if takes_images(window) {
-                    platform.set_takes_images(true);
+                    platform.set_keyboard(true, window);
                 }
                 if window.requests.handles_back {
                     platform.set_back_handled(true);
@@ -1679,7 +1660,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeFilePicked<'local>(
 /// The pastes that wait for `read_image`, and the number of the last.
 static IMAGES: Mutex<(jlong, Vec<(jlong, PasteAnswer)>)> = Mutex::new((0, Vec::new()));
 
-/// Answers a paste with the image at the URI `image`, once it is read on a thread of its own.
+/// Answers a paste with the image at the URI `image`, once it is read (`BeuiImages`).
 fn read_image(image: &Global<JObject<'static>>, answer: PasteAnswer) {
     let id = {
         let mut images = IMAGES.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1699,17 +1680,14 @@ fn read_image(image: &Global<JObject<'static>>, answer: PasteAnswer) {
     });
     if let Err(error) = read {
         java_failed(&error);
-        image_read(id, Err(ImageUnpasted::Unreadable));
+        image_read(id, None);
     }
 }
 
-/// Hands on what the image `id` was read as: to the paste it is for, or, one the keyboard gave, to
-/// the focus.
-fn image_read(id: jlong, image: Result<Vec<u8>, ImageUnpasted>) {
-    if let Err(unpasted) = &image {
-        notice(&unpasted.to_string());
-    }
-    let image = image.ok().map(ClipItem::png);
+/// Hands on the PNG that the image `id` was read as, if it was: to the paste it is for, or, one the
+/// keyboard gave, to the focus.
+fn image_read(id: jlong, png: Option<Vec<u8>>) {
+    let image = png.map(ClipItem::png);
     let answer = {
         let mut images = IMAGES.lock().unwrap_or_else(PoisonError::into_inner);
         let index = images.1.iter().position(|(waiting, _)| *waiting == id);
@@ -1744,20 +1722,20 @@ fn notice(text: &str) {
 // unsafe(ffi)
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeImageRead<'local>(
-    _env: EnvUnowned<'local>,
+    mut env: EnvUnowned<'local>,
     _: JClass<'local>,
     id: jlong,
-    file: jint,
-    too_large: jboolean,
+    png: JByteArray<'local>,
 ) {
-    // The thread that opened it handed it over.
-    let file = (file >= 0).then(|| unsafe { std::fs::File::from_raw_fd(file) });
-    let image = match file {
-        Some(file) => read_png(file, MOST_IMAGE_BYTES),
-        None if too_large => Err(ImageUnpasted::TooLarge),
-        None => Err(ImageUnpasted::Unreadable),
-    };
-    image_read(id, image);
+    let png = env
+        .with_env(|env| -> Result<_, JniError> {
+            match png.is_null() {
+                true => Ok(None),
+                false => Ok(Some(env.convert_byte_array(&png)?)),
+            }
+        })
+        .resolve::<LogErrorAndDefault>();
+    image_read(id, png);
 }
 
 // unsafe(ffi)

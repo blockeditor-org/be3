@@ -265,30 +265,32 @@ whose transactions stop near 1 MB, so text and extras share a budget of UTF-16
 units: the text has first claim, beyond which it goes there cut short with a
 notice (`clip::cut_short`), and formats that would overrun what it leaves are
 left out (`clip::fitting`); both stay whole in the held clip, which answers
-pastes in the program until the clipboard changes even when nothing could be put
-there (`beui-platform-android/src/clipboard.rs`, written without an emulator:
-only its compiling is checked). An image is on Android's clipboard as a URI
-another app serves: a paste that takes a PNG reads it on a thread of its own
-(`BeuiImages`), decoding any other kind to one, a moving one to its first
-picture. The keyboard's own images (stickers, screenshots: `commitContent`) come
-the same way, as an `Input::Paste`; it is told it may offer them while the
-window's `pastes` hold a PNG. One that nothing takes, too large
-(`clip::MOST_IMAGE_BYTES`) or unreadable is told in a Toast
-(`clip::ImageUnpasted`). Only a paste reads the clipboard: Android tells the
-person of each read, so nothing looks there to decide what a menu shows. All of
-them hold an item's `ClipItem::stored` bytes, refs and all. Elsewhere the plain
-text on the clipboard is compared with the text written, as beui's HTML core
-does too (`page::copy` and `page::held`): a `paste` event on a node answers from
-the held clip when its text matches. On the system clipboard a platform puts the
-plain text and the PNG together where it can: X11 (and Wayland, through
-XWayland) by owning the CLIPBOARD selection from a thread of its own
-(`beui-platform-winit/src/clipboard/x11.rs`, INCR for large data, handing the
-clip to a clipboard manager with SAVE_TARGETS when the program closes), Windows
-as `CF_DIB` and a registered `PNG` beside the text, macOS as `public.png` beside
-it; elsewhere the plain text, or a PNG when there is none. Its Xvfb tests run
-where `Xvfb` is installed and skip with a message where it is not, as on the
-build workers. The macOS code has no Mac to run on: only its compiling is
-checked, and the rule it shares with Windows (`beside`) is tested.
+pastes in the program until the clipboard changes
+(`beui-platform-android/src/clipboard.rs`, written without an emulator: only its
+compiling is checked). An image is on Android's clipboard as a URI another app
+serves: a paste that takes a PNG reads it off the UI thread (`BeuiImages`), one
+at a time and for at most 20 seconds, decoding any other kind to a PNG of at
+most 16 megapixels, a moving one to its first picture. Of several images only
+the first is pasted. What is typed while one is read goes in before it. The
+keyboard's own images (stickers, screenshots: `commitContent`) are read the same
+way and come as an `Input::Paste`, unless another field has the focus by then;
+it is told it may offer them where the window's `pastes` hold a PNG. One that
+nothing takes, that is too large or that can't be read is told in a Toast; a
+paste of plain text alone passes over an image. Only a paste reads the
+clipboard: Android tells the person of each read, so nothing looks there to
+decide what a menu shows. All of them hold an item's `ClipItem::stored` bytes,
+refs and all. Elsewhere the plain text on the clipboard is compared with the
+text written, as beui's HTML core does too (`page::copy` and `page::held`): a
+`paste` event on a node answers from the held clip when its text matches. On the
+system clipboard a platform puts the plain text and the PNG together where it
+can: X11 (and Wayland, through XWayland) by owning the CLIPBOARD selection from
+a thread of its own (`beui-platform-winit/src/clipboard/x11.rs`, INCR for large
+data, handing the clip to a clipboard manager with SAVE_TARGETS when the program
+closes), Windows as `CF_DIB` and a registered `PNG` beside the text, macOS as
+`public.png` beside it; elsewhere the plain text, or a PNG when there is none.
+Its Xvfb tests run where `Xvfb` is installed and skip with a message where it is
+not, as on the build workers. The macOS code has no Mac to run on: only its
+compiling is checked, and the rule it shares with Windows (`beside`) is tested.
 
 A copy of what opens or signs in to something (a recovery phrase, a pairing code, a
 credential) is a `Clip::secret`, which clipboard histories and cloud clipboards are asked
