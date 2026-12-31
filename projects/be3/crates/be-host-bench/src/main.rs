@@ -185,7 +185,7 @@ fn first_device(
     host.wait("Pane \"Files\"")?;
     host.run(&["settle"])?;
     host.files_does("new")?;
-    host.click("ListBoxOption \"Folder\"")?;
+    host.click("Button \"Folder\"")?;
     host.wait("TextInput \"Name\" value=\"Folder\" focused")?;
     host.run(&["key", "Enter"])?;
     host.run(&["wait", "not", "TextInput \"Name\""])?;
@@ -475,9 +475,7 @@ impl Host {
     /// Adds a block of the type `label` to My files, open in a tab.
     fn adds(&mut self, label: &str) -> Result<(), String> {
         self.files_does("new")?;
-        self.click("#picker.search")?;
-        self.run(&["type", label])?;
-        self.click(&format!("ListBoxOption \"{label}\""))?;
+        self.click(&format!("Button \"{label}"))?;
         self.wait(&format!("TextInput \"Name\" value=\"{label}\" focused"))?;
         self.run(&["key", "Enter"])?;
         self.within(LONG, &["wait", &format!("Tab \"{label}\"")])
@@ -702,7 +700,7 @@ impl Host {
 
     fn add(&mut self, label: &str, metric: &str) -> Result<(), String> {
         self.files_does("new")?;
-        let item = format!("ListBoxOption \"{label}\"");
+        let item = format!("Button \"{label}");
         self.wait(&item)?;
         let started = Instant::now();
         self.run(&["--no-settle", "click", &item])?;

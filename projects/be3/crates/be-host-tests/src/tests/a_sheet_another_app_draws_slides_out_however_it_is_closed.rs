@@ -69,7 +69,7 @@ fn a_sheet_another_app_draws_slides_out_however_it_is_closed() {
 
     for close in [&["tap", "200,40"][..], &["key", "Escape"], &["back"]] {
         files_does(&mut host, "new");
-        slides_out(&mut host, "#picker.search", close);
+        slides_out(&mut host, "#picker.page", close);
     }
 
     for close in [

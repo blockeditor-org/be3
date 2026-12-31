@@ -11,7 +11,7 @@ fn makes_a_block_in_my_files() {
     let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
     files_does(&mut host, "new");
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     choose_type(&mut host, "Canvas");
     // The root names the canvas's pane after its app, as be-host does.
     host.wait("Pane \"Canvas\"");
