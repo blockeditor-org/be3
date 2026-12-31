@@ -9,10 +9,10 @@ use super::table::{TableFill, TableLines};
 use super::{CODE_INSET, QUOTE_BAR_INSET, QUOTE_BAR_WIDTH, RULE_WIDTH};
 use crate::button::Button;
 use crate::frame::{ColorRole, Frame, Radius};
-use crate::theme::use_theme;
 use crate::list::List;
 use crate::place::{AtPlace, Place};
 use crate::text::{Text, TextColor, TextSize};
+use crate::theme::use_theme;
 use crate::tokens::{CornerSet, Padding, Size, Space};
 
 const CODE_BLOCK_RADIUS: Radius = Radius::Row;
