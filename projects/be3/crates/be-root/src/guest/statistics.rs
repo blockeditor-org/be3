@@ -241,8 +241,8 @@ pub(super) fn StatisticLine(row: Memo<Option<StatisticRow>>) -> NodeId {
     let weight =
         create_memo(
             move || match row.with(|row| row.as_ref().is_some_and(|row| row.heading)) {
-                true => Weight::Bold,
-                false => Weight::Normal,
+                true => Weight::Semibold,
+                false => Weight::Regular,
             },
         );
     view! {

@@ -224,7 +224,7 @@ fn fonts() -> Vec<u8> {
     be_wasm_ops::encode(&be_sdk_api::Fonts {
         replace: true,
         faces: vec![
-            face(be_sdk_api::FontRole::Text, beui_fonts::INTER_REGULAR),
+            face(be_sdk_api::FontRole::Text, beui_fonts::INTER_VARIABLE),
             face(be_sdk_api::FontRole::Icons, beui_fonts::ICONS),
         ],
     })

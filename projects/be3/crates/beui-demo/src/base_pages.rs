@@ -371,8 +371,11 @@ fn TextStyles() -> NodeId {
     let theme = use_theme();
     view! {
         <List spacing={SECTION_SPACING.px()}>
-            <Text color={theme.text}>"Plain text"</Text>
-            <Text color={theme.text} font={FontId::proportional(14.0).bold(true)}>"Bold text"</Text>
+            <ForEach value={Weight::ALL.to_vec()}>|weight: Weight|
+                <Text color={theme.text} font={FontId::proportional(14.0).weight(weight)}>
+                    {format!("Text in {}", weight.name())}
+                </Text>
+            </ForEach>
             <Text color={theme.text} font={FontId::proportional(14.0).italic(true)}>
                 "Italic text"
             </Text>
@@ -1206,7 +1209,7 @@ fn BadgedCard() -> NodeId {
                         fill={theme.danger}
                         align=Align::Center
                     >
-                        <Text color={theme.on_accent} font={FontId::proportional(12.0).bold(true)}>
+                        <Text color={theme.on_accent} font={FontId::proportional(12.0).weight(Weight::Bold)}>
                             "3"
                         </Text>
                     </Frame>

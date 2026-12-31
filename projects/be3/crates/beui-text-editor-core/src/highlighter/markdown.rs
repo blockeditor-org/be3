@@ -436,7 +436,6 @@ fn style_node(cursor: &mut MarkdownCursor<'_>, styles: &mut [SynHlStyle], offset
 
 fn set_heading(styles: &mut [SynHlStyle], level: u8) {
     for style in styles {
-        style.bold = true;
         style.size = SynHlTextSize::Heading(level.clamp(1, 6));
     }
 }

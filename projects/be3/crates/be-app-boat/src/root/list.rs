@@ -435,7 +435,7 @@ fn SandboxRow(state: State, id: String) -> NodeId {
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <ListItem grow=1.0>
                         <List spacing=Space::Xs>
-                            <Text weight=Weight::Bold overflow=Overflow::Ellipsis>{name}</Text>
+                            <Text weight=Weight::Semibold overflow=Overflow::Ellipsis>{name}</Text>
                             <Text style=TextStyle::CAPTION @test_id={row_id("detail")}>
                                 {detail}
                             </Text>
