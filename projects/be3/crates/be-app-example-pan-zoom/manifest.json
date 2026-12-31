@@ -16,8 +16,7 @@
       "interaction": "Live",
       "capabilities": {
         "rotation": false,
-        "preserve_aspect_ratio": false,
-        "pan_and_zoom": true
+        "preserve_aspect_ratio": false
       },
       "resize": "Both",
       "views": [

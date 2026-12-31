@@ -154,7 +154,12 @@ pub trait EditorExt {
     /// fit-all). One that keeps an area fitted (`keep_fitted`) needs none.
     fn fit_with(&self, fit: impl Fn() + 'static);
 
-    /// The frame's zoom actions, while the manifest declares `pan_and_zoom`.
+    /// The camera over the editor's world, for its `beui::canvas::PanZoom`, which the frame's zoom
+    /// actions and `ZoomBar` move. It keeps what `fit` says fitted, until the person moves it, and
+    /// from then on it is kept with the tab: closed and opened again, it looks where it was left.
+    fn camera(&self, fit: impl Fn() -> Option<Rect> + 'static) -> beui::canvas::Camera;
+
+    /// The frame's zoom actions, while the editor pans and zooms.
     fn zoom_actions(&self) -> ReadSignal<Option<ZoomActions>>;
 
     /// Has its view sized to `node` where it is placed to fit its content, or, with none, to the
@@ -258,6 +263,10 @@ impl EditorExt for Editor {
 
     fn fit_with(&self, fit: impl Fn() + 'static) {
         state(*self).fit.set(Some(Fitter(Rc::new(fit))));
+    }
+
+    fn camera(&self, fit: impl Fn() -> Option<Rect> + 'static) -> beui::canvas::Camera {
+        crate::zoom::camera(*self, fit)
     }
 
     fn zoom_actions(&self) -> ReadSignal<Option<ZoomActions>> {
@@ -440,7 +449,9 @@ pub(crate) struct EditorState {
     /// The node its view is sized to where it is placed to fit its content (`fit_to`).
     fitted: Signal<Option<NodeRef>>,
     frame_children: Signal<Vec<(u64, Memo<Vec<MenuNode>>)>>,
-    /// The frame's zoom actions, while the manifest declares `pan_and_zoom` (`zoom.rs`).
+    /// The camera of its own (`EditorExt::camera`).
+    pub(crate) camera: Signal<Option<beui::canvas::Camera>>,
+    /// The frame's zoom actions, while it pans and zooms (`zoom.rs`).
     pub(crate) zoom: Signal<Option<crate::zoom::ZoomActions>>,
     /// What "fit" does here: what the editor keeps fitted (`keep_fitted`), or its own
     /// (`fit_with`).
@@ -491,6 +502,7 @@ impl EditorState {
             picker_size: Cell::default(),
             fitted: create_signal(None),
             frame_children: create_signal(Vec::new()),
+            camera: create_signal(None),
             zoom: create_signal(None),
             fit: create_signal(None),
             notices: create_signal(Vec::new()),

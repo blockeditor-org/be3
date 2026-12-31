@@ -781,7 +781,7 @@ impl ProtocolLink {
                 }
             });
             if let Some(hosted) = watched {
-                provide_context(DockTabControl::hosted(tab, hosted, request));
+                DockTabControl::hosted(tab, hosted, request).provide();
                 if let Some(declared) = bar {
                     provide_context(DockBarControl::hosted(tab, declared, hosted, request));
                 }
@@ -794,14 +794,8 @@ impl ProtocolLink {
             if let (Some(hosted), None) = (watched, bar) {
                 let covers = create_memo(move || {
                     hosted.with(|hosted| {
-                        hosted.as_ref().map_or_else(Vec::new, |hosted| {
-                            hosted
-                                .covers
-                                .iter()
-                                .filter(|(covered, _)| *covered == tab)
-                                .map(|(_, rect)| *rect)
-                                .collect::<Vec<_>>()
-                        })
+                        let hosted = hosted.as_ref();
+                        hosted.map_or_else(Vec::new, |hosted| hosted.covers_of(tab))
                     })
                 });
                 keep_clear(body, covers);

@@ -2,11 +2,9 @@ use super::*;
 
 #[test]
 fn the_editor_opens_with_its_cards_fitted_into_the_view() {
-    let (test, _editor) = editor();
-    let mut test = test.in_viewport();
-    test.run();
+    let mut test = editor();
 
-    let stage = test.content_rect().expect("the editor reports its stage");
+    let stage = test.rect_of("pan_zoom.stage");
     let origin = test.rect_of("pan_zoom.card.0");
     let corner = test.rect_of("pan_zoom.card.6");
     let cards = origin.union(corner);

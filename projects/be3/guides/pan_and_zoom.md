@@ -159,9 +159,9 @@ Both are `be_lib_motion::zoom` (`PinchHold`, `Glide`), which the root's camera s
 with its frames (`Embedding::step_cameras`) and beui's `PanZoom` with an animation.
 
 A beui view with no host to hand it a camera (a standalone canvas, the demo's
-stage) composes `beui::canvas::PanZoom`, which reads the same gestures and
-reports a camera its caller owns ([beui/components.md](beui/components.md), pan
-and zoom). An editor on a host never keeps a `PanZoom` of its own.
+stage) composes `beui::canvas::PanZoom`, which reads the same gestures into a
+`Camera` its caller makes, fits and commands as above
+([beui/components.md](beui/components.md), pan and zoom).
 
 ## Who owns the camera
 
