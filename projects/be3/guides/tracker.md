@@ -57,7 +57,7 @@ be BE-7K3Q2M page append "Fixed in #412."
 be BE-7K3Q2M page edit                  its page in $EDITOR, merged with changes since
 be Issues option Status Shipped closed=yes --new
                                         add a choice (without --new, change one)
-be Issues schema                        columns and options
+be Issues fields                        its fields and their options
 be Issues add-column "Blocked by" relation --links Issues --multiple --inverse Blocking
 be Issues import issues.csv             Linear's export, or any CSV
 be Issues download issues.block         a block and everything in it, as one file

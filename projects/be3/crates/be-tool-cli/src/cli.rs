@@ -49,7 +49,7 @@ A database (or a view of one):
   rows [FILTER]...                    Its rows; FILTER is FIELD=VALUE, FIELD!=VALUE or FIELD~TEXT
   new TITLE [FIELD=VALUE]... [--body TEXT]
                                       Add a row, with a page when --body is given
-  schema                              Its columns, and each choice's colour, icon, whether
+  fields                              Its fields, and each choice's colour, icon, whether
                                       it closes a row and which is the default
   option FIELD OPTION [SETTING=VALUE]... [--new]
                                       Change a choice, or add it with --new: color=blue,
@@ -551,7 +551,7 @@ async fn block_verb<S: ObjectStore>(
             let row = tracker.create(database, title, &assignments, body).await?;
             print(shown(&row, json))
         }
-        ("schema", _, Some(database)) => print(tracker.schema(database).await?.join("\n")),
+        ("fields", _, Some(database)) => print(tracker.fields(database).await?.join("\n")),
         ("option", _, Some(database)) => {
             let [field, option, settings @ ..] = arguments.as_slice() else {
                 return Err(format!(
@@ -568,10 +568,10 @@ async fn block_verb<S: ObjectStore>(
                     invocation.options.new,
                 )
                 .await?;
-            let schema = tracker.schema(database).await?.join("\n");
+            let fields = tracker.fields(database).await?.join("\n");
             print(match added {
-                Some(added) => format!("{added}\n{schema}"),
-                None => schema,
+                Some(added) => format!("{added}\n{fields}"),
+                None => fields,
             })
         }
         ("add-column", _, Some(database)) => {
@@ -581,7 +581,7 @@ async fn block_verb<S: ObjectStore>(
             tracker
                 .add_column(database, name, kind, &invocation.options.column)
                 .await?;
-            print(tracker.schema(database).await?.join("\n"))
+            print(tracker.fields(database).await?.join("\n"))
         }
         ("import", _, Some(database)) => {
             let file = arguments
@@ -653,7 +653,7 @@ async fn block_verb<S: ObjectStore>(
             match (is_text, database) {
                 (true, _) => "cat, write, append, edit, ls, info, move, download and delete",
                 (false, Some(_)) =>
-                    "rows, row, new, schema, option, add-column, import, pull-request, ls, info, move, download and delete",
+                    "rows, row, new, fields, option, add-column, import, pull-request, ls, info, move, download and delete",
                 (false, None) => "ls, info, move, download and delete",
             }
         ) + &format!(", not {verb}")),
