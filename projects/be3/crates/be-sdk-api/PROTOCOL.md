@@ -954,7 +954,7 @@ host then hands the frame back to the parent.
 
 An editor may be given a preview screen as well as the frame it is edited in.
 The host maps that screen onto whatever quad it paints the block on, so the
-editor fills it and lets the host place, rotate and fade it. An instance may
+editor fills it and lets the host place and fade it. An instance may
 also report the shape of its block, which the host holds its preview to; it is
 a request in the same sense as the embedded size below.
 
@@ -1112,11 +1112,10 @@ The host bounds how many children of one view it will run as editors and falls
 back to preview rendering for the rest.
 
 A placement may also carry the size the parent is giving the child, which the
-host passes on as the size the child was resized to (`editor-shown.size`), and the rotation and opacity
-to draw a preview child at, which is what lets an editor with a world of its own
-lay a block out at an angle or fade it. Rotation and opacity are the host's to
-apply to a picture it draws; a child it runs as an editor is drawn upright and
-opaque whatever the placement says.
+host passes on as the size the child was resized to (`editor-shown.size`), and the
+opacity to draw the child at. The picture of a preview child is the parent's to
+draw (`child-status.preview`), so an editor with a world of its own lays it out at
+an angle, fades it and draws over it as over anything else in that world.
 
 A child with a view of its own asks to pan, zoom or fit that view like any
 instance does, and the host hands those requests to the instance that placed
