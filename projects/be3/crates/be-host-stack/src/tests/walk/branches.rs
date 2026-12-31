@@ -17,6 +17,9 @@ type Texts = [Option<String>; 3];
 
 /// A branch's working change, as far as the walk knows it. What a step merged into it is read, as
 /// soon as it is shown.
+/// Between the texts of notes of one name.
+const BESIDE: &str = "-- and --\n";
+
 #[derive(Clone, Debug, Default)]
 struct Change {
     texts: Option<Texts>,
@@ -179,18 +182,18 @@ impl Walk {
         }
     }
 
-    /// The notes the folder of `checkout` lists, by name, each opened.
-    fn notes(&self, checkout: Uuid) -> [Option<Uuid>; 3] {
+    /// The notes the folder of `checkout` lists, by name, each opened: more than one where a branch
+    /// has a third note of its own beside one typed in on another.
+    fn notes(&self, checkout: Uuid) -> [Vec<Uuid>; 3] {
         let folder = folder_of(checkout);
         hold(folder, be_type_workspace::FolderContent::CONTENT_TYPE);
-        let mut found = [None; 3];
-        let listed = std::cell::Cell::new([None; 3]);
+        let listed = std::cell::RefCell::new([const { Vec::new() }; 3]);
         wait_until("lists the notes", |shared| {
             let Some(held) = shared.blocks.get(&folder) else {
                 return false;
             };
             let held = be_type_workspace::FolderContent::decode(held.bytes());
-            let mut notes = [None; 3];
+            let mut notes = [const { Vec::new() }; 3];
             for block in held.expect("the folder decodes").root().blocks() {
                 let block = match shared.graph.scope_of(folder) {
                     Some(scope) => {
@@ -205,14 +208,15 @@ impl Walk {
                 let name = node.metadata.name();
                 let at = NAMES.iter().position(|of| Some(*of) == name.as_deref());
                 let at = at.expect("only the notes are listed");
-                assert_eq!(notes[at].replace(block), None, "a note is listed once");
+                assert!(!notes[at].contains(&block), "a note is listed once");
+                notes[at].push(block);
             }
-            listed.set(notes);
+            listed.replace(notes);
             true
         });
-        found.copy_from_slice(&listed.get());
-        for note in found.into_iter().flatten() {
-            hold(note, be_type_text::TextContent::CONTENT_TYPE);
+        let found: [Vec<Uuid>; 3] = listed.into_inner();
+        for note in found.iter().flatten() {
+            hold(*note, be_type_text::TextContent::CONTENT_TYPE);
         }
         wait_until("opened the notes", |shared| {
             let mut notes = found.iter().flatten();
@@ -252,8 +256,14 @@ impl Walk {
 
     fn reads(&self, checkout: Uuid) -> Texts {
         let read = |note| with_shared(|shared| text_of(shared, note)).flatten();
-        self.notes(checkout)
-            .map(|note| Some(read(note?).expect("the note is open")))
+        self.notes(checkout).map(|notes| {
+            let texts = notes
+                .into_iter()
+                .map(|note| read(note).expect("the note is open"));
+            let mut texts: Vec<String> = texts.collect();
+            texts.sort();
+            (!texts.is_empty()).then(|| texts.join(BESIDE))
+        })
     }
 
     fn conflicts(&self) -> Vec<Uuid> {
@@ -291,8 +301,8 @@ impl Walk {
     /// Adds the third note, or takes it out of the folder.
     fn adds_or_removes(&mut self) {
         let folder = folder_of(self.checkout);
-        let change = match self.notes(self.checkout)[2] {
-            Some(note) => be_block_content::ChildChange::Delete(note),
+        let change = match self.notes(self.checkout)[2].first() {
+            Some(&note) => be_block_content::ChildChange::Delete(note),
             None => {
                 let note = Uuid::new_v4();
                 self.typed += 1;
@@ -546,8 +556,9 @@ impl Walk {
                 true => held.replace(&text, ""),
                 false => held.clone(),
             };
-            // Typed on a line the two branches write differently, both are kept.
-            let marks = |text: &str| text.matches("<<<<<<<").count();
+            // Typed on a line the two branches write differently, or in a note that is the other
+            // branch's alone, both are kept.
+            let marks = |text: &str| text.matches("<<<<<<<").count() + text.matches(BESIDE).count();
             let clashes = marks(held) > marks(wanted);
             let kept = without == *wanted
                 || types && clashes && wanted.lines().all(|line| without.contains(line));
@@ -576,7 +587,7 @@ impl Walk {
                 && version_status(shared, elsewhere).is_some_and(|status| !status.behind)
         });
         self.rest();
-        let note = self.notes(elsewhere)[0].expect("nobody takes the first note out");
+        let note = self.notes(elsewhere)[0][0];
         let length = with_shared(|shared| text_of(shared, note)).flatten();
         let at = self.drawn(length.expect("the note is open").len());
         type_text(note, at, &format!("<{}.{step}>", self.seed));

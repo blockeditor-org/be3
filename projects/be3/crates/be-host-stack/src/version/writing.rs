@@ -31,8 +31,9 @@ struct Wanted {
 struct Over<'a> {
     /// What it holds in each change its checkout's blocks were written as.
     entries: Vec<&'a Entry>,
-    /// Its newest commit as it was taken out of the tree, for one that comes back.
-    left: Option<CommitId>,
+    /// The commit the checkout last had it at, unedited (`Checkout::clean`): for one a move took
+    /// out, what it was then.
+    clean: Option<CommitId>,
     /// The content of each.
     contents: Vec<Content>,
 }
@@ -120,9 +121,7 @@ pub(super) async fn write_blocks(
                 .iter()
                 .filter_map(|tree| tree.entries.get(&local))
                 .collect(),
-            left: left
-                .get(&local)
-                .and_then(|block| state.clean.get(block).copied()),
+            clean: state.clean.get(&block).copied(),
             contents: Vec::new(),
         };
         if !here.contains_key(&local) {
@@ -323,10 +322,10 @@ async fn write_block(
     {
         over.contents.push(Content::of(context, block, told).await?);
     }
-    if let Some(left) = over.left {
-        let left = context.peer.load_head(block, left).await.map_err(failed)?;
+    if let Some(clean) = over.clean {
+        let clean = context.peer.load_head(block, clean).await.map_err(failed)?;
         over.contents
-            .push(Content::of(context, block, &left.manifest).await?);
+            .push(Content::of(context, block, &clean.manifest).await?);
     }
     let over = &over;
     let defined = |held: &Entries| defined(&wanted.metadata.defined, over, held);
@@ -685,7 +684,7 @@ async fn version_block(
     };
     let over = Over {
         entries: Vec::new(),
-        left: None,
+        clean: None,
         contents: Vec::new(),
     };
     write_block(context, id, wanted, over).await?;
