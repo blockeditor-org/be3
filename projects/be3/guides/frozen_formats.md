@@ -100,7 +100,7 @@ A frozen format changes only by adding to it:
   their registers). One marked `#[schema(frozen)]` changes only as
   be-wasm-schema says and checks. A frozen type holds only frozen types, so freezing a
   document's root freezes all it holds. A block type's manifest says `frozen` too, or its
-  documents and the picker say that an update loses them, where a template makes the type; a be-tool-cli test holds it to the type.
+  documents and New say that an update loses them, where a template makes the type; a be-tool-cli test holds it to the type.
   An enum frozen `#[schema(closed)]` never gains a
   variant; one that may is `#[schema(grows)]`, which refuses a variant it does not know, or has an
   `#[schema(unknown)]` case that holds it, for whoever goes on with one (`KeptContact::Later`)

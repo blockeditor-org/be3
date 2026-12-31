@@ -1147,20 +1147,21 @@ index and search it locally.
   (`be_lib_search::fold`); an editor that supports no location ignores it.
 - **Apps** watch a search with `blocks.search` (`Editor::search` in
   be-sdk-beui). It answers the blocks whose names match first (`SearchResults::names`, "The table of
-  names"), then once the index is searched (`searched`) the hits too, which the file tree's filter and the
-  picker list under "In content".
+  names"), then once the index is searched (`searched`) the hits too, which the file tree's filter lists
+  under "In content" and the picker under "Contents". With no text it answers the newest `most` of its
+  `types`, and either way the types of all there are (`SearchResults::kinds`).
 
 ## The table of names
 
 `be-host-stack/src/names.rs` finds a block by name among all this account may
 view, shown here or not. Each search wanted that is within no block is answered from it
-(`Seen::named`), of its `types` alone if it names some: at most 50
+(`Seen::named`), of its `types` alone if it names some: at most its `most`
 (`NamedBlock`), and whether there are `more`, each with the names of the blocks it lies in, the outermost
 first. Each word of the text must start a word of the block's name or of one
 above it ("bud coast" finds Coast/Budget); words are cut and folded as the
 search index's are. Whole names come first, then blocks with every word in
 their own name, then those a folder's name matches, and among equals the last
-opened here.
+opened here. With no text it is the newest of those types, or of any type the last opened here first.
 
 - **What it is made of.** The table is in memory: a row per block (name, type,
   parent), the rows in each block, and every word in order. It is made from the
@@ -1192,7 +1193,8 @@ opened here.
   summary or name on the device, unless something of it waits unsent; its keys
   stay. A block made here whose creation the server has not taken is never
   asked about, so no answer lets go of it (`Peer::follow_out`).
-- **What a find costs.** It never walks the table. The rarest word gives the
+- **What a find costs.** It never walks the table, one without text apart, which reads
+  every row of its types. The rarest word gives the
   candidates: the blocks with it in their names, and those beneath them or
   with another of the words, whichever are fewer. Each is checked by reading
   its path upward, every folder once, so a folder renamed or moved is one row

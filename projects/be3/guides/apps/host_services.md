@@ -325,16 +325,27 @@ copy (`copy_blocks`), Ctrl+Shift for a reference.
 for one to be dragged in. The SDK places a picker child
 (`SubregionContent::Picker`) in an anchored view
 (`projects/be3/crates/be-sdk-beui/src/popover.rs`, `ChildPopover`); the host runs it in the
-editor that accepts `pick` (`be-app-workspace/src/picker.rs`). It is one list under one search
-field. With nothing typed it holds what is in the folder it opened at, each folder there to go
-into, every workspace, and what may be made: in the folder shown, or for an editor's own pick in
-its block, whatever folder is shown. Typing finds names and the
+editor that accepts `pick` (`be-app-workspace/src/picker.rs`). A `BlockFilter` says which types
+answer and what the pick is for (`PickPurpose`), which decides the panel it opens with:
+
+- `Put`, an editor's own: Search, among the types the editor takes, with those to make as tiles above
+  what is there while nothing is typed. What is made lies in the editor's block.
+- `New(place)`: New, which makes a block in that place (`Workspace::create_in`). Where the place is a
+  block, a row at the end of More kinds links one that is there already.
+- `GoTo`: Search, which answers any block the account may see to go to it, and offers to make one in the
+  place given or the folder that lies in (`Workspace::go_to`: Ctrl+K, and Add in a stacked dock's
+  switcher).
+
+New is a name, the common kinds as tiles (the manifest's `common`), a file to import, and More kinds: every
+kind, each before the workspace's templates of it, the games and the kinds to test with under headings of their
+own, and a field to find one. A kind an update loses has a mark (`LOST`), and no heading. Search
+is one field and one list. With nothing typed it lists what was shown lately, or the newest of the types
+taken, or of the one picked in the row of kinds; typed, the names and the
 names of the folders over them (the `blocks.search` watch, projects/be3/guides/blocks/host.md, Search), then
-what says it, then what may be made of that name. A `BlockFilter` says which types answer and
-where it opens; one with `recent` goes to a block instead of putting one somewhere, and lists
-those first (`Workspace::go_to`: Ctrl+K, and Add in a stacked dock's switcher). After a touch
+what says it, then up to three kinds so called and New with the name typed (for a `Put` before the names).
+Each panel opened from another is a page over it, which Back leads out of (`Pick::before`). After a touch
 or on a phone the view sits on the bottom edge and the picker draws itself as
-a sheet. Asked for from a sheet that is closing (a menu's row), that one stands where it is, and
+a sheet, New as high as what it offers. Asked for from a sheet that is closing (a menu's row), that one stands where it is, and
 shuts out what it covers, until the picker reports a size, which it does as its own sheet shows; the
 picker is told how high it stands (`ChildPlacement::stands`) and goes on from there. A popover is
 closed as its page goes out of sight, as when what was picked opens over it on a phone: the page
