@@ -1,7 +1,7 @@
 use super::*;
 
 const GRIP: &str = "#dock.window.grip.block.2";
-const PANE: &str = "Pane \"Files\"";
+const PANE: &str = "#workspace.files";
 
 fn super_drag(host: &mut HostTest, from: (f32, f32), by: (f32, f32)) {
     let at = |step: f32| format!("{},{}", from.0 + by.0 * step, from.1 + by.1 * step);

@@ -33,9 +33,8 @@ fn going_to_a_file_opens_from_wherever_the_focus_is_on_the_desktop() {
 
     // The other session is the workspace app's as well, and its key is its own.
     new_session(&mut host);
-    host.wait("Heading \"No file open\"");
+    host.wait("Tab \"My files\" selected");
     go_to(&mut host, "kept");
-    host.gone("Heading \"No file open\"");
     assert_eq!(host.count("Tab \"kept\""), 2, "each session has the text");
     go_to(&mut host, "canvas");
     assert_eq!(host.count("Tab \"Canvas\""), 2, "opened from the text");

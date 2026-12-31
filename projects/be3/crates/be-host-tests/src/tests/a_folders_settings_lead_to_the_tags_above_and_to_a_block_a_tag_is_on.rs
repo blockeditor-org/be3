@@ -7,8 +7,7 @@ fn a_folders_settings_lead_to_the_tags_above_and_to_a_block_a_tag_is_on() {
     let mut host = HostTest::start(Options::default());
     goes_into(&mut host, "My files");
     makes_a_folder(&mut host, "Outer");
-    start_adding_to_my_files(&mut host, "Text");
-    host.key("Enter");
+    adds(&mut host, "My files", "Text");
     opens_from_its_menu(
         &mut host,
         "Text",

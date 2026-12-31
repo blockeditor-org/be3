@@ -194,6 +194,7 @@ mod a_dock_dialog_hangs_from_its_parents_tab_and_hides_with_it;
 mod a_dock_dialog_is_never_a_tab;
 mod a_dock_dialog_over_a_hidden_tab_is_built_when_the_tab_is_shown;
 mod a_dock_document_opened_in_place_keeps_its_tab_and_rebuilds_only_for_another_document;
+mod a_dock_has_one_first_page_at_most;
 mod a_dock_inside_a_dock_tab_joins_it_as_a_locked_group;
 mod a_dock_kept_hidden_lets_its_tab_go_and_joins_again_when_shown;
 mod a_dock_of_a_stage_a_chrome_pane_and_titles_builds_what_its_long_form_does;
@@ -211,6 +212,7 @@ mod a_dock_that_joins_a_tab_takes_the_keyboard_it_was_given_and_leaves_it_as_it_
 mod a_dock_window_is_one_plate_with_its_shown_tab;
 mod a_dock_window_lays_its_tab_out_at_the_windows_size_from_the_first_layout;
 mod a_dock_windows_close_button_fills_the_corner_of_its_bar;
+mod a_dock_with_no_first_page_keeps_its_panes_beside_each_other_as_it_narrows;
 mod a_dock_with_no_tabs_shows_the_view_it_was_given_for_nothing_open;
 mod a_docked_pane_lays_its_content_edge_to_edge;
 mod a_document_carried_out_of_a_tab_of_two_leaves_the_other_its_whole_page;
@@ -315,6 +317,7 @@ mod a_finger_swiping_along_a_tab_bar_moves_no_tab;
 mod a_finger_that_scrolls_a_text_gives_it_no_focus_and_opens_no_keyboard;
 mod a_finger_that_strays_lifts_only_what_it_is_already_held_by;
 mod a_finger_that_twitches_back_as_it_lifts_still_swipes_and_one_that_throws_back_does_not;
+mod a_first_page_stands_beside_the_panes_or_over_them_or_beneath_its_tab_by_the_docks_width;
 mod a_fitted_sheet_taller_than_half_the_screen_opens_at_the_middle_and_rises_before_it_scrolls;
 mod a_fitted_window_of_its_own_asks_its_host_for_the_size_it_measured;
 mod a_fixed_child_that_shrinks_gives_way_inside_a_shrinking_row;
@@ -557,6 +560,7 @@ mod a_number_input_reports_what_was_typed_within_its_range;
 mod a_number_input_shows_its_value_to_the_decimals_asked;
 mod a_paced_host_goes_on_while_its_window_is_minimised;
 mod a_page_a_carry_uncovers_keeps_the_size_of_the_one_over_it;
+mod a_page_beside_the_panes_with_the_keyboard_gives_it_to_the_page_as_the_dock_narrows;
 mod a_page_carried_with_the_keyboard_in_it_and_put_back_has_it_again;
 mod a_page_gone_back_from_before_a_restart_closes_as_it_is_declared_again;
 mod a_page_gone_back_from_closes_however_late_and_one_back_leaves_open_stands_beside;
@@ -564,6 +568,7 @@ mod a_page_gone_back_from_closes_whatever_is_pressed_as_it_slides_away;
 mod a_page_gone_back_from_closes_with_its_tab_and_stands_beside_once_it_is_to_stay;
 mod a_page_hidden_before_a_carry_keeps_its_size_at_each_place_it_passes;
 mod a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back;
+mod a_page_laid_over_the_panes_closes_as_something_opens_or_it_is_left;
 mod a_page_not_whole_once_it_slid_in_says_that_it_loads_until_it_is;
 mod a_page_on_its_way_out_hears_no_key_but_escape;
 mod a_page_on_its_way_out_is_not_pressed_nor_read;
@@ -1725,6 +1730,7 @@ mod what_a_pane_still_shows_follows_its_size;
 mod what_an_editor_drags_lands_among_the_tabs_as_the_one_it_is_or_opens;
 mod what_an_invisible_frame_holds_is_no_overflow;
 mod what_grows_in_a_canvas_seen_small_is_painted_to_its_edge;
+mod what_is_carried_out_of_a_page_laid_over_the_panes_drops_on_the_page_beneath;
 mod what_is_chosen_in_a_menu_page_leaves_it_up_as_the_sheet_goes;
 mod what_is_copied_of_a_secret_text_is_marked_so;
 mod what_is_moved_into_full_view_is_not_cut_off;
@@ -3761,13 +3767,17 @@ use crate::EffectPane;
 use crate::LayerLevel;
 use crate::NodeId;
 use crate::dock::DockGroup;
+use crate::dock::DockLiftedTab;
 use crate::dock::DockSplit;
 use crate::dock::DockingLayout;
 use crate::dock::Side;
+use crate::dock::SplitSize;
 use crate::dock::TabId;
 use crate::dock::dock_opening;
 use crate::dock::{DockDialog, DockPane, DockTab};
+use crate::drag::{DragPoint, Driver};
 use crate::native::Document;
+use crate::native::with_reactive_scope;
 use crate::primitives::{Backdrop, Interactive};
 use crate::styled::Fullscreen;
 use crate::unstyled::ScrollOverscrollHandle;
@@ -3778,6 +3788,7 @@ use be_lib_glass_look::{GlassLook, GlassSide, NAME, ONLY};
 use be_lib_window_system::app::SafeArea;
 use beui::WHEEL_LATCH_TIMEOUT;
 use beui::input::{BackEdge, BackGesture};
+use beui::unstyled::drag_board;
 
 fn nested() -> Document {
     build_node(move || {
@@ -5733,5 +5744,156 @@ impl Harness {
             }
         }
         panic!("`{test_id}` slides out");
+    }
+}
+
+const HOME: u64 = 1;
+const PLACES: u64 = 2;
+const DOCUMENT: u64 = 3;
+const FOLDER: u64 = 4;
+const WIDE: Vec2 = Vec2::new(1100.0, 600.0);
+const MEDIUM: Vec2 = Vec2::new(820.0, 600.0);
+const NARROW: Vec2 = Vec2::new(400.0, 600.0);
+const BUTTON: &str = "dock.main.beside";
+struct Beside {
+    harness: Harness,
+    layout: DockingLayout<u64>,
+    host: dock_host::styled::DockHostLayout,
+    lifted: Signal<Vec<u64>>,
+    folders: Signal<Vec<u64>>,
+    built: Signal<Vec<u64>>,
+    _root: crate::reactive::RootScope,
+}
+fn first_page_or_panel(id: u64, built: Signal<Vec<u64>>) -> NodeId {
+    built.update(|built| built.push(id));
+    view! {
+        <List spacing=0.0 @test_id={format!("page.{id}")}>
+            <TextInput
+                @test_id={format!("field.{id}")}
+                value={create_signal(String::new())}
+                label="Field"
+            />
+            <ListItem grow=1.0>
+                <Scroll>
+                    <Frame height=2000.0 @test_id={format!("rows.{id}")} />
+                </Scroll>
+            </ListItem>
+        </List>
+    }
+}
+fn beside(size: Vec2) -> Beside {
+    let root = crate::reactive::RootScope::new();
+    let folders = create_signal(Vec::<u64>::new());
+    let built = create_signal(Vec::<u64>::new());
+    let lifted = create_signal(Vec::<u64>::new());
+    let host = dock_host::styled::DockHostLayout::new();
+    let layout = DockingLayout::<u64>::new();
+    let document = build_node(move || {
+        view! {
+            <dock_host::styled::DockHost layout=host>
+                <dock::Docking layout>
+                    <ForEach value={lifted}>|id: u64|
+                        <DockLiftedTab
+                            id
+                            lifted={id}
+                            title="Lifted"
+                            on_open={move || folders.set(vec![id])}
+                        />
+                    </ForEach>
+                    <DockSplit id="split" size={SplitSize::First(260.0)}>
+                        <DockPane id="home" locked=true first_page_of={dock::DockId::of(&PLACES)}>
+                            <DockTab id=HOME title="Files">
+                                {first_page_or_panel(HOME, built)}
+                            </DockTab>
+                        </DockPane>
+                        <DockPane id="main" locked=true>
+                            <DockTab id=PLACES title="My files">
+                                {first_page_or_panel(PLACES, built)}
+                            </DockTab>
+                            <DockTab id=DOCUMENT title="Text">
+                                {first_page_or_panel(DOCUMENT, built)}
+                            </DockTab>
+                            <ForEach value={folders}>|id: u64|
+                                <DockTab
+                                    id
+                                    title="Plans"
+                                    opens_in={Some(dock::DockOpensIn::Over(dock::DockId::of(&PLACES)))}
+                                    on_close={move || folders.update(|open| open.retain(|other| *other != id))}
+                                >
+                                    {first_page_or_panel(id, built)}
+                                </DockTab>
+                            </ForEach>
+                        </DockPane>
+                    </DockSplit>
+                </dock::Docking>
+            </dock_host::styled::DockHost>
+        }
+    });
+    let mut harness = Harness::sized(document, size);
+    harness.settle();
+    Beside {
+        harness,
+        layout,
+        host,
+        lifted,
+        folders,
+        built,
+        _root: root,
+    }
+}
+impl Beside {
+    fn sized(&mut self, size: Vec2) {
+        self.harness.resize(size);
+        self.harness.settle();
+    }
+
+    fn shows(&mut self, tab: u64) {
+        self.layout.show(&tab);
+        self.harness.settle();
+    }
+
+    fn press(&mut self, id: &str) {
+        let at = self.harness.center(self.harness.find(id));
+        self.harness.click(at);
+        self.harness.settle();
+    }
+
+    /// The pages drawn, from the left, and how far that is.
+    fn pages(&self) -> Vec<(u64, f32)> {
+        let document = self.harness.document();
+        let place = |id: u64| {
+            let node = document.find_test_id(&format!("page.{id}"))?;
+            Some((id, document.node_rect(node)?.left().round()))
+        };
+        (HOME..=FOLDER).filter_map(place).collect()
+    }
+
+    fn rows(&self, id: u64) -> f32 {
+        let rows = self.harness.find(&format!("rows.{id}"));
+        self.harness.rect(rows).top()
+    }
+
+    fn typed(&self) -> bool {
+        let nodes = self.harness.accessible();
+        nodes.iter().any(|node| node.value() == Some("typed"))
+    }
+
+    fn has_focus(&self, id: u64) -> bool {
+        let document = self.harness.document();
+        let page = document.find_test_id(&format!("page.{id}"));
+        page.is_some_and(|page| document.focus_ancestry().contains(&page))
+    }
+
+    fn has_button(&self) -> bool {
+        self.harness.document().find_test_id(BUTTON).is_some()
+    }
+
+    fn goes_into_a_folder(&mut self) {
+        self.folders.set(vec![FOLDER]);
+        self.harness.settle();
+    }
+
+    fn ids(&self) -> Vec<u64> {
+        self.pages().into_iter().map(|(id, _)| id).collect()
     }
 }

@@ -37,6 +37,7 @@ fn pane() -> DockTreeNode {
         empty: None,
         bare: false,
         hide_empty_bar: false,
+        first_page_of: None,
     };
     node(
         "pane",
@@ -275,6 +276,7 @@ mod a_tab_two_levels_down_is_its_owners_view;
 mod a_tabs_picture_is_sent_once_and_named_after;
 mod an_app_the_host_and_the_root_changing_a_tree_at_random_come_to_the_same_one;
 mod an_edit_that_is_no_tree_is_refused_and_told_once;
+mod an_editor_shows_while_only_a_dock_joined_in_its_own_does;
 mod messages_about_another_apps_instances_are_ignored;
 mod moving_a_window_tells_the_apps_docked_in_it_nothing;
 mod the_outermost_instances_dock_is_hosted_by_whoever_holds_the_docks;

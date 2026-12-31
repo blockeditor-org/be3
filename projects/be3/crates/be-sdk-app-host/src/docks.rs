@@ -538,11 +538,18 @@ impl Docks {
         self.docked.contains(&instance)
     }
 
-    /// Whether a tab of `instance`'s own dock shows, or without one the tab it is docked in, though
-    /// it may have no room yet, as in a pane that opens.
+    /// Whether a tab of `instance`'s own dock shows, or one of a dock joined in it, which may stand
+    /// for all that shows of it. Without a dock, whether the tab it is docked in does, though it may
+    /// have no room yet, as in a pane that opens.
     pub fn shown(&self, instance: EditorInstanceId) -> bool {
         match self.hosted.get(&instance) {
-            Some(hosted) => !hosted.visible.is_empty(),
+            Some(hosted) => {
+                let children = self.children.get(&instance).into_iter().flatten();
+                let mut within =
+                    children.filter_map(|(child, _)| self.instance_of(instance, *child));
+                !hosted.visible.is_empty()
+                    || within.any(|child| self.joined(child) && self.shown(child))
+            }
             None => (self.placer_of(instance))
                 .is_some_and(|(placer, _, record)| self.shows_tab(placer, record.tab)),
         }

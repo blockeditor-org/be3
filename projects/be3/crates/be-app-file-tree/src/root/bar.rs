@@ -10,18 +10,18 @@ use be_sdk_beui::beui::{Direction, Key, KeyPhase, NodeId};
 use be_sdk_beui::{
     AccountRole, BlockParent, EditorExt, LiveExt, PickAnchor, SettingsExt, be_block,
 };
-use beui::Align;
+use beui::{Align, Overflow};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
 use super::menu::{RowTools, open_settings};
 use super::rows::{Row, RowKey};
-use super::ui::new_workspace;
+use super::ui::{PADDING, new_workspace};
 
 /// Adds to its frame's menu what is done in the page as a whole: New into its container (at the top
 /// of the files, into My files), and how the container lists what it holds and what is done to it, or
-/// at the top a new workspace and which of the trees it is.
-pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
+/// at the top a new workspace and which of the trees it is. Answers what it adds.
+pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) -> Memo<Vec<MenuNode>> {
     let RowTools { editor, tree, .. } = tools;
     let place = create_memo(move || {
         let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
@@ -49,16 +49,14 @@ pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
     let role = editor.role().signal();
     let maker = create_memo(move || role.get() != Some(AccountRole::Guest));
     if tree.root().is_some() {
-        create_effect(move || {
-            let mut items: Vec<MenuNode> = maker
-                .get()
-                .then(|| MenuNode::action(&new))
-                .into_iter()
-                .collect();
+        let menu = create_memo(move || {
+            let made = maker.get().then(|| MenuNode::action(&new));
+            let mut items = Vec::from_iter(made);
             items.extend(container_menu(tools, place));
-            add_to_menu(items);
+            items
         });
-        return;
+        create_effect(move || add_to_menu(menu.get()));
+        return menu;
     }
     let workspace = Action::new("file-tree.new-workspace", "New workspace", move || {
         query.set(String::new());
@@ -66,13 +64,15 @@ pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
     })
     .glyph(ICON_BOXES)
     .register();
-    create_effect(move || {
+    let menu = create_memo(move || {
         let made = maker.get().then_some([&new, &workspace]);
         let made = made.into_iter().flatten().map(MenuNode::action);
         // Its rows are of many containers, each listed in an order of its own.
         let view = shown_as(tools.arrangements, editor.block_id(), &Display::TREES);
-        add_to_menu(made.chain([view_menu(view)]).collect());
+        made.chain([view_menu(view)]).collect()
     });
+    create_effect(move || add_to_menu(menu.get()));
+    menu
 }
 
 /// How the container `row` lists its children, its settings and Delete.
@@ -154,6 +154,26 @@ fn sorted_by(arrangements: Arrangements, id: Uuid) -> impl Iterator<Item = MenuN
 /// The View menu, which holds `choices`.
 fn view_menu(choices: impl Iterator<Item = MenuNode>) -> MenuNode {
     MenuNode::submenu("file-tree.view", "View", ICON_EYE, choices.collect())
+}
+
+/// What the files start with as the sidebar: their name, and what is done in them (`page_menu`).
+#[component]
+pub(crate) fn SidebarHead(menu: Memo<Vec<MenuNode>>) -> NodeId {
+    view! {
+        <Frame padding={Padding::ZERO.left(PADDING)}>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                <ListItem grow=1.0>
+                    <Text style=TextStyle::HEADING overflow=Overflow::Ellipsis>"Files"</Text>
+                </ListItem>
+                <Toolbar
+                    label="Files tools"
+                    actions={menu}
+                    room=ToolbarRoom::Narrow
+                    test_prefix="file-tree.tools"
+                />
+            </List>
+        </Frame>
+    }
 }
 
 /// What a page starts with: its filter and, at the top of the files, the account, in reach at once.

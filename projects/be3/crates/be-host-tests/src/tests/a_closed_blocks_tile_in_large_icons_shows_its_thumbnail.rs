@@ -71,20 +71,20 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     for (shown_anew, drawn) in [(false, None), (true, Some(((0.1, 0.7), (0.3, 0.9))))] {
         host.double_click("ListBoxOption \"Canvas\"");
         host.wait("#infinite-canvas.canvas");
+        if let Some((from, to)) = drawn {
+            host.click("#infinite-canvas.dock.tool.Rectangle");
+            host.run(&["drag", &at(from), &at(to)]);
+        }
+        host.click("Tab \"My files\"");
         if shown_anew {
             for view in ["compact-tree", "large-icons"] {
                 files_arranged(&mut host, &format!("display.{view}"));
                 host.run(&["settle"]);
             }
         }
-        if let Some((from, to)) = drawn {
-            host.click("#infinite-canvas.dock.tool.Rectangle");
-            host.run(&["drag", &at(from), &at(to)]);
-        }
         host.run(&["settle"]);
         assert_eq!(canvases(&mut host), 2, "the tab's editor and the tile's");
         host.click("Button \"Close tab\"");
-        host.gone("#infinite-canvas.canvas");
         host.run(&["settle"]);
         host.run(&["settle"]);
         assert_eq!(
@@ -99,11 +99,11 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     // Closed while the tile, shown anew, is still opening its editor.
     host.double_click("ListBoxOption \"Canvas\"");
     host.wait("#infinite-canvas.canvas");
+    host.click("Tab \"My files\"");
     files_arranged(&mut host, "display.compact-tree");
     let icons = files_view(&mut host, "display.large-icons");
     host.run(&["--no-settle", "click", &icons]);
     host.run(&["--no-settle", "click", "Button \"Close tab\""]);
-    host.gone("#infinite-canvas.canvas");
     host.run(&["settle"]);
     host.run(&["settle"]);
     assert_eq!(canvases(&mut host), 0, "nor for one still opening then");
