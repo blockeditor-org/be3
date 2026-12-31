@@ -39,6 +39,9 @@ messages than these and what `./scripts/factory` prints.
 - Run one build or test command at a time, in one worktree: two at once run out of the machine's memory,
   and on the build server each takes a share of its slots from the others
   (projects/monorepo/guides/build_server.md).
+- `buck-out` grows to tens of GB over the days. When the disk is nearly full ("No space left on device", a bus
+  error while linking), stop the build, run `./scripts/buck clean --stale=12h`, or all of `./scripts/buck clean`
+  if that frees too little, and go on. It is only your own machine's: nobody need be asked.
 - Remove the step the task finishes from its plan in projects/be3/plans/, in the same branch, and fix the
   `Depends on:` lines that named it. Don't write other plan items; put them in the report.
 - Review for simplicity as you go: remove more code than you add where you can, and when an API
