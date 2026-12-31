@@ -53,9 +53,7 @@ struct Checkout
   4 root
   5 clean
   6 conflicts
-  7 apart
-  8 written
-  9 writing
+  7 written
 
 struct CheckoutConflict
   1 block
@@ -97,6 +95,7 @@ struct View
   2 working
   3 branch
 
-struct Writing
-  1 over
-  2 since
+struct Written
+  1 turn
+  2 over
+  3 since

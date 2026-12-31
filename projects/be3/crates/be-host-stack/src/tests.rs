@@ -11,6 +11,13 @@ use crate::calls::*;
 use crate::search::Searching;
 use be_block_client::Event;
 
+/// A folder of its own, as each file beside the tests is taken for one (`run_apart`).
+mod walk {
+    use super::*;
+
+    pub(super) mod branches;
+}
+
 mod a_batch_given_back_waits_for_its_index_to_move_on_or_a_growing_delay;
 mod a_batch_on_an_index_head_the_server_let_go_is_written_on_the_newer_one;
 mod a_batch_whose_index_head_keeps_moving_is_given_back_after_a_few_tries;
@@ -69,6 +76,7 @@ mod a_blocks_members_are_named_by_their_contact_cards_and_others_by_the_server_u
 mod a_branch_is_combined_into_another;
 mod a_branch_is_made_and_combined_offline;
 mod a_branch_moved_elsewhere_while_offline_keeps_both_changes;
+mod a_branch_not_on_this_device_is_not_shown_offline_and_holds_up_nothing;
 mod a_branch_reads_as_it_was_left_whatever_was_done_on_the_others;
 mod a_branch_two_merges_resolved_differently_keeps_both_resolutions;
 mod a_catch_up_indexes_a_block_moved_elsewhere_where_it_is_now;
@@ -190,6 +198,7 @@ mod a_member_that_handshakes_again_is_admitted_again_and_goes_when_banned;
 mod a_merge_conflict_shows_both_versions_and_keeps_the_one_chosen;
 mod a_merge_of_an_open_block_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass;
 mod a_message_written_after_a_late_join_is_cut_off_shows_as_sending;
+mod a_move_another_device_left_half_done_is_finished_here;
 mod a_move_of_one_chats_read_place_recounts_that_chat_alone;
 mod a_move_taken_back_just_before_a_crash_stays_taken_back;
 mod a_move_that_is_refused_indexes_nothing;
@@ -198,6 +207,7 @@ mod a_new_branch_takes_the_change_along_and_undoing_it_loses_none;
 mod a_new_device_gets_the_identity_secret_by_typing_its_code_on_an_open_one;
 mod a_new_name_stays_shown_until_the_server_answers;
 mod a_note_made_and_deleted_before_a_kill_is_deleted_after_it;
+mod a_note_moved_out_as_a_move_is_cut_off_does_not_stop_it_for_good;
 mod a_note_restored_once_its_folder_may_be_edited_again_is_found_before_it_is_sent;
 mod a_note_typed_in_while_its_move_waits_is_indexed_only_where_the_server_has_it;
 mod a_note_written_outside_its_session_is_taken_as_written;
@@ -427,6 +437,7 @@ mod what_is_written_offline_is_found_by_search;
 mod what_keeps_edits_back_for_two_reasons_is_told_once_of_each;
 mod what_only_its_owner_reads_is_not_copied;
 mod what_only_moves_how_much_is_left_to_save_is_told_from_what_the_page_shows;
+mod what_two_devices_do_on_branches_apart_is_all_there;
 mod what_waits_behind_a_silent_server_as_the_stack_stops_is_kept_in_order;
 mod what_waits_behind_an_import_as_the_stack_stops_is_kept;
 mod what_waits_is_written_as_the_app_goes_away_whatever_the_worker_waits_for;
@@ -1344,7 +1355,7 @@ fn version_status(shared: &Shared, block: Uuid) -> Option<&be_sdk_api::VersionSt
 
 fn settled(shared: &Shared, block: Uuid) -> bool {
     version_status(shared, block).is_some_and(|status| !status.busy)
-        && checkout_state(shared, block).is_none_or(|state| state.writing.is_none())
+        && checkout_state(shared, block).is_none_or(|state| !state.unwritten())
 }
 
 fn checkout_state(shared: &Shared, block: Uuid) -> Option<be_block_repository::Checkout> {

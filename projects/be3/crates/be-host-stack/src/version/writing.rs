@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_block_client::{ClientError, Saved, Write};
 use be_block_commit::CommitId;
-use be_block_content::{BlockMetadata, Entries, be_block_model::BlockRef};
+use be_block_content::{BlockMetadata, ChildChange, Entries, be_block_model::BlockRef};
 use be_block_graph::BlockParent;
 use be_block_repository::{Checkout, CheckoutConflict, ConflictKind, masked, scope_mask};
 use be_block_store::{Descent, MergeBase, MergeBaseWalk};
@@ -16,15 +16,15 @@ use be_sdk_api::BlockIdRole;
 use uuid::Uuid;
 
 use super::{
-    Context, MERGE_BASE_DEPTH, create, failed, head_here, put_summary, scope, set_parent, settle,
-    stored, tagged, with_graph,
+    Context, MERGE_BASE_DEPTH, create, failed, head_here, put_summary, relist, scope, set_parent,
+    settle, stored, tagged, takes, with_graph,
 };
 
 /// What a block is to hold.
-struct Wanted<'a> {
+struct Wanted {
     manifest: Option<Manifest>,
     references: Vec<Uuid>,
-    metadata: &'a BlockMetadata,
+    metadata: BlockMetadata,
 }
 
 /// What a block may read as before it is written.
@@ -47,6 +47,14 @@ struct Content {
 }
 
 impl Content {
+    async fn of(context: &Context<'_>, block: Uuid, told: &Manifest) -> Result<Self, String> {
+        let own = context.peer.sealed_for(block, told.clone()).await;
+        Ok(Self {
+            told: told.clone(),
+            own: own.map_err(failed)?,
+        })
+    }
+
     fn is(&self, held: &Manifest) -> bool {
         *held == self.told || *held == self.own
     }
@@ -96,6 +104,7 @@ pub(super) async fn write_blocks(
         .collect();
     let real_of = |local: Uuid| real.get(&local).copied().unwrap_or(local);
     let mut heads = BTreeMap::new();
+    let mut writes = Vec::new();
     for local in placement_order(target) {
         let entry = &target.entries[&local];
         let block = real_of(local);
@@ -109,9 +118,10 @@ pub(super) async fn write_blocks(
             contents: Vec::new(),
             since,
         };
-        if over.entries.is_empty() {
+        if !here.contains_key(&local) {
+            // One deleted or moved out as the blocks are written comes back too.
             create(context, block, entry.content_type, parent, metadata.clone()).await?;
-        } else {
+        } else if !over.entries.is_empty() {
             let at = with_graph(context.shared, |graph| graph.get(block)?.parent);
             let placed = over.entries.iter().map(|entry| match entry.parent {
                 Some(parent) => BlockParent::Block(
@@ -142,18 +152,62 @@ pub(super) async fn write_blocks(
         let wanted = Wanted {
             manifest: entry.content.clone(),
             references,
-            metadata: &metadata,
+            metadata,
         };
+        writes.push((block, wanted, over));
+    }
+    // What lists a block is written after it, so nobody finds it there still empty.
+    for (block, wanted, over) in writes.into_iter().rev() {
         if let Some(head) = write_block(context, block, wanted, over).await? {
             heads.insert(block, head);
         }
     }
-    for (local, block) in &here {
-        if !target.entries.contains_key(local) {
-            set_parent(context, *block, BlockParent::Detached).await?;
+    let mut leaving = here;
+    leaving.retain(|local, _| !target.entries.contains_key(local));
+    if !leaving.is_empty() {
+        context.replicas.seal_all().await;
+    }
+    for (local, block) in &leaving {
+        let entries = over.iter().filter_map(|tree| tree.entries.get(local));
+        let mut parent = BlockParent::Detached;
+        if edited(context, state, *block, entries.collect()).await? {
+            // What someone typed since stays, as an added block, where the root can list it.
+            let root = BlockParent::Block(target.root.map_or(checkout, real_of));
+            let listing = ChildChange::Add(*block);
+            if takes(context, root, listing).await.is_ok() {
+                relist(context, root, listing).await?;
+                parent = root;
+            }
         }
+        set_parent(context, *block, parent).await?;
     }
     Ok((heads, real))
+}
+
+/// Whether `block` was edited since it read as one of `entries`.
+async fn edited(
+    context: &Context<'_>,
+    state: &Checkout,
+    block: Uuid,
+    entries: Vec<&Entry>,
+) -> Result<bool, String> {
+    let head = match context.peer.pending_commits(block).last() {
+        Some(unsent) => Some(*unsent),
+        None => head_here(context.peer, block).await?,
+    };
+    let Some(head) = head.filter(|head| state.clean.get(&block) != Some(head)) else {
+        return Ok(false);
+    };
+    let held = context.peer.load_head(block, head).await.map_err(failed)?;
+    for content in entries.iter().filter_map(|entry| entry.content.as_ref()) {
+        if Content::of(context, block, content)
+            .await?
+            .is(&held.manifest)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn placement_order(tree: &Tree) -> Vec<Uuid> {
@@ -176,17 +230,11 @@ fn placement_order(tree: &Tree) -> Vec<Uuid> {
 async fn write_block(
     context: &mut Context<'_>,
     block: Uuid,
-    wanted: Wanted<'_>,
+    wanted: Wanted,
     mut over: Over<'_>,
 ) -> Result<Option<CommitId>, String> {
-    let peer = std::sync::Arc::clone(context.peer);
-    let content = async |told: &Manifest| {
-        let own = peer.sealed_for(block, told.clone()).await.map_err(failed)?;
-        let told = told.clone();
-        Ok::<_, String>(Content { told, own })
-    };
     let to = match &wanted.manifest {
-        Some(manifest) => Some(content(manifest).await?),
+        Some(manifest) => Some(Content::of(context, block, manifest).await?),
         None => None,
     };
     for told in over
@@ -194,7 +242,7 @@ async fn write_block(
         .iter()
         .filter_map(|entry| entry.content.as_ref())
     {
-        over.contents.push(content(told).await?);
+        over.contents.push(Content::of(context, block, told).await?);
     }
     let over = &over;
     let defined = |held: &Entries| defined(&wanted.metadata.defined, over, held);
@@ -550,7 +598,7 @@ async fn version_block(
         references: references
             .map(|of| real.get(of).copied().unwrap_or(*of))
             .collect(),
-        metadata: &metadata,
+        metadata,
     };
     let over = Over {
         entries: Vec::new(),
