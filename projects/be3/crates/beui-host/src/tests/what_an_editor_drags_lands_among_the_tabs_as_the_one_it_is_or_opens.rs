@@ -137,4 +137,66 @@ fn what_an_editor_drags_lands_among_the_tabs_as_the_one_it_is_or_opens() {
         !carries(&mut harness, 9, &[pos2(left, middle)]),
         "alone at its own edge it is where it is"
     );
+
+    // Along the row it is in, its own tab is carried, and there is no second one.
+    let tab = |harness: &mut Harness, key: u64| rect(harness, &format!("dock.tab.{key}"));
+    lifted.set(vec![(10, 2)]);
+    harness.settle();
+    let (first, second) = (tab(&mut harness, 1), tab(&mut harness, 2));
+    assert!(first.left() < second.left());
+    let carry = with_reactive_scope(harness.document_mut(), || {
+        let carry = host.carry_lifted(10).expect("the shell said which");
+        drag_board().lift(carry, point(second.center()))
+    });
+    assert!(carry.is_some());
+    for at in [second.center(), pos2(first.left() + 2.0, first.center().y)] {
+        with_reactive_scope(harness.document_mut(), || {
+            drag_board().track(point(at), &order)
+        });
+        harness.settle();
+    }
+    let (now, after) = (tab(&mut harness, 2), tab(&mut harness, 1));
+    assert_eq!(now.left(), first.left(), "it is where it would go");
+    assert_eq!(after.left() - now.right(), second.left() - first.right());
+    with_reactive_scope(harness.document_mut(), || {
+        drag_board().release(PointerId::Arriving, false, &order);
+    });
+    harness.settle();
+    assert_eq!(tab(&mut harness, 2), now, "and stays there");
+
+    // A tab of several documents that opens lands whole.
+    let mut arranged = layout.snapshot().state().clone();
+    let id = |key: u64| layout.tab_of(&key).expect("it is open");
+    let (third, onto) = (id(3), crate::dock::Entry::Tab(id(1)));
+    let (leaf, _) = arranged.locate(onto).expect("it is in a pane");
+    let within = crate::dock::DockDrop::Within {
+        leaf,
+        onto,
+        side: crate::dock::Side::Right,
+    };
+    arranged.drop_entry(crate::dock::Entry::Tab(third), within);
+    let keys = [1, 2, 3].map(|key| (key, id(key)));
+    let parts = crate::dock::DockingSnapshot::new(arranged, keys).parts();
+    let mut parts = parts.into_iter();
+    let part = parts.find(|part| part.keys().count() == 2);
+    let part = part.expect("the two are documents of one tab");
+    tabs.set(vec![2]);
+    lifted.set(vec![(11, 3)]);
+    harness.settle();
+    let whole = rect(&mut harness, "body.2");
+    assert!(carries(
+        &mut harness,
+        11,
+        &[pos2(whole.right() - 6.0, whole.center().y)]
+    ));
+    assert!(host.asks_for_a_tab());
+    layout.put_back(part);
+    tabs.set(vec![1, 3, 2]);
+    lifted.set(Vec::new());
+    harness.settle();
+    assert!(!host.asks_for_a_tab());
+    let (one, three) = (rect(&mut harness, "body.1"), rect(&mut harness, "body.3"));
+    let two = rect(&mut harness, "body.2");
+    assert!(two.right() < one.left() && one.right() < three.left());
+    assert_eq!(panes(), 2, "both are in the pane it was dropped beside");
 }

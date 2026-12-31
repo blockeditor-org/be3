@@ -14,7 +14,7 @@ use be_lib_ui_types::effect::EffectSlab;
 use be_lib_ui_types::{ScreenInputState, WatchedScreen};
 use be_root_desk::{Around, Desk};
 use be_sdk_api::ChildDocks;
-use be_sdk_api::shell_types::ActionOf;
+use be_sdk_api::shell_types::{ActionOf, DragEnd};
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, DockMessage,
     DockTabPath, DockUpdate, EditorInstanceId, HostTransform, Insets, Occluder, TopBar,
@@ -639,15 +639,19 @@ impl RootDock {
         })
     }
 
-    /// Lets go of what `opens_over` carries: whether it was `dropped` on a place of the dock's.
-    fn opens_no_more(&mut self, dropped: bool) -> bool {
+    /// Lets go of what `opens_over` carries: what became of it, `dropped` on a place of the dock's.
+    fn opens_no_more(&mut self, dropped: bool) -> DragEnd {
         let taken = dropped && self.takes_opening();
         if self.opening.take().is_some() {
             self.surface.enter(|| {
                 drag_board().release(PointerId::Arriving, !dropped, &order_of);
             });
         }
-        taken
+        match taken {
+            true if self.layout.asks_for_a_tab() => DragEnd::Opened,
+            true => DragEnd::Taken,
+            false => DragEnd::PutDown,
+        }
     }
 }
 
@@ -666,10 +670,10 @@ impl be_sdk_root::Opens for DockOpens {
             .is_some_and(|dock| dock.opens_over(lifted, at, modifiers))
     }
 
-    fn end(&self, dropped: bool) -> bool {
+    fn end(&self, dropped: bool) -> DragEnd {
         let mut dock = self.0.borrow_mut();
         dock.as_mut()
-            .is_some_and(|dock| dock.opens_no_more(dropped))
+            .map_or(DragEnd::PutDown, |dock| dock.opens_no_more(dropped))
     }
 }
 

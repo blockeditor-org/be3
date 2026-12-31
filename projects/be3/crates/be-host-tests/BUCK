@@ -86,6 +86,7 @@ APPS = {
     "a_field_tapped_in_a_program_opens_the_on_screen_keyboard": ["desktop"],
     "a_file_chosen_once_the_picker_closed_makes_no_block_nor_does_one_of_another_kind": ["image"],
     "a_file_dropped_on_a_zoomed_canvas_lands_where_it_was_dropped": ["image", "infinite-canvas"],
+    "a_file_flicked_to_the_edge_of_a_folders_page_opens_there_and_stays_where_it_is": [],
     "a_files_row_menu_escapes_the_files_where_drive_finds_it": ["example-block-debug", "text"],
     "a_fling_paints_only_the_strip_it_uncovers": ["text"],
     "a_folder_an_apps_dock_opens_over_another_goes_back_by_the_key_the_mouse_and_its_row": ["example-beui-gallery"],

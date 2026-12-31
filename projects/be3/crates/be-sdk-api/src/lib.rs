@@ -3202,6 +3202,19 @@ pub mod shell_types {
         pub dialog: ShellDialog,
     }
 
+    /// How the drag of what an editor dragged out of itself ended.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DragEnd {
+        /// Nothing took it.
+        PutDown,
+        /// An editor took it, or the root's dock moved the tab it is.
+        Taken,
+        /// The root's dock takes it as a tab, which it has the session open: that has no
+        /// need to hear that the drag ended.
+        Opened,
+    }
+
     /// Something that happened to an editor where the host shows it
     /// (`app-input.surface`).
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -3216,8 +3229,8 @@ pub mod shell_types {
         /// was dragged over it left without being dropped.
         Drag(Option<DragOver>),
         /// What the editor dragged out of itself (`shell-message.drag`) is carried
-        /// no more: an editor or the root took it (`taken`), or it was put down.
-        DragEnded { taken: bool },
+        /// no more.
+        DragEnded(DragEnd),
         /// The user asked to dismiss the dialog the editor is shown as: pressed
         /// Escape or back, or outside it. Sent only once the editor said it
         /// handles dismissal; it answers with `close-dialog`.
@@ -3727,6 +3740,17 @@ pub mod blocks {
         Tab,
     }
 
+    /// What becomes of a block that an editor drags as a tab, by its number (`drag-start.opens`).
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Lifted {
+        /// It was lifted, and may leave the editor: the shell says which tab it is, or would be
+        /// (`dock-declaration.lifted`).
+        As(u64),
+        /// It is carried no more, and the shell says so no more.
+        LetGo(u64),
+    }
+
     /// A block to open or show, through which block and with which editor
     /// when the request names them, and where in it when it names that.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -3743,9 +3767,8 @@ pub mod blocks {
         /// editor named, which is then shown whether or not it edits the
         /// block's type. None opens the block's document.
         pub page: Option<PagePlace>,
-        /// It is dragged out of the editor, numbered so (`drag-start.opens`): the shell
-        /// opens nothing yet, and says which tab it is, or would be (`dock-declaration.lifted`).
-        pub lifted: Option<u64>,
+        /// It is only dragged, and the shell opens nothing yet.
+        pub lifted: Option<Lifted>,
     }
 
     /// A block to show, asked for in `from`, a child the shell places itself,
@@ -5519,8 +5542,8 @@ pub use host_services::{
 };
 pub use shell_types::ChildStatus;
 pub use shell_types::{
-    ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DropAction,
-    EditorDescriptor, ExporterDescriptor, FitArea, PreviewImage, ShellDialog, Stopped,
+    ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DragEnd,
+    DropAction, EditorDescriptor, ExporterDescriptor, FitArea, PreviewImage, ShellDialog, Stopped,
     TemplateDescriptor, ViewChange, ViewTarget,
 };
 pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu};

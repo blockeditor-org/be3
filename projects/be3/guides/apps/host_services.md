@@ -95,14 +95,16 @@ Notes on particular calls:
   answers each drop with where it was put, where the label glides, or none,
   when it glides home. be-sdk answers none for a drop its editor did not take in
   the frame that heard it, and a drop its app never answers is let go of by the
-  next press. The source hears `drag-ended`, with whether an editor or the dock took it.
+  next press. The source hears `drag-ended`, with what took it, if anything did.
 - What an editor can open is dragged out as a tab too (`Carry::leaves_or_opens`), as a row of the
   files is: `drag-start.opens` numbers it, and the editor asks for it with that number
-  (`open-request.lifted`). The workspace opens nothing for that; its dock declares which tab it is, the
+  as it is lifted (`open-request.lifted`), so that a quick drop finds it known, and says once it is let go
+  of. The workspace opens nothing for that; its dock declares which tab it is, the
   one it has or the one it would be (`Workspace::lifted_tab`, `LiftedTab`). The root's dock takes it at
   the edge of a pane, in an empty one and in a row of tabs, before the views there hear of it
   (`be_sdk_root::Opens`, projects/be3/guides/beui/docking.md). The editor has no more to do with it once
-  it is dropped: the dock moves the tab, or has the workspace open it.
+  it is dropped: the dock moves the tab, or has the workspace open it. Held still where it has a place, it
+  shows that once the dock knows the tab (`Embedding::hear_opens`).
 - It ends with nothing dropped on Escape, once the source takes it back
   (its row went: `drag` with none), and when the source's app stops; a target
   that stops before it answers took nothing.

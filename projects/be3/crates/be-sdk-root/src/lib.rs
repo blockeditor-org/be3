@@ -113,7 +113,7 @@ use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, Masked, WindowRequests, inp
 use be_sdk_api::{
     ClipItem, DropAction, EditorInstanceId, Pos2 as ViewPos2,
     clipboard::{ClipFormat, StoredFile, StoredFiles},
-    shell_types::{DragOver, DragPointer, DragStart, SurfaceEvent},
+    shell_types::{DragEnd, DragOver, DragPointer, DragStart, SurfaceEvent},
 };
 use be_sdk_app_host::anchored::{Hung, dismissed_by_press};
 use be_sdk_app_host::pacing::just_after;
@@ -228,8 +228,8 @@ struct Carried {
     /// The editor's view it is over and where in it, and the layer showing it, which hears it
     /// (`surface-event.drag`).
     over: Option<(Over, ViewPos2)>,
-    /// Whether it is where `Opens` takes it, over no view then.
-    opens: bool,
+    /// Whether it is where `Opens` takes it, over no view then, and what that made of it.
+    opens: Option<DragEnd>,
     /// Whether it was dropped on what it is over.
     dropped: bool,
 }
@@ -241,8 +241,8 @@ pub trait Opens {
     /// takes it there.
     fn over(&self, lifted: u64, at: Pos2, modifiers: input::Modifiers) -> bool;
 
-    /// It is carried over it no more: whether it took it, if it was `dropped`.
-    fn end(&self, dropped: bool) -> bool;
+    /// It is carried over it no more: what became of it, if it was `dropped`.
+    fn end(&self, dropped: bool) -> DragEnd;
 }
 
 /// The accessibility tree of a window as its host was last told it (`Embedding::describe`).
@@ -1212,7 +1212,7 @@ impl Embedding {
                 tell_editor(
                     source.instance(),
                     editor,
-                    SurfaceEvent::DragEnded { taken: false },
+                    SurfaceEvent::DragEnded(DragEnd::PutDown),
                 );
                 continue;
             };
@@ -1231,7 +1231,7 @@ impl Embedding {
                 },
                 over: None,
                 dropped: false,
-                opens: false,
+                opens: None,
             });
         }
         delivered
@@ -1240,6 +1240,19 @@ impl Embedding {
     /// Has `opens` open what an editor drags out of itself.
     pub fn open_by(&mut self, opens: std::rc::Rc<dyn Opens>) {
         self.opens = Some(opens);
+    }
+
+    /// The session said more of what `opens` takes: what an editor drags out of itself is heard once
+    /// more where it is held, which may be a place for it only now.
+    pub fn hear_opens(&mut self) {
+        let asks = self.carried.as_ref().is_some_and(|carried| {
+            matches!(&carried.from, Origin::Editor { start, .. } if start.opens.is_some())
+                && carried.opens.is_none()
+        });
+        if asks {
+            self.windows.hear_held();
+            self.carry();
+        }
     }
 
     /// Whether what is carried would be taken where `dragged` has it. The editor it is from keeps it
@@ -1268,7 +1281,7 @@ impl Embedding {
             opens.end(false);
         }
         if let Some(carried) = &mut self.carried {
-            carried.opens = false;
+            carried.opens = None;
         }
     }
 
@@ -1363,9 +1376,10 @@ impl Embedding {
                 self.opens_nowhere();
             } else if let Some(carried) = &mut self.carried {
                 carried.leave();
-                carried.opens = true;
                 let opens = self.opens.as_ref().filter(|_| dropped);
-                carried.dropped = opens.is_some_and(|opens| opens.end(true));
+                let end = opens.map_or(DragEnd::PutDown, |opens| opens.end(true));
+                carried.opens = Some(end);
+                carried.dropped = end != DragEnd::PutDown;
                 continue;
             }
             let at_view = match blocked {
@@ -1510,6 +1524,7 @@ impl Embedding {
                 ..
             } => (source.instance(), editor, home, answer),
         };
+        let opened = carried.opens.filter(|_| carried.dropped);
         let put = match (&carried.over, answer) {
             (Some((over, _)), None) if self.runs(&over.app) => {
                 self.carried = Some(carried);
@@ -1520,7 +1535,7 @@ impl Embedding {
                 self.in_window(&over.app, over.editor, over.view, put)
                     .unwrap_or(Rect::from_min_size(carried.at, Vec2::ZERO)),
             ),
-            (None, _) if carried.opens && carried.dropped => {
+            (None, _) if opened.is_some() => {
                 Some(Rect::from_min_size(carried.at, Vec2::ZERO))
             }
             _ => None,
@@ -1529,8 +1544,11 @@ impl Embedding {
         if let Some((over, _)) = &carried.over {
             over.unheard.left();
         }
-        let taken = put.is_some();
-        tell_editor(source, editor, SurfaceEvent::DragEnded { taken });
+        let end = opened.unwrap_or(match put {
+            Some(_) => DragEnd::Taken,
+            None => DragEnd::PutDown,
+        });
+        tell_editor(source, editor, SurfaceEvent::DragEnded(end));
         self.landed = Some(Landed {
             from: carried.at,
             to: put.unwrap_or(home),
@@ -1592,7 +1610,7 @@ impl Embedding {
                 at: Pos2::ZERO,
                 over: None,
                 dropped: false,
-                opens: false,
+                opens: None,
             });
             self.windows.carry_in(window);
         }
@@ -2165,7 +2183,7 @@ impl Embedding {
                     .any(|layer| layer.id == over.layer)
                     && over.app.said(over.editor, |said| said.accepts_drag)
             });
-            taken || carried.opens && window.is_none()
+            taken || carried.opens.is_some() && window.is_none()
         });
         if accepted {
             requests.cursor = CursorIcon::Alias;

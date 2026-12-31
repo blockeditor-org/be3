@@ -17,7 +17,7 @@ use be_sdk_beui::{
     HostWindowId, Loaded, TopBar,
 };
 use be_sdk_shell::{
-    BlockTab, ClosedTab, FilesTab, LiftedTab, PanelStatus, PanelWindow, ProgramTab, ProgramWindow,
+    BlockTab, ClosedTab, FilesTab, LiftedOpen, LiftedTab, PanelStatus, PanelWindow, ProgramTab, ProgramWindow,
     UnshownWindows, WindowDialog, Workspace, WorkspaceDialogs,
 };
 use beui::{Key, KeyAt};
@@ -203,8 +203,8 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
                         <ForEach value={closed}>|view: Uuid|
                             <ClosedTab workspace view />
                         </ForEach>
-                        <ForEach value={lifted}>|number: u64|
-                            <LiftedTab workspace number />
+                        <ForEach value={lifted}>|lifted: LiftedOpen|
+                            <LiftedTab workspace lifted />
                         </ForEach>
                         <ForEach value={panels}>|panel: HostPanel|
                             <PanelWindow workspace panel />

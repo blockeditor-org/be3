@@ -32,5 +32,6 @@ fn recent_unfolds_the_rest_of_the_tabs_kept_in_place() {
         panic!("the shell hears of it: {opens:?}");
     };
     assert_eq!((open.block_id, open.via), (view, Some(SHELL)));
-    assert!(open.lifted.is_some() && open.lifted == start.opens);
+    let lifted = start.opens.map(be_sdk_beui::Lifted::As);
+    assert!(lifted.is_some() && open.lifted == lifted);
 }

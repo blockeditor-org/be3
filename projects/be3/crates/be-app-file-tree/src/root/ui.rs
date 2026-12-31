@@ -17,7 +17,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, NodeId, Rect};
 use be_sdk_beui::{
-    AccountRole, Arrival, BlockFilter, Editor, EditorExt, LiveExt, NewBlock, OpenRequest,
+    AccountRole, Arrival, BlockFilter, Editor, EditorExt, Lifted, LiveExt, NewBlock, OpenRequest,
     PagePlace, Press, block_icon_color, phone_layout,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction};
@@ -227,12 +227,19 @@ fn FilesPage(
         let carry = Carry::new(carried);
         let items = vec![blocks.to_item()];
         Some(match opens {
-            Some(open) => carry.leaves_or_opens(items, named, move |lifted| {
-                editor.open(OpenRequest {
-                    lifted: Some(lifted),
-                    ..open.clone()
-                });
-            }),
+            Some(open) => {
+                let (number, _) = Uuid::new_v4().as_u64_pair();
+                carry.leaves_or_opens(items, named, number, move |carried| {
+                    let lifted = Some(match carried {
+                        true => Lifted::As(number),
+                        false => Lifted::LetGo(number),
+                    });
+                    editor.open(OpenRequest {
+                        lifted,
+                        ..open.clone()
+                    });
+                })
+            }
             None => carry.leaves_as(items, named),
         })
     });

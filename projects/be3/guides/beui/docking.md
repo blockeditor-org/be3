@@ -333,7 +333,7 @@ The stacked bar's switcher (`DockSwitcherHandle`) lists the documents of the tab
 one to add too, then the other tabs
 in the order they were shown, each one card however many documents it holds, then what doesn't close and is
 alone in its tab (the files) as rows. Before those rows come the tabs closed before that the code can open again,
-each declared by a `DockClosedTab`; picking one asks its `on_open` (`DockHostEvent::Reopen`). The one held open by keys walks
+each declared by a `DockClosedTab`; picking one asks its `on_open` (`DockHostEvent::Open`). The one held open by keys walks
 tabs in the order they were shown, across panes and windows, like Alt+Tab;
 `dock.switch.next`/`previous`/`cancel` are actions and the shell picks the keys. Escape always cancels
 a switch, wherever the focus is: the overlay holds no focus, so the dock listens at the window.
@@ -547,10 +547,11 @@ admits only its own tabs, one that has a dock of its own joined in its place amo
 What an editor inside drags is a tab of the dock too, once the owner declares which (`DockLiftedTab`,
 by the number it is dragged as): `DockHostLayout::carry_lifted` carries it (`DockDragged::Lifted`,
 `unstyled/landing.rs`), with the places of rows of tabs, its middle on a tab among them, which puts it in
-that tab, of an empty pane's middle and of each pane's outer edge, not held past `OUTER_EDGE`, since what
-lies further in may take it itself. One the dock has moves as any tab. One it has not is asked for
+that tab, of an empty pane's middle and of each pane's outer edge, or each half's of a stacked dock, not held past
+`OUTER_EDGE`, since what lies further in may take it itself. One the dock has moves as any tab, and is
+carried out of its own row (`Reorder` knows its row by the payload). One it has not is asked for
 (`on_open`) and its place stays drawn, with the title and icon it is declared with, until it is declared
-as a tab, and lands there in that change (`DockState::land`), the pane it would have opened in showing on
+as a tab, and lands there in that change with every document of its tab (`DockState::land`), the pane it would have opened in showing on
 what it did, or until it is declared as neither.
 
 A `locked` pane makes an area, which a pane split off it is in too. Locks belong to places, not

@@ -132,7 +132,8 @@ impl State {
         })
     }
 
-    /// The halves of the page that a document carried goes to.
+    /// The halves of the page that a document carried goes to: one an editor drags by the outer edge
+    /// alone, as what lies further in may take it itself (`spec`).
     fn halves_spec(&self, dragged: DockDragged) -> DragSpec<fluid::DockPlace> {
         let state = self.state.get_untracked();
         let along = untrack(|| self.stacks_along());
@@ -152,6 +153,10 @@ impl State {
             let place = self.place(&state, dragged, DockDrop::Half { side })?;
             let mut zone = Rect::from_min_size(Pos2::ZERO, size);
             match side {
+                _ if matches!(dragged, DockDragged::Lifted(_)) => {
+                    let length = side.direction().main(size);
+                    zone = fluid::band(zone, side, fluid::outer_edge(length));
+                }
                 Side::Left => zone.max.x = middle.x,
                 Side::Right => zone.min.x = middle.x,
                 Side::Above => zone.max.y = middle.y,

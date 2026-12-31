@@ -991,6 +991,11 @@ struct DockedTab
   1 child
   2 tab
 
+enum DragEnd
+  1 PutDown
+  2 Taken
+  3 Opened
+
 struct DragOver
   1 view
   2 pos
@@ -1472,6 +1477,10 @@ struct LayoutCommit
   7 docks
   8 editors
   9 views
+
+enum Lifted
+  1 As
+  2 LetGo
 
 enum LinkAdmits
   1 Members
@@ -2383,9 +2392,6 @@ enum SurfaceEvent
   6 StopPresenting
   7 retired ChildGrabbed
   8 Docks
-
-struct SurfaceEvent#DragEnded
-  1 taken
 
 enum SurfaceFormat
   1 Rgba8Unorm
