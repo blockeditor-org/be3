@@ -99,7 +99,7 @@ impl CanvasRaster {
         u16::try_from(self.pixels.bounds().height).unwrap_or(MAX_RASTER_SIZE)
     }
 
-    pub fn rgba_bytes(&self) -> &[u8] {
+    pub fn rgba_bytes(&self) -> Vec<u8> {
         self.pixels.bytes()
     }
 

@@ -313,6 +313,9 @@ struct KeptField
   1 bytes
   2 misread
 
+struct Layer
+  1 pixels
+
 struct Layers
   1 back
   2 front
@@ -549,7 +552,13 @@ struct StoredCells
   3 top
   4 width
   5 height
-  6 cells
+  6 retired cells
+  7 tiles
+
+struct StoredTile
+  1 column
+  2 row
+  3 cells
 
 enum StrokeStyle
   1 Solid

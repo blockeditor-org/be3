@@ -518,7 +518,12 @@ fn draw_raster(
     let image = Image::from_rgba(
         width * factor,
         height * factor,
-        nearest_upscaled(raster.width(), raster.height(), raster.rgba_bytes(), factor),
+        nearest_upscaled(
+            raster.width(),
+            raster.height(),
+            &raster.rgba_bytes(),
+            factor,
+        ),
     );
     painter.image(
         rect,
@@ -1112,7 +1117,7 @@ fn escape(text: &str) -> String {
 pub(crate) fn encode_raster(raster: &CanvasRaster) -> Option<String> {
     encode_png(
         [u32::from(raster.width()), u32::from(raster.height())],
-        raster.rgba_bytes().to_vec(),
+        raster.rgba_bytes(),
     )
     .ok()
     .map(|png| BASE64.encode(png))

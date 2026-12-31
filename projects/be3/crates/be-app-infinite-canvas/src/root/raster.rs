@@ -449,7 +449,7 @@ pub(crate) fn raster_image(raster: &CanvasRaster) -> Image {
     Image::from_rgba(
         u32::from(raster.width()),
         u32::from(raster.height()),
-        raster.rgba_bytes().to_vec(),
+        raster.rgba_bytes(),
     )
 }
 
