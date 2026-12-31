@@ -9,7 +9,7 @@ use beui_view::types::{Align2, Corners, Outline};
 use beui_view::types::{Color, InsetSides, Palette, Sides, Vec2};
 
 use crate::material::within_panel;
-use crate::theme::{PICKED, Theme, ThemeStore, use_theme};
+use crate::theme::{ON_FILL, ON_HOVER, PICKED, Theme, ThemeStore, use_theme};
 use crate::tokens::{CornerSet, Length, Padding, Stroke};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -171,7 +171,7 @@ impl ColorRole {
     }
 
     /// The colour of a fill of it, which a control's is seen through `on_panel`.
-    fn resolve_fill(self, on_panel: bool, theme: &ThemeStore) -> Color {
+    pub(crate) fn resolve_fill(self, on_panel: bool, theme: &ThemeStore) -> Color {
         if !on_panel {
             return self.resolve(theme);
         }
@@ -260,6 +260,20 @@ impl ColorRole {
                 Some(PICKED)
             }
             _ => None,
+        }
+    }
+
+    /// What lies on a fill of it is drawn in, `on_panel` one that is seen through.
+    fn palette_on(self, on_panel: bool, theme: &ThemeStore) -> Option<Palette> {
+        if !on_panel || theme.lined.get() {
+            return self.palette();
+        }
+        match self {
+            ColorRole::Control | ColorRole::Shade | ColorRole::State(StateShade::Outlined) => {
+                Some(ON_FILL)
+            }
+            ColorRole::State(StateShade::Hover | StateShade::Pressed) => Some(ON_HOVER),
+            role => role.palette(),
         }
     }
 
@@ -404,7 +418,10 @@ pub(crate) fn filled(
             };
             return (
                 color,
-                Prop::Static(role.palette()),
+                match on_panel {
+                    true => Prop::dynamic(move || role.palette_on(true, &theme)),
+                    false => Prop::Static(role.palette()),
+                },
                 border_outline(border, theme),
             );
         }
@@ -414,7 +431,7 @@ pub(crate) fn filled(
     let border = Prop::dynamic(move || marked(border.get(), role.get(), &theme));
     (
         Prop::dynamic(move || colored.get().resolve_fill(on_panel, &theme)),
-        Prop::dynamic(move || held.get().palette()),
+        Prop::dynamic(move || held.get().palette_on(on_panel, &theme)),
         border_outline(border, theme),
     )
 }

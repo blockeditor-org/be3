@@ -15,7 +15,7 @@ use beui_view::types::{
 use super::DocumentMarker;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
-use crate::material::{READABLE, SEEN};
+use crate::material::{READABLE, SEEN, within_panel};
 use crate::text::{self, ICON_SCALE, TextColor, TextSize, use_text_room};
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Padding, Size, Space};
@@ -189,10 +189,11 @@ fn Leaf(leaf: TextLeafHandle, ink: TextInk) -> Span {
             },
         syntax,
     } = leaf;
+    let on_panel = within_panel();
     let background = match syntax.is_some_and(|syntax| syntax.code) {
         true => Prop::dynamic(move || {
             Some(SpanBackground {
-                color: ink.theme.shade.get(),
+                color: ColorRole::Shade.resolve_fill(on_panel, &ink.theme),
                 radius: super::CODE_RADIUS.px(),
                 outset: CODE_OUTSET,
             })

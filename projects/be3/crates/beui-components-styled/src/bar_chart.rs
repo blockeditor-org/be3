@@ -12,6 +12,7 @@ use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::state_shade::StateShade;
 use crate::text::{Text, TextColor, TextStyle};
+use crate::material::within_panel;
 use crate::theme::{PICKED, ThemeStore, use_theme};
 use crate::tokens::{Length, Size, Space, Stroke};
 
@@ -145,6 +146,7 @@ fn BarChartFace(
     height: Prop<Length>,
 ) -> NodeId {
     let theme = use_theme();
+    let on_panel = within_panel();
     let inks = create_memo(move || {
         series.with(|series| {
             series
@@ -166,7 +168,7 @@ fn BarChartFace(
         hovered: handle
             .hovered
             .get()
-            .map(|key| (key, ColorRole::Track.resolve(&theme))),
+            .map(|key| (key, ColorRole::Track.resolve_fill(on_panel, &theme))),
         outline: ColorRole::ControlOutline.resolve(&theme),
         picked: handle.picked.get().map(|key| {
             let fill = match handle.hovered.get() == Some(key) {
