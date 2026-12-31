@@ -26,6 +26,14 @@ pub(crate) struct Play {
 }
 
 impl Play {
+    /// What is asked of the move's `choices`, empty while there are none.
+    pub(crate) fn question(&self) -> String {
+        self.choices.with(|choices| {
+            let choice = choices.first().and_then(|action| action.choice.as_ref());
+            choice.map_or_else(String::new, |choice| choice.question.clone())
+        })
+    }
+
     pub(crate) fn mark(&self, spot: Spot) -> Mark {
         if !self.editable.get() {
             return Mark::None;
