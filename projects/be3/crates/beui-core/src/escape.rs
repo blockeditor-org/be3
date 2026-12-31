@@ -13,7 +13,7 @@ use crate::base::overlay::OverlayNode;
 use crate::context::Context;
 use crate::display::{Display, Group, Layer as Shown};
 use crate::document::Document;
-use crate::damage::Taken;
+use crate::damage::{Moves, Taken};
 use crate::frame_output::{EscapedOutput, Moved, WindowOutput};
 use crate::layer::{Layer, LayerKind};
 use crate::node::NodeOf;
@@ -35,27 +35,19 @@ struct Escape {
     overlay: NodeOf<OverlayNode>,
     id: u64,
     paint: WindowId,
-    shown: Option<(EscapedLayer, HostTransform)>,
-}
-
-impl Escape {
-    /// Whether what was shown of it lies where `layer` does, for what it painted to be told from
-    /// what it paints.
-    fn stands(&self, layer: &EscapedLayer, to_host: HostTransform) -> bool {
-        let shown = self.shown.as_ref();
-        shown.is_some_and(|(was, placed)| was.rect == layer.rect && *placed == to_host)
-    }
+    /// Where what was shown of it lies, and what took it there.
+    shown: Option<(Rect, HostTransform)>,
 }
 
 /// An escaped layer as the frame paints it.
 pub(crate) struct EscapedView {
+    pub(crate) layer: EscapedLayer,
     pub(crate) paint: WindowId,
     /// Where what it is painted and laid out in, its window's points, lies in its host's, which
     /// its painting is kept in.
     pub(crate) to_host: HostTransform,
-    /// What of its painting its host shows.
-    pub(crate) rect: Rect,
-    /// Whether that is what was shown of it before.
+    /// Whether it lies where it was shown before, for what it painted to be told from what it
+    /// paints. One placed anew is drawn whole.
     pub(crate) stands: bool,
     pub(crate) pixels_per_point: f32,
 }
@@ -411,17 +403,18 @@ impl Document {
         None
     }
 
-    /// Each escaped layer's view, for the frame's damage and moves to settle in.
+    /// Each escaped layer's view, for the frame's damage and moves to settle in and its host to be
+    /// shown.
     pub(crate) fn escaped_views(&self, ctx: &Context) -> Vec<EscapedView> {
         let views = self.escaped_layers().into_iter().filter_map(|layer| {
             let held = self.escapes.held.iter().find(|held| held.id == layer.id)?;
             let space = self.layer_space(layer.window)?;
             let pixels_per_point = ctx.window_pixels_per_point(layer.window);
             Some(EscapedView {
+                stands: held.shown == Some((layer.rect, space.to_host)),
+                layer,
                 paint: held.paint,
-                rect: layer.rect,
                 to_host: space.to_host,
-                stands: held.stands(&layer, space.to_host),
                 pixels_per_point: pixels_per_point / space.to_host.scale.x,
             })
         });
@@ -431,39 +424,24 @@ impl Document {
     pub(crate) fn publish_escapes(
         &mut self,
         ctx: &Context,
+        views: Vec<EscapedView>,
         damage: Option<&Taken>,
-        moves: &[(WindowId, Moved)],
+        moves: &Moves,
     ) {
-        let layers = self.escaped_layers();
-        let mut outputs = Vec::with_capacity(layers.len());
-        let mut targets = Vec::with_capacity(layers.len());
-        for layer in layers {
-            let Some(space) = self.layer_space(layer.window) else {
-                continue;
-            };
-            let Some(escape) = self
-                .escapes
-                .held
-                .iter()
-                .find(|escape| escape.id == layer.id)
-            else {
-                continue;
-            };
-            let paint = escape.paint;
-            // Its scrim is none of what it shows.
-            let placed = EscapedLayer {
-                scrim: None,
-                ..layer.clone()
-            };
+        let mut outputs = Vec::with_capacity(views.len());
+        let mut targets = Vec::with_capacity(views.len());
+        for view in views {
+            let EscapedView {
+                layer,
+                paint,
+                to_host,
+                stands,
+                pixels_per_point,
+            } = view;
             let damage = damage.map_or(Region::NOTHING, |damage| damage.of(paint, layer.rect));
-            let moved = moves
-                .iter()
-                .find(|(window, _)| *window == paint)
-                .map(|(_, moved)| *moved);
-            let changed = !damage.is_empty() || moved.is_some();
-            let changed =
-                changed || escape.shown.as_ref().map(|(layer, _)| layer) != Some(&placed);
-            let stands = !changed || escape.stands(&layer, space.to_host);
+            let moved = moves.of(paint);
+            // What its host is told of it beside what it shows is compared there.
+            let changed = !stands || !damage.is_empty() || moved.is_some();
             let painting = self
                 .escapes
                 .paintings
@@ -471,9 +449,7 @@ impl Document {
                 .find(|(window, _)| *window == paint)
                 .map(|(_, painting)| painting.clone())
                 .unwrap_or_default();
-            let to_host = space.to_host;
             let size = layer.rect.size();
-            let pixels_per_point = ctx.window_pixels_per_point(layer.window) / to_host.scale.x;
             let from = layer.rect.min.to_vec2();
             let (damage, moved) = match stands {
                 true => {
@@ -528,7 +504,7 @@ impl Document {
                 .iter_mut()
                 .find(|escape| escape.id == layer.id)
             {
-                escape.shown = Some((placed, to_host));
+                escape.shown = Some((layer.rect, to_host));
             }
             outputs.push(EscapedOutput { layer, output });
         }

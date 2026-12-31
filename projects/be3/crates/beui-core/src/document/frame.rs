@@ -2,8 +2,17 @@
 //! it places after layout, paint and what it publishes, in that order (`show_content`).
 
 use super::*;
+use crate::damage::{Moves, Taken};
 use crate::effect_slabs::HostedEffects;
+use crate::escape::EscapedView;
 use beui_types::{Key, KeyChord, Modifiers};
+
+/// What a frame painted, for its windows and their escaped layers to be shown.
+struct PaintedFrame {
+    damage: Option<Taken>,
+    moves: Moves,
+    escaped: Vec<EscapedView>,
+}
 
 impl Document {
     pub fn show_content(&mut self, ctx: &Context, rect: Rect) {
@@ -45,14 +54,8 @@ impl Document {
         }
         self.place_after_layout(ctx);
         let reach = self.with_insets(rect);
-        let (window_damage, window_moves) = self.paint_frame(ctx, reach, &mut measurement);
-        self.publish_frame(
-            ctx,
-            reach,
-            measurement,
-            window_damage.as_ref(),
-            &window_moves,
-        );
+        let painted = self.paint_frame(ctx, reach, &mut measurement);
+        self.publish_frame(ctx, reach, measurement, painted);
     }
 
     /// Follows the viewport `rect` and the context's scale and fonts, relaying out or
@@ -224,13 +227,13 @@ impl Document {
     }
 
     /// Paints what changed, settles the damage and moves of each window, and checks the
-    /// painting when paint tools are installed; the windows' damage and moves.
+    /// painting when paint tools are installed.
     fn paint_frame(
         &mut self,
         ctx: &Context,
         rect: Rect,
         measurement: &mut FrameMeasurement,
-    ) -> (Option<crate::damage::Taken>, Vec<(WindowId, Moved)>) {
+    ) -> PaintedFrame {
         let now = self.now;
         if let Some(flashes) = &self.flashes {
             flashes.prune(now);
@@ -260,7 +263,8 @@ impl Document {
         cache.mark(&repaints, &self.arena);
         self.arena.recycle(released);
         let mut window_damage = None;
-        let mut window_moves = Vec::new();
+        let mut window_moves = Moves::default();
+        let mut views = None;
         if !repaints.is_empty() || self.paint_revision != self.arena.revision || hosted_anew {
             measurement.painted = true;
             let tools = crate::paint_tools::installed_paint_tools();
@@ -305,14 +309,14 @@ impl Document {
                 let windows = self.open_windows().into_iter();
                 let windows = windows
                     .filter_map(|window| Some((window, self.window_rect(window)?)))
-                    .chain(escaped.iter().map(|view| (view.paint, view.rect)));
+                    .chain(escaped.iter().map(|view| (view.paint, view.layer.rect)));
                 for (window, viewport) in windows {
                     let held = taken.of(window, viewport);
                     let (settled, moved) =
                         self.settle_moves(window, &moves, &stale, held, viewport);
                     taken.set(window, settled);
                     if let Some(moved) = moved {
-                        window_moves.push((window, moved));
+                        window_moves.add(window, moved);
                     }
                 }
             }
@@ -338,33 +342,32 @@ impl Document {
                         viewport,
                         previous: painting,
                         region: taken.of(window, viewport),
-                        moved: window_moves
-                            .iter()
-                            .find(|(held, _)| *held == window)
-                            .map(|(_, moved)| *moved),
+                        moved: window_moves.of(window),
                         pixels_per_point: ctx.window_pixels_per_point(window),
                     });
                 }
                 for (window, painting) in layers {
-                    let view = escaped.iter().find(|view| view.paint == window);
-                    // One placed anew is drawn whole (`publish_escapes`).
-                    if let Some(view) = view.filter(|view| view.stands) {
-                        checks.push(Check {
-                            window,
-                            viewport: view.rect,
-                            previous: painting,
-                            region: taken.of(window, view.rect),
-                            moved: window_moves
-                                .iter()
-                                .find(|(held, _)| *held == window)
-                                .map(|(_, moved)| *moved),
-                            pixels_per_point: view.pixels_per_point,
-                        });
-                    }
+                    let Some(view) = escaped.iter().find(|view| view.paint == window) else {
+                        continue;
+                    };
+                    let viewport = view.layer.rect;
+                    let (region, moved) = match view.stands {
+                        true => (taken.of(window, viewport), window_moves.of(window)),
+                        false => (viewport.into(), None),
+                    };
+                    checks.push(Check {
+                        window,
+                        viewport,
+                        previous: painting,
+                        region,
+                        moved,
+                        pixels_per_point: view.pixels_per_point,
+                    });
                 }
                 self.verify_paint(ctx, &*tools, &checks, everything);
             }
             window_damage = Some(taken);
+            views = Some(escaped);
             if let Some(flashes) = &self.flashes {
                 for damaged in region.rects() {
                     flashes.record_damage(*damaged, now);
@@ -383,7 +386,11 @@ impl Document {
             }
             self.next_paint = self.paint_cache.get_mut().next_deadline();
         }
-        (window_damage, window_moves)
+        PaintedFrame {
+            damage: window_damage,
+            moves: window_moves,
+            escaped: views.unwrap_or_else(|| self.escaped_views(ctx)),
+        }
     }
 
     /// Shows the painting and the windows, asks for the next frame, and publishes overflows,
@@ -393,9 +400,13 @@ impl Document {
         ctx: &Context,
         rect: Rect,
         mut measurement: FrameMeasurement,
-        window_damage: Option<&crate::damage::Taken>,
-        window_moves: &[(WindowId, Moved)],
+        painted: PaintedFrame,
     ) {
+        let PaintedFrame {
+            damage,
+            moves,
+            escaped,
+        } = painted;
         if let Some(deadline) = self.next_paint {
             ctx.request_repaint_after(deadline.saturating_duration_since(self.now));
         }
@@ -408,8 +419,8 @@ impl Document {
         }
         self.ask_to_ready_rows(ctx);
         ctx.show_painting(&self.painting, rect);
-        self.show_windows(ctx, window_damage, window_moves);
-        self.publish_escapes(ctx, window_damage, window_moves);
+        self.show_windows(ctx, damage.as_ref(), &moves);
+        self.publish_escapes(ctx, escaped, damage.as_ref(), &moves);
         if !ctx.drive().overflows_wanted() {
             self.out_of_bounds = None;
         } else {
