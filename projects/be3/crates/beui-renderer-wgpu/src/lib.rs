@@ -376,9 +376,13 @@ pub struct Renderer {
     opacities: Vec<f32>,
     /// Whether a translucent group shows anywhere in the frame, damaged or not.
     translucent: bool,
-    /// Whether a frame drew a group or filter on a layer, and one that is translucent has shown since,
-    /// which may be the same: Vello and `groups` keep the textures of the layers meanwhile.
+    /// Whether an edge that fades, or a rounded or turned hole, does.
+    ragged: bool,
+    /// Whether a frame drew a group or filter on a layer, and a translucent one has shown since, which
+    /// may be the same.
     layered: bool,
+    /// Whether a frame drew a fade or a hole on one, and either has shown since.
+    fringed: bool,
     groups: Option<group::Groups>,
     target: (u32, u32),
     bounds: Option<[u32; 4]>,
@@ -400,6 +404,8 @@ struct Vello {
     /// How many scenes it rendered since the encoder they went into was submitted: Vello's
     /// buffers hold one scene, so a second is rendered only after the first was submitted.
     rendered: usize,
+    /// Whether the frame drew a fade or a hole on a layer.
+    layers: bool,
 }
 
 #[derive(Clone)]
@@ -981,7 +987,9 @@ impl Renderer {
             effects: Vec::new(),
             opacities: Vec::new(),
             translucent: false,
+            ragged: false,
             layered: false,
+            fringed: false,
             groups: None,
             target: (0, 0),
             bounds: None,
@@ -1196,6 +1204,7 @@ impl Renderer {
 
         self.opacities = std::mem::take(&mut frame.opacities);
         self.translucent = output.layers.iter().any(Layer::translucent);
+        self.ragged = output.layers.iter().any(Layer::ragged);
         self.spaces = std::mem::take(&mut frame.spaces);
         self.settle_pictures();
         let origin = self.origin;
@@ -1853,24 +1862,12 @@ impl Renderer {
         load: wgpu::LoadOp<wgpu::Color>,
     ) {
         self.target = size;
-        // Layers as large as the target go with the first frame that shows nothing drawn in one:
-        // what is drawn once nothing moves may be the last for long. What draws them stays, so that
-        // no frame has to make it again.
-        let drawn = !self.opacities.is_empty() || !self.filters.is_empty();
-        let layered = drawn || self.layered && self.translucent;
-        if std::mem::replace(&mut self.layered, layered) && !layered {
-            if let Some(groups) = &mut self.groups {
-                groups.let_go();
-            }
-            let vello = self.vello.as_mut();
-            if let Some((renderer, _)) = vello.and_then(|vello| vello.renderer.as_mut()) {
-                renderer.forget_layers();
-            }
-        }
         if let Some(vello) = &mut self.vello {
             vello.rendered = 0;
+            vello.layers = false;
         }
         if self.empty() {
+            self.keep_layers();
             self.forget_unused();
             return;
         }
@@ -1910,7 +1907,30 @@ impl Renderer {
         self.steps = held;
         // No view of a drawn target outlives the frame: a presented swapchain texture, a layer replaced.
         self.views.0.clear();
+        self.keep_layers();
         self.forget_unused();
+    }
+
+    /// Lets go of the textures of layers, each as large as the target, with the first frame that shows
+    /// nothing drawn in one: what is drawn once nothing moves may be the last for long. What draws
+    /// them stays, so that no frame has to make it again.
+    fn keep_layers(&mut self) {
+        let held = self.layered || self.fringed;
+        let groups = !self.opacities.is_empty() || !self.filters.is_empty();
+        let fringes = self.vello.as_ref().is_some_and(|vello| vello.layers);
+        // A frame drawn in part says nothing of what shows beside that.
+        self.layered = groups || !self.whole && self.layered && self.translucent;
+        self.fringed = fringes || !self.whole && self.fringed && self.ragged;
+        if !held || self.layered || self.fringed {
+            return;
+        }
+        if let Some(groups) = &mut self.groups {
+            groups.let_go();
+        }
+        let vello = self.vello.as_mut();
+        if let Some((renderer, _)) = vello.and_then(|vello| vello.renderer.as_mut()) {
+            renderer.forget_layers();
+        }
     }
 
     /// Has Vello let go of the textures the frame did not sample.
@@ -1989,7 +2009,7 @@ impl Renderer {
             .vello
             .get_or_insert_with(|| Vello::scene_only(width, height));
         vello.scene.reset_and_resize(width, height);
-        let mut canvas = scene::Gpu(&mut vello.scene);
+        let mut canvas = scene::Gpu(&mut vello.scene, &mut vello.layers);
         if onto.first
             && let Some(color) = onto.clear
             && color[3] > 0
@@ -2118,7 +2138,7 @@ impl Renderer {
                                     )
                                     .unwrap_or(base)
                                 };
-                                let canvas = &mut scene::Gpu(&mut vello.scene);
+                                let canvas = &mut scene::Gpu(&mut vello.scene, &mut vello.layers);
                                 let items: Vec<&Item> = items.iter().collect();
                                 let mut rest = &items[..];
                                 while !onto.layered
@@ -2183,7 +2203,7 @@ impl Renderer {
                     if !Step::splits(grouped) {
                         if let Some(vello) = &mut self.vello {
                             beui_vello::Canvas::push_layer(
-                                &mut scene::Gpu(&mut vello.scene),
+                                &mut scene::Gpu(&mut vello.scene, &mut false),
                                 None,
                                 Some(opacity),
                             );
@@ -2611,6 +2631,7 @@ impl Vello {
             format: wgpu::TextureFormat::Rgba8Unorm,
             scene: vello_gpu::Scene::new(width, height),
             rendered: 0,
+            layers: false,
         }
     }
 

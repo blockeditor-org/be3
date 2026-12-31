@@ -4,7 +4,7 @@
 //! Creation and growth of the renderer's GPU resources.
 
 use crate::draw::EXTERNAL_TEXTURE_SLOT_COUNT;
-use crate::render::wgpu::passes::Programs;
+use crate::render::wgpu::passes::{Programs, RendererContext};
 use crate::render::wgpu::passes::filter::{
     FilterPairBindGroups, create_filter_original_texture_bind_group,
 };
@@ -525,6 +525,7 @@ pub(crate) const SIZE_OF_CONFIG: NonZeroU64 = NonZeroU64::new(size_of::<Config>(
 impl GpuResources {
     fn create_intermediate_texture(
         device: &Device,
+        encoder: &mut CommandEncoder,
         size: SizeU16,
         label: &'static str,
     ) -> TextureView {
@@ -543,13 +544,17 @@ impl GpuResources {
             view_formats: &[],
         });
 
-        texture.create_view(&TextureViewDescriptor::default())
+        let view = texture.create_view(&TextureViewDescriptor::default());
+        // beui: each pass loads it, and leaves it to the driver to have it transparent at first.
+        RendererContext::clear_full_target(encoder, &view, wgpu::Color::TRANSPARENT);
+        view
     }
 
     pub(crate) fn prepare_intermediate_textures(
         &mut self,
         device: &Device,
         programs: &Programs,
+        encoder: &mut CommandEncoder,
         schedule: &Schedule,
     ) {
         let requirements = schedule.intermediate_texture_requirements();
@@ -577,6 +582,7 @@ impl GpuResources {
                 for texture in textures.iter_mut() {
                     *texture = Self::create_intermediate_texture(
                         device,
+                        encoder,
                         texture_size,
                         "Layer Intermediate Texture",
                     );
@@ -586,6 +592,7 @@ impl GpuResources {
             textures.extend((textures.len()..required_page_count).map(|_| {
                 Self::create_intermediate_texture(
                     device,
+                    encoder,
                     texture_size,
                     "Layer Intermediate Texture",
                 )
@@ -596,6 +603,7 @@ impl GpuResources {
         if scratch_changed {
             self.scratch_texture = Some(ScratchTexture::new(Self::create_intermediate_texture(
                 device,
+                encoder,
                 texture_size,
                 "Scratch Texture",
             )));

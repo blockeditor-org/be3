@@ -46,6 +46,10 @@ impl Group {
         matches!(self, Self::Mask { opacity, .. } if (0.0..1.0).contains(opacity) && *opacity > 0.0)
     }
 
+    fn faded(&self) -> bool {
+        matches!(self, Self::Mask { fade, .. } if fade.widths.iter().any(|width| *width > 0.0))
+    }
+
     /// Where what paints in `rect` inside the group paints outside it.
     pub fn place(&self, rect: Rect) -> Rect {
         let scaled = |scale: f32| with_edge(rect.scaled(scale), scale);
@@ -159,6 +163,8 @@ pub struct Display {
     pub count: usize,
     /// Whether it or a display below it holds a translucent group.
     pub translucent: bool,
+    /// Whether it or a display below it fades at an edge or holds a rounded or turned hole.
+    pub ragged: bool,
 }
 
 pub enum Part {
@@ -202,12 +208,28 @@ fn translucent(parts: &[Part]) -> bool {
     })
 }
 
+fn ragged(parts: &[Part], shapes: &[Shape]) -> bool {
+    parts.iter().any(|part| match part {
+        Part::Shapes { start, end, .. } => shapes[*start as usize..*end as usize]
+            .iter()
+            .any(ragged_hole),
+        Part::Child(_, _, display) => display.ragged,
+        Part::Group(group, parts) => group.faded() || ragged(parts, shapes),
+    })
+}
+
+fn ragged_hole(shape: &Shape) -> bool {
+    matches!(shape, Shape::Punch { corner_radius, rotation, .. }
+        if *corner_radius > 0.0 || rotation.turns())
+}
+
 impl Display {
     pub fn new(document: u64, node: NodeId, shapes: Vec<Shape>, parts: Vec<Part>) -> Self {
         Self {
             document,
             node,
             kept: Kept::default(),
+            ragged: ragged(&parts, &shapes),
             shapes: shapes.into(),
             bounds: bounds_of(&parts),
             count: count_of(&parts),
@@ -226,6 +248,7 @@ impl Display {
             bounds: bounds_of(&parts),
             count: count_of(&parts),
             translucent: translucent(&parts),
+            ragged: ragged(&parts, &self.shapes),
             parts,
         })
     }
@@ -242,6 +265,7 @@ impl Display {
             document: self.document,
             node: self.node,
             kept: Kept::default(),
+            ragged: ragged(&parts, &shapes),
             shapes,
             bounds: bounds_of(&parts),
             count: self.count,
@@ -542,6 +566,15 @@ impl Layer {
             Self::Group(group, layers) => {
                 group.translucent() || layers.iter().any(Self::translucent)
             }
+        }
+    }
+
+    /// Whether it fades at an edge or holds a rounded or turned hole anywhere, damaged or not.
+    pub fn ragged(&self) -> bool {
+        match self {
+            Self::Shape(shape) => ragged_hole(shape),
+            Self::Display(_, display) => display.ragged,
+            Self::Group(group, layers) => group.faded() || layers.iter().any(Self::ragged),
         }
     }
 

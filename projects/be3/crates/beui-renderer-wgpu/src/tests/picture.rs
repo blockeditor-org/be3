@@ -20,7 +20,7 @@ pub(super) struct Picture {
     device: wgpu::Device,
     queue: wgpu::Queue,
     pub(super) renderer: Renderer,
-    whole: Renderer,
+    pub(super) whole: Renderer,
     textures: [wgpu::Texture; 3],
     changed: Option<Vec<[u32; 4]>>,
     pub(super) frames: usize,
@@ -123,7 +123,7 @@ impl Picture {
 }
 
 /// Draws each frame that changes something of a glass sheet with a disabled row coming in from below
-/// and leaving, on a surface of its own, and names it. The row lies on a fill if `covered`, so that it
+/// and leaving, twice, on a surface of its own, and names it. The row lies on a fill if `covered`, so that it
 /// needs a layer.
 pub(super) fn a_sheet_rising_and_leaving(covered: bool, mut draw: impl FnMut(&WindowOutput, &str)) {
     let held = Rc::new(Cell::new(None));
@@ -168,7 +168,7 @@ pub(super) fn a_sheet_rising_and_leaving(covered: bool, mut draw: impl FnMut(&Wi
     let screen = Rect::from_min_size(Pos2::ZERO, vec2(PIXELS.0 as f32, PIXELS.1 as f32) / SCALE);
     let mut now = context.clock().frame_time();
     let mut drawn = 0;
-    for shown in [false, true, false] {
+    for shown in [false, true, false, true, false] {
         open.set(shown);
         for frame in 0..60 {
             now += Duration::from_millis(8);
@@ -181,7 +181,7 @@ pub(super) fn a_sheet_rising_and_leaving(covered: bool, mut draw: impl FnMut(&Wi
             }
         }
     }
-    assert!(drawn > 20, "it moves: {drawn}");
+    assert!(drawn > 40, "it moves: {drawn}");
 }
 
 /// Numbers that look random, the same on each run.
