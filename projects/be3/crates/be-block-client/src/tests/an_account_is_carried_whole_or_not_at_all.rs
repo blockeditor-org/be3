@@ -25,7 +25,7 @@ async fn an_account_is_carried_whole_or_not_at_all() {
     let refs = refs::RefsDb::memory();
     let device = harness.device(&owner, &refs, &store).await;
     refs.refuse(refs::Table::Outbox, true);
-    assert!(device.carry(&local, &[], &tree).await.is_err());
+    assert!(carry(&local, &device, &tree).await.is_err());
     refs.refuse(refs::Table::Outbox, false);
     assert_eq!(device.pending(), refs::PendingCounts::default());
 
@@ -43,14 +43,14 @@ async fn an_account_is_carried_whole_or_not_at_all() {
         wrapped: Vec::new(),
     });
     let with_odd = [&tree[..], &[(odd, BlockParent::Block(team))]].concat();
-    let carried = device.carry(&local, &[], &with_odd).await;
+    let carried = carry(&local, &device, &with_odd).await;
     assert!(
         matches!(carried, Err(ClientError::Locked(block)) if block == odd),
         "{carried:?}"
     );
     assert_eq!(device.pending(), refs::PendingCounts::default());
 
-    device.carry(&local, &[], &tree).await.unwrap();
+    carry(&local, &device, &tree).await.unwrap();
     device.drain(|_| false).await.unwrap();
     assert_eq!(device.pending(), refs::PendingCounts::default());
     let phone = harness.second(&owner).await;

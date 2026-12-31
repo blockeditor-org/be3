@@ -157,17 +157,18 @@ impl<S: ObjectStore> Peer<S> {
     /// What `block`'s log is given of the block it was written in, sealed under `key`, each entry
     /// as it was written there, which it still verifies against. The new block's log is empty, and
     /// its history goes first: each entry lands at its place in it, which its importer signs
-    /// (`verify_imported`).
+    /// (`verify_imported`). `log` is all of it, of which the first `there` entries went before.
     pub(super) async fn imported_history(
         &self,
         block: Uuid,
         log: &[crate::ExportedEntry],
+        there: usize,
         key: Uuid,
         pause: &impl AsyncFn(),
     ) -> Result<Vec<Op>, ClientError> {
         let count = log.len() as u64;
-        let mut history = Vec::with_capacity(log.len());
-        for (place, original) in log.iter().enumerate() {
+        let mut history = Vec::with_capacity(log.len() - there);
+        for (place, original) in log.iter().enumerate().skip(there) {
             pause().await;
             history.push(self.imported_entry(block, key, (place as u64, count), original)?);
         }
@@ -317,7 +318,7 @@ impl<S: ObjectStore> Peer<S> {
         scopes.insert(block.id, (scope.0, unchecked));
         let (key, keys) = self.keys_under(block.id, scope, (&self.keys, &[]))?;
         let history = self
-            .imported_history(block.id, &block.log, key, pause)
+            .imported_history(block.id, &block.log, 0, key, pause)
             .await?;
         let vault = self.commits.vault();
         let creation = Creation {

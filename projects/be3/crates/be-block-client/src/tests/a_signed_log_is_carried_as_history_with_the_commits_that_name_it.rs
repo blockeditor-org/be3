@@ -26,14 +26,13 @@ async fn a_signed_log_is_carried_as_history_with_the_commits_that_name_it() {
     let one = saved(&local, chat, &["one"]).await[0];
     assert!(local.commits().get(one).unwrap().log_through.is_some());
     let device = harness.device(&owner, &refs, &store).await;
-    device
-        .carry(
-            &local,
-            &[],
-            &[(team, BlockParent::Root), (chat, BlockParent::Block(team))],
-        )
-        .await
-        .unwrap();
+    carry(
+        &local,
+        &device,
+        &[(team, BlockParent::Root), (chat, BlockParent::Block(team))],
+    )
+    .await
+    .unwrap();
     device.drain(|_| false).await.unwrap();
     assert_eq!(device.pending(), refs::PendingCounts::default());
 

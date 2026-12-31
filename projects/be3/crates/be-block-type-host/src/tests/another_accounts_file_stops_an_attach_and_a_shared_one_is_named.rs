@@ -38,15 +38,12 @@ fn another_accounts_file_stops_an_attach_and_a_shared_one_is_named() {
             ]
         );
         survey.room = Some(3);
-        assert!(survey.lacks() > 0);
-        let refused = survey.attach(&accounts.local, &accounts.online).await;
-        assert!(matches!(refused, Err(NotAttached::Stopped)), "{refused:?}");
+        assert!(survey.lacks() > 0 && survey.stopped());
 
         let local = &accounts.local;
         text_as(local, viewed, "viewed", BlockParent::Root).await;
         text_as(local, hidden, "hidden", BlockParent::Root).await;
-        survey.room = None;
-        let refused = survey.attach(&accounts.local, &accounts.online).await;
+        let refused = accounts.attach_as(&survey.rows).await;
         assert!(matches!(refused, Err(NotAttached::Changed)), "{refused:?}");
         let survey = accounts.survey().await;
         let told = rows(&survey);
@@ -56,7 +53,7 @@ fn another_accounts_file_stops_an_attach_and_a_shared_one_is_named() {
         ] {
             assert!(told.contains(&another), "{told:?}");
         }
-        let refused = survey.attach(&accounts.local, &accounts.online).await;
+        let refused = accounts.attach_as(&survey.rows).await;
         assert!(matches!(refused, Err(NotAttached::Stopped)), "{refused:?}");
         assert_eq!(accounts.online.outbox_front(9), []);
         own

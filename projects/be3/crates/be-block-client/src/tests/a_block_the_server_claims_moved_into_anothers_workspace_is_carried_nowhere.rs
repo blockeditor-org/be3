@@ -28,7 +28,7 @@ async fn a_block_the_server_claims_moved_into_anothers_workspace_is_carried_nowh
     let one = saved(&local, note, &["one"]).await[0];
     let tree = [(team, BlockParent::Root), (note, BlockParent::Block(team))];
     let device = harness.device(&owner, &refs, &store).await;
-    device.carry(&local, &[], &tree).await.unwrap();
+    carry(&local, &device, &tree).await.unwrap();
     device.drain(|_| false).await.unwrap();
     // Made offline since, under keys the server has not seen.
     let under = local.keys().scope_key(team).unwrap();
@@ -60,7 +60,7 @@ async fn a_block_the_server_claims_moved_into_anothers_workspace_is_carried_nowh
         .device(&owner, &refs::RefsDb::memory(), &store)
         .await;
     assert_eq!(device.summary(note).await.unwrap().scope, Some(theirs));
-    let carried = device.carry(&local, &[], &tree).await;
+    let carried = carry(&local, &device, &tree).await;
     assert!(
         matches!(carried, Err(ClientError::Forged(block)) if block == note),
         "{carried:?}"
