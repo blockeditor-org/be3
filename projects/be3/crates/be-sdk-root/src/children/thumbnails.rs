@@ -483,8 +483,9 @@ fn gone(child: &Child) -> bool {
     true
 }
 
-/// `editor`'s thumbnail was read at its block's head `head`.
-#[cfg(test)]
+/// `editor`'s thumbnail was read at its block's head `head`. What it was asked for again at stays:
+/// where the answer says another head than the stack's graph for good, as for one whose content
+/// has yet to be sealed, it is asked for once more and not for ever.
 pub(super) fn read_at(editor: &Editor, head: &[u8]) {
     editor.heads.borrow_mut().read = head.to_vec();
 }
@@ -711,11 +712,7 @@ pub(super) fn spawn(
             return;
         };
         let ThumbnailAnswer { head, source, kept } = answer;
-        {
-            let mut heads = held.heads.borrow_mut();
-            heads.read = head;
-            heads.heard = Vec::new();
-        }
+        read_at(&held, &head);
         let place = drawn_place(&held).unwrap_or(place);
         let light = crate::settings::light();
         let large = large(place);

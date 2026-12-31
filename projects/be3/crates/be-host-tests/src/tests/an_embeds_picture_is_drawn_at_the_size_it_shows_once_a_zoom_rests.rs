@@ -1,9 +1,5 @@
 use super::*;
 
-/// The image embedded: checks of `CHECK` pixels, which blurred would run together.
-const SIZE: (usize, usize) = (640, 400);
-const CHECK: usize = 4;
-
 /// How many image editors the host's root has open (`drive running`).
 fn editors(host: &mut HostTest) -> usize {
     let running = host.run(&["running"]);
@@ -74,31 +70,4 @@ fn an_embeds_picture_is_drawn_at_the_size_it_shows_once_a_zoom_rests() {
     host.snapshot("an_embeds_picture_zoomed_in_again");
     host.close();
     let _ = std::fs::remove_dir_all(&folder);
-}
-
-/// The image, as a BMP file.
-fn checks() -> Vec<u8> {
-    let (width, height) = SIZE;
-    let pixels = width * height * 3;
-    let mut file = b"BM".to_vec();
-    file.extend((54 + pixels as u32).to_le_bytes());
-    file.extend([0; 4]);
-    file.extend(54_u32.to_le_bytes());
-    file.extend(40_u32.to_le_bytes());
-    file.extend((width as u32).to_le_bytes());
-    file.extend((height as u32).to_le_bytes());
-    file.extend(1_u16.to_le_bytes());
-    file.extend(24_u16.to_le_bytes());
-    file.extend([0; 4]);
-    file.extend((pixels as u32).to_le_bytes());
-    file.extend([0; 16]);
-    for y in 0..height {
-        for x in 0..width {
-            file.extend(match (x / CHECK + y / CHECK) % 2 {
-                0 => [160, 30, 30],
-                _ => [255, 255, 255],
-            });
-        }
-    }
-    file
 }

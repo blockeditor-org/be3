@@ -126,6 +126,7 @@ mod a_pen_drawing_on_a_canvas_has_its_app_draw_once_a_frame;
 mod a_pen_draws_a_line_on_a_canvas_with_the_pen_tool;
 mod a_photo_a_text_and_a_canvas_are_drawn_once_for_all_who_read_them;
 mod a_picker_opening_as_a_sheet_never_blanks_what_it_opens_over;
+mod a_picture_on_a_canvas_at_rest_has_nothing_drawn;
 mod a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab;
 mod a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck;
 mod a_press_in_a_root_window_reaches_the_root_under_its_id_in_its_points;
@@ -586,6 +587,35 @@ fn asked_of_host(host: &HostTest, method: &str) -> u64 {
         .filter(|((_, sent), _)| *sent == Some(method.id))
         .map(|(_, bytes)| bytes)
         .sum()
+}
+
+/// An image of 640 by 400 pixels, as a BMP file: checks of 4 pixels, which blurred would run together.
+fn checks() -> Vec<u8> {
+    const SIZE: (usize, usize) = (640, 400);
+    const CHECK: usize = 4;
+    let (width, height) = SIZE;
+    let pixels = width * height * 3;
+    let mut file = b"BM".to_vec();
+    file.extend((54 + pixels as u32).to_le_bytes());
+    file.extend([0; 4]);
+    file.extend(54_u32.to_le_bytes());
+    file.extend(40_u32.to_le_bytes());
+    file.extend((width as u32).to_le_bytes());
+    file.extend((height as u32).to_le_bytes());
+    file.extend(1_u16.to_le_bytes());
+    file.extend(24_u16.to_le_bytes());
+    file.extend([0; 4]);
+    file.extend((pixels as u32).to_le_bytes());
+    file.extend([0; 16]);
+    for y in 0..height {
+        for x in 0..width {
+            file.extend(match (x / CHECK + y / CHECK) % 2 {
+                0 => [160, 30, 30],
+                _ => [255, 255, 255],
+            });
+        }
+    }
+    file
 }
 
 /// Makes a triangle named `name` in My files, which opens it, and gives it the keyboard.

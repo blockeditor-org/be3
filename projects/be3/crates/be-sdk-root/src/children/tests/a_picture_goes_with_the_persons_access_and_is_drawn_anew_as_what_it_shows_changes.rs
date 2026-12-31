@@ -45,6 +45,8 @@ fn a_picture_goes_with_the_persons_access_and_is_drawn_anew_as_what_it_shows_cha
     assert_eq!(next(), Turn::Stay, "once");
     heads(&[(1, b"two"), (2, b"second")]);
     assert_eq!(next(), Turn::Ask, "its own did");
+    thumbnails::read_at(&child.editor, b"one");
+    assert_eq!(next(), Turn::Stay, "once, whatever is read then");
 
     // The block inside it is shared with the person no more.
     heads(&[(1, b"two"), (2, b"")]);

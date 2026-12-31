@@ -140,6 +140,7 @@ APPS = {
     "a_pen_draws_a_line_on_a_canvas_with_the_pen_tool": ["infinite-canvas"],
     "a_photo_a_text_and_a_canvas_are_drawn_once_for_all_who_read_them": ["image", "infinite-canvas", "text"],
     "a_picker_opening_as_a_sheet_never_blanks_what_it_opens_over": [],
+    "a_picture_on_a_canvas_at_rest_has_nothing_drawn": ["image", "infinite-canvas"],
     "a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab": ["example-beui-gallery"],
     "a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck": ["infinite-canvas", "presentation", "text"],
     "a_press_in_a_root_window_reaches_the_root_under_its_id_in_its_points": ["//projects/be3/crates/be-wasm-root-testing"],
