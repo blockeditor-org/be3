@@ -50,14 +50,18 @@ fn an_embeds_picture_is_drawn_at_the_size_it_shows_once_a_zoom_rests() {
     zoom(&mut host, "8");
     host.synced();
     assert_eq!(editors(&mut host), 0, "its thumbnail shows, small as it is");
+    zoom(&mut host, "-12");
+    let shown = host.place(CARD);
+    host.synced();
 
     host.restart();
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
+    assert_eq!(host.place(CARD), shown, "the canvas keeps its zoom");
     assert_eq!(editors(&mut host), 1, "it is larger than its thumbnail");
     host.snapshot("an_embeds_picture_in_a_canvas_opened_again");
 
-    zoom(&mut host, "8");
+    zoom(&mut host, "12");
     assert_eq!(editors(&mut host), 0, "its thumbnail shows again");
     host.snapshot("an_embeds_picture_zoomed_out");
 
