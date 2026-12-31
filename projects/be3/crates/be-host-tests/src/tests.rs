@@ -1337,9 +1337,8 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     host.wait("#picker.page");
     host.settles_at_once("the block types searched", |host| host.type_text("Chat"));
     let chat = kind_of_block(host, "Chat");
+    // What was typed is its name, so none is asked for.
     host.settles_at_once("a chat made", |host| tap(host, &chat));
-    host.wait("TextInput \"Name\" value=\"Chat\" focused");
-    host.key("Enter");
     host.wait("TreeItem \"Chat\"");
     host.settles_at_once("a tap into the message", |host| tap(host, "#chat.draft"));
     host.settles_at_once("the message typed", |host| host.type_text("Hello"));
@@ -1366,10 +1365,8 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
 /// e-paper panel, with the ink of each pen sample in the frame that delivers it.
 fn work_on_a_canvas(host: &mut HostTest) {
     open_add_to_my_files(host);
-    host.settles_at_once("a canvas made", |host| {
-        let canvas = kind_of_block(host, "Canvas");
-        tap(host, &canvas);
-    });
+    let canvas = kind_of_block(host, "Canvas");
+    host.settles_at_once("a canvas made", |host| tap(host, &canvas));
     host.key("Enter");
     host.wait("TreeItem \"Canvas\"");
     tap(host, "Button \"Close tab\"");
