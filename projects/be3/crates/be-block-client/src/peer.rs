@@ -2527,41 +2527,30 @@ impl<S: ObjectStore> Peer<S> {
         owner_only: bool,
         kept: (&KeyBook, &[Uuid]),
     ) -> Result<(Uuid, KeySet, bool), ClientError> {
-        if owner_only {
-            let (scope, mut keys) = self.keys.mint_own_scope(block)?;
-            let (data, more) = self.keys.mint_data(block, scope)?;
-            keys.extend(more);
-            return Ok((data, keys, false));
-        }
-        let (under, unchecked) = match parent {
-            BlockParent::Block(parent) => {
-                let (under, unchecked) = self.scope_key_making(parent).await?;
-                (Some(under), unchecked)
-            }
-            BlockParent::Root | BlockParent::Detached => (None, false),
+        let under = match parent {
+            BlockParent::Block(parent) if !owner_only => Some(self.scope_key_making(parent).await?),
+            _ => None,
         };
-        let (_, data, keys) = self.keys_under(block, under, kept)?;
+        let unchecked = under.is_some_and(|(_, unchecked)| unchecked);
+        let scope = self.scope_made(block, under, owner_only)?;
+        let (data, keys) = self.keys_under(block, scope, kept)?;
         Ok((data, keys, unchecked))
     }
 
     /// The keys of `block`, which is made or carried here: the data keys `kept` of a book of this
     /// device, which its content is sealed under already (`KeyBook::keep_data`), and one made now
-    /// after them, all under the scope key `under` or, without one, that of a scope of its own.
-    /// With them the scope key and the data key made.
+    /// after them, all under the key `scope`, made with the keys beside it. The data key made comes
+    /// with them.
     fn keys_under(
         &self,
         block: Uuid,
-        under: Option<Uuid>,
+        (scope, mut keys): (Uuid, KeySet),
         (from, kept): (&KeyBook, &[Uuid]),
-    ) -> Result<(Uuid, Uuid, KeySet), ClientError> {
-        let (scope, mut keys) = match under {
-            Some(under) => (under, KeySet::default()),
-            None => self.keys.mint_scope(block, None)?,
-        };
+    ) -> Result<(Uuid, KeySet), ClientError> {
         keys.extend(self.keys.keep_data(from, block, kept, scope)?);
         let (data, more) = self.keys.mint_data(block, scope)?;
         keys.extend(more);
-        Ok((scope, data, keys))
+        Ok((data, keys))
     }
 
     pub async fn read_manifest(&self, manifest: &Manifest) -> Result<Vec<u8>, ClientError> {
