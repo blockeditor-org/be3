@@ -1838,8 +1838,7 @@ impl Draw for ShownLayers {
         at: DrawAt,
     ) {
         let pipelines = Pipelines::of(device, at.renderer);
-        let ready = |format| pipelines.pipeline_by(format, |make| self.display.making(make));
-        ready(at.format);
+        pipelines.pipeline_by(at.format, |make| self.display.making(make));
         let mut steps = Vec::new();
         let layers = self.layers.borrow();
         self.keep_pixels(at.renderer, &layers);
@@ -1935,9 +1934,9 @@ impl Draw for ShownLayers {
         let mut glazed = self.glazed.borrow_mut();
         let glazes = steps.iter().any(|step| matches!(step, Step::Glass(_)));
         match glass.as_ref().filter(|_| glazes) {
-            Some(glass) => {
-                ready(be_lib_glass::FORMAT);
-                let drawing = (&*self.glazier, &**glass);
+            Some(made) => {
+                pipelines.pipeline_by(be_lib_glass::FORMAT, |_| made.quads.clone());
+                let drawing = (&*self.glazier, &made.glass);
                 let onto = (&*pipelines, queue);
                 steps = vec![glazed.draw(drawing, onto, encoder, &steps, &layers, at)];
             }

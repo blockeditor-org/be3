@@ -22,10 +22,17 @@ use super::{Changed, Shown};
 #[derive(Default)]
 pub(crate) struct Glazier {
     waker: RefCell<Option<Waker>>,
-    made: RefCell<Vec<(wgpu::Device, Arc<OnceLock<Arc<Glass>>>)>>,
+    made: RefCell<Vec<(wgpu::Device, Arc<OnceLock<Arc<Made>>>)>>,
     /// How many of `made` are ready and were heard of.
     heard: Cell<usize>,
     pool: RefCell<Weak<Pool>>,
+}
+
+/// What draws glass on one device, whole, so that the first frame that shows some makes nothing.
+pub(super) struct Made {
+    pub(super) glass: Glass,
+    /// Draws what lies under and on the glass into its picture.
+    pub(super) quads: wgpu::RenderPipeline,
 }
 
 /// What frames with glass are drawn into. A frame holds one from when it is prepared until it is
@@ -78,11 +85,11 @@ impl Glazier {
     }
 
     /// What draws glass on `device`, once it is made.
-    pub(crate) fn glass(
+    pub(super) fn glass(
         &self,
         device: &wgpu::Device,
         display: &be_wasm_host::Display,
-    ) -> Option<Arc<Glass>> {
+    ) -> Option<Arc<Made>> {
         let mut made = self.made.borrow_mut();
         if let Some((_, glass)) = made.iter().find(|(on, _)| on == device) {
             return glass.get().cloned();
@@ -92,7 +99,11 @@ impl Glazier {
         let (device, display) = (device.clone(), display.clone());
         let waker = self.waker.borrow().clone();
         std::thread::spawn(move || {
-            let drawn = display.making(|cache| Glass::new(&device, cache));
+            let drawn = Made {
+                glass: display.making(|cache| Glass::new(&device, cache)),
+                quads: Pipelines::new(&device)
+                    .pipeline_by(be_lib_glass::FORMAT, |make| display.making(make)),
+            };
             if glass.set(Arc::new(drawn)).is_ok()
                 && let Some(waker) = waker
             {
@@ -155,7 +166,7 @@ pub(crate) struct Glazed {
     /// What the frame prepared last was for the topmost slab, and how many in a row were.
     row: (Frame, u32),
     /// How many pixels it has drawn of what lies under its topmost slab, and of that slab.
-    pub(super) drew: (u64, u64),
+    pub(crate) drew: (u64, u64),
 }
 
 /// How many frames of one kind follow each other before what they need is kept whole for more:
