@@ -83,6 +83,15 @@ impl<H: ServingHost + Default> ServedApp<H> {
         self.serving.count_given(instance);
     }
 
+    /// Counts `blocks`, shown to the editor `instance` where it places them, as given to it.
+    pub fn given_shown(
+        &mut self,
+        instance: EditorInstanceId,
+        blocks: impl IntoIterator<Item = Uuid>,
+    ) {
+        self.serving.given_shown(instance, blocks);
+    }
+
     /// What the editor `instance` was given so, if that is counted.
     pub fn given(&self, instance: EditorInstanceId) -> Option<Vec<be_wasm_stack_api::Given>> {
         self.serving.given(instance)

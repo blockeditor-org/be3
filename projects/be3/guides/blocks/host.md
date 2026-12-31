@@ -1262,14 +1262,17 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   its label.
 - **What a render was given.** The stack counts what it answers the editor of a preview about any other
   block (`be_host_stack::given::Counted`, for an editor `count_given`): its content, asked for or
-  refused, what a query lists, of nothing too, and all else it cannot tell apart (`GivenOf`). Not
+  refused, each block it was shown where it places it (`show-children`), though it places it no more, what
+  a query lists, of nothing too, and all else it cannot tell apart (`GivenOf`). Not
   counted are the block's own content, name and head, what its own content references while that is
-  nothing, the app's own data, the account's standing and what a GET or HEAD fetches. Who else is there
+  nothing, the app's own data, the account's standing and what a GET or HEAD fetches: no app may fetch an
+  address that a person wrote in a block, which could answer this device alone. Who else is there
   is not sent to such an editor. The root asks for it as it takes a picture (`be3:stack`'s `given`): of
-  the picture's editor and those placed in it, with the previews shown in it and what their pictures were
-  given (`given_in`), all merged. Past `MOST_FOLLOWED` the access to a block is not followed one by one
+  the picture's editor and those placed in it, with what the pictures in it were given, and of when each
+  shows its block (`given_in`), all merged: what two of them were given as it stood otherwise is stale
+  from the start. Past `MOST_FOLLOWED` the access to a block is not followed one by one
   (`GivenOf::More`): the picture then goes once a listing it was given changes, as any of its blocks may
-  be readable no more. One preview asking for a listing it does not
+  be readable no more, and is not kept on the device. One preview asking for a listing it does not
   draw from keeps its block's pictures from being shared: ask for it only outside a preview, as a canvas
   does for the blocks made in it.
 - **The queue.** `RENDERS_AT_ONCE` run at a time, in the order asked; a place that goes takes its

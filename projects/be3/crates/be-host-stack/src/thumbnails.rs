@@ -284,7 +284,6 @@ async fn kept_here(
     }
     let header = content.header().clone();
     let mut current = header.source == source && now == Some(&source);
-    let more = given.iter().any(|given| given.of == GivenOf::More);
     for item in &mut given {
         match &item.of {
             GivenOf::Content(block) if !item.was.is_empty() => {
@@ -299,12 +298,6 @@ async fn kept_here(
                         given::UNKNOWN.to_vec()
                     }
                 };
-            }
-            GivenOf::Listing(_) if more => {
-                // Some of what it listed may be read no more, and only it says so.
-                if !given::now(&item.of).is_some_and(|now| given::same(&item.was, &now)) {
-                    return None;
-                }
             }
             GivenOf::Access(_) | GivenOf::More | GivenOf::Other => {}
             // One not known yet is told once it is (`previewed-heads`).
@@ -434,6 +427,11 @@ async fn write(
         let kept = kept(peer, shared, block, now.as_ref()).await?;
         kept.is_some_and(|kept| kept.current && kept.header.light != header.light)
     };
+    // Only a listing says that some of what it shows may be read no more, which none does as the
+    // device starts: it would be drawn again then.
+    if given.iter().any(|given| given.of == GivenOf::More) {
+        return Ok(());
+    }
     let source = header.source.clone();
     let content = ThumbnailContent::new(header, picture);
     if here {

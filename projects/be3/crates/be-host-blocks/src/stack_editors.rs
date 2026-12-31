@@ -876,6 +876,13 @@ impl be_host_stack::instance::Editors for StackEditors {
         children: Vec<ShownChild>,
         shell: Option<be_host_stack::instance::Shell>,
     ) {
+        if let Some(app) = self.served.get_mut(&instance) {
+            let blocks = children.iter().filter_map(|child| match &child.shows {
+                Some(Shown::Block(shown)) => Some(shown.block),
+                _ => None,
+            });
+            app.given_shown(EditorInstanceId(editor), blocks);
+        }
         let shown = self.placed.show((instance, editor, view), children);
         self.follow_focus();
         self.word_children(vec![shown], shell);

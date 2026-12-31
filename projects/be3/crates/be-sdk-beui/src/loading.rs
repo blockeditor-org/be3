@@ -17,8 +17,16 @@ use crate::{ChildState, Editor, LiveExt};
 #[derive(Clone, Default)]
 pub(crate) struct Loads {
     panes: Rc<RefCell<Vec<NodeId>>>,
-    /// How much a preview's picture lacks, still on its way and for good.
-    pictures: Option<Rc<[Cell<u32>; 2]>>,
+    /// How much a preview's picture lacks.
+    pictures: Option<Rc<Lacks>>,
+}
+
+#[derive(Default)]
+struct Lacks {
+    /// Still on its way.
+    loading: Cell<u32>,
+    /// For good.
+    failed: Cell<u32>,
 }
 
 impl Loads {
@@ -33,13 +41,13 @@ impl Loads {
         let shows = |pane: &NodeId| {
             document.node_rect(*pane).is_some() && document.window_of(*pane) == window
         };
-        (self.pictures.as_ref()).is_some_and(|lacks| lacks[0].get() > 0)
+        (self.pictures.as_ref()).is_some_and(|lacks| lacks.loading.get() > 0)
             || self.panes.borrow().iter().any(shows)
     }
 
     /// Whether a preview lacks something for good (`presented-frame.failed`).
     pub(crate) fn failed(&self) -> bool {
-        (self.pictures.as_ref()).is_some_and(|lacks| lacks[1].get() > 0)
+        (self.pictures.as_ref()).is_some_and(|lacks| lacks.failed.get() > 0)
     }
 
     /// Counts `pane` while the calling scope lives, in the view that provides `Loads`, if any.
@@ -61,14 +69,14 @@ pub fn hold_picture_until(ready: impl Fn() -> Ready<()> + 'static) {
         return;
     };
     create_binding(move || {
-        let which = match ready() {
+        let which: fn(&Lacks) -> &Cell<u32> = match ready() {
             Ok(()) => return,
-            Err(Pending::Loading) => 0,
-            Err(Pending::Failed(_)) => 1,
+            Err(Pending::Loading) => |lacks| &lacks.loading,
+            Err(Pending::Failed(_)) => |lacks| &lacks.failed,
         };
         let lacks = Rc::clone(&lacks);
-        lacks[which].update(|held| held + 1);
-        on_cleanup(move || lacks[which].update(|held| held.saturating_sub(1)));
+        which(&lacks).update(|held| held + 1);
+        on_cleanup(move || which(&lacks).update(|held| held.saturating_sub(1)));
     });
 }
 
