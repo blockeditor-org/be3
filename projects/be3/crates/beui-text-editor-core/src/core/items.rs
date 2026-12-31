@@ -1,15 +1,22 @@
 //! Lines carried to another place in their text: an item of a list with all that is nested under
 //! it, or the lines the cursors are in.
 
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ops::{Range, RangeInclusive};
 
 use super::rich::{Worn, wear};
-use super::{Core, Position, UndoClassification, markdown_list_marker, resolve_selection};
+use super::{
+    Core, LRDirection, Position, UndoClassification, markdown_list_marker, resolve_selection,
+};
 use crate::document::{DocumentView, TextIndentation};
 use crate::schema::{LineLook, ListMarker};
 use crate::{Fold, Lines, SyntaxHighlight, UDDirection};
 
-/// An item of a list: its marker's line with everything beneath it that is part of it.
+/// How many columns a tab goes on to a multiple of, in markdown.
+const TAB: usize = 4;
+
+/// An item of a list: its marker's line with everything beneath it that is part of it. Several
+/// that follow one another at one depth are carried as one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListItem {
     pub lines: Range<usize>,
@@ -33,6 +40,7 @@ enum Part {
     Other,
 }
 
+#[derive(Clone, Copy)]
 struct Outline<'a> {
     highlight: &'a SyntaxHighlight,
     lines: &'a Lines,
@@ -42,7 +50,7 @@ struct Outline<'a> {
     quote: usize,
 }
 
-impl Outline<'_> {
+impl<'a> Outline<'a> {
     fn look(&self, line: usize) -> LineLook {
         self.highlight.line_look(self.lines.start(line))
     }
@@ -51,7 +59,7 @@ impl Outline<'_> {
     fn unquoted(&self, line: usize) -> usize {
         let range = self.lines.range(line);
         let mut at = range.start;
-        for _ in 0..self.look(line).quote_marks {
+        for _ in 0..self.look(line).quote_marks.min(self.quote) {
             let mark = self.bytes[at..range.end]
                 .iter()
                 .position(|byte| *byte == b'>');
@@ -82,7 +90,13 @@ impl Outline<'_> {
             return Part::Blank;
         }
         match look {
-            LineLook { quote, .. } if quote != self.quote => Part::Other,
+            LineLook {
+                quote, quoted_in, ..
+            } if quote > self.quote => match quoted_in.get(self.quote) {
+                Some(lists @ 1..) => Part::Held(lists - 1),
+                _ => Part::Other,
+            },
+            LineLook { quote, .. } if quote < self.quote => Part::Other,
             LineLook {
                 list: Some(_),
                 depth,
@@ -131,6 +145,56 @@ impl Outline<'_> {
         self.item(start).filter(|item| item.lines.contains(&line))
     }
 
+    /// The whole items the `touched` lines are of, one after the other in one list, in the quote
+    /// that list is in: where they are not all beside the first, those they are nested under too.
+    fn run(&self, touched: &Range<usize>) -> Option<(Self, ListItem)> {
+        let first = touched
+            .clone()
+            .find(|line| self.part(*line) != Part::Blank)?;
+        (0..=self.look(first).quote).rev().find_map(|quote| {
+            let outline = Self { quote, ..*self };
+            let mut run = outline.around(first)?;
+            while let Some(next) = outline.touched_after(&run, touched) {
+                let Part::Item(depth) = outline.part(next) else {
+                    return None;
+                };
+                let above = (0..run.lines.start).rev();
+                let parent = above
+                    .filter(|_| depth < run.depth)
+                    .find(|at| matches!(outline.part(*at), Part::Item(held) if held < run.depth));
+                run = match parent {
+                    Some(parent) => outline.item(parent)?,
+                    None => ListItem {
+                        lines: run.lines.start..outline.item(next)?.lines.end,
+                        depth,
+                    },
+                };
+            }
+            Some((outline, run))
+        })
+    }
+
+    /// The items whose own lines are `touched`, each with those beside it in one, if the first of
+    /// the lines is an item's and all of them are of items.
+    fn runs(&self, touched: &Range<usize>) -> Option<Vec<ListItem>> {
+        let mut runs: Vec<ListItem> = Vec::new();
+        let mut line = Some(touched.start);
+        while let Some(at) = line {
+            let item = self.item(at)?;
+            line = self.touched_after(&item, touched);
+            match runs.last_mut().filter(|last| last.depth == item.depth) {
+                Some(last) => last.lines.end = item.lines.end,
+                None => runs.push(item),
+            }
+        }
+        Some(runs)
+    }
+
+    /// The first of the `touched` lines past `item` that is not blank.
+    fn touched_after(&self, item: &ListItem, touched: &Range<usize>) -> Option<usize> {
+        (item.lines.end..touched.end).find(|line| self.part(*line) != Part::Blank)
+    }
+
     /// The nearest item that starts above `line` in the same list.
     fn above(&self, line: usize, without: &Range<usize>) -> Option<(usize, usize)> {
         let mut lines = (0..line).rev().filter(|at| !without.contains(at));
@@ -170,7 +234,7 @@ impl Outline<'_> {
     fn gap(&self, item: &ListItem, line: usize) -> Option<ListGap> {
         let without = &item.lines;
         let blank = |mut between: Range<usize>| between.all(|at| self.part(at) == Part::Blank);
-        let own = line >= item.lines.start
+        let own = blank(line..item.lines.start)
             && (line <= item.lines.end || blank(item.lines.end..line.min(self.lines.count())));
         let line = match own {
             true => item.lines.start,
@@ -257,6 +321,18 @@ impl Outline<'_> {
         Vec::new()
     }
 
+    /// How many columns `spaces` take at the start of `line`, past its quote's marks.
+    fn columns(&self, line: usize, spaces: &[u8]) -> usize {
+        let on = |from: usize, bytes: &[u8]| {
+            bytes.iter().fold(from, |at, byte| match byte {
+                b'\t' => (at / TAB + 1) * TAB,
+                _ => at + 1,
+            })
+        };
+        let from = on(0, &self.bytes[self.lines.start(line)..self.unquoted(line)]);
+        on(from, spaces) - from
+    }
+
     /// Whether markdown would read an `item` with nothing in it as more of the paragraph right
     /// above `line`.
     fn reads_on(&self, item: &ListItem, line: usize) -> bool {
@@ -288,97 +364,94 @@ impl Outline<'_> {
 struct Standing {
     line: usize,
     depth: usize,
-    /// Whether it is the item that moves, rather than one under it or of the list.
-    moved: bool,
 }
 
 /// What a move writes beside the lines it carries: the whitespace before a line, and numbers.
 struct Rewrites<'a> {
     outline: &'a Outline<'a>,
-    indents: Vec<(usize, Vec<u8>)>,
+    /// The items that move, without those nested under them.
+    moved: HashSet<usize>,
+    /// Those beside them in the list they are in.
+    left: HashSet<usize>,
+    indents: BTreeMap<usize, Vec<u8>>,
     replacements: Vec<(usize, usize, Vec<u8>)>,
 }
 
 impl Rewrites<'_> {
     fn indent(&mut self, line: usize) -> &mut Vec<u8> {
-        let at = match self.indents.iter().position(|(held, _)| *held == line) {
-            Some(at) => at,
-            None => {
-                let indent = self.outline.indent(line);
-                self.indents
-                    .push((line, self.outline.bytes[indent].to_vec()));
-                self.indents.len() - 1
-            }
-        };
-        &mut self.indents[at].1
+        let written = || self.outline.bytes[self.outline.indent(line)].to_vec();
+        self.indents.entry(line).or_insert_with(written)
     }
 
-    /// Puts `new` in place of `old` before each of `lines` that has it.
+    /// Puts `new` in place of `old` before each of `lines` that stands at least that far in, so
+    /// that what it stands in from there stays the same.
     fn reindent(&mut self, lines: Range<usize>, old: &[u8], new: &[u8]) {
+        let outline = self.outline;
         for line in lines {
-            if self.outline.part(line) == Part::Blank {
+            if outline.part(line) == Part::Blank {
                 continue;
             }
-            let indent = self.indent(line);
-            if indent.starts_with(old) {
-                indent.splice(..old.len(), new.iter().copied());
-            }
+            let indent = self.indent(line).clone();
+            let wide = |spaces: &[u8]| outline.columns(line, spaces);
+            let Some(within) = wide(&indent).checked_sub(wide(old)) else {
+                continue;
+            };
+            let kept = indent.strip_prefix(old).map(|rest| [new, rest].concat());
+            // Code keeps the tabs that are its own.
+            let kept = kept
+                .filter(|kept| outline.look(line).code_block || wide(kept) == wide(new) + within);
+            *self.indent(line) = kept.unwrap_or_else(|| [new, &vec![b' '; within]].concat());
         }
     }
 
-    /// Numbers the lists the moved item left and joined, each on from the number it began with.
-    fn renumber(&mut self, order: &[Standing], left: &[usize]) {
+    /// Numbers the lists the moved items left and joined, each on from the number it began with.
+    fn renumber(&mut self, order: &[Standing]) {
         let mut open: Vec<(usize, Vec<usize>)> = Vec::new();
         let mut runs: Vec<Vec<usize>> = Vec::new();
-        let delimiter = |at: usize| self.outline.number(order[at].line).map(|held| held.2);
-        for (at, item) in order.iter().enumerate() {
+        let delimiter = |line: usize| self.outline.number(line).map(|held| held.2);
+        for item in order {
             while open.last().is_some_and(|(depth, _)| *depth > item.depth) {
                 runs.extend(open.pop().map(|(_, run)| run));
             }
-            let same = open.last().is_some_and(|(depth, run)| {
-                *depth == item.depth
-                    && run
-                        .last()
-                        .is_some_and(|last| delimiter(*last) == delimiter(at))
-            });
-            if !same {
-                if open.last().is_some_and(|(depth, _)| *depth == item.depth) {
+            let beside = open.last().filter(|(depth, _)| *depth == item.depth);
+            let last = beside.and_then(|(_, run)| run.last().copied());
+            if last.is_none_or(|last| delimiter(last) != delimiter(item.line)) {
+                if last.is_some() {
                     runs.extend(open.pop().map(|(_, run)| run));
                 }
                 open.push((item.depth, Vec::new()));
             }
             if let Some((_, run)) = open.last_mut() {
-                run.push(at);
+                run.push(item.line);
             }
         }
         runs.extend(open.into_iter().map(|(_, run)| run));
         for run in runs {
-            let joined = run.iter().any(|at| order[*at].moved);
-            let touched = joined || run.iter().any(|at| left.contains(&order[*at].line));
-            if !touched || delimiter(run[0]).is_none() {
-                continue;
+            let touched = |line: &usize| self.moved.contains(line) || self.left.contains(line);
+            if run.iter().any(touched) {
+                self.count(&run);
             }
-            self.count(order, &run, left);
         }
     }
 
-    fn count(&mut self, order: &[Standing], run: &[usize], left: &[usize]) {
-        // Those that were in it already: the moved item too, where it stays in its list.
-        let stays = run
-            .iter()
-            .any(|at| !order[*at].moved && left.contains(&order[*at].line));
-        let mut held: Vec<(usize, u64)> = run
-            .iter()
-            .map(|at| &order[*at])
-            .filter(|item| !item.moved || stays)
-            .filter_map(|item| Some((item.line, self.outline.number(item.line)?.1)))
+    fn count(&mut self, run: &[usize]) {
+        let Some((_, _, delimiter)) = self.outline.number(run[0]) else {
+            return;
+        };
+        // Those that were in it, and all that were in the one it is of, as that began.
+        let was = run.iter().filter(|line| !self.moved.contains(*line));
+        let stays = run.iter().any(|line| self.left.contains(line));
+        let of = self.left.iter().chain(&self.moved).filter(|_| stays);
+        let held: BTreeMap<usize, u64> = was
+            .chain(of)
+            .filter_map(|line| Some((*line, self.outline.number(*line)?)))
+            .filter(|(_, (_, _, held))| *held == delimiter)
+            .map(|(line, (_, number, _))| (line, number))
             .collect();
-        held.sort_unstable();
-        let first = held.first().map_or(1, |(_, number)| *number);
-        let same = held.len() > 1 && held.iter().all(|(_, number)| *number == first);
-        for (count, at) in run.iter().enumerate() {
-            let line = order[*at].line;
-            let Some((digits, number, _)) = self.outline.number(line) else {
+        let first = held.values().next().copied().unwrap_or(1);
+        let same = held.len() > 1 && held.values().all(|number| *number == first);
+        for (count, line) in run.iter().enumerate() {
+            let Some((digits, number, _)) = self.outline.number(*line) else {
                 continue;
             };
             let wanted = match same {
@@ -392,12 +465,15 @@ impl Rewrites<'_> {
             // What is nested under a longer number stands as far to the right as its words.
             let longer = wanted.len().saturating_sub(digits.len());
             if longer > 0
-                && let Some(item) = self.outline.item(line)
+                && let Some(item) = self.outline.item(*line)
             {
-                let old = self.indent(line).clone();
+                let old = self.indent(*line).clone();
                 let new = [&old[..], &vec![b' '; longer]].concat();
+                let words = self.outline.columns(*line, &old) + wanted.len() + 2;
                 for held in item.lines.start + 1..item.lines.end {
-                    if !self.indent(held).contains(&b'\t') {
+                    let indent = self.indent(held).clone();
+                    let reaches = self.outline.columns(held, &indent) >= words;
+                    if !(reaches && indent.contains(&b'\t')) {
                         self.reindent(held..held + 1, &old, &new);
                     }
                 }
@@ -455,39 +531,40 @@ fn carry_item(
         _ if outline.above(lines.start, &lines).is_some() => lines.start - before..lines.start,
         _ => lines.end..lines.end,
     };
+    let own = |line: &usize| outline.part(*line) == Part::Item(item.depth);
     let mut rewrites = Rewrites {
         outline,
-        indents: Vec::new(),
+        moved: lines.clone().filter(own).collect(),
+        left: HashSet::new(),
+        indents: BTreeMap::new(),
         replacements: Vec::new(),
     };
     if outline.written {
-        let old = outline.bytes[outline.indent(lines.start)].to_vec();
+        rewrites.left = outline.siblings(item).into_iter().collect();
         let new = outline.indent_at(item, to, depth, indentation);
-        rewrites.reindent(lines.clone(), &old, &new);
-        let left = outline.siblings(item);
+        for line in lines.clone().filter(own) {
+            let old = &outline.bytes[outline.indent(line)];
+            let held = outline.item(line).map_or(line..line + 1, |item| item.lines);
+            rewrites.reindent(held, old, &new);
+        }
         let own = outline.list(lines.start);
         let joined = match to {
             to if stands || (own.start..=own.end).contains(&to) => own.clone(),
-            to if to < outline.lines.count() && outline.part(to) != Part::Blank => outline.list(to),
+            to if matches!(outline.part(to), Part::Item(_) | Part::Held(_)) => outline.list(to),
             to => outline.list(to - 1),
         };
         let standing = |line: usize| match outline.part(line) {
             Part::Item(held) if lines.contains(&line) => Some(Standing {
                 line,
                 depth: held - item.depth + depth,
-                moved: line == lines.start,
             }),
-            Part::Item(depth) => Some(Standing {
-                line,
-                depth,
-                moved: false,
-            }),
+            Part::Item(depth) => Some(Standing { line, depth }),
             _ => None,
         };
         if joined != own {
             let rest = own.filter(|line| !lines.contains(line));
             let order: Vec<_> = rest.filter_map(standing).collect();
-            rewrites.renumber(&order, &left);
+            rewrites.renumber(&order);
         }
         let above = (joined.start..to.min(joined.end)).filter(|line| !lines.contains(line));
         let below = (to.max(joined.start)..joined.end).filter(|line| !lines.contains(line));
@@ -496,7 +573,7 @@ fn carry_item(
             .chain(below)
             .filter_map(standing)
             .collect();
-        rewrites.renumber(&order, &left);
+        rewrites.renumber(&order);
     }
     Carry {
         to,
@@ -506,6 +583,22 @@ fn carry_item(
         deeper: depth as isize - item.depth as isize,
         lines,
     }
+}
+
+/// `lines`, in order, with those that meet as one, and those that are `beside` the next.
+fn joined(lines: Vec<Range<usize>>, beside: &[bool]) -> Vec<Range<usize>> {
+    let mut joined: Vec<Range<usize>> = Vec::new();
+    let beside =
+        std::iter::once(false).chain(beside.iter().copied().chain(std::iter::repeat(false)));
+    for (next, beside) in lines.into_iter().zip(beside) {
+        match joined.last_mut() {
+            Some(last) if next.start <= last.end || beside => {
+                *last = last.start.min(next.start)..last.end.max(next.end);
+            }
+            _ => joined.push(next),
+        }
+    }
+    joined
 }
 
 impl Core {
@@ -571,60 +664,32 @@ impl Core {
                 .then(|| carry_item(outline, &item, gap.line, depth, indentation))
         });
         if let Some(Some(carry)) = carry {
+            self.prepare_history_group(UndoClassification::AlwaysSplit);
             self.carry(carry);
         }
     }
 
-    /// Moves the lines the cursors are in past the line beside them; within one item of a list,
-    /// the item to the next place it can stand in as deep as it is.
-    pub(super) fn move_lines(&mut self, direction: UDDirection) {
+    /// The lines the cursors are in, those of cursors right beside each other as one.
+    fn touched(&mut self) -> Vec<Range<usize>> {
         let lines = self.lines();
-        let folds = self.folds();
         let Some(read) = self.document.read() else {
-            return;
+            return Vec::new();
         };
-        let mut touched: Option<Range<usize>> = None;
-        for cursor in &self.cursor_positions {
+        let cursors = self.cursor_positions.iter().map(|cursor| {
             let range = resolve_selection(&*read, cursor.pos);
             let (first, last) = (lines.line_of(range.left), lines.line_of(range.right));
             let before = last > first && lines.start(last) == range.right;
-            let held = touched.get_or_insert(first..first);
-            held.start = held.start.min(first);
-            held.end = held.end.max(last + usize::from(!before));
-        }
-        let end = read.len();
-        drop(read);
-        let Some(touched) = touched else {
-            return;
-        };
-        let stepped = self.outlined(touched.start, |outline| {
-            let item = outline.around(touched.start)?;
-            if !item.lines.contains(&(touched.end - 1)) {
-                return None;
-            }
-            let list = outline.list(item.lines.start);
-            let deep_enough = |line: &usize| {
-                outline.gap(&item, *line).is_some_and(|gap| {
-                    gap.line != item.lines.start && gap.depths.contains(&item.depth)
-                })
-            };
-            let to = match direction {
-                UDDirection::Up => (list.start..item.lines.start).rev().find(deep_enough),
-                UDDirection::Down => (item.lines.end..=list.end).find(deep_enough),
-            };
-            Some((item, to))
+            first..last + usize::from(!before)
         });
-        if let Some(Some((item, to))) = stepped {
-            if let Some(to) = to {
-                let from = self.position(lines.start(item.lines.start));
-                let to = match to < lines.count() {
-                    true => self.position(lines.start(to)),
-                    false => self.position(end),
-                };
-                self.move_item(from, to, item.depth);
-            }
-            return;
-        }
+        let mut touched: Vec<_> = cursors.collect();
+        touched.sort_unstable_by_key(|lines| lines.start);
+        joined(touched, &[])
+    }
+
+    /// Moves the lines each cursor is in past the line beside them; those of items of a list with
+    /// the whole items, to the next place they can stand in as deep as they are.
+    pub(super) fn move_lines(&mut self, direction: UDDirection) {
+        let folds = self.folds();
         let whole = |lines: Range<usize>| {
             let mut whole = lines;
             for Fold { line, last, .. } in &folds {
@@ -634,21 +699,146 @@ impl Core {
             }
             whole
         };
-        let moved = whole(touched);
-        let to = match direction {
-            UDDirection::Up if moved.start == 0 => return,
-            UDDirection::Down if moved.end == lines.count() => return,
-            UDDirection::Up => whole(moved.start - 1..moved.start).start,
-            UDDirection::Down => whole(moved.end..moved.end + 1).end,
-        };
-        self.carry(Carry {
-            blanks: moved.end..moved.end,
-            blanks_after: true,
-            lines: moved,
-            to,
-            rewrites: Vec::new(),
-            deeper: 0,
+        let mut blocks = self.touched();
+        loop {
+            let count = blocks.len();
+            let Some((spread, items)) = self.outlined(0, |outline| {
+                let blocks = blocks.iter().map(|block| match outline.run(block) {
+                    Some((_, run)) => (run.lines, true),
+                    None => (whole(block.clone()), false),
+                });
+                let (spread, items): (Vec<_>, Vec<_>) = blocks.unzip();
+                let blank = |lines: Range<usize>| {
+                    lines
+                        .into_iter()
+                        .all(|line| outline.part(line) == Part::Blank)
+                };
+                let items = items.windows(2).zip(spread.windows(2));
+                let items = items.map(|(items, lines)| {
+                    items == [true, true] && blank(lines[0].end..lines[1].start)
+                });
+                let items: Vec<bool> = items.collect();
+                (spread, items)
+            }) else {
+                return;
+            };
+            blocks = joined(spread, &items);
+            if blocks.len() == count {
+                break;
+            }
+        }
+        if direction == UDDirection::Down {
+            blocks.reverse();
+        }
+        let count = self.lines().count();
+        let indentation = self.indentation();
+        let mut split = false;
+        for block in blocks {
+            let stepped = self.outlined(block.start, |outline| {
+                let (outline, item) = outline.run(&block)?;
+                let list = outline.list(item.lines.start);
+                let deep_enough = |line: &usize| {
+                    outline.gap(&item, *line).is_some_and(|gap| {
+                        gap.line != item.lines.start && gap.depths.contains(&item.depth)
+                    })
+                };
+                let to = match direction {
+                    UDDirection::Up => (list.start..item.lines.start).rev().find(deep_enough),
+                    UDDirection::Down => (item.lines.end..=list.end).find(deep_enough),
+                };
+                Some(to.map(|to| carry_item(&outline, &item, to, item.depth, indentation)))
+            });
+            let carry = match stepped.flatten() {
+                Some(carry) => carry,
+                None => {
+                    let to = match direction {
+                        UDDirection::Up if block.start == 0 => None,
+                        UDDirection::Down if block.end == count => None,
+                        UDDirection::Up => Some(whole(block.start - 1..block.start).start),
+                        UDDirection::Down => Some(whole(block.end..block.end + 1).end),
+                    };
+                    to.map(|to| Carry {
+                        blanks: block.end..block.end,
+                        blanks_after: true,
+                        lines: block,
+                        to,
+                        rewrites: Vec::new(),
+                        deeper: 0,
+                    })
+                }
+            };
+            let Some(carry) = carry else {
+                continue;
+            };
+            if !std::mem::replace(&mut split, true) {
+                self.prepare_history_group(UndoClassification::AlwaysSplit);
+            }
+            self.carry(carry);
+        }
+    }
+
+    /// Where the cursors are in the markers' lines of written lists, puts those items a list
+    /// deeper or less deep with all that is nested under them, as far as the ones above allow.
+    pub(super) fn indent_items(&mut self, direction: LRDirection) -> bool {
+        let touched = self.touched();
+        let runs = self.outlined(0, |outline| {
+            let runs = touched.iter().map(|touched| {
+                let outline = Outline {
+                    quote: outline.look(touched.start).quote,
+                    ..*outline
+                };
+                outline.runs(touched)
+            });
+            runs.collect::<Option<Vec<_>>>().filter(|_| outline.written)
         });
+        let Some(runs) = runs.flatten() else {
+            return false;
+        };
+        let mut runs: Vec<ListItem> = runs.into_iter().flatten().collect();
+        // One of a cursor under another's goes with that.
+        runs.dedup_by(|next, last| next.lines.end <= last.lines.end);
+        // What stands in further than its list's edge has nothing but that to take off.
+        if direction == LRDirection::Left && runs.iter().all(|run| run.depth == 0) {
+            return false;
+        }
+        let indentation = self.indentation();
+        let mut split = false;
+        for run in runs {
+            let carry = self.outlined(run.lines.start, |outline| {
+                let at = run.lines.start;
+                let depth = match direction {
+                    LRDirection::Left => run.depth.checked_sub(1)?,
+                    LRDirection::Right => {
+                        let above = outline.above(at, &run.lines);
+                        above.filter(|(_, above)| *above >= run.depth)?;
+                        run.depth + 1
+                    }
+                };
+                Some(carry_item(outline, &run, at, depth, indentation))
+            });
+            let Some(Some(carry)) = carry else {
+                continue;
+            };
+            if !std::mem::replace(&mut split, true) {
+                self.prepare_history_group(UndoClassification::AlwaysSplit);
+            }
+            self.carry(carry);
+        }
+        true
+    }
+
+    /// The lines the cursors are in, with what is nested under the items they are of.
+    pub(super) fn touched_whole(&mut self) -> BTreeSet<usize> {
+        let touched = self.touched();
+        let whole = self.outlined(0, |outline| {
+            let lines = touched.into_iter().flatten().flat_map(|line| {
+                let quote = outline.look(line).quote;
+                let item = Outline { quote, ..*outline }.item(line);
+                item.map_or(line..line + 1, |item| item.lines)
+            });
+            lines.collect()
+        });
+        whole.unwrap_or_default()
     }
 
     fn carry(&mut self, carry: Carry) {
@@ -717,7 +907,6 @@ impl Core {
         let folds: Vec<bool> = self.collapse_state.iter().map(ends).collect();
         drop(read);
         let mut end = None;
-        self.prepare_history_group(UndoClassification::AlwaysSplit);
         self.typing = None;
         self.document.edit(history_cursors, &mut |edit| {
             if unended {
