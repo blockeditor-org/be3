@@ -28,19 +28,13 @@ selects it and its Open button shows. On a canvas it stays a thing like any othe
 moved, resized, turned and faded as a picture is. What an embed no longer does goes with its tests: tools of a card in the canvas's bars, entering and
 leaving a card, and an embed's own keyboard focus.
 
-### 3. The camera is beui's `PanZoom`
+### 3. The canvas has a camera of its own
 
-`beui::canvas::PanZoom` takes over from the root's camera: fitting and staying fitted, in the room that
-floating bars leave clear; the wheel, a pinch, a middle- or space-drag and the one-finger pan; the held zoom
-of two fingers; glided zoom commands; two fingers that tap undo and three that redo; a finger that does
-nothing where touch does not draw; and revealing a rectangle. projects/be3/guides/pan_and_zoom.md says how
-each behaves, and none changes. It takes a starting camera and reports where it rests, which an app saves for
-the block as view state, so a block opens where it was left, also after a restart, or fitted if it was never moved.
+Depends on: step 2, as a canvas on a canvas takes its frame through the host's camera.
 
-There is one `PanZoom`, with no way to run it under a host's camera. An app moves over in one commit of its
-own: the pan-zoom example first, then the image, the PDF, the map, the card games and the canvas. The zoom
-commands and `ZoomBar` go on working for each, from the palette too. While apps move one by one the host's
-camera serves the rest.
+Every app has its own camera but the infinite canvas, which moves over in one commit: its edge scroll, its
+fit of all it holds, going to a person, and what a preview of it shows. The zoom commands and `ZoomBar` go on
+working, from the palette too.
 
 ### 4. What nothing uses goes
 
