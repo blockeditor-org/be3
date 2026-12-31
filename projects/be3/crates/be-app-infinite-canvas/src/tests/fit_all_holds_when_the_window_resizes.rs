@@ -7,19 +7,24 @@ fn fit_all_holds_when_the_window_resizes() {
     let mut editor = editor(std::slice::from_ref(&far));
     let entity = format!("infinite-canvas.entity.{}", far.id);
 
+    let beside = |editor: &BeuiTest<CanvasRoot>| {
+        let canvas = editor.rect_of("infinite-canvas.canvas");
+        editor.rect_of(&entity).center() - canvas.center()
+    };
     editor.click("editor.zoom_fit");
+    editor.settle();
+    let before = beside(&editor);
     let zoom = editor.label("editor.zoom");
     editor.set_size(Vec2::new(1300.0, 860.0));
 
-    let canvas = editor.rect_of("infinite-canvas.canvas");
-    let shown = editor.rect_of(&entity);
     assert_eq!(
         editor.label("editor.zoom"),
         zoom,
         "the canvas keeps the zoom Fit all chose rather than going back to its origin"
     );
+    let after = beside(&editor);
     assert!(
-        (shown.center() - canvas.center()).length() < 2.0,
-        "and the shape stays in the middle, at {shown:?} in {canvas:?}"
+        (after - before).length() < 1.0,
+        "and what is in the middle, {before:?} to {after:?}"
     );
 }

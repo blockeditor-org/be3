@@ -1,6 +1,6 @@
 use super::*;
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::beui::{Rect, pos2};
+use be_sdk_beui::beui::pos2;
 use be_type_example_counter::CounterContent;
 
 /// A canvas of a counter at each of `at`, and how many of them it embeds once it is seen at a
@@ -30,7 +30,7 @@ fn counters(at: &[CanvasPoint]) -> impl FnMut(f32) -> usize + use<> {
     let size = editor.rect().size();
     move |scale: f32| {
         let center = pos2(size.x / 2.0, size.y / 2.0);
-        editor.set_view(Rect::from_center_size(center, size * scale), scale);
+        look(&mut editor, center, scale);
         editor.run();
         editor.settle();
         editor.children().len()

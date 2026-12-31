@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::beui::{Input, PointerButton, Rect, pos2};
+use be_sdk_beui::beui::{Input, PointerButton, pos2};
 
 /// Held, the view moves until the shape is far out of it, and then back over the drop.
 #[test]
@@ -17,7 +17,7 @@ fn a_shape_dragged_out_of_view_is_still_the_one_dragged() {
     assert!(moved.x > 0.0, "the drag began");
 
     let size = editor.rect().size();
-    editor.set_view(Rect::from_min_size(pos2(0.0, 90_000.0), size), 1.0);
+    look(&mut editor, pos2(0.0, 90_000.0) + size / 2.0, 1.0);
     editor.run();
     let away = to + Vec2::new(10.0, 0.0);
     editor.step(vec![Input::PointerMoved(away)]);
@@ -29,7 +29,7 @@ fn a_shape_dragged_out_of_view_is_still_the_one_dragged() {
         far,
         "let go of there"
     );
-    editor.set_view(Rect::from_min_size(pos2(0.0, 0.0), size), 1.0);
+    look(&mut editor, pos2(0.0, 0.0) + size / 2.0, 1.0);
     editor.run();
     undo(&mut editor);
     assert_eq!(

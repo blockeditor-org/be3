@@ -108,8 +108,7 @@ fn dragging_a_frame_wakes_nothing_it_holds() {
                 </Loaded>
             </Root>
         }
-    })
-    .in_viewport();
+    });
     editor.hold(None, CanvasContent::new(&Canvas::with_entities(entities)));
     editor.run();
     let shown = |editor: &BeuiTest<CanvasRoot>, id: Uuid| {

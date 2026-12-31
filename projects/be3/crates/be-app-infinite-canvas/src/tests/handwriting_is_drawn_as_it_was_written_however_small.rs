@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::beui::{Rect, pos2};
+use be_sdk_beui::beui::pos2;
 
 /// Lines of writing a few points high, each letter a loop and every third one dotted by a tap.
 #[test]
@@ -30,7 +30,7 @@ fn handwriting_is_drawn_as_it_was_written_however_small() {
     let size = editor.rect().size();
     let mut see = |scale: f32| {
         let center = pos2(size.x / 2.0, size.y / 2.0);
-        editor.set_view(Rect::from_center_size(center, size * scale), scale);
+        look(&mut editor, center, scale);
         editor.run();
         editor.settle();
         editor.snapshot(&format!(

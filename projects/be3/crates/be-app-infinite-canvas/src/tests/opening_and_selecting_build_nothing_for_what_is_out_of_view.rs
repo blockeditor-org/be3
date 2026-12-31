@@ -50,7 +50,7 @@ fn work(near: usize, away: usize) -> Vec<(&'static str, usize, u64)> {
     };
     note("open", &editor);
     let view = Rect::from_min_size(pos2(0.0, 0.0), editor.rect().size());
-    editor.set_view(view.translate(Vec2::new(30.0, 0.0)), 1.0);
+    look(&mut editor, view.center() + Vec2::new(30.0, 0.0), 1.0);
     editor.run();
     note("pan", &editor);
     editor.key(

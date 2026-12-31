@@ -14,9 +14,9 @@ fn framed(hidden: bool) -> BeuiTest<CanvasRoot> {
 fn painted_by_a_pan(hidden: bool) -> usize {
     let mut editor = framed(hidden);
     let view = Rect::from_min_size(pos2(0.0, 0.0), editor.rect().size());
-    editor.set_view(view, 1.0);
+    look(&mut editor, view.center(), 1.0);
     editor.run();
-    editor.set_view(view.translate(Vec2::new(40.0, 25.0)), 1.0);
+    look(&mut editor, view.center() + Vec2::new(40.0, 25.0), 1.0);
     editor.step(Vec::new());
     editor.document().performance().latest().work.painted_nodes
 }
@@ -26,10 +26,7 @@ fn frames_hide_the_grid_outside_them_and_keep_a_hairline_outline() {
     let mut editor = framed(false);
     let band = editor.content_rect().expect("the canvas reports its stage");
     for scale in [1.0, 2.0] {
-        editor.set_view(
-            Rect::from_center_size(band.center(), band.size() * scale),
-            scale,
-        );
+        look(&mut editor, band.center(), scale);
         editor.settle();
         let shown = editor.rect_of(&format!("infinite-canvas.entity.{}", Uuid::from_u128(2)));
         assert!(

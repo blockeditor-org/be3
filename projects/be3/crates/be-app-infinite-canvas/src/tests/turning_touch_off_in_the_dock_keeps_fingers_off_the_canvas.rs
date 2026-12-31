@@ -57,6 +57,9 @@ fn turning_touch_off_in_the_dock_keeps_fingers_off_the_canvas() {
         !editor.shown("infinite-canvas.menu.canvas.delete"),
         "nor opens the menu"
     );
+    let looked = editor.rect_of(&shape);
+    editor.pinch(center, 2.0);
+    assert_eq!(editor.rect_of(&shape), looked, "two move nothing either");
 
     editor.pen(PenPhase::Move, center, 0.0);
     editor.pen(PenPhase::Down(PointerButton::Primary), center, 0.5);

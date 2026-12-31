@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::beui::{Rect, pos2};
+use be_sdk_beui::beui::pos2;
 
 /// Shapes smaller than are built where they are first seen zoomed out, on a board of few.
 #[test]
@@ -19,7 +19,7 @@ fn a_zoom_out_over_a_few_shapes_and_back_builds_nothing_again() {
     let size = editor.rect().size();
     let zoom = |editor: &mut BeuiTest<CanvasRoot>, scale: f32| {
         let center = pos2(size.x / 2.0, size.y / 2.0);
-        editor.set_view(Rect::from_center_size(center, size * scale), scale);
+        look(editor, center, scale);
         editor.run();
         editor.settle();
         editor.document().performance().latest().nodes
