@@ -15,25 +15,6 @@
   },
   "tasks": [
     {
-      "id": 2,
-      "title": "The dock's \"Close tab\" row has a test id",
-      "body": "In the dock's tab menu (`Group`, in the dock crates, projects/be3/crates/beui-dock*), the row \"Close tab\" has no `@test_id`, so tests press it by its words. Give it one named like its neighbours', and use it in the tests that press it by its words now. No other change; no painting may change.",
-      "branch": "b/2-the-dock-s-close-tab",
-      "builder": "one",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798752028,
-      "review": {
-        "commit": "91cdd4a961a8fdffb127770ba1d31d66dd255d45",
-        "passed": true,
-        "notes": "Reviewed 91cdd4a9, one line since ddcfd2a6: the test waits for MenuItem \"Close document\" before pressing #dock.tab.close, so the label of a tab of several is checked again, as the last review suggested. The rest stands as reviewed: the id is named like its neighbours, every press of the row by its words is moved to it, and no painting changes. Read only, nothing was built or run. No further suggestions."
-      },
-      "commit": "91cdd4a961a8fdffb127770ba1d31d66dd255d45",
-      "report": "The dock menu's row that closes has the test id dock.tab.close, like dock.tab.pop-out, dock.tab.hide and dock.tab.fullscreen. The tests that pressed the row by its words press it by the id. The beui-host helper pick_dock_tab_menu had no callers left and is gone.\n\nTests: beui-host, 1741 passed. be-host-tests, 13 passed, run one at a time: every test that presses the row by the new id, and 2 others that open a tab's menu. Not run: the rest of be-host-tests, and the other crates that use the dock. No painting was updated.\n\nLeft undone: nothing. Tests that only wait for the row still name its words, as they check what it says.\n\nNoticed:\n- The task says the menu is in Group; it is TabItems in beui-dock-host/src/unstyled/tab_menu.rs.\n- The same row says 'Close document' in a tab of several and 'Close' in a dialog, and has the one id in all three. One test pressed it as 'Close document'; it uses the id too, and still checks the words.\n- The rows 'Add next tab to this tab', 'Split with next tab' and 'Separate documents' have no test id either.\n- ./scripts/test takes one NAME, so running a dozen chosen host tests takes a dozen commands.",
-      "returned": null
-    },
-    {
       "id": 3,
       "title": "A test suite is stopped for hanging only when no test of it ends for the limit's time",
       "body": "projects/monorepo/crates/be-tool-run-test stops a test that ran for longer than TEST_TIME_LIMIT (5 minutes,\nprojects/monorepo/buck/dev/test.bzl), to free the worker of one that hangs. It counts the whole suite: be-app-infinite-canvas:test\nneeds 118 s of CPU on one thread, and on a full build server that took over 5 minutes, so batch 2 failed twice with exit code 124\nthough nothing hung (272 of 276 tests had passed; https://github.com/blockeditor-org/be3/actions/runs/53043040236). Its message is\nwrong then too: no test is \"said above to have been running for over 60 seconds\".\n\nCount from the last test that ended instead: libtest prints a line for each, in every mode the tool runs in (output inherited, piped for one test, or\nrecorded to a file). Name in the message the tests that had begun and not ended where that is known, and otherwise the last that ended. A thorough test's\n20 minutes work the same way. Keep one limit, no new option. Not every test this runs is libtest's (web host tests are node programs): those that print\nnothing have the limit for their whole run, as today. Update the comments and guides that explain the limit (test.bzl, projects/monorepo/guides/buck2.md).\nTests in be-tool-run-test: a suite longer than the limit whose tests end in time passes, and one that hangs is stopped, both without real sleeps of\nminutes (the limit is an argument). Changing the tool runs every test in the repository again once, so push it when it is right.",
@@ -49,26 +30,12 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 4,
-    "pull": 1053,
-    "branch": "factory/batch/4",
-    "base": "c68ab448428e85a3128fc05e7bad193795780f7b",
-    "built": "5589d1c00955be7b5edeb9c281b99f86a8fe9e39",
-    "tasks": [
-      2
-    ],
-    "approved": null,
-    "since": 1798755650,
-    "looked": 1798755650
-  },
+  "batch": null,
   "search": {
     "suspects": [
       2
     ],
-    "next": [
-      2
-    ]
+    "next": []
   },
   "landed": [
     {
@@ -77,6 +44,13 @@
       "batch": 3,
       "commit": "c68ab448428e85a3128fc05e7bad193795780f7b",
       "at": 1798755650
+    },
+    {
+      "id": 2,
+      "title": "The dock's \"Close tab\" row has a test id",
+      "batch": 4,
+      "commit": "5589d1c00955be7b5edeb9c281b99f86a8fe9e39",
+      "at": 1798755917
     }
   ]
 }
