@@ -1,5 +1,7 @@
-# Rows, links and split buttons click, and the menu of a split button chooses.
+# Rows, links and split buttons click, and the menu of a split button chooses. A link with no
+# glyph keeps no room for one.
 clock stop
+wait 'value="The link is as wide as its words"'
 click 'Button "Wi-Fi"'
 wait 'value="Chose Wi-Fi"'
 click 'Button "Sign out"'
