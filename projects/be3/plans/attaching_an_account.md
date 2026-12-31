@@ -11,6 +11,9 @@ Depends on: the user's approval; none of it is started. Its pages come after ste
 - Detaching leaves everything that is the person's on the device, whole, with its history.
 - A stop in the middle of either (a crash, no network, no room) loses nothing and is gone on from.
 
+- An id is never rewritten: the same id is the same file, wherever it is. New ids would mean changing content, the text
+  a person wrote included, and only a person's own Duplicate may do that.
+
 Only a personal account's files are meant: nothing goes into or comes out of a company's organization.
 
 ## Attaching
@@ -32,14 +35,30 @@ page lists, by name, with number of files and size:
 | **Your offline "My files"** | Arrives as a workspace, "Files from NAME", for My files there has files of its own. (Into My files where that is empty, or where they came from it by a detach.) What was in Unfiled is in a folder in it. |
 | **Changed in both places** | The same files, after an earlier detach. Both sides' changes are merged, as after a long time offline. Listed one by one, with those that were deleted on one side. |
 | **Added inside workspaces you have there** | Files made since a detach, in a workspace that is on both sides. The only case in which new files land among old ones, so each is listed under its workspace. |
-| **Copied** | Files that belong to another account on this server, from which they were detached. They arrive as copies without their history. |
+| **Shared with you there** | Files that are on the server under another account, which lets this one edit them. The changes made here are merged into that file, for everyone who sees it. Listed one by one, with whose they are. |
+| **Belong to another account** | Files that are on the server under an account that doesn't let this one edit them. They stop the attach until they are dealt with (below). |
 
 - At its foot: all files, all bytes, and the room left. Without enough room Attach is disabled and says how much is
   missing.
-- It is all or nothing: there is no picking. What shouldn't come is deleted first, or the person cancels.
+- It is all or nothing: there is no picking. No file is left out silently and none is copied to get round it. What shouldn't come is deleted first, or the person cancels.
 - A list that is long opens group by group. The numbers are always shown.
 - Getting it back out: what arrived from another account is in workspaces of its own, so deleting those undoes it. Each
   says in its details where it came from and when.
+
+### Files that belong to another account
+
+Attach an offline account to account A, detach it, and attach it to account B on the same server: A still has the files
+there. They are the same files, so the server can't have them a second time for B. The page names the account they belong
+to, where this account may know it, and offers:
+
+- **Move them from the other account.** For someone who has both: they sign in to A on this device too, and A hands the
+  files to B on the server. They leave A, on its other devices too, which the page says first. Then they are files on
+  both sides, and are merged as after any detach.
+- **Attach to the other account instead.**
+- **Cancel**, and delete them here first if they aren't wanted.
+
+Detaching says this ahead: these files stay the account's on the server, so attach to the same account to bring the two
+together again. A different server has none of them, and takes them as new.
 
 What doesn't come: settings, display and input profiles, and open tabs, for which the online account has its own.
 
@@ -70,16 +89,21 @@ needs a connection.
   makes an attach after a detach an ordinary merge, with a common ancestor in the history.
 - **Made anew**: access logs, the keys of scopes and every wrap, as they are signed over the organization and by the
   account. Attached accounts share one organization on a server, and a local account's organization is its own.
-- **My files and Unfiled** have ids worked out from the account, the same in every local account, so they are never sent.
-  What lies in them is placed anew.
+- **My files and Unfiled** have ids worked out from the account, the same in every local account, so these two folders are
+  never sent. What lies in them keeps its ids and gets another parent. A link to an offline My files opens the reader's.
 - **Sending** is the outbox: creations, then commits in their order. The rows of the new scope and what waits in its
   outbox are written in one transaction. The old scope goes only once the outbox is empty.
 - **History** names who made a change by account. The device tells the account of the offline ids it had, so those say
   "You".
 - **Links** (`#block/<organization>/<block>`) name the organization. One this account isn't in is looked up in the
   organization of the document the link is in, for every reader alike, so no text is rewritten.
-- **Another account's ids**: a server's personal accounts share one organization, in which an id is used once. Such
-  blocks go through the import that gives new ids, which exists, and take their newest version alone.
+- **Another account's ids**: a server's personal accounts share one organization, in which a block's id is there once. So
+  "the same id is the same file" holds for the whole server. Moving files between accounts is the handing over of
+  ownership that exists (offered by the owner's record in the block's log, accepted by the other), of each file or
+  workspace at the top of what moves, then a move to its place in B. To find out in step 1: what the blocks inside keep
+  of A, as each records who made it, and whose space they count against.
+- An organization of its own for every account would let two accounts hold the same id. Rejected for now: sharing, contacts
+  and links between people all rest on the shared one, and the same file under two accounts would go on as two.
 - **Is it here?** Each block's newest version is held whole, nothing waits, and the server says that nothing of the
   account's changed since the walk began. Otherwise the walk goes on from the change.
 
@@ -90,7 +114,8 @@ needs a connection.
 Before any page: a test in which a local account's block, with its data key and commits as they are, is made under a new
 log and scope on a server, read there by a second device, detached, changed on both sides, and attached again with both
 changes in it. Also after a new recovery phrase in between, which makes a log's root another one. If data keys can't be
-kept, the choice between new keys with all content sealed again and newest versions alone goes back to the user.
+kept, the choice between sealing all content again under new keys (ids and content stay) and newest versions alone goes
+back to the user. The same test hands a workspace from one account to another and merges into it.
 
 ### 2. Carry an account to a server
 
@@ -115,4 +140,4 @@ Depends on: step 2.
 Depends on: steps 3 and 4.
 
 Same files on both sides, deletions among them (deleted there and not changed here stays deleted; changed here comes
-back), files made on either side, and files of another account.
+back), files made on either side, files shared with the account, and those handed over from another account.
