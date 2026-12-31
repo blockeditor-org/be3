@@ -1,6 +1,6 @@
 use be_block_model::{Document, List, Model, ObjectId};
 use be_type_database::database::DatabaseValue;
-use be_type_database::database_schema::DatabaseFieldType;
+use be_type_database::database_schema::{ChoiceIcon, DatabaseFieldType};
 use be_wasm_schema::Schema;
 
 use super::*;
@@ -24,6 +24,10 @@ struct PaintedField {
 struct PaintedOption {
     name: String,
     color: NewerColor,
+    icon: ChoiceIcon,
+    closed: bool,
+    #[schema(critical)]
+    rule: Option<String>,
 }
 
 /// As `ChoiceColor`, with one more.
@@ -44,21 +48,27 @@ enum NewerColor {
     Gold,
 }
 
-/// A choice whose color only a newer version knows says so beside its name, takes no change of
-/// what it is, and is moved, made the default and deleted as any.
+/// A choice that a newer version says must be understood says so beside its name, takes no change
+/// of what it is, and is moved, made the default and deleted as any. One with a color only a newer
+/// version knows is plain and takes every change, and keeps that color until another is chosen.
 #[test]
 fn an_option_of_a_newer_version_says_so_and_takes_no_edit() {
     let [status, won, lost] = [1, 2, 3].map(Uuid::from_u128);
-    let option = |id, name: &str, color| {
-        let name = name.to_owned();
-        (ObjectId::from_uuid(id), PaintedOption { name, color })
+    let option = |id, name: &str, color, rule: Option<&str>| {
+        let option = PaintedOption {
+            name: name.to_owned(),
+            color,
+            rule: rule.map(str::to_owned),
+            ..PaintedOption::default()
+        };
+        (ObjectId::from_uuid(id), option)
     };
     let field = PaintedField {
         name: "Status".to_owned(),
         field_type: DatabaseFieldType::Enum,
         enum_options: List::with_ids([
-            option(won, "Won", NewerColor::Gold),
-            option(lost, "Lost", NewerColor::Red),
+            option(won, "Won", NewerColor::Blue, Some("once paid")),
+            option(lost, "Lost", NewerColor::Gold, None),
         ]),
     };
     let newer = Document::new(&PaintedSchema {
@@ -78,6 +88,11 @@ fn an_option_of_a_newer_version_says_so_and_takes_no_edit() {
         harness.run();
         assert_eq!(fields(&harness), before, "{control} takes no change");
     }
+    harness.click(format!("database-schema.enum.{status}.{lost}.closed"));
+    harness.run();
+    let saved = Document::<PaintedSchema>::from_bytes(&held(&harness).to_bytes());
+    let saved = &saved.expect("the schema reads").root().fields[0].enum_options[1];
+    assert_eq!((saved.closed, saved.color), (true, NewerColor::Gold));
     harness.click(format!("database-schema.enum.{status}.{won}.default"));
     harness.click(format!("database-schema.enum.{status}.{won}.down"));
     harness.run();
