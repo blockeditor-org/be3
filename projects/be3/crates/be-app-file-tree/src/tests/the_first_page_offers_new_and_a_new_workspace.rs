@@ -36,7 +36,10 @@ fn the_first_page_offers_new_and_a_new_workspace() {
         let ChildContent::Picker { filter, .. } = picker.content else {
             unreachable!("placed_picker finds a picker")
         };
-        assert_eq!(filter.place, Some(BlockParent::Block(MY_FILES)));
+        assert_eq!(
+            filter.purpose,
+            be_sdk_beui::PickPurpose::New(BlockParent::Block(MY_FILES))
+        );
         fixture.test.answer_picker(Ok(None));
         fixture.settle();
     }

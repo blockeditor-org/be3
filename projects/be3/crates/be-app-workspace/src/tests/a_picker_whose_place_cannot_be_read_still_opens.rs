@@ -8,15 +8,14 @@ fn a_picker_whose_place_cannot_be_read_still_opens() {
     fixture.test.catalog(catalog());
     let place = Uuid::from_u128(0x0b46);
     let within = BlockParent::Block(place);
-    let mut placing = filter();
-    placing.place = Some(within);
+    let placing = making_in(within);
     let mut fixture = picking(&fixture, placing, within);
     fixture
         .host
         .fail_blocks(BlockQuery::Block(place), "Offline".to_owned());
     fixture.settle();
     assert!(
-        fixture.test.shown("picker.new"),
+        fixture.test.shown("picker.name"),
         "the list shows though its place has no name"
     );
 }

@@ -47,9 +47,7 @@ mod a_file_asked_for_is_waited_for_until_something_else_is_or_the_pick_ends;
 mod a_file_chosen_in_the_picker_answers_the_pick;
 mod a_file_named_just_as_typed_comes_before_a_kind_so_called;
 mod a_file_with_no_editor_of_its_own_opens_in_the_program_for_its_extension;
-mod a_folder_gone_into_holds_the_block_made_there;
 mod a_folder_gone_into_that_may_no_longer_be_read_stays_and_says_so;
-mod a_folder_left_in_the_picker_chooses_nothing_as_it_slides_away;
 mod a_folder_picked_is_made_empty_in_its_place_by_no_editor;
 mod a_found_file_shows_its_own_icon_and_what_is_unread_in_it;
 mod a_history_open_beside_its_document_stays_going_back_once_narrow;
@@ -57,10 +55,10 @@ mod a_host_panel_the_host_asks_for_is_placed_in_its_own_window;
 mod a_kind_made_of_a_file_asks_for_one_of_its_files_at_once;
 mod a_kind_of_block_typed_in_the_picker_is_made_by_enter;
 mod a_kind_pressed_is_created_and_answers_the_pick;
-mod a_large_folder_shows_its_files_a_part_at_a_time;
 mod a_modal_window_sends_presses_on_its_parent_to_itself;
 mod a_new_file_beside_a_workspace_on_a_phone_goes_to_unfiled;
 mod a_page_a_block_opens_of_itself_is_a_document_of_its_own;
+mod a_page_left_in_the_picker_chooses_nothing_as_it_slides_away;
 mod a_page_of_a_block_opens_again_beside_the_block;
 mod a_page_of_changes_to_rows_not_held_is_asked_again_whole;
 mod a_page_over_another_shares_its_view_and_is_in_none_of_the_tabs_shown_last;
@@ -98,8 +96,8 @@ mod a_window_with_a_parent_hangs_from_its_tab_and_hides_with_it;
 mod a_workspace_opens_on_its_landing_page;
 mod an_acceptance_the_host_refuses_says_why_in_the_share_dialog;
 mod an_editor_cannot_swap_the_block_of_an_open_share_dialog;
+mod an_import_goes_on_as_another_page_opens;
 mod an_import_into_a_folder_is_made_inside_it;
-mod an_import_keeps_the_folder_it_started_in;
 mod an_import_with_no_place_is_made_in_unfiled;
 mod an_offer_of_ownership_is_withdrawn_by_its_owner_and_accepted_by_whom_it_was_made_to;
 mod an_open_menu_is_withheld_from_the_block_under_it;
@@ -116,12 +114,10 @@ mod crossing_the_phone_width_keeps_the_block_on_show;
 mod each_revision_picked_or_left_closes_the_preview_before_it;
 mod enter_pressed_while_share_members_load_adds_the_match_once_they_arrive;
 mod escape_closes_the_picker_and_answers_no_block;
-mod escape_or_a_press_outside_closes_the_picker_from_a_folder_too;
-mod every_game_is_a_kind_of_its_own_beneath_the_others;
-mod going_out_of_a_folder_by_its_button_gives_the_keyboard_back_to_the_field;
 mod history_opens_beside_its_document_and_closes_with_it;
 mod importing_a_block_file_in_the_picker_answers_the_pick;
-mod kinds_an_update_loses_are_made_from_a_section_of_their_own;
+mod new_links_what_is_elsewhere;
+mod new_offers_the_common_kinds_and_all_of_them_behind_more;
 mod offline_nothing_is_brought_into_a_folder_this_device_does_not_hold;
 mod on_a_desktop_a_touch_opens_the_picker_as_a_sheet_and_a_mouse_as_a_card;
 mod on_a_phone_a_pull_down_from_the_top_of_the_pickers_list_closes_it;
@@ -133,15 +129,17 @@ mod on_a_phone_the_list_stays_until_the_block_it_makes_is_there;
 mod on_a_phone_the_picker_goes_on_from_the_sheet_it_was_asked_in;
 mod on_a_phone_the_share_sheet_keeps_its_people_as_it_slides_out;
 mod on_a_wide_phone_the_picker_fills_the_screens_width;
+mod one_kind_picked_lists_all_of_it_the_newest_first;
 mod renaming_a_tabs_block_wakes_only_that_tabs_title;
 mod resetting_an_unreadable_layout_starts_afresh_and_saves_it;
 mod revision_history_keeps_its_list_in_place_while_a_save_reloads_it;
 mod revision_history_on_a_phone_and_late_replies;
 mod revision_history_previews_a_file_on_a_phone;
 mod revision_history_previews_and_restores_and_moves_to_another_file;
+mod search_goes_to_what_was_shown_lately;
+mod search_opens_before_where_it_makes_is_known;
 mod sharing_a_block_grants_the_people_added_and_lists_them_again;
 mod showing_a_block_with_another_editor_switches_its_tab;
-mod slide_templates_an_update_loses_keep_their_places_beside_kinds_that_are_kept;
 mod switching_from_a_block_to_a_host_panel_keeps_the_panel_on_show;
 mod the_back_gesture_on_a_phone_leaves_a_file_for_the_files;
 mod the_blocks_area_splits_into_two_with_block_tabs_in_each;
@@ -149,9 +147,6 @@ mod the_editors_pane_with_no_file_open_keeps_its_grip;
 mod the_history_asked_for_in_a_page_opens_beside_it;
 mod the_owner_offers_a_block_from_the_share_dialog_once_confirmed;
 mod the_picker_follows_only_the_blocks_it_shows;
-mod the_picker_goes_to_what_was_shown_lately_or_through_the_folders;
-mod the_picker_never_offers_a_deleted_block_to_link;
-mod the_picker_opens_before_the_folder_it_opens_in_is_known;
 mod the_pickers_rows_show_what_is_unread_in_each_block;
 mod the_rename_card_sets_a_blocks_name_icon_and_color;
 mod the_rename_form_opens_with_its_name_selected;
@@ -166,8 +161,8 @@ mod what_a_folder_in_a_tab_of_its_own_opens_gets_a_tab_too;
 mod what_is_added_to_a_tab_opens_beside_its_document;
 mod what_is_picked_by_its_name_to_add_to_a_folders_tab_gets_a_tab_too;
 mod what_is_shown_of_a_block_an_update_loses_says_so_where_it_can_be_read;
-mod what_is_there_already_is_not_offered_by_its_name;
 mod what_is_typed_in_the_picker_finds_files_and_names_new_ones;
+mod what_new_makes_goes_where_it_was_asked_for;
 mod widening_the_phone_with_its_switcher_open_keeps_the_workspace;
 
 const SHOWN_TYPE: Uuid = Uuid::from_u128(0x7368_6f77_6e2d_7479_7065_2d74_6573_7431);
@@ -603,10 +598,40 @@ fn view_of(fixture: &mut Fixture, block: Uuid) -> Uuid {
 }
 
 fn filter() -> be_sdk_beui::BlockFilter {
+    be_sdk_beui::BlockFilter::default()
+}
+
+fn making_in(place: BlockParent) -> be_sdk_beui::BlockFilter {
     be_sdk_beui::BlockFilter {
-        name: "Block".to_owned(),
-        ..be_sdk_beui::BlockFilter::default()
+        purpose: be_sdk_beui::PickPurpose::New(place),
+        ..filter()
     }
+}
+
+fn going_from(place: BlockParent, recent: Vec<Uuid>) -> be_sdk_beui::BlockFilter {
+    be_sdk_beui::BlockFilter {
+        purpose: be_sdk_beui::PickPurpose::GoTo { place, recent },
+        ..filter()
+    }
+}
+
+/// The search the picker asks as `text` is typed in it.
+fn typing(text: &str) -> be_sdk_beui::Search {
+    be_sdk_beui::Search {
+        text: text.to_owned(),
+        within: None,
+        types: Vec::new(),
+        most: 50,
+    }
+}
+
+/// Goes to the page of all the kinds.
+fn more_kinds(fixture: &mut Fixture<PickerRoot>) {
+    // As it comes to rest.
+    fixture.test.settle();
+    fixture.test.click("picker.every");
+    fixture.settle();
+    fixture.test.settle();
 }
 
 /// A chat named `name` in `parent` with `messages` from someone else that this account has
@@ -761,7 +786,8 @@ fn catalog() -> be_sdk_beui::Catalog {
             block_type: TEMPLATE_TYPE,
             name: "Note".to_owned(),
             icon_codepoint: "\u{e185}".to_owned(),
-            category: be_sdk_beui::TemplateCategory::Important,
+            category: be_sdk_beui::TemplateCategory::Regular,
+            common: Some(1),
             file: None,
         }],
         editors: Vec::new(),

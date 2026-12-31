@@ -154,7 +154,6 @@ impl Slides {
         let selected = self.selected;
         self.editor.pick_block(
             be_sdk_beui::BlockFilter {
-                name: "Slide".into(),
                 templates: true,
                 ..be_sdk_beui::BlockFilter::default()
             },

@@ -18,7 +18,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, NodeId, Rect};
 use be_sdk_beui::{
     AccountRole, Arrival, BlockFilter, Editor, EditorExt, Lifted, LiveExt, NewBlock, OpenRequest,
-    PagePlace, Press, block_icon_color, phone_layout,
+    PagePlace, PickPurpose, Press, block_icon_color, phone_layout,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction};
 use be_sdk_database::tags::{ShownTag, TagChip};
@@ -1469,12 +1469,10 @@ impl Picker {
         anchor: impl Into<be_sdk_beui::PickAnchor>,
     ) {
         let picked = std::rc::Rc::clone(&self.inner.value().picked);
-        let place = BlockParent::Block(parent);
         editor.pick_block(
             BlockFilter {
-                name: "Block".to_owned(),
                 excluded: excluded.into_iter().collect(),
-                place: Some(place),
+                purpose: PickPurpose::New(BlockParent::Block(parent)),
                 ..BlockFilter::default()
             },
             anchor,

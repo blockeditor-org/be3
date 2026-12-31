@@ -27,6 +27,7 @@ pub(crate) fn content_hits(
             text,
             within: None,
             types: Vec::new(),
+            most: 50,
         })
     });
     // What a page beneath another found stays, and is looked for again as it shows.

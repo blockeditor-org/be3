@@ -38,8 +38,8 @@ fn a_workspace_header_adds_into_that_workspace() {
         "a workspace is not offered as a block to add to itself"
     );
     assert_eq!(
-        filter.place,
-        Some(BlockParent::Block(files)),
+        filter.purpose,
+        be_sdk_beui::PickPurpose::New(BlockParent::Block(files)),
         "the picker makes what it creates or imports in the workspace itself"
     );
     let row = fixture.test.rect_of(&format!("file-tree.{files}.row"));

@@ -32,6 +32,7 @@ fn a_search_answers_the_names_there_are_and_again_as_one_changes() {
         text: "budg".to_owned(),
         within: None,
         types: Vec::new(),
+        most: 50,
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     told(&ask, &["Budget"]);

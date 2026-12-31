@@ -10,7 +10,7 @@
       "icon": "\ue131",
       "templates": {
         "main": {
-          "category": "important"
+          "common": 3
         }
       },
       "interaction": "Live",

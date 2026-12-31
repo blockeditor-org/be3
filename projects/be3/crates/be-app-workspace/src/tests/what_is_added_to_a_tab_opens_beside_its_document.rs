@@ -1,13 +1,13 @@
 use be_sdk_beui::beui::{Key, Modifiers};
-use be_sdk_beui::{BlockParent, ChildContent, PickedBlock, SearchLocation};
+use be_sdk_beui::{BlockParent, ChildContent, PickPurpose, PickedBlock, SearchLocation};
 
 use super::*;
 
 /// The picker placed last, as what it was asked says.
-fn asked(fixture: &Fixture) -> be_sdk_beui::BlockFilter {
+fn asked(fixture: &Fixture) -> PickPurpose {
     let placed = fixture.test.placed_picker().expect("the picker is open");
     match placed.content {
-        ChildContent::Picker { filter, .. } => filter,
+        ChildContent::Picker { filter, .. } => filter.purpose,
         _ => unreachable!("placed_picker finds only a picker"),
     }
 }
@@ -39,9 +39,13 @@ fn what_is_added_to_a_tab_opens_beside_its_document() {
         .snapshot("a_phones_switcher_offers_to_add_to_the_tab");
     fixture.test.click("dock.switcher.add");
     fixture.settle();
-    let filter = asked(&fixture);
-    assert_eq!(filter.recent, Some(Vec::new()), "the one shown is left out");
-    assert_eq!(filter.place, Some(BlockParent::Block(places.budget)));
+    let place = BlockParent::Block(places.budget);
+    let recent = Vec::new();
+    assert_eq!(
+        asked(&fixture),
+        PickPurpose::GoTo { place, recent },
+        "the one shown is left out"
+    );
     choose(&mut fixture, places.minutes, None);
     assert_eq!(fixture.shown(), vec![places.minutes]);
     fixture.test.click("dock.switch");
@@ -57,8 +61,9 @@ fn what_is_added_to_a_tab_opens_beside_its_document() {
 
     fixture.test.key(Key::K, Modifiers::CTRL);
     fixture.settle();
-    let filter = asked(&fixture);
-    assert_eq!(filter.recent, Some(vec![places.budget]));
+    let place = BlockParent::Block(places.minutes);
+    let recent = vec![places.budget];
+    assert_eq!(asked(&fixture), PickPurpose::GoTo { place, recent });
     choose(&mut fixture, places.budget, None);
     assert_eq!(fixture.shown(), vec![places.budget]);
 

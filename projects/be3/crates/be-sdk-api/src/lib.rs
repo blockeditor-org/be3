@@ -559,19 +559,33 @@ pub mod types {
         Unfiled,
     }
 
+    /// What a block is picked for.
+    #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum PickPurpose {
+        /// To put in the block that asks: one there already, or made in it.
+        #[default]
+        Put,
+        /// To make in this place, or link there.
+        New(BlockParent),
+        /// To go to: any the person may see, the `recent` ones first, or one made
+        /// where `place` lies.
+        GoTo {
+            place: BlockParent,
+            recent: Vec<BlockId>,
+        },
+    }
+
     /// Which blocks a pick offers: of these types (any when empty), never the
-    /// excluded ones, with templates to make new ones from or not, and placed
-    /// in `place` once chosen. One with `recent` is to go to the block chosen,
-    /// any the person may see, and offers these first.
+    /// excluded ones, and the asking editor's own templates to make new ones
+    /// from first, or not.
     #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct BlockFilter {
-        pub name: String,
+        pub purpose: PickPurpose,
         pub block_types: Vec<BlockTypeId>,
         pub excluded: Vec<BlockId>,
         pub templates: bool,
-        pub place: Option<BlockParent>,
-        pub recent: Option<Vec<BlockId>>,
     }
 
     /// Where in a block a search found something (`search-hit`): the document
@@ -2983,6 +2997,9 @@ pub mod shell_types {
         pub name: String,
         pub icon_codepoint: String,
         pub category: TemplateCategory,
+        /// Its place among the common kinds, which are offered at once, the least
+        /// first.
+        pub common: Option<u8>,
         /// The files a block of it is made of: a picker asks for one of them
         /// (`import-blocks`) rather than have the editor make the block.
         pub file: Option<FileFilter>,
@@ -3939,11 +3956,14 @@ pub mod blocks {
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SearchResults {
-        /// The blocks whose names match, the best first and 50 at most, which are answered at once;
-        /// none for a search within a block.
+        /// The blocks whose names match, the best first, which are answered at once; none for a
+        /// search within a block.
         pub names: Vec<NamedBlock>,
         /// Whether names that are not answered match too.
         pub more: bool,
+        /// The types of all the blocks the account may view, whatever is searched for; none for a
+        /// search within a block.
+        pub kinds: Vec<BlockTypeId>,
         /// Whether more names may yet come: this device has still to learn of all the blocks the
         /// account may view, or some of them do not open yet.
         pub listing: bool,
@@ -3961,12 +3981,15 @@ pub mod blocks {
         fn watch(subject: BlockSubject) -> Watch<BlockValue>;
         /// Full-text search over names and content, of everything the account views in the
         /// open organization or of `within`'s tree: words, `"quoted phrases"`, the last word
-        /// a prefix. The names found are of blocks of `types` alone, unless it names none. It is
-        /// told again whenever a name or an index it read changes.
+        /// a prefix. At most `most` names are found, of blocks of `types` alone unless it names
+        /// none. With no text they are those of the blocks there are: of `types` the newest first,
+        /// and of any those opened last before the others. It is told again whenever a name or an
+        /// index it read changes.
         fn search(
             text: String,
             within: Option<BlockId>,
             types: Vec<BlockTypeId>,
+            most: u32,
         ) -> Watch<SearchResults>;
         /// What the host asks the editor to show, in order; a request already waiting
         /// moves to the end instead of waiting twice.
@@ -5587,7 +5610,7 @@ pub use types::{
 };
 pub use types::{
     BlockFilter, BlockParent, BlockPick, ExportRequest, OpenExport, OpenPicker, OpenRename,
-    PickedBlock,
+    PickPurpose, PickedBlock,
 };
 pub use types::{
     DockAlign, DockArea, DockArranged, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove,

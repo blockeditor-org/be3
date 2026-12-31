@@ -9,7 +9,9 @@
       "display_name": "Chat",
       "icon": "",
       "templates": {
-        "main": {}
+        "main": {
+          "common": 5
+        }
       },
       "views": [
         "Main"

@@ -57,6 +57,7 @@ fn enter_in_the_filter_opens_the_file_it_names_over_what_it_finds_in_content() {
             text: "note".to_owned(),
             within: None,
             types: Vec::new(),
+            most: 50,
         },
         SearchResults {
             searched: true,

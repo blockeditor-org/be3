@@ -24,7 +24,10 @@ fn in_a_folders_page_new_adds_straight_into_it() {
     let ChildContent::Picker { filter, .. } = picker.content else {
         unreachable!("placed_picker finds a picker")
     };
-    assert_eq!(filter.place, Some(BlockParent::Block(folder)));
+    assert_eq!(
+        filter.purpose,
+        be_sdk_beui::PickPurpose::New(BlockParent::Block(folder))
+    );
     let made = Uuid::from_u128(11);
     fixture.test.answer_picker(Ok(Some(PickedBlock {
         block_id: made,

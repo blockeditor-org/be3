@@ -48,7 +48,6 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
     let choose = move || {
         editor.pick_block(
             BlockFilter {
-                name: "Choose what to version".into(),
                 ..BlockFilter::default()
             },
             adopt,
