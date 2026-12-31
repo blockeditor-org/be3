@@ -29,7 +29,7 @@ fn a_frame_childs_bars_splice_in_place_of_its_parents_and_split_back_out() {
     let mut spliced = declaration();
     spliced.bars.push(bar(8, "tools", 2, DockEdge::Left));
     spliced.bars.push(bar(9, "tags", 1, DockEdge::Top));
-    spliced.splice_bars(Some(2), child, &prefix, &inner);
+    spliced.splice_bars(Some(2), child, &prefix, &inner, |_| false);
     assert_eq!(spliced.validate(), Ok(()));
     assert_eq!(
         spliced.tabs,
@@ -53,7 +53,7 @@ fn a_frame_childs_bars_splice_in_place_of_its_parents_and_split_back_out() {
     );
 
     let mut nested = inner.clone();
-    nested.splice_bars(None, ChildId(3), "inner", &inner);
+    nested.splice_bars(None, ChildId(3), "inner", &inner, |_| false);
     assert_eq!(
         nested
             .bars

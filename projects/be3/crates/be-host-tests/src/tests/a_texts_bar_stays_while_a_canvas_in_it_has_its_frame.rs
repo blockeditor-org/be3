@@ -1,9 +1,9 @@
 use super::*;
 
-/// A text keeps its bars while a canvas in it has its frame, so they are there again as that is
-/// left, however late the text answers.
+/// The band of a text's bar stays, with what is in it, while a canvas in it has its frame and as
+/// that is left, however late the text answers: the page would move without it.
 #[test]
-fn a_canvas_left_in_a_text_gives_the_texts_bar_back_before_the_text_answers() {
+fn a_texts_bar_stays_while_a_canvas_in_it_has_its_frame() {
     let mut host = HostTest::start(Options {
         gpu: true,
         ..Options::default()
@@ -24,13 +24,10 @@ fn a_canvas_left_in_a_text_gives_the_texts_bar_back_before_the_text_answers() {
     let frames: Vec<_> = (0..3).map(|_| drawn(&mut host)).collect();
     host.run(&["--no-settle", "hold", "off"]);
     host.run(&["step", "off"]);
-    assert!(
-        entered != left,
-        "the canvas's tools take the place of the text's"
-    );
+    assert!(entered == left, "it stays as the canvas is entered");
     assert!(
         frames.iter().all(|frame| *frame == left),
-        "the text's are back"
+        "and as it is left"
     );
     host.close();
 }

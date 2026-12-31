@@ -1791,8 +1791,8 @@ fn place_foreign(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DockChrome {
     Shown,
-    /// Another shows its own in its place for now: the panes go, and the bars don't show but keep
-    /// what is in them, so they are whole again at once.
+    /// Another shows its own in its place for now: the panes go, and the bars keep what is in them,
+    /// whether they show meanwhile or not.
     Held,
     /// The panes go, and the bars are empty.
     Hidden,

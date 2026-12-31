@@ -84,12 +84,13 @@ impl DockDeclaration {
         child: ChildId,
         prefix: &str,
         inner: &DockDeclaration,
+        stays: impl Fn(&DockBar) -> bool,
     ) {
         let host = host.map(DockTabPath::own);
-        match &host {
-            Some(host) => self.bars.retain(|bar| bar.owner.as_ref() != Some(host)),
-            None => self.bars.clear(),
-        }
+        self.bars.retain(|bar| {
+            let elsewhere = host.is_some() && bar.owner != host;
+            elsewhere || stays(bar)
+        });
         self.bars.extend(inner.bars.iter().map(|bar| {
             DockBar {
                 tab: bar.tab.clone().through(child),

@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use be_sdk_api::{
     ChildId, DockBar, DockBarPlacement, DockChild, DockChildEdit, DockChildRequest,
-    DockDeclaration, DockDeclaredChild, DockEdge, DockEdit, DockHold, DockHosted, DockJoined,
-    DockJoinedEdit, DockLeft, DockMessage, DockPlacedBar, DockRefusal, DockRequest, DockTabPath,
+    DockDeclaration, DockDeclaredChild, DockEdit, DockHold, DockHosted, DockJoined, DockJoinedEdit,
+    DockLeft, DockMessage, DockMode, DockPlacedBar, DockRefusal, DockRequest, DockTabPath,
     DockUpdate, EditorInstanceId, HeldTree, MAX_DOCK_NESTING, OwnedTree, ViewId, ViewRef,
     ViewState, dock_prefix, shell_types::DockedTab,
 };
@@ -1014,7 +1014,15 @@ impl Docks {
                 .and_then(|inner| self.spliced(inner, depth + 1))
                 .unwrap_or_else(empty_declaration);
             let host = (record.tab != ViewId::MAIN.0).then_some(record.tab);
-            declaration.splice_bars(host, child, &prefix, &inner);
+            // A phone's stacked dock has no bands.
+            let hosted = self.hosted.get(&instance);
+            let bands = hosted.is_none_or(|hosted| hosted.mode != DockMode::Stacked);
+            let stays = |bar: &DockBar| {
+                let banded =
+                    bands && matches!(self.last(instance, bar), DockBarPlacement::Beside(_));
+                banded && !inner.bars.iter().any(|taking| taking.key == bar.key)
+            };
+            declaration.splice_bars(host, child, &prefix, &inner, stays);
         }
         Some(declaration)
     }
@@ -1034,45 +1042,35 @@ impl Docks {
         Some(within.unwrap_or(DockTabPath::own(first)))
     }
 
-    /// Where `instance`'s own bar `bar` comes to lie as the root takes it in: where it last was, or
-    /// was declared. One that takes its placer's frame has its bars where the placer's of the same
-    /// key were. Any other is in a band where the placer had one along that edge, and over the
-    /// content along the rest: a band that came or went would move what the placer shows, in the
-    /// middle of the press that took the frame.
+    /// Where `instance`'s own bar `bar` last was, or was declared.
+    fn last(&self, instance: EditorInstanceId, bar: &DockBar) -> DockBarPlacement {
+        let parked = (bar.tab.is_own())
+            .then(|| self.parked.get(&(instance, bar.tab.tab)))
+            .flatten();
+        parked
+            .map_or(&bar.placement, |held| &held.placement)
+            .clone()
+    }
+
+    /// Where `instance`'s own bar `bar` comes to lie as the root takes it in: where it last was. One
+    /// that takes its placer's frame lies where the placer's of the same key was, or else over the
+    /// page: a band of its own would move what the placer shows, in the middle of the press that
+    /// took the frame. The placer's own bands stay beside it for the same reason.
     fn lands(&self, instance: EditorInstanceId, bar: &DockBar) -> DockBarPlacement {
-        let last = |instance: EditorInstanceId, bar: &DockBar| {
-            let parked = self.parked.get(&(instance, bar.tab.tab));
-            let placement = parked.map_or(&bar.placement, |held| &held.placement);
-            placement.clone()
-        };
-        let taken = self.placer_of(instance).filter(|(placer, child, _)| {
+        let placer = self.placer_of(instance).filter(|(placer, child, _)| {
             let of = self.frame_record(*placer);
-            self.frame_record(instance).is_none() && of.is_some_and(|(of, _)| of == *child)
+            of.is_some_and(|(of, _)| of == *child)
         });
-        let Some((placer, _, record)) = taken else {
-            return last(instance, bar);
+        let Some((placer, ..)) = placer else {
+            return self.last(instance, bar);
         };
-        let bars = (self.declared.get(&placer).into_iter()).flat_map(|placer| &placer.bars);
-        let bars: Vec<&DockBar> = bars.filter(|held| held.tab.is_own()).collect();
-        if let Some(same) = bars.iter().find(|held| held.key == bar.key) {
-            return last(placer, same);
+        let mut bars = (self.declared.get(&placer).into_iter()).flat_map(|placer| &placer.bars);
+        if let Some(same) = bars.find(|held| held.tab.is_own() && held.key == bar.key) {
+            return self.last(placer, same);
         }
-        let host = DockTabPath::own(record.tab);
-        let banded = |edge: DockEdge| {
-            bars.iter().any(|held| {
-                let gone = record.tab == ViewId::MAIN.0 || held.owner.as_ref() == Some(&host);
-                let hidden = (self.parked.get(&(placer, held.tab.tab))).is_some_and(|at| at.hidden);
-                let beside =
-                    matches!(last(placer, held), DockBarPlacement::Beside(at) if at.edge == edge);
-                gone && !hidden && beside
-            })
-        };
-        match last(instance, bar) {
-            DockBarPlacement::Over(at) | DockBarPlacement::Beside(at) => match banded(at.edge) {
-                true => DockBarPlacement::Beside(at),
-                false => DockBarPlacement::Over(at),
-            },
-            window => window,
+        match self.last(instance, bar) {
+            DockBarPlacement::Beside(at) => DockBarPlacement::Over(at),
+            at => at,
         }
     }
 
