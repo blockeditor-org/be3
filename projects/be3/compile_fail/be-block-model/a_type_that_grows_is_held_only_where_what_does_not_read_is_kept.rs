@@ -28,32 +28,32 @@ pub enum Sound {
     Spoken(Vec<Voice>),
 }
 
-#[derive(Clone, Debug, PartialEq, Model)]
+#[derive(Clone, Debug, Default, PartialEq, Model)]
 #[schema(unfrozen)]
 pub struct Keeps {
     pub tone: Tone,
     pub voices: Map<u32, Voice>,
 }
 
-#[derive(Clone, Debug, PartialEq, Model)] //~ ERROR SeriesDrops.tones drops what it cannot read
+#[derive(Clone, Debug, Default, PartialEq, Model)] //~ ERROR SeriesDrops.tones drops what it cannot read
 #[schema(unfrozen)]
 pub struct SeriesDrops {
     pub tones: Series<Tone>,
 }
 
-#[derive(Clone, Debug, PartialEq, Model)] //~ ERROR LatestDrops.tone drops what it cannot read
+#[derive(Clone, Debug, Default, PartialEq, Model)] //~ ERROR LatestDrops.tone drops what it cannot read
 #[schema(unfrozen)]
 pub struct LatestDrops {
     pub tone: Latest<Tone>,
 }
 
-#[derive(Clone, Debug, PartialEq, Model)] //~ ERROR LatestMapDrops.tones drops what it cannot read
+#[derive(Clone, Debug, Default, PartialEq, Model)] //~ ERROR LatestMapDrops.tones drops what it cannot read
 #[schema(unfrozen)]
 pub struct LatestMapDrops {
     pub tones: LatestMap<u32, Tone>,
 }
 
-#[derive(Clone, Debug, PartialEq, Model)] //~ ERROR KeyDrops.names drops what it cannot read
+#[derive(Clone, Debug, Default, PartialEq, Model)] //~ ERROR KeyDrops.names drops what it cannot read
 #[schema(unfrozen)]
 pub struct KeyDrops {
     pub names: Map<Tone, u32>,
