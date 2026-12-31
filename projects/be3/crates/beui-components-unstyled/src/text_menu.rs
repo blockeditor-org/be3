@@ -4,6 +4,7 @@ use beui_text_editor_core::{CopyMode, EditorCommand};
 
 use crate::ContextMenu;
 use crate::MenuItem;
+use crate::MenuNote;
 use crate::TextAreaState;
 use crate::TextWidget;
 use crate::text_area::selected_block;
@@ -33,7 +34,7 @@ impl MenuAction {
 
 /// The context menu of the text `state` holds: a `ContextMenu` whose items open the one of its
 /// `widgets` that stands in place of the selected line, for `on_widget_open` to do, copy, cut, paste
-/// and select all, and whose toolbar is where the text asks for one; place the menu's popup with
+/// and select all, after a line that names it, and whose toolbar is where the text asks for one; place the menu's popup with
 /// `SheetWhen::Never`, as a sheet would cover the text.
 #[component]
 pub fn TextContextMenu(
@@ -50,12 +51,25 @@ pub fn TextContextMenu(
     let toolbar_at = create_memo(move || state.toolbar().filter(|_| !off.get()));
     let content_changed = state.content();
     let widgets = widgets.memo();
-    let opens = create_memo(move || {
+    let block = create_memo(move || {
         cursors.track();
         content_changed.track();
+        widgets.with(|widgets| selected_block(state, widgets))
+    });
+    let opens = create_memo(move || {
         let opens = |block: &usize| widgets.with(|widgets| !widgets[*block].broken);
-        let block = widgets.with(|widgets| selected_block(state, widgets));
-        block.filter(|_| !on_widget_open.is_empty()).filter(opens)
+        (block.get())
+            .filter(|_| !on_widget_open.is_empty())
+            .filter(opens)
+    });
+    // What it is called, and what else there is to say of it.
+    let called = create_memo(move || {
+        let block = block.get()?;
+        let said = widgets.with(|widgets| {
+            let widget = &widgets[block];
+            [&widget.label, &widget.note].map(String::clone)
+        });
+        said.iter().any(|said| !said.is_empty()).then_some(said)
     });
     let actions = create_memo(move || {
         cursors.track();
@@ -86,6 +100,12 @@ pub fn TextContextMenu(
             disabled={nothing}
             toolbar_at={Binding::new(toolbar_at, move |_| state.hide_toolbar())}
             items={view! {
+                <Show value={called}>|called: ReadSignal<[String; 2]>|
+                    <MenuNote
+                        label={move || called.with(|[name, _]| name.clone())}
+                        detail={move || called.with(|[_, note]| note.clone())}
+                    />
+                </Show>
                 <ForEach value={actions}>|action: MenuAction|
                     <MenuItem
                         label={action.label().to_owned()}

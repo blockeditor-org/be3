@@ -317,11 +317,13 @@ fn BlockItem(cx: Context, model: RowModel, index: usize, content: NodeId) -> Nod
     let opens = !cx.on_widget_open.is_empty();
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Figure);
-        let label = cx.widgets.with(|widgets| {
+        cx.widgets.with(|widgets| {
             let widget = widgets.get(index);
-            widget.map_or_else(String::new, |widget| widget.label.clone())
+            node.set_label(widget.map_or("", |widget| widget.label.as_str()));
+            if let Some(widget) = widget.filter(|widget| !widget.note.is_empty()) {
+                node.set_description(widget.note.as_str());
+            }
         });
-        node.set_label(label);
         node.set_selected(cx.state.line_selection(model.start.get()).is_some());
         if opens {
             node.add_action(Action::Click);

@@ -142,6 +142,14 @@ impl MenuItem {
         matches!(self.kind, Kind::Row | Kind::Note)
     }
 
+    /// What it says, of a [`MenuNote`], out of its menu.
+    pub(crate) fn note(&self) -> Option<MenuRowHandle> {
+        (self.kind == Kind::Note).then(|| MenuRowHandle {
+            detail: self.detail.into_prop(),
+            ..quiet_handle(MenuRowKind::Note, self.label.into_prop())
+        })
+    }
+
     fn opens(&self) -> bool {
         self.is_row() && !self.children.get_untracked().is_empty()
     }
