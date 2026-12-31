@@ -16,12 +16,12 @@ fn a_picture_of_a_view_that_lacks_something_for_good_shows_and_is_not_kept() {
         shows(&inner, &app, EditorInstanceId(3));
         let shown = Rc::clone(&inner.editor);
         outer.editor.nested.borrow_mut().shown = vec![inner];
-        assert!(thumbnails::contents(&outer).whole);
+        assert!(shown_by(&outer).whole);
 
         app.fails(preview_screen_of(EditorInstanceId(3)));
-        assert!(thumbnails::contents(&outer).whole, "it cannot be read");
+        assert!(shown_by(&outer).whole, "it cannot be read");
         thumbnails::read_at(&shown, b"head");
-        assert!(!thumbnails::contents(&outer).whole);
+        assert!(!shown_by(&outer).whole);
 
         thumbnails::connected(false);
         let lacks = || thumbnails::lacks(&app, preview_screen_of(EditorInstanceId(3)));

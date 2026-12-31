@@ -169,6 +169,7 @@ mod only_the_shell_says_how_the_host_lays_out;
 mod opening_a_block_sends_its_editor_the_content_once;
 mod presence_shown_while_a_block_might_not_be_read_is_told_once_it_may;
 mod what_an_editor_drawing_a_picture_is_given_of_other_blocks_is_counted;
+mod who_is_there_is_told_no_editor_that_draws_a_picture;
 
 thread_local! {
     /// The editor last opened: each is numbered afresh, as the stack's instance numbers them.

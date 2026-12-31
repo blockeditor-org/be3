@@ -17,14 +17,8 @@ use crate::{ChildState, Editor, LiveExt};
 #[derive(Clone, Default)]
 pub(crate) struct Loads {
     panes: Rc<RefCell<Vec<NodeId>>>,
-    pictures: Option<Rc<Lacks>>,
-}
-
-/// How much a preview's picture lacks, still on its way or for good.
-#[derive(Default)]
-struct Lacks {
-    loading: Cell<u32>,
-    failed: Cell<u32>,
+    /// How much a preview's picture lacks, still on its way and for good.
+    pictures: Option<Rc<[Cell<u32>; 2]>>,
 }
 
 impl Loads {
@@ -39,13 +33,13 @@ impl Loads {
         let shows = |pane: &NodeId| {
             document.node_rect(*pane).is_some() && document.window_of(*pane) == window
         };
-        (self.pictures.as_ref()).is_some_and(|lacks| lacks.loading.get() > 0)
+        (self.pictures.as_ref()).is_some_and(|lacks| lacks[0].get() > 0)
             || self.panes.borrow().iter().any(shows)
     }
 
     /// Whether a preview lacks something for good (`presented-frame.failed`).
     pub(crate) fn failed(&self) -> bool {
-        (self.pictures.as_ref()).is_some_and(|lacks| lacks.failed.get() > 0)
+        (self.pictures.as_ref()).is_some_and(|lacks| lacks[1].get() > 0)
     }
 
     /// Counts `pane` while the calling scope lives, in the view that provides `Loads`, if any.
@@ -67,21 +61,14 @@ pub fn hold_picture_until(ready: impl Fn() -> Ready<()> + 'static) {
         return;
     };
     create_binding(move || {
-        let failed = match ready() {
+        let which = match ready() {
             Ok(()) => return,
-            Err(Pending::Loading) => false,
-            Err(Pending::Failed(_)) => true,
+            Err(Pending::Loading) => 0,
+            Err(Pending::Failed(_)) => 1,
         };
         let lacks = Rc::clone(&lacks);
-        let held = move |lacks: &Lacks, change: fn(u32) -> u32| {
-            let count = match failed {
-                true => &lacks.failed,
-                false => &lacks.loading,
-            };
-            count.set(change(count.get()));
-        };
-        held(&lacks, |count| count + 1);
-        on_cleanup(move || held(&lacks, |count| count.saturating_sub(1)));
+        lacks[which].update(|held| held + 1);
+        on_cleanup(move || lacks[which].update(|held| held.saturating_sub(1)));
     });
 }
 

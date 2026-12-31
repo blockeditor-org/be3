@@ -475,6 +475,11 @@ fn queued(id: u64) -> Child {
     child
 }
 
+/// What a picture of `child` shows.
+fn shown_by(child: &Child) -> thumbnails::Contents {
+    thumbnails::contents(child, thumbnails::Shows::of(Vec::new()))
+}
+
 /// A picture drawn `size` pixels big in the theme there is, of a block that shows no other.
 fn picture(size: (f32, f32)) -> thumbnails::Picture {
     thumbnails::Picture {

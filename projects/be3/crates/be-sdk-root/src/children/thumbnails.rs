@@ -19,26 +19,27 @@
 //! again once the stack connects, and one each time a render is kept, as content does come then.
 
 use std::{
-    cell::RefCell,
-    collections::{BTreeMap, VecDeque},
+    cell::{OnceCell, RefCell},
+    collections::VecDeque,
     rc::{Rc, Weak},
+    sync::Arc,
     time::Duration,
 };
 
 use crate::stack::ThumbnailAnswer;
-use be_lib_stable_hash::HashMap;
 use be_wasm_stack_api::EditorApp;
 use be_wasm_stack_api::Given;
 use be_wasm_stack_api::GivenOf;
 use be_wasm_stack_api::IntrinsicSize;
 use be_wasm_stack_api::OpenedIn;
+use be_wasm_stack_api::PictureGiven;
+use be_wasm_stack_api::PictureStands;
 use be_wasm_stack_api::PreviewPicture;
 use be_wasm_stack_api::PreviewedHeads;
 use be_wasm_stack_api::Shown;
 
 use crate::changes::changed;
-use crate::stack::Keep;
-use be_wasm_root_api::host::guest as host;
+use crate::stack::{Drawn, Keep};
 
 use super::drawn_at::same_shape;
 use super::{
@@ -77,11 +78,52 @@ pub(super) struct Picture {
     pub(super) of: Rc<Contents>,
 }
 
+/// What a picture may show of other blocks, those inside it among them, and how that stood, by an id
+/// the stack says by how it stands since: once the stack has said it.
+#[derive(Debug)]
+pub(super) struct Shows {
+    id: u64,
+    given: OnceCell<Arc<[Given]>>,
+}
+
+impl Shows {
+    fn unsaid() -> Self {
+        let id = RENDERS.with_borrow_mut(|renders| {
+            renders.next_id += 1;
+            renders.next_id
+        });
+        let given = OnceCell::new();
+        Self { id, given }
+    }
+
+    pub(super) fn of(given: Vec<Given>) -> Rc<Self> {
+        let shows = Self::unsaid();
+        shows.say(given);
+        Rc::new(shows)
+    }
+
+    fn say(&self, given: Vec<Given>) {
+        let _ = self.given.set(given.into());
+    }
+
+    /// How that stands, where it is otherwise than it did.
+    fn stands(&self) -> Option<PictureStands> {
+        STANDS.with_borrow(|stands| {
+            let mut pictures = stands.pictures.iter();
+            pictures.find(|stands| stands.id == self.id).copied()
+        })
+    }
+
+    /// Whether some of it cannot be read any more.
+    fn gone(&self) -> bool {
+        self.stands().is_some_and(|stands| stands.now.is_none())
+    }
+}
+
 /// What a picture shows.
 #[derive(Clone, Debug)]
 pub(super) struct Contents {
-    /// What it may show of other blocks, those inside it among them, and how that stood.
-    pub(super) given: Vec<Given>,
+    pub(super) shows: Rc<Shows>,
     /// Whether it lacks nothing that may yet come: no preview in it is a label or an older picture in
     /// place of one that failed or came late.
     pub(super) whole: bool,
@@ -102,7 +144,7 @@ impl Contents {
 impl Default for Contents {
     fn default() -> Self {
         Self {
-            given: Vec::new(),
+            shows: Shows::of(Vec::new()),
             whole: true,
             above: Vec::new(),
             intrinsic: None,
@@ -192,8 +234,8 @@ pub(super) struct Failed {
     /// The size of its place in pixels.
     pub(super) place: Vec2,
     pub(super) light: bool,
-    /// What it was drawn from of other blocks, any of which may be why.
-    pub(super) given: Vec<Given>,
+    /// What it may have shown of other blocks, any of which may be why.
+    pub(super) shows: Rc<Shows>,
 }
 
 impl Failed {
@@ -206,11 +248,11 @@ impl Failed {
 }
 
 impl Thumb {
-    /// What the picture it shows was drawn from of other blocks, or the render that failed.
-    fn given(&self) -> &[Given] {
+    /// What the picture it shows may show of other blocks, or the render that failed.
+    fn shows(&self) -> Option<&Rc<Shows>> {
         match self {
-            Self::Failed(failed) => &failed.given,
-            _ => self.picture().map_or(&[], |picture| &picture.of.given),
+            Self::Failed(failed) => Some(&failed.shows),
+            _ => Some(&self.picture()?.of.shows),
         }
     }
 
@@ -307,6 +349,8 @@ struct Renders {
     connected: bool,
     /// The image the next kept thumbnail is offered as.
     next_image: u64,
+    /// The last `Shows::id`.
+    next_id: u64,
     /// The blocks, with the content they were drawn from, whose renders failed.
     failed: be_lib_stable_hash::HashSet<(Uuid, Vec<u8>)>,
 }
@@ -332,11 +376,8 @@ impl Renders {
 
 thread_local! {
     static RENDERS: RefCell<Renders> = RefCell::new(Renders::default());
-    /// How what the previews were drawn from stands, their own blocks' content among it, as the
-    /// stack said last.
-    static NOW: RefCell<HashMap<GivenOf, Vec<u8>>> = RefCell::new(HashMap::default());
-    /// What the stack gave each editor open for a preview of other blocks, by its instance and id.
-    static EDITORS: RefCell<HashMap<(u64, u64), Vec<Given>>> = RefCell::new(HashMap::default());
+    /// How the previews stand, as the stack said last.
+    static STANDS: RefCell<PreviewedHeads> = RefCell::default();
 }
 
 /// When the next render running has had its turn (`RENDER_TIMEOUT`), on the frame clock.
@@ -413,74 +454,54 @@ pub(super) struct Heads {
     read: Vec<u8>,
     /// The one the stack said that it was last asked for again at.
     heard: Vec<u8>,
-    /// How what its pictures were drawn from stood as it was last asked for again for that: once for
-    /// each change, whatever comes of it.
-    asked: HashMap<GivenOf, Vec<u8>>,
+    /// How what its picture shows of others stood (`PictureStands::now`) as it was last asked for
+    /// again for that: once for each change, whatever comes of it.
+    asked: Option<u64>,
 }
 
-/// Takes in how what the previews were drawn from stands now, as the stack says.
+/// Takes in how the previews stand now, as the stack says.
 pub(crate) fn previewed_at(heads: PreviewedHeads) {
-    let given = heads.given.into_iter().map(|given| (given.of, given.now));
-    NOW.set(given.collect());
-    let editors = (heads.editors.into_iter())
-        .map(|given| ((given.editor.instance, given.editor.editor), given.given));
-    EDITORS.set(editors.collect());
+    STANDS.set(heads);
     changed();
 }
 
-/// Whether `child`'s block has a head its thumbnail was not asked for at yet, or what that was drawn
-/// from stands otherwise: it was edited since, here or elsewhere. Once for each.
-fn moved(child: &Child) -> bool {
-    NOW.with_borrow(|now| {
-        let mut heads = child.editor.heads.borrow_mut();
-        let own = child
-            .block
-            .and_then(|block| now.get(&GivenOf::Content(block)));
-        if let Some(own) = own.filter(|own| **own != heads.read && **own != heads.heard) {
-            heads.heard.clone_from(own);
-            return true;
-        }
-        let mut moved = false;
-        for given in child.editor.thumbnail.borrow().given() {
-            // That a block may be read changes nothing that is drawn of it but what lists it.
-            if matches!(given.of, GivenOf::Access(_)) {
-                continue;
-            }
-            if let Some(now) = now.get(&given.of)
-                && *now != given.was
-                && heads.asked.get(&given.of) != Some(now)
-            {
-                heads.asked.insert(given.of.clone(), now.clone());
-                moved = true;
-            }
-        }
-        // It may have failed for what changed.
-        if moved && let Some(block) = child.block {
-            forget_failed(block);
-        }
-        moved
+/// How the content of `child`'s block stands, where that is known.
+fn head_now(child: &Child) -> Option<Vec<u8>> {
+    let block = child.block?;
+    STANDS.with_borrow(|stands| {
+        let mut heads = stands.heads.iter();
+        let found = heads.find(|head| head.block == block)?;
+        Some(found.head.clone())
     })
 }
 
-/// Whether `picture` may show a block that cannot be read any more.
-fn shows_gone(picture: &Picture) -> bool {
-    NOW.with_borrow(|now| {
-        (picture.of.given.iter())
-            .any(|given| !given.was.is_empty() && now.get(&given.of).is_some_and(Vec::is_empty))
-    })
+/// Whether `child`'s block has a head its thumbnail was not asked for at yet, or what that shows of
+/// others stands otherwise: it was edited since, here or elsewhere. Once for each.
+fn moved(child: &Child) -> bool {
+    let mut heads = child.editor.heads.borrow_mut();
+    let own = head_now(child).filter(|own| *own != heads.read && *own != heads.heard);
+    if let Some(own) = own {
+        heads.heard = own;
+        return true;
+    }
+    let thumbnail = child.editor.thumbnail.borrow();
+    let now = thumbnail.shows().and_then(|shows| shows.stands()?.now);
+    if now.is_none() || now == heads.asked {
+        return false;
+    }
+    heads.asked = now;
+    // It may have failed for what changed.
+    if let Some(block) = child.block {
+        forget_failed(block);
+    }
+    true
 }
 
 /// Whether `child`'s block, which could be read as its thumbnail was asked for, cannot be any more:
 /// it was deleted, or is shared with this account no more. Once.
 fn gone(child: &Child) -> bool {
-    let empty = |now: &HashMap<GivenOf, Vec<u8>>| {
-        (child
-            .block
-            .and_then(|block| now.get(&GivenOf::Content(block))))
-        .is_some_and(Vec::is_empty)
-    };
     let mut heads = child.editor.heads.borrow_mut();
-    if heads.read.is_empty() || !NOW.with_borrow(empty) {
+    if heads.read.is_empty() || !head_now(child).is_some_and(|head| head.is_empty()) {
         return false;
     }
     *heads = Heads::default();
@@ -528,14 +549,17 @@ pub(super) fn waits(editor: &Editor) -> bool {
     )
 }
 
-/// Whether one that `editor` places does.
+/// Whether one that `editor` places does, or the stack has yet to say what it shows of others.
 fn inner_waits(editor: &Editor) -> bool {
     let children = editor.nested.borrow();
     let mut placed = children
         .shown
         .iter()
         .filter(|child| child.placed && child.previewed());
-    placed.any(|child| waits(&child.editor))
+    placed.any(|child| {
+        let shows = shown(child).map(|picture| Rc::clone(&picture.of.shows));
+        waits(&child.editor) || shows.is_some_and(|shows| shows.given.get().is_none())
+    })
 }
 
 /// The picture `child`, not shown as a preview, shows until its editor draws it: the last of the
@@ -560,7 +584,7 @@ pub(super) fn left(child: &Child, placer: u64) -> Option<Picture> {
         true => own(),
         false => last(child),
     };
-    picture.filter(|picture| !gone(child) && !shows_gone(picture))
+    picture.filter(|picture| !gone(child) && !picture.of.shows.gone())
 }
 
 /// How large the block of that picture wants to be shown, if it says: what its editor would say,
@@ -569,15 +593,17 @@ pub(super) fn intrinsic(child: &Child) -> Option<IntrinsicSize> {
     shown(child).filter(|_| child.previewed())?.of.intrinsic
 }
 
-/// What the picture `child` shows was drawn from of other blocks, or its render that failed.
-pub(super) fn given(child: &Child) -> Vec<GivenOf> {
-    let of = |given: &[Given]| given.iter().map(|given| given.of.clone()).collect();
-    match &*child.editor.thumbnail.borrow() {
-        Thumb::Failed(failed) => return of(&failed.given),
-        _ if !child.previewed() => return Vec::new(),
-        _ => {}
-    }
-    shown(child).map_or_else(Vec::new, |picture| of(&picture.of.given))
+/// What the picture `child` shows was given of other blocks, or its render that failed.
+pub(super) fn given(child: &Child) -> Option<PictureGiven> {
+    let shows = match &*child.editor.thumbnail.borrow() {
+        Thumb::Failed(failed) => Rc::clone(&failed.shows),
+        _ => Rc::clone(&shown(child).or_else(|| last(child))?.of.shows),
+    };
+    let given = shows.given.get().filter(|given| !given.is_empty())?;
+    Some(PictureGiven {
+        id: shows.id,
+        given: Arc::clone(given),
+    })
 }
 
 fn shown(child: &Child) -> Option<Picture> {
@@ -735,7 +761,7 @@ pub(super) fn spawn(
             size: vec2(kept.width as f32, kept.height as f32),
             light: kept.light,
             of: Rc::new(Contents {
-                given: kept.given,
+                shows: Shows::of(kept.given),
                 intrinsic: kept.intrinsic,
                 ..Contents::default()
             }),
@@ -764,7 +790,7 @@ pub(super) fn spawn(
                     large,
                     place,
                     light,
-                    given: Vec::new(),
+                    shows: Shows::of(Vec::new()),
                 };
                 let thumb = failure(picture, failed);
                 if matches!(thumb, Thumb::Failed(_)) {
@@ -1092,18 +1118,19 @@ pub(super) fn step(
     else {
         return;
     };
-    let failed = Failed {
+    let failed = kept.is_none().then(|| Failed {
         large,
         place,
         light: crate::settings::light(),
-        given: contents(child).given,
-    };
+        shows: asked_given(child),
+    });
     close(editor, embedding, None);
     // Kept: shown from what was kept, as any preview with a current thumbnail is. Not kept (it took
     // too long, or the picture could not be read): its stale picture, or its label.
-    let thumb = match kept {
-        Some(kept) => Thumb::Kept(kept),
-        None => failure(stale, failed),
+    let thumb = match (kept, failed) {
+        (Some(kept), _) => Thumb::Kept(kept),
+        (None, Some(failed)) => failure(stale, failed),
+        (None, None) => unreachable!("one not kept failed"),
     };
     *editor.showing.borrow_mut() = match &thumb {
         Thumb::Failed(_) => Showing::Label,
@@ -1149,7 +1176,12 @@ pub(super) fn next_turn(child: &Child, place: Vec2, beside: bool) -> Turn {
     let large = large(place);
     // Drawn live too while its block is, not from a picture the edits made there would outdate.
     let opens = beside || editor.rank.open() == Some(true);
-    let gone = gone(child) || editor.thumbnail.borrow().picture().is_some_and(shows_gone);
+    let gone = gone(child)
+        || editor
+            .thumbnail
+            .borrow()
+            .picture()
+            .is_some_and(|picture| picture.of.shows.gone());
     match &*editor.thumbnail.borrow() {
         Thumb::Unseen { .. } if gone => Turn::Forget,
         Thumb::Unseen { .. } if unseen(place) => Turn::Stay,
@@ -1252,8 +1284,29 @@ fn drawn(child: &Child, placer: u64) -> Option<Picture> {
         image,
         size: exact.map_or(vec2(width as f32, height as f32), |(size, _)| size),
         light: app.painted_light(screen)?,
-        of: Rc::new(contents(child)),
+        of: Rc::new(contents(child, asked_given(child))),
     })
+}
+
+/// What the picture `child`'s open editor drew may show of others, which the stack is asked for now,
+/// before that editor is given more, or closed.
+fn asked_given(child: &Child) -> Rc<Shows> {
+    let shows = Rc::new(Shows::unsaid());
+    let (editors, shown) = given_in(child);
+    let said = crate::stack::reached(|stack| stack.given(editors, shown));
+    let saying = Rc::clone(&shows);
+    be_wasm_ops::guest::spawn(async move {
+        saying.say(match said.await {
+            Ok(Ok(given)) => given,
+            // It is not known what it shows.
+            _ => vec![Given {
+                of: GivenOf::Other,
+                was: Vec::new(),
+            }],
+        });
+        changed();
+    });
+    shows
 }
 
 /// The size in pixels `child`'s editor is asked to draw its preview at, exactly, and in whole ones.
@@ -1264,20 +1317,17 @@ fn asked(child: &Child) -> Option<(Vec2, (u32, u32))> {
     Some((metrics.logical * metrics.raster, pixels))
 }
 
-/// What the picture `child`'s editor draws now shows.
-pub(super) fn contents(child: &Child) -> Contents {
-    let mut given = BTreeMap::new();
-    given_in(child, &mut given);
+/// What the picture `child`'s editor draws now shows, `shows` of others.
+pub(super) fn contents(child: &Child, shows: Rc<Shows>) -> Contents {
     let mut above = Vec::new();
     let whole = whole(child, &mut child.block.into_iter().collect(), &mut above);
-    let given = given.into_iter().map(|(of, was)| Given { of, was });
     let wants = (child.hosted()).and_then(|(app, editor)| app.intrinsic(editor));
     let wants = wants.map(|size| IntrinsicSize {
         width: size.x.round() as u32,
         height: size.y.round() as u32,
     });
     Contents {
-        given: given.collect(),
+        shows,
         whole,
         above,
         intrinsic: wants.filter(|size| size.width > 0 && size.height > 0),
@@ -1335,47 +1385,54 @@ fn whole(child: &Child, inside: &mut Vec<Uuid>, above: &mut Vec<Uuid>) -> bool {
     })
 }
 
-/// What `child`'s editor was given of other blocks, with what the previews it places may show, any
-/// number deep.
-fn given_in(child: &Child, given: &mut BTreeMap<GivenOf, Vec<u8>>) {
-    let mut add = |of: GivenOf, was: Vec<u8>| {
-        given.entry(of).or_insert(was);
-    };
-    if let Some((app, opened)) = child.hosted() {
-        EDITORS.with_borrow(|editors| {
-            for item in editors
-                .get(&(app.instance(), opened.0))
-                .into_iter()
-                .flatten()
-            {
-                add(item.of.clone(), item.was.clone());
-            }
-        });
-    }
+/// The editors that draw `child`'s picture, its own and those of the previews in it, any number deep,
+/// and what the pictures in it show of others.
+pub(super) fn given_in(child: &Child) -> (Vec<OpenedIn>, Vec<Given>) {
+    let (mut editors, mut shown) = (Vec::new(), Vec::new());
+    add_given(child, &mut editors, &mut shown);
+    (editors, shown)
+}
+
+fn add_given(child: &Child, editors: &mut Vec<OpenedIn>, given: &mut Vec<Given>) {
+    editors.extend(child.hosted().map(|(app, opened)| OpenedIn {
+        instance: app.instance(),
+        editor: opened.0,
+    }));
     let children = child.editor.nested.borrow();
     for child in children.shown.iter().filter(|child| child.placed) {
         let Some(block) = child.block else {
             continue;
         };
-        let read = || child.editor.heads.borrow().read.clone();
-        if let Some(picture) = shown(child) {
-            given.entry(GivenOf::Content(block)).or_insert_with(read);
-            for item in &picture.of.given {
-                (given.entry(item.of.clone())).or_insert_with(|| item.was.clone());
-            }
-        } else if child.hosted().is_some() {
-            // Its editor draws it, of what was read before it opened, or later.
-            given.entry(GivenOf::Content(block)).or_insert_with(read);
-            given_in(child, given);
-        } else if matches!(
+        let picture = shown(child);
+        let label = matches!(
             &*child.editor.thumbnail.borrow(),
             Thumb::Failed(_) | Thumb::Late { .. }
-        ) {
-            // Its label. What it lacks may come with other content.
-            given.entry(GivenOf::Content(block)).or_insert_with(read);
-        } else {
+        );
+        // What an editor draws is of what was read before it opened, or later. What a label lacks
+        // may come with other content.
+        let content = picture.is_some() || child.hosted().is_some() || label;
+        given.push(match content {
+            true => Given {
+                of: GivenOf::Content(block),
+                was: child.editor.heads.borrow().read.clone(),
+            },
             // As the stack knows whether it may be read.
-            given.entry(GivenOf::Access(block)).or_default();
+            false => Given {
+                of: GivenOf::Access(block),
+                was: Vec::new(),
+            },
+        });
+        match picture {
+            Some(picture) => given.extend(
+                picture
+                    .of
+                    .shows
+                    .given
+                    .get()
+                    .into_iter()
+                    .flat_map(|given| given.iter().cloned()),
+            ),
+            None => add_given(child, editors, given),
         }
     }
 }
@@ -1410,24 +1467,24 @@ fn keep_drawn(child: &Child, placer: u64, spawning: &Spawning) {
         return;
     };
     *keeping = true;
-    let of = contents(child);
+    let of = contents(child, Rc::new(Shows::unsaid()));
+    let (editors, shown) = given_in(child);
+    let kept = !*large && !*own && of.anywhere();
     let keep = Keep {
         placer,
         instance: embedded.instance(),
         surface,
-        width: asked.0,
-        height: asked.1,
-        block: block.block,
-        app: app.clone(),
-        source: source.clone(),
-        editor: OpenedIn {
-            instance: embedded.instance(),
-            editor: opened.0,
-        },
-        given: of.given.clone(),
-        intrinsic: of.intrinsic,
-        light,
-        own: *own || !of.anywhere(),
+        editors,
+        shown,
+        thumbnail: kept.then(|| Drawn {
+            width: asked.0,
+            height: asked.1,
+            block: block.block,
+            app: app.clone(),
+            source: source.clone(),
+            light,
+            intrinsic: of.intrinsic,
+        }),
     };
     let picture = Picture {
         image: next_image(placer),
@@ -1435,28 +1492,20 @@ fn keep_drawn(child: &Child, placer: u64, spawning: &Spawning) {
         light,
         of: Rc::new(of),
     };
-    let (editor, large) = (Rc::downgrade(&child.editor), *large);
+    let editor = Rc::downgrade(&child.editor);
     let wake = Rc::clone(&spawning.wake);
     be_wasm_ops::guest::spawn(async move {
         let image = picture.image;
-        // One larger than a thumbnail stays in the host's memory, never read back.
-        let kept = match large {
-            true => host::offer_picture(keep.instance, keep.surface, placer, image)
-                .await
-                .ok()
-                .flatten(),
-            false => crate::stack::reached(|stack| stack.keep_thumbnail(keep, image))
-                .await
-                .ok()
-                .and_then(Result::ok),
-        };
+        let kept = crate::stack::reached(|stack| stack.keep_picture(keep, image)).await;
         // The host offered it as it answered: the placer holds it until no child of it names
         // it, which is at once for one whose place went (`pictures`).
-        if let Some(kept) = &kept {
-            super::pictures::kept(placer, image, kept.width, kept.height);
-        }
+        let kept = kept.ok().and_then(Result::ok).map(|(size, given)| {
+            super::pictures::kept(placer, image, size.width, size.height);
+            picture.of.shows.say(given);
+            picture
+        });
         if let Some(editor) = editor.upgrade() {
-            kept_as(&editor, kept.map(|_| picture));
+            kept_as(&editor, kept);
         }
         wake();
     });

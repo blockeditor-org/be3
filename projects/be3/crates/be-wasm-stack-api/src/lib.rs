@@ -865,7 +865,7 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct Given {
         pub of: GivenOf,
-        /// How that stood then (`given-now.now`), empty for a block that could not be read.
+        /// How that stood then, empty for a block that could not be read.
         pub was: Vec<u8>,
     }
 
@@ -880,6 +880,9 @@ pub mod types {
         /// The blocks a query (the app protocol's `block-query`, encoded) lists, with their names
         /// and all else a `block-info` says, by a hash.
         Listing(Vec<u8>),
+        /// The access to more blocks of its listings than are followed one by one: a picture given
+        /// it goes, and is not only drawn anew, once one of them says otherwise.
+        More,
         /// Anything else, which is not followed.
         Other,
     }
@@ -892,8 +895,7 @@ pub mod types {
         pub app: String,
         /// The content it was drawn from, as `thumbnail` answered before the drawing began.
         pub source: Vec<u8>,
-        /// What the previews inside it may show, their own blocks' content among it, which the
-        /// stack adds to what it gave the editor that drew it (`editor-given`).
+        /// What it may show of other blocks (`given`).
         pub given: Vec<Given>,
         /// Whether it was drawn in a light theme.
         pub light: bool,
@@ -926,28 +928,38 @@ pub mod types {
         /// Which change of it this is, which the next `previewed-heads` call
         /// names as `seen`: never 0.
         pub generation: u64,
-        /// How the content of each block shown as a preview stands now, and what their pictures
-        /// were drawn from (`shown-child.given`), each once, where the stack knows it.
-        pub given: Vec<GivenNow>,
-        /// What each editor open for a preview was given so far.
-        pub editors: Vec<EditorGiven>,
+        /// Each block shown as a preview, where the stack knows it.
+        pub heads: Vec<PreviewedHead>,
+        /// The pictures they show whose `shown-child.given` stands otherwise than it did.
+        pub pictures: Vec<PictureStands>,
     }
 
-    /// How something a picture was drawn from stands: one drawn as it stood otherwise is stale.
+    /// How the content of a block shown as a preview stands.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct GivenNow {
-        pub of: GivenOf,
-        /// Empty for a block the person cannot read any more: no picture given it is shown.
-        pub now: Vec<u8>,
+    pub struct PreviewedHead {
+        pub block: BlockId,
+        /// Empty for a block the person cannot read, or cannot any more.
+        pub head: Vec<u8>,
     }
 
-    /// What the stack gave an editor of other blocks than its own.
+    /// What a picture was given of other blocks, by an id the root names it by.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct EditorGiven {
-        pub editor: OpenedIn,
-        pub given: Vec<Given>,
+    pub struct PictureGiven {
+        pub id: u64,
+        pub given: std::sync::Arc<[Given]>,
+    }
+
+    /// How what a picture was given stands, otherwise than it did.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PictureStands {
+        /// `picture-given.id`.
+        pub id: u64,
+        /// The same as long as it stands so: the picture is drawn anew for each once. None as the
+        /// person cannot read all of it any more, so that the picture is not shown.
+        pub now: Option<u64>,
     }
 
     /// A secret the host hands the person once, as the answer to the command
@@ -1646,9 +1658,10 @@ pub mod types {
         /// app protocol's `child-preview.image`). The root names a new image
         /// each time the editor presents the view anew.
         pub picture: Option<PreviewPicture>,
-        /// What that picture was drawn from of other blocks: how that stands is told with its own
-        /// block's head (`previewed-heads`). None while its editor draws it.
-        pub given: Vec<GivenOf>,
+        /// What that picture was given of other blocks, or the render that failed in its place: how
+        /// that stands is told with its own block's head (`previewed-heads`). None while its editor
+        /// draws it, and for one given nothing.
+        pub given: Option<PictureGiven>,
         /// For a child sized by what it draws (one placed to fit its content,
         /// `child-placement.fit`, a dialog, or a host panel), the room it took
         /// once it drew, in its placer's view's points, and for one shown as a kept
@@ -1724,6 +1737,7 @@ pub mod stack {
     use super::types::DrawnThumbnail;
     use super::types::EditorApp;
     use super::types::EditorAsks;
+    use super::types::Given;
     use super::types::HeadlessEditors;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
@@ -1901,13 +1915,15 @@ pub mod stack {
         /// `seen`: at once for any other generation, such as 0.
         #[standing]
         async fn previewed_heads(seen: u64) -> PreviewedHeads;
-        /// Keeps `picture` (PNG) as `block`'s thumbnail, as it was `drawn` by `editor`, still open:
+        /// What a picture that `editors`, all open, drew may show of other blocks: what each was
+        /// given so far, and `shown`, what the pictures inside it were. Or why it cannot tell.
+        async fn given(editors: Vec<OpenedIn>, shown: Vec<Given>) -> Result<Vec<Given>, String>;
+        /// Keeps `picture` (PNG) as `block`'s thumbnail, as it was `drawn`:
         /// shared with the block's other readers where that was given nothing of any other block,
         /// this account may edit it and the one shared is not a current one for the other theme,
         /// else kept for this device alone. Answers why it was not kept.
         async fn keep_thumbnail(
             block: BlockId,
-            editor: OpenedIn,
             drawn: DrawnThumbnail,
             picture: Vec<u8>,
         ) -> Result<(), String>;
@@ -2101,17 +2117,18 @@ pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrokenApp, BrowserSignIn,
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
     CoreView, CoreWait, DefaultServer, DeviceSettings, DrawnThumbnail, EditorApp, EditorAsks,
-    EditorGiven, FoundApp, GatewayToken, Given, GivenNow, GivenOf, HeadlessEditor, HeadlessEditors,
-    HeadlessRole, HostTask, HostedBlock, HostingStands, IntrinsicSize, Invitation, InvitationRow,
+    FoundApp, GatewayToken, Given, GivenOf, HeadlessEditor, HeadlessEditors, HeadlessRole,
+    HostTask, HostedBlock, HostingStands, IntrinsicSize, Invitation, InvitationRow,
     InvitationState, InvitationsArea, Keeps, KeptOrganization, Leaving, MemberRole, MemberRow,
     MembersArea, NewAccount, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening,
     OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PlacedAfter, PreviewPicture, PreviewedHeads,
-    ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState, SecretCommand,
-    ServerAccount, ServerError, SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside,
-    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownPreview, ShownWindow, SigningIn, StackStateShown, StackStopped, StoredThumbnail,
-    SyncState, ThumbnailRead, Tries, UnlockArea, UnsentEdit,
+    PairingApproval, PairingRequest, PanMode, PictureGiven, PictureStands, PlacedAfter,
+    PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea,
+    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, ServerError, SessionKind,
+    SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview,
+    Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn,
+    StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea,
+    UnsentEdit,
 };
 
 impl Refusal {

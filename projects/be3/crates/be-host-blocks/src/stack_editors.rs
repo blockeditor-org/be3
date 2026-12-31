@@ -12,7 +12,7 @@ use be_sdk_manifest::AppManifest;
 use be_wasm_ops::ids::BlockId;
 use be_wasm_sandbox_api::served::guest::Served;
 use be_wasm_stack_api::{
-    BrokenApp, EditorApp, EditorGiven, GivenOf, OpenedEditor, OpenedIn, PlacedAfter, Shown,
+    BrokenApp, EditorApp, Given, OpenedEditor, OpenedIn, PictureGiven, PlacedAfter, Shown,
     ShownBlock, ShownChild,
 };
 use uuid::Uuid;
@@ -929,33 +929,17 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.headless.failed(key, why);
     }
 
-    fn previewed(&self) -> std::collections::BTreeSet<GivenOf> {
-        self.placed.previewed()
+    fn shown_changes(&self) -> u64 {
+        self.placed.changes
     }
 
-    fn drawn_from(&self) -> std::collections::BTreeSet<GivenOf> {
-        self.placed.drawn_from()
+    fn previews(&self) -> (Vec<Uuid>, Vec<PictureGiven>) {
+        self.placed.previews()
     }
 
-    fn given(&self) -> Vec<EditorGiven> {
-        let previews = self.opened.iter().filter(|(_, opened)| opened.preview);
-        let mut given: Vec<EditorGiven> = previews
-            .filter_map(|((instance, editor), _)| {
-                let given = self
-                    .served
-                    .get(instance)?
-                    .given(EditorInstanceId(*editor))?;
-                Some(EditorGiven {
-                    editor: OpenedIn {
-                        instance: *instance,
-                        editor: *editor,
-                    },
-                    given,
-                })
-            })
-            .collect();
-        given.sort_by_key(|given| (given.editor.instance, given.editor.editor));
-        given
+    fn given(&self, editor: OpenedIn) -> Option<Vec<Given>> {
+        let served = self.served.get(&editor.instance)?;
+        served.given(EditorInstanceId(editor.editor))
     }
 
     fn editor_asks(&self) -> be_wasm_stack_api::EditorAsks {

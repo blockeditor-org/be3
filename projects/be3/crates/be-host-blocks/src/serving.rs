@@ -744,10 +744,15 @@ impl InstanceBlocks {
         let Some(replica) = self.held.replica(block) else {
             return true;
         };
+        let draws_picture = self.given.is_some();
         let Some(link) = self.link_mut(block) else {
             return true;
         };
         let message = ToEditor::decode(frame);
+        // Who is there is not in a picture, which would be drawn as they move.
+        if draws_picture && matches!(message, Some(ToEditor::Presence { .. })) {
+            return true;
+        }
         let snapshot = matches!(message, Some(ToEditor::Snapshot(_)));
         if link.resuming && !snapshot {
             return true;

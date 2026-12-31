@@ -20,7 +20,7 @@ use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket};
 use be_wasm_root_api::host::guest as host;
 use be_wasm_sandbox_api::sandbox::{Config, Grant, Module, SandboxGrant, guest::Instance};
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp, EditorAsks,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp, EditorAsks, Given,
     OpenedEditor, PlacedAfter, PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild,
     StackStateShown, StartConfig, services::embed::Call as services_call, stack::embed as stack,
 };
@@ -709,28 +709,33 @@ fn hosted<T, E: std::fmt::Debug>(call: impl Future<Output = Result<T, E>> + 'sta
     Box::pin(async move { call.await.map_err(|error| format!("{error:?}")) })
 }
 
-/// What a render asks to keep as its block's thumbnail: what `surface` of the root's `instance`
-/// shows, drawn by `app` from `source`, offered to the root's `placer` instance.
+/// What a render painted, for `Stack::keep_picture`: a frame of `surface` of the app `instance`,
+/// shown in the app `placer`.
+#[derive(Clone, Debug)]
 pub struct Keep {
     pub placer: u64,
     pub instance: u64,
     pub surface: u32,
-    /// The pixels at the surface's top left the preview was painted in.
+    /// The editors that drew it, as the stack knows them, and what the pictures in it show of other
+    /// blocks (`Stack::given`).
+    pub editors: Vec<be_wasm_stack_api::OpenedIn>,
+    pub shown: Vec<Given>,
+    /// What it is of, unless it is for its place alone and only offered to its placer.
+    pub thumbnail: Option<Drawn>,
+}
+
+/// The block a picture is the thumbnail of, `width` by `height` pixels large.
+#[derive(Clone, Debug)]
+pub struct Drawn {
     pub width: u32,
     pub height: u32,
     pub block: be_wasm_ops::ids::BlockId,
     pub app: String,
     pub source: Vec<u8>,
-    /// The editor that drew it, as the stack knows it.
-    pub editor: be_wasm_stack_api::OpenedIn,
-    /// What it may show of other blocks.
-    pub given: Vec<be_wasm_stack_api::Given>,
     /// Whether it was drawn in a light theme.
     pub light: bool,
     /// How large its block wants to be shown, if its editor says.
     pub intrinsic: Option<be_wasm_stack_api::IntrinsicSize>,
-    /// Whether it is for its place alone, and only offered to its placer.
-    pub own: bool,
 }
 
 impl Stack {
@@ -857,49 +862,83 @@ impl Stack {
         })
     }
 
-    /// Keeps as `keep.block`'s thumbnail what a render painted, offered to its placer as
-    /// `image`. Through the instance, the host reads the picture back and offers it, and the
-    /// stack keeps it, which the picture shows without waiting for.
-    pub fn keep_thumbnail(&self, keep: Keep, image: u64) -> Answer<Result<PictureSize, String>> {
+    /// What a picture that `editors` drew, with pictures in it that show `shown`, may show of other
+    /// blocks.
+    pub fn given(
+        &self,
+        editors: Vec<be_wasm_stack_api::OpenedIn>,
+        shown: Vec<Given>,
+    ) -> Answer<Result<Vec<Given>, String>> {
+        self.ask(|connection| stack::given(connection, editors, shown))
+    }
+
+    /// Offers what a render painted to its placer as `image`, and keeps it as its block's thumbnail
+    /// if it is one: the host reads the picture back for that, and the stack keeps it, which the
+    /// picture shows without waiting for. Answers its size and what it may show of other blocks,
+    /// asked for once the host has it, so that no frame painted since shows more.
+    pub fn keep_picture(
+        &self,
+        keep: Keep,
+        image: u64,
+    ) -> Answer<Result<(PictureSize, Vec<Given>), String>> {
         let stack = self.clone();
-        let picture = hosted(host::keep_picture(
-            keep.placer,
-            keep.instance,
-            keep.surface,
-            keep.width,
-            keep.height,
-            image,
-        ));
+        let Keep {
+            placer,
+            instance,
+            surface,
+            thumbnail,
+            editors,
+            shown,
+        } = keep;
+        type Offered = Answer<Result<(PictureSize, Vec<u8>), String>>;
+        let offered: Offered = match &thumbnail {
+            Some(thumbnail) => {
+                let (width, height) = (thumbnail.width, thumbnail.height);
+                let kept = hosted(host::keep_picture(
+                    placer, instance, surface, width, height, image,
+                ));
+                Box::pin(async move {
+                    Ok(kept.await?.map(|kept| {
+                        let (width, height) = (kept.width, kept.height);
+                        (PictureSize { width, height }, kept.picture)
+                    }))
+                })
+            }
+            None => {
+                let offered = hosted(host::offer_picture(instance, surface, placer, image));
+                Box::pin(async move {
+                    let offered = offered.await?.ok_or_else(|| "it shows nothing".to_owned());
+                    Ok(offered.map(|size| (size, Vec::new())))
+                })
+            }
+        };
         Box::pin(async move {
-            let picture = match picture.await? {
-                Ok(picture) => picture,
+            let (size, picture) = match offered.await? {
+                Ok(offered) => offered,
                 Err(why) => return Ok(Err(why)),
             };
-            let (width, height) = (picture.width, picture.height);
-            if !keep.own {
+            let given = match stack.given(editors, shown).await? {
+                Ok(given) => given,
+                Err(why) => return Ok(Err(why)),
+            };
+            if let Some(thumbnail) = thumbnail {
                 let drawn = be_wasm_stack_api::DrawnThumbnail {
-                    app: keep.app,
-                    source: keep.source,
-                    given: keep.given,
-                    light: keep.light,
-                    width,
-                    height,
-                    intrinsic: keep.intrinsic,
+                    app: thumbnail.app,
+                    source: thumbnail.source,
+                    given: given.clone(),
+                    light: thumbnail.light,
+                    width: size.width,
+                    height: size.height,
+                    intrinsic: thumbnail.intrinsic,
                 };
-                let written = stack.ask(|connection| {
-                    stack::keep_thumbnail(
-                        connection,
-                        keep.block,
-                        keep.editor,
-                        drawn,
-                        picture.picture,
-                    )
-                });
+                let block = thumbnail.block;
+                let written = stack
+                    .ask(|connection| stack::keep_thumbnail(connection, block, drawn, picture));
                 be_wasm_ops::guest::spawn(async move {
                     let _ = written.await;
                 });
             }
-            Ok(Ok(PictureSize { width, height }))
+            Ok(Ok((size, given)))
         })
     }
 
