@@ -10,7 +10,10 @@ use std::collections::HashSet;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
-    KeyPress, NodeId, PointerPress, Pos2, Rect, Vec2, pos2, reactive::Painter,
+    KeyPress, NodeId, PointerPress, Pos2, Rect, Vec2,
+    accesskit::{Node, Role},
+    pos2,
+    reactive::Painter,
 };
 use be_sdk_beui::{ChildBlock, ChildMode, ChildState, ChildTarget, EditorExt, LiveExt};
 use uuid::Uuid;
@@ -27,7 +30,7 @@ use super::raster::{RasterGuideDrawing, raster_image, rastering};
 use super::sketch::{Sketch, SketchKey};
 use super::stand_in::StandIns;
 use super::state::{CanvasState, Gesture, Tool};
-use super::text::{EntityText, text_region, writes};
+use super::text::{EntityText, is_plain, text_region, writes};
 use crate::freehand::{self, LiveStroke};
 use crate::raster::PixelTool;
 use beui::clipboard::formats;
@@ -733,26 +736,51 @@ fn PlaneItem(
     }
 }
 
+/// How the text of an entity that has some is shown.
+#[derive(Clone, Copy, PartialEq)]
+enum Wording {
+    /// Painted with its shape, as nobody writes in it: a text area takes ten times the memory.
+    Painted,
+    Area,
+}
+
 #[component]
 fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
     let entity = state.entities.watch(id).drawn();
     let editing = create_memo(move || state.editing_text.get() == Some(id));
-    let live = create_memo(move || {
-        entity.get().is_some_and(|entity| {
-            writes(&entity)
-                && (entity.shape == CanvasShape::Text
-                    || !entity.text.is_empty()
-                    || entity.misread.is_some()
-                    || editing.get())
+    let wording = create_memo(move || {
+        entity.with(|entity| {
+            let entity = entity.as_ref().filter(|entity| writes(entity))?;
+            let empty = entity.text.is_empty();
+            let area = editing.get() || state.peer_writes(id) || empty || !is_plain(entity);
+            let worded = entity.shape == CanvasShape::Text
+                || !empty
+                || entity.misread.is_some()
+                || editing.get();
+            worded.then_some(match area {
+                true => Wording::Area,
+                false => Wording::Painted,
+            })
         })
     });
+    component_accessibility(create_memo(move || {
+        let painted = wording.get() == Some(Wording::Painted);
+        entity.with(|entity| match entity.as_ref().filter(|_| painted) {
+            Some(entity) => {
+                let mut node = Node::new(Role::Label);
+                node.set_value(entity.text.to_str_lossy().into_owned());
+                node
+            }
+            None => Node::new(Role::GenericContainer),
+        })
+    }));
     let bounds = create_memo(move || {
         let Some(entity) = entity.get() else {
             return Rect::ZERO;
         };
-        match live.get() {
-            true => item_bounds(&entity).union(text_region(&entity)),
-            false => item_bounds(&entity),
+        match wording.get() {
+            Some(_) => item_bounds(&entity).union(text_region(&entity)),
+            None => item_bounds(&entity),
         }
     });
     let drawing = create_memo(move || {
@@ -765,10 +793,10 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
     });
     let raster = state.entities.watch(id).raster();
     let image = create_memo(move || raster.with(|raster| raster.as_ref().map(raster_image)));
-    let rastered = create_memo(move || raster.with(Option::is_some));
     let raster_profile = rastering(state);
-    let guided = create_memo(move || !state.previewing() && raster_profile.get() && rastered.get());
-    let corner = create_memo(move || bounds.get().min);
+    let guided = create_memo(move || {
+        !state.previewing() && raster_profile.get() && raster.with(Option::is_some)
+    });
     let thumbhash = create_memo(move || state.thumbhash_of(embedded(&entity.get()?)?));
     let placeholder = create_memo(move || thumbhash.get().and_then(|thumbhash| thumbhash.decode()));
     let theme = use_theme();
@@ -823,6 +851,7 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
         let paint = EntityPaint {
             sketch,
             covered: state.child_state(entity.id).available,
+            written: wording.get() == Some(Wording::Painted),
             camera: CanvasView::from_corner(corner, 1.0),
             palette: palette(&theme),
             title: label
@@ -854,9 +883,9 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
             <Layers>
                 <Drawing draw={draw} />
                 <Show value={guided}>
-                    <RasterGuideDrawing state entity raster corner />
+                    <RasterGuideDrawing state entity raster item={bounds} />
                 </Show>
-                <Show value={live}>
+                <Show value={move || wording.get() == Some(Wording::Area)}>
                     <EntityText state id entity outer={bounds} editing />
                 </Show>
             </Layers>

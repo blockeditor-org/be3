@@ -235,9 +235,12 @@ screen points per millisecond of sample timestamps, so they do not depend on
 the sample rate, frame rate or zoom. They are kept like a pen's, and nothing says which they
 were: every stroke is drawn the same way from what it holds, which is decided.
 
-Text draws as read-only rich text areas the renderer scales; the one being
-edited syncs live through `LiveText`. Turned text is drawn upright only while
-edited (`text::text_turn`).
+An entity's text is painted with its shape (`text::paint_written`, which the export
+uses too): a text area takes ten times the memory of a shape. Only
+one being edited here or by a peer has a text area over it, and one with
+what only an area draws, such as a list, a quote, code or a link
+(`text::is_plain`). The one being edited syncs live through `LiveText`. Turned
+text is drawn upright only while edited (`text::text_turn`).
 
 A new text box (the Text tool's click or drag, a double click on the empty
 canvas, Add text) is a draft: an entity of this canvas's own that `Entities`

@@ -12,8 +12,7 @@ fn a_carried_shape_shows_here_and_to_a_peer_and_is_written_once_dropped() {
     mover.run();
     let mut shown = BTreeMap::new();
     let item = format!("infinite-canvas.entity.{}", shape.id);
-    let label = format!("infinite-canvas.text.{}", shape.id);
-    let (resting, written) = (mover.rect_of(&item), mover.rect_of(&label));
+    let resting = mover.rect_of(&item);
 
     let from = resting.center();
     let by = Vec2::new(120.0, 60.0);
@@ -24,11 +23,6 @@ fn a_carried_shape_shows_here_and_to_a_peer_and_is_written_once_dropped() {
         mover.rect_of(&item).center(),
         resting.center() + by,
         "the carried move shows here, from the block itself"
-    );
-    assert_eq!(
-        mover.rect_of(&label).center(),
-        written.center() + by,
-        "its label goes with it"
     );
     assert_eq!(
         entities(&mover)[0].transform().center,

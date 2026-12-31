@@ -1,37 +1,34 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use be_sdk_beui::beui::icons::Glyph;
-use be_sdk_beui::beui::native::{core_painter, wrap_painter};
+use be_sdk_beui::beui::native::wrap_painter;
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::blob::Blob;
 use be_sdk_beui::beui::SpanStyle;
-use be_sdk_beui::beui::TextScale;
 use be_sdk_beui::beui::native::painting::{Punches, painting};
-use be_sdk_beui::beui::native::rich::{RichLayout, SpanKind};
+use be_sdk_beui::beui::native::rich::SpanKind;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
     Color32, FontFamily, FontId, Image, LineCap, LineJoin, NodeId, Path, PathElement, Pos2, Rect,
-    Stroke, TextAlign, TextLayout, Vec2, native::line_height, pos2, reactive::Painter,
+    Stroke, TextLayout, Vec2, pos2, reactive::Painter,
 };
 use be_sdk_beui::{Editor, EditorExt, ExportSettings, ExporterOf, LiveExt, Made, ThemeKind};
-use be_type_infinite_canvas::{
-    CanvasEntity, CanvasPoint, CanvasRaster, CanvasShape, CanvasTextWeight,
-};
+use be_type_infinite_canvas::{CanvasEntity, CanvasRaster, CanvasShape, CanvasTextWeight};
 use be_type_workspace::{FileContent, FileHeader};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-use crate::geometry::{TEXT_INSET, WorldRect, entity_bounds, point};
+use crate::geometry::{WorldRect, entity_bounds};
 use be_sdk_beui::beui::CanvasView;
 
 use super::entities::Entities;
 use super::paint::{EntityPaint, Palette, drawn_bounds, frame_fill, resolve_color, with_opacity};
 use super::sketch::{Ink, Mark, Sketch};
-use super::text::{font_px, prose, rich_state, text_region, text_style, text_turn, writes};
+use super::text::{MISSING, Written, font_px, text_style, text_turn, written};
 use crate::raster::nearest_upscaled;
 use be_sdk_beui::{BlockInfo, BlockQuery, ContentProjection};
 use be_type_image::{ImageContent, ImageHeader};
@@ -567,18 +564,6 @@ fn draw(
         return;
     }
     let opacity = entity.style.opacity.clamp(0.0, 1.0);
-    let ink = with_opacity(
-        resolve_color(entity.style.stroke_color, scene.palette.auto),
-        opacity,
-    );
-    let turned = painter.rotated(
-        camera.to_screen(point(entity.transform().center)),
-        text_turn(entity),
-    );
-    if entity.shape == CanvasShape::Text {
-        paint_written(&turned, entity, ink, camera);
-        return;
-    }
     let embed = entity.block.and_then(|block| scene.embeds.get(&block));
     if let Some(image) = entity.block.and_then(|block| images.get(&block)) {
         let rect = camera.rect_to_screen(
@@ -608,6 +593,7 @@ fn draw(
         glyph: embed.and_then(|embed| embed.glyph),
         automatic: false,
         covered: false,
+        written: true,
         placeholder: None,
         raster: None,
         sketch: Rc::new(
@@ -615,27 +601,6 @@ fn draw(
         ),
     }
     .draw(painter);
-    paint_written(&turned, entity, ink, camera);
-}
-
-fn paint_written(painter: &Painter, entity: &CanvasEntity, ink: Color32, camera: CanvasView) {
-    for Written {
-        origin,
-        layout,
-        missing,
-    } in written(painter, entity, ink, camera)
-    {
-        for rect in missing {
-            painter.rect_filled(rect, 0.0, MISSING);
-        }
-        core_painter(painter).rich_runs(&layout, origin, |run| {
-            (
-                run.style.color.resolve(|_| None),
-                run.style.underline,
-                run.style.strikethrough,
-            )
-        });
-    }
 }
 
 fn entity_corner(entity: &CanvasEntity, at: f32) -> be_type_infinite_canvas::CanvasPoint {
@@ -644,80 +609,6 @@ fn entity_corner(entity: &CanvasEntity, at: f32) -> be_type_infinite_canvas::Can
         transform.center.x + transform.size.x * at,
         transform.center.y + transform.size.y * at,
     )
-}
-
-struct Written {
-    origin: Vec2,
-    layout: RichLayout,
-    missing: Vec<Rect>,
-}
-
-fn written(
-    painter: &Painter,
-    entity: &CanvasEntity,
-    ink: Color32,
-    camera: CanvasView,
-) -> Vec<Written> {
-    if entity.text.is_empty() || !writes(entity) {
-        return Vec::new();
-    }
-    let px = font_px(entity, 1.0) * camera.scale;
-    let prose = prose(text_style(entity), px);
-    let region = text_region(entity);
-    let inner = camera
-        .rect_to_screen(
-            crate::geometry::WorldRect::from_points(
-                CanvasPoint::new(region.min.x, region.min.y),
-                CanvasPoint::new(region.max.x, region.max.y),
-            )
-            .rect(),
-        )
-        .shrink(TEXT_INSET * camera.scale);
-    let square = line_height(px);
-    let Some(lines) = rich_state(entity).lay_out_prose(
-        px,
-        prose,
-        "",
-        inner.width(),
-        ink.into(),
-        document_geometry(TextScale::default()),
-        core_painter(painter).ctx().pixels_per_point(),
-        square,
-        |pieces, options| Some(core_painter(painter).rich_layout(pieces, options)),
-    ) else {
-        return Vec::new();
-    };
-    let height: f32 = lines.iter().map(|line| line.layout.size.y).sum();
-    let mut top = match prose.vertical_align {
-        TextAlign::Start => inner.top(),
-        TextAlign::Center => inner.center().y - height / 2.0,
-        TextAlign::End => inner.bottom() - height,
-    };
-    lines
-        .into_iter()
-        .map(|ProseLine { mut layout, quote }| {
-            let indent = quote as f32 * square;
-            layout.align(inner.width() - indent, prose.align, |x| x);
-            let origin = Vec2::new(inner.left() + indent, top);
-            let mut missing: Vec<Rect> = layout
-                .inline_rects()
-                .into_iter()
-                .map(|(_, rect)| rect.translate(origin))
-                .collect();
-            if quote > 0 {
-                missing.push(Rect::from_min_size(
-                    pos2(inner.left(), top),
-                    Vec2::new(indent, layout.size.y),
-                ));
-            }
-            top += layout.size.y;
-            Written {
-                origin,
-                layout,
-                missing,
-            }
-        })
-        .collect()
 }
 
 pub(crate) fn svg(scene: &Scene, options: &ImageExport, images: &Images) -> String {
@@ -888,8 +779,6 @@ fn svg_entity(
         &turn_by(entity, text_turn(entity)),
     );
 }
-
-const MISSING: Color32 = Color32::from_rgb(255, 105, 180);
 
 fn svg_written(
     out: &mut String,

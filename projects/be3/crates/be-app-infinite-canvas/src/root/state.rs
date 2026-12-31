@@ -2056,6 +2056,12 @@ impl CanvasState {
         self.peer_carets
     }
 
+    /// Whether a peer writes in the text of `entity`.
+    pub(crate) fn peer_writes(&self, entity: Uuid) -> bool {
+        let carets = self.peer_carets;
+        carets.with(|carets| carets.iter().any(|(caret, _)| caret.entity == entity))
+    }
+
     pub(crate) fn note_caret(&self, entity: Uuid, caret: Option<SharedCaret>) {
         let held = self.caret.get_untracked();
         let caret = match caret {

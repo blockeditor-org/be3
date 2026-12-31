@@ -4,10 +4,10 @@ use be_sdk_beui::beui::styled::{RemoteTextCursor, TextAreaApi, TextAreaSurfaceAp
 use be_sdk_beui::beui::{Key, Modifiers, pos2};
 
 fn shown_carets(editor: &BeuiTest<CanvasRoot>, id: Uuid) -> Vec<RemoteTextCursor> {
-    let area = editor
-        .document()
-        .find_test_id(&format!("infinite-canvas.text.{id}"))
-        .expect("the text is drawn");
+    let field = format!("infinite-canvas.text.{id}");
+    let Some(area) = editor.document().find_test_id(&field) else {
+        return Vec::new();
+    };
     let surface = editor.document().api::<TextAreaSurfaceApi>(area).surface();
     editor
         .document()
@@ -44,8 +44,8 @@ fn a_peer_sees_where_another_is_writing() {
     writer.run();
     let mut held = BTreeMap::new();
 
-    let resting = writer.rect_of(&format!("infinite-canvas.text.{}", note.id));
-    writer.double_click(pos2(resting.right() - 2.0, resting.center().y));
+    let resting = writer.rect_of(&format!("infinite-canvas.entity.{}", note.id));
+    writer.double_click(pos2(resting.right() - 4.0, resting.center().y));
     for _ in 0.."world".len() {
         writer.key(Key::ArrowLeft, Modifiers::SHIFT);
     }
