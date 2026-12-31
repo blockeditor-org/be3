@@ -195,7 +195,7 @@ impl Platform {
     /// offers where the browser blocked it. Why it could not open one a notice says.
     pub(crate) fn open_root_page(&mut self, url: &str) {
         #[cfg(target_arch = "wasm32")]
-        if crate::web_links::open(url) {
+        if crate::web_links::open(url) != crate::web_links::Opened::Elsewhere {
             return;
         }
         if let Err(error) = be_host_base::platform::open_link(url) {

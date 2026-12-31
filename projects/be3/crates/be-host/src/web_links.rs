@@ -2,63 +2,75 @@
 //! comes. Links name the server they are for, which on a deployed page is at another address than
 //! the page. Each is a bearer secret.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 
 use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 use wasm_bindgen_futures::JsFuture;
+use web_sys::js_sys;
 
 thread_local! {
-    static OPENED: RefCell<Vec<web_sys::Url>> = const { RefCell::new(Vec::new()) };
-    /// Whether the page knows its build's server (`read_build`), or that it can't.
-    static BUILD_READ: Cell<bool> = const { Cell::new(false) };
+    static OPENED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// Reading the page's build, from the first link or the start on.
+    static BUILD: RefCell<Option<js_sys::Promise>> = const { RefCell::new(None) };
 }
 
-/// Reads what the build says of itself, its server among it, which the links wait for.
-pub fn read_build() {
-    wasm_bindgen_futures::spawn_local(async {
-        let read = async {
+/// Reads what the build says of itself, its server among it, which a link needs.
+pub fn read_build() -> js_sys::Promise {
+    let begin = || {
+        wasm_bindgen_futures::future_to_promise(async {
             let window = web_sys::window().ok_or("no browser window is available")?;
             let answer = JsFuture::from(window.fetch_with_str(be_lib_build_id::FILE)).await?;
             let answer: web_sys::Response = answer.unchecked_into();
             let text = JsFuture::from(answer.text()?).await?;
             be_lib_build_id::install_metadata(&text.as_string().unwrap_or_default())
-                .map_err(|why| JsValue::from_str(&why))
-        };
-        if let Err(why) = read.await {
-            web_sys::console::warn_2(&"be-host: the page's build could not be read".into(), &why);
-        }
-        BUILD_READ.set(true);
-        be_host_base::host::wake();
-    });
+                .map_err(|why| JsValue::from_str(&why))?;
+            Ok(JsValue::UNDEFINED)
+        })
+    };
+    BUILD.with_borrow_mut(|build| build.get_or_insert_with(begin).clone())
 }
 
 /// The links opened since the root's shell last took them, for the root (`host.opened-links`):
 /// each as its server's.
 pub fn take() -> Vec<String> {
-    if !BUILD_READ.get() {
-        return Vec::new();
-    }
-    let opened = OPENED.take();
-    opened.iter().map(as_the_servers).collect()
+    OPENED.take()
 }
 
-/// Opens `link` in this page if it is such a link, in its next frame.
-pub fn open(link: &str) -> bool {
-    let link = ours(link).ok().flatten();
-    let opens = link.is_some();
-    if let Some(link) = link {
-        OPENED.with_borrow_mut(|opened| opened.push(link));
-        be_host_base::host::wake();
-    }
-    opens
+/// What became of a link the page was asked to open.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Opened {
+    /// It opens in the page's next frame.
+    Opens,
+    /// It is the page's, which doesn't know its server: the person is told to reload.
+    Refused,
+    /// It is none of the page's.
+    Elsewhere,
 }
 
-/// `open`, of the page's address or as the system asks the installed app to (host.js).
+/// Opens `link` in this page if it is such a link.
+pub fn open(link: &str) -> Opened {
+    let Some(link) = ours(link).ok().flatten() else {
+        return Opened::Elsewhere;
+    };
+    if be_lib_build_id::metadata().is_err() {
+        be_host_base::notices::refuse("Reload to open the link.".to_owned());
+        return Opened::Refused;
+    }
+    OPENED.with_borrow_mut(|opened| opened.push(as_the_servers(&link)));
+    be_host_base::host::wake();
+    Opened::Opens
+}
+
+/// `open`, once the build is read, of the page's address or as the system asks the installed app to
+/// (host.js): whether it opens.
 #[wasm_bindgen]
-pub fn link_opened(link: &str) -> bool {
+pub async fn link_opened(link: String) -> bool {
     // A page entry the host can call before beui_start: the page never waits.
     be_wasm_threads::initialize_page();
-    open(link)
+    if let Err(why) = JsFuture::from(read_build()).await {
+        web_sys::console::warn_2(&"be-host: the page's build could not be read".into(), &why);
+    }
+    open(&link) == Opened::Opens
 }
 
 /// The address of the server the build names, if it does and the page has read it.
