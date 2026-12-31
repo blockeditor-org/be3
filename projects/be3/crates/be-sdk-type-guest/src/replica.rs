@@ -156,6 +156,7 @@ const CARRIED_CLIENTS: u64 = 0b11 << 62;
 /// (`Replica::shown_before`).
 const SHOWN_BEFORE_KEPT: usize = 4;
 
+const DROPPED_UNKEPT: &str = "edits another replacement dropped are yet to be kept in history";
 const DIVERGED: &str = "the session runs a different version of this block's type";
 pub(crate) const UNCERTAIN_EDIT: &str = "an edit kept while this device was away may have \
      been sent already and was not sent again: the session no longer records whether it landed";
@@ -616,9 +617,10 @@ struct Dropped<C> {
     /// The replacement's number.
     by: u64,
     content: C,
-    /// It holds edits of this replica's the order never had, so this replica keeps it, and the host
-    /// those edits until then (`report`). Otherwise the holder does, whoever that is by then.
-    own: bool,
+    /// The last of this replica's local edits it holds, when the order never had it: this replica
+    /// keeps it then, and the host those edits until the order says so by the `Entry::Keep`
+    /// (`report`). Otherwise the holder keeps it, whoever that is by then.
+    own: Option<u64>,
     /// The `Entry::Keep` on its way for it.
     keep: Option<OpId>,
 }
@@ -1205,10 +1207,6 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The first local edit that replaces the content and has not landed yet: none taken since
     /// counts as in the order until it lands or fails.
     replacing_from: Option<u64>,
-    /// The last local edit a replacement from elsewhere dropped unsent: a stash or reload counts
-    /// it in the order (`entry_through`), so a replica opened again never sends it onto the
-    /// content that replaced it.
-    replaced_through: u64,
     /// Which opening this is (`Opened::epoch`), said with every status.
     epoch: u64,
     sealing: bool,
@@ -1756,7 +1754,6 @@ where
             aged_out: false,
             own_in_journal: false,
             replacing_from: None,
-            replaced_through: 0,
             epoch: opened.epoch,
             sealing: false,
             unheld_head: None,
@@ -3270,7 +3267,7 @@ where
         self.sealed = sequence;
         // The holder that sealed this keeps what a replacement before it dropped (`keep_dropped`).
         let holder = self.is_holder();
-        (self.dropped).retain(|dropped| dropped.own || holder || dropped.by > sequence);
+        (self.dropped).retain(|dropped| dropped.own.is_some() || holder || dropped.by > sequence);
     }
 
     /// The head holds the order through `sequence` (`sealed_at`): forgets what it kept to apply
@@ -4352,15 +4349,7 @@ where
             } => self.submit_reload(commit, Some(replaced), state, reply, through, first),
             AfterStash::Dropped { by } => {
                 self.dropped_retry.settled();
-                // Unless another's `Entry::Keep` came first.
-                if let Some(at) = self.dropped.iter().position(|dropped| dropped.by == by) {
-                    let entry = Entry::Keep {
-                        commit,
-                        dropped_by: by,
-                    };
-                    self.dropped[at].keep = Some(self.submit_entry(entry, false, None));
-                    self.flush();
-                }
+                self.submit_keep(commit, by);
             }
         }
     }
@@ -4754,7 +4743,7 @@ where
                             self.dropped.push(Dropped {
                                 by: sequence,
                                 content,
-                                own: false,
+                                own: None,
                                 keep: None,
                             });
                         }
@@ -4853,7 +4842,7 @@ where
 
     /// The order keeps what the replacement `by` dropped, `mine` with this replica's own edits.
     fn dropped_kept(&mut self, by: u64, mine: bool) {
-        (self.dropped).retain(|dropped| dropped.by != by || (dropped.own && !mine));
+        (self.dropped).retain(|dropped| dropped.by != by || (dropped.own.is_some() && !mine));
         self.reconcile_held_back();
     }
 
@@ -4868,6 +4857,12 @@ where
             })
     }
 
+    /// Whether edits of this replica's that a replacement dropped are yet to be in the order by the
+    /// stash that keeps them.
+    fn keeps_own(&self) -> bool {
+        self.dropped.iter().any(|dropped| dropped.own.is_some())
+    }
+
     /// Whether something dropped is this replica's to keep.
     ///
     /// The journal alone holds it until the `Entry::Keep` for it is numbered, so nothing trims that
@@ -4879,7 +4874,7 @@ where
             sent.any(|sent| sent.id == keep && sent.not_taken.failures() > 0)
         };
         (self.dropped.iter())
-            .filter(|dropped| dropped.own || holder)
+            .filter(|dropped| dropped.own.is_some() || holder)
             .any(|dropped| !dropped.keep.is_some_and(refused))
     }
 
@@ -4889,10 +4884,17 @@ where
         if self.waiting.is_some() || self.dropped_retry.at.is_some() {
             return;
         }
+        // Those with own edits one after another, as each counts what came before it.
+        let own = (self.dropped.iter()).find(|dropped| dropped.own.is_some());
+        let own = own.map(|dropped| dropped.by);
         let mut dropped = self.dropped.iter();
-        let Some(dropped) =
-            dropped.find(|dropped| dropped.keep.is_none() && (dropped.own || holder))
-        else {
+        let Some(dropped) = dropped.find(|dropped| {
+            let mine = match dropped.own {
+                Some(_) => own == Some(dropped.by),
+                None => holder,
+            };
+            mine && dropped.keep.is_none()
+        }) else {
             return;
         };
         let (by, content) = (dropped.by, self.written(&dropped.content));
@@ -5302,12 +5304,11 @@ where
                 self.dropped.push(Dropped {
                     by: op.sequence,
                     content,
-                    own,
+                    own: own.then(|| self.edit_number()),
                     keep: None,
                 });
             }
             self.clear_history();
-            self.replaced_through = self.edit_number();
             self.drop_unconfirmed();
             self.lacking.replaced();
             self.resnapshot = true;
@@ -5664,7 +5665,7 @@ where
             || self.putting()
             || self.pending.iter().any(|sent| sent.operation.is_some())
             // Numbered, it would count those before it as held (`Submitted::through`).
-            || (self.dropped.iter()).any(|dropped| dropped.own && dropped.keep.is_none())
+            || self.keeps_own()
         {
             return;
         }
@@ -5691,7 +5692,7 @@ where
         let counted = self.pending.iter().map(|sent| sent.through).max();
         let held = self.own_through.max(self.numbering.number(0));
         let first = held.max(counted.unwrap_or_default()) + 1;
-        let submission = self.submission(first, through, entry.clone(), false);
+        let submission = self.submission(first, through, entry.clone());
         self.lacking.submitted(submission.id.counter, weight);
         self.pending.push_back(Sent {
             submitted_at: self.now,
@@ -5715,7 +5716,7 @@ where
 
     /// A submission of `entry`, holding the local edits `first` through `through`, based on what
     /// this replica applied.
-    fn submission(&mut self, first: u64, through: u64, entry: Entry, barrier: bool) -> Submission {
+    fn submission(&mut self, first: u64, through: u64, entry: Entry) -> Submission {
         self.counter += 1;
         Submission {
             id: OpId {
@@ -5723,7 +5724,7 @@ where
                 counter: self.counter,
             },
             base: self.applied,
-            barrier,
+            barrier: false,
             payload: Submitted {
                 first,
                 through,
@@ -5733,25 +5734,29 @@ where
         }
     }
 
-    /// The local edits a reload or a stash submitted now holds (`Submitted::through`): those
-    /// a replacement on its way counts as in the order, otherwise those the order holds
-    /// already. Never edits still unsent: a replica opened again after a crash would take them
-    /// as ordered and not send them. Edits a replacement from elsewhere dropped count, as they
-    /// are gone.
+    /// The local edits a reload submitted now holds (`Submitted::through`): those a replacement on
+    /// its way counts as in the order, otherwise those the order holds already. Never edits still
+    /// unsent: a replica opened again after a crash would take them as ordered and not send them.
     fn entry_through(&self) -> u64 {
         match self.replacing_from {
             Some(from) => self.numbering.number(from),
-            None => self
-                .own_through
-                .max(self.numbering.number(0))
-                .max(self.replaced_through),
+            None => self.own_through.max(self.numbering.number(0)),
         }
     }
 
-    /// Submits a reload or a stash to keep.
-    fn submit_entry(&mut self, entry: Entry, barrier: bool, reply: Option<RequestId>) -> OpId {
-        let through = self.entry_through();
-        let submission = self.submission(through + 1, through, entry.clone(), barrier);
+    /// Submits the stash `commit` of what the replacement `by` dropped, unless another's came first.
+    fn submit_keep(&mut self, commit: CommitId, by: u64) {
+        let Some(at) = self.dropped.iter().position(|dropped| dropped.by == by) else {
+            return;
+        };
+        // Those of this replica's dropped before it are in the order: they are kept in turn.
+        let own = self.dropped[at].own;
+        let through = own.unwrap_or(self.own_through.max(self.numbering.number(0)));
+        let entry = Entry::Keep {
+            commit,
+            dropped_by: by,
+        };
+        let submission = self.submission(through + 1, through, entry.clone());
         let id = submission.id;
         self.pending.push_back(Sent {
             submitted_at: self.now,
@@ -5763,7 +5768,7 @@ where
             through,
             payload: Payload::Inline(Vec::new()),
             entry,
-            reply,
+            reply: None,
         });
         self.note_submitted();
         self.out.push(Effect::Submit {
@@ -5771,7 +5776,7 @@ where
             epoch: self.epoch,
             submission,
         });
-        id
+        self.dropped[at].keep = Some(id);
     }
 
     /// Submits a reload to `commit`: a restart from the seal that holds the order through
@@ -5961,6 +5966,15 @@ where
             // key not on the device yet is held by the host, which submits it again once the
             // key arrives.)
             Outcome::Unanswered(error) => {
+                // A stash to keep goes again at once: offline this device numbers it, or it would
+                // hold back every seal. The order may hold it twice, which is no more than once.
+                if let Some(at) = self.pending.iter().position(|sent| {
+                    sent.id.counter == counter && matches!(sent.entry, Entry::Keep { .. })
+                }) && let Some(sent) = self.pending.remove(at)
+                    && let Entry::Keep { commit, dropped_by } = sent.entry
+                {
+                    return self.submit_keep(commit, dropped_by);
+                }
                 self.error(format!("an edit did not reach the session: {error}"));
             }
         }
@@ -6891,7 +6905,7 @@ where
         let unconfirmed = !self.pending.is_empty()
             || !self.unsent.is_empty()
             || !self.doubtful.is_empty()
-            || self.dropped.iter().any(|dropped| dropped.own)
+            || self.keeps_own()
             || (!self.loaded && self.taken > 0);
         // Nothing from the first doubtful edit on is held anywhere but by the host.
         let doubtful_cap = self
@@ -7278,8 +7292,14 @@ where
     /// replacement is stashed on top of it, and the order takes it as a barrier, so it wins over
     /// whatever was based before it. Every replica then shows it.
     fn replace(&mut self, content: C, restores: bool, reply: Option<RequestId>) {
-        if self.diverged {
-            self.error(DIVERGED);
+        // A replacement counts all made here before it as in the order.
+        let refused = match (self.diverged, self.keeps_own()) {
+            (true, _) => Some(DIVERGED),
+            (false, true) => Some(DROPPED_UNKEPT),
+            (false, false) => None,
+        };
+        if let Some(refused) = refused {
+            self.error(refused);
             if let Some(id) = reply {
                 self.reply(id, Answer::Changed(false));
             }
