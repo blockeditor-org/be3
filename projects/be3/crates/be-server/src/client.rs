@@ -77,7 +77,8 @@ pub(crate) fn query_rule(query: &Query) -> Rule {
         Query::Blocks {
             contents: false, ..
         }
-        | Query::List { .. } => Rule::Member,
+        | Query::List { .. }
+        | Query::Taken(_) => Rule::Member,
         Query::Tree { entry: of, .. } => block(*of, Access::View),
         Query::History { block: of, .. } | Query::Journal(of) => block(*of, Access::View),
         Query::BlockLog { block: of, .. } => block(*of, Access::View),
@@ -262,6 +263,7 @@ pub(crate) fn bound_may_read(query: &Query) -> bool {
         | Query::Session { .. } => true,
         // It asks of many blocks, the agent's own among others.
         Query::LogRedactions(_)
+        | Query::Taken(_)
         | Query::Access(_)
         | Query::Names(_)
         | Query::OwnerOffers
@@ -1584,6 +1586,10 @@ impl Client {
                     objects,
                     journals,
                 })
+            }
+            Query::Taken(blocks) => {
+                few_enough_summaries(&blocks)?;
+                Page::Taken(store.taken(admitted.identity()?, blocks).await?)
             }
             Query::List { listing, after } => Page::Listed(
                 store
