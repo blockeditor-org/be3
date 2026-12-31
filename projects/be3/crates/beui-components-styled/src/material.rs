@@ -325,9 +325,9 @@ pub const fn has_glass(kind: ThemeKind) -> bool {
 }
 
 /// The brightest a dark theme's glass that is written on gets over any page, and the darkest a
-/// light one's does.
+/// light one's does, with a control's fill seen through on it and another on that.
 const DARK_AT_MOST: f32 = 0.157;
-const LIGHT_AT_LEAST: f32 = 0.39;
+const LIGHT_AT_LEAST: f32 = 0.357;
 /// The least contrast text may have to be read, and an icon to be seen (WCAG's AA).
 pub const READABLE: f32 = 4.5;
 pub const SEEN: f32 = 3.0;
