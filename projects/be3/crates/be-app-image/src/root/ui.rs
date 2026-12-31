@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::canvas::{Camera, Canvas, CanvasItem, MAX_SCALE, PanZoom};
+use be_sdk_beui::beui::canvas::{Camera, Canvas, CanvasItem, PanZoom};
 use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -13,22 +13,43 @@ use beui::Align;
 const PANEL_SPACING: Space = Space::Md;
 
 /// How long the picture's longer side is in the world it is looked at in, however many pixels it
-/// has and however large it shows.
+/// has: where its tab was left reads the same before they are known.
 const LENGTH: f32 = 1000.0;
+/// How large a picture shows at most, of its own pixels: an icon still fills its window.
+const MOST: f32 = 1024.0;
 
-/// The camera over the picture, and where that is in the world, its middle at the origin.
+/// The camera over the picture, and how large that is, in pixels.
 #[derive(Clone, Copy)]
 struct View {
     camera: Camera,
-    shape: Signal<Rect>,
+    size: Signal<Vec2>,
+    shape: Memo<Rect>,
 }
 
 #[component]
 pub fn ImageEditor(editor: Editor) -> NodeId {
     let placeholder = thumbhash(editor);
-    let shape = create_signal(Rect::ZERO);
-    let camera = editor.camera(Camera::new(move || Some(shape.get())).fits_to(MAX_SCALE));
-    let view = View { camera, shape };
+    let size = create_signal(Vec2::ZERO);
+    // Where it is in the world, its middle at the origin.
+    let shape = create_memo(move || {
+        let world = Rect::from_center_size(Pos2::ZERO, Vec2::splat(LENGTH));
+        let known = size.get() != Vec2::ZERO;
+        known
+            .then(|| fit_content(world, size.get()))
+            .unwrap_or(Rect::ZERO)
+    });
+    // At 100% each of its pixels is a point.
+    let full = move || match size.get().longest_side() {
+        0.0 => 1.0,
+        length => length / LENGTH,
+    };
+    let camera = Camera::new(move || Some(shape.get()));
+    let camera = editor.camera(camera.full(full).fits_to(MOST));
+    let view = View {
+        camera,
+        size,
+        shape,
+    };
 
     let fallback = move |pending: Pending| {
         let image = create_memo(|| None);
@@ -108,13 +129,16 @@ fn ImageArea(
 
 #[component]
 fn Artwork(view: View, image: Memo<Option<Image>>, thumbhash: Memo<Option<Thumbhash>>) -> NodeId {
-    let View { camera, shape } = view;
+    let View {
+        camera,
+        size,
+        shape,
+    } = view;
     create_effect(move || {
         let image = image.with(|image| image.as_ref().map(Image::size));
-        let size = image.or_else(|| thumbhash.get().map(|thumbhash| thumbhash.size()));
-        if let Some(size) = size {
-            let world = Rect::from_center_size(Pos2::ZERO, Vec2::splat(LENGTH));
-            shape.set(fit_content(world, size));
+        let known = image.or_else(|| thumbhash.get().map(|thumbhash| thumbhash.size()));
+        if let Some(known) = known {
+            size.set(known);
         }
     });
     view! {

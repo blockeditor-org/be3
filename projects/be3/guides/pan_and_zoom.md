@@ -42,7 +42,9 @@ of the host is in a pan: no message, no other app's frame.
   says how large it may be.
 - **The world has a size of its own**, never the room's: what is kept of a view is a point of
   the world, which must be the same one in another window (Image's picture is as long on its
-  longer side however many pixels it has).
+  longer side however many pixels it has). `full(scale)` says the scale that is 100% where that
+  isn't a point for each of the world's (a picture's own pixels): the zoom is told
+  (`zoomed()`), set and limited by it, and `scale()` stays the world's.
 - **Something with keys of its own keeps the keyboard**: its `PanZoom` isn't `focusable`, and it
   hands `camera.key` the keys it has no use for (a game steps through its moves with Left and
   Right). `secondary_drags` leaves it a finger dragged beside a still one, which else zooms (a
