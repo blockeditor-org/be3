@@ -13,8 +13,7 @@ fn a_document_of_a_session_shown_again_is_drawn_once() {
     host.click("#desktop.apps");
     host.click("#desktop.apps.sessions.new");
     host.wait("Pane \"Files\"");
-    host.click("#file-tree.system.chevron");
-    host.click("TreeItem \"Settings\"");
+    open_the_desktops_settings(&mut host);
     host.wait("Heading \"This device\"");
     host.run(&["click", "#settings.display", "right"]);
     host.click("#settings.open-in-new-tab");

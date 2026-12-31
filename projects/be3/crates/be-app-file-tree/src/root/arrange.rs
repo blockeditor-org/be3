@@ -34,8 +34,6 @@ pub(crate) enum Display {
 }
 
 impl Display {
-    /// Those of the page above every workspace, whose rows are of many containers.
-    pub(crate) const TREES: [Self; 2] = [Self::CompactTree, Self::ComfortableTree];
     pub(crate) const ALL: [Self; 4] = [
         Self::CompactTree,
         Self::ComfortableTree,
@@ -201,7 +199,7 @@ impl Arrangements {
         let chosen = self.of(id).display;
         chosen.unwrap_or_else(|| match self.pointed.get() {
             TreeSize::Compact => Display::CompactTree,
-            TreeSize::Comfortable => Display::ComfortableTree,
+            TreeSize::Comfortable | TreeSize::Large => Display::ComfortableTree,
         })
     }
 

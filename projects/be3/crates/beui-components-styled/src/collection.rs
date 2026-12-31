@@ -227,7 +227,7 @@ fn MenuButtonFace(handle: ButtonHandle) -> NodeId {
     });
     let glyph = create_memo(move || match size.get() {
         TreeSize::Compact => TextSize::Xs,
-        TreeSize::Comfortable => TextSize::Lg,
+        TreeSize::Comfortable | TreeSize::Large => TextSize::Lg,
     });
     view! {
         <Tooltip label={tooltip}>

@@ -5,10 +5,8 @@ use super::*;
 #[test]
 fn the_add_card_points_at_the_pages_tab_and_a_press_beside_it_cancels() {
     let tab = Rect::from_min_size(Pos2::new(8.0, -36.0), Vec2::new(180.0, 32.0));
-    let mut fixture = editor();
+    let mut fixture = page(my_files_info(&[]), Vec::new());
     fixture.test = fixture.test.in_tab(Some(tab));
-    containers_hold_blocks(&mut fixture);
-    my_files(&mut fixture, Vec::new());
     fixture.settle();
 
     fixture.new();

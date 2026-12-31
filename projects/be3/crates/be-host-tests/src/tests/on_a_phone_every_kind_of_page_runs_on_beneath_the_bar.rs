@@ -21,6 +21,9 @@ fn on_a_phone_every_kind_of_page_runs_on_beneath_the_bar() {
     for (kind, name) in KINDS {
         host.click("#dock.back");
         host.pause(600);
+        if !host.shown("Button \"New in My files\"") {
+            goes_into(&mut host, "My files");
+        }
         let row = file_row(&mut host, kind);
         host.click(&row);
         host.wait(&format!("Pane \"{kind}\""));

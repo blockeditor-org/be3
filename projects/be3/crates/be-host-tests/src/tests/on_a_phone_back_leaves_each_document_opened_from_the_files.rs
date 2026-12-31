@@ -16,14 +16,14 @@ fn on_a_phone_back_leaves_each_document_opened_from_the_files() {
     host.pause(600);
     host.gone("Pane \"Text\"");
 
+    goes_into(&mut host, "My files");
     for _ in 0..2 {
         host.run(&["tap", "TreeItem \"Hello\""]);
         host.wait("Pane \"Text\"");
         host.run(&["back"]);
         host.pause(600);
         host.gone("Pane \"Text\"");
-        host.wait("Pane \"Files\"");
-        host.gone("#dock.back");
+        host.wait("Button \"New in My files\"");
     }
 
     host.run(&["tap", "TreeItem \"Hello\""]);
@@ -44,6 +44,6 @@ fn on_a_phone_back_leaves_each_document_opened_from_the_files() {
     host.run(&["back", "commit"]);
     host.pause(600);
     host.gone("Pane \"Text\"");
-    host.gone("#dock.back");
+    host.wait("Button \"New in My files\"");
     host.close();
 }

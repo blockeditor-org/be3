@@ -19,6 +19,7 @@ fn on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back() {
     host.run(&["back"]);
     host.pause(600);
     host.gone("Pane \"Text\"");
+    goes_into(&mut host, "My files");
     host.wait("TreeItem \"Text\"");
     assert!(
         !host.shown("TextInput \"Name\""),

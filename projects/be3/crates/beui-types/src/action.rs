@@ -12,6 +12,8 @@ pub struct ActionInfo {
     pub shortcut: Option<KeyChord>,
     pub enabled: bool,
     pub checked: Option<bool>,
+    /// Whether a dot on its glyph says there is something to see.
+    pub marked: bool,
     pub live: bool,
 }
 

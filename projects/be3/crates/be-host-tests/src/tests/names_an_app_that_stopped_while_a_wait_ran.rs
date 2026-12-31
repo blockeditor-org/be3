@@ -11,5 +11,5 @@ fn names_an_app_that_stopped_while_a_wait_ran() {
     host.click("#host.menu.panel.Apps");
     host.click("#debug.apps.crash.be3.workspace-ui");
     host.wait("#sessions.keep");
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
 }

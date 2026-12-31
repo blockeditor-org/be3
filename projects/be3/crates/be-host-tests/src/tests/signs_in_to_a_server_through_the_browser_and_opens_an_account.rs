@@ -19,12 +19,12 @@ fn signs_in_to_a_server_through_the_browser_and_opens_an_account() {
     accounts(&mut host);
     host.snapshot("be_root_shows_its_accounts");
     host.click("#account.open.Dev");
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
     accounts(&mut host);
     host.click("#account.choose.Dev");
     host.wait("Heading \"Open an organization\"");
     host.click("Button \"Personal\"");
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
 
     ways_to_an_account(&mut host);
     host.click("#welcome.sign-in");

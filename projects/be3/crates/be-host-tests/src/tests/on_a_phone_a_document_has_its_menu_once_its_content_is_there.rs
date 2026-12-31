@@ -3,8 +3,8 @@ use super::*;
 /// More frames than a document takes to be there under its bar, bare, once it is opened.
 const FRAMES: usize = 12;
 
-/// What the bar of the files has beside its menu.
-const FILES_NEW: &str = "#dock.pin.child.file-tree.new";
+/// What the files have below them.
+const FILES_NEW: &str = "#file-tree.new ";
 
 /// An app that opens a document paints before it has the document's content, and says what the
 /// document has (its menu, its tools) only with it. Its page is covered until then: in no frame does
@@ -19,6 +19,7 @@ fn on_a_phone_a_document_has_its_menu_once_its_content_is_there() {
     host.become_a_phone("390x844");
     host.click("#dock.back");
     host.pause(600);
+    goes_into(&mut host, "My files");
     host.wait("TreeItem \"A line of the text.\"");
     // The document is open, but what is in it never comes.
     host.hang("be3.text", "be3:block-type/host#send");
@@ -28,13 +29,13 @@ fn on_a_phone_a_document_has_its_menu_once_its_content_is_there() {
         let tree = host.tree();
         assert!(
             !tree.contains("#dock.menu")
-                || tree.contains(FILES_NEW) && !tree.contains("#dock.back"),
+                || tree.contains(FILES_NEW),
             "the bar has a menu in frame {frame}:\n{tree}"
         );
         host.run(&["--no-settle", "state"]);
     }
     let tree = host.tree();
-    assert!(tree.contains("#dock.back"), "it is opened:\n{tree}");
+    assert!(!tree.contains(FILES_NEW), "it is opened:\n{tree}");
     // The stopped clock would wait for the content.
     host.run(&["--no-settle", "clock", "run"]);
     host.wait("ProgressIndicator \"Opening\"");
