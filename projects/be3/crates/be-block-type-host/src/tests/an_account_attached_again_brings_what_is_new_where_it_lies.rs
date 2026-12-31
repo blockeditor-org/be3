@@ -50,7 +50,14 @@ fn an_account_attached_again_brings_what_is_new_where_it_lies() {
             (None, Arrives::MyFiles { own: true }, 1),
             row("Work", Arrives::Changed, 1),
             row("filed", Arrives::Changed, 1),
-            row("plan", Arrives::Added { inside: work }, 2),
+            row(
+                "plan",
+                Arrives::Added {
+                    inside: work,
+                    by: None,
+                },
+                2
+            ),
         ]
     );
     assert_eq!(
