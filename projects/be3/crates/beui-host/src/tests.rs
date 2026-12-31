@@ -3433,17 +3433,7 @@ pub(crate) fn nested_dock() -> (Document, NestedDock) {
 }
 
 pub(crate) fn pick_dock_grip_menu(harness: &mut Harness, dock: NodeId, grip: &str, row: &str) {
-    let node = harness.find(grip);
-    pick_menu_of(harness, dock, node, grip, row);
-}
-
-pub(crate) fn pick_dock_tab_menu(harness: &mut Harness, dock: NodeId, title: &str, row: &str) {
-    let node = dock_tab(harness.document(), dock, title);
-    pick_menu_of(harness, dock, node, title, row);
-}
-
-fn pick_menu_of(harness: &mut Harness, dock: NodeId, node: NodeId, name: &str, row: &str) {
-    let pos = harness.center(node);
+    let pos = harness.center(harness.find(grip));
     harness.frame(vec![Input::PointerMoved(pos)]);
     harness.frame(vec![Input::PointerButton {
         pos,
@@ -3452,7 +3442,7 @@ fn pick_menu_of(harness: &mut Harness, dock: NodeId, node: NodeId, name: &str, r
     }]);
     harness.frame(Vec::new());
     let found = find_text(harness.document(), dock, row, Match::Exact)
-        .unwrap_or_else(|| panic!("the menu of {name} offers {row}"));
+        .unwrap_or_else(|| panic!("the menu of {grip} offers {row}"));
     harness.click(harness.center(found));
     harness.frame(Vec::new());
 }

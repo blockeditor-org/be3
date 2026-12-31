@@ -15,7 +15,7 @@ fn a_text_beside_the_one_with_the_caret_takes_it_though_never_clicked() {
         host.wait("MultilineTextInput focused");
         host.type_text(name);
         host.run(&["click", &format!("Tab \"{name}\""), "right"]);
-        host.click("MenuItem \"Close tab\"");
+        host.click("#dock.tab.close");
         host.gone(&format!("Tab \"{name}\""));
     }
     for name in ["One", "Two"] {

@@ -939,7 +939,7 @@ fn notes_and_first_in_a_tab_on_a_phone(host: &mut HostTest, first: &str) {
     host.type_text(&format!(" {url}"));
     host.synced();
     host.run(&["click", "Tab \"First\"", "right"]);
-    host.click("MenuItem \"Close tab\"");
+    host.click("#dock.tab.close");
     host.gone("Tab \"First\"");
     host.become_a_phone("390x844");
     host.click("Label value=\" First \"");
