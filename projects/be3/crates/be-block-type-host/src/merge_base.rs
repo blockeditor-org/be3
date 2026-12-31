@@ -69,9 +69,6 @@ impl Base {
         let (Some(on), [edits]) = (self.on, shared.unanswered.as_slice()) else {
             return Ok(None);
         };
-        if shared.after != Some(shared.through) {
-            return Ok(None);
-        }
         let Some(journal) = peer.server_journal(self.block).await? else {
             return Ok(None);
         };
@@ -103,7 +100,7 @@ impl Base {
             .chain(sealed.map(|(_, through, _)| *through))
             .max()
             .unwrap_or(0);
-        Ok(commits.holding_unanswered(less, on, edits.origin, numbered)?)
+        Ok(commits.holding_unanswered(less, on, shared, numbered)?)
     }
 
     async fn gathered<S: ObjectStore>(

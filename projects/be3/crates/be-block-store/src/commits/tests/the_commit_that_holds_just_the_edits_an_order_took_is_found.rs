@@ -29,7 +29,18 @@ fn the_commit_that_holds_just_the_edits_an_order_took_is_found() {
     let first = holding(on, 3, true);
     let second = holding(first, 6, true);
     let head = commit(&store, "own\n", 3_000, Some(second));
-    let found = |head, through| store.holding_unanswered(head, on, 5, through).unwrap();
+    let shared = |after| SharedEntries {
+        order: FIRST.order,
+        after: Some((0, after)),
+        through: (0, 1),
+        unanswered: store.unanswered(first).unwrap(),
+        to: (0, 9),
+    };
+    let found = |head, through| {
+        store
+            .holding_unanswered(head, on, &shared(1), through)
+            .unwrap()
+    };
 
     // None of them, one, both, and what the order numbered of the origin since.
     for (through, holds) in [(0, on), (2, on), (3, first), (6, second), (8, second)] {
@@ -47,6 +58,9 @@ fn the_commit_that_holds_just_the_edits_an_order_took_is_found() {
     for through in [6, 9] {
         assert_eq!(found(last, through), None, "through {through}");
     }
+    // Nor does one where both sides hold more of the order than the commit they go on from.
+    let past = store.holding_unanswered(head, on, &shared(0), 0);
+    assert_eq!(past.unwrap(), None);
     // A head that does not go on from there.
     assert_eq!(found(commit(&store, "other\n", 1_000, None), 3), None);
 }
