@@ -12,4 +12,8 @@
     } else {
         root.dataset.theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
     }
+    // What the system draws around the page takes it too, from the start.
+    addEventListener("DOMContentLoaded", () => {
+        document.querySelector("meta[name=theme-color]").content = getComputedStyle(root).backgroundColor;
+    });
 }

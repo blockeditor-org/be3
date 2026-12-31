@@ -221,6 +221,9 @@ struct Root {
     /// A dialog one of its documents asked for (the accounts' add or remove), opened with the
     /// next frame unless another dialog is open.
     wanted: Rc<RefCell<Option<Asking>>>,
+    /// Whether the host was opened at a link the person was asked nothing of yet: the dialog of
+    /// its kind opens once the stack says what the link offers, or why it doesn't open.
+    opened_link: Rc<Cell<bool>>,
     /// Whether a sign-in waits for its dialog, which opens once it can: the host's question of
     /// keeping display settings replaced it, or a lock or another dialog kept it from opening.
     resuming: Rc<Cell<bool>>,
@@ -436,6 +439,8 @@ struct Dialog {
     /// Whether it stays open while a request for a secret waits: one that cannot be had again
     /// (an agent's credentials), lost were it dropped.
     holds_while_pending: bool,
+    /// What has the stack forget the link it showed, offered, done or failed, as it closes.
+    forgets: Option<CoreCommand>,
 }
 
 /// How the person closed a dialog of the root's from inside it.
@@ -606,6 +611,7 @@ impl Root {
             onboarding_answer: Rc::default(),
             pairing_dismissed: Rc::default(),
             wanted: Rc::default(),
+            opened_link: Rc::default(),
             resuming: Rc::default(),
             signing_seen: Rc::default(),
             secret: Rc::default(),
@@ -951,6 +957,17 @@ impl Root {
         }
     }
 
+    /// Asks the stack the root reaches to open each link its host was opened at
+    /// (`host.opened-links`), until the host stops answering.
+    async fn hear_opened_links(self) {
+        while let Ok(links) = host::opened_links().await {
+            for link in links {
+                self.opened_link.set(true);
+                ask_core(CoreCommand::OpenLink(link));
+            }
+        }
+    }
+
     /// Whether its host runs it without a UI (`host.background`): then it makes no surface,
     /// and only relays what the host asks of the block stack (`begin`).
     async fn in_background(&self) -> bool {
@@ -1010,7 +1027,7 @@ impl Root {
             // with it, so the session and every app they ran in go too, and this one opens the
             // session again.
             match std::mem::replace(&mut hearing_links, true) {
-                false => be_wasm_ops::guest::spawn(hear_opened_links()),
+                false => be_wasm_ops::guest::spawn(self.clone().hear_opened_links()),
                 true => self.let_go_of_stacks_apps(),
             }
             // On a fresh frame's clock, as are the stop's, since the root may draw nothing
@@ -2219,7 +2236,7 @@ impl Root {
             _ if !locked && self.dialog.borrow().is_none() && self.resuming.get() => {
                 Some(Asking::AddAccount { resumed: true })
             }
-            _ if !locked && self.dialog.borrow().is_none() => wanted,
+            _ if !locked && self.dialog.borrow().is_none() => wanted.or_else(|| self.link_says()),
             _ => None,
         };
         let opening = opening.filter(|_| !holding);
@@ -2273,6 +2290,24 @@ impl Root {
         }
     }
 
+    /// The dialog of the link the host was opened at, once there is something to say of it.
+    fn link_says(&self) -> Option<Asking> {
+        if !self.opened_link.get() {
+            return None;
+        }
+        let core = self.core.borrow();
+        let (contacts, shares) = (&core.stack.contacts, &core.stack.share_links);
+        let says = if contacts.offered.is_some() || contacts.error.is_some() {
+            Asking::Contacts
+        } else if shares.offered.is_some() || shares.opened.is_some() || shares.error.is_some() {
+            Asking::ShareLinks
+        } else {
+            return None;
+        };
+        self.opened_link.set(false);
+        Some(says)
+    }
+
     /// Tells its host whether the person kept the display settings of `round`, which it asks
     /// no more.
     fn answer_display(&self, round: u64, keep: bool) {
@@ -2289,6 +2324,10 @@ impl Root {
             return;
         };
         dialog.closing.close();
+        if let Some(forget) = dialog.forgets {
+            self.opened_link.set(false);
+            ask_core(forget);
+        }
         self.core_shown.set(None);
         self.closing_shown.set(None);
         self.secret_shown.set(None);
@@ -2331,11 +2370,13 @@ impl Root {
             Asking::Invitations | Asking::Invite => ask_core(CoreCommand::ListInvitations),
             Asking::Members => ask_core(CoreCommand::ListMembers),
             Asking::Agents => ask_core(CoreCommand::ListAgents),
-            // Each starts afresh: what an earlier opening left offered, done or failed goes.
-            Asking::Contacts => ask_core(CoreCommand::ForgetContactLink),
-            Asking::ShareLinks => ask_core(CoreCommand::ForgetShareLink),
             _ => {}
         }
+        let forgets = match opening {
+            Asking::Contacts => Some(CoreCommand::ForgetContactLink),
+            Asking::ShareLinks => Some(CoreCommand::ForgetShareLink),
+            _ => None,
+        };
         let secret_shown = Rc::clone(&self.secret_shown);
         let rings = Closing::default();
         let closes = rings.clone();
@@ -2527,6 +2568,7 @@ impl Root {
             receives_secret,
             closing: rings,
             holds_while_pending,
+            forgets,
         });
         Ok(())
     }
@@ -2700,16 +2742,6 @@ fn open_block(block: OpenableBlock) {
         // A host that cannot hear it has stopped, which the root hears from its frames.
         let _ = be_sdk_root::stack::reached(|stack| stack.open_block(block)).await;
     });
-}
-
-/// Asks the stack the root reaches to open each link its host was opened at
-/// (`host.opened-links`), until the host stops answering.
-async fn hear_opened_links() {
-    while let Ok(links) = host::opened_links().await {
-        for link in links {
-            ask_core(CoreCommand::OpenLink(link));
-        }
-    }
 }
 
 /// What has this device sync again where its server runs another build (`RootView::update`).

@@ -96,8 +96,12 @@ wasi_program_module(
 )
 
 web_files = glob(["web/*.js"]) + [
+    "web/manifest.webmanifest",
     "//projects/be3/buck/program:build-info.json",
     "//projects/be3/crates/be-tool-local:host-index",
+    "//projects/be3/crates/be-tool-local:web-icon-180",
+    "//projects/be3/crates/be-tool-local:web-icon-192",
+    "//projects/be3/crates/be-tool-local:web-icon-512",
     "//projects/be3/crates/be-wasm-guest-host:fetch_module.js",
 ]
 
@@ -402,6 +406,15 @@ web_host_test(
     caddyfile = ":Caddyfile",
     server = "//projects/be3/crates/be-server-bin:bin",
     test = "web-test/a_child_placed_in_a_popover_shows_above_it.mjs",
+)
+
+# The page can be installed, and is an app's then.
+web_host_test(
+    name = "installed-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_page_installs_as_an_app_and_opens_its_own_links.mjs",
 )
 
 # A phone's keyboard comes up as a field is tapped, and for no other tap.

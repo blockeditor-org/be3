@@ -77,6 +77,8 @@ thread_local! {
     static TIMEOUT: Cell<Option<i32>> = const { Cell::new(None) };
     static MIRROR: RefCell<ImeMirror> = RefCell::new(ImeMirror::default());
     static ASKED: Cell<Asked> = const { Cell::new(Asked { presses: None, left: false }) };
+    /// How far the screen's edges are covered (`watch_insets`).
+    static INSETS: Cell<SafeArea> = Cell::new(SafeArea::default());
     static ROOM: Cell<Room> = Cell::new(Room::default());
     /// How many presses and keys came that end a paste asked for before (`AskedPaste`).
     static PRESSES: Cell<u64> = const { Cell::new(0) };
@@ -692,7 +694,7 @@ impl Runner {
         }
         // Asked of the page: a browser may miss telling of the focus it gave back.
         let returned = AWAY.with_borrow(|away| away.since_blur) && has_focus();
-        let frame = self.app.frame(&mut self.platform, SafeArea::default());
+        let frame = self.app.frame(&mut self.platform, INSETS.get());
         if returned {
             let (keyboard, waiting) = AWAY.with_borrow_mut(|away| {
                 away.since_blur = false;
@@ -838,6 +840,11 @@ fn show_appearance(appearance: &Appearance) {
         let be_lib_window_system::window::Rgba([red, green, blue, alpha]) = appearance.clear_color;
         let color = format!("rgba({red},{green},{blue},{})", f32::from(alpha) / 255.0);
         let _ = body.style().set_property("background", &color);
+        // What the system draws around the page: an installed one's title or status bar.
+        let bars = document.query_selector("meta[name=theme-color]");
+        if let Ok(Some(bars)) = bars {
+            let _ = bars.set_attribute("content", &color);
+        }
     }
 }
 
@@ -1463,6 +1470,52 @@ fn listen(
     )
     .map_err(|_| "could not watch the element's size")?;
     observer.observe(surface);
+    std::mem::forget(observer);
+    watch_insets(document)
+}
+
+/// Hears how far the screen's edges are covered, which only the page's styles say: two hidden
+/// boxes as large as the insets are.
+fn watch_insets(document: &web_sys::Document) -> Result<(), Box<dyn Error>> {
+    let body = document.body().ok_or("the page has no body")?;
+    let made = |across: &str, down: &str| {
+        let corner = document.create_element("div").ok()?;
+        let style = format!(
+            "position:fixed;visibility:hidden;pointer-events:none;left:0;top:0;\
+             width:env(safe-area-inset-{across},0px);height:env(safe-area-inset-{down},0px)"
+        );
+        corner.set_attribute("style", &style).ok()?;
+        body.append_child(&corner).ok()?;
+        Some(corner)
+    };
+    let corners = made("left", "top").zip(made("right", "bottom"));
+    let (start, end) = corners.ok_or("could not add the insets' boxes to the page")?;
+    let hear = {
+        let (start, end) = (start.clone(), end.clone());
+        move || {
+            let ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
+            let [(left, top), (right, bottom)] = [&start, &end].map(|corner| {
+                let bounds = corner.get_bounding_client_rect();
+                let pixels = |points: f64| (points * ratio).round() as f32;
+                (pixels(bounds.width()), pixels(bounds.height()))
+            });
+            INSETS.set(SafeArea {
+                left,
+                top,
+                right,
+                bottom,
+            });
+        }
+    };
+    hear();
+    let changed = Closure::<dyn FnMut()>::new(move || {
+        hear();
+        resized();
+    });
+    let observer = web_sys::ResizeObserver::new(changed.into_js_value().unchecked_ref())
+        .map_err(|_| "could not watch the page's insets")?;
+    observer.observe(&start);
+    observer.observe(&end);
     std::mem::forget(observer);
     Ok(())
 }

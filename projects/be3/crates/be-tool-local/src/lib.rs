@@ -11,6 +11,7 @@ mod previews;
 mod rasterize;
 #[cfg(unix)]
 mod stress;
+mod web_icon;
 mod web_page;
 
 pub fn run() -> ExitCode {
@@ -19,6 +20,7 @@ pub fn run() -> ExitCode {
     let rest = arguments.collect();
     match command.as_str() {
         "apk-sign" => apk_sign::main(rest),
+        "web-icon" => web_icon::main(rest),
         "web-page" => web_page::main(rest),
         "rasterize" => rasterize::main(rest),
         "ci" => ci::main(rest),
@@ -30,7 +32,7 @@ pub fn run() -> ExitCode {
         "stress" => stress::main(rest),
         _ => {
             eprintln!(
-                "usage: be-tool-local ci|changed|deploy|stress|rasterize|icons|web-page|apk-sign ..."
+                "usage: be-tool-local ci|changed|deploy|stress|rasterize|icons|web-icon|web-page|apk-sign ..."
             );
             ExitCode::FAILURE
         }

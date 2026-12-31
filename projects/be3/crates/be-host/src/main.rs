@@ -32,6 +32,8 @@ mod stopping;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 pub mod testing;
 #[cfg(target_arch = "wasm32")]
+mod web_links;
+#[cfg(target_arch = "wasm32")]
 mod web_push;
 
 /// A frame's times as a root takes them, which the deterministic test host (be-sim-host) steps its
@@ -172,7 +174,7 @@ async fn run_host(
         given: arguments.unknown,
         secret: root_secret,
     };
-    root::run(core, arguments, None, native_options()).await
+    root::run(core, arguments, native_options()).await
 }
 
 /// How be-host opens its window natively: on the displays themselves too (`BEUI_PLATFORM=drm`),
@@ -321,17 +323,6 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         .ok_or("no browser window is available")?;
     let address = location.href().map_err(thrown)?;
     let page = web_sys::Url::new(&address).map_err(thrown)?;
-    // A link the page was opened at (an invitation's, a share's or a contact's), a bearer secret:
-    // taken out of the address so a reload does not open it again, and handed to the root.
-    let hash = location.hash().map_err(thrown)?;
-    let opened_link = ["#invite/", "#share/", "#contact/"]
-        .iter()
-        .any(|link| hash.starts_with(link))
-        .then(|| address.clone());
-    if opened_link.is_some() {
-        page.set_hash("");
-        location.replace(&page.href()).map_err(thrown)?;
-    }
     let mut platform = host_platform::Platform::new(host_state);
     platform.data_dir = PathBuf::from(WEB_DATA_DIR);
     platform._unkept = Some(unkept);
@@ -355,7 +346,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         given,
         secret: None,
     };
-    root::run(platform, arguments, opened_link, options).await
+    root::run(platform, arguments, options).await
 }
 
 /// Has the host read the files shipped with it, and its build, from the APK's assets.
@@ -389,7 +380,7 @@ fn android_main(android: beui_host_window::AndroidApp) {
         .and_then(|core| {
             // A push's root may have run in this process before.
             be_wasm_host::rest_cache(false);
-            beui_host_window::block_on(root::run(core, Default::default(), None, run_options()))
+            beui_host_window::block_on(root::run(core, Default::default(), run_options()))
                 .map_err(|error| error.to_string())
         }) {
         Ok(()) => 0,
