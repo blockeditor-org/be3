@@ -2587,8 +2587,12 @@ impl DockShape {
                 second,
             } => {
                 let available = (direction.main(area.size()) - thickness).max(0.0);
-                let (first_area, handle, second_area) =
-                    divide(area, *direction, size.first_length(available, *least), thickness);
+                let (first_area, handle, second_area) = divide(
+                    area,
+                    *direction,
+                    size.first_length(available, *least),
+                    thickness,
+                );
                 out.splitters.push(DockSplitter {
                     id: *id,
                     direction: *direction,

@@ -389,7 +389,9 @@ impl Workspace {
             }
             let Some(item) = workspace.tab(tab) else {
                 let files = workspace.state.value().files.get();
-                return files.filter(|_| tab == MY_FILES_TAB).map(|files| files.icon);
+                return files
+                    .filter(|_| tab == MY_FILES_TAB)
+                    .map(|files| files.icon);
             };
             match item.page_editor(&workspace.types()) {
                 Some(page) => page.icon,
@@ -437,7 +439,11 @@ impl Workspace {
             let mut tabs: Vec<TabId> = workspace.tabs.with(|tabs| tabs.keys().copied().collect());
             let files = workspace.state.value().files.get();
             tabs.sort();
-            files.map(|_| MY_FILES_TAB).into_iter().chain(tabs).collect()
+            files
+                .map(|_| MY_FILES_TAB)
+                .into_iter()
+                .chain(tabs)
+                .collect()
         })
     }
 
@@ -622,7 +628,9 @@ impl Workspace {
         let item = match open.page {
             // What the files open is a tab of its own, not one beside them.
             None => item.after(from.filter(|from| !self.shows_files(*from))),
-            Some(PagePlace::Over) => item.page(true).over(from.map(|from| self.beneath_from(from))),
+            Some(PagePlace::Over) => item
+                .page(true)
+                .over(from.map(|from| self.beneath_from(from))),
             Some(PagePlace::Tab) => item.page(true),
         };
         Some(match new {

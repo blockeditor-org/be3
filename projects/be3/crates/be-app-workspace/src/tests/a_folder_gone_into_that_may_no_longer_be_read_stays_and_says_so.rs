@@ -42,6 +42,9 @@ fn a_folder_gone_into_that_may_no_longer_be_read_stays_and_says_so() {
         fixture.test.settle();
         assert_eq!(open(&fixture), access.can_view());
         assert_eq!(fixture.says("No access"), !access.can_view());
-        assert!(fixture.test.shown("dock.editors.back"), "it lies there still");
+        assert!(
+            fixture.test.shown("dock.editors.back"),
+            "it lies there still"
+        );
     }
 }

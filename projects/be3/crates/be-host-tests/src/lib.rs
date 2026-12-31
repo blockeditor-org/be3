@@ -818,10 +818,12 @@ impl HostTest {
             _ => return answered,
         };
         let rows: Vec<String> = (words.iter())
-            .map(|word| match word.starts_with("TreeItem ") || word.starts_with("#file-tree.") {
-                true => first_place(&tree, word).unwrap_or_else(|| (*word).to_owned()),
-                false => (*word).to_owned(),
-            })
+            .map(
+                |word| match word.starts_with("TreeItem ") || word.starts_with("#file-tree.") {
+                    true => first_place(&tree, word).unwrap_or_else(|| (*word).to_owned()),
+                    false => (*word).to_owned(),
+                },
+            )
             .collect();
         self.driven()
             .request(&rows.iter().map(String::as_str).collect::<Vec<_>>())

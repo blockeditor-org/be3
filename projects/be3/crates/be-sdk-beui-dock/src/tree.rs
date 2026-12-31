@@ -253,10 +253,10 @@ impl<'a> Building<'a> {
         let mut active = None;
         let held = self.held(layer, &node.id);
         // One closed since names no tab.
-        let named = stack
-            .active
-            .as_ref()
-            .filter(|named| held.iter().any(|(of, tab)| *of == layer && tab.id == **named));
+        let named = stack.active.as_ref().filter(|named| {
+            held.iter()
+                .any(|(of, tab)| *of == layer && tab.id == **named)
+        });
         for (of, tab) in held {
             let Some(entry) = self.entry(of, tab) else {
                 continue;
@@ -858,14 +858,17 @@ pub fn own_edit(
     let mut put = own_nodes(state, keys, Some(held), empty, opens);
     let kept: HashSet<DockNodeId> = put.iter().map(|node| node.id.clone()).collect();
     let gone = held.iter().map(|node| &node.id);
-    let gone = gone.filter(|id| !kept.contains(id)).cloned().collect::<Vec<_>>();
+    let gone = gone
+        .filter(|id| !kept.contains(id))
+        .cloned()
+        .collect::<Vec<_>>();
     let held_as: HashMap<&DockNodeId, &DockTreeNode> =
         held.iter().map(|node| (&node.id, node)).collect();
     // Whether nothing of what the node was is left: not a group its last tab came out of.
     let closed = |id: &DockNodeId| {
-        let left = held.iter().filter(|node| {
-            matches!(node.kind, DockNodeKind::Tab(_)) && kept.contains(&node.id)
-        });
+        let left = held
+            .iter()
+            .filter(|node| matches!(node.kind, DockNodeKind::Tab(_)) && kept.contains(&node.id));
         let parent = |node: &&DockTreeNode| held_as.get(&node.parent.as_ref()?.id).copied();
         gone.contains(id)
             && !left.into_iter().any(|node| {
@@ -878,7 +881,10 @@ pub fn own_edit(
         if let DockNodeKind::Stack(stack) = &mut node.kind
             && let Some(DockNodeKind::Stack(before)) = held_as.get(&node.id).map(|held| &held.kind)
             && before.active.as_ref().is_some_and(closed)
-            && stack.active.as_ref().is_some_and(|tab| held_as.contains_key(tab))
+            && stack
+                .active
+                .as_ref()
+                .is_some_and(|tab| held_as.contains_key(tab))
         {
             stack.active = None;
         }

@@ -56,10 +56,7 @@ impl State {
             if cramped {
                 untrack(|| dock.leave_pane_over(tree));
                 dock.cramped.update(|trees| trees.insert(tree));
-            } else if dock
-                .cramped
-                .with_untracked(|trees| trees.contains(&tree))
-            {
+            } else if dock.cramped.with_untracked(|trees| trees.contains(&tree)) {
                 dock.cramped.update(|trees| trees.remove(&tree));
             }
         });
@@ -76,7 +73,11 @@ impl State {
         let found = self.state.with_untracked(|state| {
             let pane = state.first_page_pane(tree)?;
             let next = state.shown_beside(pane)?;
-            Some((state.active_entry(pane)?, next, state.focused_leaf() == Some(pane)))
+            Some((
+                state.active_entry(pane)?,
+                next,
+                state.focused_leaf() == Some(pane),
+            ))
         });
         let Some((first, next, focused)) = found else {
             return;
@@ -118,11 +119,7 @@ impl State {
 /// Follows whether `tree` has room for the pane that stands beside its others. That pane, laid over them from where `within` starts while
 /// it has the focus. `CarriedOut` closes it too.
 #[component]
-pub(super) fn DockPaneOver(
-    dock: State,
-    tree: Tree,
-    within: NodeRef,
-) -> NodeId {
+pub(super) fn DockPaneOver(dock: State, tree: Tree, within: NodeRef) -> NodeId {
     let state = dock.state;
     let size = create_signal(Vec2::ZERO);
     create_effect(move || {
@@ -143,7 +140,8 @@ pub(super) fn DockPaneOver(
     let area = create_memo(move || {
         // Placed once it has a size.
         size.track();
-        within.try_get()
+        within
+            .try_get()
             .and_then(follow_window_rect)
             .unwrap_or(Rect::ZERO)
     });

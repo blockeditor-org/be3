@@ -1,7 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{
-    ChildMode, OpenRequest, Preferences, ShellRequest, ShowRequest, ThemeKind,
-};
+use be_sdk_beui::{ChildMode, OpenRequest, Preferences, ShellRequest, ShowRequest, ThemeKind};
 
 use super::*;
 
@@ -67,7 +65,11 @@ fn the_files_stand_beside_the_tabs_or_behind_a_button_or_beneath_my_files_by_the
             .test
             .snapshot(&format!("the_files_with_nothing_open_{name}"));
     }
-    assert_eq!(shown(&fixture), [(files, home)], "one of the two on a phone");
+    assert_eq!(
+        shown(&fixture),
+        [(files, home)],
+        "one of the two on a phone"
+    );
     sized(&mut fixture, medium);
     assert_eq!(shown(&fixture), [(mine, page)]);
     fixture.test.click("dock.editors.beside");
@@ -98,9 +100,7 @@ fn the_files_stand_beside_the_tabs_or_behind_a_button_or_beneath_my_files_by_the
     assert_eq!(work, places.work);
     for (name, size) in WIDTHS {
         sized(&mut fixture, size);
-        fixture
-            .test
-            .snapshot(&format!("a_folder_gone_into_{name}"));
+        fixture.test.snapshot(&format!("a_folder_gone_into_{name}"));
     }
     assert_eq!(shown(&fixture), [(work, gone_into)]);
     fixture.test.back();
@@ -109,7 +109,12 @@ fn the_files_stand_beside_the_tabs_or_behind_a_button_or_beneath_my_files_by_the
     assert_eq!(shown(&fixture), [(files, home)]);
 
     // Somebody opened it, so it is a page to go back from.
-    goes_into(&mut fixture, mine, WorkspaceContent::CONTENT_TYPE, Some(home));
+    goes_into(
+        &mut fixture,
+        mine,
+        WorkspaceContent::CONTENT_TYPE,
+        Some(home),
+    );
     assert_eq!(shown(&fixture), [(mine, page)]);
     fixture.test.back();
     fixture.settle();
