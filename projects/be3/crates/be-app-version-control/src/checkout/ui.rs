@@ -1,4 +1,4 @@
-use be_block_repository::{CheckoutContent, ConflictKind, Repository};
+use be_block_repository::{Checkout, CheckoutContent, ConflictKind, Repository};
 use be_sdk_beui::be_block_content::Root as _;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{
@@ -78,8 +78,15 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
     let blocked = create_memo(move || !editable.get() || status.with(|status| status.busy));
     let note = create_memo(move || {
         status.with(|status| match (status.busy, &status.error) {
-            (true, _) => "Working…".to_owned(),
-            (false, Some(error)) => error.clone(),
+            (_, Some(error)) => error.clone(),
+            (true, None) => "Working…".to_owned(),
+            // A move another device began, or one that was cut off.
+            (false, None) if state.with(Checkout::unwritten) => {
+                format!(
+                    "Still moving to {}…",
+                    state.with(|state| state.branch.clone())
+                )
+            }
             (false, None) => String::new(),
         })
     });

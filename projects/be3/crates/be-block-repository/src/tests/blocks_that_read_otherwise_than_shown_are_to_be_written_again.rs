@@ -9,7 +9,6 @@ fn blocks_that_read_otherwise_than_shown_are_to_be_written_again() {
     let base = holding(MAIN_BRANCH, &all);
     let mut moved = holding("a", &all);
     moved.written.over = vec![change("main")];
-    moved.written.since = 7;
     let other = holding("bb", &all);
     let mut made = holding("new", &[("new", "main"), ("a", "a"), ("bb", "b")]);
     made.written = base.written.clone();
@@ -33,7 +32,7 @@ fn blocks_that_read_otherwise_than_shown_are_to_be_written_again() {
         assert_eq!(state.working(), shown.working());
         let mut over: Vec<CommitId> = over.iter().map(|name| change(name)).collect();
         over.sort();
-        assert_eq!((state.written.over, state.written.since), (over, 7));
+        assert_eq!(state.written.over, over);
         let kept = |change: &CommitId| state.changes.values().any(|kept| kept == change);
         let changes = ours.changes.values().chain(theirs.changes.values());
         assert!(

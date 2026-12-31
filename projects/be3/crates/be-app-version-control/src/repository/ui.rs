@@ -36,8 +36,8 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
     let blocked = create_memo(move || !editable.get() || status.with(|status| status.busy));
     let note = create_memo(move || {
         status.with(|status| match (status.busy, &status.error) {
-            (true, _) => "Working…".to_owned(),
-            (false, Some(error)) => error.clone(),
+            (_, Some(error)) => error.clone(),
+            (true, None) => "Working…".to_owned(),
             (false, None) => String::new(),
         })
     });

@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, PoisonError},
 };
 
-use std::sync::Mutex;
+use std::{sync::Mutex, time::Duration};
 
 use be_block_repository::{Action, Kept, Operation, View, Written, apart, is_apart, scope_mask};
 
@@ -33,7 +33,7 @@ mod writing;
 
 use super::worker::{Shared, Store, node_of};
 pub(super) use reach::{Ctx, Here, LoopCall, LoopCalls, Reach};
-use writing::{conflict_views, write_blocks};
+use writing::{conflict_views, edited, keep, write_blocks};
 
 const LOG_LENGTH: usize = 100;
 /// How many levels of a block's history a write of it walks to find what it was last written as,
@@ -66,10 +66,9 @@ pub(super) struct Versions {
     statuses: Statuses,
     /// How many blocks each change of a branch not shown changed.
     unsaved: HashMap<CommitId, usize>,
-    /// The watched checkouts whose blocks are still to be written, with the turn each is at and
-    /// whether the server was there as it was found so.
-    unwritten: HashMap<Uuid, (Uuid, bool)>,
-    /// The checkouts a stopped command left half written, for the loop to have finished.
+    /// The watched checkouts something is still to be written of.
+    owing: HashMap<Uuid, Owing>,
+    /// The checkouts to have the loop finish (`Owing`).
     pub(super) unfinished: Vec<Uuid>,
 }
 
@@ -207,6 +206,19 @@ struct Followed {
     blocks: HashSet<Uuid>,
     changes: Vec<CommitId>,
 }
+
+/// What is still to be written of a checkout: its blocks, as it shows another change, or a listing of
+/// those edited where nobody finds them.
+struct Owing {
+    /// The turn it is at (`Written::turn`), those blocks, and whether the server was there.
+    found: (Uuid, Vec<(Uuid, CommitId)>, bool),
+    since: Duration,
+    /// Whether it was given to the loop to finish.
+    given: bool,
+}
+
+/// How long a device that shows a checkout leaves it to the one that owes it a write.
+const LEFT_TO_ANOTHER: Duration = Duration::from_secs(5);
 
 /// Which watched statuses are current, and which could not be computed, by the inputs they
 /// failed with: tried again when those inputs change, or, for a transient failure, when the
@@ -720,8 +732,12 @@ impl Versions {
             && working.tree == saved
         {
             let commit = self.commit_of(context.peer, id).await?;
-            self.drop_twins(context, checkout, state, (id, &commit))
-                .await?;
+            let kept = self.without_twins(context, state, id).await?;
+            if kept != *state {
+                let let_go = |held: &mut Checkout| held.changes = kept.changes.clone();
+                change_as_read(context, checkout, state, let_go).await?;
+                *state = kept;
+            }
             return Ok(Snapshot {
                 state: state.clone(),
                 id,
@@ -750,18 +766,17 @@ impl Versions {
                 &description,
             )
             .await?;
-        let clean = clean_heads(&working, &working.tree);
-        let branch = state.branch.clone();
+        let mut clean = with_graph(context.shared, |graph| left(graph, state));
+        clean.extend(clean_heads(&working, &working.tree));
+        let mut sealed = self.without_twins(context, state, id).await?;
+        sealed.clean = clean.into_iter().collect();
         change_as_read(context, checkout, state, |held| {
-            held.set_change(&branch, Some(id));
-            held.clean = clean.clone().into_iter().collect();
+            held.changes = sealed.changes.clone();
+            held.clean = sealed.clean.clone();
         })
         .await?;
-        state.set_change(&branch, Some(id));
-        state.clean = clean.into_iter().collect();
+        *state = sealed;
         let commit = self.commit_of(context.peer, id).await?;
-        self.drop_twins(context, checkout, state, (id, &commit))
-            .await?;
         Ok(Snapshot {
             state: state.clone(),
             id,
@@ -770,31 +785,26 @@ impl Versions {
         })
     }
 
-    /// Lets go of the changes `state` keeps beside others (`apart`) that hold nothing `sealed`, the
-    /// change shown, does not: what two devices sealed alike.
-    async fn drop_twins(
+    /// The changes `state` keeps, without those beside others (`apart`) that hold nothing `sealed`,
+    /// the change shown, does not: what two devices sealed alike.
+    async fn without_twins(
         &mut self,
-        context: &mut Context<'_>,
-        checkout: Uuid,
-        state: &mut Checkout,
-        (id, sealed): (CommitId, &Commit),
-    ) -> Result<(), String> {
-        let read = state.clone();
-        for (name, twin) in read.changes.iter().filter(|(name, _)| is_apart(name)) {
-            let parents = self.commit_of(context.peer, *twin).await?.parents;
-            let tree = self.tree(context.peer, Some(*twin)).await?;
-            if *name != state.branch
-                && (parents == sealed.parents && tree == self.tree(context.peer, Some(id)).await?
-                    || self.is_empty(context.peer, *twin).await?)
-            {
-                state.set_change(name, None);
+        context: &Context<'_>,
+        state: &Checkout,
+        sealed: CommitId,
+    ) -> Result<Checkout, String> {
+        let mut kept = state.clone();
+        kept.set_change(&state.branch, Some(sealed));
+        let parents = self.commit_of(context.peer, sealed).await?.parents;
+        for (name, twin) in state.changes.iter().filter(|(name, _)| is_apart(name)) {
+            let alike = self.commit_of(context.peer, *twin).await?.parents == parents
+                && self.tree(context.peer, Some(*twin)).await?
+                    == self.tree(context.peer, Some(sealed)).await?;
+            if *name != state.branch && (alike || self.is_empty(context.peer, *twin).await?) {
+                kept.set_change(name, None);
             }
         }
-        if state.changes == read.changes {
-            return Ok(());
-        }
-        let let_go = |held: &mut Checkout| held.changes = state.changes.clone();
-        change_as_read(context, checkout, &read, let_go).await
+        Ok(kept)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -928,11 +938,11 @@ impl Versions {
                 read.map_err(failed)?;
             }
         }
-        let clean = clean_heads(&from.working, &from.working.tree);
+        let mut clean = with_graph(context.shared, |graph| left(graph, &from.state));
+        clean.extend(clean_heads(&from.working, &from.working.tree));
         let written = Written {
             turn: Uuid::now_v7(),
             over: vec![from.id],
-            since: context.peer.commit_time(None),
         };
         change_as_read(context, checkout, &from.state, |held| {
             held.set_change(branch, Some(to));
@@ -943,13 +953,20 @@ impl Versions {
         .await
     }
 
-    /// Writes the blocks of `checkout` as the change it shows, where they are still to be.
+    /// Writes the blocks of `checkout` as the change it shows, where they are still to be, and
+    /// lists what was edited elsewhere in one that a move took out of it.
     async fn write_out(&mut self, context: &mut Context<'_>, checkout: Uuid) -> Result<(), String> {
         let state = read::<Checkout>(context.peer, checkout).await?.0;
         let (written, Some(to)) = (&state.written, state.working()) else {
             return Ok(());
         };
         if !state.unwritten() {
+            let strays = with_graph(context.shared, |graph| strays(graph, &state));
+            for (block, _) in strays {
+                if edited(context, &state, block, Vec::new()).await? {
+                    keep(context, state.root.map_or(checkout, |root| root.0), block).await?;
+                }
+            }
             return Ok(());
         }
         let tree = self.tree(context.peer, Some(to)).await?;
@@ -957,8 +974,7 @@ impl Versions {
         for change in &written.over {
             over.push(self.tree(context.peer, Some(*change)).await?);
         }
-        let since = (over.as_slice(), written.since);
-        let (heads, real) = write_blocks(context, checkout, &state, &tree, since).await?;
+        let (heads, real) = write_blocks(context, checkout, &state, &tree, &over).await?;
         let from = match written.over.contains(&to) {
             true => &tree,
             false => over.first().unwrap_or(&tree),
@@ -967,12 +983,22 @@ impl Versions {
         let root = tree
             .root
             .and_then(|root| real.get(&root).copied().map(BlockRef));
+        let mut clean = with_graph(context.shared, |graph| left(graph, &state));
+        clean.extend(heads);
         change::<Checkout>(context, checkout, |held| {
-            // Another device has it show another change by now, and writes that.
+            // Another device has it show another change by now, which the blocks may read as this
+            // one over: they are to be written once more.
+            if held.written.turn != state.written.turn {
+                let reads_so = held.unwritten() || held.working() != Some(to);
+                if reads_so && !held.written.over.contains(&to) {
+                    held.written.over.push(to);
+                }
+                return Ok(());
+            }
             if held.written != state.written || held.working() != Some(to) {
                 return Ok(());
             }
-            held.clean = heads.clone().into_iter().collect();
+            held.clean = clean.clone().into_iter().collect();
             held.root = root.or(held.root);
             held.conflicts = conflicts.iter().cloned().collect();
             held.written.over.clear();
@@ -1047,6 +1073,9 @@ impl Versions {
             .await?
             .0
             .branch(&state.branch);
+        if head.is_none() && is_apart(&state.branch) {
+            return Err("This change is on no branch. Make one for it first.".into());
+        }
         // One whose branch is gone makes it again.
         if head.is_some() && head != parent {
             return Err(format!(
@@ -1198,8 +1227,7 @@ impl Versions {
         )
         .await?;
         let state = Checkout::default();
-        let new = (&[][..], i64::MAX);
-        let (heads, real) = write_blocks(context, checkout, &state, &tree, new).await?;
+        let (heads, real) = write_blocks(context, checkout, &state, &tree, &[]).await?;
         let working = self.start_change(context, repository, head).await?;
         let state = Checkout {
             repository: Some(BlockRef(repository)),
@@ -1492,7 +1520,8 @@ impl Versions {
             },
         )
         .await?;
-        move_change(context, checkout, &state.branch, &name).await
+        let put = |held: &mut Checkout| held.move_change(&state.branch, &name);
+        change_as_read(context, checkout, &state, put).await
     }
 
     async fn resolve(
@@ -1782,7 +1811,9 @@ impl Versions {
         if state.branch == *to {
             self.turn(context, checkout, &current, change, to).await?;
         }
-        move_change(context, checkout, from, to).await?;
+        let state = read::<Checkout>(context.peer, checkout).await?.0;
+        let put = |held: &mut Checkout| held.move_change(from, to);
+        change_as_read(context, checkout, &state, put).await?;
         Ok(Some((
             (Some(change), from.clone()),
             (Some(change), to.clone()),
@@ -1996,14 +2027,14 @@ impl Versions {
     /// A permanent failure, or a transient one that keeps failing, shows its reason in the
     /// status's `error`.
     ///
-    /// A checkout whose blocks are still to be written shows that it is busy. The command that
-    /// writes them may be another device's; if they still are when `retry` is set, or with no
-    /// server to hear from one, it was stopped, and they are for the loop to finish
-    /// (`unfinished`), unless one here is at it (`running`).
+    /// A checkout whose blocks are still to be written has no other status meanwhile. The device
+    /// that last wrote the checkout writes them, once what it sent before is through; another does
+    /// after `LEFT_TO_ANOTHER`, or at once where there is no server to hear from the first. They
+    /// are for the loop to finish (`unfinished`), unless a command here is at it (`running`).
     pub(super) async fn refresh(
         &mut self,
         context: &mut Context<'_>,
-        retry: bool,
+        (now, retry): (Duration, bool),
         running: impl Fn(Uuid) -> bool,
     ) -> bool {
         let mut awaiting = false;
@@ -2016,14 +2047,13 @@ impl Versions {
         let before = self.followed.len();
         self.followed
             .retain(|checkout, _| watched.contains(checkout));
-        self.unwritten
-            .retain(|checkout, _| watched.contains(checkout));
+        self.owing.retain(|checkout, _| watched.contains(checkout));
         self.statuses.keep_only(&watched);
         if self.followed.len() != before {
             self.reconcile(context);
         }
         for block in watched {
-            let (signature, unwritten) = {
+            let (signature, owes) = {
                 let held = context
                     .shared
                     .lock()
@@ -2041,28 +2071,53 @@ impl Versions {
                     revision_of(repository.map(|repository| repository.0)),
                     context.peer.keys().revision(),
                 );
-                (signature, checkout.filter(Checkout::unwritten))
+                let owes = checkout.map(|state| (strays(&held.graph, &state), state));
+                let owes = owes.filter(|(strays, state)| state.unwritten() || !strays.is_empty());
+                (signature, owes)
             };
-            if let Some(state) = unwritten
+            if let Some((strays, state)) = owes
                 && let Some(BlockRef(repository)) = state.repository
             {
                 // Writing them reads where they are.
                 self.follow(context, block, &state, repository).await;
-                show_status(context, block, |entry| VersionStatus {
-                    busy: true,
-                    ..entry.clone()
-                });
-                let found = (state.written.turn, context.peer.is_attached());
-                let new = self.unwritten.insert(block, found) != Some(found);
-                // Online it is given until the next retry.
-                let due = if found.1 { retry && !new } else { new };
-                if due && !running(block) {
+                let online = context.peer.is_attached();
+                let found = (state.written.turn, strays, online);
+                if self
+                    .owing
+                    .get(&block)
+                    .is_none_or(|owed| owed.found != found)
+                {
+                    let given = false;
+                    let since = now;
+                    let owing = Owing {
+                        found,
+                        since,
+                        given,
+                    };
+                    self.owing.insert(block, owing);
+                }
+                let head = context.peer.local_head(block);
+                let ours = head == context.peer.known_remote_head(block);
+                let sent = context.peer.pending().operations == 0;
+                let owed = self.owing.get_mut(&block).expect("just put");
+                let due = !online || ours && sent || now >= owed.since + LEFT_TO_ANOTHER;
+                // A root that lists no blocks is asked once.
+                let again = retry && state.unwritten();
+                if due && (again || !owed.given) && !running(block) {
+                    owed.given = true;
                     self.unfinished.push(block);
                 }
-                awaiting = true;
-                continue;
+                awaiting |= state.unwritten() || !owed.given;
+                if state.unwritten() {
+                    show_status(context, block, |entry| VersionStatus {
+                        busy: running(block),
+                        ..entry.clone()
+                    });
+                    continue;
+                }
+            } else {
+                self.owing.remove(&block);
             }
-            self.unwritten.remove(&block);
             match self.statuses.due(block, signature, retry) {
                 Due::Current => continue,
                 Due::Waiting { transient } => {
@@ -2229,6 +2284,8 @@ impl Versions {
             )
             .await;
         let mut blocks: HashSet<Uuid> = [checkout, repository].into_iter().collect();
+        // Those a move took out may be edited still (`strays`).
+        blocks.extend(state.clean.keys());
         if let Some(BlockRef(root)) = state.root {
             blocks.extend(with_graph(context.shared, |graph| graph.subtree(root)));
         }
@@ -2412,6 +2469,22 @@ fn changes(graph: &Graph, working: &Working, parent: &Tree, checkout: Uuid) -> V
         .collect()
 }
 
+/// The head each block that a move took out of a checkout had then: one edited since, as on a
+/// device that had yet to hear of the move, has another (`strays`).
+fn left(graph: &Graph, state: &Checkout) -> BTreeMap<Uuid, CommitId> {
+    let clean = state.clean.iter();
+    let left = clean.filter(|(block, _)| graph.is_detached(**block));
+    left.map(|(block, head)| (*block, *head)).collect()
+}
+
+/// The blocks taken out of a checkout and edited since, with the head of each.
+fn strays(graph: &Graph, state: &Checkout) -> Vec<(Uuid, CommitId)> {
+    let head = |block| graph.get(block).and_then(|node| node.head);
+    let left = left(graph, state).into_iter();
+    left.filter_map(|(block, was)| Some((block, head(block).filter(|head| *head != was)?)))
+        .collect()
+}
+
 fn clean_heads(working: &Working, tree: &Tree) -> BTreeMap<Uuid, CommitId> {
     working
         .real
@@ -2567,26 +2640,6 @@ async fn put_change(
             let taken = held.change(branch).is_some() || repository.branch(branch).is_some();
             let beside = taken.then(|| apart(branch, to));
             held.set_change(beside.as_deref().unwrap_or(branch), Some(to));
-        }
-        Ok(())
-    })
-    .await
-}
-
-/// Puts `checkout`'s working change of the branch `from` on `to`, and shows `to` where `from` was
-/// shown.
-async fn move_change(
-    context: &mut Context<'_>,
-    checkout: Uuid,
-    from: &str,
-    to: &str,
-) -> Result<(), String> {
-    change::<Checkout>(context, checkout, |held| {
-        let change = held.change(from);
-        held.set_change(to, change);
-        held.set_change(from, None);
-        if held.branch == from {
-            held.branch = to.to_owned();
         }
         Ok(())
     })
