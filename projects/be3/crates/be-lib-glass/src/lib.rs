@@ -402,6 +402,17 @@ impl GlassSlab {
         self.around(insides.map(|(_, inside)| inside).collect(), eye)
     }
 
+    /// Whether `eye` sees any of it in its window: not a pixel of one that has yet to come in.
+    pub fn shows(&self, eye: Eye) -> bool {
+        let window = pixels(
+            Rect::from_min_size(Pos2::ZERO, eye.size),
+            eye.pixels_per_point,
+        );
+        let parts = self.around(Vec::new(), eye);
+        let mut parts = parts.iter().map(|part| part.intersect(window));
+        parts.any(|seen| seen.is_positive())
+    }
+
     /// Its panes and their sides but for `insides`.
     fn around(&self, insides: Vec<Rect>, eye: Eye) -> Vec<Rect> {
         let pixels_per_point = eye.pixels_per_point;
@@ -971,6 +982,9 @@ impl Glass {
 
     /// Clears `picture` within `areas`, in its pixels, to be drawn anew.
     pub fn clear(&self, encoder: &mut wgpu::CommandEncoder, picture: &Picture, areas: &[Rect]) {
+        if areas.is_empty() {
+            return;
+        }
         let mut pass = picture.pass(encoder);
         pass.set_pipeline(&self.clear);
         for area in areas {
@@ -994,7 +1008,8 @@ impl Glass {
 
     /// Draws slab `slab` of `laid` over what `picture` holds, within `damage`, in whole pixels of
     /// it, no part over another. What lies under the slab is drawn there and kept in `seen`, which is
-    /// as far around what is behind it shows through it there.
+    /// as far around what is behind it shows through it there. Where none of it shows within
+    /// `damage`, nothing is encoded.
     pub fn draw(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -1004,8 +1019,17 @@ impl Glass {
         damage: &[Rect],
         seen: &[Rect],
     ) {
-        self.halve(encoder, picture, laid, seen);
         let parts = &laid.slabs[slab];
+        let insides = parts.insides.iter().map(|(_, inside)| inside);
+        let mut shown = parts.sees.iter().chain(insides);
+        if !shown.any(|part| {
+            damage
+                .iter()
+                .any(|area| part.intersect(*area).is_positive())
+        }) {
+            return;
+        }
+        self.halve(encoder, picture, laid, seen);
         if let Some(aside) = parts.softened {
             self.soften(encoder, picture, laid, slab, damage, aside);
         }
@@ -1058,6 +1082,9 @@ impl Glass {
             pixels(area, 1.0)
         });
         let areas: Vec<Rect> = areas.collect();
+        if areas.is_empty() {
+            return;
+        }
         let part = |side: u32| side.div_ceil(SOFT);
         let size = (part(laid.size.0), part(laid.size.1));
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

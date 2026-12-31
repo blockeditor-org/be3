@@ -82,6 +82,11 @@ impl Staged {
         (share(drew.0 - before.0), share(drew.1 - before.1))
     }
 
+    /// How many bytes the pictures its glass is drawn into take.
+    pub(super) fn glass_bytes(&self) -> u64 {
+        self.surfaces.glass_bytes()
+    }
+
     /// Has the next frame drawn from nothing.
     pub(super) fn forget(&self) {
         self.surfaces.hide();

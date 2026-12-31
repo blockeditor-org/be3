@@ -174,6 +174,8 @@ enum Frame {
 struct Kept {
     /// The pixels of the frame it is of, and their scale.
     of: ((u32, u32), f32),
+    /// The topmost slab that showed.
+    slab: usize,
     /// With the slab.
     glazed: bool,
     /// Where it keeps none, in whole pixels, no part over another.
@@ -210,8 +212,8 @@ fn pixels_in(parts: &[Rect]) -> u64 {
 /// Something a window draws, bottom first.
 pub(super) enum Step {
     Quad(Bound, Quad),
-    /// The next slab of glass.
-    Glass,
+    /// The slab of glass laid at this place among all of the window's.
+    Glass(usize),
 }
 
 /// Where a step is drawn, in whole pixels, no part over another, and of glass how far around that
@@ -219,6 +221,14 @@ pub(super) enum Step {
 struct Area {
     drawn: Vec<Rect>,
     seen: Vec<Rect>,
+}
+
+/// The eye that sees what is drawn `at`.
+pub(super) fn seen_by(at: DrawAt) -> Eye {
+    Eye {
+        size: at.screen / at.pixels_per_point,
+        pixels_per_point: at.pixels_per_point,
+    }
 }
 
 fn sides(rect: Rect) -> [f32; 4] {
@@ -232,16 +242,11 @@ fn sides(rect: Rect) -> [f32; 4] {
 fn areas(steps: &[Step], laid: &Laid, damage: &[Rect], whole: Rect, reach: f32) -> Vec<Area> {
     let mut drawn = Region::NOTHING;
     damage.iter().for_each(|part| drawn.add(*part));
-    let mut slab = steps
-        .iter()
-        .filter(|step| matches!(step, Step::Glass))
-        .count();
     let areas = steps.iter().rev().map(|step| {
         let within = disjoint(drawn.rects());
         let mut seen = Region::NOTHING;
-        if let Step::Glass = step {
-            slab -= 1;
-            for part in laid.sees(slab) {
+        if let Step::Glass(slab) = step {
+            for part in laid.sees(*slab) {
                 for shown in within.iter().map(|drawn| drawn.intersect(*part)) {
                     if shown.is_positive() {
                         seen.add(pixels(shown.expand(reach), 1.0).intersect(whole));
@@ -265,6 +270,14 @@ impl Glazed {
     pub(super) fn moved(&mut self) {
         self.laid = None;
         self.kept = None;
+    }
+
+    /// It keeps nothing while no slab shows.
+    pub(super) fn forget(&mut self) {
+        *self = Self {
+            drew: self.drew,
+            ..Self::default()
+        };
     }
 
     /// The layers `changed`, but the slabs are as they were laid, or `all` of them but the topmost.
@@ -316,10 +329,7 @@ impl Glazed {
             self.moved();
         }
         let (laid, ..) = self.laid.get_or_insert_with(|| {
-            let eye = Eye {
-                size: at.screen / scale,
-                pixels_per_point: scale,
-            };
+            let eye = seen_by(at);
             let slabs: Vec<GlassSlab> = layers
                 .iter()
                 .filter_map(|(layer, shown)| Some(shown.glass()?.of(layer, eye).slab.clone()))
@@ -349,15 +359,19 @@ impl Glazed {
         let (under, glazed) = std::mem::take(&mut self.changed);
         let [under, glazed] = [under, glazed].map(|changed| within(&changed, whole, scale));
 
-        let topmost = steps
-            .iter()
-            .rposition(|step| matches!(step, Step::Glass))
-            .expect("a slab is among the steps");
+        let slabs = steps.iter().enumerate();
+        let slabs = slabs.filter_map(|(at, step)| match step {
+            Step::Glass(slab) => Some((at, *slab)),
+            Step::Quad(..) => None,
+        });
+        let over = slabs.clone().count();
+        let (topmost, slab) = slabs.last().expect("a slab is among the steps");
         let slabs = &steps[..=topmost];
-        let slab = slabs.iter().filter(|step| matches!(step, Step::Glass));
-        let slab = slab.count() - 1;
         let of = (size, scale);
-        let known = self.kept.take().filter(|kept| same && kept.of == of);
+        let known = self
+            .kept
+            .take()
+            .filter(|kept| same && kept.of == of && kept.slab == slab);
         let rests = known.is_some() && shared(&damage, &glazed).is_empty();
         let known = known.filter(|kept| rests || !kept.glazed);
         let frame = match rests {
@@ -370,6 +384,7 @@ impl Glazed {
         let goes_on = before >= FEW;
         let nothing = |glazed| Kept {
             of,
+            slab,
             glazed,
             stale: vec![whole],
         };
@@ -413,7 +428,7 @@ impl Glazed {
                 kept
             }
         });
-        canvas.quads(slab + 1, &steps[topmost + 1..], |_| &damage);
+        canvas.quads(over, &steps[topmost + 1..], |_| &damage);
         let picture = canvas.picture;
         let (width, height) = picture.size();
         let shown = Quad {
@@ -485,13 +500,13 @@ impl Canvas<'_> {
             self.glass.clear(self.encoder, self.picture, cleared);
         }
         let mut from = 0;
-        let runs = steps.split_inclusive(|step| matches!(step, Step::Glass));
+        let runs = steps.split_inclusive(|step| matches!(step, Step::Glass(_)));
         for (run, steps) in runs.enumerate() {
             let within = &areas[from..from + steps.len()];
             self.quads(run, steps, |at| &within[at].drawn);
-            if let (Some(Step::Glass), Some(area)) = (steps.last(), within.last()) {
+            if let (Some(Step::Glass(slab)), Some(area)) = (steps.last(), within.last()) {
                 self.keep(&area.seen);
-                self.slab(run, &area.drawn, &area.seen);
+                self.slab(*slab, &area.drawn, &area.seen);
             }
             from += steps.len();
         }
@@ -508,7 +523,7 @@ impl Canvas<'_> {
             .enumerate()
             .filter_map(|(at, step)| match step {
                 Step::Quad(bound, quad) => Some((bound, quad, within(at))),
-                Step::Glass => None,
+                Step::Glass(_) => None,
             });
         let clipped = quads.flat_map(|(bound, quad, within)| {
             within.iter().map(move |part| {
@@ -516,6 +531,10 @@ impl Canvas<'_> {
                 (bound, Quad { clip, ..*quad })
             })
         });
+        let mut clipped = clipped.peekable();
+        if clipped.peek().is_none() {
+            return;
+        }
         let (width, height) = self.picture.size();
         self.runs[run].prepare(
             self.pipelines,
@@ -628,6 +647,12 @@ impl Cut {
     /// Whether it is as `eye` sees it, as far as it is of any yet.
     pub(super) fn fits(&self, eye: Eye) -> bool {
         self.0.get().is_none_or(|cut| cut.eye == eye)
+    }
+
+    /// Whether `eye` sees any of it: a sheet's has yet to come in as it starts to rise, clipped to
+    /// nothing.
+    pub(super) fn shows(&self, layer: &Layer, eye: Eye) -> bool {
+        layer.clip.is_positive() && self.of(layer, eye).slab.shows(eye)
     }
 
     /// All that shows of it, in the window's points.

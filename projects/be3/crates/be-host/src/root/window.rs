@@ -1842,6 +1842,7 @@ impl Draw for ShownLayers {
             Some(_) => self.glazier.glass(device, &self.display),
             None => None,
         };
+        let mut slabs = 0;
         for (layer, shown) in layers.iter() {
             // Its fill first, over its whole clip, under its surface.
             if let Some(fill) = layer
@@ -1856,8 +1857,12 @@ impl Draw for ShownLayers {
                 };
                 steps.push(Step::Quad(pipelines.bind(&pixel), quad));
             }
-            if glass.is_some() && matches!(shown, Shown::Glass(_)) {
-                steps.push(Step::Glass);
+            if let (Some(_), Shown::Glass(cut)) = (&glass, shown) {
+                // One none of which shows is laid among the others, and drawn nowhere.
+                if cut.shows(layer, glass::seen_by(at)) {
+                    steps.push(Step::Glass(slabs));
+                }
+                slabs += 1;
                 continue;
             }
             // An effect not drawn shows what fills each of its panes.
@@ -1923,14 +1928,15 @@ impl Draw for ShownLayers {
             }
         }
         let mut glazed = self.glazed.borrow_mut();
-        match &glass {
+        let glazes = steps.iter().any(|step| matches!(step, Step::Glass(_)));
+        match glass.as_ref().filter(|_| glazes) {
             Some(glass) => {
                 ready(be_lib_glass::FORMAT);
                 let drawing = (&*self.glazier, &**glass);
                 let onto = (&*pipelines, queue);
                 steps = vec![glazed.draw(drawing, onto, encoder, &steps, &layers, at)];
             }
-            None => *glazed = Glazed::default(),
+            None => glazed.forget(),
         }
         self.quads.prepare(
             &pipelines,
@@ -1945,7 +1951,7 @@ impl Draw for ShownLayers {
                         ..*quad
                     },
                 )),
-                Step::Glass => None,
+                Step::Glass(_) => None,
             }),
         );
     }
