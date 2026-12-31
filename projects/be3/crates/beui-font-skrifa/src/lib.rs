@@ -36,7 +36,8 @@ pub struct SkrifaFonts {
     proportional: Vec<usize>,
     monospace: Vec<usize>,
     icons: Vec<usize>,
-    glyphs: HashMap<GlyphId, Rc<GlyphRaster>>,
+    /// None for one that draws nothing, as a space does.
+    glyphs: HashMap<GlyphId, Option<Rc<GlyphRaster>>>,
     rasterizer: Rc<Rasterizer>,
     covering: HashMap<(FontFamily, char), Option<usize>>,
 }
@@ -209,8 +210,13 @@ impl SkrifaFonts {
         baseline: f32,
     ) -> Option<Glyph> {
         let (whole, subpixel) = split_subpixel(pen + glyph.x_offset);
-        let weights = self.faces[glyph.face].weights.clone();
-        let weight = weights.drawn(shape.weight);
+        let weights = &self.faces[glyph.face].weights;
+        let weight = match self.icons.contains(&glyph.face) {
+            // An icon's lines are as thick beside heavy text as beside any.
+            true => Weight::Regular,
+            false => weights.drawn(shape.weight),
+        };
+        let thickened = weights.thickened(weight);
         let id = GlyphId {
             face: glyph.face,
             glyph: glyph.glyph,
@@ -223,14 +229,11 @@ impl SkrifaFonts {
         let raster = match self.glyphs.get(&id) {
             Some(raster) => raster.clone(),
             None => {
-                let bounds = ink_bounds(
-                    self.extents(glyph, pixel_size, weight)?,
-                    pixel_size,
-                    weights.thickened(weight),
-                    shape.italic,
-                );
-                let rasterizer: Rc<dyn GlyphRasterizer> = self.rasterizer.clone();
-                let raster = Rc::new(GlyphRaster::lazy(bounds, Rc::downgrade(&rasterizer)));
+                let raster = self.extents(glyph, pixel_size, weight).map(|extents| {
+                    let bounds = ink_bounds(extents, pixel_size, thickened, shape.italic);
+                    let rasterizer: Rc<dyn GlyphRasterizer> = self.rasterizer.clone();
+                    Rc::new(GlyphRaster::lazy(bounds, Rc::downgrade(&rasterizer)))
+                });
                 self.glyphs.insert(id, raster.clone());
                 raster
             }
@@ -238,7 +241,7 @@ impl SkrifaFonts {
         Some(Glyph {
             id,
             origin: vec2(whole, (baseline - glyph.y_offset).round()),
-            raster,
+            raster: raster?,
         })
     }
 
@@ -255,8 +258,8 @@ impl SkrifaFonts {
                     raster: (glyph.id.raster() * raster).to_bits(),
                     ..glyph.id
                 };
-                let shown = match self.glyphs.get(&id) {
-                    Some(shown) => shown.clone(),
+                let shown = match self.glyphs.get(&id).cloned().flatten() {
+                    Some(shown) => shown,
                     None => {
                         let [left, top, right, bottom] = glyph.bounds();
                         let (x, y) = (glyph.origin.x, glyph.origin.y);
@@ -268,7 +271,7 @@ impl SkrifaFonts {
                         ];
                         let rasterizer: Rc<dyn GlyphRasterizer> = self.rasterizer.clone();
                         let shown = Rc::new(GlyphRaster::lazy(bounds, Rc::downgrade(&rasterizer)));
-                        self.glyphs.insert(id, shown.clone());
+                        self.glyphs.insert(id, Some(shown.clone()));
                         shown
                     }
                 };
