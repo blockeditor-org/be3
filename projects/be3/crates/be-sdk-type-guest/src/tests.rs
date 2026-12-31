@@ -72,6 +72,7 @@ mod a_holder_streaming_faster_than_a_seal_restarts_and_loses_nothing;
 mod a_holder_that_crashes_mid_drag_leaves_no_layer_on_its_peer;
 mod a_holder_whose_merge_cannot_read_its_parts_makes_no_due_seal_that_would_be_rejected;
 mod a_holder_whose_merge_cannot_read_its_parts_owes_no_seal_until_it_can;
+mod a_holder_whose_own_edits_two_replacements_dropped_seals_a_full_journal;
 mod a_holder_whose_seal_a_peer_outpaces_restarts_and_loses_nothing;
 mod a_holder_whose_start_over_was_refused_follows_the_next_holder;
 mod a_holder_with_nothing_to_do_sets_no_timer;
@@ -147,6 +148,7 @@ mod a_replacement_made_while_the_holder_is_gone_reaches_the_holder_that_takes_th
 mod a_replacement_mid_drag_ends_it;
 mod a_replacement_on_its_way_is_not_counted_as_held_by_the_head;
 mod a_replacement_on_the_peer_drops_the_layer_it_previews;
+mod a_replacement_refused_while_dropped_edits_wait_leaves_undo_alone;
 mod a_replica_opened_again_as_it_joins_keeps_its_undo_steps;
 mod a_replica_opened_beside_another_and_that_one_each_hear_the_other;
 mod a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_lost;
@@ -181,6 +183,7 @@ mod a_session_whose_state_outgrows_a_base_still_seals_by_its_part;
 mod a_small_edit_after_a_large_one_lands_in_order_when_the_holder_reads_late;
 mod a_snapshot_counts_an_editors_refused_operation;
 mod a_start_over_the_server_never_took_is_sent_again_with_nothing_else_moving;
+mod a_stash_to_keep_nobody_answers_for_goes_again_on_a_timer;
 mod a_stash_to_keep_that_was_never_answered_goes_again;
 mod a_status_counts_the_local_edits_its_replica_took_since_it_opened;
 mod a_status_says_some_is_unread_as_edits_take_it_and_bring_it_back;
@@ -189,6 +192,7 @@ mod a_typed_edit_during_a_held_drag_reaches_peers_at_once;
 mod an_append_under_a_replica_opened_after_a_release_is_answered_once_and_the_released_ones_to_no_one;
 mod an_earlier_layer_told_after_a_newer_one_is_dropped;
 mod an_edit_a_full_journal_refused_lands_once_a_merge_trims_it;
+mod an_edit_a_full_journal_refused_lands_though_a_stash_was_refused_after_it;
 mod an_edit_a_full_journal_refused_lands_though_the_refusal_came_after_the_seal;
 mod an_edit_a_peers_replacement_dropped_unsent_stays_dropped_after_a_crash;
 mod an_edit_a_replacement_dropped_unsent_outlives_a_crash_though_more_was_typed;
@@ -1497,6 +1501,15 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         let ticket = self.with_replica(device, |replica, host| replica.change(host, change));
         let outcome = self.answered(device, ticket.op());
         ticket.decode(outcome).expect("a change is answered")
+    }
+
+    /// Has the device replace all with `content`, waiting for no answer.
+    fn replace(&mut self, device: usize, content: &C) {
+        let bytes = content.encode();
+        let restores = false;
+        self.with_replica(device, |replica, host| {
+            replica.change(host, Change::Replace { bytes, restores })
+        });
     }
 
     fn content(&mut self, device: usize) -> C {

@@ -50,7 +50,7 @@ enum FromEditor
   1 Operate
   2 Gesture
   3 Break
-  4 Replace
+  4 retired Replace
   5 ShowPresence
   6 SendToPeers
   7 Resend

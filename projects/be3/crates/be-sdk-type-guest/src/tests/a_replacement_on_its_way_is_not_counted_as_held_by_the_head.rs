@@ -20,7 +20,7 @@ fn a_replacement_on_its_way_is_not_counted_as_held_by_the_head() {
     let mut replacement = ChecklistContent::default();
     let (_, created) = Checklist::add("after");
     replacement.apply(&created);
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     let status = sim.devices[0].status.clone();
     assert!(

@@ -11,7 +11,7 @@ fn an_editor_is_shown_the_content_before_the_host_is_told_what_describes_it() {
     let (item, created) = Checklist::add("after");
     replacement.apply(&created);
     sim.devices[0].described = None;
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     assert_eq!(texts(sim.mirror(0, 1)), ["after"]);
     let expected = crate::describe(&replacement, Uuid::nil()).derived;

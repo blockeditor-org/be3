@@ -156,7 +156,8 @@ const CARRIED_CLIENTS: u64 = 0b11 << 62;
 /// (`Replica::shown_before`).
 const SHOWN_BEFORE_KEPT: usize = 4;
 
-const DROPPED_UNKEPT: &str = "edits another replacement dropped are yet to be kept in history";
+const DROPPED_UNKEPT: &str =
+    "What was typed before couldn't be saved to the history yet. Try again.";
 const DIVERGED: &str = "the session runs a different version of this block's type";
 pub(crate) const UNCERTAIN_EDIT: &str = "an edit kept while this device was away may have \
      been sent already and was not sent again: the session no longer records whether it landed";
@@ -2786,8 +2787,7 @@ where
                     self.lacking.add_dropped(operation);
                     self.error(UNCERTAIN_EDIT);
                 }
-                Some(FromEditor::Gesture { .. } | FromEditor::Break | FromEditor::Replace(_))
-                | None => {}
+                Some(FromEditor::Gesture { .. } | FromEditor::Break) | None => {}
                 Some(message) => self.handle_editor(editor, message, at),
             },
             Job::Input(Input::Change { id, .. }) => self.reply(id, Answer::Unsure),
@@ -2807,8 +2807,7 @@ where
                 Some(FromEditor::Operate { .. }) => {
                     *self.acknowledged.entry(editor).or_default() += 1;
                 }
-                Some(FromEditor::Gesture { .. } | FromEditor::Break | FromEditor::Replace(_))
-                | None => {}
+                Some(FromEditor::Gesture { .. } | FromEditor::Break) | None => {}
                 Some(message) => self.handle_editor(editor, message, at),
             },
             Job::Input(Input::Change { id, .. }) => self.reply(id, Answer::Changed(true)),
@@ -4868,33 +4867,32 @@ where
     /// The journal alone holds it until the `Entry::Keep` for it is numbered, so nothing trims that
     /// before. Refused, as by a full journal, that one waits for a seal, which goes first then.
     fn owes_dropped(&self) -> bool {
-        let holder = self.is_holder();
         let refused = |keep: OpId| {
             let mut sent = self.pending.iter();
             sent.any(|sent| sent.id == keep && sent.not_taken.failures() > 0)
         };
-        (self.dropped.iter())
-            .filter(|dropped| dropped.own.is_some() || holder)
+        self.dropped_now()
             .any(|dropped| !dropped.keep.is_some_and(refused))
+    }
+
+    /// What was dropped that is this replica's to keep now. Of those with own edits only the first:
+    /// the others go one after another behind it, as each counts what came before it.
+    fn dropped_now(&self) -> impl Iterator<Item = &Dropped<C>> {
+        let holder = self.is_holder();
+        let own = (self.dropped.iter()).find(|dropped| dropped.own.is_some());
+        let own = own.map(|dropped| dropped.by);
+        (self.dropped.iter()).filter(move |dropped| match dropped.own {
+            Some(_) => own == Some(dropped.by),
+            None => holder,
+        })
     }
 
     /// Stashes the first of what was dropped that is this replica's to keep and has no stash.
     fn keep_dropped(&mut self) {
-        let holder = self.is_holder();
         if self.waiting.is_some() || self.dropped_retry.at.is_some() {
             return;
         }
-        // Those with own edits one after another, as each counts what came before it.
-        let own = (self.dropped.iter()).find(|dropped| dropped.own.is_some());
-        let own = own.map(|dropped| dropped.by);
-        let mut dropped = self.dropped.iter();
-        let Some(dropped) = dropped.find(|dropped| {
-            let mine = match dropped.own {
-                Some(_) => own == Some(dropped.by),
-                None => holder,
-            };
-            mine && dropped.keep.is_none()
-        }) else {
+        let Some(dropped) = self.dropped_now().find(|dropped| dropped.keep.is_none()) else {
             return;
         };
         let (by, content) = (dropped.by, self.written(&dropped.content));
@@ -5966,14 +5964,13 @@ where
             // key not on the device yet is held by the host, which submits it again once the
             // key arrives.)
             Outcome::Unanswered(error) => {
-                // A stash to keep goes again at once: offline this device numbers it, or it would
-                // hold back every seal. The order may hold it twice, which is no more than once.
-                if let Some(at) = self.pending.iter().position(|sent| {
+                // A stash to keep goes again after a while, as the order may hold it twice, or it
+                // would hold back every seal. That is no failure, which would let a seal go first
+                // (`owes_dropped`).
+                if let Some(sent) = self.pending.iter_mut().find(|sent| {
                     sent.id.counter == counter && matches!(sent.entry, Entry::Keep { .. })
-                }) && let Some(sent) = self.pending.remove(at)
-                    && let Entry::Keep { commit, dropped_by } = sent.entry
-                {
-                    return self.submit_keep(commit, dropped_by);
+                }) {
+                    sent.not_taken.at = Some(self.now + RETRY_INTERVAL);
                 }
                 self.error(format!("an edit did not reach the session: {error}"));
             }
@@ -6166,17 +6163,6 @@ where
                     self.history.split(Some(editor));
                 }
             }
-            FromEditor::Replace(bytes) if editable => {
-                if let Ok(content) = C::decode(&bytes) {
-                    self.clear_history();
-                    self.replacing_from.get_or_insert(self.taken);
-                    self.jobs.push_front(Job::Replace {
-                        content,
-                        restores: false,
-                        reply: None,
-                    });
-                }
-            }
             FromEditor::ShowPresence { kind, value } => self.set_presence(kind, value),
             FromEditor::SendToPeers {
                 to,
@@ -6256,7 +6242,7 @@ where
                     result: Err("the editor is attached read-only".to_owned()),
                 },
             ),
-            FromEditor::Gesture { .. } | FromEditor::Break | FromEditor::Replace(_) => {}
+            FromEditor::Gesture { .. } | FromEditor::Break => {}
         }
     }
 
@@ -6592,7 +6578,6 @@ where
         let Some(content) = content else {
             return self.reply(id, Answer::Changed(false));
         };
-        self.clear_history();
         self.replacing_from.get_or_insert(self.taken);
         self.jobs.push_front(Job::Replace {
             content,
@@ -7305,6 +7290,7 @@ where
             }
             return self.replace_settled();
         }
+        self.clear_history();
         // What it replaces stays in history, its unsaved work with it: the next seal keeps it, and
         // the head it was made on.
         let kept = self.unheld().clone();

@@ -16,7 +16,7 @@ fn edits_two_replacements_drop_unsent_are_in_the_order_one_stash_after_another()
         sim.settle();
         let mut content = CounterContent::default();
         content.apply(&Counter::add(replacement));
-        sim.send_from_editor(0, 1, FromEditor::Replace(content.encode()));
+        sim.replace(0, &content);
         sim.settle();
     }
     let keeps = |sim: &mut Sim<CounterContent>| {

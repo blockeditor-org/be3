@@ -18,7 +18,7 @@ fn a_refused_stash_sent_again_offline_counts_once() {
     let dropped = std::mem::take(&mut sim.held);
     let mut replacement = CounterContent::default();
     replacement.apply(&Counter::add(100));
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     let [(1, Call::Submit { reply, .. })] = <[_; 1]>::try_from(std::mem::take(&mut sim.held))
         .unwrap_or_else(|held| panic!("one stash is sent, not {}", held.len()))

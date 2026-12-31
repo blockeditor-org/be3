@@ -14,7 +14,7 @@ fn an_edit_numbered_before_a_replacement_lands_is_kept_though_its_author_is_gone
     sim.stalled_from = Some(0);
     let mut replacement = CounterContent::default();
     replacement.apply(&Counter::add(100));
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     assert_eq!(sim.held.len(), 1, "the replacement is on its way");
     sim.operate(1, 1, Counter::add(10));

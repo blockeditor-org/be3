@@ -16,7 +16,7 @@ fn what_a_replacement_drops_is_kept_though_whoever_asked_for_it_is_gone() {
         sim.stalled_submits = true;
         let mut replacement = CounterContent::default();
         replacement.apply(&Counter::add(100));
-        sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+        sim.replace(0, &replacement);
         sim.settle();
         sim.stalled_submits = false;
         let (_, call) = sim.held.remove(0);
