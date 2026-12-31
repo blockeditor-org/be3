@@ -155,6 +155,14 @@ struct DeviceSettings
   2 display
   3 input
 
+struct DrawnThumbnail
+  1 app
+  2 source
+  3 nested
+  4 light
+  5 width
+  6 height
+
 struct EditorApp
   1 app
   2 module
@@ -295,6 +303,10 @@ struct MembersArea
   2 members
   3 busy
   4 error
+
+struct NestedPicture
+  1 block
+  2 source
 
 enum NewAccount
   1 Local
@@ -556,6 +568,7 @@ struct ShownChild
   13 card
   14 reopens
   15 taken_back
+  16 nested
 
 struct ShownDialog
   1 content
@@ -615,11 +628,12 @@ struct StackInStepArgs
 
 struct StackKeepThumbnailArgs
   1 block
-  2 app
-  3 source
-  4 width
-  5 height
+  2 retired app
+  3 retired source
+  4 retired width
+  5 retired height
   6 picture
+  7 drawn
 
 struct StackKnownAsArgs
   1 blocks
@@ -643,6 +657,7 @@ struct StackOpenEditorArgs
   1 instance
   2 shown
   3 grant
+  4 preview
 
 struct StackOpenHeadlessArgs
   1 instance
@@ -731,6 +746,7 @@ struct StackTellShellArgs
 
 struct StackThumbnailArgs
   1 block
+  2 light
 
 struct StackUnregisterPushArgs
   1 address
@@ -757,6 +773,8 @@ struct StoredThumbnail
   2 current
   3 app
   4 retired source
+  5 light
+  6 nested
 
 enum SyncState
   1 Saved

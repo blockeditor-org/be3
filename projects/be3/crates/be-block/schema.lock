@@ -181,6 +181,7 @@ struct ThumbnailHeader
   3 app
   4 width
   5 height
+  6 light
 
 enum WhoMay
   1 Everyone
