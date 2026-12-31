@@ -296,7 +296,7 @@ pub(crate) fn drawn_bounds(entity: &CanvasEntity) -> WorldRect {
         _ => 0.0,
     };
     let bounds = entity_bounds(entity).expanded(past + rough_reach(entity));
-    match entity.text.is_empty() || !entity.shape.has_points() {
+    match entity.text.is_empty() || entity.shape != CanvasShape::Path {
         true => bounds,
         false => {
             let label = text_region(entity);

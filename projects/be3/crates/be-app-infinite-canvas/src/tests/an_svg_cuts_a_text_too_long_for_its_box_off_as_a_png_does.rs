@@ -1,4 +1,5 @@
 use super::*;
+use be_sdk_beui::beui::clipboard::formats;
 
 #[test]
 fn an_svg_cuts_a_text_too_long_for_its_box_off_as_a_png_does() {
@@ -28,4 +29,23 @@ fn an_svg_cuts_a_text_too_long_for_its_box_off_as_a_png_does() {
         "nothing of what is out of it"
     );
     assert_eq!(svg.matches("<clipPath").count(), 1, "{svg}");
+
+    let mut turned = super::editor(&[full]);
+    let png = copied_export(&mut turned, "png", formats::PNG);
+    let png = image::load_from_memory(&png).expect("a PNG").into_rgba8();
+    let ground = png.get_pixel(1, 1);
+    let middle = [png.width() as f32 / 2.0, png.height() as f32 / 2.0];
+    for down in 0..6 {
+        for along in -30..=30 {
+            let (x, y) = (along as f32, 34.0 + down as f32);
+            let (sin, cos) = 0.5_f32.sin_cos();
+            let at = [x * cos - y * sin, x * sin + y * cos];
+            let [x, y] = [0, 1].map(|axis| (middle[axis] + at[axis] * 2.0) as u32);
+            assert_eq!(
+                png.get_pixel(x, y),
+                ground,
+                "{down} below it, {along} along"
+            );
+        }
+    }
 }

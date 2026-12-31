@@ -628,6 +628,7 @@ pub(crate) fn svg(scene: &Scene, options: &ImageExport, images: &Images) -> Stri
         ));
     }
     let context = be_sdk_beui::context();
+    context.set_pixels_per_point(SVG_SCALE);
     context.run(|context| {
         let painter = wrap_painter(&context.painter());
         for entity in &scene.entities {
@@ -640,6 +641,10 @@ pub(crate) fn svg(scene: &Scene, options: &ImageExport, images: &Images) -> Stri
     out.push_str("</svg>\n");
     out
 }
+
+/// What an SVG's text is laid out for: fine enough that rounding its lines to whole pixels does not
+/// tell, and alike on every device.
+const SVG_SCALE: f32 = 8.0;
 
 fn svg_entity(
     out: &mut String,

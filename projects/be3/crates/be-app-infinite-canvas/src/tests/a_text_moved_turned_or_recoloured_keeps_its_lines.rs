@@ -42,4 +42,11 @@ fn a_text_moved_turned_or_recoloured_keeps_its_lines() {
     assert!(kept(lines(&note)));
     note.set_size(CanvasPoint::new(90.0, 80.0));
     assert!(!kept(lines(&note)), "a narrower one wraps anew");
+
+    let long = vec!["A line"; 1000].join("\n");
+    note.text = long.as_str().into();
+    let few = lines(&note).len();
+    assert!((1..10).contains(&few), "{few} lines in a small box");
+    note.set_size(CanvasPoint::new(90.0, 160.0));
+    assert!(lines(&note).len() > few, "a higher one shows more of them");
 }

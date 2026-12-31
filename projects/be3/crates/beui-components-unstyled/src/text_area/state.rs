@@ -257,8 +257,8 @@ fn from_the_start(mut core: Core) -> Core {
     core
 }
 
-/// The lines of `document` as a text area shows them in `prose`, each laid out by `lay_out`, for one
-/// that paints them without an area. None until the document has loaded.
+/// The lines of `document`, which has loaded, as a text area shows them in `prose`, for one that paints
+/// them without an area. Each is laid out by `lay_out`, up to the first it gives none for.
 pub fn lay_out_prose<L>(
     document: Arc<dyn beui_text_editor_core::Document>,
     schema: Arc<dyn Schema>,
@@ -270,13 +270,10 @@ pub fn lay_out_prose<L>(
     pixels_per_point: f32,
     square: f32,
     mut lay_out: impl FnMut(&[Piece], RichOptions) -> Option<L>,
-) -> Option<Vec<ProseLine<L>>> {
+) -> Vec<ProseLine<L>> {
     let mut core = Core::new(document);
     core.set_schema(schema);
     let snapshot = Snapshot::of(&mut core);
-    if !snapshot.loaded {
-        return None;
-    }
     let options = RowOptions {
         body_size: font_size,
         pixels_per_point,
@@ -291,7 +288,7 @@ pub fn lay_out_prose<L>(
         true => wrap_width.max(1.0),
         false => f32::INFINITY,
     };
-    let mut lines = Vec::with_capacity(snapshot.lines.count());
+    let mut lines = Vec::new();
     for (line, range) in snapshot.lines.ranges().enumerate() {
         let inputs = RowInputs {
             snapshot: &snapshot,
@@ -311,12 +308,12 @@ pub fn lay_out_prose<L>(
             hang: row.hang,
             anywhere: false,
         };
-        lines.push(ProseLine {
-            layout: lay_out(&row.pieces(Vec2::splat(square), color), options)?,
-            quote,
-        });
+        let Some(layout) = lay_out(&row.pieces(Vec2::splat(square), color), options) else {
+            break;
+        };
+        lines.push(ProseLine { layout, quote });
     }
-    Some(lines)
+    lines
 }
 
 #[derive(Clone, Copy, PartialEq)]

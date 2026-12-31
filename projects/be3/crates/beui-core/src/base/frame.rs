@@ -483,7 +483,8 @@ impl Element for FrameNode {
             let content = content.translate(self.laid_by);
             match self.clip {
                 true => {
-                    let within = painter.with_clip_rect(outer.translate(self.laid_by));
+                    let within =
+                        painter.with_round_clip(outer.translate(self.laid_by), Corners::ZERO);
                     crate::layout::layout(doc, &within, child, content, out);
                 }
                 false => crate::layout::layout(doc, painter, child, content, out),
