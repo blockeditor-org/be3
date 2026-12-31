@@ -26,13 +26,15 @@ fn contrast(one: Color32, other: Color32) -> f64 {
 }
 
 /// What `ink` may lie on that is written on a page, in a row or on a control.
-fn grounds(theme: &Theme) -> [(&'static str, Color32); 6] {
+fn grounds(theme: &Theme) -> [(&'static str, Color32); 8] {
     [
         ("background", theme.background),
         ("surface", theme.surface),
         ("control", theme.control),
         ("shade", theme.shade),
         ("hover", theme.hover),
+        ("pressed", theme.pressed),
         ("picked", theme.picked),
+        ("picked and hovered", theme.picked_hover),
     ]
 }

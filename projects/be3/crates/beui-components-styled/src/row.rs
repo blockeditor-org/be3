@@ -17,7 +17,6 @@ use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction, Justify};
 
-const LABEL_SPACING: Space = Space::Xs2;
 const TREE_INDENT: Space = Space::Xl2;
 const TREE_CHEVRON: Size = Size::Custom(28.0);
 
@@ -266,7 +265,7 @@ pub(crate) fn RowLabel(
         _ => Overflow::default(),
     });
     view! {
-        <List justify=Justify::Center spacing=LABEL_SPACING>
+        <List justify=Justify::Center spacing=Space::None>
             <Frame opacity={strength}>
                 <Text color align=TextAlign::Start overflow=Overflow::Ellipsis>{label}</Text>
             </Frame>
