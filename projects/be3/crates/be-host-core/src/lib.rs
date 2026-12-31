@@ -233,7 +233,7 @@ pub type OrganizationRequestError = AccountError;
 
 pub struct ReauthState {
     pub account: Account,
-    pub error: Option<String>,
+    pub error: Option<ServerError>,
     /// Whether only the gateway's token is refused, and the account's sign-in stands.
     pub gateway: bool,
 }
@@ -519,9 +519,9 @@ impl StackState {
             return;
         }
         let ServerLocation::Remote(url) = account.server else {
-            self.reauth.as_mut().unwrap().error = Some(
-                "This local account is no longer available. Create a new local account.".into(),
-            );
+            self.reauth.as_mut().unwrap().error = Some(ServerError::said(
+                "This local account is no longer available. Create a new local account.",
+            ));
             return;
         };
         self.begin_account_request(
@@ -550,8 +550,9 @@ impl StackState {
                     be_host_stack::spawn_request(async move {
                         let _ = accounts::logout(url, token, None).await;
                     });
-                    reauth.error =
-                        Some("Sign in to the same account to restore this session.".into());
+                    reauth.error = Some(ServerError::said(
+                        "Sign in to the same account to restore this session.",
+                    ));
                     self.reauth = Some(reauth);
                     return;
                 }
@@ -561,7 +562,7 @@ impl StackState {
                 updated.name = session.display_name;
                 updated.token = session.token;
                 if let Err(error) = self.store.save_account(&updated) {
-                    reauth.error = Some(accounts::not_kept(&error));
+                    reauth.error = Some(ServerError::said(accounts::not_kept(&error)));
                     self.reauth = Some(reauth);
                     return;
                 }
@@ -577,7 +578,7 @@ impl StackState {
             }
             Err(error) => {
                 self.book.sign_in_ended(&self.store, None);
-                reauth.error = Some(error.message);
+                reauth.error = Some(error.of(&request.url));
                 self.reauth = Some(reauth);
             }
         }
@@ -623,7 +624,7 @@ impl StackState {
             return;
         }
         if let Err(error) = self.store.set_gateway(&reauth.account.server, token) {
-            reauth.error = Some(accounts::not_kept(&error));
+            reauth.error = Some(ServerError::said(accounts::not_kept(&error)));
             self.reauth = Some(reauth);
             return;
         }
@@ -1433,7 +1434,7 @@ impl StackState {
         let wrong = gateway && self.gateway_given;
         self.reauth = Some(ReauthState {
             account: self.account.clone(),
-            error: wrong.then(|| "The gateway token isn’t right.".to_owned()),
+            error: wrong.then(|| ServerError::said("The gateway token isn’t right.")),
             gateway,
         });
     }

@@ -4,6 +4,7 @@ const PAGE: &str = "https://downloads.test/";
 const TOAST: &str = OTHER_BUILD_TOAST;
 /// Forgets all of its organizations but their names.
 const FORGETS: &str = "DELETE FROM refs WHERE organization != zeroblob(16)";
+const EXPIRED: &str = "AlertDialog \"Session expired\"";
 const NOTHING_OPENS: &str = "This app and the server are different versions.";
 
 /// A device whose server was updated before it goes on with what it has, says once that it must be
@@ -79,7 +80,17 @@ fn a_server_of_another_build_is_said_with_the_update_to_get() {
     assert!(!host.shown("#host.menu.update"), "it syncs again");
     host.key("Escape");
 
+    // So does signing in again to an account whose sign-in ended.
+    server.end_sessions(&dev);
+    host.wait(EXPIRED);
     host.served_by_another_build(true);
+    host.click("Button \"Continue in browser\"");
+    host.wait("Button \"Get the update\"");
+    host.crop(EXPIRED);
+    host.snapshot("a_server_of_another_build_signs_nobody_in_again_and_offers_the_update");
+    host.click("Button \"Not now\"");
+    host.gone(EXPIRED);
+
     host.restart_over("be-refs.sqlite3", FORGETS, NOTHING_OPENS);
     host.gone(TOAST);
     host.crop("#root");
