@@ -3,11 +3,9 @@ use super::*;
 const CARD: &str = "GenericContainer #infinite-canvas.entity.";
 const BOARD: &str = "#game.board";
 const CANVAS_TOOLS: &str = "#infinite-canvas.dock";
-const HISTORY: &str = "#game.history";
-const FIRST_MOVE: &str = "#game.history.0.0";
 
 #[test]
-fn a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back() {
+fn a_game_on_a_canvas_is_played_in_place() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     host.click("#infinite-canvas.dock.block");
@@ -21,7 +19,7 @@ fn a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back() {
     host.run(&["settle"]);
 
     assert!(
-        !host.shown(HISTORY) && !host.shown("#game.actions"),
+        !host.shown("#game.history") && !host.shown("#game.actions"),
         "on the canvas the game shows only its board"
     );
     assert!(host.shown(CANVAS_TOOLS));
@@ -37,36 +35,10 @@ fn a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back() {
     host.run(&["down", &from]);
     host.run(&["move", &to]);
     host.run(&["up", &to]);
-    host.wait(FIRST_MOVE);
-    host.wait(HISTORY);
-    host.wait("#game.actions");
-    assert!(
-        !host.shown(CANVAS_TOOLS),
-        "the game's bars take the place of the canvas's"
-    );
+    host.run(&["settle"]);
+    host.snapshot("a_game_on_a_canvas_is_played_in_place");
+    assert!(host.shown(CANVAS_TOOLS), "the canvas keeps its bars");
     assert_eq!(host.place(CARD), card, "the canvas does not move");
     assert_eq!(host.place(BOARD), board, "and neither does the game");
-    host.snapshot("a_game_on_a_canvas_takes_its_first_drag_as_a_move");
-
-    host.key("Escape");
-    host.gone(HISTORY);
-    host.wait(CANVAS_TOOLS);
-    assert_eq!(
-        host.place(CARD),
-        card,
-        "Escape leaves everything where it was"
-    );
-
-    let square = center(host.place("#game.tile.2.4"));
-    host.run(&["click", &square]);
-    host.wait(HISTORY);
-    host.run(&["click", &away]);
-    host.gone(HISTORY);
-    host.wait(CANVAS_TOOLS);
-    assert_eq!(
-        host.place(CARD),
-        card,
-        "a click away hands the canvas its bars back"
-    );
     host.close();
 }
