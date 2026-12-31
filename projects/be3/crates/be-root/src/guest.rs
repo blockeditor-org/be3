@@ -14,7 +14,7 @@ use be_lib_geometry::pos2;
 use be_lib_layers::{Area, Layer, LayerId, LayerInput, LayerList, WindowLayers};
 use be_lib_ui_types::input::{Input, Key, KeyChord, KeyPress, Modifiers};
 use be_lib_ui_types::window::TabEnd;
-use be_lib_ui_types::{ImeArea, Keyboard, ScreenInputState};
+use be_lib_ui_types::{ImeArea, Keyboard, KeptStorage, ScreenInputState};
 use be_lib_window_system::clip::Clip;
 use be_sdk_api::Fonts;
 use be_sdk_beui_root::{BeuiRoot, BeuiSurface};
@@ -952,7 +952,7 @@ impl Root {
     /// Asks the browser to keep this site's storage for an account on this device alone, and tells
     /// the person if it would not.
     async fn keep_storage(self) {
-        if host::keep_storage().await == Ok(false) {
+        if host::keep_storage(true).await == Ok(KeptStorage::MayGo) {
             self.toast_failure(
                 "This browser may delete your files",
                 "It did not agree to keep this site's data, so it may delete the files kept in it \

@@ -203,8 +203,8 @@ mod a_window_never_shows_the_frame_in_which_its_root_locks_the_session;
 mod a_window_over_a_tab_docked_on_the_desktop_draws_above_it;
 mod a_window_over_two_displays_meets_itself_at_their_edge;
 mod a_workspace_gone_into_in_the_picker_is_where_it_adds;
-mod adds_a_local_account_with_only_a_display_name;
-mod adds_an_account_on_a_local_or_custom_server;
+mod adds_a_local_account_with_nothing_to_fill_in;
+mod adds_an_account_at_a_server_typed_with_its_gateways_token;
 mod adds_an_image_a_canvas_picks_through_the_root;
 mod an_animating_editor_in_a_hidden_tab_draws_nothing_until_it_shows;
 mod an_app_ended_from_running_apps_stays_closed_until_it_is_opened_again;
@@ -334,7 +334,6 @@ mod on_a_phone_a_start_that_records_shows_the_strip_with_the_first_screen;
 mod on_a_phone_a_start_whose_workspace_hangs_shows_a_bar_and_later_the_menu;
 mod on_a_phone_a_swipe_home_over_a_texts_tool_bar_leaves_the_text_where_it_was;
 mod on_a_phone_a_swipe_on_the_title_goes_to_the_next_document_of_the_tab;
-mod on_a_phone_a_tap_beside_adding_an_account_steps_back_and_keeps_what_was_typed;
 mod on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage;
 mod on_a_phone_an_opened_texts_bar_is_in_pieces_from_its_first_picture;
 mod on_a_phone_back_at_the_accounts_leaves_the_app;
@@ -1384,5 +1383,28 @@ fn stepped(host: &mut HostTest) -> Vec<String> {
     let apps = frames.lines().filter_map(|line| line.split_once(": "));
     apps.map(|(app, _)| app.to_owned())
         .filter(|app| app.starts_with("be3.") && app != "be3.stack")
+        .collect()
+}
+
+/// The ways to one more account, from the accounts the files' menu manages.
+fn ways_to_an_account(host: &mut HostTest) {
+    files_does(host, "host-menu");
+    host.click("#host.menu.accounts");
+    host.click("#account.add");
+    host.wait("#welcome.device");
+}
+
+/// The recovery words `tree` shows, six to a column, each after its number.
+fn recovery_words(tree: &str) -> Vec<String> {
+    let columns = tree.lines().filter_map(|line| {
+        let (_, value) = line.split_once("value=\"")?;
+        let value = value.split('"').next()?;
+        (value.starts_with("1. ") || value.starts_with("7. ")).then(|| value.replace("\\n", " "))
+    });
+    let words = columns.collect::<Vec<_>>().join(" ");
+    let words = words.split_whitespace();
+    words
+        .filter(|word| !word.ends_with('.'))
+        .map(str::to_owned)
         .collect()
 }

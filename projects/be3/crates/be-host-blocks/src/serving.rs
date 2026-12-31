@@ -8,7 +8,7 @@ use std::{rc::Rc, sync::Arc};
 use be_host_base::host;
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::blocks::{BlockSubject, BlockValue};
-use be_sdk_api::{EditorInstanceId, ReplicaFrame};
+use be_sdk_api::{EditorInstanceId, KeptStorage, ReplicaFrame};
 use be_sdk_type_guest::editor::{FromEditor, Gesture, ToEditor};
 use uuid::Uuid;
 
@@ -242,6 +242,14 @@ pub trait ServingHost {
         instance: EditorInstanceId,
         on: bool,
         deliver: Box<dyn FnOnce(Result<(), String>)>,
+    );
+    /// Whether what this device holds stays kept, for the editor `instance`, asking a browser that
+    /// may delete it not to first if `ask`.
+    fn keep_storage(
+        &self,
+        instance: EditorInstanceId,
+        ask: bool,
+        deliver: Box<dyn FnOnce(Result<KeptStorage, String>)>,
     );
     /// Reads the staged data of `app_id`, the editor `instance`'s app (be-host-staged's
     /// `read_data`): its listing for no `path`, else the file `path` among its files,

@@ -7,14 +7,8 @@ use super::*;
 #[test]
 fn a_local_accounts_block_menus_offer_no_share() {
     let mut host = HostTest::start(Options::default());
-    files_does(&mut host, "host-menu");
-    host.click("#host.menu.accounts");
-    host.click("Button \"Add account\"");
-    host.click("#account.local");
-    host.click("#account.name");
-    host.type_text("Ada");
-    host.click("#account.confirm");
-    host.click("Button \"Personal\"");
+    ways_to_an_account(&mut host);
+    host.click("#welcome.device");
     host.wait("TreeItem \"My files\"");
     assert!(
         !host.tree().contains("Shared with me"),

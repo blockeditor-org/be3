@@ -17,10 +17,9 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
 
     let mut host = Host::start(settings, SIZE)?;
     host.add_account(server, &server.url)?;
-    host.recover(&phrase)?;
     let before = host.begins()?;
     let started = Instant::now();
-    host.click("Button \"Personal\"")?;
+    host.recover(&phrase)?;
     host.within(LONG, &["wait", "Pane \"Files\""])?;
     host.measured("fresh, files", started, Some(started.elapsed()), before)?;
     host.close()

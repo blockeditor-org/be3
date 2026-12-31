@@ -1269,6 +1269,9 @@ struct HostServicesImportBlocksArgs
   1 parent
   2 kind
 
+struct HostServicesKeepStorageArgs
+  1 ask
+
 struct HostServicesListAccessArgs
   1 block
 
@@ -2970,6 +2973,7 @@ interface host_services
   30 list_data
   31 read_data
   32 step_changes
+  33 keep_storage
 
 interface input
   1 retired input_devices_watch.new

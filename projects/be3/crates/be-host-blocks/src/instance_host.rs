@@ -5,7 +5,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use be_host_stack::Device;
-use be_sdk_api::{BlockCommand, EditorInstanceId};
+use be_sdk_api::{BlockCommand, EditorInstanceId, KeptStorage};
 use uuid::Uuid;
 
 use std::sync::Arc;
@@ -268,6 +268,16 @@ impl ServingHost for InstanceHost {
         deliver: Box<dyn FnOnce(Result<(), String>)>,
     ) {
         self.services.set_push_device(instance, on, deliver);
+    }
+
+    /// Asked of the root, whose host is the one a browser keeps the storage of.
+    fn keep_storage(
+        &self,
+        instance: EditorInstanceId,
+        ask: bool,
+        deliver: Box<dyn FnOnce(Result<KeptStorage, String>)>,
+    ) {
+        self.services.keep_storage(instance, ask, deliver);
     }
 
     /// Asked of the root, which opens it as an app's link: why it could not reaches the person

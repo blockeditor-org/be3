@@ -56,19 +56,17 @@ fn a_server_of_another_build_is_said_with_the_update_to_get() {
     assert_eq!(host.run(&["opened"]), format!("{PAGE}\n{PAGE}\n"));
 
     // Adding an account there says so too, in a window of either width.
-    files_does(&mut host, "host-menu");
-    host.click("#host.menu.accounts");
-    host.click("Button \"Add account\"");
-    host.click("#account.default");
-    host.click("#account.confirm");
+    ways_to_an_account(&mut host);
+    host.click("#welcome.sign-in");
     host.wait("Button \"Get the update\"");
-    host.crop("Dialog \"Connect to server\"");
+    host.crop("#root");
     host.snapshot("a_server_of_another_build_takes_no_account_and_offers_the_update");
     host.run(&["resize", "390x760"]);
-    host.crop("Dialog \"Connect to server\"");
+    host.crop("#root");
     host.snapshot("a_server_of_another_build_takes_no_account_in_a_narrow_window");
     host.run(&["resize", "1100x720"]);
-    host.click("#account.cancel");
+    host.run(&["back"]);
+    host.run(&["back"]);
     host.click("#account.open.Dev");
     host.wait("#file-tree.filter");
 

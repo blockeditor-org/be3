@@ -46,10 +46,8 @@ fn what_a_device_lacks_is_said_in_its_place_while_the_server_runs_another_build(
     phone.click("Button \"Personal\"");
     phone.wait("TreeItem \"Garden\"");
 
-    files_does(&mut phone, "host-menu");
-    phone.click("#host.menu.accounts");
-    phone.click("Button \"Add account\"");
-    phone.click("#account.custom");
+    ways_to_an_account(&mut phone);
+    phone.click("#welcome.sign-in");
     phone.click("#account.server");
     phone.type_text(&server.url());
     phone.key("Enter");
