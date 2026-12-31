@@ -1,6 +1,6 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 
-use super::{DockState, Entry, GroupId, Leaf, LeafId, Node, SplitId, SurfaceId};
+use super::{DockState, Entry, GroupId, Leaf, LeafId, Node, SplitId, SurfaceId, TabId};
 
 /// The ids of a state's parts by those of the one it follows, each given once.
 struct Ids {
@@ -82,8 +82,13 @@ impl DockState {
         };
         next.invalidate();
         next.fullscreen = held.fullscreen().filter(|tab| next.contains(*tab));
+        let recent = held.recent.iter();
+        next.recent = recent.filter_map(|tab| next.now_of(held, *tab)).collect();
+        let mut seen = HashSet::default();
+        next.recent.retain(|tab| seen.insert(*tab));
         next.show_before_closed(held);
-        let focused = held.focused_tab().and_then(|tab| next.find(tab));
+        let focused = held.focused_tab();
+        let focused = focused.and_then(|tab| next.find(next.now_of(held, tab)?));
         if let Some(found) = focused {
             next.set_active_index(found.leaf, found.index);
             next.reveal(found.leaf);
@@ -98,21 +103,40 @@ impl DockState {
         next
     }
 
-    /// Has each pane whose shown tab was closed since `held` show the one shown before that, unless
-    /// what it shows is new.
+    /// The tab here that `tab` of `held` is: itself, or, as a dock joined in a tab goes or comes,
+    /// that tab for one of the dock, and the one the dock shows for that tab.
+    fn now_of(&self, held: &DockState, tab: TabId) -> Option<TabId> {
+        if self.contains(tab) {
+            return Some(tab);
+        }
+        let mut groups = held.joined_groups().into_iter();
+        let host = groups.find(|(group, host)| {
+            self.contains(*host) && held.group_tabs(*group).contains(&tab)
+        });
+        match host {
+            Some((_, host)) => Some(host),
+            None => self.shown_tab(Entry::Group(self.hosted_by(tab)?)),
+        }
+    }
+
+    /// Has each pane that showed what was closed since `held` show what was shown before that,
+    /// unless what it shows is new.
     fn show_before_closed(&mut self, held: &DockState) {
-        let recent = held.recent_tabs();
-        let shown = |state: &DockState, pane| {
-            let entry = state.active_entry(pane)?;
-            state.shown_tab(entry)
+        let mut stay = HashSet::default();
+        let tabs = |state: &DockState, pane| {
+            let entry = state.active_entry(pane);
+            entry.map_or_else(Vec::new, |entry| state.entry_tabs(entry))
         };
+        stay.extend(held.all_tabs().iter().filter_map(|tab| self.now_of(held, *tab)));
+        let recent = self.recent.clone();
         let panes: Vec<LeafId> = self.panes().into_iter().map(|pane| pane.id).collect();
         for pane in panes {
-            let closed = shown(held, pane).is_some_and(|tab| !self.contains(tab));
-            if !closed || shown(self, pane).is_none_or(|tab| !held.contains(tab)) {
-                continue;
+            let shown = tabs(held, pane);
+            let mut kept = shown.iter().filter_map(|tab| self.now_of(held, *tab));
+            let closed = !shown.is_empty() && kept.next().is_none();
+            if closed && tabs(self, pane).iter().any(|tab| stay.contains(tab)) {
+                self.show_last_of(pane, &recent);
             }
-            self.show_last_of(pane, &recent);
         }
     }
 

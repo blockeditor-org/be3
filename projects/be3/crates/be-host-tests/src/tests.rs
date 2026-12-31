@@ -1114,7 +1114,9 @@ fn files_arranged(host: &mut HostTest, how: &str) {
 
 /// The row of the files' View menu, which this opens, that lists them as `how` says.
 fn files_view(host: &mut HostTest, how: &str) -> String {
-    host.wait("#file-tree.filter");
+    // The sidebar lists them as rows alone.
+    host.wait("#dock.editors.pin.child.file-tree.new");
+    host.run(&["settle"]);
     let FilesBar { id, within } = files_bar(host);
     host.click(&format!("{id}.menu"));
     host.click(&format!("{id}.menu.file-tree.view"));

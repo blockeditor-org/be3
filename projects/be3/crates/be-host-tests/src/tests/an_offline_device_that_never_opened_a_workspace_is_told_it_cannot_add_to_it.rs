@@ -15,7 +15,6 @@ fn an_offline_device_that_never_opened_a_workspace_is_told_it_cannot_add_to_it()
     laptop.key("Enter");
     laptop.synced();
     phone.wait("TreeItem \"Plans\"");
-    phone.synced();
     phone.offline();
     let menu = row_menu(&mut phone, "Plans");
     phone.click(&menu);

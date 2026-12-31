@@ -861,12 +861,23 @@ pub fn own_edit(
     let gone = gone.filter(|id| !kept.contains(id)).cloned().collect::<Vec<_>>();
     let held_as: HashMap<&DockNodeId, &DockTreeNode> =
         held.iter().map(|node| (&node.id, node)).collect();
+    // Whether nothing of what the node was is left: not a group its last tab came out of.
+    let closed = |id: &DockNodeId| {
+        let left = held.iter().filter(|node| {
+            matches!(node.kind, DockNodeKind::Tab(_)) && kept.contains(&node.id)
+        });
+        let parent = |node: &&DockTreeNode| held_as.get(&node.parent.as_ref()?.id).copied();
+        gone.contains(id)
+            && !left.into_iter().any(|node| {
+                std::iter::successors(Some(node), parent).any(|around| around.id == *id)
+            })
+    };
     for node in &mut put {
         // Which tab shows once the one shown is closed is for the one who shows the dock to say: it
         // knows what was shown before.
         if let DockNodeKind::Stack(stack) = &mut node.kind
             && let Some(DockNodeKind::Stack(before)) = held_as.get(&node.id).map(|held| &held.kind)
-            && before.active.as_ref().is_some_and(|tab| gone.contains(tab))
+            && before.active.as_ref().is_some_and(closed)
             && stack.active.as_ref().is_some_and(|tab| held_as.contains_key(tab))
         {
             stack.active = None;

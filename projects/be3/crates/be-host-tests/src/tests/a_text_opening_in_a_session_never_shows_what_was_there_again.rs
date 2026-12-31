@@ -16,9 +16,11 @@ fn a_text_opening_in_a_session_never_shows_what_was_there_again() {
     add_to_my_files(&mut host, "Text");
     host.wait("Tab \"Text\" selected");
     host.click("Button \"Close tab\" #dock.tab.2/");
-    let search = "Label value=\"Search My files\"";
+    let search = "SearchInput \"Search My files\"";
     host.wait(search);
-    let (left, top, width, height) = host.place(search);
+    // Its right edge, where an empty text has nothing.
+    let (x, y, across, _) = host.place(search);
+    let (left, top, width, height) = (x + across - 12.0, y + 10.0, 20.0, 20.0);
 
     host.run(&["settle"]);
     host.run(&["step", "on"]);
