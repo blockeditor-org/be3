@@ -3380,6 +3380,7 @@ dependencies = [
  "be-server",
  "be-tool-cli",
  "be-type-bundle",
+ "be-type-database",
  "be-type-image",
  "be-type-text",
  "be-type-workspace",

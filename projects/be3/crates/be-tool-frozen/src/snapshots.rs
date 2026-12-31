@@ -51,7 +51,20 @@ pub struct Snapshot {
     pub party: &'static str,
     /// The code of a link that shares `recipes` with every member.
     pub share_code: &'static str,
+    /// None in a snapshot older than tables were frozen.
+    pub tables: Option<Tables>,
     pub usage: Usage,
+}
+
+/// The tables (`tables.rs`), and what they name.
+#[derive(Debug)]
+pub struct Tables {
+    pub folder: &'static str,
+    pub people: &'static str,
+    pub tasks: &'static str,
+    pub page: &'static str,
+    /// Those of `tables::VIEWS`, in that order.
+    pub views: [&'static str; 4],
 }
 
 /// The storage accounting a snapshot holds, as the server counted it when the snapshot was taken.

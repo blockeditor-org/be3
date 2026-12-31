@@ -18,6 +18,7 @@ use be_server::{
     ServerConfig,
     backup::{self, BackupKey, Directory},
 };
+use be_type_database::{DatabaseContent, DatabaseViewContent};
 use be_type_image::{ImageContent, ImageHeader};
 use be_type_text::{TextBlock, TextContent, TextIndentation, TextLanguage};
 use be_type_workspace::{FileContent, FileHeader, FolderContent, WorkspaceContent};
@@ -26,7 +27,8 @@ use uuid::Uuid;
 
 use crate::{
     scene,
-    snapshots::{Snapshot, Usage},
+    snapshots::{Snapshot, Tables, Usage},
+    tables,
 };
 
 const CLIENT: u64 = 0x6672_6f7a_656e;
@@ -276,6 +278,43 @@ async fn fill_workspace(
         .published()
         .ok_or("a save was rejected")?;
     Ok(())
+}
+
+/// Makes the tables (`tables.rs`), one with a cell that links to `linked`, and the views of it, in a
+/// folder of their own.
+async fn write_tables(peer: &Peer<MemoryStore>, linked: Uuid) -> Result<Tables, String> {
+    let (root, name) = (BlockParent::Root, tables::TABLES);
+    let within = folder(peer, root, name, FolderContent::CONTENT_TYPE, None).await?;
+    let people = blob(peer, within, &DatabaseContent::new(&tables::people())).await?;
+    let tasks = peer
+        .create::<DatabaseContent>(BlockParent::Block(within))
+        .await
+        .map_err(text)?;
+    let page = text_block(peer, tasks, tables::PAGE).await?;
+    let named = tables::Named {
+        people,
+        page,
+        text: linked,
+    };
+    peer.save(tasks, &tables::saved_tasks(named), None)
+        .await
+        .map_err(text)?
+        .published()
+        .ok_or("a save was rejected")?;
+    let mut views = [Uuid::nil(); 4];
+    for (view, kind) in views.iter_mut().zip(tables::VIEWS) {
+        let content = DatabaseViewContent::new(&tables::view(kind, tasks, named));
+        *view = blob(peer, within, &content).await?;
+    }
+    let children: Vec<Uuid> = [people, tasks].into_iter().chain(views).collect();
+    fill(peer, within, &children).await?;
+    Ok(Tables {
+        folder: kept(within),
+        people: kept(people),
+        tasks: kept(tasks),
+        page: kept(page),
+        views: views.map(kept),
+    })
 }
 
 /// Leaves in `device` what a device of `owner`'s keeps that wrote a note in `team` and, once it had no
@@ -973,6 +1012,7 @@ async fn write_scene(
         )
         .await
         .map_err(text)?;
+    let tables = Box::pin(write_tables(&owner, shopping)).await?;
     let held = storage(&owner).await?;
     let size = |block: Uuid| {
         let owner = &owner;
@@ -1032,6 +1072,7 @@ async fn write_scene(
         recipes: kept(recipes),
         party: kept(party),
         share_code: kept(share_code),
+        tables: Some(tables),
         usage,
     })
 }

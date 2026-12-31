@@ -9,7 +9,7 @@
 //! folder's owner and that they shared with the editor by the folder's log, muted there and with a note in it offered to that contact, a note shared by a link, another
 //! that the contact opened by a link and then took over, a
 //! pending contact link, and that contact's change of recovery phrase), an object the owner uploaded that no block holds yet, and two
-//! invite codes that each make one account, one already used. Beside the server's is what a device of
+//! invite codes that each make one account, one already used, and the tables (`tables.rs`). Beside the server's is what a device of
 //! the owner's keeps (its refs database and objects), which has work that waits to be sent: a note
 //! made, one edited, named and moved, and entries in its log. Beside that is all a local account has,
 //! which no server holds: a workspace with a folder in it, and there a note saved twice, named and

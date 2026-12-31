@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use be_block_client::ask;
 use be_block_client::{Connection, RefsDb, contacts, share_links};
+use be_block_content::be_block_model::List;
 use be_block_content::{Along, MY_FILES, NAME};
 use be_block_graph::BlockParent;
 use be_block_keys::{InviteCode, RecoveryPhrase};
@@ -10,11 +11,14 @@ use be_block_store::FileStore;
 use be_server::backup::{self, BackupKey, Directory};
 use be_server::store::codes::{CodePurpose, CodeRequest};
 use be_tool_cli::session;
+use be_type_database::{Database, DatabaseContent, DatabaseViewContent};
 use be_type_image::ImageContent;
 use be_type_text::{TextBlock, TextContent, TextIndentation, TextLanguage};
 use be_type_workspace::{FileContent, FolderContent, WorkspaceContent};
 
 use super::*;
+use crate::snapshots::Tables;
+use crate::tables;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn every_snapshot_of_a_servers_data_still_serves_what_it_held() {
@@ -178,6 +182,42 @@ pub(super) async fn check(snapshot: &Snapshot, files: &[u8]) {
     Box::pin(check_local(snapshot, &unpacked)).await;
 }
 
+/// The tables, which take an edit too.
+async fn check_tables(snapshot: &Snapshot, held: &Tables, owner: &Peer<MemoryStore>) {
+    let name = snapshot.name;
+    let (people, tasks) = (id(held.people), id(held.tasks));
+    let named = tables::Named {
+        people,
+        page: id(held.page),
+        text: id(snapshot.shopping),
+    };
+    let folder: FolderContent = owner.open(id(held.folder)).await.unwrap().unwrap();
+    let views = held.views.map(id);
+    let children: Vec<Uuid> = [people, tasks].into_iter().chain(views).collect();
+    assert_eq!(folder.root().blocks(), children);
+
+    let content: DatabaseContent = owner.open(people).await.unwrap().unwrap();
+    assert_eq!(content.root(), tables::people(), "{name}");
+    let content: DatabaseContent = owner.open(tasks).await.unwrap().unwrap();
+    assert_eq!(content.root(), tables::tasks(named), "{name}");
+    assert_eq!(text(owner, held.page).await, tables::PAGE);
+    for (view, kind) in views.into_iter().zip(tables::VIEWS) {
+        let content: DatabaseViewContent = owner.open(view).await.unwrap().unwrap();
+        assert_eq!(content.root(), tables::view(kind, tasks, named), "{name}");
+    }
+
+    let head = owner.summary(tasks).await.unwrap().head;
+    let mut edited = content;
+    let first = edited.root().rows[0].id;
+    edited.apply(&Database::remove_row(first));
+    let saved = owner.save(tasks, &edited, head).await.unwrap();
+    assert!(saved.published().is_some());
+    let content: DatabaseContent = owner.open(tasks).await.unwrap().unwrap();
+    let mut left = tables::tasks(named);
+    left.rows = List::with_ids((left.rows.iter().skip(1)).map(|row| (row.id, row.value.clone())));
+    assert_eq!(content.root(), left, "{name}: a table takes no edit");
+}
+
 /// What the server held, its device and its backup.
 async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
     let name = snapshot.name;
@@ -310,6 +350,10 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
     assert_eq!(TextBlock::text(&program), scene::PROGRAM);
     assert_eq!(program.root().language, TextLanguage::of("rs"));
     assert_eq!(program.root().indentation, Some(TextIndentation::Tabs));
+
+    if let Some(tables) = &snapshot.tables {
+        Box::pin(check_tables(snapshot, tables, &owner)).await;
+    }
 
     let archive: FolderContent = owner.open(id(snapshot.archive)).await.unwrap().unwrap();
     assert_eq!(archive.root().blocks(), [id(snapshot.long)]);
