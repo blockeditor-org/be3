@@ -72,6 +72,10 @@ Each fails a whole `./scripts/verify` when it flakes.
   three times in December 2026 after 60 s with "never reached failed", each time in a run of many
   crates' suites, the last two with "listings loading: false, listings failed: 1" in what the stack said. It
   passed 4 of 4 alone. Seen, not explained. Done when: why the listing never failed is found.
+- **`what_is_refused_as_the_stack_stops_is_told`** (be-host-stack) fails about 1 of 10 runs on a
+  busy machine with "left: 0, right: 1". The worker then refuses the change before the test stops
+  the stack, so it is answered as any is, to the request the test let go of (`not_done` of worker.rs
+  found the stack running in 22 of 22 failures). Done when: the test has the stack stop first.
 - **`what_a_block_that_left_a_tree_became_is_read_again_when_a_read_of_it_fails`** (be-host-stack)
   failed once in December 2026 after 60 s, in the same kind of run: "the stack never reached knew the
   linked block only exists, still linked", with no command, listing or read waiting ("listings
