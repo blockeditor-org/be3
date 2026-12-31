@@ -229,6 +229,7 @@ mod an_editor_closed_while_its_menu_is_open_takes_the_menu_with_it;
 mod an_editor_without_the_keyboard_that_asks_to_paste_gets_no_clipboard_read;
 mod an_idle_app_stops_at_once_while_memory_is_short;
 mod an_idle_text_steps_the_root_once_a_frame;
+mod an_invitations_contact_link_offers_the_block_it_shares_in_its_place;
 mod an_offline_device_refuses_to_move_a_block_into_a_folder_it_never_opened;
 mod an_offline_device_says_a_block_it_never_opened_is_not_on_it_yet;
 mod an_offline_device_that_never_opened_my_files_is_told_it_cannot_add_to_it;
@@ -506,14 +507,19 @@ fn blue_picture() -> String {
 
 /// The link the open share dialog made (`#share.links.make`), read from its field.
 fn share_link(host: &mut HostTest) -> String {
+    link_shown(host, "#share/")
+}
+
+/// The link of `kind` a dialog shows it made.
+fn link_shown(host: &mut HostTest, kind: &str) -> String {
     host.tree()
         .lines()
         .find_map(|line| {
             let (_, value) = line.split_once("value=\"")?;
             let value = value.split('"').next()?;
-            value.contains("#share/").then(|| value.to_owned())
+            value.contains(kind).then(|| value.to_owned())
         })
-        .expect("the share dialog shows the link it made")
+        .expect("the dialog shows the link it made")
 }
 
 fn opens_the_performance_panel(host: &mut HostTest) {
@@ -1148,15 +1154,7 @@ fn make_contact_link(host: &mut HostTest) -> String {
     host.click("#host.menu.contacts");
     host.click("#host.contacts.new-link");
     host.wait("#host.contacts.link");
-    let link = host
-        .tree()
-        .lines()
-        .find_map(|line| {
-            let (_, value) = line.split_once("value=\"")?;
-            let value = value.split('"').next()?;
-            value.contains("#contact/").then(|| value.to_owned())
-        })
-        .expect("the dialog shows the link it made");
+    let link = link_shown(host, "#contact/");
     host.key("Escape");
     host.pause(500);
     host.gone("Dialog \"Contacts\"");

@@ -34,7 +34,6 @@ import { fetchModule, release } from "./fetch_module.js";
                 },
                 { once: true },
             );
-            const address = location.href;
             // The next start's background, before anything of the program loaded (`background.js`):
             // kept only while the app is light on a dark system or the other way round.
             addEventListener("pagehide", () => {
@@ -217,7 +216,7 @@ import { fetchModule, release } from "./fetch_module.js";
                     },
                     unsubscribe: unsubscribePush,
                     async enable() {
-                        const { address, p256dh, auth, replaced } = await subscribePush(await push_server_key());
+                        const { address, p256dh, auth, replaced } = await subscribePush(push_server_key);
                         try {
                             if (replaced) {
                                 await push_unregister(replaced).catch(() => {});
@@ -268,13 +267,11 @@ import { fetchModule, release } from "./fetch_module.js";
                 openAddress();
                 addEventListener("hashchange", openAddress);
                 // One page holds the files, so the installed app opens a link in the page there is
-                // (`launch_handler`). The launch that opened this page has its link in the address.
-                let own = address;
+                // (`launch_handler`).
                 globalThis.launchQueue?.setConsumer(({ targetURL }) => {
-                    if (targetURL && targetURL !== own) {
+                    if (targetURL) {
                         link_opened(targetURL);
                     }
-                    own = null;
                 });
                 started.resolve();
 

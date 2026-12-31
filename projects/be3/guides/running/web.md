@@ -255,7 +255,8 @@ ours offers to install it. What makes it fit there:
 - *iOS.* "Add to Home Screen" takes the manifest's name, `standalone` and the page's
   `apple-touch-icon`. The page leaves the status bar's style alone, so the bar lies above the page
   and follows light and dark; `black-translucent` would lay it over the page with white text always.
-  Pages get pushes on iOS only once installed so.
+  Pages get pushes on iOS only once installed so. The app has a storage of its own: a person signs in
+  there again, and an account kept in Safari's storage alone does not come along.
 - *Insets.* The page reaches under what covers the screen (`viewport-fit=cover`), and
   beui-platform-web hands the program `env(safe-area-inset-*)` as its `SafeArea`, as Android's
   insets come (`watch_insets`). DevTools' `Emulation.setSafeAreaInsetsOverride` makes some up.
@@ -263,7 +264,11 @@ ours offers to install it. What makes it fit there:
   background: from `background.js` at the start, then from beui-platform-web (`show_appearance`).
 - *Zoom.* `touch-action: none` on the page, and the hidden textarea's 16 px text, below which iOS
   zooms into a field it focuses.
-- *Links.* A link of the page's own (`#invite/`, `#contact/`, `#share/`) opens in the page there is:
+- *Keyboard.* iOS lays it over the page, whatever `interactive-widget` asks: the page is then as high as
+  the visual viewport and has no bottom inset (`fit` in beui-platform-web).
+- *Links.* A link (`#invite/`, `#contact/`, `#share/`) names its server, which on the deployed page is at
+  another address: the page at the server's sends a browser on, with the link, and one at the page's address
+  or at that of the build's server (`default_server`) goes to the root as the server's. It opens in the page there is:
   in the address, now or as it changes, from an app (`open_root_page`), or as the system asks the
   installed app to (`launch_handler`, `launchQueue`: Chromium only), all through `src/web_links.rs`,
   and the root shows its dialog. One tab holds the files, so a second page would only wait. Any

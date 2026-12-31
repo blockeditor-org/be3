@@ -57,7 +57,8 @@ function sameKey(subscription, key) {
 }
 
 // Subscribes this browser to pushes from the server whose VAPID public key is
-// `serverKey` (bytes), asking permission first: call it from a person's gesture.
+// `serverKey()` resolves to (bytes), asking permission first, since Safari lets a page ask
+// only right in a person's gesture: call it from one.
 // Resolves to { address, p256dh, auth, replaced } for the server's `register-endpoint`:
 // `replaced` is the address of a subscription made for another key, which this dropped and
 // the server should forget.
@@ -68,10 +69,11 @@ export async function subscribePush(serverKey) {
     if ((await Notification.requestPermission()) !== "granted") {
         throw new Error("notifications are not allowed for this site");
     }
+    const key = await serverKey();
     const worker = await registration();
     let replaced = null;
     const existing = await worker.pushManager.getSubscription();
-    if (existing && !sameKey(existing, serverKey)) {
+    if (existing && !sameKey(existing, key)) {
         // Another server, or this one with a new key: a subscription cannot be made again
         // under a different key until the old one is gone.
         replaced = existing.endpoint;
@@ -79,7 +81,7 @@ export async function subscribePush(serverKey) {
     }
     const subscription = await worker.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: serverKey,
+        applicationServerKey: key,
     });
     return { ...described(subscription), replaced };
 }

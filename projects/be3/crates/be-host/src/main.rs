@@ -318,6 +318,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         .map_err(|error| beui_host_window::web::NamedError::new("BeSavedData", error))?;
     let options = run_options();
     web_push::install();
+    web_links::read_build();
     let location = web_sys::window()
         .map(|window| window.location())
         .ok_or("no browser window is available")?;

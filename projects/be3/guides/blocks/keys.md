@@ -1664,7 +1664,8 @@ keys the granter verified that way, which every device then seals to.
   contact link and a share link on the block that admits one (`Admits::One`), with one code,
   so the person is sent one link, the contact link. be-host opens it as each opens alone:
   once the contact link is accepted it reads the share link with the same code and offers it
-  as a pasted one, and a contact link that carries none shows nothing. The share dialog
+  in the place of Contacts, also if that was closed meanwhile, and a contact link that carries none
+  shows nothing. The share dialog
   says on such a link's row who used it, or that no one has yet.
 - **In the host**: the Contacts dialog, the share dialog, and the worker's
   `Shared::contacts`, the only keys a share is sealed to.

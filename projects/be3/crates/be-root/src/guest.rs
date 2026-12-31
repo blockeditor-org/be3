@@ -220,9 +220,9 @@ struct Root {
     /// A dialog one of its documents asked for (the accounts' add or remove), opened with the
     /// next frame unless another dialog is open.
     wanted: Rc<RefCell<Option<Asking>>>,
-    /// Whether the host was opened at a link the person was asked nothing of yet: the dialog of
-    /// its kind opens once the stack says what the link offers, or why it doesn't open.
-    opened_link: Rc<Cell<bool>>,
+    /// Whether the stack says something of a link of each kind (`LinkKind`) that no dialog showed
+    /// yet: one the host was opened at, or what an invitation shares.
+    links_unseen: Rc<[Cell<bool>; 2]>,
     /// Whether a sign-in waits for its dialog, which opens once it can: the host's question of
     /// keeping display settings replaced it, or a lock or another dialog kept it from opening.
     resuming: Rc<Cell<bool>>,
@@ -438,8 +438,27 @@ struct Dialog {
     /// Whether it stays open while a request for a secret waits: one that cannot be had again
     /// (an agent's credentials), lost were it dropped.
     holds_while_pending: bool,
-    /// What has the stack forget the link it showed, offered, done or failed, as it closes.
-    forgets: Option<CoreCommand>,
+    /// The kind of links it opens, if it does: as it closes the stack forgets the one it showed,
+    /// offered, done or failed.
+    opens: Option<LinkKind>,
+}
+
+/// The links a dialog of the root's opens, but for an invitation's to an organization.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LinkKind {
+    Contact,
+    Share,
+}
+
+impl LinkKind {
+    /// Whether the stack says what such a link offers, or why it doesn't open.
+    fn says(self, stack: &CoreView) -> bool {
+        let (contacts, shares) = (&stack.contacts, &stack.share_links);
+        match self {
+            Self::Contact => contacts.offered.is_some() || contacts.error.is_some(),
+            Self::Share => shares.offered.is_some() || shares.error.is_some(),
+        }
+    }
 }
 
 /// How the person closed a dialog of the root's from inside it.
@@ -607,7 +626,7 @@ impl Root {
             onboarding_answer: Rc::default(),
             pairing_dismissed: Rc::default(),
             wanted: Rc::default(),
-            opened_link: Rc::default(),
+            links_unseen: Rc::default(),
             resuming: Rc::default(),
             signing_seen: Rc::default(),
             secret: Rc::default(),
@@ -958,7 +977,6 @@ impl Root {
     async fn hear_opened_links(self) {
         while let Ok(links) = host::opened_links().await {
             for link in links {
-                self.opened_link.set(true);
                 ask_core(CoreCommand::OpenLink(link));
             }
         }
@@ -1609,9 +1627,28 @@ impl Root {
         }
     }
 
+    /// Hears what the stack now says of a link, unless its dialog is open and shows it.
+    fn hear_links(&self, stack: &CoreView) {
+        let open = self
+            .dialog
+            .borrow()
+            .as_ref()
+            .and_then(|dialog| dialog.opens);
+        let before = self.core.borrow();
+        for kind in [LinkKind::Contact, LinkKind::Share] {
+            let unseen = &self.links_unseen[kind as usize];
+            if !kind.says(stack) || open == Some(kind) {
+                unseen.set(false);
+            } else if !kind.says(&before.stack) {
+                unseen.set(true);
+            }
+        }
+    }
+
     /// Keeps `view`, what the block stack shows the person, and shows it in its accounts and
     /// its dialog while they show it.
     fn show_core(&self, view: RootView) {
+        self.hear_links(&view.stack);
         *self.core.borrow_mut() = view.clone();
         // An account added here whose workspace shows, or a workspace made or joined here, where
         // the host keeps it in a browser's storage: the browser is asked to keep it. Not at each
@@ -2233,6 +2270,8 @@ impl Root {
                 Some(Asking::AddAccount { resumed: true })
             }
             _ if !locked && self.dialog.borrow().is_none() => wanted.or_else(|| self.link_says()),
+            // What an invitation shares, once its contact link made the contact.
+            _ if !locked && self.invitation_shares() => Some(Asking::ShareLinks),
             _ => None,
         };
         let opening = opening.filter(|_| !holding);
@@ -2286,22 +2325,25 @@ impl Root {
         }
     }
 
-    /// The dialog of the link the host was opened at, once there is something to say of it.
+    /// The dialog of a link opened from outside it, once there is something to say of it.
     fn link_says(&self) -> Option<Asking> {
-        if !self.opened_link.get() {
-            return None;
+        let [contact, share] = &*self.links_unseen;
+        match (contact.get(), share.get()) {
+            (true, _) => Some(Asking::Contacts),
+            (false, true) => Some(Asking::ShareLinks),
+            (false, false) => None,
         }
-        let core = self.core.borrow();
-        let (contacts, shares) = (&core.stack.contacts, &core.stack.share_links);
-        let says = if contacts.offered.is_some() || contacts.error.is_some() {
-            Asking::Contacts
-        } else if shares.offered.is_some() || shares.opened.is_some() || shares.error.is_some() {
-            Asking::ShareLinks
-        } else {
-            return None;
-        };
-        self.opened_link.set(false);
-        Some(says)
+    }
+
+    /// Whether Contacts shows a contact just made whose link shares a block too.
+    fn invitation_shares(&self) -> bool {
+        let dialog = self.dialog.borrow();
+        let contacts = dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.opens == Some(LinkKind::Contact));
+        contacts
+            && self.links_unseen[LinkKind::Share as usize].get()
+            && self.core.borrow().stack.contacts.connected.is_some()
     }
 
     /// Tells its host whether the person kept the display settings of `round`, which it asks
@@ -2320,9 +2362,10 @@ impl Root {
             return;
         };
         dialog.closing.close();
-        if let Some(forget) = dialog.forgets {
-            self.opened_link.set(false);
-            ask_core(forget);
+        match dialog.opens {
+            Some(LinkKind::Contact) => ask_core(CoreCommand::ForgetContactLink),
+            Some(LinkKind::Share) => ask_core(CoreCommand::ForgetShareLink),
+            None => {}
         }
         self.core_shown.set(None);
         self.closing_shown.set(None);
@@ -2368,9 +2411,9 @@ impl Root {
             Asking::Agents => ask_core(CoreCommand::ListAgents),
             _ => {}
         }
-        let forgets = match opening {
-            Asking::Contacts => Some(CoreCommand::ForgetContactLink),
-            Asking::ShareLinks => Some(CoreCommand::ForgetShareLink),
+        let opens = match opening {
+            Asking::Contacts => Some(LinkKind::Contact),
+            Asking::ShareLinks => Some(LinkKind::Share),
             _ => None,
         };
         let secret_shown = Rc::clone(&self.secret_shown);
@@ -2564,8 +2607,11 @@ impl Root {
             receives_secret,
             closing: rings,
             holds_while_pending,
-            forgets,
+            opens,
         });
+        if let Some(kind) = opens {
+            self.links_unseen[kind as usize].set(false);
+        }
         Ok(())
     }
 }

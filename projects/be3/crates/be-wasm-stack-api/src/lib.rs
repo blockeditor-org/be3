@@ -1022,6 +1022,9 @@ pub mod types {
         pub members: MembersArea,
         /// The organization's agents.
         pub agents: AgentsArea,
+        /// Whether a contact's or a share's link the host was opened at waits until an
+        /// organization is open.
+        pub link_waits: bool,
         /// The person's contacts.
         pub contacts: ContactsArea,
         /// Opening a share link.

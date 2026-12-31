@@ -21,4 +21,5 @@ fn painting_of(name: &str, document: beui::native::Document) {
     stepped.snapshot(name);
 }
 
+mod a_link_that_waits_for_an_account_says_so;
 mod an_account_in_a_company_says_its_administrators_can_read_it;

@@ -1321,7 +1321,8 @@ impl StackState {
         self.invitations = invitations::Invitations::default();
         self.agents_open = false;
         self.agent_created = None;
-        self.contacts.close();
+        self.contacts.leave_account();
+        self.share_links.leave_account();
         self.members.close();
         self.keys = keys::KeyState::default();
         self.identity = self.store.identity(&account).unwrap_or_else(|error| {
