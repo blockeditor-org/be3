@@ -10,7 +10,8 @@ Depends on: none at the plan level; see each step.
   decides the layout, never the device. The main pointer decides how high rows are. A finger's press opens a panel as
   a sheet from the bottom, a mouse's as a popover or a centred dialog
   (projects/be3/decisions/beui_anchored_popups_sheet_on_finger_touch.md).
-- New, Search, Move, Rename and a block's menu are each one component, wherever they open from.
+- Move, Rename and a block's menu are each one component, wherever they open from, as New and Search are
+  (projects/be3/guides/apps/host_services.md, Picking a block).
 
 Not part of it: moving a local account's files into an account on a server, and the contents of documents.
 
@@ -71,16 +72,6 @@ block its whole menu, which is how a row without a button for its menu is reache
 
 ## Panels
 
-- **New** names where it adds. A name (optional), a grid of the common kinds and Import a file, then "More kinds" with
-  all of them and a field to find one, games and test kinds grouped. The kinds an update loses carry a small warning
-  triangle, whose name for a screen reader and tooltip say so, and no heading of their own: the light warning here, the
-  strong one, the bar over the document, once it is open. A document opens once made; a folder has its name selected.
-- **Search** (Ctrl+K, the field in the sidebar, the round button on a narrow dock) finds names, then contents below
-  them, never above. A row of filters: everything, then the kinds the person has. Typing also offers up to three kinds
-  whose name has a word starting so, and `New "…"`, which opens New with the name. It replaces the files' own filter
-  and the picker.
-- **As a picker** for an app it lists only what the app takes. Where the app takes something new, it makes and imports
-  it in place, with kinds and templates, as today.
 - **Move** lists every place one may add to as a tree, says where the blocks are now, makes a folder there, and names
   its place on the button. Where the place is seen by people the blocks are not, the button says how many gain access;
   offline it says it can't tell. Dragging says the same beside the pointer.
@@ -98,9 +89,8 @@ block its whole menu, which is how a row without a button for its menu is reache
 1. **The dock's first page stands beside.** Layout above, with today's files as Home and today's folder pages above it.
    The saved state changes shape freely. Tests cross the widths with a page open, a selection and a scroll place.
 2. **Home.** Depends on: step 1.
-3. **A folder's page**, its states, and what becomes unused (the filter in the pane, expandable rows in a page, the path
-   in the tab). Depends on: step 1.
-4. **New and Search**, with the picker's uses. Depends on: step 2.
+3. **A folder's page**, its states, and what becomes unused (the filter in the pane, which Search replaces, expandable
+   rows in a page, the path in the tab). Depends on: step 1.
 5. **Move, Rename, the block's menu, the selection's bar, Undo in toasts.** Depends on: step 3.
 
 The light theme, which kinds' colours were not made for, is looked at with each step: a kind's icon keeps 3:1.
