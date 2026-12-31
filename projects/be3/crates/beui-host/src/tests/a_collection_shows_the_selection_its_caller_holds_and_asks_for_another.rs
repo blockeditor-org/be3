@@ -20,10 +20,7 @@ fn a_collection_shows_the_selection_its_caller_holds_and_asks_for_another() {
                 selected={create_memo(move || held.get())}
                 on_select={move |keys: Vec<usize>| asked.update(|asked| asked.push(keys))}
             >||
-                <CollectionList
-                    keys
-                    entry_test_id={|key: usize| format!("row.{key}")}
-                />
+                <CollectionList keys entry_test_id={|key: usize| format!("row.{key}")} />
             </Collection>
         }
     });

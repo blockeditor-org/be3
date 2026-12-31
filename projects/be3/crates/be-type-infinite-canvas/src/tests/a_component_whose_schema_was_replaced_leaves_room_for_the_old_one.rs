@@ -49,8 +49,12 @@ fn a_component_whose_schema_was_replaced_leaves_room_for_the_old_one() {
     };
     assert_eq!(schemas(&entity), [new, link], "it stays where it was");
     let mut replaced = component(new, "first");
-    replaced.values.insert(link, DatabaseValue::Block(new).into());
-    replaced.values.insert(other, DatabaseValue::Block(link).into());
+    replaced
+        .values
+        .insert(link, DatabaseValue::Block(new).into());
+    replaced
+        .values
+        .insert(other, DatabaseValue::Block(link).into());
     assert_eq!(entity.components[0], replaced);
 
     entity.components.push(component(old, "again"));

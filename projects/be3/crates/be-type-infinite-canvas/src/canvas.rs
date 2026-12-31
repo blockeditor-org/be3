@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_block_model::{
-    Anchor, BlockRef, Bounds, Change, Document, Edit, Grid, Item, List, Map, Misread, Model, ObjectId, Place, Placed, RichText, Series, marks::Rich,
+    Anchor, BlockRef, Bounds, Change, Document, Edit, Grid, Item, List, Map, Misread, Model,
+    ObjectId, Place, Placed, RichText, Series, marks::Rich,
 };
 use be_wasm_schema::Schema;
 use uuid::Uuid;

@@ -34,7 +34,11 @@ where
     let size = RowSize::here();
     let about = RowSize::about(size, item_size);
     view! {
-        <unstyled::CollectionTree keys depth on_expand={on_expand}>|rows: CollectionEntriesHandle<K>| {
+        <unstyled::CollectionTree
+            keys
+            depth
+            on_expand={on_expand}
+        >|rows: CollectionEntriesHandle<K>| {
             let row = RenderFn::new(move |key: Prop<K>| view! {
                 <Row key entry_test_id size={size} header={Some(header)} content={Some(content)} />
             });

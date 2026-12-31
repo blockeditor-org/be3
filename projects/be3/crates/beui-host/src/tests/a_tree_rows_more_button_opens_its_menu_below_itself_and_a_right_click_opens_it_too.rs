@@ -23,7 +23,8 @@ fn a_tree_rows_more_button_opens_its_menu_below_itself_and_a_right_click_opens_i
                     <unstyled::MenuItem label="Delete" />
                 }))}
             >||
-                <CollectionTree depth={|_| 0}
+                <CollectionTree
+                    depth={|_| 0}
                     keys={vec![0usize, 1]}
                     entry_test_id={|row: usize| format!("tree.{row}")}
                 >|face: CollectionEntryHandle<usize>|

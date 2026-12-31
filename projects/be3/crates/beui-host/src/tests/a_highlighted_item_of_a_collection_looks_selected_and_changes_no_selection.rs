@@ -20,7 +20,8 @@ fn a_highlighted_item_of_a_collection_looks_selected_and_changes_no_selection() 
                 selected={create_memo(move || selection.get())}
                 on_select={selection}
             >||
-                <CollectionTree depth={|_| 0}
+                <CollectionTree
+                    depth={|_| 0}
                     keys={create_signal(vec![0usize, 1, 2])}
                     entry_test_id={|key: usize| format!("tree.{key}")}
                 >|row: CollectionEntryHandle<usize>|

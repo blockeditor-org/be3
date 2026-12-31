@@ -26,7 +26,8 @@ fn tab_comes_back_to_the_selected_item_of_a_collection_not_the_open_one() {
                     <Dynamic value={listed}>|listed: bool| {
                         match listed {
                             false => view! {
-                                <CollectionTree depth={|_| 0}
+                                <CollectionTree
+                                    depth={|_| 0}
                                     keys={keys}
                                     entry_test_id={|key: usize| format!("tree.{key}")}
                                 >|row: CollectionEntryHandle<usize>|
