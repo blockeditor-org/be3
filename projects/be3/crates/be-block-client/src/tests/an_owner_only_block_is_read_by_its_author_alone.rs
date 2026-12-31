@@ -6,7 +6,7 @@ use be_type_text::{TextBlock, TextContent};
 
 /// Key wraps of `block`'s scope keys by anything but an account: a scope above, or the escrow
 /// key.
-fn wrapped_by_keys(harness: &Harness, block: Uuid) -> i64 {
+pub(super) fn wrapped_by_keys(harness: &Harness, block: Uuid) -> i64 {
     harness
         .database()
         .query_row(
