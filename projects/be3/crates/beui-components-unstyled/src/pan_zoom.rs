@@ -465,6 +465,8 @@ pub fn PanZoom(
     #[prop(default = false)] secondary_drags: bool,
     children: Child,
 ) -> NodeId {
+    // Found by the node, as a test looks elsewhere (`Document::api`).
+    ComponentRef::new().fill(camera);
     if let Some(covers) = bleed::use_covers() {
         create_effect(move || camera.covers.set(covers.get()));
     }
