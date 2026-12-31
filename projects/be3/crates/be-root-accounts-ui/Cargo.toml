@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 be-lib-qr = { path = "../be-lib-qr" }
 be-lib-window-system = { path = "../be-lib-window-system" }
+be-sdk-ui = { path = "../be-sdk-ui" }
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 beui = { path = "../beui" }
 
 [target.'cfg(not(beui_html))'.dev-dependencies]

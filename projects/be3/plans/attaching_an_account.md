@@ -122,21 +122,15 @@ needs a connection.
 
 ## Steps
 
-### 3. The page of what will be added, and links
+### 3. Links, history and where files came from
 
-"Attach to an account" in the offline account's settings, and where sharing says that it needs an account. It seals the
-offline account's open edits, keeps on the device that it is being attached (which a restart goes on with) and shows the
-account pages. The account picked or signed in to opens as any does, with its recovery words and unlocking, and shows
-nothing but the page until it is answered. If the page can't be shown yet (offline, still comparing) it says so. It says
-which account is attached to which. Cancel, or a sign-in that fails, opens the offline account again on the file that was
-open, and nothing else has it open meanwhile.
-
-The page shows a `be_block_type_host::attach::Survey`, a row for a file that stays in the offline account in words of its
-own, and what was moved or deleted on one side only. A file of another account's stops it: another account can be chosen,
-or Cancel (moving it over comes with step 5, as it takes a detach to need it). What the server refuses to take as the
-outbox is sent (a file another account made there meanwhile) is set aside as any refused edit is, and has to be discarded
-before attaching again: the page says so and leads to the list. The offline account's scope goes once a survey shows
-nothing more and nothing waits or is set aside. Until then it can be opened, with a sentence that says why it is still there.
+- A link names the offline organization (`#block/<organization>/<block>`): one this account isn't in is looked up in the
+  organization of the document the link is in.
+- History names the offline account's ids: the device tells the account of them, so those say "You".
+- A workspace that arrived says in its details from which account and when.
+- What the page shows says under which workspace each new file goes, whose each file of another account is (it is known:
+  `Arrives::Added`, `Arrives::Shared`, `Arrives::Another`), and which workspace has the name of one there.
+- Share says that it needs an account: it offers to attach there too, as the account's menu does.
 
 ### 4. Download everything, and detach
 

@@ -19,6 +19,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-qr:be-lib-qr",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/be-sdk-ui:be-sdk-ui",
+                "//projects/be3/crates/be-wasm-stack-api:be-wasm-stack-api",
                 "//projects/be3/crates/beui:beui",
             ],
             "examples": {},
@@ -33,6 +35,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-qr:be-lib-qr",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/be-sdk-ui:be-sdk-ui",
+                "//projects/be3/crates/be-wasm-stack-api:be-wasm-stack-api",
                 "//projects/be3/crates/beui:beui",
             ],
             "examples": {},
@@ -47,6 +51,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-qr:be-lib-qr",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/be-sdk-ui:be-sdk-ui",
+                "//projects/be3/crates/be-wasm-stack-api:be-wasm-stack-api",
                 "//projects/be3/crates/beui:beui",
             ],
             "examples": {},
@@ -61,6 +67,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-qr:be-lib-qr",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/be-sdk-ui:be-sdk-ui",
+                "//projects/be3/crates/be-wasm-stack-api:be-wasm-stack-api",
                 "//projects/be3/crates/beui:beui",
             ],
             "examples": {},
@@ -73,6 +81,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-qr:be-lib-qr",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/be-sdk-ui:be-sdk-ui",
+                "//projects/be3/crates/be-wasm-stack-api:be-wasm-stack-api",
                 "//projects/be3/crates/beui:beui",
             ],
             "examples": {},
@@ -87,6 +97,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-qr:be-lib-qr",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/be-sdk-ui:be-sdk-ui",
+                "//projects/be3/crates/be-wasm-stack-api:be-wasm-stack-api",
                 "//projects/be3/crates/beui:beui",
             ],
             "examples": {},
@@ -101,6 +113,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-qr:be-lib-qr",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/be-sdk-ui:be-sdk-ui",
+                "//projects/be3/crates/be-wasm-stack-api:be-wasm-stack-api",
                 "//projects/be3/crates/beui:beui",
             ],
             "examples": {},
@@ -113,6 +127,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-qr:be-lib-qr",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/be-sdk-ui:be-sdk-ui",
+                "//projects/be3/crates/be-wasm-stack-api:be-wasm-stack-api",
                 "//projects/be3/crates/beui:beui",
             ],
             "examples": {},
@@ -125,6 +141,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-qr:be-lib-qr",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/be-sdk-ui:be-sdk-ui",
+                "//projects/be3/crates/be-wasm-stack-api:be-wasm-stack-api",
                 "//projects/be3/crates/beui:beui",
             ],
             "examples": {},
@@ -139,6 +157,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-qr:be-lib-qr",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/be-sdk-ui:be-sdk-ui",
+                "//projects/be3/crates/be-wasm-stack-api:be-wasm-stack-api",
                 "//projects/be3/crates/beui:beui",
             ],
             "examples": {},
