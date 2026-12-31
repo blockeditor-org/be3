@@ -47,7 +47,7 @@ use beui_view::types::{Area, Claim, SoftKeyboard};
 
 use crate::drag_on::{DragOn, WORD_CLICKS};
 use crate::text_menu::copied_lately;
-use crate::{Carried, DragSource};
+use crate::{Carried, DragSource, Status};
 use beui_view::types::input::MULTI_CLICK_DELAY;
 use beui_view::types::{CursorIcon, ImeEvent, ImeText, Key, KeyPhase, KeyPress, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2};
@@ -2174,6 +2174,9 @@ pub fn TextArea(
         <List @node_ref=&whole spacing=0.0>
             {find.map(|bar| bar.call())}
             <ListItem grow=1.0>{built}</ListItem>
+            <Show value={focused}>
+                <Status said={state.said()} />
+            </Show>
         </List>
     }
 }

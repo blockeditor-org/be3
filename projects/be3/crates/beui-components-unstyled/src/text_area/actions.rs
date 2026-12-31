@@ -45,7 +45,9 @@ pub(super) fn register(
         ),
     ] {
         Action::new(id, label, move || {
-            edit(state, EditorCommand::MoveLines(direction))
+            state.move_by_keys(EditorCommand::MoveLines(direction));
+            state.set_caret_handle(false);
+            state.reveal_cursor();
         })
         .glyph(glyph)
         .shortcut(Chord::key(key).alt().shift())

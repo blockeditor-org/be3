@@ -112,7 +112,9 @@ pub(super) struct Grabbed {
 /// The item whose marker was grabbed.
 pub(super) fn grab(cx: Context, press: PointerPress) -> Option<Grabbed> {
     let modified = press.modifiers.shift || press.modifiers.alt || press.modifiers.ctrl;
-    if cx.locked.get_untracked() || modified {
+    // A caret's or a selection's handle may hang over a marker.
+    let on_handle = cx.state.grab().is_some();
+    if cx.locked.get_untracked() || modified || on_handle {
         return None;
     }
     let from = cx.grabbed.get();
@@ -210,7 +212,8 @@ pub(super) fn ItemCopy(
 /// the item stood and the pointer went sideways since.
 fn landing(cx: Context, lifted: Lifted, at: Pos2) -> Option<Landing> {
     let area = cx.node_rect(&cx.viewport)?;
-    if at.y < 0.0 || at.y > area.height() / cx.scale() {
+    let shown = 0.0..=area.height() / cx.scale();
+    if !shown.contains(&at.y) {
         return None;
     }
     let item = item_at(cx.state, lifted.item)?;
@@ -236,13 +239,11 @@ fn landing(cx: Context, lifted: Lifted, at: Pos2) -> Option<Landing> {
         .reduce(|one, other| one.union(other));
     let gaps = edges.chain([(after, end)]).filter_map(|(line, y)| {
         let gap = cx.state.with_core_mut(|core| core.list_gap(&item, line))?;
-        let away = match own
-            .filter(|own| gap.line == item.lines.start && (own.min.y..own.max.y).contains(&at.y))
-        {
-            Some(_) => 0.0,
-            None => (y - at.y).abs(),
-        };
-        Some((away, y, gap))
+        let within = |own: &Rect| (own.min.y..own.max.y).contains(&at.y);
+        match gap.line == item.lines.start && own.as_ref().is_some_and(within) {
+            true => Some((0.0, y, gap)),
+            false => shown.contains(&y).then(|| ((y - at.y).abs(), y, gap)),
+        }
     });
     let (_, y, gap) = gaps.min_by(|a, b| a.0.total_cmp(&b.0))?;
     let steps = ((at.x - lifted.from.x) / cx.indent()).round() as isize;
