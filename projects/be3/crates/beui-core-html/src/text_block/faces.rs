@@ -66,7 +66,9 @@ pub(super) fn width(text: &str, font: FontId) -> Option<f32> {
                 .map(|ch| {
                     let (face, glyph) =
                         glyph(faces, font.family, ch).unwrap_or((primary, GlyphId::NOTDEF));
-                    let advance = face.advances[font.weight as usize].advance_width(glyph).unwrap_or(0.0);
+                    let advance = face.advances[font.weight as usize]
+                        .advance_width(glyph)
+                        .unwrap_or(0.0);
                     advance * font.size / face.units_per_em
                 })
                 .sum(),

@@ -165,11 +165,11 @@ pub(crate) fn MoveTable(table: Memo<Table>, shown: Memo<usize>, steps: Steps) ->
             </List>
             <List direction=Direction::Horizontal spacing=Space::Xs2>
                 <ListItem length=NUMBER_WIDTH>
-                    <Text size=TextSize::Sm color={muted}>"#"</Text>
+                    <Text size=TextSize::Detail color={muted}>"#"</Text>
                 </ListItem>
                 <ForEach value={columns}>|name: String|
                     <ListItem grow=1.0>
-                        <Text overflow=Overflow::Ellipsis size=TextSize::Sm color={muted}>
+                        <Text overflow=Overflow::Ellipsis size=TextSize::Detail color={muted}>
                             {name}
                         </Text>
                     </ListItem>
@@ -223,7 +223,7 @@ fn MoveRow(rows: Memo<Vec<Row>>, index: ReadSignal<usize>) -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs2>
             <ListItem length=NUMBER_WIDTH>
-                <Text size=TextSize::Sm color={muted}>{number}</Text>
+                <Text size=TextSize::Detail color={muted}>{number}</Text>
             </ListItem>
             <ForEach value={cells}>|cell: Option<usize>, column: ReadSignal<usize>|
                 <ListItem grow=1.0>
@@ -269,11 +269,11 @@ fn Result(table: Memo<Table>) -> NodeId {
     view! {
         <List spacing=Space::Xs2 align=Align::Center @test_id={"game.result"}>
             <Show value={move || score.with(|score| !score.is_empty())}>
-                <Text size=TextSize::Lg weight=Weight::Bold color={text} align=TextAlign::Center>
+                <Text size=TextSize::Name weight=Weight::Bold color={text} align=TextAlign::Center>
                     {score}
                 </Text>
             </Show>
-            <Text size=TextSize::Sm color={muted} align=TextAlign::Center>{description}</Text>
+            <Text size=TextSize::Detail color={muted} align=TextAlign::Center>{description}</Text>
         </List>
     }
 }

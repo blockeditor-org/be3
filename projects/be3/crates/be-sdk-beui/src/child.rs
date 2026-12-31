@@ -479,13 +479,13 @@ fn PreviewLabel(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
         <Frame
             fill=ColorRole::Surface
             border={Border::new(ColorRole::Border)}
-            radius=Radius::Md
+            radius=Radius::Card
             padding=Space::Lg
             align=Align2::CENTER
         >
             <List spacing=Space::Md align=Align::Center>
                 <Show value={move || glyph.with(Option::is_some)}>
-                    <Text size=TextSize::Xl color=TextColor::Muted align=beui::TextAlign::Center>
+                    <Text size=TextSize::Title color=TextColor::Muted align=beui::TextAlign::Center>
                         <Icon glyph={glyph} />
                     </Text>
                 </Show>

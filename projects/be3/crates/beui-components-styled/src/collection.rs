@@ -117,7 +117,7 @@ where
 fn RenameField(height: Prop<Size>, padding: Space) -> NodeId {
     view! {
         <unstyled::CollectionEntryRename
-            geometry={text_area_geometry(TextSize::Base, Padding::horizontal(padding))}
+            geometry={text_area_geometry(TextSize::Body, Padding::horizontal(padding))}
             text={|row: TextRowHandle| view! {
                 <FieldText row />
             }}
@@ -127,7 +127,7 @@ fn RenameField(height: Prop<Size>, padding: Space) -> NodeId {
                         height={height}
                         fill=ColorRole::Control
                         border={Border::new(ColorRole::Accent).width(OUTLINE_WIDTH)}
-                        radius=Radius::Sm
+                        radius=Radius::Row
                     >
                         <List
                             direction=Direction::Horizontal
@@ -226,12 +226,12 @@ fn MenuButtonFace(handle: ButtonHandle) -> NodeId {
         (extent, extent)
     });
     let glyph = create_memo(move || match size.get() {
-        TreeSize::Compact => TextSize::Xs,
-        TreeSize::Comfortable => TextSize::Lg,
+        TreeSize::Compact => TextSize::Small,
+        TreeSize::Comfortable => TextSize::Name,
     });
     view! {
         <Tooltip label={tooltip}>
-            <Frame width={width} height={height} fill={fill} focus={focused} radius=Radius::Sm>
+            <Frame width={width} height={height} fill={fill} focus={focused} radius=Radius::Inner>
                 <Text size={glyph} color={color} align=TextAlign::Center>
                     <Icon glyph=ICON_ELLIPSIS />
                 </Text>

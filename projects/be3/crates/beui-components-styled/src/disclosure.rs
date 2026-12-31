@@ -26,7 +26,7 @@ pub fn Disclosure(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::DisclosureApi>,
     title: Prop<String>,
     #[prop(default = String::new())] detail: Prop<String>,
-    #[prop(default = TextSize::Lg)] size: TextSize,
+    #[prop(default = TextSize::Name)] size: TextSize,
     open: Binding<bool>,
     children: Child,
 ) -> NodeId {
@@ -69,7 +69,7 @@ fn DisclosureHeader(
             fill={move || header_fill(hovered.get())}
             focus={focused}
             focus_offset=Stroke::Focus
-            radius=Radius::Md
+            radius=Radius::Row
             height={use_tap_height()}
             align={Align2::new(Align::Stretch, Align::Center)}
             padding={Padding::symmetric(PADDING_HORIZONTAL, PADDING_VERTICAL)}
@@ -82,7 +82,7 @@ fn DisclosureHeader(
                             <ListItem grow=1.0>
                                 <Text
                                     overflow=Overflow::Ellipsis
-                                    size=TextSize::Sm
+                                    size=TextSize::Detail
                                     color=TextColor::Muted
                                     align=TextAlign::Start
                                 >
@@ -92,7 +92,7 @@ fn DisclosureHeader(
                         </Show>
                     </List>
                 </ListItem>
-                <Text size=TextSize::Sm color={marker_color} align=TextAlign::Center>
+                <Text size=TextSize::Small color={marker_color} align=TextAlign::Center>
                     <Icon glyph={marker_glyph} />
                 </Text>
             </List>

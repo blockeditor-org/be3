@@ -332,7 +332,7 @@ pub(crate) fn EventLine(
             <Pressable
                 label={title}
                 role=ButtonRole::Primary
-                radius=Radius::Xs
+                radius=Radius::Inner
                 padding=LINE_PADDING
                 @test_id={format!("database-view.calendar.event.{row}")}
                 on_click={open}

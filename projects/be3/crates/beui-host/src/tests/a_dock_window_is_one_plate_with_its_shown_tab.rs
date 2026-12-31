@@ -12,7 +12,7 @@ fn a_dock_window_is_one_plate_with_its_shown_tab() {
     let _root = crate::reactive::RootScope::new();
     let (document, dock) = windowed_dock(None);
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
-    let edge = styled::Theme::DARK.window_edge;
+    let edge = styled::Theme::DARK.edge;
     let lined = |output: &crate::native::FrameOutput| {
         let line = |shape: &Shape| matches!(shape, Shape::Rect { color, .. } if *color == edge);
         output.main().shapes().iter().any(line)
@@ -54,7 +54,7 @@ fn a_dock_window_is_one_plate_with_its_shown_tab() {
     assert!(tab.rect.min.y < body.rect.min.y && tab.rect.max.y > body.rect.min.y);
     assert_eq!(body.rect.min.x, window.min.x);
     assert_eq!(body.rect.max, window.max);
-    let rounded = styled::Radius::Lg.px();
+    let rounded = styled::Radius::Panel.px();
     assert_eq!(body.radii, [0.0, 0.0, rounded, rounded]);
     let corner = |pane: &&EffectPane, corner: usize| pane.radii[corner] == rounded;
     assert!(

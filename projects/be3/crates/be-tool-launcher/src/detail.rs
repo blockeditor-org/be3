@@ -226,12 +226,12 @@ fn CommentCard(
             <Frame
                 fill=ColorRole::Surface
                 border={move || Border::new(ColorRole::Custom(outline.get())).width(Stroke::Hairline)}
-                radius=Radius::Lg
+                radius=Radius::Card
             >
                 <List spacing=Space::None>
                     <Frame
                         fill=ColorRole::Shade
-                        radius=Radius::Lg
+                        radius=Radius::Card
                         corners=CornerSet::TOP
                         padding={Padding::symmetric(CARD_PADDING, Space::Md)}
                     >
@@ -240,7 +240,7 @@ fn CommentCard(
                             <ListItem grow=1.0>
                                 <Text>{heading}</Text>
                             </ListItem>
-                            <Link label={time} size=TextSize::Sm on_click={open} />
+                            <Link label={time} size=TextSize::Detail on_click={open} />
                         </List>
                     </Frame>
                     <Frame padding=CARD_PADDING>
@@ -268,7 +268,7 @@ fn InlineCommentView(model: Model, comment: InlineComment) -> NodeId {
         <Frame
             fill=ColorRole::Background
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Md
+            radius=Radius::Group
             padding={Padding::symmetric(Space::Md, Space::Md)}
         >
             <List spacing=Space::Sm>
@@ -344,7 +344,7 @@ fn Blocks(model: Model, blocks: Vec<Block>) -> NodeId {
 fn BlockView(model: Model, block: Block) -> NodeId {
     match block {
         Block::Heading(text) => view! {
-            <Text size=TextSize::Lg weight=Weight::Semibold>{text}</Text>
+            <Text size=TextSize::Name weight=Weight::Semibold>{text}</Text>
         },
         Block::Paragraph(text) => view! {
             <Prose text />
@@ -382,7 +382,7 @@ fn Table(model: Model, rows: Vec<Vec<Vec<Block>>>) -> NodeId {
     view! {
         <Frame
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Md
+            radius=Radius::Group
             padding=Space::Md
         >
             <Grid
@@ -410,10 +410,10 @@ fn CodeBlock(text: String) -> NodeId {
     view! {
         <Frame
             fill=ColorRole::Background
-            radius=Radius::Md
+            radius=Radius::Row
             padding={Padding::symmetric(Space::Md, Space::Md)}
         >
-            <Text size=TextSize::Sm family=Family::Mono>{text}</Text>
+            <Text size=TextSize::Small family=Family::Mono>{text}</Text>
         </Frame>
     }
 }
@@ -488,7 +488,7 @@ fn WebImage(model: Model, url: String, alt: String) -> NodeId {
                         Loaded::Ready(image) => Some(image),
                         _ => None,
                     }}
-                    radius=Radius::Md
+                    radius=Radius::Row
                 />
             </Pressable>
         </List>

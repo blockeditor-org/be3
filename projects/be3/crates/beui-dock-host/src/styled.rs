@@ -72,10 +72,10 @@ const GAP: Space = Space::Custom(Stroke::Hairline.px());
 /// How far past the dock's own edge a plate goes on, so that its rounded edge is out of sight.
 const PLATE_REACH: f32 = 16.0;
 /// The rounding of a page in a corner of its window, within the edge its plate leaves around it.
-const PAGE_RADIUS: Radius = Radius::Custom(WINDOW_RADIUS.px() - PLATE_EDGE.px());
+const PAGE_RADIUS: Radius = WINDOW_RADIUS.within(PLATE_EDGE.px());
 /// How far a shown tab reaches into its body's plate, to be one with it.
 const TAB_REACH: f32 = 8.0;
-const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
+const SHOWN_TAB_RADIUS: Radius = Radius::Row;
 /// How far from the sides and the top of its tab the line of the focused pane is.
 const LINE_ENDS: Space = Space::Sm;
 const LINE_INSET: Space = Space::Xs2;
@@ -255,7 +255,7 @@ fn DockAwayFace(handle: DockAwayHandle) -> NodeId {
             @test_id="dock.away"
         >
             <List align=Align::Center spacing=AWAY_SPACING>
-                <Text size=TextSize::Xl3 color=TextColor::Muted align=TextAlign::Center>
+                <Text size=TextSize::Page color=TextColor::Muted align=TextAlign::Center>
                     <Icon glyph=ICON_MAXIMIZE />
                 </Text>
                 <Text align=TextAlign::Center>{message}</Text>
@@ -510,7 +510,7 @@ fn DockIconTab(
 fn TabIcons(
     icons: Memo<Vec<Glyph>>,
     color: Prop<TextColor>,
-    #[prop(default = TextSize::Base)] size: TextSize,
+    #[prop(default = TextSize::Body)] size: TextSize,
 ) -> NodeId {
     let placed = create_memo(move || icons.get().into_iter().enumerate().collect::<Vec<_>>());
     view! {
@@ -661,7 +661,7 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         false => Material::Seam,
     });
     // The edge of its glass parts a window from what is beneath it, and this does where it has none.
-    let border = window.then(|| Border::new(ColorRole::WindowEdge).offset(Stroke::Hairline));
+    let border = window.then(|| Border::new(ColorRole::Edge).offset(Stroke::Hairline));
     let radius = match window {
         true => WINDOW_RADIUS,
         false => Radius::None,
@@ -754,7 +754,7 @@ fn dialog_outline(focused: Memo<bool>, attention: Memo<bool>) -> Memo<Option<Bor
         let color = match (attention.get(), focused.get()) {
             (true, _) => ColorRole::Danger,
             (false, true) => ColorRole::Accent,
-            (false, false) => ColorRole::WindowEdge,
+            (false, false) => ColorRole::Edge,
         };
         Some(Border::new(color).width(WINDOW_OUTLINE))
     })
@@ -776,7 +776,7 @@ fn DockDialogSheetFace(handle: DockDialogSheetHandle) -> NodeId {
         <ModalSheet open on_dismiss={close} on_outside={outside}>||
             <List spacing=Space::Md @test_id={format!("dock.dialog.{}.sheet", tab.value())}>
                 <Frame padding={Padding::horizontal(Space::Xl)}>
-                    <Text size=TextSize::Lg>{title}</Text>
+                    <Text size=TextSize::Name>{title}</Text>
                 </Frame>
                 {body.call()}
             </List>
@@ -1230,7 +1230,7 @@ fn DockPlaces(path: DockPathHandle, named: usize) -> NodeId {
                                     <Pressable
                                         @test_id={named}
                                         label={title}
-                                        radius=Radius::Xs
+                                        radius=Radius::Mark
                                         on_click={move || go_to.call(at)}
                                     >|handle: unstyled::ButtonHandle|
                                         <DockPlaceName handle />
@@ -1582,7 +1582,7 @@ fn PieceButton(
                             radius=WINDOW_RADIUS
                             corners
                         >
-                            <Text size=TextSize::Xs align=TextAlign::Center>
+                            <Text size=TextSize::Small align=TextAlign::Center>
                                 <Icon glyph />
                             </Text>
                         </Pane>
@@ -1622,7 +1622,7 @@ fn DockGrip(handle: DockGripHandle) -> NodeId {
             radius=WINDOW_RADIUS
             corners
         >
-            <Text size=TextSize::Sm align=TextAlign::Center>
+            <Text size=TextSize::Small align=TextAlign::Center>
                 <Icon glyph color=TextColor::Muted />
             </Text>
         </Pane>
@@ -1756,7 +1756,7 @@ fn DockDragPreview(title: Prop<String>, icons: Memo<Vec<Glyph>>) -> NodeId {
             >
                 <List direction=Direction::Horizontal align=Align::Center spacing=TAB_SPACING>
                     <Show value={move || !icons.with(Vec::is_empty)}>
-                        <TabIcons icons color=TextColor::Default size=TextSize::Sm />
+                        <TabIcons icons color=TextColor::Default size=TextSize::Small />
                     </Show>
                     <Text overflow=Overflow::Ellipsis>{title}</Text>
                 </List>
@@ -1772,7 +1772,7 @@ fn DockUnopened(title: Prop<String>, icons: Memo<Vec<Glyph>>) -> NodeId {
         <Frame align=Align::Center padding=AWAY_PADDING @test_id="dock.unopened">
             <List align=Align::Center spacing=AWAY_SPACING>
                 <Show value={move || !icons.with(Vec::is_empty)}>
-                    <TabIcons icons color=TextColor::Muted size=TextSize::Xl3 />
+                    <TabIcons icons color=TextColor::Muted size=TextSize::Page />
                 </Show>
                 <Text align=TextAlign::Center>{title}</Text>
             </List>

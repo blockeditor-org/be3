@@ -239,11 +239,7 @@ impl TextChild {
                         "font-family",
                         Some(css::family(font.family).to_owned()),
                     );
-                    set_style(
-                        node,
-                        "font-weight",
-                        Some(font.weight.number().to_string()),
-                    );
+                    set_style(node, "font-weight", Some(font.weight.number().to_string()));
                     set_style(
                         node,
                         "font-style",

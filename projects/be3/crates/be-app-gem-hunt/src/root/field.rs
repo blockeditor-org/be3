@@ -102,7 +102,7 @@ fn Cell(looks: Memo<Vec<Look>>, cell: u16, dig: Rc<dyn Fn(u16)>) -> NodeId {
             width=CELL
             height=CELL
             fill={fill}
-            radius=Radius::Md
+            radius=Radius::Control
             @test_id={format!("hunt.cell.{cell}")}
         >
             <Show value={counted} fallback={button}>

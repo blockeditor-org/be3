@@ -128,7 +128,7 @@ fn MonthCell(
                 true => Border::new(ColorRole::Accent).width(Stroke::Focus),
                 false => Border::DEFAULT,
             }}
-            radius=Radius::Sm
+            radius=Radius::Inner
             padding={Padding::symmetric(Space::Xs2, Space::Xs)}
         >
             <List spacing=Space::Xs2>

@@ -32,8 +32,8 @@ pub fn IconTile(glyph: Prop<Option<Glyph>>, color: Prop<Option<Color32>>) -> Nod
         (None, None) => TextColor::Muted,
     });
     view! {
-        <Frame width=Size::Touch height=Size::Touch radius=Radius::Lg fill align={Align2::CENTER}>
-            <Text size=TextSize::Lg color={ink} align=TextAlign::Center>
+        <Frame width=Size::Touch height=Size::Touch radius=Radius::Group fill align={Align2::CENTER}>
+            <Text size=TextSize::Name color={ink} align=TextAlign::Center>
                 <Icon glyph />
             </Text>
         </Frame>

@@ -976,10 +976,7 @@ impl Element for TextNode {
 
     fn properties(&self) -> Vec<(&'static str, String)> {
         let styles: Vec<&str> = [
-            (
-                self.font.weight != Weight::Regular,
-                self.font.weight.name(),
-            ),
+            (self.font.weight != Weight::Regular, self.font.weight.name()),
             (self.font.italic, "italic"),
             (self.underline, "underline"),
             (self.font.family == FontFamily::Monospace, "monospace"),

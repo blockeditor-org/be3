@@ -597,12 +597,12 @@ impl MouseSimulation {
             } else {
                 Theme::DARK.text
             };
-            painter.rect_filled(*bounds, Radius::Lg.px(), fill);
+            painter.rect_filled(*bounds, Radius::Card.px(), fill);
             glyph(
                 painter,
                 bounds.center(),
                 BUTTON_ICONS[index],
-                TextSize::Base.px() * ICON_SCALE,
+                TextSize::Body.px() * ICON_SCALE,
                 color,
             );
         }

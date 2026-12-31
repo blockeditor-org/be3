@@ -270,7 +270,7 @@ fn NetworkRow(
                         </ListItem>
                         <Show value={secured}>
                             <Text
-                                size=TextSize::Sm
+                                size=TextSize::Detail
                                 color=TextColor::Muted
                                 @test_id={lock_id.clone()}
                             >

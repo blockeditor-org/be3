@@ -142,7 +142,13 @@ fn FrameAlignment() -> NodeId {
 fn AlignedBox(align: Align) -> NodeId {
     let theme = use_theme();
     view! {
-        <Frame height=SWATCH fill={theme.control} radius={Radius::Md.px()} padding=8.0 align=align>
+        <Frame
+            height=SWATCH
+            fill={theme.control}
+            radius={Radius::Control.px()}
+            padding=8.0
+            align=align
+        >
             <Frame width=BADGE height=BADGE fill={theme.accent} radius=4.0 />
         </Frame>
     }
@@ -157,7 +163,7 @@ fn FrameSizes() -> NodeId {
             <Frame
                 width={Extent::at_most(320.0)}
                 fill={theme.control}
-                radius={Radius::Md.px()}
+                radius={Radius::Control.px()}
                 padding={Sides::symmetric(12.0, 8.0)}
             >
                 <Text color={theme.text}>"This frame stops growing at 320 points wide."</Text>
@@ -166,7 +172,7 @@ fn FrameSizes() -> NodeId {
                 width=160.0
                 aspect_ratio=Some(16.0 / 9.0)
                 fill={theme.accent_soft}
-                radius={Radius::Md.px()}
+                radius={Radius::Control.px()}
             />
         </List>
     }
@@ -177,7 +183,7 @@ fn FrameSizes() -> NodeId {
 fn InsetCard(children: Children<ListItem>) -> NodeId {
     let theme = use_theme();
     view! {
-        <Frame fill={theme.control} radius={Radius::Md.px()} padding=16.0>
+        <Frame fill={theme.control} radius={Radius::Control.px()} padding=16.0>
             <List spacing={ROW_SPACING.px()}>{children}</List>
         </Frame>
     }
@@ -202,7 +208,7 @@ fn MiddlePicture() -> NodeId {
 #[component]
 fn TopPicture() -> NodeId {
     let theme = use_theme();
-    let corners = Corners::new(Radius::Md.px(), Radius::Md.px(), 0.0, 0.0);
+    let corners = Corners::new(Radius::Control.px(), Radius::Control.px(), 0.0, 0.0);
     view! {
         <InsetCard>
             <Frame
@@ -606,7 +612,7 @@ fn Tile(label: Prop<String>) -> NodeId {
         <Frame
             height={Extent::at_least(TILE_HEIGHT)}
             fill={theme.control}
-            radius={Radius::Md.px()}
+            radius={Radius::Control.px()}
             padding={Sides::horizontal(12.0)}
             align={Align2::vertical(Align::Center)}
         >
@@ -1121,7 +1127,7 @@ fn InteractiveCard() -> NodeId {
                     height=CARD_HEIGHT
                     fill=fill
                     outline={focus_outline(focused, theme.accent, 2.0, 0.0)}
-                    radius={Radius::Lg.px()}
+                    radius={Radius::Card.px()}
                     align=Align::Center
                 >
                     <Text color={theme.text}>{log}</Text>
@@ -1196,7 +1202,7 @@ fn BadgedCard() -> NodeId {
                     width=200.0
                     height=CARD_HEIGHT
                     fill={theme.control}
-                    radius={Radius::Lg.px()}
+                    radius={Radius::Card.px()}
                     padding=12.0
                 >
                     <Text color={theme.text}>"Inbox"</Text>
@@ -1209,7 +1215,10 @@ fn BadgedCard() -> NodeId {
                         fill={theme.danger}
                         align=Align::Center
                     >
-                        <Text color={theme.on_accent} font={FontId::proportional(12.0).weight(Weight::Bold)}>
+                        <Text
+                            color={theme.on_accent}
+                            font={FontId::proportional(12.0).weight(Weight::Bold)}
+                        >
                             "3"
                         </Text>
                     </Frame>
@@ -1235,7 +1244,11 @@ fn NudgedTile() -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=16.0>
             <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
-                <Frame fill=face radius={Radius::Md.px()} padding={Sides::symmetric(16.0, 10.0)}>
+                <Frame
+                    fill=face
+                    radius={Radius::Control.px()}
+                    padding={Sides::symmetric(16.0, 10.0)}
+                >
                     <Text color={ink}>"Nudge"</Text>
                 </Frame>
             </Interactive>
@@ -1257,14 +1270,18 @@ fn TiltedLabel() -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=16.0>
             <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
-                <Frame fill=face radius={Radius::Md.px()} padding={Sides::symmetric(16.0, 10.0)}>
+                <Frame
+                    fill=face
+                    radius={Radius::Control.px()}
+                    padding={Sides::symmetric(16.0, 10.0)}
+                >
                     <Text color={ink}>"Tilt"</Text>
                 </Frame>
             </Interactive>
             <Frame
                 rotate={angle}
                 fill={theme.accent}
-                radius={Radius::Md.px()}
+                radius={Radius::Control.px()}
                 padding={Sides::symmetric(16.0, 10.0)}
             >
                 <Text color={theme.on_accent}>"Tilted in its own box"</Text>
@@ -1321,7 +1338,11 @@ fn TurnedLabel() -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=16.0>
             <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
-                <Frame fill=face radius={Radius::Md.px()} padding={Sides::symmetric(16.0, 10.0)}>
+                <Frame
+                    fill=face
+                    radius={Radius::Control.px()}
+                    padding={Sides::symmetric(16.0, 10.0)}
+                >
                     <Text color={ink}>"Turn"</Text>
                 </Frame>
             </Interactive>
@@ -1329,7 +1350,7 @@ fn TurnedLabel() -> NodeId {
                 width=96.0
                 height=96.0
                 fill={theme.accent}
-                radius={Radius::Md.px()}
+                radius={Radius::Control.px()}
                 padding={Sides::all(12.0)}
                 align=Align2::CENTER
                 rotate={angle}
@@ -1413,14 +1434,14 @@ fn FadedOverlap() -> NodeId {
                             width=SWATCH
                             height=SWATCH
                             fill={theme.accent}
-                            radius={Radius::Md.px()}
+                            radius={Radius::Control.px()}
                         />
                         <Frame padding=offset>
                             <Frame
                                 width=SWATCH
                                 height=SWATCH
                                 fill={theme.success}
-                                radius={Radius::Md.px()}
+                                radius={Radius::Control.px()}
                             />
                         </Frame>
                     </Layers>
@@ -1474,7 +1495,7 @@ fn DimmedOverlay() -> NodeId {
             >
                 <Frame
                     fill={theme.control}
-                    radius={Radius::Md.px()}
+                    radius={Radius::Control.px()}
                     padding={Sides::symmetric(16.0, 10.0)}
                 >
                     <Text color={theme.text}>"Dim the window"</Text>
@@ -1491,7 +1512,7 @@ fn DimmedOverlay() -> NodeId {
                         @test_id="demo.backdrop.panel"
                         width=PANEL_WIDTH
                         fill={theme.surface}
-                        radius={Radius::Lg.px()}
+                        radius={Radius::Card.px()}
                         padding=12.0
                     >
                         <Text color={theme.text}>
@@ -1523,7 +1544,7 @@ fn AnchoredOverlay() -> NodeId {
                 <Frame
                     @node_ref=&anchor
                     fill=face
-                    radius={Radius::Md.px()}
+                    radius={Radius::Control.px()}
                     padding={Sides::symmetric(16.0, 10.0)}
                 >
                     <Text color={ink}>"Open the overlay"</Text>
@@ -1541,7 +1562,7 @@ fn AnchoredOverlay() -> NodeId {
                         width=PANEL_WIDTH
                         fill={theme.surface}
                         outline={move || Some(Outline::new(theme.border.get(), 1.0))}
-                        radius={Radius::Lg.px()}
+                        radius={Radius::Card.px()}
                         padding=12.0
                     >
                         <Text color={theme.text}>
@@ -1618,7 +1639,7 @@ fn PlacementSet() -> NodeId {
                         width=320.0
                         height=110.0
                         fill=face
-                        radius={Radius::Md.px()}
+                        radius={Radius::Control.px()}
                         padding=12.0
                     >
                         <Text color={ink}>"Show every placement"</Text>
@@ -1632,7 +1653,7 @@ fn PlacementSet() -> NodeId {
                     >
                         <Frame
                             fill=face
-                            radius={Radius::Md.px()}
+                            radius={Radius::Control.px()}
                             padding={Sides::symmetric(16.0, 10.0)}
                         >
                             <Text color={ink}>"Near the corner"</Text>
@@ -1654,7 +1675,7 @@ fn PlacementSet() -> NodeId {
                         width={CORNER_MARKER.width()}
                         height={CORNER_MARKER.height()}
                         fill={theme.control}
-                        radius={Radius::Sm.px()}
+                        radius={Radius::Inner.px()}
                     />
                 </beui::unstyled::Overlay>
                 <ForEach value={(0..near_corner.len()).collect::<Vec<usize>>()}>|index: usize|
@@ -1672,7 +1693,7 @@ fn PlacementSet() -> NodeId {
                             width=100.0
                             fill={theme.surface}
                             outline={move || Some(Outline::new(theme.border.get(), 1.0))}
-                            radius={Radius::Sm.px()}
+                            radius={Radius::Inner.px()}
                             padding={Sides::symmetric(6.0, 2.0)}
                         >
                             <Text color={theme.text}>{near_corner[index].1}</Text>
@@ -1693,7 +1714,7 @@ fn PlacementSet() -> NodeId {
                             @test_id={format!("demo.placement.{index}")}
                             fill={theme.surface}
                             outline={move || Some(Outline::new(theme.border.get(), 1.0))}
-                            radius={Radius::Sm.px()}
+                            radius={Radius::Inner.px()}
                             padding={Sides::symmetric(6.0, 2.0)}
                         >
                             <Text color={theme.text}>{PLACEMENTS[index].1}</Text>
@@ -1724,7 +1745,11 @@ fn FloatingWindow() -> NodeId {
                 presses={press.presses()}
                 on_pointer={press.on_pointer()}
             >
-                <Frame fill=face radius={Radius::Md.px()} padding={Sides::symmetric(16.0, 10.0)}>
+                <Frame
+                    fill=face
+                    radius={Radius::Control.px()}
+                    padding={Sides::symmetric(16.0, 10.0)}
+                >
                     <Text color={ink}>"Open a window"</Text>
                 </Frame>
             </Interactive>
@@ -1743,7 +1768,7 @@ fn FloatingWindow() -> NodeId {
                     @test_id="demo.window.panel"
                     fill={theme.surface}
                     outline={move || Some(Outline::new(theme.border.get(), 1.0))}
-                    radius={Radius::Lg.px()}
+                    radius={Radius::Card.px()}
                     padding=12.0
                 >
                     <Text color={theme.text}>
@@ -1791,7 +1816,11 @@ fn PopupWindow() -> NodeId {
                 presses={press.presses()}
                 on_pointer={press.on_pointer()}
             >
-                <Frame fill=face radius={Radius::Md.px()} padding={Sides::symmetric(16.0, 10.0)}>
+                <Frame
+                    fill=face
+                    radius={Radius::Control.px()}
+                    padding={Sides::symmetric(16.0, 10.0)}
+                >
                     <Text color={ink}>"Open a popup"</Text>
                 </Frame>
             </Interactive>
@@ -1811,7 +1840,7 @@ fn PopupWindow() -> NodeId {
                         @test_id="demo.popup.panel"
                         fill={theme.surface}
                         outline={move || Some(Outline::new(theme.border.get(), 1.0))}
-                        radius={Radius::Lg.px()}
+                        radius={Radius::Card.px()}
                         padding=12.0
                     >
                         <Layers>
@@ -1839,7 +1868,7 @@ fn PopupWindow() -> NodeId {
                                     @test_id="demo.popup.inner"
                                     fill={theme.control}
                                     outline={move || Some(Outline::new(theme.border.get(), 1.0))}
-                                    radius={Radius::Md.px()}
+                                    radius={Radius::Control.px()}
                                     padding=12.0
                                 >
                                     <Text color={theme.text}>"Its own popup"</Text>

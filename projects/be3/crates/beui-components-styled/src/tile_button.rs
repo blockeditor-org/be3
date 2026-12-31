@@ -50,7 +50,7 @@ pub fn TileButton(
                 if selected.get() {
                     Some(Border::new(ColorRole::Accent).width(Stroke::Focus))
                 } else {
-                    outlined.get().then_some(Border::DEFAULT)
+                    outlined.get().then_some(Border::EDGE)
                 }
             });
             view! {
@@ -58,7 +58,7 @@ pub fn TileButton(
                     <Frame
                         width=size
                         height=size
-                        radius=Radius::Md
+                        radius=Radius::Group
                         fill={fill}
                         border={border}
                         focus={handle.focused}
