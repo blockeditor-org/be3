@@ -101,8 +101,8 @@ fields of each item (`fields_in`). `Root`'s methods take the
 document for the same reason.
 
 A field is a **register** (any `Schema` value, set whole; setting it on both
-sides offline conflicts), `Count`, `Grid<T>` (dense cells for pixels; bounds
-are part of the value), `List<T>` of `Model` objects, `Map<K, V>` (each key a
+sides offline conflicts), `Count`, `Grid<T>` (cells for pixels, kept and
+saved in tiles of 64×64, blank ones not at all; bounds are part of the value), `List<T>` of `Model` objects, `Map<K, V>` (each key a
 register), `Latest<T>`/`LatestMap<K, V>` (the highest `Stamp` wins: never
 conflict, never undo; `next(time, origin)` stamps past what it replaces, so a
 slow clock still overwrites what it read; view state uses them), `Text`,
@@ -263,7 +263,7 @@ larger than a part, a list split across parts, or bytes and packed numbers split
 (or an index level, past 64 parts). Lists larger than a part split after items
 whose key hashes below a threshold (an object's or map entry's key is its id,
 any other item's its encoding), as a prolly tree does; bytes (`Text`,
-`RichText`, a `Grid`'s cells) split by content-defined chunking. How many items a
+`RichText`) split by content-defined chunking. How many items a
 part aims for is a power of two, so items a little smaller can double a part's size.
 Encoding is
 deterministic, kept data included (its fields are written in the order of their

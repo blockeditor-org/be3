@@ -38,9 +38,7 @@ Freezing a root freezes all it holds, so they are more than their names say:
    Depends on: step 4 (components hold `DatabaseValue`) and step 3 of
    projects/be3/plans/sheets_in_the_canvas.md (a table on a canvas).
 
-   Before it, each a change of its own:
-   - Pixels are kept in tiles of 64×64, empty ones not at all: now a vertical line on a layer of 2048×2048
-     writes all of its 16 MiB again.
+   Before it, a change of its own:
    - A card is written with its child's size after an edit, not as it is shown, if two devices with other
      text sizes are seen to rewrite it in turns.
 
