@@ -65,7 +65,11 @@ fn a_thumbnail_drawn_in_the_other_theme_is_kept_on_this_device_alone() {
     };
     write(block, true, vec![shows(source(inside))], b"light again");
     assert!(read(block, true).current);
-    assert_eq!(read(block, false).picture, b"light again", "it is the shared one now");
+    assert_eq!(
+        read(block, false).picture,
+        b"light again",
+        "it is the shared one now"
+    );
 
     // What it shows of another block is part of what it shows.
     add(inside, 1);

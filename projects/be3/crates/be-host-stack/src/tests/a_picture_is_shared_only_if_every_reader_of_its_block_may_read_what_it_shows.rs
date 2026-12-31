@@ -52,8 +52,14 @@ fn a_picture_is_shared_only_if_every_reader_of_its_block_may_read_what_it_shows(
     let desk = counter(BlockParent::Detached);
     let on_desk = counter(BlockParent::Block(desk));
     assert_eq!(write(desk, &[on_desk, private]), Ok(()));
-    assert!(!shared(desk), "the private block would be seen by who reads the desk");
-    assert!(read(desk).kept.is_some_and(|kept| kept.current), "it serves this device");
+    assert!(
+        !shared(desk),
+        "the private block would be seen by who reads the desk"
+    );
+    assert!(
+        read(desk).kept.is_some_and(|kept| kept.current),
+        "it serves this device"
+    );
 
     let board = counter(BlockParent::Detached);
     let (inside, deeper) = {
@@ -74,7 +80,9 @@ fn a_picture_is_shared_only_if_every_reader_of_its_block_may_read_what_it_shows(
     assert!(read(album).kept.is_some());
     crate::with_shared_mut(|shared| {
         // Kept as a change not settled, over what the server says.
-        shared.graph.update(deeper, |node| node.access = Access::KnowExists);
+        shared
+            .graph
+            .update(deeper, |node| node.access = Access::KnowExists);
     });
     assert_eq!(read(board).kept, None);
     assert_eq!(read(album).kept, None);

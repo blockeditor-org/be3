@@ -107,7 +107,9 @@ pub(super) fn choose(now: Duration) {
                 Some((editor, stands))
             })
             .collect();
-        choice.large = (large.iter()).map(|(editor, _)| Rc::downgrade(editor)).collect();
+        choice.large = (large.iter())
+            .map(|(editor, _)| Rc::downgrade(editor))
+            .collect();
         if large.len() < before {
             choice.moved.get_or_insert(now);
         }
@@ -136,7 +138,12 @@ pub(super) fn choose(now: Duration) {
 
 /// When they are next chosen, on the frame clock.
 pub(super) fn next() -> Option<Duration> {
-    CHOICE.with_borrow(|choice| choice.moved.filter(|_| !choice.rested).map(|moved| moved + RESTS))
+    CHOICE.with_borrow(|choice| {
+        choice
+            .moved
+            .filter(|_| !choice.rested)
+            .map(|moved| moved + RESTS)
+    })
 }
 
 /// Marks that something changed once the frame clock's `now` passes that, for the settle that

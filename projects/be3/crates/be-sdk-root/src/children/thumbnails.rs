@@ -33,13 +33,13 @@ use be_wasm_stack_api::PreviewedHead;
 use be_wasm_stack_api::Shown;
 
 use crate::changes::changed;
-use be_wasm_root_api::host::guest as host;
 use crate::stack::Keep;
+use be_wasm_root_api::host::guest as host;
 
 use super::drawn_at::same_shape;
 use super::{
-    ALREADY_OPEN_ABOVE, Child, Editor, Embedding, PREVIEW_PIXELS, Showing, SpawnWith, Spawning, Unopened, close, most_open,
-    open_with, preview_screen_of,
+    ALREADY_OPEN_ABOVE, Child, Editor, Embedding, PREVIEW_PIXELS, Showing, SpawnWith, Spawning,
+    Unopened, close, most_open, open_with, preview_screen_of,
 };
 use be_lib_geometry::{Vec2, vec2};
 use uuid::Uuid;
@@ -318,7 +318,11 @@ impl Renders {
 
     /// Whether another may start in the lane `lane`.
     fn free(&self, lane: usize) -> bool {
-        self.running.iter().filter(|(_, held)| *held == lane).count() < RENDERS_AT_ONCE
+        self.running
+            .iter()
+            .filter(|(_, held)| *held == lane)
+            .count()
+            < RENDERS_AT_ONCE
     }
 }
 
@@ -431,7 +435,11 @@ fn moved(child: &Child) -> bool {
         }
         let mut moved = false;
         let thumb = child.editor.thumbnail.borrow();
-        for nested in thumb.nested().iter().filter(|nested| nested.source.is_some()) {
+        for nested in thumb
+            .nested()
+            .iter()
+            .filter(|nested| nested.source.is_some())
+        {
             if let Some(now) = now.get(&nested.block) {
                 let before = heads.nested.insert(nested.block, now.clone());
                 moved |= before.is_some_and(|before| before != *now);
@@ -452,7 +460,10 @@ fn shows_gone(child: &Child) -> bool {
         let picture = thumb.picture();
         let mut nested = picture.iter().flat_map(|picture| &picture.of.nested);
         nested.any(|nested| {
-            nested.source.as_ref().is_some_and(|source| !source.is_empty())
+            nested
+                .source
+                .as_ref()
+                .is_some_and(|source| !source.is_empty())
                 && now.get(&nested.block).is_some_and(Vec::is_empty)
         })
     })
@@ -505,14 +516,20 @@ pub(super) fn picture(child: &Child) -> Option<PreviewPicture> {
 pub(super) fn waits(editor: &Editor) -> bool {
     matches!(
         &*editor.thumbnail.borrow(),
-        Thumb::Asking { .. } | Thumb::Queued { .. } | Thumb::Rendering { .. } | Thumb::Rendered { .. }
+        Thumb::Asking { .. }
+            | Thumb::Queued { .. }
+            | Thumb::Rendering { .. }
+            | Thumb::Rendered { .. }
     )
 }
 
 /// Whether one that `editor` places does.
 fn inner_waits(editor: &Editor) -> bool {
     let children = editor.nested.borrow();
-    let mut placed = children.shown.iter().filter(|child| child.placed && child.previewed());
+    let mut placed = children
+        .shown
+        .iter()
+        .filter(|child| child.placed && child.previewed());
     placed.any(|child| waits(&child.editor))
 }
 
@@ -584,9 +601,7 @@ pub(super) fn rendering(editor: &Editor) -> bool {
 /// the stack is not connected.
 pub(super) fn kept(editor: &Editor) -> bool {
     match &*editor.thumbnail.borrow() {
-        Thumb::Kept { .. } | Thumb::Late { .. } | Thumb::Failed(_) | Thumb::Unseen { .. } => {
-            true
-        }
+        Thumb::Kept { .. } | Thumb::Late { .. } | Thumb::Failed(_) | Thumb::Unseen { .. } => true,
         Thumb::Queued { .. } => {
             RENDERS.with_borrow(|renders| !renders.connected && renders.loading >= RENDERS_AT_ONCE)
         }
@@ -664,7 +679,9 @@ pub(super) fn spawn(
         let light = crate::settings::light();
         // A host that draws nothing has no picture to keep, nor to offer.
         let answer = match with.surface.render {
-            true => crate::stack::reached(|stack| stack.thumbnail(placer, block, image, light)).await,
+            true => {
+                crate::stack::reached(|stack| stack.thumbnail(placer, block, image, light)).await
+            }
             false => Ok(Ok(ThumbnailAnswer::default())),
         };
         let answer = match answer {
@@ -717,7 +734,9 @@ pub(super) fn spawn(
         // The picture it had is as new as a stale one kept, or newer. A render waits for the
         // pictures inside it, so one there shows none that is stale, which it would be kept with.
         let picture = match current || held.lane.get() == 0 {
-            true => (stale.clone().filter(suits)).or(kept.clone().filter(suits)).or(stale),
+            true => (stale.clone().filter(suits))
+                .or(kept.clone().filter(suits))
+                .or(stale),
             false => None,
         };
         let thumb = match kept.filter(|kept| current && kept.serves(place, light)) {
@@ -909,9 +928,9 @@ pub(super) fn pump(spawning: &Spawning, now: Duration) {
 pub(super) fn start_next(now: Duration) -> Option<(Rc<Editor>, EditorApp)> {
     let editor = RENDERS.with_borrow_mut(|renders| {
         renders.queued.retain(|queued| {
-            queued.upgrade().is_some_and(|editor| {
-                matches!(&*editor.thumbnail.borrow(), Thumb::Queued { .. })
-            })
+            queued
+                .upgrade()
+                .is_some_and(|editor| matches!(&*editor.thumbnail.borrow(), Thumb::Queued { .. }))
         });
         let starts = |editor: &Editor| renders.free(editor.lane.get()) && !editor.rank.waits();
         let next = (renders.queued.iter())
@@ -1056,7 +1075,8 @@ pub(super) fn step(
     if !matches!(&*editor.thumbnail.borrow(), Thumb::Rendered { .. }) {
         return;
     }
-    let Thumb::Rendered { stale, kept, large } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
+    let Thumb::Rendered { stale, kept, large } =
+        std::mem::take(&mut *editor.thumbnail.borrow_mut())
     else {
         return;
     };
@@ -1121,9 +1141,7 @@ pub(super) fn next_turn(child: &Child, place: Vec2, beside: bool) -> Turn {
         Thumb::Live | Thumb::Open { .. } if gone => Turn::Unread,
         _ if gone => Turn::Forget,
         Thumb::Asking { .. } if beside => Turn::Open,
-        Thumb::Kept(_) | Thumb::Queued { .. } | Thumb::Late { .. } | Thumb::Failed(_)
-            if opens =>
-        {
+        Thumb::Kept(_) | Thumb::Queued { .. } | Thumb::Late { .. } | Thumb::Failed(_) if opens => {
             Turn::Open
         }
         Thumb::Kept(picture) if !picture.serves(place, light) || moved(child) => Turn::Ask,
@@ -1233,7 +1251,11 @@ pub(super) fn contents(child: &Child, source: Vec<u8>) -> Contents {
     nested_in(&child.editor, &mut nested);
     nested.sort_by(|(_, one), (_, other)| f32::total_cmp(other, one));
     let mut above = Vec::new();
-    let whole = whole(&child.editor, &mut child.block.into_iter().collect(), &mut above);
+    let whole = whole(
+        &child.editor,
+        &mut child.block.into_iter().collect(),
+        &mut above,
+    );
     Contents {
         source,
         nested: nested.into_iter().map(|(nested, _)| nested).collect(),
@@ -1247,7 +1269,10 @@ pub(super) fn contents(child: &Child, source: Vec<u8>) -> Contents {
 /// (`Contents::above`).
 fn whole(editor: &Editor, inside: &mut Vec<Uuid>, above: &mut Vec<Uuid>) -> bool {
     let children = editor.nested.borrow();
-    let mut placed = children.shown.iter().filter(|child| child.placed && child.previewed());
+    let mut placed = children
+        .shown
+        .iter()
+        .filter(|child| child.placed && child.previewed());
     placed.all(|child| {
         let editor = &child.editor;
         match &*editor.thumbnail.borrow() {
@@ -1257,7 +1282,11 @@ fn whole(editor: &Editor, inside: &mut Vec<Uuid>, above: &mut Vec<Uuid>) -> bool
             _ => {}
         }
         if let Some(picture) = shown(child) {
-            let left_out = picture.of.above.iter().filter(|block| !inside.contains(block));
+            let left_out = picture
+                .of
+                .above
+                .iter()
+                .filter(|block| !inside.contains(block));
             above.extend(left_out);
             return picture.of.whole;
         }
@@ -1311,7 +1340,11 @@ fn nested_in(editor: &Editor, nested: &mut Vec<(NestedPicture, f32)>) {
             }
             // Its editor draws it: what that shows was read before it opened, or later.
             None if child.hosted().is_some() => {
-                add(block, Some(child.editor.heads.borrow().source.clone()), area);
+                add(
+                    block,
+                    Some(child.editor.heads.borrow().source.clone()),
+                    area,
+                );
                 let mut inner = Vec::new();
                 nested_in(&child.editor, &mut inner);
                 for (inner, _) in inner {
@@ -1338,9 +1371,11 @@ fn keep_drawn(child: &Child, placer: u64, spawning: &Spawning) {
         return;
     };
     let screen = preview_screen_of(opened);
-    let (Some((size, asked)), Some((surface, _)), Some(light)) =
-        (asked(child), embedded.presented(screen), embedded.painted_light(screen))
-    else {
+    let (Some((size, asked)), Some((surface, _)), Some(light)) = (
+        asked(child),
+        embedded.presented(screen),
+        embedded.painted_light(screen),
+    ) else {
         return;
     };
     if embedded.painted_size(screen) != Some(asked) {
@@ -1419,8 +1454,7 @@ pub(super) fn kept_as(editor: &Editor, kept: Option<Picture>) -> bool {
         source,
         large,
         ..
-    } =
-        std::mem::take(&mut *editor.thumbnail.borrow_mut())
+    } = std::mem::take(&mut *editor.thumbnail.borrow_mut())
     else {
         return false;
     };

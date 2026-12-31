@@ -84,7 +84,11 @@ fn measure_one(
     host.within(LONG, &["pause", "3000"])?;
     host.memory(&named("open"))?;
     for time in ["first", "again"] {
-        host.zooms(&named(&format!("a little larger {time}")), screen.middle, "1.15")?;
+        host.zooms(
+            &named(&format!("a little larger {time}")),
+            screen.middle,
+            "1.15",
+        )?;
         host.zooms(&named(&format!("small {time}")), screen.middle, "0.4")?;
         host.memory(&named(&format!("small {time}")))?;
         host.zooms(&named(&format!("large {time}")), screen.middle, "2.1739")?;

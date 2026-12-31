@@ -8,11 +8,13 @@ fn a_preview_is_the_text_alone_and_says_nothing_of_who_sees_it() {
     let host = Host::default();
     host.set_editable(true);
     host.set_view_block(Some(view));
-    let mut editor = BeuiTest::<TextRoot>::preview(open(&host, block))
-        .with_size(Vec2::new(360.0, 240.0));
+    let mut editor =
+        BeuiTest::<TextRoot>::preview(open(&host, block)).with_size(Vec2::new(360.0, 240.0));
     editor.hold(
         None,
-        TextBlock::of("# Groceries\n\n- [x] Bread\n- [ ] Milk, **two** bottles\n\nThe shop closes at *six*."),
+        TextBlock::of(
+            "# Groceries\n\n- [x] Bread\n- [ ] Milk, **two** bottles\n\nThe shop closes at *six*.",
+        ),
     );
     editor.hold(Some(view), EditorViewContent::default());
     editor.presence_visible(true);

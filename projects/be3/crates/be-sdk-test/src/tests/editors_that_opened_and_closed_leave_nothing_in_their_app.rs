@@ -137,5 +137,8 @@ fn editors_that_opened_and_closed_leave_nothing_in_their_app() {
         held.push(HELD.load(Ordering::Relaxed));
     }
     let grown = held[59] - held[29];
-    assert!(grown < 30 * 1024, "{grown} bytes more for 30 editors: {held:?}");
+    assert!(
+        grown < 30 * 1024,
+        "{grown} bytes more for 30 editors: {held:?}"
+    );
 }

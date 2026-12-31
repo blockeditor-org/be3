@@ -7,7 +7,9 @@ fn only_the_largest_previews_keep_their_editors_open() {
     let count = MOST_OPEN as u64 + 2;
     let mut children: Vec<Child> = (1..=count).map(queued).collect();
     let open = |children: &[Child]| -> Vec<u64> {
-        let open = children.iter().filter(|child| child.editor.rank.open() == Some(true));
+        let open = children
+            .iter()
+            .filter(|child| child.editor.rank.open() == Some(true));
         open.map(|child| child.placement.child.0).collect()
     };
     // As few as may be open are so at once.
@@ -24,7 +26,10 @@ fn only_the_largest_previews_keep_their_editors_open() {
     most_open::choose(ms(30));
     assert_eq!(open(&children), first);
     assert!(children[MOST_OPEN].editor.rank.waits());
-    assert!(thumbnails::start_next(ms(30)).is_some(), "a small one has its turn");
+    assert!(
+        thumbnails::start_next(ms(30)).is_some(),
+        "a small one has its turn"
+    );
     let rests = ms(20) + drawn_at::RESTS;
     assert_eq!(most_open::next(), Some(rests));
     let before = crate::changes::changes();

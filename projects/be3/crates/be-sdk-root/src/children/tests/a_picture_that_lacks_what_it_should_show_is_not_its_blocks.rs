@@ -26,8 +26,14 @@ fn a_picture_that_lacks_what_it_should_show_is_not_its_blocks() {
     assert!(!whole(Showing::Opening, Thumb::Kept(lacking)));
 
     let asking = |stale| Thumb::Asking { stale };
-    assert!(!whole(Showing::Opening, asking(Some(kept.clone()))), "of older content");
-    let late = |stale| Thumb::Late { stale, again: false };
+    assert!(
+        !whole(Showing::Opening, asking(Some(kept.clone()))),
+        "of older content"
+    );
+    let late = |stale| Thumb::Late {
+        stale,
+        again: false,
+    };
     assert!(!whole(Showing::Label, late(None)));
     assert!(!whole(Showing::Opening, late(Some(kept))));
     let failed = Thumb::Failed(thumbnails::Failed {
@@ -39,7 +45,10 @@ fn a_picture_that_lacks_what_it_should_show_is_not_its_blocks() {
     assert!(!whole(Showing::Label, failed));
 
     // No device draws more of these.
-    assert!(whole(Showing::Label, Thumb::Live), "its editor draws no preview");
+    assert!(
+        whole(Showing::Label, Thumb::Live),
+        "its editor draws no preview"
+    );
     // One offline knows too little to say that no app opens it.
     let unopened = || Showing::Failed("no app opens it".to_owned());
     assert!(!whole(unopened(), Thumb::Live));

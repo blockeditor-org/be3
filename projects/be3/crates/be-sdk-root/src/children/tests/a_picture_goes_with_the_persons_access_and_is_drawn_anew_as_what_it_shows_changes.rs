@@ -45,7 +45,9 @@ fn a_picture_goes_with_the_persons_access_and_is_drawn_anew_as_what_it_shows_cha
     // The block inside it is shared with the person no more.
     heads(&[(1, b"two"), (2, b"")]);
     assert_eq!(next(), Turn::Forget);
-    let open = Thumb::Open { stale: Some(kept.clone()) };
+    let open = Thumb::Open {
+        stale: Some(kept.clone()),
+    };
     *child.editor.thumbnail.borrow_mut() = open;
     assert_eq!(next(), Turn::Unread, "its editor draws it as it is now");
     *child.editor.thumbnail.borrow_mut() = Thumb::Kept(picture((384.0, 384.0)));

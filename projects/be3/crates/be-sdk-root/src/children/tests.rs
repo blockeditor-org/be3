@@ -462,7 +462,13 @@ fn queued(id: u64) -> Child {
         hosts_windows: false,
         extensions: Vec::new(),
     };
-    let thumb = thumbnails::queue(&Rc::downgrade(&child.editor), None, app, vec![id as u8], false);
+    let thumb = thumbnails::queue(
+        &Rc::downgrade(&child.editor),
+        None,
+        app,
+        vec![id as u8],
+        false,
+    );
     *child.editor.thumbnail.borrow_mut() = thumb;
     child
 }

@@ -75,11 +75,9 @@ pub fn ChecklistPreview(editor: Editor) -> NodeId {
         <Page title="Checklist" description={summary}>
             <Completion total={total} done={done} />
             <List spacing=Space::Md>
-                <ForEach value={ids}>|id: ObjectId| {
-                    view! {
-                        <ChecklistRow checklist={checklist} id pictured=true />
-                    }
-                }</ForEach>
+                <ForEach value={ids}>|id: ObjectId|
+                    <ChecklistRow checklist={checklist} id pictured=true />
+                </ForEach>
             </List>
         </Page>
     }
@@ -223,7 +221,8 @@ fn ChecklistRow(
     checklist: List,
     id: ObjectId,
     /// In a preview: with no way to remove it.
-    #[prop(default = false)] pictured: bool,
+    #[prop(default = false)]
+    pictured: bool,
 ) -> NodeId {
     let item = checklist.object::<ChecklistItem>(id);
     let label = create_memo(move || {

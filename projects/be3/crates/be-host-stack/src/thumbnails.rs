@@ -380,7 +380,9 @@ async fn shareable(
     {
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         let node = held.graph.get(block);
-        let mut references = node.iter().flat_map(|node| node.references.iter().flatten());
+        let mut references = node
+            .iter()
+            .flat_map(|node| node.references.iter().flatten());
         if header.nested.len() > MAX_NESTED || references.any(|block| unreadable(&held, *block)) {
             return false;
         }

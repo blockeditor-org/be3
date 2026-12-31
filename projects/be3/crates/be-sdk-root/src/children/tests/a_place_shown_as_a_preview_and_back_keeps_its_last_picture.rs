@@ -11,9 +11,16 @@ fn a_place_shown_as_a_preview_and_back_keeps_its_last_picture() {
     assert_eq!(live.shown_preview(), ShownPreview::None);
     *live.editor.last.borrow_mut() = thumbnails::left(&preview, 0);
     assert_eq!(live.shown_preview(), ShownPreview::View);
-    assert_eq!(live.picture().map(|picture| picture.image), Some(last.image));
+    assert_eq!(
+        live.picture().map(|picture| picture.image),
+        Some(last.image)
+    );
     let left = thumbnails::left(&live, 0);
     assert_eq!(left.map(|picture| picture.image), Some(last.image));
     *live.editor.showing.borrow_mut() = Showing::Failed("it stopped".to_owned());
-    assert_eq!(live.shown_preview(), ShownPreview::None, "its placer says why");
+    assert_eq!(
+        live.shown_preview(),
+        ShownPreview::None,
+        "its placer says why"
+    );
 }
