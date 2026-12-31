@@ -34,7 +34,7 @@ fn on_a_phone_a_document_a_link_opens_slides_in_over_the_one_it_was_in() {
     host.synced();
     for name in ["First", "Second"] {
         host.run(&["click", &format!("Tab \"{name}\""), "right"]);
-        host.click("MenuItem \"Close tab\"");
+        host.click("#dock.tab.close");
         host.gone(&format!("Tab \"{name}\""));
     }
     host.become_a_phone("390x844");

@@ -13,7 +13,7 @@ fn goes_to_a_file_shown_lately_or_by_its_name() {
         host.wait(&format!("TreeItem \"{name}\""));
     }
     host.run(&["click", "Tab \"One\"", "right"]);
-    host.click("MenuItem \"Close tab\"");
+    host.click("#dock.tab.close");
     host.gone("Tab \"One\"");
     host.click("#text.surface");
     host.key("ctrl+k");

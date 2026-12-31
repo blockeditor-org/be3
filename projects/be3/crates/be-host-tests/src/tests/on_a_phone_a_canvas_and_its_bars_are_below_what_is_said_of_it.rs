@@ -21,7 +21,7 @@ fn on_a_phone_a_canvas_and_its_bars_are_below_what_is_said_of_it() {
     host.type_text(&format!(" {url}"));
     host.synced();
     host.run(&["click", "Tab \"Canvas\"", "right"]);
-    host.click("MenuItem \"Close tab\"");
+    host.click("#dock.tab.close");
     host.gone("Tab \"Canvas\"");
     host.become_a_phone("390x844");
     host.click("Label value=\" Canvas \"");

@@ -42,7 +42,7 @@ fn a_link_followed_opens_in_the_tab_it_is_in_and_back_returns() {
 
     let close = |host: &mut HostTest| {
         host.run(&["click", "Tab \"Source\"", "right"]);
-        host.click("MenuItem \"Close tab\"");
+        host.click("#dock.tab.close");
         host.wait("Tab \"Notes\" selected");
         assert_eq!(open_tabs(host), ["Notes*"]);
     };
@@ -100,7 +100,7 @@ fn a_link_followed_opens_in_the_tab_it_is_in_and_back_returns() {
     // Back to the files takes what the link brought with the document it was in.
     close(&mut host);
     host.run(&["click", "Tab \"Notes\"", "right"]);
-    host.click("MenuItem \"Close tab\"");
+    host.click("#dock.tab.close");
     host.gone("Tab \"Notes\"");
     phone(&mut host, true);
     let row = file_row(&mut host, "Notes");
