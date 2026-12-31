@@ -173,7 +173,7 @@ impl Document {
             self.layout_parent = self.arena.parent(boundary);
             let viewport = self.window_viewport(window);
             let held = self.swap_window_viewport(viewport);
-            layout::lay_out_again(self, &painter, boundary, placed.rect, rects);
+            layout::lay_out_at(self, &painter, boundary, placed.rect, rects);
             self.swap_window_viewport(held);
             self.layout_parent = None;
             self.placements.clear();

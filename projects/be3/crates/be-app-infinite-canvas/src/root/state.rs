@@ -28,7 +28,8 @@ use be_sdk_beui::beui::{
     pos2,
 };
 use be_sdk_beui::{
-    Arrival, BlockFilter, ChildState, Editor, EditorExt, LiveExt, OpenRequest, Person, keep,
+    Arrival, BlockFilter, ChildPreview, ChildState, Editor, EditorExt, LiveExt, OpenRequest,
+    Person, keep,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
@@ -4282,7 +4283,13 @@ impl CanvasState {
         embedded(entity)
             .and_then(|block| self.block_type_of(block))
             .is_some_and(|block_type| block_type != ImageContent::CONTENT_TYPE)
-            && self.child_state(entity.id).available
+            && self.shows_picture(entity.id)
+    }
+
+    /// Whether the block `entity` shows has a picture, or one is on its way.
+    fn shows_picture(&self, entity: Uuid) -> bool {
+        let child = self.child_state(entity);
+        child.available && child.preview != ChildPreview::Label
     }
 
     /// What the canvas draws for `entity` where the picture of a block goes.
@@ -4291,7 +4298,7 @@ impl CanvasState {
             return Beneath::Nothing;
         }
         let block = embedded(entity);
-        if self.child_state(entity.id).available {
+        if self.shows_picture(entity.id) {
             return Beneath::Nothing;
         }
         let blur = block

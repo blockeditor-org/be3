@@ -34,7 +34,7 @@ use super::text::{EntityText, WrittenText, is_plain, text_region, writes};
 use crate::freehand::{self, LiveStroke};
 use crate::raster::PixelTool;
 use beui::clipboard::formats;
-use beui::{ClipItem, Color32, Sides};
+use beui::{ClipItem, Color32};
 
 const ITEM_MARGIN: f32 = 2.0;
 
@@ -231,7 +231,7 @@ fn reveal_by(state: CanvasState) -> Callback<Vec2> {
 type Embeds = Selector<Uuid, be_lib_stable_hash::HashSet<Uuid>>;
 
 /// What every item of the canvas is told, those on a frame's plane too: as one, for frames nest as
-/// deep as a document does, and each builds what it holds inside its own building.
+/// deep as a document does.
 #[derive(Clone, Copy)]
 struct Chrome {
     grid: Memo<Option<GridLook>>,
@@ -702,27 +702,20 @@ fn PlaneItem(
             _ => Rect::ZERO,
         })
     });
+    // Built once what is around it is. Frames nest as deep as a document does, and a plane built
+    // inside the building of the one around it would take the stack of all of them.
+    let around = create_signal(false);
+    create_effect(move || around.set(true));
     let held = create_memo(move || match piece.get() {
-        Piece::Plane(_, _, held) => held,
+        Piece::Plane(_, _, held) if around.get() => held,
         _ => Vec::new(),
     });
     let origin = state.entities.watch(frame).origin();
-    // At whole points, to which a node's place is rounded: the camera has the rest.
     let placed = create_memo(move || {
         let (at, window) = (origin.get(), window.get());
-        Rect::from_min_size(
-            pos2(
-                (at.x + window.left()).floor(),
-                (at.y + window.top()).floor(),
-            ),
-            Vec2::new(window.width().ceil(), window.height().ceil()),
-        )
+        window.translate(Vec2::new(at.x, at.y))
     });
-    let view = create_memo(move || {
-        let (at, placed) = (origin.get(), placed.get());
-        let corner = pos2(placed.left() - at.x, placed.top() - at.y);
-        Some(CanvasView::from_corner(corner, 1.0))
-    });
+    let view = move || Some(CanvasView::from_corner(window.get().min, 1.0));
     view! {
         <CanvasItem
             x={move || placed.get().left()}
@@ -731,7 +724,7 @@ fn PlaneItem(
             height={move || placed.get().height()}
             scales=true
         >
-            <Canvas view>
+            <Canvas view={view}>
                 <ForEach value={held} key={|piece: &Piece| piece.key()}>|piece: ReadSignal<Piece>|
                     <PieceItem state piece chrome />
                 </ForEach>
@@ -908,27 +901,42 @@ fn EntityShape(state: CanvasState, id: Uuid, embeds: Embeds) -> CanvasItem {
 
 /// The picture of the block an entity shows, where it goes in the entity's item, which is `outer`.
 /// It is kept while the canvas shows the block, whichever item it is in: one moved to another plane is
-/// another item.
+/// another item. It is laid out at the block's own size and scaled into its place, as a node's own
+/// size is rounded to whole points, which close to are many pixels.
 #[component]
 fn PicturePlace(state: CanvasState, id: Uuid, outer: Memo<Rect>) -> NodeId {
     let entity = state.entities.watch(id).drawn();
-    let padding = create_memo(move || {
-        let place = entity.get().map(|entity| state.picture_rect(&entity));
-        let (outer, inner) = (outer.get(), place.unwrap_or(Rect::ZERO));
-        Padding::custom(Sides::new(
-            inner.left() - outer.left(),
-            inner.top() - outer.top(),
-            outer.right() - inner.right(),
-            outer.bottom() - inner.bottom(),
+    let size = embed_size(state, entity);
+    let view = create_memo(move || {
+        let place = state.picture_rect(&entity.get()?);
+        let corner = place.min - outer.get().min;
+        Some(CanvasView::new(
+            Pos2::ZERO + corner,
+            place.width() / size.get().x,
         ))
     });
     view! {
-        <Frame padding={padding}>
-            <Kept key={id}>
-                <EntityPicture state id />
-            </Kept>
-        </Frame>
+        <Canvas view>
+            <CanvasItem
+                x=0.0
+                y=0.0
+                width={move || size.get().x}
+                height={move || size.get().y}
+                scales=true
+            >
+                <Kept key={id}>
+                    <EntityPicture state id />
+                </Kept>
+            </CanvasItem>
+        </Canvas>
     }
+}
+
+fn embed_size(state: CanvasState, entity: Memo<Option<CanvasEntity>>) -> Memo<Vec2> {
+    create_memo(move || {
+        let entity = entity.get();
+        entity.map_or(Vec2::splat(1.0), |entity| state.embed_size(&entity))
+    })
 }
 
 /// The picture of the block an entity shows, on the colour of a page where it needs one: the two turn
@@ -952,10 +960,7 @@ fn EntityPicture(state: CanvasState, id: Uuid) -> NodeId {
             .get()
             .map_or(1.0, |entity| entity.style.opacity.clamp(0.0, 1.0))
     });
-    let size = create_memo(move || {
-        let entity = entity.get();
-        entity.map_or(Vec2::splat(1.0), |entity| state.embed_size(&entity))
-    });
+    let size = embed_size(state, entity);
     let page =
         create_memo(
             move || match entity.get().is_some_and(|entity| state.has_page(&entity)) {
@@ -972,6 +977,7 @@ fn EntityPicture(state: CanvasState, id: Uuid) -> NodeId {
                     editor={state.editor()}
                     block={target}
                     mode=ChildMode::Preview
+                    labelled=false
                     intrinsic={move || Some(size.get())}
                     on_state={move |child: ChildState| state.report_child(id, child)}
                 />
