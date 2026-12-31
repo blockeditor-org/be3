@@ -727,6 +727,9 @@ pub(super) fn spawn(
         let light = crate::settings::light();
         let large = large(place);
         let current = (kept.as_ref()).is_some_and(|kept| kept.current && kept.app == app.app);
+        if current {
+            held.wanted.set(None);
+        }
         let kept = kept.map(|kept| Picture {
             image,
             size: vec2(kept.width as f32, kept.height as f32),

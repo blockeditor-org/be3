@@ -300,11 +300,12 @@ over its windows as layers of the same surface clipped to each
   presentation edits), live from placement, never taken away.
 - **InPlace**: live from placement but never takes the frame and draws no
   chrome. With an intrinsic size it keeps its layout size and is rendered at
-  the placed rect's zoom, so it grows with a canvas's camera without laying
-  out again. A canvas places a checklist this way, and an image or another
-  canvas passive.
+  the placed rect's zoom, so it grows with its placer's camera without laying
+  out again.
 - **Preview**: the host draws the block's preview rather than running its
-  editor (a filmstrip). Each place a block is previewed in has a preview
+  editor (a filmstrip, a block on a canvas:
+  projects/be3/decisions/an_embedded_block_is_a_preview.md). Its status's `intrinsic` is the size the
+  block wants to be shown at, from its editor or its kept picture, and stands while neither is there. Each place a block is previewed in has a preview
   of its own.
 
 `own_frame=true` gives a child a frame of its own inside its rectangle, where

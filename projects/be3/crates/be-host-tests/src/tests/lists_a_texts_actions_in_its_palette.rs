@@ -1,15 +1,14 @@
 use super::*;
 
 #[test]
-fn lists_a_text_on_a_canvas_in_its_palette() {
-    // The test puts a text on a canvas; Ctrl+Shift+P with the text's view holding the keyboard
-    // opens the one palette the root draws over every app, as be-host's does: the text's actions
-    // first, then the canvas's around it, then the workspace's, each under its app's name. The
-    // chord or Escape closes it. Choosing the canvas's Add a block gives the keyboard to the
-    // canvas's view and runs it, which opens its picker.
+fn lists_a_texts_actions_in_its_palette() {
+    // Ctrl+Shift+P with a text's view holding the keyboard opens the one palette the root draws
+    // over every app, as be-host's does: the text's actions first, then the workspace's, each
+    // under its app's name. The chord or Escape closes it. Choosing one runs it: a canvas's Add a
+    // block opens its picker.
     let mut host = HostTest::start(Options::default());
-    add_to_my_files(&mut host, "Canvas");
-    add_to_canvas(&mut host, "Text");
+    add_to_my_files(&mut host, "Text");
+    host.wait("#text.surface");
     let text = host.place("#text.surface");
     let text = format!("{:.0},{:.0}", text.0 + text.2 / 2.0, text.1 + text.3 / 2.0);
     host.run(&["settle"]);
@@ -19,7 +18,7 @@ fn lists_a_text_on_a_canvas_in_its_palette() {
     host.run(&["settle"]);
     host.type_text("details");
     host.run(&["settle"]);
-    host.snapshot("be_root_lists_a_text_on_a_canvas_in_its_palette");
+    host.snapshot("be_root_lists_a_texts_actions_in_its_palette");
     // The chord closes it again, and Escape closes it too.
     host.key("ctrl+shift+p");
     host.run(&["settle"]);
@@ -29,6 +28,9 @@ fn lists_a_text_on_a_canvas_in_its_palette() {
     host.key("Escape");
     host.run(&["settle"]);
     host.snapshot("be_root_closes_its_palette");
+    add_to_my_files(&mut host, "Canvas");
+    host.click("#infinite-canvas.canvas");
+    host.run(&["settle"]);
     host.key("ctrl+shift+p");
     host.run(&["settle"]);
     host.type_text("add a block");

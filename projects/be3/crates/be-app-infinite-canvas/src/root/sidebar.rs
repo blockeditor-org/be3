@@ -430,39 +430,14 @@ fn BlockSection(state: CanvasState) -> NodeId {
         let [entity] = selected.as_slice() else {
             return None;
         };
-        matches!(entity.shape, CanvasShape::Block | CanvasShape::Editor).then(|| entity.clone())
+        (entity.shape == CanvasShape::Editor).then(|| entity.clone())
     });
     let shown = create_memo(move || entity.get().is_some());
-    let direct = create_memo(move || {
-        entity
-            .get()
-            .is_some_and(|entity| entity.shape == CanvasShape::Editor)
-    });
-    let unavailable = create_memo(move || {
-        !direct.get()
-            && entity
-                .get()
-                .is_none_or(|entity| state.child_state(entity.id).said.intrinsic.is_none())
-    });
-    let toggled = move || state.toggle_selected_block_mode();
     view! {
         <List spacing=Space::None>
             <Show value={shown}>
                 <Disclosure title="Block" open={open}>
-                    <List spacing=Space::Sm>
-                        <Button
-                            label={move || match direct.get() {
-                                true => "Show preview only".to_owned(),
-                                false => "Use direct editor".to_owned(),
-                            }}
-                            disabled={unavailable}
-                            @test_id={"infinite-canvas.block-mode"}
-                            on_click={toggled}
-                        />
-                        <Show value={direct}>
-                            <EditorScale state={state} />
-                        </Show>
-                    </List>
+                    <EditorScale state={state} />
                 </Disclosure>
             </Show>
         </List>

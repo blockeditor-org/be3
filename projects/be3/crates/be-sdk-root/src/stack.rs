@@ -849,7 +849,7 @@ impl Stack {
                         app: kept.app,
                         light: kept.light,
                         given: kept.given,
-                intrinsic: kept.intrinsic,
+                        intrinsic: kept.intrinsic,
                     }),
                 None => None,
             };

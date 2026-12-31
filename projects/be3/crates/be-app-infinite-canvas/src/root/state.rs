@@ -27,8 +27,8 @@ use be_sdk_beui::beui::{
     pos2,
 };
 use be_sdk_beui::{
-    Arrival, BlockFilter, ChildState, Editor, EditorExt, Entered, InteractionMode, LiveExt,
-    OpenRequest, Person, ResizeMode, keep,
+    Arrival, BlockFilter, ChildState, Editor, EditorExt, LiveExt, OpenRequest, Person, ResizeMode,
+    keep,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
@@ -253,7 +253,6 @@ pub(crate) enum CanvasCommand {
 pub(crate) struct Chosen {
     selection: HashSet<Uuid>,
     group: Option<Uuid>,
-    pub(crate) editor: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -608,12 +607,6 @@ pub(crate) struct Presence {
     pub(crate) places: Vec<(u64, CanvasPoint)>,
 }
 
-#[derive(Clone)]
-struct Placeholder {
-    entity: CanvasEntity,
-    fitted: bool,
-}
-
 /// Cards added together (one block, a paste of several, a drop of files) and the undo group
 /// they were added in, which the first size each card's child tells joins, whatever its resize
 /// mode, so the add is one undo step however late they tell (`write_first_size`). It is the
@@ -626,7 +619,8 @@ struct Adding {
     group: ContentGesture,
     own: bool,
     committed: bool,
-    waiting: HashSet<Uuid>,
+    /// Each as it was added: one of another size since is a person's.
+    waiting: HashMap<Uuid, CanvasEntity>,
 }
 
 struct CanvasCells {
@@ -653,7 +647,6 @@ struct CanvasCells {
     /// The select tool the person chose last, which putting another down goes back to.
     select_tool: Cell<Option<Tool>>,
     children: RefCell<HashMap<Uuid, ChildState>>,
-    placeholders: RefCell<HashMap<Uuid, Placeholder>>,
     adding: RefCell<Vec<Adding>>,
     shown: RefCell<Option<CanvasCursor>>,
     /// The undo group the canvas's writes go in while one is open (`open_writes`): what a
@@ -765,9 +758,6 @@ pub(crate) struct CanvasState {
     /// The group whose members are selected alone.
     pub(crate) entered_group: Signal<Option<Uuid>>,
     pub(crate) gesture: Signal<Option<Gesture>>,
-    /// The editor that was entered, by its entity.
-    pub(crate) entered: Signal<Entered<Uuid>>,
-    pub(crate) focused_editor: Memo<Option<Uuid>>,
     pub(crate) editing_text: Signal<Option<Uuid>>,
     labels: Memo<Ready<HashMap<Uuid, BlockLabel>>>,
     types: Memo<HashMap<Uuid, Uuid>>,
@@ -851,8 +841,6 @@ impl CanvasState {
         });
         let entered_group = create_signal(None);
         let gesture = create_signal(None);
-        let entered = create_signal(Entered::default());
-        let focused_editor = create_memo(move || entered.get().child());
         let editing_text = create_signal(None);
         let dependencies = editor.blocks(BlockQuery::References(editor.block_id()));
         let references = create_memo(move || dependencies.get());
@@ -941,7 +929,6 @@ impl CanvasState {
             surface: NodeRef::new(),
             select_tool: Cell::new(None),
             children: RefCell::new(HashMap::new()),
-            placeholders: RefCell::new(HashMap::new()),
             adding: RefCell::new(Vec::new()),
             shown: RefCell::new(None),
             writing: Cell::new(None),
@@ -997,8 +984,6 @@ impl CanvasState {
             raises,
             entered_group,
             gesture,
-            entered,
-            focused_editor,
             editing_text,
             labels,
             types,
@@ -1173,9 +1158,6 @@ impl CanvasState {
     }
 
     pub(crate) fn report_child(&self, entity: Uuid, state: ChildState) {
-        if self.entered.get_untracked().left(entity, &state) {
-            self.focus_editor(None);
-        }
         self.cells
             .value()
             .children
@@ -1190,9 +1172,6 @@ impl CanvasState {
         let Some(cells) = self.cells.try_value() else {
             return;
         };
-        if self.focused_editor.get_untracked() == Some(entity) {
-            self.focus_editor(None);
-        }
         if cells.children.borrow_mut().remove(&entity).is_some() {
             self.child_states.update(|held| {
                 held.remove(&entity);
@@ -1215,31 +1194,11 @@ impl CanvasState {
             .unwrap_or_default()
     }
 
-    pub(crate) fn interaction(&self, entity: Uuid) -> Option<InteractionMode> {
-        self.peek_child(entity).interaction
-    }
-
     pub(crate) fn resize_mode(&self, entity: &CanvasEntity) -> ResizeMode {
         match entity.shape {
-            CanvasShape::Editor => self.peek_child(entity.id).resize,
-            CanvasShape::Group => ResizeMode::None,
+            CanvasShape::Editor | CanvasShape::Group => ResizeMode::None,
             _ => ResizeMode::Both,
         }
-    }
-
-    pub(crate) fn takes_frame(&self, entity: Uuid) -> bool {
-        let child = self.peek_child(entity);
-        child.interaction.is_some() && child.capabilities.pan_and_zoom
-    }
-
-    pub(crate) fn works_in_place(&self, entity: Uuid) -> bool {
-        let child = self.child_state(entity);
-        child.interaction == Some(InteractionMode::Live) && !child.capabilities.pan_and_zoom
-    }
-
-    pub(crate) fn shows_preview(&self, entity: Uuid) -> bool {
-        let focused = self.focused_editor.get_untracked() == Some(entity);
-        !focused && self.interaction(entity) == Some(InteractionMode::Preview)
     }
 }
 
@@ -1428,15 +1387,6 @@ impl CanvasState {
         }
     }
 
-    fn waits_for_size(&self, id: Uuid) -> bool {
-        self.cells
-            .value()
-            .adding
-            .borrow()
-            .iter()
-            .any(|adding| adding.waiting.contains(&id))
-    }
-
     /// Takes the first size the child of a card waiting in `Adding` told, as `sized`, or
     /// `None` where the card already has it, and writes it where `Adding` says. The group is
     /// committed once its last card has its size. A size the canvas cannot write now (its
@@ -1456,12 +1406,7 @@ impl CanvasState {
                 .collect::<Edit>()
             }) {
                 Ok(edit) => Some(edit).filter(|edit| !edit.0.is_empty()),
-                Err(_) => {
-                    if let Some(held) = self.cells.value().placeholders.borrow_mut().get_mut(&id) {
-                        held.fitted = false;
-                    }
-                    return;
-                }
+                Err(_) => return,
             },
             None => None,
         };
@@ -1471,7 +1416,7 @@ impl CanvasState {
             let mut adding = cells.adding.borrow_mut();
             let Some(at) = adding
                 .iter()
-                .position(|adding| adding.waiting.contains(&id))
+                .position(|adding| adding.waiting.contains_key(&id))
             else {
                 return;
             };
@@ -1961,14 +1906,6 @@ impl CanvasState {
         gesture
     }
 
-    pub(crate) fn focus_editor(&self, entity: Option<Uuid>) {
-        let entered = self.entered.get_untracked();
-        self.entered.set(match entity {
-            Some(entity) => entered.enter(entity),
-            None => entered.leave(),
-        });
-    }
-
     pub(crate) fn edit_text(&self, entity: Option<Uuid>) {
         let was = self.editing_text.get_untracked();
         if was == entity {
@@ -2164,7 +2101,6 @@ impl CanvasState {
         Chosen {
             selection: self.selection.get_untracked(),
             group: self.entered_group.get_untracked(),
-            editor: self.focused_editor.get_untracked(),
         }
     }
 
@@ -2190,9 +2126,6 @@ impl CanvasState {
         }
         if self.entered_group.get_untracked() != before.group {
             self.entered_group.set(before.group);
-        }
-        if self.focused_editor.get_untracked() != before.editor {
-            self.focus_editor(before.editor);
         }
     }
 
@@ -3783,23 +3716,13 @@ impl CanvasState {
             Some(open) => (open, false),
             None => (self.content().begin_gesture(), true),
         };
-        cells
-            .placeholders
-            .borrow_mut()
-            .extend(entities.iter().map(|entity| {
-                (
-                    entity.id,
-                    Placeholder {
-                        entity: entity.clone(),
-                        fitted: false,
-                    },
-                )
-            }));
         cells.adding.borrow_mut().push(Adding {
             group,
             own,
             committed: false,
-            waiting: ids.clone(),
+            waiting: (entities.iter())
+                .map(|entity| (entity.id, entity.clone()))
+                .collect(),
         });
         self.selection.set(ids);
         let added: Vec<InfiniteCanvasOperation> = entities
@@ -3825,52 +3748,16 @@ impl CanvasState {
         self.add_direct_editors(vec![(block, center, size)], holder);
     }
 
-    pub(crate) fn toggle_selected_block_mode(&self) {
-        let selected = self.selected_entities();
-        let [entity] = selected.as_slice() else {
-            return;
-        };
-        let Some(block_id) = entity.block else {
-            return;
-        };
-        let updated = match entity.shape {
-            CanvasShape::Editor => {
-                if self.focused_editor.get_untracked() == Some(entity.id) {
-                    self.focus_editor(None);
-                }
-                direct_editor_to_preview(entity, block_id)
-            }
-            CanvasShape::Block => self
-                .peek_child(entity.id)
-                .said
-                .intrinsic
-                .map(|intrinsic| preview_to_direct_editor(entity, block_id, intrinsic)),
-            _ => None,
-        };
-        if let Some(updated) = updated {
-            self.record_update(vec![entity.clone()], vec![updated]);
-        }
-    }
-
     pub(crate) fn edit_selected(&self) {
         let selected = self.selected_entities();
         let [entity] = selected.as_slice() else {
             return;
         };
         match (entity.shape, entity.block) {
-            (CanvasShape::Editor, Some(block_id)) => {
-                if self.interaction(entity.id) == Some(InteractionMode::Playback) {
-                    self.open_referenced_block(block_id);
-                } else {
-                    self.focus_editor(Some(entity.id));
-                }
-            }
             (shape, _) if !entity.is_locked() && (shape == CanvasShape::Text || labels(shape)) => {
                 self.edit_text_at(entity.id, TextEntry::All);
             }
-            (CanvasShape::Block | CanvasShape::Image, Some(block_id)) => {
-                self.open_referenced_block(block_id)
-            }
+            (shape, Some(block)) if shape.embeds_block() => self.open_referenced_block(block),
             _ => {}
         }
     }
@@ -4202,7 +4089,7 @@ impl CanvasState {
                 state.entities.track_edits();
                 state.child_states.track();
             },
-            move |_, _| state.autosize_direct_editors(),
+            move |_, _| state.size_new_cards(),
         );
         let state = self;
         let visible = self.editor.visible().signal();
@@ -4258,7 +4145,6 @@ impl CanvasState {
     /// Whether what is dragged in from elsewhere can go on the canvas.
     pub(crate) fn takes(&self, arrival: &Arrival) -> bool {
         self.editor.editable().current()
-            && self.focused_editor.get_untracked().is_none()
             && (arrival.files().is_some()
                 || arrival.blocks_into(self.block_id()).is_some()
                 || arrival
@@ -4468,150 +4354,38 @@ impl CanvasState {
         );
     }
 
-    fn autosize_direct_editors(&self) {
-        let mut before = Vec::new();
-        let mut after = Vec::new();
-        let placed: Vec<Uuid> = self
-            .cells
-            .value()
-            .children
-            .borrow()
-            .iter()
-            .filter(|(_, child)| child.placed)
-            .map(|(id, _)| *id)
+    /// Gives each card just added the size its block wants to be shown at, once that is known. From
+    /// then on only a person changes it.
+    fn size_new_cards(&self) {
+        let waiting: Vec<CanvasEntity> = (self.cells.value().adding.borrow().iter())
+            .flat_map(|adding| adding.waiting.values().cloned())
             .collect();
-        for entity in placed
-            .into_iter()
-            .filter_map(|id| self.entities.get_untracked(id))
-        {
-            if entity.shape != CanvasShape::Editor {
-                continue;
-            }
-            let scale = entity.scale;
-            let child = self.peek_child(entity.id);
-            if !child.placed {
-                continue;
-            }
-            let placeholder = self
-                .cells
-                .value()
-                .placeholders
-                .borrow()
-                .get(&entity.id)
-                .cloned();
-            if let Some(placeholder) = placeholder {
-                if child.resize != ResizeMode::Both {
-                    self.cells
-                        .value()
-                        .placeholders
-                        .borrow_mut()
-                        .remove(&entity.id);
-                } else if placeholder.entity == entity {
-                    if !placeholder.fitted
-                        && let Some(fitted) = child
-                            .said
-                            .intrinsic
-                            .and_then(|intrinsic| fit_to_child(&entity, intrinsic))
-                    {
-                        if let Some(held) = self
-                            .cells
-                            .value()
-                            .placeholders
-                            .borrow_mut()
-                            .get_mut(&entity.id)
-                        {
-                            held.fitted = true;
-                        }
-                        self.write_first_size(entity.id, Some(fitted));
-                    }
-                    continue;
-                }
-            }
-            let intrinsic = match child.resize {
-                ResizeMode::Horizontal => {
-                    let width = direct_editor_layout(&entity)
-                        .map(|layout| layout.content.size().x / scale.max(f32::EPSILON))
-                        .unwrap_or(MIN_SIZE);
-                    child
-                        .said
-                        .intrinsic
-                        .map(|intrinsic| Vec2::new(width, intrinsic.y))
-                }
-                _ => child.said.intrinsic,
-            };
-            let Some(intrinsic) = intrinsic else {
+        for added in waiting {
+            let child = self.peek_child(added.id);
+            let Some(entity) = self.entities.get_untracked(added.id) else {
                 continue;
             };
-            let intrinsic_size = direct_editor_entity_size(intrinsic, scale);
-            let desired = CanvasPoint::new(
-                match child.resize.horizontal() {
-                    true => entity.transform().size.x,
-                    false => intrinsic_size.x,
-                },
-                match child.resize.vertical() {
-                    true => entity.transform().size.y,
-                    false => intrinsic_size.y,
-                },
-            );
-            let unchanged = (entity.transform().size.x - desired.x).abs() < 0.01
-                && (entity.transform().size.y - desired.y).abs() < 0.01
-                && entity.transform().rotation == 0.0;
-            let first = self.waits_for_size(entity.id);
-            let updated = (!unchanged).then(|| {
-                let bounds = entity_bounds(&entity);
-                let mut updated = entity.clone();
-                // About its centre at first, as `fit_to_child` has it, and then from its corner.
-                let center = match first {
-                    true => bounds.center(),
-                    false => CanvasPoint::new(
-                        bounds.min.x + desired.x * 0.5,
-                        bounds.min.y + desired.y * 0.5,
-                    ),
-                };
-                updated.set_transform(CanvasTransform::new(center, desired, 0.0));
-                updated
-            });
-            // A card just added takes its first size in the add's step, whatever its resize.
-            if first {
-                self.write_first_size(entity.id, updated);
-                continue;
+            if entity.transform().size != added.transform().size {
+                self.write_first_size(entity.id, None);
+            } else if child.placed
+                && let Some(fitted) = child
+                    .said
+                    .intrinsic
+                    .and_then(|size| fit_to_child(&entity, size))
+            {
+                self.write_first_size(entity.id, (fitted != entity).then_some(fitted));
             }
-            let Some(updated) = updated else {
-                continue;
-            };
-            before.push(entity);
-            after.push(updated);
-        }
-        if before != after
-            && let Some(edit) = self.edit_of(&[InfiniteCanvasOperation::Update { entities: after }])
-        {
-            self.open_for_gesture();
-            self.write_keeping_adds(edit);
         }
     }
 
-    fn is_placeholder(&self, entity: &CanvasEntity) -> bool {
-        self.cells
-            .value()
-            .placeholders
-            .borrow()
-            .get(&entity.id)
-            .is_some_and(|placeholder| placeholder.entity == *entity)
-    }
-
-    pub(crate) fn assigned_intrinsic(&self, entity: &CanvasEntity) -> Option<Vec2> {
-        if entity.shape != CanvasShape::Editor {
-            return None;
-        }
-        let scale = entity.scale;
-        if self.peek_child(entity.id).resize != ResizeMode::Both || self.is_placeholder(entity) {
-            return None;
-        }
-        let content = direct_editor_layout(entity)?.content.size();
-        Some(Vec2::new(
-            content.x / scale.max(f32::EPSILON),
-            content.y / scale.max(f32::EPSILON),
-        ))
+    /// The size the block embedded in `entity`, which has `area` to show it in, is laid out at: the
+    /// one it wants to be shown at. Until it says one it is of the area's own shape, which it was
+    /// given for that size, so it does not change shape as the block says it.
+    pub(crate) fn embed_size(&self, entity: Uuid, area: Vec2) -> Vec2 {
+        let unsaid = || area * (FITTED_ROOM.x / area.x).min(FITTED_ROOM.y / area.y);
+        (self.child_state(entity).said.intrinsic)
+            .filter(|size| size.x > 0.0 && size.y > 0.0)
+            .unwrap_or_else(unsaid)
     }
 }
 

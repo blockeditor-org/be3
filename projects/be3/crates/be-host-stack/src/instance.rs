@@ -26,9 +26,9 @@ use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, DrawnThumbnail,
     EditorApp, EditorAsks, EditorGiven, GivenNow, GivenOf, HeadlessEditor, HeadlessEditors,
-    HostedBlock, IntrinsicSize, Keeps, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure,
-    PlacedAfter, PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild, StackStateShown,
-    StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack,
+    HostedBlock, IntrinsicSize, Keeps, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening,
+    OpeningFailure, PlacedAfter, PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild,
+    StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;

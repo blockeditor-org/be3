@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::geometry::*;
 
 use super::arrival::ArrivingCard;
-use super::entities::{Embedding, LEAST_EMBEDDED, Piece, embedded_side, stepped};
+use super::entities::{Embedding, LEAST_EMBEDDED, Piece, stepped};
 use super::grid::{GridLook, GridTile, GridTileItem, zoom_step};
 use super::menu::CanvasMenu;
 use super::overlay::{Badge, FrameName, Hint, Live, Overlay, PathGrips};
@@ -78,9 +78,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         state.entities.show(view, least);
     });
     let pinned = create_memo(move || {
-        [state.editing_text.get(), state.focused_editor.get()]
-            .into_iter()
-            .flatten()
+        (state.editing_text.get().into_iter())
             .chain(state.strokes().get())
             .collect::<Vec<_>>()
     });
@@ -95,13 +93,12 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     let embedding = create_memo(move |previous: Option<&Vec<Uuid>>| {
         let scale = scale.get();
         let held: HashSet<Uuid> = previous.into_iter().flatten().copied().collect();
-        let focused = state.focused_editor.get();
         let large = |entity: &Embedding| {
             let least = match held.contains(&entity.id) {
                 true => LEAST_EMBEDDED * HELD,
                 false => LEAST_EMBEDDED,
             };
-            entity.side * scale >= least || focused == Some(entity.id)
+            entity.side * scale >= least
         };
         near_ids.with(|near| {
             state.entities.embedding().with(|embedding| {
@@ -180,7 +177,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                                     <FrameNameItem state id height={name_height} />
                                 </ForEach>
                                 <ForEach value={embedding}>|id: Uuid|
-                                    <EntityEmbed state id scale />
+                                    <EntityEmbed state id />
                                 </ForEach>
                                 {(!previewing).then(|| view! {
                                     <CanvasHint state={state} camera={camera} stage={clear_seen} />
@@ -289,10 +286,7 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
     // Move in the palette only while the keyboard could lift a selection (`lift_move`): the
     // tool selects, nothing is being written in, and something selected is not locked.
     let can_lift = create_memo(move || {
-        interactive
-            && state.tool.get().selects()
-            && state.focused_editor.get().is_none()
-            && !state.selected_unlocked().is_empty()
+        interactive && state.tool.get().selects() && !state.selected_unlocked().is_empty()
     });
     let pastes = [formats::CANVAS_ITEMS, formats::BLOCKS, formats::PNG].map(str::to_owned);
     on_paste(surface, pastes.to_vec(), move |pasted: ClipItem| {
@@ -775,7 +769,7 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
     let raster_profile = rastering(state);
     let guided = create_memo(move || !state.previewing() && raster_profile.get() && rastered.get());
     let corner = create_memo(move || bounds.get().min);
-    let thumbhash = create_memo(move || state.thumbhash_of(reference_of(&entity.get()?)?));
+    let thumbhash = create_memo(move || state.thumbhash_of(embedded(&entity.get()?)?));
     let placeholder = create_memo(move || thumbhash.get().and_then(|thumbhash| thumbhash.decode()));
     let theme = use_theme();
     let draw = create_signal::<Draw>(Rc::new(|_, _| {}));
@@ -820,7 +814,7 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
                 }
             }
         };
-        let reference = reference_of(&entity);
+        let reference = embedded(&entity);
         let label = reference.and_then(|reference| state.label_of(reference));
         let missing = match reference {
             Some(_) => state.unlabeled(),
@@ -871,12 +865,12 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
 }
 
 #[component]
-fn EntityEmbed(state: CanvasState, id: Uuid, scale: Memo<f32>) -> CanvasItem {
+fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
     let entity = entity_of(state, id);
     let bounds = create_memo(move || entity.get().map(content_bounds).unwrap_or(Rect::ZERO));
     let target = create_memo(move || {
         let entity = entity.get().filter(|entity| !entity.is_hidden())?;
-        let id = reference_of(&entity)?;
+        let id = embedded(&entity)?;
         let block_type = state.block_type_of(id)?;
         Some(ChildTarget::new(id, block_type))
     });
@@ -890,38 +884,13 @@ fn EntityEmbed(state: CanvasState, id: Uuid, scale: Memo<f32>) -> CanvasItem {
             .get()
             .map_or(1.0, |entity| entity.style.opacity.clamp(0.0, 1.0))
     });
-    let large = create_memo(move || {
-        let side = entity.with(|entity| entity.as_ref().map_or(0.0, embedded_side));
-        side * scale.get() >= LEAST_EMBEDDED
-    });
-    let mode = create_memo(move || match entity.get() {
-        Some(entity) => match entity.shape {
-            CanvasShape::Editor => match state.entered.get().mode(id) {
-                Some(active) => active,
-                None => match (
-                    state.shows_preview(id),
-                    state.works_in_place(id) && large.get(),
-                ) {
-                    (true, _) => ChildMode::Preview,
-                    (false, true) => ChildMode::InPlace,
-                    (false, false) => ChildMode::Passive,
-                },
-            },
-            _ => ChildMode::Preview,
-        },
-        None => ChildMode::Preview,
-    });
-    let intrinsic = create_memo(move || {
-        entity
-            .get()
-            .and_then(|entity| state.assigned_intrinsic(&entity))
-    });
+    let size = create_memo(move || state.embed_size(id, bounds.get().size().max(Vec2::splat(1.0))));
     let punch = create_memo(move || state.child_state(id).available);
     on_cleanup(move || state.forget_child(id));
     let editor = state.editor();
-    let linked = create_memo(move || entity.get().as_ref().and_then(reference_of).is_some());
+    let linked = create_memo(move || entity.get().as_ref().and_then(embedded).is_some());
     let shown = create_memo(move || match linked.get() {
-        true => bounds.get(),
+        true => fitted_whole(bounds.get(), size.get()),
         false => Rect::ZERO,
     });
     let least = create_memo(move || match linked.get() {
@@ -944,11 +913,11 @@ fn EntityEmbed(state: CanvasState, id: Uuid, scale: Memo<f32>) -> CanvasItem {
                 <ChildBlock
                     editor={editor}
                     block={target}
-                    mode={mode}
+                    mode=ChildMode::Preview
                     punch={punch}
                     rotation={rotation}
                     opacity={opacity}
-                    intrinsic={intrinsic}
+                    intrinsic={move || Some(size.get())}
                     on_state={move |child: ChildState| state.report_child(id, child)}
                 />
             </Show>
@@ -1025,10 +994,6 @@ fn content_bounds(entity: CanvasEntity) -> Rect {
             .unwrap_or(Rect::ZERO),
         _ => Rect::ZERO,
     }
-}
-
-fn reference_of(entity: &CanvasEntity) -> Option<Uuid> {
-    entity.block.filter(|_| entity.shape.embeds_block())
 }
 
 /// The box an entity is painted in: what it draws, with room for its softened edges.
