@@ -39,7 +39,6 @@ fn a_move_another_device_left_half_done_is_finished_here() {
             written: Written {
                 turn: Uuid::now_v7(),
                 over: state.working().into_iter().collect(),
-                since: peer.commit_time(None),
             },
             ..state
         };
@@ -48,9 +47,6 @@ fn a_move_another_device_left_half_done_is_finished_here() {
             .expect("the checkout is saved")
             .published()
             .expect("nothing else moved it");
-    });
-    wait_until("says that it is busy", |shared| {
-        version_status(shared, checkout).is_some_and(|status| status.busy)
     });
     on("draft", "hello there\n");
 }

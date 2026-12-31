@@ -19,6 +19,7 @@ mod a_change_is_saved_with_its_description;
 mod a_change_with_clashing_edits_can_still_be_saved;
 mod a_checkout_waits_for_its_version_status;
 mod a_conflict_is_resolved_by_taking_a_side;
+mod a_move_not_done_says_what_stops_it_and_holds_up_no_button;
 mod a_step_is_undone_from_what_was_done;
 mod an_empty_repository_offers_to_version_a_block;
 mod another_branch_is_combined_into_this_one;

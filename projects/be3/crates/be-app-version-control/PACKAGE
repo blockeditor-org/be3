@@ -25,6 +25,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-block-commit:be-block-commit",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
             ],
             "test_features": [],

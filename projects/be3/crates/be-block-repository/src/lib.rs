@@ -188,7 +188,7 @@ impl Root for Repository {
 
     /// A branch both sides moved, each to its own commit, keeps both: their commit at the
     /// branch's name, which the others already see, and ours at a new branch beside it
-    /// (`kept_beside`), so no snapshot falls off every branch. A moved branch is otherwise one
+    /// (`apart`), so no snapshot falls off every branch. A moved branch is otherwise one
     /// side's change, merged as the model merges any other.
     fn merge_in(
         base: &Document<Self>,
@@ -207,8 +207,7 @@ impl Root for Repository {
         let mut root = merged.root();
         for (name, mine, other) in &forked {
             root = root.with_branch(name, Some(*other));
-            let beside = kept_beside(&root.branches, name);
-            root = root.with_branch(&beside, Some(*mine));
+            root = root.with_branch(&apart(name, *mine), Some(*mine));
         }
         (Document::new(&root), conflicts.saturating_sub(forked.len()))
     }
@@ -228,15 +227,6 @@ fn forked(
         })
         .map(|(name, mine, other)| (name.clone(), mine, other))
         .collect()
-}
-
-/// The first name of a branch `held` lacks for what a merge keeps beside `name`: `name-2`,
-/// `name-3` and so on.
-pub fn kept_beside(held: &BTreeMap<String, CommitId>, name: &str) -> String {
-    (2..)
-        .map(|count| format!("{name}-{count}"))
-        .find(|beside| !held.contains_key(beside))
-        .expect("a free name")
 }
 
 pub type RepositoryContent = Document<Repository>;
@@ -277,8 +267,6 @@ pub struct Written {
     /// The changes its blocks may read as still, with edits made since on top: one, or as many as
     /// devices apart wrote. None once they are written.
     pub over: Vec<CommitId>,
-    /// When the writing began, in milliseconds.
-    pub since: i64,
 }
 
 /// The name in `Checkout::changes` of the change `id`, kept beside another of `branch`. No branch
@@ -330,6 +318,16 @@ impl Checkout {
             None => changes.remove(branch),
         };
         self.changes = changes.into_iter().collect();
+    }
+
+    /// Puts the change of the branch `from` on `to`, and shows `to` where `from` was shown.
+    pub fn move_change(&mut self, from: &str, to: &str) {
+        let change = self.change(from);
+        self.set_change(to, change);
+        self.set_change(from, None);
+        if self.branch == from {
+            self.branch = to.to_owned();
+        }
     }
 
     /// Whether its blocks are still to be written as the change shown: until then they don't say
@@ -387,9 +385,6 @@ impl Root for Checkout {
                     .flat_map(|side| side.working().into_iter().chain(side.written.over.clone()));
                 let over: BTreeSet<CommitId> = over.collect();
                 root.written.over = over.into_iter().collect();
-                let begun = sides.iter().filter(|side| side.unwritten());
-                let since = begun.map(|side| side.written.since).min();
-                root.written.since = since.unwrap_or(i64::MAX);
             }
             // What each side says of the blocks is told anew as they are written.
             left = 0;

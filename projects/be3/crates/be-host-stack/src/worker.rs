@@ -2141,7 +2141,7 @@ impl Session<'_> {
                     shared,
                     replicas: Reach::Here(&mut *self.replicas),
                 },
-                due,
+                (now, due),
                 |block| self.served.holds_block(block),
             )
             .await;
@@ -2157,7 +2157,13 @@ impl Session<'_> {
             jitter(),
         );
         for checkout in std::mem::take(&mut self.versions.unfinished) {
-            set_busy(self.shared, checkout, true, None);
+            // What stopped it last is told until it is done.
+            let error = {
+                let held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+                let state = held.versions.get(&checkout);
+                state.and_then(|state| state.status.error.clone())
+            };
+            set_busy(self.shared, checkout, true, error);
             let sealed = self.replicas.seal_all();
             let (peer, shared) = (self.peer, self.shared);
             let (tasks, calls) = (&self.tasks.0, &self.calls.0);

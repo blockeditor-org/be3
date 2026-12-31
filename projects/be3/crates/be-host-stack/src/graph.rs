@@ -2423,6 +2423,20 @@ impl Graph {
         self.nodes.below(BlockParent::Block(block)).next().is_some()
     }
 
+    /// Whether `block` lies under one that has no place, or is that: nobody finds it in the tree.
+    pub fn is_detached(&self, block: Uuid) -> bool {
+        let mut current = block;
+        for _ in 0..=self.nodes.len() {
+            match self.nodes.get(&current).map(|node| node.parent) {
+                Some(Some(BlockParent::Block(parent))) => current = parent,
+                Some(Some(BlockParent::Root)) => return false,
+                // One this device isn't told of is out of the tree as far as it knows.
+                _ => return true,
+            }
+        }
+        false
+    }
+
     /// Whether `block` is `root` or below it, as far as the mirror knows its parents.
     pub fn is_within(&self, block: Uuid, root: Uuid) -> bool {
         let mut current = block;

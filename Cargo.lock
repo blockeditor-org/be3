@@ -1181,7 +1181,9 @@ dependencies = [
 name = "be-app-version-control"
 version = "0.1.0"
 dependencies = [
+ "be-block-commit",
  "be-block-repository",
+ "be-lib-parts",
  "be-sdk-beui",
  "be-sdk-test",
  "beui",
