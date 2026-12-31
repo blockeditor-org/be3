@@ -154,7 +154,6 @@ impl EmbedSlot {
 pub struct EmbedNode {
     child: Option<NodeId>,
     punch: bool,
-    rotation: f32,
     radius: f32,
     state: Rc<EmbedState>,
     own: Option<NodeId>,
@@ -224,9 +223,7 @@ impl Element for EmbedNode {
 
     fn paint(&self, doc: &Document, painter: &Painter, rects: &Rects, rect: Rect) {
         if self.punch {
-            painter
-                .rotated(rect.center(), self.rotation)
-                .punch(rect, self.radius);
+            painter.punch(rect, self.radius);
         }
         if let Some(child) = self.child {
             crate::paint::paint(doc, painter, rects, child);
@@ -331,7 +328,6 @@ impl Document {
         let embed = self.arena.insert(EmbedNode {
             child: None,
             punch: false,
-            rotation: 0.0,
             radius: 0.0,
             state,
             own: None,
@@ -349,12 +345,6 @@ impl Document {
     pub fn set_embed_punch(&mut self, embed: NodeOf<EmbedNode>, punch: bool) {
         if self.arena.get_as::<EmbedNode>(embed).punch != punch {
             self.arena.paint_mut_as::<EmbedNode>(embed).punch = punch;
-        }
-    }
-
-    pub fn set_embed_rotation(&mut self, embed: NodeOf<EmbedNode>, rotation: f32) {
-        if self.arena.get_as::<EmbedNode>(embed).rotation != rotation {
-            self.arena.paint_mut_as::<EmbedNode>(embed).rotation = rotation;
         }
     }
 
