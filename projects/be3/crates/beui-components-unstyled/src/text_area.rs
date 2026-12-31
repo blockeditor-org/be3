@@ -1291,6 +1291,22 @@ fn press(cx: &Context, press: PointerPress) {
     );
 }
 
+/// Selects the block a menu is asked for over, for the menu to be of it, but for one within what is
+/// selected already. A finger's hold does so itself.
+fn point_at_block(cx: &Context, press: PointerPress) {
+    if press.touch || cx.disabled.get_untracked() {
+        return;
+    }
+    let Some(block) = cx.block_at(press.pos) else {
+        return;
+    };
+    let start = (cx.widgets).with_untracked(|widgets| widgets[block].range.start);
+    if untrack(|| cx.state.line_selection(start)).is_none() {
+        cx.hide_toolbar();
+        select_block(cx, block);
+    }
+}
+
 fn tap(cx: &Context, press: PointerPress) {
     if cx.disabled.get_untracked() {
         return;
@@ -2403,6 +2419,11 @@ fn Editing(field: Field) -> NodeId {
             press(&cx, event);
         })
         .listening(pointer)
+        .on_secondary_press(move |event: PointerPress| {
+            point_at_block(&cx, event);
+            // The menu around the text opens.
+            false
+        })
         .on_click_at(move |event: PointerPress| tap(&cx, event));
     let gesture = crate::Drag::new()
         .on_held(move |event: PointerPress| hold(&cx, event))

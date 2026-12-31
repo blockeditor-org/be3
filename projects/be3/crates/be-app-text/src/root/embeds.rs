@@ -44,10 +44,19 @@ impl ResolvedEmbed {
         TextWidget {
             range: self.range.clone(),
             label: self.label.clone(),
+            note: self.note().unwrap_or_default().to_owned(),
             icon: self.icon,
             italic: self.automatic,
             broken: !self.available,
             block: self.form != EmbedForm::Link,
+        }
+    }
+
+    /// Why it cannot be shown, where that is known, or that it is deleted.
+    pub fn note(&self) -> Option<&'static str> {
+        match self.form {
+            EmbedForm::Missing(why) => why,
+            _ => self.deleted.then_some("In Recently Deleted"),
         }
     }
 

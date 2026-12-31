@@ -73,7 +73,8 @@ pub(crate) fn open_embed(state: State, widget: usize) {
 }
 
 /// The block of one of the text's widgets that has a line of its own: its picture alone, as large as
-/// it says it is, and smaller, keeping its shape, in a text narrower than that. What it shows of the
+/// it says it is, and smaller, keeping its shape, in a text narrower than that; one that would be
+/// lower than a line there is cut at its sides instead. What it shows of the
 /// block (its name, its type, whether it can be reached) may come after the embed does.
 #[component]
 pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
@@ -88,6 +89,10 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
     let line = create_memo(move || match form.get() {
         Some(EmbedForm::Missing(why)) => why.is_some() || told.get().is_none(),
         _ => false,
+    });
+    let width = create_memo(move || match line.get() {
+        true => Length::INTRINSIC,
+        false => Length::AtMost(Size::Custom(natural.get().x)),
     });
     let selected = shown.selected();
     let preview = create_signal(ChildPreview::Waiting);
@@ -115,20 +120,20 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
             <List spacing=Space::None align=Align::Start>
                 <Tooltip label={says}>
                     <Frame
-                        width={move || match line.get() {
-                            true => Length::INTRINSIC,
-                            false => Length::AtMost(Size::Custom(natural.get().x)),
-                        }}
-                        height={move || match line.get() {
-                            true => Length::AtLeast(Size::Custom(LEAST_HEIGHT)),
-                            false => Length::INTRINSIC,
-                        }}
-                        aspect_ratio={move || {
-                            (!line.get()).then(|| natural.get().x / natural.get().y)
-                        }}
+                        width
+                        height=Length::AtLeast(Size::Custom(LEAST_HEIGHT))
+                        clip=true
                         @test_id={format!("text.embed.{widget}")}
                     >
                         <Layers>
+                            <Frame
+                                width
+                                height=Length::AtLeast(Size::Custom(LEAST_HEIGHT))
+                                aspect_ratio={move || {
+                                    (!line.get()).then(|| natural.get().x / natural.get().y)
+                                }}
+                            >
+                                <Layers>
                             <Show value={blurred}>
                                 <Picture
                                     image=None
@@ -143,6 +148,8 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                             <Show value={reached}>
                                 <EmbeddedPreview shown natural preview />
                             </Show>
+                                </Layers>
+                            </Frame>
                             <Show value={selected}>
                                 <Frame
                                     radius=CORNERS
@@ -167,10 +174,7 @@ fn Unpictured(shown: Shown, named: Memo<bool>) -> NodeId {
     let name = shown.read(|embed| embed.label.clone());
     let name = create_memo(move || name.get().unwrap_or_default());
     let has_name = create_memo(move || named.get() && name.with(|name| !name.is_empty()));
-    let why = shown.read(|embed| match embed.form {
-        EmbedForm::Missing(why) => why,
-        _ => embed.deleted.then_some("In Recently Deleted"),
-    });
+    let why = shown.read(ResolvedEmbed::note);
     let why = create_memo(move || why.get().flatten().unwrap_or_default().to_owned());
     view! {
         <Frame

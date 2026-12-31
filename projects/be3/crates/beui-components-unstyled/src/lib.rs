@@ -117,7 +117,7 @@ pub use command_palette::{
 };
 pub use container::{Container, ContainerSize, container_size, narrower_than, shorter_than};
 pub use context_menu::{
-    ContextMenu, ContextMenuApi, MenuToolbar, MenuToolbarItems, MenuToolbarMore,
+    ContextMenu, ContextMenuApi, MenuToolbar, MenuToolbarItems, MenuToolbarMore, MenuToolbarNotes,
 };
 pub use date_time_picker::{
     DateTimeParts, DateTimePicker, DateTimePickerCalendarHandle, DateTimePickerContent,

@@ -93,6 +93,9 @@ impl Lettering {
 pub struct TextWidget {
     pub range: Range<usize>,
     pub label: String,
+    /// What else there is to say of it, as that it is deleted: with its name in the menu of a block,
+    /// and to a screen reader.
+    pub note: String,
     pub icon: Option<beui_view::types::icons::Glyph>,
     pub italic: bool,
     pub broken: bool,
