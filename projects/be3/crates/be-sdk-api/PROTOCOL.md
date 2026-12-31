@@ -1141,11 +1141,11 @@ from the moment it is placed and the host never takes that away.
 
 An editor instance chooses a block by placing a picker as a child
 (`child-content::picker`), which is what lets an instance acquire a child
-without waiting for one to be dragged in. The child carries the filter - the
-name of what is being chosen, the block types that may be chosen, empty for
-any, the blocks never to offer, whether the picker opens on the templates the
-host offers, and where to place what it makes - the location new blocks are
-made in when the filter places none, and whether to lay the picker out for
+without waiting for one to be dragged in. The child carries the filter - what
+the block is picked for (to put in the block that asks, to make in or link into a
+place, or to go to), the block types that may be chosen, empty for any, and the
+blocks never to offer - the location new blocks are made in when the block that
+asks takes them, and whether to lay the picker out for
 touch, as sheets filling the child's rectangle, rather than as a menu and a
 card sized to their content. The instance places the child in an anchored
 view (above) hung from the control that asked, placing the child sized to its

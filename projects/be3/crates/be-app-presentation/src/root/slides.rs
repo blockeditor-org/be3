@@ -152,13 +152,8 @@ impl Slides {
     pub fn add(&self, index: usize, anchor: impl Into<be_sdk_beui::PickAnchor>) {
         let block = self.block;
         let selected = self.selected;
-        self.editor.pick_block(
-            be_sdk_beui::BlockFilter {
-                templates: true,
-                ..be_sdk_beui::BlockFilter::default()
-            },
-            anchor,
-            move |picked| {
+        self.editor
+            .pick_block(be_sdk_beui::BlockFilter::default(), anchor, move |picked| {
                 let slide = Uuid::new_v4();
                 if let Ok(edit) = block.read(|presentation| {
                     presentation
@@ -168,8 +163,7 @@ impl Slides {
                     block.operate(edit);
                 }
                 selected.set(Some(slide));
-            },
-        );
+            });
     }
 
     fn slide_blocks(&self, id: Uuid) -> Option<(Option<Uuid>, Option<Uuid>)> {

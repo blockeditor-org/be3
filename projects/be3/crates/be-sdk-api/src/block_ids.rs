@@ -415,9 +415,11 @@ impl crate::blocks::embed::Call {
                 | crate::blocks::BlockSubject::Artifact(block) => visit(existing, block),
                 crate::blocks::BlockSubject::Version | crate::blocks::BlockSubject::Members => {}
             },
-            Self::Search { within, .. } => {
-                if let Some(within) = within {
-                    visit(existing, within);
+            Self::Search { asked, .. } => {
+                let ids = asked.within.iter_mut().chain(&mut asked.except);
+                ids.for_each(|id| visit(existing, id));
+                if let Some(BlockParent::Block(outside)) = &mut asked.outside {
+                    visit(existing, outside);
                 }
             }
             Self::ReplicaFrames { .. } | Self::ReplicaSend { .. } | Self::ShowRequests { .. } => {}
@@ -457,7 +459,7 @@ impl crate::blocks::embed::Call {
                 // Names are for a person to read, and a host has none before it.
                 crate::blocks::BlockSubject::Members => false,
             },
-            Self::Search { within, .. } => within.is_some(),
+            Self::Search { asked, .. } => asked.within.is_some(),
             Self::WriteContent { .. }
             | Self::ReplicaNew { .. }
             | Self::ReplicaFrames { .. }

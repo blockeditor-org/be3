@@ -32,11 +32,19 @@ fn new_offers_the_common_kinds_and_all_of_them_behind_more() {
         weekly.set_name("Weekly plan");
         beside.test.store().add_block(weekly);
         let (organization, account) = (beside.host.organization_id(), beside.host.account_id());
-        let my_files = BlockParent::Block(be_block::my_files(organization, account));
+        let my_files = be_block::my_files(organization, account);
         let folder = Uuid::from_u128(0x0c01);
-        let mut trips = BlockInfo::new(folder, FolderContent::CONTENT_TYPE, my_files);
+        let mut trips = BlockInfo::new(
+            folder,
+            FolderContent::CONTENT_TYPE,
+            BlockParent::Block(my_files),
+        );
         trips.set_name("Trips");
-        beside.test.store().add_block(trips);
+        let store = beside.test.store();
+        store.add_block(trips);
+        let mut files = store.block(my_files).expect("My files is there");
+        files.references.push(folder);
+        store.add_block(files);
         let mut kinds = early_catalog();
         let note = kinds.templates[0].clone();
         let kind = |name: &str, category| be_sdk_beui::TemplateDescriptor {

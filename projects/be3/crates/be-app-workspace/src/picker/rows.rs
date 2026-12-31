@@ -75,6 +75,9 @@ const MAKING: &str = "Making\u{2026}";
 /// The row that asks for a file of any kind.
 pub(crate) const IMPORT: &str = "import";
 
+/// The row that lists more blocks.
+pub(crate) const MORE: &str = "more";
+
 /// What the kinds that are games are called together, and those there are to test with.
 const GAMES: &str = "Games";
 const TESTING: &str = "Testing";
@@ -168,6 +171,8 @@ impl Picker {
         };
         let text = self.typed();
         let recent = matches!(held.filter.purpose, PickPurpose::GoTo { .. });
+        let [mut except, above] = [held.filter.excluded.clone(), self.above(held)];
+        except.extend(above);
         let most = match &text {
             Some(_) => LISTED,
             // What was shown lately is told: only which kinds there are is asked for.
@@ -178,6 +183,8 @@ impl Picker {
             text: text.unwrap_or_default(),
             within: None,
             types,
+            except,
+            outside: held.place.filter(|_| !recent),
             most,
         })
     }
@@ -233,7 +240,6 @@ impl Picker {
             picker: self,
             held,
             catalog: &catalog,
-            above: self.above(held.parent),
         };
         let typed = self.typed();
         let mut sections = match held.page.panel {
@@ -256,7 +262,6 @@ impl Picker {
             picker: self,
             held,
             catalog: &catalog,
-            above: Vec::new(),
         };
         listing.has_more_kinds()
     }
@@ -329,32 +334,19 @@ struct Listing<'a> {
     picker: &'a Picker,
     held: &'a Pick,
     catalog: &'a BlockCatalog,
-    /// The block that asked and those it lies in, none of which may go into it.
-    above: Vec<Uuid>,
 }
 
 impl Listing<'_> {
-    /// Whether `block` answers the pick: to go to, any the account may see; to put in the block
-    /// that asked, none that is there or holds it.
+    /// Whether `block`, which no search found, answers the pick as those one finds do.
     fn answers(&self, block: &BlockInfo) -> bool {
+        let search = self.picker.search(self.held).unwrap_or_default();
         !block.deleted
             && block.access.can_view()
             && self.catalog.display_name(block.block_type).is_some()
-            && self.takes(block.id, block.block_type, block.parent)
-    }
-
-    fn takes(&self, block: Uuid, block_type: Uuid, parent: Option<BlockParent>) -> bool {
-        let allowed = match self.held.page.kind {
-            Some(kind) => kind == block_type,
-            None => self.held.allowed(block_type),
-        };
-        allowed
-            && (matches!(self.held.filter.purpose, PickPurpose::GoTo { .. })
-                || (!self.held.filter.excluded.contains(&block)
-                    && !self.above.contains(&block)
-                    && parent.is_some_and(|parent| {
-                        parent != BlockParent::Detached && Some(parent) != self.held.place
-                    })))
+            && block.parent != Some(BlockParent::Detached)
+            && (search.types.is_empty() || search.types.contains(&block.block_type))
+            && !search.except.contains(&block.id)
+            && !(search.outside.is_some() && block.parent == search.outside)
     }
 
     /// The row of a block, as it looks in its folder.
@@ -423,10 +415,8 @@ impl Listing<'_> {
             }
             _ => found.map_or_else(Vec::new, |found| {
                 let named = found.names.iter();
-                let named = named
-                    .filter(|it| self.takes(it.block_id, it.block_type, it.parent))
-                    .map(|block| self.named(Kind::Blocks, block));
-                let more = Row::new(Kind::Blocks, "more", "Show more", PickAction::More)
+                let named = named.map(|block| self.named(Kind::Blocks, block));
+                let more = Row::new(Kind::Blocks, MORE, "Show more", PickAction::More)
                     .glyph(ICON_ELLIPSIS);
                 named.chain(found.more.then_some(more)).collect()
             }),
@@ -442,8 +432,7 @@ impl Listing<'_> {
     fn names_one(&self, typed: &str, found: &SearchResults) -> bool {
         let typed = typed.to_lowercase();
         found.names.iter().any(|block| {
-            self.takes(block.block_id, block.block_type, block.parent)
-                && block.name.to_lowercase() == typed
+            block.name.to_lowercase() == typed
                 && self.catalog.display_name(block.block_type) != Some(&*block.name)
         })
     }
@@ -452,8 +441,7 @@ impl Listing<'_> {
     /// be made. A pick to put something in the block that asked mostly makes it, so the kinds so
     /// called come before all there is but one of just that name.
     fn found(&self, typed: &str, found: &SearchResults) -> Vec<Section> {
-        let takes = |it: &&NamedBlock| self.takes(it.block_id, it.block_type, it.parent);
-        let named = found.names.iter().filter(takes);
+        let named = found.names.iter();
         let mut named: Vec<Row> = named
             .map(|block| {
                 let mut row = self.named(Kind::Named, block);
@@ -461,7 +449,7 @@ impl Listing<'_> {
                 row
             })
             .collect();
-        // A block asked for by its id is named by no other row.
+        // A block is asked for by its id too, which no search finds it by.
         let by_id = typed.parse().ok().and_then(|id| self.picker.info(id));
         let by_id = by_id.filter(|block| self.answers(block));
         named.extend(by_id.map(|block| self.row(Kind::Named, &block)));
@@ -486,15 +474,15 @@ impl Listing<'_> {
         let hits = found.hits.iter();
         let hits: Vec<_> = hits.filter(|hit| !names.contains(&hit.block_id)).collect();
         // They come together, once what each is in is known.
-        if !hits.iter().all(|hit| self.picker.known(hit.block_id)) {
+        if !self.picker.knows_hits(found) {
             return Vec::new();
         }
-        hits.into_iter()
-            .filter_map(|hit| {
-                let block = self.picker.info(hit.block_id)?;
-                self.answers(&block).then(|| self.says(hit, &block))
-            })
-            .collect()
+        let says = |hit: &SearchHit| {
+            let block = self.picker.info(hit.block_id)?;
+            self.catalog.display_name(block.block_type)?;
+            Some(self.says(hit, &block))
+        };
+        hits.into_iter().filter_map(says).collect()
     }
 
     fn says(&self, hit: &SearchHit, block: &BlockInfo) -> Row {
@@ -522,9 +510,18 @@ impl Listing<'_> {
     /// The kinds offered at once: the asking editor's own templates, else the common ones, or
     /// all where none is.
     fn common(&self) -> Vec<TemplateEntry> {
-        if self.held.filter.templates {
-            let own = |entry: &TemplateEntry| entry.category == TemplateCategory::Template;
-            return self.offered().filter(own).collect();
+        let asking = self.held.parent.block().and_then(|it| self.picker.info(it));
+        if self.held.filter.purpose == PickPurpose::Put
+            && let Some(asking) = asking
+        {
+            let editor = self.catalog.own_editor(asking.block_type, None);
+            let own = |entry: &TemplateEntry| {
+                entry.category == TemplateCategory::Template && Some(entry.editor) == editor
+            };
+            let own: Vec<_> = self.offered().filter(own).collect();
+            if !own.is_empty() {
+                return own;
+            }
         }
         let mut common: Vec<_> = self.offered().filter(|it| it.common.is_some()).collect();
         common.sort_by_key(|entry| entry.common);
