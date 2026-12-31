@@ -345,7 +345,7 @@ impl Root for Checkout {
     ///
     /// The branch shown is that of the side that turned to another change, or ours if both did:
     /// this device's blocks reach the server after this does, and would mix into theirs. Where the
-    /// other turned too, or sealed edits, the blocks are a mix and are to be written again.
+    /// other turned too, wrote what was still to be written, or sealed edits, the blocks are a mix and are to be written again.
     fn merge_in(
         base: &Document<Self>,
         ours: &Document<Self>,
@@ -378,7 +378,7 @@ impl Root for Checkout {
             if root.working().is_none() {
                 root.set_change(&shown.branch, shown.working());
             }
-            if turned(other) || other.working() != base.working() {
+            if other.written != base.written || other.working() != base.working() {
                 let sides = [shown, other];
                 let over = sides
                     .iter()

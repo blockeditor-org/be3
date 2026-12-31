@@ -15,11 +15,11 @@ const NAMES: [&str; 3] = ["Note", "Other note", "Third note"];
 /// What the notes of these names read, each none where the folder doesn't list one.
 type Texts = [Option<String>; 3];
 
-/// A branch's working change, as far as the walk knows it. What a step merged into it is read, as
-/// soon as it is shown.
 /// Between the texts of notes of one name.
 const BESIDE: &str = "-- and --\n";
 
+/// A branch's working change, as far as the walk knows it. What a step merged into it is read, as
+/// soon as it is shown.
 #[derive(Clone, Debug, Default)]
 struct Change {
     texts: Option<Texts>,
@@ -60,6 +60,9 @@ pub(crate) struct Walk {
     seed: u64,
     state: u64,
     harness: Harness,
+    /// The personal space, where the checkouts lie in a folder that somebody else shares, if they
+    /// don't lie in this account's own.
+    shared: Option<Uuid>,
     checkout: Uuid,
     /// Another checkout, which saves to main.
     elsewhere: Uuid,
@@ -112,8 +115,15 @@ fn folder_of(checkout: Uuid) -> Uuid {
 impl Walk {
     pub(crate) fn start(seed: u64) -> Self {
         let harness = Harness::relayed();
-        harness.connect();
-        let versioned = start_versioning("one two three\n");
+        let shared = (seed % 3 == 2).then(|| harness.personal());
+        let place = match shared {
+            Some(_) => be_block_graph::BlockParent::Block(folder_in_one_not_seen(&harness)),
+            None => {
+                harness.connect();
+                be_block_graph::BlockParent::Root
+            }
+        };
+        let versioned = start_versioning_in(place, "one two three\n");
         let (checkout, second) = (versioned.checkout, Uuid::new_v4());
         create(
             second,
@@ -146,6 +156,7 @@ impl Walk {
             seed,
             state: seed,
             harness,
+            shared,
             checkout,
             elsewhere,
             held: Held::default(),
@@ -169,6 +180,13 @@ impl Walk {
             walk.held.go_to(name);
         }
         walk
+    }
+
+    fn connect(&self) {
+        match self.shared {
+            Some(personal) => self.harness.start_in(personal),
+            None => self.harness.connect(),
+        }
     }
 
     /// Shows the checkouts, as after a start.
@@ -523,7 +541,7 @@ impl Walk {
         if stops {
             kill();
             drop(go);
-            self.harness.connect();
+            self.connect();
             self.show();
             if types {
                 text = self.types();
@@ -709,10 +727,11 @@ impl Walk {
         kill();
 
         self.harness.relay().offline(false);
-        start(
-            self.harness
-                .config(self.harness.directory.join("other device")),
-        );
+        let mut other = self
+            .harness
+            .config(self.harness.directory.join("other device"));
+        other.organization = self.shared.unwrap_or(other.organization);
+        start(other);
         self.held.shown = showed.first().expect("one was shown").clone();
         self.show();
         let checkout = self.checkout;
@@ -724,7 +743,7 @@ impl Walk {
         self.rest();
         quit();
 
-        self.harness.connect();
+        self.connect();
         self.show();
         sent_what_was_left();
         self.rest();
