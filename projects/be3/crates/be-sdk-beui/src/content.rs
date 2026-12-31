@@ -37,9 +37,13 @@ where
         projections.insert(key, Box::new(owned));
         projection
     });
-    // A preview it is asked for in holds until the content arrives, however it is read later (in an
-    // effect, a callback, a painting), its own or another block's. It only looks: a read would have
-    // the nearest `Loading` wait.
+    // Read where it is asked for: an editor shows its own content, so a `Loaded` it is asked for
+    // under holds until the content arrives, however the editor reads it later (in an effect, a
+    // callback, a painting).
+    if block == editor.block_id() {
+        let _ = untrack(|| projection.ready());
+    }
+    // A preview holds until any block's does. It only looks: another's would hold the `Loaded` too.
     crate::loading::hold_picture_until(move || {
         let held = projection.inner();
         held.arrived.track();
