@@ -3,7 +3,7 @@
 use super::*;
 use be_sdk_api::HostPanel;
 use beui::icons::{
-    ICON_ARCHIVE_RESTORE, ICON_ARROW_LEFT_RIGHT, ICON_BOT, ICON_BUG, ICON_CLOUD_ALERT,
+    ICON_ARCHIVE_RESTORE, ICON_ARROW_LEFT_RIGHT, ICON_BOT, ICON_BUG, ICON_CLOUD, ICON_CLOUD_ALERT,
     ICON_CLOUD_CHECK, ICON_CLOUD_OFF, ICON_CLOUD_SYNC, ICON_CONTACT, ICON_GAUGE, ICON_INFO,
     ICON_KEY, ICON_LAYERS, ICON_LAYOUT_PANEL_LEFT, ICON_LINK, ICON_MAIL, ICON_POWER, ICON_PUZZLE,
     ICON_RADIO_TOWER, ICON_REFRESH_CW, ICON_SETTINGS, ICON_SHIELD_ALERT, ICON_USER_COG,
@@ -88,7 +88,7 @@ fn sync_glyph(sync: &SyncState) -> Glyph {
         SyncState::Saved => ICON_CLOUD_CHECK,
         SyncState::Connecting | SyncState::Syncing => ICON_CLOUD_SYNC,
         SyncState::Offline(_) => ICON_CLOUD_OFF,
-        SyncState::OtherBuild(_) | SyncState::Failed(_) => ICON_CLOUD_ALERT,
+        SyncState::OtherBuild(_) | SyncState::Failed(_) => ICON_CLOUD, ICON_CLOUD_ALERT,
     }
 }
 
@@ -321,6 +321,15 @@ pub(super) fn HostMenu(
                 label="New recovery phrase"
                 glyph=ICON_KEY
                 on_click={move || command(CoreCommand::NewRecoveryPhrase)}
+            />
+        </Show>
+        <Show value={move || !served.get()}>
+            <MenuItem
+                @test_id={"host.menu.attach".to_owned()}
+                label="Attach to an account"
+                glyph=ICON_CLOUD
+                detail="Sync and share these files"
+                on_click={move || command(CoreCommand::AttachAccount)}
             />
         </Show>
         <MenuItem

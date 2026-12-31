@@ -16,10 +16,11 @@ use be_block_graph::{
 };
 use be_block_protocol::{BlockSummary, ErrorCode};
 use be_block_store::ObjectStore;
-use be_sdk_type_api::Change;
+use be_sdk_type_api::{Change, Description};
 use uuid::Uuid;
 
 use crate::Modules;
+use crate::transfer::Asked;
 
 /// Why nothing is attached.
 #[derive(Debug)]
@@ -106,6 +107,62 @@ pub struct Row {
     pub bytes: u64,
 }
 
+/// A file that both sides have, and that lies elsewhere on one of them: attaching leaves it where it
+/// is on each.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Apart {
+    pub name: Option<String>,
+    pub lies: Lies,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Lies {
+    Elsewhere,
+    /// In the trash of the local account alone.
+    TrashedHere,
+    /// In the trash of the account on the server alone.
+    TrashedThere,
+}
+
+/// The type modules, as a comparison asks them to list what goes into a folder.
+pub trait Lists {
+    /// The type of a folder called `name`.
+    fn folder(&mut self, name: &str) -> Asked<'_, Option<Uuid>>;
+
+    /// `content`, of a block of type `kind` in `organization`, after `change`, and what that says of
+    /// itself: none where a block of that type lists no other.
+    fn list(
+        &mut self,
+        kind: Uuid,
+        content: Option<Vec<u8>>,
+        change: Change,
+        organization: Uuid,
+    ) -> Asked<'_, Result<Option<(Vec<u8>, Description)>, String>>;
+}
+
+impl Lists for Modules {
+    fn folder(&mut self, name: &str) -> Asked<'_, Option<Uuid>> {
+        let name = name.to_owned();
+        Box::pin(async move { self.claims(&name, &[], true).await })
+    }
+
+    fn list(
+        &mut self,
+        kind: Uuid,
+        content: Option<Vec<u8>>,
+        change: Change,
+        organization: Uuid,
+    ) -> Asked<'_, Result<Option<(Vec<u8>, Description)>, String>> {
+        Box::pin(async move {
+            let Some(listed) = (self.apply(kind, content, local_client(), change)).await? else {
+                return Ok(None);
+            };
+            let described = self.describe(kind, &listed, organization).await?;
+            Ok(Some((listed, described)))
+        })
+    }
+}
+
 /// The names of what is made for the files of My files and Unfiled where the account has its own.
 pub struct Names {
     pub workspace: String,
@@ -115,6 +172,7 @@ pub struct Names {
 /// What attaching brings (`survey`).
 pub struct Survey {
     pub rows: Vec<Row>,
+    pub apart: Vec<Apart>,
     /// The bytes the account has room for: none where there is no limit.
     pub room: Option<u64>,
     made: Vec<Made>,
@@ -144,7 +202,7 @@ impl Survey {
 pub async fn attach<S: ObjectStore>(
     from: &Peer<S>,
     to: &Peer<S>,
-    modules: &mut Modules,
+    modules: &mut impl Lists,
     names: &Names,
     shown: &[Row],
 ) -> Result<(), NotAttached> {
@@ -188,7 +246,7 @@ fn files<S: ObjectStore>(peer: &Peer<S>) -> [Uuid; 2] {
 pub async fn survey<S: ObjectStore>(
     from: &Peer<S>,
     to: &Peer<S>,
-    modules: &mut Modules,
+    modules: &mut impl Lists,
     names: &Names,
 ) -> Result<Survey, NotAttached> {
     let held = from.held_summaries();
@@ -243,6 +301,7 @@ pub async fn survey<S: ObjectStore>(
     let storage = to.storage().await?;
     let mut survey = Survey {
         rows: Vec::new(),
+        apart: Vec::new(),
         room: (storage.quota).map(|most| most.saturating_sub(storage.held + storage.pending)),
         made: Vec::new(),
         carried: Vec::new(),
@@ -270,6 +329,26 @@ pub async fn survey<S: ObjectStore>(
             continue;
         }
         let there = there.get(&block);
+        if let Some(there) = there {
+            let place = |parent: Option<BlockParent>| parent.unwrap_or(BlockParent::Detached);
+            let (here, elsewhere) = (place(summary.parent), place(there.parent));
+            let same = match lies_in(summary, &own) {
+                Some(at) => [theirs[at], beside[at]]
+                    .map(BlockParent::Block)
+                    .contains(&elsewhere),
+                None => here == elsewhere,
+            };
+            if !same {
+                survey.apart.push(Apart {
+                    name: row(summary, Arrives::Changed, 0, 0).name,
+                    lies: match (here, elsewhere) {
+                        (BlockParent::Detached, _) => Lies::TrashedHere,
+                        (_, BlockParent::Detached) => Lies::TrashedThere,
+                        _ => Lies::Elsewhere,
+                    },
+                });
+            }
+        }
         let brings = match to.brings(from, summary, there).await {
             Ok(None) => continue,
             Ok(Some(brings)) => Ok(brings),
@@ -487,14 +566,14 @@ fn blank(id: Uuid, block_type: Uuid, name: &str) -> SavedBlock {
 }
 
 /// Makes the lists of what comes from My files and Unfiled, in the account they go to.
-struct Into<'a, S: ObjectStore> {
+struct Into<'a, S: ObjectStore, M: Lists> {
     to: &'a Peer<S>,
-    modules: &'a mut Modules,
+    modules: &'a mut M,
     /// What `to` has of the blocks compared.
     there: &'a HashMap<Uuid, BlockSummary>,
 }
 
-impl<S: ObjectStore> Into<'_, S> {
+impl<S: ObjectStore, M: Lists> Into<'_, S, M> {
     /// What the account's own My files and Unfiled, `files`, need for `listed` to come into the first,
     /// and `loose` things into the second.
     async fn own(
@@ -526,7 +605,7 @@ impl<S: ObjectStore> Into<'_, S> {
         let mut folders = None;
         if !loose.is_empty() {
             listed.push(folder);
-            let kind = self.modules.claims(&names.unfiled, &[], true).await;
+            let kind = self.modules.folder(&names.unfiled).await;
             let kind = kind.ok_or_else(|| NotAttached::Unlisted("no type is a folder".into()))?;
             let made = blank(folder, kind, &names.unfiled);
             let parent = BlockParent::Block(workspace);
@@ -580,16 +659,10 @@ impl<S: ObjectStore> Into<'_, S> {
                 made: None,
             };
             let content = made.content.take();
-            let listed = self
-                .modules
-                .apply(kind, content, local_client(), change)
-                .await;
-            let listed = listed.map_err(NotAttached::Unlisted)?;
-            let none = || NotAttached::Unlisted(format!("a block of type {kind} lists no other"));
-            let listed = listed.ok_or_else(none)?;
             let organization = self.to.organization();
-            let described = self.modules.describe(kind, &listed, organization).await;
-            let described = described.map_err(NotAttached::Unlisted)?;
+            let listed = self.modules.list(kind, content, change, organization).await;
+            let none = || NotAttached::Unlisted(format!("a block of type {kind} lists no other"));
+            let (listed, described) = listed.map_err(NotAttached::Unlisted)?.ok_or_else(none)?;
             made.content = Some(listed);
             made.references = described.references;
             made.metadata.derived = described.derived;

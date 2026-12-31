@@ -2579,6 +2579,8 @@ version = "0.1.0"
 dependencies = [
  "be-lib-qr",
  "be-lib-window-system",
+ "be-sdk-ui",
+ "be-wasm-stack-api",
  "beui",
  "beui-host",
 ]

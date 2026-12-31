@@ -6,6 +6,9 @@ use beui_host::native::SkrifaFonts;
 use beui_host::native::testing::{Gui, Showing, Snapshots, Stepped};
 
 use super::*;
+use be_wasm_stack_api::{
+    ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Lies,
+};
 
 fn painting_of(name: &str, document: beui::native::Document) {
     painted(name, document, vec2(1100.0, 720.0), NO_BARS);
@@ -46,24 +49,46 @@ const PHONE_BARS: SafeArea = SafeArea {
 
 /// Paintings of the page `build` makes, in each of `ROOMS`, in the light theme and on e-paper.
 fn paintings_of(name: &str, build: impl Fn() -> NodeId + Clone + 'static) {
-    for (look, theme) in [("light", Theme::LIGHT), ("e_paper", Theme::EPAPER)] {
+    paintings_in(
+        name,
+        &[("light", Theme::LIGHT), ("e_paper", Theme::EPAPER)],
+        build,
+    );
+}
+
+/// Paintings of the page `build` makes, in each of `ROOMS` and each of `looks`.
+fn paintings_in(
+    name: &str,
+    looks: &[(&str, Theme)],
+    build: impl Fn() -> NodeId + Clone + 'static,
+) {
+    for (look, theme) in looks.iter().cloned() {
         for (room, size, bars) in ROOMS {
-            let build = build.clone();
-            let document = beui_host::native::build(move || {
-                view! {
-                    <beui::styled::Root>
-                        <ThemeProvider theme={theme}>
-                            <Layers>
-                                <Frame fill_insets=true fill=ColorRole::Background />
-                                {build()}
-                            </Layers>
-                        </ThemeProvider>
-                    </beui::styled::Root>
-                }
-            });
+            let document = page_in(theme.clone(), build.clone());
             painted(&format!("{name}_{room}_{look}"), document, size, bars);
         }
     }
+}
+
+/// A painting of the page `build` makes on a phone.
+fn painted_page(name: &str, build: impl Fn() -> NodeId + 'static) {
+    let (_, size, bars) = ROOMS[0];
+    painted(name, page_in(Theme::LIGHT, build), size, bars);
+}
+
+fn page_in(theme: Theme, build: impl Fn() -> NodeId + 'static) -> beui::native::Document {
+    beui_host::native::build(move || {
+        view! {
+            <beui::styled::Root>
+                <ThemeProvider theme={theme}>
+                    <Layers>
+                        <Frame fill_insets=true fill=ColorRole::Background />
+                        {build()}
+                    </Layers>
+                </ThemeProvider>
+            </beui::styled::Root>
+        }
+    })
 }
 
 fn none<T: Clone + PartialEq + 'static>() -> Memo<Option<T>> {
@@ -90,6 +115,9 @@ fn said(words: &str) -> Memo<String> {
     create_memo(move || words.clone())
 }
 
+mod the_account_to_attach_to_is_chosen;
+mod what_attaching_adds_is_told_by_group;
+mod what_stops_an_attach_is_told;
 mod a_link_that_waits_for_an_account_says_so;
 mod a_link_whose_server_is_not_reached_is_tried_again;
 mod a_new_account_writes_down_its_recovery_words;
@@ -98,3 +126,41 @@ mod an_account_in_a_company_says_its_administrators_can_read_it;
 mod another_device_or_the_words_unlock_an_account;
 mod the_first_launch_offers_the_ways_in;
 mod three_of_the_words_are_asked_back;
+
+/// What the page of `attaching` shows, with `refused` edits kept back.
+fn attach_page(attaching: Attaching, refused: usize) -> impl Fn() -> NodeId + Clone + 'static {
+    move || {
+        let attaching = attaching.clone();
+        view! {
+            <AttachPage
+                to={create_memo(|| "ada@example.com".to_owned())}
+                attaching={create_memo(move || attaching.clone())}
+                refused={create_memo(move || refused)}
+                on_refused={|| {}}
+                on_add={|| {}}
+                on_again={|| {}}
+                on_switch={|| {}}
+                on_cancel={|| {}}
+            />
+        }
+    }
+}
+
+/// An account of this device being attached, as far as `comparing` says.
+fn from_laptop(comparing: Comparing) -> Attaching {
+    Attaching {
+        from: "Laptop".to_owned(),
+        comparing,
+        busy: false,
+        error: None,
+    }
+}
+
+fn row(name: &str, arrives: Arrives, blocks: u64, bytes: u64) -> AttachedRow {
+    AttachedRow {
+        name: Some(name.to_owned()),
+        arrives,
+        blocks,
+        bytes,
+    }
+}

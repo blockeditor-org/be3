@@ -944,7 +944,7 @@ pub struct History {
     pub lost_edits: bool,
 }
 
-pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
+pub(super) async fn serve(
     Start {
         config,
         held_clock,
@@ -952,7 +952,6 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         reads,
         ..
     }: Start,
-    make_store: S,
     Inbox {
         mut commands,
         mut nudged,
@@ -980,12 +979,12 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
     replicas.modules.ready().await;
     crate::changes::wake();
     let kept = match config.is_local() {
-        true => local(&config, &make_store).map(Some),
-        false => cached(&config, &make_store),
+        true => local(&config).map(Some),
+        false => cached(&config),
     };
     let started = match kept {
         Ok(Some(peer)) => Some((peer, None)),
-        Ok(None) => first_connect(&config, &make_store, &mut nudged, &shared, &changed).await,
+        Ok(None) => first_connect(&config, &mut nudged, &shared, &changed).await,
         // What this device keeps would only fail to open again: the stack ends, for the person to
         // say what is next (`core-command`'s `try-again` and `start-over`).
         Err(error) => {
@@ -1090,41 +1089,38 @@ fn peer_config(config: &Config, refs: be_block_client::RefsDb) -> PeerConfig {
 }
 
 /// A local account's peer, with no server (`Peer::local`).
-fn local<S: Fn() -> Result<Store, String>>(
-    config: &Config,
-    make_store: &S,
-) -> Result<Arc<Peer<Store>>, ClientError> {
+pub(super) fn local(config: &Config) -> Result<Arc<Peer<Store>>, ClientError> {
     let peer = Peer::local(
         peer_config(config, super::refs(config)?),
         config.account,
         config.organization,
-        object_store(make_store)?,
+        objects(config)?,
     )?;
     Ok(Arc::new(peer))
 }
 
 /// The peer over what this device keeps of the organization: none if it keeps nothing, which only
 /// the server has then (`first_connect`).
-fn cached<S: Fn() -> Result<Store, String>>(
-    config: &Config,
-    make_store: &S,
-) -> Result<Option<Arc<Peer<Store>>>, ClientError> {
+fn cached(config: &Config) -> Result<Option<Arc<Peer<Store>>>, ClientError> {
     let refs = super::refs(config)?;
     if !refs.knows(&config.socket_url(), config.account, config.organization)? {
         return Ok(None);
     }
-    let store = object_store(make_store)?;
-    let peer = Peer::cached(peer_config(config, refs), config.account, store)?;
+    let peer = Peer::cached(peer_config(config, refs), config.account, objects(config)?)?;
     Ok(Some(Arc::new(peer)))
 }
 
-fn object_store<S: Fn() -> Result<Store, String>>(make_store: &S) -> Result<Store, ClientError> {
-    make_store().map_err(|why| ClientError::Store(StoreError::Io(std::io::Error::other(why))))
+/// The device's object store, which all its accounts share.
+fn objects(config: &Config) -> Result<Store, ClientError> {
+    let opened = Store::open(config.data_dir.join("be-objects"));
+    Ok(opened.map_err(|error| {
+        let why = format!("the local object store cannot open: {error}");
+        StoreError::Io(std::io::Error::other(why))
+    })?)
 }
 
-async fn first_connect<S: Fn() -> Result<Store, String>>(
+async fn first_connect(
     config: &Config,
-    make_store: &S,
     nudged: &mut super::nudge::Nudged,
     shared: &Arc<Mutex<Shared>>,
     changed: &Arc<Condvar>,
@@ -1135,7 +1131,7 @@ async fn first_connect<S: Fn() -> Result<Store, String>>(
         reconnecting_at(shared, None);
         tries_now(shared);
         let connecting = async {
-            let (store, refs) = (object_store(make_store)?, super::refs(config)?);
+            let (store, refs) = (objects(config)?, super::refs(config)?);
             connect(config, store, refs).await
         };
         let error = match unless_stopped(connecting, nudged).await? {

@@ -98,6 +98,7 @@ struct Marks {
     showing: Option<Uuid>,
     clock_ahead: Option<i64>,
     opening: Option<Opening>,
+    attaching: Option<be_wasm_stack_api::Attaching>,
 }
 
 impl Marks {
@@ -112,6 +113,7 @@ impl Marks {
             showing: stack.showing,
             clock_ahead: be_host_stack::clock_ahead(),
             opening: stack.opening(),
+            attaching: stack.attaching_view(),
         }
     }
 
@@ -130,6 +132,7 @@ impl Marks {
             && self.clock_ahead == other.clock_ahead
             && self.showing == other.showing
             && self.opening == other.opening
+            && self.attaching == other.attaching
     }
 }
 
@@ -298,7 +301,10 @@ impl InstanceCore {
         }
         // The session it shows, once the stack lists its block; none while the person chooses
         // another.
-        if state.choosing_session {
+        state.serve_attaching();
+        if state.attaching.is_some() {
+            // Nothing is made in the account, nor shown of it, before the person answered.
+        } else if state.choosing_session {
             state.ensure_settings();
         } else {
             state.awaited = state.ensure_session(self.device.clone(), &state.device_name.clone());

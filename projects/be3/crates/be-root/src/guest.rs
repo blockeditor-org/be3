@@ -56,8 +56,8 @@ use crate::{
     MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE, ORGANIZATIONS_TITLE, OTHER_BUILD_TOAST,
     PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE, REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE,
     ROOT_LAYER, SESSION_NOTICE_SURFACE, SHARE_LINK_TITLE, SIGN_IN_TITLE, SLOW_SAVE_TITLE,
-    SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER, TOAST_SURFACE, TOUCH_IGNORED_TOAST, UNSENT_TITLE,
-    lock_layer, lock_surface,
+    SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER, TOAST_SURFACE, TOUCH_IGNORED_TOAST,
+    UNSENT_TITLE, lock_layer, lock_surface,
 };
 
 mod accounts;
@@ -2873,6 +2873,7 @@ enum Wait {
     Organization,
     Recovery,
     Unlock,
+    Attach,
     Session,
 }
 
@@ -2887,6 +2888,7 @@ fn waits_for(view: &RootView) -> Option<Wait> {
         Some(CoreWait::Organization) => Some(Wait::Organization),
         Some(CoreWait::Recovery) => Some(Wait::Recovery),
         Some(CoreWait::Unlock) => Some(Wait::Unlock),
+        Some(CoreWait::Attach) => Some(Wait::Attach),
         None if view.stack.choosing_session => Some(Wait::Session),
         None => None,
     }

@@ -16,6 +16,7 @@ use be_host_stack::keys;
 use be_wasm_stack_api::ServerError;
 use uuid::Uuid;
 
+mod attach;
 pub mod contacts;
 pub mod core_command;
 pub mod core_view;
@@ -31,8 +32,8 @@ pub mod share_link;
 pub mod workspaces;
 
 /// What a local account says when asked for contacts or a share link, which need a server.
-pub const NO_SERVER: &str = "This account is kept on this device only, with no server, so it has no contacts and opens \
-     no share links.";
+pub const NO_SERVER: &str = "This account is kept on this device only, so it has no contacts and opens no share links. \
+     Attach it to an account first, from the menu.";
 
 /// An account to add at a server, with the gateway token its address may need.
 #[derive(Clone)]
@@ -104,6 +105,9 @@ pub struct StackState {
     /// Whether what the account just opened holds is still asked, and one organization of it opens
     /// by itself (`open_any_organization`).
     arriving: Arriving,
+    /// The local account being attached to the one open, or to the one the person chooses.
+    attaching: Option<attach::Attaching>,
+    finishing: attach::Finishing,
     /// Why the link the person pasted before there was an account opens nothing.
     pub link_error: Option<String>,
     /// How many links were opened, by which one that waits is told from another.
@@ -302,7 +306,7 @@ impl StackState {
             token: String::new(),
             last_organization_id: None,
         });
-        Ok(Self {
+        let mut stack = Self {
             events: Vec::new(),
             device_name: be_block::DeviceClass::Desktop.name().to_owned(),
             resumed: false,
@@ -319,6 +323,8 @@ impl StackState {
                 true => Arriving::Account,
                 false => Arriving::No,
             },
+            attaching: None,
+            finishing: attach::Finishing::default(),
             link_error: None,
             links_opened: 0,
             organization: None,
@@ -360,7 +366,9 @@ impl StackState {
             awaited: None,
             connected: false,
             opening_after_link: None,
-        })
+        };
+        stack.resume_attaching();
+        Ok(stack)
     }
 
     /// Opens the organization `id` once listed, choosing its session.
@@ -713,6 +721,12 @@ impl StackState {
         let own = |organization: &&Organization| {
             organization.kind == be_block_protocol::OrganizationKind::Personal
         };
+        if self.attaching.is_some() {
+            if let Some(own) = self.organizations.iter().find(own).cloned() {
+                self.open_organization(own);
+            }
+            return;
+        }
         let opens = match (dev_workspace, arriving, &*self.organizations) {
             (true, _, listed) => listed.first(),
             (false, Arriving::Account | Arriving::NewAccount, [only]) => Some(only),
@@ -1424,7 +1438,17 @@ impl StackState {
         self.choosing_session = false;
     }
 
-    pub fn switch_account(&mut self, account: Account) {
+    pub fn switch_account(&mut self, mut account: Account) {
+        match &mut self.attaching {
+            Some(attaching) if attaching.is(&account) => self.stop_attaching(),
+            // Files are added to its own organization, which opens by itself.
+            Some(attaching) => {
+                attaching.elsewhere();
+                account.last_organization_id = None;
+            }
+            None => {}
+        }
+        self.finishing = attach::Finishing::default();
         let server_url = account.server.url();
         // What the host held for the account signed in before goes.
         self.events.push(StackEvent::AccountSwitched);
@@ -1519,6 +1543,16 @@ impl StackState {
         if !self.book.forget(&self.store, account) {
             return;
         }
+        if (self.attaching.as_ref()).is_some_and(|attaching| attaching.is(account)) {
+            self.stop_attaching();
+        }
+        // A local account whose files are not all sent is there to open again.
+        self.keep_attached(|kept| {
+            kept.retain(|attached| {
+                let to = attached.to.0 == account.server.key() && attached.to.1 == account.id;
+                !to && attached.local != account.id
+            });
+        });
         if account.server != ServerLocation::Local {
             let mut left = self.book.accounts().iter();
             self.events.push(StackEvent::SignedOut {

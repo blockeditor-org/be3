@@ -1,0 +1,34 @@
+use super::*;
+
+/// Everything that is added shows by group with its count and size, and what stays or lies elsewhere
+/// is told of. The groups that say what the person has to know of are open.
+#[test]
+fn what_attaching_adds_is_told_by_group() {
+    let mb = 1_000_000;
+    let rows = vec![
+        row("Garden", Arrives::Workspace, 214, 96 * mb),
+        row("My files", Arrives::MyFiles, 38, 12 * mb),
+        row("Recipes", Arrives::Changed, 1, 40_000),
+        row("Budget", Arrives::Changed, 1, 9_000),
+        row("Holiday plans", Arrives::Shared, 1, 22_000),
+        row("Scan 2019", Arrives::Damaged, 1, 0),
+        row("Drawing", Arrives::Newer, 1, 0),
+        row("Old list", Arrives::Deleted, 1, 3_000),
+    ];
+    let apart = vec![ApartRow {
+        name: Some("Receipts".to_owned()),
+        lies: Lies::TrashedThere,
+    }];
+    let compared = Compared {
+        rows,
+        apart,
+        lacks: 0,
+    };
+    let looks = [
+        ("light", Theme::LIGHT),
+        ("dark", Theme::DARK),
+        ("e_paper", Theme::EPAPER),
+    ];
+    let page = attach_page(from_laptop(Comparing::Done(compared)), 0);
+    paintings_in("what_attaching_adds_is_told_by_group", &looks, page);
+}
