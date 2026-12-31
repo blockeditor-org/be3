@@ -535,9 +535,8 @@ fn open_cards() -> (BeuiTest<CanvasRoot>, Vec2) {
         test.store().add_block(info);
     }
     let world = apart * Vec2::new(ACROSS as f32, CARDS.div_ceil(ACROSS) as f32);
-    let shown = shown(&test);
     let scale = (test.rect().width() / world.x).min(test.rect().height() / world.y) * 0.8;
-    camera(&mut test, shown, Pos2::ZERO + (world - apart) * 0.5, scale);
+    camera(&mut test, Pos2::ZERO + (world - apart) * 0.5, scale);
     test.run();
     test.settle();
     test.available_children();
@@ -550,11 +549,10 @@ fn open_cards() -> (BeuiTest<CanvasRoot>, Vec2) {
 /// Pans the board to and fro, zooms out of it and back, and drags one of its cards.
 fn cards() -> [Vec<Frame>; 3] {
     let (mut test, world) = open_cards();
-    let shown = shown(&test);
     let middle = Pos2::ZERO + (world - Vec2::new(200.0, 150.0)) * 0.5;
     let scale = (test.rect().width() / world.x).min(test.rect().height() / world.y) * 0.8;
     let mut moved = |by: Vec2, zoom: f32| {
-        camera(&mut test, shown, middle + by, scale * zoom);
+        camera(&mut test, middle + by, scale * zoom);
         frame(&mut test, Vec::new())
     };
     let turn = |step: usize| (step as f32 / 60.0 * std::f32::consts::TAU).sin();
@@ -562,7 +560,7 @@ fn cards() -> [Vec<Frame>; 3] {
     let pan = pan.collect();
     let zoom = (0..FRAMES).map(|step| moved(Vec2::ZERO, 1.0 + 0.1 * turn(step)));
     let zoom = zoom.collect();
-    camera(&mut test, shown, middle, scale);
+    camera(&mut test, middle, scale);
     test.run();
     test.settle();
     let card = format!("infinite-canvas.entity.{}", Uuid::from_u128(1));
