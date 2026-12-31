@@ -245,7 +245,7 @@ pub async fn browser_login(
                     notify(begun.clone());
                     begun
                 }
-                Ok(DeviceLoginAnswer::Polled(_)) => {
+                Ok(DeviceLoginAnswer::Polled(_) | DeviceLoginAnswer::Ended) => {
                     return Err(AccountError::signing_in(ClientError::Unexpected));
                 }
                 Err(error) => return Err(AccountError::signing_in(error)),
@@ -310,7 +310,7 @@ pub async fn browser_login(
                 Ok(DeviceLoginAnswer::Polled(BrowserLoginState::Expired)) => {
                     return ran_out();
                 }
-                Ok(DeviceLoginAnswer::Begun(_)) => {
+                Ok(DeviceLoginAnswer::Begun(_) | DeviceLoginAnswer::Ended) => {
                     return Err(AccountError::signing_in(ClientError::Unexpected));
                 }
                 Err(ClientError::Refused(ErrorCode::SlowDown, _)) => {
@@ -417,13 +417,6 @@ pub async fn dismiss_account_notice(
         be_block_protocol::Op::DeleteMessage(id),
     ))
     .await?)
-}
-
-/// Ends the session `token` names, which this device has no use for, without waiting for it.
-pub fn let_go(server_url: String, token: String) {
-    crate::spawn_request(async move {
-        let _ = logout(server_url, token, None).await;
-    });
 }
 
 /// Ends the session `token` names; with `push_address`, this device's push endpoint, the

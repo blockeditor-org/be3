@@ -124,10 +124,16 @@ struct CreatedAgent
 enum DeviceLoginAnswer
   1 Begun
   2 Polled
+  3 Ended
 
 enum DeviceLoginStep
   1 Begin
   2 Poll
+  3 End
+
+struct DeviceLoginStep#End
+  1 code
+  2 secret
 
 struct DeviceLoginStep#Poll
   1 code

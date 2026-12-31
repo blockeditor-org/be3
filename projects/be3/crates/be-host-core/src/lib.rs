@@ -571,7 +571,7 @@ impl StackState {
             Ok(session) => {
                 if session.account != reauth.account.id {
                     self.book.sign_in_ended(&self.store, None);
-                    accounts::let_go(request.url.clone(), session.token);
+                    request.let_go();
                     reauth.error = Some(ServerError::said(
                         "Sign in to the same account to restore this session.",
                     ));
@@ -583,8 +583,8 @@ impl StackState {
                 updated.email = session.email;
                 updated.name = session.display_name;
                 updated.token = session.token;
-                if let Err(error) = self.store.save_account(&updated) {
-                    accounts::let_go(request.url.clone(), updated.token);
+                if let Err(error) = self.store.save_account(&updated, None) {
+                    request.let_go();
                     self.book.sign_in_ended(&self.store, None);
                     reauth.error = Some(ServerError::said(accounts::not_kept(&error)));
                     self.reauth = Some(reauth);

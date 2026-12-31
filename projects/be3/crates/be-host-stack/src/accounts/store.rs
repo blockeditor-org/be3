@@ -186,7 +186,11 @@ impl AccountsHeld {
 
     fn apply(&mut self, write: &AccountWrite) {
         match write {
-            AccountWrite::SaveAccount(saved) => {
+            AccountWrite::SaveAccount(saved, gateway) => {
+                if let Some(token) = gateway {
+                    self.gateways
+                        .insert(saved.server.key().to_owned(), token.clone());
+                }
                 match self.accounts.iter_mut().find(|held| same(held, saved)) {
                     Some(held) => *held = saved.clone(),
                     None => self.accounts.push(saved.clone()),
@@ -239,7 +243,8 @@ fn same(held: &SavedAccount, saved: &SavedAccount) -> bool {
 /// A change to the accounts, made to the store's copy at once and kept by its `AccountKeeper`.
 #[derive(Clone)]
 pub enum AccountWrite {
-    SaveAccount(SavedAccount),
+    /// With the token of its server's gateway, where the person gave one.
+    SaveAccount(SavedAccount, Option<String>),
     /// Also forgets its identity, and stops it being the active one; and with the last account at
     /// a server, the token of its gateway.
     RemoveAccount(SavedAccount),
@@ -256,7 +261,9 @@ pub enum AccountWrite {
 impl std::fmt::Debug for AccountWrite {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::SaveAccount(saved) => formatter.debug_tuple("SaveAccount").field(saved).finish(),
+            Self::SaveAccount(saved, _) => {
+                formatter.debug_tuple("SaveAccount").field(saved).finish()
+            }
             Self::RemoveAccount(saved) => {
                 formatter.debug_tuple("RemoveAccount").field(saved).finish()
             }
@@ -295,7 +302,7 @@ impl AccountWrite {
             ServerLocation::Remote(url) => url.clone(),
         };
         match self {
-            Self::SaveAccount(saved) => format!("signing in to {}", named(&saved.server)),
+            Self::SaveAccount(saved, _) => format!("signing in to {}", named(&saved.server)),
             Self::RemoveAccount(saved) => format!("signing out of {}", named(&saved.server)),
             Self::SetGateway(server, _) => format!("the gateway token of {}", named(server)),
             Self::SetSetting(key, _) if key == ACTIVE => "switching accounts".to_owned(),
@@ -349,14 +356,19 @@ impl AccountStore {
     }
 
     fn write(&self, write: AccountWrite) -> Result<(), HostStateError> {
-        self.held.borrow_mut().apply(&write);
-        match &self.keep {
+        let kept = match &self.keep {
             Keep::Here(keeper) => keeper.keep(&write),
             Keep::Elsewhere(keep) => {
-                keep(write);
+                keep(write.clone());
                 Ok(())
             }
+        };
+        // What could not be kept holds for this run all the same, but for an account: its session
+        // is let go of.
+        if kept.is_ok() || !matches!(write, AccountWrite::SaveAccount(..)) {
+            self.held.borrow_mut().apply(&write);
         }
+        kept
     }
 
     fn setting<T: for<'de> Decode<'de>>(&self, key: &str) -> Result<Option<T>, HostStateError> {
@@ -378,8 +390,14 @@ impl AccountStore {
         Ok(self.held.borrow().accounts.clone())
     }
 
-    pub fn save_account(&self, saved: &SavedAccount) -> Result<(), HostStateError> {
-        self.write(AccountWrite::SaveAccount(saved.clone()))
+    /// Keeps `saved`, and with it the token `gateway` for the gateway in front of its server.
+    pub fn save_account(
+        &self,
+        saved: &SavedAccount,
+        gateway: Option<&str>,
+    ) -> Result<(), HostStateError> {
+        let gateway = gateway.map(str::to_owned);
+        self.write(AccountWrite::SaveAccount(saved.clone(), gateway))
     }
 
     pub fn remove_account(&self, saved: &SavedAccount) -> Result<(), HostStateError> {
@@ -682,16 +700,37 @@ impl AccountKeeper {
         Ok(())
     }
 
+    fn set_gateway(&self, server: &ServerLocation, token: &str) -> Result<(), HostStateError> {
+        self.connection.execute(
+            "UPDATE saved_accounts SET authorization = ?2 WHERE server_key = ?1",
+            params![server.key(), token],
+        )?;
+        Ok(())
+    }
+
     fn remove_setting(&self, key: &str) -> Result<(), HostStateError> {
         self.connection
             .execute("DELETE FROM account_settings WHERE key = ?1", [key])?;
         Ok(())
     }
 
+    /// Keeps all of `write` or nothing of it.
     pub fn keep(&self, write: &AccountWrite) -> Result<(), HostStateError> {
+        let whole = self.connection.unchecked_transaction()?;
+        self.put(write)?;
+        Ok(whole.commit()?)
+    }
+
+    fn put(&self, write: &AccountWrite) -> Result<(), HostStateError> {
         match write {
-            AccountWrite::SaveAccount(saved) => {
-                let gateway = self.gateways()?.remove(saved.server.key());
+            AccountWrite::SaveAccount(saved, gateway) => {
+                if let Some(token) = gateway {
+                    self.set_gateway(&saved.server, token)?;
+                }
+                let gateway = match gateway {
+                    Some(token) => Some(token.clone()),
+                    None => self.gateways()?.remove(saved.server.key()),
+                };
                 self.connection.execute(
                     "INSERT INTO saved_accounts
                      (server_key, account_id, email, display_name, token, last_organization_id,
@@ -726,12 +765,7 @@ impl AccountKeeper {
                     self.remove_setting(ACTIVE)?;
                 }
             }
-            AccountWrite::SetGateway(server, token) => {
-                self.connection.execute(
-                    "UPDATE saved_accounts SET authorization = ?2 WHERE server_key = ?1",
-                    params![server.key(), token],
-                )?;
-            }
+            AccountWrite::SetGateway(server, token) => self.set_gateway(server, token)?,
             AccountWrite::SetSetting(key, value) => self.set_setting(key, value)?,
             AccountWrite::RemoveSettings(keys) => {
                 for key in keys {

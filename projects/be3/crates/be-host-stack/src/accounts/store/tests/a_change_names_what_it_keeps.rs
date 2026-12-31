@@ -8,7 +8,7 @@ fn a_change_names_what_it_keeps() {
         "a@example",
     );
     assert_eq!(
-        AccountWrite::SaveAccount(remote.clone()).what(),
+        AccountWrite::SaveAccount(remote.clone(), None).what(),
         "signing in to https://be.example"
     );
     assert_eq!(

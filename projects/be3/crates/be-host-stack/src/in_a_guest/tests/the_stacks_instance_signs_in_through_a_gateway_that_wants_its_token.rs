@@ -8,7 +8,7 @@ use be_wasm_stack_api::{CoreCommand, NewAccount, ServerAccount, stack::embed as 
 use super::*;
 
 /// The token the gateway passes requests on for.
-const TOKEN: &str = "the-token";
+pub(super) const TOKEN: &str = "the-token";
 
 /// Answers `client`'s request as projects/monorepo/servers/api/Caddyfile does: passed on to
 /// `server` with the token in its header, refused without.
@@ -44,16 +44,21 @@ fn pass(mut client: TcpStream, server: SocketAddr) -> std::io::Result<()> {
     std::io::copy(&mut upstream, &mut client).map(|_| ())
 }
 
-/// The address of a gateway in front of `server`.
-fn gateway(server: SocketAddr) -> String {
+/// The address of a gateway in front of `server`, and each connection through it as it ends.
+pub(super) fn gateway(server: SocketAddr) -> (String, mpsc::Receiver<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("the gateway listens");
     let address = listener.local_addr().expect("the gateway has an address");
+    let (ends, ended) = mpsc::channel();
     std::thread::spawn(move || {
         for client in listener.incoming().flatten() {
-            std::thread::spawn(move || pass(client, server));
+            let ends = ends.clone();
+            std::thread::spawn(move || {
+                let _ = pass(client, server);
+                ends.send(())
+            });
         }
     });
-    format!("http://{address}")
+    (format!("http://{address}"), ended)
 }
 
 /// Signing in to a server behind a gateway sends the token the person typed with each one-shot
@@ -63,7 +68,7 @@ fn gateway(server: SocketAddr) -> String {
 fn the_stacks_instance_signs_in_through_a_gateway_that_wants_its_token() {
     be_lib_build_id::install("test");
     let server = be_host_server::testing::Server::start();
-    let url = gateway(server.address());
+    let (url, _) = gateway(server.address());
     let directory = std::env::temp_dir().join(format!(
         "be-host-stack-instance-gateway-{}",
         std::process::id()
@@ -127,7 +132,7 @@ fn the_stacks_instance_signs_in_through_a_gateway_that_wants_its_token() {
 
 /// What the stack shows once it asked the server at `url` for a sign-in, with `gateway` typed as
 /// its token: the browser sign-in the server gave, or why there is none.
-fn sign_in(
+pub(super) fn sign_in(
     served: &mut Served,
     view: &be_wasm_stack_api::CoreView,
     url: &str,

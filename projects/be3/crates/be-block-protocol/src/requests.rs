@@ -30,6 +30,9 @@ pub enum DeviceLoginStep {
     /// interval, it fails with `ErrorCode::SlowDown`, and the interval grows by five seconds (RFC
     /// 8628).
     Poll { code: String, secret: Secret },
+    /// Lets go of the sign-in begun with this code and secret, which nobody waits for any more, and
+    /// ends the session a poll of it was answered.
+    End { code: String, secret: Secret },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -37,6 +40,7 @@ pub enum DeviceLoginStep {
 pub enum DeviceLoginAnswer {
     Begun(BrowserLogin),
     Polled(BrowserLoginState),
+    Ended,
 }
 
 /// What a read asks for, and what it follows with `follow`.

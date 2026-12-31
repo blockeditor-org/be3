@@ -8,8 +8,8 @@ fn identity_secrets_belong_to_their_account_and_leave_with_it() {
         ServerLocation::Remote("https://notes.example.com".into()),
         "theirs@example.com",
     );
-    store.save_account(&mine).unwrap();
-    store.save_account(&theirs).unwrap();
+    store.save_account(&mine, None).unwrap();
+    store.save_account(&theirs, None).unwrap();
 
     assert_eq!(store.identity(&mine).unwrap(), None);
     store.set_identity(&mine, [1; 32]).unwrap();

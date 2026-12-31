@@ -1185,7 +1185,12 @@ impl Client {
                                     .store
                                     .claim_browser_session(account, &issuer)
                                     .await?;
-                                connection.browser_auth.claimed(&code, &token);
+                                if !connection.browser_auth.claimed(&code, &token) {
+                                    connection.store.logout(&token).await?;
+                                    return Ok(DeviceLoginAnswer::Polled(
+                                        BrowserLoginState::Expired,
+                                    ));
+                                }
                                 token
                             }
                         };
@@ -1200,6 +1205,12 @@ impl Client {
                     }
                 },
             )),
+            DeviceLoginStep::End { code, secret } => {
+                if let Some(token) = connection.browser_auth.end(&code, &secret.0) {
+                    connection.store.logout(&token).await?;
+                }
+                Ok(DeviceLoginAnswer::Ended)
+            }
         }
     }
 
