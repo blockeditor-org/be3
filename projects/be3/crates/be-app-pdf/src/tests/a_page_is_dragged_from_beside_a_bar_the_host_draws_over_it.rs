@@ -14,8 +14,13 @@ fn a_page_is_dragged_from_beside_a_bar_the_host_draws_over_it() {
     });
     let clear = editor.content_rect().expect("the page is laid out");
     assert_eq!(clear.left(), 80.0);
-    assert_eq!(editor.pan_drags(), 0);
+    let page = editor.rect_of("pdf.tile.0");
     let beside = pos2(30.0, clear.center().y);
-    editor.drag_along(&[beside, beside + Vec2::new(40.0, 30.0)]);
-    assert_eq!(editor.pan_drags(), 1, "the page goes with the pointer");
+    let by = Vec2::new(40.0, 30.0);
+    editor.drag(beside, beside + by);
+    let moved = editor.rect_of("pdf.tile.0").min - page.min;
+    assert!(
+        (moved - by).length() < 0.01,
+        "the page goes with the pointer, by {moved:?}"
+    );
 }
