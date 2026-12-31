@@ -1775,7 +1775,7 @@ pub mod stack {
     use super::types::StackStateShown;
     use super::types::ThumbnailRead;
     use super::types::{SavingState, StackStopped};
-    use be_lib_ui_types::ThemeKind;
+    use be_lib_ui_types::{CanvasTouch, ThemeKind};
     use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::InStep;
     use be_wasm_host_types::Lifecycle;
@@ -1984,6 +1984,9 @@ pub mod stack {
         /// Writes the theme the person chose, none for the system's, as `change-displays`
         /// writes a setting.
         async fn set_theme(theme: Option<ThemeKind>);
+        /// Writes whether fingers draw on canvases on this device, as `set-theme` writes the
+        /// theme.
+        async fn set_canvas_touch(touch: CanvasTouch);
         /// The editor that shows `shown`, or why none does: no app edits its
         /// block's type, or the person may not view it. For a child an editor placed it is
         /// answered once the stack took the call `after`, or serves that editor no more.

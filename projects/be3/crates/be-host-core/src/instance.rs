@@ -15,7 +15,7 @@ use be_host_base::notices;
 use be_host_stack::Device;
 use be_host_stack::accounts::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings, SettingsLayers};
-use be_lib_ui_types::ThemeKind;
+use be_lib_ui_types::{CanvasTouch, ThemeKind};
 use be_wasm_host_types::DisplayChange;
 use be_wasm_password::Password;
 use be_wasm_stack_api::{
@@ -623,6 +623,10 @@ impl Settings for InstanceSettings {
 
     fn set_theme(&mut self, theme: Option<ThemeKind>) {
         device_settings::set_theme(&mut self.display, theme);
+    }
+
+    fn set_canvas_touch(&mut self, touch: CanvasTouch) {
+        device_settings::set_canvas_touch(&mut self.display, touch);
     }
 
     fn step(&mut self) {

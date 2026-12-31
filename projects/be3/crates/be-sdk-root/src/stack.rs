@@ -13,7 +13,7 @@ use std::{
     task::{Poll, Waker},
 };
 
-use be_lib_ui_types::ThemeKind;
+use be_lib_ui_types::{CanvasTouch, ThemeKind};
 use be_wasm_host_types::{DisplayChange, InStep, PictureSize, ShownNotices};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket};
@@ -809,6 +809,11 @@ impl Stack {
     /// Writes the theme the person chose, none for the system's.
     pub fn set_theme(&self, theme: Option<ThemeKind>) -> Answer<()> {
         self.ask(|connection| stack::set_theme(connection, theme))
+    }
+
+    /// Writes whether fingers draw on canvases on this device.
+    pub fn set_canvas_touch(&self, touch: CanvasTouch) -> Answer<()> {
+        self.ask(|connection| stack::set_canvas_touch(connection, touch))
     }
 
     /// Tells the stack what happened to the app (`Lifecycle`), as its host told the root.

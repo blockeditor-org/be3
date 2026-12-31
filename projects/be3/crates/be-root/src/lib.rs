@@ -97,6 +97,9 @@ pub const CLOCK_AHEAD_TOAST: u64 = u64::MAX - 1;
 /// the host's has.
 pub const OTHER_BUILD_TOAST: u64 = u64::MAX - 2;
 
+/// The id among the toasts of the one that says touch is ignored, which no notice of the host's has.
+pub const TOUCH_IGNORED_TOAST: u64 = u64::MAX - 3;
+
 /// The slow save's toast's title.
 pub const SLOW_SAVE_TITLE: &str = "Saving changes…";
 

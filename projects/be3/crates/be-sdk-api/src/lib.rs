@@ -3166,6 +3166,9 @@ pub mod shell_types {
         /// Opens the host's command palette (`open-block.host-palette`) on the
         /// instance's actions and those of the instances around it.
         OpenPalette,
+        /// A finger landed where one draws in the editor and did nothing, as the person has
+        /// touch off on canvases (`preferences.canvas-touch`). The host may say so.
+        TouchIgnored,
         /// Something the user asked the editor for failed, and why, said for
         /// the user to read. The host shows it as it shows its own failures.
         ReportFailure(String),

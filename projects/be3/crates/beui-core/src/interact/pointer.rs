@@ -35,6 +35,8 @@ pub struct Pointers {
     /// The window whose fingers tapped this frame, if one's did, and how many.
     finger_tap: Option<(WindowId, usize)>,
     kept_off: Vec<TouchId>,
+    /// The windows a finger was kept off in this frame.
+    refused: Vec<WindowId>,
     /// The owners of the last primary press, and how many clicks it was of each: a press counts
     /// again only for who heard the last.
     clicked: Vec<(NodeId, u32)>,
@@ -519,6 +521,10 @@ pub(crate) fn end_frame(doc: &mut Document, frame: &Frame) {
         let taps = doc.input.finger_taps(window);
         doc.lend(|| taps.iter().any(|tap| tap(fingers)));
     }
+    for window in std::mem::take(&mut doc.pointers.refused) {
+        let heard = doc.input.fingers_refused(window);
+        doc.lend(|| heard.iter().for_each(|refused| refused()));
+    }
     cursor(doc, frame);
     track(doc, frame);
 }
@@ -633,6 +639,7 @@ fn kept_off(doc: &mut Document, frame: &Frame, event: &PointerEvent) -> bool {
                 && on_drawing(doc, frame, event.window, event.pos);
             if off && !held {
                 doc.pointers.kept_off.push(id);
+                doc.pointers.refused.push(event.window);
             }
             off
         }
