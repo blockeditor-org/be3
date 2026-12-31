@@ -508,6 +508,7 @@ fn OrganizationsPlaceholder(listed: Memo<OrganizationsListed>) -> NodeId {
 fn JoinOrganization(area: Memo<OrganizationsArea>, busy: Memo<bool>) -> NodeId {
     let joining = create_memo(move || area.with(|area| area.joining.clone()));
     // Shown as typed, and a secret all the same.
+    provide_secret_text();
     takes_secret(create_memo(|| true));
     let link = create_signal(String::new());
     let cannot = create_memo(move || busy.get() || link.with(|link| link.trim().is_empty()));
