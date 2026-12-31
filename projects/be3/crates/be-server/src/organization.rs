@@ -1,5 +1,6 @@
 use be_block::{
-    OrganizationPolicies, OrganizationPoliciesContent, SettingsContent, WORKSPACE_TYPE, WhoMay,
+    FilesPage, OrganizationPolicies, OrganizationPoliciesContent, SettingsContent, WORKSPACE_TYPE,
+    WhoMay,
 };
 use be_block_commit::CommitId;
 use be_block_content::{BlockContent, Root};
@@ -476,26 +477,20 @@ impl ServerStore {
             }
             return Ok(());
         }
-        let claimed = be_block::my_files_of(identity.organization, block);
-        if claimed != identity.account && account_exists(connection, claimed)? {
-            return Err(ServerError::Refused(
-                ErrorCode::PermissionDenied,
-                "this id is kept for another account's My files".into(),
-            ));
-        }
-        let claimed = be_block::unfiled_of(identity.organization, block);
-        if claimed != identity.account && account_exists(connection, claimed)? {
-            return Err(ServerError::Refused(
-                ErrorCode::PermissionDenied,
-                "this id is kept for another account's Unfiled".into(),
-            ));
-        }
-        let claimed = be_block::account_block_of(identity.organization, block);
-        if claimed != identity.account && account_exists(connection, claimed)? {
-            return Err(ServerError::Refused(
-                ErrorCode::PermissionDenied,
-                "this id is kept for another account's own block".into(),
-            ));
+        let organization = identity.organization;
+        let pages = FilesPage::ALL.map(|page| (page.account_of(organization, block), page.name()));
+        let kept = [
+            (be_block::my_files_of(organization, block), "My files"),
+            (be_block::unfiled_of(organization, block), "Unfiled"),
+            (be_block::account_block_of(organization, block), "own block"),
+        ];
+        for (claimed, name) in kept.into_iter().chain(pages) {
+            if claimed != identity.account && account_exists(connection, claimed)? {
+                return Err(ServerError::Refused(
+                    ErrorCode::PermissionDenied,
+                    format!("this id is kept for another account's {name}").into(),
+                ));
+            }
         }
         if content_type == <be_block::AccountBlock as be_block_content::Root>::CONTENT_TYPE
             && block != be_block::account_block(identity.organization, identity.account)
