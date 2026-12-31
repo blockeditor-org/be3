@@ -257,6 +257,8 @@ impl Presses {
 pub enum WheelInput {
     Scroll(ScrollGesture),
     Zoom(ZoomGesture),
+    /// How far the fingers of a trackpad pinch went together, in points.
+    PinchMoved(Vec2),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

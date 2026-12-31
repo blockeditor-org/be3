@@ -577,6 +577,15 @@ fn pointer_event(doc: &mut Document, frame: &Frame, event: PointerEvent) -> Opti
             let found = wheel_sink(doc, frame, event.window, event.pos);
             let sink = forward::gesture(doc, found, event.pos, phase);
             doc.pointers.route(sink);
+            if let TouchpadGesture::Pinched { delta, .. } = gesture
+                && delta != Vec2::ZERO
+            {
+                for id in zoomers(doc, frame, &event) {
+                    if turn(doc, id, WheelInput::PinchMoved(delta)) {
+                        break;
+                    }
+                }
+            }
         }
         PointerPhase::Zoom(factor) => {
             let path = hit(doc, frame.rects, event.window, event.pos, false).path;
@@ -586,11 +595,7 @@ fn pointer_event(doc: &mut Document, frame: &Frame, event: PointerEvent) -> Opti
             };
             let sink = forward::gesture(doc, found, event.pos, Phase::Moved);
             doc.pointers.route(sink);
-            let candidates = match gesture_claimant(doc, frame.rects, &path, event.pos) {
-                Some(claimant) => vec![claimant],
-                None => path,
-            };
-            for id in candidates {
+            for id in zoomers(doc, frame, &event) {
                 let (local, size) = local(frame.rects, id, event.pos);
                 let zoom = WheelInput::Zoom(ZoomGesture {
                     factor,
@@ -605,6 +610,15 @@ fn pointer_event(doc: &mut Document, frame: &Frame, event: PointerEvent) -> Opti
         }
     }
     None
+}
+
+/// Who a pinch at `event` may zoom, the nearest first.
+fn zoomers(doc: &mut Document, frame: &Frame, event: &PointerEvent) -> Vec<NodeId> {
+    let path = hit(doc, frame.rects, event.window, event.pos, false).path;
+    match gesture_claimant(doc, frame.rects, &path, event.pos) {
+        Some(claimant) => vec![claimant],
+        None => path,
+    }
 }
 
 fn kept_off(doc: &mut Document, frame: &Frame, event: &PointerEvent) -> bool {
