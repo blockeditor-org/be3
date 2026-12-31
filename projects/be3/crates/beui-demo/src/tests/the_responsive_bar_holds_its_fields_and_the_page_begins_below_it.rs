@@ -13,7 +13,7 @@ fn the_responsive_bar_holds_its_fields_and_the_page_begins_below_it() {
     let document = build(|| {
         view! {
             <Root>
-                <styled::Frame padding=styled::Space::Xl3>
+                <styled::Frame padding=styled::Space::Xl2>
                     <styled::Text>"The page"</styled::Text>
                 </styled::Frame>
             </Root>

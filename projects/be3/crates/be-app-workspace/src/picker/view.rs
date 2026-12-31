@@ -511,7 +511,7 @@ fn NewPage(
                             </TileGrid>
                         </ActionGrid>
                         <Show value={more}>
-                            <Frame fill=ColorRole::Control radius=Radius::Md>
+                            <Frame fill=ColorRole::Control radius=Radius::Group>
                                 <ActionRow
                                     label="More kinds"
                                     glyph=ICON_BLOCKS
@@ -914,7 +914,7 @@ fn LostMark(row: ReadSignal<Row>) -> DynamicSegment<ListItem> {
     view! {
         <Show value={move || row.with(|row| row.lost)}>
             <Tooltip label=LOST>
-                <Text size=TextSize::Sm color=TextColor::Muted>
+                <Text size=TextSize::Detail color=TextColor::Muted>
                     <Icon glyph=ICON_TRIANGLE_ALERT />
                 </Text>
             </Tooltip>
@@ -935,7 +935,7 @@ fn TileFace(row: ReadSignal<Row>) -> NodeId {
                 }}
             />
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                <Text size=TextSize::Sm overflow=Overflow::Ellipsis align=TextAlign::Center>
+                <Text size=TextSize::Detail overflow=Overflow::Ellipsis align=TextAlign::Center>
                     {name}
                 </Text>
                 <LostMark row />

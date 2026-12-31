@@ -647,7 +647,7 @@ fn ColorSection(state: CanvasState) -> NodeId {
                     <SwatchButton
                         color={move || pixel_color(color.get())}
                         label={move || format_hex_color(color.get())}
-                        radius=Radius::Xs
+                        radius=Radius::Mark
                         on_click={move || {}}
                     />
                     <ListItem grow=1.0>
@@ -667,7 +667,7 @@ fn ColorSection(state: CanvasState) -> NodeId {
                                 color={pixel_color(swatch)}
                                 label={format_hex_color(swatch)}
                                 selected={chosen}
-                                radius=Radius::Xs
+                                radius=Radius::Mark
                                 @test_id={move || format!("infinite-canvas.raster.swatch.{}", index.get())}
                                 on_click={move || tools.set_color(swatch)}
                             />

@@ -19,9 +19,9 @@ use crate::timeline::{
 use super::state::{ClipDrag, VideoState};
 use beui::{Align, Direction};
 
-const RULER_HEIGHT: Size = Size::Custom(22.0);
+const RULER_HEIGHT: Size = Size::Custom(24.0);
 const THUMBNAIL_MARGIN: Space = Space::Xs2;
-const CLIP_RADIUS: Radius = Radius::Sm;
+const CLIP_RADIUS: Radius = Radius::Inner;
 
 /// How far apart, in points, a keyboard carry's stops along a lane are at the least.
 const KEYBOARD_STOP_SPACING: f32 = 8.0;
@@ -358,7 +358,7 @@ fn LaneStrip(lane: usize, area: Memo<Rect>) -> CanvasItem {
     let width = create_memo(move || area.get().width());
     view! {
         <CanvasItem x=0.0 y={y} width={width} height=LANE_HEIGHT>
-            <Frame fill=ColorRole::Surface radius=Radius::Xs />
+            <Frame fill=ColorRole::Surface radius=Radius::Mark />
         </CanvasItem>
     }
 }

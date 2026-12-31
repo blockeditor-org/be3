@@ -133,13 +133,13 @@ pub(crate) fn TextInputFrame(
     view! {
         <Frame
             border={move || focused.get().then_some(Border::FOCUS.offset(Stroke::Focus))}
-            radius=Radius::Md
+            radius=Radius::Control
         >
             <Frame
                 height={use_text_room(Size::Control)}
                 fill={fill}
                 border={border}
-                radius=Radius::Md
+                radius=Radius::Control
             >
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                     <Show value={move || glyph.with(Option::is_some)}>
@@ -182,7 +182,7 @@ pub(crate) fn TextInputFrame(
 
 /// What a field of one line lays its text out in.
 pub(crate) fn field_geometry() -> Memo<TextAreaGeometry> {
-    text_area_geometry(TextSize::Base, Padding::horizontal(PADDING_HORIZONTAL))
+    text_area_geometry(TextSize::Body, Padding::horizontal(PADDING_HORIZONTAL))
 }
 
 /// The face of a field, with the menu of its text around it, or, where the field is the

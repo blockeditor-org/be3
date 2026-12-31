@@ -99,7 +99,7 @@ pub(super) fn OptionFace(handle: ChoiceOptionHandle) -> NodeId {
             fill={fill_color}
             focus={focused}
             focus_offset=Stroke::Hairline
-            radius=Radius::Md
+            radius=Radius::Row
             height={use_tap_height()}
             align={Align2::new(Align::Stretch, Align::Center)}
             padding=OPTION_PADDING
@@ -176,7 +176,7 @@ pub(super) fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
             fill={fill_color}
             focus={focused}
             focus_offset=Stroke::Hairline
-            radius=Radius::Sm
+            radius=Radius::Row
             align={Align2::new(Align::Stretch, Align::Center)}
             padding=SEGMENT_PADDING
         >

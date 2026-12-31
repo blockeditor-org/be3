@@ -1871,7 +1871,7 @@ pub(crate) fn Area(
             on_widget_open
             on_submit
             geometry={styled::text_area_geometry(
-                styled::TextSize::Base,
+                styled::TextSize::Body,
                 styled::Padding::symmetric(styled::Space::Lg, styled::Space::Md),
             )}
             document={styled::use_document_geometry()}

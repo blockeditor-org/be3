@@ -113,7 +113,7 @@ fn FoldedColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId
         <Frame
             width=FOLDED_WIDTH
             fill=ColorRole::Surface
-            radius=Radius::Lg
+            radius=Radius::Card
             padding={Padding::vertical(Space::Md)}
         >
             <List align=Align::Center spacing=Space::Md>
@@ -250,7 +250,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
                     let visited = collection.get().visited();
                     visited.then_some(Border::new(ColorRole::Accent).width(Stroke::Focus))
                 }}
-                radius=Radius::Lg
+                radius=Radius::Card
                 padding={Padding::horizontal(Space::Md).bottom(Space::Md)}
                 @test_id={column_id}
             >
@@ -306,7 +306,7 @@ fn CardFace(data: Data, row: ObjectId) -> NodeId {
         <Frame
             fill=ColorRole::Control
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius={Radius::Tab}
+            radius={Radius::Row}
             padding={Padding::symmetric(Space::Md, Space::Md)}
         >
             <CardLines data={data} row={create_memo(move || row)} />

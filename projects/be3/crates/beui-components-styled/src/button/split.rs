@@ -35,7 +35,7 @@ pub(super) fn SplitFrame(
     let border = create_memo(move || role.get().border(place.get()));
     let grow = create_memo(move || if wide.get() { 1.0 } else { 0.0 });
     view! {
-        <Frame fill={fill} border={border} radius=Radius::Md padding=INSET>
+        <Frame fill={fill} border={border} radius=Radius::Control padding=INSET>
             <List direction=Direction::Horizontal spacing=Space::None>
                 <ListItem grow={grow}>{main}</ListItem>
                 {arrow}
@@ -184,12 +184,12 @@ fn HalfFace(
         <Frame
             focus={focused}
             focus_offset=Stroke::Focus
-            radius=Radius::Md
+            radius=Radius::Control
             corners={side.corners()}
         >
             <Frame
                 fill={fill}
-                radius=Radius::Sm
+                radius={Radius::Control.within(INSET.px())}
                 corners={side.corners()}
                 padding
                 height
