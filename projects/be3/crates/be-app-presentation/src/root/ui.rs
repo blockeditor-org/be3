@@ -45,8 +45,7 @@ pub fn PresentationView(editor: Editor) -> NodeId {
     let docked_stage = NodeRef::new();
     let bare_stage = NodeRef::new();
 
-    let editing = create_memo(move || !presenting.get());
-    let docked = create_memo(move || editing.get() && chrome.get());
+    let docked = create_memo(move || !presenting.get() && chrome.get());
     create_effect(move || match docked.get() {
         true => editor.frame(&docked_stage),
         false => editor.frame(&bare_stage),
@@ -84,7 +83,6 @@ pub fn PresentationView(editor: Editor) -> NodeId {
                                     slides={slides}
                                     selected={slides.selected()}
                                     mode=ChildMode::Live
-                                    own_frame={editing}
                                     fit={presenting}
                                     report_size=true
                                 />
@@ -133,7 +131,6 @@ fn DeckDock(
                                 slides={slides}
                                 selected={selected}
                                 mode=ChildMode::Live
-                                own_frame=true
                                 fit=false
                                 report_size=false
                             />
@@ -167,7 +164,6 @@ pub fn PresentationPreview(editor: Editor) -> NodeId {
             slides={slides}
             selected={first}
             mode=ChildMode::Preview
-            own_frame=false
             fit=true
             report_size=false
         />
@@ -193,8 +189,7 @@ fn Stage(
     editor: Editor,
     slides: Slides,
     selected: Prop<Option<Uuid>>,
-    mode: Prop<ChildMode>,
-    own_frame: Prop<bool>,
+    mode: ChildMode,
     fit: Prop<bool>,
     report_size: bool,
 ) -> NodeId {
@@ -219,7 +214,7 @@ fn Stage(
                 editor={editor}
                 block={target}
                 mode={mode}
-                own_frame={own_frame}
+                own_frame={mode == ChildMode::Live}
                 on_state={report}
                 @test_id={"presentation.stage"}
             >|handle: ChildBlockHandle|

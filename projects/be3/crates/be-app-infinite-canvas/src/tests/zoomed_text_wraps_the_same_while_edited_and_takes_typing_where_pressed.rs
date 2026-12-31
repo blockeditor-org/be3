@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk_beui::beui::native::with_reactive_scope;
 use be_sdk_beui::beui::styled::{TextAreaApi, TextAreaSurfaceApi};
-use be_sdk_beui::beui::{Key, Modifiers, Pos2, Rect, pos2};
+use be_sdk_beui::beui::{Key, Modifiers, Pos2, pos2};
 use be_type_infinite_canvas::CanvasTextStyle;
 
 fn zoom_to(editor: &mut BeuiTest<CanvasRoot>, label: &str) {
@@ -56,10 +56,7 @@ fn zoomed_text_wraps_the_same_while_edited_and_takes_typing_where_pressed() {
     editor.key(Key::Escape, Modifiers::NONE);
 
     let band = editor.content_rect().expect("the canvas reports its stage");
-    editor.set_view(
-        Rect::from_center_size(band.center(), band.size() * 2.0),
-        2.0,
-    );
+    look(&mut editor, band.center(), 2.0);
     editor.settle();
     assert_eq!(editor.label("editor.zoom"), "200%");
     let pressed = editor.rect_of(&item).center();

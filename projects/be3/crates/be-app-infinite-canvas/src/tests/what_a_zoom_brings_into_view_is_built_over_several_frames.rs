@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::beui::{Rect, pos2};
+use be_sdk_beui::beui::pos2;
 
 #[test]
 fn what_a_zoom_brings_into_view_is_built_over_several_frames() {
@@ -14,16 +14,13 @@ fn what_a_zoom_brings_into_view_is_built_over_several_frames() {
         .collect();
     let mut editor = editor(&shapes);
     let size = editor.rect().size();
-    editor.set_view(Rect::from_min_size(pos2(0.0, 0.0), size), 1.0);
+    look(&mut editor, pos2(0.0, 0.0) + size / 2.0, 1.0);
     editor.run();
     editor.settle();
     let nodes = |editor: &BeuiTest<CanvasRoot>| editor.document().performance().latest().nodes;
     let near = nodes(&editor);
 
-    editor.set_view(
-        Rect::from_center_size(pos2(size.x / 2.0, size.y / 2.0), size * 0.1),
-        0.1,
-    );
+    look(&mut editor, pos2(size.x / 2.0, size.y / 2.0), 0.1);
     let mut grown = vec![near];
     for _ in 0..20 {
         editor.step(Vec::new());
@@ -42,7 +39,7 @@ fn what_a_zoom_brings_into_view_is_built_over_several_frames() {
         "one frame built {most} of {whole} nodes: {grown:?}"
     );
 
-    editor.set_view(Rect::from_min_size(pos2(0.0, 0.0), size), 1.0);
+    look(&mut editor, pos2(0.0, 0.0) + size / 2.0, 1.0);
     editor.run();
     editor.settle();
     assert_eq!(

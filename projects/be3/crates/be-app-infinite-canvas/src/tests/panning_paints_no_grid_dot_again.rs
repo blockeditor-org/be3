@@ -6,9 +6,9 @@ fn painted_by_a_pan(hidden: bool) -> usize {
     canvas.grid.hidden = hidden;
     let mut editor = open(&canvas, false, &[]);
     let view = Rect::from_min_size(pos2(0.0, 0.0), editor.rect().size());
-    editor.set_view(view, 1.0);
+    look(&mut editor, view.center(), 1.0);
     editor.run();
-    editor.set_view(view.translate(Vec2::new(40.0, 25.0)), 1.0);
+    look(&mut editor, view.center() + Vec2::new(40.0, 25.0), 1.0);
     editor.step(Vec::new());
     editor.document().performance().latest().work.painted_nodes
 }

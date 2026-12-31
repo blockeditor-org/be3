@@ -1,8 +1,9 @@
 use std::time::{Duration, Instant};
 
 use be_app_infinite_canvas::root::CanvasRoot;
+use be_sdk_beui::beui::canvas::{Camera, PanZoomView};
 use be_sdk_beui::beui::{
-    Input, Pen, PenPhase, PointerButton, Pos2, Rect, Vec2, native::FramePerformance,
+    Input, Pen, PenPhase, PointerButton, Pos2, Vec2, native::FramePerformance,
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -70,9 +71,7 @@ fn open(count: usize) -> BeuiTest<CanvasRoot> {
 }
 
 fn open_with(entities: impl IntoIterator<Item = CanvasEntity>) -> BeuiTest<CanvasRoot> {
-    let mut test = BeuiTest::<CanvasRoot>::editing(Uuid::new_v4())
-        .timed()
-        .in_viewport();
+    let mut test = BeuiTest::<CanvasRoot>::editing(Uuid::new_v4()).timed();
     let canvas = Canvas::with_entities(entities);
     test.hold(None, CanvasContent::new(&canvas));
     test.store().keep_history::<CanvasContent>(None);
@@ -123,9 +122,7 @@ fn stages(count: usize) {
     stage("content");
     drop(canvas);
     stage("drop-model");
-    let mut test = BeuiTest::<CanvasRoot>::editing(Uuid::new_v4())
-        .timed()
-        .in_viewport();
+    let mut test = BeuiTest::<CanvasRoot>::editing(Uuid::new_v4()).timed();
     stage("empty");
     test.hold(None, content);
     stage("hold");
@@ -195,26 +192,18 @@ fn report(name: &str, metric: &str, frames: &[Frame]) {
     );
 }
 
-fn shown(test: &BeuiTest<CanvasRoot>) -> Pos2 {
-    test.rect_of("infinite-canvas.canvas").center()
-}
-
-fn camera(test: &mut BeuiTest<CanvasRoot>, shown: Pos2, center: Pos2, scale: f32) {
-    let content = test
-        .intrinsic_size()
-        .unwrap_or_default()
-        .max(test.rect().size());
-    let size = content * scale;
-    test.set_view(
-        Rect::from_center_size(shown - center.to_vec2() * scale, size),
-        scale,
-    );
+/// Has the canvas's point `center` show in its middle, at `scale`.
+fn camera(test: &mut BeuiTest<CanvasRoot>, center: Pos2, scale: f32) {
+    let document = test.document();
+    let stage = document.find_test_id("infinite-canvas.stage");
+    let camera = document.api::<Camera>(stage.expect("the canvas has a stage"));
+    drop(document);
+    camera.keep(Some(PanZoomView::new(center, scale)));
 }
 
 fn pan(mut test: BeuiTest<CanvasRoot>, world: Vec2, scale: f32) -> Vec<Frame> {
-    let shown = shown(&test);
     let start = Pos2::new(world.x * 0.25, world.y * 0.25);
-    camera(&mut test, shown, start, scale);
+    camera(&mut test, start, scale);
     test.run();
     let reach = world * 0.5;
     (0..WARMUP + FRAMES)
@@ -223,7 +212,6 @@ fn pan(mut test: BeuiTest<CanvasRoot>, world: Vec2, scale: f32) -> Vec<Frame> {
             let angle = along * std::f32::consts::TAU;
             camera(
                 &mut test,
-                shown,
                 start + Vec2::new(reach.x * along, reach.y * 0.2 * angle.sin()),
                 scale,
             );
@@ -234,16 +222,15 @@ fn pan(mut test: BeuiTest<CanvasRoot>, world: Vec2, scale: f32) -> Vec<Frame> {
 }
 
 fn zoom(mut test: BeuiTest<CanvasRoot>, world: Vec2) -> Vec<Frame> {
-    let shown = shown(&test);
     let center = Pos2::new(world.x * 0.5, world.y * 0.5);
     let fit = (test.rect().width() / world.x).min(test.rect().height() / world.y);
-    camera(&mut test, shown, center, fit);
+    camera(&mut test, center, fit);
     test.run();
     (0..WARMUP + FRAMES)
         .map(|index| {
             let along = index as f32 / (WARMUP + FRAMES) as f32;
             let scale = fit * 8.0f32.powf(0.5 - 0.5 * (along * std::f32::consts::TAU).cos());
-            camera(&mut test, shown, center, scale);
+            camera(&mut test, center, scale);
             frame(&mut test, Vec::new())
         })
         .skip(WARMUP)
@@ -288,14 +275,8 @@ struct Ink {
 
 fn ink(count: usize) -> Ink {
     let mut test = open(count);
-    let shown = shown(&test);
     let world = world_size(count);
-    camera(
-        &mut test,
-        shown,
-        Pos2::new(world.x * 0.5, world.y * 0.5),
-        1.0,
-    );
+    camera(&mut test, Pos2::new(world.x * 0.5, world.y * 0.5), 1.0);
     test.run();
     test.click("infinite-canvas.dock.tool.Pen");
     test.run();
@@ -307,12 +288,7 @@ fn ink(count: usize) -> Ink {
         lifts: Vec::new(),
     };
     for stroke in 0..STROKES {
-        camera(
-            &mut test,
-            shown,
-            Pos2::new(world.x * 0.5, world.y * 0.5),
-            1.0,
-        );
+        camera(&mut test, Pos2::new(world.x * 0.5, world.y * 0.5), 1.0);
         test.run();
         test.settle();
         let from = canvas.center() + Vec2::new(-150.0, (stroke as f32 - 4.0) * 25.0);
@@ -349,14 +325,8 @@ fn long_move(test: &mut BeuiTest<CanvasRoot>, at: Pos2) -> Frame {
 
 fn long_ink(count: usize) -> (Vec<Frame>, Vec<Frame>) {
     let mut test = open(count);
-    let shown = shown(&test);
     let world = world_size(count);
-    camera(
-        &mut test,
-        shown,
-        Pos2::new(world.x * 0.5, world.y * 0.5),
-        1.0,
-    );
+    camera(&mut test, Pos2::new(world.x * 0.5, world.y * 0.5), 1.0);
     test.run();
     test.click("infinite-canvas.dock.tool.Pen");
     test.run();
@@ -392,7 +362,6 @@ fn button(pos: Pos2, pressed: bool) -> Input {
 
 fn drag(count: usize) -> Vec<Frame> {
     let mut test = open(count);
-    let shown = shown(&test);
     let rows = count.div_ceil(COLUMNS);
     let index = rows / 2 * COLUMNS + 48;
     let held = shape(index).transform().center;
@@ -401,7 +370,7 @@ fn drag(count: usize) -> Vec<Frame> {
     let at = |along: f32| from + Vec2::new(200.0 * along, 40.0 * (along * 6.0).sin());
     let mut moves = Vec::new();
     for _ in 0..STROKES {
-        camera(&mut test, shown, Pos2::new(held.x, held.y), 1.0);
+        camera(&mut test, Pos2::new(held.x, held.y), 1.0);
         test.run();
         test.settle();
         for (start, end) in [(0.0, 1.0), (1.0, 0.0)] {
@@ -458,12 +427,11 @@ fn drag_frame(count: usize, held: bool) -> Vec<Frame> {
         shape
     });
     let mut test = open_with(std::iter::once(frame_of.clone()).chain(shapes));
-    let shown = shown(&test);
     let scale = test.rect().width() * 0.4 / world.x;
     let mut moves = Vec::new();
     for _ in 0..STROKES {
         for way in [1.0, -1.0] {
-            camera(&mut test, shown, Pos2::ZERO, scale);
+            camera(&mut test, Pos2::ZERO, scale);
             test.run();
             test.settle();
             let shows = |test: &BeuiTest<CanvasRoot>| {

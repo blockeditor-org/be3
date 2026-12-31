@@ -98,7 +98,8 @@ type Way = (Glide, [f64; 2]);
 
 /// The camera over a world that a [`PanZoom`] shows and moves. It fits `fit` in what is clear of
 /// the bars over it, whatever room there is, until something moves it, and again from `fit()`;
-/// with nothing to fit it looks at the world's origin.
+/// with nothing to fit it looks at the world's origin, in the middle of its page, whatever bars
+/// float over that.
 ///
 /// A command (`zoom`, `zoom_to`, `fit`) is glided to and goes on from where the one before goes;
 /// `pan`, `reveal` and `keep` move it at once.
@@ -170,7 +171,11 @@ impl Camera {
         });
         let target = create_memo(move || {
             kept.get().unwrap_or_else(|| {
-                let area = fit.get().unwrap_or(Rect::ZERO);
+                let Some(area) = fit.get() else {
+                    let page = clear_of(size.get(), insets.get());
+                    let aside = page.center() - middle(size.get());
+                    return PanZoomView::new(Pos2::ZERO, 1.0).panned(aside);
+                };
                 let clear = clear.get();
                 let aside = clear.center() - middle(size.get());
                 let most = fits_to.get() * full.get();
@@ -348,6 +353,16 @@ impl Camera {
             }
             .panned(self.aside()),
         ));
+    }
+
+    /// Has all of `area`, a part of the world, in what is clear, `margin` points within its sides,
+    /// as large as that is, up to `most`.
+    pub fn show(self, area: Rect, margin: f32, most: f32) {
+        let clear = clear_of(self.size.get_untracked(), self.covered.get_untracked());
+        let (least, limit) = self.limits.get_untracked();
+        let room = clear.expand(-margin).size();
+        let limits = (least, limit.min(most));
+        self.glide_to(Some(PanZoomView::fitted(area, room, self.aside(), limits)));
     }
 
     /// Follows its fit again.

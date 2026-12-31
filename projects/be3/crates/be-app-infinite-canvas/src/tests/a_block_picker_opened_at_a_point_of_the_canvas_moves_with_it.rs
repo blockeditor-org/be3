@@ -7,7 +7,7 @@ fn a_block_picker_opened_at_a_point_of_the_canvas_moves_with_it() {
     canvas.grid.hidden = true;
     let mut editor = open(&canvas, false, &[]);
     let view = Rect::from_min_size(pos2(0.0, 0.0), editor.rect().size());
-    editor.set_view(view, 1.0);
+    look(&mut editor, view.center(), 1.0);
     editor.run();
 
     let pressed = editor.rect_of("infinite-canvas.canvas").min + Vec2::new(300.0, 200.0);
@@ -32,7 +32,7 @@ fn a_block_picker_opened_at_a_point_of_the_canvas_moves_with_it() {
         editor.rect_of(&id).min
     };
     let shown = card(&editor);
-    editor.set_view(view.translate(Vec2::new(40.0, 25.0)), 1.0);
+    look(&mut editor, view.center() + Vec2::new(40.0, 25.0), 1.0);
     editor.settle();
     let by = card(&editor) - shown;
     assert!(by.length() > 40.0, "the canvas panned");

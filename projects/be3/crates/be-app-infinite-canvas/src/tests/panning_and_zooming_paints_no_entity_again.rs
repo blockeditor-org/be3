@@ -32,7 +32,7 @@ fn grid(count: usize) -> Vec<CanvasEntity> {
 }
 
 fn work(editor: &mut BeuiTest<CanvasRoot>, view: Rect, scale: f32) -> (usize, usize) {
-    editor.set_view(view, scale);
+    look(editor, view.center(), scale);
     editor.step(Vec::new());
     let work = editor.document().performance().latest().work;
     (work.painted_nodes, work.placed)
@@ -42,7 +42,7 @@ fn moved(count: usize) -> (BeuiTest<CanvasRoot>, [(usize, usize); 2]) {
     let mut editor = editor(&grid(count));
     let size = editor.rect().size();
     let view = Rect::from_min_size(pos2(0.0, 0.0), size);
-    editor.set_view(view, 1.0);
+    look(&mut editor, view.center(), 1.0);
     editor.run();
     let panned = work(&mut editor, view.translate(Vec2::new(40.0, 25.0)), 1.0);
     let zoomed = work(
