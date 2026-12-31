@@ -309,6 +309,7 @@ members = [
     "projects/monorepo/crates/be-tool-bootstrap",
     "projects/monorepo/crates/be-tool-buck",
     "projects/monorepo/crates/be-tool-cargo-offline",
+    "projects/monorepo/crates/be-tool-factory",
     "projects/monorepo/crates/be-tool-fix-rust",
     "projects/monorepo/crates/be-tool-fuzz",
     "projects/monorepo/crates/be-tool-re-storage",

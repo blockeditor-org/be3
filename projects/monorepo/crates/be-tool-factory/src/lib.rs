@@ -1,0 +1,577 @@
+//! `./scripts/factory`: the queue, reviews and landing of the work many agents do at once
+//! (projects/monorepo/guides/parallel_agents.md). Each command changes the state, a file on a
+//! branch, wakes whoever was waiting for that with a comment on the pull request that is their
+//! inbox, and says what its caller does next. None waits for anything.
+
+mod git;
+mod github;
+mod run;
+mod sheet;
+mod state;
+#[cfg(test)]
+mod tests;
+
+use std::{
+    fmt::Write,
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use git::Git;
+use github::{Gh, GitHub};
+use state::{Member, ORCHESTRATOR, Review, Stage, State, Task};
+
+pub type Result<T> = std::result::Result<T, String>;
+
+const HELP: &str = "\
+./scripts/factory COMMAND (projects/monorepo/guides/parallel_agents.md)
+
+Anyone:
+  status                    who does what, what is in the batch, and what landed
+  show ID                   one task, whole
+  join NAME SESSION         join as the builder NAME, or as `orchestrator`, from this machine
+
+The orchestrator:
+  tasks                     the open tasks as a sheet to edit
+  tasks add FILE            add a sheet's tasks to the end of the queue
+  tasks apply FILE          make an edited sheet's changes
+  run                       land the batch if it passed, and make the next
+  approve                   land the snapshots CI accepted in this batch
+  return ID WHY             send a task back to its builder
+  ready ID                  land a task's branch as it is, whatever its review said
+  leave NAME                a builder is gone: what it had goes to the others
+
+A builder:
+  next                      the task to work on
+  review ID pass|fail NOTES its reviewer's verdict on the branch as pushed
+  submit REPORT             hand in the task it works on
+
+FILE may be - for standard input.
+";
+
+/// How long a task may be worked on without a push before `status` calls it stuck.
+const STUCK: u64 = 3 * 60 * 60;
+
+struct Factory<'a> {
+    git: Git,
+    github: &'a dyn GitHub,
+    /// Seconds since 1970.
+    now: u64,
+    /// The file that says who this machine's agent is.
+    me: PathBuf,
+}
+
+/// A change to the state that was made.
+struct Update<T> {
+    answer: T,
+    /// Whom it could not wake, and what to do about that.
+    said: String,
+}
+
+pub fn main(arguments: &[String]) -> Result<String> {
+    let git = Git::here()?;
+    let github = Gh::of(&git.run(&["remote", "get-url", "origin"])?)?;
+    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_secs();
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    Factory {
+        git,
+        github: &github,
+        now,
+        me: PathBuf::from(home).join(".config/be3/factory-name"),
+    }
+    .command(&arguments)
+}
+
+impl Factory<'_> {
+    fn command(&self, arguments: &[&str]) -> Result<String> {
+        match arguments {
+            [] | ["help" | "--help"] => Ok(HELP.to_owned()),
+            ["status"] => self.status(),
+            ["show", id] => self.show(number(id)?),
+            ["join", name, session] => self.join(name, session),
+            ["tasks"] => {
+                let (state, tip) = self.git.state()?;
+                Ok(sheet::write(&state, tip.as_deref().unwrap_or("none")))
+            }
+            ["tasks", "add", file] => self.tasks(&read(file)?, false),
+            ["tasks", "apply", file] => self.tasks(&read(file)?, true),
+            ["run"] => self.run(),
+            ["approve"] => self.approve(),
+            ["return", id, why @ ..] if !why.is_empty() => {
+                self.send_back(number(id)?, &why.join(" "))
+            }
+            ["ready", id] => self.ready(number(id)?),
+            ["leave", name] => {
+                let update = self.update(&format!("leave {name}"), |state| {
+                    state.leave(name, self.now)
+                })?;
+                Ok(format!("{name} is gone.\n{}", update.said))
+            }
+            ["next"] => self.next(),
+            ["review", id, "pass", notes @ ..] => self.review(number(id)?, true, &notes.join(" ")),
+            ["review", id, "fail", notes @ ..] if !notes.is_empty() => {
+                self.review(number(id)?, false, &notes.join(" "))
+            }
+            ["submit", report @ ..] if !report.is_empty() => self.submit(&report.join(" ")),
+            _ => Err(format!("{:?} is no command\n\n{HELP}", arguments.join(" "))),
+        }
+    }
+
+    /// Changes the state, then wakes whoever was waiting for it.
+    fn update<T>(
+        &self,
+        message: &str,
+        mut change: impl FnMut(&mut State) -> Result<T>,
+    ) -> Result<Update<T>> {
+        let (answer, woken) = self.git.update(message, |state| {
+            let answer = change(state)?;
+            let woken: Vec<(String, Member)> = state
+                .wake(self.now)
+                .into_iter()
+                .filter_map(|name| Some((name.clone(), state.members.get(&name)?.clone())))
+                .collect();
+            Ok((answer, woken))
+        })?;
+        let mut said = String::new();
+        for (name, member) in woken {
+            let command = if name == ORCHESTRATOR { "run" } else { "next" };
+            let text = format!("Run: ./scripts/factory {command}");
+            if let Err(error) = self.github.comment(member.inbox, &text) {
+                let _ = writeln!(said, "Could not wake {name} ({error}).");
+                tell(&mut said, &member.session, &text);
+            }
+        }
+        Ok(Update { answer, said })
+    }
+
+    fn name(&self) -> Result<String> {
+        std::fs::read_to_string(&self.me)
+            .map(|name| name.trim().to_owned())
+            .map_err(|_| {
+                "this machine's agent has not joined; run: ./scripts/factory join NAME SESSION"
+                    .to_owned()
+            })
+    }
+
+    fn join(&self, name: &str, session: &str) -> Result<String> {
+        let plain =
+            |letter: char| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '-';
+        if name.is_empty() || !name.chars().all(plain) {
+            return Err("a name is lowercase letters, digits and dashes".to_owned());
+        }
+        let (state, _) = self.git.state()?;
+        let inbox = match state.members.get(name) {
+            Some(member) => member.inbox,
+            None => self.open_inbox(name)?,
+        };
+        let update = self.update(&format!("join {name}"), |state| {
+            state.members.insert(
+                name.to_owned(),
+                Member {
+                    session: session.to_owned(),
+                    inbox,
+                    waiting: false,
+                },
+            );
+            Ok(())
+        })?;
+        let write = || {
+            std::fs::create_dir_all(self.me.parent()?).ok()?;
+            std::fs::write(&self.me, name).ok()
+        };
+        write().ok_or_else(|| format!("could not write {}", self.me.display()))?;
+        let next = if name == ORCHESTRATOR { "run" } else { "next" };
+        Ok(format!(
+            "You are {name}, and your inbox is pull request #{inbox}. Subscribe to it with subscribe_pr_activity; a comment there only ever says which command to run.\n{}Then run: ./scripts/factory {next}\n",
+            update.said
+        ))
+    }
+
+    /// A pull request of one empty commit, for its comments alone.
+    fn open_inbox(&self, name: &str) -> Result<u64> {
+        let branch = format!("factory/inbox/{name}");
+        // One is there when joining was cut short, or when the builder of this name left.
+        if self.git.tip(&branch)?.is_none() {
+            let main = self.git.needed_tip("main")?;
+            let commit = self.git.run(&[
+                "commit-tree",
+                &format!("{main}^{{tree}}"),
+                "-p",
+                &main,
+                "-m",
+                &format!("chore: the factory's inbox of {name}"),
+            ])?;
+            self.git.run(&[
+                "push",
+                "--quiet",
+                "origin",
+                &format!("{commit}:refs/heads/{branch}"),
+            ])?;
+        }
+        if let Some(pull) = self.github.open_pull_of(&branch)? {
+            return Ok(pull);
+        }
+        self.github.open_pull(
+            &branch,
+            &format!("Factory inbox: {name}"),
+            &format!("Comments here wake the agent `{name}` (projects/monorepo/guides/parallel_agents.md). It is never merged, and closing it cuts the agent off."),
+        )
+    }
+
+    fn status(&self) -> Result<String> {
+        let (state, _) = self.git.state()?;
+        let mut said = String::new();
+        let age = |since: u64| {
+            let minutes = self.now.saturating_sub(since) / 60;
+            if minutes < 120 {
+                format!("{minutes} min")
+            } else {
+                format!("{} h", minutes / 60)
+            }
+        };
+        said.push_str("Agents:\n");
+        for (name, member) in &state.members {
+            let work = state.working(name).ok();
+            let doing = match work {
+                Some(task) => format!("works on {}", task.id),
+                None if member.waiting => "waits".to_owned(),
+                None => "is awake".to_owned(),
+            };
+            let _ = writeln!(
+                said,
+                "  {name} {doing} ({}, inbox #{})",
+                member.session, member.inbox
+            );
+        }
+        if let Some(batch) = &state.batch {
+            let ids: Vec<String> = batch.tasks.iter().map(u64::to_string).collect();
+            let _ = writeln!(
+                said,
+                "Batch {}, for {}: tasks {} in {}/pull/{}",
+                batch.number,
+                age(batch.since),
+                ids.join(", "),
+                self.github.url(),
+                batch.pull
+            );
+        }
+        if let Some(search) = &state.search {
+            let ids: Vec<String> = search.suspects.iter().map(u64::to_string).collect();
+            let _ = writeln!(said, "One of tasks {} broke a batch.", ids.join(", "));
+        }
+        said.push_str("Tasks, most urgent first:\n");
+        for task in &state.tasks {
+            let _ = write!(
+                said,
+                "  {}: {} [{}, {}",
+                task.id,
+                task.title,
+                sheet::stage(task.stage),
+                age(task.since)
+            );
+            if let Some(builder) = &task.builder {
+                let _ = write!(said, ", {builder}");
+            }
+            let waits: Vec<String> = task
+                .after
+                .iter()
+                .filter(|id| state.is_open(**id))
+                .map(u64::to_string)
+                .collect();
+            if !waits.is_empty() {
+                let _ = write!(said, ", after {}", waits.join(", "));
+            }
+            if let Some(hold) = &task.hold {
+                let _ = write!(said, ", held: {hold}");
+            }
+            said.push(']');
+            if task.stage == Stage::Working && self.quiet_for(task)? > STUCK {
+                said.push_str(" STUCK: nothing pushed for hours; ask its builder, or `leave` it");
+            }
+            said.push('\n');
+        }
+        said.push_str("Landed last:\n");
+        for landed in state.landed.iter().rev().take(10) {
+            let _ = writeln!(
+                said,
+                "  {}: {} (batch {}, {} ago)",
+                landed.id,
+                landed.title,
+                landed.batch,
+                age(landed.at)
+            );
+        }
+        Ok(said)
+    }
+
+    /// How long ago a task was begun or its branch last committed to.
+    fn quiet_for(&self, task: &Task) -> Result<u64> {
+        let quiet = self.now.saturating_sub(task.since);
+        if quiet <= STUCK {
+            return Ok(quiet);
+        }
+        let Some(tip) = self.git.tip(&task.branch)? else {
+            return Ok(quiet);
+        };
+        let committed = self.git.run(&["show", "-s", "--format=%ct", &tip])?;
+        let committed = committed.parse().map_err(|_| "git gave no time")?;
+        Ok(quiet.min(self.now.saturating_sub(committed)))
+    }
+
+    fn show(&self, id: u64) -> Result<String> {
+        let (state, _) = self.git.state()?;
+        Ok(describe(state.task(id)?))
+    }
+
+    fn tasks(&self, text: &str, whole: bool) -> Result<String> {
+        let base = match (whole, sheet::revision(text)) {
+            (false, _) => None,
+            (true, Some("none")) => Some(State::default()),
+            (true, Some(revision)) => Some(self.git.state_at(revision)?),
+            (true, None) => {
+                return Err("the sheet has lost its `# revision:` line; write it again with: ./scripts/factory tasks".to_owned());
+            }
+        };
+        let update = self.update("tasks", |state| {
+            let applied = sheet::apply(text, base.as_ref(), state, self.now)?;
+            let tell: Vec<(String, String)> = applied
+                .tell
+                .iter()
+                .filter_map(|(name, text)| {
+                    Some((state.members.get(name)?.session.clone(), text.clone()))
+                })
+                .collect();
+            Ok((applied, tell))
+        })?;
+        let (applied, sessions) = update.answer;
+        let mut said = applied.said.join("\n");
+        said.push('\n');
+        said.push_str(&update.said);
+        for (session, text) in sessions {
+            tell(&mut said, &session, &text);
+        }
+        self.over(applied.abandoned.as_ref(), &mut said);
+        Ok(said)
+    }
+
+    /// Says what to do about a batch that a command ended.
+    fn over(&self, batch: Option<&state::Batch>, said: &mut String) {
+        if let Some(batch) = batch {
+            self.close(Some(batch), said);
+            let _ = writeln!(
+                said,
+                "It was in batch {}, which is over. Make the next one without it: ./scripts/factory run",
+                batch.number
+            );
+        }
+    }
+
+    fn approve(&self) -> Result<String> {
+        let (state, _) = self.git.state()?;
+        let batch = state.batch.ok_or("there is no batch")?;
+        let head = self.git.needed_tip(&batch.branch)?;
+        let update =
+            self.update(
+                &format!("approve batch {}", batch.number),
+                |state| match &mut state.batch {
+                    Some(now) if now.number == batch.number => {
+                        now.approved = Some(head.clone());
+                        Ok(())
+                    }
+                    _ => Err("the batch is over".to_owned()),
+                },
+            )?;
+        Ok(format!(
+            "Approved. Now run: ./scripts/factory run\n{}",
+            update.said
+        ))
+    }
+
+    fn send_back(&self, id: u64, why: &str) -> Result<String> {
+        let update = self.update(&format!("return {id}"), |state| {
+            let working = state.task(id)?.stage == Stage::Working;
+            let builder = state.task(id)?.builder.clone();
+            let session = builder
+                .filter(|_| working)
+                .and_then(|name| Some(state.members.get(&name)?.session.clone()));
+            Ok((state.send_back(id, why, self.now)?, session))
+        })?;
+        let (batch, session) = update.answer;
+        let mut said = format!("Sent task {id} back.\n{}", update.said);
+        if let Some(session) = session {
+            tell(
+                &mut said,
+                &session,
+                &format!(
+                    "Task {id} came back with a comment. Finish the step you are on, then run: ./scripts/factory next"
+                ),
+            );
+        }
+        self.over(batch.as_ref(), &mut said);
+        Ok(said)
+    }
+
+    fn ready(&self, id: u64) -> Result<String> {
+        let (state, _) = self.git.state()?;
+        let commit = self.git.needed_tip(&state.task(id)?.branch)?;
+        let update = self.update(&format!("ready {id}"), |state| {
+            if state
+                .batch
+                .as_ref()
+                .is_some_and(|batch| batch.tasks.contains(&id))
+            {
+                return Err(format!("task {id} is in the batch already"));
+            }
+            let report = state.task(id)?.report.clone();
+            state.task_mut(id)?.review = Some(Review {
+                commit: commit.clone(),
+                passed: true,
+                notes: "The orchestrator's word.".to_owned(),
+            });
+            state.submit(id, &commit, &report, self.now)
+        })?;
+        Ok(format!(
+            "Task {id} lands as it is at {commit}. Now run: ./scripts/factory run\n{}",
+            update.said
+        ))
+    }
+
+    fn next(&self) -> Result<String> {
+        let name = self.name()?;
+        let update = self.update(&format!("next for {name}"), |state| {
+            let next = state.next(&name, self.now)?;
+            next.map(|id| state.task(id).cloned()).transpose()
+        })?;
+        let Some(task) = update.answer else {
+            return Ok(format!(
+                "No task is ready for you. End your turn; a comment on your inbox wakes you when one is.\n{}",
+                update.said
+            ));
+        };
+        let branch = &task.branch;
+        let start = if self.git.tip(branch)?.is_some() {
+            format!(
+                "Its branch has work on it. Go on from there, rebased onto main if it conflicts:\n  git fetch origin main {branch} && git switch -C {branch} origin/{branch}"
+            )
+        } else {
+            format!(
+                "Start its branch from main's tip:\n  git fetch origin main && git switch --no-track -C {branch} origin/main"
+            )
+        };
+        Ok(format!(
+            "{}\n{start}\n\nWhen it is done and pushed, have it reviewed by a new subagent, with this and nothing else as its prompt:\n  Review task {} as projects/monorepo/guides/parallel_agents/reviewer.md says.\nThen: ./scripts/factory submit REPORT\n{}",
+            describe(&task),
+            task.id,
+            update.said
+        ))
+    }
+
+    fn review(&self, id: u64, passed: bool, notes: &str) -> Result<String> {
+        let (state, _) = self.git.state()?;
+        let commit = self.git.needed_tip(&state.task(id)?.branch)?;
+        let update = self.update(&format!("review {id}"), |state| {
+            let task = state.task_mut(id)?;
+            if task.stage != Stage::Working {
+                return Err(format!("task {id} is {}", sheet::stage(task.stage)));
+            }
+            task.review = Some(Review {
+                commit: commit.clone(),
+                passed,
+                notes: notes.to_owned(),
+            });
+            Ok(())
+        })?;
+        let verdict = if passed { "passed" } else { "failed" };
+        Ok(format!(
+            "Task {id} {verdict} review at {commit}.\n{}",
+            update.said
+        ))
+    }
+
+    fn submit(&self, report: &str) -> Result<String> {
+        let name = self.name()?;
+        let (state, _) = self.git.state()?;
+        let task = state.working(&name)?;
+        let (id, branch) = (task.id, task.branch.clone());
+        let tip = self.git.needed_tip(&branch)?;
+        let local = format!("refs/heads/{branch}");
+        if let Ok(local) = self.git.run(&["rev-parse", "--verify", "--quiet", &local])
+            && local != tip
+        {
+            return Err(format!(
+                "{branch} is at {local} here and at {tip} on origin; push it, and have it reviewed"
+            ));
+        }
+        let update = self.update(&format!("submit {id}"), |state| {
+            if state.working(&name)?.id != id {
+                return Err(format!("{name} no longer works on task {id}"));
+            }
+            state.submit(id, &tip, report, self.now)
+        })?;
+        Ok(format!(
+            "Handed in task {id}. Send no message. Now run: ./scripts/factory next\n{}",
+            update.said
+        ))
+    }
+}
+
+/// What to send when only a message will do.
+fn tell(said: &mut String, session: &str, text: &str) {
+    let _ = writeln!(
+        said,
+        "Now call send_message with priority \"now\", session_id {session} and message: {text}"
+    );
+}
+
+fn describe(task: &Task) -> String {
+    let mut said = format!(
+        "Task {}: {}\n[{}, branch {}",
+        task.id,
+        task.title,
+        sheet::stage(task.stage),
+        task.branch
+    );
+    if let Some(builder) = &task.builder {
+        let _ = write!(said, ", {builder}");
+    }
+    if let Some(hold) = &task.hold {
+        let _ = write!(said, ", held: {hold}");
+    }
+    said.push_str("]\n");
+    if !task.body.is_empty() {
+        let _ = writeln!(said, "\n{}", task.body);
+    }
+    if let Some(why) = &task.returned {
+        let _ = writeln!(said, "\nIt came back:\n{why}");
+    }
+    if let Some(review) = &task.review {
+        let verdict = if review.passed { "passed" } else { "failed" };
+        let _ = writeln!(
+            said,
+            "\nReview of {}: {verdict}. {}",
+            review.commit, review.notes
+        );
+    }
+    if !task.report.is_empty() {
+        let _ = writeln!(said, "\nIts builder's report:\n{}", task.report);
+    }
+    said
+}
+
+fn number(id: &str) -> Result<u64> {
+    id.parse()
+        .map_err(|_| format!("{id:?} is no task's number"))
+}
+
+fn read(file: &str) -> Result<String> {
+    if file == "-" {
+        std::io::read_to_string(std::io::stdin())
+    } else {
+        std::fs::read_to_string(file)
+    }
+    .map_err(|error| format!("{file}: {error}"))
+}

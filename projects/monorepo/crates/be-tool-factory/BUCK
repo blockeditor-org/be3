@@ -1,0 +1,4 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+
+# ./scripts/factory (projects/monorepo/guides/parallel_agents.md).
+cargo_crate()
