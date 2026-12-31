@@ -1750,9 +1750,23 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// in the order it reported them.
     pub fn take_reported_failures(&mut self) -> Vec<String> {
         self.take_shell_messages(|call| match call {
-            ShellMessage::ReportFailure(message) => Some(message.clone()),
+            ShellMessage::Notify(notice) if notice.failure => Some(notice.message.clone()),
             _ => None,
         })
+    }
+
+    /// What the editor had the host say with something to do (`Editor::offer`), in order.
+    pub fn take_offers(&mut self) -> Vec<be_sdk_api::shell_types::EditorNotice> {
+        self.take_shell_messages(|call| match call {
+            ShellMessage::Notify(notice) if notice.offer.is_some() => Some(notice.clone()),
+            _ => None,
+        })
+    }
+
+    /// The person takes what the notice `id` offers.
+    pub fn take_up_offer(&mut self, id: u64) {
+        self.surface(SurfaceEvent::NoticeTaken(id));
+        self.run();
     }
 
     /// How often the editor had the host try again what it could not list

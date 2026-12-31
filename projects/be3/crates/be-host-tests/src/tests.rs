@@ -19,6 +19,7 @@ mod a_canvas_tool_bar_dragged_by_its_grip_goes_where_it_is_dropped_and_stays_the
 mod a_canvas_tool_bar_goes_where_its_grip_menu_puts_it;
 mod a_canvas_tool_bar_on_a_phone_scrolls_and_goes_where_a_finger_drops_or_throws_it;
 mod a_canvas_tool_bar_popped_out_lifts_out_of_its_window_and_follows_its_grip;
+mod a_canvas_whose_edits_were_lost_says_so_once_in_a_wide_window;
 mod a_card_dragged_from_a_canvas_to_another_goes_back_with_one_undo_in_either;
 mod a_card_dragged_out_of_a_canvas_onto_a_folder_moves_its_block_there;
 mod a_card_on_a_canvas_shows_its_block_and_opens_it;
@@ -310,6 +311,7 @@ mod on_a_phone_a_block_put_in_a_text_is_there_after_a_back_right_away;
 mod on_a_phone_a_button_on_a_texts_tool_bar_leaves_the_keyboard_open;
 mod on_a_phone_a_canvas_and_its_bars_are_below_what_is_said_of_it;
 mod on_a_phone_a_canvas_in_a_text_opens_from_its_open_button;
+mod on_a_phone_a_canvas_whose_edits_were_lost_says_so_over_its_page;
 mod on_a_phone_a_closed_texts_picture_goes_with_its_tab;
 mod on_a_phone_a_demos_dock_tabs_are_tabs_of_the_workspace;
 mod on_a_phone_a_document_a_link_opens_slides_in_over_the_one_it_was_in;
@@ -1006,6 +1008,20 @@ const MORE: &str = "#dock.editors.menu";
 const KEEP_HOSTING: &str = "#dock.editors.menu.child.editor.keep-hosting";
 const DETAILS: &str = "#dock.editors.menu.child.editor.details";
 const HISTORY: &str = "#dock.editors.menu.workspace.history";
+
+const EDITS_LOST: &str = "Some edits to “Canvas” were lost.";
+
+/// Has `one` draw in a new canvas, which it keeps open, and its server say edits of it were lost.
+fn lose_a_canvas_edits(server: &crate::Server, one: &mut HostTest) {
+    add_to_my_files(one, "Canvas");
+    one.wait("#infinite-canvas.canvas");
+    let (x, y, _, _) = one.place("#infinite-canvas.canvas");
+    let at = |by: f32| format!("{:.0},{:.0}", x + by, y + by);
+    one.click("#infinite-canvas.dock.tool.Rectangle");
+    one.run(&["drag", &at(200.0), &at(300.0)]);
+    one.synced();
+    server.lose_edits();
+}
 
 /// Opens the settings from the profile menu, which the files' button opens.
 fn open_settings(host: &mut HostTest) {

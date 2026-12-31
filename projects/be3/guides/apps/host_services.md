@@ -220,16 +220,20 @@ written, a file that could not be read or saved, a block that could not be
 copied. The SDK reports a failed `pick_block` and `paste_blocks` itself.
 `editor.report_failure(message)` hands the message, written for the
 person to read (a `Failure`'s `Display` usually is), to the host, which shows
-it as it shows its own failures: a toast (`be_host_base::notices::report`,
-drawn by the root, be-root's `guest/notices.rs`). It is the
-`report-failure` shell message (`be_sdk_api::shell`), told in order with the editor's
+it as it shows its own failures: a toast the root draws over the whole window
+(be-root's `guest/notices.rs`), whatever of the editor is in sight. It is the
+`notify` shell message (`be_sdk_api::shell`), told in order with the editor's
 other messages; a revision preview may tell it too. Lead with what failed,
 "The X could not be Y.", and follow it with the reason as a sentence of its
 own (`"The slide could not be duplicated. {failure}"`); a reason that already
 says what failed (boat's "Your plan's compute hours are used up for this
 month.") can stand alone. A failure identical to one still showing is not
 shown again, so an editor need not throttle its reports. The editor keeps no
-error signal for it, and nothing to dismiss. A failure that belongs
+error signal for it, and nothing to dismiss. `editor.offer(message, label,
+run)` says something that did not fail, with one button, as the frame's
+"Can't undo past here" does: the root answers `surface-event.notice-taken` when
+the person takes it. An editor has no toasts of its own in its frame: one whose
+dock joins another shows only its tabs and bars, never its main view. A failure that belongs
 to a place in the editor (a field that does not parse, a child that could not
 open, a list that could not load) is still drawn there. In a test,
 `BeuiTest::take_reported_failures()` returns the messages reported since the

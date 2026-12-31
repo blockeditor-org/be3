@@ -1066,6 +1066,11 @@ enum EditorEvent
 
 newtype EditorInstanceId
 
+struct EditorNotice
+  1 message
+  2 failure
+  3 offer
+
 struct EditorReport
   1 instance
   2 opened
@@ -1721,6 +1726,10 @@ struct NodeRect
   3 x1
   4 y1
 
+struct NoticeOffer
+  1 id
+  2 label
+
 enum NotificationCloseReason
   1 Expired
   2 Dismissed
@@ -2341,7 +2350,7 @@ enum ShellMessage
   23 retired ArtifactDescribed
   24 retired ArtifactEdited
   25 retired ArtifactFailed
-  26 ReportFailure
+  26 retired ReportFailure
   27 RunAction
   28 Copying
   29 Drag
@@ -2350,6 +2359,7 @@ enum ShellMessage
   32 ReopenChild
   33 TryAgain
   34 TouchIgnored
+  35 Notify
 
 struct ShellOpeningArgs
 
@@ -2391,6 +2401,7 @@ enum SurfaceEvent
   6 StopPresenting
   7 retired ChildGrabbed
   8 Docks
+  9 NoticeTaken
 
 enum SurfaceFormat
   1 Rgba8Unorm

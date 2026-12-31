@@ -56,8 +56,8 @@ use crate::{
     MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE, ORGANIZATIONS_TITLE, OTHER_BUILD_TOAST,
     PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE, REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE,
     ROOT_LAYER, SESSION_NOTICE_SURFACE, SHARE_LINK_TITLE, SIGN_IN_TITLE, SLOW_SAVE_TITLE,
-    SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER, TOAST_SURFACE, TOUCH_IGNORED_TOAST, UNSENT_TITLE,
-    lock_layer, lock_surface,
+    SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER, TOAST_SURFACE, TOUCH_IGNORED_TOAST,
+    UNSENT_TITLE, lock_layer, lock_surface,
 };
 
 mod accounts;
@@ -754,6 +754,25 @@ impl Root {
         {
             toasts.enter(|| shown.set(ignored));
         }
+    }
+
+    /// Says what the embedded editors have it say (`Embedding::take_notices`), once it has toasts.
+    fn tell_editors_notices(&self) {
+        let (Some(toasts), Some(own)) = (&mut *self.toasts.borrow_mut(), self.own_toasts.get())
+        else {
+            return;
+        };
+        let notices = self.embedding.borrow().take_notices();
+        if notices.is_empty() {
+            return;
+        }
+        toasts.enter(|| {
+            own.update(|own| {
+                for (app, editor, notice) in notices {
+                    notices::show_editor_notice(own, app, editor, notice);
+                }
+            });
+        });
     }
 
     /// Has fingers draw on canvases (`be_sdk_root::settings::turn_touch_on`).
@@ -3139,6 +3158,7 @@ impl frames::exports::Guest for Root {
                 root.toggle_palette();
             }
             root.ask_palette();
+            root.tell_editors_notices();
             root.name_rows();
             if let Some(back) = root.cycle_asked.take() {
                 root.cycle_focus(back);

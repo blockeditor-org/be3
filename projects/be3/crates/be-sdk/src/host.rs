@@ -411,6 +411,9 @@ pub struct Fields {
     /// What this editor tells the shell, in the order it made it (`shell-message`); the frame
     /// sends them in one `tell`.
     pub(crate) told: RefCell<Vec<ShellMessage>>,
+    /// What its notices offer to do, by what they say, numbered by where they are here: one that
+    /// says the same takes the place of the one before.
+    pub(crate) offers: RefCell<Vec<(String, Rc<dyn Fn()>)>>,
     /// The number of the copy it started last.
     pub(crate) copies: Cell<u64>,
     pub(crate) watches: RefCell<Watches>,
@@ -722,6 +725,28 @@ impl Host {
             id: block_id,
             command,
         });
+    }
+
+    /// Keeps `run` for a notice that says `message`: the number it is taken by (`take_offer`).
+    pub(crate) fn offered(&self, message: &str, run: Rc<dyn Fn()>) -> u64 {
+        let mut offers = self.offers.borrow_mut();
+        let at = offers.iter().position(|(said, _)| said == message);
+        let at = at.unwrap_or(offers.len());
+        match offers.get_mut(at) {
+            Some(offer) => offer.1 = run,
+            None => offers.push((message.to_owned(), run)),
+        }
+        at as u64
+    }
+
+    /// The person took what the notice numbered `id` offers.
+    pub(crate) fn take_offer(&self, id: u64) {
+        let run = usize::try_from(id)
+            .ok()
+            .and_then(|id| Some(Rc::clone(&self.offers.borrow().get(id)?.1)));
+        if let Some(run) = run {
+            run();
+        }
     }
 
     /// Tells the shell `message`, after what the editor told it before.

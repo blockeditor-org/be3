@@ -113,7 +113,7 @@ use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, Masked, WindowRequests, inp
 use be_sdk_api::{
     ClipItem, DropAction, EditorInstanceId, Pos2 as ViewPos2,
     clipboard::{ClipFormat, StoredFile, StoredFiles},
-    shell_types::{DragEnd, DragOver, DragPointer, DragStart, SurfaceEvent},
+    shell_types::{DragEnd, DragOver, DragPointer, DragStart, EditorNotice, SurfaceEvent},
 };
 use be_sdk_app_host::anchored::{Hung, dismissed_by_press};
 use be_sdk_app_host::pacing::just_after;
@@ -1699,6 +1699,17 @@ impl Embedding {
             let editor = app.take_palette_ask()?;
             Some((app.clone(), editor))
         })
+    }
+
+    /// What the embedded editors have the root say to the person (`shell-message.notify`), each
+    /// with the instance of its app: once each.
+    pub fn take_notices(&self) -> Vec<(u64, EditorInstanceId, EditorNotice)> {
+        let of = |app: &Embedded| {
+            let notices = app.take_notices().into_iter();
+            let instance = app.instance();
+            notices.map(move |(editor, notice)| (instance, editor, notice))
+        };
+        self.apps.iter().flat_map(of).collect()
     }
 
     /// Hands `chords` to the root's own layer (the compositor `new` names) in every window, ahead

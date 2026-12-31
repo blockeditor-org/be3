@@ -241,11 +241,6 @@ impl ServingHost for InstanceHost {
         self.services.copy(instance, copied);
     }
 
-    /// Among the stack's notices, which its root shows.
-    fn report_failure(&self, message: String) {
-        be_host_base::notices::report(message);
-    }
-
     fn pick_file(
         &self,
         instance: EditorInstanceId,

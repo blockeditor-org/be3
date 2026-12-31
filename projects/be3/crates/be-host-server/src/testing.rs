@@ -533,6 +533,16 @@ impl Server {
             .unwrap_or_else(|error| panic!("the test server could not spoil the keys: {error}"));
     }
 
+    /// Marks every block's journal as one that was started over without entries it held, as when
+    /// a build of other formats finds one it cannot replay: a device that opens the block from now
+    /// on says edits of it were lost, until the journal moves to another commit.
+    pub fn lose_edits(&self) {
+        be_lib_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
+            .unwrap_or_else(|error| panic!("the test server's database did not open: {error}"))
+            .execute("UPDATE block_journals SET lost = 1", [])
+            .unwrap_or_else(|error| panic!("the test server could not lose the edits: {error}"));
+    }
+
     /// Adds `joiner` to the organization named `name` that `of` belongs to, as an editor,
     /// straight into the server's data, as a server adding a member on its own would: no
     /// invitation signed them into the organization's log.

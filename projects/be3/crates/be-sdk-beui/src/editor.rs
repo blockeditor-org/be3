@@ -163,10 +163,6 @@ pub trait EditorExt {
     /// another of the app's. False while the editor is not shown in an app's beui program.
     fn has_keyboard(&self) -> Memo<bool>;
 
-    /// Shows `toast` over the editor, in place of one with its id: a change the editor refused
-    /// (a name too long), something done that needs saying.
-    fn notify(&self, toast: beui::styled::Toast);
-
     /// Has the frame's Undo and Redo, their keys and gestures step `history` rather than the
     /// block's own.
     fn keep_history(&self, history: OwnHistory);
@@ -247,13 +243,6 @@ impl EditorExt for Editor {
             (Some(module), Some(instance)) => module.has_keyboard(instance),
             _ => create_memo(|| false),
         }
-    }
-
-    fn notify(&self, toast: beui::styled::Toast) {
-        state(*self).notices.update(|notices| {
-            notices.retain(|shown| shown.id != toast.id);
-            notices.push(toast);
-        });
     }
 
     fn keep_history(&self, history: OwnHistory) {
@@ -418,8 +407,6 @@ pub(crate) struct EditorState {
     pub(crate) zoom: Signal<Option<crate::zoom::ZoomActions>>,
     /// What "fit" does here: its camera's, or its own (`fit_with`).
     pub(crate) fit: Signal<Option<crate::zoom::Fitter>>,
-    /// The toasts the frame shows over the editor (`notify`).
-    pub(crate) notices: Signal<Vec<beui::styled::Toast>>,
     /// What the frame's undo steps, for an editor that keeps its own (`keep_history`).
     pub(crate) own_history: Signal<Option<OwnHistory>>,
     /// What it shows on the displays its main view is not on (`show_on_displays`).
@@ -466,7 +453,6 @@ impl EditorState {
             camera: create_signal(None),
             zoom: create_signal(None),
             fit: create_signal(None),
-            notices: create_signal(Vec::new()),
             own_history: create_signal(None),
             on_displays: create_signal(None),
             exporters: RefCell::new(Rc::from([])),
