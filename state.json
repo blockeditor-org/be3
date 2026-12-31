@@ -3,6 +3,11 @@
   "next_task": 3,
   "next_batch": 1,
   "members": {
+    "one": {
+      "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
+      "inbox": 1049,
+      "waiting": false
+    },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
       "inbox": 1048,
