@@ -97,10 +97,10 @@ fn a_conflicting_edit_keeps_every_side_until_one_is_chosen() {
         text_of(shared, note).as_deref() == Some("hello there\n")
             && checkout_state(shared, second).is_some_and(|state| state.conflicts.is_empty())
     });
-    for side in sides {
-        assert_eq!(
-            node(side).and_then(|node| node.parent),
-            Some(be_block_graph::BlockParent::Detached)
-        );
-    }
+    let shown = with_shared(|shared| {
+        let children = shared.graph.query(Query::Children(second));
+        let children = children.into_iter().map(|node| node.id);
+        children.filter(|child| sides.contains(child)).count()
+    });
+    assert_eq!(shown, Some(0), "nothing lists the versions of the clash");
 }

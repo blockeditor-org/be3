@@ -8,7 +8,12 @@ use be_block_graph::{Access, BlockParent};
 fn a_viewer_finds_blocks_by_name_until_their_access_ends() {
     let _types = be_host_staged::install_for_testing(&NAMED_TYPES);
     let harness = Harness::start();
-    let (peer, runtime, public) = sharer(&harness);
+    let Sharer {
+        peer,
+        runtime,
+        public,
+        ..
+    } = sharer(&harness);
     let on = |parent| BlockParent::Block(parent);
     let (team, coast, city, budget) = runtime.block_on(async {
         let team = make_named(&peer, BlockParent::Root, "Team").await;

@@ -47,16 +47,22 @@ rewritten, conflicts are data, and every operation can be undone.
   next command finishes the writing first, and so does a stack that shows the checkout
   (`Versions::refresh`): the one that last wrote it once all it sent is through, another after some
   seconds, or at once with no server to hear from the first. A writer that finds another turn
-  (`Written::turn`) stops, and has the blocks written once more, as one that fails after it does. What a block was last written as is
-  told by its history, so writing it twice, here and on another device, changes nothing, and what
-  someone typed since is brought over and counts as a change of the branch now shown; a block that
-  branch lacks, or no longer lists, is listed at the root then, as one added, with what is in it.
-  That holds too where the edit comes after the writing: `Checkout::clean` keeps the head of each
-  block taken out, and one with another since (`strays`) is listed. Out is only what is known to
-  be (`Graph::is_taken_out`): of a shared checkout an account may not see where it lies. Where two
-  devices apart each showed another change (`Written::turn`), or one did and the other sealed edits
-  or finished the writing before, the blocks are a mix of both: merging the checkout has them written again, as the branch of the one that moved, or
-  of the device that merges if both did.
+  (`Written::turn`) stops, and has the blocks written once more, as one that fails after it does.
+  What a block was last written as is told by its history, so writing it twice, here and on another
+  device, changes nothing, and what someone typed since is brought over and counts as a change of
+  the branch now shown; a block that branch lacks, or no longer lists, is listed at the root then,
+  as one added, with what is in it. That holds too where the edit comes after the writing:
+  `Checkout::clean` keeps the head of each block taken out, and one with another since (`strays`) is
+  listed. Where two devices apart each showed another change (`Written::turn`), or one did and the
+  other sealed edits or finished the writing before, the blocks are a mix of both: merging the
+  checkout has them written again, as the branch of the one that moved, or of the device that merges
+  if both did.
+- **What a branch lacks lies beside it.** A block the change shown lacks is put under the checkout,
+  outside its root, where the versions of a clash lie too: whoever may see the checkout may see it,
+  and it comes back as the block it was when a branch that has it is shown. It is no part of a
+  snapshot, which starts at the root. Nothing shows it (`Graph::is_put_by`): the files list what a
+  checkout names, and searches and Recently Deleted leave it out. Deleting the checkout takes it
+  along.
 - **A command changes a checkout only as it read it** (`change_as_read`): where another device
   has it show or keep another change by then, it is refused and says so, with nothing lost.
 - **Conflicts are data.** `be_block_vcs::merge` records each conflict in the
@@ -71,46 +77,42 @@ rewritten, conflicts are data, and every operation can be undone.
 
 ## Scopes and local ids
 
-Content stores the ids of the blocks it names, and those have to mean the same
-in every checkout, so they are *local* ids. A block copied into a checkout is
-created as `masked(local, scope_mask(checkout))` with the `LOCAL_ID` metadata
-key; a block created in or adopted into a checkout keeps its own id as its
-local id. The host translates every block id crossing the app protocol for an
-instance inside a checkout (`Serving`, over the `BlockIds` of what
-crosses, in `be-sdk-app-host/src/calls.rs`; a clip item's ids are its `refs`
-whatever its format, projects/be3/guides/beui/platforms.md), and the peer resolves published
-references the same way (`Peer::set_resolver`), so neither content nor editors
-know about checkouts. A child change or a part of a move the host asks of a container's
-type names the blocks by their local ids (`Graph::localize`), as do the moves its
-history keeps, whose real blocks an undo there answers (`Graph::globalize`). Resolution looks in the instance's checkout first and
-falls back to the block with that id, so references out of the tree work.
+Content stores the ids of the blocks it names, and those have to mean the same in every checkout, so
+they are *local* ids. A block copied into a checkout is created as `masked(local,
+scope_mask(checkout))` with the `LOCAL_ID` metadata key; a block created in or adopted into a
+checkout keeps its own id as its local id. The host translates every block id crossing the app
+protocol for an instance inside a checkout (`Serving`, over the `BlockIds` of what crosses, in
+`be-sdk-app-host/src/calls.rs`; a clip item's ids are its `refs` whatever its format,
+projects/be3/guides/beui/platforms.md), and the peer resolves published references the same way
+(`Peer::set_resolver`), so neither content nor editors know about checkouts. A child change or a
+part of a move the host asks of a container's type names the blocks by their local ids
+(`Graph::localize`), as do the moves its history keeps, whose real blocks an undo there answers
+(`Graph::globalize`). Resolution looks in the instance's checkout first and falls back to the block
+with that id, so references out of the tree work.
 
 ## Operations
 
-`projects/be3/crates/be-host-stack/src/version.rs` runs them in the worker: adopt, save
-(finish), checkout, switch, branch, combine, bring in (`be_block_vcs::merge`
-over the trees, then `Replicas::merge` for blocks both sides changed, which
-is each type's `Merge::merge3` or, for a type that merges by parts, its
-`MergeParts` (projects/be3/guides/type_modules.md, "Merging by parts"), leaving `before`, `yours` and `incoming` copies of a conflicted block
-under the checkout), resolve, undo, fork, pull and push. It answers a
-`blocks.watch` of the `version` subject with each shown repository's and checkout's `version-status`,
-recomputed when the mirror changes, and holds followed checkouts' trees in the
-mirror (`Query::Subtree` under `Owner::Version`), re-listing before each
-operation so every head is current. The statuses, computed in the worker's
-loop, and the commands, run in its lane (projects/be3/guides/blocks/host.md), share one
-cache of the trees and commits either read or wrote (`version::Objects`), so
-neither reads again what the other holds; it keeps the `TREES_KEPT` trees and
-`COMMITS_KEPT` commits used last. Edits go on while a command runs, so
-a block it writes may have moved since it read it: the write merges with what
-the block moved to (`merge_over`), from the two heads' common ancestor found
-within `MERGE_BASE_DEPTH` levels of each (`Peer::merge_base`, which fetches
-only the commits it reaches, a level of both sides in one round of requests), or else from the head the command read,
-as when a side reaches a commit retention thinned away, which is not taken for a
-root.
+`projects/be3/crates/be-host-stack/src/version.rs` runs them in the worker: adopt, save (finish),
+checkout, switch, branch, combine, bring in (`be_block_vcs::merge` over the trees, then
+`Replicas::merge` for blocks both sides changed, which is each type's `Merge::merge3` or, for a type
+that merges by parts, its `MergeParts` (projects/be3/guides/type_modules.md, "Merging by parts"),
+leaving `before`, `yours` and `incoming` copies of a conflicted block under the checkout), resolve,
+undo, fork, pull and push. It answers a `blocks.watch` of the `version` subject with each shown
+repository's and checkout's `version-status`, recomputed when the mirror changes, and holds followed
+checkouts' trees in the mirror (`Query::Subtree` under `Owner::Version`), re-listing before each
+operation so every head is current. The statuses, computed in the worker's loop, and the commands,
+run in its lane (projects/be3/guides/blocks/host.md), share one cache of the trees and commits
+either read or wrote (`version::Objects`), so neither reads again what the other holds; it keeps the
+`TREES_KEPT` trees and `COMMITS_KEPT` commits used last. Edits go on while a command runs, so a
+block it writes may have moved since it read it: the write merges with what the block moved to
+(`merge_over`), from the two heads' common ancestor found within `MERGE_BASE_DEPTH` levels of each
+(`Peer::merge_base`, which fetches only the commits it reaches, a level of both sides in one round
+of requests), or else from the head the command read, as when a side reaches a commit retention
+thinned away, which is not taken for a root.
 
 Offline, every operation runs against the device's store. A command reads and
-writes each block over this device's newest head rather than the server's
-(`head_here`, and `scan` for the tree), its writes wait in the outbox
+writes each block over the newest head this device holds (`Peer::held_head`;
+`head_here`, and `scan` for the tree), its writes wait in the outbox
 (`Saved::Kept`), as do the blocks it makes (listed through `Graph::made` until
 the drain sends them) and the holds on its snapshots' commits and trees
 (`Op::Hold`). A branch another device moved meanwhile reaches the drain as the

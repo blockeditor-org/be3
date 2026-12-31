@@ -37,3 +37,7 @@ can be undone.
 - Refusing to move, or asking, while there are unsaved edits: there is nothing to decide.
 - Merging a branch's newer versions into its change on the way to it: it would no longer read as
   it was left. It says there are newer ones, and one press brings them in.
+- Putting a block a branch lacks nowhere (`BlockParent::Detached`): that ends the access the
+  checkout gives, so of two accounts that share it only the block's author would have it still,
+  and the other could neither show it again nor make it anew. It stays in the checkout, beside
+  what that shows.

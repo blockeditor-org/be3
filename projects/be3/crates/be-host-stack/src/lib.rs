@@ -1379,8 +1379,12 @@ pub fn version_since(block: Uuid, sent: Option<u64>) -> Option<(u64, be_sdk_api:
     })?
 }
 
-pub fn is_versioned(content_type: Uuid) -> bool {
+fn is_checkout(content_type: Uuid) -> bool {
     content_type == <be_block_repository::Checkout as be_block_content::Root>::CONTENT_TYPE
+}
+
+pub fn is_versioned(content_type: Uuid) -> bool {
+    is_checkout(content_type)
         || content_type == <be_block_repository::Repository as be_block_content::Root>::CONTENT_TYPE
 }
 

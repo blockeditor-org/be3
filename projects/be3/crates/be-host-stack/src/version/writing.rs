@@ -89,23 +89,20 @@ pub(super) async fn write_blocks(
         .chain([target])
         .flat_map(|tree| tree.entries.keys().copied())
         .collect();
-    // Only what lies in this checkout, or was taken out of it: another may hold the block a local
-    // id names.
+    // Only what lies in this checkout: another may hold the block a local id names.
     let (here, left) = with_graph(context.shared, |graph| {
         let real = |local: Uuid| graph.to_real(scope(checkout), local, BlockIdRole::Existing);
         let known = locals.iter().map(|local| (*local, real(*local)));
-        let (here, out): (HashMap<_, _>, HashMap<_, _>) =
-            known.partition(|(_, block)| graph.is_within(*block, checkout));
-        let left = left(graph, checkout, state);
-        let out = out.into_iter();
-        let left: HashMap<Uuid, Uuid> = out.filter(|(_, it)| left.contains_key(it)).collect();
-        (here, left)
+        let here: HashMap<Uuid, Uuid> = known
+            .filter(|(_, block)| graph.is_within(*block, checkout))
+            .collect();
+        (here, left(graph, checkout, state))
     });
     let real: HashMap<Uuid, Uuid> = target
         .entries
         .keys()
         .map(|local| {
-            let block = here.get(local).or_else(|| left.get(local)).copied();
+            let block = here.get(local).copied();
             (*local, block.unwrap_or_else(|| masked(*local, mask)))
         })
         .collect();
@@ -128,6 +125,8 @@ pub(super) async fn write_blocks(
         if !here.contains_key(&local) {
             // One deleted or moved out as the blocks are written comes back too.
             create(context, block, entry.content_type, parent, metadata.clone()).await?;
+        } else if left.contains_key(&block) {
+            set_parent(context, block, parent).await?;
         } else if !over.entries.is_empty() {
             let at = with_graph(context.shared, |graph| graph.get(block)?.parent);
             let placed = over.entries.iter().map(|entry| match entry.parent {
@@ -139,9 +138,7 @@ pub(super) async fn write_blocks(
                 None => BlockParent::Block(checkout),
             });
             // One someone moved since stays there.
-            let kept = at.is_some_and(|at| {
-                at != BlockParent::Detached && !placed.collect::<Vec<_>>().contains(&at)
-            });
+            let kept = at.is_some_and(|at| !placed.collect::<Vec<_>>().contains(&at));
             if at != Some(parent) && !kept {
                 set_parent(context, block, parent).await?;
             }
@@ -181,9 +178,9 @@ pub(super) async fn write_blocks(
     // listed.
     let listed = |local: &Uuid| over.iter().any(|tree| lists(tree, *local));
     let mut unlisted = here;
-    unlisted.retain(|local, _| match target.entries.contains_key(local) {
+    unlisted.retain(|local, block| match target.entries.contains_key(local) {
         true => listed(local) && !lists(target, *local),
-        false => true,
+        false => !left.contains_key(block),
     });
     if !unlisted.is_empty() {
         context.replicas.seal_all().await;
@@ -224,7 +221,7 @@ pub(super) async fn write_blocks(
         }
     }
     for block in gone {
-        set_parent(context, block, BlockParent::Detached).await?;
+        set_parent(context, block, BlockParent::Block(checkout)).await?;
     }
     Ok(Some((heads, real)))
 }
@@ -263,7 +260,7 @@ pub(super) async fn keep(
 }
 
 /// Whether `block` was edited since it read as one of `entries`.
-async fn edited(
+pub(super) async fn edited(
     context: &Context<'_>,
     state: &Checkout,
     block: Uuid,
@@ -649,12 +646,6 @@ pub(super) async fn conflict_views(
             ours,
             theirs,
         });
-    }
-    let shown: Vec<Uuid> = views.iter().flat_map(CheckoutConflict::versions).collect();
-    for held in state.conflicts.iter() {
-        for version in held.versions().filter(|version| !shown.contains(version)) {
-            set_parent(context, version, BlockParent::Detached).await?;
-        }
     }
     Ok(views)
 }

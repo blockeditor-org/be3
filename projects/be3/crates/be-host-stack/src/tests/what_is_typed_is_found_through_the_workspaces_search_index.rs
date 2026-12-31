@@ -3,30 +3,6 @@ use be_block_content::{ChildChange, SEARCH_INDEX, be_block_model::BlockRef};
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::WorkspaceContent;
 
-use crate::search::SearchAsk;
-
-fn asked(text: &str) -> SearchAsk {
-    SearchAsk {
-        text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
-    }
-}
-
-/// Waits until a search for `text` answers exactly `blocks`, every queued edit indexed.
-fn finds(text: &str, blocks: &[Uuid]) {
-    let ask = asked(text);
-    want_searches(Owner::Host, vec![ask.clone()]);
-    let mut expected = blocks.to_vec();
-    expected.sort();
-    crate::wait_until(&format!("found {text:?} in what it should"), |shared| {
-        let answer = shared.search.answer(&ask)?;
-        let mut found: Vec<Uuid> = answer.hits.iter().map(|hit| hit.block_id).collect();
-        found.sort();
-        (answer.complete && found == expected).then_some(())
-    });
-}
-
 fn note(workspace: Uuid, text: &str) -> Uuid {
     let block = Uuid::new_v4();
     create(
@@ -66,9 +42,9 @@ fn what_is_typed_is_found_through_the_workspaces_search_index() {
     });
     let apples = note(workspace, "apples and pears");
     let bananas = note(workspace, "bananas");
-    finds("apples", &[apples]);
-    finds("bananas", &[bananas]);
-    finds("pea", &[apples]);
+    finds_text("apples", &[apples]);
+    finds_text("bananas", &[bananas]);
+    finds_text("pea", &[apples]);
     // The mirror takes the index's name once its root's metadata is settled, which a search
     // over the index does not wait for.
     let index = crate::wait_until("named the workspace's search index", |shared| {
@@ -86,8 +62,8 @@ fn what_is_typed_is_found_through_the_workspaces_search_index() {
         TextBlock::of("cherries only").written(),
     );
     flush();
-    finds("cherries", &[apples]);
-    finds("apples", &[]);
+    finds_text("cherries", &[apples]);
+    finds_text("apples", &[]);
 
     // Offline at the relay, so the stack cannot reconnect before this test lets it: the other
     // device writes the index while it is away.
@@ -100,7 +76,7 @@ fn what_is_typed_is_found_through_the_workspaces_search_index() {
     wait_until("noticed the server was gone", |shared| !shared.connected);
     type_text(bananas, 0, "figs ");
     flush();
-    finds("figs", &[bananas]);
+    finds_text("figs", &[bananas]);
 
     let other = Device::past_the_relay(&harness);
     let elderberries = other.index_note(workspace, index, "elderberries");
@@ -109,9 +85,9 @@ fn what_is_typed_is_found_through_the_workspaces_search_index() {
     wait_until("reconnected and sent what waited", |shared| {
         shared.connected && shared.waiting == 0
     });
-    finds("elderberries", &[elderberries]);
-    finds("figs", &[bananas]);
-    finds("cherries", &[apples]);
+    finds_text("elderberries", &[elderberries]);
+    finds_text("figs", &[bananas]);
+    finds_text("cherries", &[apples]);
 
     // A server that restarts: what this device indexes meanwhile reaches it once it is back.
     harness.stop_server();
@@ -120,12 +96,12 @@ fn what_is_typed_is_found_through_the_workspaces_search_index() {
     });
     type_text(bananas, 0, "grapes ");
     flush();
-    finds("grapes", &[bananas]);
+    finds_text("grapes", &[bananas]);
     harness.start_server();
     retry_now();
     wait_until("reconnected to the restarted server", |shared| {
         shared.connected && shared.waiting == 0
     });
-    finds("grapes", &[bananas]);
-    finds("elderberries", &[elderberries]);
+    finds_text("grapes", &[bananas]);
+    finds_text("elderberries", &[elderberries]);
 }

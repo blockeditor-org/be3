@@ -62,7 +62,9 @@ pub(crate) struct Walk {
     harness: Harness,
     /// The personal space, where the checkouts lie in a folder that somebody else shares, if they
     /// don't lie in this account's own.
-    shared: Option<Uuid>,
+    shared: Option<(Uuid, Sharer)>,
+    /// Whether they are at it, on their own device.
+    theirs: bool,
     checkout: Uuid,
     /// Another checkout, which saves to main.
     elsewhere: Uuid,
@@ -115,9 +117,12 @@ fn folder_of(checkout: Uuid) -> Uuid {
 impl Walk {
     pub(crate) fn start(seed: u64) -> Self {
         let harness = Harness::relayed();
-        let shared = (seed % 3 == 2).then(|| harness.personal());
-        let place = match shared {
-            Some(_) => be_block_graph::BlockParent::Block(folder_in_one_not_seen(&harness)),
+        let shared = (seed % 3 == 2).then(|| (harness.personal(), sharer(&harness)));
+        let place = match &shared {
+            Some((_, sharer)) => {
+                let folder = folder_shared_by(sharer, harness.account);
+                be_block_graph::BlockParent::Block(folder)
+            }
             None => {
                 harness.connect();
                 be_block_graph::BlockParent::Root
@@ -157,6 +162,7 @@ impl Walk {
             state: seed,
             harness,
             shared,
+            theirs: false,
             checkout,
             elsewhere,
             held: Held::default(),
@@ -183,10 +189,47 @@ impl Walk {
     }
 
     fn connect(&self) {
-        match self.shared {
-            Some(personal) => self.harness.start_in(personal),
+        match &self.shared {
+            Some((personal, sharer)) if self.theirs => {
+                start(sharer.someone.config(&self.harness, *personal));
+            }
+            Some((personal, _)) => self.harness.start_in(*personal),
             None => self.harness.connect(),
         }
+    }
+
+    /// Whoever isn't at it goes on, where the checkouts are shared.
+    fn hands_over(&mut self) {
+        flush_and_send();
+        self.rest();
+        let checkout = self.checkout;
+        let folder = folder_of(checkout);
+        let notes = self.notes(checkout).concat();
+        let left = |shared: &Shared| {
+            let texts = notes.iter().map(|note| text_of(shared, *note));
+            let folder = shared.blocks.get(&folder)?;
+            let folder = be_type_workspace::FolderContent::decode(folder.bytes()).ok()?;
+            let status = version_status(shared, checkout)?;
+            let steps = status.operations.iter().map(|step| (step.id, step.undone));
+            let told = (steps.collect::<Vec<_>>(), status.behind);
+            let state = checkout_state(shared, checkout)?;
+            Some((
+                texts.collect::<Vec<_>>(),
+                folder.root().blocks(),
+                state,
+                told,
+            ))
+        };
+        let before = with_shared(&left).flatten();
+        assert!(before.is_some(), "all of it is shown");
+        quit();
+        self.theirs = !self.theirs;
+        self.connect();
+        self.show();
+        for note in &notes {
+            hold(*note, be_type_text::TextContent::CONTENT_TYPE);
+        }
+        wait_until("shows what the other left", |shared| left(shared) == before);
     }
 
     /// Shows the checkouts, as after a start.
@@ -381,6 +424,10 @@ impl Walk {
         // Older steps, with the branch each changed the working change of, and whether it saved.
         let mut older: Vec<(Uuid, String, bool)> = Vec::new();
         for step in 0..STEPS {
+            if self.shared.is_some() && self.drawn(4) == 0 {
+                self.hands_over();
+                self.told.push(format!("theirs: {}", self.theirs));
+            }
             let before = self.held.clone();
             let shown = self.held.shown.clone();
             let checkout = self.checkout;
@@ -428,7 +475,11 @@ impl Walk {
                         _ => continue,
                     };
                     let finishes = matches!(command, VersionCommand::Finish { .. });
-                    let id = done(checkout, command, "saved or brought in");
+                    let id = match finishes {
+                        true => Some(done(checkout, command, "saved")),
+                        false => self.brings_in(command),
+                    };
+                    let Some(id) = id else { continue };
                     made = Some(id);
                     older.push((id, shown.clone(), finishes));
                     if finishes {
@@ -467,7 +518,7 @@ impl Walk {
                 }
                 13 | 14 => {
                     let branch = self.other();
-                    if let Some(id) = self.merges(branch) {
+                    if let Some(id) = self.brings_in(VersionCommand::Merge { branch }) {
                         made = Some(id);
                         older.push((id, shown.clone(), false));
                         self.learn();
@@ -626,20 +677,22 @@ impl Walk {
         });
     }
 
-    /// Combines `branch` into the one shown. No step where everything there is here already.
-    fn merges(&self, branch: String) -> Option<Uuid> {
+    /// Brings something into the branch shown. No step where everything there is here already.
+    fn brings_in(&self, command: VersionCommand) -> Option<Uuid> {
+        let updates = matches!(command, VersionCommand::Update);
         let checkout = self.checkout;
         self.rest();
         let newest = newest_step(checkout);
         let told = |shared: &Shared| shared.versions[&checkout].revision;
         let before = with_shared(told).expect("the status is shown");
-        version(checkout, VersionCommand::Merge { branch });
-        wait_until("combined the branch", |shared| {
+        version(checkout, command);
+        wait_until("brought it in", |shared| {
             settled(shared, checkout)
                 && version_status(shared, checkout).is_some_and(|status| {
                     status.operations.first().map(|step| step.id) != newest
                         // Told as it started and as it ended, so it is not the last one's.
-                        || (status.error.is_some() && told(shared) > before + 1)
+                        || (told(shared) > before + 1
+                            && (status.error.is_some() || updates && !status.behind))
                 })
         });
         newest_step(checkout).filter(|id| Some(*id) != newest)
@@ -727,11 +780,16 @@ impl Walk {
         kill();
 
         self.harness.relay().offline(false);
-        let mut other = self
-            .harness
-            .config(self.harness.directory.join("other device"));
-        other.organization = self.shared.unwrap_or(other.organization);
-        start(other);
+        match &self.shared {
+            Some(_) => {
+                self.theirs = true;
+                self.connect();
+            }
+            None => start(
+                self.harness
+                    .config(self.harness.directory.join("other device")),
+            ),
+        }
         self.held.shown = showed.first().expect("one was shown").clone();
         self.show();
         let checkout = self.checkout;
@@ -743,6 +801,7 @@ impl Walk {
         self.rest();
         quit();
 
+        self.theirs = false;
         self.connect();
         self.show();
         sent_what_was_left();
