@@ -257,14 +257,18 @@ pub(crate) fn page_edge(beside: Beside) -> Prop<Option<Effect>> {
     })
 }
 
-/// How strong what is not available is drawn on glass, where a muted colour hardly differs from any
-/// other that can be read there (`held`), and the colour it has. On e-paper, where nothing is half
-/// drawn, it is muted.
-pub(crate) fn unavailable(disabled: Memo<bool>) -> (Memo<TextColor>, Memo<f32>) {
+/// The colour of what a control says, `ink` while it can be used, and how strong that is drawn. What is
+/// not available is half drawn, as a muted colour hardly differs on glass from any other that can be
+/// read there (`held`). On e-paper, where nothing is half drawn, it is muted.
+pub(crate) fn unavailable(
+    disabled: Memo<bool>,
+    ink: impl Fn() -> TextColor + 'static,
+) -> (Memo<TextColor>, Memo<f32>) {
     let lined = use_theme().lined;
     let color = create_memo(move || match (disabled.get(), lined.get()) {
         (true, true) => TextColor::Muted,
-        _ => TextColor::Default,
+        (true, false) => TextColor::Default,
+        (false, _) => ink(),
     });
     let strength = create_memo(move || match (disabled.get(), lined.get()) {
         (true, true) | (false, _) => 1.0,
@@ -282,11 +286,13 @@ pub(crate) fn row_ink(
     danger: Prop<bool>,
 ) -> (Memo<bool>, Memo<TextColor>, Memo<f32>) {
     let danger = create_memo(move || danger.get() && !disabled.get());
-    let (plain, strength) = unavailable(disabled);
-    let color = create_memo(move || match (note, danger.get()) {
-        (true, _) => TextColor::Muted,
-        (false, true) => TextColor::Danger,
-        (false, false) => plain.get(),
+    let (ink, strength) = unavailable(disabled, move || match danger.get() {
+        true => TextColor::Danger,
+        false => TextColor::Default,
+    });
+    let color = create_memo(move || match note {
+        true => TextColor::Muted,
+        false => ink.get(),
     });
     let strength = create_memo(move || match note {
         true => 1.0,

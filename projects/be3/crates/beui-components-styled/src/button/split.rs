@@ -9,6 +9,7 @@ use beui_view::types::{Align, Align2, Direction, Image, Justify, TextAlign};
 use super::{ButtonContent, ButtonRole};
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
+use crate::material::unavailable;
 use crate::place::{Place, Placed};
 use crate::text::{Icon, Text};
 use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
@@ -92,7 +93,7 @@ pub(super) fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>, place: Pla
     let ButtonHandle {
         disabled, tooltip, ..
     } = handle;
-    let ink = create_memo(move || role.get().label(disabled.get()));
+    let (ink, strength) = unavailable(disabled, move || role.get().label());
     let on_accent = create_memo(move || role.get() == ButtonRole::Primary && !disabled.get());
     let divider = create_memo(move || match on_accent.get() {
         true => ColorRole::OnAccent,
@@ -113,15 +114,21 @@ pub(super) fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>, place: Pla
             </Frame>
             <Tooltip label={tooltip}>
                 <HalfFace handle role place side=Side::Trailing padding={padding}>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                        <Text
-                            size={place.look(|place| place.text(false))}
-                            color={ink}
-                            align=TextAlign::Center
+                    <Frame opacity={strength}>
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            spacing=Space::None
                         >
-                            <Icon glyph=ICON_CHEVRON_DOWN />
-                        </Text>
-                    </List>
+                            <Text
+                                size={place.look(|place| place.text(false))}
+                                color={ink}
+                                align=TextAlign::Center
+                            >
+                                <Icon glyph=ICON_CHEVRON_DOWN />
+                            </Text>
+                        </List>
+                    </Frame>
                 </HalfFace>
             </Tooltip>
         </List>

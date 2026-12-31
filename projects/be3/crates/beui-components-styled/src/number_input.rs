@@ -5,7 +5,8 @@ use beui_view::types::Overflow;
 use crate::button::ButtonRole;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
-use crate::text::{Text, use_text_room};
+use crate::material::unavailable;
+use crate::text::{Text, TextColor, use_text_room};
 use crate::text_input::TextInput;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::ValueDrag;
@@ -73,7 +74,7 @@ fn NumberFace(handle: NumberInputScrubberHandle) -> NodeId {
         focused,
         disabled,
     } = handle;
-    let color = create_memo(move || ButtonRole::Secondary.label(disabled.get()));
+    let (color, strength) = unavailable(disabled, || TextColor::Default);
     let fill = create_memo(move || {
         ButtonRole::Secondary.fill(Place::Page, disabled.get(), hovered.get(), active.get())
     });
@@ -86,14 +87,16 @@ fn NumberFace(handle: NumberInputScrubberHandle) -> NodeId {
                 radius=Radius::Md
                 padding={Padding::horizontal(PADDING_HORIZONTAL)}
             >
-                <Text
-                    @test_id="number.text"
-                    color={color}
-                    align=TextAlign::Center
-                    overflow=Overflow::Ellipsis
-                >
-                    {text}
-                </Text>
+                <Frame opacity={strength}>
+                    <Text
+                        @test_id="number.text"
+                        color={color}
+                        align=TextAlign::Center
+                        overflow=Overflow::Ellipsis
+                    >
+                        {text}
+                    </Text>
+                </Frame>
             </Frame>
         </FocusRing>
     }

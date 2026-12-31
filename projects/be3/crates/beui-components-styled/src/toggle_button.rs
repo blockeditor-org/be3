@@ -74,14 +74,7 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
     let text = create_memo(move || place.get().text(icon_only.get()));
     let height = create_memo(move || place.get().height(icon_only.get(), row.get()));
     // In a bar of pieces it looks as a button that is held does.
-    let (piece_color, strength) = unavailable(create_memo(move || {
-        place.get().in_pieces() && disabled.get()
-    }));
-    let text_color = create_memo(move || match (place.get().in_pieces(), disabled.get()) {
-        (true, _) => piece_color.get(),
-        (false, true) => TextColor::Muted,
-        (false, false) => TextColor::Default,
-    });
+    let (text_color, strength) = unavailable(disabled, || TextColor::Default);
     let fill = create_memo(move || match place.get().in_pieces() {
         true => ColorRole::None,
         false => fill_for(place.get(), checked.get(), hovered.get()),
@@ -100,22 +93,18 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
         (false, false) => Some(Border::DEFAULT),
     });
     let content = view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-            <Show value={move || glyph.with(Option::is_some)}>
-                <Text size={text} color={text_color} align=TextAlign::Center>
-                    <Icon glyph={glyph} />
-                </Text>
-            </Show>
-            <Show value={move || !icon_only.get()}>
-                <Text size={text} overflow=Overflow::Ellipsis color={text_color}>{label}</Text>
-            </Show>
-        </List>
-    };
-    let content = match place.never_pieces() {
-        true => content,
-        false => view! {
-            <Frame opacity={strength}>{content}</Frame>
-        },
+        <Frame opacity={strength}>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                <Show value={move || glyph.with(Option::is_some)}>
+                    <Text size={text} color={text_color} align=TextAlign::Center>
+                        <Icon glyph={glyph} />
+                    </Text>
+                </Show>
+                <Show value={move || !icon_only.get()}>
+                    <Text size={text} overflow=Overflow::Ellipsis color={text_color}>{label}</Text>
+                </Show>
+            </List>
+        </Frame>
     };
 
     view! {
