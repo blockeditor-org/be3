@@ -835,11 +835,19 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
         };
         Some(Border::new(color).width(CARD_OUTLINE))
     });
+    let carried = carry.as_ref().map(|carry| carry.carried());
+    let fill = create_memo(
+        move || match carried.is_some_and(|carried| carried.get()) {
+            // It hides the cards it is carried over.
+            true => ColorRole::Surface,
+            false => ColorRole::Control,
+        },
+    );
     let card = view! {
         <Frame
             height=CARD_HEIGHT
             radius=Radius::Card
-            fill=ColorRole::Control
+            fill
             border={outline}
             padding=CARD_PADDING
         >
