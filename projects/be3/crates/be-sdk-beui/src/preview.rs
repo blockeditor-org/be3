@@ -1,25 +1,31 @@
 use std::rc::Rc;
 
 use be_sdk_api::PreviewImage;
-use beui::native::painting::{Content, Frame, Painting, Paints, Primitive, Triangle, Vertex};
+use beui::native::painting::{
+    Content, Frame, Painting, Paints, Primitive, Round, Triangle, Turn, Vertex,
+};
 use beui::{Rect, native::Drawing};
 
-pub(crate) fn picture(image: PreviewImage, rotation: f32, opacity: f32) -> Drawing {
+/// `radius` rounds its corners, in points.
+pub(crate) fn picture(image: PreviewImage, rotation: f32, opacity: f32, radius: f32) -> Drawing {
     let paints = Rc::new(PicturePaints {
         image: image.image,
         rotation,
         opacity,
+        radius,
     });
     #[cfg(target_arch = "wasm32")]
     if let Some(texture) = be_sdk::preview_texture(image.image) {
         use be_lib_texture_quad::Quad;
         use beui::native::texture_quad::TextureDraw;
-        let draw: Rc<dyn beui::native::Draw> = Rc::new(TextureDraw::new(texture).with(Quad {
+        let quad = Quad {
             rotation,
             opacity,
             srgb_encoded: true,
             ..Quad::default()
-        }));
+        };
+        let draw: Rc<dyn beui::native::Draw> =
+            Rc::new(TextureDraw::new(texture).with(quad).rounded(radius));
         return Drawing::painted(draw, paints);
     }
     Drawing::painted((), paints)
@@ -29,6 +35,7 @@ struct PicturePaints {
     image: u64,
     rotation: f32,
     opacity: f32,
+    radius: f32,
 }
 
 impl Paints for PicturePaints {
@@ -55,6 +62,14 @@ impl Paints for PicturePaints {
         let top_right = corner(rect.max.x, rect.min.y);
         let bottom_right = corner(rect.max.x, rect.max.y);
         let bottom_left = corner(rect.min.x, rect.max.y);
+        let rounded = (self.radius > 0.0).then(|| Round {
+            rect: [rect.min.x, rect.min.y, rect.max.x, rect.max.y],
+            radii: [self.radius; 4],
+            turn: Turn {
+                pivot: [center.x, center.y],
+                angle: self.rotation,
+            },
+        });
         Some(Painting {
             frame: Frame {
                 size: [1, 1],
@@ -63,7 +78,7 @@ impl Paints for PicturePaints {
                 primitives: vec![Primitive {
                     clip: [f32::MIN, f32::MIN, f32::MAX, f32::MAX],
                     fade: beui::native::painting::Fade::NONE,
-                    rounds: Vec::new(),
+                    rounds: rounded.into_iter().collect(),
                     content: Content::Mesh(vec![
                         Triangle {
                             texture: key,

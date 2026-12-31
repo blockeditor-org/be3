@@ -28,7 +28,7 @@ fn text_widgets_sit_in_the_text_and_blocks_below_their_line() {
             TextWidget {
                 range: 13..18,
                 label: "Large".to_owned(),
-                block: true,
+                place: crate::unstyled::WidgetPlace::Below,
                 ..TextWidget::default()
             },
         ];

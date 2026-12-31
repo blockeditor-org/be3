@@ -20,24 +20,7 @@ and other translucent children are shown not to need them.
 
 ## Steps
 
-### 2. Embeds are previews in a text too
-
-As on a canvas (projects/be3/decisions/an_embedded_block_is_a_preview.md), a block in a text
-(`be-app-text/src/root/large_embed.rs`) is always `ChildMode::Preview`: a double-click, Enter while it is
-selected, or its Open button opens it where a followed link opens, and on a phone a tap selects it and its
-Open button shows. What an embed no longer does goes with its tests: entering and leaving it, and its own
-keyboard focus.
-
-An image block embedded by an image line (`![Blue.png](…)`) shows as the picture alone, as wide as it is up to
-the text's width, keeping its shape, rounded by a token, with no frame, title bar, name or button. Its source
-line is hidden and appears while the caret is in it: the arrow keys still get in and out, and a selection across
-it, copy and delete work. A click selects it. Its height is known before its picture (its size from the block,
-kept), so the text does not jump; one that is missing says so in a line. Other embedded blocks keep their card, in
-the preview form. Pictures at https addresses are not loaded, which would tell the site who reads: they stay links.
-
 ### 3. The canvas has a camera of its own
-
-Depends on: step 2, as a canvas on a canvas takes its frame through the host's camera.
 
 Every app has its own camera but the infinite canvas, which moves over in one commit: its edge scroll, its
 fit of all it holds, going to a person, and what a preview of it shows. The zoom commands and `ZoomBar` go on
@@ -45,14 +28,14 @@ working, from the palette too.
 
 ### 4. What nothing uses goes
 
-Depends on: steps 2 and 3.
+Depends on: step 3.
 
 First look at each `Live` child placed without `own_frame`, such as the schema pane, since those can take the
 frame too: each gets a frame of its own, or what it needs said here.
 
 Then these go, with their tests, their protocol and what only they use:
 
-- `ChildMode::Passive`, `Active` and `InPlace`, the takeover of a frame and its giving back, `Entered`, the
+- `ChildMode::Passive`, `Active` and `InPlace`, the takeover of a frame and its giving back, the
   replay of a press (`be-sdk-root/src/handoff.rs`), `FrameChrome::Held` and `DockChrome::Held`;
 - `be-sdk-root/src/camera.rs`, the capabilities `pan_and_zoom` and `pan`, `change-view`, `view-frame`,
   `laid-view`, `pan-drag`, `drawing` and what else of the protocol speaks of a view;

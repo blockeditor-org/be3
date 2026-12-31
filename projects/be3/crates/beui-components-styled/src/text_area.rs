@@ -97,7 +97,7 @@ pub fn TextArea(
     #[prop(default = true)] find: bool,
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
-    on_widget_press: Callback<Option<usize>, bool>,
+    on_widget_open: Callback<usize>,
     on_focus_change: Callback<bool>,
     on_content_size: Callback<Vec2>,
     on_image_paste: Callback<PickedFile>,
@@ -157,7 +157,7 @@ pub fn TextArea(
                     landing={|| view! {
                         <Frame height={Size::Custom(Stroke::Focus.px())} fill=ColorRole::Accent />
                     }}
-                    on_widget_press={on_widget_press}
+                    on_widget_open={on_widget_open}
                     on_focus_change={on_focus_change}
                     on_image_paste={on_image_paste}
                     block={block}

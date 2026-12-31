@@ -927,7 +927,6 @@ mod a_tabs_own_document_picked_in_a_half_shows_there_and_another_tab_is_gone_to;
 mod a_tag_can_take_a_node_ref_and_a_test_id_slot_at_once;
 mod a_taller_window_keeps_the_layout_and_paint_of_what_it_did_not_resize;
 mod a_tap_a_late_frame_brings_whole_is_a_tap_and_a_finger_still_down_then_is_held;
-mod a_tap_at_the_caret_after_a_widget_took_one_opens_no_menu;
 mod a_tap_beside_a_flinging_scroll_reaches_the_control_it_lands_on;
 mod a_tap_during_a_fling_stops_it_without_clicking_a_row;
 mod a_tap_in_a_text_only_read_offers_nothing_to_paste;
@@ -939,7 +938,7 @@ mod a_tap_outside_selectable_text_puts_its_toolbar_away;
 mod a_tap_soon_after_copying_offers_to_paste;
 mod a_tap_that_has_a_view_focus_its_search_before_it_ends_presses_the_search;
 mod a_tap_where_the_caret_is_opens_the_menu_and_again_closes_it;
-mod a_tapped_block_widget_keeps_the_caret_where_it_is;
+mod a_tapped_block_widget_is_selected_and_opens_at_a_second_tap;
 mod a_tapped_field_opens_the_software_keyboard_and_its_keys_type_into_it;
 mod a_task_is_dragged_by_its_box_and_still_checked_by_a_click;
 mod a_test_id_names_the_copy_that_is_shown;
@@ -1036,6 +1035,7 @@ mod a_wheel_over_the_software_keyboard_scrolls_what_holds_it;
 mod a_wheel_raises_a_sheet_and_scrolls_what_it_holds_but_never_lowers_it;
 mod a_wheel_turned_before_the_pointer_moves_on_scrolls_what_it_was_over;
 mod a_wide_tab_trades_places_with_a_narrow_one_once_it_covers_half_of_it;
+mod a_widget_in_place_of_its_line_shows_the_lines_text_while_the_caret_is_in_it;
 mod a_window_built_twice_paints_and_reports_the_same;
 mod a_window_dragged_far_away_keeps_its_grip_in_the_dock;
 mod a_window_drawn_at_a_new_raster_keeps_its_layout_and_lays_out_nothing;
@@ -1842,7 +1842,7 @@ pub(crate) fn Area(
     #[prop(default = Vec::new())] remote_cursors: Prop<Vec<unstyled::RemoteTextCursor>>,
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
-    on_widget_press: Callback<Option<usize>, bool>,
+    on_widget_open: Callback<usize>,
     on_submit: Callback<()>,
 ) -> NodeId {
     view! {
@@ -1857,7 +1857,7 @@ pub(crate) fn Area(
             remote_cursors
             block
             selected_widget
-            on_widget_press
+            on_widget_open
             on_submit
             geometry={styled::text_area_geometry(
                 styled::TextSize::Base,

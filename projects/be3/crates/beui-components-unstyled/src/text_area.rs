@@ -74,7 +74,7 @@ use hooks::{Margin, Margins};
 pub use items::CheckColumn;
 use items::{ItemCopy, Items, LandingLine, grab, items};
 pub use lines::TextRuns;
-pub use rows::{Lettering, Prose, RowTable, TextTone, TextWidget};
+pub use rows::{Lettering, Prose, RowTable, TextTone, TextWidget, WidgetPlace};
 pub use state::{Cursors, ProseLine, ScrollAnchor, TextAreaLayout, TextAreaState, lay_out_prose};
 
 /// How much shorter a view must get, in points, before the caret is kept in sight: less is
@@ -223,8 +223,6 @@ struct Surface {
     keyboard: ReadSignal<bool>,
     autoscroll: Signal<bool>,
     drag_on: DragOn,
-    /// Whether a widget of the text took the last press.
-    in_widget: StoredCell<bool>,
     /// Where the last press went down.
     grabbed: StoredCell<Pos2>,
     /// What a press on a task's box carries its item by.
@@ -263,7 +261,7 @@ struct Surface {
     highlighted: Signal<usize>,
     dismissed: Signal<Option<usize>>,
     completion_layer: NodeRef,
-    on_widget_press: Callback<Option<usize>, bool>,
+    on_widget_open: Callback<usize>,
     on_submit: Callback<()>,
 }
 
@@ -352,7 +350,26 @@ fn caret_handle(state: TextAreaState, focused: Signal<bool>) -> Option<usize> {
     state.caret_indices().first().copied()
 }
 
-fn handles(state: TextAreaState, focused: Signal<bool>) -> Vec<(CaretHandle, usize)> {
+/// The widget shown as a block whose line is what is selected.
+fn selected_block(state: TextAreaState, widgets: &[TextWidget]) -> Option<usize> {
+    let ranges = state.selection_ranges();
+    let [selected] = ranges.as_slice() else {
+        return None;
+    };
+    widgets.iter().position(|widget| {
+        widget.place != WidgetPlace::Inline && *selected == state.line_at(widget.range.start)
+    })
+}
+
+/// A block that is selected has none: its line is selected whole.
+fn handles(
+    state: TextAreaState,
+    focused: Signal<bool>,
+    widgets: &[TextWidget],
+) -> Vec<(CaretHandle, usize)> {
+    if selected_block(state, widgets).is_some() {
+        return Vec::new();
+    }
     match (caret_handle(state, focused), selection_handles(state)) {
         (Some(caret), _) => vec![(CaretHandle::Middle, caret)],
         (None, Some(range)) => vec![
@@ -513,13 +530,38 @@ impl Surface {
 
     fn hit(&self, pos: Pos2) -> Option<usize> {
         let entry = self.row_at(pos)?;
+        if entry.model.hidden.get_untracked() {
+            let above = pos.y < entry.rect()?.center().y;
+            let row = entry.row();
+            return Some(match above {
+                true => row.start,
+                false => row.start + row.row.len,
+            });
+        }
         let text = entry.text()?;
         let display = text.index_at(self.shifted(&entry, pos))?;
         Some(entry.row().to_source(display))
     }
 
+    /// Where the end of a selection a finger drags to `at` is put: past a line whose text is hidden,
+    /// where its handle shows.
+    fn past_hidden(&self, at: usize) -> usize {
+        let hides = |entry: RowEntry| entry.model.hidden.get_untracked();
+        if !self.entry(self.line_of(at)).is_some_and(hides) {
+            return at;
+        }
+        let end = self.state.with_snapshot(|snapshot| snapshot.bytes.len());
+        match at == self.state.line_at(at).start {
+            true => at.saturating_sub(1),
+            false => (at + 1).min(end),
+        }
+    }
+
     fn inline_at(&self, pos: Pos2) -> Option<(RowEntry, usize, InlineItem)> {
         let entry = self.row_at(pos)?;
+        if entry.model.hidden.get_untracked() {
+            return None;
+        }
         let text = entry.text()?;
         let flow = text.inline_at(self.shifted(&entry, pos))?;
         let row = entry.row().row;
@@ -819,7 +861,7 @@ impl Surface {
     }
 
     fn handles(&self) -> Vec<(CaretHandle, usize)> {
-        handles(self.state, self.focused)
+        (self.widgets).with_untracked(|widgets| handles(self.state, self.focused, widgets))
     }
 
     fn shown_handles(&self) -> Vec<(CaretHandle, usize)> {
@@ -1057,6 +1099,10 @@ fn drag_handle(cx: &Context, pos: Pos2) {
     let Some(target) = cx.hit(inside) else {
         return;
     };
+    let target = match grab {
+        Grab::Selection { .. } => cx.past_hidden(target),
+        Grab::Caret => target,
+    };
     let position = cx.state.with_core(|core| core.position(target));
     cx.hide_toolbar();
     let (anchor, mode) = match grab {
@@ -1112,9 +1158,7 @@ fn press(cx: &Context, press: PointerPress) {
         return;
     }
     cx.grabbed.set(press.pos);
-    // One the person was at: not while they were in a widget of the text.
-    let at_caret = !cx.in_widget.replace(false) && cx.focused.get_untracked();
-    let caret = cx.caret().filter(|_| at_caret);
+    let caret = cx.caret().filter(|_| cx.focused.get_untracked());
     cx.landed.set(Landed {
         caret,
         toolbar: untrack(|| cx.state.toolbar()).is_some(),
@@ -1128,9 +1172,6 @@ fn press(cx: &Context, press: PointerPress) {
     cx.state.set_touch_mode(press.touch);
     cx.state.end_grab();
     let block = cx.block_at(press.pos);
-    if block.is_none() {
-        cx.on_widget_press.call(None);
-    }
     if press.touch
         && let Some(handle) = cx.handle_at(press.pos)
         && (press.clicks < WORD_CLICKS || cx.on_handle(press.pos))
@@ -1141,15 +1182,12 @@ fn press(cx: &Context, press: PointerPress) {
     if !press.touch {
         cx.state.set_caret_handle(false);
     }
-    if block.is_some() {
-        // A finger may yet scroll: what it is on hears its tap or long press.
-        if press.touch {
-            return;
+    if let Some(block) = block {
+        // A finger may yet scroll: its tap or long press selects the block.
+        if !press.touch {
+            select_block(cx, block);
         }
-        if press_widget(cx, press) {
-            cx.state.set_selecting(false);
-            return;
-        }
+        return;
     }
     if let Some(line_start) = cx.fold_at(press.pos) {
         let position = cx.state.with_core(|core| core.position(line_start));
@@ -1179,10 +1217,18 @@ fn press(cx: &Context, press: PointerPress) {
 }
 
 fn tap(cx: &Context, press: PointerPress) {
-    if !press.touch || cx.disabled.get_untracked() {
+    if cx.disabled.get_untracked() {
         return;
     }
-    if cx.state.selecting() {
+    let block = cx.block_at(press.pos);
+    if let Some(block) = block
+        && press.clicks == WORD_CLICKS
+    {
+        cx.hide_toolbar();
+        cx.on_widget_open.call(block);
+        return;
+    }
+    if !press.touch || cx.state.selecting() {
         return;
     }
     let landed = cx.landed.get();
@@ -1195,7 +1241,9 @@ fn tap(cx: &Context, press: PointerPress) {
         }
         return;
     }
-    if press_widget(cx, press) {
+    if let Some(block) = block {
+        cx.hide_toolbar();
+        select_block(cx, block);
         return;
     }
     if cx.hit(press.pos).is_none() {
@@ -1217,23 +1265,24 @@ fn tap(cx: &Context, press: PointerPress) {
     }
 }
 
-/// Hands a press on a block widget (a finger's tap or long press) to it, and says whether it took
-/// it.
-fn press_widget(cx: &Context, press: PointerPress) -> bool {
-    let block = cx.block_at(press.pos);
-    let taken = block.is_some() && cx.on_widget_press.call(block);
-    if taken {
-        cx.hide_toolbar();
-        cx.in_widget.set(true);
-    }
-    taken
+/// Selects the line of a widget shown as a block.
+fn select_block(cx: &Context, block: usize) {
+    let range = (cx.widgets).with_untracked(|widgets| Some(widgets.get(block)?.range.clone()));
+    let Some(range) = range else {
+        return;
+    };
+    cx.focused.set(true);
+    cx.state.select(cx.state.line_at(range.start));
+    cx.state.set_selecting(false);
 }
 
 fn hold(cx: &Context, press: PointerPress) {
     if !press.touch || cx.disabled.get_untracked() || cx.state.grab().is_some() {
         return;
     }
-    if press_widget(cx, press) {
+    if let Some(block) = cx.block_at(press.pos) {
+        select_block(cx, block);
+        cx.show_toolbar();
         return;
     }
     cx.focused.set(true);
@@ -1362,7 +1411,10 @@ fn extend(cx: &Context, press: PointerPress) {
             let Some(target) = cx.hit(inside) else {
                 return;
             };
-            target
+            match press.touch {
+                true => cx.past_hidden(target),
+                false => target,
+            }
         }
     };
     let position = cx.state.with_core(|core| core.position(target));
@@ -1678,9 +1730,9 @@ pub fn TextArea(
     on_content_size: Callback<Vec2>,
     /// The menu of the emoji a `:name` typed into prose may mean, without which it stays as typed.
     emoji_menu: Option<CompletionMenu>,
-    /// Hears the block widget pressed, and says whether it took the press; none as a press lands
-    /// beside them all.
-    on_widget_press: Callback<Option<usize>, bool>,
+    /// Hears the widget a line shows as a block opened: clicked twice, or Enter pressed while it is
+    /// selected.
+    on_widget_open: Callback<usize>,
     on_submit: Callback<()>,
     on_focus_change: Callback<bool>,
     on_hover_change: Callback<bool>,
@@ -1814,7 +1866,7 @@ pub fn TextArea(
         let told = Told {
             carets: state.caret_indices(),
             selections: state.selection_ranges(),
-            handles: untrack(|| handles(state, focused)),
+            handles: widgets.with(|widgets| untrack(|| handles(state, focused, widgets))),
             remote: remote_cursors.get(),
             dropped: drop_caret.get(),
         };
@@ -1933,7 +1985,6 @@ pub fn TextArea(
         keyboard: use_document_keyboard(),
         autoscroll,
         drag_on: DragOn::new(),
-        in_widget: StoredCell::new(false),
         grabbed: StoredCell::new(Pos2::ZERO),
         grip: StoredCell::new(None),
         carried,
@@ -1971,7 +2022,7 @@ pub fn TextArea(
         highlighted,
         dismissed,
         completion_layer: NodeRef::new(),
-        on_widget_press,
+        on_widget_open,
         on_submit,
     };
     state.publish_layout(TextAreaLayout::new(Rc::new(cx)));
@@ -2365,6 +2416,7 @@ fn FieldFrame(size: Signal<Vec2>, children: Child) -> NodeId {
 /// The area's own cursor. A task's box shows its own (`CheckColumn`).
 fn hover_cursor(cx: &Context, pos: Pos2) -> CursorIcon {
     match () {
+        _ if cx.block_at(pos).is_some() => CursorIcon::Default,
         _ if cx.fold_at(pos).is_some() => CursorIcon::PointingHand,
         _ if !cx.locked.get_untracked() && cx.marker_at(pos).is_some() => CursorIcon::Grab,
         _ => CursorIcon::Text,
