@@ -40,7 +40,7 @@ fn a_tapped_block_widget_is_selected_and_opens_at_a_second_tap() {
     text.harness.touch(TouchPhase::End, on_block);
     text.harness.frame(Vec::new());
     assert_eq!(text.state.selection_ranges(), line);
-    assert_eq!(text.offers(), [""; 0]);
+    assert_eq!(text.offers(), ["Open", "Copy", "Cut", "Paste"]);
     assert_eq!(text.handles(), [], "the block is what is selected");
     assert_eq!(text.keyboard(), Some(Keyboard::Held), "and not typed in");
 
@@ -81,7 +81,7 @@ fn a_tapped_block_widget_is_selected_and_opens_at_a_second_tap() {
 
     text.hold(on_block);
     assert_eq!(text.state.selection_ranges(), line);
-    assert_eq!(text.offers(), ["Copy", "Cut", "Paste", "Select All"]);
+    assert_eq!(text.offers(), ["Open", "Copy", "Cut", "Paste"]);
     text.harness.touch(TouchPhase::End, on_block);
     text.harness.advance(Duration::from_secs(1));
 

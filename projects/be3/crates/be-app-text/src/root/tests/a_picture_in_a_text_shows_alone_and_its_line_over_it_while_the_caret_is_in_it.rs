@@ -1,10 +1,12 @@
+use std::time::Duration;
+
 use be_sdk_beui::Preferences;
 use be_sdk_beui::beui::styled::ThemeKind;
 
 use super::*;
 
 #[test]
-fn a_picture_in_a_text_shows_alone_and_its_line_while_the_caret_is_in_it() {
+fn a_picture_in_a_text_shows_alone_and_its_line_over_it_while_the_caret_is_in_it() {
     let (mut editor, line) = linking(picture([360, 240]));
     editor.run();
     let shown = |editor: &BeuiTest<TextRoot>| shown_block(editor).expect("the picture is placed");
@@ -26,11 +28,7 @@ fn a_picture_in_a_text_shows_alone_and_its_line_while_the_caret_is_in_it() {
     assert_eq!(shown(&editor).rect, above, "the caret stops at it");
     editor.key(Key::ArrowRight, Modifiers::NONE);
     editor.run();
-    let within = shown(&editor).rect;
-    assert!(
-        within.min.y > above.min.y + 15.0,
-        "{within:?} after {above:?}"
-    );
+    assert_eq!(shown(&editor).rect, above, "nor by its line over it");
     editor.snapshot("a_picture_in_a_text_with_the_caret_in_its_line");
 
     editor.click("text.embed.0");
@@ -42,6 +40,34 @@ fn a_picture_in_a_text_shows_alone_and_its_line_while_the_caret_is_in_it() {
     assert_eq!(editor.take_copied_text(), [copied]);
     editor.key(Key::Delete, Modifiers::NONE);
     assert_eq!(text(&editor), "above\n\nbelow\n");
+
+    // A line that is higher than the block lies over what follows it, and has what is pressed there.
+    let (editor, line) = linking(picture([12, 8]));
+    let mut editor = editor.with_size(Vec2::new(130.0, 300.0));
+    editor.run();
+    let low = shown(&editor).rect;
+    assert!((20.0..30.0).contains(&low.height()), "a line high: {low:?}");
+    let below = editor.rect_of("text.surface").min
+        + carets(&mut editor)[line.end + 1]
+            .expect("it is laid out")
+            .center()
+            .to_vec2();
+    let selected = |editor: &BeuiTest<TextRoot>| area(editor).selection_ranges();
+    area(&editor).select(line.start..line.start);
+    editor.run();
+    editor.snapshot("a_low_picture_in_a_text_with_the_caret_in_its_line");
+    editor.click(below);
+    editor.run();
+    let [caret] = &selected(&editor)[..] else {
+        panic!("one caret");
+    };
+    assert!(line.contains(&caret.start), "{caret:?} in {line:?}");
+    assert_eq!(shown(&editor).rect, low);
+    editor.key(Key::Home, Modifiers::CTRL);
+    editor.pause(Duration::from_secs(1));
+    editor.click(below);
+    editor.run();
+    assert_eq!(selected(&editor), [line.end + 1..line.end + 1]);
 
     let (mut editor, _) = linking(picture([360, 240]));
     editor.set_preferences(Preferences {

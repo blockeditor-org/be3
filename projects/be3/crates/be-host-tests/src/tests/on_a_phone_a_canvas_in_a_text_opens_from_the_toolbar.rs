@@ -1,9 +1,9 @@
 use super::*;
 
-/// The canvas a text shows is a card with a picture of it. A finger's tap selects it, and its Open
-/// button opens it, to draw there. Back in the text, the card shows what was drawn.
+/// A text shows a canvas as a picture of it. A finger's tap selects it, which leaves it where it is,
+/// and Open in the text's toolbar opens it, to draw there. Back in the text, it shows what was drawn.
 #[test]
-fn on_a_phone_a_canvas_in_a_text_opens_from_its_open_button() {
+fn on_a_phone_a_canvas_in_a_text_opens_from_the_toolbar() {
     let mut host = HostTest::start(Options {
         // A preview's picture is a texture.
         gpu: true,
@@ -33,10 +33,12 @@ fn on_a_phone_a_canvas_in_a_text_opens_from_its_open_button() {
     host.wait("#text.embed.0");
     host.run(&["settle"]);
 
+    let placed = host.place("#text.embed.0");
     tap(&mut host, "#text.embed.0");
     host.pause(600);
-    host.wait("#text.surface");
-    tap(&mut host, "#text.embed.0.open");
+    host.wait("Button \"Open\"");
+    assert_eq!(host.place("#text.embed.0"), placed);
+    tap(&mut host, "Button \"Open\"");
     host.pause(600);
     host.wait("#infinite-canvas.dock.tool.Rectangle");
     tap(&mut host, "#infinite-canvas.dock.tool.Rectangle");
@@ -55,5 +57,10 @@ fn on_a_phone_a_canvas_in_a_text_opens_from_its_open_button() {
     host.wait("#text.embed.0");
     host.run(&["settle"]);
     host.snapshot("on_a_phone_a_canvas_in_a_text_shows_what_was_drawn_in_it");
+    tap(&mut host, "#text.embed.0");
+    host.pause(600);
+    host.wait("Button \"Open\"");
+    host.run(&["settle"]);
+    host.snapshot("on_a_phone_a_canvas_in_a_text_is_selected");
     host.close();
 }

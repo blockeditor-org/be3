@@ -1,45 +1,29 @@
 use be_sdk_beui::{ChildBlock, ChildMode, ChildPreview, ChildState, ChildTarget, OpenRequest};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{Align, Align2, Direction, ImageFit, NodeId, Overflow, TextAlign, Vec2};
+use beui::{Align, Align2, Direction, ImageFit, NodeId, Overflow, Vec2};
 
 use super::embeds::{EmbedForm, ResolvedEmbed};
 use super::state::State;
 
-const TITLE_SPACING: Space = Space::Sm;
-const TITLE_PADDING: Space = Space::Sm;
-const TITLE_HEIGHT: f32 = 28.0;
-const TITLE_GAP: f32 = 8.0;
-const FRAME_PADDING: f32 = 12.0;
 /// The size a block has until it says one.
 const UNTOLD: Vec2 = Vec2::new(640.0, 480.0);
-/// How narrow a small block's frame may be, for its title.
-const LEAST_WIDTH: f32 = 240.0;
+/// How low a block may be shown: as a line of text is.
+const LEAST_HEIGHT: f32 = 24.0;
 /// The room between it and the lines around it.
 const ROOM: Space = Space::Sm;
-const PICTURE_RADIUS: Radius = Radius::Md;
+const CORNERS: Radius = Radius::Md;
 
 /// A block of the text, shown by one of its widgets.
 #[derive(Clone, Copy)]
 struct Shown {
     state: State,
-    widget: usize,
     embed: Memo<Option<ResolvedEmbed>>,
 }
 
 impl Shown {
     fn read<T: PartialEq + 'static>(self, read: fn(&ResolvedEmbed) -> T) -> Memo<Option<T>> {
         create_memo(move || self.embed.with(|embed| embed.as_ref().map(read)))
-    }
-
-    fn name(self) -> Memo<String> {
-        let name = self.read(|embed| embed.label.clone());
-        create_memo(move || name.get().unwrap_or_default())
-    }
-
-    fn deleted(self) -> Memo<bool> {
-        let deleted = self.read(|embed| embed.deleted);
-        create_memo(move || deleted.get() == Some(true))
     }
 
     /// How large it says it is.
@@ -59,22 +43,21 @@ impl Shown {
         })
     }
 
+    /// How large it is shown where there is room, at least as high as a line.
     fn natural(self) -> Memo<Vec2> {
         let told = self.told();
-        create_memo(move || told.get().unwrap_or(UNTOLD))
+        create_memo(move || {
+            let size = told.get().unwrap_or(UNTOLD);
+            size * (LEAST_HEIGHT / size.y).max(1.0)
+        })
     }
 
-    /// How a selection holds its line, if one does.
-    fn selected(self) -> Memo<Option<LineSelection>> {
+    fn selected(self) -> Memo<bool> {
         let start = self.read(|embed| embed.range.start);
-        create_memo(move || self.state.text.line_selection(start.get()?))
-    }
-
-    /// Whether it has a button to open it: while a finger selected it alone, which has no Enter key.
-    fn offers_to_open(self) -> Memo<bool> {
-        let selected = self.selected();
-        let touched = self.state.text.touch_mode();
-        create_memo(move || touched.get() && selected.get() == Some(LineSelection::Alone))
+        create_memo(move || {
+            let held = |start| self.state.text.line_selection(start);
+            start.get().and_then(held).is_some()
+        })
     }
 }
 
@@ -89,214 +72,135 @@ pub(crate) fn open_embed(state: State, widget: usize) {
     }
 }
 
-/// The block of one of the text's widgets that has a line of its own. What it shows of the block
-/// (its name, its type, whether it can be reached) may come after the embed does.
+/// The block of one of the text's widgets that has a line of its own: its picture alone, as large as
+/// it says it is, and smaller, keeping its shape, in a text narrower than that. What it shows of the
+/// block (its name, its type, whether it can be reached) may come after the embed does.
 #[component]
 pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
     let embed = create_memo(move || state.embeds.with(|embeds| embeds.get(widget).cloned()));
-    let shown = Shown {
-        state,
-        widget,
-        embed,
-    };
+    let shown = Shown { state, embed };
+    let natural = shown.natural();
     let form = shown.read(|embed| embed.form);
+    let missing = create_memo(move || matches!(form.get(), Some(EmbedForm::Missing(_))));
+    let reached = create_memo(move || !missing.get());
+    // One that is gone keeps its room only while it may yet come back.
+    let told = shown.told();
+    let line = create_memo(move || match form.get() {
+        Some(EmbedForm::Missing(why)) => why.is_some() || told.get().is_none(),
+        _ => false,
+    });
+    let selected = shown.selected();
+    let preview = create_signal(ChildPreview::Waiting);
+    let thumbhash = shown.read(|embed| embed.thumbhash.clone());
+    let named = create_memo(move || missing.get() || preview.get() == ChildPreview::Label);
+    let pictured = create_memo(move || matches!(preview.get(), ChildPreview::Image(_)));
+    let blurred = create_memo(move || {
+        let blur = thumbhash.with(|thumbhash| matches!(thumbhash, Some(Some(_))));
+        blur && !pictured.get() && !named.get()
+    });
+    let unpictured = create_memo(move || {
+        named.get() || (preview.get() == ChildPreview::Waiting && !blurred.get())
+    });
+    let deleted = shown.read(|embed| embed.deleted);
+    let name = shown.read(|embed| embed.label.clone());
+    let says = create_memo(move || {
+        let name = name.get().unwrap_or_default();
+        match deleted.get() == Some(true) {
+            true => format!("{name}, in Recently Deleted"),
+            false => name,
+        }
+    });
     view! {
         <Frame padding={Padding::vertical(ROOM)}>
             <List spacing=Space::None align=Align::Start>
-                <Dynamic value={form} fallback=()>|form: EmbedForm| {
-                    match form {
-                        EmbedForm::Picture => view! {
-                            <EmbeddedPicture shown />
-                        },
-                        EmbedForm::Card => view! {
-                            <EmbeddedCard shown />
-                        },
-                        EmbedForm::Missing(why) => view! {
-                            <MissingBlock shown why />
-                        },
-                        EmbedForm::Link => view! {
-                            <Frame />
-                        },
-                    }
-                }</Dynamic>
+                <Tooltip label={says}>
+                    <Frame
+                        width={move || match line.get() {
+                            true => Length::INTRINSIC,
+                            false => Length::AtMost(Size::Custom(natural.get().x)),
+                        }}
+                        height={move || match line.get() {
+                            true => Length::AtLeast(Size::Custom(LEAST_HEIGHT)),
+                            false => Length::INTRINSIC,
+                        }}
+                        aspect_ratio={move || {
+                            (!line.get()).then(|| natural.get().x / natural.get().y)
+                        }}
+                        @test_id={format!("text.embed.{widget}")}
+                    >
+                        <Layers>
+                            <Show value={blurred}>
+                                <Picture
+                                    image=None
+                                    thumbhash={move || thumbhash.get().flatten()}
+                                    fit=ImageFit::Cover
+                                    radius=CORNERS
+                                />
+                            </Show>
+                            <Show value={unpictured}>
+                                <Unpictured shown named />
+                            </Show>
+                            <Show value={reached}>
+                                <EmbeddedPreview shown natural preview />
+                            </Show>
+                            <Show value={selected}>
+                                <Frame
+                                    radius=CORNERS
+                                    border={Border::new(ColorRole::Accent).width(Stroke::Focus)}
+                                />
+                            </Show>
+                        </Layers>
+                    </Frame>
+                </Tooltip>
             </List>
         </Frame>
     }
 }
 
-/// What stands in place of a line shows that it is selected.
-fn outline(shown: Shown, resting: Option<Border>) -> impl Fn() -> Option<Border> + Copy {
-    let selected = shown.selected();
-    move || match selected.get() {
-        Some(_) => Some(Border::new(ColorRole::Accent).width(Stroke::Focus)),
-        None => resting,
-    }
-}
-
-/// The name the text has for a block that cannot be shown, and `why`, where it is not only yet to be
-/// heard of.
+/// What a block has no picture for: what it is and its name, and why it cannot be shown, where that is
+/// known. Nothing is said while a picture may yet come.
 #[component]
-fn MissingBlock(shown: Shown, why: Option<&'static str>) -> NodeId {
-    let name = shown.name();
-    // Its room is kept while it may yet come back.
-    let told = shown.told();
-    let kept = create_memo(move || told.get().filter(|_| why.is_none()));
-    let named = create_memo(move || name.with(|name| !name.is_empty()));
-    view! {
-        <Frame
-            radius=PICTURE_RADIUS
-            border={outline(shown, None)}
-            width={move || {
-                kept.get().map_or(Length::INTRINSIC, |size| Length::AtMost(Size::Custom(size.x)))
-            }}
-            aspect_ratio={move || kept.get().map(|size| size.x / size.y)}
-        >
-            <List direction=Direction::Horizontal spacing=TITLE_SPACING>
-                <Show value={named}>
-                    <Text>{name}</Text>
-                </Show>
-                {why.map(|why| view! {
-                    <Text color=TextColor::Muted>{why}</Text>
-                })}
-            </List>
-        </Frame>
-    }
-}
-
-/// A picture alone, as large as it is, and smaller, keeping its shape, in a text narrower than that.
-#[component]
-fn EmbeddedPicture(shown: Shown) -> NodeId {
-    let natural = shown.natural();
-    let deleted = shown.deleted();
-    let thumbhash = shown.read(|embed| embed.thumbhash.clone());
-    let pictured = create_signal(false);
-    let offered = shown.offers_to_open();
-    view! {
-        <List spacing=Space::Xs align=Align::Start>
-            <Frame radius=PICTURE_RADIUS border={outline(shown, None)}>
-                <Frame
-                    width={move || Length::AtMost(Size::Custom(natural.get().x))}
-                    aspect_ratio={move || Some(natural.get().x / natural.get().y)}
-                    @test_id={format!("text.embed.{}", shown.widget)}
-                >
-                    <Layers>
-                        <Show value={move || !pictured.get()}>
-                            <Picture
-                                image=None
-                                thumbhash={move || thumbhash.get().flatten()}
-                                fit=ImageFit::Cover
-                                radius=PICTURE_RADIUS
-                            />
-                        </Show>
-                        <EmbeddedPreview
-                            shown
-                            natural
-                            radius=PICTURE_RADIUS
-                            on_picture={move |there: bool| pictured.set(there)}
-                        />
-                        <Show value={offered}>
-                            <Frame padding=Space::Sm align={Align2::new(Align::End, Align::Start)}>
-                                <OpenButton state={shown.state} widget={shown.widget} />
-                            </Frame>
-                        </Show>
-                    </Layers>
-                </Frame>
-            </Frame>
-            <Show value={deleted}>
-                <DeletedNote />
-            </Show>
-        </List>
-    }
-}
-
-/// A block framed under its name, as large as it says it is, and smaller, keeping its shape, in a
-/// text narrower than that.
-#[component]
-fn EmbeddedCard(shown: Shown) -> NodeId {
-    let natural = shown.natural();
+fn Unpictured(shown: Shown, named: Memo<bool>) -> NodeId {
     let icon = create_memo(move || shown.embed.with(|embed| embed.as_ref()?.icon));
-    let has_icon = create_memo(move || icon.get().is_some());
+    let has_icon = create_memo(move || named.get() && icon.get().is_some());
     let automatic = shown.read(|embed| embed.automatic);
-    let deleted = shown.deleted();
-    let label = shown.name();
-    let offered = shown.offers_to_open();
+    let name = shown.read(|embed| embed.label.clone());
+    let name = create_memo(move || name.get().unwrap_or_default());
+    let has_name = create_memo(move || named.get() && name.with(|name| !name.is_empty()));
+    let why = shown.read(|embed| match embed.form {
+        EmbedForm::Missing(why) => why,
+        _ => embed.deleted.then_some("In Recently Deleted"),
+    });
+    let why = create_memo(move || why.get().flatten().unwrap_or_default().to_owned());
     view! {
         <Frame
-            fill=ColorRole::Surface
-            border={outline(shown, Some(Border::DEFAULT))}
-            radius=Radius::Md
-            padding={Space::Custom(FRAME_PADDING)}
-            width={move || {
-                Length::AtMost(Size::Custom(natural.get().x.max(LEAST_WIDTH) + FRAME_PADDING * 2.0))
-            }}
-            @test_id={format!("text.embed.{}", shown.widget)}
+            fill=ColorRole::Shade
+            radius=CORNERS
+            padding={Padding::horizontal(Space::Md)}
+            align=Align2::CENTER
         >
-            <List spacing={Space::Custom(TITLE_GAP)}>
-                <Frame
-                    height={Length::AtLeast(Size::Custom(TITLE_HEIGHT))}
-                    fill=ColorRole::Shade
-                    radius=Radius::Sm
-                    padding={Padding::horizontal(TITLE_PADDING)}
-                >
-                    <List direction=Direction::Horizontal align=Align::Center spacing=TITLE_SPACING>
-                        <Show value={has_icon}>
-                            <Text align=TextAlign::Center>
-                                <Icon glyph={icon} />
-                            </Text>
-                        </Show>
-                        <ListItem grow=1.0>
-                            <Text
-                                size=TextSize::Lg
-                                italic={move || automatic.get() == Some(true)}
-                                overflow=Overflow::Ellipsis
-                            >
-                                {label}
-                            </Text>
-                        </ListItem>
-                        <Show value={deleted}>
-                            <DeletedNote />
-                        </Show>
-                        <Show value={offered}>
-                            <OpenButton state={shown.state} widget={shown.widget} />
-                        </Show>
-                    </List>
-                </Frame>
-                <Frame
-                    width={move || Length::AtMost(Size::Custom(natural.get().x))}
-                    aspect_ratio={move || Some(natural.get().x / natural.get().y)}
-                >
-                    <EmbeddedPreview shown natural />
-                </Frame>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                <Show value={has_icon}>
+                    <Text color=TextColor::Muted><Icon glyph={icon} /></Text>
+                </Show>
+                <Show value={has_name}>
+                    <Text
+                        italic={move || automatic.get() == Some(true)}
+                        overflow=Overflow::Ellipsis
+                    >
+                        {name}
+                    </Text>
+                </Show>
+                <Show value={move || !why.get().is_empty()}>
+                    <Text color=TextColor::Muted>{why}</Text>
+                </Show>
             </List>
         </Frame>
     }
 }
 
 #[component]
-fn DeletedNote() -> NodeId {
-    view! {
-        <Text size=TextSize::Sm color=TextColor::Muted>"In Recently Deleted"</Text>
-    }
-}
-
-#[component]
-pub(crate) fn OpenButton(state: State, widget: usize) -> NodeId {
-    view! {
-        <Button
-            label="Open"
-            @test_id={format!("text.embed.{widget}.open")}
-            on_click={move || open_embed(state, widget)}
-        />
-    }
-}
-
-#[component]
-fn EmbeddedPreview(
-    shown: Shown,
-    natural: Memo<Vec2>,
-    #[prop(default = Radius::None)] radius: Radius,
-    on_picture: Callback<bool>,
-) -> NodeId {
+fn EmbeddedPreview(shown: Shown, natural: Memo<Vec2>, preview: Signal<ChildPreview>) -> NodeId {
     let Shown { state, .. } = shown;
     let target = create_memo(move || {
         shown.embed.with(|embed| {
@@ -304,15 +208,17 @@ fn EmbeddedPreview(
             Some(ChildTarget::new(embed.id, embed.block_type))
         })
     });
+    on_cleanup(move || preview.set(ChildPreview::Waiting));
     view! {
         <ChildBlock
             editor={state.editor}
             block={target}
             mode=ChildMode::Preview
-            radius={radius.px()}
+            radius={CORNERS.px()}
+            labelled=false
             intrinsic={move || Some(natural.get())}
             on_state={move |child: ChildState| {
-                on_picture.call(matches!(child.preview, ChildPreview::Image(_)));
+                preview.set(child.preview);
                 let Some((target, size)) = target.get_untracked().zip(child.said.intrinsic) else {
                     return;
                 };

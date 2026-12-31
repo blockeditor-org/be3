@@ -325,17 +325,12 @@ pub struct Fold {
     pub line: usize,
     /// The last of those under it.
     pub last: usize,
-    /// Whether a cursor among them shows them for as long as it is there.
-    pub revealed: bool,
 }
 
 impl Fold {
-    /// The lines it hides, none while it is revealed.
+    /// The lines it hides.
     pub fn hidden(&self) -> Range<usize> {
-        match self.revealed {
-            true => self.line..self.line,
-            false => self.line + 1..self.last + 1,
-        }
+        self.line + 1..self.last + 1
     }
 }
 
@@ -679,30 +674,45 @@ impl Core {
     }
 
     fn folds_in(&self, document: &dyn DocumentRead, lines: &Lines) -> Vec<Fold> {
-        let within = |fold: Range<usize>, position: Position| {
-            fold.contains(&lines.line_of(position.resolve(document)))
-        };
         let mut folds: Vec<Fold> = self
             .collapse_state
             .iter()
             .filter_map(|position| {
                 let line = line_at(document, lines, *position)?;
                 let last = lines.fold_end(line)?;
-                let under = line + 1..last + 1;
-                let revealed = self.cursor_positions.iter().any(|cursor| {
-                    within(under.clone(), cursor.pos.anchor)
-                        || within(under.clone(), cursor.pos.focus)
-                });
-                Some(Fold {
-                    line,
-                    last,
-                    revealed,
-                })
+                Some(Fold { line, last })
             })
             .collect();
         folds.sort_unstable_by_key(|fold| fold.line);
         folds.dedup();
         folds
+    }
+
+    /// Unfolds what a cursor was put in, as a match that was found, for it to be seen, and leaves it
+    /// so: it folds again only when asked to, as nothing shifts as the caret moves. A selection over
+    /// all that is folded, as of the whole text, leaves it folded.
+    fn open_folds_at_cursors(&mut self) {
+        if self.collapse_state.is_empty() {
+            return;
+        }
+        let lines = self.lines();
+        let Some(read) = self.document.read() else {
+            return;
+        };
+        let document = DocumentView::new(&*read);
+        let shows = |fold: &Fold| {
+            self.cursor_positions.iter().any(|cursor| {
+                let selected = resolve_selection(&document, cursor.pos);
+                let whole = selected.left <= lines.range(fold.line).end
+                    && selected.right >= lines.range(fold.last).end;
+                let ends = [selected.left, selected.right];
+                !whole && (ends.into_iter()).any(|end| fold.hidden().contains(&lines.line_of(end)))
+            })
+        };
+        let folds = self.folds_in(&document, &lines).into_iter().filter(shows);
+        let opened: Vec<usize> = folds.map(|fold| lines.start(fold.line)).collect();
+        self.collapse_state
+            .retain(|position| !opened.contains(&position.resolve(&document)));
     }
 
     pub fn normalize_cursors(&mut self) {
@@ -837,6 +847,7 @@ impl Core {
             EditorCommand::ToggleCollapseAt(position) => self.toggle_collapse_at(position),
         }
         self.normalize_cursors();
+        self.open_folds_at_cursors();
         self.forget_stale_typing();
     }
 
@@ -880,7 +891,10 @@ impl Core {
         let document = DocumentView::new(&*read);
         let stops = self.cursor_stops();
         let folds = self.folds_in(&document, &lines);
-        let mut opened = Vec::new();
+        let shown = Shown {
+            lines: &lines,
+            folds: &folds,
+        };
         for cursor in &mut self.cursor_positions {
             let current = resolve_selection(&document, cursor.pos);
             // Home and End leave where the selection's moving end is.
@@ -897,15 +911,6 @@ impl Core {
                 continue;
             }
             let focus = cursor.pos.focus.resolve(&document);
-            if direction == LRDirection::Right
-                && stop != CursorLeftRightStop::Document
-                && let Some(fold) = folds
-                    .iter()
-                    .find(|fold| !fold.revealed && lines.range(fold.line).end == focus)
-            {
-                opened.push(lines.start(fold.line));
-                continue;
-            }
             let moved = match stop == CursorLeftRightStop::Line
                 && at_line_edge(document.bytes(), focus, direction)
             {
@@ -920,6 +925,7 @@ impl Core {
                     stops,
                 ),
             };
+            let moved = shown.past_hidden(moved, direction, mode);
             *cursor = match mode {
                 MoveMode::Move => CursorPosition::at(Position::at(&document, moved)),
                 MoveMode::Select => CursorPosition {
@@ -928,8 +934,6 @@ impl Core {
                 },
             };
         }
-        self.collapse_state
-            .retain(|position| !opened.contains(&position.resolve(&document)));
     }
 
     fn delete(&mut self, direction: LRDirection, stop: CursorLeftRightStop) {
@@ -1650,6 +1654,19 @@ impl Core {
             .map(|start| Position::at(&document, start))
             .collect::<Vec<_>>();
         self.collapse_state.extend(additions);
+        // What of a selection is folded away ends where it folds.
+        let folds = self.folds_in(&document, &lines);
+        let shown = Shown {
+            lines: &lines,
+            folds: &folds,
+        };
+        for cursor in &mut self.cursor_positions {
+            for end in [&mut cursor.pos.anchor, &mut cursor.pos.focus] {
+                if let Some(fold) = shown.hiding(end.resolve(&document)) {
+                    *end = Position::at(&document, lines.range(fold.line).end);
+                }
+            }
+        }
     }
 
     fn uncollapse(&mut self) {
@@ -2254,6 +2271,20 @@ impl Shown<'_> {
         }
         let line = self.lines.line_of(byte);
         self.folds.iter().find(|fold| fold.hidden().contains(&line))
+    }
+
+    /// Where a caret that moves along the text to `byte` stops: past the lines that are folded away,
+    /// which a selection takes whole.
+    fn past_hidden(&self, byte: usize, direction: LRDirection, mode: MoveMode) -> usize {
+        let Some(fold) = self.hiding(byte) else {
+            return byte;
+        };
+        let after = fold.last + 1;
+        match (direction, mode) {
+            (LRDirection::Right, _) if after < self.lines.count() => self.lines.start(after),
+            (LRDirection::Right, MoveMode::Select) => self.lines.range(fold.last).end,
+            _ => self.lines.range(fold.line).end,
+        }
     }
 }
 
