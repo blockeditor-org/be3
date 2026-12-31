@@ -475,8 +475,9 @@ impl Editor {
         self.host().command(block, BlockCommand::Share);
     }
 
-    /// Whether the editor offers sharing at all (`opening.offers-share`): Share, and the access
-    /// a block is viewed at. False for a local account, which has no server to share through.
+    /// Whether the account has a server to share through (`opening.offers-share`), which a local
+    /// account has not: it is shown no access a block is viewed at and nothing shared with it, and
+    /// Share says that it needs an account.
     /// Whether a block may be shared is its access, apart from this (projects/be3/guides/apps/host_services.md,
     /// "Offered and permitted").
     pub fn offers_share(&self) -> bool {

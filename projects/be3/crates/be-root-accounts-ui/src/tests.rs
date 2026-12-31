@@ -48,7 +48,11 @@ fn paintings_of(name: &str, build: impl Fn() -> NodeId + Clone + 'static) {
                     </beui::styled::Root>
                 }
             });
-            painted(&format!("{name}_{room}_{look}"), document, vec2(width, height));
+            painted(
+                &format!("{name}_{room}_{look}"),
+                document,
+                vec2(width, height),
+            );
         }
     }
 }

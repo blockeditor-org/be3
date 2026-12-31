@@ -1,6 +1,5 @@
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::Container;
 use beui::{Align, Align2, Direction, NodeId, Vec2};
 
 const WIDTH: Size = Size::Custom(460.0);
@@ -86,12 +85,18 @@ pub fn StepPage(
                                                         <Text style=TextStyle::TITLE>{title}</Text>
                                                     </ListItem>
                                                 </List>
-                                                <Show value={move || !description.with(String::is_empty)}>
-                                                    <Text color=TextColor::Muted>{description}</Text>
+                                                <Show
+                                                    value={move || !description.with(String::is_empty)}
+                                                >
+                                                    <Text color=TextColor::Muted>
+                                                        {description}
+                                                    </Text>
                                                 </Show>
                                             </List>
                                             {content.call()}
-                                            <Show value={move || acts && !small.get()}>{actions.call()}</Show>
+                                            <Show value={move || acts && !small.get()}>
+                                                {actions.call()}
+                                            </Show>
                                         </List>
                                     </Container>
                                 </Frame>

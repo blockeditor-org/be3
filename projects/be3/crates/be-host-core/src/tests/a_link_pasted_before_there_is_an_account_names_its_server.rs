@@ -10,9 +10,8 @@ use super::*;
 fn a_link_pasted_before_there_is_an_account_names_its_server() {
     let store = AccountStore::open(":memory:").expect("the accounts open");
     let mut stack = StackState::open(store, false).expect("the stack's state opens");
-    let link = |of: fn(&str, &InviteCode) -> String| {
-        of("https://one.test", &InviteCode::generate())
-    };
+    let link =
+        |of: fn(&str, &InviteCode) -> String| of("https://one.test", &InviteCode::generate());
     let server = |stack: &StackState| stack.waiting_link().map(|link| link.server);
     let named = Some(Some("https://one.test".to_owned()));
 
@@ -27,7 +26,11 @@ fn a_link_pasted_before_there_is_an_account_names_its_server() {
     }
     assert!(stack.joining.is_none(), "the contact link took its place");
 
-    for none in ["https://one.test/#files", "hello", "https://one.test/#share/x"] {
+    for none in [
+        "https://one.test/#files",
+        "hello",
+        "https://one.test/#share/x",
+    ] {
         stack.open_link(none);
         assert!(stack.link_error.is_some(), "{none}");
     }

@@ -11,7 +11,6 @@ Depends on: none at the plan level; see each step.
   a sheet from the bottom, a mouse's as a popover or a centred dialog
   (projects/be3/decisions/beui_anchored_popups_sheet_on_finger_touch.md).
 - New, Search, Move, Rename and a block's menu are each one component, wherever they open from.
-- The first launch goes from a welcome page to an empty "My files" without passing a page of accounts or organizations.
 
 Not part of it: moving a local account's files into an account on a server, and the contents of documents.
 
@@ -94,27 +93,6 @@ block its whole menu, which is how a row without a button for its menu is reache
 - Move, delete and rename say what they did with Undo beside it, and Undo stays in a folder's bar on a phone.
 - E-paper: nothing behind a panel is darkened, and kinds have no colour.
 
-## First launch
-
-1. Welcome: use on this device, sign in or create an account, open a link. It shows while there is no account; with
-   several, the list of accounts stays. In a browser the first says in a line that the files stay
-   in it and that clearing the site's data deletes them. No name is asked for a local account.
-   Making a local account there is what asks the browser to keep the site's data, and nothing else does by itself:
-   what an account on a server has comes back from it. For such an account a row in Settings, shown in a browser alone,
-   asks for it, and says whether the browser agreed.
-2. The gateway's token, only for a server that asks for one, the default one too, before the sign-in.
-3. Sign in: the short address and the code, each with Copy, a QR code of the whole link except on a narrow dock, Open
-   browser, Use another server. It polls and goes on by itself, and checks as the app is returned to. Denied, ended
-   and refused say so and offer to start again.
-4. The page after it names the account's email, as a stranger could approve the code with an account of theirs.
-5. A new account: its recovery words, which can be selected and copied, then three of them asked for, naming a wrong
-   one. An account with a key: another device's code, asked for by a button, or the words.
-6. "My files", empty. The account's only organization opens by itself.
-
-An invite, a share link and a contact link are all taken by "Open a link"; the server comes from the link, and one that
-needs an account leads to signing in and is opened after it. Sharing on a local account says that it needs an account.
-The portal's warnings and its fresh sign-in stay.
-
 ## Steps
 
 1. **The dock's first page stands beside.** Layout above, with today's files as Home and today's folder pages above it.
@@ -124,7 +102,6 @@ The portal's warnings and its fresh sign-in stay.
    in the tab). Depends on: step 1.
 4. **New and Search**, with the picker's uses. Depends on: step 2.
 5. **Move, Rename, the block's menu, the selection's bar, Undo in toasts.** Depends on: step 3.
-6. **First launch.** Depends on: none until its last page.
 
 The light theme, which kinds' colours were not made for, is looked at with each step: a kind's icon keeps 3:1.
 Each step updates the decisions it changes (`file_tree_arrangements_live_in_the_view.md`: View is on the page itself)
