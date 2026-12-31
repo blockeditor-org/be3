@@ -3,6 +3,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use beui_components_unstyled::actions::{Action, MenuNode};
+use beui_components_unstyled::provide_covers;
 use beui_dock_state::{DockAlign, DockBarPlacement, DockEdge, LeafId, TabId};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -15,6 +16,7 @@ use crate::link::{DockBarMove, DockDragStage, DockHosted, DockRequest};
 pub trait DockTabDriver {
     fn shown(&self, tab: TabId) -> bool;
     fn handle(&self, tab: TabId) -> Option<NodeId>;
+    fn covers(&self, tab: TabId) -> Vec<Rect>;
     fn fullscreen(&self, tab: TabId) -> bool;
     fn enter_fullscreen(&self, tab: TabId);
     fn leave_fullscreen(&self, tab: TabId);
@@ -109,8 +111,22 @@ impl DockTabControl {
         }
     }
 
+    /// Has what is built from here on be in the tab: `use_dock_tab` answers it, and a `PanZoom`
+    /// fits its world in what the dock's bars leave clear.
+    pub fn provide(self) {
+        provide_context(self);
+        provide_covers(create_memo(move || self.covers()));
+    }
+
     pub fn tab(&self) -> TabId {
         self.tab
+    }
+
+    /// What lies over the tab, its bars and those of what holds it, in the points of its body.
+    fn covers(&self) -> Vec<Rect> {
+        self.read_hosted(|hosted| hosted.covers_of(self.tab))
+            .or_else(|| Some(self.driver()?.covers(self.tab)))
+            .unwrap_or_default()
     }
 
     pub fn handle(&self) -> Option<NodeId> {

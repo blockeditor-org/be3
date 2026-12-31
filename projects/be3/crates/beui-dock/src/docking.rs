@@ -1801,7 +1801,7 @@ fn place_foreign(
     let registry = Rc::clone(registry);
     let placed = scope.run(|| {
         if let Some(control) = control {
-            provide_context(control);
+            control.provide();
         }
         if let Some(bar) = bar {
             provide_context(bar);

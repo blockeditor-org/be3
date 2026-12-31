@@ -87,7 +87,7 @@ pub use back_slide::{BackSlide, BackSlideApi, Beside, MovesTo, PageMove, Unpress
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use be_lib_rank::rank;
 pub use beui_view::drag::DragPoint;
-pub use bleed::Bleed;
+pub use bleed::{Bleed, provide_covers};
 pub use button::{Button, ButtonApi, ButtonHandle, Opens};
 pub use calendar::{
     Calendar, CalendarCell, CalendarCellHandle, CalendarGrid, CalendarHandle, CalendarMode,
@@ -160,9 +160,7 @@ pub use number_input::{
     NumberInputScrubberHandle,
 };
 pub use on_paste::OnPaste;
-pub use pan_zoom::{
-    Camera, MAX_SCALE, MIN_SCALE, PanZoom, PanZoomView, ZOOM_STEP,
-};
+pub use pan_zoom::{Camera, MAX_SCALE, MIN_SCALE, PanZoom, PanZoomView, ZOOM_STEP};
 pub use parting::{Parting, PartingEntry, PartingGap};
 pub use pointer_lock::{PointerLock, PointerLockHandle};
 pub use pointer_over::PointerOver;
