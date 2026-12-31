@@ -652,7 +652,7 @@ impl Workspace {
     ) -> TabId {
         let pages = untrack(|| self.layout().pages(&beside));
         if pages.contains(&MY_FILES_TAB) && Some(item.id) == untrack(|| self.my_files()) {
-            self.layout().open_from(&MY_FILES_TAB, &files.tab);
+            self.layout().open(&MY_FILES_TAB);
             return MY_FILES_TAB;
         }
         let over = pages.last().copied().unwrap_or(beside);

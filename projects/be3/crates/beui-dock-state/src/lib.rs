@@ -233,7 +233,8 @@ impl SplitSize {
         }
     }
 
-    pub fn first_length(self, available: f32) -> f32 {
+    /// `second` is what the second part keeps at least.
+    fn first_length(self, available: f32, second: f32) -> f32 {
         let available = available.max(0.0);
         let wanted = match self {
             SplitSize::Fraction(fraction) => {
@@ -243,11 +244,12 @@ impl SplitSize {
             SplitSize::Second(points) => available - points,
         };
         let least = MIN_PANE_LENGTH.min(available / 2.0);
-        wanted.clamp(least, available - least).round()
+        let most = (available - second).max(least);
+        wanted.clamp(least, most.min(available - least)).round()
     }
 
-    pub fn shown(self, available: f32) -> Self {
-        let first = self.first_length(available);
+    fn shown(self, available: f32, second: f32) -> Self {
+        let first = self.first_length(available, second);
         match self {
             SplitSize::Fraction(fraction) => {
                 SplitSize::Fraction(shown_fraction(fraction, available))
@@ -272,6 +274,8 @@ impl SplitSize {
 /// Each side of a split keeps at least this where there is room, so a layout made on a wide screen
 /// stays usable on a phone.
 pub const MIN_PANE_LENGTH: f32 = 120.0;
+/// What the panes that a first page stands beside (`DockSpecPane::first_page_of`) keep at least.
+pub const MIN_BESIDE_LENGTH: f32 = 640.0;
 /// A floating window is framed at least this wide whatever its tab asks for, so a tiny program's
 /// window is wide enough for its bar.
 pub const MIN_WINDOW_SIZE: Vec2 = Vec2::new(200.0, 140.0);
@@ -1447,19 +1451,23 @@ impl DockState {
         let opened_in = next.locate(entry).map(|(leaf, _)| leaf);
         let area = opened_in.and_then(|leaf| self.area_beside(leaf, target));
         next.take(entry);
-        if let Some(leaf) = opened_in.and_then(|leaf| next.leaf(leaf)) {
-            let tabs = leaf.entries.iter().map(|entry| next.entry_tabs(*entry));
-            let tabs: Vec<_> = tabs.collect();
-            let mut recent = self.recent.iter();
-            let shown = recent.find_map(|tab| tabs.iter().position(|tabs| tabs.contains(tab)));
-            let id = leaf.id;
-            if let (Some(shown), Some(leaf)) = (shown, next.leaf_mut(id)) {
-                leaf.active = shown;
-            }
+        if let Some(leaf) = opened_in {
+            next.show_last_of(leaf, &self.recent);
         }
         if next.admits(entry, target) {
             next.drop_from(entry, target, area);
             *self = next;
+        }
+    }
+
+    /// Has `leaf` show the first of `recent` that is in it, if any is.
+    fn show_last_of(&mut self, leaf: LeafId, recent: &[TabId]) {
+        let tabs = self.entries(leaf).into_iter();
+        let tabs: Vec<_> = tabs.map(|entry| self.entry_tabs(entry)).collect();
+        let mut recent = recent.iter();
+        let shown = recent.find_map(|tab| tabs.iter().position(|tabs| tabs.contains(tab)));
+        if let (Some(shown), Some(leaf)) = (shown, self.leaf_mut(leaf)) {
+            leaf.active = shown;
         }
     }
 
@@ -2244,19 +2252,16 @@ impl DockState {
         self.lives_in(entry, group)
     }
 
-    /// Whether `lock` is of a part for the tabs that open: its pane stays without any, or holds one
-    /// whose first page stands beside it.
+    /// Whether `lock` is of a part whose pane stays without tabs, for those that open.
     fn opens_tabs(&self, lock: &DockLock) -> bool {
         let DockLock::Area(area) = lock else {
             return false;
         };
         let mut panes = Vec::new();
         self.roots().for_each(|root| root.walk(&mut panes));
-        let first_pages = panes.iter().filter_map(|leaf| leaf.first_page_of);
-        let beside: Vec<LeafId> = first_pages.filter_map(|of| Some(self.find(of)?.leaf)).collect();
-        panes.iter().any(|leaf| {
-            (leaf.keep || beside.contains(&leaf.id)) && leaf.area.as_ref() == Some(area)
-        })
+        panes
+            .iter()
+            .any(|leaf| leaf.keep && leaf.area.as_ref() == Some(area))
     }
 
     /// Whether `target` puts a pane beside an editor's stage, which shows no bar to unlock it by and
@@ -2456,6 +2461,8 @@ pub enum DockShape {
         id: SplitId,
         direction: Direction,
         size: SplitSize,
+        /// What the second part keeps at least.
+        least: f32,
         first: Box<DockShape>,
         second: Box<DockShape>,
     },
@@ -2470,6 +2477,7 @@ impl DockShape {
                 id,
                 direction,
                 size,
+                least,
                 first,
                 second,
             } => match (first.without(leaf), second.without(leaf)) {
@@ -2477,6 +2485,7 @@ impl DockShape {
                     id,
                     direction,
                     size,
+                    least,
                     first: Box::new(first),
                     second: Box::new(second),
                 }),
@@ -2492,6 +2501,10 @@ impl DockShape {
                 id: split.id,
                 direction: split.direction,
                 size: split.size,
+                least: match &*split.first {
+                    Node::Leaf(first) if first.first_page_of.is_some() => MIN_BESIDE_LENGTH,
+                    _ => MIN_PANE_LENGTH,
+                },
                 first: Box::new(Self::of(&split.first)),
                 second: Box::new(Self::of(&split.second)),
             },
@@ -2564,18 +2577,19 @@ impl DockShape {
                 id,
                 direction,
                 size,
+                least,
                 first,
                 second,
             } => {
                 let available = (direction.main(area.size()) - thickness).max(0.0);
                 let (first_area, handle, second_area) =
-                    divide(area, *direction, size.first_length(available), thickness);
+                    divide(area, *direction, size.first_length(available, *least), thickness);
                 out.splitters.push(DockSplitter {
                     id: *id,
                     direction: *direction,
                     handle,
                     area,
-                    size: size.shown(available),
+                    size: size.shown(available, *least),
                 });
                 first.place(first_area, thickness, out);
                 second.place(second_area, thickness, out);

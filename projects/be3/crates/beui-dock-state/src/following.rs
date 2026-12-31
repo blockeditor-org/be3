@@ -112,14 +112,7 @@ impl DockState {
             if !closed || shown(self, pane).is_none_or(|tab| !held.contains(tab)) {
                 continue;
             }
-            let entries = self.entries(pane);
-            let before = recent.iter().find_map(|tab| {
-                let holds = |entry: &Entry| self.entry_tabs(*entry).contains(tab);
-                entries.iter().position(holds)
-            });
-            if let (Some(index), Some(pane)) = (before, self.leaf_mut(pane)) {
-                pane.active = index;
-            }
+            self.show_last_of(pane, &recent);
         }
     }
 

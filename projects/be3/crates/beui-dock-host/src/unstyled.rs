@@ -595,7 +595,7 @@ struct State {
     names: Memo<Vec<String>>,
     works: Signal<HashMap<usize, Rect>>,
     /// The trees with no room for a pane beside the others.
-    cramped: Signal<Vec<Tree>>,
+    cramped: Signal<HashSet<Tree>>,
     /// How wide a tree has that room from.
     beside_from: f32,
     over: RenderFn<NodeId, NodeId>,
@@ -2582,7 +2582,7 @@ pub(crate) struct DockConfig {
     pub(crate) area: Signal<Rect>,
     pub(crate) displays: Signal<Vec<DockDisplay>>,
     pub(crate) works: Signal<HashMap<usize, Rect>>,
-    pub(crate) cramped: Signal<Vec<Tree>>,
+    pub(crate) cramped: Signal<HashSet<Tree>>,
     pub(crate) areas: Memo<Vec<DockArea>>,
     pub(crate) holding_page: Signal<bool>,
     pub(crate) left_behind: Signal<Vec<TabId>>,
@@ -4049,8 +4049,9 @@ fn DockTreeView(dock: State, tree: Tree) -> NodeId {
     let staged = create_memo(move || {
         mode.get() != DockMode::Tiled && state.with(|state| state.stage_of(tree).is_some())
     });
-    let (within, size) = (NodeRef::new(), create_signal(Vec2::ZERO));
-    let built = view! {
+    let within = NodeRef::new();
+    let beside = create_memo(move || state.with(|state| state.first_page_pane(tree).is_some()));
+    view! {
         <List @node_ref=&within spacing=0.0>
             <Show
                 value={staged}
@@ -4064,12 +4065,11 @@ fn DockTreeView(dock: State, tree: Tree) -> NodeId {
                     <DockCompactView dock tree />
                 </ListItem>
             </Show>
-            <beside::DockPaneOver dock tree within size />
+            <Show value={beside}>
+                <beside::DockPaneOver dock tree within />
+            </Show>
         </List>
-    };
-    report_size(built, size);
-    dock.follow_room(tree, size);
-    built
+    }
 }
 
 #[component]

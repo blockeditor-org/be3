@@ -17,6 +17,7 @@ mod a_document_put_on_a_half_shows_together_with_the_one_shown;
 mod a_document_whose_dock_is_joined_groups_as_any_other;
 mod a_document_whose_opener_was_closed_or_that_was_moved_beside_it_still_goes_back;
 mod a_drop_beside_a_tabs_only_document_splits_inside_the_tab;
+mod a_first_page_leaves_what_it_stands_beside_room_and_keeps_its_width;
 mod a_first_page_is_the_bottom_of_its_tab_only_where_one_tab_shows_at_a_time;
 mod a_fixed_half_keeps_its_width_when_the_dock_resizes;
 mod a_fullscreen_tab_closed_and_opened_again_comes_back_in_its_pane;
@@ -262,13 +263,17 @@ fn first_page_beside(tabs: &[u64], pages: &[(u64, u64)]) -> DockSpec {
     if let DockSpecNode::Pane(pane) = &mut beside {
         pane.first_page_of = Some(TabId::new(2));
     }
+    let mut editors = locked("editors", tabs);
+    if let DockSpecNode::Pane(pane) = &mut editors {
+        pane.keep = true;
+    }
     DockSpec {
         main: Some(sized(
             "workspace",
             Direction::Horizontal,
             SplitSize::First(260.0),
             beside,
-            locked("editors", tabs),
+            editors,
         )),
         ..laid_over(&[], pages)
     }

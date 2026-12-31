@@ -1,5 +1,7 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{ChildMode, OpenRequest, ShellRequest, ShowRequest};
+use be_sdk_beui::{
+    ChildMode, OpenRequest, Preferences, ShellRequest, ShowRequest, ThemeKind,
+};
 
 use super::*;
 
@@ -73,6 +75,20 @@ fn the_files_stand_beside_the_tabs_or_behind_a_button_or_beneath_my_files_by_the
     fixture.test.settle();
     assert_eq!(shown(&fixture), [(files, home), (mine, page)]);
     fixture.test.snapshot("the_files_laid_over_a_page");
+    for (name, theme) in [
+        ("in_a_light_theme", ThemeKind::Light),
+        ("on_e_paper", ThemeKind::EPaper),
+    ] {
+        fixture.test.set_preferences(Preferences {
+            theme,
+            ..Preferences::default()
+        });
+        fixture.test.settle();
+        fixture
+            .test
+            .snapshot(&format!("the_files_laid_over_a_page_{name}"));
+    }
+    fixture.test.set_preferences(Preferences::default());
 
     let folder = FolderContent::CONTENT_TYPE;
     goes_into(&mut fixture, places.work, folder, Some(home));
@@ -99,6 +115,36 @@ fn the_files_stand_beside_the_tabs_or_behind_a_button_or_beneath_my_files_by_the
     fixture.settle();
     fixture.test.settle();
     assert_eq!(shown(&fixture), [(files, home)]);
+
+    // From a page over it, it is gone back to.
+    goes_into(&mut fixture, places.work, folder, Some(home));
+    let there = shown(&fixture);
+    goes_into(
+        &mut fixture,
+        mine,
+        WorkspaceContent::CONTENT_TYPE,
+        Some(there[0].1),
+    );
+    assert_eq!(shown(&fixture), [(mine, page)]);
+    fixture.test.back();
+    fixture.settle();
+    fixture.test.settle();
+    assert_eq!(shown(&fixture), [(files, home)]);
+
+    // From a document, that is what Back shows.
+    goes_into(&mut fixture, places.minutes, SHOWN_TYPE, Some(home));
+    let document = shown(&fixture);
+    goes_into(
+        &mut fixture,
+        mine,
+        WorkspaceContent::CONTENT_TYPE,
+        Some(document[0].1),
+    );
+    assert_eq!(shown(&fixture), [(mine, page)]);
+    fixture.test.back();
+    fixture.settle();
+    fixture.test.settle();
+    assert_eq!(shown(&fixture), document);
     sized(&mut fixture, wide);
-    assert_eq!(shown(&fixture), [(files, home), (mine, page)]);
+    assert_eq!(shown(&fixture), [(files, home), document[0]]);
 }

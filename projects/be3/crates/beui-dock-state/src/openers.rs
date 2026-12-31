@@ -79,6 +79,13 @@ impl DockState {
         }
         let page = self.page_beside(tab, from);
         if self.leads_back(from, page) {
+            // One nobody opened would show its first page rather than itself (`stacked_as`).
+            if let Some(from) = self.first_page_beneath(tab)
+                && self.opened_from(tab).next().is_none()
+            {
+                let going_back = DockGoingBack::Stays;
+                self.openers.insert(page, DockOpener { from, going_back });
+            }
             return;
         }
         let together = self.tab_of(tab) == self.tab_of(from);

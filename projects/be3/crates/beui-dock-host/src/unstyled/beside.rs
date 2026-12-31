@@ -17,7 +17,7 @@ pub struct DockBesideHandle {
 
 /// The panes left out of `state`'s trees for want of room, those of `cramped`, but the one laid over
 /// the page.
-pub(super) fn left_out(state: &DockState, cramped: &[Tree]) -> Vec<LeafId> {
+pub(super) fn left_out(state: &DockState, cramped: &HashSet<Tree>) -> Vec<LeafId> {
     let panes = cramped.iter().filter_map(|tree| {
         let pane = state.first_page_pane(*tree)?;
         (state.focused_leaf() != Some(pane)).then_some(pane)
@@ -26,7 +26,7 @@ pub(super) fn left_out(state: &DockState, cramped: &[Tree]) -> Vec<LeafId> {
 }
 
 /// The tabs `state` shows as `mode` with the trees `cramped`.
-pub(super) fn shown_tabs(state: &DockState, mode: DockMode, cramped: &[Tree]) -> Vec<TabId> {
+pub(super) fn shown_tabs(state: &DockState, mode: DockMode, cramped: &HashSet<Tree>) -> Vec<TabId> {
     let left_out = left_out(state, cramped);
     let mut shown = state.shown_tabs(mode);
     shown.retain(|tab| {
@@ -45,7 +45,7 @@ impl State {
 
     /// Follows whether `tree`, drawn as wide as `size`, has room for a pane beside the others, and has
     /// the keyboard and the focus go from that to the page as it has no more.
-    pub(super) fn follow_room(&self, tree: Tree, size: Signal<Vec2>) {
+    fn follow_room(&self, tree: Tree, size: Signal<Vec2>) {
         let dock = *self;
         let cramped = create_memo(move || {
             let width = size.get().x;
@@ -55,18 +55,17 @@ impl State {
             let cramped = cramped.get();
             if cramped {
                 untrack(|| dock.leave_pane_over(tree));
-                dock.cramped.update(|trees| trees.push(tree));
+                dock.cramped.update(|trees| trees.insert(tree));
             } else if dock
                 .cramped
                 .with_untracked(|trees| trees.contains(&tree))
             {
-                dock.cramped
-                    .update(|trees| trees.retain(|held| *held != tree));
+                dock.cramped.update(|trees| trees.remove(&tree));
             }
         });
         on_cleanup(move || {
             if dock.cramped.is_alive() {
-                dock.cramped.update(|trees| trees.retain(|held| *held != tree));
+                dock.cramped.update(|trees| trees.remove(&tree));
             }
         });
     }
@@ -116,16 +115,22 @@ impl State {
     }
 }
 
-/// The pane `tree` has no room for beside its others, laid over them from where `within` starts while
+/// Follows whether `tree` has room for the pane that stands beside its others. That pane, laid over them from where `within` starts while
 /// it has the focus. `CarriedOut` closes it too.
 #[component]
 pub(super) fn DockPaneOver(
     dock: State,
     tree: Tree,
     within: NodeRef,
-    size: Signal<Vec2>,
 ) -> NodeId {
     let state = dock.state;
+    let size = create_signal(Vec2::ZERO);
+    create_effect(move || {
+        if let Some(within) = within.try_get() {
+            report_size(within, size);
+        }
+    });
+    dock.follow_room(tree, size);
     let pane = create_memo(move || state.with(|state| dock.pane_over(state, tree)));
     let open = create_memo(move || {
         let pane = pane.get();
@@ -144,7 +149,10 @@ pub(super) fn DockPaneOver(
     });
     let width = create_memo(move || {
         let whole = state.with(|state| tree_shape(state, tree));
-        let layout = whole.map(|shape| dock.dragged(shape).layout(area.get(), 0.0));
+        // As wide as it stands there, which leaves some of the page to press.
+        let mut room = area.get();
+        room.max.x += MIN_BESIDE_LENGTH - MIN_PANE_LENGTH;
+        let layout = whole.map(|shape| dock.dragged(shape).layout(room, 0.0));
         let rect = layout.zip(pane.get());
         let rect = rect.and_then(|(layout, pane)| layout.leaf_rect(pane));
         rect.map_or(0.0, |rect| rect.width())

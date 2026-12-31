@@ -65,6 +65,7 @@ mod a_drop_an_app_never_answers_is_let_go_of_by_the_next_press;
 mod a_field_tapped_in_a_program_opens_the_on_screen_keyboard;
 mod a_file_chosen_once_the_picker_closed_makes_no_block_nor_does_one_of_another_kind;
 mod a_file_dropped_on_a_zoomed_canvas_lands_where_it_was_dropped;
+mod a_file_dragged_out_of_the_panel_over_a_page_closes_it_and_is_dropped_there;
 mod a_file_flicked_to_the_edge_of_a_folders_page_opens_there_and_stays_where_it_is;
 mod a_files_row_menu_escapes_the_files_where_drive_finds_it;
 mod a_fling_paints_only_the_strip_it_uncovers;
@@ -1313,7 +1314,7 @@ fn on_e_paper_in_the_orders_of(seeds: std::ops::RangeInclusive<u64>, work: fn(&m
 /// panel.
 fn work_in_a_text(host: &mut HostTest) {
     host.settles_at_once("the block picker opening", |host| {
-        files_does(host, "new");
+        open_add_to_my_files(host);
     });
     let text = kind_of_block(host, "Text");
     host.settles_at_once("a text made", |host| tap(host, &text));

@@ -186,7 +186,13 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
                                     <FilesPanel workspace files={shell.files} />
                                 </DockTab>
                             </DockPane>
-                            <DockPane id="editors" locked=true>
+                            <DockPane
+                                id="editors"
+                                locked=true
+                                empty={move || view! {
+                                    <EmptyPanel />
+                                }}
+                            >
                                 <ForEach value={block_tabs}>|tab: TabId|
                                     <WorkspaceBlockTab shell tab />
                                 </ForEach>
@@ -312,5 +318,15 @@ fn FilesPanel(workspace: Workspace, files: Signal<Option<Uuid>>) -> NodeId {
                 <PanelStatus editor state={handle.state} loading="Loading the files" />
             }
         }</ChildBlock>
+    }
+}
+
+#[component]
+fn EmptyPanel() -> NodeId {
+    view! {
+        <EmptyState
+            title="No file open"
+            message="Open or create a file from Files to get started."
+        />
     }
 }

@@ -42,7 +42,20 @@ fn nothing_is_dropped_beside_the_panes_where_a_first_page_stands() {
         "one yet to open goes among the tabs"
     );
 
-    let kept = DockState::from_spec(&state.spec());
+    let mut kept = DockState::from_spec(&state.spec());
     let main = Tree::Surface(kept.main());
     assert_eq!(kept.first_page_pane(main), Some(leaf_of(&kept, 1)));
+
+    kept.set_locked(DockLock::Area("editors".to_owned()), false);
+    for tab in [2, 3] {
+        let pos = Pos2::new(40.0, 40.0);
+        kept.drop_tab(TabId::new(tab), DockDrop::Window { pos });
+    }
+    let left = kept.tree_leaves(main).into_iter();
+    let left: Vec<_> = left.map(|leaf| kept.pane_key(leaf)).collect();
+    assert_eq!(
+        left,
+        [Some("files"), Some("editors")],
+        "the pane it stands beside stays while its tabs are elsewhere"
+    );
 }
