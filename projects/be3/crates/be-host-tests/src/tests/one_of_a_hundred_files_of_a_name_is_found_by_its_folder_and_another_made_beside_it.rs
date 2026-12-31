@@ -107,6 +107,21 @@ fn one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_besi
         go_to(&mut host, phone);
         host.type_text("text 1961");
         host.wait("ListBoxOption \"Text, My files / Years / 1961\"");
+        if phone {
+            // Every one says it, and the one chosen is one more document of the tab shown.
+            host.key("ctrl+a");
+            host.type_text("rent");
+            host.wait("ListBoxOption \"Budget, Rent\" selected");
+            host.run(&["settle"]);
+            host.snapshot("files_found_by_their_words_on_a_phone");
+            host.key("enter");
+            host.gone("#picker.search");
+            host.wait("MultilineTextInput value=\"Rent\"");
+            slide(&mut host, phone);
+            host.run(&["tap", "#dock.switch"]);
+            host.wait("This tab");
+            assert_eq!(host.count("Other tabs"), 0, "it has no tab of its own");
+        }
         host.close();
     }
     let _ = std::fs::remove_file(&file);
