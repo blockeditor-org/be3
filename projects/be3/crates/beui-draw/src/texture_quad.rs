@@ -8,6 +8,7 @@ use crate::{Draw, DrawAt};
 pub struct TextureDraw<K: 'static = ()> {
     texture: Rc<wgpu::Texture>,
     quad: Quad,
+    radius: f32,
     _kept: K,
     bound: RefCell<Option<(u64, Bound)>>,
     quads: Quads,
@@ -24,6 +25,7 @@ impl<K: 'static> TextureDraw<K> {
         Self {
             texture: texture.into(),
             quad: Quad::default(),
+            radius: 0.0,
             _kept: kept,
             bound: RefCell::new(None),
             quads: Quads::default(),
@@ -32,6 +34,12 @@ impl<K: 'static> TextureDraw<K> {
 
     pub fn with(mut self, quad: Quad) -> Self {
         self.quad = quad;
+        self
+    }
+
+    /// Rounds its corners by `radius`, in points.
+    pub fn rounded(mut self, radius: f32) -> Self {
+        self.radius = radius;
         self
     }
 }
@@ -56,6 +64,7 @@ impl<K: 'static> Draw for TextureDraw<K> {
         let quad = Quad {
             rect: at.rect,
             clip: at.clip,
+            corner_radii: [self.radius * at.pixels_per_point; 4],
             ..self.quad
         };
         self.quads.prepare(

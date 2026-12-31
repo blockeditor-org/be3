@@ -21,6 +21,6 @@ fn on_a_phone_a_block_put_in_a_text_is_there_after_a_back_right_away() {
     host.run(&["tap", "TreeItem \"above\" description=\"Text\""]);
     host.pause(600);
     host.wait("Pane \"Text\"");
-    host.wait("Pane \"Canvas\"");
+    host.wait("#text.embed.0");
     host.close();
 }
