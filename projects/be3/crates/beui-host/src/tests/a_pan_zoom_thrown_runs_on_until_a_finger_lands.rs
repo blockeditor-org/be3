@@ -12,7 +12,9 @@ fn Dragged(camera: ComponentRef<Camera>) -> NodeId {
     let drag = Drag::new()
         .on_drag(move |press: PointerPress| shown.drag(press))
         .on_drag_end(move |end: DragEnd| shown.throw(end))
-        .press(Press::new().on_press(move |press: PointerPress| shown.grab(press)));
+        .press(Press::new().on_press(move |press: PointerPress| {
+            shown.grab(press);
+        }));
     view! {
         <PanZoom camera={shown}>
             <Interactive
@@ -64,7 +66,6 @@ fn a_pan_zoom_thrown_runs_on_until_a_finger_lands() {
         "what it took hold of stays under the finger, wherever the world is seen from: {panned:?}"
     );
     harness.finger(1, TouchPhase::End, at);
-    assert!(camera.thrown());
     harness.advance(Duration::from_millis(50));
     harness.frame(Vec::new());
     let gone = panned - center();
@@ -74,7 +75,6 @@ fn a_pan_zoom_thrown_runs_on_until_a_finger_lands() {
     );
 
     harness.finger(1, TouchPhase::Start, at);
-    assert!(!camera.thrown(), "caught");
     let caught = center();
     harness.advance(Duration::from_millis(50));
     harness.frame(Vec::new());
@@ -84,10 +84,23 @@ fn a_pan_zoom_thrown_runs_on_until_a_finger_lands() {
     let at = throw(&mut harness);
     harness.finger(1, TouchPhase::End, at);
     harness.settle();
-    assert!(!camera.thrown(), "it comes to rest by itself");
+    let rested = center();
+    harness.advance(Duration::from_millis(50));
+    harness.frame(Vec::new());
+    assert_eq!(center(), rested, "it comes to rest by itself");
+
+    // A mouse that presses it as it runs stops it as a finger does.
+    let at = throw(&mut harness);
+    harness.finger(1, TouchPhase::End, at);
+    harness.click(at);
+    let caught = center();
+    harness.advance(Duration::from_millis(50));
+    harness.frame(Vec::new());
+    assert_eq!(center(), caught);
 
     let before = center();
     harness.drag(pos2(60.0, 60.0), pos2(100.0, 80.0));
-    assert!(!camera.thrown(), "a mouse leaves it where it lets go");
+    harness.advance(Duration::from_millis(50));
+    harness.frame(Vec::new());
     assert!((before - center() - vec2(40.0, 20.0)).length() < 0.01);
 }

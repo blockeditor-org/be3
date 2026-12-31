@@ -362,13 +362,18 @@ impl Camera {
         }
     }
 
-    /// Notes where in the world `press` is, for `drag` to keep under it.
-    pub fn grab(self, press: PointerPress) {
+    /// Notes where in the world `press` is, for `drag` to keep under it. It stops what runs on as
+    /// it was let go of (`throw`), and answers whether it did: such a press was at what moved, so
+    /// it picks nothing.
+    pub fn grab(self, press: PointerPress) -> bool {
+        let caught = self.thrown.get_untracked().is_some();
+        self.thrown.set(None);
         self.grabbed.set(Some(Grabbed {
             landed: press.pos,
             world: self.found(press.pos),
             dragged: false,
         }));
+        caught
     }
 
     /// Pans so that what `grab` noted is under `press`.
@@ -406,11 +411,6 @@ impl Camera {
         self.stop();
         self.thrown.set(Some((fling, velocity / speed)));
         self.frames.start();
-    }
-
-    /// Whether it runs on as it was let go of (`throw`).
-    pub fn thrown(self) -> bool {
-        self.thrown.get_untracked().is_some()
     }
 
     /// Zooms by `factor` about the middle of what is clear.
