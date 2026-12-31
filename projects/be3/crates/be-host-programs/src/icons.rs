@@ -316,9 +316,6 @@ fn fitted(decoded: image::RgbaImage, pixels: u32) -> Image {
     Image::from_rgba(width, height, decoded.into_raw())
 }
 
-/// What the bundled Inter calls its family.
-const INTER: &str = "Inter Variable";
-
 #[cfg(test)]
 pub(super) fn bundled_fonts() -> fontdb::Database {
     let mut fonts = fontdb::Database::new();
@@ -327,7 +324,16 @@ pub(super) fn bundled_fonts() -> fontdb::Database {
 }
 
 fn with_bundled(fonts: &mut fontdb::Database) {
-    fonts.load_font_data(beui_fonts::INTER_VARIABLE.to_vec());
+    // The file calls itself Inter Variable, and pictures ask for Inter.
+    let inter = fontdb::Source::Binary(Arc::new(beui_fonts::INTER_VARIABLE));
+    for id in fonts.load_font_source(inter) {
+        if let Some(mut face) = fonts.face(id).cloned() {
+            fonts.remove_face(id);
+            let name = ("Inter".to_owned(), fontdb::Language::English_UnitedStates);
+            face.families.push(name);
+            fonts.push_face_info(face);
+        }
+    }
     fonts.load_font_data(beui_fonts::HACK_REGULAR.to_vec());
     let missing = |fonts: &fontdb::Database, family: fontdb::Family| {
         let name = fonts.family_name(&family);
@@ -336,16 +342,16 @@ fn with_bundled(fonts: &mut fontdb::Database) {
             .any(|face| face.families.iter().any(|(named, _)| named == name))
     };
     if missing(fonts, fontdb::Family::Serif) {
-        fonts.set_serif_family(INTER);
+        fonts.set_serif_family("Inter");
     }
     if missing(fonts, fontdb::Family::SansSerif) {
-        fonts.set_sans_serif_family(INTER);
+        fonts.set_sans_serif_family("Inter");
     }
     if missing(fonts, fontdb::Family::Cursive) {
-        fonts.set_cursive_family(INTER);
+        fonts.set_cursive_family("Inter");
     }
     if missing(fonts, fontdb::Family::Fantasy) {
-        fonts.set_fantasy_family(INTER);
+        fonts.set_fantasy_family("Inter");
     }
     if missing(fonts, fontdb::Family::Monospace) {
         fonts.set_monospace_family("Hack");
