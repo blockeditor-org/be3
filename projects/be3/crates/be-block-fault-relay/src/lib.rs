@@ -290,9 +290,8 @@ impl Relay {
             .unwrap_or_else(PoisonError::into_inner) = rewrite;
     }
 
-    /// Loses each request a client sends that `lost` matches, so the server never answers it, while
-    /// all else goes through. The request must come within one read, with nothing else on its way.
-    /// `None` loses nothing again.
+    /// Loses each request a client sends from now on that `lost` matches, so the server never answers
+    /// it, while all else goes through. `None` loses nothing again.
     pub fn lose(&self, lost: Option<Refused>) {
         *self
             .state
@@ -432,6 +431,9 @@ async fn pump(
 ) {
     let mut buffer = vec![0u8; 64 * 1024];
     let mut frames = Requests::default();
+    // How much went on of the client's message not read whole yet: what is lost is whole, so while
+    // anything is (`Relay::lose`), a message goes on once it is.
+    let mut begun = 0;
     let holding = match heard {
         Some(_) => &link.holding_requests,
         None => &link.holding_answers,
@@ -512,7 +514,7 @@ async fn pump(
             }
             Ok(read) => read,
         };
-        let mut lost = false;
+        let mut going = Vec::new();
         let mut ahead = false;
         if let Some(state) = heard {
             if std::mem::take(
@@ -531,7 +533,25 @@ async fn pump(
                 }
             }
             state.heard.send_modify(|heard| *heard += read as u64);
-            let starts = frames.starts(&buffer[..read]);
+            let losing = state
+                .losing
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            let mut starts = Vec::new();
+            for (bytes, start) in frames.passed(&buffer[..read]) {
+                let sent = std::mem::take(&mut begun);
+                let lost = (losing.as_ref().zip(start.as_ref()))
+                    .is_some_and(|(lost, (_, method, args))| sent == 0 && lost(*method, args));
+                if !lost {
+                    going.extend_from_slice(&bytes[sent..]);
+                }
+                starts.extend(start);
+            }
+            if losing.is_none() {
+                going.extend_from_slice(&frames.unread[begun..]);
+                begun = frames.unread.len();
+            }
             if let Some((asked, answer)) = &*state
                 .answering
                 .lock()
@@ -559,7 +579,6 @@ async fn pump(
                     _ => false,
                 }
             };
-            lost = alone(&state.losing);
             ahead = alone(&state.letting_past);
             let refused = state
                 .refusing
@@ -601,9 +620,6 @@ async fn pump(
                 }
             }
         }
-        if lost {
-            continue;
-        }
         if heard.is_none() {
             // What the server answers the same requests may be read before this wakes for them.
             if frames.whole() && !send(&mut to, &mut delayed, delay, link.take_answers()).await {
@@ -625,17 +641,20 @@ async fn pump(
                 answered[at..at + to.len()].copy_from_slice(to);
             }
         }
-        if *link.stalled.borrow() {
+        if heard.is_none() {
+            going.extend_from_slice(&buffer[..read]);
+        }
+        if *link.stalled.borrow() || going.is_empty() {
             continue;
         }
         if *holding.borrow() && ahead {
-            if !send(&mut to, &mut delayed, delay, buffer[..read].to_vec()).await {
+            if !send(&mut to, &mut delayed, delay, going).await {
                 return;
             }
             continue;
         }
         if *holding.borrow() {
-            held.extend_from_slice(&buffer[..read]);
+            held.extend_from_slice(&going);
             if heard.is_none() {
                 link.held.send_modify(|held| *held += read as u64);
             }
@@ -645,7 +664,7 @@ async fn pump(
         {
             return;
         }
-        if !send(&mut to, &mut delayed, delay, buffer[..read].to_vec()).await {
+        if !send(&mut to, &mut delayed, delay, going).await {
             return;
         }
     }
@@ -700,26 +719,33 @@ pub struct Requests {
 impl Requests {
     /// The calls `bytes` complete.
     pub fn starts(&mut self, bytes: &[u8]) -> Vec<Start> {
+        let passed = self.passed(bytes).into_iter();
+        passed.filter_map(|(_, start)| start).collect()
+    }
+
+    /// The messages `bytes` complete, each whole with the call it starts, if it does.
+    fn passed(&mut self, bytes: &[u8]) -> Vec<(Vec<u8>, Option<Start>)> {
         self.unread.extend_from_slice(bytes);
+        let mut messages = Vec::new();
         if !self.upgraded {
             let Some(end) = self
                 .unread
                 .windows(4)
                 .position(|window| window == b"\r\n\r\n")
             else {
-                return Vec::new();
+                return messages;
             };
-            self.unread.drain(..end + 4);
+            messages.push((self.unread.drain(..end + 4).collect(), None));
             self.upgraded = true;
         }
-        let mut messages = Vec::new();
         while let Some((payload, length)) = frame(&self.unread) {
-            if let Ok((be_wasm_ops::FrameHead::Start { op, method, .. }, args)) =
-                be_wasm_ops::FrameHead::split(&payload)
-            {
-                messages.push((op, method, args.to_vec()));
-            }
-            self.unread.drain(..length);
+            let start = match be_wasm_ops::FrameHead::split(&payload) {
+                Ok((be_wasm_ops::FrameHead::Start { op, method, .. }, args)) => {
+                    Some((op, method, args.to_vec()))
+                }
+                _ => None,
+            };
+            messages.push((self.unread.drain(..length).collect(), start));
         }
         messages
     }
