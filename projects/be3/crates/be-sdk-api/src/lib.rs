@@ -3785,19 +3785,14 @@ pub mod blocks {
         pub page: Option<PagePlace>,
         /// It is only dragged, and the shell opens nothing yet.
         pub lifted: Option<Lifted>,
-    }
-
-    /// A block to show, asked for in `from`, a child the shell places itself,
-    /// or in what that places: a link there. None for one opened otherwise.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ShowBlock {
-        pub open: OpenRequest,
+        /// The child of the shell it is opened from, or beside: one that shows a link followed
+        /// there, itself or in what it places, as the host tells the shell. Only a shell names one
+        /// itself.
         pub from: Option<crate::ChildId>,
     }
 
     /// A block's version history, at a commit when named, asked for in `from`
-    /// as a block is (`show-block.from`).
+    /// as a block is (`open-request.from`).
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct HistoryRequest {
@@ -3810,7 +3805,7 @@ pub mod blocks {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ShowRequest {
-        Block(ShowBlock),
+        Block(OpenRequest),
         Panel(HostPanel),
         History(HistoryRequest),
     }

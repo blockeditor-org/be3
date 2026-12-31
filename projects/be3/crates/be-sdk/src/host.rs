@@ -16,7 +16,7 @@ use be_lib_geometry::{Rect, Vec2};
 use be_sdk_api::DialogAnswer;
 use be_sdk_api::FrameChrome;
 use be_sdk_api::blocks::{
-    BlockSubject, BlockValue, HistoryRequest, HostingHere, OpenRequest, ShowBlock, ShowRequest,
+    BlockSubject, BlockValue, HistoryRequest, HostingHere, OpenRequest, ShowRequest,
 };
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::shell_types::ShellMessage;
@@ -585,7 +585,7 @@ impl Host {
 
     pub fn request(&self, mut request: ShellRequest) {
         if let ShellRequest::Show(
-            ShowRequest::Block(ShowBlock {
+            ShowRequest::Block(OpenRequest {
                 from: Some(from), ..
             })
             | ShowRequest::History(HistoryRequest {
