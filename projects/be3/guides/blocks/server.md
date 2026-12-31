@@ -311,13 +311,14 @@ counts and records nothing: `Op::ReserveUploads` did before it signed.
   (`Credentials::Token`). `Op::RevokeToken` signs out and closes it
   (`Connection::closing`). Signing in through the browser follows RFC 8628's
   device flow over one-shot calls (`http::one_shot`): `POST .../call` carries a
-  greeting and one frame, `device_login` (`begin` or `poll`) or the `read` of an
+  greeting and one frame, `device_login` (`begin`, `poll` or `end`) or the `read` of an
   invitation, which a signed-in connection is refused (`Rule::OneShot`), and is
   answered and closed with no session, so nothing is held
   while a person approves it. `begin` answers a code, a secret, the poll
   interval and the lifetime; a poll sooner than the interval fails `SlowDown`
   and grows it by `SLOW_DOWN`; an approval answers each poll the same token
-  until it expires, `LIFETIME` after it was given.
+  until it expires, `LIFETIME` after it was given, and `end` lets go of the sign-in
+  with that token.
   One-shot calls are limited per address (`MAX_CALLS_PER_ADDRESS` each
   `CALLS_WINDOW`).
 - **The server's side** is a `be_wasm_ops::net::Peer` (`Side::Host`,

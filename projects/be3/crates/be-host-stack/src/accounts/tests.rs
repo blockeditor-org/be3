@@ -29,6 +29,18 @@ pub(crate) fn approve(url: &str, cookie: &str, code: &str) {
         .unwrap();
 }
 
+/// Has the accounts at `path` take no more account.
+pub(crate) fn refuse_accounts(path: &std::path::Path) {
+    rusqlite::Connection::open(path)
+        .and_then(|file| {
+            file.execute_batch(
+                "CREATE TRIGGER refused BEFORE INSERT ON saved_accounts
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END",
+            )
+        })
+        .expect("the accounts refuse");
+}
+
 /// A sign-in begun, asked about until `until`.
 fn begun(until: i64) -> Begun {
     Begun {

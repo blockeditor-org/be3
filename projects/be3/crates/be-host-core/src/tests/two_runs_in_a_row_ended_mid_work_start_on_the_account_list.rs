@@ -21,7 +21,7 @@ fn two_runs_in_a_row_ended_mid_work_start_on_the_account_list() {
     };
     let accounts = store();
     accounts
-        .save_account(&account)
+        .save_account(&account, None)
         .expect("the account is kept");
     accounts
         .set_active_account(&account)

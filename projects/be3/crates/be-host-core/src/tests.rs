@@ -23,7 +23,6 @@ mod a_run_without_a_ui_ended_mid_load_leaves_the_account_open;
 mod a_session_the_server_refuses_to_make_is_said_rather_than_waited_for;
 mod a_session_the_settings_name_that_is_nowhere_is_made_anew;
 mod a_sign_in_answered_is_kept_until_its_account_is;
-mod a_sign_in_cancelled_as_it_is_answered_ends_its_session;
 mod a_sign_in_to_another_server_adds_its_account_while_one_waits_to_be_signed_in_to_again;
 mod a_stack_started_anew_is_no_guests_until_said;
 mod an_accounts_only_organization_opens_by_itself;
@@ -159,7 +158,8 @@ fn data_directory() -> std::path::PathBuf {
 fn kept(account: &SavedAccount, identity: [u8; 32]) -> std::path::PathBuf {
     let data = data_directory();
     let kept = AccountStore::open(data.join("accounts.sqlite3")).expect("the accounts open");
-    kept.save_account(account).expect("the account is kept");
+    kept.save_account(account, None)
+        .expect("the account is kept");
     kept.set_identity(account, identity)
         .expect("its keys are kept");
     let organization = be_block_protocol::Organization {

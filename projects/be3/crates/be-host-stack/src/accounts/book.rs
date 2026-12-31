@@ -30,8 +30,8 @@ pub struct SigningIn {
     _answers: Mailbox,
     /// The page to sign in at and its code, once the server gave them (`LoginEvent::Begun`).
     pub browser: Option<BrowserLogin>,
-    /// Told once its answer is taken: dropped untold, the sign-in is cancelled.
-    taken: tokio::sync::oneshot::Sender<()>,
+    /// Dropped, the sign-in stops.
+    _asking: tokio::sync::oneshot::Sender<()>,
     check_now: tokio::sync::mpsc::UnboundedSender<()>,
     request: Request,
     /// Whether it asks for its answer. One an earlier run began (`Book::resume`) waits until its
@@ -55,9 +55,32 @@ pub struct Request {
     pub authorization: Option<String>,
     /// The account signed in to again, by its key (`account_key`): none for one to add.
     pub again: Option<String>,
+    /// The browser sign-in its server began.
+    begun: Option<be_block_protocol::BrowserLogin>,
 }
 
 impl Request {
+    /// Has the server let go of the browser sign-in it began, whose account this device does not
+    /// have, with the session it may have answered it, without waiting for it.
+    pub fn let_go(&self) {
+        let Some(begun) = self.begun.clone() else {
+            return;
+        };
+        let (url, authorization) = (self.url.clone(), self.authorization.clone());
+        crate::spawn_request(async move {
+            let step = be_block_protocol::DeviceLoginStep::End {
+                code: begun.code,
+                secret: begun.secret,
+            };
+            let ended = be_block_client::call_once(&url, authorization.as_deref(), |peer| {
+                be_block_protocol::server::client::device_login(peer, step)
+            });
+            if let Err(error) = ended.await {
+                eprintln!("be-host: a sign-in could not be ended at its server: {error}");
+            }
+        });
+    }
+
     /// The page to sign in at with `code`.
     fn page(&self, code: &str) -> BrowserLogin {
         let page = super::default_server()
@@ -137,7 +160,7 @@ impl Book {
             .secret()
             .to_bytes();
         let kept = store
-            .save_account(&saved)
+            .save_account(&saved, None)
             .and_then(|()| store.set_identity(&saved, identity));
         if let Err(error) = kept {
             self.not_kept(None, &error);
@@ -194,6 +217,7 @@ impl Book {
                 url,
                 authorization,
                 again,
+                begun: None,
             },
             token,
             None,
@@ -218,20 +242,22 @@ impl Book {
             self.keep_sign_in(store, None);
             return kept.link;
         }
+        let login = be_block_protocol::BrowserLogin {
+            code: kept.code,
+            secret: be_block_protocol::Secret(kept.secret),
+            interval: kept.interval,
+            expires: 0,
+        };
         let request = Request {
             server: ServerLocation::Remote(kept.url.clone()),
             url: kept.url,
             authorization: kept.authorization,
             again: None,
+            begun: Some(login.clone()),
         };
-        let page = request.page(&kept.code);
+        let page = request.page(&login.code);
         let begun = Begun {
-            login: be_block_protocol::BrowserLogin {
-                code: kept.code,
-                secret: be_block_protocol::Secret(kept.secret),
-                interval: kept.interval,
-                expires: 0,
-            },
+            login,
             until: kept.until,
         };
         self.ask(request, None, Some(begun), answers);
@@ -269,39 +295,31 @@ impl Book {
     ) {
         let requested = request.url.clone();
         let gateway = request.authorization.clone();
-        let (taken, ended) = tokio::sync::oneshot::channel::<()>();
-        let taking = ended.map(|taken| taken.is_ok()).shared();
+        let (asking, stopped) = tokio::sync::oneshot::channel();
         let (check_now, checks) = tokio::sync::mpsc::unbounded_channel();
         crate::spawn_request(async move {
             let notify = post.clone();
             let result = match token {
-                Some(token) => super::token_login(requested.clone(), token).await,
+                Some(token) => super::token_login(requested, token).await,
                 None => {
                     super::browser_login(
-                        requested.clone(),
+                        requested,
                         gateway,
                         begun,
                         move |begun| notify.send(LoginEvent::Begun(begun)),
                         checks,
-                        taking.clone().map(drop).boxed(),
+                        stopped.map(drop).boxed(),
                     )
                     .await
                 }
             };
-            let token = result.as_ref().ok().map(|session| session.token.clone());
             post.send(LoginEvent::Finished(result));
-            // Cancelled as its answer was on its way: nobody has the session.
-            if let Some(token) = token
-                && !taking.await
-            {
-                super::let_go(requested, token);
-            }
         });
         self.sign_in_failed = None;
         self.signing_in = Some(SigningIn {
             _answers: mailbox,
             browser: None,
-            taken,
+            _asking: asking,
             check_now,
             request,
             shown: true,
@@ -318,10 +336,11 @@ impl Book {
         }
     }
 
-    /// Stops the sign-in in flight, if one is.
+    /// Stops the sign-in in flight, if one is, at its server too.
     pub fn cancel_sign_in(&mut self, store: &AccountStore) {
         self.sign_in_failed = None;
-        if self.signing_in.take().is_some() {
+        if let Some(signing_in) = self.signing_in.take() {
+            signing_in.request.let_go();
             self.sign_in_ended(store, None);
         }
     }
@@ -356,8 +375,9 @@ impl Book {
         match event {
             LoginEvent::Begun(begun) => {
                 let signing_in = self.signing_in.as_mut()?;
-                let request = signing_in.request.clone();
                 let Begun { login, until } = begun;
+                signing_in.request.begun = Some(login.clone());
+                let request = signing_in.request.clone();
                 let browser = request.page(&login.code);
                 signing_in.browser = Some(browser.clone());
                 self.keep_sign_in(
@@ -376,7 +396,6 @@ impl Book {
             }
             LoginEvent::Finished(result) => {
                 let signing_in = self.signing_in.take()?;
-                let _ = signing_in.taken.send(());
                 Some(Answered::Finished(result, signing_in.request))
             }
         }
@@ -384,7 +403,7 @@ impl Book {
 
     /// Keeps the account `session` signed in to at the server `request` asked, with the last
     /// organization it opened if the device kept it before: the account to switch to, or none
-    /// once it says why not (`sign_in_failed`) and lets go of the session.
+    /// once it says why not (`sign_in_failed`) and lets go of the sign-in.
     pub fn keep(
         &mut self,
         store: &AccountStore,
@@ -403,13 +422,10 @@ impl Book {
                 .find(|account| account.server == request.server && account.id == session.account)
                 .and_then(|account| account.last_organization_id),
         };
-        let kept = (request.authorization.as_deref())
-            .map_or(Ok(()), |token| store.set_gateway(&request.server, token))
-            .and_then(|()| store.save_account(&saved));
-        if let Err(error) = kept {
-            super::let_go(request.url.clone(), saved.token);
+        if let Err(error) = store.save_account(&saved, request.authorization.as_deref()) {
             self.keep_sign_in(store, None);
             self.not_kept(Some(request.url.clone()), &error);
+            request.let_go();
             return None;
         }
         store.authorize_gateways();
