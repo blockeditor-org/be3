@@ -28,4 +28,14 @@ fn tab_takes_an_item_deeper_with_what_is_under_it() {
         "- a\n  ```\n    code\n  ```\n",
         "in a line under a marker it is that line's"
     );
+    for (text, made) in [
+        ("- a\n  1. b\n  2. c\n", "- a\n1. b\n   1. c\n"),
+        (
+            "9. a\n   1. b\n   2. c\n      - d\n",
+            "9. a\n10. b\n    1. c\n       - d\n",
+        ),
+    ] {
+        let at = text.find('b').unwrap();
+        assert_eq!(tabbed(text, at, left), made, "c is under b's words");
+    }
 }
