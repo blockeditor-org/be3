@@ -24,7 +24,11 @@
       "hold": null,
       "stage": "working",
       "since": 1798755707,
-      "review": null,
+      "review": {
+        "commit": "43099ade174acd93be0511d94119ba6f2957a99d",
+        "passed": false,
+        "notes": "Reviewed 43099ade by reading; nothing was built or run. The approach is right and does what the task asks (limit counted from the last test that ended, running or last-ended tests named, one limit, no new option, tests without long sleeps). Two things must be fixed:\n\n1. projects/be3/guides/testing_a_gui.md, 6 (line 533, and \"stopped for passing SECONDS\" at line 538): still says a stress run is stopped \"once it takes more than SECONDS (300)\". That is now wrong, notably for `stress --group`, whose run is many tests one after another. Say that it is stopped once no test of it ended for SECONDS. The comment at projects/be3/crates/be-tool-local/src/stress.rs:539 (\"stopped for passing its limit\") is the same wording.\n\n2. projects/monorepo/crates/be-tool-run-test/src/lib.rs, end of run_command: `reader.join()` has no bound. process::reap_orphans deliberately waits only 5 seconds for an orphan that cannot be killed, and its comment says the thread left behind is harmless \"as the launcher exits right after\". Such an orphan still holds the output pipe, so the launcher now waits on it forever, after the limit too, and the worker is not freed. Before, only a --one-test run without --record read a pipe; now every run does. It is a rare case, but it is the one that bound exists for. Bound the wait for the reader as well (for example, have it send its Progress over a channel and give up after a few seconds, keeping what was read so far for the message).\n\nSuggestions, not blocking:\n- progress.rs, Progress::read decodes the whole unfinished line again, twice, for every read, so a very long line without a newline costs quadratic time. Only the line's start (is it named) and its end (the result) matter.\n- `end()` could return whether a test ended, instead of `moved |= self.begun.is_some()` before calling it."
+      },
       "commit": null,
       "report": "",
       "returned": null
