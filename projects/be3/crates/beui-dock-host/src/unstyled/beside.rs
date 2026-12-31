@@ -15,18 +15,41 @@ pub struct DockBesideHandle {
     pub open: Callback<()>,
 }
 
+/// The trees with no room for a pane beside the others.
+pub(crate) type Cramped = HashMap<Tree, Since>;
+
+/// How a tree came to have no room: what `DockState::shows` was, as the pane lies over the page only
+/// once it is shown after that, and the size of the view of the tree that found so.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Since {
+    shows: u64,
+    by: Signal<Vec2>,
+}
+
+/// Whether `pane`, which its tree has no room for since `since`, is laid over the page.
+fn lies_over(state: &DockState, pane: LeafId, since: Since) -> bool {
+    state.focused_leaf() == Some(pane) && state.shows() != since.shows
+}
+
 /// The panes left out of `state`'s trees for want of room, those of `cramped`, but the one laid over
 /// the page.
-pub(super) fn left_out(state: &DockState, cramped: &HashSet<Tree>) -> Vec<LeafId> {
-    let panes = cramped.iter().filter_map(|tree| {
+pub(super) fn left_out(state: &DockState, cramped: &Cramped) -> Vec<LeafId> {
+    let panes = cramped.iter().filter_map(|(tree, since)| {
         let pane = state.first_page_pane(*tree)?;
-        (state.focused_leaf() != Some(pane)).then_some(pane)
+        (!lies_over(state, pane, *since)).then_some(pane)
     });
     panes.collect()
 }
 
+/// The page that has the focus for the pane left out for want of room, which has it in `state`.
+pub(super) fn focused_instead(state: &DockState, cramped: &Cramped) -> Option<TabId> {
+    let leaf = state.focused_leaf()?;
+    let away = left_out(state, cramped).contains(&leaf);
+    state.shown_beside(leaf).filter(|_| away)
+}
+
 /// The tabs `state` shows as `mode` with the trees `cramped`.
-pub(super) fn shown_tabs(state: &DockState, mode: DockMode, cramped: &HashSet<Tree>) -> Vec<TabId> {
+pub(super) fn shown_tabs(state: &DockState, mode: DockMode, cramped: &Cramped) -> Vec<TabId> {
     let left_out = left_out(state, cramped);
     let mut shown = state.shown_tabs(mode);
     shown.retain(|tab| {
@@ -39,12 +62,28 @@ pub(super) fn shown_tabs(state: &DockState, mode: DockMode, cramped: &HashSet<Tr
 impl State {
     /// The pane of `tree` that it has no room for beside the others.
     pub(super) fn pane_over(&self, state: &DockState, tree: Tree) -> Option<LeafId> {
-        let cramped = self.cramped.with(|cramped| cramped.contains(&tree));
+        let cramped = self.cramped.with(|cramped| cramped.contains_key(&tree));
         state.first_page_pane(tree).filter(|_| cramped)
     }
 
+    /// `DockState::focused_tab`, or where that is left out for want of room the page.
+    pub(super) fn focused_tab(&self, state: &DockState) -> Option<TabId> {
+        let instead = (self.cramped).with(|cramped| focused_instead(state, cramped));
+        instead.or_else(|| state.focused_tab())
+    }
+
+    /// The pane of `focused_tab`, or the one with the focus that is empty.
+    pub(super) fn focused_leaf(&self, state: &DockState) -> Option<LeafId> {
+        let instead = (self.cramped).with(|cramped| focused_instead(state, cramped));
+        match instead {
+            Some(tab) => Some(state.find(tab)?.leaf),
+            None => state.focused_leaf(),
+        }
+    }
+
     /// Follows whether `tree`, drawn as wide as `size`, has room for a pane beside the others, and has
-    /// the keyboard and the focus go from that to the page as it has no more.
+    /// the keyboard go from that to the page as it has no more. The state, which is kept, hears
+    /// nothing of it: the pane stands as before once there is room again.
     fn follow_room(&self, tree: Tree, size: Signal<Vec2>) {
         let dock = *self;
         let cramped = create_memo(move || {
@@ -54,36 +93,51 @@ impl State {
         create_effect(move || {
             let cramped = cramped.get();
             if cramped {
-                untrack(|| dock.leave_pane_over(tree));
-                dock.cramped.update(|trees| trees.insert(tree));
-            } else if dock.cramped.with_untracked(|trees| trees.contains(&tree)) {
-                dock.cramped.update(|trees| trees.remove(&tree));
+                let next = untrack(|| dock.typed_in_beside(tree));
+                let shows = dock.state.with_untracked(DockState::shows);
+                let since = Since { shows, by: size };
+                dock.cramped.update(|trees| trees.insert(tree, since));
+                if let Some(next) = next {
+                    untrack(|| dock.give_keyboard(next));
+                }
+            } else {
+                dock.has_room(tree, size);
             }
         });
         on_cleanup(move || {
             if dock.cramped.is_alive() {
-                dock.cramped.update(|trees| trees.remove(&tree));
+                dock.has_room(tree, size);
             }
         });
     }
 
-    /// Has the page the pane beside the others of `tree` stands with take the focus and the keyboard
-    /// from that, which closes it where it is laid over them.
-    fn leave_pane_over(&self, tree: Tree) {
-        let found = self.state.with_untracked(|state| {
+    /// The view of `tree` whose size is `by` no longer says that it has no room. A newer view of it
+    /// may.
+    fn has_room(&self, tree: Tree, by: Signal<Vec2>) {
+        let said = |trees: &Cramped| trees.get(&tree).is_some_and(|since| since.by == by);
+        if self.cramped.with_untracked(said) {
+            self.cramped.update(|trees| trees.remove(&tree));
+        }
+    }
+
+    /// The page the pane beside the others of `tree` stands with, while that has the keyboard.
+    fn typed_in_beside(&self, tree: Tree) -> Option<TabId> {
+        self.state.with_untracked(|state| {
             let pane = state.first_page_pane(tree)?;
+            let first = state.active_entry(pane)?;
             let next = state.shown_beside(pane)?;
-            Some((
-                state.active_entry(pane)?,
-                next,
-                state.focused_leaf() == Some(pane),
-            ))
+            self.entry_holds_keyboard(state, first).then_some(next)
+        })
+    }
+
+    /// Closes the pane laid over the others of `tree`: the page there takes the focus and the
+    /// keyboard.
+    fn leave_pane_over(&self, tree: Tree) {
+        let next = self.state.with_untracked(|state| {
+            let pane = state.first_page_pane(tree)?;
+            state.shown_beside(pane)
         });
-        let Some((first, next, focused)) = found else {
-            return;
-        };
-        let typed_in = (self.state).with_untracked(|state| self.entry_holds_keyboard(state, first));
-        if focused || typed_in {
+        if let Some(next) = next {
             self.edit(|state| state.show(next));
             self.give_keyboard(next);
         }
@@ -130,8 +184,9 @@ pub(super) fn DockPaneOver(dock: State, tree: Tree, within: NodeRef) -> NodeId {
     dock.follow_room(tree, size);
     let pane = create_memo(move || state.with(|state| dock.pane_over(state, tree)));
     let open = create_memo(move || {
-        let pane = pane.get();
-        pane.is_some() && state.with(|state| state.focused_leaf()) == pane
+        let since = dock.cramped.with(|trees| trees.get(&tree).copied());
+        let laid = pane.get().zip(since);
+        laid.is_some_and(|(pane, since)| state.with(|state| lies_over(state, pane, since)))
     });
     let tab = create_memo(move || {
         let pane = pane.get()?;

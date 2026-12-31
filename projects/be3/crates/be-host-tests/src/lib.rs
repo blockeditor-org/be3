@@ -814,8 +814,8 @@ impl HostTest {
         self.answered(words, answered)
     }
 
-    /// Asks the host `words`, a row of the files both the sidebar and the page beside it list being
-    /// the sidebar's.
+    /// Asks the host `words`, a row of the files that the sidebar and a page each list once being
+    /// the sidebar's (`row_of_the_sidebar`).
     fn asked(&self, words: &[&str]) -> Result<Reply, String> {
         let answered = self.driven().request(words);
         let (Err(error) | Ok(Reply::Error(error))) = &answered else {
@@ -830,7 +830,7 @@ impl HostTest {
         let rows: Vec<String> = (words.iter())
             .map(
                 |word| match word.starts_with("TreeItem ") || word.starts_with("#file-tree.") {
-                    true => first_place(&tree, word).unwrap_or_else(|| (*word).to_owned()),
+                    true => row_of_the_sidebar(&tree, word).unwrap_or_else(|| (*word).to_owned()),
                     false => (*word).to_owned(),
                 },
             )
@@ -1418,12 +1418,25 @@ fn pairing_code(word: &str) -> bool {
         })
 }
 
-/// Where the first line of `tree` that `target` names is, as a target.
-fn first_place(tree: &str, target: &str) -> Option<String> {
-    let line = (tree.lines()).find(|line| match target.starts_with('#') {
+/// Where the one line of the sidebar that `target` names is in `tree`, as a target. None if the
+/// sidebar or a page has several.
+fn row_of_the_sidebar(tree: &str, target: &str) -> Option<String> {
+    let names = |line: &str| match target.starts_with('#') {
         true => line.split_whitespace().any(|word| word == target),
         false => beui::target::line_holds(line, target),
-    })?;
+    };
+    let mut pane = "";
+    let mut found = std::collections::BTreeMap::<&str, &str>::new();
+    for line in tree.lines() {
+        if line.trim_start().starts_with("Pane ") {
+            pane = line;
+        }
+        if names(line) && found.insert(pane, line).is_some() {
+            return None;
+        }
+    }
+    let mut found = found.into_iter();
+    let (_, line) = found.find(|(pane, _)| pane.trim_start().starts_with("Pane \"Files\""))?;
     let (at, size) = line.rsplit_once(" at ")?.1.split_once(" size ")?;
     Some(format!("{at},{}", size.trim().replace('x', ",")))
 }
