@@ -768,7 +768,9 @@ impl Workspace {
 
     pub(crate) fn open_dialog(&self, dialog: OpenDialog) {
         self.forget_share();
-        if let OpenDialog::Share(block) = &dialog {
+        if let OpenDialog::Share(block) = &dialog
+            && self.editor.offers_share()
+        {
             let block = *block;
             self.share.set(Some(Share::new(block)));
             self.relist_links();

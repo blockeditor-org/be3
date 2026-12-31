@@ -209,18 +209,20 @@ its email changing, through notices in its mailbox (shown at its next sign-in wh
 signed in) and the portal's settings page, which lists the last thirty days of changes.
 
 Adding a device: be-host begins a ten-minute authorization request with a one-shot post to
-`/api/be/call` and shows `/auth?code=...`; the user signs in and explicitly approves the code
+`/api/be/call` and shows the address `/auth` and the code apart, with `/auth?code=...` as a QR code and opened in the browser; the user signs in and explicitly approves the code
 (verifying email alone approves nothing). be-host holds a private secret apart from the shown
 code and polls with it, one short post at a time (every ten seconds, or as soon as the server
-allows when the user presses Check now or comes back to be-host), holding no connection
+allows when the user comes back to be-host), holding no connection
 meanwhile. Only that secret redeems the approval, which names the account and carries its token:
 the account is added before any websocket opens, so none that is refused can lose it. A page a
 phone freezes or drops may not hear an answer, so each poll is answered the same token for ten
 minutes from the approval (a denial the same way), and the device keeps the sign-in in flight
 (`PendingSignIn`) until its account is kept, which its next run goes on with once the root shows
-its dialog (`sign-in-shown`), as the account it adds is opened. The web
+its page (`sign-in-shown`), as the account it adds is opened. The web
 build's posts are `fetch`es with credentials and no content type, so they carry the gateway
-cookie, and need a preflight only when the person typed a token, which goes in its header. The portal authenticates the account; unlocking encryption and
+cookie, and need a preflight only when the person typed a token, which goes in its header. A
+gateway that refuses the first post (`ClientError::Gateway`) has the person asked for its token on
+a page of its own, and no build says which servers have one. The portal authenticates the account; unlocking encryption and
 pairing stay in be-host.
 
 Each account may store 10 GiB by default, counting every version its blocks keep and uploads
@@ -276,11 +278,13 @@ platform, the web too. Having nothing to sign out of, the account picker offers 
 account…" instead of "Log out", and what needs a server (sharing, members, contacts, agents,
 invitations) answers that a local account has none. On the web it lives only in that origin's
 browser storage, which clearing site data or a private window loses with no phrase to recover
-it; making one there says so. Once the workspace shows of an account added or an organization made or joined in
-this run, and at no other start, be-root has its host ask the browser to keep the origin's storage rather than evict it, unless it already does (`host.keep-storage`:
-`navigator.storage.persisted()` then `persist()`), with a toast when it will not for a
-local account just made. Its editors offer no Share and no viewing access (`opening.offers-share`,
-`Editor::offers_share`), its files show no Shared with me, and its host menu no contacts or
+it; the welcome page says so. Making one there has be-root ask the browser to keep the origin's storage
+rather than evict it (`host.keep-storage`: `navigator.storage.persisted()`, then `persist()`), with a
+toast when it will not. Nothing else asks by itself, as what an account on a server has comes back
+from it: a row in Settings, shown in a browser alone, asks for such an account
+(`Account::keep_storage`). It is given no name to fill in (`Book::local_name`). Share says that it
+needs an account, no menu shows a viewing access (`opening.offers-share`, `Editor::offers_share`),
+its files show no Shared with me, and its host menu no contacts or
 share links; a contact or share link it is handed (a page opened at one) is refused with a
 notice (`NO_SERVER`). With one member it holds every block, so it goes without what
 the server enforces between members: `may_create`'s reserved ids and who makes workspaces,
@@ -288,7 +292,7 @@ access and visibility, and a block agent's scoping (`bound_may`; it makes no age
 app sandbox is the host's own and holds the same.
 
 A deploy target's `build_info` (projects/be3/crates/be-tool-local/BUCK) puts `program_id` `be-host` and
-`default_server` (`name`, `api_url`, `auth_url`, `gateway_required`) into every bundle's
+`default_server` (`name`, `api_url`, `auth_url`) into every bundle's
 `build-info.json` when `./scripts/deploy` builds it; ordinary builds omit them and offer local or custom servers.
 A deployed download connects only to a server of its own build.
 

@@ -24,7 +24,9 @@ impl StackState {
     pub fn waits_for(&self) -> Option<CoreWait> {
         match (self.signed_in, &self.organization) {
             (false, _) => Some(CoreWait::Account),
-            (true, _) if self.keys.needs_recovery() && self.phrase_unseen() && !self.keys.failed() => {
+            (true, _)
+                if self.keys.needs_recovery() && self.phrase_unseen() && !self.keys.failed() =>
+            {
                 Some(CoreWait::Arriving)
             }
             (true, _) if self.keys.replacing() || self.keys.needs_recovery() => {

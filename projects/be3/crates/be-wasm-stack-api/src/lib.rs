@@ -2152,9 +2152,9 @@ pub use types::{
     OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PictureGiven, PictureStands, PlacedAfter,
     PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea,
-    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, ServerError, SessionKind, SignInFailed,
+    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, ServerError, SessionKind,
     SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview,
-    Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn,
+    Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SignInFailed, SigningIn,
     StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea,
     UnsentEdit, WaitingLink,
 };

@@ -57,6 +57,7 @@ pub fn WorkspaceDialogs(workspace: Workspace) -> NodeId {
     view! {
         <List spacing=Space::None>
             <ShareDialog workspace={workspace} />
+            <UnsharedDialog workspace />
             <ChildDialog
                 workspace={workspace}
                 content={settings}
@@ -252,6 +253,29 @@ fn ChildDialog(
                 </Frame>
             </Frame>
         </DialogFrame>
+    }
+}
+
+/// Share for an account kept on this device alone, which has no server to share through.
+#[component]
+fn UnsharedDialog(workspace: Workspace) -> NodeId {
+    let shares = workspace.editor().offers_share();
+    let asked = opened(&workspace, |dialog| match dialog {
+        OpenDialog::Share(block) => Some(block),
+        _ => None,
+    });
+    view! {
+        <Dialog
+            open={move || !shares && asked.with(Option::is_some)}
+            title="Sharing needs an account"
+            id="share.needs-account"
+            on_dismiss={move || workspace.close_dialog()}
+            actions={vec![DialogAction::primary("OK", move || workspace.close_dialog())]}
+        >
+            <Text>
+                "These files are on this device only. To share files, sign in or create an account from Manage accounts, and make them there."
+            </Text>
+        </Dialog>
     }
 }
 

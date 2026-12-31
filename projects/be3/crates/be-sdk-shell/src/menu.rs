@@ -199,7 +199,6 @@ pub(crate) fn ReferenceMenuItem(
             })
         })
     });
-    let offers_share = workspace.editor().offers_share();
     let edit = create_memo(move || rights.get().is_none_or(|rights| rights.1));
     let delete = create_memo(move || rights.get().is_none_or(|rights| rights.2));
     let files = create_memo(move || workspace.my_files());
@@ -250,13 +249,11 @@ pub(crate) fn ReferenceMenuItem(
                 />
             </MenuItem>
             <MenuItem label="Rename" disabled={edit} on_click={move || act(BlockAction::Rename)} />
-            <Show value={move || offers_share}>
-                <MenuItem
-                    label="Share"
-                    disabled={move || rights.get().is_none_or(|rights| rights.6)}
-                    on_click={move || act(BlockAction::Share)}
-                />
-            </Show>
+            <MenuItem
+                label="Share"
+                disabled={move || rights.get().is_none_or(|rights| rights.6)}
+                on_click={move || act(BlockAction::Share)}
+            />
             <MenuItem
                 label="Unlink"
                 disabled={move || rights.get().is_none_or(|rights| rights.3)}

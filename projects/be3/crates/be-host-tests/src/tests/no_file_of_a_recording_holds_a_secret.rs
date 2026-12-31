@@ -66,10 +66,7 @@ fn no_file_of_a_recording_holds_a_secret() {
     let before = root(&host).expect("what came before it is kept");
     host.click("#account.link");
     paste(&mut host, "s3cret of a link");
-    assert_eq!(
-        holding(&host, "s3cret of a link"),
-        Vec::<String>::new()
-    );
+    assert_eq!(holding(&host, "s3cret of a link"), Vec::<String>::new());
     assert_eq!(root(&host).as_ref(), Some(&before), "nothing after it is");
 
     host.restart();

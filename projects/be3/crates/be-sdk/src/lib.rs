@@ -93,8 +93,8 @@ pub use be_sdk_api::{
     ViewEdge, ViewEffects, ViewId, ViewPlacement, ViewRef,
 };
 pub use be_sdk_api::{
-    EffectSlab, HostDevice, HostEffects, KeptStorage, Motion, PreferenceLayer, Preferences, PushDevice,
-    ThemeKind,
+    EffectSlab, HostDevice, HostEffects, KeptStorage, Motion, PreferenceLayer, Preferences,
+    PushDevice, ThemeKind,
 };
 pub use be_sdk_api::{NamedBlock, SearchHit, SearchLocation, SearchResults};
 pub use be_sdk_type_guest::editor::{

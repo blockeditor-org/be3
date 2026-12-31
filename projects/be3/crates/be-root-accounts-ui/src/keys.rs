@@ -40,7 +40,9 @@ pub fn RecoveryWords(
             create_memo(move || {
                 words.with(|words| {
                     let numbered = words.iter().enumerate();
-                    let of_column = numbered.skip(column * WORDS_PER_COLUMN).take(WORDS_PER_COLUMN);
+                    let of_column = numbered
+                        .skip(column * WORDS_PER_COLUMN)
+                        .take(WORDS_PER_COLUMN);
                     of_column
                         .map(|(index, word)| format!("{}. {word}", index + 1))
                         .collect::<Vec<_>>()
@@ -99,7 +101,12 @@ pub fn RecoveryWords(
                 </Text>
             </Show>
             <Card>
-                <Show value={shown} fallback={|| view! { <LoadingState label="Making your words" /> }}>
+                <Show
+                    value={shown}
+                    fallback={|| view! {
+                        <LoadingState label="Making your words" />
+                    }}
+                >
                     <List spacing=Space::Lg>
                         <SelectableText>{columns()}</SelectableText>
                         <List direction=Direction::Horizontal spacing=Space::None>
@@ -133,7 +140,10 @@ pub fn RecoveryCheck(
     provide_secret_text();
     let words = typed.clone();
     let cannot = create_memo(move || {
-        busy.get() || typed.iter().any(|word| word.with(|word| word.trim().is_empty()))
+        busy.get()
+            || typed
+                .iter()
+                .any(|word| word.with(|word| word.trim().is_empty()))
     });
     let done = Callback::new(move |()| {
         if !cannot.get_untracked() {
@@ -260,7 +270,9 @@ pub fn UnlockPage(
                                 spacing=Space::Md
                             >
                                 <ListItem grow=1.0>
-                                    <Text style=TextStyle::CAPTION>"Waiting for the other device…"</Text>
+                                    <Text style=TextStyle::CAPTION>
+                                        "Waiting for the other device…"
+                                    </Text>
                                 </ListItem>
                                 <Button label="Cancel" on_click={on_hide_code} />
                             </List>

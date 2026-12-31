@@ -116,7 +116,8 @@ fn the_stacks_instance_signs_in_through_a_gateway_that_wants_its_token() {
     served.answer(cancelled);
     view.signing_in = None;
     view = sign_in(&mut served, &view, &url, None);
-    let told = view.sign_in_failed
+    let told = view
+        .sign_in_failed
         .as_ref()
         .map(|failed| failed.error.why.as_str());
     assert_eq!(told, Some("This server needs a gateway token."));

@@ -1277,9 +1277,9 @@ pub mod types {
         /// editor that reads settings holds those it reads by at once, where reading each to
         /// learn of the next would have it wait for one after the other.
         pub settings: Vec<(BlockId, BlockTypeId)>,
-        /// Whether editors offer sharing at all (Share, and the access a block
-        /// is viewed at): false for a local account, which has no server to
-        /// share through (projects/be3/guides/hosting.md, Local accounts). Whether the
+        /// Whether the account has a server to share through, which a local account has not
+        /// (projects/be3/guides/hosting.md, Local accounts): its editors show no access a block is
+        /// viewed at, and Share says that it needs an account. Whether the
         /// account may share a given block is its access, apart from this. It
         /// holds for the instance's life, as the account it opens for does.
         pub offers_share: bool,
@@ -5642,8 +5642,8 @@ pub use be_lib_ui_types::{
     PressClaim, SavedFile, ScrollDelta, StoredFile, StoredPick, TouchId, TouchPhase,
 };
 pub use be_lib_ui_types::{
-    CanvasTouch, DisplayMode, HostDevice, InputDevice, MainPointer, Motion, PointerSettings,
-    PointerSpeed, KeptStorage, PreferenceLayer, Preferences, PushDevice, Rotation, ThemeKind,
+    CanvasTouch, DisplayMode, HostDevice, InputDevice, KeptStorage, MainPointer, Motion,
+    PointerSettings, PointerSpeed, PreferenceLayer, Preferences, PushDevice, Rotation, ThemeKind,
 };
 pub use be_lib_ui_types::{ImeArea, WindowEdge, WindowLevel, WindowRequests};
 use be_sdk_descriptors::extension_of;

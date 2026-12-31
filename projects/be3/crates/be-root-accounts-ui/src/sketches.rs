@@ -9,7 +9,38 @@ const BAR: Size = Size::Custom(6.0);
 /// table and a chat, as many as fill the rows. Decoration, which nothing reads out or presses.
 #[component]
 pub(crate) fn Sketches(columns: usize, rows: usize) -> NodeId {
-    let sketches: [fn() -> NodeId; 6] = [checklist, canvas, text, picture, table, chat];
+    let sketches: [fn() -> NodeId; 6] = [
+        || {
+            view! {
+                <ListSketch />
+            }
+        },
+        || {
+            view! {
+                <CanvasSketch />
+            }
+        },
+        || {
+            view! {
+                <TextSketch />
+            }
+        },
+        || {
+            view! {
+                <PictureSketch />
+            }
+        },
+        || {
+            view! {
+                <TableSketch />
+            }
+        },
+        || {
+            view! {
+                <ChatSketch />
+            }
+        },
+    ];
     let rows = sketches.chunks(columns).take(rows).map(|row| {
         let tiles = row.iter().map(|sketch| {
             view! {
@@ -28,7 +59,9 @@ pub(crate) fn Sketches(columns: usize, rows: usize) -> NodeId {
             }
         });
         view! {
-            <List direction=Direction::Horizontal spacing=GAP>{tiles.collect::<Children<ListItem>>()}</List>
+            <List direction=Direction::Horizontal spacing=GAP>
+                {tiles.collect::<Children<ListItem>>()}
+            </List>
         }
     });
     view! {
@@ -53,7 +86,8 @@ fn Line(share: f32, #[prop(default = ColorRole::Track)] fill: ColorRole) -> Node
     }
 }
 
-fn checklist() -> NodeId {
+#[component]
+fn ListSketch() -> NodeId {
     let row = |done: bool, share: f32| {
         let (fill, border) = match done {
             true => (ColorRole::Chart1, None),
@@ -85,7 +119,8 @@ fn checklist() -> NodeId {
 }
 
 /// A card of `fill` at the start or the end of a row.
-fn placed(end: bool, share: f32, fill: ColorRole) -> NodeId {
+#[component]
+fn Placed(end: bool, share: f32, fill: ColorRole) -> NodeId {
     let align = match end {
         true => Align::End,
         false => Align::Start,
@@ -97,16 +132,22 @@ fn placed(end: bool, share: f32, fill: ColorRole) -> NodeId {
     }
 }
 
-fn canvas() -> NodeId {
+#[component]
+fn CanvasSketch() -> NodeId {
     view! {
         <List spacing=Space::Sm>
-            <ListItem grow=1.0>{placed(false, 0.5, ColorRole::Chart2)}</ListItem>
-            <ListItem grow=1.0>{placed(true, 0.42, ColorRole::Chart3)}</ListItem>
+            <ListItem grow=1.0>
+                <Placed end=false share=0.5 fill=ColorRole::Chart2 />
+            </ListItem>
+            <ListItem grow=1.0>
+                <Placed end=true share=0.42 fill=ColorRole::Chart3 />
+            </ListItem>
         </List>
     }
 }
 
-fn text() -> NodeId {
+#[component]
+fn TextSketch() -> NodeId {
     view! {
         <List justify=Justify::SpaceBetween spacing=Space::Sm>
             <Line share=0.5 fill=ColorRole::TextMuted />
@@ -118,7 +159,8 @@ fn text() -> NodeId {
     }
 }
 
-fn picture() -> NodeId {
+#[component]
+fn PictureSketch() -> NodeId {
     view! {
         <Frame fill=ColorRole::Shade radius=Radius::Md padding={Padding::all(Space::Md)}>
             <List spacing=Space::Sm>
@@ -131,14 +173,10 @@ fn picture() -> NodeId {
                     />
                 </List>
                 <ListItem grow=1.0>
-                    <List
-                        direction=Direction::Horizontal
-                        align=Align::End
-                        spacing=Space::Xs2
-                    >
-                        {hill(0.55)}
-                        {hill(1.0)}
-                        {hill(0.7)}
+                    <List direction=Direction::Horizontal align=Align::End spacing=Space::Xs2>
+                        <Hill share=0.55 />
+                        <Hill share=1.0 />
+                        <Hill share=0.7 />
                     </List>
                 </ListItem>
             </List>
@@ -147,7 +185,8 @@ fn picture() -> NodeId {
 }
 
 /// A hill of a picture, `share` as high as the room for it.
-fn hill(share: f32) -> ListItem {
+#[component]
+fn Hill(share: f32) -> ListItem {
     view! {
         <ListItem grow=1.0>
             <Frame
@@ -160,7 +199,8 @@ fn hill(share: f32) -> ListItem {
     }
 }
 
-fn table() -> NodeId {
+#[component]
+fn TableSketch() -> NodeId {
     let row = |fill: ColorRole| {
         let cells = (0..3).map(|_| {
             view! {
@@ -187,12 +227,19 @@ fn table() -> NodeId {
     }
 }
 
-fn chat() -> NodeId {
+#[component]
+fn ChatSketch() -> NodeId {
     view! {
         <List spacing=Space::Sm>
-            <ListItem grow=1.0>{placed(false, 0.7, ColorRole::Track)}</ListItem>
-            <ListItem grow=1.0>{placed(true, 0.55, ColorRole::Chart6)}</ListItem>
-            <ListItem grow=1.0>{placed(false, 0.45, ColorRole::Track)}</ListItem>
+            <ListItem grow=1.0>
+                <Placed end=false share=0.7 fill=ColorRole::Track />
+            </ListItem>
+            <ListItem grow=1.0>
+                <Placed end=true share=0.55 fill=ColorRole::Chart6 />
+            </ListItem>
+            <ListItem grow=1.0>
+                <Placed end=false share=0.45 fill=ColorRole::Track />
+            </ListItem>
         </List>
     }
 }

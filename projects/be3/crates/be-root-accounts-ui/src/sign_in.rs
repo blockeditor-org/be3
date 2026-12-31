@@ -1,7 +1,6 @@
 use beui::icons::ICON_COPY;
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::{Container, narrower_than};
 use beui::{Align, Direction, Image, NodeId};
 
 use be_lib_window_system::clip::Clip;
