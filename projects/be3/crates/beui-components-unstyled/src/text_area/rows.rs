@@ -10,7 +10,7 @@ use beui_view::types::Color;
 use beui_view::types::SpanStyle;
 use beui_view::types::Vec2;
 use beui_view::types::text::BLANK;
-use beui_view::types::{FontId, TextAlign, TextLayout};
+use beui_view::types::{FontId, TextAlign, TextLayout, Weight};
 use beui_view::types::{GapWidth, Piece};
 
 use super::geometry::DocumentGeometry;
@@ -125,7 +125,7 @@ pub struct Composition {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Prose {
-    pub bold: bool,
+    pub weight: Weight,
     pub align: TextAlign,
     pub vertical_align: TextAlign,
     pub line_padding: (f32, f32),
@@ -135,7 +135,7 @@ pub struct Prose {
 impl Default for Prose {
     fn default() -> Self {
         Self {
-            bold: false,
+            weight: Weight::Regular,
             align: TextAlign::Start,
             vertical_align: TextAlign::Start,
             line_padding: (0.0, 0.0),
@@ -175,8 +175,8 @@ impl RowOptions {
         lay_out_text(text, font, TextLayout::DEFAULT, self.pixels_per_point)
     }
 
-    fn bold(&self) -> bool {
-        self.prose.is_some_and(|prose| prose.bold)
+    fn weight(&self) -> Weight {
+        self.prose.map_or(Weight::Regular, |prose| prose.weight)
     }
 
     fn invisibles(&self) -> bool {
@@ -433,13 +433,22 @@ pub fn style_size(style: SynHlStyle, body_size: f32) -> f32 {
     }
 }
 
+/// What is written bold is bold in a heading too, which is not quite so heavy.
+fn style_weight(style: SynHlStyle) -> Weight {
+    match style.size {
+        _ if style.bold => Weight::Bold,
+        SynHlTextSize::Heading(_) => Weight::Semibold,
+        SynHlTextSize::Body => Weight::Regular,
+    }
+}
+
 pub fn style_font(style: SynHlStyle, body_size: f32) -> FontId {
     let size = style_size(style, body_size);
     let font = match style.family {
         SynHlFontFamily::Monospace => FontId::monospace(size),
         SynHlFontFamily::Proportional => FontId::proportional(size),
     };
-    font.bold(style.bold).italic(style.italic)
+    font.weight(style_weight(style)).italic(style.italic)
 }
 
 pub fn mask(text: &str) -> String {
@@ -548,7 +557,7 @@ impl Builder<'_> {
     fn span_style(&self, style: SynHlStyle) -> Lettering {
         Lettering {
             font: style_font(style, self.inputs.options.body_size)
-                .bold(style.bold || self.inputs.options.bold()),
+                .weight(style_weight(style).max(self.inputs.options.weight())),
             tone: TextTone::Scope(style.color),
             underline: style.underline,
             strikethrough: style.strikethrough,
@@ -810,7 +819,7 @@ pub fn build_row(inputs: &RowInputs, line: LineRange) -> Row {
         fonts: Vec::new(),
     };
     let body = Lettering::new(
-        FontId::proportional(options.body_size).bold(options.bold()),
+        FontId::proportional(options.body_size).weight(options.weight()),
         TextTone::Scope(SynHlColorScope::MarkdownPlainText),
     );
     if let Some(placeholder) = inputs.placeholder {

@@ -9,6 +9,7 @@ pub use crate::text_children::{Blank, Break, Gap, Span, SpanText, TextChild, Tex
 use crate::types::Color;
 use crate::types::FontFamily;
 use crate::types::FontId;
+use crate::types::Weight;
 use crate::types::GapWidth;
 use crate::types::Overflow;
 use crate::types::SpanBackground;
@@ -78,7 +79,7 @@ pub fn Span(
     #[prop(default = None)] font: Prop<Option<FontId>>,
     #[prop(default = None)] size: Prop<Option<f32>>,
     #[prop(default = None)] family: Prop<Option<FontFamily>>,
-    #[prop(default = None)] bold: Prop<Option<bool>>,
+    #[prop(default = None)] weight: Prop<Option<Weight>>,
     #[prop(default = None)] italic: Prop<Option<bool>>,
     #[prop(default = None)] color: Prop<Option<Color>>,
     #[prop(default = None)] underline: Prop<Option<bool>>,
@@ -97,7 +98,7 @@ pub fn Span(
         font,
         size,
         family,
-        bold,
+        weight,
         italic,
         color,
         underline,

@@ -12,7 +12,7 @@ use beui_view::reactive::OverlayAnchor;
 use beui_view::types::Align;
 use beui_view::types::Placement;
 use beui_view::types::Vec2;
-use beui_view::types::{FontFamily, FontId, TextAlign, TextLayout};
+use beui_view::types::{FontFamily, FontId, TextAlign, TextLayout, Weight};
 
 use beui_view::primitives::*;
 use beui_view::reactive::*;
@@ -633,7 +633,7 @@ fn row_model(cx: Context, line: Memo<usize>, names_block: bool) -> RowModel {
 }
 
 fn text_font(cx: Context) -> FontId {
-    FontId::proportional(cx.font_size.get()).bold(cx.prose.get().is_some_and(|prose| prose.bold))
+    FontId::proportional(cx.font_size.get()).weight(cx.prose.get().map_or(Weight::Regular, |prose| prose.weight))
 }
 
 #[component]
@@ -756,14 +756,14 @@ impl InlineKind {
 enum PieceKey {
     Text {
         text: String,
-        font: (u32, FontFamily, bool, bool),
+        font: (u32, FontFamily, Weight, bool),
         tone: TextTone,
         underline: bool,
         strikethrough: bool,
         leaf: Option<SynHlStyle>,
     },
     Space(u32, u32),
-    Blank(u32, (u32, FontFamily, bool, bool)),
+    Blank(u32, (u32, FontFamily, Weight, bool)),
     Inline(usize, InlineKind),
     /// What the input method opens beside.
     Anchor,
@@ -784,7 +784,7 @@ fn piece_keys(row: &Row) -> Vec<PieceKey> {
                     font: (
                         style.font.size.to_bits(),
                         style.font.family,
-                        style.font.bold,
+                        style.font.weight,
                         style.font.italic,
                     ),
                     tone: style.tone,
@@ -798,7 +798,7 @@ fn piece_keys(row: &Row) -> Vec<PieceKey> {
                 let font = span.style.font;
                 PieceKey::Blank(
                     width.to_bits(),
-                    (font.size.to_bits(), font.family, font.bold, font.italic),
+                    (font.size.to_bits(), font.family, font.weight, font.italic),
                 )
             }
             SpanKind::Inline(index) => PieceKey::Inline(
@@ -842,7 +842,7 @@ fn RowPiece(
     let piece: TextChild = match key {
         PieceKey::Text {
             text,
-            font: (size, family, bold, italic),
+            font: (size, family, weight, italic),
             tone,
             underline,
             strikethrough,
@@ -851,7 +851,7 @@ fn RowPiece(
             text,
             style: Lettering {
                 font: FontId::new(f32::from_bits(size), family)
-                    .bold(bold)
+                    .weight(weight)
                     .italic(italic),
                 tone,
                 underline,
@@ -869,9 +869,9 @@ fn RowPiece(
             <Gap width={f32::from_bits(width)} share={f32::from_bits(share)} />
         }
         .into_child(),
-        PieceKey::Blank(width, (size, family, bold, italic)) => {
+        PieceKey::Blank(width, (size, family, weight, italic)) => {
             let font = FontId::new(f32::from_bits(size), family)
-                .bold(bold)
+                .weight(weight)
                 .italic(italic);
             view! {
                 <Blank width={f32::from_bits(width)} font={Some(font)} />

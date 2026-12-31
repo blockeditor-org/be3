@@ -42,7 +42,7 @@ pub fn Welcome(ways: Ways) -> NodeId {
                             <Frame height padding align=Align2::CENTER>
                                 <Frame width={Length::AtMost(WIDTH)}>
                                     <List spacing=Space::Xl2>
-                                        <Text style={TextStyle::DISPLAY.bold().heading(1)}>
+                                        <Text style={TextStyle::DISPLAY.weight(Weight::Bold).heading(1)}>
                                             "BE3"
                                         </Text>
                                         <WaysIn ways />
@@ -118,7 +118,7 @@ fn WaysIn(ways: Ways) -> NodeId {
                     @test_id="welcome.link"
                     on_click={on_link}
                 >
-                    <Text style={TextStyle::BODY.bold()} color=TextColor::Accent>
+                    <Text style={TextStyle::BODY.weight(Weight::Semibold)} color=TextColor::Accent>
                         "Open an invite link"
                     </Text>
                 </Pressable>
@@ -158,7 +158,7 @@ fn Way(label: Prop<String>, detail: Prop<String>, glyph: Glyph, on_click: Callba
                     </Frame>
                     <ListItem grow=1.0>
                         <List spacing=Space::Xs2>
-                            <Text style={TextStyle::BODY.bold()}>{label}</Text>
+                            <Text style={TextStyle::BODY.weight(Weight::Semibold)}>{label}</Text>
                             <Text style=TextStyle::CAPTION>{detail}</Text>
                         </List>
                     </ListItem>

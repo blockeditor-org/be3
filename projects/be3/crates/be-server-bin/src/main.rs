@@ -109,7 +109,7 @@ const PORTAL: be_server_portal::Portal = be_server_portal::Portal {
         "dylink.js": "text/javascript",
         "env.js": "text/javascript",
         "fetch_module.js": "text/javascript",
-        "Inter-Regular.ttf": "font/ttf",
+        "Inter-Variable.ttf": "font/ttf",
         "Hack-Regular.ttf": "font/ttf",
         "NotoEmoji-Regular.ttf": "font/ttf",
         "lucide.ttf": "font/ttf",

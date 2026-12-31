@@ -1,7 +1,7 @@
 use std::f32::consts::FRAC_PI_4;
 
 use be_sdk_beui::beui::{
-    Color32, FontId, Pos2, Rect, TextLayout, Vec2, pos2, reactive::Painter, vec2,
+    Color32, FontId, Pos2, Rect, TextLayout, Vec2, Weight, pos2, reactive::Painter, vec2,
 };
 use tabletop_api::board::{Piece, Shade, Sprite, Tint};
 use tabletop_api::cards::{Card, Rank, Suit};
@@ -233,7 +233,7 @@ fn paint_card(painter: &Painter, rect: Rect, card: Card) {
     let rank = painter.lay_out_text(
         rank_name(card.rank),
         FontId {
-            bold: true,
+            weight: Weight::Bold,
             ..FontId::proportional(unit * 0.26)
         },
         TextLayout::DEFAULT,

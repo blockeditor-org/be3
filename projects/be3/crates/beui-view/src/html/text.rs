@@ -242,7 +242,7 @@ impl TextChild {
                     set_style(
                         node,
                         "font-weight",
-                        Some(if font.bold { "bold" } else { "normal" }.to_owned()),
+                        Some(font.weight.number().to_string()),
                     );
                     set_style(
                         node,
@@ -389,8 +389,7 @@ impl Span {
             set_style(
                 span,
                 "font-weight",
-                font.bold
-                    .map(|bold| if bold { "bold" } else { "normal" }.to_owned()),
+                font.weight.map(|weight| weight.number().to_string()),
             );
             set_style(
                 span,
