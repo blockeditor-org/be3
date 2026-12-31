@@ -443,6 +443,10 @@ impl<S: ObjectStore> Peer<S> {
             references,
         }))?;
         summary.metadata = metadata;
+        if self.local {
+            // Counted as a server does, from none as it is made or carried (`Peer::brings`).
+            summary.version = Some(summary.version.map_or(1, |version| version + 1));
+        }
         self.refs.revise(summary.clone())?;
         self.settle_locally()?;
         Ok(summary)
@@ -679,6 +683,9 @@ impl<S: ObjectStore> Peer<S> {
                 Op::Hold(holding) => {
                     self.refs.remove(&[sequence])?;
                     self.grow_locally(block, &holding.objects)?;
+                    if holding.lasting {
+                        self.refs.hold_for_good(block, &holding.objects)?;
+                    }
                     Drained::Held { block }
                 }
                 Op::Append(appending) => self.append_locally(sequence, appending)?,
