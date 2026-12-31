@@ -13,6 +13,20 @@ use beui::{KeyPress, PointerPress, Pos2, Rect, Vec2};
 pub fn RowsFixture() -> NodeId {
     let chosen = create_signal(String::from("nothing"));
     let report = create_memo(move || format!("Chose {}", chosen.get()));
+    // A link has room for a glyph before its label, which one without takes none of.
+    let link = view! {
+        <Link label="Read more" on_click={move || chosen.set("the link".to_owned())} />
+    };
+    let words = view! {
+        <Text>"Read more"</Text>
+    };
+    let (linked, plain) = (measured_rect(link), measured_rect(words));
+    let wide = create_memo(move || match (linked.get(), plain.get()) {
+        (Some(linked), Some(plain)) if (linked.width() - plain.width()).abs() < 0.5 => {
+            "The link is as wide as its words".to_owned()
+        }
+        measured => format!("The link and its words: {measured:?}"),
+    });
     view! {
         <List spacing=Space::Md>
             <Frame width=Size::Custom(320.0)>
@@ -30,7 +44,8 @@ pub fn RowsFixture() -> NodeId {
                 </List>
             </Frame>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Link label="Read more" on_click={move || chosen.set("the link".to_owned())} />
+                {link}
+                {words}
                 <Button
                     label="Export"
                     menu={view! {
@@ -44,6 +59,7 @@ pub fn RowsFixture() -> NodeId {
                 <Progress value={Some(0.5_f32)} label="Working" />
             </List>
             <Text>{report}</Text>
+            <Text>{wide}</Text>
         </List>
     }
 }

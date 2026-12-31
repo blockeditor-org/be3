@@ -30,6 +30,7 @@ const BASE_STYLES: &str = "\
 .beui-root input::-webkit-search-cancel-button { display: none; }
 .beui-break::after { content: \"\\A\"; white-space: pre; }
 .beui-icon { display: inline-block; vertical-align: top; }
+.beui-icon:empty { display: none; }
 .beui-icon:not(:first-child) { margin-inline-start: var(--beui-icon-spacing, 0); }
 .beui-icon:not(:last-child) { margin-inline-end: var(--beui-icon-spacing, 0); }
 .beui-icon + .beui-icon { margin-inline-start: 0; }
