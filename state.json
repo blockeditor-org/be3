@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 4,
+  "next_task": 19,
   "next_batch": 6,
   "inbox": 1048,
   "members": {
@@ -26,7 +26,7 @@
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "waiting": true
+      "waiting": false
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
@@ -37,7 +37,244 @@
       "waiting": false
     }
   },
-  "tasks": [],
+  "tasks": [
+    {
+      "id": 4,
+      "title": "The reviewed work of the batch that was being put together by hand",
+      "body": "Commits of several builders, each reviewed already: a test suite is stopped for hanging only when none of its tests ends for the limit's time; any press stops a view that runs on, and a pan called off by Escape isn't thrown; straight level and upright lines lie on whole pixels; Space held to pan presses nothing that has the focus; a folded line selected whole stays folded; a block in a text says its name in its menu.",
+      "branch": "b/gathered-341",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 5,
+      "title": "New and Search: cheap searches, tiles as one stop",
+      "body": "b/files-panels-2 (a21dcf1e49) with its review's cures on top: a search that must not get slower with the number of hits it reads (`Shared::update` in be-lib-search sorts for every hit; stop at 400 honestly or use a heap), `ActionGrid` in beui-demo, and a press on a tile that leaves the focus in New's name field, so that a screen keyboard doesn't begin to close.\n\nTwo things seen in the host's paintings of the picker a canvas opens: the page is a tall box that is mostly empty, and in a desktop session (`the_picker_over_a_canvas_on_the_desktop`) it offers no kinds to make at all where the same canvas in the workspace does. Find out why the second; make the page as high as what it holds up to its largest size, if that doesn't make it jump while typing.",
+      "branch": "b/files-panels-3",
+      "builder": "picker",
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 6,
+      "title": "The files' Move panel, Rename, Undo in toasts, and a block's one menu",
+      "body": "The step of projects/be3/plans/files_pages.md that the builder has begun: `Picker::open` taking a parent, the Move panel, Rename, Undo in toasts, and one menu of a block in every place it is shown.",
+      "branch": "b/files-move-1",
+      "builder": "picker",
+      "after": [
+        5
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 7,
+      "title": "The files beside the pages, or beneath them on a phone",
+      "body": "Step 1 of projects/be3/plans/files_pages.md with its review's cures, and a new tab's Undo and Redo shown in the frame that shows its page. On main, without paintings.",
+      "branch": "b/files-beside-2",
+      "builder": "files",
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 8,
+      "title": "Step 3 of files_pages.md",
+      "body": "Step 3 of projects/be3/plans/files_pages.md, as the plan has it.",
+      "branch": "b/8-step-3-of-files-pages",
+      "builder": "files",
+      "after": [
+        7
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 9,
+      "title": "Home, the files' first page and the sidebar",
+      "body": "Step 2 of projects/be3/plans/files_pages.md, with the shapes already agreed: one Collection; Recent, Offered, Pinned and Places; \"See all\" is the switcher's list; System goes to the account's menu. Rebase onto what lands of the two tasks before it.",
+      "branch": "b/files-home-1",
+      "builder": "home",
+      "after": [
+        7,
+        5
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 10,
+      "title": "The look, step 1: weights, corners, text sizes and colours",
+      "body": "The first step of projects/be3/plans/the_look.md: Inter in four weights, `Radius`, `TextSize`, `Weight`, `accent_fill`, `edge`.",
+      "branch": "b/look-1b",
+      "builder": null,
+      "after": [],
+      "hold": "its builder is a subagent of the orchestrator's; it lands with the next one",
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 11,
+      "title": "The look, step 2: buttons, menus, rows and cards",
+      "body": "Step 2 of projects/be3/plans/the_look.md on top of b/look-1b, so that both land together, with the four small things its review of the pictures in a text left: Shift+F10 on a block starts on the first row that isn't a note; the toolbar over a selection has a widest width; a box with a ratio and a least height keeps its shape on the HTML core; `MenuToolbarNotes` in beui-demo. Leave the paintings to CI.",
+      "branch": "b/look-3",
+      "builder": "glass",
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 12,
+      "title": "A table's heading, tabs and search scroll away on narrow windows",
+      "body": "On a phone everything scrolls under the bar at the top, except the database's own heading, its tabs of views and its search, which stand still and take the room of the rows. On narrow windows they scroll away with the rows. An empty checklist's or table's tile in the large icons view on a phone is blank; show the kind's icon and the name.",
+      "branch": "b/12-a-table-s-heading-tabs",
+      "builder": "glass",
+      "after": [
+        11
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 13,
+      "title": "An offline account taken online: what its last reviews ask for",
+      "body": "Step 3 of projects/be3/plans/attaching_an_account.md: b/attach-5 and the cures of its two reviews, which the builder has.",
+      "branch": "b/attach-6",
+      "builder": "accounts",
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 14,
+      "title": "Edits that the server has not answered, step 3",
+      "body": "Step 3 of projects/be3/plans/unanswered_edits.md, with what the plan asks to measure and to sweep before it is handed in.",
+      "branch": "b/14-edits-that-the-server-has",
+      "builder": "accounts",
+      "after": [
+        13
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 15,
+      "title": "Subeditors without pan and zoom, step 4",
+      "body": "Step 4 of projects/be3/plans/simpler_subeditors.md in the five commits its builder has begun: the root's camera; takeover; turned, scaled and panned children; children without a frame of their own; the manifests' `interaction`.",
+      "branch": "b/simpler-subeditors-4",
+      "builder": "canvas",
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 16,
+      "title": "A sheet that sometimes makes one drawing pipeline more than a start",
+      "body": "`a_sheet_rises_and_leaves_drawn_with_no_more_pipelines_than_a_start` (be-host-tests) failed once in CI on 31 December with 6 pipelines instead of 5 and passed on the next run. Find which one was made late and why its making depends on the order things arrive in, and cure that at its source, so that a sheet never waits for a pipeline as it rises. If the test counts something harmless, say what and correct the test. Count how often it fails before and after with be-tool-local's `stress` (projects/be3/guides/testing_a_gui.md, 6).",
+      "branch": "b/16-a-sheet-that-sometimes-makes",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 17,
+      "title": "Two tests of the block stack once waited for good on a loaded server",
+      "body": "In a full verify of 31 December two tests ended with \"it made no progress for 60 s\": `a_merge_of_an_open_block_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass` (be-host-stack) waiting to be told that the merge was refused, and `a_publish_after_a_revoke_lands_on_an_open_block` (be-host-blocks) waiting for the server to hold what the flush kept. In both the stack was connected and had nothing owed and nothing under way. Each passes alone in 3 s. Find out whether a wake or an announcement can be lost for good, which a person would meet as an edit that never syncs, or whether the test asks too early. Loop them under load within one run (be-tool-local's `stress` does it for host tests; for these run the harness itself), and with the fault relay's delays. Cure the cause, not the wait.",
+      "branch": "b/17-two-tests-of-the-block",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 18,
+      "title": "A replay that once got no answer for its paintings",
+      "body": "`a_recorded_window_replays_whole_as_it_showed` (be-tool-replay) fails about once in 25 to 50 runs with \"it did not answer be3:root/paintings#paintings\". The message now lists which instances were asked and whether each was listening. Loop it until it fails, find the cause and cure it. Run no more than one of it at a time on a machine with 16 GB: three at once ran out of memory. A deploy runs this test, so it can stop one.",
+      "branch": "b/18-a-replay-that-once-got",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    }
+  ],
   "batch": null,
   "search": null,
   "landed": [
