@@ -2363,6 +2363,13 @@ impl KeyBook {
         })
     }
 
+    /// Whether nothing says that `key` is other than a data key of `block`. The server may: under
+    /// another block's name it would open for whoever reads that one.
+    pub fn may_keep(&self, block: Uuid, key: Uuid) -> bool {
+        let says = self.row(key);
+        says.is_none_or(|row| (row.block, row.kind) == (block, KeyKind::Data))
+    }
+
     /// `kept`, data keys of `block` that `from`, another account's book or this one, holds, as they
     /// are and wrapped under `under`: what was sealed under one still opens, as a seal names its key
     /// and its block alone. One not held here yet takes the next epoch, in the order given. Who
@@ -2381,20 +2388,15 @@ impl KeyBook {
         let mut keys = KeySet::default();
         for id in kept {
             let key = from.trusted_plain(*id)?;
-            let row = match self.row(*id) {
-                // Only the server's word: under another block's name it would open for whoever
-                // reads that one.
-                Some(row) if (row.block, row.kind) != (block, KeyKind::Data) => {
-                    return Err(StoreError::Corrupt);
-                }
-                Some(row) => row,
-                None => KeyRow {
-                    id: *id,
-                    block,
-                    kind: KeyKind::Data,
-                    epoch: self.next_epoch(block, KeyKind::Data),
-                },
-            };
+            if !self.may_keep(block, *id) {
+                return Err(StoreError::Corrupt);
+            }
+            let row = self.row(*id).unwrap_or_else(|| KeyRow {
+                id: *id,
+                block,
+                kind: KeyKind::Data,
+                epoch: self.next_epoch(block, KeyKind::Data),
+            });
             self.take(row, key);
             let heads = Heads {
                 block: root,

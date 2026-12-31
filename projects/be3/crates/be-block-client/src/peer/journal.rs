@@ -2,6 +2,8 @@
 //! order since its last seal, sealed with the block's key, kept on the server and in this
 //! device's refs database.
 
+use std::collections::BTreeMap;
+
 use be_block_commit::CommitId;
 use be_block_protocol::{Journal, JournalBase, JournalEntry, KeyKind};
 use be_block_session::Submission;
@@ -285,6 +287,18 @@ impl<S: ObjectStore> Peer<S> {
             }
         }
         recovered
+    }
+
+    /// The blocks that hold edits set aside that were not read since, with their names where those
+    /// read.
+    pub fn holding_set_aside(&self) -> Vec<(Uuid, Option<String>)> {
+        let holds = |aside: &BTreeMap<u64, crate::SetAside>| {
+            (aside.values()).any(|aside| aside.kept.is_some())
+        };
+        (self.refs.set_aside_edits().into_iter())
+            .filter(|(_, aside)| holds(aside))
+            .map(|(block, _)| (block, self.unsent_block(block).name))
+            .collect()
     }
 
     /// Keeps `kept` as `block`'s, its edits sealed already, as another device kept them.
