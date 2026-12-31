@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "next_task": 1,
+  "next_batch": 1,
+  "members": {
+    "orchestrator": {
+      "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
+      "inbox": 1048,
+      "waiting": false
+    }
+  },
+  "tasks": [],
+  "batch": null,
+  "search": null,
+  "landed": []
+}
