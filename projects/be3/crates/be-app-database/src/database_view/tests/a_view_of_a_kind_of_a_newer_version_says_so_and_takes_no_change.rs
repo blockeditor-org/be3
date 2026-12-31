@@ -77,4 +77,17 @@ fn a_view_of_a_kind_of_a_newer_version_says_so_and_takes_no_change() {
     fixture.settle();
     let after = fixture.database();
     assert_eq!((after.rows.len(), after.fields().len()), (1, 2));
+
+    fixture.harness.set_size(Vec2::new(390.0, 844.0));
+    fixture.settle();
+    fixture.harness.click("database-view.filter-and-display");
+    for _ in 0..30 {
+        fixture
+            .harness
+            .advance(std::time::Duration::from_millis(16));
+        fixture.settle();
+    }
+    fixture
+        .harness
+        .snapshot("a_view_of_a_kind_of_a_newer_version_says_so_on_a_phone");
 }

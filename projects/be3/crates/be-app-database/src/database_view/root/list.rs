@@ -173,7 +173,7 @@ pub fn ListView(data: Data) -> NodeId {
                         drops={vec![drops]}
                         on_open={move |CollectionOpen { key: line, .. }: CollectionOpen<Line>| {
                             match line {
-                                Line::Row(row) => data.select_row(row),
+                                Line::Row(row) => data.open_row(row),
                                 Line::Header(_) => toggle(line),
                             }
                         }}

@@ -142,7 +142,7 @@ fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeI
     let pick = move |at: Pos2| {
         let chosen = placed.with_untracked(|placed| nearest(placed, at));
         match chosen {
-            Some(row) => data.select(Line::Row(row), None),
+            Some(row) => data.open_row(row),
             None => data.deselect(),
         }
     };

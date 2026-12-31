@@ -80,7 +80,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                 return;
             };
             if let Some(next) = at.checked_add_signed(by).and_then(|at| order.get(at)) {
-                data.select_row(*next);
+                data.open_row(*next);
             }
         });
     };
@@ -442,7 +442,7 @@ fn LinkedRow(
     });
     let open = move || {
         if local.get_untracked().is_some() {
-            data.select_row(ObjectId::from_uuid(link.row));
+            data.open_row(ObjectId::from_uuid(link.row));
         }
     };
     let remove = move || {

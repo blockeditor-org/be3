@@ -40,6 +40,7 @@ pub type Data = ViewData;
 
 /// The tab of the table's fields.
 pub const FIELDS: &str = "fields";
+pub const ROW: &str = "row";
 
 /// A line of the table: a row, or one of the blank lines past the last, counted from 0, where
 /// typing makes a row.
@@ -546,6 +547,13 @@ impl ViewData {
         }
     }
 
+    /// Which of the table's columns `field` is, those a view hides counted too: what a cell is
+    /// called is the same in every view.
+    pub fn position(&self, field: Uuid) -> Option<usize> {
+        self.fields
+            .with(|fields| fields.iter().position(|held| held.id == field))
+    }
+
     pub fn deselect(&self) {
         self.selected.set(None);
     }
@@ -580,8 +588,13 @@ impl ViewData {
         });
     }
 
-    pub fn select_row(&self, row: ObjectId) {
+    /// Selects `row`, which shows what is in it in front of the table's fields. A spreadsheet only
+    /// selects it.
+    pub fn open_row(&self, row: ObjectId) {
         self.select(Line::Row(row), self.title_field.get_untracked());
+        if self.kind.get_untracked() != DatabaseViewKind::Spreadsheet {
+            self.layout.open(&ROW);
+        }
     }
 
     pub fn selected_row(&self) -> Option<ObjectId> {
@@ -599,7 +612,7 @@ impl ViewData {
             }
         }
         let row = self.add_row(values);
-        self.select_row(row);
+        self.open_row(row);
         row
     }
 

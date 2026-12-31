@@ -145,7 +145,7 @@ fn Calendar(data: Data) -> NodeId {
     let to_today = move || anchor.set(untrack(today));
     let pick_day = move |day: i64| add_event(data, day, NEW_EVENT_HOUR);
     let pick_slot = move |(day, hour): (i64, u8)| add_event(data, day, hour);
-    let pick_event = move |row: ObjectId| data.select_row(row);
+    let pick_event = move |row: ObjectId| data.open_row(row);
     view! {
         <List spacing=Space::None>
             <Frame padding={Padding::symmetric(GUTTER, Space::Sm)}>

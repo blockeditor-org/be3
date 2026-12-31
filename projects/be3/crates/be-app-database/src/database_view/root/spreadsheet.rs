@@ -87,9 +87,7 @@ fn HeaderRow(data: Data) -> NodeId {
                 let field = create_memo(move || {
                     fields.with(|fields| fields.iter().find(|field| field.id == id).cloned())
                 });
-                let position = create_memo(move || {
-                    fields.with(|fields| fields.iter().position(|field| field.id == id))
-                });
+                let position = create_memo(move || data.position(id));
                 let label = create_memo(move || {
                     let name = field.with(|field| {
                         field.as_ref().map_or_else(String::new, |field| field.name.clone())

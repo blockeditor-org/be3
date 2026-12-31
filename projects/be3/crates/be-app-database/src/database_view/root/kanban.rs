@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::database_view::groups::{Group, GroupKey};
 use crate::database_view::root::controls::MARK;
-use crate::database_view::root::data::{Data, Line};
+use crate::database_view::root::data::Data;
 use crate::database_view::root::list::{
     Carried, Parts, group_test_key, row_name, row_parts, row_title,
 };
@@ -240,7 +240,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
             drag={drag}
             drops={vec![drops]}
             on_open={move |CollectionOpen { key: row, .. }: CollectionOpen<ObjectId>| {
-                data.select(Line::Row(row), None);
+                data.open_row(row);
             }}
         >||
             <Frame
