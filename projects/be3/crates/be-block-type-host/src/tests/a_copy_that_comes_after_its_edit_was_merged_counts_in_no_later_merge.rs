@@ -48,7 +48,14 @@ fn a_copy_that_comes_after_its_edit_was_merged_counts_in_no_later_merge() {
             edits.take(&mut fleet, &steps);
             edits.take(
                 &mut fleet,
-                &[Away(1, true), Add(1), Tell(1, Told::Seal), Settle, Add(0), Settle],
+                &[
+                    Away(1, true),
+                    Add(1),
+                    Tell(1, Told::Seal),
+                    Settle,
+                    Add(0),
+                    Settle,
+                ],
             );
             if trimmed {
                 edits.take(&mut fleet, &[Tell(0, Told::Seal), Settle, Add(0), Settle]);

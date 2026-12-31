@@ -1021,7 +1021,7 @@ pub(super) struct Edits {
     /// it for sure.
     waiting: Vec<(u32, usize)>,
     /// Those a crash may have taken: each counts once everywhere, or nowhere.
-    may_be_gone: Vec<u32>,
+    pub(super) may_be_gone: Vec<u32>,
 }
 
 impl Edits {

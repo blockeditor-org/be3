@@ -396,16 +396,22 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(commit.map(|commit| commit.unanswered).unwrap_or_default())
     }
 
-    /// The commit in `head`'s history that holds what `on` does and, of the edits of `origin` the
-    /// server never answered, those through `through`, and nothing else: each is sealed by itself.
-    /// None where no commit holds just that.
+    /// The commit in `head`'s history that holds what `on` does and, of the edits of one origin the
+    /// server never answered (`shared`), those through `through`, and nothing else: each is sealed
+    /// by itself. None where no commit holds just that, as where both sides share more than that.
     pub fn holding_unanswered(
         &self,
         head: CommitId,
         on: CommitId,
-        origin: u64,
+        shared: &SharedEntries,
         through: u64,
     ) -> Result<Option<CommitId>, StoreError> {
+        let ([edits], true) = (
+            shared.unanswered.as_slice(),
+            shared.after == Some(shared.through),
+        ) else {
+            return Ok(None);
+        };
         let mut above = Vec::new();
         let mut at = head;
         while at != on {
@@ -419,7 +425,7 @@ impl<S: ObjectStore> CommitStore<S> {
             at = parent;
         }
         let last = |held: Vec<Unanswered>| {
-            let held = held.into_iter().find(|held| held.origin == origin);
+            let held = held.into_iter().find(|held| held.origin == edits.origin);
             held.map_or(0, |held| held.through)
         };
         let (before, all) = (last(self.unanswered(on)?), last(self.unanswered(head)?));
