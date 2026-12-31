@@ -39,6 +39,16 @@ fn a_picture_given_something_that_stands_otherwise_is_drawn_anew_or_goes() {
     let unknown = stands(&[content(UNKNOWN)], with(own, UNKNOWN));
     assert!(matches!(unknown, Stands::Changed(_)));
 
+    // An editor in the picture was given it as it stood once another drew it otherwise.
+    let twice = |first, second| {
+        let both = merged([content(first), content(second)]);
+        stands(&both, with(own, b"a head"))
+    };
+    assert_eq!(twice(b"a head", b"a head"), Stands::Same);
+    assert_eq!(twice(b"", b"a head"), Stands::Same, "one did not know");
+    assert!(matches!(twice(b"a head", b"older"), Stands::Changed(_)));
+    assert!(matches!(twice(b"older", b"a head"), Stands::Changed(_)));
+
     let access = (2..5000).map(|of| given(GivenOf::Access(block(of)), NO_CONTENT));
     let many = merged(
         [given(listing.clone(), b"as listed")]

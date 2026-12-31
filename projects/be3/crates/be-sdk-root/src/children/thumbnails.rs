@@ -1118,20 +1118,22 @@ pub(super) fn step(
     else {
         return;
     };
-    let failed = kept.is_none().then(|| Failed {
-        large,
-        place,
-        light: crate::settings::light(),
-        shows: asked_given(child),
-    });
-    close(editor, embedding, None);
     // Kept: shown from what was kept, as any preview with a current thumbnail is. Not kept (it took
     // too long, or the picture could not be read): its stale picture, or its label.
-    let thumb = match (kept, failed) {
-        (Some(kept), _) => Thumb::Kept(kept),
-        (None, Some(failed)) => failure(stale, failed),
-        (None, None) => unreachable!("one not kept failed"),
+    let thumb = match kept {
+        Some(kept) => Thumb::Kept(kept),
+        None => {
+            let failed = Failed {
+                large,
+                place,
+                light: crate::settings::light(),
+                shows: asked_given(child),
+            };
+            failure(stale, failed)
+        }
     };
+    // The stack is asked what it shows before that.
+    close(editor, embedding, None);
     *editor.showing.borrow_mut() = match &thumb {
         Thumb::Failed(_) => Showing::Label,
         _ => Showing::Opening,
@@ -1386,7 +1388,8 @@ fn whole(child: &Child, inside: &mut Vec<Uuid>, above: &mut Vec<Uuid>) -> bool {
 }
 
 /// The editors that draw `child`'s picture, its own and those of the previews in it, any number deep,
-/// and what the pictures in it show of others.
+/// and what the pictures in it show, each its block as that was read before it was drawn. That an
+/// editor was shown a block at all the stack counts itself, as it was told (`show-children`).
 pub(super) fn given_in(child: &Child) -> (Vec<OpenedIn>, Vec<Given>) {
     let (mut editors, mut shown) = (Vec::new(), Vec::new());
     add_given(child, &mut editors, &mut shown);
@@ -1399,41 +1402,25 @@ fn add_given(child: &Child, editors: &mut Vec<OpenedIn>, given: &mut Vec<Given>)
         editor: opened.0,
     }));
     let children = child.editor.nested.borrow();
-    for child in children.shown.iter().filter(|child| child.placed) {
-        let Some(block) = child.block else {
+    for child in &children.shown {
+        let Some(picture) = shown(child) else {
+            add_given(child, editors, given);
             continue;
         };
-        let picture = shown(child);
-        let label = matches!(
-            &*child.editor.thumbnail.borrow(),
-            Thumb::Failed(_) | Thumb::Late { .. }
+        let read = child.editor.heads.borrow().read.clone();
+        given.extend(child.block.filter(|_| !read.is_empty()).map(|block| Given {
+            of: GivenOf::Content(block),
+            was: read,
+        }));
+        given.extend(
+            picture
+                .of
+                .shows
+                .given
+                .get()
+                .into_iter()
+                .flat_map(|given| given.iter().cloned()),
         );
-        // What an editor draws is of what was read before it opened, or later. What a label lacks
-        // may come with other content.
-        let content = picture.is_some() || child.hosted().is_some() || label;
-        given.push(match content {
-            true => Given {
-                of: GivenOf::Content(block),
-                was: child.editor.heads.borrow().read.clone(),
-            },
-            // As the stack knows whether it may be read.
-            false => Given {
-                of: GivenOf::Access(block),
-                was: Vec::new(),
-            },
-        });
-        match picture {
-            Some(picture) => given.extend(
-                picture
-                    .of
-                    .shows
-                    .given
-                    .get()
-                    .into_iter()
-                    .flat_map(|given| given.iter().cloned()),
-            ),
-            None => add_given(child, editors, given),
-        }
     }
 }
 
@@ -1495,12 +1482,8 @@ fn keep_drawn(child: &Child, placer: u64, spawning: &Spawning) {
     let editor = Rc::downgrade(&child.editor);
     let wake = Rc::clone(&spawning.wake);
     be_wasm_ops::guest::spawn(async move {
-        let image = picture.image;
-        let kept = crate::stack::reached(|stack| stack.keep_picture(keep, image)).await;
-        // The host offered it as it answered: the placer holds it until no child of it names
-        // it, which is at once for one whose place went (`pictures`).
-        let kept = kept.ok().and_then(Result::ok).map(|(size, given)| {
-            super::pictures::kept(placer, image, size.width, size.height);
+        let kept = crate::stack::reached(|stack| stack.keep_picture(keep, picture.image)).await;
+        let kept = kept.ok().and_then(Result::ok).map(|given| {
             picture.of.shows.say(given);
             picture
         });

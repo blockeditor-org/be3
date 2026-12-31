@@ -874,13 +874,10 @@ impl Stack {
 
     /// Offers what a render painted to its placer as `image`, and keeps it as its block's thumbnail
     /// if it is one: the host reads the picture back for that, and the stack keeps it, which the
-    /// picture shows without waiting for. Answers its size and what it may show of other blocks,
-    /// asked for once the host has it, so that no frame painted since shows more.
-    pub fn keep_picture(
-        &self,
-        keep: Keep,
-        image: u64,
-    ) -> Answer<Result<(PictureSize, Vec<Given>), String>> {
+    /// picture shows without waiting for. Answers what it may show of other blocks, asked for once the
+    /// host has it, so that no frame painted since shows more. The placer holds it from when the host
+    /// has it until no child names it (`pictures::kept`), which is at once for one whose place went.
+    pub fn keep_picture(&self, keep: Keep, image: u64) -> Answer<Result<Vec<Given>, String>> {
         let stack = self.clone();
         let Keep {
             placer,
@@ -890,38 +887,32 @@ impl Stack {
             editors,
             shown,
         } = keep;
-        type Offered = Answer<Result<(PictureSize, Vec<u8>), String>>;
-        let offered: Offered = match &thumbnail {
-            Some(thumbnail) => {
-                let (width, height) = (thumbnail.width, thumbnail.height);
-                let kept = hosted(host::keep_picture(
-                    placer, instance, surface, width, height, image,
-                ));
-                Box::pin(async move {
-                    Ok(kept.await?.map(|kept| {
-                        let (width, height) = (kept.width, kept.height);
-                        (PictureSize { width, height }, kept.picture)
-                    }))
-                })
-            }
-            None => {
-                let offered = hosted(host::offer_picture(instance, surface, placer, image));
-                Box::pin(async move {
-                    let offered = offered.await?.ok_or_else(|| "it shows nothing".to_owned());
-                    Ok(offered.map(|size| (size, Vec::new())))
-                })
-            }
-        };
         Box::pin(async move {
-            let (size, picture) = match offered.await? {
-                Ok(offered) => offered,
-                Err(why) => return Ok(Err(why)),
+            let (size, png) = match &thumbnail {
+                Some(Drawn { width, height, .. }) => {
+                    let kept =
+                        host::keep_picture(placer, instance, surface, *width, *height, image);
+                    match hosted(kept).await? {
+                        Ok(kept) => {
+                            let (width, height) = (kept.width, kept.height);
+                            (PictureSize { width, height }, Some(kept.picture))
+                        }
+                        Err(why) => return Ok(Err(why)),
+                    }
+                }
+                None => {
+                    match hosted(host::offer_picture(instance, surface, placer, image)).await? {
+                        Some(size) => (size, None),
+                        None => return Ok(Err("it shows nothing".to_owned())),
+                    }
+                }
             };
+            crate::children::picture_kept(placer, image, size.width, size.height);
             let given = match stack.given(editors, shown).await? {
                 Ok(given) => given,
                 Err(why) => return Ok(Err(why)),
             };
-            if let Some(thumbnail) = thumbnail {
+            if let Some((thumbnail, picture)) = thumbnail.zip(png) {
                 let drawn = be_wasm_stack_api::DrawnThumbnail {
                     app: thumbnail.app,
                     source: thumbnail.source,
@@ -938,7 +929,7 @@ impl Stack {
                     let _ = written.await;
                 });
             }
-            Ok(Ok((size, given)))
+            Ok(Ok(given))
         })
     }
 

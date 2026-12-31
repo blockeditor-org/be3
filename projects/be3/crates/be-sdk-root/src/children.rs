@@ -5611,6 +5611,7 @@ mod root_dock;
 pub(crate) mod stops;
 pub(crate) mod thumbnails;
 
+pub(crate) use pictures::kept as picture_kept;
 pub use pictures::settle_pictures;
 use root_dock::RootDock;
 pub use root_dock::{DockAsk, OUTERMOST, RootBody};

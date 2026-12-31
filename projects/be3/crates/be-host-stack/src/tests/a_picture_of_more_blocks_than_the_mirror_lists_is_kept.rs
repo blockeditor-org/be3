@@ -60,6 +60,20 @@ fn a_picture_of_more_blocks_than_the_mirror_lists_is_kept() {
     let content = |given: &Given| (given.of == GivenOf::Content(edited)).then(|| given.was.clone());
     assert_eq!(kept.given.iter().find_map(content), Some(stood));
 
+    let more = Given {
+        of: GivenOf::More,
+        was: Vec::new(),
+    };
+    let unfollowed = [given.clone(), vec![more]].concat();
+    let newer = thumbnails::keep(folder, header.clone(), unfollowed, b"a newer one".to_vec());
+    assert_eq!(runtime().block_on(newer), Ok(()));
+    let kept = read().kept.expect("the one before stays");
+    assert_eq!(
+        kept.picture, b"a picture",
+        "one that is not followed whole is for this start alone"
+    );
+    unlist();
+
     let gone = Given {
         of: GivenOf::Access(Uuid::new_v4()),
         was: crate::given::NO_CONTENT.to_vec(),

@@ -34,11 +34,17 @@ fn add(given: &mut BTreeMap<GivenOf, Vec<u8>>, of: GivenOf, was: impl FnOnce(&Gi
     given.insert(of, was);
 }
 
-/// What a picture may show that was given all of `given`.
+/// What a picture may show that was given all of `given`. What two of its editors were given as it
+/// stood otherwise is as it never stood.
 pub fn merged(given: impl IntoIterator<Item = Given>) -> Vec<Given> {
-    let mut merged = BTreeMap::new();
+    let mut merged: BTreeMap<GivenOf, Vec<u8>> = BTreeMap::new();
     for Given { of, was } in given {
-        add(&mut merged, of, |_| was);
+        match merged.get_mut(&of) {
+            Some(held) if held.is_empty() => *held = was,
+            Some(held) if was.is_empty() || *held == was => {}
+            Some(held) => *held = UNKNOWN.to_vec(),
+            None => add(&mut merged, of, |_| was),
+        }
     }
     let merged = merged.into_iter();
     merged.map(|(of, was)| Given { of, was }).collect()

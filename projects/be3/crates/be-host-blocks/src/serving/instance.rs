@@ -326,6 +326,24 @@ impl Serving {
         Some(self.blocks.get(&instance)?.given.as_ref()?.given())
     }
 
+    /// `instance` is shown `blocks` where it places them, which its picture may show from now on, though
+    /// it places them no more when that is taken.
+    pub fn given_shown(
+        &mut self,
+        instance: EditorInstanceId,
+        blocks: impl IntoIterator<Item = uuid::Uuid>,
+    ) {
+        if let Some(entry) = self.blocks.get_mut(&instance)
+            && let Some(given) = &mut entry.given
+        {
+            let own = entry.role.block().map(|own| own.id);
+            blocks
+                .into_iter()
+                .filter(|block| Some(*block) != own)
+                .for_each(|block| given.content(block));
+        }
+    }
+
     /// `instance` is given what is not told apart.
     pub(super) fn given_other(&mut self, instance: EditorInstanceId) {
         if let Some(entry) = self.blocks.get_mut(&instance)

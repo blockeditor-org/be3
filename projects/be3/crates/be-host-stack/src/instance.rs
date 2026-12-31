@@ -1303,16 +1303,7 @@ impl stack::Guest for Stack {
         let open = self.0.editors.borrow();
         let own: Option<Vec<Vec<Given>>> =
             (editors.into_iter().map(|editor| open.given(editor))).collect();
-        let given = own.map(|own| {
-            let shown = shown.into_iter().map(|mut item| {
-                // The root says of a label only that it shows.
-                if let GivenOf::Access(_) = item.of {
-                    item.was = crate::given::now(&item.of).unwrap_or_default();
-                }
-                item
-            });
-            crate::given::merged(own.into_iter().flatten().chain(shown))
-        });
+        let given = own.map(|own| crate::given::merged(own.into_iter().flatten().chain(shown)));
         let closed = || "an editor that drew it is closed".to_owned();
         Box::pin(std::future::ready(given.ok_or_else(closed)))
     }
