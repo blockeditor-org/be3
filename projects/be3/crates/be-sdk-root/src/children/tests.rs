@@ -76,7 +76,6 @@ mod a_render_whose_app_takes_long_to_start_is_not_given_up;
 mod a_slow_opening_holds_the_frame_it_began_in_and_none_after;
 mod a_thumbnail_is_asked_for_at_most_its_pixels_along_a_side;
 mod a_thumbnail_whose_view_still_loads_past_the_timeout_gives_up_its_turn_and_waits_on;
-mod a_turned_child_is_drawn_turned_about_the_middle_of_its_place;
 mod a_view_an_ask_gives_the_keyboard_hands_it_on_to_the_child_filling_it;
 mod a_view_hands_the_keyboard_on_once_its_editors_popover_is_gone;
 mod a_view_holding_the_editors_content_is_the_one_whose_frame_a_child_takes;
@@ -121,7 +120,6 @@ fn placed(rect: Rect, mode: ChildMode) -> ChildPlacement {
         mode,
         intrinsic: None,
         fit: None,
-        rotation: 0.0,
         opacity: 1.0,
         follows_view: false,
         dialog: None,

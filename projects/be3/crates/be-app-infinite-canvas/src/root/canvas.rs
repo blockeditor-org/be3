@@ -916,7 +916,7 @@ fn EntityShape(state: CanvasState, id: Uuid, embeds: Embeds) -> CanvasItem {
 /// another item.
 #[component]
 fn PicturePlace(state: CanvasState, id: Uuid, outer: Memo<Rect>) -> NodeId {
-    let entity = entity_of(state, id);
+    let entity = state.entities.watch(id).drawn();
     let padding = create_memo(move || {
         let place = entity.get().map(|entity| state.picture_rect(&entity));
         let (outer, inner) = (outer.get(), place.unwrap_or(Rect::ZERO));
@@ -940,7 +940,7 @@ fn PicturePlace(state: CanvasState, id: Uuid, outer: Memo<Rect>) -> NodeId {
 /// and fade as one.
 #[component]
 fn EntityPicture(state: CanvasState, id: Uuid) -> NodeId {
-    let entity = entity_of(state, id);
+    let entity = state.entities.watch(id).drawn();
     let target = create_memo(move || {
         let entity = entity.get().filter(|entity| !entity.is_hidden())?;
         let id = embedded(&entity)?;
@@ -970,16 +970,13 @@ fn EntityPicture(state: CanvasState, id: Uuid) -> NodeId {
         );
     on_cleanup(move || state.forget_child(id));
     view! {
-        <Frame opacity={opacity}>
+        <Frame opacity={opacity} rotate={rotation}>
             <Layers>
-                <Frame rotate={rotation}>
-                    <Frame fill={page} />
-                </Frame>
+                <Frame fill={page} />
                 <ChildBlock
                     editor={state.editor()}
                     block={target}
                     mode=ChildMode::Preview
-                    rotation={rotation}
                     intrinsic={move || Some(size.get())}
                     on_state={move |child: ChildState| state.report_child(id, child)}
                 />

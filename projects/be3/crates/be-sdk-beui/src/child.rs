@@ -38,7 +38,6 @@ pub fn ChildBlock(
     #[prop(default = false)] own_frame: Prop<bool>,
     #[prop(default = TopBar::Hidden)] top_bar: Prop<TopBar>,
     #[prop(default = true)] punch: Prop<bool>,
-    #[prop(default = 0.0)] rotation: Prop<f32>,
     #[prop(default = None)] intrinsic: Prop<Option<beui::Vec2>>,
     /// How many times the editor asked that the child take the keyboard, a count that only grows:
     /// each time it grows above the highest it reached, the host moves the keyboard to the child
@@ -66,7 +65,6 @@ pub fn ChildBlock(
         own_frame,
         top_bar,
         punch,
-        rotation,
         opacity: Prop::Static(1.0),
         radius: Prop::Static(0.0),
         intrinsic,
@@ -95,7 +93,6 @@ pub fn Subregion(
     #[prop(default = false)] own_frame: Prop<bool>,
     #[prop(default = TopBar::Hidden)] top_bar: Prop<TopBar>,
     #[prop(default = true)] punch: Prop<bool>,
-    #[prop(default = 0.0)] rotation: Prop<f32>,
     #[prop(default = 1.0)] opacity: Prop<f32>,
     #[prop(default = 0.0)] radius: Prop<f32>,
     #[prop(default = None)] intrinsic: Prop<Option<beui::Vec2>>,
@@ -133,7 +130,6 @@ pub fn Subregion(
         own_frame,
         top_bar,
         punch,
-        rotation,
         opacity,
         radius,
         intrinsic,
@@ -161,7 +157,6 @@ struct Placing {
     own_frame: Prop<bool>,
     top_bar: Prop<TopBar>,
     punch: Prop<bool>,
-    rotation: Prop<f32>,
     opacity: Prop<f32>,
     radius: Prop<f32>,
     intrinsic: Prop<Option<beui::Vec2>>,
@@ -191,7 +186,6 @@ fn SubregionView(
         own_frame,
         top_bar,
         punch,
-        rotation,
         opacity,
         radius,
         intrinsic,
@@ -211,7 +205,6 @@ fn SubregionView(
     let layer = layer.memo();
     let below = create_memo(move || matches!(layer.get(), ChildLayer::Below));
     let mode = mode.memo();
-    let turn = rotation.memo();
     let docked = beui::dock::use_dock_tab().filter(|tab| tab.is_hosted());
     let join = beui::dock::use_dock_join();
     let dock_tab = docked
@@ -259,7 +252,6 @@ fn SubregionView(
         layer.into_prop(),
         own_frame,
         top_bar,
-        turn.into_prop(),
         opacity,
         intrinsic,
         fit,
@@ -341,7 +333,6 @@ fn SubregionView(
             placed={placed}
             preview={preview}
             waiting={waiting}
-            turn={turn}
             labelled={labelled}
             closed
             state
@@ -358,7 +349,7 @@ fn SubregionView(
         None => picture,
     };
     let embed = view! {
-        <Embed slot={slot} punch={punch} rotation={turn} radius={radius} children={Some(inner)} />
+        <Embed slot={slot} punch={punch} radius={radius} children={Some(inner)} />
     };
     match fills {
         true => view! {
@@ -418,7 +409,6 @@ fn PreviewPicture(
     placed: Memo<Option<SubregionContent>>,
     preview: Memo<ChildPreview>,
     waiting: Memo<bool>,
-    turn: Memo<f32>,
     labelled: Prop<bool>,
     closed: Memo<bool>,
     state: ReadSignal<ChildState>,
@@ -437,7 +427,7 @@ fn PreviewPicture(
             <Show value={waiting}>
                 <WaitingForPicture />
             </Show>
-            <Drawing draw={move || draw_texture(picture.get(), turn.get())} />
+            <Drawing draw={move || draw_texture(picture.get())} />
             <Show value={move || labelled.get() && preview.get() == ChildPreview::Label}>
                 <Frame padding={clear}>
                     <PreviewLabel editor={editor} target={target} />

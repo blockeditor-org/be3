@@ -146,7 +146,6 @@ impl ViewHandler for AnchoringViews {
                             mode: ChildMode::Active(std::num::NonZeroU64::MIN),
                             intrinsic: None,
                             fit: None,
-                            rotation: 0.0,
                             opacity: 1.0,
                             follows_view: false,
                             dialog: None,
