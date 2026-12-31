@@ -524,12 +524,9 @@ fn profile(fixture: &mut Fixture) -> EditorView {
 
 fn show(fixture: &mut Fixture, id: Uuid, via: Option<Uuid>) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                via,
-                ..be_sdk_beui::OpenRequest::of(id, SHOWN_TYPE)
-            },
-            from: None,
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest {
+            via,
+            ..be_sdk_beui::OpenRequest::of(id, SHOWN_TYPE)
         }),
     ));
     fixture.settle();
@@ -553,13 +550,11 @@ fn show_page(
     child: Option<be_sdk_beui::ChildId>,
 ) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                editor: Some(editor),
-                page: Some(place),
-                ..be_sdk_beui::OpenRequest::of(block, SHOWN_TYPE)
-            },
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest {
             from: child,
+            editor: Some(editor),
+            page: Some(place),
+            ..be_sdk_beui::OpenRequest::of(block, SHOWN_TYPE)
         }),
     ));
     fixture.settle();
@@ -569,9 +564,9 @@ fn show_page(
 /// Opens `to` as a link in `from` does.
 fn follow(fixture: &mut Fixture, from: Uuid, to: Uuid) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest::of(to, SHOWN_TYPE),
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest {
             from: Some(child_of(fixture, from)),
+            ..be_sdk_beui::OpenRequest::of(to, SHOWN_TYPE)
         }),
     ));
     fixture.settle();

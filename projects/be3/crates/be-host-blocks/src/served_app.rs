@@ -334,10 +334,14 @@ impl<H: ServingHost + Default> ServedApp<H> {
         telling
     }
 
-    /// Asks the editor `instance` to show the block `show` names, as be-host asks the editor
+    /// Asks the editor `instance` to show the block `open` names, as be-host asks the editor
     /// that handles show requests (`show-request.block`), sent with the next `step`.
-    pub fn show_block(&mut self, instance: EditorInstanceId, show: be_sdk_api::blocks::ShowBlock) {
-        self.serving.show_block(instance, show);
+    pub fn show_block(
+        &mut self,
+        instance: EditorInstanceId,
+        open: be_sdk_api::blocks::OpenRequest,
+    ) {
+        self.serving.show_block(instance, open);
     }
 
     /// Takes the frames the app sent for the editor `instance`, in order, whose answers the next

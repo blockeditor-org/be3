@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{AccessLevel, OpenRequest, ShellRequest, ShowBlock, ShowRequest};
+use be_sdk_beui::{AccessLevel, OpenRequest, ShellRequest, ShowRequest};
 
 use super::*;
 
@@ -12,10 +12,10 @@ fn a_folder_gone_into_that_may_no_longer_be_read_stays_and_says_so() {
     let folder = places(&mut fixture).q4;
     fixture
         .host
-        .request(ShellRequest::Show(ShowRequest::Block(ShowBlock {
-            open: OpenRequest::of(folder, FolderContent::CONTENT_TYPE),
-            from: None,
-        })));
+        .request(ShellRequest::Show(ShowRequest::Block(OpenRequest::of(
+            folder,
+            FolderContent::CONTENT_TYPE,
+        ))));
     fixture.settle();
     fixture.test.settle();
     let open = |fixture: &Fixture| {

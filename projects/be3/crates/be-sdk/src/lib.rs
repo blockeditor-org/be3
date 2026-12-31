@@ -55,7 +55,7 @@ pub use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 pub use be_sdk_api::accesskit;
 pub use be_sdk_api::blocks::{
     BlockHistory, ChannelEvent, HistoryRequest, HostingHere, JoinedMember, Lifted, MemberEvent,
-    MemberSaid, OpenRequest, PagePlace, ShowBlock, ShowRequest,
+    MemberSaid, OpenRequest, PagePlace, ShowRequest,
 };
 /// The clipboard's formats and items, which a view names the formats it takes a paste in with
 /// (`WindowRequests::pastes`).

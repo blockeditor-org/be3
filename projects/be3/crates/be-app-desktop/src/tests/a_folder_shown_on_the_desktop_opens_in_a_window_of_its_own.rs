@@ -26,10 +26,7 @@ fn a_folder_shown_on_the_desktop_opens_in_a_window_of_its_own() {
     let folder = Uuid::new_v4();
 
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest::of(folder, SHOWN_TYPE),
-            from: None,
-        }),
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest::of(folder, SHOWN_TYPE)),
     ));
     fixture.settle();
 

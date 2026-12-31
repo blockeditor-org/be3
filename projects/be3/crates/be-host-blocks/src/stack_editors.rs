@@ -262,13 +262,15 @@ impl StackEditors {
     fn show_block(
         &mut self,
         from: Option<(u64, u64)>,
-        request: be_sdk_api::blocks::OpenRequest,
+        mut request: be_sdk_api::blocks::OpenRequest,
         link: Option<(u64, u64)>,
         showing: Option<Uuid>,
     ) {
-        let Some(((instance, editor), link)) = self.shows(from, link, showing) else {
+        let Some((handler @ (instance, editor), link)) = self.shows(from, link, showing) else {
             return;
         };
+        // The children the handler names are its own; another editor's mean nothing to it.
+        request.from = link.or(request.from.filter(|_| from == Some(handler)));
         // Where it is opened at (a search hit), which its editor is told once it opens.
         if request.lifted.is_none() {
             self.reveals.opened(
@@ -278,11 +280,7 @@ impl StackEditors {
             );
         }
         if let Some(app) = self.served.get_mut(&instance) {
-            let show = be_sdk_api::blocks::ShowBlock {
-                open: request,
-                from: link,
-            };
-            app.show_block(EditorInstanceId(editor), show);
+            app.show_block(EditorInstanceId(editor), request);
         }
     }
 
