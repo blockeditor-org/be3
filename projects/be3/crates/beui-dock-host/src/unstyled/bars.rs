@@ -544,7 +544,7 @@ impl State {
             return None;
         };
         let mode = self.mode.get();
-        let shown: Vec<TabId> = self.state.with(|state| {
+        let shown: Vec<TabId> = self.drawn(|state| {
             let shown = |owner: &TabId| state.shown_of_page(*owner, mode);
             owners.with(|owners| owners.iter().flat_map(shown).collect())
         });
