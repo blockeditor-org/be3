@@ -3198,9 +3198,13 @@ where
     }
 
     /// A heard seal's content could not be read: tried again on a timer, as the order goes on
-    /// from it.
+    /// from it. Once another was heard, that one is read instead, which holds what this one does:
+    /// the server lets go of a head as another replaces it.
     fn seal_unread(&mut self, seal: HeardSeal, error: String) {
         self.error(error);
+        if !self.heard_seals.is_empty() {
+            return self.take_heard_seal();
+        }
         self.heard_seals.push_front(seal);
         self.seal_read_retry.failed(self.now);
     }
