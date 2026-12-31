@@ -18,6 +18,9 @@ pub struct Submitted {
     /// that the stash of what it replaced lacks.
     pub first: u64,
     pub through: u64,
+    /// This device numbered it in its own order, and had sent the server those edits before, which
+    /// never answered: the server's order may hold them too (`Commit::unanswered`).
+    pub unanswered: bool,
     pub entry: Entry,
 }
 

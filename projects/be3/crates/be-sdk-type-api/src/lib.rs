@@ -323,9 +323,6 @@ pub mod types {
         pub pending: u32,
         /// Edits waiting to be submitted, behind a seal or a part being put.
         pub unsent: u32,
-        /// Edits an earlier opening may have submitted, shown but held until
-        /// the replica joins.
-        pub doubtful: u32,
         /// A part of one of its operations is being put.
         pub putting: bool,
         pub put_retry_at: Option<u64>,
@@ -560,6 +557,7 @@ pub mod host {
             journal: JournalStart,
             numbered: Option<JournalStart>,
             counts: bool,
+            unanswered: Option<(u64, u64)>,
         ) -> Result<Publication, String>;
         /// Writes a commit that moves no head. `sealed-through`, for what the lease holder holds
         /// past its head as it merges another in, marks it as `publish`'s `counts` does, in
@@ -571,6 +569,7 @@ pub mod host {
             before_restoring: bool,
             sealed_through: Option<u64>,
             run: be_block_commit::Run,
+            unanswered: Option<(u64, u64)>,
         ) -> Result<be_block_commit::CommitId, String>;
         /// Appends `bytes` to the block's signed log (a type with `type-info.log`):
         /// the host signs them as this app's, for the person, so a module can neither
@@ -691,12 +690,6 @@ pub mod replicas {
         pub origin: u64,
         /// How the local edits this opening is given are numbered.
         pub numbering: be_block_session::Numbering,
-        /// The last of the local edits it is given again that an earlier
-        /// opening submitted to the server without hearing it ordered, when it
-        /// opens before joining its session (after the host stopped): it shows
-        /// them, but neither numbers nor submits them, since the server may
-        /// hold them already. Once joined, the server's order says which.
-        pub doubtful_through: u64,
         /// The positions (`status.positions`) the local edits it is given again, `carried` and
         /// what its editors still show were made on, if it opens in place of another or after a
         /// stop with edits kept. A replica whose content has others carries them over; one that
@@ -713,6 +706,9 @@ pub mod replicas {
         pub carried: Vec<CarriedEdit>,
         /// The head the host just read; the replica reads it itself.
         pub head: Option<be_block_commit::CommitId>,
+        /// How far `head` holds edits the server never answered, by their origin
+        /// (be-block-commit's `Commit::unanswered`): a copy the order numbers yet is passed over.
+        pub unanswered: Vec<(u64, u64)>,
         pub session: be_block_protocol::SessionState,
         /// The block's journal in this type's formats, when its base is
         /// `head`: the replica loads the base and replays it. It is

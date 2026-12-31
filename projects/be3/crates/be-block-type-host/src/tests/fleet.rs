@@ -756,6 +756,7 @@ impl Process {
                     payload: be_wasm_schema::encode(&be_sdk_type_guest::wire::Submitted {
                         first: edit.through,
                         through: edit.through,
+                        unanswered: false,
                         entry: be_sdk_type_guest::wire::Entry::Operation(
                             be_block_session::Payload::Inline(operation),
                         ),

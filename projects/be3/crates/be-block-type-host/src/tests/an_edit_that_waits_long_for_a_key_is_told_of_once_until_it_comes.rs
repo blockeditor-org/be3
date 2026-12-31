@@ -65,6 +65,18 @@ fn an_edit_that_waits_long_for_a_key_is_told_of_once_until_it_comes() {
         let (connection, token) = (peer.connection(), peer.token());
         peer.detach();
         replicas.disconnected();
+        // Numbered by this device, the edit is in a commit now.
+        pump_until(&peer, &shared, &mut replicas, "numbered it", |replicas| {
+            replicas
+                .status(block)
+                .is_some_and(|status| status.journaled)
+        })
+        .await;
+        replicas.seal_later(block, false);
+        pump_until(&peer, &shared, &mut replicas, "sealed it", |replicas| {
+            replicas.status(block).is_some_and(|status| status.clean)
+        })
+        .await;
         pass(60);
         assert_eq!(replicas.keys_late_at(&peer), None);
         replicas.keys_late((&peer, &shared));
@@ -73,6 +85,7 @@ fn an_edit_that_waits_long_for_a_key_is_told_of_once_until_it_comes() {
         peer.attach(connection, token)
             .await
             .expect("the device is connected again");
+        drain_all(&peer, &shared, &mut replicas, block).await;
         shared.lock().unwrap().locked.clear();
         replicas.failing_joins = Some(|| ClientError::Locked(Uuid::nil()));
         replicas.reconnect((&peer, &shared));
@@ -84,6 +97,8 @@ fn an_edit_that_waits_long_for_a_key_is_told_of_once_until_it_comes() {
         assert_eq!(told(), [block], "the join failed for the key too");
         replicas.failing_joins = None;
         replicas.unlock((&peer, &shared)).await;
+        joins_once_sent(&peer, &shared, &mut replicas, block).await;
+        joined(&peer, &shared, &mut replicas).await;
         journaled_counting(&peer, &shared, &mut replicas, block, 7).await;
 
         shared.lock().unwrap().locked.clear();

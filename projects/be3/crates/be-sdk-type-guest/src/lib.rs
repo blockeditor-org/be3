@@ -631,9 +631,9 @@ impl Module {
                 tag: opening.tag,
                 origin: opening.origin,
                 numbering: opening.numbering.clone(),
-                doubtful_through: opening.doubtful_through,
                 kept_on: opening.kept_on,
                 kept_submitted: opening.kept_submitted,
+                unanswered: opening.unanswered,
                 carried: opening.carried.clone(),
                 head: opening.head,
                 session: opening.session.clone(),
@@ -879,9 +879,12 @@ impl Module {
                 journal,
                 numbered,
                 counts,
+                unanswered,
             } => {
                 let pending = ops::with_parent(replica, || {
-                    host::publish(epoch, expected, merging, content, journal, numbered, counts)
+                    host::publish(
+                        epoch, expected, merging, content, journal, numbered, counts, unanswered,
+                    )
                 });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|published| published) {
@@ -923,9 +926,12 @@ impl Module {
                 before_restoring,
                 sealed_through,
                 run,
+                unanswered,
             } => {
                 let pending = ops::with_parent(replica, || {
-                    host::stash(parent, content, before_restoring, sealed_through, run)
+                    host::stash(
+                        parent, content, before_restoring, sealed_through, run, unanswered,
+                    )
                 });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|stashed| stashed) {

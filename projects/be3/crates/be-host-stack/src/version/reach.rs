@@ -8,14 +8,13 @@ use std::{future::Future, pin::Pin, sync::Arc};
 
 use be_block_client::{ClientError, Peer};
 use be_block_commit::CommitId;
-use be_block_type_host::{Merged, UNANSWERED};
+use be_block_type_host::Merged;
 use be_lib_parts::Manifest;
 use be_sdk_type_api::{Change, ClientId, Description};
 use std::sync::Mutex;
 use tokio::sync::{mpsc::UnboundedSender, oneshot};
 use uuid::Uuid;
 
-use super::with_graph;
 use crate::{
     replicas::Replicas,
     worker::{Shared, Store, Tasks},
@@ -190,31 +189,6 @@ impl Reach<'_> {
     pub(crate) async fn content_sent(&mut self, ctx: Ctx<'_>, block: Uuid) {
         if let Reach::Loop(calls) = self {
             calls.tasks.content_sent(ctx.0, ctx.1, block).await;
-        }
-    }
-
-    /// Refused while a block open in `checkout` is `Replicas::in_doubt`: a change saved then
-    /// would lack that edit.
-    pub(crate) async fn answered(&mut self, ctx: Ctx<'_>, checkout: Uuid) -> Result<(), String> {
-        let answered = move |replicas: &Replicas, ctx: Ctx<'_>| {
-            let mut doubtful = replicas.open_blocks();
-            doubtful.retain(|block| replicas.in_doubt(ctx.0, *block));
-            let within =
-                |block: &Uuid| with_graph(ctx.1, |graph| graph.is_within(*block, checkout));
-            match doubtful.iter().any(within) {
-                true => Err(UNANSWERED.to_owned()),
-                false => Ok(()),
-            }
-        };
-        match self {
-            Reach::Here(replicas) => answered(replicas, ctx),
-            Reach::Loop(calls) => {
-                calls
-                    .call(move |replicas, ctx| {
-                        Box::pin(std::future::ready(answered(replicas, ctx)))
-                    })
-                    .await?
-            }
         }
     }
 

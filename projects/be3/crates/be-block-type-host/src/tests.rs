@@ -942,6 +942,7 @@ fn journal_by(
     let kept = be_sdk_type_guest::wire::Submitted {
         first: 1,
         through: 0,
+        unanswered: false,
         entry: be_sdk_type_guest::wire::Entry::Keep {
             commit: be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"kept")),
             dropped_by: 0,
@@ -1735,6 +1736,22 @@ async fn drain_all(
     );
 }
 
+/// Has `block`'s replica, which holds edits the server never answered as it reconnects, seal them,
+/// and join its session once they are sent.
+async fn joins_once_sent(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+) {
+    pump_until(peer, shared, replicas, "sealed its edits", |replicas| {
+        replicas.joins_once_sent(block)
+    })
+    .await;
+    drain_all(peer, shared, replicas, block).await;
+    replicas.created((peer, shared));
+}
+
 /// The text of the server's head of `block`.
 async fn text_on_the_server(peer: &Peer<MemoryStore>, block: Uuid) -> String {
     use be_type_text::{TextBlock, TextContent};
@@ -2039,6 +2056,18 @@ async fn join_failed(
 ) {
     assert!(replicas.joining(), "a join is on its way");
     pump_until(peer, shared, replicas, "failed to join", |replicas| {
+        !replicas.joining()
+    })
+    .await;
+}
+
+/// Waits until the join on its way is taken.
+async fn joined(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+) {
+    heard_until(peer, shared, replicas, "joined", |replicas| {
         !replicas.joining()
     })
     .await;

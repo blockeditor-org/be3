@@ -200,7 +200,12 @@ fn replays(
         unanswered.iter().any(|edits| {
             edits.origin == entry.origin
                 && Submitted::decode(&entry.payload).is_some_and(|sent| {
-                    matches!(sent.entry, Entry::Operation(_)) && sent.through <= edits.through
+                    let edit = match sent.entry {
+                        Entry::Operation(_) => true,
+                        Entry::Reload { replaced, .. } => replaced.is_some(),
+                        Entry::Keep { .. } => false,
+                    };
+                    edit && sent.through <= edits.through
                 })
         })
     };
