@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::unstyled::Camera;
+use be_sdk_beui::beui::canvas::Camera;
 use be_sdk_beui::beui::{
     CursorIcon, Key, KeyPress, Modifiers, PointerPress, TOUCH_DRAG_THRESHOLD, Vec2,
 };
