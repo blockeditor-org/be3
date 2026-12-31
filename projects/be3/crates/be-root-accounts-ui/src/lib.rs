@@ -6,7 +6,6 @@ use beui::{Align, Direction, Justify, NodeId, TextAlign};
 mod keys;
 mod open_link;
 mod sign_in;
-mod sketches;
 mod step;
 mod welcome;
 

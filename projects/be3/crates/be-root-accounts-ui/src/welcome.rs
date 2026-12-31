@@ -1,17 +1,15 @@
-use beui::icons::{ICON_CLOUD, ICON_LINK, ICON_MONITOR};
+use beui::icons::{Glyph, ICON_CHEVRON_RIGHT, ICON_CLOUD, ICON_MONITOR};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{Align, Align2, Direction, NodeId};
 
 use crate::ErrorText;
 use crate::open_link::UnreadLink;
-use crate::sketches::Sketches;
 use crate::step::{StepPage, filling, inset};
 
 const WIDTH: Size = Size::Custom(440.0);
-const SKETCHES_WIDTH: Size = Size::Custom(480.0);
-/// The room it takes to stand the sketches beside the ways in, rather than over them.
-const BESIDE_FROM: f32 = 960.0;
+/// The square a way's icon stands in.
+const MARK: Size = Size::Custom(44.0);
 
 /// The ways in, as `Welcome` and `AddAccount` show them: what each does, and what is said there.
 #[derive(Clone, Copy)]
@@ -30,20 +28,11 @@ pub struct Ways {
     pub on_link_again: Callback<()>,
 }
 
-/// What a device with no account opens on: sketches of what it makes, and the ways in (`Ways`).
+/// What a device with no account opens on: the ways in (`WaysIn`).
 #[component]
 pub fn Welcome(ways: Ways) -> NodeId {
-    let ways_in = BuildFn::new(move || {
-        view! {
-            <List spacing=Space::Lg>
-                <Text style={TextStyle::DISPLAY.bold().heading(1)}>"BE3"</Text>
-                <WaysIn ways />
-            </List>
-        }
-    });
     view! {
         <Container>|size| {
-            let beside = create_memo(move || size.get().x >= BESIDE_FROM);
             let height = filling(size);
             let padding = inset(size);
             view! {
@@ -51,28 +40,14 @@ pub fn Welcome(ways: Ways) -> NodeId {
                     <ListItem grow=1.0>
                         <Scroll>
                             <Frame height padding align=Align2::CENTER>
-                                <Show
-                                    value={beside}
-                                    fallback={move || view! {
-                                        <Frame width={Length::AtMost(WIDTH)}>
-                                            <List spacing=Space::Xl3>
-                                                <Sketches columns=2 rows=2 />
-                                                {ways_in.call()}
-                                            </List>
-                                        </Frame>
-                                    }}
-                                >
-                                    <List
-                                        direction=Direction::Horizontal
-                                        align=Align::Center
-                                        spacing={Space::Custom(72.0)}
-                                    >
-                                        <Frame width={Length::Size(WIDTH)}>{ways_in.call()}</Frame>
-                                        <Frame width={Length::Size(SKETCHES_WIDTH)}>
-                                            <Sketches columns=2 rows=3 />
-                                        </Frame>
+                                <Frame width={Length::AtMost(WIDTH)}>
+                                    <List spacing=Space::Xl2>
+                                        <Text style={TextStyle::DISPLAY.bold().heading(1)}>
+                                            "BE3"
+                                        </Text>
+                                        <WaysIn ways />
                                     </List>
-                                </Show>
+                                </Frame>
                             </Frame>
                         </Scroll>
                     </ListItem>
@@ -128,42 +103,79 @@ fn WaysIn(ways: Ways) -> NodeId {
             <Show value={waits}>|waits: ReadSignal<String>|
                 <Text color=TextColor::Muted @test_id="welcome.waits">{waits}</Text>
             </Show>
-            <Section grouped=true>
-                <GroupedRow>
-                    <ActionRow
-                        label
-                        detail
-                        glyph=ICON_MONITOR
-                        trailing=RowTrailing::Chevron
-                        @test_id="welcome.device"
-                        on_click={on_device}
-                    />
-                </GroupedRow>
-                <GroupedRow>
-                    <ActionRow
-                        label="Sign in or create an account"
-                        detail={sync}
-                        glyph=ICON_CLOUD
-                        trailing=RowTrailing::Chevron
-                        @test_id="welcome.sign-in"
-                        on_click={on_sign_in}
-                    />
-                </GroupedRow>
-                <GroupedRow>
-                    <ActionRow
-                        label="Open a link"
-                        detail="An invite, a shared file or a contact."
-                        glyph=ICON_LINK
-                        trailing=RowTrailing::Chevron
-                        @test_id="welcome.link"
-                        on_click={on_link}
-                    />
-                </GroupedRow>
-            </Section>
+            <Way label detail glyph=ICON_MONITOR @test_id="welcome.device" on_click={on_device} />
+            <Way
+                label="Sign in or create an account"
+                detail={sync}
+                glyph=ICON_CLOUD
+                @test_id="welcome.sign-in"
+                on_click={on_sign_in}
+            />
+            <List align=Align::Center spacing=Space::None>
+                <Pressable
+                    label="Open an invite link"
+                    padding={Padding::symmetric(Space::Lg, Space::Md)}
+                    @test_id="welcome.link"
+                    on_click={on_link}
+                >
+                    <Text style={TextStyle::BODY.bold()} color=TextColor::Accent>
+                        "Open an invite link"
+                    </Text>
+                </Pressable>
+            </List>
             <List spacing=Space::None>
                 <ErrorText text={error} />
                 <UnreadLink why={unread} on_again={on_link_again} />
             </List>
         </List>
+    }
+}
+
+/// One way in: a card that is pressed.
+#[component]
+fn Way(
+    label: Prop<String>,
+    detail: Prop<String>,
+    glyph: Glyph,
+    on_click: Callback<()>,
+) -> NodeId {
+    let (label, detail) = (label.memo(), detail.memo());
+    view! {
+        <Frame
+            fill=ColorRole::Surface
+            border=Border::DEFAULT
+            radius=Radius::Lg
+        >
+            <Pressable
+                label
+                description={detail}
+                radius=Radius::Lg
+                padding={Padding::all(Space::Lg)}
+                on_click={on_click}
+            >
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Lg>
+                    <Frame
+                        width={Length::Size(MARK)}
+                        height={Length::Size(MARK)}
+                        fill=ColorRole::AccentSoft
+                        radius=Radius::Lg
+                        align=Align2::CENTER
+                    >
+                        <Text size=TextSize::Xl color=TextColor::Accent>
+                            <Icon glyph={glyph} />
+                        </Text>
+                    </Frame>
+                    <ListItem grow=1.0>
+                        <List spacing=Space::Xs2>
+                            <Text style={TextStyle::BODY.bold()}>{label}</Text>
+                            <Text style=TextStyle::CAPTION>{detail}</Text>
+                        </List>
+                    </ListItem>
+                    <Text color=TextColor::Muted>
+                        <Icon glyph=ICON_CHEVRON_RIGHT />
+                    </Text>
+                </List>
+            </Pressable>
+        </Frame>
     }
 }
