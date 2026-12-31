@@ -114,7 +114,7 @@ fn CanvasEditor(editor: Editor) -> NodeId {
     let menu_actions = actions.clone();
     create_effect(move || {
         let fit_all = zoom.get().map(|zoom| zoom.fit);
-        untrack(|| add_to_menu(menu::frame_menu(&menu_actions, fit_all.as_ref())));
+        add_to_menu(menu::frame_menu(&menu_actions, state, fit_all.as_ref()));
     });
     let touch = actions.touch;
     provide_context(actions);

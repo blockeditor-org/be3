@@ -4,11 +4,11 @@ use be_sdk_beui::beui::{Key, Modifiers};
 #[test]
 fn choosing_a_pixel_tool_marks_it_in_the_dock() {
     let mut editor = raster_editor(&[]);
-    assert!(pressed(&editor, "infinite-canvas.dock.tool.Select"));
+    assert!(pressed(&editor, "infinite-canvas.dock.tool.Cursor"));
 
     editor.click("infinite-canvas.dock.tool.pixel-eraser");
     assert!(pressed(&editor, "infinite-canvas.dock.tool.pixel-eraser"));
-    assert!(!pressed(&editor, "infinite-canvas.dock.tool.Select"));
+    assert!(!pressed(&editor, "infinite-canvas.dock.tool.Cursor"));
 
     let keys = [
         (Key::B, "pencil"),
@@ -20,7 +20,9 @@ fn choosing_a_pixel_tool_marks_it_in_the_dock() {
         (Key::R, "pixel-rectangle"),
         (Key::O, "pixel-ellipse"),
         (Key::P, "pencil"),
-        (Key::V, "Select"),
+        (Key::M, "Box"),
+        (Key::S, "Lasso"),
+        (Key::V, "Cursor"),
     ];
     for (key, tool) in keys {
         editor.key(key, Modifiers::NONE);

@@ -86,7 +86,7 @@ fn a_group_goes_as_one_and_takes_along_what_it_holds() {
     assert_eq!(entities(&editor), before);
 
     editor.click(shown(&editor, left.id).center());
-    editor.click("infinite-canvas.delete");
+    editor.click("infinite-canvas.selection-bar.delete");
     assert_eq!(ids(&editor), [outside.id]);
     undo(&mut editor);
     assert_eq!(entities(&editor), before);

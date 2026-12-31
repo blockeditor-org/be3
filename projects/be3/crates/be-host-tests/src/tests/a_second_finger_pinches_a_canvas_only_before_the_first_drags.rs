@@ -56,6 +56,7 @@ fn a_second_finger_pinches_a_canvas_only_before_the_first_drags() {
             "the drag went on and nothing panned, finger {first} lifted first: {before:?} to {after:?}"
         );
     }
+    host.click("#infinite-canvas.dock.tool.Box");
     let before = shapes(&mut host);
     drag_beside_another(&mut host, free, at(0.2, 0.8), 1);
     assert_eq!(shapes(&mut host), before, "a box pans nothing");

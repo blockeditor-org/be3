@@ -45,11 +45,11 @@ fn a_pen_draws_until_a_tool_is_chosen() {
         stroke(&mut editor, middle);
         assert_eq!(shapes(&editor), [drawn]);
         assert!(
-            pressed(&editor, "infinite-canvas.dock.tool.Select"),
+            pressed(&editor, "infinite-canvas.dock.tool.Cursor"),
             "drawing with a pen chooses no tool"
         );
 
-        editor.click("infinite-canvas.dock.tool.Select");
+        editor.click("infinite-canvas.dock.tool.Cursor");
         assert!(!editor.window().every_sample);
         let before = entities(&editor);
         stroke(&mut editor, middle - Vec2::new(200.0, 100.0));

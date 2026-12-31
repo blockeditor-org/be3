@@ -27,6 +27,8 @@ pub(crate) struct PathGrips {
     pub(crate) points: Vec<CanvasPoint>,
     pub(crate) middles: Vec<CanvasPoint>,
 }
+/// How far around a finger what says that it is held reaches, to show beside it.
+const HELD_MARK: f32 = 36.0;
 const ERASER_TRAIL_WIDTH: f32 = 6.0;
 
 #[derive(Clone, PartialEq)]
@@ -368,6 +370,17 @@ impl Live {
             Some(Gesture::SelectBox {
                 start,
                 current,
+                held: true,
+                ..
+            }) if start == current => {
+                let mark =
+                    Path::ellipse(self.camera.to_screen(point(*start)), Vec2::splat(HELD_MARK));
+                painter.fill_path(&mark, FillRule::NonZero, self.palette.selecting);
+                painter.stroke_path(&mark, &Stroke::new(2.0), self.palette.selection);
+            }
+            Some(Gesture::SelectBox {
+                start,
+                current,
                 from_center,
                 ..
             }) => {
@@ -388,6 +401,8 @@ impl Live {
                 );
             }
             Some(Gesture::Create { .. })
+            | Some(Gesture::Finger { .. })
+            | Some(Gesture::Pan { .. })
             | Some(Gesture::Move { .. })
             | Some(Gesture::Resize { .. })
             | Some(Gesture::Rotate { .. })

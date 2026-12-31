@@ -1,6 +1,6 @@
 use super::*;
 
-const OPEN: &str = "#infinite-canvas.open";
+const OPEN: &str = "#infinite-canvas.selection-bar.open";
 
 /// A block on a canvas is a picture of it: a double-click opens the block where a followed link
 /// opens, and what is done there shows on the canvas. On a phone a tap selects it, and its Open

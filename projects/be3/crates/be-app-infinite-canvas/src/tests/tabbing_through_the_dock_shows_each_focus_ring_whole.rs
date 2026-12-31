@@ -28,7 +28,7 @@ fn tabbing_through_the_dock_shows_each_focus_ring_whole() {
             assert!(cut.is_empty(), "{name}: a focus ring is cut off: {cut:?}");
             let dock = editor
                 .document()
-                .find_test_id("infinite-canvas.dock.tool.Select");
+                .find_test_id("infinite-canvas.dock.tool.Cursor");
             if name == "wide"
                 && !shown
                 && editor
