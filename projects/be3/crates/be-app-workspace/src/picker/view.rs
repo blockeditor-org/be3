@@ -964,8 +964,8 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
                     <FoundWords
                         words={name}
                         weight={move || match unread.get() > 0 {
-                            true => Weight::Bold,
-                            false => Weight::Normal,
+                            true => Weight::Semibold,
+                            false => Weight::Regular,
                         }}
                     />
                     <Show value={move || !place.with(String::is_empty)}>
@@ -997,7 +997,7 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
 fn FoundWords(
     words: Memo<Words>,
     #[prop(default = TextStyle::BODY)] style: TextStyle,
-    #[prop(default = Weight::Normal)] weight: Prop<Weight>,
+    #[prop(default = Weight::Regular)] weight: Prop<Weight>,
 ) -> NodeId {
     let part = move |of: fn(&str, std::ops::Range<usize>) -> &str| {
         create_memo(move || {

@@ -17,6 +17,6 @@ fn a_page_renders_the_same_twice_and_escapes_what_it_shows() {
     let page = render(&hydrated);
     assert!(page.contains("src=\"/auth/assets/v/start.js\""));
     assert!(page.contains(&crate::import_map("/auth/assets/v/")));
-    assert!(page.contains("url(\"/auth/assets/v/Inter-Regular.ttf\")"));
+    assert!(page.contains("url(\"/auth/assets/v/Inter-Variable.ttf\")"));
     assert!(!page.contains("<script>"));
 }
