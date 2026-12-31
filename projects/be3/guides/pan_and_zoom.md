@@ -1,12 +1,12 @@
 # Pan and zoom
 
 An editor that pans and zooms draws a world at a position and scale. It has a camera
-of its own (below): the example (`projects/be3/crates/be-app-example-pan-zoom`), Image, PDF
-and Map do. The games and the infinite canvas still have the host's
+of its own (below): the example (`projects/be3/crates/be-app-example-pan-zoom`), Image, PDF,
+Map and the games do. The infinite canvas still has the host's
 (`capabilities.pan_and_zoom` in the manifest, projects/be3/guides/apps/editor.md, Pan and
 zoom;
 projects/be3/decisions/pan_and_zoom_camera_belongs_to_the_host.md), which
-the sections from "What the editor is given" on are about; they move to their own by
+the sections from "What the editor is given" on are about; it moves to its own by
 projects/be3/plans/simpler_subeditors.md.
 
 ## A camera of the editor's own
@@ -34,7 +34,7 @@ of the host is in a pan: no message, no other app's frame.
   comes, goes, folds or is carried moves nothing the person put where it is, while a fitted
   world follows it. The dock says what its bars cover (`provide_covers`).
 - **A plain drag is the content's**: an `Interactive` within says what it takes, and pans
-  with `camera.pan(by)` where the press was on nothing (the map, the PDF's page).
+  with `camera.pan(by)` where the press was on nothing (the map, the PDF's page, a game's table).
 - **A fit of another kind** ("the whole world" of a map that opens on a region) is
   `editor.fit_with(..)` after it.
 - **A world wider than an `f32` tells points apart in** has `anchored(at)` say a point near
