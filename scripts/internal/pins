@@ -7,15 +7,14 @@
 # binary, which is also its name at https://be3-ci.b-cdn.net/bootstrap/<sha256>.
 # CI uploads and pins a new release when the binaries built from the checkout
 # are not these (projects/monorepo/guides/bootstrap.md).
-bootstrap_sha256_x86_64_unknown_linux_gnu='af04f730fd643c17db48b8552e77c20c1ecc9af2e8b5ecfa4cdf0684fb394dfe'
-bootstrap_sha256_aarch64_unknown_linux_gnu='aea4d85030adfd5ca5002c6b7bbf7ec9352b79d1952433e1ae83134354cddb15'
-bootstrap_sha256_x86_64_apple_darwin='d704481bf3d6dbc7af724d53cce61cdd62d27640b495cd1101e9fe9ab2442075'
-bootstrap_sha256_aarch64_apple_darwin='17fecbbddb36498f0cc3ca1fe0e7c9d56c8d4e1aac78835c8ebbeb4bb26eff28'
-bootstrap_sha256_x86_64_pc_windows_msvc='5771e80e965b807e3106ae4c56f46c42e8f60fa2b790ee7fe127bd901eedc818'
-bootstrap_sha256_aarch64_pc_windows_msvc='0639f532c92f0db223a6c2222270b16ae80f4ca5a3d3a9e81fac958148e42eeb'
+bootstrap_sha256_x86_64_unknown_linux_gnu='b6ed25714e1c6e85b6ee45f27b2a1748707f161446b7b828835e5e8a70dcc2ee'
+bootstrap_sha256_aarch64_unknown_linux_gnu='c1ddf4b15d32ef2f329f0d84012ca0efb54c3ddd6b7bc4c0579c6629f1151c98'
+bootstrap_sha256_x86_64_apple_darwin='c2a502fd7d5bbe002e5efebb4fb6b02bb86a13b27fe2169a62e5f788b95db656'
+bootstrap_sha256_aarch64_apple_darwin='09dd9bb6c701eb01cecba90ea71b73dfc51e9aac1a96badb54f19549bba00591'
+bootstrap_sha256_x86_64_pc_windows_msvc='bc6c58c97c4250bc173dbcb6f01c6332f2fc21ddb0a12c4866f39bb5b8b5127a'
+bootstrap_sha256_aarch64_pc_windows_msvc='cdf7c5e5c29a9e1108e3930be5d49a10ec6ba25eb09a5cca8a587c50b60ee464'
 
 # bootstrap_from='cargo', added by hand to a change that needs the checkout's
 # own bootstrap, has every script build projects/monorepo/crates/be-tool-bootstrap with cargo and
 # run that, as BE3_BOOTSTRAP=cargo does (projects/monorepo/guides/bootstrap.md). CI removes the
 # line in the commit that pins the release built from that change.
-bootstrap_from='cargo'
