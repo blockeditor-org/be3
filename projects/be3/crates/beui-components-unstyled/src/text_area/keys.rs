@@ -7,7 +7,7 @@ use beui_view::reactive::*;
 use beui_view::types::input::apple_keys;
 use beui_view::types::{Key, KeyPress};
 
-use super::{Context, TextAreaState};
+use super::{Context, TextAreaState, typed};
 
 pub(super) fn key(cx: &Context, press: KeyPress) -> bool {
     if !press.pressed {
@@ -20,7 +20,13 @@ pub(super) fn key(cx: &Context, press: KeyPress) -> bool {
         true => single_line_command(cx, press),
         false => command(cx, press),
     };
-    if handled {
+    let types = matches!(
+        press.key,
+        Key::Enter | Key::Backspace | Key::Delete | Key::Tab
+    );
+    if handled && types {
+        typed(cx);
+    } else if handled {
         cx.state.set_caret_handle(false);
         cx.state.reveal_cursor();
     }

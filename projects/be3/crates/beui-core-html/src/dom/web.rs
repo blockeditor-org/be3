@@ -222,20 +222,19 @@ pub fn clips(element: &web_sys::Element) -> bool {
     })
 }
 
-/// The part of the page that nothing around `element` cuts off, up to the layer it is in: what is
-/// around a layer in the tree cuts nothing of it.
+/// What `element` is in, innermost first, up to the layer it is in: what is around a layer in the
+/// tree neither cuts it nor scrolls it.
+pub fn holders(element: &web_sys::Element) -> impl Iterator<Item = web_sys::Element> {
+    std::iter::successors(element.parent_element(), |holder| holder.parent_element())
+        .take_while(|holder| !holder.matches(".beui-overlay").unwrap_or(false))
+}
+
+/// The part of the page that nothing around `element` cuts off.
 pub fn uncut(element: &web_sys::Element) -> beui_types::Rect {
-    let mut shown = viewport();
-    let mut around = element.parent_element();
-    while let Some(holder) =
-        around.filter(|holder| !holder.matches(".beui-overlay").unwrap_or(false))
-    {
-        if clips(&holder) {
-            shown = shown.intersect(client_rect(&holder));
-        }
-        around = holder.parent_element();
-    }
-    shown
+    holders(element)
+        .filter(clips)
+        .map(|holder| client_rect(&holder))
+        .fold(viewport(), |shown, holder| shown.intersect(holder))
 }
 
 pub fn viewport() -> beui_types::Rect {
