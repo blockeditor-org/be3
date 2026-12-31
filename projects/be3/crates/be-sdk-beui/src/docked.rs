@@ -975,6 +975,12 @@ fn own(tab: &DockTabPath) -> Option<TabId> {
 
 impl DockHostLink for ProtocolLink {
     fn declare(&self, declaration: DockDeclaration) {
+        // The root shows a tab in the view its number names.
+        let main = TabId::new(api::ViewId::MAIN.0);
+        assert!(
+            declaration.tabs.iter().all(|tab| tab.tab != main),
+            "no tab is numbered as the main view is",
+        );
         let comes = {
             let tabs = declaration.tabs.iter().map(|tab| tab.tab);
             let bars = declaration.bars.iter().map(|bar| bar.tab);

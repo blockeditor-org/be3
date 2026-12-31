@@ -800,8 +800,33 @@ impl HostTest {
     }
 
     pub fn run(&mut self, words: &[&str]) -> String {
-        let answered = self.driven().request(words);
+        let answered = self.asked(words);
         self.answered(words, answered)
+    }
+
+    /// Asks the host `words`, a row of the files both the sidebar and the page beside it list being
+    /// the sidebar's.
+    fn asked(&self, words: &[&str]) -> Result<Reply, String> {
+        let answered = self.driven().request(words);
+        let (Err(error) | Ok(Reply::Error(error))) = &answered else {
+            return answered;
+        };
+        let twice = error.contains("lines of the tree contain \"TreeItem ")
+            || error.starts_with("the test id file-tree.") && error.contains("nodes on screen");
+        let tree = match self.driven().request(&["tree"]) {
+            Ok(Reply::Text(tree)) if twice => tree,
+            _ => return answered,
+        };
+        let rows: Vec<String> = (words.iter())
+            .map(
+                |word| match word.starts_with("TreeItem ") || word.starts_with("#file-tree.") {
+                    true => first_place(&tree, word).unwrap_or_else(|| (*word).to_owned()),
+                    false => (*word).to_owned(),
+                },
+            )
+            .collect();
+        self.driven()
+            .request(&rows.iter().map(String::as_str).collect::<Vec<_>>())
     }
 
     fn answered(&mut self, words: &[&str], answered: Result<Reply, String>) -> String {
@@ -912,7 +937,7 @@ impl HostTest {
     }
 
     fn when_shown(&mut self, target: &str, words: &[&str]) -> String {
-        match self.driven().request(words) {
+        match self.asked(words) {
             Err(error) if missing(&error) => {
                 self.wait(target);
                 self.run(words)
@@ -1381,6 +1406,16 @@ fn pairing_code(word: &str) -> bool {
             4 => *byte == b'-',
             _ => byte.is_ascii_uppercase() || byte.is_ascii_digit(),
         })
+}
+
+/// Where the first line of `tree` that `target` names is, as a target.
+fn first_place(tree: &str, target: &str) -> Option<String> {
+    let line = (tree.lines()).find(|line| match target.starts_with('#') {
+        true => line.split_whitespace().any(|word| word == target),
+        false => beui::target::line_holds(line, target),
+    })?;
+    let (at, size) = line.rsplit_once(" at ")?.1.split_once(" size ")?;
+    Some(format!("{at},{}", size.trim().replace('x', ",")))
 }
 
 fn missing(error: &str) -> bool {

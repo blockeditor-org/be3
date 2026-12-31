@@ -9,7 +9,7 @@ fn the_add_menu_takes_the_pointer_over_the_splitter_beneath_it() {
     const SPLITTER: &str = "#dock.splitter.workspace";
     host.wait(SPLITTER);
     host.click("#file-tree.6d792d66-696c-6573-2d6f-662d61636374.row");
-    files_does(&mut host, "new");
+    open_add_to_my_files(&mut host);
     host.wait("#picker.search");
     host.run(&["settle"]);
     let splitter = host.place(SPLITTER);

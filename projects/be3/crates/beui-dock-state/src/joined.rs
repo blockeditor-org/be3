@@ -188,7 +188,9 @@ impl DockState {
         let group = self.build_group(key, DockGroupKind::Pinned, root, &|inner| {
             !held.contains(&inner)
         })?;
-        self.forget_hosting_tab(tab);
+        if self.fullscreen == Some(tab) {
+            self.fullscreen = None;
+        }
         if let Some(holder) = self.leaf_mut(leaf) {
             holder.entries[index] = Entry::Group(group);
         }
@@ -199,14 +201,20 @@ impl DockState {
             if let Some(holder) = self.leaf_mut(inner) {
                 holder.active = at;
             }
-            if focused {
-                self.focus(inner);
-                self.normalize();
-                self.settle_focus();
-                return Some(group);
-            }
         }
-        if focused {
+        // It was shown when the tab was.
+        let stands = shown.and(focus);
+        match stands.or_else(|| self.shown_tab(Entry::Group(group))) {
+            Some(shown) => self.recent.iter_mut().for_each(|held| {
+                if *held == tab {
+                    *held = shown;
+                }
+            }),
+            None => self.recent.retain(|held| *held != tab),
+        }
+        if focused && let Some((inner, _)) = shown {
+            self.focus(inner);
+        } else if focused {
             let inner = self
                 .tree_leaves(Tree::Group(group))
                 .into_iter()
@@ -230,6 +238,12 @@ impl DockState {
         self.invalidate();
         self.groups
             .retain(|candidate| candidate.id != group && !nested.contains(&candidate.id));
+        // The tab was shown when any of them was.
+        if holder.is_some()
+            && let Some(at) = self.recent.iter().position(|held| inside.contains(held))
+        {
+            self.recent.insert(at, tab);
+        }
         for inner in inside {
             self.forget_tab(inner);
         }
@@ -263,13 +277,6 @@ impl DockState {
         }
         self.normalize();
         self.settle_focus();
-    }
-
-    fn forget_hosting_tab(&mut self, tab: TabId) {
-        self.recent.retain(|other| *other != tab);
-        if self.fullscreen == Some(tab) {
-            self.fullscreen = None;
-        }
     }
 
     pub fn hosted_by(&self, tab: TabId) -> Option<GroupId> {
@@ -639,6 +646,7 @@ impl DockState {
                 copy.area = leaf.area.as_deref().and_then(map.key);
                 copy.bare = leaf.bare;
                 copy.hide_empty_bar = leaf.hide_empty_bar;
+                copy.first_page_of = leaf.first_page_of.and_then(map.tab);
                 copied.leaves.insert(leaf.id, copy.id);
                 Some(Node::Leaf(copy))
             }

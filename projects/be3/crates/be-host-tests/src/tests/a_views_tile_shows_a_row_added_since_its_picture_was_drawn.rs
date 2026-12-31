@@ -17,6 +17,7 @@ fn a_views_tile_shows_a_row_added_since_its_picture_was_drawn() {
     host.run(&["settle"]);
     host.snapshot("a_views_tile_shows_no_row");
 
+    host.click("Tab \"Database\"");
     host.click("#database-view.new");
     host.run(&["settle"]);
     host.click("#dock.tab.2.close");
