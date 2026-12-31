@@ -34,7 +34,7 @@ use super::text::{EntityText, WrittenText, is_plain, text_region, writes};
 use crate::freehand::{self, LiveStroke};
 use crate::raster::PixelTool;
 use beui::clipboard::formats;
-use beui::{ClipItem, Color32};
+use beui::{ClipItem, Color32, Sides};
 
 const ITEM_MARGIN: f32 = 2.0;
 
@@ -101,15 +101,12 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
             })
         })
     });
-    let embeds: Embeds = create_set_selector(move || {
-        embedding.with(|embedding| embedding.iter().copied().collect())
-    });
     let previewing = state.previewing();
     let framed = create_memo(move || {
         let frames = state.entities.frames();
         frames.with(|frames| frames.iter().any(|frame| !frame.is_hidden()))
     });
-    let chrome = Chrome::new(state, zoom);
+    let chrome = Chrome::new(state, zoom, embedding);
     // With frames, their own dots alone.
     let tiles = create_memo(move || match (chrome.grid.get(), camera.get()) {
         (Some(look), Some(camera)) if !framed.get() => {
@@ -153,7 +150,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                             value={pieces}
                             key={|piece: &Piece| piece.key()}
                         >|piece: ReadSignal<Piece>|
-                            <PieceItem state piece chrome embeds />
+                            <PieceItem state piece chrome />
                         </ForEach>
                         <ForEach value={named}>|id: Uuid|
                             <FrameNameItem state id height={name_height} />
@@ -233,16 +230,18 @@ fn reveal_by(state: CanvasState) -> Callback<Vec2> {
 /// The entities whose block the canvas shows by its app.
 type Embeds = Selector<Uuid, be_lib_stable_hash::HashSet<Uuid>>;
 
-/// What the canvas and its frames draw that is no part of a picture of them.
+/// What every item of the canvas is told, those on a frame's plane too: as one, for frames nest as
+/// deep as a document does, and each builds what it holds inside its own building.
 #[derive(Clone, Copy)]
 struct Chrome {
     grid: Memo<Option<GridLook>>,
     /// About a point on screen, None in a preview.
     hairline: Memo<Option<f32>>,
+    embeds: Embeds,
 }
 
 impl Chrome {
-    fn new(state: CanvasState, zoom: Signal<Option<f32>>) -> Self {
+    fn new(state: CanvasState, zoom: Signal<Option<f32>>, embedding: Memo<Vec<Uuid>>) -> Self {
         let grid = state.grid();
         let live = !state.previewing();
         let theme = use_theme();
@@ -253,6 +252,9 @@ impl Chrome {
                 GridLook::new(grid.get().shown()?, scale()?, color)
             }),
             hairline: create_memo(move || Some(1.0 / zoom_step(scale()?))),
+            embeds: create_set_selector(move || {
+                embedding.with(|embedding| embedding.iter().copied().collect())
+            }),
         }
     }
 }
@@ -663,18 +665,13 @@ fn FrameItem(state: CanvasState, id: Uuid, chrome: Chrome) -> CanvasItem {
 }
 
 #[component]
-fn PieceItem(
-    state: CanvasState,
-    piece: ReadSignal<Piece>,
-    chrome: Chrome,
-    embeds: Embeds,
-) -> CanvasItem {
+fn PieceItem(state: CanvasState, piece: ReadSignal<Piece>, chrome: Chrome) -> CanvasItem {
     match piece.get_untracked() {
         Piece::Built(id) if state.entities.is_frame(id) => view! {
             <FrameItem state id chrome />
         },
         Piece::Built(id) => view! {
-            <EntityShape state id embeds />
+            <EntityShape state id embeds={chrome.embeds} />
         },
         Piece::StandIns(..) => {
             let of = create_memo(move || match piece.get() {
@@ -686,7 +683,7 @@ fn PieceItem(
             }
         }
         Piece::Plane(frame, ..) => view! {
-            <PlaneItem state frame piece chrome embeds />
+            <PlaneItem state frame piece chrome />
         },
     }
 }
@@ -698,7 +695,6 @@ fn PlaneItem(
     frame: Uuid,
     piece: ReadSignal<Piece>,
     chrome: Chrome,
-    embeds: Embeds,
 ) -> CanvasItem {
     let window = create_memo(move || {
         piece.with(|piece| match piece {
@@ -737,7 +733,7 @@ fn PlaneItem(
         >
             <Canvas view>
                 <ForEach value={held} key={|piece: &Piece| piece.key()}>|piece: ReadSignal<Piece>|
-                    <PieceItem state piece chrome embeds />
+                    <PieceItem state piece chrome />
                 </ForEach>
             </Canvas>
         </CanvasItem>

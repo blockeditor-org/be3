@@ -94,7 +94,9 @@ pub fn Subregion(
     #[prop(default = false)] own_frame: Prop<bool>,
     #[prop(default = TopBar::Hidden)] top_bar: Prop<TopBar>,
     #[prop(default = true)] punch: Prop<bool>,
-    #[prop(default = 1.0)] opacity: Prop<f32>,
+    /// Of a child the host shows, never of a picture of it drawn here: a `Frame` fades that.
+    #[prop(default = 1.0)]
+    opacity: Prop<f32>,
     #[prop(default = 0.0)] radius: Prop<f32>,
     #[prop(default = None)] intrinsic: Prop<Option<beui::Vec2>>,
     #[prop(default = None)] fit: Prop<Option<beui::Vec2>>,
