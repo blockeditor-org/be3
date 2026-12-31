@@ -15,8 +15,6 @@ pub const RADIUS: Radius = Radius::Card;
 pub const BORDER: Border = Border::DEFAULT;
 /// What keeps a child filling a card (a child frame a dialog holds) inside the card's border.
 pub const INSIDE_BORDER: Padding = Padding::all(Space::Custom(BORDER.width.px()));
-/// The corners inside a card's border, which such a child is rounded by.
-pub const INNER_RADIUS: Radius = RADIUS.within(BORDER.width.px());
 
 /// A raised surface on a page: the surface fill, the default border and a large radius. `max_width`
 /// caps it, and otherwise it is as wide as its content. What opens over a page lies on a

@@ -441,7 +441,7 @@ fn RowLine(data: Data, row: Memo<ObjectId>) -> NodeId {
                     </List>
                 }}
             >
-                <List spacing=Space::Xs>
+                <List spacing=Space::None>
                     <List direction=Direction::Horizontal align=Align::Start spacing=SPACING>
                         <Marks data={data} entry={entry} marks={marks} />
                         <ListItem grow=1.0>
@@ -454,7 +454,7 @@ fn RowLine(data: Data, row: Memo<ObjectId>) -> NodeId {
                         spacing=Space::Md
                         wrap=true
                     >
-                        <Text style=TextStyle::CAPTION>{code}</Text>
+                        <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{code}</Text>
                         <Parts parts={parts} keys={part_keys} />
                     </List>
                 </List>
