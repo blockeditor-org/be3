@@ -7,7 +7,7 @@ use be_type_database::database::DatabaseValue;
 use uuid::Uuid;
 
 use crate::database_view::root::data::Data;
-use crate::database_view::root::display::DisplayOptions;
+use crate::database_view::root::display::{ChangedByNewer, DisplayOptions};
 use crate::database_view::root::filters::{FilterBar, FilterList};
 use beui::{Align, Direction};
 
@@ -70,7 +70,12 @@ fn WideHeader(data: Data) -> NodeId {
                         popover_width=DISPLAY_WIDTH
                         @test_id={"database-view.display"}
                     >|popup: PopupHandle|
-                        <DisplayOptions data={data} close={popup.close} />
+                        <List spacing=Space::Lg>
+                            <Show value={data.view_locked}>
+                                <ChangedByNewer />
+                            </Show>
+                            <DisplayOptions data={data} close={popup.close} />
+                        </List>
                     </Button>
                 </List>
             </List>
@@ -121,6 +126,9 @@ fn NarrowHeader(data: Data) -> NodeId {
                     id="database-view.sheet"
                     on_dismiss={close}
                 >
+                    <Show value={data.view_locked}>
+                        <ChangedByNewer />
+                    </Show>
                     <Text style=TextStyle::CAPTION>"Filters"</Text>
                     <FilterList data={data} />
                     <Separator />

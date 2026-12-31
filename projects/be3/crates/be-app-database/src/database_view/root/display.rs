@@ -25,6 +25,16 @@ pub const KINDS: [(DatabaseViewKind, &str, Glyph); 5] = [
     (DatabaseViewKind::Calendar, "Calendar", ICON_CALENDAR),
 ];
 
+/// Why nothing of how a view shows the table can be set, once a newer version changed the view.
+#[component]
+pub fn ChangedByNewer() -> NodeId {
+    view! {
+        <Text style=TextStyle::CAPTION color=TextColor::Muted @test_id={"database-view.newer"}>
+            {changed_by_newer("this view")}
+        </Text>
+    }
+}
+
 /// `close` closes what it is in.
 #[component]
 pub fn DisplayOptions(data: Data, close: Callback<()>) -> NodeId {
@@ -64,15 +74,6 @@ pub fn DisplayOptions(data: Data, close: Callback<()>) -> NodeId {
     let others = data.sharing_prefix;
     view! {
         <Form>
-            <Show value={data.view_locked}>
-                <Text
-                    style=TextStyle::CAPTION
-                    color=TextColor::Muted
-                    @test_id={"database-view.newer"}
-                >
-                    {changed_by_newer("this view")}
-                </Text>
-            </Show>
             <KindSwitch data={data} />
             <Separator />
             <Show value={grouped}>

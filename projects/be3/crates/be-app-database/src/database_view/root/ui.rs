@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::database_schema::root::{Schema, SchemaView};
 use crate::database_view::root::calendar::CalendarView;
-use crate::database_view::root::data::{Data, FIELDS, Line, ViewData};
+use crate::database_view::root::data::{Data, FIELDS, Line, ROW, ViewData};
 use crate::database_view::root::header::ViewHeader;
 use crate::database_view::root::kanban::Kanban;
 use crate::database_view::root::list::{ListView, OpenRow};
@@ -31,7 +31,6 @@ const CELL_LABEL_WIDTH: f32 = 56.0;
 const CELL_EDITOR_HEIGHT: Size = Size::Xl;
 const CELL_EDITOR_WIDTH: Size = Size::Custom(360.0);
 const STAGE: &str = "stage";
-const ROW: &str = "row";
 const CELL_BAR: &str = "cell-editor";
 const ROW_WIDTH: f32 = 460.0;
 
@@ -101,7 +100,10 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
     });
 
     let chrome = editor.chrome_shown().signal();
-    let opened = open_row(data);
+    let opened = create_memo(move || match data.kind.get() {
+        DatabaseViewKind::Spreadsheet => None,
+        _ => data.selected_row(),
+    });
     let row_open = create_memo(move || opened.get().is_some());
     let fields_open = data.fields_open;
     let beside = create_memo(move || row_open.get() || fields_open.get());
@@ -114,11 +116,6 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
     let content = NodeRef::new();
     editor.frame(&content);
     let layout = data.layout;
-    create_effect(move || {
-        if opened.get().is_some() {
-            layout.open(&ROW);
-        }
-    });
     view! {
         <Docking layout>
             <DockSplit size={SplitSize::Second(ROW_WIDTH)}>
@@ -200,13 +197,6 @@ fn FieldsPanel(data: Data) -> NodeId {
     }
 }
 
-fn open_row(data: Data) -> Memo<Option<be_sdk_beui::be_block_content::ObjectId>> {
-    create_memo(move || match data.kind.get() {
-        DatabaseViewKind::Spreadsheet => None,
-        _ => data.selected_row(),
-    })
-}
-
 #[component]
 pub fn DatabaseViewPreview(editor: Editor, shown: Shown) -> NodeId {
     view! {
@@ -272,9 +262,7 @@ fn CellEditor(data: Data) -> NodeId {
         let (Some(selection), Some(field)) = (data.selected.get(), field.get()) else {
             return "Select a cell".to_owned();
         };
-        let column = data
-            .columns
-            .with(|fields| fields.iter().position(|shown| shown.id == field.id));
+        let column = data.position(field.id);
         match column {
             Some(column) => format!("{}{}", column_name(column), data.index(selection.line) + 1),
             None => String::new(),

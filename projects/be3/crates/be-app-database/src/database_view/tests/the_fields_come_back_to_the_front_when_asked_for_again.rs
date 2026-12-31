@@ -14,7 +14,8 @@ fn ask(fixture: &mut Fixture, display: &str) {
     fixture.settle();
 }
 
-/// Each row opened since is in front of them in the same pane, and on a phone a back closes the pane.
+/// Each row opened since is in front of them in the same pane, also the one that was open, and on a
+/// phone a back closes the pane.
 #[test]
 fn the_fields_come_back_to_the_front_when_asked_for_again() {
     let mut fixture = named_table(&["Ship it", "Sail it"]);
@@ -26,7 +27,7 @@ fn the_fields_come_back_to_the_front_when_asked_for_again() {
     fixture.harness.set_size(WIDE);
     ask(&mut fixture, "database-view.display");
     assert!(fixture.harness.shown("database.fields"));
-    for row in 0..2 {
+    for row in [0, 1, 1] {
         let line = format!("database-view.list.row.{}", fixture.row(row).as_uuid());
         fixture.harness.click(&line);
         fixture.settle();
