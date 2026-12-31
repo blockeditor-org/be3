@@ -474,7 +474,7 @@ async fn write(
                 })
                 .await
                 .map_err(|error| error.to_string())?;
-            if let Some(head) = peer.local_head(block).or(defined.head) {
+            if let Some(head) = peer.head_of(&defined) {
                 Reach::Loop(&at.loops).moved_here(block, head).await;
             }
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);

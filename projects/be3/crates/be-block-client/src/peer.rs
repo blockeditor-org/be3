@@ -2690,7 +2690,11 @@ impl<S: ObjectStore> Peer<S> {
         summary: &BlockSummary,
     ) -> Result<Vec<Uuid>, ClientError> {
         let block = summary.id;
-        match self.local_head(block).or_else(|| self.head_of(summary)) {
+        let head = match self.is_attached() {
+            true => None,
+            false => self.held_head(block),
+        };
+        match head.or_else(|| self.head_of(summary)) {
             Some(head) => {
                 let commit = self.load_head(block, head).await?;
                 self.references_of(block, &commit).await
@@ -4048,7 +4052,7 @@ impl<S: ObjectStore> Peer<S> {
             Some(summary) => summary,
             None => self.summary(block).await?,
         };
-        let head = self.local_head(block).or(summary.head);
+        let head = self.held_head(block).or(summary.head);
         // As the server refuses it, rather than for the key this account is not given to seal with.
         if !summary.access.can_edit() {
             return Err(ClientError::Refused(
@@ -5394,11 +5398,10 @@ impl<S: ObjectStore> Peer<S> {
         commit: CommitId,
     ) -> Result<Saved, ClientError> {
         // The outbox's drain may send it first, or at the same time.
-        let sent = |head| head == Some(commit);
         let Some((sequence, pending)) = self.pending_publish(block, commit) else {
-            return match sent(self.known_remote_head(block)) {
-                true => Ok(Saved::Published(commit)),
-                false => Err(ClientError::MissingObject(commit.hash())),
+            return match self.known_remote_head(block) {
+                Some(head) if self.contains(head, commit).await? => Ok(Saved::Published(commit)),
+                _ => Err(ClientError::MissingObject(commit.hash())),
             };
         };
         // With no server, what waits ahead of it is settled first, in order, and it is taken
@@ -5430,7 +5433,7 @@ impl<S: ObjectStore> Peer<S> {
                 self.settle(block, head)?;
                 Saved::Published(head)
             }
-            PublishOutcome::Rejected(head) if sent(head) => {
+            PublishOutcome::Rejected(Some(head)) if self.contains(head, commit).await? => {
                 self.settle(block, commit)?;
                 Saved::Published(commit)
             }

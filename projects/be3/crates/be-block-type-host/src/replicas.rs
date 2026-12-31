@@ -9801,7 +9801,7 @@ impl<H: Host> Replicas<H> {
                         let remote = match peer.is_attached() && !joining {
                             _ if named.is_some() => named,
                             true => peer.newest_head(block).await?,
-                            false => match peer.local_head(block) {
+                            false => match known_head_of(&peer, block) {
                                 Some(head) => Some(head),
                                 None => peer.remote_head(block).await?,
                             },
