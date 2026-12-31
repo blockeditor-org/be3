@@ -1208,7 +1208,7 @@ impl Inner {
                 block,
                 Change::Replace {
                     bytes,
-                    kept_as: None,
+                    restores: false,
                 },
             );
         }

@@ -11,7 +11,7 @@ fn a_status_says_some_is_unread_as_edits_take_it_and_bring_it_back() {
         0,
         Change::Replace {
             bytes: newer.to_bytes(),
-            kept_as: None
+            restores: false
         }
     ));
     assert_eq!(misread(&sim), Some(Misread::Newer));

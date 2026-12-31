@@ -36,7 +36,7 @@ fn a_child_change_to_a_folder_this_build_cannot_read_is_answered_as_locked() {
         0,
         Change::Replace {
             bytes: bytes.clone(),
-            kept_as: None
+            restores: false
         }
     ));
     assert!(sim.content(0).is_locked(ObjectId::ROOT));
