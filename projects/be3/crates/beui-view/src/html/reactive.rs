@@ -181,6 +181,10 @@ pub(crate) fn use_window_keyboard(_node: impl Fn() -> Option<NodeId> + 'static) 
 
 pub(crate) fn request_paste() {}
 
+pub(crate) fn paste_asked() -> bool {
+    false
+}
+
 pub(crate) fn keep_clear(_node: NodeId, _rects: Prop<Vec<crate::types::Rect>>) {}
 
 pub(crate) fn above_embeds(_node: NodeId, _above: Prop<Option<crate::types::AboveEmbeds>>) {}

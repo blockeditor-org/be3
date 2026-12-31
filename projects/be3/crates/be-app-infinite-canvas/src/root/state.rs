@@ -657,7 +657,8 @@ struct CanvasCells {
     typing: Cell<Option<(NodeRef, Option<(usize, usize)>)>>,
     client: u64,
     surface: NodeRef,
-    /// The select tool the person chose last, which putting another down goes back to.
+    /// Whether the person chose a select tool last: the cursor is chosen then as another is put
+    /// down, so a pen has it too.
     selects: Cell<bool>,
     children: RefCell<HashMap<Uuid, ChildState>>,
     adding: RefCell<Vec<Adding>>,
@@ -1064,6 +1065,10 @@ impl CanvasState {
 
     pub(crate) fn editor(&self) -> Editor {
         self.editor
+    }
+
+    pub(crate) fn editable(&self) -> bool {
+        self.editor.editable().current()
     }
 
     pub(crate) fn previewing(&self) -> bool {
@@ -3414,15 +3419,20 @@ fn outermost(entities: &[CanvasEntity]) -> HashSet<Uuid> {
     outermost.map(|entity| entity.id).collect()
 }
 
+pub(crate) fn frame_of(entity: &CanvasEntity) -> SelectionFrame {
+    let transform = entity.transform();
+    SelectionFrame {
+        center: transform.center,
+        size: transform.size,
+        rotation: transform.rotation,
+    }
+}
+
 /// The frame around the `selected` members.
 pub(crate) fn selection_frame(selected: &[CanvasEntity]) -> Option<SelectionFrame> {
     match selected {
         [] => None,
-        [entity] => Some(SelectionFrame {
-            center: entity.transform().center,
-            size: entity.transform().size,
-            rotation: entity.transform().rotation,
-        }),
+        [entity] => Some(frame_of(entity)),
         _ => selected
             .iter()
             .map(entity_bounds)
@@ -4022,7 +4032,7 @@ impl CanvasState {
 
     /// Whether what is dragged in from elsewhere can go on the canvas.
     pub(crate) fn takes(&self, arrival: &Arrival) -> bool {
-        self.editor.editable().current()
+        self.editable()
             && (arrival.files().is_some()
                 || arrival.blocks_into(self.block_id()).is_some()
                 || arrival
@@ -4099,6 +4109,10 @@ impl CanvasState {
     }
 
     pub(crate) fn take_paste(&self, pasted: ClipItem) {
+        if !paste_asked() {
+            // What asked for it there got nothing.
+            self.cells.value().pasting_at.set(None);
+        }
         if let Some(items) = pasted.decode::<CanvasItems>() {
             return self.paste_items(items, None, false);
         }

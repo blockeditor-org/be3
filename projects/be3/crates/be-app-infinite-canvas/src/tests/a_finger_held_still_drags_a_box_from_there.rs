@@ -2,7 +2,7 @@ use super::*;
 use be_sdk_beui::beui::{TouchPhase, Vec2};
 use std::time::Duration;
 
-/// On a thing, on a handle and on the empty canvas alike, and with no menu anywhere.
+/// On a thing and on the empty canvas alike, and with no menu anywhere.
 #[test]
 fn a_finger_held_still_drags_a_box_from_there() {
     let shapes = [

@@ -313,7 +313,9 @@ like any other, so peers preview it from their replicas, as they do a resize.
   selects, moves and resizes: a mouse or pen acts as it presses, and drags a box from the
   empty canvas. A finger waits (`Gesture::Finger`): lifted, it taps (`tap`); dragged, it moves
   what can be moved there, or else pans the canvas and throws it (`settle_finger`); held still, it
-  drags a box from there (`hold_still`), marked around it until it moves.
+  drags a box from there (`hold_still`), marked around it until it moves. What is locked, what
+  covers the whole view and isn't selected, and all of a canvas that is only read are the canvas
+  to it.
 - A finger opens no menu on the canvas. The context menu (a right click, Shift+F10, the Menu key,
   a pen's barrel button) is only about what was clicked, and all in it is in the frame's menu
   too. That menu holds what no bar offers in every profile; the selection bar, the few used

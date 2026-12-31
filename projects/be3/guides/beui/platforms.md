@@ -321,7 +321,8 @@ reaches as typing. A focus that types (`ime` and `on_text`: a text field) takes 
 text itself, after only its own node's listeners, so a field inside a listener for text
 keeps the text pasted into it (on the web it stops such a paste, which the browser types). `request_paste` (a Paste menu) or Ctrl+V asks
 `PlatformHandle::paste` for the first of them the clipboard holds; Ctrl+Shift+V
-asks for plain text only. The answer enters the intake as `Input::Paste`, after
+asks for plain text only. A listener that must tell a paste asked for from one typed (the
+canvas, which puts the first where its menu was opened) reads `paste_asked`. The answer enters the intake as `Input::Paste`, after
 earlier input; `Input::PastePiece`s before it, which the app protocol sends for
 data over its message limit, are joined into it. Platforms that already deliver
 Ctrl+V as a paste (`delivers_paste_shortcut`: the browser, an app's host) are not

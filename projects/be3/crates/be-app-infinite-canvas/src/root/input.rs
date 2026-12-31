@@ -1,6 +1,6 @@
 use be_sdk_beui::beui::canvas::Camera;
 use be_sdk_beui::beui::{
-    CursorIcon, Key, KeyPress, Modifiers, PointerPress, TOUCH_DRAG_THRESHOLD, Vec2,
+    CursorIcon, Key, KeyPress, Modifiers, PointerPress, Pos2, TOUCH_DRAG_THRESHOLD, Vec2,
 };
 use be_sdk_beui::reactive::{Get, Set, untrack};
 use be_type_infinite_canvas::{
@@ -14,7 +14,7 @@ use crate::freehand::Ink;
 use crate::geometry::*;
 use crate::raster::PixelTool;
 
-use super::state::{CanvasCommand, CanvasState, Gesture, TextEntry, Tool, laid_out_size};
+use super::state::{CanvasCommand, CanvasState, Gesture, TextEntry, Tool, frame_of, laid_out_size};
 
 impl CanvasState {
     pub(crate) fn cursor(&self) -> CursorIcon {
@@ -235,7 +235,7 @@ impl CanvasState {
             }
             _ => {}
         }
-        if self.press_handle(press, world) {
+        if self.editable() && self.press_handle(press, world) {
             return;
         }
         if press.touch {
@@ -315,18 +315,22 @@ impl CanvasState {
         else {
             return;
         };
-        let hit = self.entity_at(start).filter(|id| {
-            let entity = self.entities.get_untracked(*id);
-            entity.is_some_and(|entity| !entity.is_locked())
-        });
-        let moves = match hit {
-            _ if caught => false,
-            Some(_) => {
-                self.pick(start, false);
-                self.selection_has_unlocked()
-            }
-            None => self.selection_has_unlocked() && self.within_selected(start),
-        };
+        let hit = self.entity_at(start);
+        let hit = hit.and_then(|id| self.entities.get_untracked(id));
+        let moves = !caught
+            && self.editable()
+            && match hit {
+                Some(entity) if entity.is_locked() => false,
+                Some(entity) if self.is_selected(entity.id) => true,
+                Some(entity) if self.covers_view(frame_of(&entity)) => false,
+                Some(_) => {
+                    self.pick(start, false);
+                    true
+                }
+                None => selection_frame_of(self)
+                    .filter(|_| self.selection_has_unlocked())
+                    .is_some_and(|frame| frame.contains(start) && !self.covers_view(frame)),
+            };
         if moves {
             return self.begin_move(start, landed.modifiers.alt);
         }
@@ -338,20 +342,33 @@ impl CanvasState {
         }));
     }
 
-    /// The cursor's finger was held still: from here on it drags a box, whatever it is on.
+    /// Whether all that shows is within `frame`: what is as large is a surface to a finger, which has
+    /// nowhere beside it to move the canvas from.
+    fn covers_view(&self, frame: SelectionFrame) -> bool {
+        let view = self.visible_world();
+        let corners = [
+            view.left_top(),
+            view.right_top(),
+            view.right_bottom(),
+            view.left_bottom(),
+        ];
+        let within = |corner: Pos2| frame.contains(CanvasPoint::new(corner.x, corner.y));
+        corners.into_iter().all(within)
+    }
+
+    /// Whether `id`, or a group that holds it, is selected.
+    fn is_selected(&self, id: Uuid) -> bool {
+        self.selection_of(id).is_some_and(|id| {
+            self.selection
+                .with_untracked(|selected| selected.contains(&id))
+        })
+    }
+
+    /// The cursor's finger was held still: from here on it drags a box, whatever it is on but a
+    /// handle.
     pub(crate) fn hold_still(&self, press: PointerPress) {
-        let begun = self.gesture.with_untracked(|gesture| {
-            matches!(
-                gesture,
-                Some(
-                    Gesture::Finger { .. }
-                        | Gesture::Resize { .. }
-                        | Gesture::Rotate { .. }
-                        | Gesture::Endpoint { .. }
-                        | Gesture::Bend { .. }
-                )
-            )
-        });
+        let waits = |gesture: &Option<Gesture>| matches!(gesture, Some(Gesture::Finger { .. }));
+        let begun = self.gesture.with_untracked(waits);
         if let Some(world) = self.world_at(press.pos).filter(|_| begun) {
             self.begin_box(press, world, true);
         }
@@ -471,11 +488,8 @@ impl CanvasState {
             return;
         };
         self.note_context_position(Some(world));
-        let hit = self.entity_at(world).and_then(|id| self.selection_of(id));
-        let kept = match hit {
-            Some(id) => self
-                .selection
-                .with_untracked(|selection| selection.contains(&id)),
+        let kept = match self.entity_at(world) {
+            Some(id) => self.is_selected(id),
             None => self.within_selected(world),
         };
         if !kept {
