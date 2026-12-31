@@ -7,8 +7,8 @@ use std::rc::Rc;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
-    Color32, FontId, Key, KeyPress, NodeId, PointerId, PointerPress, Pos2, Rect, SecondaryDrag,
-    Sides, TextLayout, Vec2, accesskit, drag, reactive::Painter,
+    Color32, FontId, Key, KeyAt, KeyEvent, KeyPhase, KeyReveal, NodeId, PointerId, PointerPress,
+    Pos2, Rect, SecondaryDrag, Sides, TextLayout, Vec2, accesskit, drag, reactive::Painter,
 };
 use tabletop_api::Spot;
 use tabletop_api::board::{CARD_HEIGHT, CARD_WIDTH, HandCard, ItemId, Sprite};
@@ -315,19 +315,28 @@ pub(crate) fn Stage(
             pending.set(drawn);
         }
     };
-    let on_key = move |press: KeyPress| {
-        let step: fn(&Steps) = match press.key {
-            Key::ArrowLeft => Steps::previous,
-            Key::ArrowRight => Steps::next,
-            Key::Home => Steps::first,
-            Key::End => Steps::last,
-            _ => return false,
-        };
-        if press.pressed {
-            step(&steps);
-        }
-        true
-    };
+    // Whatever on the board has the keyboard: the board itself, or a piece pressed on it.
+    on_key(
+        KeyAt::Node(component_node()),
+        KeyPhase::Bubble,
+        KeyReveal::Nothing,
+        move |event: KeyEvent| {
+            let Some(press) = event.press() else {
+                return false;
+            };
+            let step: fn(&Steps) = match press.key {
+                Key::ArrowLeft => Steps::previous,
+                Key::ArrowRight => Steps::next,
+                Key::Home => Steps::first,
+                Key::End => Steps::last,
+                _ => return camera.key(press),
+            };
+            if press.pressed {
+                step(&steps);
+            }
+            true
+        },
+    );
 
     // One map for every item to find whether it is on top, rather than each searching.
     let faces = create_memo(move || layout.with(Layout::faces));
@@ -398,7 +407,7 @@ pub(crate) fn Stage(
                     every_sample={drag_source.every_sample()}
                     on_pointer={drag_source.on_pointer()}
                     takes={drag_source.takes_none()}
-                    on_key={drag_source.on_key(on_key)}
+                    on_key={drag_source.keys()}
                     focusable=true
                     capture_presses=true
                 >
@@ -409,7 +418,7 @@ pub(crate) fn Stage(
                                     <Status said={move || play.question()} />
                                     <ListItem grow=1.0>
                                         <Frame @node_ref={&content}>
-                                            <PanZoom camera>
+                                            <PanZoom camera focusable=false secondary_drags=true>
                                                 <Canvas view={camera.view()}>
                                                     <ForEach value={item_keys}>|id: ItemId|
                                                         <TableItem
