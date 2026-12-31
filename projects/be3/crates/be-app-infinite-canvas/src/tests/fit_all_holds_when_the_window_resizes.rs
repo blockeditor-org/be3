@@ -7,10 +7,8 @@ fn fit_all_holds_when_the_window_resizes() {
     let mut editor = editor(std::slice::from_ref(&far));
     let entity = format!("infinite-canvas.entity.{}", far.id);
 
-    let beside = |editor: &BeuiTest<CanvasRoot>| {
-        let canvas = editor.rect_of("infinite-canvas.canvas");
-        editor.rect_of(&entity).center() - canvas.center()
-    };
+    let beside =
+        |editor: &BeuiTest<CanvasRoot>| editor.rect_of(&entity).center() - clear(editor).center();
     editor.click("editor.zoom_fit");
     editor.settle();
     let before = beside(&editor);

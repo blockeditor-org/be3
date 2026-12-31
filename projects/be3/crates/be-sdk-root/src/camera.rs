@@ -1166,7 +1166,6 @@ impl Cameras {
                 });
             }
         }
-        if moved {}
         Touched::Taken { hears, moved }
     }
 

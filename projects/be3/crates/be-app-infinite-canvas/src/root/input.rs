@@ -602,7 +602,9 @@ impl CanvasState {
             self.open_selected();
             return true;
         }
-        self.delete_key(press) || self.camera.is_some_and(|camera| camera.key(press))
+        // Plain, it is the eraser's.
+        let hundred = press.key != Key::Zero || modifiers.command();
+        self.delete_key(press) || hundred && self.camera.is_some_and(|camera| camera.key(press))
     }
 
     /// Whether `press` deletes what is selected, which it then does: on the canvas and in the layers.
