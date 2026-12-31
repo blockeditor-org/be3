@@ -96,8 +96,20 @@ pub struct TextWidget {
     pub icon: Option<beui_view::types::icons::Glyph>,
     pub italic: bool,
     pub broken: bool,
-    /// Shown below its line by the area's `block`, which sizes itself in the room the line has.
-    pub block: bool,
+    pub place: WidgetPlace,
+}
+
+/// Where a widget is shown. The area's `block` draws one that is not `Inline`, which sizes itself in
+/// the room its line has.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WidgetPlace {
+    /// In the line, in place of its bytes.
+    #[default]
+    Inline,
+    /// Below its line.
+    Below,
+    /// In place of its line, whose text shows above it only while the caret is in it.
+    Instead,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -228,7 +240,10 @@ pub struct Row {
     pub segments: Vec<Segment>,
     pub inline: Vec<InlineItem>,
     pub line_height: f32,
+    /// The widget its line shows as a block.
     pub block: Option<usize>,
+    /// That one is shown in place of the line's text (`WidgetPlace::Instead`).
+    pub instead: bool,
     pub look: LineLook,
     pub hang: usize,
     pub outdent: f32,
@@ -880,8 +895,9 @@ pub fn build_row(inputs: &RowInputs, line: LineRange) -> Row {
             .enumerate()
             .find(|(_, widget)| widget.range.start == index && widget.range.end <= end)
         {
-            if widget.block {
+            if widget.place != WidgetPlace::Inline {
                 builder.row.block = Some(widget_index);
+                builder.row.instead = widget.place == WidgetPlace::Instead;
             }
             let label = widget_label(widget);
             builder.inline(

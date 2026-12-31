@@ -11,10 +11,6 @@ mod a_block_dragged_out_of_the_files_goes_back_on_escape_or_once_an_app_stops;
 mod a_block_hosted_with_no_editor_open_draws_no_frame_at_rest;
 mod a_block_whose_app_keeps_stopping_stays_closed_until_it_is_tried_again;
 mod a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that_follows_it;
-mod a_canvas_in_a_text_has_its_tools_shown_in_every_frame_as_it_is_entered;
-mod a_canvas_in_a_text_takes_the_window_and_gives_it_back_with_its_picture;
-mod a_canvas_in_a_text_whose_tools_stand_beside_it_is_entered_and_left_in_one_frame;
-mod a_canvas_in_a_text_whose_tools_were_moved_shows_them_there_in_every_frame;
 mod a_canvas_pans_with_the_wheel_and_drags_and_zooms_with_ctrl;
 mod a_canvas_popped_out_into_a_window_hides_the_files_behind_it;
 mod a_canvas_revision_previews_under_its_revision_bar;
@@ -117,6 +113,7 @@ mod a_pen_drawing_on_a_canvas_has_its_app_draw_once_a_frame;
 mod a_pen_draws_a_line_on_a_canvas_with_the_pen_tool;
 mod a_photo_a_text_and_a_canvas_are_drawn_once_for_all_who_read_them;
 mod a_picker_opening_as_a_sheet_never_blanks_what_it_opens_over;
+mod a_picture_in_a_text_has_its_place_from_the_first_frame;
 mod a_picture_on_a_canvas_at_rest_has_nothing_drawn;
 mod a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab;
 mod a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck;
@@ -192,7 +189,6 @@ mod a_text_that_lies_in_a_canvas_in_it_has_a_picture;
 mod a_text_typed_just_before_a_phone_ends_the_app_in_the_background_is_kept;
 mod a_text_typed_just_before_a_phone_ends_the_app_is_kept_though_a_paste_has_yet_to_land;
 mod a_text_typed_just_before_the_window_closes_is_kept;
-mod a_texts_bar_stays_while_a_canvas_in_it_has_its_frame;
 mod a_texts_picture_is_read_in_a_light_theme_and_a_dark_one;
 mod a_tile_shows_an_edit_made_since_its_picture_was_drawn;
 mod a_tool_bar_carried_over_an_open_editor_is_drawn_above_it;
@@ -312,6 +308,7 @@ mod on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too;
 mod on_a_phone_a_block_put_in_a_text_is_there_after_a_back_right_away;
 mod on_a_phone_a_button_on_a_texts_tool_bar_leaves_the_keyboard_open;
 mod on_a_phone_a_canvas_and_its_bars_are_below_what_is_said_of_it;
+mod on_a_phone_a_canvas_in_a_text_opens_from_its_open_button;
 mod on_a_phone_a_closed_texts_picture_goes_with_its_tab;
 mod on_a_phone_a_demos_dock_tabs_are_tabs_of_the_workspace;
 mod on_a_phone_a_document_a_link_opens_slides_in_over_the_one_it_was_in;
@@ -338,7 +335,6 @@ mod on_a_phone_a_start_whose_workspace_hangs_shows_a_bar_and_later_the_menu;
 mod on_a_phone_a_swipe_home_over_a_texts_tool_bar_leaves_the_text_where_it_was;
 mod on_a_phone_a_swipe_on_the_title_goes_to_the_next_document_of_the_tab;
 mod on_a_phone_a_tap_beside_adding_an_account_steps_back_and_keeps_what_was_typed;
-mod on_a_phone_a_tap_in_a_canvas_in_a_text_goes_into_it_to_draw_there;
 mod on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage;
 mod on_a_phone_an_opened_texts_bar_is_in_pieces_from_its_first_picture;
 mod on_a_phone_back_at_the_accounts_leaves_the_app;
@@ -754,70 +750,15 @@ impl Shot {
     }
 }
 
-/// Adds a text with a canvas in it, and answers a point in the canvas.
-fn add_a_canvas_to_a_text(host: &mut HostTest) -> String {
+/// Adds a text with a canvas in it.
+fn add_a_canvas_to_a_text(host: &mut HostTest) {
     add_to_my_files(host, "Text");
     host.click("MultilineTextInput");
     host.type_text("above\n");
     host.click("#text.insert-block");
     choose_type(host, "Canvas");
-    host.wait("Pane \"Canvas\"");
+    host.wait("#text.embed.0");
     host.run(&["settle"]);
-    let (x, y, width, height) = host.place("Pane \"Canvas\"");
-    format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0)
-}
-
-/// Enters the canvas in a text by a press `inside`, docks its tools at `place` from their grip's
-/// menu, and leaves it by a press beneath it.
-fn dock_its_tools(host: &mut HostTest, inside: &str, place: &str) {
-    let (x, y, width, height) = host.place("Pane \"Canvas\"");
-    host.click(inside);
-    host.wait("GenericContainer #infinite-canvas.dock at");
-    host.run(&["settle"]);
-    host.click("#infinite-canvas.dock.grip");
-    host.click(&format!("#grip.dock.bar.{place}"));
-    host.run(&["settle"]);
-    host.click(&format!("{:.0},{:.0}", x + width / 2.0, y + height + 200.0));
-    host.run(&["settle"]);
-}
-
-/// A press at `inside` a canvas in a text enters it, which draws each frame late (`present late`):
-/// in every frame the page has the text's tools or all the canvas's, once each. The tree is a frame
-/// behind the picture, so this goes by that: by how much is drawn along each edge of the page that
-/// has tools.
-fn has_its_tools_in_every_frame_as_it_is_entered(host: &mut HostTest, inside: &str) {
-    let (left, top, width, _) = host.place("Pane \"Text\"");
-    let bottom = 720.0 - 110.0;
-    let edges = [
-        (left, top, width, 60.0),
-        (left, bottom, width, 110.0),
-        (left, top + 60.0, 60.0, bottom - top - 60.0),
-    ];
-    has_the_same_in_every_frame_as_it_is_entered(host, inside, &edges);
-}
-
-/// As a press at `inside` a canvas in a text enters it, as much is drawn in each of `places` as
-/// before, and from one frame on as in the end.
-fn has_the_same_in_every_frame_as_it_is_entered(
-    host: &mut HostTest,
-    inside: &str,
-    places: &[(f32, f32, f32, f32)],
-) {
-    let drawn = |shot: &Shot| -> Vec<usize> { places.iter().map(|at| shot.ink(*at)).collect() };
-    let texts = drawn(&Shot::of(host, 1100.0));
-    let frames: Vec<_> = frames_after_a_press(host, inside)
-        .iter()
-        .map(drawn)
-        .collect();
-    host.wait("GenericContainer #infinite-canvas.dock at");
-    host.run(&["settle"]);
-    let canvases = drawn(&Shot::of(host, 1100.0));
-    let entered = frames.iter().position(|frame| *frame != texts);
-    let entered = entered.expect("the canvas's tools take the text's place");
-    assert!(
-        frames[entered..].iter().all(|frame| *frame == canvases),
-        "in {places:?} {texts:?} are drawn on, then {canvases:?}: {frames:?}"
-    );
 }
 
 /// The frames after a press at `at`, each drawn late (`present late`).

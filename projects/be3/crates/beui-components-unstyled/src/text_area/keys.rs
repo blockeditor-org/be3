@@ -7,7 +7,7 @@ use beui_view::reactive::*;
 use beui_view::types::input::apple_keys;
 use beui_view::types::{Key, KeyPress};
 
-use super::{Context, TextAreaState, typed};
+use super::{Context, TextAreaState, selected_block, typed};
 
 pub(super) fn key(cx: &Context, press: KeyPress) -> bool {
     if !press.pressed {
@@ -78,6 +78,13 @@ fn command(cx: &Context, press: KeyPress) -> bool {
     let state = cx.state;
     let modifiers = press.modifiers;
     let command = modifiers.ctrl;
+    if press.key == Key::Enter
+        && !command
+        && let Some(block) = (cx.widgets).with_untracked(|widgets| selected_block(state, widgets))
+    {
+        cx.on_widget_open.call(block);
+        return true;
+    }
     match press.key {
         Key::C | Key::X if command && cx.masked.get_untracked() => return true,
         Key::C if command => {

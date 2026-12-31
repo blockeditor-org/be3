@@ -39,6 +39,7 @@ pub fn ChildBlock(
     #[prop(default = TopBar::Hidden)] top_bar: Prop<TopBar>,
     #[prop(default = true)] punch: Prop<bool>,
     #[prop(default = 0.0)] rotation: Prop<f32>,
+    #[prop(default = 0.0)] radius: Prop<f32>,
     #[prop(default = None)] intrinsic: Prop<Option<beui::Vec2>>,
     /// How many times the editor asked that the child take the keyboard, a count that only grows:
     /// each time it grows above the highest it reached, the host moves the keyboard to the child
@@ -68,7 +69,7 @@ pub fn ChildBlock(
         punch,
         rotation,
         opacity: Prop::Static(1.0),
-        radius: Prop::Static(0.0),
+        radius,
         intrinsic,
         fit: Prop::Static(None),
         dialog: Prop::Static(None),
@@ -212,6 +213,7 @@ fn SubregionView(
     let below = create_memo(move || matches!(layer.get(), ChildLayer::Below));
     let mode = mode.memo();
     let turn = rotation.memo();
+    let radius = radius.memo();
     let docked = beui::dock::use_dock_tab().filter(|tab| tab.is_hosted());
     let join = beui::dock::use_dock_join();
     let dock_tab = docked
@@ -342,6 +344,7 @@ fn SubregionView(
             preview={preview}
             waiting={waiting}
             turn={turn}
+            radius={radius}
             labelled={labelled}
             closed
             state
@@ -419,6 +422,7 @@ fn PreviewPicture(
     preview: Memo<ChildPreview>,
     waiting: Memo<bool>,
     turn: Memo<f32>,
+    radius: Memo<f32>,
     labelled: Prop<bool>,
     closed: Memo<bool>,
     state: ReadSignal<ChildState>,
@@ -437,7 +441,7 @@ fn PreviewPicture(
             <Show value={waiting}>
                 <WaitingForPicture />
             </Show>
-            <Drawing draw={move || draw_texture(picture.get(), turn.get())} />
+            <Drawing draw={move || draw_texture(picture.get(), turn.get(), radius.get())} />
             <Show value={move || labelled.get() && preview.get() == ChildPreview::Label}>
                 <Frame padding={clear}>
                     <PreviewLabel editor={editor} target={target} />

@@ -9,7 +9,7 @@ fn a_picture_let_go_before_its_frame_is_rendered_still_shows() {
     let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
     let rect = Rect::from_min_size(pos2(8.0, 8.0), vec2(16.0, 16.0));
     let screen = vec2(SIZE as f32, SIZE as f32);
-    let output = context.run(|context| context.painter().texture(rect, &picture));
+    let output = context.run(|context| context.painter().texture(rect, &picture, 0.0));
     let everything = Repaint::Everything;
     (target.renderer).prepare(&target.queue, output.main(), screen, 1.0, everything);
     drop((output, picture, context));

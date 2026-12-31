@@ -14,7 +14,7 @@ fn a_picture_shown_at_its_size_is_its_texels() {
     let picture = shown(texture_of(&target, 24, &texels));
     let rect = Rect::from_min_size(pos2(7.0, 11.0), vec2(24.0, 24.0));
     target.draw(Color32::TRANSPARENT, Repaint::Everything, |painter| {
-        painter.texture(rect, &picture);
+        painter.texture(rect, &picture, 0.0);
     });
     let capture = target.read();
     for (at, texel) in texels.iter().enumerate() {

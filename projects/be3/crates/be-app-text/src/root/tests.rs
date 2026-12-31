@@ -1,10 +1,12 @@
 use be_sdk_beui::PeerPresence;
 use be_sdk_beui::be_block_content::block_url::block_url;
 use be_sdk_beui::be_block_content::presence::{PresenceKind, UserActive};
+use be_sdk_beui::be_block_content::{BlockContent, Thumbhash};
 use be_sdk_beui::beui::Modifiers;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, ChildContent, ChildMode, ChildPlacement};
+use be_type_image::ImageContent;
 
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -23,9 +25,9 @@ use be_sdk_beui::be_block_content::{EditorView, EditorViewContent};
 use be_type_text::{TextBlock, TextContent};
 use beui::Vec2;
 mod a_block_dragged_onto_a_text_is_linked_where_it_is_dropped;
-mod a_block_entered_is_left_as_it_goes_from_the_text;
-mod a_block_in_a_text_is_left_whenever_the_host_takes_it_back_and_entered_again_by_a_tap;
 mod a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_on_behind_it;
+mod a_block_that_cannot_be_shown_says_so_in_a_line;
+mod a_block_that_is_no_picture_is_a_card_with_its_name;
 mod a_bullet_a_peer_makes_a_task_draws_a_checkbox;
 mod a_bullet_typed_into_a_task_draws_a_checkbox;
 mod a_caret_beside_a_table_pipe_stands_by_the_cells_content;
@@ -42,8 +44,10 @@ mod a_paste_soon_after_typing_is_undone_on_its_own;
 mod a_peers_caret_and_selection_are_drawn_in_their_color;
 mod a_peers_edit_in_the_middle_of_a_word_leaves_it_one_undo_step;
 mod a_phone_formats_from_a_bar_above_the_keyboard;
-mod a_picture_whose_name_comes_after_it_is_embedded_shows_and_takes_its_size;
-mod a_press_on_the_text_leaves_the_block_entered_before_the_host_hears_that_it_was;
+mod a_picture_at_an_https_address_stays_a_link;
+mod a_picture_in_a_text_opens_at_a_double_click_or_enter_and_by_its_open_button_for_a_finger;
+mod a_picture_in_a_text_shows_alone_and_its_line_while_the_caret_is_in_it;
+mod a_picture_not_measured_yet_takes_the_size_it_says;
 mod a_preview_is_the_text_alone_and_says_nothing_of_who_sees_it;
 mod a_quoted_code_lines_prefix_takes_the_gutter_before_its_background;
 mod a_quotes_prefix_takes_the_bar_and_the_gap_beside_it;
@@ -55,7 +59,6 @@ mod a_selected_rule_is_filled_across_the_whole_rule;
 mod a_selection_across_a_table_pipe_fills_the_room_between_the_cells;
 mod a_short_table_row_closes_after_its_own_last_cell;
 mod a_table_rule_is_drawn_only_where_its_row_has_a_pipe;
-mod a_tap_in_a_block_that_has_yet_to_say_how_it_takes_input_goes_into_it;
 mod a_tap_near_the_bottom_places_the_caret_above_the_format_bar;
 mod a_task_is_a_checkbox_before_a_word_is_written_in_it;
 mod a_text_given_the_keyboard_takes_the_caret;
@@ -147,34 +150,52 @@ fn peer_delete(editor: &mut BeuiTest<TextRoot>, range: std::ops::Range<usize>) {
 const BLOCK_ID: Uuid = Uuid::from_u128(0xe2b8_7b59_9c69_4d75_83fd_801b_2727_1388);
 const ORGANIZATION_ID: Uuid = Uuid::from_u128(0x7a20_a314_e4aa_4ca7_b7ae_d68c_3249_0d9d);
 
-/// A text on a phone that shows a canvas under its first line.
-fn showing_a_canvas() -> BeuiTest<TextRoot> {
-    let canvas = Uuid::from_u128(0x0a);
+const LINKED: Uuid = Uuid::from_u128(0x0a);
+
+/// A text that shows `linked` between two lines, and where the line of that starts and ends.
+fn linking(linked: BlockInfo) -> (BeuiTest<TextRoot>, std::ops::Range<usize>) {
     let host = Host::default();
     host.set_editable(true);
     host.set_organization_id(ORGANIZATION_ID);
-    let mut info = BlockInfo::new(canvas, Uuid::from_u128(7), BlockParent::Block(BLOCK_ID));
-    info.set_name("Canvas");
-    host.set_blocks(BlockQuery::References(BLOCK_ID), vec![info]);
-    let mut editor = BeuiTest::<TextRoot>::new(open(&host, BLOCK_ID))
-        .with_size(Vec2::new(411.0, 760.0))
-        .on_phone();
-    let url = block_url("https://example.com/", ORGANIZATION_ID, canvas);
-    editor.hold(None, TextBlock::of(&format!("above\n![Canvas]({url})\n")));
-    editor.run();
-    editor
+    let name = linked.name().unwrap_or_default();
+    let url = block_url("https://example.com/", ORGANIZATION_ID, linked.id);
+    host.set_blocks(BlockQuery::References(BLOCK_ID), vec![linked]);
+    let mut editor = BeuiTest::<TextRoot>::new(open(&host, BLOCK_ID));
+    let line = format!("![{name}]({url})");
+    editor.hold(None, TextBlock::of(&format!("above\n{line}\nbelow\n")));
+    (editor, 6..6 + line.len())
 }
 
-/// How the canvas is placed in it.
-fn canvas_in(editor: &BeuiTest<TextRoot>) -> ChildPlacement {
-    editor
-        .placed(|content| matches!(content, ChildContent::Block { .. }))
-        .expect("the canvas is placed")
+fn linked(block_type: Uuid, name: &str) -> BlockInfo {
+    let mut info = BlockInfo::new(LINKED, block_type, BlockParent::Block(BLOCK_ID));
+    info.set_name(name);
+    info
 }
 
-/// Placed active, as the `serial`th that was entered.
-fn entered(serial: u64) -> ChildMode {
-    ChildMode::Active(serial.try_into().expect("a serial grows from 1"))
+/// A picture as large as `size` that was measured.
+fn picture(size: [u32; 2]) -> BlockInfo {
+    let pixels = (0..24 * 16)
+        .flat_map(|at| {
+            [
+                90,
+                120 + (at % 24) as u8 * 4,
+                255 - (at / 24) as u8 * 8,
+                255,
+            ]
+        })
+        .collect();
+    let mut info = linked(ImageContent::CONTENT_TYPE, "Blue.png");
+    info.set_thumbhash(&Thumbhash {
+        hash: beui::Image::from_rgba(24, 16, pixels).thumbhash().hash,
+        width: size[0],
+        height: size[1],
+    });
+    info
+}
+
+/// Where the block the text links to is shown.
+fn shown_block(editor: &BeuiTest<TextRoot>) -> Option<ChildPlacement> {
+    editor.placed(|content| matches!(content, ChildContent::Block { .. }))
 }
 
 fn caret_at(editor: &mut BeuiTest<TextRoot>, index: usize) {

@@ -11,7 +11,7 @@ fn pictures_between_shapes_are_drawn_in_one_render() {
     for count in [1, 50] {
         target.draw(Color32::TRANSPARENT, Repaint::Everything, |painter| {
             for (index, picture) in pictures[..count].iter().enumerate() {
-                painter.texture(at(index), picture);
+                painter.texture(at(index), picture, 0.0);
                 painter.rect_filled(at(index).translate(vec2(4.0, 0.0)), 0.0, blue);
             }
         });

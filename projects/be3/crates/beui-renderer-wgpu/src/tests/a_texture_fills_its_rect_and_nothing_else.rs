@@ -8,7 +8,7 @@ fn a_texture_fills_its_rect_and_nothing_else() {
     let picture = shown(picture);
     let rect = Rect::from_min_max(pos2(8.0, 8.0), pos2(24.0, 56.0));
     target.draw(Color32::TRANSPARENT, Repaint::Everything, |painter| {
-        painter.texture(rect, &picture);
+        painter.texture(rect, &picture, 0.0);
     });
     let capture = target.read();
     assert_eq!(capture.pixel(16, 32), red, "the texture fills its rect");

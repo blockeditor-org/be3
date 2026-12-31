@@ -23,7 +23,7 @@ use super::hooks::{
 };
 use super::rows::{
     Inline, InlineItem, Lettering, PlacedRow, Row, RowInputs, RowKey, RowOptions, SpanKind,
-    TableColumns, TextTone, build_row, row_key, table_columns,
+    TableColumns, TextTone, WidgetPlace, build_row, row_key, table_columns,
 };
 use super::{Context, GUTTER_DIGITS, GeometryCell, Held, RowEntry};
 use beui_view::types::{Align2, Extent};
@@ -198,6 +198,7 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     let model = row_model(cx, line);
     let gutter = create_memo(move || Some(cx.gutter.get()));
     let block = create_memo(move || model.row.get().block);
+    let instead = create_memo(move || model.row.with(|row| row.instead));
     let renders = cx.block.is_some();
     let block_ref = NodeRef::new();
     let row = NodeRef::new();
@@ -218,9 +219,35 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
         }
     });
     let width = create_signal(0.0_f32);
+    let text = store(text);
+    let words = move || {
+        view! {
+            <RowText
+                cx
+                model
+                text={text.value().as_ref().clone()}
+                wrap=true
+                on_laid={move |laid: Vec2| width.set(laid.x)}
+            />
+        }
+    };
     let lines = view! {
         <List spacing=0.0>
-            <RowText cx model text wrap=true on_laid={move |laid: Vec2| width.set(laid.x)} />
+            <Show value={instead} fallback={words}>
+                <Frame
+                    height={move || match model.hidden.get() {
+                        true => Extent::px(0.0),
+                        false => Extent::INTRINSIC,
+                    }}
+                    clip={model.hidden}
+                    opacity={move || match model.hidden.get() {
+                        true => 0.0,
+                        false => 1.0,
+                    }}
+                >
+                    {words()}
+                </Frame>
+            </Show>
             <Dynamic
                 value={move || block.get().filter(|_| renders)}
                 fallback=()
@@ -435,6 +462,8 @@ pub(super) struct RowModel {
     pub line: Memo<usize>,
     /// Where its line starts in the document, which every edit above it moves.
     pub start: ReadSignal<usize>,
+    /// What stands in place of the line's text (`WidgetPlace::Instead`) hides it.
+    pub hidden: Memo<bool>,
 }
 
 impl RowModel {
@@ -513,11 +542,28 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
         cx.state
             .with_snapshot(|snapshot| snapshot.lines.start(line))
     });
+    let find = cx.state.find_open();
+    let cursors = line_cursors(cx, line);
+    let hidden = create_memo(move || {
+        let Some(len) = row.with(|row| row.instead.then_some(row.len)) else {
+            return false;
+        };
+        let within = cursors.with(|cursors| cursors.within(len));
+        cx.block.is_some() && !(within && (cx.focused.get() || find.get()))
+    });
     RowModel {
         row: row.read_only(),
         line,
         start: start.read_only(),
+        hidden,
     }
+}
+
+fn line_cursors(cx: Context, line: Memo<usize>) -> Memo<LineCursors> {
+    create_memo(move || {
+        let line = line.get();
+        cx.cursors.of(&line, |cursors| cursors.on(line))
+    })
 }
 
 fn text_font(cx: Context) -> FontId {
@@ -532,10 +578,7 @@ fn RowText(
     wrap: bool,
     on_laid: Callback<Vec2>,
 ) -> NodeId {
-    let cursors = create_memo(move || {
-        let line = model.line.get();
-        cx.cursors.of(&line, |cursors| cursors.on(line))
-    });
+    let cursors = line_cursors(cx, model.line);
     let shown = cx.text.call(TextRowHandle {
         font: create_memo(move || text_font(cx)),
         overflow: create_memo(move || {
@@ -887,7 +930,9 @@ fn WidgetItem(
     };
     let selected = create_memo(move || {
         cx.state.cursors().track();
-        let widget = widget.get().filter(|widget| !widget.block)?;
+        let widget = widget
+            .get()
+            .filter(|widget| widget.place == WidgetPlace::Inline)?;
         (cx.state.selection_ranges() == [widget.range]).then_some(index.get()?)
     });
     let pill = NodeRef::new();

@@ -661,8 +661,8 @@ impl Painter {
         });
     }
 
-    /// `texture`, all of it, over `rect`.
-    pub fn texture(&self, rect: Rect, texture: &TextureImage) {
+    /// `texture`, all of it, over `rect`, its corners round by `corner_radius`.
+    pub fn texture(&self, rect: Rect, texture: &TextureImage, corner_radius: f32) {
         if !rect.is_positive() {
             return;
         }
@@ -671,7 +671,7 @@ impl Painter {
             source: Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
             image: Pictured::Texture(texture.clone()),
             tint: Color32::WHITE,
-            corner_radius: 0.0,
+            corner_radius,
             smooth: true,
             rotation: self.state.rotation,
             clip: Rect::EVERYTHING,

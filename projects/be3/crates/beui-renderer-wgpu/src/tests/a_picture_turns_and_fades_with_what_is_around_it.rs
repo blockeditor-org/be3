@@ -16,7 +16,7 @@ fn a_picture_turns_and_fades_with_what_is_around_it() {
                 >
                     <Frame opacity=0.5>
                         <Drawing
-                            draw={Prop::Static(draw_texture(Some(picture.clone()), quarter))}
+                            draw={Prop::Static(draw_texture(Some(picture.clone()), quarter, 0.0))}
                         />
                     </Frame>
                 </Frame>
