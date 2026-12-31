@@ -2468,13 +2468,15 @@ impl CanvasState {
     pub(crate) fn entity_at(&self, point: CanvasPoint) -> Option<Uuid> {
         let scale = self.scale();
         let radius = HIT_RADIUS / scale;
-        self.entities
-            .near_untracked(WorldRect::from_points(point, point).expanded(radius))
-            .iter()
-            .rev()
-            .filter(|entity| !entity.is_hidden() && !entity.is_frame())
-            .find(|entity| hit_entity(entity, point, radius))
-            .map(|entity| entity.id)
+        let near = WorldRect::from_points(point, point).expanded(radius);
+        let near = self.entities.near_untracked(near);
+        let covers = FrameCovers::of(&near);
+        (near.iter().enumerate().rev())
+            .filter(|(_, entity)| !entity.is_hidden() && !entity.is_frame())
+            .find(|(at, entity)| {
+                hit_entity(entity, point, radius) && !covers.cover(*at, entity, point)
+            })
+            .map(|(_, entity)| entity.id)
             .or_else(|| {
                 let label = self.frame_label.get_untracked().px() / scale;
                 self.entities.frames().with_untracked(|frames| {
@@ -2546,20 +2548,16 @@ impl CanvasState {
         let erasable = |entity: &CanvasEntity| {
             !entity.is_hidden() && !entity.is_locked() && !entity.is_frame() && !entity.is_group()
         };
-        let hit: Vec<CanvasEntity> = self
-            .entities
-            .near_untracked(swept)
-            .into_iter()
-            .filter(|entity| {
-                erasable(entity)
-                    && samples
-                        .iter()
-                        .any(|point| hit_entity(entity, *point, radius))
+        let near = self.entities.near_untracked(swept);
+        let covers = FrameCovers::of(&near);
+        let crossed: HashSet<Uuid> = (near.iter().enumerate())
+            .filter(|(at, entity)| {
+                let hit = |point: &CanvasPoint| {
+                    hit_entity(entity, *point, radius) && !covers.cover(*at, entity, *point)
+                };
+                erasable(entity) && samples.iter().any(hit)
             })
-            .collect();
-        let crossed: HashSet<Uuid> = hit
-            .iter()
-            .filter_map(|entity| self.selection_of(entity.id))
+            .filter_map(|(_, entity)| self.selection_of(entity.id))
             .collect();
         self.entities
             .with_held(&self.entities.among_untracked(&crossed))

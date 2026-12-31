@@ -21,7 +21,10 @@ fn a_frames_name_grows_with_the_persons_text_and_is_pressed_where_it_shows() {
     editor.set_view(Rect::from_center_size(band.center(), band.size()), 1.0);
     editor.settle();
     let shown = |editor: &BeuiTest<CanvasRoot>| {
-        editor.rect_of(&format!("infinite-canvas.backdrop.{}", Uuid::from_u128(2)))
+        editor.rect_of(&format!(
+            "infinite-canvas.frame-name.{}",
+            Uuid::from_u128(2)
+        ))
     };
     let usual = shown(&editor);
 

@@ -913,6 +913,10 @@ impl Entities {
         self.nested
     }
 
+    pub(crate) fn is_frame(&self, id: Uuid) -> bool {
+        self.read(|content| CanvasReader::new(content).is_frame(id))
+    }
+
     /// The entity `id` with what it is called by, and no more: cheap to ask of every entity.
     pub(crate) fn named(&self, id: Uuid) -> Option<CanvasEntity> {
         self.renamed.track();
