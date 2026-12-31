@@ -27,7 +27,7 @@ fn the_layers_panel_selects_reorders_and_hides() {
         editor.label("infinite-canvas.selection"),
         "Rectangle selected"
     );
-    editor.click("infinite-canvas.delete");
+    editor.click("infinite-canvas.selection-bar.delete");
     assert_eq!(
         order(&editor),
         vec![middle, front],

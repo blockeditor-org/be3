@@ -13,7 +13,7 @@ fn a_member_that_cant_be_brought_along_stays_in_its_group() {
     let mut layer = raster_layer(2, CanvasPoint::new(80.0, 0.0), 8);
     layer.name_holder(group.id);
     let mut source = editor(&[group.clone(), slab.clone(), layer.clone()]);
-    source.click("infinite-canvas.dock.tool.Select");
+    source.click("infinite-canvas.dock.tool.Cursor");
     let home = source.rect_of(&format!("infinite-canvas.entity.{}", slab.id));
     source.down(home.center(), PointerButton::Primary);
     source.hover(home.center() + Vec2::new(40.0, 0.0));

@@ -30,7 +30,7 @@ not frozen (projects/be3/guides/frozen_formats.md). projects/be3/plans/deferred/
     `root/raster.rs` and `raster.rs` the Raster tools.
   - Chrome: `root/mode.rs` (profiles), `root/style.rs`, `root/sidebar.rs`,
     `root/toolbar.rs`, `root/selection_bar.rs`, `root/layers.rs`,
-    `root/menu.rs` (frame and context menu from the same submenus),
+    `root/menu.rs` (the frame's menu and the context menu),
     `root/actions.rs` (every action and its shortcut), `root/touch.rs`.
 
 ## The model
@@ -276,9 +276,9 @@ held layers): a move, a resize, a rotation, a line's end or bend and a scrubbed
 value all reach peers frame by frame, with bound lines, z-order and layout
 following, until the release writes them as one undo step. `commit_writes` commits both; Escape, a second finger or
 another tool calls it off with `cancel_writes`, leaving nothing written or to
-undo. A second finger does so only of what draws or erases: what the select tools drag
-(`Gesture::selects`) keeps its finger (projects/be3/guides/pan_and_zoom.md, Gestures), and a press it
-calls off before it drags leaves what was selected (`choose_again`). The eraser drops its held dimming on release and writes the removal alone.
+undo. A second finger does so only of what draws or erases, and takes over from one that pans: what
+the select tools move or select (`Gesture::selects`) keeps its finger
+(projects/be3/guides/pan_and_zoom.md, Gestures). The eraser drops its held dimming on release and writes the removal alone.
 When the replica ends the hold (an undo mid-drag), `gesture_ended` lets go of
 the drag.
 
@@ -307,13 +307,23 @@ like any other, so peers preview it from their replicas, as they do a resize.
 
 ## Input
 
-- Pen: a canvas opens on Select with no tool chosen (`CanvasState::chosen`).
+- Cursor, Box select and Lasso select (`press_select`, the one place that says what
+  their presses begin). The last two drag around things whatever they are pressed on, by any
+  pointer, so they show no handles; a press that stays selects what is under it. The cursor
+  selects, moves and resizes: a mouse or pen acts as it presses, and drags a box from the
+  empty canvas. A finger waits (`Gesture::Finger`): lifted, it taps (`tap`); dragged, it moves
+  what can be moved there, or else pans the canvas and throws it (`settle_finger`); held still, it
+  drags a box from there (`hold_still`), marked around it until it moves.
+- A finger opens no menu on the canvas. The context menu (a right click, Shift+F10, the Menu key,
+  a pen's barrel button) is only about what was clicked, and all in it is in the frame's menu
+  too. That menu holds what no bar offers in every profile; the selection bar, the few used
+  most of what is selected, each shown only where it can be done.
+- Pen: a canvas opens on Cursor with no tool chosen (`CanvasState::chosen`).
   While none is, a pen draws, with the pencil in the raster profile, and a
-  finger or a mouse selects (`tool_for`); in a canvas that is only read, a pen
-  selects too. A tool the person chose, Select too,
-  is what every press uses, except that in the pen tool a finger selects once a
-  pen has been seen. The eraser end erases; the barrel button opens the context
-  menu. The surface's `every_sample` is on while a pen that draws waits for a
+  finger or a mouse has the cursor (`tool_for`); in a canvas that is only read, a pen
+  has it too. A tool the person chose, Cursor too,
+  is what every press uses, except that in the pen tool a finger has the cursor once a
+  pen has been seen. The eraser end erases. The surface's `every_sample` is on while a pen that draws waits for a
   press (with no tool chosen, while the last pointer over the canvas is a pen) and through a stroke (off for any other gesture), so the host already
   keeps every sample in the frame a stroke starts in.
 - Touch: the dock's Ignore touch button is the this-device display setting
@@ -321,8 +331,7 @@ like any other, so peers preview it from their replicas, as they do a resize.
   finger it ignores is told of by beui (`on_finger_refused`), and the editor's
   frame tells the root (`ShellMessage::TouchIgnored`), which shows one notice with
   a button that turns touch on, unless a pen has been in reach since it started
-  (`be_sdk_root::settings::touch_ignored`); the canvas does nothing for it. A
-  long press opens the context menu.
+  (`be_sdk_root::settings::touch_ignored`); the canvas does nothing for it.
 - Web: the pen tool keeps every coalesced sample and draws the predicted tail
   without storing it (`beui-platform-web`).
 - Wheels, trackpads and two fingers move the camera through `PanZoom`; the canvas

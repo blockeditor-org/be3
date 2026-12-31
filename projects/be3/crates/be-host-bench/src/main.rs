@@ -212,7 +212,7 @@ fn first_device(
     host.click("#infinite-canvas.dock.tool.Pen")?;
     let stroke = draw_stroke(&mut host, settings.points, at(0.1, 0.6), at(0.9, 0.7))?;
     host.run(&["pen", "leave"])?;
-    host.click("#infinite-canvas.dock.tool.Select")?;
+    host.click("#infinite-canvas.dock.tool.Cursor")?;
     host.paint("canvas.paint", &settings.out.join("first-canvas.paint"))?;
     host.close_tab("Canvas", "canvas.close")?;
 

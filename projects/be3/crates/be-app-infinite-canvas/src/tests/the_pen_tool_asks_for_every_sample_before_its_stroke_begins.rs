@@ -7,7 +7,7 @@ use be_sdk_beui::beui::{PenPhase, PointerButton};
 #[test]
 fn the_pen_tool_asks_for_every_sample_before_its_stroke_begins() {
     let mut editor = editor(&[]);
-    editor.click("infinite-canvas.dock.tool.Select");
+    editor.click("infinite-canvas.dock.tool.Cursor");
     assert!(
         !editor.window().every_sample,
         "the select tool lets the host merge a frame's moves"

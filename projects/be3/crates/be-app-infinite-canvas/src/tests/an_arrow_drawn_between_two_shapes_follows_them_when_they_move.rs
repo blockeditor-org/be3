@@ -75,7 +75,7 @@ fn an_arrow_drawn_between_two_shapes_follows_them_when_they_move() {
     );
     editor.snapshot("an_arrow_drawn_between_two_shapes_follows_them_when_they_move");
 
-    editor.click("infinite-canvas.dock.tool.Select");
+    editor.click("infinite-canvas.dock.tool.Cursor");
     editor.drag(start, start + Vec2::new(0.0, -120.0));
     let [tail, _] = ends(&editor);
     assert!(

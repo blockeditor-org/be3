@@ -48,7 +48,7 @@ fn the_lasso_selects_only_what_it_encloses() {
         at(-200.0, -60.0),
     ];
 
-    editor.click("infinite-canvas.dock.tool.Select");
+    editor.click("infinite-canvas.dock.tool.Lasso");
     editor.step(vec![
         Input::PointerMoved(lasso[0]),
         Input::PointerButton {

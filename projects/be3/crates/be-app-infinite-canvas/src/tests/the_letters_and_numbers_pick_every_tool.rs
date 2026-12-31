@@ -54,7 +54,7 @@ fn the_letters_and_numbers_pick_every_tool() {
     }
 
     let count = entities(&editor).len();
-    for (row, key) in [Key::V, Key::One].into_iter().enumerate() {
+    for (row, key) in [Key::V, Key::One, Key::M, Key::S].into_iter().enumerate() {
         editor.key(Key::R, Modifiers::NONE);
         editor.key(key, Modifiers::NONE);
         let from = origin + Vec2::new(620.0, row as f32 * 120.0);
@@ -66,21 +66,6 @@ fn the_letters_and_numbers_pick_every_tool() {
             entities(&editor).last()
         );
     }
-    editor.key(Key::R, Modifiers::NONE);
-    editor.key(
-        Key::V,
-        Modifiers {
-            shift: true,
-            ..Modifiers::NONE
-        },
-    );
-    let from = origin + Vec2::new(620.0, 240.0);
-    editor.drag(from, from + Vec2::new(60.0, 40.0));
-    assert_eq!(
-        entities(&editor).len(),
-        count,
-        "Shift+V lassoes rather than draws"
-    );
     for (row, key) in [Key::E, Key::Zero].into_iter().enumerate() {
         editor.key(Key::R, Modifiers::NONE);
         editor.key(key, Modifiers::NONE);

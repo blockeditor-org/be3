@@ -68,7 +68,7 @@ fn measure_one(settings: &Settings, server: &server::Server, count: usize) -> Re
     host.gesture(&named("add"), &add, None)?;
     host.run(&["key", "ctrl+z"])?;
     host.run(&["key", "ctrl+z"])?;
-    host.click("#infinite-canvas.dock.tool.Select")?;
+    host.click("#infinite-canvas.dock.tool.Cursor")?;
     host.gesture(&named("select all"), &["key", "ctrl+a"], None)?;
     // By the left edge of the shape in the middle, which is 200 wide.
     let (x, y, width, height) = host.place(MIDDLE)?;

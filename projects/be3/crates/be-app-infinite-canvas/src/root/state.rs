@@ -18,7 +18,8 @@ use be_sdk_beui::be_block_content::{
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::icons::{
     ICON_BRUSH, ICON_CIRCLE, ICON_DIAMOND, ICON_ERASER, ICON_LASSO_SELECT, ICON_MOUSE_POINTER_2,
-    ICON_MOVE_UP_RIGHT, ICON_RECTANGLE_HORIZONTAL, ICON_SCAN, ICON_SLASH, ICON_TYPE,
+    ICON_MOVE_UP_RIGHT, ICON_RECTANGLE_HORIZONTAL, ICON_SCAN, ICON_SLASH,
+    ICON_SQUARE_DASHED_MOUSE_POINTER, ICON_TYPE,
 };
 use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
@@ -138,7 +139,11 @@ pub(crate) struct Pointing {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tool {
-    Select,
+    /// Selects, moves and resizes what it is pressed on (`press_select`).
+    Cursor,
+    /// Drags a box around what it selects, wherever it is pressed.
+    Box,
+    /// The same with a line drawn around it.
     Lasso,
     Frame,
     Line,
@@ -155,7 +160,8 @@ pub(crate) enum Tool {
 impl Tool {
     pub(crate) fn glyph(self) -> Glyph {
         match self {
-            Tool::Select => ICON_MOUSE_POINTER_2,
+            Tool::Cursor => ICON_MOUSE_POINTER_2,
+            Tool::Box => ICON_SQUARE_DASHED_MOUSE_POINTER,
             Tool::Lasso => ICON_LASSO_SELECT,
             Tool::Frame => ICON_SCAN,
             Tool::Line => ICON_SLASH,
@@ -171,7 +177,7 @@ impl Tool {
     }
 
     pub(crate) fn selects(self) -> bool {
-        matches!(self, Tool::Select | Tool::Lasso)
+        matches!(self, Tool::Cursor | Tool::Box | Tool::Lasso)
     }
 
     pub(crate) fn draws_a_box(self) -> bool {
@@ -191,7 +197,7 @@ impl Tool {
 
     pub(crate) fn belongs_to(self, profile: CanvasProfile) -> bool {
         match self {
-            Tool::Select | Tool::Lasso => true,
+            Tool::Cursor | Tool::Box | Tool::Lasso => true,
             Tool::Frame => profile != CanvasProfile::Prototyping,
             Tool::Pixel(_) => profile == CanvasProfile::Raster,
             _ => profile != CanvasProfile::Raster,
@@ -250,13 +256,6 @@ pub(crate) enum CanvasCommand {
     Paste,
 }
 
-/// What the canvas has chosen (`CanvasState::chosen`).
-#[derive(Clone, PartialEq)]
-pub(crate) struct Chosen {
-    selection: HashSet<Uuid>,
-    group: Option<Uuid>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Gesture {
     Create {
@@ -277,12 +276,23 @@ pub(crate) enum Gesture {
         predicted: Option<CanvasPoint>,
         ink: Option<crate::freehand::Ink>,
     },
+    /// A finger the cursor has down, until it lifts, drags or is held (`settle_finger`).
+    Finger {
+        start: CanvasPoint,
+        press: PointerPress,
+        /// Whether it stopped the canvas as that ran on: then it is on nothing there.
+        caught: bool,
+    },
+    /// A finger moves the canvas, by the point of it that it is on.
+    Pan { grabbed: Pos2 },
     SelectBox {
         start: CanvasPoint,
         current: CanvasPoint,
         pointer: CanvasPoint,
         from_center: bool,
         additive: bool,
+        /// Whether a finger held still began it: let go of without a drag, it does nothing.
+        held: bool,
     },
     Lasso {
         points: Vec<CanvasPoint>,
@@ -364,13 +374,15 @@ impl Gesture {
             Gesture::Create { .. }
             | Gesture::Pen { .. }
             | Gesture::Raster { .. }
+            | Gesture::Finger { .. }
+            | Gesture::Pan { .. }
             | Gesture::SelectBox { .. }
             | Gesture::Lasso { .. } => false,
         }
     }
 
     /// Whether the gesture is one of the select tools', which arranges or selects what is there,
-    /// rather than drawing or erasing.
+    /// rather than drawing or erasing, or moving the canvas.
     pub(crate) fn selects(&self) -> bool {
         match self {
             Gesture::Move { .. }
@@ -381,6 +393,8 @@ impl Gesture {
             | Gesture::SelectBox { .. }
             | Gesture::Lasso { .. } => true,
             Gesture::Create { .. }
+            | Gesture::Finger { .. }
+            | Gesture::Pan { .. }
             | Gesture::Pen { .. }
             | Gesture::Erase { .. }
             | Gesture::Raster { .. } => false,
@@ -523,6 +537,8 @@ pub(crate) fn gesture_entities(gesture: &Gesture) -> Vec<CanvasEntity> {
             .collect(),
         Gesture::Create { .. }
         | Gesture::Pen { .. }
+        | Gesture::Finger { .. }
+        | Gesture::Pan { .. }
         | Gesture::SelectBox { .. }
         | Gesture::Lasso { .. }
         | Gesture::Raster { .. } => Vec::new(),
@@ -627,22 +643,22 @@ struct CanvasCells {
     rendering: RefCell<Vec<(std::rc::Rc<Cell<bool>>, beui::reactive::Scope)>>,
     pasting: Signal<Option<Pasting>>,
     pending_image_center: Cell<Option<CanvasPoint>>,
+    /// Where the context menu was asked for, until it is gone (`note_context_position`).
     context_position: Cell<Option<CanvasPoint>>,
+    /// Where the paste asked for goes, if it was from there.
+    pasting_at: Cell<Option<CanvasPoint>>,
     pointer_down: Cell<bool>,
     touch: Cell<bool>,
     pen_seen: Cell<bool>,
     /// What the last press was on, and how many clicks it was of that.
     clicked: Cell<(Option<Uuid>, u32)>,
-    retapped: Cell<Option<(Uuid, Pos2)>>,
-    /// What was chosen before the press under way and what the press chose (`choose_again`).
-    pressed_choice: Cell<Option<(Chosen, Chosen)>>,
     text_entry: Cell<Option<TextEntry>>,
     /// The field the text being edited is typed into, and from where up to its caret is selected.
     typing: Cell<Option<(NodeRef, Option<(usize, usize)>)>>,
     client: u64,
     surface: NodeRef,
     /// The select tool the person chose last, which putting another down goes back to.
-    select_tool: Cell<Option<Tool>>,
+    selects: Cell<bool>,
     children: RefCell<HashMap<Uuid, ChildState>>,
     adding: RefCell<Vec<Adding>>,
     shown: RefCell<Option<CanvasCursor>>,
@@ -797,7 +813,7 @@ impl CanvasState {
             }
         });
         let chosen = create_signal(None::<Tool>);
-        let tool = create_memo(move || chosen.get().unwrap_or(Tool::Select));
+        let tool = create_memo(move || chosen.get().unwrap_or(Tool::Cursor));
         let styles = create_signal(HashMap::new());
         let snap_choices = create_signal(HashMap::new());
         let snaps = create_memo(move || {
@@ -914,17 +930,16 @@ impl CanvasState {
             pasting: create_signal(None),
             pending_image_center: Cell::new(None),
             context_position: Cell::new(None),
+            pasting_at: Cell::new(None),
             pointer_down: Cell::new(false),
             touch: Cell::new(false),
             pen_seen: Cell::new(false),
             clicked: Cell::new((None, 0)),
-            retapped: Cell::new(None),
-            pressed_choice: Cell::new(None),
             text_entry: Cell::new(None),
             typing: Cell::new(None),
             client: Uuid::new_v4().as_u64_pair().0 | 1 << 63,
             surface: NodeRef::new(),
-            select_tool: Cell::new(None),
+            selects: Cell::new(false),
             children: RefCell::new(HashMap::new()),
             adding: RefCell::new(Vec::new()),
             shown: RefCell::new(None),
@@ -1689,7 +1704,11 @@ impl CanvasState {
                     self.operate(&InfiniteCanvasOperation::Update { entities: updates });
                 }
             }
-            Gesture::Create { .. } | Gesture::SelectBox { .. } | Gesture::Lasso { .. } => {}
+            Gesture::Create { .. }
+            | Gesture::Finger { .. }
+            | Gesture::Pan { .. }
+            | Gesture::SelectBox { .. }
+            | Gesture::Lasso { .. } => {}
         }
     }
 
@@ -1773,7 +1792,7 @@ impl CanvasState {
 
     pub(crate) fn set_tool(&self, tool: Tool) {
         if tool.selects() {
-            self.cells.value().select_tool.set(Some(tool));
+            self.cells.value().selects.set(true);
         }
         if let Tool::Pixel(pixel) = tool
             && pixel.draws()
@@ -1790,28 +1809,11 @@ impl CanvasState {
         }
     }
 
-    pub(crate) fn select_tool(&self) -> Tool {
-        match self.tool.get() {
-            tool if tool.selects() => tool,
-            _ => self.last_select_tool(),
-        }
-    }
-
-    fn last_select_tool(&self) -> Tool {
-        self.cells.value().select_tool.get().unwrap_or(Tool::Select)
-    }
-
-    pub(crate) fn switch_select_tool(&self) {
-        self.set_tool(match self.tool.get_untracked() {
-            Tool::Select => Tool::Lasso,
-            Tool::Lasso => Tool::Select,
-            _ => self.last_select_tool(),
-        });
-    }
-
+    /// Goes back to the cursor.
     pub(crate) fn put_down_tool(&self) {
-        if !self.tool.get_untracked().selects() {
-            self.hold_tool(self.cells.value().select_tool.get());
+        if self.tool.get_untracked() != Tool::Cursor {
+            let selects = self.cells.value().selects.get();
+            self.hold_tool(selects.then_some(Tool::Cursor));
         }
     }
 
@@ -1971,10 +1973,6 @@ impl CanvasState {
         }
     }
 
-    pub(crate) fn take_context_position(&self) -> Option<CanvasPoint> {
-        self.cells.value().context_position.take()
-    }
-
     pub(crate) fn note_context_position(&self, at: Option<CanvasPoint>) {
         self.cells.value().context_position.set(at);
     }
@@ -2039,38 +2037,6 @@ impl CanvasState {
         self.cells.value().pen_seen.get()
     }
 
-    pub(crate) fn chosen(&self) -> Chosen {
-        Chosen {
-            selection: self.selection.get_untracked(),
-            group: self.entered_group.get_untracked(),
-        }
-    }
-
-    /// Notes what was chosen before the press under way and after it, for `choose_again`.
-    pub(crate) fn note_choice(&self, choice: Option<(Chosen, Chosen)>) {
-        self.cells.value().pressed_choice.set(choice);
-    }
-
-    /// Chooses again what was chosen before the press that was called off, unless something else
-    /// was chosen since.
-    pub(crate) fn choose_again(&self) {
-        let Some((before, _)) = self
-            .cells
-            .value()
-            .pressed_choice
-            .take()
-            .filter(|(_, made)| *made == self.chosen())
-        else {
-            return;
-        };
-        if self.selection.get_untracked() != before.selection {
-            self.selection.set(before.selection);
-        }
-        if self.entered_group.get_untracked() != before.group {
-            self.entered_group.set(before.group);
-        }
-    }
-
     /// How many clicks `press` is of what is at `world`: beui counts those on the canvas, and two
     /// quick taps on neighbours are one on each.
     pub(crate) fn clicks_at(&self, press: PointerPress, world: CanvasPoint) -> u32 {
@@ -2083,14 +2049,6 @@ impl CanvasState {
         };
         cells.clicked.set((at, clicks));
         clicks
-    }
-
-    pub(crate) fn note_retap(&self, retap: Option<(Uuid, Pos2)>) {
-        self.cells.value().retapped.set(retap);
-    }
-
-    pub(crate) fn take_retap(&self) -> Option<(Uuid, Pos2)> {
-        self.cells.value().retapped.take()
     }
 
     pub(crate) fn request_fit_selection(&self) {
@@ -2207,8 +2165,29 @@ impl CanvasState {
             .any(|entity| !entity.is_locked())
     }
 
+    /// Selects what `encloses` says a drag from `start` went around, of what is near `area`.
+    fn select_within(
+        &self,
+        start: CanvasPoint,
+        area: WorldRect,
+        additive: bool,
+        encloses: impl Fn(&CanvasEntity) -> bool,
+    ) {
+        self.leave_groups_without(self.entity_at(start));
+        let mut selection = match additive {
+            true => self.selection.get_untracked(),
+            false => HashSet::new(),
+        };
+        let near = self.entities.near_untracked(area);
+        let hits = near
+            .iter()
+            .filter(|entity| !entity.is_hidden() && encloses(entity));
+        selection.extend(hits.filter_map(|entity| self.selection_of(entity.id)));
+        self.selection.set(self.entities.outer(&selection));
+    }
+
     /// What selecting `id` selects: the outermost group it is in below the one entered, or itself.
-    fn selection_of(&self, id: Uuid) -> Option<Uuid> {
+    pub(crate) fn selection_of(&self, id: Uuid) -> Option<Uuid> {
         self.group_to_enter(id).or_else(|| {
             let there = self.holds(id) || self.entities.drafted_untracked() == Some(id);
             there.then_some(id)
@@ -3084,15 +3063,15 @@ impl CanvasState {
     }
 
     fn paste_center(&self) -> CanvasPoint {
-        let context = self.take_context_position();
-        self.pointer
-            .get_untracked()
-            .map(|pointer| pointer.at)
-            .or(context)
+        let pointer = self.pointer.get_untracked().map(|pointer| pointer.at);
+        (self.cells.value().pasting_at.take())
+            .or(pointer)
             .unwrap_or_else(|| self.viewport_center())
     }
 
     pub(crate) fn ask_to_paste(&self) {
+        let cells = self.cells.value();
+        cells.pasting_at.set(cells.context_position.get());
         be_sdk_beui::beui::reactive::request_paste();
     }
 
@@ -3273,8 +3252,8 @@ impl CanvasState {
         self.put_down_tool();
     }
 
-    pub(crate) fn open_block_picker(self, center: Option<CanvasPoint>) {
-        let at = center.unwrap_or_else(|| self.viewport_center());
+    pub(crate) fn open_block_picker(self) {
+        let at = self.viewport_center();
         let cells = self.cells.value();
         cells.picking_at.set(at);
         self.pick_block_from(Some(at), cells.picking_from);
@@ -3302,8 +3281,8 @@ impl CanvasState {
         self.put_down_tool();
     }
 
-    pub(crate) fn open_image_picker(self, center: Option<CanvasPoint>) {
-        self.cells.value().pending_image_center.set(center);
+    pub(crate) fn open_image_picker(self, center: CanvasPoint) {
+        self.cells.value().pending_image_center.set(Some(center));
         let state = self;
         let editor = self.editor;
         editor.then(editor.pick_file(image_filter()), move |pick| {
@@ -3723,47 +3702,44 @@ impl CanvasState {
                     self.select_added(id, CanvasShape::Freehand);
                 }
             }
+            Gesture::Finger {
+                start,
+                press,
+                caught,
+            } => {
+                if !caught {
+                    self.tap(start, press);
+                }
+            }
+            Gesture::Pan { .. } => {}
             Gesture::SelectBox {
                 start,
                 current,
                 from_center,
                 additive,
+                held,
                 ..
-            } => {
-                let mut selection = match additive {
-                    true => self.selection.get_untracked(),
-                    false => HashSet::new(),
-                };
-                if distance(start, current) >= HIT_RADIUS / self.scale() {
-                    let box_rect = gesture_rect(start, current, from_center);
-                    let hits = self
-                        .entities
-                        .near_untracked(box_rect)
-                        .iter()
-                        .filter(|entity| {
-                            !entity.is_hidden() && box_rect.contains_rect(entity_bounds(entity))
-                        })
-                        .map(|entity| entity.id)
-                        .collect::<Vec<_>>();
-                    selection.extend(hits.into_iter().filter_map(|id| self.selection_of(id)));
+            } => match distance(start, current) >= HIT_RADIUS / self.scale() {
+                true => {
+                    let area = gesture_rect(start, current, from_center);
+                    self.select_within(start, area, additive, |entity| {
+                        area.contains_rect(entity_bounds(entity))
+                    });
                 }
-                self.selection.set(self.entities.outer(&selection));
-            }
-            Gesture::Lasso { points, additive } => {
-                let mut selection = match additive {
-                    true => self.selection.get_untracked(),
-                    false => HashSet::new(),
-                };
-                let hits = WorldRect::around(points.iter().copied())
-                    .map(|lassoed| self.entities.near_untracked(lassoed))
-                    .unwrap_or_default()
-                    .iter()
-                    .filter(|entity| !entity.is_hidden() && lasso_encloses(&points, entity))
-                    .map(|entity| entity.id)
-                    .collect::<Vec<_>>();
-                selection.extend(hits.into_iter().filter_map(|id| self.selection_of(id)));
-                self.selection.set(self.entities.outer(&selection));
-            }
+                false if held => {}
+                false => self.pick(start, additive),
+            },
+            Gesture::Lasso { points, additive } => match (&points[..], points.first()) {
+                ([_, _, ..], Some(start)) => {
+                    let area = WorldRect::around(points.iter().copied());
+                    let area = area.unwrap_or(WorldRect::from_points(*start, *start));
+                    self.select_within(*start, area, additive, |entity| {
+                        lasso_encloses(&points, entity)
+                    });
+                }
+                (_, Some(start)) => self.pick(*start, additive),
+                (_, None) => {}
+            },
             Gesture::Erase { erased, .. } => {
                 // The dimming was held: the removal alone is written.
                 self.drop_hold();
@@ -3869,7 +3845,8 @@ impl CanvasState {
             }
             Tool::Line
             | Tool::Arrow
-            | Tool::Select
+            | Tool::Cursor
+            | Tool::Box
             | Tool::Lasso
             | Tool::Pen
             | Tool::Eraser

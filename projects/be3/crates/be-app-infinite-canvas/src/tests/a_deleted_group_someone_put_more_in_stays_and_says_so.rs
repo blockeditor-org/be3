@@ -14,7 +14,7 @@ fn a_deleted_group_someone_put_more_in_stays_and_says_so() {
 
     let shown = editor.rect_of(&format!("infinite-canvas.entity.{}", held.id));
     editor.click(shown.center());
-    editor.click("infinite-canvas.delete");
+    editor.click("infinite-canvas.selection-bar.delete");
     assert_eq!(entities(&editor).len(), 1);
     assert_eq!(editor.take_reported_failures(), Vec::<String>::new());
 
