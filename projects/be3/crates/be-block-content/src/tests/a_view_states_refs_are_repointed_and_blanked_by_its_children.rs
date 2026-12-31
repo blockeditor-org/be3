@@ -43,7 +43,7 @@ fn a_view_states_refs_are_repointed_and_blanked_by_its_children() {
             .set_view_state(None, Some(&tabs), 10, Uuid::new_v4())
             .expect("encodes"),
     );
-    assert_eq!(view.root().view_state::<Tabs>(), Some(Ok(tabs)));
+    assert_eq!(view.root().view_state::<Tabs>(None), Some(Ok(tabs)));
     assert_eq!(
         view.root().stored(Tabs::ID).expect("kept").references(),
         [first, second, second]
@@ -72,7 +72,7 @@ fn a_view_states_refs_are_repointed_and_blanked_by_its_children() {
 
     let read = deleted
         .root()
-        .view_state::<Tabs>()
+        .view_state::<Tabs>(None)
         .expect("still kept")
         .expect("still readable");
     assert_eq!(

@@ -581,7 +581,7 @@ fn close_tab(fixture: &mut Fixture, tab: &str) {
 }
 
 fn kept_recent(fixture: &mut Fixture) -> be_sdk_beui::Recent {
-    let kept = profile(fixture).view_state::<be_sdk_beui::Recent>();
+    let kept = profile(fixture).view_state::<be_sdk_beui::Recent>(None);
     kept.expect("the tabs shown last are kept").expect("read")
 }
 

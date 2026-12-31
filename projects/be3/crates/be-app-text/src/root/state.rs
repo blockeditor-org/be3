@@ -94,7 +94,7 @@ impl State {
         let dependencies = editor.blocks(BlockQuery::References(block_id));
         let embeds = create_signal(Vec::new());
         let hex_view = create_signal(false);
-        let kept_line_numbers = editor.view_state::<LineNumbers>();
+        let kept_line_numbers = editor.view_state::<LineNumbers>().of(editor.block_id());
         let line_numbers = create_memo(move || {
             kept_line_numbers
                 .get()
@@ -196,7 +196,8 @@ impl State {
     /// Shows the gutter of line numbers if it is hidden, else hides it, for this view.
     pub fn toggle_line_numbers(&self) {
         let shown = !self.line_numbers.get_untracked();
-        self.editor.view_state().set(Some(LineNumbers(shown)));
+        let kept = self.editor.view_state().of(self.editor.block_id());
+        kept.set(Some(LineNumbers(shown)));
     }
 
     pub fn create_image_block(&self, image: &ImageContent) -> Uuid {
