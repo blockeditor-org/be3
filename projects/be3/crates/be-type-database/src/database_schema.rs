@@ -85,7 +85,7 @@ pub struct DatabaseRelationOptions {
 }
 
 /// One a later build adds is kept as it is and drawn as the plain one: it is no more than a look,
-/// so it locks nothing.
+/// so it locks nothing, and is never `#[schema(critical)]`.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub enum ChoiceColor {
