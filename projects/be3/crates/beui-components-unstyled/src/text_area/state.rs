@@ -207,6 +207,8 @@ struct Inner {
     touch_mode: Signal<bool>,
     caret_handle: Signal<bool>,
     toolbar: Signal<Option<AskedToolbar>>,
+    /// Where the keys last moved a line to, for a screen reader.
+    said: Signal<String>,
     grab: Cell<Option<Grab>>,
     grab_offset: Cell<Vec2>,
     tab_released: Cell<bool>,
@@ -279,6 +281,7 @@ impl TextAreaState {
             toolbar,
             grab: Cell::new(None),
             grab_offset: Cell::new(Vec2::ZERO),
+            said: create_signal(String::new()),
             tab_released: Cell::new(false),
             reveal: Cell::new(None),
             scroll_to: Cell::new(None),
@@ -711,6 +714,29 @@ impl TextAreaState {
 
     pub(crate) fn hide_toolbar(&self) {
         self.0.value().toolbar.set(None);
+    }
+
+    pub(super) fn said(&self) -> ReadSignal<String> {
+        self.0.value().said.read_only()
+    }
+
+    /// Runs `command`, which moves lines, and says where the first cursor's is then.
+    pub(super) fn move_by_keys(&self, command: EditorCommand<'_>) {
+        let place = || {
+            self.with_core_mut(|core| {
+                let caret = core.cursor_positions().first()?.pos.focus;
+                let line = core.lines().line_of(core.position_index(caret)?);
+                Some((line, core.list_item(line).map(|item| item.depth)))
+            })
+        };
+        let before = place();
+        self.execute(command);
+        let Some((line, depth)) = place().filter(|after| Some(*after) != before) else {
+            return;
+        };
+        let level = depth.map_or_else(String::new, |depth| format!(", level {}", depth + 1));
+        let said = format!("Moved to line {}{level}", line + 1);
+        self.0.value().said.set(said);
     }
 
     pub fn grab(&self) -> Option<Grab> {

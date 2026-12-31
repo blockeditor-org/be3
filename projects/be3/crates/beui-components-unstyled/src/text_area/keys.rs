@@ -130,6 +130,14 @@ fn command(cx: &Context, press: KeyPress) -> bool {
                 state.execute(EditorCommand::SelectAll);
                 true
             }
+            // Where nothing is moved they select as without Shift.
+            Key::ArrowUp | Key::ArrowDown if modifiers.alt && modifiers.shift => {
+                state.execute(EditorCommand::SelectSyntaxNode(match press.key {
+                    Key::ArrowUp => SyntaxNodeDirection::Parent,
+                    _ => SyntaxNodeDirection::Child,
+                }));
+                true
+            }
             _ => false,
         };
     }
@@ -147,7 +155,7 @@ fn command(cx: &Context, press: KeyPress) -> bool {
             false => UDDirection::Down,
         })),
         Key::Enter => state.execute(EditorCommand::Newline),
-        Key::Tab => state.execute(EditorCommand::IndentSelection(match modifiers.shift {
+        Key::Tab => state.move_by_keys(EditorCommand::IndentSelection(match modifiers.shift {
             true => LRDirection::Left,
             false => LRDirection::Right,
         })),
