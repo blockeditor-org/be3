@@ -294,7 +294,7 @@ pub fn lay_out_prose<L>(
         geometry,
         code_padding: 0.0,
     };
-    let font = FontId::proportional(font_size).bold(prose.bold);
+    let font = FontId::proportional(font_size).weight(prose.weight);
     let wrap = match prose.wrap {
         true => wrap_width.max(1.0),
         false => f32::INFINITY,

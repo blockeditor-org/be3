@@ -110,7 +110,7 @@ fn Brand(page: Shown) -> NodeId {
                 <Icon glyph=ICON_BLOCKS />
             </Text>
             <ListItem grow=1.0>
-                <Text size=TextSize::Lg weight=Weight::Bold>
+                <Text size=TextSize::Lg weight=Weight::Semibold>
                     {PRODUCT}
                     <Span color=TextColor::Muted>" account"</Span>
                 </Text>
@@ -886,7 +886,7 @@ fn SessionRow(session: Session, csrf: String) -> NodeId {
             </Text>
             <ListItem grow=1.0>
                 <List spacing=Space::Xs2>
-                    <Text weight=Weight::Bold>{kind}</Text>
+                    <Text weight=Weight::Semibold>{kind}</Text>
                     <Text style=TextStyle::CAPTION>{detail.clone()}</Text>
                 </List>
             </ListItem>
@@ -986,7 +986,7 @@ fn IdentityLine(identity: IdentityRow, csrf: String, fresh: bool) -> NodeId {
             </Text>
             <ListItem grow=1.0>
                 <List spacing=Space::Xs2>
-                    <Text weight=Weight::Bold>{identity.label.clone()}</Text>
+                    <Text weight=Weight::Semibold>{identity.label.clone()}</Text>
                     <Text style=TextStyle::CAPTION>{detail.clone()}</Text>
                 </List>
             </ListItem>

@@ -570,7 +570,7 @@ fn Part(
     view! {
         <List spacing=CONTROL_SPACING>
             <List spacing=LABEL_SPACING>
-                <Text weight=Weight::Bold>{title}</Text>
+                <Text weight=Weight::Semibold>{title}</Text>
                 <Show value={move || description.with(|description| !description.is_empty())}>
                     <Text style=TextStyle::CAPTION>{description}</Text>
                 </Show>

@@ -588,8 +588,8 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
                     <List spacing=Space::None>
                         <Text
                             weight={move || match unread.get() > 0 {
-                                true => Weight::Bold,
-                                false => Weight::Normal,
+                                true => Weight::Semibold,
+                                false => Weight::Regular,
                             }}
                             overflow=Overflow::Ellipsis
                         >

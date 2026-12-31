@@ -36,7 +36,7 @@ pub fn KeyCap(label: Prop<String>, #[prop(default = false)] muted: Prop<bool>) -
             <Text
                 overflow=Overflow::Ellipsis
                 size=TextSize::Sm
-                weight=Weight::Bold
+                weight=Weight::Semibold
                 color={color}
                 align=TextAlign::Center
             >

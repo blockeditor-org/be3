@@ -3,7 +3,7 @@
 beui's native core (`projects/be3/crates/beui-font-skrifa`, its `FontBackend`) shapes with harfrust, reads
 faces with skrifa (the cmap, metrics, bounds, hinted and unhinted outlines, COLR v0 layers and
 bitmap strikes), fills outlines into coverage masks with zeno and decodes PNG strikes with `png`.
-Synthetic bold and italic are beui's own: FreeType's oblique shear, and an emboldening that moves
+Synthetic bold (for a face with no weight of its own that heavy) and italic are beui's own: FreeType's oblique shear, and an emboldening that moves
 each point out along its edges' bisector (projects/be3/crates/beui-font-skrifa's `outline.rs`). Layout, line
 breaking, the galley and the glyph cache stay beui's (projects/be3/guides/beui/text.md). The HTML core keeps
 the browser's text, and measures a `Drawing`'s with skrifa too, so the repository reads fonts one
@@ -21,7 +21,7 @@ way.
 - Positions stay HarfBuzz's: harfrust scales to 26.6 as HarfBuzz's scaled font does (rounding;
   the HarfBuzz beui bundled before truncated, so advances moved by up to 1/64 pixel). Hinting
   keeps FreeType's defaults (the font's instructions, the autohinter for a font without them,
-  smooth normal mode), and the ascender and descender are hhea's fitted to the grid as FreeType
+  in its light mode, which leaves letters where their unhinted advances put them), and the ascender and descender are hhea's fitted to the grid as FreeType
   fits them, so baselines stay where they were.
 - What it costs: harfrust takes no pixels-per-em, so a GPOS Device table's per-size deltas are
   no longer applied (HarfBuzz applied them once `set_ppem` was called). Few fonts carry them.

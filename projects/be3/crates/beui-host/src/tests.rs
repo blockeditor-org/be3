@@ -7,7 +7,7 @@ use crate::native::*;
 use crate::native::{Embed, EmbedPlacement, EmbedSlot};
 use crate::primitives::Offset;
 use crate::reactive::Painter;
-use crate::{CanvasView, FontId};
+use crate::{CanvasView, FontId, Weight};
 use be_lib_stable_hash::HashMap;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;

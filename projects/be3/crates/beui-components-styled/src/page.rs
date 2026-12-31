@@ -8,7 +8,7 @@ use crate::border::Separator;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::scroll::Scroll;
-use crate::text::{Text, TextStyle};
+use crate::text::{Text, TextStyle, Weight};
 use crate::tokens::{Padding, Space};
 
 const WIDTH: f32 = 680.0;
@@ -23,7 +23,7 @@ const CONTENT_SPACING: Space = Space::Lg;
 const HEADING_SPACING: Space = Space::Sm;
 const GROUPED_HEADING_INSET: Padding = Padding::horizontal(Space::Xs);
 const LINE_PADDING: Padding = Padding::horizontal(Space::Xl);
-const SECTION_TITLE: TextStyle = TextStyle::HEADING.bold();
+const SECTION_TITLE: TextStyle = TextStyle::HEADING.weight(Weight::Semibold);
 
 /// A page of an app: its title and description over its sections, inset from the edges, no
 /// wider than reads well and scrolling as a whole. A `ListItem sticky=true` in it, filled so what

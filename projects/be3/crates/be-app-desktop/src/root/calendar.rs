@@ -71,7 +71,7 @@ pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopupHandle) -> Nod
                     width={Length::FILL}
                 />
                 <List spacing=EVENT_SPACING @test_id={"desktop.calendar.events"}>
-                    <Text weight=Weight::Bold>{heading}</Text>
+                    <Text weight=Weight::Semibold>{heading}</Text>
                     <Show
                         value={none}
                         fallback={move || view! {
