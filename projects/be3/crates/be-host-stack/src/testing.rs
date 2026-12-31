@@ -174,6 +174,27 @@ impl Harness {
         .organization(Some(self.organization))
     }
 
+    /// The organization every account of a server has of its own.
+    pub fn personal(&self) -> Uuid {
+        let listed = crate::accounts::organizations(self.url.clone(), self.token.clone());
+        (runtime().block_on(listed).expect("the organizations load"))
+            .into_iter()
+            .find(|organization| organization.kind == be_block_protocol::OrganizationKind::Personal)
+            .expect("registering joined the personal organization")
+            .id
+    }
+
+    /// What another device of this account opens of `block`, in the personal organization.
+    pub fn elsewhere<C: be_block_content::BlockContent>(&self, block: Uuid) -> Option<C> {
+        let config = self.outside_config().organization(Some(self.personal()));
+        runtime().block_on(async {
+            let peer = be_block_client::Peer::connect(config, be_block_store::MemoryStore::new())
+                .await
+                .expect("another device signs in");
+            peer.open(block).await.expect("the block opens")
+        })
+    }
+
     /// Offline, has this device hold no version of `block`, as one it listed but never read.
     pub fn lose(&self, block: Uuid) {
         crate::with_shared_mut(|shared| shared.seen.out_of_reach.insert(block));
@@ -224,6 +245,13 @@ impl Drop for Harness {
         }
         let _ = std::fs::remove_dir_all(&self.directory);
     }
+}
+
+/// Lets the caller's thread start waits on the real clock, as a host's does: a core that waits for
+/// its apps does (`Core::leaves`).
+pub fn waits_on_the_clock() -> tokio::runtime::EnterGuard<'static> {
+    static CLOCK: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    CLOCK.get_or_init(runtime).enter()
 }
 
 fn runtime() -> tokio::runtime::Runtime {

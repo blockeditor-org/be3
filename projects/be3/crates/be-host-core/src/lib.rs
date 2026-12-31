@@ -667,16 +667,22 @@ impl StackState {
         be_host_stack::retry_now();
     }
 
+    /// The one of `listed` that the account open goes on in: the last one open, or its own, where
+    /// the files of a local account are added.
+    fn goes_on_in(&self, listed: &[Organization]) -> Option<Organization> {
+        let goes_on = |organization: &&Organization| match self.attaching {
+            Some(_) => organization.kind == be_block_protocol::OrganizationKind::Personal,
+            None => Some(organization.id) == self.account.last_organization_id,
+        };
+        listed.iter().find(goes_on).cloned()
+    }
+
     pub fn resume_organization(&mut self) {
         if !self.signed_in || self.identity.is_none() || self.organization.is_some() {
             return;
         }
-        let last = self
-            .workspaces
-            .workspaces(&self.server_url, self.account.id)
-            .into_iter()
-            .find(|organization| Some(organization.id) == self.account.last_organization_id);
-        if let Some(organization) = last {
+        let kept = (self.workspaces).workspaces(&self.server_url, self.account.id);
+        if let Some(organization) = self.goes_on_in(&kept) {
             self.open_organization(organization);
             self.resumed = true;
             // The dev workspace asked for an organization to open, and one has: an account
@@ -721,12 +727,6 @@ impl StackState {
         let own = |organization: &&Organization| {
             organization.kind == be_block_protocol::OrganizationKind::Personal
         };
-        if self.attaching.is_some() {
-            if let Some(own) = self.organizations.iter().find(own).cloned() {
-                self.open_organization(own);
-            }
-            return;
-        }
         let opens = match (dev_workspace, arriving, &*self.organizations) {
             (true, _, listed) => listed.first(),
             (false, Arriving::Account | Arriving::NewAccount, [only]) => Some(only),
@@ -877,13 +877,7 @@ impl StackState {
                 if self.organization.is_some() || self.joining.is_some() {
                     return;
                 }
-                if let Some(last_organization_id) = self.account.last_organization_id
-                    && let Some(organization) = self
-                        .organizations
-                        .iter()
-                        .find(|organization| organization.id == last_organization_id)
-                        .cloned()
-                {
+                if let Some(organization) = self.goes_on_in(&self.organizations) {
                     self.open_organization(organization);
                 }
                 self.open_any_organization();
@@ -928,13 +922,8 @@ impl StackState {
                 }
                 // The organization already open is not opened again: that restarts its stack
                 // under the first start's requests that are still on their way.
-                if let Some(last_organization_id) = self.account.last_organization_id
-                    && self.organization.as_ref().map(|open| open.id) != Some(last_organization_id)
-                    && let Some(organization) = self
-                        .organizations
-                        .iter()
-                        .find(|organization| organization.id == last_organization_id)
-                        .cloned()
+                if let Some(organization) = self.goes_on_in(&self.organizations)
+                    && self.organization.as_ref().map(|open| open.id) != Some(organization.id)
                 {
                     self.open_organization(organization);
                 }
@@ -1438,14 +1427,10 @@ impl StackState {
         self.choosing_session = false;
     }
 
-    pub fn switch_account(&mut self, mut account: Account) {
+    pub fn switch_account(&mut self, account: Account) {
         match &mut self.attaching {
             Some(attaching) if attaching.is(&account) => self.stop_attaching(),
-            // Files are added to its own organization, which opens by itself.
-            Some(attaching) => {
-                attaching.elsewhere();
-                account.last_organization_id = None;
-            }
+            Some(attaching) => attaching.elsewhere(),
             None => {}
         }
         self.finishing = attach::Finishing::default();

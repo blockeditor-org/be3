@@ -15,7 +15,7 @@ use be_block_graph::{
     BlockParent, SEARCH_INDEX_TYPE, SETTINGS_TYPE, THUMBNAIL_TYPE, UNFILED_TYPE, WORKSPACE_TYPE,
 };
 use be_block_protocol::{BlockSummary, ErrorCode};
-use be_block_store::ObjectStore;
+use be_block_store::{ObjectStore, StoreError};
 use be_sdk_type_api::{Change, Description};
 use uuid::Uuid;
 
@@ -82,9 +82,10 @@ impl Why {
         match error {
             ClientError::NotYet(_) => Ok(Self::Unsaved),
             ClientError::Contended => Ok(Self::BothWrote),
-            ClientError::MissingObject(_) | ClientError::Locked(_) | ClientError::Forged(_) => {
-                Ok(Self::Unread)
-            }
+            ClientError::MissingObject(_)
+            | ClientError::Store(StoreError::MissingObject(_))
+            | ClientError::Locked(_)
+            | ClientError::Forged(_) => Ok(Self::Unread),
             error => match error.misread() {
                 Some(Misread::Newer) => Ok(Self::Newer),
                 Some(Misread::Damaged) => Ok(Self::Unread),

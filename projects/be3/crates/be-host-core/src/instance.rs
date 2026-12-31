@@ -301,7 +301,7 @@ impl InstanceCore {
         }
         // The session it shows, once the stack lists its block; none while the person chooses
         // another.
-        state.serve_attaching();
+        state.serve_attaching(!changes.is_empty());
         if state.attaching.is_some() {
             // Nothing is made in the account, nor shown of it, before the person answered.
         } else if state.choosing_session {

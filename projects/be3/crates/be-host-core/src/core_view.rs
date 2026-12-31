@@ -34,6 +34,7 @@ impl StackState {
             }
             (true, _) if self.keys.needs_unlock(self.identity) => Some(CoreWait::Unlock),
             (true, None) if self.arrives() => Some(CoreWait::Arriving),
+            (true, None) if self.attaching.is_some() => Some(CoreWait::Attach),
             (true, None) => Some(CoreWait::Organization),
             (true, Some(_)) if self.identity.is_none() => Some(CoreWait::Unlock),
             (true, Some(_)) if self.attaching.is_some() => Some(CoreWait::Attach),

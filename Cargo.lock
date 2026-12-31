@@ -1744,6 +1744,7 @@ dependencies = [
  "be-lib-ui-types",
  "be-sdk-api",
  "be-sdk-manifest",
+ "be-type-text",
  "be-wasm-host-types",
  "be-wasm-password",
  "be-wasm-stack-api",
