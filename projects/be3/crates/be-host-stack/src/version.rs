@@ -991,7 +991,8 @@ impl Versions {
             // Another device has it show another change by now, which the blocks may read as this
             // one over: they are to be written once more.
             if held.written.turn != state.written.turn {
-                if held.unwritten() || held.working() != Some(to) {
+                let reads_so = held.unwritten() || held.working() != Some(to);
+                if reads_so && !held.written.over.contains(&to) {
                     held.written.over.push(to);
                 }
                 return Ok(());
