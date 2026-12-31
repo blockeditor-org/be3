@@ -173,6 +173,13 @@ pub(crate) fn untold_default<T: Encode + for<'a> Decode<'a> + Default>() -> Opti
     (!told).then_some(default)
 }
 
+/// `example` as a document holds it: each list's example has the same id, and a document gives an
+/// object whose id is taken another.
+pub fn as_read<M: Encode + for<'a> Decode<'a>>(example: M) -> M {
+    let bytes = be_wasm_schema::encode(&example).expect("an example encodes");
+    be_wasm_schema::decode(&bytes).expect("an example reads back")
+}
+
 /// An example of field `F` for a frozen record.
 pub fn example<F: Field>(depth: u32) -> F {
     match be_wasm_schema::example::<F::Stored>(depth) {

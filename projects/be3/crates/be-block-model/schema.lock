@@ -37,6 +37,9 @@ struct Bounds
   3 width
   4 height
 
+struct Boxed
+  1 title
+
 struct Branch
   1 label
   2 weight
@@ -297,6 +300,10 @@ struct Gauge
   1 size
   2 label
 
+struct Held
+  1 title
+  2 boxes
+
 struct Item
   frozen from 3
   1 id
@@ -528,6 +535,10 @@ struct Shelf
   2 label
   3 owner
   4 under
+
+struct Shelves
+  1 upper
+  2 lower
 
 struct Signs
   1 names
