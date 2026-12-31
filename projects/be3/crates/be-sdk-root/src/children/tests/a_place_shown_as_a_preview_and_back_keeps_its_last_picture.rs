@@ -23,19 +23,17 @@ fn a_place_shown_as_a_preview_and_back_keeps_its_last_picture() {
         was: b"head".to_vec(),
     };
     let of = Rc::new(thumbnails::Contents {
-        given: vec![inside.clone()],
+        shows: thumbnails::Shows::of(vec![inside]),
         ..thumbnails::Contents::default()
     });
     let shows = thumbnails::Picture { of, ..last };
     *live.editor.last.borrow_mut() = Some(shows);
     assert!(thumbnails::left(&live, 0).is_some());
+    let id = thumbnails::given(&live).expect("the stack follows it").id;
     thumbnails::previewed_at(be_wasm_stack_api::PreviewedHeads {
         generation: 1,
-        given: vec![be_wasm_stack_api::GivenNow {
-            of: inside.of,
-            now: Vec::new(),
-        }],
-        editors: Vec::new(),
+        heads: Vec::new(),
+        pictures: vec![be_wasm_stack_api::PictureStands { id, now: None }],
     });
     assert!(thumbnails::left(&live, 0).is_none());
     *live.editor.showing.borrow_mut() = Showing::Failed("it stopped".to_owned());

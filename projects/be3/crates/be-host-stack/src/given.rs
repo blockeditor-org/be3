@@ -4,6 +4,7 @@
 //! once some of it cannot be read any more (projects/be3/guides/blocks/host.md, "Thumbnails").
 
 use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
 use be_block_content::THUMBNAIL;
 use be_lib_parts::Hash;
@@ -16,9 +17,72 @@ use uuid::Uuid;
 #[derive(Clone, Debug, Default)]
 pub struct Counted(BTreeMap<GivenOf, Vec<u8>>);
 
-/// The most blocks listed for one editor whose access is followed: what a longer list says is
-/// followed all the same (`GivenOf::Listing`).
+/// How much one picture was given is followed, past which the access to a block is not: a listing it
+/// is of is followed all the same (`GivenOf::More`).
 const MOST_FOLLOWED: usize = 1024;
+
+/// Adds `of`, as it `was`, to what was given before, which stays as it stood first.
+fn add(given: &mut BTreeMap<GivenOf, Vec<u8>>, of: GivenOf, was: impl FnOnce(&GivenOf) -> Vec<u8>) {
+    if given.contains_key(&of) {
+        return;
+    }
+    if matches!(of, GivenOf::Access(_)) && given.len() >= MOST_FOLLOWED {
+        given.insert(GivenOf::More, Vec::new());
+        return;
+    }
+    let was = was(&of);
+    given.insert(of, was);
+}
+
+/// What a picture may show that was given all of `given`.
+pub fn merged(given: impl IntoIterator<Item = Given>) -> Vec<Given> {
+    let mut merged = BTreeMap::new();
+    for Given { of, was } in given {
+        add(&mut merged, of, |_| was);
+    }
+    let merged = merged.into_iter();
+    merged.map(|(of, was)| Given { of, was }).collect()
+}
+
+/// How what a picture was given stands.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Stands {
+    /// As it did, or not known to stand otherwise.
+    Same,
+    /// Otherwise, in the way this number is of.
+    Changed(u64),
+    /// Some of it cannot be read any more.
+    Gone,
+}
+
+/// How `given` stands, each of it as `now` says, if that is known.
+pub fn stands<'a>(given: &[Given], now: impl Fn(&GivenOf) -> Option<&'a [u8]>) -> Stands {
+    let more = given.iter().any(|given| given.of == GivenOf::More);
+    let mut changed = None;
+    for Given { of, was } in given {
+        let Some(now) = now(of) else {
+            continue;
+        };
+        if now.is_empty() && !was.is_empty() {
+            return Stands::Gone;
+        }
+        // That a block may be read changes nothing that is drawn of it but what lists it.
+        if matches!(of, GivenOf::Access(_)) || same(was, now) {
+            continue;
+        }
+        if more && matches!(of, GivenOf::Listing(_)) {
+            return Stands::Gone;
+        }
+        let changed = changed.get_or_insert_with(DefaultHasher::new);
+        (of, now).hash(changed);
+    }
+    changed.map_or(Stands::Same, |changed| Stands::Changed(changed.finish()))
+}
+
+/// Whether what `was` so stands so `now`: nothing says that of what was not known.
+pub(crate) fn same(was: &[u8], now: &[u8]) -> bool {
+    was == now && was != UNKNOWN
+}
 
 impl Counted {
     /// It asked for `block`'s content.
@@ -54,9 +118,6 @@ impl Counted {
             *held = was;
         }
         for block in listed.iter().flatten() {
-            if self.0.len() >= MOST_FOLLOWED {
-                return;
-            }
             if block.block_id != own {
                 self.of(GivenOf::Access(block.block_id));
             }
@@ -69,10 +130,7 @@ impl Counted {
     }
 
     fn of(&mut self, of: GivenOf) {
-        if !self.0.contains_key(&of) {
-            let was = now(&of).unwrap_or_default();
-            self.0.insert(of, was);
-        }
+        add(&mut self.0, of, |of| now(of).unwrap_or_default());
     }
 
     /// What it was given. A block not listed as it was asked for is as it stands now.
@@ -120,7 +178,7 @@ pub fn now(of: &GivenOf) -> Option<Vec<u8>> {
             crate::ready(crate::app_graph::query_of(query))
                 .then(|| hash(&crate::app_graph::answer(query)))
         }
-        GivenOf::Other => None,
+        GivenOf::More | GivenOf::Other => None,
     }
 }
 
@@ -130,7 +188,7 @@ pub(crate) fn listed_by(of: &GivenOf) -> Option<crate::Query> {
     match of {
         GivenOf::Content(block) => Some(crate::Query::Block(*block)),
         GivenOf::Listing(query) => query_in(query).map(crate::app_graph::query_of),
-        GivenOf::Access(_) | GivenOf::Other => None,
+        GivenOf::Access(_) | GivenOf::More | GivenOf::Other => None,
     }
 }
 
@@ -143,13 +201,16 @@ pub(crate) fn head_bytes(head: be_block_commit::CommitId) -> Vec<u8> {
     head.hash().as_bytes().to_vec()
 }
 
-/// What `blocks` say but for their thumbnails, which each drawing would change, and for whether
-/// they are out of reach, which goes with the connection.
+/// What `blocks` say but for what no picture shows: their thumbnails, which each drawing would
+/// change, and how each stands on this device and for this person.
 fn hash(blocks: &[BlockInfo]) -> Vec<u8> {
     let mut blocks = blocks.to_vec();
     for block in &mut blocks {
         block.metadata.defined.remove(&THUMBNAIL.id);
         block.out_of_reach = false;
+        block.edits_refused = false;
+        block.unreadable = None;
+        block.unread = 0;
     }
     Hash::of(&be_wasm_ops::encode(&blocks)).as_bytes().to_vec()
 }

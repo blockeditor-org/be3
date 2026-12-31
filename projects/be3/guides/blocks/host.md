@@ -1234,7 +1234,9 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   whose render was given anything of another block (below), whoever may read that: who may changes with no
   edit of the block, and whoever reads the block may read all a shared picture shows. This device's own
   keeps what it was given beside it (`KeptHere`), a content by its `source` and a listing by its hash: it
-  is stale once one stands otherwise, and is forgotten once a block it was given cannot be read any more.
+  is stale once one stands otherwise, and is forgotten once a block it was given cannot be read any more
+  (the server is asked once of all of them the mirror does not list). What could not be read as it was
+  kept (`UNKNOWN`) equals nothing.
   There is one own picture a block (`Peer::keep_local_thumbnail`, the refs table `LocalThumbnail`, its picture apart in
   `LocalThumbnailPicture`, which loading a scope skips): sealed under the block's current key,
   at most `LOCAL_THUMBNAIL_BYTES` per organization, those shown longest ago going first (their
@@ -1262,8 +1264,12 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   block (`be_host_stack::given::Counted`, for an editor `count_given`): its content, asked for or
   refused, what a query lists, of nothing too, and all else it cannot tell apart (`GivenOf`). Not
   counted are the block's own content, name and head, what its own content references while that is
-  nothing, the app's own data and the account's standing. The root adds the previews the editor
-  placed and what their pictures were given (`contents`). One preview asking for a listing it does not
+  nothing, the app's own data, the account's standing and what a GET or HEAD fetches. Who else is there
+  is not sent to such an editor. The root asks for it as it takes a picture (`be3:stack`'s `given`): of
+  the picture's editor and those placed in it, with the previews shown in it and what their pictures were
+  given (`given_in`), all merged. Past `MOST_FOLLOWED` the access to a block is not followed one by one
+  (`GivenOf::More`): the picture then goes once a listing it was given changes, as any of its blocks may
+  be readable no more. One preview asking for a listing it does not
   draw from keeps its block's pictures from being shared: ask for it only outside a preview, as a canvas
   does for the blocks made in it.
 - **The queue.** `RENDERS_AT_ONCE` run at a time, in the order asked; a place that goes takes its
@@ -1286,7 +1292,8 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   block an editor shows live anywhere in the root (a presentation's slide on its stage) is previewed live
   too, whatever its size, since its edits would outdate any picture (`Settling::live`).
 - **Changes.** A preview that shows a picture follows the head of its block and what that picture was
-  given (`shown-child.given`, `be3:stack`'s `previewed-heads`, which answers how each stands now): once one
+  given (`shown-child.given`; `be3:stack`'s `previewed-heads` answers how each picture stands, counted
+  only as the graph or what the root shows changes): once one
   changes it is asked for again, the picture staying until the next is drawn. So an edit shows once it is sealed (and, made
   elsewhere, once it arrives) and the preview had its turn: a tenth of a second for one alone, and with
   many changed at once as long as those before it take, two at a time, each up to `RENDER_TIMEOUT`. A

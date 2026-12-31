@@ -1,6 +1,6 @@
 use super::*;
 
-use be_sdk_api::BlockQuery;
+use be_sdk_api::{BlockQuery, network};
 use be_type_example_counter::CounterContent;
 use be_wasm_stack_api::GivenOf;
 
@@ -37,6 +37,23 @@ fn what_an_editor_drawing_a_picture_is_given_of_other_blocks_is_counted() {
     }
     assert_eq!(given(&editor), Some(Vec::new()));
 
+    // What is read from the network says nothing of a block, unlike what is sent there.
+    let fetch = |editor: &mut Editor, method: &str| {
+        let request = network::Request {
+            method: method.to_owned(),
+            url: "https://example.com/tile".to_owned(),
+            headers: Vec::new(),
+            body: Vec::new(),
+        };
+        let told = editor.ask(|| {
+            let fetch = network::guest::Fetch::new(request);
+            async move { fetch.response().await }
+        });
+        editor.until("a response", |_| told.borrow().is_some());
+    };
+    fetch(&mut editor, "GET");
+    assert_eq!(given(&editor), Some(Vec::new()));
+
     let unreadable = Uuid::new_v4();
     editor.replica(unreadable, CounterContent::CONTENT_TYPE);
     editor.replica(other, CounterContent::CONTENT_TYPE);
@@ -54,4 +71,13 @@ fn what_an_editor_drawing_a_picture_is_given_of_other_blocks_is_counted() {
     editor.watch(BlockSubject::Members);
     expected.push(GivenOf::Other);
     assert_eq!(given(&editor), Some(expected));
+
+    let mut posting = Editor::open(own, CounterContent::CONTENT_TYPE);
+    posting.served.count_given(posting.instance);
+    fetch(&mut posting, "POST");
+    let of = posting
+        .served
+        .given(posting.instance)
+        .map(|given| given[0].of.clone());
+    assert_eq!(of, Some(GivenOf::Other));
 }

@@ -65,7 +65,7 @@ fn the_focus_reaches_through_what_an_editor_places() {
             reopens: false,
             preview: ShownPreview::None,
             picture: None,
-            given: Vec::new(),
+            given: None,
             room: None,
             card: false,
             frame: Vec::new(),

@@ -7,7 +7,7 @@ use super::*;
 
 /// The stack's instance reads a block's thumbnail (`thumbnail`): none kept yet, it answers the
 /// content the block's head holds, which a picture is drawn from; one kept from that content
-/// (`keep-thumbnail`), by an editor open for a preview of it, it answers as current, with the picture and the app that drew it.
+/// (`keep-thumbnail`), it answers as current, with the picture and the app that drew it.
 #[test]
 fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
     let directory = std::env::temp_dir().join(format!(
@@ -59,24 +59,21 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
         height: 3,
         intrinsic,
     };
-    let keep = |served: &mut Served, editor| {
-        let connection = &mut served.connection;
-        let keep = stack::keep_thumbnail(connection, block, editor, drawn.clone(), picture.clone());
-        served.answer(keep)
+    // What an editor drew may show what it was given, which only one open is known for.
+    let asks = |served: &mut Served, editor| {
+        let editor = OpenedIn {
+            instance: INSTANCE,
+            editor,
+        };
+        let asked = stack::given(&mut served.connection, vec![editor], given.clone());
+        served.answer(asked)
     };
-    let unknown = OpenedIn {
-        instance: INSTANCE,
-        editor: 99,
-    };
-    let refused =
-        keep(&mut served, unknown).expect_err("what an editor not open was given is not known");
-    assert_eq!(refused, "the editor that drew it is closed");
+    let refused = asks(&mut served, 99).expect_err("none such is open");
+    assert_eq!(refused, "an editor that drew it is closed");
     let (opened, _app) = served.open_for(block, true);
-    let editor = OpenedIn {
-        instance: INSTANCE,
-        editor: opened.editor,
-    };
-    assert_eq!(keep(&mut served, editor), Ok(()));
+    assert_eq!(asks(&mut served, opened.editor), Ok(given.clone()));
+    let keep = stack::keep_thumbnail(&mut served.connection, block, drawn, picture.clone());
+    assert_eq!(served.answer(keep), Ok(()));
 
     let asked = stack::thumbnail(&mut served.connection, block, true);
     let read = served.answer(asked).expect("the block is on this device");

@@ -273,46 +273,43 @@ async fn kept_here(
         thumbnail,
     } = be_wasm_ops::decode(&bytes)?;
     let content = ThumbnailContent::decode(&thumbnail).ok()?;
-    let mut unlisted = 0;
-    for block_given in blocks_given(&given) {
-        let listed = {
-            let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-            (held.graph.get(block_given)).map(|node| node.access.can_view())
-        };
-        let readable = match listed {
-            Some(readable) => Some(readable),
-            None if unlisted < MOST_ASKED => {
-                unlisted += 1;
-                let summary = peer.summary(block_given).await;
-                summary.ok().map(|summary| summary.access.can_view())
-            }
-            None => None,
-        };
-        match readable {
-            Some(true) => {}
-            // It would show what this account may read no more.
-            Some(false) => {
-                let _ = peer.forget_local_thumbnail(block);
-                return None;
-            }
-            None => return None,
+    match readable(peer, shared, &given).await {
+        Some(true) => {}
+        // It would show what this account may read no more.
+        Some(false) => {
+            let _ = peer.forget_local_thumbnail(block);
+            return None;
         }
+        None => return None,
     }
     let header = content.header().clone();
     let mut current = header.source == source && now == Some(&source);
+    let more = given.iter().any(|given| given.of == GivenOf::More);
     for item in &mut given {
-        let stands = given::now(&item.of);
         match &item.of {
             GivenOf::Content(block) if !item.was.is_empty() => {
-                let head = head(peer, *block).await.ok().flatten();
-                current &= source_in(peer, *block, head).await == item.was;
-                // What it stood at, for the pictures it is drawn in (`write`).
-                item.was = stands.unwrap_or_default();
+                // What it stands at now, for the pictures it is drawn in (`write`).
+                item.was = match head(peer, *block).await {
+                    Ok(head) => {
+                        current &= given::same(&item.was, &source_in(peer, *block, head).await);
+                        stood(head)
+                    }
+                    Err(_) => {
+                        current = false;
+                        given::UNKNOWN.to_vec()
+                    }
+                };
             }
-            GivenOf::Access(_) | GivenOf::Other => {}
+            GivenOf::Listing(_) if more => {
+                // Some of what it listed may be read no more, and only it says so.
+                if !given::now(&item.of).is_some_and(|now| given::same(&item.was, &now)) {
+                    return None;
+                }
+            }
+            GivenOf::Access(_) | GivenOf::More | GivenOf::Other => {}
             // One not known yet is told once it is (`previewed-heads`).
             GivenOf::Content(_) | GivenOf::Listing(_) => {
-                current &= stands.is_none_or(|stands| stands == item.was);
+                current &= given::now(&item.of).is_none_or(|now| given::same(&item.was, &now));
             }
         }
     }
@@ -324,9 +321,33 @@ async fn kept_here(
     })
 }
 
-/// How many blocks a picture was given that the mirror does not list are asked of the server, before
-/// it is drawn anew instead.
-const MOST_ASKED: usize = 32;
+/// Whether this account may still read all blocks that `given` shows, if it can tell: the server is
+/// asked at once of all that the mirror does not list.
+async fn readable(
+    peer: &Peer<Store>,
+    shared: &Arc<Mutex<Shared>>,
+    given: &[Given],
+) -> Option<bool> {
+    let mut unlisted = Vec::new();
+    {
+        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        for block in blocks_given(given) {
+            match held.graph.get(block) {
+                Some(node) if !node.access.can_view() => return Some(false),
+                Some(_) => {}
+                None => unlisted.push(block),
+            }
+        }
+    }
+    let known = peer.known_summaries(&unlisted).await.ok()?;
+    let read = known.iter().filter(|summary| summary.access.can_view());
+    Some(read.count() == unlisted.len())
+}
+
+/// How a block's content stands whose head is `head` (`given::now`).
+fn stood(head: Option<CommitId>) -> Vec<u8> {
+    head.map_or_else(|| given::NO_CONTENT.to_vec(), given::head_bytes)
+}
 
 /// The blocks that `given` shows and that could be read then.
 fn blocks_given(given: &[Given]) -> std::collections::BTreeSet<Uuid> {
@@ -334,7 +355,7 @@ fn blocks_given(given: &[Given]) -> std::collections::BTreeSet<Uuid> {
     readable
         .filter_map(|given| match given.of {
             GivenOf::Content(block) | GivenOf::Access(block) => Some(block),
-            GivenOf::Listing(_) | GivenOf::Other => None,
+            GivenOf::Listing(_) | GivenOf::More | GivenOf::Other => None,
         })
         .collect()
 }
@@ -421,8 +442,7 @@ async fn write(
                 && !item.was.is_empty()
             {
                 let head = head(peer, block).await?;
-                let was = head.map_or_else(|| given::NO_CONTENT.to_vec(), given::head_bytes);
-                item.was = match was == item.was {
+                item.was = match stood(head) == item.was {
                     true => source_in(peer, block, head).await,
                     // Edited while it was drawn.
                     false => given::UNKNOWN.to_vec(),

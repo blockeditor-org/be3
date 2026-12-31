@@ -10,6 +10,7 @@
 
 use std::{
     cell::{Cell, RefCell},
+    collections::HashMap,
     rc::Rc,
     sync::{
         Arc,
@@ -17,6 +18,7 @@ use std::{
     },
 };
 
+use crate::given::Stands;
 use be_lib_ui_types::ThemeKind;
 use be_wasm_host_types::DisplayChange;
 use be_wasm_host_types::{InStep, Lifecycle, Notice, ShownNotices};
@@ -25,10 +27,11 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, DrawnThumbnail,
-    EditorApp, EditorAsks, EditorGiven, GivenNow, GivenOf, HeadlessEditor, HeadlessEditors,
-    HostedBlock, IntrinsicSize, Keeps, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening,
-    OpeningFailure, PlacedAfter, PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild,
-    StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack,
+    EditorApp, EditorAsks, Given, GivenOf, HeadlessEditor, HeadlessEditors, HostedBlock,
+    IntrinsicSize, Keeps, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening,
+    OpeningFailure, PictureGiven, PictureStands, PlacedAfter, PreviewedHead, PreviewedHeads,
+    SavingState, SecretCommand, Shown, ShownChild, StackStateShown, StartConfig, StoredThumbnail,
+    ThumbnailRead, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -138,12 +141,13 @@ pub trait Editors {
     fn editor_asks(&self) -> EditorAsks;
     /// Hosts `block`, of `block_type`, with no editor of it open (`core-command.host-block`).
     fn host(&mut self, block: Uuid, block_type: Uuid);
-    /// The blocks the root shows as previews (`previewed-heads`), each once.
-    fn previewed(&self) -> std::collections::BTreeSet<GivenOf>;
-    /// What the pictures it shows as previews were drawn from of other blocks, each once.
-    fn drawn_from(&self) -> std::collections::BTreeSet<GivenOf>;
-    /// What each editor open for a preview was given of other blocks so far.
-    fn given(&self) -> Vec<EditorGiven>;
+    /// How often what the root shows (`show-children`) changed.
+    fn shown_changes(&self) -> u64;
+    /// The blocks the root shows as previews (`previewed-heads`), and what the pictures it shows of
+    /// them were given of other blocks, each in order.
+    fn previews(&self) -> (Vec<Uuid>, Vec<PictureGiven>);
+    /// What `editor`, opened for a preview, was given of other blocks so far.
+    fn given(&self, editor: OpenedIn) -> Option<Vec<Given>>;
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
     fn stop_hosting(&mut self, block: Uuid);
     /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
@@ -325,7 +329,7 @@ struct Served {
     /// The heads of the blocks shown as previews (`previewed-heads`).
     previewed_heads: Watch<PreviewedHeads>,
     /// How what it tells of stood last, read again once the graph changed.
-    stands: RefCell<(crate::ChangeWatch, Stands)>,
+    previews: RefCell<Previews>,
     /// Whether a hurried stretch is under way (`Lifecycle::Hurried` until `Unhurried`): the stack
     /// seals what its blocks owe as each step ends, and an owed seal is work to wait for.
     hurried: std::cell::Cell<bool>,
@@ -363,8 +367,17 @@ struct Served {
     next_secret: std::cell::Cell<u64>,
 }
 
-/// How each thing the root's previews were drawn from stood last, none for one not known.
-type Stands = std::collections::BTreeMap<GivenOf, Option<Vec<u8>>>;
+/// What the root shows as previews (`Editors::previews`).
+#[derive(Default)]
+struct Previews {
+    changes: crate::ChangeWatch,
+    /// `Editors::shown_changes` as they were last read.
+    shown: Option<u64>,
+    blocks: Vec<Uuid>,
+    pictures: Vec<PictureGiven>,
+    /// How each thing they show stood last, none for one not known.
+    stands: HashMap<GivenOf, Option<Vec<u8>>>,
+}
 
 /// A value its spawner watches: answered once a step counted it, then each time it changes.
 struct Watch<T> {
@@ -610,7 +623,7 @@ impl Stack {
             in_step: Watch::default(),
             editor_asks: Watch::default(),
             previewed_heads: Watch::default(),
-            stands: RefCell::default(),
+            previews: RefCell::default(),
             hurried: std::cell::Cell::new(false),
             away: std::cell::Cell::new(false),
             block_types: Watch::default(),
@@ -833,42 +846,68 @@ impl Stack {
         self.count_previewed();
     }
 
-    /// Counts how what the root shows as previews stands (`previewed-heads`).
+    /// Counts how what the root shows as previews stands (`previewed-heads`), once that or the graph
+    /// changed.
     fn count_previewed(&self) {
-        let (previewed, drawn_from, editors) = {
-            let editors = self.0.editors.borrow();
-            (editors.previewed(), editors.drawn_from(), editors.given())
-        };
-        // The blocks shown are listed by what shows them; what is inside their pictures, by this.
-        let listed = drawn_from.iter().filter_map(crate::given::listed_by);
-        crate::want(crate::Owner::Previews, listed.collect());
-        let mut stands = self.0.stands.borrow_mut();
-        let (changes, stands) = &mut *stands;
-        let changed = changes.take().graph;
-        stands.retain(|of, _| drawn_from.contains(of) || previewed.contains(of));
-        let mut given = Vec::new();
-        for of in previewed.union(&drawn_from) {
-            let held = stands.get(of);
-            let now = match held {
-                Some(held) if !changed => held.clone(),
-                _ => crate::given::now(of).or_else(|| {
-                    // One that is listed no more was taken away, where it was before.
-                    let was = held.cloned().flatten()?;
-                    (!matches!(of, GivenOf::Listing(_)))
-                        .then(Vec::new)
-                        .or(Some(was))
-                }),
-            };
-            stands.insert(of.clone(), now.clone());
-            given.extend(now.map(|now| GivenNow {
-                of: of.clone(),
-                now,
-            }));
+        let mut previews = self.0.previews.borrow_mut();
+        let previews = &mut *previews;
+        let graph = previews.changes.take().graph;
+        let shown = self.0.editors.borrow().shown_changes();
+        let mut moved = false;
+        if previews.shown.replace(shown) != Some(shown) {
+            let (blocks, pictures) = self.0.editors.borrow().previews();
+            if (&blocks, &pictures) != (&previews.blocks, &previews.pictures) {
+                (previews.blocks, previews.pictures) = (blocks, pictures);
+                let before = std::mem::take(&mut previews.stands);
+                let given = previews.pictures.iter().flat_map(|shown| &*shown.given);
+                let given = given.map(|given| given.of.clone());
+                // The blocks shown are listed by what shows them; what is inside their pictures, by
+                // this.
+                let listed = given.clone().filter_map(|of| crate::given::listed_by(&of));
+                crate::want(crate::Owner::Previews, listed.collect());
+                for of in given.chain(previews.blocks.iter().copied().map(GivenOf::Content)) {
+                    let stands = |of: &GivenOf| match before.get(of) {
+                        Some(stands) => stands.clone(),
+                        None => crate::given::now(of),
+                    };
+                    previews.stands.entry(of).or_insert_with_key(stands);
+                }
+                moved = true;
+            }
         }
+        if graph {
+            for (of, stands) in &mut previews.stands {
+                let now = crate::given::now(of).or_else(|| match of {
+                    GivenOf::Listing(_) => stands.clone(),
+                    // One that is listed no more was taken away, where it was before.
+                    _ => stands.is_some().then(Vec::new),
+                });
+                moved |= now != *stands;
+                *stands = now;
+            }
+        }
+        if !moved {
+            return;
+        }
+        let now = |of: &GivenOf| previews.stands.get(of)?.as_deref();
+        let heads = previews.blocks.iter().filter_map(|block| {
+            Some(PreviewedHead {
+                block: *block,
+                head: now(&GivenOf::Content(*block))?.to_vec(),
+            })
+        });
+        let pictures = previews.pictures.iter().filter_map(|shown| {
+            let now = match crate::given::stands(&shown.given, now) {
+                Stands::Same => return None,
+                Stands::Changed(now) => Some(now),
+                Stands::Gone => None,
+            };
+            Some(PictureStands { id: shown.id, now })
+        });
         self.0.previewed_heads.count(PreviewedHeads {
             generation: 0,
-            given,
-            editors,
+            heads: heads.collect(),
+            pictures: pictures.collect(),
         });
     }
 
@@ -1256,28 +1295,34 @@ impl stack::Guest for Stack {
         self.0.previewed_heads.get(seen, Rc::clone(&self.0))
     }
 
+    fn given(
+        &self,
+        editors: Vec<OpenedIn>,
+        shown: Vec<Given>,
+    ) -> LocalFuture<Result<Vec<Given>, String>> {
+        let open = self.0.editors.borrow();
+        let own: Option<Vec<Vec<Given>>> =
+            (editors.into_iter().map(|editor| open.given(editor))).collect();
+        let given = own.map(|own| {
+            let shown = shown.into_iter().map(|mut item| {
+                // The root says of a label only that it shows.
+                if let GivenOf::Access(_) = item.of {
+                    item.was = crate::given::now(&item.of).unwrap_or_default();
+                }
+                item
+            });
+            crate::given::merged(own.into_iter().flatten().chain(shown))
+        });
+        let closed = || "an editor that drew it is closed".to_owned();
+        Box::pin(std::future::ready(given.ok_or_else(closed)))
+    }
+
     fn keep_thumbnail(
         &self,
         block: Uuid,
-        editor: OpenedIn,
         drawn: DrawnThumbnail,
         picture: Vec<u8>,
     ) -> LocalFuture<Result<(), String>> {
-        let open = self.0.editors.borrow().given();
-        let Some(open) = open.into_iter().find(|open| open.editor == editor) else {
-            return Box::pin(async { Err("the editor that drew it is closed".to_owned()) });
-        };
-        let mut given = open.given;
-        for mut item in drawn.given {
-            if given.iter().any(|held| held.of == item.of) {
-                continue;
-            }
-            // The root says of a label only that it shows.
-            if let GivenOf::Access(_) = item.of {
-                item.was = crate::given::now(&item.of).unwrap_or_default();
-            }
-            given.push(item);
-        }
         let header = be_block::ThumbnailHeader {
             source: drawn.source,
             app: drawn.app,
@@ -1291,7 +1336,7 @@ impl stack::Guest for Stack {
         };
         waited(
             &self.0,
-            crate::thumbnails::keep(block, header, given, picture),
+            crate::thumbnails::keep(block, header, drawn.given, picture),
         )
     }
 

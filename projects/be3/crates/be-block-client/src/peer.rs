@@ -4297,6 +4297,23 @@ impl<S: ObjectStore> Peer<S> {
         self.server_summary(block).await
     }
 
+    /// What is said of those of `blocks` that are there for this account, each as `summary` has it,
+    /// the server asked of all at once.
+    pub async fn known_summaries(&self, blocks: &[Uuid]) -> Result<Vec<BlockSummary>, ClientError> {
+        let own = |block: &Uuid| self.local || self.uncreated(*block);
+        let (own, asked): (Vec<Uuid>, Vec<Uuid>) = blocks.iter().partition(|block| own(block));
+        let mut known = match self.read_summaries(&asked).await {
+            Err(error) if error.is_unreachable() => {
+                let held: Option<Vec<_>> =
+                    (asked.iter().map(|block| self.refs.summary(*block))).collect();
+                held.ok_or(error)?
+            }
+            answered => answered?,
+        };
+        known.extend(own.iter().filter_map(|block| self.refs.summary(*block)));
+        Ok(known)
+    }
+
     /// What the server says of a block, asked now.
     async fn asked_summary(
         &self,

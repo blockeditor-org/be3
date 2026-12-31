@@ -6,7 +6,7 @@ use be_sdk_api::{
     EditorInstanceId, EditorState, InteractionMode, ResizeMode, ViewId,
 };
 use be_sdk_manifest::EditorManifest;
-use be_wasm_stack_api::{GivenOf, Shown, ShownChild, ShownPreview};
+use be_wasm_stack_api::{PictureGiven, Shown, ShownChild, ShownPreview};
 use uuid::Uuid;
 
 use crate::served_app::ServedApp;
@@ -229,12 +229,15 @@ pub type PlacingView = (u64, u64, u64);
 pub struct Placed {
     pub placers: std::collections::HashMap<(u64, u64), (u64, u64)>,
     pub shown: std::collections::HashMap<PlacingView, Vec<ShownChild>>,
+    /// How often `shown` changed.
+    pub changes: u64,
 }
 
 impl Placed {
     /// The children `view` places now, as the root shows them: answers the view, whose
     /// statuses are to be worded again.
     pub fn show(&mut self, view: PlacingView, children: Vec<ShownChild>) -> PlacingView {
+        self.changes += 1;
         match children.is_empty() {
             true => self.shown.remove(&view),
             false => self.shown.insert(view, children),
@@ -271,27 +274,21 @@ impl Placed {
         Some(be_sdk_api::ChildId(placed.find(shows)?.child))
     }
 
-    /// The children shown as previews.
-    fn previews(&self) -> impl Iterator<Item = &ShownChild> {
+    /// The blocks shown as previews, and what the pictures shown of them were given of others.
+    pub fn previews(&self) -> (Vec<Uuid>, Vec<PictureGiven>) {
         let shown = self.shown.values().flatten();
-        shown.filter(|child| child.preview == ShownPreview::View)
-    }
-
-    /// The content of the blocks shown as previews, each once.
-    pub fn previewed(&self) -> std::collections::BTreeSet<GivenOf> {
-        self.previews()
-            .filter_map(|child| match &child.shows {
-                Some(Shown::Block(shown)) => Some(GivenOf::Content(shown.block)),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// What their pictures were drawn from of other blocks, each once.
-    pub fn drawn_from(&self) -> std::collections::BTreeSet<GivenOf> {
-        self.previews()
-            .flat_map(|child| child.given.iter().cloned())
-            .collect()
+        let previews = shown.filter(|child| child.preview == ShownPreview::View);
+        let (mut blocks, mut pictures) = (Vec::new(), Vec::new());
+        for child in previews {
+            if let Some(Shown::Block(shown)) = &child.shows {
+                blocks.push(shown.block);
+            }
+            pictures.extend(child.given.clone());
+        }
+        blocks.sort_unstable();
+        blocks.dedup();
+        pictures.sort_unstable_by_key(|shown| shown.id);
+        (blocks, pictures)
     }
 
     /// The views showing a child whose block's error (`error`, a revision's that cannot be read)
