@@ -1,5 +1,5 @@
 use super::*;
-use crate::geometry::{TEXT_INSET, fitted_whole, laid_out_size, unturned};
+use crate::geometry::{PLAIN_SIZE, TEXT_INSET, fitted_whole, unturned};
 use crate::root::export::{path_data, stroke_attributes};
 use crate::root::grid::world_spacing;
 use crate::root::paint::UNPICTURED_TEXT;
@@ -120,7 +120,7 @@ fn an_old_canvas_looks_as_it_did() {
         Some(Vec2::new(90.0, 60.0)),
         Some(Vec2::new(300.0, 900.0)),
     ] {
-        let size = laid_out_size(area.size(), own);
+        let size = own.unwrap_or(PLAIN_SIZE);
         let picture = fitted_whole(area, size);
         tell(
             "block",

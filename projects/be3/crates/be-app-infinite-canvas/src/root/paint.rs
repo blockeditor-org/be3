@@ -1,9 +1,11 @@
 use be_sdk_beui::beui::icons::Glyph;
+use be_sdk_beui::beui::native::{core_painter, wrap_painter};
 use std::rc::Rc;
 
 use be_sdk_beui::beui::{
-    CanvasView, Color32, FontId, Image, LineCap, LineJoin, Pos2, Rect, Stroke, TextLayout, Vec2,
-    pos2, reactive::Painter,
+    CanvasView, Color32, Corners, FontId, Image, LineCap, LineJoin, Pos2, Rect, Stroke, TextLayout,
+    Vec2, pos2,
+    reactive::{Painter, TextBlock},
 };
 use be_type_infinite_canvas::{
     CanvasArrowhead, CanvasColor, CanvasEntity, CanvasFill, CanvasLook, CanvasPoint, CanvasShape,
@@ -64,14 +66,16 @@ pub(crate) struct Palette {
 }
 
 /// What is drawn where the picture of a block goes, which the host lays over it.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(crate) enum Beneath {
     /// An image may be clear in part.
     Nothing,
     /// The colour of a page, which no app paints itself.
     Page(Rect),
+    /// There is no picture yet, but the blur of it.
+    Blur(Image),
     /// There is no picture.
-    StandIn(Rect),
+    Name { name: String, glyph: Option<Glyph> },
 }
 
 #[derive(Clone)]
@@ -79,12 +83,9 @@ pub(crate) struct EntityPaint {
     pub(crate) entity: CanvasEntity,
     pub(crate) camera: CanvasView,
     pub(crate) palette: Palette,
-    pub(crate) title: String,
-    pub(crate) glyph: Option<Glyph>,
     pub(crate) beneath: Beneath,
     /// Whether its text is painted here, not by a text area over it.
     pub(crate) written: bool,
-    pub(crate) placeholder: Option<Image>,
     pub(crate) raster: Option<Image>,
     pub(crate) sketch: Rc<Sketch>,
     /// Its text laid out, kept by the entity.
@@ -96,11 +97,8 @@ impl PartialEq for EntityPaint {
         self.entity == other.entity
             && self.camera == other.camera
             && self.palette == other.palette
-            && self.title == other.title
-            && self.glyph == other.glyph
             && self.beneath == other.beneath
             && self.written == other.written
-            && self.placeholder == other.placeholder
             && self.raster == other.raster
             && Rc::ptr_eq(&self.sketch, &other.sketch)
     }
@@ -131,16 +129,23 @@ impl EntityPaint {
             CanvasShape::Raster => self.draw_raster(painter, opacity),
             CanvasShape::Block => {
                 let painter = self.turned(painter);
-                match self.beneath {
+                match &self.beneath {
                     Beneath::Nothing => {}
                     Beneath::Page(place) => {
-                        let place = self.camera.rect_to_screen(place);
+                        let place = self.camera.rect_to_screen(*place);
                         let page = with_opacity(self.palette.background, opacity);
                         painter.rect_filled(place, 0.0, page);
                     }
-                    Beneath::StandIn(place) => {
-                        let place = self.camera.rect_to_screen(place);
-                        self.draw_unpictured(&painter, place, color, opacity);
+                    Beneath::Blur(blur) => painter.image(
+                        self.box_rect(),
+                        Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
+                        blur,
+                        with_opacity(Color32::WHITE, opacity),
+                        0.0,
+                        true,
+                    ),
+                    Beneath::Name { name, glyph } => {
+                        self.draw_named(&painter, name, *glyph, opacity);
                     }
                 }
             }
@@ -201,41 +206,64 @@ impl EntityPaint {
         }
     }
 
-    /// A block of which there is no picture: the blur of what it shows, else a box with its name.
-    fn draw_unpictured(&self, painter: &Painter, place: Rect, color: Color32, opacity: f32) {
-        if let Some(placeholder) = &self.placeholder {
-            painter.image(
-                place,
-                Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
-                placeholder,
-                with_opacity(Color32::WHITE, opacity),
-                0.0,
-                true,
-            );
-            return;
-        }
-        let edge = self.camera.scale;
+    /// A block of which there is no picture: a box with its name, in colours of the canvas's own.
+    fn draw_named(&self, painter: &Painter, name: &str, glyph: Option<Glyph>, opacity: f32) {
+        let (place, scale) = (self.box_rect(), self.camera.scale);
         painter.rect_filled(place, 0.0, with_opacity(self.palette.surface, opacity));
-        painter.rect_stroke(place, 0.0, edge, with_opacity(self.palette.border, opacity));
-        let size = UNPICTURED_TEXT * self.camera.scale;
-        let icon = self.glyph.map(|glyph| {
-            painter.lay_out_text(glyph.as_str(), FontId::icons(size), TextLayout::DEFAULT)
-        });
-        let name = painter.lay_out_text(
-            &self.title,
-            FontId::proportional(size),
-            TextLayout::wrapped((place.width() - size).max(1.0)),
+        painter.rect_stroke(
+            place,
+            0.0,
+            scale,
+            with_opacity(self.palette.border, opacity),
         );
-        let lines: Vec<_> = icon.into_iter().chain([name]).collect();
-        let height: f32 = lines.iter().map(|line| line.size().y).sum();
-        let painter = painter.with_clip_rect(place);
-        let mut top = (place.center().y - height / 2.0).max(place.top());
-        for line in &lines {
-            let left = place.center().x - line.size().x / 2.0;
-            painter.draw_text(pos2(left, top), line, color);
-            top += line.size().y;
+        let (lines, clip) = named_lines(painter, name, glyph, place, scale);
+        let painter = &cut_off(painter, clip);
+        for (at, line) in &lines {
+            painter.draw_text(*at, line, with_opacity(self.palette.auto, opacity));
         }
     }
+}
+
+/// `painter`, drawing in `clip` alone, turned as it is.
+pub(crate) fn cut_off(painter: &Painter, clip: Option<Rect>) -> Painter {
+    match clip {
+        Some(clip) => wrap_painter(&core_painter(painter).with_round_clip(clip, Corners::ZERO)),
+        None => wrap_painter(core_painter(painter)),
+    }
+}
+
+/// The name of a block of which there is no picture, below its icon, in the middle of its box at
+/// `place`, and what to clip it to if it has no room there.
+pub(crate) fn named_lines(
+    painter: &Painter,
+    name: &str,
+    glyph: Option<Glyph>,
+    place: Rect,
+    scale: f32,
+) -> (Vec<(Pos2, TextBlock)>, Option<Rect>) {
+    let size = UNPICTURED_TEXT * scale;
+    let icon = glyph.map(|glyph| {
+        painter.lay_out_text(glyph.as_str(), FontId::icons(size), TextLayout::DEFAULT)
+    });
+    let name = painter.lay_out_text(
+        name,
+        FontId::proportional(size),
+        TextLayout::wrapped((place.width() - size).max(1.0)),
+    );
+    let lines: Vec<TextBlock> = icon.into_iter().chain([name]).collect();
+    let height: f32 = lines.iter().map(|line| line.size().y).sum();
+    let widest = lines.iter().map(|line| line.size().x).fold(0.0, f32::max);
+    let mut top = (place.center().y - height / 2.0).max(place.top());
+    let lines = lines
+        .into_iter()
+        .map(|line| {
+            let at = pos2(place.center().x - line.size().x / 2.0, top);
+            top += line.size().y;
+            (at, line)
+        })
+        .collect();
+    let fits = height <= place.height() && widest <= place.width();
+    (lines, (!fits).then_some(place))
 }
 
 /// How large the name of a block of which there is no picture is written.

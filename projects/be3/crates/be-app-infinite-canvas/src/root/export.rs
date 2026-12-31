@@ -1,6 +1,5 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::native::wrap_painter;
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
@@ -13,7 +12,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
     Color32, FontFamily, FontId, Image, LineCap, LineJoin, NodeId, Path, PathElement, Pos2, Rect,
-    Stroke, TextLayout, Vec2, pos2, reactive::Painter,
+    Stroke, Vec2, pos2, reactive::Painter,
 };
 use be_sdk_beui::{Editor, EditorExt, ExportSettings, ExporterOf, LiveExt, Made, ThemeKind};
 use be_type_infinite_canvas::{CanvasEntity, CanvasRaster, CanvasShape, CanvasTextWeight};
@@ -21,12 +20,12 @@ use be_type_workspace::{FileContent, FileHeader};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-use crate::geometry::{WorldRect, entity_bounds, fitted_whole, unturned};
+use crate::geometry::{WorldRect, embedded, entity_bounds, fitted_whole, unturned};
 use be_sdk_beui::beui::CanvasView;
 
 use super::entities::Entities;
 use super::paint::{
-    Beneath, EntityPaint, Palette, UNPICTURED_TEXT, drawn_bounds, frame_fill, resolve_color,
+    Beneath, EntityPaint, Palette, drawn_bounds, frame_fill, named_lines, resolve_color,
     with_opacity,
 };
 use super::sketch::{Ink, Mark, Sketch};
@@ -75,7 +74,6 @@ impl Default for ImageExport {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Embed {
     pub(crate) title: String,
-    pub(crate) glyph: Option<Glyph>,
     pub(crate) image: bool,
 }
 
@@ -189,9 +187,8 @@ impl Scene {
         let catalog = state.editor.block_types().get();
         let embeds = entities
             .iter()
-            .filter(|entity| entity.shape == CanvasShape::Block)
             .filter_map(|entity| {
-                let block = entity.block?;
+                let block = embedded(entity)?;
                 let info = references.iter().find(|info| info.id == block);
                 let label = info.map(|info| info.label(catalog.as_ref()));
                 Some((
@@ -201,7 +198,6 @@ impl Scene {
                             .as_ref()
                             .map(|label| label.name.clone())
                             .unwrap_or_default(),
-                        glyph: label.as_ref().and_then(be_sdk_beui::label_glyph),
                         image: info
                             .is_some_and(|info| info.block_type == ImageContent::CONTENT_TYPE),
                     },
@@ -238,6 +234,12 @@ impl Scene {
             .iter()
             .filter(|(_, embed)| embed.image)
             .map(|(block, _)| *block)
+    }
+
+    /// The name of the block `entity` shows.
+    fn name_of(&self, entity: &CanvasEntity) -> String {
+        let embed = embedded(entity).and_then(|block| self.embeds.get(&block));
+        embed.map(|embed| embed.title.clone()).unwrap_or_default()
     }
 
     fn file_name(&self, extension: &str) -> String {
@@ -566,8 +568,7 @@ fn draw(
         return;
     }
     let opacity = entity.style.opacity.clamp(0.0, 1.0);
-    let embed = entity.block.and_then(|block| scene.embeds.get(&block));
-    if let Some(image) = entity.block.and_then(|block| images.get(&block)) {
+    if let Some(image) = embedded(entity).and_then(|block| images.get(&block)) {
         let size = Vec2::new(image.width() as f32, image.height() as f32);
         let rect = fitted_whole(camera.rect_to_screen(unturned(entity)), size);
         painter
@@ -586,12 +587,13 @@ fn draw(
         entity: entity.clone(),
         camera,
         palette: scene.palette.clone(),
-        title: embed.map(|embed| embed.title.clone()).unwrap_or_default(),
-        glyph: embed.and_then(|embed| embed.glyph),
         words: Rc::default(),
-        beneath: Beneath::StandIn(unturned(entity)),
+        // No icon: an SVG has no font to write one in, and the two show the same.
+        beneath: Beneath::Name {
+            name: scene.name_of(entity),
+            glyph: None,
+        },
         written: true,
-        placeholder: None,
         raster: None,
         sketch: Rc::new(
             Sketch::of(entity, false).translated(Vec2::new(camera.origin.x, camera.origin.y)),
@@ -699,7 +701,7 @@ fn svg_entity(
             number(rect.width()),
             number(rect.height())
         );
-        match entity.block.and_then(|block| images.get(&block)) {
+        match embedded(entity).and_then(|block| images.get(&block)) {
             Some(image) => out.push_str(&format!(
                 "<image {place}{} href=\"data:{};base64,{}\"/>\n",
                 opacity_of(opacity),
@@ -709,27 +711,24 @@ fn svg_entity(
             None => {
                 let surface = with_opacity(scene.palette.surface, opacity);
                 let border = with_opacity(scene.palette.border, opacity);
+                out.push_str(&format!("<rect {place}{}/>\n", paint("fill", surface)));
+                // Within its box, as a PNG has it.
+                let edge = rect.expand(-0.5);
                 out.push_str(&format!(
-                    "<rect {place}{}{}/>\n",
-                    paint("fill", surface),
+                    "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\"{}{turn}/>\n",
+                    number(edge.min.x),
+                    number(edge.min.y),
+                    number(edge.width()),
+                    number(edge.height()),
                     paint("stroke", border)
                 ));
-                let title = entity
-                    .block
-                    .and_then(|block| scene.embeds.get(&block))
-                    .map(|embed| embed.title.clone())
-                    .unwrap_or_default();
-                let title = painter.lay_out_text(
-                    &title,
-                    FontId::proportional(UNPICTURED_TEXT),
-                    TextLayout::wrapped(rect.width()),
-                );
-                let size = title.size();
-                let at = pos2(
-                    rect.center().x - size.x / 2.0,
-                    rect.center().y - size.y / 2.0,
-                );
-                svg_text(out, at, &title, ink, &turn);
+                let ink = with_opacity(scene.palette.auto, opacity);
+                let (lines, clip) = named_lines(painter, &scene.name_of(entity), None, rect, 1.0);
+                open_clip(out, entity, clip, &turn);
+                for (at, line) in &lines {
+                    svg_text(out, *at, line, ink, &turn);
+                }
+                close_clip(out, clip);
             }
         }
         return;
@@ -768,6 +767,26 @@ fn svg_entity(
     );
 }
 
+/// Cuts what follows, up to `close_clip`, off at `clip`, turned as `entity` is.
+fn open_clip(out: &mut String, entity: &CanvasEntity, clip: Option<Rect>, turn: &str) {
+    if let Some(clip) = clip {
+        out.push_str(&format!(
+            "<clipPath id=\"{id}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{turn}/></clipPath>\n<g clip-path=\"url(#{id})\">\n",
+            number(clip.min.x),
+            number(clip.min.y),
+            number(clip.width()),
+            number(clip.height()),
+            id = format!("text-{}", entity.id),
+        ));
+    }
+}
+
+fn close_clip(out: &mut String, clip: Option<Rect>) {
+    if clip.is_some() {
+        out.push_str("</g>\n");
+    }
+}
+
 fn svg_written(
     out: &mut String,
     painter: &Painter,
@@ -780,16 +799,7 @@ fn svg_written(
     if lines.is_empty() {
         return;
     }
-    if let Some(clip) = clip {
-        out.push_str(&format!(
-            "<clipPath id=\"{id}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{turn}/></clipPath>\n<g clip-path=\"url(#{id})\">\n",
-            number(clip.min.x),
-            number(clip.min.y),
-            number(clip.width()),
-            number(clip.height()),
-            id = format!("text-{}", entity.id),
-        ));
-    }
+    open_clip(out, entity, clip, turn);
     for rect in lines.iter().flat_map(|line| &line.missing) {
         out.push_str(&format!(
             "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{}{turn}/>\n",
@@ -830,9 +840,7 @@ fn svg_written(
         }
     }
     out.push_str("</text>\n");
-    if clip.is_some() {
-        out.push_str("</g>\n");
-    }
+    close_clip(out, clip);
 }
 
 fn span_attributes(run: &RichRun, body: FontId, ink: Color32) -> String {

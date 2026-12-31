@@ -20,10 +20,10 @@ fn a_card_is_selected_as_any_thing_and_opens_its_block() {
     let info = BlockInfo::new(counter, CounterContent::CONTENT_TYPE, BlockParent::Root);
     let mut editor = open(&vector([card.clone()]), false, &[info]);
     let intrinsic = |editor: &BeuiTest<CanvasRoot>| editor.children()[0].intrinsic;
-    let said = intrinsic(&editor).expect("it is laid out at some size");
-    assert!(
-        (said.x - 640.0).abs() < 0.01 && said.y < 480.0,
-        "in the shape of its place: {said:?}"
+    assert_eq!(
+        intrinsic(&editor),
+        Some(Vec2::new(640.0, 480.0)),
+        "whatever its box"
     );
     editor.report_children(|_, status| status.state.intrinsic = Some(Vec2::new(800.0, 200.0)));
     editor.run();

@@ -306,8 +306,7 @@ pub(crate) enum Gesture {
         current: CanvasPoint,
         grab: CanvasPoint,
         originals: Vec<CanvasEntity>,
-        default_preserve_aspect_ratio: bool,
-        preserve_aspect_ratio: bool,
+        shift: bool,
         scale_text: bool,
         snapped: bool,
     },
@@ -447,7 +446,7 @@ pub(crate) fn gesture_entities(gesture: &Gesture) -> Vec<CanvasEntity> {
             frame,
             current,
             originals,
-            preserve_aspect_ratio,
+            shift,
             scale_text,
             snapped,
             ..
@@ -457,7 +456,7 @@ pub(crate) fn gesture_entities(gesture: &Gesture) -> Vec<CanvasEntity> {
                 *frame,
                 *current,
                 originals,
-                *preserve_aspect_ratio,
+                *scale_text || resize_keeps_shape(*handle, originals, *shift),
                 *scale_text,
             );
             unbound_from_the_rest(
@@ -2590,12 +2589,21 @@ impl CanvasState {
             CanvasPoint::new(IMPORT_CASCADE_OFFSET, IMPORT_CASCADE_OFFSET),
             &rasters,
         );
-        for (duplicate, of) in duplicates.iter_mut().zip(ids) {
+        for (duplicate, of) in duplicates.iter_mut().zip(ids.iter().copied()) {
             if duplicate.holder().is_none() {
                 self.entities.put_beside(duplicate, of);
             }
         }
+        let copies: Vec<CanvasEntity> = duplicates.clone();
         self.add_selected(duplicates, &rasters);
+        // A copy of a card still waiting for its size waits as well.
+        for adding in self.cells.value().adding.borrow_mut().iter_mut() {
+            for (copy, of) in copies.iter().zip(&ids) {
+                if adding.waiting.contains_key(of) {
+                    adding.waiting.insert(copy.id, copy.clone());
+                }
+            }
+        }
     }
 
     fn rasters_of(&self, entities: &[CanvasEntity]) -> Rasters {
@@ -3597,12 +3605,6 @@ impl CanvasState {
         self.record_update(before, after);
     }
 
-    pub(crate) fn selection_defaults_to_proportional(&self) -> bool {
-        self.selected_members_unlocked()
-            .iter()
-            .any(|entity| matches!(entity.shape, CanvasShape::Raster | CanvasShape::Block))
-    }
-
     pub(crate) fn selection_allows_rotation(&self) -> bool {
         self.selected_members_unlocked()
             .iter()
@@ -4333,10 +4335,7 @@ impl CanvasState {
             {
                 let held = entity.transform().size;
                 let mut fitted = entity.clone();
-                fitted.set_size(fitted_size(
-                    size,
-                    Vec2::new(held.x, held.y).max(FITTED_ROOM),
-                ));
+                fitted.set_size(fitted_size(size, Vec2::new(held.x, held.y).max(PLAIN_SIZE)));
                 self.write_first_size(entity.id, (fitted != entity).then_some(fitted));
             }
         }
@@ -4344,10 +4343,7 @@ impl CanvasState {
 
     /// The size the block `entity` shows is laid out at.
     pub(crate) fn embed_size(&self, entity: &CanvasEntity) -> Vec2 {
-        laid_out_size(
-            unturned(entity).size(),
-            own_size(&self.child_state(entity.id)),
-        )
+        laid_out_size(&self.child_state(entity.id))
     }
 
     /// Where the picture of the block `entity` shows lies, before it is turned.
@@ -4355,21 +4351,44 @@ impl CanvasState {
         fitted_whole(unturned(entity), self.embed_size(entity))
     }
 
-    /// What is drawn where the picture of the block `entity` shows goes.
+    /// What the canvas draws for `entity` where the picture of a block goes.
     pub(crate) fn beneath(&self, entity: &CanvasEntity) -> Beneath {
-        let place = self.picture_rect(entity);
-        let image = |block| self.block_type_of(block) == Some(ImageContent::CONTENT_TYPE);
-        match self.child_state(entity.id).available {
-            false => Beneath::StandIn(place),
-            true if embedded(entity).is_some_and(image) => Beneath::Nothing,
-            true => Beneath::Page(place),
+        if entity.shape != CanvasShape::Block {
+            return Beneath::Nothing;
         }
+        let block = embedded(entity);
+        if self.child_state(entity.id).available {
+            return match block.and_then(|block| self.block_type_of(block)) {
+                Some(other) if other != ImageContent::CONTENT_TYPE => {
+                    Beneath::Page(self.picture_rect(entity))
+                }
+                _ => Beneath::Nothing,
+            };
+        }
+        let blur = block
+            .and_then(|block| self.thumbhash_of(block))
+            .and_then(|thumbhash| thumbhash.decode());
+        blur.map_or_else(
+            || Beneath::Name {
+                name: self.name_of(block),
+                glyph: block
+                    .and_then(|block| self.label_of(block))
+                    .as_ref()
+                    .and_then(be_sdk_beui::label_glyph),
+            },
+            Beneath::Blur,
+        )
     }
 }
 
 /// The size a block says it wants to be shown at.
 pub(super) fn own_size(child: &ChildState) -> Option<Vec2> {
     (child.said.intrinsic).filter(|size| size.x > 0.0 && size.y > 0.0)
+}
+
+/// The size a block is laid out at (`Entity::area`).
+pub(super) fn laid_out_size(child: &ChildState) -> Vec2 {
+    own_size(child).unwrap_or(PLAIN_SIZE)
 }
 
 fn fit_text(mut entity: CanvasEntity, content: Vec2) -> CanvasEntity {

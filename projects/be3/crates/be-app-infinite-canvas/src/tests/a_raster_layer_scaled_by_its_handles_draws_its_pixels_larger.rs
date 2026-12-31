@@ -8,12 +8,12 @@ fn a_raster_layer_scaled_by_its_handles_draws_its_pixels_larger() {
     let center = editor.rect_of("infinite-canvas.canvas").center();
     editor.click(center + Vec2::new(4.0, 4.0));
 
-    let handle = center + Vec2::new(32.0, 0.0);
+    let handle = center + Vec2::splat(32.0);
     editor.drag_along(&[
         handle,
-        handle + Vec2::new(10.0, 0.0),
-        handle + Vec2::new(20.0, 0.0),
-        handle + Vec2::new(33.0, 0.0),
+        handle + Vec2::splat(10.0),
+        handle + Vec2::splat(20.0),
+        handle + Vec2::splat(33.0),
     ]);
     let raster = raster_of(&editor, layer.id);
     assert_eq!(
@@ -23,13 +23,13 @@ fn a_raster_layer_scaled_by_its_handles_draws_its_pixels_larger() {
     );
     let scaled = rasters(&editor).remove(0);
     let bounds = entity_bounds(&scaled);
-    assert_eq!(bounds.min.x, -4.0, "the left edge stays put");
+    let first = CanvasPoint::new(-4.0, -4.0);
+    assert_eq!(bounds.min, first, "the opposite corner stays put");
     assert_eq!(
         bounds.size(),
         CanvasPoint::new(12.0, 12.0),
         "it keeps its proportions, snapped to whole units"
     );
-    assert_eq!(bounds.min.y, bounds.min.y.round());
     assert_eq!(raster.pixel(1, 1), Some(RED), "and every pixel");
 
     editor.click("infinite-canvas.dock.tool.pencil");

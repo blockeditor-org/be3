@@ -5,11 +5,11 @@ use std::sync::Arc;
 use be_sdk_beui::be_block_content::be_block_model::{ObjectId, RichText, Sequence};
 use be_sdk_beui::beui::TextScale;
 use be_sdk_beui::beui::native::rich::{RichLayout, RichRun};
-use be_sdk_beui::beui::native::{core_painter, with_document, wrap_painter};
+use be_sdk_beui::beui::native::{core_painter, with_document};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
-    CanvasView, Color, Color32, Corners, Key, KeyAt, KeyPhase, NodeId, Pos2, Rect, TextAlign, Vec2,
+    CanvasView, Color, Color32, Key, KeyAt, KeyPhase, NodeId, Pos2, Rect, TextAlign, Vec2,
     native::line_height, pos2, reactive::Painter,
 };
 use be_sdk_text::live_text::{FieldOf, LiveText, Synced};
@@ -26,7 +26,7 @@ use uuid::Uuid;
 
 use crate::geometry::{TEXT_INSET, line_of};
 
-use super::paint::{path_middle, resolve_color, with_opacity};
+use super::paint::{cut_off, path_middle, resolve_color, with_opacity};
 use super::state::{CanvasState, TextEntry};
 use beui::Sides;
 
@@ -292,10 +292,7 @@ impl WrittenText {
         camera: CanvasView,
     ) {
         let (lines, clip) = self.lines(painter, entity, camera);
-        // Turned with the text, as its text area cuts it.
-        let clipped = clip
-            .map(|clip| wrap_painter(&core_painter(painter).with_round_clip(clip, Corners::ZERO)));
-        let painter = clipped.as_ref().unwrap_or(painter);
+        let painter = &cut_off(painter, clip);
         for Written {
             origin,
             layout,
