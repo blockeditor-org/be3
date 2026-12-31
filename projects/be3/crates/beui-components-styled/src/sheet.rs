@@ -149,7 +149,7 @@ fn SheetFace(
                     <unstyled::SheetSurface pulled={band}>
                         <Pane
                             material=Material::Panel
-                            border={Border::DEFAULT}
+                            border=Border::EDGE
                             radius=RADIUS
                             corners=CornerSet::ALL
                             solid
@@ -169,7 +169,7 @@ fn SheetFace(
                     </primitives::Frame>
                     // Over what it holds, whose cover would hide the panel's own.
                     <unstyled::SheetSurface pulled={band}>
-                        <PanelCover solid=false border={Border::DEFAULT} radius=RADIUS />
+                        <PanelCover solid=false border=Border::EDGE radius=RADIUS />
                     </unstyled::SheetSurface>
                 </Layers>
             }
@@ -210,7 +210,7 @@ fn SheetGripFace(focused: ReadSignal<bool>) -> NodeId {
                     <Frame
                         width=GRIP_WIDTH
                         height=GRIP_HEIGHT
-                        radius=Radius::Xs
+                        radius=Radius::Full
                         fill={ColorRole::custom(move || ink(TextColor::Muted))}
                     />
                 </FocusRing>

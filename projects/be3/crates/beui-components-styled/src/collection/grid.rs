@@ -85,7 +85,7 @@ where
             <Frame
                 @test_id={part_id(named, "row")}
                 padding={Padding::all(TILE_PADDING)}
-                radius=Radius::Md
+                radius=Radius::Group
                 fill={fill}
                 border={border}
                 focus={focused}

@@ -30,7 +30,7 @@ use beui_view::types::{Align2, Extent, Placement};
 
 const PADDING_HORIZONTAL: Space = Space::Md;
 const SEGMENT_PADDING: Space = Space::Xs2;
-const SEGMENT_RADIUS: Radius = Radius::Sm;
+const SEGMENT_RADIUS: Radius = Radius::Inner;
 const TRIGGER_PADDING: Space = Space::Xs;
 const TRIGGER_GAP: Space = Space::Xs;
 const PANEL_SPACING: Space = Space::Lg;
@@ -117,7 +117,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
                 height={use_text_room(Size::Control)}
                 fill={fill}
                 border={border}
-                radius=Radius::Md
+                radius=Radius::Control
                 padding={Padding::ZERO.right(TRIGGER_GAP)}
             >
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
@@ -439,7 +439,7 @@ fn TimeListOptionFace(handle: TimeListOptionHandle, centred: bool) -> NodeId {
     } = handle;
     let fill = create_memo(
         move || match (selected.get(), active.get(), hovered.get()) {
-            (true, _, _) => ColorRole::Accent,
+            (true, _, _) => ColorRole::AccentFill,
             (false, true, _) => ColorRole::State(StateShade::Pressed),
             (false, false, true) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::None,
@@ -453,7 +453,7 @@ fn TimeListOptionFace(handle: TimeListOptionHandle, centred: bool) -> NodeId {
         <Frame
             height={use_tap_room(TIME_ROW_HEIGHT)}
             fill={fill}
-            radius=Radius::Md
+            radius=Radius::Row
             focus={focused}
             focus_offset=Stroke::Custom(-Stroke::Hairline.px())
             padding={Padding::horizontal(Space::Md)}

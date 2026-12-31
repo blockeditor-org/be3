@@ -256,14 +256,14 @@ fn TileFace(handle: CommandPaletteRowHandle) -> NodeId {
     });
     view! {
         <Tooltip label disabled={move || !truncated.get()}>
-            <Frame fill radius=Radius::Md padding={Padding::all(TILE_PADDING)}>
+            <Frame fill radius=Radius::Group padding={Padding::all(TILE_PADDING)}>
                 <List align=Align::Center spacing=TILE_SPACING>
                     <Show
                         value={pictured}
                         fallback={move || view! {
                             <Frame width=TILE_ICON height=TILE_ICON>
                                 <List align=Align::Center spacing=Space::None>
-                                    <Text size=TextSize::Xl color align=TextAlign::Center>
+                                    <Text size=TextSize::Title color align=TextAlign::Center>
                                         <Icon glyph />
                                     </Text>
                                 </List>
@@ -275,7 +275,7 @@ fn TileFace(handle: CommandPaletteRowHandle) -> NodeId {
                         </Frame>
                     </Show>
                     <Text
-                        size=TextSize::Sm
+                        size=TextSize::Small
                         color
                         align=TextAlign::Center
                         overflow=Overflow::Ellipsis

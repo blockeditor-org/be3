@@ -26,7 +26,7 @@ const WIDGET_RADIUS: Radius = Radius::Custom(5.0);
 const WIDGET_ICON_WIDTH: Size = Size::Custom(26.0);
 const CODE_OUTSET: Vec2 = Vec2::new(super::CODE_INSET, -1.0);
 pub(super) const GUTTER_PADDING: Space = Space::Custom(10.0);
-pub(super) const GUTTER_ARROW: TextSize = TextSize::Base;
+pub(super) const GUTTER_ARROW: TextSize = TextSize::Body;
 
 /// What a text area's text is coloured in, for everything drawn in its rows.
 #[derive(Clone, Copy)]

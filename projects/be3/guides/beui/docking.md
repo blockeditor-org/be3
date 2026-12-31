@@ -379,7 +379,7 @@ it fades where it is cut, and ends in a menu of them all. The shown tab is one `
 it lies on (`DockPlateFace`), so a tab's content fills itself with no colour of its own. Panes are parted by a
 seam of `SPLITTER_LINE`, held from `SPLITTER_REACH` past either side. Only a floating window
 (`DockChromeHandle`'s and `DockBarHandle`'s `window`) has round corners, a close button red under the pointer,
-and, where it is not glass, an outline (`ColorRole::WindowEdge`); `DockPlateHandle::shape` says which edges of it a pane's body
+and, where it is not glass, an outline (`Border::EDGE`); `DockPlateHandle::shape` says which edges of it a pane's body
 lies along. The focused pane's shown tab has an accent line along its top and an icon in the accent, and nothing else says which pane
 or window has the focus. Where the theme is `lined` (e-paper, where every material is white), a row ends in a
 line but under its shown tab, a seam is a hairline, and a cut strip has an ellipsis instead of a fade.

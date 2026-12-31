@@ -53,10 +53,10 @@ pub fn RecoveryWords(
         view! {
             <List direction=Direction::Horizontal spacing=Space::Lg>
                 <ListItem grow=1.0>
-                    <Text size=TextSize::Lg>{column(0)}</Text>
+                    <Text size=TextSize::Name>{column(0)}</Text>
                 </ListItem>
                 <ListItem grow=1.0>
-                    <Text size=TextSize::Lg>{column(1)}</Text>
+                    <Text size=TextSize::Name>{column(1)}</Text>
                 </ListItem>
             </List>
         }
@@ -261,7 +261,7 @@ pub fn UnlockPage(
                                 "Open BE3 on a signed-in device and enter this code."
                             </Text>
                             <SelectableText>
-                                <Text size=TextSize::Xl2 @test_id="unlock.code">{code}</Text>
+                                <Text size=TextSize::Page @test_id="unlock.code">{code}</Text>
                             </SelectableText>
                             <List
                                 direction=Direction::Horizontal

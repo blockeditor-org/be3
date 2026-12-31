@@ -14,8 +14,8 @@ use crate::place::{AtPlace, Place};
 use crate::text::{Text, TextColor, TextSize};
 use crate::tokens::{CornerSet, Padding, Size, Space};
 
-const CODE_BLOCK_RADIUS: Radius = Radius::Md;
-const QUOTE_BAR_RADIUS: Radius = Radius::Xs;
+const CODE_BLOCK_RADIUS: Radius = Radius::Row;
+const QUOTE_BAR_RADIUS: Radius = Radius::Mark;
 const COPY_INSET: Space = Space::Xs;
 
 /// A line of a document: its text, and what stands behind and over it, each built only for a
@@ -110,7 +110,7 @@ fn CodeCorner(line: TextLineHandle) -> NodeId {
     view! {
         <Frame padding align={Align2::new(Align::End, Align::Start)}>
             <List direction=Direction::Horizontal spacing=COPY_INSET align=Align::Center>
-                <Text size=TextSize::Xs color=TextColor::Muted>{language}</Text>
+                <Text size=TextSize::Small color=TextColor::Muted>{language}</Text>
                 <Interactive capture_presses=true press_focus=false>
                     <AtPlace place=Place::Row>||
                         <Button

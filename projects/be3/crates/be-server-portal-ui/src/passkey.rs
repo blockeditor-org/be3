@@ -40,7 +40,7 @@ pub fn PasskeyButton(
             <List spacing=Space::Xs>
                 <Button label role glyph={Some(ICON_KEY_ROUND)} wide=true on_click />
                 <Show value={move || !shown.with(String::is_empty)}>
-                    <Text size=TextSize::Sm color=TextColor::Danger>{shown}</Text>
+                    <Text size=TextSize::Detail color=TextColor::Danger>{shown}</Text>
                 </Show>
             </List>
         </Show>

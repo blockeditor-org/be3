@@ -114,10 +114,11 @@ impl SkrifaFonts {
         }
         let font = FontRef::from_index(&source.bytes, source.index).ok()?;
         let weights = Rc::new(Weights::new(&font));
-        self.rasterizer
-            .faces
-            .borrow_mut()
-            .push(RasterFace::new(source.clone(), &font, weights.clone()));
+        self.rasterizer.faces.borrow_mut().push(RasterFace::new(
+            source.clone(),
+            &font,
+            weights.clone(),
+        ));
         self.faces.push(FaceData {
             data: source.clone(),
             scalable: raster::scalable(&font),
@@ -301,7 +302,8 @@ impl SkrifaFonts {
         let metrics = font.glyph_metrics(Size::new(pixel_size as f32), location);
         let Some(bounds) = metrics.bounds(id) else {
             // Measured by drawing it, an outline of no contours, as a space's is, has no bounds.
-            let blank = font.outline_glyphs().get(id).is_some() && color::layers(&font, id).is_none();
+            let blank =
+                font.outline_glyphs().get(id).is_some() && color::layers(&font, id).is_none();
             return if blank { None } else { unknown() };
         };
         if bounds.x_max <= bounds.x_min || bounds.y_max <= bounds.y_min {
@@ -326,7 +328,13 @@ impl SkrifaFonts {
             .unwrap_or(fallback)
     }
 
-    fn shape_line(&mut self, text: &str, family: FontFamily, pixel_size: u32, weight: Weight) -> Vec<ShapedGlyph> {
+    fn shape_line(
+        &mut self,
+        text: &str,
+        family: FontFamily,
+        pixel_size: u32,
+        weight: Weight,
+    ) -> Vec<ShapedGlyph> {
         let mut glyphs = Vec::new();
         if self.faces.is_empty() {
             return glyphs;

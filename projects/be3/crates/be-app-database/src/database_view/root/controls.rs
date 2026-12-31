@@ -5,7 +5,7 @@ use be_sdk_database::{ChoiceMark, choice_glyph};
 use be_type_database::database_schema::DatabaseField;
 use uuid::Uuid;
 
-pub const MARK: TextSize = TextSize::Sm;
+pub const MARK: TextSize = TextSize::Small;
 
 #[component]
 pub fn ChoicePicker(

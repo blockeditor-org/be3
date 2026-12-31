@@ -67,7 +67,7 @@ pub(crate) fn Marker(
                     view! {
                         <Frame
                             fill={ColorRole::Custom(LABEL_BACKGROUND.into())}
-                            radius=Radius::Xs
+                            radius=Radius::Mark
                             padding={Padding::horizontal(Space::Xs2)}
                             height={Size::Custom(LABEL_HEIGHT)}
                         >

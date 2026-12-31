@@ -428,7 +428,7 @@ fn SandboxRow(state: State, id: String) -> NodeId {
     view! {
         <Frame
             fill=ColorRole::Control
-            radius=Radius::Md
+            radius=Radius::Row
             padding={Padding::symmetric(Space::Lg, Space::Md)}
         >
             <List spacing=SPACING>

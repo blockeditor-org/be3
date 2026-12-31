@@ -162,7 +162,7 @@ fn StatusBadge(status: Status) -> NodeId {
             padding=BADGE_PADDING
             @test_id={"paint_review.status"}
         >
-            <Text size=TextSize::Sm color={color(status)} align=TextAlign::Center>
+            <Text size=TextSize::Detail color={color(status)} align=TextAlign::Center>
                 <Icon glyph={glyph(status).to_owned()} />
                 {label(status).to_owned()}
             </Text>
@@ -413,7 +413,7 @@ fn Stage(review: Review) -> NodeId {
                         <Text style=TextStyle::CAPTION>"After"</Text>
                     </Frame>
                 </Show>
-                <Frame align=Align::Center padding=Space::Xl3>
+                <Frame align=Align::Center padding=Space::Xl2>
                     <List spacing=Space::None>
                         <Show value={loading}>
                             <LoadingState

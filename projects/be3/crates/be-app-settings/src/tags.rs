@@ -140,7 +140,7 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
                         spacing=Space::Md
                         wrap=true
                     >
-                        <TagDot color={color} size=TextSize::Base />
+                        <TagDot color={color} size=TextSize::Body />
                         <Frame width=NAME_WIDTH>
                             <TextInput
                                 value={Binding::new(name, rename)}

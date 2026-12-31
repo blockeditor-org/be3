@@ -301,7 +301,7 @@ fn QuickTile(
         <Frame width=TILE_WIDTH>
             <List spacing=CAPTION_SPACING align=Align::Center>
                 <TileButton @test_id={id} label selected toggle outlined=true size=TILE on_click>
-                    <Text size=TextSize::Lg>
+                    <Text size=TextSize::Name>
                         <Icon glyph />
                     </Text>
                 </TileButton>

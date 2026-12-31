@@ -115,7 +115,7 @@ pub(crate) fn ChildPopover(
                 false => 0.0,
             }}
             radius={move || match (shown, face.get()) {
-                (Shown::Anchored, Face::Card) => Radius::Lg.px(),
+                (Shown::Anchored, Face::Card) => Radius::Panel.px(),
                 _ => 0.0,
             }}
             @test_id={testing}
@@ -278,7 +278,7 @@ fn AnchoredPopover(
         true => ColorRole::Surface,
         false => ColorRole::None,
     };
-    let border = move || drawn.get().then_some(Border::DEFAULT);
+    let border = move || drawn.get().then_some(Border::EDGE);
     // Every dismissal asks for it to close, and it goes away with what asked for it.
     // `Dismiss::WithParent` cannot come: the layer it hangs in
     // (`ChildPopover`'s inert holder) is never dismissed and closes only by going away.
@@ -297,7 +297,7 @@ fn AnchoredPopover(
                     lingers.call(());
                     let pointer = popup.pointer;
                     view! {
-                        <Frame @node_ref={&pointer.frame(BEAK)} fill border radius=Radius::Lg>
+                        <Frame @node_ref={&pointer.frame(BEAK)} fill border radius=Radius::Panel>
                             <unstyled::PopoverContent>
                                 <Frame width height>{child}</Frame>
                             </unstyled::PopoverContent>

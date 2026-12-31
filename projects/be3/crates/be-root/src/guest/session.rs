@@ -1152,11 +1152,19 @@ pub(super) fn SessionNotice(
                 view! {
                     <Frame @test_id="session.crashed" padding=Space::Xl>
                         <List spacing=Space::Md align=Align::Center>
-                            <Text size=TextSize::Xl color=TextColor::Danger align=TextAlign::Center>
+                            <Text
+                                size=TextSize::Title
+                                color=TextColor::Danger
+                                align=TextAlign::Center
+                            >
                                 <Icon glyph=ICON_CIRCLE_ALERT />
                             </Text>
                             <Text style=TextStyle::HEADING align=TextAlign::Center>{title}</Text>
-                            <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::Center>
+                            <Text
+                                size=TextSize::Detail
+                                color=TextColor::Muted
+                                align=TextAlign::Center
+                            >
                                 {detail}
                             </Text>
                             <Show value={reloadable}>|| {
