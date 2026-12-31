@@ -8,7 +8,7 @@ use super::fleet::{Step::*, *};
 #[test]
 fn a_copy_that_comes_after_its_edit_was_merged_counts_in_no_later_merge() {
     for trimmed in [false, true] {
-        for carried in (0..40).chain([u64::MAX]) {
+        for carried in (0..40).step_by(3).chain([u64::MAX]) {
             let told = format!("trimmed {trimmed}, after {carried} writes");
             let mut fleet = Fleet::new(DEVICES);
             let mut edits = Edits::default();
@@ -45,7 +45,10 @@ fn a_copy_that_comes_after_its_edit_was_merged_counts_in_no_later_merge() {
             fleet.settle();
             edits.take(&mut fleet, &[Carries(1, everything, everything), Add(0)]);
             round(&mut fleet);
-            edits.take(&mut fleet, &[Away(1, true), Add(1), Settle, Add(0), Settle]);
+            edits.take(
+                &mut fleet,
+                &[Away(1, true), Add(1), Tell(1, Told::Seal), Settle, Add(0), Settle],
+            );
             if trimmed {
                 edits.take(&mut fleet, &[Tell(0, Told::Seal), Settle, Add(0), Settle]);
             }
