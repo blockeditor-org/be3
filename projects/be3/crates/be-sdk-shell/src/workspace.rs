@@ -1822,19 +1822,18 @@ impl Workspace {
                 if !workspace.state.is_alive() {
                     return;
                 }
-                // The host has its editor find the words, and asks to show it.
-                if picked.at.is_some() {
-                    return workspace.editor().open(OpenRequest {
-                        at: picked.at,
-                        keyboard: true,
-                        from: beside.and_then(|tab| workspace.child_of(tab)),
-                        ..OpenRequest::of(picked.block_id, picked.block_type)
-                    });
-                }
                 let name = picked.wants_a_name();
-                let item = TabItem::new(picked.block_id, picked.block_type).after(beside);
-                let tab = workspace.open(item, None);
-                workspace.layout().give_keyboard(&tab);
+                let open = OpenRequest {
+                    at: picked.at,
+                    keyboard: true,
+                    from: beside.and_then(|tab| workspace.child_of(tab)),
+                    ..OpenRequest::of(picked.block_id, picked.block_type)
+                };
+                match open.at {
+                    // The host has its editor find the words, and asks to show it.
+                    Some(_) => workspace.editor().open(open),
+                    None => workspace.show_block(open),
+                }
                 if name {
                     workspace.open_rename(picked.block_id, PickAnchor::Centre);
                 }

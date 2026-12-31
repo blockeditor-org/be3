@@ -234,12 +234,11 @@ impl StackEditors {
     /// The editor that handles show requests from `from` (the root's instance and the
     /// editor, or none for the session's): the nearest of it and the editors
     /// placing it whose manifest accepts them, else the session's editor, the one showing
-    /// `showing` that nothing places. With it, which child it places holds the editor `link`
-    /// was followed in.
+    /// `showing` that nothing places. With it, which child it places holds `from`, if that is
+    /// another.
     fn shows(
         &self,
         from: Option<(u64, u64)>,
-        link: Option<(u64, u64)>,
         showing: Option<Uuid>,
     ) -> Option<((u64, u64), Option<be_sdk_api::ChildId>)> {
         let shell = self.shell(showing);
@@ -250,12 +249,12 @@ impl StackEditors {
             |key| self.accepts_request(key, be_sdk_manifest::ShellRequest::ShowBlock),
             |key| placers.get(key).copied(),
         )?;
-        let way = std::iter::successors(link, |key| placers.get(key).copied());
-        let link = way
+        let way = std::iter::successors(from, |key| placers.get(key).copied());
+        let child = way
             .take(placers.len() + 1)
             .find(|key| placers.get(key) == Some(&shows))
             .and_then(|key| self.placed.child(shows, key));
-        Some((shows, link))
+        Some((shows, child))
     }
 
     /// Has the editor that handles them (`shows`) show `request`.
@@ -263,14 +262,15 @@ impl StackEditors {
         &mut self,
         from: Option<(u64, u64)>,
         mut request: be_sdk_api::blocks::OpenRequest,
-        link: Option<(u64, u64)>,
         showing: Option<Uuid>,
     ) {
-        let Some((handler @ (instance, editor), link)) = self.shows(from, link, showing) else {
+        let Some((handler @ (instance, editor), child)) = self.shows(from, showing) else {
             return;
         };
         // The children the handler names are its own; another editor's mean nothing to it.
-        request.from = link.or(request.from.filter(|_| from == Some(handler)));
+        if from != Some(handler) {
+            request.from = child;
+        }
         // Where it is opened at (a search hit), which its editor is told once it opens.
         if request.lifted.is_none() {
             self.reveals.opened(
@@ -885,7 +885,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             keyboard: true,
             ..be_sdk_api::blocks::OpenRequest::of(block.block, block.block_type)
         };
-        self.show_block(None, request, None, showing);
+        self.show_block(None, request, showing);
     }
 
     fn want_listed(&mut self, block: Uuid) {
@@ -1279,7 +1279,7 @@ struct Acting<'a> {
 
 impl RaisedTargets for Acting<'_> {
     fn show_block(&mut self, from: Option<(u64, u64)>, request: be_sdk_api::blocks::OpenRequest) {
-        self.editors.show_block(from, request, from, self.showing);
+        self.editors.show_block(from, request, self.showing);
     }
 
     fn show_dialog(
@@ -1299,7 +1299,7 @@ impl RaisedTargets for Acting<'_> {
         block: Uuid,
         commit: Option<[u8; 32]>,
     ) -> bool {
-        let Some(((instance, editor), from)) = self.editors.shows(from, from, self.showing) else {
+        let Some(((instance, editor), from)) = self.editors.shows(from, self.showing) else {
             return false;
         };
         let Some(app) = self.editors.served.get_mut(&instance) else {
@@ -1467,7 +1467,6 @@ impl crate::transfers::TransferHost for Acting<'_> {
                 via: Some(container),
                 ..be_sdk_api::blocks::OpenRequest::of(copy, block_type)
             },
-            from,
             self.showing,
         );
     }
