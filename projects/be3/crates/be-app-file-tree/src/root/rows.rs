@@ -439,7 +439,7 @@ impl Holder {
     fn of(types: &dyn BlockTypes, info: &BlockInfo) -> Self {
         Self {
             children: types.child_operations(info.block_type),
-            can_edit: info.access.can_edit(),
+            can_edit: info.can_edit(),
         }
     }
 

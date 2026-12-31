@@ -723,6 +723,7 @@ fn menu_block(row: &Row) -> Option<MenuBlock> {
         source: row.source,
         is_reference: row.is_reference,
         access: row.access,
+        can_edit: row.can_edit,
         can_delete: row.can_delete,
     })
 }

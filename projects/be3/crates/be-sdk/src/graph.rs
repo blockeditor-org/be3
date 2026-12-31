@@ -22,6 +22,9 @@ pub struct BlockInfo {
     pub parent: Option<BlockParent>,
     pub references: Vec<Uuid>,
     pub access: AccessLevel,
+    /// Edits of the block are refused for now though `access` would allow them, as ones made here
+    /// were discarded. It may still be shared.
+    pub edits_refused: bool,
     pub metadata: BlockMetadata,
     pub locked: bool,
     pub deleted: bool,
@@ -45,6 +48,7 @@ impl BlockInfo {
             parent: Some(parent),
             references: Vec::new(),
             access: AccessLevel::Manage,
+            edits_refused: false,
             metadata: BlockMetadata::default(),
             locked: false,
             deleted: false,
@@ -68,6 +72,11 @@ impl BlockInfo {
 
     pub fn no_access(&self) -> bool {
         !self.access.can_view()
+    }
+
+    /// Whether an edit of the block is taken now.
+    pub fn can_edit(&self) -> bool {
+        self.access.can_edit() && !self.edits_refused
     }
 
     /// Whether the block opens. One this account may only join opens as a Join member, with
@@ -129,6 +138,7 @@ impl BlockInfo {
             parent: self.parent,
             references: self.references.clone(),
             access: self.access,
+            edits_refused: self.edits_refused,
             metadata: be_sdk_api::BlockMetadata {
                 defined: self.metadata.defined.clone(),
                 derived: self.metadata.derived.clone(),
@@ -150,6 +160,7 @@ impl BlockInfo {
             parent: info.parent,
             references: info.references,
             access: info.access,
+            edits_refused: info.edits_refused,
             metadata: BlockMetadata {
                 defined: info.metadata.defined,
                 derived: info.metadata.derived,
@@ -342,7 +353,7 @@ impl GraphState {
     /// Whether `id` may be edited, once it is listed.
     pub(crate) fn can_edit(&self, id: Uuid) -> Option<bool> {
         let known = self.known.borrow();
-        known.get(&id).map(|info| info.access.can_edit())
+        known.get(&id).map(BlockInfo::can_edit)
     }
 
     pub(crate) fn access(&self, id: Uuid) -> AccessLevel {
