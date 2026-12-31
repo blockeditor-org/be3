@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::cell::Cell;
 
 use be_sdk_api::{
     EditorInstanceId, HelloAccepted, OpenBlock, Opening, OpeningKind, ScreenId, ScreenRequest,
@@ -8,20 +8,26 @@ use be_sdk_beui::headless::HeadlessApp;
 
 use super::*;
 
-/// What the process holds, for the test alone: each runs in a process of its own.
-static HELD: AtomicIsize = AtomicIsize::new(0);
+thread_local! {
+    /// What this thread holds: others may run other tests.
+    static HELD: Cell<isize> = const { Cell::new(0) };
+}
+
+fn hold(bytes: isize) {
+    HELD.set(HELD.get() + bytes);
+}
 
 struct Counting;
 
 // unsafe(memory)
 unsafe impl std::alloc::GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
-        HELD.fetch_add(layout.size() as isize, Ordering::Relaxed);
+        hold(layout.size() as isize);
         unsafe { std::alloc::System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
-        HELD.fetch_sub(layout.size() as isize, Ordering::Relaxed);
+        hold(-(layout.size() as isize));
         unsafe { std::alloc::System.dealloc(ptr, layout) }
     }
 }
@@ -134,7 +140,7 @@ fn editors_that_opened_and_closed_leave_nothing_in_their_app() {
     let mut held = Vec::new();
     for turn in 0..60 {
         opened_and_closed(&mut app, EditorInstanceId(turn + 1));
-        held.push(HELD.load(Ordering::Relaxed));
+        held.push(HELD.get());
     }
     let grown = held[59] - held[29];
     assert!(
