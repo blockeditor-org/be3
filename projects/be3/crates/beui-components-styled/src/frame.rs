@@ -26,16 +26,16 @@ pub enum ColorRole {
     /// a highlighted lane.
     Shade,
     Border,
-    /// Around a floating window.
+    /// Around what floats, to tell it from what is beneath it, and around what can be picked.
     Edge,
     /// Between two groups of a menu's rows.
     MenuLine,
     Text,
     TextMuted,
     Accent,
-    /// Tinted in the accent, and not chosen: one's own message, a place to drop.
     /// Filled behind text in `OnAccent`.
     AccentFill,
+    /// Tinted in the accent, and not chosen: one's own message, a place to drop.
     AccentSoft,
     /// Chosen: a row, a tile, a segment. What lies on it is drawn in colours that show there.
     Picked,
@@ -274,8 +274,8 @@ impl ColorRole {
     }
 }
 
-/// How round the corners are of what is each of these. What lies within something round is rounder
-/// or squarer with it: `within`.
+/// How round the corners are of what is each of these. From `Inner` to `Panel` each is 2 rounder than
+/// the one before, so that one 2 within the next runs side by side with it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Radius {
     None,
@@ -323,12 +323,6 @@ impl Radius {
             Radius::Full => 10_000.0,
             Radius::Custom(radius) => radius,
         }
-    }
-
-    /// The radius of what lies `inset` within something of this one, so that the two run side by
-    /// side around the corner.
-    pub const fn within(self, inset: f32) -> Radius {
-        Radius::Custom((self.px() - inset).max(0.0))
     }
 
     pub const fn corners(self) -> Corners {

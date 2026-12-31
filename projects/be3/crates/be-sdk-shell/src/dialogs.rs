@@ -246,7 +246,7 @@ fn ChildDialog(
                         placed={placed}
                         mode=ChildMode::Live
                         dialog=true
-                        radius={card::INNER_RADIUS.px()}
+                        radius={card::RADIUS.px()}
                         @test_id={id}
                         on_state={answered}
                     />
