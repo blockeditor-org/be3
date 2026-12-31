@@ -264,7 +264,6 @@ pub fn lay_out_prose<L>(
     schema: Arc<dyn Schema>,
     font_size: f32,
     prose: Prose,
-    placeholder: &str,
     wrap_width: f32,
     color: Color,
     geometry: DocumentGeometry,
@@ -294,14 +293,12 @@ pub fn lay_out_prose<L>(
     };
     let mut lines = Vec::with_capacity(snapshot.lines.count());
     for (line, range) in snapshot.lines.ranges().enumerate() {
-        let shown = (snapshot.bytes.is_empty() && !placeholder.is_empty() && line == 0)
-            .then_some(placeholder);
         let inputs = RowInputs {
             snapshot: &snapshot,
             widgets: &[],
             composition: None,
             options,
-            placeholder: shown,
+            placeholder: None,
             columns: None,
             collapsed: snapshot.collapsed(line),
         };

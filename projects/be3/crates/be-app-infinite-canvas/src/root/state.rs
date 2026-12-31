@@ -2406,7 +2406,7 @@ impl CanvasState {
                 .filter(writes)
                 .find(|entity| {
                     entity.shape != CanvasShape::Path
-                        && super::text::text_box(entity).contains(pos2(point.x, point.y))
+                        && super::text::text_region(entity).contains(pos2(point.x, point.y))
                 }),
         }
     }

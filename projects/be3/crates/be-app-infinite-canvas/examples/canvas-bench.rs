@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use be_app_infinite_canvas::root::CanvasRoot;
 use be_sdk_beui::beui::{
-    Input, Pen, PenPhase, PointerButton, Pos2, Rect, Vec2, native::FramePerformance,
+    Input, Key, Modifiers, Pen, PenPhase, PointerButton, Pos2, Rect, Vec2, native::FramePerformance,
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -23,6 +23,7 @@ const FRAMES_ACROSS: usize = 10;
 const FRAME_SIZE: Vec2 = Vec2::new(320.0, 200.0);
 const WARMUP: usize = 20;
 const STROKES: usize = 8;
+const NOTES: usize = 300;
 /// How many shapes a frame of all of them shows whole, as far as the canvas zooms out.
 const MOST_FRAMED: usize = 1_000;
 const STROKE_MOVES: usize = 60;
@@ -493,6 +494,53 @@ fn drag_frame(count: usize, held: bool) -> Vec<Frame> {
     moves
 }
 
+/// Drags `NOTES` shapes with words in them at once, all in view.
+fn drag_notes() -> Vec<Frame> {
+    const ACROSS: usize = 20;
+    let apart = Vec2::new(180.0, 120.0);
+    let world = apart * Vec2::new(ACROSS as f32, (NOTES / ACROSS) as f32);
+    let notes = (0..NOTES).map(|index| {
+        let (row, column) = ((index / ACROSS) as f32, (index % ACROSS) as f32);
+        let center = CanvasPoint::new((column + 0.5) * apart.x, (row + 0.5) * apart.y);
+        let transform = CanvasTransform::new(center, CanvasPoint::new(160.0, 100.0), 0.0);
+        let mut note = CanvasEntity::new(CanvasShape::Rectangle, transform)
+            .with_id(Uuid::from_u128(index as u128 + 1));
+        let words = format!("Note {index}: buy milk, bread and some of the good cheese");
+        note.text = words.as_str().into();
+        note
+    });
+    let mut test = open_with(notes);
+    let (shown, room) = (shown(&test), test.rect_of("infinite-canvas.canvas"));
+    let scale = (room.width() / world.x).min(room.height() / world.y) * 0.8;
+    camera(&mut test, shown, Pos2::ZERO + world * 0.5, scale);
+    test.run();
+    test.click(shown);
+    test.key(Key::A, Modifiers::CTRL);
+    test.settle();
+    let first = format!("infinite-canvas.entity.{}", Uuid::from_u128(1));
+    let was = test.rect_of(&first);
+    let mut moves = Vec::new();
+    for way in [1.0, -1.0].repeat(STROKES / 2) {
+        let from = was.center() + Vec2::new(60.0, 20.0) * (1.0 - way) / 2.0;
+        let events = vec![Input::PointerMoved(from), button(from, true)];
+        frame(&mut test, events);
+        let to =
+            |step: usize| from + Vec2::new(60.0, 20.0) * way * step as f32 / STROKE_MOVES as f32;
+        for step in 1..=STROKE_MOVES {
+            moves.push(frame(&mut test, vec![Input::PointerMoved(to(step))]));
+        }
+        frame(&mut test, vec![button(to(STROKE_MOVES), false)]);
+        let moved = test.rect_of(&first).center() - was.center();
+        let expected = to(STROKE_MOVES) - was.center();
+        let size = test.rect_of(&first).size();
+        assert!(
+            (moved - expected).length() < 1.0 && (size - was.size()).length() < 0.1,
+            "every note moves by {expected:?}, not {moved:?}"
+        );
+    }
+    moves
+}
+
 fn main() {
     let only = std::env::args().nth(1);
     let wanted = |name: &str| only.as_deref().is_none_or(|only| name.contains(only));
@@ -511,6 +559,9 @@ fn main() {
         }
         let (test, world) = open_frames();
         report("zoom frames", "frames.zoom", &zoom(test, world));
+    }
+    if wanted("notes") {
+        report("drag notes", "notes.drag", &drag_notes());
     }
     for count in counts {
         if wanted("open") {
