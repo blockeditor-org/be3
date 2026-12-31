@@ -83,13 +83,19 @@ needs a connection.
 
 ## How
 
-- **One operation both ways**: carry an account's blocks from one scope of the refs database (server, account,
+- **One operation both ways** (`Peer::carry`, a block at a time): carry an account's blocks from one scope of the refs database (server, account,
   organization) to another. Attach carries to the server's, detach to an empty one.
 - **Kept as they are**: block ids, data keys, objects, commits. A content's seal names its key and its block and no
   account, so nothing large is written again on the device, and history comes along. The same ids are what
   makes an attach after a detach an ordinary merge, with a common ancestor in the history.
 - **Made anew**: access logs, the keys of scopes and every wrap, as they are signed over the organization and by the
   account. Attached accounts share one organization on a server, and a local account's organization is its own.
+  A kept data key takes the next epoch where it goes, so keys that both sides made after a detach have epochs of their
+  own (`KeyBook::keep_data`).
+- **Mine or not** is told by what this account may do with the block there, not by its log's root: a new recovery phrase
+  makes that another one.
+- **Merged** changes go as one commit does today: the server gets the newest of this side with the merge, not the
+  versions between it and the detach. Those stay on the device.
 - **My files and Unfiled** have ids worked out from the account, the same in every local account, so these two folders are
   never sent. What lies in them keeps its ids and gets another parent. A link to an offline My files opens the reader's.
 - **Sending** is the outbox: creations, then commits in their order. The rows of the new scope and what waits in its
@@ -101,8 +107,11 @@ needs a connection.
 - **Another account's ids**: a server's personal accounts share one organization, in which a block's id is there once. So
   "the same id is the same file" holds for the whole server. Moving files between accounts is the handing over of
   ownership that exists (offered by the owner's record in the block's log, accepted by the other), of each file or
-  workspace at the top of what moves, then a move to its place in B. To find out in step 1: what the blocks inside keep
-  of A, as each records who made it, and whose space they count against.
+  workspace at the top of what moves, then a move to its place in B. Accepting moves the top alone: the space of all of it
+  counts against A until B moves it (`follow_payer`), to the top of the list too. The blocks inside go on naming A as who
+  made them and count among A's number of blocks, and A keeps Edit on the top and Manage on those, until B takes A's grant
+  on the top away. Then A opens none of it. As A's access went down, what B's device has waiting is sealed again under a
+  new epoch before it is sent.
 - An organization of its own for every account would let two accounts hold the same id. Rejected for now: sharing, contacts
   and links between people all rest on the shared one, and the same file under two accounts would go on as two.
 - **Is it here?** Each block's newest version is held whole, nothing waits, and the server says that nothing of the
@@ -110,20 +119,19 @@ needs a connection.
 
 ## Steps
 
-### 1. Prove the keys
-
-Before any page: a test in which a local account's block, with its data key and commits as they are, is made under a new
-log and scope on a server, read there by a second device, detached, changed on both sides, and attached again with both
-changes in it. Also after a new recovery phrase in between, which makes a log's root another one. If data keys can't be
-kept, the choice between sealing all content again under new keys (ids and content stay) and newest versions alone goes
-back to the user. The same test hands a workspace from one account to another and merges into it.
-
 ### 2. Carry an account to a server
 
-Depends on: step 1.
-
 Attach to an empty account and to one with files, by the rules above, with stops at every write, in the fleet's fault
-sweep. Room is checked before.
+sweep. Room is checked before. `Peer::carry` leaves this open:
+
+- Every block and what waits of them in one transaction, the keys put on a block that is there already among it.
+- A block with a signed log (`Peer::append`): its entries are signed over the organization, so go as imported history.
+  Its commits name a head of that log (`Commit::log_through`), and the server refuses one whose log never had it.
+- A creation made again before it is sent, as its place or epoch changed (`Peer::creation_now`), mints a new data key and
+  lets the kept ones go.
+- A creation refused since another account has the block is told as made where no commit of it waits, as for a workspace
+  (`Peer::send_creation`). That refusal is also the only way to know that another account has it: a query answers as
+  for a block that isn't there.
 
 ### 3. The page of what will be added, and links
 
@@ -135,6 +143,8 @@ the code that carries, not beside it, so the page can't say anything else than w
 ### 4. Download everything, and detach
 
 Depends on: step 2.
+
+What is written after a detach is sealed under a data key made then, as those it was shared with hold the kept ones.
 
 ### 5. Attach again
 
