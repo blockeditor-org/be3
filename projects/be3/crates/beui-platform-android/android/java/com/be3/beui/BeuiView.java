@@ -466,21 +466,10 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         return takesImages;
     }
 
-    public void setTakesImages(boolean takes) {
-        post(() -> {
-            takesImages = takes;
-            if (!keyboard) return;
-            if (connection != null) {
-                connection.close();
-                connection = null;
-            }
-            input.restartInput(this);
-        });
-    }
-
-    public void setKeyboard(boolean shown, boolean masked) {
+    public void setKeyboard(boolean shown, boolean masked, boolean takesImages) {
         post(() -> {
             this.masked = masked;
+            this.takesImages = takesImages;
             if (connection != null) {
                 connection.close();
                 connection = null;
@@ -592,7 +581,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
 
     static native void nativeFilePicked(long id, String name, int file, String error);
 
-    static native void nativeImageRead(long id, int file, boolean tooLarge);
+    static native void nativeImageRead(long id, byte[] png);
 
     static native void nativeFileSaved(long id, boolean saved, String error);
 }
