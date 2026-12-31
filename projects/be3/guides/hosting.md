@@ -296,6 +296,24 @@ A deploy target's `build_info` (projects/be3/crates/be-tool-local/BUCK) puts `pr
 `build-info.json` when `./scripts/deploy` builds it; ordinary builds omit them and offer local or custom servers.
 A deployed download connects only to a server of its own build.
 
+### Attaching
+
+A local account's files are added to an account on a server (be-host-core's `attach.rs`; what is
+compared and carried: projects/be3/guides/blocks/client.md, "Attaching a local account"). "Attach to an
+account" in its host menu keeps on the device that it is being attached (`AccountStore::attaching`,
+which a restart goes on with), closes it and shows the account pages. The account chosen or signed in
+to opens in its personal organization, and until the person answers, its stack runs but be-root shows
+"What will be added" alone (`CoreWait::Attach`, `CoreView::attaching`): the comparison, or why there is
+none yet. Neither the local account nor its files can be opened meanwhile. Cancel opens the local
+account again.
+
+"Add files" puts what was shown in the outbox, or shows the comparison again where the two accounts
+changed since. The stack then starts again, as it reads the outbox and the refs then. The local account
+is kept, with the one it was attached to (`Attached`), until everything is sent and a new
+comparison finds nothing left (`finish`): then what the device keeps of it goes (`Refs::forget`). Until
+then the account picker leaves it out, unless something stays in it: then it is listed with a sentence
+naming the account that has the rest.
+
 ## Deploying
 
 A push to main deploys nothing by itself. The Deploy workflow runs `./scripts/deploy` on main's head

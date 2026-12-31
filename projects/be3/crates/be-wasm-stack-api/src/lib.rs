@@ -223,6 +223,113 @@ pub mod types {
         pub current: bool,
         /// The organizations it belongs to, by name.
         pub organizations: Vec<String>,
+        /// The account on a server that its files were added to, by name, where some of them stayed
+        /// here.
+        pub attached_to: Option<String>,
+    }
+
+    /// Attaching an account kept on this device alone to one on a server, until the person says
+    /// whether its files are added there.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Attaching {
+        /// The account kept on this device, by name. The other is the one of `accounts` that is
+        /// `current`, once one is chosen.
+        pub from: String,
+        pub comparing: Comparing,
+        /// Whether the files are being added.
+        pub busy: bool,
+        /// Why they were not, in words, until the next time.
+        pub error: Option<String>,
+    }
+
+    /// What attaching is to bring, while it is worked out.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Comparing {
+        UnderWay,
+        /// The server is not reached, which has to say what it has.
+        Offline,
+        /// Why the two could not be compared, in words.
+        Failed(String),
+        Done(Compared),
+    }
+
+    /// What attaching brings.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Compared {
+        pub rows: Vec<AttachedRow>,
+        pub apart: Vec<ApartRow>,
+        /// How many bytes there is no room for.
+        pub lacks: u64,
+    }
+
+    /// A file that attaching brings, or that it doesn't, with all that is new in it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct AttachedRow {
+        /// Its name, if it has one: none too for what lay in My files.
+        pub name: Option<String>,
+        pub arrives: Arrives,
+        /// How many blocks it is.
+        pub blocks: u64,
+        pub bytes: u64,
+    }
+
+    /// What becomes of a file as its account is attached.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Arrives {
+        /// It is a workspace of its own there too.
+        Workspace,
+        /// Those of My files and Unfiled come into the account's own.
+        MyFiles,
+        /// Those of My files and Unfiled come into a workspace made for them.
+        MyFilesBeside,
+        /// It is new, in something that is there.
+        Added,
+        /// It is new, in something of another person's that is there.
+        AddedShared,
+        /// It is there, and was changed here.
+        Changed,
+        /// As `Changed`, and it is another person's.
+        Shared,
+        /// It is in the trash here, so there.
+        Deleted,
+        /// Another account has it, and nothing is attached while there is one.
+        Another,
+        /// It stays: it is damaged.
+        Damaged,
+        /// It stays: a newer version of the app changed it.
+        Newer,
+        /// It stays: what the server says of it does not check.
+        Forged,
+        /// It stays: some of its changes were never saved.
+        Unsaved,
+        /// It stays: some of its changes could not be sent or read, and were set aside.
+        SetAside,
+        /// It stays: something was written in it here and there.
+        BothWrote,
+    }
+
+    /// A file that both accounts have, in another place in each, where it stays.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ApartRow {
+        pub name: Option<String>,
+        pub lies: Lies,
+    }
+
+    /// Where a file lies that is not in the same place in both accounts.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Lies {
+        Elsewhere,
+        /// In the trash of the account kept on this device alone.
+        TrashedHere,
+        /// In the trash of the account on the server alone.
+        TrashedThere,
     }
 
     /// A sign-in the person finishes in their browser.
@@ -244,6 +351,18 @@ pub mod types {
         /// The server's address, where that is for running another build than this device, which an
         /// update of either mends.
         pub other_build: Option<String>,
+    }
+
+    impl AttachedRow {
+        /// Whether it is not added, and stays in the account kept on this device.
+        pub fn stays(&self) -> bool {
+            use Arrives::{BothWrote, Damaged, Forged, Newer, SetAside, Unsaved};
+            let arrives = self.arrives;
+            matches!(
+                arrives,
+                BothWrote | Damaged | Forged | Newer | SetAside | Unsaved
+            )
+        }
     }
 
     impl ServerError {
@@ -389,6 +508,8 @@ pub mod types {
         Unlock,
         /// Nothing yet: the server is asked what the account just opened holds.
         Arriving,
+        /// Say whether the files of an account kept on this device are added (`core-view.attaching`).
+        Attach,
     }
 
     /// An organization the account belongs to.
@@ -1139,6 +1260,8 @@ pub mod types {
         pub opening: Option<Opening>,
         /// The accounts this device keeps.
         pub accounts: Vec<AccountRow>,
+        /// Attaching one of them to another, until the person answered.
+        pub attaching: Option<Attaching>,
         /// Adding an account, while the stack is at it.
         pub signing_in: Option<SigningIn>,
         /// Why adding an account failed last, until the next attempt.
@@ -1341,6 +1464,15 @@ pub mod types {
         OpenAccount(String),
         /// Open the account of this key, choosing its organization afresh.
         ChooseOrganization(String),
+        /// Attach the account open, one kept on this device alone, to one on a server, which the
+        /// person chooses next.
+        AttachAccount,
+        /// Add its files to the account open now, as `core-view.attaching` shows.
+        AddAttached,
+        /// Compare the two accounts again.
+        CompareAgain,
+        /// Attach nothing, and open the account kept on this device again.
+        CancelAttach,
         /// Sign out of the account of this key and forget it on this device;
         /// one kept on this device alone takes its blocks with it, which the
         /// root asks the person to confirm first.
@@ -2157,21 +2289,22 @@ pub mod services {
 
 pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
 pub use types::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrokenApp, BrowserSignIn,
-    ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
-    CoreView, CoreWait, DefaultServer, DeviceSettings, DrawnThumbnail, EditorApp, EditorAsks,
-    FoundApp, GatewayToken, Given, GivenOf, HeadlessEditor, HeadlessEditors, HeadlessRole,
-    HostTask, HostedBlock, HostingStands, IntrinsicSize, Invitation, InvitationRow,
-    InvitationState, InvitationsArea, Keeps, KeptOrganization, Leaving, MemberRole, MemberRow,
-    MembersArea, NewAccount, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening,
-    OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PictureGiven, PictureStands, PlacedAfter,
-    PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea,
-    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, ServerError, SessionKind,
-    SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview,
-    Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SignInFailed, SigningIn,
-    StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea,
-    UnsentEdit, WaitingLink,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, ApartRow, Arrives, AttachedRow, Attaching,
+    BlockCatalog, BrokenApp, BrowserSignIn, Compared, Comparing, ContactCard, ContactMismatch,
+    ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView, CoreWait,
+    DefaultServer, DeviceSettings, DrawnThumbnail, EditorApp, EditorAsks, FoundApp, GatewayToken,
+    Given, GivenOf, HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock,
+    HostingStands, IntrinsicSize, Invitation, InvitationRow, InvitationState, InvitationsArea,
+    Keeps, KeptOrganization, Leaving, Lies, MemberRole, MemberRow, MembersArea, NewAccount,
+    NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure, OpeningWork,
+    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
+    PanMode, PictureGiven, PictureStands, PlacedAfter, PreviewPicture, PreviewedHead,
+    PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState,
+    SecretCommand, ServerAccount, ServerError, SessionKind, SessionRow, SessionSettings,
+    SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
+    ShownChild, ShownDialog, ShownPreview, ShownWindow, SignInFailed, SigningIn, StackStateShown,
+    StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea, UnsentEdit,
+    WaitingLink,
 };
 
 impl Refusal {

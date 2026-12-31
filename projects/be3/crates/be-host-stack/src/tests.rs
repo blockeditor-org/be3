@@ -1649,19 +1649,6 @@ impl Harness {
             .expect("the table is renamed");
     }
 
-    fn personal(&self) -> Uuid {
-        runtime()
-            .block_on(crate::accounts::organizations(
-                self.url.clone(),
-                self.token.clone(),
-            ))
-            .expect("the organizations load")
-            .into_iter()
-            .find(|organization| organization.kind == be_block_protocol::OrganizationKind::Personal)
-            .expect("registering joined the personal organization")
-            .id
-    }
-
     fn connect_personal(&self) -> Uuid {
         let personal = self.personal();
         self.start_in(personal);

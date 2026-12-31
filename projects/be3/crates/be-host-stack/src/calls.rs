@@ -167,6 +167,10 @@ impl Ask {
         }
     }
 
+    pub(crate) fn reads(name: &'static str) -> Self {
+        Self::of(name).reading()
+    }
+
     /// Reads all that lies in `block`, from the device where the server does not answer.
     pub(crate) fn tree(name: &'static str, block: Uuid) -> Self {
         Self {

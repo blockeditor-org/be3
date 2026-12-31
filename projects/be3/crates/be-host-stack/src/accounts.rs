@@ -795,7 +795,9 @@ pub mod notices;
 mod store;
 
 pub use book::{Answered, Book, Request, SigningIn, account_key, not_kept};
-pub use store::{ACCOUNTS_FILE, AccountStore, PendingSignIn, SavedAccount, ServerLocation};
+pub use store::{
+    ACCOUNTS_FILE, AccountStore, Attached, PendingSignIn, SavedAccount, ServerLocation,
+};
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(crate) mod tests;

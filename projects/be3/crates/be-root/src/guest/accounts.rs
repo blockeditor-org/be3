@@ -3,7 +3,7 @@
 
 use super::sign_in::*;
 use super::*;
-use be_root_accounts_ui::{AccountsScreen, AddAccount, LinkPage, Ways, Welcome};
+use be_root_accounts_ui::{AccountsScreen, AddAccount, AttachToPage, LinkPage, Ways, Welcome};
 use be_wasm_stack_api::WaitingLink;
 
 /// A page the person went to, over the accounts or the welcome.
@@ -18,6 +18,8 @@ enum Step {
 enum Page {
     Welcome,
     Accounts,
+    /// The accounts that the files of one kept on this device can be added to.
+    Attach,
     Add,
     Link,
     SignIn,
@@ -33,6 +35,8 @@ pub(super) fn AccountPages(
 ) -> NodeId {
     // A memo per area of the core's view: these change only when their part of it does.
     let accounts = create_memo(move || core.with(|view| view.stack.accounts.clone()));
+    let attaching =
+        create_memo(move || core.with(|view| Some(view.stack.attaching.as_ref()?.from.clone())));
     let link = create_memo(move || core.with(|view| view.stack.waiting_link.clone()));
     let kept_in_browser = create_memo(move || core.with(|view| view.host.kept_in_browser));
     let error = create_memo(move || {
@@ -54,6 +58,7 @@ pub(super) fn AccountPages(
         match steps.with(|steps| steps.last().copied()) {
             Some(Step::Add) => Page::Add,
             Some(Step::Link) => Page::Link,
+            None if attaching.with(Option::is_some) => Page::Attach,
             None if accounts.with(Vec::is_empty) => Page::Welcome,
             None => Page::Accounts,
         }
@@ -142,6 +147,18 @@ pub(super) fn AccountPages(
                     />
                 </ListItem>
             </Show>
+            <Show value={shows(Page::Attach)}>
+                <ListItem grow=1.0>
+                    <AttachToPage
+                        from={create_memo(move || attaching.get().unwrap_or_default())}
+                        accounts={rows_of(accounts)}
+                        error
+                        back={|| ask_core(CoreCommand::CancelAttach)}
+                        on_choose={|key: String| ask_core(CoreCommand::OpenAccount(key))}
+                        on_sign_in={sign_in}
+                    />
+                </ListItem>
+            </Show>
             <Show value={shows(Page::Add)}>
                 <ListItem grow=1.0>
                     <AddAccount ways back={back} />
@@ -194,9 +211,6 @@ fn Accounts(
     want: Callback<Asking>,
     on_add: Callback<()>,
 ) -> NodeId {
-    let rows = create_memo(move || {
-        accounts.with(|accounts| accounts.iter().map(account_row).collect::<Vec<_>>())
-    });
     let forget = move |key: String| {
         let local = accounts.with_untracked(|accounts| {
             accounts
@@ -212,7 +226,7 @@ fn Accounts(
     };
     view! {
         <AccountsScreen
-            accounts={rows}
+            accounts={rows_of(accounts)}
             waits
             error
             on_add={on_add}
@@ -221,6 +235,10 @@ fn Accounts(
             on_log_out={forget}
         />
     }
+}
+
+fn rows_of(accounts: Memo<Vec<AccountRow>>) -> Memo<Vec<be_root_accounts_ui::AccountRow>> {
+    create_memo(move || accounts.with(|accounts| accounts.iter().map(account_row).collect()))
 }
 
 /// An account as be-root-accounts-ui shows it.
@@ -237,6 +255,7 @@ pub(super) fn account_row(account: &AccountRow) -> be_root_accounts_ui::AccountR
         has_last_organization: account.has_last_organization,
         current: account.current,
         companies: account.organizations.clone(),
+        attached_to: account.attached_to.clone(),
     }
 }
 
