@@ -4,14 +4,14 @@ use super::*;
 fn what_covers_the_view_is_a_surface_to_a_finger_until_it_is_selected() {
     let mut ground = slab(1, CanvasPoint::default());
     ground.set_transform(CanvasTransform::new(
-        CanvasPoint::default(),
+        CanvasPoint::new(1815.0, 0.0),
         CanvasPoint::new(4000.0, 4000.0),
         0.0,
     ));
     let shapes = [ground, slab(2, CanvasPoint::default())];
     let mut editor = vector_phone(&shapes);
     let small = format!("infinite-canvas.entity.{}", shapes[1].id);
-    // So near that it reaches past every edge.
+    // So near that it reaches past every edge but the left, which it leaves ten points of bare.
     look(&mut editor, Pos2::new(195.0, 300.0), 1.0);
     editor.settle();
     let by = Vec2::new(40.0, 30.0);

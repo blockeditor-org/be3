@@ -293,12 +293,11 @@ impl MapState {
         }
     }
 
-    /// Takes the point `press` is on, or else the map. A finger that lands as the map runs on only
+    /// Takes the point `press` is on, or else the map. One that lands as the map runs on only
     /// stops it.
     pub(crate) fn press(&self, camera: Camera, press: PointerPress) {
         let (inner, at) = (self.inner.value(), press.pos);
-        camera.grab(press);
-        if camera.thrown() {
+        if camera.grab(press) {
             return;
         }
         let view = untrack(|| self.view());

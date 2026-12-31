@@ -313,11 +313,7 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
                 beui::styled::Drag::new()
                     .on_drag(move |press: PointerPress| state.drag(press))
                     .on_held(move |press: PointerPress| state.hold_still(press))
-                    .on_drag_end(move |end: DragEnd| {
-                        if let Some(camera) = state.camera {
-                            camera.throw(end);
-                        }
-                    })
+                    .on_drag_end(move |end: DragEnd| state.throw(end))
                     .every_sample(inking)
                     .press(
                         press
