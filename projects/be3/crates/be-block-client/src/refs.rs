@@ -2904,6 +2904,38 @@ impl Refs {
         self.write(rows)
     }
 
+    /// What `summary` says was defined of its block here went to another account: only what is
+    /// defined after it counts as new.
+    pub fn defined_elsewhere(&self, summary: &BlockSummary) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let Some(now) = state.summaries.get(&summary.id) else {
+                return Ok(());
+            };
+            if now.version.is_none() || now.version != summary.version {
+                return Ok(());
+            }
+            let now = BlockSummary {
+                version: None,
+                ..now.clone()
+            };
+            Self::put(&mut state, &now, &mut rows);
+        }
+        self.write(rows)
+    }
+
+    /// The ids of the entries that wait to go into `block`'s log.
+    pub fn waiting_entries(&self, block: Uuid) -> HashSet<Uuid> {
+        self.pending_for(block, |ops| {
+            ops.filter_map(|(_, op)| match op {
+                Op::Append(appending) => Some(appending.id),
+                _ => None,
+            })
+            .collect()
+        })
+    }
+
     pub fn lose_access(&self, block: Uuid) -> Result<(), StoreError> {
         let mut rows = Vec::new();
         {

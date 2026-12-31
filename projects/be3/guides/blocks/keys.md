@@ -192,7 +192,9 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   data keys, objects and commits, as a seal names its key and its block alone. One the
   account's server does not have gets a log and wraps made anew. One that is there gets the
   data keys the server lacks, and only where the signed logs, never a summary, place it in the
-  scope they are wrapped under and give this account Edit. A kept key takes the next epoch and names the
+  scope they are wrapped under, give this account Edit and still name the owner the person was
+  shown (`Brings::owner`): someone who knows the id of a local file can make a block of it on the
+  server and let this account edit it. A kept key takes the next epoch and names the
   root of its scope's log as its head, as nothing says who else holds it: any lowering
   outdates it, and what waits under it is then sealed again. A key made after them seals what is written from
   then on (`KeyBook::keep_data`). A creation refused lets the kept keys go whole

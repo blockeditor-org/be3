@@ -7,7 +7,6 @@ use std::collections::{HashMap, HashSet};
 use be_block_client::peer::carry::{Brings, Made};
 use be_block_client::transfer::SavedBlock;
 use be_block_client::{ClientError, Peer};
-use be_block_content::be_block_model::local_client;
 use be_block_content::{
     BlockMetadata, BlockMove, DeletedFrom, Misread, MoveStep, MovedBlock, NAME,
 };
@@ -15,11 +14,11 @@ use be_block_graph::{
     BlockParent, SEARCH_INDEX_TYPE, SETTINGS_TYPE, THUMBNAIL_TYPE, UNFILED_TYPE, WORKSPACE_TYPE,
 };
 use be_block_protocol::{BlockSummary, ErrorCode};
-use be_block_store::ObjectStore;
-use be_sdk_type_api::Change;
+use be_block_store::{ObjectStore, StoreError};
+use be_sdk_type_api::{Change, Description};
 use uuid::Uuid;
 
-use crate::Modules;
+use crate::transfer::Asked;
 
 /// Why nothing is attached.
 #[derive(Debug)]
@@ -50,8 +49,8 @@ pub enum Arrives {
     Deleted,
     /// On both sides and changed here.
     Changed,
-    /// New, in this block that is there.
-    Added { inside: Uuid },
+    /// New, in this block that is there: another's (`by`), or this account's.
+    Added { inside: Uuid, by: Option<Uuid> },
     /// Changed here, and another's there, who lets this account edit it.
     Shared { by: Option<Uuid> },
     /// Another's there, who does not let this account edit it, if it may know who: nothing is
@@ -68,8 +67,12 @@ pub enum Why {
     Unread,
     /// A newer version of the app wrote it.
     Newer,
-    /// It holds edits that were never saved, or that were set aside.
+    /// What the server says of it, which has it too, is not what its signed logs say.
+    Forged,
+    /// It holds edits that were never saved.
     Unsaved,
+    /// It holds what was set aside, as it could not be sent or read.
+    SetAside,
     /// Its log went on in both places.
     BothWrote,
 }
@@ -81,8 +84,12 @@ impl Why {
         match error {
             ClientError::NotYet(_) => Ok(Self::Unsaved),
             ClientError::Contended => Ok(Self::BothWrote),
-            ClientError::MissingObject(_) | ClientError::Locked(_) | ClientError::Forged(_) => {
-                Ok(Self::Unread)
+            ClientError::MissingObject(_)
+            | ClientError::Store(StoreError::MissingObject(_))
+            | ClientError::Locked(_) => Ok(Self::Unread),
+            ClientError::Newer(_) => Ok(Self::Newer),
+            ClientError::Forged(_) | ClientError::Withheld(_) | ClientError::LogForked(_) => {
+                Ok(Self::Forged)
             }
             error => match error.misread() {
                 Some(Misread::Newer) => Ok(Self::Newer),
@@ -106,6 +113,38 @@ pub struct Row {
     pub bytes: u64,
 }
 
+/// A file that both sides have, and that lies elsewhere on one of them: attaching leaves it where it
+/// is on each.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Apart {
+    pub name: Option<String>,
+    pub lies: Lies,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Lies {
+    Elsewhere,
+    /// In the trash of the local account alone.
+    TrashedHere,
+    /// In the trash of the account on the server alone.
+    TrashedThere,
+}
+
+/// The type modules, as a comparison asks them to list what goes into a folder.
+pub trait Lists {
+    /// The type of a folder called `name`.
+    fn folder(&mut self, name: &str) -> Asked<'_, Option<Uuid>>;
+
+    /// `content`, of a block of type `kind`, after `change`, and what that says of itself: none
+    /// where a block of that type lists no other.
+    fn list(
+        &mut self,
+        kind: Uuid,
+        content: Option<Vec<u8>>,
+        change: Change,
+    ) -> Asked<'_, Result<Option<(Vec<u8>, Description)>, String>>;
+}
+
 /// The names of what is made for the files of My files and Unfiled where the account has its own.
 pub struct Names {
     pub workspace: String,
@@ -115,6 +154,7 @@ pub struct Names {
 /// What attaching brings (`survey`).
 pub struct Survey {
     pub rows: Vec<Row>,
+    pub apart: Vec<Apart>,
     /// The bytes the account has room for: none where there is no limit.
     pub room: Option<u64>,
     made: Vec<Made>,
@@ -144,7 +184,7 @@ impl Survey {
 pub async fn attach<S: ObjectStore>(
     from: &Peer<S>,
     to: &Peer<S>,
-    modules: &mut Modules,
+    modules: &mut impl Lists,
     names: &Names,
     shown: &[Row],
 ) -> Result<(), NotAttached> {
@@ -170,7 +210,10 @@ pub async fn attach<S: ObjectStore>(
             Err(error) => return Err(error.into()),
         }
     }
-    Ok(to.carry(from, &survey.made, &survey.carried).await?)
+    match to.carry(from, &survey.made, &survey.carried).await {
+        Err(ClientError::Contended) => Err(NotAttached::Changed),
+        carried => Ok(carried?),
+    }
 }
 
 /// My files and Unfiled of `peer`'s account.
@@ -188,16 +231,20 @@ fn files<S: ObjectStore>(peer: &Peer<S>) -> [Uuid; 2] {
 pub async fn survey<S: ObjectStore>(
     from: &Peer<S>,
     to: &Peer<S>,
-    modules: &mut Modules,
+    modules: &mut impl Lists,
     names: &Names,
 ) -> Result<Survey, NotAttached> {
     let held = from.held_summaries();
     let (own, theirs) = (files(from), files(to));
-    // Those of every local account are the same: what is made in their place is this one's.
-    let beside = [
-        be_block::my_files(Uuid::nil(), from.account()),
-        be_block::unfiled(Uuid::nil(), from.account()),
-    ];
+    // Those of every local account are the same: what is made in their place is this one's, and
+    // something else each `time` it is made again.
+    let beside = |time: u128| {
+        let time = Uuid::from_u128(time);
+        [
+            be_block::my_files(time, from.account()),
+            be_block::unfiled(time, from.account()),
+        ]
+    };
     let Walked { order, lost } = walk(&held);
     let order: Vec<&BlockSummary> = (order.into_iter())
         .filter(|summary| !own.contains(&summary.id))
@@ -205,13 +252,9 @@ pub async fn survey<S: ObjectStore>(
 
     let ids: Vec<Uuid> = (order.iter().map(|summary| summary.id))
         .chain(theirs)
-        .chain(beside)
+        .chain(beside(0))
         .collect();
-    let known = to.known_summaries(&ids).await?;
-    to.learn(&known).await?;
-    let there: HashMap<Uuid, BlockSummary> = (known.into_iter())
-        .map(|summary| (summary.id, summary))
-        .collect();
+    let mut there = known(to, &ids).await?;
     let unknown: Vec<Uuid> = (ids.into_iter())
         .filter(|block| !there.contains_key(block))
         .collect();
@@ -230,19 +273,39 @@ pub async fn survey<S: ObjectStore>(
         let listing = be_block_protocol::Listing::Children(BlockParent::Block(*files));
         empty &= to.listing(listing).await?.blocks.is_empty();
     }
-    let in_own = !there.contains_key(&beside[0]) && (empty || came_from_there);
-    let places = match in_own {
-        true => theirs,
-        // Another account's, which this local account was attached to before.
-        false if beside.iter().any(|block| taken.contains(block)) => {
-            [(); 2].map(|()| Uuid::now_v7())
+    let in_own = !there.contains_key(&beside(0)[0]) && (empty || came_from_there);
+    let mut places = theirs;
+    let mut asides = vec![theirs];
+    if !in_own {
+        // They may be another account's, which this local account was attached to before or which
+        // made them for what goes into them, or were deleted since, the folder with the workspace.
+        let mut time = 0;
+        let mut taken: HashSet<Uuid> = taken.intersection(&beside(0).into()).copied().collect();
+        for at in 0..2 {
+            loop {
+                let place = beside(time)[at];
+                let gone = match there.get(&place) {
+                    Some(there) => {
+                        whose(to, there).await? != Ok(None) || deleted(to, there).await?
+                    }
+                    None => taken.contains(&place),
+                };
+                if !gone {
+                    places[at] = place;
+                    break;
+                }
+                time += 1;
+                there.extend(known(to, &beside(time)).await?);
+                taken.extend(to.ids_taken(&beside(time)).await?);
+            }
         }
-        false => beside,
-    };
+        asides.extend((0..=time).map(beside));
+    }
 
     let storage = to.storage().await?;
     let mut survey = Survey {
         rows: Vec::new(),
+        apart: Vec::new(),
         room: (storage.quota).map(|most| most.saturating_sub(storage.held + storage.pending)),
         made: Vec::new(),
         carried: Vec::new(),
@@ -260,6 +323,8 @@ pub async fn survey<S: ObjectStore>(
     // The row each new block counts in.
     let mut counted_in: HashMap<Uuid, usize> = HashMap::new();
     let mut my_files = None;
+    // Whose each block is that something new goes into (`whose`).
+    let mut owners: HashMap<Uuid, Result<Option<Uuid>, Why>> = HashMap::new();
     // What comes into My files and into Unfiled.
     let mut into: [Vec<Uuid>; 2] = Default::default();
     for summary in order {
@@ -269,7 +334,26 @@ pub async fn survey<S: ObjectStore>(
             counted_in.insert(block, at);
             continue;
         }
+        let all_there = &there;
         let there = there.get(&block);
+        if let Some(there) = there {
+            let place = |parent: Option<BlockParent>| parent.unwrap_or(BlockParent::Detached);
+            let (here, elsewhere) = (place(summary.parent), place(there.parent));
+            let same = match lies_in(summary, &own) {
+                Some(at) => (asides.iter()).any(|files| BlockParent::Block(files[at]) == elsewhere),
+                None => here == elsewhere,
+            };
+            if !same {
+                survey.apart.push(Apart {
+                    name: row(summary, Arrives::Changed, 0, 0).name,
+                    lies: match (here, elsewhere) {
+                        (BlockParent::Detached, _) => Lies::TrashedHere,
+                        (_, BlockParent::Detached) => Lies::TrashedThere,
+                        _ => Lies::Elsewhere,
+                    },
+                });
+            }
+        }
         let brings = match to.brings(from, summary, there).await {
             Ok(None) => continue,
             Ok(Some(brings)) => Ok(brings),
@@ -283,9 +367,9 @@ pub async fn survey<S: ObjectStore>(
             }
             match brings {
                 Ok(brings) => {
-                    let arrives = match mine(to, there).await? {
-                        true => Arrives::Changed,
-                        false => Arrives::Shared { by: there.author },
+                    let arrives = match brings.owner() {
+                        owner if owner == Some(to.account()) => Arrives::Changed,
+                        by => Arrives::Shared { by },
                     };
                     let bytes = summary.size.saturating_sub(there.size);
                     survey.row(row(summary, arrives, 1, bytes));
@@ -305,10 +389,32 @@ pub async fn survey<S: ObjectStore>(
         };
         let known = parent.block().and_then(|parent| counted_in.get(&parent));
         let known = known.copied().filter(|_| lay_in.is_none());
+        let onto = match parent
+            .block()
+            .filter(|_| known.is_none() && lay_in.is_none())
+        {
+            Some(inside) => all_there.get(&inside),
+            None => None,
+        };
+        if let Some(onto) = onto.filter(|onto| !onto.access.can_edit()) {
+            let another = Arrives::Another { of: onto.author };
+            let at = survey.row(row(summary, another, 1, 0));
+            counted_in.insert(block, at);
+            continue;
+        }
+        if let Some(onto) = onto
+            && !owners.contains_key(&onto.id)
+        {
+            owners.insert(onto.id, whose(to, onto).await?);
+        }
+        let owner = onto.map_or(Ok(None), |onto| owners[&onto.id]);
         let stays = |at: usize| matches!(survey.rows[at].arrives, Arrives::Stays(_));
         let (at, brings) = match (brings, known) {
             (_, Some(at)) if stays(at) => (at, None),
             (Err(why), _) => (survey.row(row(summary, Arrives::Stays(why), 0, 0)), None),
+            (Ok(_), None) if let Err(why) = owner => {
+                (survey.row(row(summary, Arrives::Stays(why), 0, 0)), None)
+            }
             (Ok(brings), Some(at)) => (at, Some(brings)),
             (Ok(brings), None) if lay_in.is_some() => {
                 let at = *my_files.get_or_insert_with(|| {
@@ -326,7 +432,10 @@ pub async fn survey<S: ObjectStore>(
                 let arrives = match parent {
                     BlockParent::Root => Arrives::Workspace,
                     BlockParent::Detached => Arrives::Deleted,
-                    BlockParent::Block(inside) => Arrives::Added { inside },
+                    BlockParent::Block(inside) => Arrives::Added {
+                        inside,
+                        by: owner.ok().flatten(),
+                    },
                 };
                 (survey.row(row(summary, arrives, 0, 0)), Some(brings))
             }
@@ -341,16 +450,37 @@ pub async fn survey<S: ObjectStore>(
             }
         }
     }
-    survey.rows.extend(unread(from, &lost));
+    let told: HashSet<Option<Uuid>> = (survey.rows.iter())
+        .filter(|row| matches!(row.arrives, Arrives::Stays(_)))
+        .map(|row| row.block)
+        .collect();
+    let unread = unread(from, &lost).into_iter();
+    (survey.rows).extend(unread.filter(|row| !told.contains(&row.block)));
+    // What the account's own My files and Unfiled say themselves goes nowhere, so nothing of them
+    // may be unread: without it, all in My files is taken as listed.
+    let mut listed = Vec::new();
+    for summary in held.iter().filter(|summary| own.contains(&summary.id)) {
+        let read = async {
+            to.brings(from, summary, None).await?;
+            from.content_references(summary).await
+        };
+        match read.await {
+            Ok(lists) if summary.id == own[0] => listed = lists,
+            Ok(_) => {}
+            Err(error) => {
+                let why = Why::of(error)?;
+                survey.row(row(summary, Arrives::Stays(why), 1, 0));
+                if summary.id == own[0] {
+                    listed.clone_from(&into[0]);
+                }
+            }
+        }
+    }
     if my_files.is_none() {
         return Ok(survey);
     }
     let [filed, loose] = into;
     // In the order My files lists them: one it doesn't is in the trash, and stays there.
-    let listed = match held.iter().find(|summary| summary.id == own[0]) {
-        Some(summary) => from.content_references(summary).await?,
-        None => Vec::new(),
-    };
     let filed: HashSet<Uuid> = filed.into_iter().collect();
     let listed: Vec<Uuid> = (listed.into_iter())
         .filter(|block| filed.contains(block))
@@ -383,14 +513,19 @@ fn unread<S: ObjectStore>(from: &Peer<S>, lost: &[&BlockSummary]) -> Vec<Row> {
             }),
         };
     for (block, _) in from.unsummarized() {
-        stays(block, None, Why::Unread, 1);
+        let why = from.check_reads(block).map_err(Why::of);
+        let why = why.err().and_then(Result::ok).unwrap_or(Why::Unread);
+        stays(block, None, why, 1);
     }
     for summary in lost {
         let inside = summary.parent.and_then(|parent| parent.block());
         stays(inside.unwrap_or(summary.id), None, Why::Unread, 1);
     }
     for unsent in from.unsent() {
-        stays(unsent.block, unsent.name, Why::Unsaved, 1);
+        stays(unsent.block, unsent.name, Why::SetAside, 1);
+    }
+    for (block, name) in from.holding_set_aside() {
+        stays(block, name, Why::SetAside, 1);
     }
     rows
 }
@@ -446,30 +581,42 @@ fn walk(held: &[BlockSummary]) -> Walked<'_> {
     Walked { order, lost }
 }
 
-/// Whether the block `there` tells of is this account's: it made it, or one it lies in, as what lies
-/// in a workspace handed over goes on naming who made it.
-async fn mine<S: ObjectStore>(to: &Peer<S>, there: &BlockSummary) -> Result<bool, ClientError> {
-    let mut seen = HashSet::new();
-    let mut at = there.clone();
-    loop {
-        if at.author == Some(to.account()) {
-            return Ok(true);
-        }
-        let Some(above) = at.parent.and_then(|parent| parent.block()) else {
-            return Ok(false);
-        };
-        if !seen.insert(above) {
-            return Ok(false);
-        }
-        at = match to.summary(above).await {
-            Ok(summary) => summary,
-            Err(ClientError::Refused(
-                ErrorCode::BlockNotFound | ErrorCode::PermissionDenied,
-                _,
-            )) => return Ok(false),
-            Err(error) => return Err(error),
-        };
+/// The account whose the block is that `there` tells of, as its signed logs say, not the server:
+/// none where it is this one's. What goes into it is read by whoever may read it.
+async fn whose<S: ObjectStore>(
+    to: &Peer<S>,
+    there: &BlockSummary,
+) -> Result<Result<Option<Uuid>, Why>, ClientError> {
+    match to.signed_onto(there, there.owner_only).await {
+        Ok(owner) => Ok(Ok(Some(owner).filter(|owner| *owner != to.account()))),
+        Err(error) => Why::of(error).map(Err),
     }
+}
+
+/// Whether the workspace or folder `there` tells of is in the trash.
+async fn deleted<S: ObjectStore>(to: &Peer<S>, there: &BlockSummary) -> Result<bool, ClientError> {
+    match there.parent {
+        Some(BlockParent::Root) => Ok(false),
+        Some(BlockParent::Block(above)) => {
+            let above = to.summary(above).await?;
+            // Unfiled has no content: all in it is there.
+            Ok(above.content_type != UNFILED_TYPE
+                && !(to.content_references(&above).await?).contains(&there.id))
+        }
+        Some(BlockParent::Detached) | None => Ok(true),
+    }
+}
+
+/// What `to` has of `blocks`, by their ids, its keys read.
+async fn known<S: ObjectStore>(
+    to: &Peer<S>,
+    blocks: &[Uuid],
+) -> Result<HashMap<Uuid, BlockSummary>, ClientError> {
+    let known = to.known_summaries(blocks).await?;
+    to.learn(&known).await?;
+    Ok((known.into_iter())
+        .map(|summary| (summary.id, summary))
+        .collect())
 }
 
 fn blank(id: Uuid, block_type: Uuid, name: &str) -> SavedBlock {
@@ -487,14 +634,14 @@ fn blank(id: Uuid, block_type: Uuid, name: &str) -> SavedBlock {
 }
 
 /// Makes the lists of what comes from My files and Unfiled, in the account they go to.
-struct Into<'a, S: ObjectStore> {
+struct Into<'a, S: ObjectStore, M: Lists> {
     to: &'a Peer<S>,
-    modules: &'a mut Modules,
+    modules: &'a mut M,
     /// What `to` has of the blocks compared.
     there: &'a HashMap<Uuid, BlockSummary>,
 }
 
-impl<S: ObjectStore> Into<'_, S> {
+impl<S: ObjectStore, M: Lists> Into<'_, S, M> {
     /// What the account's own My files and Unfiled, `files`, need for `listed` to come into the first,
     /// and `loose` things into the second.
     async fn own(
@@ -526,7 +673,7 @@ impl<S: ObjectStore> Into<'_, S> {
         let mut folders = None;
         if !loose.is_empty() {
             listed.push(folder);
-            let kind = self.modules.claims(&names.unfiled, &[], true).await;
+            let kind = self.modules.folder(&names.unfiled).await;
             let kind = kind.ok_or_else(|| NotAttached::Unlisted("no type is a folder".into()))?;
             let made = blank(folder, kind, &names.unfiled);
             let parent = BlockParent::Block(workspace);
@@ -580,16 +727,9 @@ impl<S: ObjectStore> Into<'_, S> {
                 made: None,
             };
             let content = made.content.take();
-            let listed = self
-                .modules
-                .apply(kind, content, local_client(), change)
-                .await;
-            let listed = listed.map_err(NotAttached::Unlisted)?;
+            let listed = self.modules.list(kind, content, change).await;
             let none = || NotAttached::Unlisted(format!("a block of type {kind} lists no other"));
-            let listed = listed.ok_or_else(none)?;
-            let organization = self.to.organization();
-            let described = self.modules.describe(kind, &listed, organization).await;
-            let described = described.map_err(NotAttached::Unlisted)?;
+            let (listed, described) = listed.map_err(NotAttached::Unlisted)?.ok_or_else(none)?;
             made.content = Some(listed);
             made.references = described.references;
             made.metadata.derived = described.derived;
