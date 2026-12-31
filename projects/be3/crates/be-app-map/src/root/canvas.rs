@@ -265,10 +265,11 @@ fn MapSurface(state: MapState, camera: Camera, children: Child) -> NodeId {
             selected.is_some()
         },
     );
-    let press = beui::styled::Press::new()
-        .on_press(move |press: PointerPress| state.press(camera, press.pos));
+    let press =
+        beui::styled::Press::new().on_press(move |press: PointerPress| state.press(camera, press));
     let gesture = beui::styled::Drag::new()
-        .on_drag(move |press: PointerPress| state.drag(camera, press.pos))
+        .on_drag(move |press: PointerPress| state.drag(camera, press))
+        .on_drag_end(move |end: DragEnd| camera.throw(end))
         .press(press.on_pressed_change(move |active: bool| {
             if !active {
                 state.release();

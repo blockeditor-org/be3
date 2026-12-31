@@ -1,5 +1,3 @@
-use std::cell::Cell;
-
 use be_sdk_beui::beui::CanvasView;
 use be_sdk_beui::beui::canvas::{Camera, Canvas, CanvasItem, Interactive, PanZoom};
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarInset, DockBarSurface};
@@ -222,11 +220,10 @@ fn DetailsPanel(details: Details) -> NodeId {
 
 #[component]
 fn Viewer(camera: Camera, content: NodeRef, shown: Memo<Shown>) -> NodeId {
-    let last = store(Cell::new(Pos2::ZERO));
-    let press = Press::new().on_press(move |press: PointerPress| last.value().set(press.pos));
     let drag = Drag::new()
-        .on_drag(move |press: PointerPress| camera.pan(press.pos - last.value().replace(press.pos)))
-        .press(press);
+        .on_drag(move |press: PointerPress| camera.drag(press))
+        .on_drag_end(move |end: DragEnd| camera.throw(end))
+        .press(Press::new().on_press(move |press: PointerPress| camera.grab(press)));
     view! {
         <Frame @node_ref={&content}>
             <PanZoom camera>
