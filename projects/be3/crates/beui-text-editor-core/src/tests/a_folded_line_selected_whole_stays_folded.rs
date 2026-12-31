@@ -9,7 +9,11 @@ fn a_folded_line_selected_whole_stays_folded() {
     for line in folds {
         tester.set_cursor(tester.pos(line));
         tester.execute(EditorCommand::Collapse);
-        assert!(tester.folded().contains(&content[..line].matches('\n').count()));
+        assert!(
+            tester
+                .folded()
+                .contains(&content[..line].matches('\n').count())
+        );
     }
     let select = |tester: &mut EditorTester, anchor: usize, focus: usize| {
         let (anchor, focus) = (tester.pos(anchor), tester.pos(focus));
