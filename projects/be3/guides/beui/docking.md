@@ -544,15 +544,15 @@ only then built (`Parting::go_on`). A group is a tab holding a dock tree of its 
 tidies itself after every change (a one-tab group becomes the tab). A pinned group is never tidied away and
 admits only its own tabs, one that has a dock of its own joined in its place among them.
 
-What an editor inside drags is a tab of the dock too, once the owner declares which (`DockLiftedTab`,
-by the number it is dragged as): `DockHostLayout::carry_lifted` carries it (`DockDragged::Lifted`,
-`unstyled/landing.rs`), with the places of rows of tabs, its middle on a tab among them, which puts it in
-that tab, of an empty pane's middle and of each pane's outer edge, or each half's of a stacked dock, not held past
-`OUTER_EDGE`, since what lies further in may take it itself. One the dock has moves as any tab, and is
-carried out of its own row (`Reorder` knows its row by the payload). One it has not is asked for
-(`on_open`) and its place stays drawn, with the title and icon it is declared with, until it is declared
-as a tab, and lands there in that change with every document of its tab (`DockState::land`), the pane it would have opened in showing on
-what it did, or until it is declared as neither.
+What an editor inside drags is a tab of the dock too, once the owner declares which (`DockLiftedTab`, by
+the number it is dragged as): `DockHostLayout::carry_lifted` carries it (`DockDragged::Lifted`,
+`unstyled/landing.rs`), with the places of rows of tabs, its middle on a tab among them, which puts it
+in that tab, of an empty pane's middle and of each pane's outer edge, or each half's of a stacked dock,
+not held past `OUTER_EDGE`, since what lies further in may take it itself. One the dock has moves as any
+tab, and is carried out of its own row (`Reorder` knows its row by the payload). One it has not is asked
+for (`on_open`) and its place stays drawn, with the title and icon it is declared with, until it is
+declared as a tab, and lands there in that change with every document of its tab (`DockState::land`),
+the pane it would have opened in showing on what it did, or until it is declared as neither.
 
 A `locked` pane makes an area, which a pane split off it is in too. Locks belong to places, not
 tabs: while an area is locked, what lies in it moves and splits freely inside but cannot leave or

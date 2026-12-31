@@ -228,8 +228,10 @@ struct Carried {
     /// The editor's view it is over and where in it, and the layer showing it, which hears it
     /// (`surface-event.drag`).
     over: Option<(Over, ViewPos2)>,
-    /// Whether it is where `Opens` takes it, over no view then, and what that made of it.
-    opens: Option<DragEnd>,
+    /// Whether it is where `Opens` takes it, over no view then.
+    opens: bool,
+    /// What `Opens` made of it, dropped there and taken.
+    opened: Option<DragEnd>,
     /// Whether it was dropped on what it is over.
     dropped: bool,
 }
@@ -1231,7 +1233,8 @@ impl Embedding {
                 },
                 over: None,
                 dropped: false,
-                opens: None,
+                opens: false,
+                opened: None,
             });
         }
         delivered
@@ -1247,10 +1250,10 @@ impl Embedding {
     pub fn hear_opens(&mut self) {
         let asks = self.carried.as_ref().is_some_and(|carried| {
             matches!(&carried.from, Origin::Editor { start, .. } if start.opens.is_some())
-                && carried.opens.is_none()
+                && !carried.opens
         });
         if asks {
-            self.windows.hear_held();
+            self.windows.hear_carry();
             self.carry();
         }
     }
@@ -1281,7 +1284,7 @@ impl Embedding {
             opens.end(false);
         }
         if let Some(carried) = &mut self.carried {
-            carried.opens = None;
+            carried.opens = false;
         }
     }
 
@@ -1376,10 +1379,11 @@ impl Embedding {
                 self.opens_nowhere();
             } else if let Some(carried) = &mut self.carried {
                 carried.leave();
+                carried.opens = true;
                 let opens = self.opens.as_ref().filter(|_| dropped);
-                let end = opens.map_or(DragEnd::PutDown, |opens| opens.end(true));
-                carried.opens = Some(end);
-                carried.dropped = end != DragEnd::PutDown;
+                let end = opens.map(|opens| opens.end(true));
+                carried.opened = end.filter(|end| *end != DragEnd::PutDown);
+                carried.dropped = carried.opened.is_some();
                 continue;
             }
             let at_view = match blocked {
@@ -1524,7 +1528,6 @@ impl Embedding {
                 ..
             } => (source.instance(), editor, home, answer),
         };
-        let opened = carried.opens.filter(|_| carried.dropped);
         let put = match (&carried.over, answer) {
             (Some((over, _)), None) if self.runs(&over.app) => {
                 self.carried = Some(carried);
@@ -1535,14 +1538,16 @@ impl Embedding {
                 self.in_window(&over.app, over.editor, over.view, put)
                     .unwrap_or(Rect::from_min_size(carried.at, Vec2::ZERO)),
             ),
-            (None, _) if opened.is_some() => Some(Rect::from_min_size(carried.at, Vec2::ZERO)),
+            (None, _) if carried.opened.is_some() => {
+                Some(Rect::from_min_size(carried.at, Vec2::ZERO))
+            }
             _ => None,
         };
         // Let go of before the editor it was dropped on heard of it, it is not dropped there.
         if let Some((over, _)) = &carried.over {
             over.unheard.left();
         }
-        let end = opened.unwrap_or(match put {
+        let end = carried.opened.unwrap_or(match put {
             Some(_) => DragEnd::Taken,
             None => DragEnd::PutDown,
         });
@@ -1608,7 +1613,8 @@ impl Embedding {
                 at: Pos2::ZERO,
                 over: None,
                 dropped: false,
-                opens: None,
+                opens: false,
+                opened: None,
             });
             self.windows.carry_in(window);
         }
@@ -2181,7 +2187,7 @@ impl Embedding {
                     .any(|layer| layer.id == over.layer)
                     && over.app.said(over.editor, |said| said.accepts_drag)
             });
-            taken || carried.opens.is_some() && window.is_none()
+            taken || carried.opens && window.is_none()
         });
         if accepted {
             requests.cursor = CursorIcon::Alias;

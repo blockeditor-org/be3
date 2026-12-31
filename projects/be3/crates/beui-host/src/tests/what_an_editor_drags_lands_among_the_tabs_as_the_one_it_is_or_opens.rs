@@ -189,12 +189,13 @@ fn what_an_editor_drags_lands_among_the_tabs_as_the_one_it_is_or_opens() {
         11,
         &[pos2(whole.right() - 6.0, whole.center().y)]
     ));
-    assert!(host.asks_for_a_tab());
+    assert!(host.asks_for(11));
+    assert!(!host.asks_for(10), "not each that is dragged");
     layout.put_back(part);
     tabs.set(vec![1, 3, 2]);
     lifted.set(Vec::new());
     harness.settle();
-    assert!(!host.asks_for_a_tab());
+    assert!(!host.asks_for(11));
     let (one, three) = (rect(&mut harness, "body.1"), rect(&mut harness, "body.3"));
     let two = rect(&mut harness, "body.2");
     assert!(two.right() < one.left() && one.right() < three.left());

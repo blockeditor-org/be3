@@ -269,11 +269,13 @@ impl StackEditors {
             return;
         };
         // Where it is opened at (a search hit), which its editor is told once it opens.
-        self.reveals.opened(
-            request.block_id,
-            request.at.clone(),
-            be_host_base::host::now(),
-        );
+        if request.lifted.is_none() {
+            self.reveals.opened(
+                request.block_id,
+                request.at.clone(),
+                be_host_base::host::now(),
+            );
+        }
         if let Some(app) = self.served.get_mut(&instance) {
             let show = be_sdk_api::blocks::ShowBlock {
                 open: request,

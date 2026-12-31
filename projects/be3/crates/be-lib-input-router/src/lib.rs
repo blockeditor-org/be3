@@ -1039,6 +1039,14 @@ impl<T: Copy + Eq + Debug> Router<T> {
             from: Some(from),
             over: None,
         });
+        out.extend(self.hear_carry(test));
+        out
+    }
+
+    /// The surface under what is carried hears it over it, once more where nothing moved: it may
+    /// take it only now.
+    pub fn hear_carry<H: HitTest<Target = T>>(&mut self, test: &H) -> Vec<Routed<T>> {
+        let mut out = Vec::new();
         if let Some(at) = self.carried_at() {
             self.carry_over(test, at, &mut out);
         }
@@ -1056,9 +1064,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 from: None,
                 over: None,
             });
-            if let Some(at) = self.pointer {
-                self.carry_over(test, at, &mut out);
-            }
+            out.extend(self.hear_carry(test));
         }
         out
     }
