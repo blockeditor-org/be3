@@ -48,14 +48,14 @@ fn drag(host: &mut HostTest, grip: &str) {
     );
 }
 
-/// Types into the files' filter of the window by `grip`, which takes the keys: the filter in
+/// Types into the search of the window by `grip`, which takes the keys: the button that opens it in
 /// that window is the one nearest below its grip, within its left edge.
 fn type_into(host: &mut HostTest, grip: &str) {
     let grip = host.place(grip);
     let tree = host.tree();
-    let filter = tree
+    let search = tree
         .lines()
-        .filter(|line| line.contains("#file-tree.filter"))
+        .filter(|line| line.contains("#file-tree.search"))
         .filter_map(|line| {
             let (_, at) = line.split_once(" at ")?;
             let (at, _) = at.split_once(" size ")?;
@@ -65,10 +65,13 @@ fn type_into(host: &mut HostTest, grip: &str) {
         // Below its grip and within its left edge, not another window's under it.
         .filter(|(x, y)| *y > grip.1 && *x >= grip.0)
         .min_by(|left, right| left.1.total_cmp(&right.1))
-        .expect("the window shows the files' filter below its grip");
-    host.click(&format!("{},{}", filter.0 + 10.0, filter.1 + 10.0));
+        .expect("the window shows the files' search below its grip");
+    host.click(&format!("{},{}", search.0 + 10.0, search.1 + 10.0));
+    host.wait("#picker.page");
     host.type_text("zebra");
     host.wait("zebra");
+    host.key("Escape");
+    host.gone("#picker.page");
 }
 
 /// Drags the window by `grip` with a finger by (40, -30) points: its grip moves by as much, and

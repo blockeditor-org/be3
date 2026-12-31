@@ -3,8 +3,8 @@ use super::*;
 /// More frames than a document takes to be there under its bar, bare, once it is opened.
 const FRAMES: usize = 12;
 
-/// What the bar of the files has beside its menu.
-const FILES_NEW: &str = "#dock.pin.child.file-tree.new";
+/// What the files have below them.
+const FILES_NEW: &str = "#file-tree.new";
 
 /// An app that opens a document paints before it has the document's content, and says what the
 /// document has (its menu, its tools) only with it. Its page is covered until then: in no frame does

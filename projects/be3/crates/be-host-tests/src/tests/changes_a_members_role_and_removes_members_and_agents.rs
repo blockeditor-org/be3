@@ -93,7 +93,7 @@ fn changes_a_members_role_and_removes_members_and_agents() {
     host.type_text(&code);
     host.click("Button \"Approve\"");
     host.gone("Add a device");
-    phone.wait("#file-tree.filter");
+    phone.wait("#file-tree.search");
     phone.close();
     host.close();
 }

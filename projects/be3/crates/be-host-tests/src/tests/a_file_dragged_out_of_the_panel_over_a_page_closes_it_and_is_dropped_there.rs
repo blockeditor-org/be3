@@ -4,7 +4,7 @@ use super::*;
 fn in_the_panel(host: &mut HostTest, name: &str) -> (f32, f32) {
     let tree = host.tree();
     let row = format!("TreeItem \"{name}\"");
-    let panel = tree.split_once("#file-tree.tools").map(|(_, panel)| panel);
+    let panel = tree.split_once("#file-tree.host-menu").map(|(_, panel)| panel);
     let line = panel.and_then(|panel| panel.lines().find(|line| line.contains(&row)));
     let at = line.and_then(|line| line.split_once(" at ")?.1.split_once(' '));
     let at = at.and_then(|(at, _)| at.split_once(','));
@@ -17,7 +17,7 @@ fn in_the_panel(host: &mut HostTest, name: &str) -> (f32, f32) {
 fn carries_out(host: &mut HostTest, finger: bool, name: &str, to: (f32, f32)) {
     host.click("#dock.editors.beside");
     host.wait("#dock.over");
-    host.wait("#file-tree.tools.menu");
+    host.wait("#file-tree.host-menu");
     host.pause(600);
     let (x, y) = in_the_panel(host, name);
     let does = |host: &mut HostTest, what: &str, x: f32, y: f32| {
@@ -59,7 +59,7 @@ fn a_file_dragged_out_of_the_panel_over_a_page_closes_it_and_is_dropped_there() 
             adds(&mut host, "My files", name);
         }
         host.click("Tab \"My files\"");
-        host.wait("SearchInput \"Search My files\"");
+        host.wait("Button \"New in My files\"");
         glide(&mut host);
         if finger {
             host.become_a_phone("820x720");

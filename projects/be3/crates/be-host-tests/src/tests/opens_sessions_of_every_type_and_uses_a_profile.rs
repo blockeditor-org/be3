@@ -38,14 +38,14 @@ fn opens_sessions_of_every_type_and_uses_a_profile() {
 
     host.click("Button \"New Workspace UI session\"");
     host.gone("#sessions.keep");
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
     files_does(&mut host, "host-menu");
     host.click("#host.menu.switch-session");
     host.wait("Button \"Session 2 (last used)\"");
     let before = unmarked(&mut host, "session", "(last used)");
     host.click(&before);
     host.gone("#sessions.keep");
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
 
     // A desktop session, which this host's apps do not show: every type lists it too.
     files_does(&mut host, "host-menu");
@@ -64,6 +64,6 @@ fn opens_sessions_of_every_type_and_uses_a_profile() {
     host.wait("Button \"Session 3 (Desktop, last used)\"");
     host.click("Button \"Session 2 (Workspace UI)\"");
     host.gone("#sessions.keep");
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
     host.close();
 }

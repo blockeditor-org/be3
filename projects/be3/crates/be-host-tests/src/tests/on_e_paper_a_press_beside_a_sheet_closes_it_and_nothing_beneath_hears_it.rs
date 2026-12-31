@@ -11,12 +11,12 @@ fn on_e_paper_a_press_beside_a_sheet_closes_it_and_nothing_beneath_hears_it() {
     let menu = row_menu(&mut host, "My files");
     tap(&mut host, &menu);
     host.wait("#file-tree.section.add");
-    tap(&mut host, "#file-tree.tools.menu");
+    tap(&mut host, "#file-tree.host-menu");
     host.gone("#file-tree.section.add");
     host.run(&["settle"]);
     let tree = host.tree();
     assert!(
-        !tree.contains("#file-tree.tools.menu."),
+        !tree.contains("#host.menu.settings"),
         "the button beneath the press opened its menu\n{tree}"
     );
     host.close();
