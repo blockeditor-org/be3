@@ -1019,7 +1019,7 @@ impl Docks {
             let bands = hosted.is_none_or(|hosted| hosted.mode != DockMode::Stacked);
             let stays = |bar: &DockBar| {
                 let banded =
-                    bands && matches!(self.last(instance, bar), DockBarPlacement::Beside(_));
+                    bands && matches!(self.lands(instance, bar), DockBarPlacement::Beside(_));
                 banded && !inner.bars.iter().any(|taking| taking.key == bar.key)
             };
             declaration.splice_bars(host, child, &prefix, &inner, stays);
@@ -1052,11 +1052,14 @@ impl Docks {
             .clone()
     }
 
-    /// Where `instance`'s own bar `bar` comes to lie as the root takes it in: where it last was. One
-    /// that takes its placer's frame lies where the placer's of the same key was, or else over the
+    /// Where `instance`'s own bar `bar` lies, or comes to lie as the root takes it in: where it last
+    /// was. One that yet has to show and takes its placer's frame lies where the placer's of the same key was, or else over the
     /// page: a band of its own would move what the placer shows, in the middle of the press that
     /// took the frame. The placer's own bands stay beside it for the same reason.
     fn lands(&self, instance: EditorInstanceId, bar: &DockBar) -> DockBarPlacement {
+        if self.shown_bars.contains(&(instance, bar.tab.tab)) {
+            return self.last(instance, bar);
+        }
         let placer = self.placer_of(instance).filter(|(placer, child, _)| {
             let of = self.frame_record(*placer);
             of.is_some_and(|(of, _)| of == *child)
@@ -1066,7 +1069,7 @@ impl Docks {
         };
         let mut bars = (self.declared.get(&placer).into_iter()).flat_map(|placer| &placer.bars);
         if let Some(same) = bars.find(|held| held.tab.is_own() && held.key == bar.key) {
-            return self.last(placer, same);
+            return self.lands(placer, same);
         }
         match self.last(instance, bar) {
             DockBarPlacement::Beside(at) => DockBarPlacement::Over(at),

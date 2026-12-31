@@ -8,7 +8,7 @@ use beui_view::types::icons::Glyph;
 use crate::back_slide::BackSlide;
 use crate::button::ButtonFace;
 use crate::list::{Grid, List};
-use crate::material::{PanelFace, unavailable, within_panel};
+use crate::material::{PanelFace, row_ink, within_panel};
 use crate::row::RowMark;
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
@@ -354,27 +354,13 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
     } = handle;
     let shortcut = shortcut.memo();
     let disabled = disabled.memo();
-    let danger = danger.memo();
-    // What only says something is to be read, not an action that can't be done now.
-    let (plain, strength) = match kind {
-        MenuRowKind::Note => (create_memo(|| TextColor::Muted), create_memo(|| 1.0)),
-        _ => unavailable(disabled),
-    };
-    let color = create_memo(move || match (disabled.get(), danger.get()) {
-        (false, true) => TextColor::Danger,
-        _ => plain.get(),
-    });
-    let icon_color = create_memo(move || match (disabled.get(), danger.get(), mark.get()) {
-        (true, ..) => TextColor::Muted,
-        (false, true, _) => TextColor::Danger,
-        (false, false, MenuMark::Checked) => TextColor::Accent,
+    let (danger, color, strength) = row_ink(kind == MenuRowKind::Note, disabled, danger);
+    let icon_color = create_memo(move || match (danger.get(), mark.get()) {
+        (true, _) => TextColor::Danger,
+        (false, MenuMark::Checked) => TextColor::Accent,
         _ => glyph_color
             .get()
             .map_or(TextColor::Muted, TextColor::Custom),
-    });
-    let tick_color = create_memo(move || match disabled.get() {
-        true => TextColor::Muted,
-        false => TextColor::Accent,
     });
     let has_glyph = create_memo(move || mark.get() != MenuMark::None);
     let mark_width = use_icon_size(TextSize::Base);
@@ -397,7 +383,6 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                 height
                 align={Align2::new(Align::Stretch, Align::Center)}
                 padding={Padding::symmetric(PADDING_HORIZONTAL, MENU_ROW_ENDS)}
-                opacity={strength}
             >
                 <List
                     direction=Direction::Horizontal
@@ -410,14 +395,16 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                     </Show>
                     <Show value={has_glyph}>
                         <Frame width={mark_width} align=Align2::CENTER>
-                            <RowMark chosen glyph color={icon_color} disabled />
+                            <RowMark chosen glyph color={icon_color} strength />
                         </Frame>
                     </Show>
                     <ListItem grow=1.0>
                         <List spacing=Space::Xs2>
-                            <Text color align=TextAlign::Start overflow=Overflow::Ellipsis>
-                                {label}
-                            </Text>
+                            <Frame opacity={strength}>
+                                <Text color align=TextAlign::Start overflow=Overflow::Ellipsis>
+                                    {label}
+                                </Text>
+                            </Frame>
                             <Show value={move || !detail.with(String::is_empty)}>
                                 <Text
                                     size=TextSize::Sm
@@ -442,8 +429,8 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                             <RowMark
                                 chosen=radio
                                 glyph={Some(ICON_CHECK)}
-                                color=tick_color
-                                disabled
+                                color=TextColor::Accent
+                                strength
                             />
                         </Frame>
                     </Show>
@@ -579,18 +566,14 @@ fn MenuTileFace(handle: MenuRowHandle, padding: Space) -> NodeId {
     } = handle;
     let disabled = disabled.memo();
     let ticked = create_memo(move || checked.get() == Some(true));
-    let color = create_memo(move || match (disabled.get(), ticked.get()) {
-        (true, _) => TextColor::Muted,
-        (false, true) => TextColor::Accent,
-        (false, false) => TextColor::Default,
-    });
-    let icon_color = create_memo(move || match (disabled.get(), ticked.get()) {
-        (true, _) => TextColor::Muted,
-        (false, true) => TextColor::Accent,
-        (false, false) => glyph_color
-            .get()
-            .map_or(TextColor::Default, TextColor::Custom),
-    });
+    let (_, plain, strength) = row_ink(false, disabled, Prop::Static(false));
+    let own = move |color: TextColor| match ticked.get() {
+        true => TextColor::Accent,
+        false => color,
+    };
+    let color = create_memo(move || own(plain.get()));
+    let icon_color =
+        create_memo(move || own(glyph_color.get().map_or(plain.get(), TextColor::Custom)));
     let fill_color = create_memo(move || highlight(highlighted.get()));
     let border = create_memo(move || ticked.get().then_some(Border::new(ColorRole::Accent)));
     view! {
@@ -602,14 +585,21 @@ fn MenuTileFace(handle: MenuRowHandle, padding: Space) -> NodeId {
             align={Align2::new(Align::Stretch, Align::Center)}
             padding={Padding::symmetric(TILE_PADDING, padding)}
         >
-            <List align=Align::Center spacing=TILE_SPACING>
-                <Text size=TextSize::Xl align=TextAlign::Center>
-                    <Icon glyph={glyph} color={icon_color} />
-                </Text>
-                <Text size=TextSize::Sm color align=TextAlign::Center overflow=Overflow::Ellipsis>
-                    {label}
-                </Text>
-            </List>
+            <Frame opacity={strength}>
+                <List align=Align::Center spacing=TILE_SPACING>
+                    <Text size=TextSize::Xl align=TextAlign::Center>
+                        <Icon glyph={glyph} color={icon_color} />
+                    </Text>
+                    <Text
+                        size=TextSize::Sm
+                        color
+                        align=TextAlign::Center
+                        overflow=Overflow::Ellipsis
+                    >
+                        {label}
+                    </Text>
+                </List>
+            </Frame>
         </Frame>
     }
 }

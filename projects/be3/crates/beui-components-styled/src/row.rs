@@ -11,7 +11,7 @@ use beui_view::types::icons::{Glyph, ICON_CHECK, ICON_CHEVRON_RIGHT};
 use beui_view::types::{Overflow, TextAlign};
 
 use crate::list::List;
-use crate::material::unavailable;
+use crate::material::row_ink;
 use crate::search_list::highlight;
 use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::reactive::*;
@@ -148,24 +148,15 @@ pub(crate) fn RowFace(
 ) -> NodeId {
     let size = size.memo();
     let disabled = disabled.memo();
-    let danger = danger.memo();
-    let fill = create_memo(move || match active.get() {
+    let fill = create_memo(move || match active.get() && !disabled.get() {
         true => ColorRole::State(StateShade::Pressed),
         false => highlight(hovered.get()),
     });
     let focused = focused.memo();
-    let (plain, strength) = match note {
-        true => (create_memo(|| TextColor::Muted), create_memo(|| 1.0)),
-        false => unavailable(disabled),
-    };
-    let text_color = create_memo(move || match (disabled.get(), danger.get()) {
-        (false, true) => TextColor::Danger,
-        _ => plain.get(),
-    });
-    let icon_color = create_memo(move || match (disabled.get(), danger.get()) {
-        (true, _) => TextColor::Muted,
-        (false, true) => TextColor::Danger,
-        _ => glyph_color.get().unwrap_or(TextColor::Muted),
+    let (danger, color, strength) = row_ink(note, disabled, danger);
+    let icon_color = create_memo(move || match danger.get() {
+        true => TextColor::Danger,
+        false => glyph_color.get().unwrap_or(TextColor::Muted),
     });
     let glyph = glyph.memo();
     let image = image.memo();
@@ -174,10 +165,7 @@ pub(crate) fn RowFace(
     let shortcut = shortcut.memo();
     let trailing = trailing.memo();
     let trailing_glyph = create_memo(move || trailing.get().glyph());
-    let trailing_color = create_memo(move || match disabled.get() {
-        true => TextColor::Muted,
-        false => trailing.get().color(),
-    });
+    let trailing_color = create_memo(move || trailing.get().color());
     let side = RowSize::leading(size);
     let height = create_memo(move || size.get().height());
     let padding = create_memo(move || size.get().padding());
@@ -185,13 +173,11 @@ pub(crate) fn RowFace(
     let fill: Prop<ColorRole> = fill.into_prop();
     if let Some(children) = children {
         return view! {
-            <Frame height fill={fill} radius=Radius::Md focus={focused} padding opacity={strength}>
-                {children}
-            </Frame>
+            <Frame height fill={fill} radius=Radius::Md focus={focused} padding>{children}</Frame>
         };
     }
     view! {
-        <Frame height fill radius=Radius::Md focus={focused} padding opacity={strength}>
+        <Frame height fill radius=Radius::Md focus={focused} padding>
             <List direction=Direction::Horizontal align=Align::Center spacing>
                 <MenuTreeLead depth expanded toggle indent=TREE_INDENT chevron=TREE_CHEVRON />
                 <Show value={move || !lead.with(String::is_empty)}>
@@ -205,10 +191,10 @@ pub(crate) fn RowFace(
                             <Show
                                 value={pictured}
                                 fallback={move || view! {
-                                    <RowMark chosen glyph color={icon_color} disabled />
+                                    <RowMark chosen glyph color={icon_color} strength />
                                 }}
                             >
-                                <Frame width={side} height={side}>
+                                <Frame width={side} height={side} opacity={strength}>
                                     <Picture image />
                                 </Frame>
                             </Show>
@@ -217,7 +203,7 @@ pub(crate) fn RowFace(
                 </Show>
                 <ListItem grow=1.0>
                     <Frame>
-                        <RowLabel size label detail color={text_color} />
+                        <RowLabel size label detail color strength />
                     </Frame>
                 </ListItem>
                 <Show value={move || !shortcut.with(String::is_empty)}>
@@ -230,7 +216,7 @@ pub(crate) fn RowFace(
                         chosen={move || trailing.get() == RowTrailing::Chosen}
                         glyph={trailing_glyph}
                         color={trailing_color}
-                        disabled
+                        strength
                     />
                 </Show>
             </List>
@@ -238,25 +224,27 @@ pub(crate) fn RowFace(
     }
 }
 
-/// A row's glyph, or the mark of the one `chosen` of several.
+/// A row's glyph, or the mark of the one `chosen` of several, drawn as strongly as the row's label.
 #[component]
 pub(crate) fn RowMark(
     chosen: Prop<bool>,
     glyph: Prop<Option<Glyph>>,
     color: Prop<TextColor>,
-    disabled: Prop<bool>,
+    strength: Memo<f32>,
 ) -> NodeId {
     view! {
-        <Show
-            value={chosen}
-            fallback={move || view! {
-                <Text color align=TextAlign::Center>
-                    <Icon glyph={glyph} />
-                </Text>
-            }}
-        >
-            <RadioMark checked=true disabled />
-        </Show>
+        <Frame opacity={strength}>
+            <Show
+                value={chosen}
+                fallback={move || view! {
+                    <Text color align=TextAlign::Center>
+                        <Icon glyph={glyph} />
+                    </Text>
+                }}
+            >
+                <RadioMark checked=true />
+            </Show>
+        </Frame>
     }
 }
 
@@ -266,6 +254,9 @@ pub(crate) fn RowLabel(
     label: Prop<String>,
     detail: Prop<String>,
     color: Memo<TextColor>,
+    /// How strongly `label` is drawn.
+    #[prop(default = 1.0)]
+    strength: Prop<f32>,
 ) -> NodeId {
     let detail = detail.memo();
     let overflow = create_memo(move || match size.get() {
@@ -274,7 +265,9 @@ pub(crate) fn RowLabel(
     });
     view! {
         <List justify=Justify::Center spacing=LABEL_SPACING>
-            <Text color align=TextAlign::Start overflow=Overflow::Ellipsis>{label}</Text>
+            <Frame opacity={strength}>
+                <Text color align=TextAlign::Start overflow=Overflow::Ellipsis>{label}</Text>
+            </Frame>
             <Show value={move || !detail.with(String::is_empty)}>
                 <Text style=TextStyle::CAPTION align=TextAlign::Start overflow={overflow}>
                     {detail}

@@ -614,8 +614,9 @@ bars are empty and show nowhere. `held`: a child of it draws them instead, for
 as long as it has the frame; the instance draws its content alone, and keeps its
 bars declared with what is in them, so they are back in the frame the child
 leaves, however late the instance answers. Whoever draws an instance's dock
-hides its held bars: the host where the dock has joined the root's
-(`dock-message`), and the instance itself where it hasn't.
+hides its held bars: the instance itself where the dock hasn't joined the
+root's (`dock-message`), all of them, and the host where it has, those that lie
+over the page. Its bands stay there, as the page would move without them.
 An instance told it owns the chrome and given no content rectangle fills its
 own content band, which is what a tab of its own means.
 
@@ -792,12 +793,13 @@ view counts for nothing). A child placed in a dock tab's body with
 else, such as a card on a canvas, draws its dock itself. A main view that is
 not docked still declares its dock, and a child that takes over the frame of
 a docked instance's tab keeps its stage there, drawn over that tab's content,
-while its bars join that tab's pane in place of the instance's own bars,
-which the root stops showing until the child lets the frame go
-(`DockDeclaration::splice_bars`); the host says so with a `hosted` of only its
+while its bars join that tab's pane, over the page. Of the instance's own bars
+the root goes on showing those in a band, but for one whose key a bar of the
+child's has, which takes its place, and the rest are back as the child lets the
+frame go (`DockDeclaration::splice_bars`; a phone's dock has no bands); the host says so with a `hosted` of only its
 bars (`DockHosted::frame_child`), and the child draws its bars itself again
 when that turns `none`. A child of such a child that takes its frame over
-replaces its bars the same way. A docked editor's
+takes the place of its bars the same way. A docked editor's
 tab view's menu is its frame menu, or the menu of the child that took its
 frame over, after the tab's own items; the menu a placer reads as
 `child-status.frame` is the state of the view holding the child's content. A root showing a joined group of one bare pane in place of the tab
