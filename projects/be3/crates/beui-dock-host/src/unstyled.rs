@@ -602,7 +602,7 @@ struct State {
     names: Memo<Vec<String>>,
     works: Signal<HashMap<usize, Rect>>,
     /// The trees with no room for a pane beside the others.
-    cramped: Signal<HashSet<Tree>>,
+    cramped: Signal<beside::Cramped>,
     /// How wide a tree has that room from.
     beside_from: f32,
     over: RenderFn<NodeId, NodeId>,
@@ -701,13 +701,12 @@ impl DockTabDriver for State {
     }
 
     fn focused(&self, tab: TabId) -> bool {
-        let focused_tab = || self.state.with(|state| state.focused_tab() == Some(tab));
         if !self.panels.is_alive() {
-            return focused_tab();
+            return self.state.with(|state| state.focused_tab() == Some(tab));
         }
         match self.dialog_focus.get() {
             Some(dialog) => dialog == tab,
-            None => focused_tab(),
+            None => self.state.with(|state| self.focused_tab(state)) == Some(tab),
         }
     }
 
@@ -1790,7 +1789,7 @@ impl State {
         let mode = self.mode.get();
         self.state.with(|state| match mode {
             DockMode::Stacked => state.back(),
-            DockMode::Compact | DockMode::Tiled => state.back_from(state.focused_tab()?, mode),
+            DockMode::Compact | DockMode::Tiled => state.back_from(self.focused_tab(state)?, mode),
         })
     }
 
@@ -2113,15 +2112,14 @@ impl State {
             return;
         }
         let leaf = self.state.with_untracked(|state| {
-            state
-                .focused_leaf()
+            self.focused_leaf(state)
                 .filter(|leaf| state.surface_of(*leaf) == Some(surface))
                 .or_else(|| state.leaves(surface).first().copied())
         });
         let Some(leaf) = leaf else {
             return;
         };
-        if self.state.with_untracked(|state| state.focused_leaf()) != Some(leaf) {
+        if self.state.with_untracked(|state| self.focused_leaf(state)) != Some(leaf) {
             self.edit(|state| state.focus(leaf));
         }
         if let Some(tab) = self.state.with_untracked(|state| state.active_tab(leaf)) {
@@ -2152,7 +2150,8 @@ impl State {
 
     fn cycle(&self, backwards: bool) {
         let state = self.state.get_untracked();
-        let Some(leaf) = state.focused_leaf().map(|leaf| state.standing_leaf(leaf)) else {
+        let focused = untrack(|| self.focused_leaf(&state));
+        let Some(leaf) = focused.map(|leaf| state.standing_leaf(leaf)) else {
             return;
         };
         let count = state.entries(leaf).len();
@@ -2203,7 +2202,7 @@ impl State {
     /// document, as Next tab walks the documents.
     fn shown_entry(&self) -> Option<(LeafId, Entry)> {
         self.state.with(|state| {
-            let leaf = state.standing_leaf(state.focused_leaf()?);
+            let leaf = state.standing_leaf(self.focused_leaf(state)?);
             Some((leaf, state.active_entry(leaf)?))
         })
     }
@@ -2625,7 +2624,7 @@ pub(crate) struct DockConfig {
     pub(crate) area: Signal<Rect>,
     pub(crate) displays: Signal<Vec<DockDisplay>>,
     pub(crate) works: Signal<HashMap<usize, Rect>>,
-    pub(crate) cramped: Signal<HashSet<Tree>>,
+    pub(crate) cramped: Signal<beside::Cramped>,
     pub(crate) areas: Memo<Vec<DockArea>>,
     pub(crate) holding_page: Signal<bool>,
     pub(crate) left_behind: Signal<Vec<TabId>>,

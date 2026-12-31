@@ -2,7 +2,7 @@
 //! show beside one another it stands beside them, and where one tab shows at a time it is the page
 //! at the bottom of that tab.
 
-use super::{DockState, DockStep, Entry, LeafId, TabId, Tree};
+use super::{DockState, DockStep, Entry, Leaf, LeafId, TabId, Tree};
 
 impl DockState {
     /// The pane of `tree` that stands beside its others.
@@ -16,14 +16,22 @@ impl DockState {
             .is_some_and(|leaf| leaf.first_page_of.is_some())
     }
 
-    /// The first page of the tab `tab` lies in, and that tab.
-    fn first_page(&self, tab: TabId) -> Option<(TabId, TabId)> {
-        let mut leaves = self.roots().flat_map(|root| {
+    fn every_pane(&self) -> impl Iterator<Item = &Leaf> {
+        self.roots().flat_map(|root| {
             let mut leaves = Vec::new();
             root.walk(&mut leaves);
             leaves
-        });
-        leaves.find_map(|leaf| {
+        })
+    }
+
+    /// Whether a pane stands beside the others with the first page of `tab`.
+    pub(super) fn has_first_page(&self, tab: TabId) -> bool {
+        self.every_pane().any(|leaf| leaf.first_page_of == Some(tab))
+    }
+
+    /// The first page of the tab `tab` lies in, and that tab.
+    fn first_page(&self, tab: TabId) -> Option<(TabId, TabId)> {
+        self.every_pane().find_map(|leaf| {
             let of = leaf.first_page_of?;
             let lies = self.pages_of(tab).contains(&of)
                 || self.bottom_page(tab) == Some(self.entry_of(of));

@@ -422,7 +422,8 @@ pub struct Fields {
     pub(crate) said: Rc<RefCell<EditorState>>,
     /// Whether it is a picker showing a card (`view-size.card`).
     pub(crate) card: Cell<bool>,
-    /// Another app asked something of it since `take_asked_by_another_app`.
+    /// Another app asked something of it, or has another menu for it to show, since
+    /// `take_asked_by_another_app`.
     pub(crate) asked_by_another_app: Cell<bool>,
     /// The last id given a gesture of this editor's (`LiveContent::begin_gesture`), unique
     /// across the blocks it edits.
@@ -1488,11 +1489,19 @@ impl Host {
 
     pub(crate) fn set_child_statuses(&self, statuses: Vec<ChildStatus>) {
         let mut current = self.child_statuses.borrow_mut();
+        let mut menus = false;
         for status in statuses {
+            let held = current.get(&status.child).map(|held| &held.frame);
+            menus |= *held.unwrap_or(&ViewState::default()) != status.frame;
             current.insert(status.child, status);
         }
         drop(current);
-        self.changed();
+        match menus {
+            // Shown where this editor puts its children's menus, in the frame that shows what the
+            // child drew.
+            true => self.asked_by_another_app(),
+            false => self.changed(),
+        }
     }
 
     pub(crate) fn retain_child_statuses(&self, live: &HashSet<ChildId>) {

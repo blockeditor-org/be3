@@ -154,7 +154,7 @@ pub struct DockHostLayout {
     /// What the bars leave of each further display, by its place among them; the first's is `area`.
     pub(super) works: Signal<HashMap<usize, Rect>>,
     /// The trees with no room for a pane beside the others.
-    cramped: Signal<HashSet<super::Tree>>,
+    cramped: Signal<super::beside::Cramped>,
     holding_page: Signal<bool>,
     /// The pages gone back from that lay over a tab as it was closed: they went with it, though
     /// their owner has yet to close them.
@@ -212,7 +212,7 @@ impl DockHostLayout {
             opening: create_signal(Vec::new()),
             displays: create_signal(Vec::new()),
             works: create_signal(HashMap::default()),
-            cramped: create_signal(HashSet::default()),
+            cramped: create_signal(HashMap::default()),
             holding_page: create_signal(false),
             left_behind: create_signal(Vec::new()),
             lingering: create_signal(Vec::new()),
@@ -517,7 +517,8 @@ impl DockHostLayout {
             }
             DockHosted {
                 tabs: state.all_tabs(),
-                focused: state.focused_or_host(),
+                focused: super::beside::focused_instead(state, &cramped)
+                    .or_else(|| state.focused_or_host()),
                 shown: state.stacked_tab(),
                 visible,
                 fullscreen: state.fullscreen(),
