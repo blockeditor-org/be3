@@ -11,6 +11,7 @@ fn a_batch_is_made_again_when_main_moved() {
     let said = world.ok("orchestrator", &["run"]);
     assert!(said.contains("main moved"), "{said}");
     assert_eq!(world.state().batch.unwrap().number, 2);
+    assert_eq!(woken(&world, "session_o"), 0);
     world.passes();
     world.ok("orchestrator", &["run"]);
     assert_eq!(world.on_main("by-hand"), "x");

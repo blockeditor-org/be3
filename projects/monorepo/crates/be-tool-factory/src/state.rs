@@ -8,7 +8,7 @@ use crate::Result;
 
 /// The state's format. A checkout refuses a state of another version, so change it with any
 /// change an older `factory` would misread or drop.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// The member that plans, decides and lands.
 pub const ORCHESTRATOR: &str = "orchestrator";
@@ -28,6 +28,8 @@ pub struct State {
     pub version: u32,
     pub next_task: u64,
     pub next_batch: u64,
+    /// The pull request the orchestrator is subscribed to, where CI says that it is done.
+    pub inbox: Option<u64>,
     pub members: BTreeMap<String, Member>,
     /// The open tasks, most urgent first.
     pub tasks: Vec<Task>,
@@ -42,6 +44,7 @@ impl Default for State {
             version: VERSION,
             next_task: 1,
             next_batch: 1,
+            inbox: None,
             members: BTreeMap::new(),
             tasks: Vec::new(),
             batch: None,
@@ -55,8 +58,6 @@ impl Default for State {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Member {
     pub session: String,
-    /// The pull request it is subscribed to, where a comment wakes it.
-    pub inbox: u64,
     /// It ended its turn with nothing to do, and is to be woken when there is something.
     pub waiting: bool,
 }
