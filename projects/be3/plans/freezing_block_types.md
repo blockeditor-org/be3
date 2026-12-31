@@ -40,7 +40,6 @@ Freezing a root freezes all it holds, so they are more than their names say:
    projects/be3/plans/sheets_in_the_canvas.md (a table on a canvas).
 
    Before it, a change of its own, **an embed is stored as a picture**.
-   Depends on: step 2 of projects/be3/plans/simpler_subeditors.md (embeds are previews).
    - `CanvasShape::Block` is the one shape of an embed: `Editor` and `Image` go, and so does `Entity::scale`.
      It turns, fades and is resized as a picture is.
    - `area` is the box of the picture alone. What is drawn around it lies outside and is not stored.

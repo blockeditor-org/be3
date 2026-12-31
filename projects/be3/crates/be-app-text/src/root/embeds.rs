@@ -1,12 +1,15 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::be_block_model::Sequence;
 use be_sdk_beui::be_block_content::block_url::{block_url, block_urls_in};
 use be_sdk_beui::be_sdk_ui::{BlockLabel, Reach};
 use be_sdk_beui::{LiveExt, label_glyph};
+use be_type_image::ImageContent;
 use beui::reactive::Get;
-use beui::styled::TextWidget;
+use beui::styled::{TextWidget, WidgetPlace};
+use beui::{Thumbhash, Vec2};
 use beui_text_editor_core::TextLanguage;
 use uuid::Uuid;
 
@@ -20,9 +23,26 @@ pub(crate) struct ResolvedEmbed {
     pub label: String,
     pub icon: Option<be_sdk_beui::beui::icons::Glyph>,
     pub automatic: bool,
-    pub large: bool,
+    pub form: EmbedForm,
     pub available: bool,
     pub deleted: bool,
+    /// What a picture looks like until it is drawn, which says its size too.
+    pub thumbhash: Option<Thumbhash>,
+}
+
+/// How a block a text names is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EmbedForm {
+    /// Among the words.
+    Link,
+    /// The text's blocks are not known yet, so nothing in its place.
+    Waiting,
+    /// A picture alone, in place of its line.
+    Picture,
+    /// Any other block, under its name, below its line.
+    Card,
+    /// Why nothing is shown, in place of its line.
+    Missing(&'static str),
 }
 
 impl ResolvedEmbed {
@@ -33,8 +53,20 @@ impl ResolvedEmbed {
             icon: self.icon,
             italic: self.automatic,
             broken: !self.available,
-            block: self.large,
+            place: match self.form {
+                EmbedForm::Link => WidgetPlace::Inline,
+                EmbedForm::Card => WidgetPlace::Below,
+                EmbedForm::Waiting | EmbedForm::Picture | EmbedForm::Missing(_) => {
+                    WidgetPlace::Instead
+                }
+            },
         }
+    }
+
+    /// How large a picture is, as its block says.
+    pub fn size(&self) -> Option<Vec2> {
+        let thumbhash = self.thumbhash.as_ref()?;
+        Some(Vec2::new(thumbhash.width as f32, thumbhash.height as f32))
     }
 }
 
@@ -51,11 +83,13 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
         .inner()
         .document
         .with_text(|text| parse_embeds(text, state.organization_id, markdown));
-    let references = state.inner().dependencies.get().unwrap_or_default();
+    let references = state.inner().dependencies.get();
+    let waiting = references.is_err();
+    let references = references.unwrap_or_default();
     let types = state.editor.block_types().get();
     let referenced = references
         .iter()
-        .map(|reference| (reference.id, reference.label(types.as_ref())))
+        .map(|reference| (reference.id, reference))
         .collect::<HashMap<_, _>>();
     let block_id = state.block_id;
     parsed
@@ -63,14 +97,13 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
         .filter(|embed| embed.reference != block_id)
         .map(|embed| {
             let id = embed.reference;
-            let label = referenced.get(&id).cloned().or_else(|| {
-                state
-                    .editor
-                    .info(id)
-                    .get()
-                    .map(|block| block.label(types.as_ref()))
-            });
-            let available = label.is_some();
+            let info = match referenced.get(&id) {
+                Some(info) => Some((*info).clone()),
+                None => state.editor.info(id).get(),
+            };
+            let available = info.is_some();
+            let thumbhash = (info.as_ref()).and_then(|info| info.thumbhash());
+            let label = info.map(|info| info.label(types.as_ref()));
             let label = label.unwrap_or_else(|| BlockLabel {
                 block_type: Uuid::nil(),
                 icon: None,
@@ -79,6 +112,14 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
                 reach: Reach::Open,
                 deleted: false,
             });
+            let form = match (embed.large, available, label.reach) {
+                (false, ..) => EmbedForm::Link,
+                (true, false, _) if waiting => EmbedForm::Waiting,
+                (true, false, _) => EmbedForm::Missing("Block unavailable"),
+                (true, true, Reach::NoAccess) => EmbedForm::Missing("No access"),
+                _ if label.block_type == ImageContent::CONTENT_TYPE => EmbedForm::Picture,
+                _ => EmbedForm::Card,
+            };
             ResolvedEmbed {
                 range: embed.range,
                 id,
@@ -86,9 +127,14 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
                 icon: label_glyph(&label),
                 label: label.name,
                 automatic: label.automatic,
-                large: embed.large,
+                form,
                 available,
                 deleted: label.deleted,
+                thumbhash: thumbhash.map(|thumbhash| Thumbhash {
+                    hash: thumbhash.hash,
+                    width: thumbhash.width,
+                    height: thumbhash.height,
+                }),
             }
         })
         .collect()

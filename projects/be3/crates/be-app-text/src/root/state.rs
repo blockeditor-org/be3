@@ -1,7 +1,7 @@
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::be_block_model::ObjectId;
 use be_wasm_schema::Schema;
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::{BlockList, EditorExt, LiveExt, Person};
-use be_sdk_beui::{ChildState, ContentProjection, Editor, Entered};
+use be_sdk_beui::{ContentProjection, Editor};
 use be_sdk_text::SharedCaret;
 use be_sdk_text::live_text::Synced;
 use beui::Vec2;
@@ -34,27 +34,15 @@ impl ViewStateKind for LineNumbers {
     const ID: Uuid = Uuid::from_u128(0x7465_7874_2d6c_696e_652d_6e75_6d00_0001);
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct FocusedEmbed {
-    pub id: Uuid,
-    /// Which of the text's widgets it is, as one block may be embedded twice.
-    pub widget: usize,
-}
-
 #[derive(Clone, Copy)]
 pub(crate) struct State {
     editable: Memo<bool>,
     pub editor: Editor,
-    /// It is shown as a picture of it, with nothing to press.
-    pub previewing: bool,
     pub block_id: Uuid,
     pub organization_id: Uuid,
     link_base: Memo<String>,
     pub text: TextAreaState,
     pub embed_sizes: Signal<HashMap<Uuid, Vec2>>,
-    /// The embed that was entered.
-    pub entered: Signal<Entered<FocusedEmbed>>,
-
     pub embeds: Signal<Vec<ResolvedEmbed>>,
     pub hex_view: Signal<bool>,
     /// Whether the gutter of line numbers is shown: a choice of this view, kept in its state
@@ -76,7 +64,6 @@ pub(crate) struct Inner {
     adopted: Cell<bool>,
     pub document: Arc<BlockDocument>,
     pub dependencies: BlockList,
-    pub embed_children: RefCell<HashMap<FocusedEmbed, ChildState>>,
     published_cursor: Cell<Option<TextCursor>>,
     /// The view had the keyboard when a text of it last looked: one built anew, back from its bytes,
     /// was not given it.
@@ -96,7 +83,7 @@ impl State {
             .field(ObjectId::ROOT, TextBlock::LANGUAGE)
     }
 
-    pub fn new(editor: Editor, previewing: bool) -> Self {
+    pub fn new(editor: Editor) -> Self {
         let block_id = editor.block_id();
         let content = editor.content_signal::<TextContent>(editor.block_id());
         content.record();
@@ -116,7 +103,6 @@ impl State {
                 .is_some_and(|kept| kept.0)
         });
         let hex_insert_mode = create_signal(false);
-        let entered = create_signal(Entered::default());
         let embed_sizes = create_signal(HashMap::new());
         let (may_edit, locked) = (
             editor.editable().signal(),
@@ -129,11 +115,9 @@ impl State {
             link_base: editor.link_base().signal(),
             people: editor.people(),
             editor,
-            previewing,
             block_id,
             text,
             embed_sizes,
-            entered,
             embeds,
             hex_view,
             line_numbers,
@@ -145,7 +129,6 @@ impl State {
                 adopted: Cell::new(false),
                 document,
                 dependencies,
-                embed_children: RefCell::new(HashMap::new()),
                 published_cursor: Cell::new(None),
                 had_keyboard: Cell::new(false),
                 unplaced_caret: Cell::new(0),
@@ -198,14 +181,6 @@ impl State {
         }
     }
 
-    pub fn enter_embed(&self, key: FocusedEmbed) {
-        self.entered.set(self.entered.get_untracked().enter(key));
-    }
-
-    pub fn leave_embed(&self) {
-        self.entered.set(self.entered.get_untracked().leave());
-    }
-
     pub fn refresh_embeds(&self) {
         let resolved = resolve_embeds(self);
         self.embeds.set(resolved);
@@ -217,7 +192,6 @@ impl State {
         self.hex_view.set(next);
         inner.hex_pending_nibble.set(None);
         inner.hex_selection_anchor.set(None);
-        self.leave_embed();
         if next {
             self.text.close_find();
         }

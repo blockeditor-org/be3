@@ -586,6 +586,23 @@ impl TextAreaState {
         self.execute(EditorCommand::SetSelection { anchor, focus });
     }
 
+    /// Whether a selection holds the whole of the line that `byte` is in.
+    pub fn selects_line_at(&self, byte: usize) -> bool {
+        self.cursors().track();
+        self.content().track();
+        let line = self.line_at(byte);
+        self.selection_ranges()
+            .iter()
+            .any(|range| !range.is_empty() && range.start <= line.start && range.end >= line.end)
+    }
+
+    pub(super) fn line_at(&self, byte: usize) -> Range<usize> {
+        self.with_snapshot(|snapshot| {
+            let line = snapshot.lines.range(snapshot.lines.line_of(byte));
+            line.start..line.end
+        })
+    }
+
     pub fn selection_contains(&self, byte: usize) -> bool {
         self.selection_ranges()
             .iter()

@@ -3,8 +3,8 @@ use std::num::NonZeroU64;
 use std::rc::Rc;
 
 use be_sdk_api::{
-    BlockPick, ChildId, ChildMode, ChildPreview, CreationProgress, DialogAnswer,
-    EditorCapabilities, EditorState, InteractionMode, Picture, ResizeMode, ViewState,
+    BlockPick, ChildId, ChildPreview, CreationProgress, DialogAnswer, EditorCapabilities,
+    EditorState, InteractionMode, Picture, ResizeMode, ViewState,
 };
 
 use crate::SubregionContent;
@@ -86,60 +86,6 @@ impl ChildState {
             unresponsive: status.unresponsive,
             notice: status.notice,
         }
-    }
-}
-
-/// Which of the children an editor places the person entered, by the editor's own `key` for each:
-/// it gets the input and the editor's frame (`ChildMode::Active`) until it is left.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Entered<K> {
-    child: Option<K>,
-    /// How many were entered: what the host takes back is told by it from what is entered anew.
-    serial: u64,
-}
-
-impl<K> Default for Entered<K> {
-    fn default() -> Self {
-        Self {
-            child: None,
-            serial: 0,
-        }
-    }
-}
-
-impl<K: Copy + PartialEq> Entered<K> {
-    pub fn child(&self) -> Option<K> {
-        self.child
-    }
-
-    /// With the child `key` entered, anew if it was already: the host may have taken it back
-    /// unheard.
-    pub fn enter(self, key: K) -> Self {
-        Self {
-            child: Some(key),
-            serial: self.serial + 1,
-        }
-    }
-
-    pub fn leave(self) -> Self {
-        Self {
-            child: None,
-            ..self
-        }
-    }
-
-    /// How the child `key` is placed, if it is the one entered.
-    pub fn mode(&self, key: K) -> Option<ChildMode> {
-        let entered = self.child == Some(key);
-        let serial = NonZeroU64::new(self.serial).filter(|_| entered)?;
-        Some(ChildMode::Active(serial))
-    }
-
-    /// Whether the child `key`, now as `state` says, is out of what it was entered with: the host
-    /// took that back, or it is placed no more, as in a row out of view.
-    pub fn left(&self, key: K, state: &ChildState) -> bool {
-        let taken_back = state.taken_back.map_or(0, NonZeroU64::get);
-        self.child == Some(key) && (!state.placed || taken_back >= self.serial)
     }
 }
 

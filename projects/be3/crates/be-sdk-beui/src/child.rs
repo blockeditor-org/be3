@@ -40,6 +40,7 @@ pub fn ChildBlock(
     #[prop(default = true)] punch: Prop<bool>,
     #[prop(default = 0.0)] rotation: Prop<f32>,
     #[prop(default = 1.0)] opacity: Prop<f32>,
+    #[prop(default = 0.0)] radius: Prop<f32>,
     #[prop(default = None)] intrinsic: Prop<Option<beui::Vec2>>,
     /// How many times the editor asked that the child take the keyboard, a count that only grows:
     /// each time it grows above the highest it reached, the host moves the keyboard to the child
@@ -69,7 +70,7 @@ pub fn ChildBlock(
         punch,
         rotation,
         opacity,
-        radius: Prop::Static(0.0),
+        radius,
         intrinsic,
         fit: Prop::Static(None),
         dialog: Prop::Static(None),
@@ -214,6 +215,7 @@ fn SubregionView(
     let mode = mode.memo();
     let turn = rotation.memo();
     let fade = opacity.memo();
+    let radius = radius.memo();
     let docked = beui::dock::use_dock_tab().filter(|tab| tab.is_hosted());
     let join = beui::dock::use_dock_join();
     let dock_tab = docked
@@ -345,6 +347,7 @@ fn SubregionView(
             waiting={waiting}
             turn={turn}
             fade={fade}
+            radius={radius}
             labelled={labelled}
             closed
             state
@@ -423,13 +426,19 @@ fn PreviewPicture(
     waiting: Memo<bool>,
     turn: Memo<f32>,
     fade: Memo<f32>,
+    radius: Memo<f32>,
     labelled: Prop<bool>,
     closed: Memo<bool>,
     state: ReadSignal<ChildState>,
     clear: Memo<beui::styled::Padding>,
 ) -> NodeId {
     let drawing = create_memo(move || match preview.get() {
-        ChildPreview::Image(image) => Some(crate::preview::picture(image, turn.get(), fade.get())),
+        ChildPreview::Image(image) => Some(crate::preview::picture(
+            image,
+            turn.get(),
+            fade.get(),
+            radius.get(),
+        )),
         ChildPreview::Hosted | ChildPreview::Waiting | ChildPreview::Label => None,
     });
     let target = create_memo(move || match placed.get() {

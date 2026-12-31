@@ -59,7 +59,7 @@ impl be_sdk_beui::BeuiRoot for TextRoot {
 /// The text as a picture of it, from its start: it says nothing of where anybody is in it.
 #[component]
 fn TextPreview(editor: Editor) -> NodeId {
-    let state = State::new(editor, true);
+    let state = State::new(editor);
     view! {
         <PreviewSurface state={state} />
     }
@@ -67,7 +67,7 @@ fn TextPreview(editor: Editor) -> NodeId {
 
 #[component]
 pub fn TextEditor(editor: Editor) -> NodeId {
-    let state = State::new(editor, false);
+    let state = State::new(editor);
     position::keep_position(state);
 
     let content = NodeRef::new();
