@@ -488,7 +488,11 @@ impl Element for CanvasNode {
                 _ => (&unclipped, scaled_rect(world, zoom.scale), visible),
             };
             if placed.intersects(shown) || focused == Some(*item) {
-                crate::layout::layout(doc, painter, *item, placed, out);
+                match slot {
+                    // Its points are no pixels, so its place is rounded to none.
+                    SCALED => crate::layout::lay_out_at(doc, painter, *item, placed, out),
+                    _ => crate::layout::layout(doc, painter, *item, placed, out),
+                }
                 self.laid.push((*item, slot));
             }
         }
