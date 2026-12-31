@@ -4,6 +4,7 @@ use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::WorkspaceContent;
 
 /// Hits that a search leaves out take no place of one it finds, though every one of them is better.
+/// With too many of those to look past, it says that some were left unread.
 #[test]
 fn a_search_finds_a_hit_worse_than_all_that_it_leaves_out() {
     let harness = Harness::start();
@@ -42,18 +43,29 @@ fn a_search_finds_a_hit_worse_than_all_that_it_leaves_out() {
         )));
         note
     };
-    let better: Vec<Uuid> = (0..60).map(|_| written("Quinces ripen")).collect();
+    let mut better: Vec<Uuid> = (0..60).map(|_| written("Quinces ripen")).collect();
     let note = written(&"Of the trees behind the shed those late in autumn ripen last. ".repeat(3));
     flush();
     let ask = Search {
         text: "ripen".to_owned(),
-        except: better,
+        except: better.clone(),
         ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until("found the one it does not leave out", |shared| {
         let answer = shared.search.answer(&ask)?;
         let found: Vec<Uuid> = answer.hits.iter().map(|hit| hit.block_id).collect();
-        (answer.complete && found == [note]).then_some(())
+        (answer.complete && !answer.unread && found == [note]).then_some(())
+    });
+    better.extend((0..45).map(|_| written("Quinces ripen")));
+    flush();
+    let ask = Search {
+        except: better,
+        ..ask
+    };
+    want_searches(Owner::Host, vec![ask.clone()]);
+    crate::wait_until("said that it left some unread", |shared| {
+        let answer = shared.search.answer(&ask)?;
+        (answer.complete && answer.unread && answer.hits.is_empty()).then_some(())
     });
 }
