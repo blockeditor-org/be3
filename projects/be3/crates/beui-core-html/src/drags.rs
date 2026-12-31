@@ -99,7 +99,27 @@ mod web {
         };
         let target: &web_sys::EventTarget = window.as_ref();
         let (moved, released, cancelled) = (Rc::clone(&driver), Rc::clone(&driver), driver);
+        let (another, first) = (Rc::clone(&moved), std::cell::Cell::new(None));
         let listeners = vec![
+            // A second finger puts down what the first carries, as natively.
+            crate::dom::listen(
+                target,
+                "pointerdown",
+                true,
+                move |event: web_sys::PointerEvent| {
+                    if event.pointer_type() != "touch" {
+                        return;
+                    }
+                    if event.is_primary() {
+                        first.set(Some(crate::drags::pointer_of(Some(&event))));
+                    } else if let Some(first) = first.take()
+                        && another.carrying()
+                    {
+                        another.release(first, true, FLAT);
+                        beui_reactive::flush();
+                    }
+                },
+            ),
             crate::dom::listen(
                 target,
                 "pointermove",
