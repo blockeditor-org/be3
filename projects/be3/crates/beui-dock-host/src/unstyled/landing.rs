@@ -22,6 +22,15 @@ impl Landing {
 }
 
 impl State {
+    /// What a carry of `entry` is on the board: an editor's, while one drags it, or the dock's own.
+    /// Tracked.
+    pub(super) fn dragged_as(&self, entry: Entry) -> DockDragged {
+        match self.carries(DockDragged::Lifted(entry)) {
+            true => DockDragged::Lifted(entry),
+            false => DockDragged::Entry(entry),
+        }
+    }
+
     pub(super) fn carry_lifted(&self, lifted: u64) -> Option<Carry> {
         let tab = self.lifted.with_untracked(|held| {
             let mut held = held.iter();
@@ -38,8 +47,11 @@ impl State {
         let Some(Landing { tab, drop }) = self.landing.get_untracked() else {
             return;
         };
-        if let Some(entry) = state.document_of(tab) {
-            state.land(entry, drop);
+        let shown = state.shown_of(tab);
+        if state.contains(shown) {
+            // With all its documents, where it opened as a tab of several.
+            let whole = state.documents_of(Entry::Tab(shown)).tab;
+            state.land(whole, drop);
         } else if lifted.contains(&tab) {
             return;
         }

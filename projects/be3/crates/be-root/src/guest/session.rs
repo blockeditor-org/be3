@@ -295,6 +295,7 @@ impl Root {
                         if !self.hear_dock(hosted, children, &shown) {
                             break;
                         }
+                        embedding.hear_opens();
                     }
                     grabbed = self.serve_windows(children, &mut embedding);
                 }

@@ -71,6 +71,8 @@ pub(crate) enum End {
     Dropped,
     /// Taken by something outside the document, which it left.
     Taken,
+    /// Taken as `Taken`, by what opens it as a tab (`CarriedTab`).
+    Opened,
     PutDown,
 }
 
@@ -146,6 +148,7 @@ impl Board {
         let id = CarryId(self.next.get());
         self.next.set(id.0 + 1);
         let payload = Rc::clone(&carry.payload);
+        let clip = carry.clip.clone();
         self.lifting.set(Some(carry.item.unwrap_or(point.item)));
         let busy: Vec<u64> = self
             .placing
@@ -191,6 +194,11 @@ impl Board {
         });
         self.lifted.borrow_mut().push((id, Rc::clone(&payload)));
         self.wake(&payload);
+        if let Some(clip) = clip
+            && let Some(tab) = &clip.opens
+        {
+            (tab.carried)(true);
+        }
         self.place(point, false);
         // The places are the keyboard's, which steps between them; a pointer's lift reads none, as
         // a site may have several for every row it shows.
@@ -769,13 +777,22 @@ impl Board {
 
     /// Ends `carry`, which left the document (`on_leave`): something outside it took it.
     pub fn taken(&self, carry: CarryId) {
+        self.end_carry(carry, End::Taken);
+    }
+
+    /// Ends `carry` as `taken` does, where what took it opens it as a tab.
+    pub fn opened(&self, carry: CarryId) {
+        self.end_carry(carry, End::Opened);
+    }
+
+    fn end_carry(&self, carry: CarryId, end: End) {
         let held = self
             .placing
             .borrow()
             .iter()
             .find_map(|placing| (placing.id == carry).then_some(placing.pointer));
         if let Some(pointer) = held {
-            self.end(pointer, End::Taken);
+            self.end(pointer, end);
         }
     }
 
@@ -809,7 +826,8 @@ impl Board {
         }) else {
             return false;
         };
-        let dropped = commit && placing.chosen.is_some() || end == End::Taken;
+        let dropped = commit && placing.chosen.is_some()
+            || matches!(end, End::Taken | End::Opened);
         self.say(
             placing.id,
             match dropped {
@@ -818,6 +836,12 @@ impl Board {
             },
         );
         self.stop_edge_of(pointer);
+        if end != End::Opened
+            && let Some(clip) = &placing.carry.clip
+            && let Some(tab) = &clip.opens
+        {
+            (tab.carried)(false);
+        }
         // Let go outside every window, on no place: the source hears where.
         let outside = (commit && placing.chosen.is_none() && self.outside.get())
             .then(|| placing.carry.outside.clone().zip(placing.last))

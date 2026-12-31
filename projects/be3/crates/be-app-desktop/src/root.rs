@@ -27,7 +27,7 @@ use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::{Editor, EditorExt, Loaded};
 use be_sdk_beui::{HostPanel, HostWindowId};
 use be_sdk_shell::{
-    BlockTab, LiftedTab, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog, Workspace,
+    BlockTab, LiftedOpen, LiftedTab, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog, Workspace,
     WorkspaceDialogs,
 };
 
@@ -138,8 +138,8 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
                         <ForEach value={block_windows}>|tab: TabId|
                             <BlockWindow workspace tab />
                         </ForEach>
-                        <ForEach value={lifted}>|number: u64|
-                            <LiftedTab workspace number />
+                        <ForEach value={lifted}>|lifted: LiftedOpen|
+                            <LiftedTab workspace lifted />
                         </ForEach>
                         <ForEach value={program_windows}>|tab: TabId|
                             <ProgramWindow workspace tab may_hide=true />

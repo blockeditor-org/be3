@@ -316,6 +316,12 @@ impl DockHostLayout {
         self.inner().dock.get()?.try_get()?.carry_lifted(lifted)
     }
 
+    /// Whether a tab dropped here was asked for and has yet to open.
+    pub fn asks_for_a_tab(&self) -> bool {
+        let dock = self.inner().dock.get().and_then(|dock| dock.try_get());
+        dock.is_some_and(|dock| dock.0.landing.with_untracked(Option::is_some))
+    }
+
     fn edit(&self, change: impl FnOnce(&mut DockState)) {
         let current = self.state.get_untracked();
         let mut next = current.clone();

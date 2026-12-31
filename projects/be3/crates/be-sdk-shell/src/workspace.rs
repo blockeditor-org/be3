@@ -1,4 +1,4 @@
-use be_sdk_beui::OpenRequest;
+use be_sdk_beui::{Lifted, OpenRequest};
 use be_sdk_beui::be_block::{Home, PREFERRED_EDITOR, WORKSPACE_TYPE};
 use be_sdk_beui::be_block_content::{BlockContent, BlockMetadata, VIEW_EDITOR};
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent, ViewRef};
@@ -78,11 +78,18 @@ struct State {
 }
 
 /// What an editor drags out of itself as `number`: `open` opens it, as `tab`, if that is not open.
-#[derive(Clone, PartialEq)]
-struct Lifted {
+#[derive(Clone, PartialEq, Eq)]
+pub struct LiftedOpen {
     number: u64,
     tab: TabId,
     open: OpenRequest,
+}
+
+/// One number is one of these.
+impl std::hash::Hash for LiftedOpen {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.number.hash(state);
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -127,7 +134,7 @@ pub struct Workspace {
     bar_homes: Signal<Vec<String>>,
     history_request: Signal<Option<(TabId, be_sdk_beui::HistoryRequest)>>,
     landing_for: Signal<Option<Uuid>>,
-    lifted: Signal<Option<Lifted>>,
+    lifted: Signal<Option<LiftedOpen>>,
     default_editors: Memo<EditorSettings>,
 }
 
@@ -534,11 +541,20 @@ impl Workspace {
     }
 
     fn show_block(&self, ShowBlock { open, from }: ShowBlock) {
-        if let Some(number) = open.lifted {
-            let tab = self.tab_of_open(&open);
-            let tab = tab.unwrap_or_else(|| self.mint_tab());
-            self.lifted.set(Some(Lifted { number, tab, open }));
-            return;
+        match open.lifted {
+            Some(Lifted::As(number)) => {
+                let tab = self.tab_of_open(&open);
+                let tab = tab.unwrap_or_else(|| self.mint_tab());
+                return self.lifted.set(Some(LiftedOpen { number, tab, open }));
+            }
+            Some(Lifted::LetGo(number)) => {
+                let held = |held: &LiftedOpen| held.number == number;
+                if self.lifted.with_untracked(|lifted| lifted.as_ref().is_some_and(held)) {
+                    self.lifted.set(None);
+                }
+                return;
+            }
+            None => {}
         }
         let tab = self.show_open(&open, from, None);
         if let Some(tab) = tab.filter(|_| open.keyboard) {
@@ -557,7 +573,7 @@ impl Workspace {
 
     /// Opens what was dragged out of an editor, dropped where the dock keeps a place for its tab.
     fn open_lifted(&self) {
-        let Some(Lifted { tab, open, .. }) = self.lifted.get_untracked() else {
+        let Some(LiftedOpen { tab, open, .. }) = self.lifted.get_untracked() else {
             return;
         };
         // The dock has the tab in the change that takes back what was lifted, else it opens nothing.
@@ -1225,12 +1241,10 @@ impl Workspace {
         }
     }
 
-    /// The number of what an editor drags out of itself, while there is any (`LiftedTab`).
-    pub fn lifted_tab(&self) -> Memo<Vec<u64>> {
+    /// What an editor drags out of itself, while there is any (`LiftedTab`).
+    pub fn lifted_tab(&self) -> Memo<Vec<LiftedOpen>> {
         let lifted = self.lifted;
-        create_memo(move || {
-            lifted.with(|lifted| lifted.iter().map(|lifted| lifted.number).collect())
-        })
+        create_memo(move || Vec::from_iter(lifted.get()))
     }
 
     /// A view for `item`: the one it was last closed with, else a new one.
@@ -2008,13 +2022,11 @@ pub fn ClosedTab(workspace: Workspace, view: Uuid) -> DockNode {
     }
 }
 
-/// The tab of what an editor drags out of itself as `number` (`Workspace::lifted_tab`).
+/// The tab of what an editor drags out of itself (`Workspace::lifted_tab`).
 #[component]
-pub fn LiftedTab(workspace: Workspace, number: u64) -> DockNode {
-    let lifted = workspace.lifted;
-    let tab = lifted.with_untracked(|lifted| lifted.as_ref().map(|lifted| lifted.tab));
+pub fn LiftedTab(workspace: Workspace, lifted: LiftedOpen) -> DockNode {
+    let LiftedOpen { number, tab, open } = lifted;
     let shown = create_memo(move || {
-        let open = lifted.with(|lifted| Some(lifted.as_ref()?.open.clone()))?;
         let viewed = |held: &&SavedDocument| held.view.block() == Some(open.block_id);
         let recent = open.via.is_some() && open.via == workspace.editor.view_block();
         let item = match recent {
@@ -2030,7 +2042,7 @@ pub fn LiftedTab(workspace: Workspace, number: u64) -> DockNode {
     });
     view! {
         <DockLiftedTab
-            id={tab.unwrap_or(TabId::new(0))}
+            id={tab}
             lifted={number}
             title={move || shown.get().map(|(title, _)| title).unwrap_or_default()}
             icon={move || shown.get()?.1}

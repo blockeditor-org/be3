@@ -54,8 +54,8 @@ pub use asked::{Asked, Task};
 pub use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 pub use be_sdk_api::accesskit;
 pub use be_sdk_api::blocks::{
-    BlockHistory, ChannelEvent, HistoryRequest, HostingHere, JoinedMember, MemberEvent, MemberSaid,
-    OpenRequest, PagePlace, ShowBlock, ShowRequest,
+    BlockHistory, ChannelEvent, HistoryRequest, HostingHere, JoinedMember, Lifted, MemberEvent,
+    MemberSaid, OpenRequest, PagePlace, ShowBlock, ShowRequest,
 };
 /// The clipboard's formats and items, which a view names the formats it takes a paste in with
 /// (`WindowRequests::pastes`).
@@ -67,7 +67,7 @@ pub use be_sdk_api::{
     BlockParent, BlockPick, BlockQuery, BlockSize, BlockTypeDescriptor, CapturedChord,
     CapturedTrigger, Catalog, ChildContent, ChildId, ChildLayer, ChildMode, ChildOperations,
     ChildPlacement, ChildPreview, ChildStatus, ConflictSide, CreationProgress, CursorIcon,
-    Description, DialogAnswer, DialogFrame, DisplayMode, DropAction, EditorCapabilities,
+    Description, DialogAnswer, DialogFrame, DisplayMode, DragEnd, DropAction, EditorCapabilities,
     EditorDescriptor, EditorInstanceId, EditorState, Edits, EndingAnswer, ExportRequest,
     ExporterDescriptor, Failure, FileSave, Focus, FrameChrome, FrameSpec, HostContact, HostDisplay,
     HostImage, HostNotificationAction, HostPanel, HostProgram, HostTrayItem, HostWindow,

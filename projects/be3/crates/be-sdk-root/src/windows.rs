@@ -133,6 +133,8 @@ pub struct Windows {
     windows: Vec<Window>,
     /// What carries between surfaces did since the last `take_dragged`, in order.
     dragged: Vec<Dragged>,
+    /// The last of those taken.
+    held: Option<Dragged>,
 }
 
 impl Windows {
@@ -144,6 +146,7 @@ impl Windows {
             by_key: Rc::default(),
             windows: Vec::new(),
             dragged: Vec::new(),
+            held: None,
         }
     }
 
@@ -483,7 +486,18 @@ impl Windows {
 
     /// What carries between surfaces did since the last call, in order.
     pub fn take_dragged(&mut self) -> Vec<Dragged> {
-        std::mem::take(&mut self.dragged)
+        let dragged = std::mem::take(&mut self.dragged);
+        if let Some(last) = dragged.last() {
+            self.held = Some(last.clone());
+        }
+        dragged
+    }
+
+    /// Has `take_dragged` hand over again where what is carried is held.
+    pub fn hear_held(&mut self) {
+        let held = self.held.as_ref();
+        let held = held.filter(|held| self.carrying() && matches!(held.drag, Drag::Over(_)));
+        self.dragged.extend(held.cloned());
     }
 
     /// The layer in `window` holding the pointer lock, which only the focused one may.
