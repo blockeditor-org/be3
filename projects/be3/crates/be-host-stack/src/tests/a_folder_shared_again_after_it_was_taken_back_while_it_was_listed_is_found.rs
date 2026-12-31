@@ -10,7 +10,12 @@ use be_block_graph::{Access, BlockParent};
 fn a_folder_shared_again_after_it_was_taken_back_while_it_was_listed_is_found() {
     let _types = be_host_staged::install_for_testing(&NAMED_TYPES);
     let harness = Harness::start();
-    let (peer, runtime, public) = sharer(&harness);
+    let Sharer {
+        peer,
+        runtime,
+        public,
+        ..
+    } = sharer(&harness);
     quit();
     let harness = harness.through_a_relay();
     let team = runtime.block_on(async {

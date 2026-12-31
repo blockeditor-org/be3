@@ -33,7 +33,7 @@ mod writing;
 
 use super::worker::{Shared, Store, node_of};
 pub(super) use reach::{Ctx, Here, LoopCall, LoopCalls, Reach};
-use writing::{conflict_views, keep, write_blocks};
+use writing::{conflict_views, edited, keep, write_blocks};
 
 const LOG_LENGTH: usize = 100;
 /// How many levels of a block's history a write of it walks to find what it was last written as,
@@ -210,8 +210,9 @@ struct Followed {
 /// What is still to be written of a checkout: its blocks, as it shows another change, or a listing of
 /// those edited where nobody finds them.
 struct Owing {
-    /// The turn it is at (`Written::turn`), those blocks, and whether the server was there.
-    found: (Uuid, Vec<(Uuid, CommitId)>, bool),
+    /// The turn still to be written (`Written::turn`), those blocks, and whether the server was
+    /// there.
+    found: (Option<Uuid>, Vec<(Uuid, CommitId)>, bool),
     since: Duration,
     /// Whether it was given to the loop to finish.
     given: bool,
@@ -963,7 +964,10 @@ impl Versions {
         if !state.unwritten() {
             let strays = with_graph(context.shared, |graph| strays(graph, checkout, &state));
             for (block, _) in strays {
-                keep(context, state.root.map_or(checkout, |root| root.0), block).await?;
+                // The head the graph has may be an older one than that.
+                if edited(context, &state, block, Vec::new()).await? {
+                    keep(context, state.root.map_or(checkout, |root| root.0), block).await?;
+                }
             }
             return Ok(());
         }
@@ -1235,9 +1239,8 @@ impl Versions {
         )
         .await?;
         let state = Checkout::default();
-        // Nobody else knows of it yet, to show another change there meanwhile.
         let wrote = write_blocks(context, checkout, &state, &tree, &[]).await?;
-        let (heads, real) = wrote.unwrap_or_default();
+        let (heads, real) = wrote.ok_or("Something else changed the new checkout.")?;
         let working = self.start_change(context, repository, head).await?;
         let state = Checkout {
             repository: Some(BlockRef(repository)),
@@ -2091,7 +2094,8 @@ impl Versions {
                 // Writing them reads where they are.
                 self.follow(context, block, &state, repository).await;
                 let online = context.peer.is_attached();
-                let found = (state.written.turn, strays, online);
+                let turn = state.unwritten().then_some(state.written.turn);
+                let found = (turn, strays, online);
                 if self
                     .owing
                     .get(&block)
@@ -2477,15 +2481,20 @@ fn changes(graph: &Graph, working: &Working, parent: &Tree, checkout: Uuid) -> V
         .collect()
 }
 
-/// The head each block that a move took out of a checkout had then: one edited since, as on a
-/// device that had yet to hear of the move, has another (`strays`).
+/// The head each block had that a move took out of what a checkout shows: it lies in the checkout
+/// beside its root, where whoever has the checkout has it still. One edited since, as on a device
+/// that had yet to hear of the move, has another (`strays`).
 fn left(graph: &Graph, checkout: Uuid, state: &Checkout) -> BTreeMap<Uuid, CommitId> {
     let clean = state.clean.iter();
-    let left = clean.filter(|(block, _)| graph.is_taken_out(**block, checkout));
+    let shown = |block| {
+        let root = state.root.as_ref();
+        root.is_none_or(|root| graph.is_within(block, root.0))
+    };
+    let left = clean.filter(|(block, _)| graph.is_within(**block, checkout) && !shown(**block));
     left.map(|(block, head)| (*block, *head)).collect()
 }
 
-/// The blocks taken out of a checkout and edited since, with the head of each.
+/// The blocks taken out of what a checkout shows and edited since, with the head of each.
 fn strays(graph: &Graph, checkout: Uuid, state: &Checkout) -> Vec<(Uuid, CommitId)> {
     let head = |block| graph.get(block).and_then(|node| node.head);
     let left = left(graph, checkout, state).into_iter();
@@ -2540,15 +2549,11 @@ async fn catch_up(context: &mut Context<'_>, checkout: Uuid) -> Result<(), Strin
 /// edits are sent before the command writes over them, or offline the newest this device holds,
 /// whose write waits in the outbox behind them.
 async fn head_here(peer: &Peer<Store>, block: Uuid) -> Result<Option<CommitId>, String> {
-    if peer.is_attached() {
-        return peer.remote_head(block).await.map_err(failed);
-    }
-    // This device's head: what it wrote, whether sent or waiting, which a cached summary,
-    // moved only by listings, can lag.
-    match peer
-        .local_head(block)
-        .or_else(|| peer.known_remote_head(block))
-    {
+    let held = match peer.is_attached() {
+        true => None,
+        false => peer.held_head(block),
+    };
+    match held {
         Some(head) => Ok(Some(head)),
         None => peer.newest_head(block).await.map_err(failed),
     }

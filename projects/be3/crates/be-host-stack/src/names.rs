@@ -59,6 +59,8 @@ struct Row {
     entry: bool,
     /// Its parent holds it, as last heard: else it is in the trash.
     held: bool,
+    /// Its parent's content names it, as last heard (`Graph::is_put_by`).
+    listed: bool,
 }
 
 impl Row {
@@ -71,6 +73,7 @@ impl Row {
             parent: summary.parent,
             entry: summary.entry == Some(summary.id),
             held: summary.held || summary.unplaced.is_some(),
+            listed: summary.held,
         }
     }
 
@@ -412,11 +415,15 @@ impl<H: FnMut(Uuid) -> Option<bool>> Paths<'_, H> {
         let (mut at, mut lies) = (block, row);
         let mut above = loop {
             names.look();
-            if !(self.held)(at).unwrap_or(lies.held) || path.len() > DEEPEST {
+            let held = (self.held)(at);
+            if !held.unwrap_or(lies.held) || path.len() > DEEPEST {
                 break None;
             }
             match lies.parent {
                 Some(BlockParent::Block(parent)) if let Some(row) = names.rows.get(&parent) => {
+                    if held.is_none() && !lies.listed && crate::is_checkout(row.content_type) {
+                        break None;
+                    }
                     if let Some(known) = self.reached.get(&parent) {
                         break *known;
                     }
@@ -649,7 +656,13 @@ pub(crate) fn followed(peer: &Peer<Store>, shared: &Mutex<Shared>, entry: Uuid, 
 /// What the table holds of `asked`.
 pub(crate) fn found(held: &Shared, asked: &SearchAsk) -> Found {
     let mut deletions = held.graph.deletions();
-    let held_there = |block| deletions.held(block);
+    // Only where the graph has read what the parent holds does it know better.
+    let held_there = |block| {
+        if let Some(BlockParent::Block(parent)) = held.graph.get(block)?.parent {
+            held.graph.get(parent)?.references.as_ref()?;
+        }
+        deletions.held(block)
+    };
     held.names.find(&asked.text, &asked.types, held_there)
 }
 

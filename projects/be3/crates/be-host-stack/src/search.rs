@@ -1209,7 +1209,8 @@ enum Place {
     Unknown,
     /// Not indexed: a root itself, or a block its owner holds by metadata.
     Skip,
-    /// Not indexed while the block named, it or one above it, is detached.
+    /// Not indexed while the block named, it or one above it, is detached or put by
+    /// (`Graph::is_put_by`).
     Detached(Uuid),
     Root(Uuid),
 }
@@ -1239,6 +1240,9 @@ fn place_by(
         };
         let held_by_metadata = be_block_graph::held_by_metadata(node.content_type);
         match parent(node) {
+            Some(BlockParent::Block(_)) if graph.is_put_by(node) => {
+                return Place::Detached(current);
+            }
             Some(BlockParent::Block(_)) if held_by_metadata => return Place::Skip,
             Some(BlockParent::Block(parent)) => current = parent,
             Some(BlockParent::Root) if current == block => return Place::Skip,
@@ -3812,7 +3816,8 @@ async fn show(
                     unlisted = true;
                     continue;
                 };
-                let viewable = node.access.can_view() && node.parent != Some(BlockParent::Detached);
+                let detached = matches!(place(&held.graph, found.block), Place::Detached(_));
+                let viewable = node.access.can_view() && !detached;
                 let within = asked
                     .within
                     .is_none_or(|within| held.graph.is_within(found.block, within));

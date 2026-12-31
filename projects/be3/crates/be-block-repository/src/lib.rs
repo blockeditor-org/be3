@@ -294,13 +294,6 @@ pub struct CheckoutConflict {
     pub theirs: Option<BlockRef>,
 }
 
-impl CheckoutConflict {
-    pub fn versions(&self) -> impl Iterator<Item = Uuid> + '_ {
-        let versions = [self.base, self.ours, self.theirs].into_iter();
-        versions.flatten().map(|BlockRef(version)| version)
-    }
-}
-
 impl Checkout {
     /// The working change of the branch shown.
     pub fn working(&self) -> Option<CommitId> {

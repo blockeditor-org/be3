@@ -4,8 +4,8 @@ use be_block_repository::{Checkout, CheckoutContent, MAIN_BRANCH, Written};
 use be_sdk_api::VersionCommand;
 
 /// This device writes a move to the draft, and can't write a note, which somebody moved to where
-/// this account sees nothing. They moved the checkout back to main as well: what this one wrote until then may be the draft's, so the checkout says that
-/// the blocks are to be written again.
+/// this account sees nothing. They moved the checkout back to main as well: what this one wrote
+/// until then may be the draft's, so the checkout says that the blocks are to be written again.
 #[test]
 fn a_move_that_fails_after_the_next_leaves_the_blocks_to_be_written_again() {
     let harness = Harness::start();
@@ -15,12 +15,12 @@ fn a_move_that_fails_after_the_next_leaves_the_blocks_to_be_written_again() {
     let versioned = start_versioning_in(place, "hello\n");
     let checkout = versioned.checkout;
     show_version(checkout, CheckoutContent::CONTENT_TYPE);
-    let note = sharer.1.block_on(async {
+    let note = sharer.runtime.block_on(async {
         let place = be_block_graph::BlockParent::Block(versioned.folder);
-        let note = sharer.0.create::<be_type_text::TextContent>(place).await;
+        let note = sharer.peer.create::<be_type_text::TextContent>(place).await;
         let note = note.expect("they make a note");
         let text = be_type_text::TextBlock::of("theirs\n");
-        let saved = sharer.0.save(note, &text, None).await;
+        let saved = sharer.peer.save(note, &text, None).await;
         saved.expect("it is saved");
         note
     });
@@ -65,8 +65,8 @@ fn a_move_that_fails_after_the_next_leaves_the_blocks_to_be_written_again() {
     crate::hold_next_version_write((reached, gone));
     to("draft");
     assert_eq!(held.blocking_recv(), Ok(note), "the move writes the note");
-    let (draft, head) = sharer.1.block_on(async {
-        let peer = &sharer.0;
+    let (draft, head) = sharer.runtime.block_on(async {
+        let peer = &sharer.peer;
         let away = peer
             .set_parent(note, be_block_graph::BlockParent::Root)
             .await;

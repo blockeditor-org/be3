@@ -288,6 +288,7 @@ mod a_take_returns_once_an_earlier_take_has_told_what_it_took;
 mod a_terminal_host_answers_this_peer_through_the_blocks_session;
 mod a_terminal_host_takes_the_lease_of_a_session_this_peer_opened_first;
 mod a_terminal_hosts_be_is_the_deployments_or_one_built_here;
+mod a_text_a_branch_lacks_is_not_found_while_that_is_shown;
 mod a_text_rewritten_by_two_clients_in_turn_holds_the_second;
 mod a_third_partys_junk_answer_does_not_end_a_pairing;
 mod a_thumbnail_drawn_again_with_the_same_picture_seals_only_its_header;
@@ -446,6 +447,7 @@ mod what_is_typed_while_a_reconnect_waits_on_a_silent_server_survives_a_crash;
 mod what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_sent_once;
 mod what_is_written_offline_is_found_by_search;
 mod what_keeps_edits_back_for_two_reasons_is_told_once_of_each;
+mod what_one_of_two_accounts_puts_on_a_branch_is_there_for_both;
 mod what_only_its_owner_reads_is_not_copied;
 mod what_only_moves_how_much_is_left_to_save_is_told_from_what_the_page_shows;
 mod what_two_devices_do_on_branches_apart_is_all_there;
@@ -1585,6 +1587,19 @@ impl Someone {
         }
     }
 
+    /// This account's own device, signed in to the same server as the one of `harness`.
+    fn config(&self, harness: &Harness, organization: Uuid) -> Config {
+        Config {
+            token: self.session.token.clone(),
+            account: self.session.account,
+            organization,
+            identity: self.phrase.secret().to_bytes(),
+            display_name: self.session.display_name.clone(),
+            email: self.session.email.clone(),
+            ..harness.config(harness.directory.join("someone"))
+        }
+    }
+
     async fn peer(
         &self,
         url: &str,
@@ -2403,11 +2418,12 @@ impl Member {
 
 /// Someone else in the personal space, who took this account as a contact: their peer, and this
 /// account's keys to share with.
-type Sharer = (
-    std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
-    tokio::runtime::Runtime,
-    be_block_keys::PublicIdentity,
-);
+struct Sharer {
+    someone: Someone,
+    peer: std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
+    runtime: tokio::runtime::Runtime,
+    public: be_block_keys::PublicIdentity,
+}
 
 fn sharer(harness: &Harness) -> Sharer {
     let sharer = Someone::register(
@@ -2436,7 +2452,12 @@ fn sharer(harness: &Harness) -> Sharer {
     let public = peer
         .verified_identity(harness.account)
         .expect("the sharer verified this account through the link");
-    (peer, runtime, public)
+    Sharer {
+        someone: sharer,
+        peer,
+        runtime,
+        public,
+    }
 }
 
 /// A folder someone else shares with this account to edit, which lies in one of theirs that this
@@ -2446,7 +2467,12 @@ fn folder_in_one_not_seen(harness: &Harness) -> Uuid {
 }
 
 fn folder_shared_by(sharer: &Sharer, account: Uuid) -> Uuid {
-    let (peer, runtime, public) = sharer;
+    let Sharer {
+        peer,
+        runtime,
+        public,
+        ..
+    } = sharer;
     let folder = runtime.block_on(async {
         let above = be_block_graph::BlockParent::Root;
         let above = peer
@@ -2482,7 +2508,12 @@ impl SharedWorkspace {
     /// With `indexed`, this device makes the workspace an index as it would; without, it makes
     /// none until `search.off` is cleared.
     fn new(harness: &Harness, indexed: bool) -> Self {
-        let (peer, runtime, public) = sharer(harness);
+        let Sharer {
+            peer,
+            runtime,
+            public,
+            ..
+        } = sharer(harness);
         with_shared_mut(|shared| shared.search.off = !indexed);
         let block = runtime.block_on(async {
             let block = peer
@@ -2536,7 +2567,12 @@ fn shared_counter(
     tokio::runtime::Runtime,
     Uuid,
 ) {
-    let (peer, runtime, public) = sharer(harness);
+    let Sharer {
+        peer,
+        runtime,
+        public,
+        ..
+    } = sharer(harness);
     let block = runtime.block_on(async {
         let block = peer
             .create::<CounterContent>(be_block_graph::BlockParent::Root)
@@ -2608,6 +2644,24 @@ fn finds(text: &str, paths: &[&str]) {
             .collect();
         found.sort();
         (found == paths).then_some(())
+    });
+}
+
+/// Waits until a search for `text` answers exactly `blocks`, every queued edit indexed.
+fn finds_text(text: &str, blocks: &[Uuid]) {
+    let ask = SearchAsk {
+        text: text.to_owned(),
+        within: None,
+        types: Vec::new(),
+    };
+    want_searches(Owner::Host, vec![ask.clone()]);
+    let mut expected = blocks.to_vec();
+    expected.sort();
+    crate::wait_until(&format!("found {text:?} in what it should"), |shared| {
+        let answer = shared.search.answer(&ask)?;
+        let mut found: Vec<Uuid> = answer.hits.iter().map(|hit| hit.block_id).collect();
+        found.sort();
+        (answer.complete && found == expected).then_some(())
     });
 }
 
