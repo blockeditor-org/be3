@@ -1088,15 +1088,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-app-notices-testing"
-version = "0.1.0"
-dependencies = [
- "be-sdk-beui",
- "beui",
- "uuid",
-]
-
-[[package]]
 name = "be-app-pdf"
 version = "0.1.0"
 dependencies = [

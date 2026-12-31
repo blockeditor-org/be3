@@ -4,7 +4,7 @@ const ANSWER: &str = "Button \"Answer\"";
 
 /// Has the editor of the tab shown ask, and lets what it says slide in.
 fn ask(host: &mut HostTest) {
-    host.click("#notices.ask");
+    host.click("#block-debug.notice");
     host.pause(1000);
 }
 
@@ -23,8 +23,8 @@ fn what_editors_have_the_root_say_is_said_once_for_each_and_answered_to_the_one_
         host.run(&["settle"]);
         host.run(&["click", &format!("TreeItem \"{name}\""), "right"]);
         host.click("MenuItem \"Open with\"");
-        host.click("MenuItem \"Notices\"");
-        host.wait("#notices.ask");
+        host.click("MenuItem \"Debug view\"");
+        host.wait("#block-debug.notice");
         ask(&mut host);
         ask(&mut host);
         if name == "One" {
@@ -32,7 +32,7 @@ fn what_editors_have_the_root_say_is_said_once_for_each_and_answered_to_the_one_
         }
     }
     assert_eq!(offers(&mut host), 2, "each editor's own");
-    host.wait("Label value=\"Answered 0\"");
+    host.wait("Notice, 0 answered");
 
     // The newest is the lowest.
     let tree = host.tree();
@@ -43,7 +43,7 @@ fn what_editors_have_the_root_say_is_said_once_for_each_and_answered_to_the_one_
         .expect("it lies somewhere");
     let inside = |at: &str| at.parse::<f32>().expect("a coordinate") + 4.0;
     host.run(&["click", &format!("{},{}", inside(x), inside(y))]);
-    host.wait("Label value=\"Answered 1\"");
+    host.wait("Notice, 1 answered");
     host.pause(1000);
     assert_eq!(offers(&mut host), 1, "taken, it goes");
     host.close();
