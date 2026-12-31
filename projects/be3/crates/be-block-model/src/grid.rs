@@ -9,8 +9,12 @@ use crate::{
     Change, FieldRef, Object, ObjectId, ReadWhole, Reading, Shape, Tree, Value, field::Field,
 };
 
-/// The most bytes a grid's cells take: 4096 by 4096 of four bytes each.
-const LARGEST_GRID: u64 = 1 << 26;
+/// The most bytes the tiles of a grid take: 4096 by 4096 cells of four bytes each, wherever their
+/// tiles begin.
+const LARGEST_GRID: u64 = {
+    let side = 4096 + TILE as u64;
+    side * side * 4
+};
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
 #[schema(unfrozen)]
@@ -50,8 +54,10 @@ impl Bounds {
     /// ask for any size, and every replica would make it.
     pub(crate) fn fits(self, size: u8) -> bool {
         // Its rows are walked though they have no columns, so neither side counts as less than one.
-        u64::from(self.width.max(1))
-            .checked_mul(u64::from(self.height.max(1)))
+        let [across, down] = [(self.left, self.width), (self.top, self.height)]
+            .map(|(start, length)| Tiles::along(start, length.max(1)) as u64 * TILE as u64);
+        across
+            .checked_mul(down)
             .and_then(|cells| cells.checked_mul(u64::from(size.max(1))))
             .is_some_and(|bytes| bytes <= LARGEST_GRID)
     }
@@ -95,21 +101,20 @@ struct Tiles {
 
 impl Tiles {
     fn of(bounds: Bounds) -> Self {
-        let first = |start: i32| start.div_euclid(TILE as i32);
-        let count = |start: i32, length: u32| {
-            let end = i64::from(start) + i64::from(length);
-            (end - i64::from(first(start)) * TILE as i64).max(0) as usize
-        };
-        let (left, top) = (first(bounds.left), first(bounds.top));
-        let empty = bounds.area() == 0;
-        let columns = count(bounds.left, bounds.width).div_ceil(TILE);
-        let rows = count(bounds.top, bounds.height).div_ceil(TILE);
+        let empty = bounds.width == 0 || bounds.height == 0;
+        let along = |start, length| if empty { 0 } else { Self::along(start, length) };
         Self {
-            left,
-            top,
-            columns: if empty { 0 } else { columns },
-            rows: if empty { 0 } else { rows },
+            left: bounds.left.div_euclid(TILE as i32),
+            top: bounds.top.div_euclid(TILE as i32),
+            columns: along(bounds.left, bounds.width),
+            rows: along(bounds.top, bounds.height),
         }
+    }
+
+    /// How many tiles `length` cells from `start` on are in.
+    fn along(start: i32, length: u32) -> usize {
+        let inside = start.rem_euclid(TILE as i32) as u64;
+        (inside + u64::from(length)).div_ceil(TILE as u64) as usize
     }
 
     fn count(self) -> usize {
@@ -270,7 +275,17 @@ impl PartialEq for Cells {
     }
 }
 
+/// How many bytes were looked at for being blank, for the test that counts what clearing costs.
+#[cfg(test)]
+pub(crate) mod counted {
+    thread_local! {
+        pub(crate) static SCANNED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+}
+
 fn is_blank(cells: &[u8]) -> bool {
+    #[cfg(test)]
+    counted::SCANNED.with(|scanned| scanned.set(scanned.get() + cells.len()));
     cells.iter().all(|byte| *byte == 0)
 }
 
@@ -459,25 +474,29 @@ impl Cells {
                 expected: Some(held),
                 value: cell.value.clone(),
             });
-            scratch.set(cell.x, cell.y, &cell.value);
+            scratch.put(cell.x, cell.y, &cell.value);
         }
         (back, forward)
     }
 
-    /// What holds in `self` where `other`, whose cells outside its bounds count as blank, has
-    /// something else, with what that is.
+    /// What holds in `self` where `other` has something else, with what that is. Its cells outside
+    /// its bounds count as blank, and so do all of one whose cells are of another size.
     pub(crate) fn unlike<'a>(
         &'a self,
         other: &'a Self,
     ) -> impl Iterator<Item = (i32, i32, &'a [u8], &'a [u8])> {
         Tiles::of(self.bounds).iter().flat_map(move |at| {
-            let (tile, others) = (self.tile(at), other.tile(at));
+            let others = match other.size == self.size {
+                true => other.tile(at),
+                false => &None,
+            };
+            let tile = self.tile(at);
             let cells = (!same(tile, others)).then(|| cells_of(at, self.bounds));
             cells
                 .into_iter()
                 .flatten()
                 .filter_map(move |(inside, x, y)| {
-                    let (value, other) = (self.cell(tile, inside), other.cell(others, inside));
+                    let (value, other) = (self.cell(tile, inside), self.cell(others, inside));
                     (value != other).then_some((x, y, value, other))
                 })
         })

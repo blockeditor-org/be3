@@ -42,9 +42,9 @@ fn an_edit_of_a_grid_saves_only_the_tiles_it_is_in() {
     };
     let line = |color| (-300..724).map(|y| (100, y, color)).collect();
 
-    // A tile is 16 KiB, and those beside it in its part are saved with it.
-    assert!(anew(&painted(vec![(100, 100, [0; 4])]), &full) < 256 << 10);
-    assert!(anew(&painted(line([1, 2, 3, 255])), &full) < 2 << 20);
+    // A tile is 16 KiB and a part of its own; what names the parts takes a few KiB more.
+    assert!(anew(&painted(vec![(100, 100, [0; 4])]), &full) < 24 << 10);
+    assert!(anew(&painted(line([1, 2, 3, 255])), &full) < 320 << 10);
     assert!(full.to_bytes().len() > 4 << 20);
 
     let mut erased = blank.clone();
