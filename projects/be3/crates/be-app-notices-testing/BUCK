@@ -1,9 +1,0 @@
-load("@root//projects/be3/buck/wasm:defs.bzl", "app")
-load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
-
-cargo_package()
-
-# An app no host ships, which be-host-tests stages.
-app(
-    module = "notices_testing",
-)

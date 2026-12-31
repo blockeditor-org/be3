@@ -286,12 +286,16 @@ struct Watched {
 
 impl Watched {
     fn info(&self) -> Option<BlockInfo> {
+        self.listed().ok()?.into_iter().next()
+    }
+
+    fn listed(&self) -> Ready<Vec<BlockInfo>> {
         let mut list = self.list.borrow_mut();
         let list = list.get_or_insert_with(|| {
             self.editor
                 .blocks(BlockQuery::Block(self.editor.block_id()))
         });
-        list.get().ok()?.into_iter().next()
+        list.get()
     }
 
     fn is_session(&self) -> bool {
@@ -554,10 +558,15 @@ pub(crate) fn FrameMenu(
         create_memo(move || shown.get() || (on_phone.get() && framed.get()) || docked.get());
     let live = create_memo(move || !session.get() && menued.get());
     let answering = create_memo(move || live.get() || framed.get());
-    let lost = create_memo(move || watched.with(|watched| watched.history().lost_edits));
-    // Each editor of the block the person opened comes to tell of it, not one placed in another.
+    // Each editor of the block the person opened comes to tell of it, not one placed in another,
+    // once it knows the block's name or that it cannot be had.
+    let lost = create_memo(move || {
+        let named = watched.with(|watched| watched.listed() != Err(Pending::Loading));
+        let lost = watched.with(|watched| watched.history().lost_edits);
+        lost.filter(|_| answering.get() && named)
+    });
     create_effect(move || {
-        if let Some(lost) = lost.get().filter(|_| answering.get()) {
+        if let Some(lost) = lost.get() {
             untrack(|| {
                 let types = editor.block_types().get();
                 let named = watched.with(Watched::info);
