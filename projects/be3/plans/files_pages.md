@@ -96,8 +96,11 @@ block its whole menu, which is how a row without a button for its menu is reache
 ## First launch
 
 1. Welcome: use on this device, sign in or create an account, open a link. It shows while there is no account; with
-   several, the list of accounts stays. In a browser the first says that clearing the site's data loses the files.
-   No name is asked for a local account.
+   several, the list of accounts stays. In a browser the first says in a line that the files stay
+   in it and that clearing the site's data deletes them. No name is asked for a local account.
+   Making a local account there is what asks the browser to keep the site's data, and nothing else does by itself:
+   what an account on a server has comes back from it. For such an account a row in Settings, shown in a browser alone,
+   asks for it, and says whether the browser agreed.
 2. The gateway's token, only for a server that asks for one, the default one too, before the sign-in.
 3. Sign in: the short address and the code, each with Copy, a QR code of the whole link except on a narrow dock, Open
    browser, Use another server. It polls and goes on by itself, and checks as the app is returned to. Denied, ended
