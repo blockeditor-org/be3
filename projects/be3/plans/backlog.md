@@ -347,7 +347,8 @@ and finds the deletion finished once.
 ## 101. Bars of a dock
 
 - **A bar over all of a stacked dock doesn't tell a joined dock's pages what it covers**, as it tells the page of
-  its own tab, so a page there has no room kept clear of the bar. Done when: they are told, with a test.
+  its own tab, so a page there has no room kept clear of the bar. Rarely met: only the desktop has bars of a whole dock,
+  which lie beside its pages until someone moves one over them. Done when: they are told, with a test.
 
 ## 102. A link copied before the workspace's address is known
 
