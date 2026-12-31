@@ -327,9 +327,10 @@ canvas clips there), but not on a menu or window the child opened, falls through
 as do Escape and the framework's exit.
 
 When the placer's dock has joined the root, the child's bars join the pane of
-the tab whose frame it took, in place of the placer's bars, which come back
-when the child lets go (`DockDeclaration::splice_bars`). Neither editor writes
-code for this.
+the tab whose frame it took, over the page. The placer's bars in bands stay, and
+those over the page come back when the child lets go
+(`DockDeclaration::splice_bars`). A dock which hasn't joined the root's hides all
+its bars meanwhile (`FrameChrome::Held`). Neither editor writes code for this.
 
 An editor that keeps its own chrome while a child is edited places it with
 `own_frame` in a tab of its dock instead. The presentation does this: a

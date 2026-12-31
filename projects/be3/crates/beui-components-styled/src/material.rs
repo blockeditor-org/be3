@@ -273,6 +273,28 @@ pub(crate) fn unavailable(disabled: Memo<bool>) -> (Memo<TextColor>, Memo<f32>) 
     (color, strength)
 }
 
+/// The ink of a list's or menu's row: whether it warns of `danger`, its label's colour, and how
+/// strongly that and its icons are drawn. One that can't be done now is fainter, but not what says
+/// why. A `note` only says something, and is to be read.
+pub(crate) fn row_ink(
+    note: bool,
+    disabled: Memo<bool>,
+    danger: Prop<bool>,
+) -> (Memo<bool>, Memo<TextColor>, Memo<f32>) {
+    let danger = create_memo(move || danger.get() && !disabled.get());
+    let (plain, strength) = unavailable(disabled);
+    let color = create_memo(move || match (note, danger.get()) {
+        (true, _) => TextColor::Muted,
+        (false, true) => TextColor::Danger,
+        (false, false) => plain.get(),
+    });
+    let strength = create_memo(move || match note {
+        true => 1.0,
+        false => strength.get(),
+    });
+    (danger, color, strength)
+}
+
 const UNAVAILABLE: f32 = 0.5;
 
 /// Whether the bars built here hang over their own window's page, not over what lies behind it.

@@ -12,8 +12,8 @@ fn the_keys_light_a_menu_row_that_cannot_be_done_too() {
                 <Button
                     label="Edit"
                     menu={view! {
-                        <MenuItem label="Rename" />
-                        <MenuItem label="Paste" disabled=true />
+                        <MenuItem label="Rename" detail="As a copy" />
+                        <MenuItem label="Paste" detail="Nothing is copied" disabled=true />
                     }}
                 />
             }]
@@ -49,5 +49,17 @@ fn the_keys_light_a_menu_row_that_cannot_be_done_too() {
         harness.key(Key::End, Modifiers::NONE);
         harness.settle();
         assert!(lit(&mut harness), "with a finger: {finger}");
+        let document = harness.document();
+        let root = document.root().expect("the document has a root");
+        let faint = |says: &str| {
+            let text = find_text(document, root, says, Match::Exact).expect("it is written");
+            std::iter::successors(document.arena.parent(text), |node| {
+                document.arena.parent(*node)
+            })
+            .filter_map(|node| document.arena.kind_of::<FrameNode>(node))
+            .any(|frame| document.arena.get_as(frame).opacity < 1.0)
+        };
+        assert!(faint("Paste") && !faint("Rename"));
+        assert!(!faint("Nothing is copied"), "why it can't is to be read");
     }
 }
