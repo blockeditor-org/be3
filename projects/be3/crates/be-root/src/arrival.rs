@@ -116,8 +116,9 @@ impl Arrival {
 }
 
 /// How long an instance that loaded may say nothing while the session waits for its answer, before
-/// it is judged not to respond. Said again as soon as it answers.
-const SILENT: Duration = Duration::from_secs(10);
+/// it is judged not to respond. Said again as soon as it answers. A slow device's first start takes
+/// 10 seconds for it.
+const SILENT: Duration = Duration::from_secs(30);
 
 /// How often what may be silent is looked at. A frame longer after the last counts as this long, so
 /// a device that slept meanwhile judges nothing by its sleep.

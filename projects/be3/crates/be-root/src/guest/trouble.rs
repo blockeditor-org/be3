@@ -257,6 +257,13 @@ pub(super) fn FailureCard(
             .unwrap_or_default()
     });
     let sentence = create_memo(move || trouble.with(|it| it.as_ref().and_then(|it| it.sentence)));
+    // `scripts/android-emulator` looks for this line: a start that ends here has failed.
+    create_effect(move || {
+        if trouble.with(Option::is_some) {
+            let sentence = sentence.get().unwrap_or_default();
+            eprintln!("a failure page: {sentence} {}", detail.get());
+        }
+    });
     let switches =
         create_memo(move || trouble.with(|it| it.as_ref().is_some_and(|it| it.switches)));
     let restarts = create_memo(move || remedy.get() == Some(Remedy::Restart));

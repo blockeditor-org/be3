@@ -278,6 +278,7 @@ launch() {
                     status="shown, says the log, but the screen is one plain colour"
                 fi
                 ! grep 'a call into Java failed' "$OUT_DIR/logcat.txt" || status="$status, but a call into Java failed"
+                ! grep -m1 -o 'a failure page: .*' "$OUT_DIR/logcat.txt" || status="$status, but it showed a failure page"
                 break
             fi
             sleep 1
