@@ -2403,13 +2403,13 @@ impl Member {
 
 /// Someone else in the personal space, who took this account as a contact: their peer, and this
 /// account's keys to share with.
-fn sharer(
-    harness: &Harness,
-) -> (
+type Sharer = (
     std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
     tokio::runtime::Runtime,
     be_block_keys::PublicIdentity,
-) {
+);
+
+fn sharer(harness: &Harness) -> Sharer {
     let sharer = Someone::register(
         harness.server.directory(),
         &harness.url,
@@ -2442,7 +2442,11 @@ fn sharer(
 /// A folder someone else shares with this account to edit, which lies in one of theirs that this
 /// account can't see.
 fn folder_in_one_not_seen(harness: &Harness) -> Uuid {
-    let (peer, runtime, public) = sharer(harness);
+    folder_shared_by(&sharer(harness), harness.account)
+}
+
+fn folder_shared_by(sharer: &Sharer, account: Uuid) -> Uuid {
+    let (peer, runtime, public) = sharer;
     let folder = runtime.block_on(async {
         let above = be_block_graph::BlockParent::Root;
         let above = peer
@@ -2454,7 +2458,7 @@ fn folder_in_one_not_seen(harness: &Harness) -> Uuid {
             .await;
         let folder = folder.expect("the folder is made");
         let access = be_block_graph::Access::Edit;
-        let shared = peer.share(folder, harness.account, access, &public).await;
+        let shared = peer.share(folder, account, access, public).await;
         shared.expect("the folder is shared");
         folder
     });

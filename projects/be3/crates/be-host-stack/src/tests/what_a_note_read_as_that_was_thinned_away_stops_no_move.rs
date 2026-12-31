@@ -1,11 +1,12 @@
 use super::*;
 
 use be_block_commit::CommitId;
-use be_block_repository::{CheckoutContent, MAIN_BRANCH};
+use be_block_repository::{Checkout, CheckoutContent, MAIN_BRANCH, Written};
 use be_sdk_api::VersionCommand;
 
 /// The checkout names the commit its note was last written as, which was thinned out of the note's
-/// history since. The branch that is shown tells what it read as: a move writes the note.
+/// history since. The branch shown before tells what it read as: a move that another device left
+/// half done is finished.
 #[test]
 fn what_a_note_read_as_that_was_thinned_away_stops_no_move() {
     let harness = Harness::start();
@@ -28,23 +29,29 @@ fn what_a_note_read_as_that_was_thinned_away_stops_no_move() {
     on("draft", "hello\n");
     type_text(note, 5, " there");
     flush_and_send();
-    let gone = CommitId::from_hash(be_lib_parts::Hash::of(b"thinned away"));
+    let branch = MAIN_BRANCH.to_owned();
+    version(checkout, VersionCommand::Switch { branch });
+    on(MAIN_BRANCH, "hello\n");
     runtime().block_on(async {
         let peer = harness.outside_peer().await;
         let head = peer.remote_head(checkout).await.expect("the head is read");
         let content = peer.open::<CheckoutContent>(checkout).await;
-        let mut state = content.expect("it opens").expect("it has content").root();
+        let state = content.expect("it opens").expect("it has content").root();
+        let gone = CommitId::from_hash(be_lib_parts::Hash::of(b"thinned away"));
         let clean = state.clean.iter().map(|(block, was)| (*block, *was));
-        state.clean = clean.chain([(note, gone)]).collect();
+        let state = Checkout {
+            branch: "draft".to_owned(),
+            written: Written {
+                turn: Uuid::now_v7(),
+                over: state.working().into_iter().collect(),
+            },
+            clean: clean.chain([(note, gone)]).collect(),
+            ..state
+        };
         let content = CheckoutContent::new(&state);
         let saved = peer.save(checkout, &content, head);
         let saved = saved.await.expect("the checkout is saved");
         saved.published().expect("nothing else moved it");
     });
-    wait_until("heard of that", |shared| {
-        checkout_state(shared, checkout).is_some_and(|state| state.clean.get(&note) == Some(&gone))
-    });
-    let branch = MAIN_BRANCH.to_owned();
-    version(checkout, VersionCommand::Switch { branch });
-    on(MAIN_BRANCH, "hello\n");
+    on("draft", "hello there\n");
 }

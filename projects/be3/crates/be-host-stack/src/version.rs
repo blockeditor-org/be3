@@ -2485,17 +2485,12 @@ fn left(graph: &Graph, checkout: Uuid, state: &Checkout) -> BTreeMap<Uuid, Commi
     left.map(|(block, head)| (*block, *head)).collect()
 }
 
-/// The blocks taken out of a checkout and edited since, with the head of each, but for those in
-/// another of them, which come back with it.
+/// The blocks taken out of a checkout and edited since, with the head of each.
 fn strays(graph: &Graph, checkout: Uuid, state: &Checkout) -> Vec<(Uuid, CommitId)> {
     let head = |block| graph.get(block).and_then(|node| node.head);
     let left = left(graph, checkout, state).into_iter();
-    let edited: Vec<(Uuid, CommitId)> = left
-        .filter_map(|(block, was)| Some((block, head(block).filter(|head| *head != was)?)))
-        .collect();
-    let within = |block, other| block != other && graph.is_within(block, other);
-    let alone = |(block, _): &&(Uuid, CommitId)| !edited.iter().any(|(it, _)| within(*block, *it));
-    edited.iter().filter(alone).copied().collect()
+    left.filter_map(|(block, was)| Some((block, head(block).filter(|head| *head != was)?)))
+        .collect()
 }
 
 fn clean_heads(working: &Working, tree: &Tree) -> BTreeMap<Uuid, CommitId> {
