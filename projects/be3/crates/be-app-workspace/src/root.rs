@@ -5,7 +5,7 @@ use be_sdk_beui::be_block::FILES_EDITOR;
 use be_sdk_beui::be_block_content::{BlockContent, ViewRef, ViewStateKind};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
-    DockEntry, DockMode, DockPane, DockSplit, DockTab, Docking, SplitSize, TabId, dock_menu,
+    DockEntry, DockId, DockMode, DockPane, DockSplit, DockTab, Docking, SplitSize, TabId, dock_menu,
 };
 use be_sdk_beui::beui::icons::{
     ICON_FILE_PLUS_CORNER, ICON_FOLDER, ICON_ROTATE_CCW_CLOCK, ICON_SEARCH,
@@ -17,10 +17,10 @@ use be_sdk_beui::{
     HostWindowId, Loaded, TopBar,
 };
 use be_sdk_shell::{
-    BlockTab, ClosedTab, FilesTab, LiftedOpen, LiftedTab, PanelStatus, PanelWindow, ProgramTab,
+    BlockTab, ClosedTab, FilesTab, LiftedOpen, LiftedTab, MY_FILES_TAB, PanelStatus, PanelWindow, ProgramTab,
     ProgramWindow, UnshownWindows, WindowDialog, Workspace, WorkspaceDialogs,
 };
-use beui::{Key, KeyAt};
+use beui::{Align, Direction, Key, KeyAt, Overflow};
 use uuid::Uuid;
 
 use crate::phone::{DetailsSheet, PhoneSheet};
@@ -177,18 +177,16 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
                 <ListItem grow=1.0>
                     <Docking layout>
                         <DockSplit id="workspace" size={SplitSize::First(FILES_WIDTH)}>
-                            <DockPane id="files" locked=true>
+                            <DockPane
+                                id="files"
+                                locked=true
+                                first_page_of={DockId::of(&MY_FILES_TAB)}
+                            >
                                 <DockTab id=FILES title=FILES_TITLE icon=ICON_FOLDER>
-                                    <FilesPanel workspace files={shell.files} />
+                                    <FilesPanel workspace files={shell.files} mode />
                                 </DockTab>
                             </DockPane>
-                            <DockPane
-                                id="editors"
-                                locked=true
-                                empty={move || view! {
-                                    <EmptyPanel />
-                                }}
-                            >
+                            <DockPane id="editors" locked=true>
                                 <ForEach value={block_tabs}>|tab: TabId|
                                     <WorkspaceBlockTab shell tab />
                                 </ForEach>
@@ -255,7 +253,7 @@ fn workspace_actions(shell: Shell) {
     })
     .register();
     Action::new("workspace.files", "Show files", move || {
-        workspace.show(FILES)
+        workspace.show_files()
     })
     .glyph(ICON_FOLDER)
     .register();
@@ -289,8 +287,14 @@ fn WorkspaceBlockTab(shell: Shell, tab: TabId) -> DockEntry {
     }
 }
 
+/// The files, below a row with what is done in them, but where the bar of the dock's one page has it.
 #[component]
-fn FilesPanel(workspace: Workspace, files: Signal<Option<Uuid>>) -> NodeId {
+fn FilesPanel(
+    workspace: Workspace,
+    files: Signal<Option<Uuid>>,
+    mode: ReadSignal<DockMode>,
+) -> NodeId {
+    let menu = create_signal(Vec::<MenuNode>::new());
     let target = create_memo(move || {
         files.get().map(|id| {
             ChildTarget::new(id, EditorViewContent::CONTENT_TYPE)
@@ -301,6 +305,9 @@ fn FilesPanel(workspace: Workspace, files: Signal<Option<Uuid>>) -> NodeId {
     let editor = workspace.editor();
     view! {
         <List spacing=Space::None>
+            <Show value={move || mode.get() == DockMode::Tiled}>
+                <FilesHead menu={menu.read_only()} />
+            </Show>
             <ListItem grow=1.0>
                 <ChildBlock
                     editor={editor}
@@ -312,6 +319,8 @@ fn FilesPanel(workspace: Workspace, files: Signal<Option<Uuid>>) -> NodeId {
                 >|handle: ChildBlockHandle| {
                     workspace.follow_child(FILES, handle.state);
                     dock_menu(handle.menu);
+                    let own = handle.menu;
+                    create_effect(move || menu.set(own.get()));
                     view! {
                         <PanelStatus editor state={handle.state} loading="Loading the files" />
                     }
@@ -322,11 +331,20 @@ fn FilesPanel(workspace: Workspace, files: Signal<Option<Uuid>>) -> NodeId {
 }
 
 #[component]
-fn EmptyPanel() -> NodeId {
+fn FilesHead(menu: ReadSignal<Vec<MenuNode>>) -> NodeId {
     view! {
-        <EmptyState
-            title="No file open"
-            message="Open or create a file from Files to get started."
-        />
+        <Frame height={button::title_row()} padding={Padding::horizontal(Space::Md).right(Space::None)}>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                <ListItem grow=1.0>
+                    <Text style=TextStyle::HEADING overflow=Overflow::Ellipsis>{FILES_TITLE}</Text>
+                </ListItem>
+                <Toolbar
+                    label="Files tools"
+                    actions={menu}
+                    room=ToolbarRoom::Narrow
+                    test_prefix="workspace.files"
+                />
+            </List>
+        </Frame>
     }
 }

@@ -29,7 +29,7 @@ fn folders_of_the_files_are_pages_gone_into_and_back_from() {
         } else {
             host.snapshot("folders_of_the_files_are_pages_gone_into_and_back_from");
         }
-        let back = if phone { FOLDER } else { "#dock.files.back" };
+        let back = if phone { FOLDER } else { "#dock.editors.back" };
 
         if phone {
             host.pause(600);

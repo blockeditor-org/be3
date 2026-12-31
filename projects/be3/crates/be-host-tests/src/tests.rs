@@ -1052,13 +1052,8 @@ fn files_button(host: &mut HostTest, action: &str) -> String {
     if host.shown(&on_page) {
         return on_page;
     }
-    // On a phone, in a window of the desktop's, or in the workspace's own.
-    let rows = ["#dock.switch", "#dock.joined:2/files.menu"].map(|row| host.shown(row));
-    let row = match rows {
-        [true, _] => "#dock",
-        [_, true] => "#dock.joined:2/files",
-        _ => "#dock.files",
-    };
+    let phone = host.shown("#dock.switch");
+    let row = if phone { "#dock" } else { "#workspace.files" };
     let pinned = format!("{row}.pin.child.file-tree.{action}");
     if host.shown(&pinned) {
         return pinned;
@@ -1082,7 +1077,7 @@ fn files_view(host: &mut HostTest, how: &str) -> String {
     let more = if phone {
         "#dock.menu"
     } else {
-        "#dock.files.menu"
+        "#workspace.files.menu"
     };
     host.click(more);
     host.click(&format!("{more}.file-tree.view"));

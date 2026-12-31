@@ -13,7 +13,7 @@ fn folders_open_over_one_another_are_there_after_a_restart() {
     host.restart();
     for name in ["Inner", "Outer", "My files"] {
         lists_what_is_in(&mut host, name);
-        host.click("#dock.files.back");
+        host.click("#dock.editors.back");
     }
     lists_what_is_in(&mut host, "files");
     host.close();

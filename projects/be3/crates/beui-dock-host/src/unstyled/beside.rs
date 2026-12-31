@@ -53,28 +53,37 @@ impl State {
         });
         create_effect(move || {
             let cramped = cramped.get();
-            dock.cramped.update(|trees| {
-                trees.retain(|held| *held != tree);
-                trees.extend(cramped.then_some(tree));
-            });
             if cramped {
                 untrack(|| dock.leave_pane_over(tree));
+                dock.cramped.update(|trees| trees.push(tree));
+            } else if dock
+                .cramped
+                .with_untracked(|trees| trees.contains(&tree))
+            {
+                dock.cramped
+                    .update(|trees| trees.retain(|held| *held != tree));
             }
         });
         on_cleanup(move || {
-            dock.cramped
-                .try_update(|trees| trees.retain(|held| *held != tree));
+            if dock.cramped.is_alive() {
+                dock.cramped.update(|trees| trees.retain(|held| *held != tree));
+            }
         });
     }
 
-    /// Has the page beneath the pane laid over `tree` have the focus, which closes that.
+    /// Has the page the pane beside the others of `tree` stands with take the focus and the keyboard
+    /// from that, which closes it where it is laid over them.
     fn leave_pane_over(&self, tree: Tree) {
-        let left = self.state.with_untracked(|state| {
+        let found = self.state.with_untracked(|state| {
             let pane = state.first_page_pane(tree)?;
             let next = state.shown_beside(pane)?;
-            (state.focused_leaf() == Some(pane)).then_some(next)
+            Some((state.active_entry(pane)?, next, state.focused_leaf() == Some(pane)))
         });
-        if let Some(next) = left {
+        let Some((first, next, focused)) = found else {
+            return;
+        };
+        let typed_in = (self.state).with_untracked(|state| self.entry_holds_keyboard(state, first));
+        if focused || typed_in {
             self.edit(|state| state.show(next));
             self.give_keyboard(next);
         }
@@ -108,9 +117,14 @@ impl State {
 }
 
 /// The pane `tree` has no room for beside its others, laid over them from where `within` starts while
-/// it has the focus. What is carried out of it closes it, so that it can be dropped beneath.
+/// it has the focus. `CarriedOut` closes it too.
 #[component]
-pub(super) fn DockPaneOver(dock: State, tree: Tree, within: NodeRef) -> NodeId {
+pub(super) fn DockPaneOver(
+    dock: State,
+    tree: Tree,
+    within: NodeRef,
+    size: Signal<Vec2>,
+) -> NodeId {
     let state = dock.state;
     let pane = create_memo(move || state.with(|state| dock.pane_over(state, tree)));
     let open = create_memo(move || {
@@ -122,8 +136,9 @@ pub(super) fn DockPaneOver(dock: State, tree: Tree, within: NodeRef) -> NodeId {
         state.with(|state| state.active_tab(pane))
     });
     let area = create_memo(move || {
-        within
-            .get()
+        // Placed once it has a size.
+        size.track();
+        within.try_get()
             .and_then(follow_window_rect)
             .unwrap_or(Rect::ZERO)
     });
@@ -135,8 +150,39 @@ pub(super) fn DockPaneOver(dock: State, tree: Tree, within: NodeRef) -> NodeId {
         rect.map_or(0.0, |rect| rect.width())
     });
     let height = create_memo(move || area.get().height());
+    view! {
+        <Overlay
+            anchor={create_memo(move || OverlayAnchor::Point(area.get().min))}
+            placement=Placement::At
+            open
+            on_dismiss={move |_| dock.leave_pane_over(tree)}
+        >
+            {dock.over.call(view! {
+                <Frame @test_id="dock.over" width height>
+                    <Layers>
+                        <DockPanel dock tab />
+                        <Show value={open}>
+                            <CarriedOut dock tree within area width />
+                        </Show>
+                    </Layers>
+                </Frame>
+            })}
+        </Overlay>
+    }
+}
+
+/// Closes the pane laid over `tree` as something is carried past it, so that it can be dropped on
+/// the page beneath.
+#[component]
+fn CarriedOut(
+    dock: State,
+    tree: Tree,
+    within: NodeRef,
+    area: Memo<Rect>,
+    width: Memo<f32>,
+) -> NodeId {
     let past = use_drop_site(
-        Func::new(move |carry: DockCarry| carry.dock == dock.id && open.get_untracked()),
+        Func::new(move |carry: DockCarry| carry.dock == dock.id),
         Func::new(move |_: DockCarry| {
             let rest = Rect::from_min_size(Pos2::ZERO, area.get_untracked().size());
             let mut past = rest;
@@ -151,17 +197,6 @@ pub(super) fn DockPaneOver(dock: State, tree: Tree, within: NodeRef) -> NodeId {
         }
     });
     view! {
-        <Overlay
-            anchor={create_memo(move || OverlayAnchor::Point(area.get().min))}
-            placement=Placement::At
-            open
-            on_dismiss={move |_| dock.leave_pane_over(tree)}
-        >
-            {dock.over.call(view! {
-                <Frame @test_id="dock.over" width height>
-                    <DockPanel dock tab />
-                </Frame>
-            })}
-        </Overlay>
+        <Frame />
     }
 }

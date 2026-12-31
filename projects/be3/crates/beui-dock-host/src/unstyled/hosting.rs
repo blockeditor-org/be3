@@ -154,7 +154,7 @@ pub struct DockHostLayout {
     /// What the bars leave of each further display, by its place among them; the first's is `area`.
     pub(super) works: Signal<HashMap<usize, Rect>>,
     /// The trees with no room for a pane beside the others.
-    cramped: Signal<Vec<Tree>>,
+    cramped: Signal<Vec<super::Tree>>,
     holding_page: Signal<bool>,
     /// The pages gone back from that lay over a tab as it was closed: they went with it, though
     /// their owner has yet to close them.
@@ -509,7 +509,7 @@ impl DockHostLayout {
                     shared.set_bar_hidden(bar, above.state.is_bar_hidden(bar));
                 }
             }
-            let mut visible = beside::shown_tabs(state, mode, &cramped);
+            let mut visible = super::beside::shown_tabs(state, mode, &cramped);
             for tab in lingering {
                 if !visible.contains(&tab) && state.contains(tab) {
                     visible.push(tab);

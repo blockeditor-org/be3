@@ -52,8 +52,11 @@ editor (`OpenRequest::page`; projects/be3/guides/apps/host_services.md, Pages), 
 its name, over the page it was opened from in the same tab, or with a middle click, Ctrl+Enter or
 Open in new tab in a tab of its own. Any block with children has such a page, from its row's menu.
 Opened anywhere without an editor asked for (Ctrl+K, a card, a link, a picker's answer), the
-workspace shell lays the container's page over what the files' tab shows (`Workspace::set_files`
-names that tab and its editor). The path in the tab is the blocks above it, from their parents, so it
+workspace shell lays the container's page over what the tab of My files shows (`MY_FILES_TAB`). That
+tab is always there, as the files are: they are its first page (projects/be3/guides/beui/docking.md),
+so a wide dock has them beside the tabs, a narrower one behind a button, and a phone beneath the
+folders gone into, with My files left out unless somebody opened it (`Workspace::open_place`).
+`Workspace::set_files` names the files' tab and editor. The path in the tab is the blocks above it, from their parents, so it
 follows a move (`path_of`). A page is not the focused block: that stays the document shown last. The
 pages of a tab share its view, where how each container is arranged is kept, and the host's undo
 goes by the view, so Undo takes back what was done in a folder since left. Only an editor asked for

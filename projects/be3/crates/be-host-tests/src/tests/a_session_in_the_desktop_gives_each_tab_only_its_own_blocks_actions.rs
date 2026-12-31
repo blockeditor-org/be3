@@ -1,6 +1,6 @@
 use super::*;
 
-const FILES_BAR: &str = "#dock.joined:2/files.";
+const FILES_BAR: &str = "#workspace.files.";
 const EDITORS_BAR: &str = "#dock.joined:2/editors.";
 
 #[test]

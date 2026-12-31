@@ -38,14 +38,17 @@ use super::share::{Share, ShareAction};
 use super::tab::TabItem;
 
 pub const SHELL_BARS: u64 = 1 << 42;
+/// The tab of My files, which is always there in a shell with files (`FilesTab`): the containers gone
+/// into lie over it.
+pub const MY_FILES_TAB: TabId = TabId::new(0);
 const FIRST_BLOCK_TAB: u64 = 2;
 const MAX_OPENED_VIA_HOPS: usize = 64;
 const MAX_PLACES_ABOVE: usize = 64;
 
 type Tabs = HashMap<TabId, TabItem>;
 
-/// The tab a shell shows the files in, where a container (a folder or a workspace, `Press::Zoom`)
-/// opens as a page over them: it has no editor of its own
+/// The tab a shell shows the files in, the first page of `MY_FILES_TAB`, where a container (a folder
+/// or a workspace, `Press::Zoom`) opens as a page: it has no editor of its own
 /// (projects/be3/guides/blocks/workspaces.md).
 #[derive(Clone, Copy)]
 pub struct FilesTab {
@@ -346,7 +349,8 @@ impl Workspace {
                 return title;
             }
             let Some(item) = workspace.tab(tab) else {
-                return "Untitled".to_owned();
+                let mine = tab == MY_FILES_TAB;
+                return (if mine { "My files" } else { "Untitled" }).to_owned();
             };
             let types = workspace.types();
             if let Some(page) = item.page_editor(&types) {
@@ -383,7 +387,10 @@ impl Workspace {
                     false => ICON_APP_WINDOW,
                 });
             }
-            let item = workspace.tab(tab)?;
+            let Some(item) = workspace.tab(tab) else {
+                let files = workspace.state.value().files.get();
+                return files.filter(|_| tab == MY_FILES_TAB).map(|files| files.icon);
+            };
             match item.page_editor(&workspace.types()) {
                 Some(page) => page.icon,
                 None => be_sdk_beui::label_glyph(&workspace.label(item.id, item.block_type)),
@@ -425,9 +432,11 @@ impl Workspace {
     }
 
     pub fn block_tabs(&self) -> Memo<Vec<TabId>> {
-        let listed = self.tabs;
+        let workspace = *self;
         create_memo(move || {
-            let mut tabs: Vec<TabId> = listed.with(|tabs| tabs.keys().copied().collect());
+            let mut tabs: Vec<TabId> = workspace.tabs.with(|tabs| tabs.keys().copied().collect());
+            let files = workspace.state.value().files.get();
+            tabs.extend(files.map(|_| MY_FILES_TAB));
             tabs.sort();
             tabs
         })
@@ -472,6 +481,16 @@ impl Workspace {
         self.layout().open(&tab);
     }
 
+    /// Shows the files, where one tab shows at a time the page of theirs shown last.
+    pub fn show_files(&self) {
+        let Some(files) = self.state.value().files.get() else {
+            return;
+        };
+        let pages = untrack(|| self.layout().pages(&MY_FILES_TAB));
+        let last = pages.last().filter(|_| self.phone.get_untracked());
+        self.show(last.copied().unwrap_or(files.tab));
+    }
+
     pub fn open_block(&self, id: Uuid, block_type: Uuid) {
         self.open(TabItem::new(id, block_type), None);
     }
@@ -493,6 +512,11 @@ impl Workspace {
     }
 
     pub fn tab(&self, tab: TabId) -> Option<TabItem> {
+        if tab == MY_FILES_TAB {
+            let files = self.state.value().files.get()?;
+            let item = TabItem::new(self.my_files()?, WORKSPACE_TYPE);
+            return Some(item.edited_with(Some(files.editor)).page(true));
+        }
         self.tabs.with(|tabs| tabs.get(&tab).copied())
     }
 
@@ -599,7 +623,7 @@ impl Workspace {
         let item = match open.page {
             // What the files open is a tab of its own, not one beside them.
             None => item.after(from.filter(|from| !self.shows_files(*from))),
-            Some(PagePlace::Over) => item.page(true).over(from),
+            Some(PagePlace::Over) => item.page(true).over(from.map(|from| self.beneath_from(from))),
             Some(PagePlace::Tab) => item.page(true),
         };
         Some(match new {
@@ -614,7 +638,7 @@ impl Workspace {
         let files = self.state.value().files.get();
         let zooms = item.editor.is_none() && self.types().press(item.block_type) == Press::Zoom;
         match files.filter(|_| zooms) {
-            Some(files) => self.open_place(files, item, files.tab, via),
+            Some(files) => self.open_place(files, item, MY_FILES_TAB, via),
             None => self.open_tab(item, via, None),
         }
     }
@@ -627,15 +651,30 @@ impl Workspace {
         beside: TabId,
         via: Option<Uuid>,
     ) -> TabId {
-        let over = untrack(|| self.layout().pages(&beside)).pop();
+        let pages = untrack(|| self.layout().pages(&beside));
+        if pages.contains(&MY_FILES_TAB) && Some(item.id) == untrack(|| self.my_files()) {
+            self.layout().open_from(&MY_FILES_TAB, &files.tab);
+            return MY_FILES_TAB;
+        }
+        let over = pages.last().copied().unwrap_or(beside);
         let item = item.edited_with(Some(files.editor)).page(true);
-        self.open_tab(item.over(Some(over.unwrap_or(beside))), via, None)
+        self.open_tab(item.over(Some(over)), via, None)
     }
 
-    /// Whether `tab` is the files' or a page over them.
-    fn in_files(&self, tab: TabId) -> bool {
+    /// The page that one opened over `from` lies on: of the files, whose first page nothing lies
+    /// over, the one their tab shows.
+    fn beneath_from(&self, from: TabId) -> TabId {
         let files = self.state.value().files.get();
-        files.is_some_and(|files| self.layout().pages(&files.tab).contains(&tab))
+        if files.is_none_or(|files| files.tab != from) {
+            return from;
+        }
+        let pages = untrack(|| self.layout().pages(&MY_FILES_TAB));
+        pages.last().copied().unwrap_or(MY_FILES_TAB)
+    }
+
+    /// Whether `tab` is My files or a page over it.
+    fn in_files(&self, tab: TabId) -> bool {
+        self.layout().pages(&MY_FILES_TAB).contains(&tab)
     }
 
     /// Whether `tab` shows the files or a container in their editor, wherever that is.
@@ -654,7 +693,8 @@ impl Workspace {
     /// The view block the files are shown through, which their pages share.
     pub fn set_files_view(&self, view: Uuid) {
         if let Some(files) = self.state.value().files.get() {
-            self.views.update(|views| views.insert(files.tab, view));
+            self.views
+                .update(|views| views.extend([files.tab, MY_FILES_TAB].map(|tab| (tab, view))));
         }
     }
 
@@ -997,6 +1037,14 @@ impl Workspace {
             .into_iter()
             .any(|block| block.id == mine && be_sdk_beui::sections::is_workspace(&block))
             .then_some(mine)
+    }
+
+    /// Whether the account has no files of its own, as a guest in an organization.
+    pub(crate) fn has_no_files(&self) -> bool {
+        self.top();
+        let read = |lists: &(BlockList, BlockList)| lists.0.get().is_ok();
+        let roots = self.state.value().roots.borrow().as_ref().is_some_and(read);
+        roots && self.my_files().is_none()
     }
 
     fn top(&self) -> (Vec<BlockInfo>, Vec<BlockInfo>) {
@@ -1962,6 +2010,7 @@ pub fn BlockTab(
     });
     let opens_in = untrack(|| workspace.tab(tab)).and_then(|item| item.opens_in);
     let opens_in = opens_in.map(|opens| opens.map(|tab| DockId::of(&tab)));
+    let on_close = (tab != MY_FILES_TAB).then(|| Callback::new(move |()| workspace.close(tab)));
     view! {
         <DockTab
             id=tab
@@ -1973,7 +2022,7 @@ pub fn BlockTab(
             opens_in
             path={create_memo(move || workspace.path_of(tab))}
             on_path={move |place| workspace.go_to_place(tab, place)}
-            on_close={move || workspace.close(tab)}
+            on_close
             on_add={move || workspace.go_to(Some(tab))}
         >
             <BlockPanel

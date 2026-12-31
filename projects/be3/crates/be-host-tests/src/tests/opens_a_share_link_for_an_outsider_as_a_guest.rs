@@ -63,7 +63,7 @@ fn opens_a_share_link_for_an_outsider_as_a_guest() {
             "a guest's files pane has no {section}: {tree}"
         );
     }
-    host.gone("#dock.files.pin.child.file-tree.new");
+    host.gone("#workspace.files.pin.child.file-tree.new");
     host.synced();
     // be-host names its dock's panes; under the root the workspace's own dock names none, so
     // the files' own area is what is cropped.

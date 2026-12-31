@@ -4049,8 +4049,9 @@ fn DockTreeView(dock: State, tree: Tree) -> NodeId {
     let staged = create_memo(move || {
         mode.get() != DockMode::Tiled && state.with(|state| state.stage_of(tree).is_some())
     });
-    view! {
-        <List spacing=0.0>
+    let (within, size) = (NodeRef::new(), create_signal(Vec2::ZERO));
+    let built = view! {
+        <List @node_ref=&within spacing=0.0>
             <Show
                 value={staged}
                 fallback={move || view! {
@@ -4063,8 +4064,12 @@ fn DockTreeView(dock: State, tree: Tree) -> NodeId {
                     <DockCompactView dock tree />
                 </ListItem>
             </Show>
+            <beside::DockPaneOver dock tree within size />
         </List>
-    }
+    };
+    report_size(built, size);
+    dock.follow_room(tree, size);
+    built
 }
 
 #[component]
@@ -4133,12 +4138,8 @@ fn DockTreeCanvas(
                 }
             }</ForEach>
             <fluid::DockOpenings dock shape target parting />
-            <beside::DockPaneOver dock tree within=canvas />
         </Canvas>
     };
-    let size = create_signal(Vec2::ZERO);
-    report_size(built, size);
-    dock.follow_room(tree, size);
     built
 }
 
