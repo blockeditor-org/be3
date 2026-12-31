@@ -24,7 +24,7 @@ struct Beside {
     _root: crate::reactive::RootScope,
 }
 
-fn page(id: u64, built: Signal<Vec<u64>>) -> NodeId {
+fn first_page_or_panel(id: u64, built: Signal<Vec<u64>>) -> NodeId {
     built.update(|built| built.push(id));
     view! {
         <List spacing=0.0 @test_id={format!("page.{id}")}>
@@ -54,11 +54,11 @@ fn beside(size: Vec2) -> Beside {
                     </ForEach>
                     <DockSplit id="split" size={SplitSize::First(260.0)}>
                         <DockPane id="home" locked=true first_page_of={dock::DockId::of(&PLACES)}>
-                            <DockTab id=HOME title="Files">{page(HOME, built)}</DockTab>
+                            <DockTab id=HOME title="Files">{first_page_or_panel(HOME, built)}</DockTab>
                         </DockPane>
                         <DockPane id="main" locked=true>
-                            <DockTab id=PLACES title="My files">{page(PLACES, built)}</DockTab>
-                            <DockTab id=DOCUMENT title="Text">{page(DOCUMENT, built)}</DockTab>
+                            <DockTab id=PLACES title="My files">{first_page_or_panel(PLACES, built)}</DockTab>
+                            <DockTab id=DOCUMENT title="Text">{first_page_or_panel(DOCUMENT, built)}</DockTab>
                             <ForEach value={folders}>|id: u64|
                                 <DockTab
                                     id
@@ -66,7 +66,7 @@ fn beside(size: Vec2) -> Beside {
                                     opens_in={Some(dock::DockOpensIn::Over(dock::DockId::of(&PLACES)))}
                                     on_close={move || folders.update(|open| open.retain(|other| *other != id))}
                                 >
-                                    {page(id, built)}
+                                    {first_page_or_panel(id, built)}
                                 </DockTab>
                             </ForEach>
                         </DockPane>
