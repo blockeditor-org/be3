@@ -1,0 +1,407 @@
+//! What the factory knows, and how each command changes it. Nothing here touches git or GitHub.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::Result;
+
+/// The state's format. A checkout refuses a state of another version, so change it with any
+/// change an older `factory` would misread or drop.
+pub const VERSION: u32 = 1;
+
+/// The member that plans, decides and lands.
+pub const ORCHESTRATOR: &str = "orchestrator";
+
+/// The most tasks one batch takes.
+pub const BATCH: usize = 8;
+
+/// How many landed tasks are remembered.
+const LANDED: usize = 100;
+
+/// How long after `run` last looked at a batch a hand-in wakes the orchestrator all the same, in
+/// case the comment that says CI is done never came.
+const LOST: u64 = 2 * 60 * 60;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct State {
+    pub version: u32,
+    pub next_task: u64,
+    pub next_batch: u64,
+    pub members: BTreeMap<String, Member>,
+    /// The open tasks, most urgent first.
+    pub tasks: Vec<Task>,
+    pub batch: Option<Batch>,
+    pub search: Option<Search>,
+    pub landed: Vec<Landed>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            next_task: 1,
+            next_batch: 1,
+            members: BTreeMap::new(),
+            tasks: Vec::new(),
+            batch: None,
+            search: None,
+            landed: Vec::new(),
+        }
+    }
+}
+
+/// An agent's session: the orchestrator or a builder.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Member {
+    pub session: String,
+    /// The pull request it is subscribed to, where a comment wakes it.
+    pub inbox: u64,
+    /// It ended its turn with nothing to do, and is to be woken when there is something.
+    pub waiting: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Task {
+    pub id: u64,
+    pub title: String,
+    pub body: String,
+    pub branch: String,
+    /// Who works on it, or while it is queued, the only one who may take it.
+    pub builder: Option<String>,
+    /// The tasks that must land first.
+    pub after: Vec<u64>,
+    /// Why it is neither handed out nor landed for now.
+    pub hold: Option<String>,
+    pub stage: Stage,
+    /// When it came to this stage, in seconds since 1970.
+    pub since: u64,
+    pub review: Option<Review>,
+    /// The commit handed in.
+    pub commit: Option<String>,
+    /// What its builder said when handing it in.
+    pub report: String,
+    /// Why it came back.
+    pub returned: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Stage {
+    Queued,
+    Working,
+    /// Sent back to its builder, or left by one, and not picked up again yet.
+    Returned,
+    /// Handed in with a passing review: ready to land.
+    Submitted,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Review {
+    pub commit: String,
+    pub passed: bool,
+    pub notes: String,
+}
+
+/// The tasks CI is verifying together.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Batch {
+    pub number: u64,
+    pub pull: u64,
+    pub branch: String,
+    /// main's tip, which it was built on.
+    pub base: String,
+    /// Its tip as the factory pushed it. What is after that, CI fixed or accepted.
+    pub built: String,
+    pub tasks: Vec<u64>,
+    /// The tip whose unexpected snapshots the orchestrator approved.
+    pub approved: Option<String>,
+    pub since: u64,
+    /// When `run` last looked at it.
+    pub looked: u64,
+}
+
+/// The search for which of a failed batch's tasks broke it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Search {
+    pub suspects: Vec<u64>,
+    /// Those to verify next.
+    pub next: Vec<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Landed {
+    pub id: u64,
+    pub title: String,
+    pub batch: u64,
+    pub commit: String,
+    pub at: u64,
+}
+
+impl State {
+    pub fn task(&self, id: u64) -> Result<&Task> {
+        self.tasks
+            .iter()
+            .find(|task| task.id == id)
+            .ok_or_else(|| self.not_open(id))
+    }
+
+    pub fn task_mut(&mut self, id: u64) -> Result<&mut Task> {
+        let missing = self.not_open(id);
+        self.tasks
+            .iter_mut()
+            .find(|task| task.id == id)
+            .ok_or(missing)
+    }
+
+    fn not_open(&self, id: u64) -> String {
+        match self.landed.iter().find(|landed| landed.id == id) {
+            Some(landed) => format!("task {id} landed in batch {}", landed.batch),
+            None => format!("there is no open task {id}"),
+        }
+    }
+
+    pub fn is_open(&self, id: u64) -> bool {
+        self.tasks.iter().any(|task| task.id == id)
+    }
+
+    pub fn builder(&self, name: &str) -> Result<&Member> {
+        self.members
+            .get(name)
+            .filter(|_| name != ORCHESTRATOR)
+            .ok_or_else(|| format!("there is no builder {name:?}"))
+    }
+
+    fn unblocked(&self, task: &Task) -> bool {
+        task.hold.is_none() && !task.after.iter().any(|id| self.is_open(*id))
+    }
+
+    /// Whether `name` could take the task now.
+    fn offered(&self, task: &Task, name: &str) -> bool {
+        matches!(task.stage, Stage::Queued | Stage::Returned)
+            && self.unblocked(task)
+            && task
+                .builder
+                .as_deref()
+                .is_none_or(|builder| builder == name)
+    }
+
+    /// The task `name` is to work on: the one it has, else its own that came back, else the
+    /// first it may take. Without one it waits.
+    pub fn next(&mut self, name: &str, now: u64) -> Result<Option<u64>> {
+        self.builder(name)?;
+        let own = |task: &&Task| task.builder.as_deref() == Some(name);
+        let found = self
+            .tasks
+            .iter()
+            .filter(own)
+            .find(|task| task.stage == Stage::Working)
+            .or_else(|| {
+                self.tasks
+                    .iter()
+                    .filter(own)
+                    .find(|task| task.stage == Stage::Returned && self.offered(task, name))
+            })
+            .or_else(|| self.tasks.iter().find(|task| self.offered(task, name)))
+            .map(|task| task.id);
+        if let Some(id) = found {
+            let task = self.task_mut(id)?;
+            if task.stage != Stage::Working {
+                task.stage = Stage::Working;
+                task.since = now;
+                task.builder = Some(name.to_owned());
+            }
+        }
+        if let Some(member) = self.members.get_mut(name) {
+            member.waiting = found.is_none();
+        }
+        Ok(found)
+    }
+
+    /// The task `name` is working on.
+    pub fn working(&self, name: &str) -> Result<&Task> {
+        self.builder(name)?;
+        self.tasks
+            .iter()
+            .find(|task| task.stage == Stage::Working && task.builder.as_deref() == Some(name))
+            .ok_or_else(|| format!("{name} is working on no task; run: ./scripts/factory next"))
+    }
+
+    pub fn submit(&mut self, id: u64, commit: &str, report: &str, now: u64) -> Result<()> {
+        let task = self.task_mut(id)?;
+        match &task.review {
+            Some(review) if review.commit == commit && review.passed => {}
+            Some(review) if review.commit == commit => {
+                return Err(format!("the review of {commit} failed: {}", review.notes));
+            }
+            Some(review) => {
+                return Err(format!(
+                    "the review was of {}, and the branch is at {commit} now: have the new commits reviewed",
+                    review.commit
+                ));
+            }
+            None => return Err(format!("task {id} is not reviewed yet")),
+        }
+        task.stage = Stage::Submitted;
+        task.since = now;
+        task.commit = Some(commit.to_owned());
+        task.report = report.to_owned();
+        task.returned = None;
+        Ok(())
+    }
+
+    /// Sends a task back to its builder, and gives the batch it was in, which is over.
+    pub fn send_back(&mut self, id: u64, why: &str, now: u64) -> Result<Option<Batch>> {
+        let task = self.task_mut(id)?;
+        if task.stage == Stage::Queued {
+            return Err(format!("nobody has worked on task {id} yet"));
+        }
+        // A builder working on it reads why at its next command all the same.
+        task.stage = Stage::Returned;
+        task.since = now;
+        task.review = None;
+        task.commit = None;
+        task.returned = Some(why.to_owned());
+        Ok(self.abandon_with(id))
+    }
+
+    /// Ends the batch, if `id` is in it. Its other tasks are ready again.
+    pub fn abandon_with(&mut self, id: u64) -> Option<Batch> {
+        self.batch.take_if(|batch| batch.tasks.contains(&id))
+    }
+
+    /// What may land: handed in, not held, and what it waits for has landed.
+    pub fn ready(&self) -> Vec<u64> {
+        self.tasks
+            .iter()
+            .filter(|task| task.stage == Stage::Submitted && self.unblocked(task))
+            .map(|task| task.id)
+            .collect()
+    }
+
+    /// The tasks of the next batch: while a failed one is searched, what the search asks for.
+    pub fn next_batch_tasks(&mut self) -> Vec<u64> {
+        let ready = self.ready();
+        if let Some(search) = &mut self.search {
+            search.suspects.retain(|id| ready.contains(id));
+            search.next.retain(|id| ready.contains(id));
+            if search.next.is_empty() {
+                search.next = half(&search.suspects);
+            }
+            if !search.next.is_empty() {
+                return search.next.clone();
+            }
+            self.search = None;
+        }
+        ready.into_iter().take(BATCH).collect()
+    }
+
+    /// The batch is on main at `commit`.
+    pub fn land(&mut self, commit: &str, now: u64) -> Vec<Landed> {
+        let Some(batch) = self.batch.take() else {
+            return Vec::new();
+        };
+        let mut landed = Vec::new();
+        self.tasks.retain(|task| {
+            let lands = batch.tasks.contains(&task.id);
+            if lands {
+                landed.push(Landed {
+                    id: task.id,
+                    title: task.title.clone(),
+                    batch: batch.number,
+                    commit: commit.to_owned(),
+                    at: now,
+                });
+            }
+            !lands
+        });
+        self.landed.extend(landed.iter().cloned());
+        let old = self.landed.len().saturating_sub(LANDED);
+        self.landed.drain(..old);
+        if let Some(search) = &mut self.search {
+            search.next.clear();
+        }
+        landed
+    }
+
+    /// The batch failed twice. A batch of one is to blame itself, and comes back as the
+    /// answer. Otherwise the search goes on among its tasks: first without `blamed`, those
+    /// that changed what failed, since they are most likely it, or else with half of them.
+    /// Nothing is sent back until it fails alone, as the failure may be in code that one task
+    /// changed and another broke.
+    pub fn batch_failed(&mut self, blamed: &BTreeSet<u64>) -> Option<u64> {
+        let batch = self.batch.take()?;
+        if let [id] = batch.tasks[..] {
+            self.search = None;
+            return Some(id);
+        }
+        let without: Vec<u64> = batch
+            .tasks
+            .iter()
+            .copied()
+            .filter(|id| !blamed.contains(id))
+            .collect();
+        let next = if without.is_empty() || without.len() == batch.tasks.len() {
+            half(&batch.tasks)
+        } else {
+            without
+        };
+        self.search = Some(Search {
+            suspects: batch.tasks,
+            next,
+        });
+        None
+    }
+
+    /// A builder is gone. What it had is anyone's.
+    pub fn leave(&mut self, name: &str, now: u64) -> Result<()> {
+        self.builder(name)?;
+        self.members.remove(name);
+        for task in &mut self.tasks {
+            if task.builder.as_deref() != Some(name) {
+                continue;
+            }
+            task.builder = None;
+            if task.stage == Stage::Working {
+                task.stage = Stage::Returned;
+                task.since = now;
+                task.returned = Some(format!("{name}, who worked on it, is gone."));
+            }
+        }
+        Ok(())
+    }
+
+    /// Who is waiting and has something to do now. They wait no longer.
+    pub fn wake(&mut self, now: u64) -> Vec<String> {
+        let mut woken = Vec::new();
+        let waiting: Vec<String> = self
+            .members
+            .iter()
+            .filter(|(_, member)| member.waiting)
+            .map(|(name, _)| name.clone())
+            .collect();
+        let lost = self
+            .batch
+            .as_ref()
+            .is_none_or(|batch| now.saturating_sub(batch.looked) > LOST);
+        if lost && waiting.iter().any(|name| name == ORCHESTRATOR) && !self.ready().is_empty() {
+            woken.push(ORCHESTRATOR.to_owned());
+        }
+        for task in &self.tasks {
+            let taker = waiting.iter().find(|name| {
+                *name != ORCHESTRATOR && !woken.contains(*name) && self.offered(task, name)
+            });
+            woken.extend(taker.cloned());
+        }
+        for name in &woken {
+            if let Some(member) = self.members.get_mut(name) {
+                member.waiting = false;
+            }
+        }
+        woken
+    }
+}
+
+fn half(tasks: &[u64]) -> Vec<u64> {
+    tasks[..tasks.len().div_ceil(2)].to_vec()
+}

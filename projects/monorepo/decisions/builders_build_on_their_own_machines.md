@@ -2,7 +2,7 @@
 
 `./scripts/buck` and `./scripts/test` on a builder's machine run their actions there, look each one up
 on nl.be3.pfg.pw first and upload what they ran. `./scripts/verify`, `./scripts/ci`, CI, the
-coordinator's machine and people's own run on the server as before
+orchestrator's machine and people's own run on the server as before
 (projects/monorepo/guides/build_server.md, A builder's own builds).
 
 ## Why
@@ -24,7 +24,7 @@ coordinator's machine and people's own run on the server as before
 
 ## Rejected
 
-- **Telling a builder's machine by its environment**: the coordinator's is the same kind of cloud session, but
+- **Telling a builder's machine by its environment**: the orchestrator's is the same kind of cloud session, but
   its cores are shared by several agents. A file a builder makes once tells them apart.
 - **Large links on the server, the rest here** (buck2's hybrid execution): the links take under a minute here,
   and the server would first need every rlib that was just built.
