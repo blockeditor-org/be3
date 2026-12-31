@@ -1151,13 +1151,18 @@ impl Docks {
         self.refresh();
     }
 
-    /// `placer`, whose dock another holds, let `child` go while the tab it was placed in shows:
+    /// `placer`, whose dock another holds, let `child` go while the tab it was placed in shows, or
+    /// `child`'s own dock in place of that:
     /// the tab stays without it. One let go as its tab is hidden, whose body goes with it, stays
     /// open for when the tab shows again.
     fn let_go(&mut self, placer: EditorInstanceId, child: ChildId) {
         let children = self.children.get(&placer);
         let tab = children.and_then(|children| Some(children.get(&child)?.tab));
-        if !tab.is_some_and(|tab| self.shows_tab(placer, tab)) {
+        let in_its_place = || {
+            let joined = self.instance_of(placer, child);
+            joined.is_some_and(|joined| self.shown(joined))
+        };
+        if !tab.is_some_and(|tab| self.shows_tab(placer, tab) || in_its_place()) {
             return;
         }
         let children = self.children.get_mut(&placer);
