@@ -229,20 +229,18 @@ impl ViewData {
         });
         let sort = create_memo(move || sorts.with(|sorts| sorts.first().copied()));
         let group_by = view.column(DatabaseView::GROUP_BY);
-        let columns = view.objects(DatabaseView::COLUMNS);
+        let hidden = view.field(DatabaseView::HIDDEN);
         let hidden_fields = create_memo(move || {
-            columns.with(|columns| {
-                let hidden = columns.iter().filter(|(_, shown)| shown.hidden);
-                let hidden = hidden.filter_map(|(_, shown)| Some(shown.column?.id()));
+            hidden.with(|hidden| {
+                let hidden = hidden.values().map(|column| column.id());
                 hidden.collect::<Vec<Uuid>>()
             })
         });
+        let widths = view.field(DatabaseView::WIDTHS);
         let widths = create_memo(move || {
-            columns.with(|columns| {
-                let widths = columns.iter().filter_map(|(_, shown)| {
-                    let width = shown.width.filter(|width| *width > 0.0)?;
-                    Some((shown.column?.id(), width as f32))
-                });
+            widths.with(|widths| {
+                let widths = widths.values().filter(|held| held.width > 0.0);
+                let widths = widths.map(|held| (held.column.id(), held.width as f32));
                 widths.collect::<BTreeMap<Uuid, f32>>()
             })
         });
@@ -735,13 +733,13 @@ impl ViewData {
         })
     }
 
-    /// What a view stores to name `field`, if it is shown.
     /// How wide the spreadsheet draws `field`.
     pub fn width(&self, field: &DatabaseField) -> f32 {
         let drawn = self.widths.with(|widths| widths.get(&field.id).copied());
         drawn.unwrap_or_else(|| column_width(field.field_type))
     }
 
+    /// What a view stores to name `field`, if it is shown.
     pub fn column(&self, field: Option<Uuid>) -> Option<ColumnRef> {
         self.with_field(field?, DatabaseField::column)
     }

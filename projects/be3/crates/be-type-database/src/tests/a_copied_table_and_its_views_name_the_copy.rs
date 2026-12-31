@@ -1,6 +1,8 @@
 use super::*;
 use crate::database::RowRef;
-use crate::database_view::{ColumnRef, FilterCondition, SortDirection, ViewFilter, Wanted};
+use crate::database_view::{
+    ColumnRef, ColumnWidth, FilterCondition, SortDirection, ViewFilter, Wanted,
+};
 
 #[test]
 fn a_copied_table_and_its_views_name_the_copy() {
@@ -24,6 +26,11 @@ fn a_copied_table_and_its_views_name_the_copy() {
         DatabaseView::add_filter(ObjectId::ROOT, parent.into(), FilterCondition::AnyOf, []);
     let named = |content: &DatabaseViewContent, database| {
         let children = ColumnRef::inverse(database, parent);
+        let wide = ColumnWidth {
+            column: children,
+            width: 240.0,
+            rest: Default::default(),
+        };
         edited(
             content,
             [
@@ -31,6 +38,9 @@ fn a_copied_table_and_its_views_name_the_copy() {
                 DatabaseView::set_group_by(ObjectId::ROOT, Some(children)),
                 DatabaseView::set_calendar_end(ObjectId::ROOT, Some(children)),
                 content.root().set_hidden(ObjectId::ROOT, children, true),
+                DatabaseView::WIDTHS
+                    .put(ObjectId::ROOT, &children.id(), Some(&wide))
+                    .into(),
                 ViewFilter::add_value(filter, Wanted::Row(RowRef { database, row })),
                 content
                     .root()
@@ -64,7 +74,13 @@ fn a_copied_table_and_its_views_name_the_copy() {
         view_copy.sorts.iter().next().unwrap().column,
         Some(children)
     );
-    assert_eq!(hidden(&view_copy), [children]);
+    let shown = |hidden: &be_block_model::Map<Uuid, ColumnRef>| {
+        hidden.values().copied().collect::<Vec<_>>()
+    };
+    assert_eq!(shown(&view_copy.hidden), [children]);
+    let widths = view_copy.widths.values();
+    let widths: Vec<_> = widths.map(|held| (held.column, held.width)).collect();
+    assert_eq!(widths, [(children, 240.0)]);
     let filters = &view_copy.filters;
     let wanted = &filters
         .iter()
@@ -78,7 +94,7 @@ fn a_copied_table_and_its_views_name_the_copy() {
     // The original's is another column, hidden beside it.
     let hide = view_copy.set_hidden(ObjectId::ROOT, ColumnRef::inverse(original, parent), true);
     let both = edited(&edited(&view, edit), [hide]).root();
-    assert_eq!(hidden(&both).len(), 2);
+    assert_eq!(both.hidden.len(), 2);
     let link = RowRef {
         database: copy,
         row,
