@@ -1,6 +1,6 @@
 use super::*;
 use crate::reactive::*;
-use crate::unstyled::{MAX_SCALE, PanZoomApi};
+use crate::unstyled::{Camera, MAX_SCALE};
 
 #[test]
 fn fingers_past_a_pan_zooms_limit_come_back_to_the_zoom_they_began_at() {
@@ -14,7 +14,7 @@ fn fingers_past_a_pan_zooms_limit_come_back_to_the_zoom_they_began_at() {
     let scale = |harness: &Harness| {
         let document = harness.document();
         let stage = harness.find("stage");
-        document.api::<PanZoomApi>(stage).view().get().scale
+        document.api::<Camera>(stage).scale().get()
     };
     let apart = |harness: &mut Harness, half: f32| {
         harness.move_fingers(pos2(300.0 - half, 200.0), pos2(300.0 + half, 200.0));

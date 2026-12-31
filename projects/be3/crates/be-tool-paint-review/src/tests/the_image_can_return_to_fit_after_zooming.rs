@@ -17,13 +17,16 @@ fn the_image_can_return_to_fit_after_zooming() {
     }
     review.test.frame(Vec::new());
     review.test.settle();
-    assert!(review.camera().scale < 1.0, "a large painting opens fitted");
+    assert!(
+        review.camera().scale().get() < 1.0,
+        "a large painting opens fitted"
+    );
     review.test.click("paint_review.actual_size");
     review.test.settle();
-    assert_eq!(review.camera().scale, 1.0);
+    assert_eq!(review.camera().scale().get(), 1.0);
     review.test.snapshot("the_images_at_actual_size");
     review.test.click("paint_review.fit");
     review.test.settle();
-    assert!(review.camera().scale < 1.0);
+    assert!(review.camera().scale().get() < 1.0);
     review.test.snapshot("the_images_fit_the_stage");
 }

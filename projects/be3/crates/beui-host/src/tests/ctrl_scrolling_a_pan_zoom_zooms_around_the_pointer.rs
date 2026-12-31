@@ -1,7 +1,7 @@
 use super::*;
 use crate::geometry::vec2;
 use crate::reactive::*;
-use crate::unstyled::PanZoomApi;
+use crate::unstyled::Camera;
 
 #[test]
 fn ctrl_scrolling_a_pan_zoom_zooms_around_the_pointer() {
@@ -19,9 +19,10 @@ fn ctrl_scrolling_a_pan_zoom_zooms_around_the_pointer() {
 
     let view = harness
         .document()
-        .api::<PanZoomApi>(harness.find("stage"))
-        .view()
-        .get();
+        .api::<Camera>(harness.find("stage"))
+        .kept()
+        .get()
+        .expect("it moved");
     assert!(view.scale > 1.05, "the view only reached {}", view.scale);
     let item = harness.rect(harness.find("item"));
     assert!(

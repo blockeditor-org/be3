@@ -3,7 +3,7 @@ use crate::FontId;
 use crate::geometry::vec2;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{PanZoomApi, PanZoomView};
+use crate::unstyled::{Camera, PanZoomView};
 
 #[test]
 fn scrolling_a_pan_zoom_leaves_the_scroll_around_it_alone() {
@@ -39,9 +39,10 @@ fn scrolling_a_pan_zoom_leaves_the_scroll_around_it_alone() {
 
     let view = harness
         .document()
-        .api::<PanZoomApi>(harness.find("stage"))
-        .view()
-        .get();
+        .api::<Camera>(harness.find("stage"))
+        .kept()
+        .get()
+        .expect("it moved");
     assert_eq!(view, PanZoomView::new(pos2(0.0, 20.0), 1.0));
     assert_eq!(reported.get_untracked(), Some(0.0));
 
@@ -52,9 +53,9 @@ fn scrolling_a_pan_zoom_leaves_the_scroll_around_it_alone() {
     assert_eq!(
         harness
             .document()
-            .api::<PanZoomApi>(harness.find("stage"))
-            .view()
+            .api::<Camera>(harness.find("stage"))
+            .kept()
             .get(),
-        view
+        Some(view)
     );
 }

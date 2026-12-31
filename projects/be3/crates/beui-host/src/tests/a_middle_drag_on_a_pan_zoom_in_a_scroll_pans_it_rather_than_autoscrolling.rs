@@ -2,7 +2,7 @@ use super::*;
 use crate::FontId;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{PanZoomApi, PanZoomView};
+use crate::unstyled::{Camera, PanZoomView};
 
 #[test]
 fn a_middle_drag_on_a_pan_zoom_in_a_scroll_pans_it_rather_than_autoscrolling() {
@@ -34,9 +34,9 @@ fn a_middle_drag_on_a_pan_zoom_in_a_scroll_pans_it_rather_than_autoscrolling() {
     assert_eq!(
         harness
             .document()
-            .api::<PanZoomApi>(harness.find("stage"))
-            .view()
+            .api::<Camera>(harness.find("stage"))
+            .kept()
             .get(),
-        PanZoomView::new(pos2(-40.0, -30.0), 1.0)
+        Some(PanZoomView::new(pos2(-40.0, -30.0), 1.0))
     );
 }
