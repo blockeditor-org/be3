@@ -1251,6 +1251,7 @@ impl AnyDockingLayout {
                 stage,
                 chrome,
                 hide_empty_bar,
+                first_page_of,
                 empty,
                 entries,
             } => {
@@ -1265,6 +1266,13 @@ impl AnyDockingLayout {
                     },
                     stepped,
                 );
+                if first_page_of.is_some() {
+                    let held = found.first_page.replace(key.clone());
+                    assert!(
+                        held.is_none(),
+                        "the panes {held:?} and {key:?} of a dock are both the first page of a tab"
+                    );
+                }
                 if empty.is_some() {
                     found.panes.insert(key.clone(), Rc::clone(node));
                 }
@@ -1303,6 +1311,7 @@ impl AnyDockingLayout {
                     keep: empty.is_some() || *bare,
                     bare: *bare,
                     hide_empty_bar: *hide_empty_bar,
+                    first_page_of: first_page_of.as_ref().map(|of| self.mint(of)),
                 }))
             }
             NodeKind::Window { .. }
@@ -1510,6 +1519,7 @@ impl AnyDockingLayout {
                     key: format!("{prefix}{}", pane.key),
                     entries,
                     area: pane.area.as_ref().map(|area| format!("{prefix}{area}")),
+                    first_page_of: pane.first_page_of.map(|of| self.mint_foreign(host, of)),
                     ..pane.clone()
                 })
             }
@@ -1539,6 +1549,8 @@ struct Found {
     staged: bool,
     /// The stage's pane and its tab.
     stage: Option<(String, TabId)>,
+    /// The pane of the first page of a tab.
+    first_page: Option<String>,
     chrome_shown: bool,
     /// The tabs whose bodies are the standard panel, and those that opted out.
     panels: HashSet<TabId>,
@@ -1564,6 +1576,7 @@ impl Default for Found {
             dialogs: Vec::new(),
             parts: HashMap::default(),
             see_through: Vec::new(),
+            first_page: None,
             side_panes: BTreeMap::new(),
             opens_in: BTreeMap::new(),
             staged: false,

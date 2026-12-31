@@ -288,6 +288,7 @@ impl<'a> Building<'a> {
             area,
             bare: stack.bare,
             hide_empty_bar: stack.hide_empty_bar,
+            first_page_of: (stack.first_page_of.as_ref()).and_then(|of| self.named.tab(layer, of)),
         }))
     }
 
@@ -566,6 +567,10 @@ impl Splitting<'_> {
             empty: self.owners.empty(layer, &id, &pane.key),
             bare: pane.bare,
             hide_empty_bar: pane.hide_empty_bar,
+            first_page_of: (pane.first_page_of)
+                .and_then(|of| self.owners.tab(of))
+                .filter(|of| of.layer == layer)
+                .map(|of| of.id),
         };
         self.put(layer, id.clone(), parent, place, DockNodeKind::Stack(stack));
         let mut rank = 0;
