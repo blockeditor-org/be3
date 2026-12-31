@@ -837,6 +837,12 @@ impl Surfaces {
         }
     }
 
+    /// Where the last frame of the host's own window drew what lies under its glass anew, in pixels.
+    #[cfg(test)]
+    pub(super) fn drawn_under_glass(&self) -> Vec<beui::Rect> {
+        self.main.glazed.borrow().drawn_under.clone()
+    }
+
     /// Lets go of what is kept to draw the windows again quickly, since no one sees them.
     pub(super) fn hide(&self) {
         self.main.glazed.take();

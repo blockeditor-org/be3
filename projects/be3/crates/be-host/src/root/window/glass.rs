@@ -149,10 +149,34 @@ pub(crate) struct Glazed {
     /// Where what is under the topmost slab changed since, in the window's points, and where that
     /// or the slab did.
     changed: (Region, Region),
+    /// What the frame prepared last was for the topmost slab, and how many in a row were.
+    row: (Frame, u32),
+    /// Where the frame prepared last drew what is under its topmost slab anew, in pixels.
+    #[cfg(test)]
+    pub(super) drawn_under: Vec<Rect>,
+}
+
+/// How many frames of one kind follow each other before what they need is kept whole for more:
+/// drawing or keeping all of it costs more than one frame saves, and frames that alternate would
+/// pay for it again and again.
+const FEW: u32 = 3;
+
+/// What a frame changed, for the topmost slab.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Frame {
+    /// Neither the slab nor what shows through it, as when what lies on it scrolls.
+    Rests,
+    /// The slab alone.
+    Moves,
+    /// What lies under it, or nothing is kept to tell.
+    #[default]
+    Other,
 }
 
 /// What a picture keeps (`Glass::keep`) of what lies under the topmost slab.
 struct Kept {
+    /// The pixels of the frame it is of, and their scale.
+    of: ((u32, u32), f32),
     /// With the slab.
     glazed: bool,
     /// Where it keeps none, in whole pixels, no part over another.
@@ -267,9 +291,9 @@ impl Glazed {
     /// Draws `steps`, which show `layers`, bottom first into a picture, since glass is drawn over
     /// what is drawn so far. The quad of it that shows that is right within `at.damage`.
     ///
-    /// What lies under the topmost slab is kept, and once a frame changed neither, with the slab. So
-    /// a list scrolled on still glass draws neither the glass anew nor what is under it, and a sheet
-    /// of glass that moves over a still page draws the glass alone.
+    /// What lies under the topmost slab is kept, and once a few frames (`FEW`) changed neither, with
+    /// the slab. So a list scrolled on still glass draws neither the glass anew nor what is under it,
+    /// and a sheet of glass that moves over a still page draws the glass alone.
     pub(super) fn draw(
         &mut self,
         (glazier, glass): (&Glazier, &Glass),
@@ -310,6 +334,8 @@ impl Glazed {
             runs: &mut self.runs,
             whole,
             reach: REACH * scale,
+            #[cfg(test)]
+            anew: Vec::new(),
         };
         let [left, top, right, bottom] = at.clip;
         let clip = Rect::from_min_max(pos2(left, top), pos2(right, bottom)).intersect(whole);
@@ -329,15 +355,24 @@ impl Glazed {
         let slabs = &steps[..=topmost];
         let slab = slabs.iter().filter(|step| matches!(step, Step::Glass));
         let slab = slab.count() - 1;
-        let known = self.kept.take().filter(|_| same);
-        let still = known.is_some() && shared(&damage, &glazed).is_empty();
+        let of = (size, scale);
+        let known = self.kept.take().filter(|kept| same && kept.of == of);
+        let rests = known.is_some() && shared(&damage, &glazed).is_empty();
+        let known = known.filter(|kept| rests || !kept.glazed);
+        let frame = match rests {
+            true => Frame::Rests,
+            false if known.is_some() && shared(&damage, &under).is_empty() => Frame::Moves,
+            false => Frame::Other,
+        };
+        let before = if self.row.0 == frame { self.row.1 } else { 0 };
+        self.row = (frame, before.saturating_add(1));
+        let goes_on = before >= FEW;
         let nothing = |glazed| Kept {
+            of,
             glazed,
             stale: vec![whole],
         };
-        let mut kept = known
-            .filter(|kept| still || !kept.glazed)
-            .unwrap_or_else(|| nothing(false));
+        let mut kept = known.unwrap_or_else(|| nothing(false));
         let changed = if kept.glazed { glazed } else { under.clone() };
         kept = kept.but(changed, &[]);
         self.kept = Some(if kept.glazed {
@@ -348,21 +383,21 @@ impl Glazed {
         } else {
             let areas = canvas.areas(slabs, &damage);
             let seen = areas.last().map_or(&[][..], |area| &area.seen);
-            // One that moves over what is still soon shows the rest of it too.
-            let roams = !still && shared(&damage, &under).is_empty();
+            let moves = frame == Frame::Moves;
             let wanted: Vec<Rect> = damage.iter().chain(seen).copied().collect();
             let mut wanted = disjoint(&wanted);
-            if roams && !shared(&wanted, &kept.stale).is_empty() {
+            // One that goes on moving soon shows the rest of what is under it too.
+            if moves && goes_on && !shared(&wanted, &kept.stale).is_empty() {
                 wanted = vec![whole];
             }
             let (anew, spoilt) = canvas.lacking(&steps[..topmost], &wanted, &kept.stale);
             // While what is under it changes, more than the slab reads would only cost a copy.
-            let keeps = if roams { anew.clone() } else { shared(&anew, seen) };
+            let keeps = if moves { anew.clone() } else { shared(&anew, seen) };
             canvas.keep(&keeps);
             canvas.put_back(&without(&damage, &anew));
             let kept = kept.but(spoilt, &keeps);
             canvas.slab(slab, &damage, seen);
-            if still {
+            if rests && goes_on {
                 canvas.keep(&damage);
                 nothing(true).but(Vec::new(), &damage)
             } else {
@@ -370,6 +405,10 @@ impl Glazed {
             }
         });
         canvas.quads(slab + 1, &steps[topmost + 1..], |_| &damage);
+        #[cfg(test)]
+        {
+            self.drawn_under = std::mem::take(&mut canvas.anew);
+        }
 
         let picture = canvas.picture;
         let (width, height) = picture.size();
@@ -407,6 +446,8 @@ struct Canvas<'a> {
     runs: &'a mut Vec<Quads>,
     whole: Rect,
     reach: f32,
+    #[cfg(test)]
+    anew: Vec<Rect>,
 }
 
 impl Canvas<'_> {
@@ -434,6 +475,8 @@ impl Canvas<'_> {
             anew = wanted.to_vec();
             areas = self.areas(steps, &anew);
         }
+        #[cfg(test)]
+        self.anew.clone_from(&anew);
         // Where glass is the lowest, it shows that there is nothing under it.
         let lowest = areas.first().map_or([&anew, &[][..]], |area| [&area.drawn, &area.seen]);
         for cleared in lowest {

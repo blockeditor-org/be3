@@ -97,8 +97,8 @@ The suite's `app-sheets` (`host-bench sheets`) opens the host menu and the files
 phone's size, moves each by its grip as `app-drags` drags, and closes it. The first is drawn on a surface
 of the root's own and the second by an app, so what is in the root's step of both is the root's.
 
-The suite's `app-glass` (`host-bench glass`) scrolls the list of the New menu's sheet at a phone's size and moves the
-sheet itself, solid and then of glass, each step drawn by a software GPU. `drawn` is the time that took, the measure of what the
+The suite's `app-glass` (`host-bench glass`) slides a page back under a phone's bar, scrolls the list of the New menu's
+sheet and moves the sheet itself, solid and then of glass, each step drawn by a software GPU. `drawn` is the time that took, the measure of what the
 window composes; `HOST_BENCH_SHOT=PATH` writes what it shows beside `PATH`.
 
 The suite's `app-starts` (`host-bench starts`) starts be-host again and again over what its
