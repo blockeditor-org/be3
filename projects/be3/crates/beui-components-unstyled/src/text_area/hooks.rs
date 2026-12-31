@@ -154,6 +154,7 @@ impl From<ListMarker> for MarkerKind {
 
 #[derive(Clone, Copy)]
 pub struct TextMarkerHandle {
+    pub(super) cx: Context,
     pub state: TextAreaState,
     pub line: usize,
     /// The marker's kind. Its variant, and whether a bullet is written (`written`), hold for the

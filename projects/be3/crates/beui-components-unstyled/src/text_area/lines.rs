@@ -245,8 +245,12 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
         });
     });
     let wrapped = cx.line.call(line);
+    let opacity = create_memo(move || {
+        cx.items
+            .map_or(1.0, |items| items.opacity(model.line.get()))
+    });
     view! {
-        <Frame @node_ref=&row>
+        <Frame @node_ref=&row opacity>
             <List direction=beui_view::types::Direction::Horizontal spacing=0.0>
                 <Show value={move || cx.gutter.get() > 0.0}>
                     <Frame width=gutter>
@@ -261,6 +265,15 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
                 </ListItem>
             </List>
         </Frame>
+    }
+}
+
+/// The words of a line drawn again, apart from the area's own rows.
+#[component]
+pub(super) fn RowCopy(cx: Context, line: Memo<usize>) -> NodeId {
+    let model = row_model(cx, line);
+    view! {
+        <RowText cx model text={GeometryCell::default()} wrap=true on_laid={|_: Vec2| {}} />
     }
 }
 
@@ -834,6 +847,7 @@ fn marker(cx: Context, model: RowModel, item: Memo<Option<InlineItem>>) -> TextM
         cx.state.set_checked(start, !shown.get_untracked());
     });
     TextMarkerHandle {
+        cx,
         state: cx.state,
         line: model.line.get_untracked(),
         kind,

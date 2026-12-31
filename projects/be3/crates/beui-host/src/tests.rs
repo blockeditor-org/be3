@@ -307,6 +307,7 @@ mod a_finger_presses_a_bars_tool_above_below_and_beside_what_is_drawn;
 mod a_finger_scrolls_a_field_with_more_text_than_fits;
 mod a_finger_swiping_a_sheet_raises_it_before_scrolling_what_it_holds;
 mod a_finger_swiping_along_a_tab_bar_moves_no_tab;
+mod a_finger_that_scrolls_a_text_gives_it_no_focus_and_opens_no_keyboard;
 mod a_finger_that_strays_lifts_only_what_it_is_already_held_by;
 mod a_finger_that_twitches_back_as_it_lifts_still_swipes_and_one_that_throws_back_does_not;
 mod a_fitted_sheet_taller_than_half_the_screen_opens_at_the_middle_and_rises_before_it_scrolls;
@@ -933,6 +934,7 @@ mod a_tap_that_has_a_view_focus_its_search_before_it_ends_presses_the_search;
 mod a_tap_where_the_caret_is_opens_the_menu_and_again_closes_it;
 mod a_tapped_block_widget_keeps_the_caret_where_it_is;
 mod a_tapped_field_opens_the_software_keyboard_and_its_keys_type_into_it;
+mod a_task_is_dragged_by_its_box_and_still_checked_by_a_click;
 mod a_test_id_names_the_copy_that_is_shown;
 mod a_test_id_on_a_choice_option_or_a_menu_item_names_the_row_built_for_it;
 mod a_test_id_reaches_the_accessibility_tree_as_its_author_id;
@@ -1071,6 +1073,7 @@ mod accessibility_updates_leave_the_tree_a_fresh_build_would_make;
 mod activation_requires_a_matching_release_and_escape_cancels_it;
 mod all_of_a_long_text_selected_from_its_menu_keeps_the_menu;
 mod alt_and_an_arrow_go_by_a_word_in_a_text_only_read;
+mod alt_and_shift_with_an_arrow_move_an_item_of_a_list;
 mod alt_arrows_walk_the_simulated_screen_reader_through_the_document;
 mod alt_dragging_a_tab_floats_it_in_a_window_over_the_pane_it_left;
 mod an_action_placed_at_a_node_answers_only_while_the_focus_is_inside_it;
@@ -1125,7 +1128,13 @@ mod an_interactive_that_lifts_a_carry_hears_none_of_its_drags;
 mod an_intercepted_press_keeps_its_physical_key_repeats_and_release_from_the_program;
 mod an_intercepting_action_names_its_chords_and_answers_keys_intercepted_for_it;
 mod an_isolated_span_marks_its_bytes_for_the_bidi_step;
+mod an_item_a_finger_carries_is_put_back_by_a_second_finger_or_back;
+mod an_item_carried_is_put_back_by_escape;
+mod an_item_carried_to_the_edge_scrolls_the_text_and_lands_further_on;
 mod an_item_disabled_while_selected_is_selected_no_more;
+mod an_item_dragged_sideways_lands_as_deep_as_the_pointer_is;
+mod an_item_held_and_let_go_of_stays_and_selects_nothing;
+mod an_item_held_by_its_bullet_is_dragged_to_another_place_with_a_finger;
 mod an_item_whose_source_goes_mid_carry_is_put_down_dropping_nothing;
 mod an_items_menu_is_built_only_while_it_is_open;
 mod an_occluded_window_shows_itself_for_a_shot_once_the_program_has_drawn;
@@ -1937,6 +1946,15 @@ impl TouchedText {
     fn at(&self, line: usize, along: f32) -> Pos2 {
         let canvas = self.harness.rect(self.state.canvas().get());
         canvas.min + vec2(TEXT_STARTS + along, 16.0 + 24.0 * line as f32)
+    }
+
+    /// The marker of the item on a line.
+    fn marker(&self, line: usize) -> Pos2 {
+        self.at(line, 10.0)
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8(self.state.bytes().to_vec()).expect("the text is utf-8")
     }
 
     /// A tap apart from the last one.

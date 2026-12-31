@@ -28,6 +28,30 @@ pub(super) fn register(
     .shortcut(Chord::ctrl(Key::D).shift())
     .enabled(editable)
     .register();
+    for (id, label, glyph, key, direction) in [
+        (
+            "text.move-up",
+            "Move the line up",
+            ICON_ARROW_UP,
+            Key::ArrowUp,
+            UDDirection::Up,
+        ),
+        (
+            "text.move-down",
+            "Move the line down",
+            ICON_ARROW_DOWN,
+            Key::ArrowDown,
+            UDDirection::Down,
+        ),
+    ] {
+        Action::new(id, label, move || {
+            edit(state, EditorCommand::MoveLines(direction))
+        })
+        .glyph(glyph)
+        .shortcut(Chord::key(key).alt().shift())
+        .enabled(editable)
+        .register();
+    }
     Action::new(
         "text.next-occurrence",
         "Select the next occurrence",

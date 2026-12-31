@@ -1,0 +1,20 @@
+use super::*;
+
+#[test]
+fn alt_and_shift_with_an_arrow_move_an_item_of_a_list() {
+    let _root = crate::reactive::RootScope::new();
+    let mut text = TouchedText::new("- one\n  - under\n- two\n");
+    let one = text.at(0, 40.0);
+    text.harness.click(one);
+    let keys = Modifiers {
+        alt: true,
+        shift: true,
+        ..Modifiers::NONE
+    };
+    text.harness.key(Key::ArrowDown, keys);
+    text.harness.frame(Vec::new());
+    assert_eq!(text.text(), "- two\n- one\n  - under\n");
+    text.harness.key(Key::ArrowUp, keys);
+    text.harness.frame(Vec::new());
+    assert_eq!(text.text(), "- one\n  - under\n- two\n");
+}

@@ -235,7 +235,7 @@ fn from_the_start(mut core: Core) -> Core {
     core
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct TextAreaState(Stored<Inner>);
 
 impl TextAreaState {

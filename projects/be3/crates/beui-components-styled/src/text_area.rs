@@ -17,15 +17,13 @@ use crate::scroll::Scroll;
 use crate::text::{TextColor, TextSize};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    DocumentGeometry, MarkerColumn, MarkerKind, Prose, RemoteTextCursor, TextAreaGeometry,
-    TextAreaScrollHandle, TextAreaState, TextGutterHandle, TextLineHandle, TextMarkerHandle,
-    TextRowHandle, TextWidget,
+    CheckColumn, DocumentGeometry, MarkerColumn, MarkerKind, Prose, RemoteTextCursor,
+    TextAreaGeometry, TextAreaScrollHandle, TextAreaState, TextGutterHandle, TextLineHandle,
+    TextMarkerHandle, TextRowHandle, TextWidget,
 };
-use beui_view::primitives::{self, Interactive, Layers};
+use beui_view::primitives::{self, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::types::Align;
-use beui_view::types::Area;
-use beui_view::types::MainPointer;
 use beui_view::types::PickedFile;
 use beui_view::types::{TextScale, Vec2};
 
@@ -146,6 +144,19 @@ pub fn TextArea(
                     scroll={|scroll: TextAreaScrollHandle| view! {
                         <DocumentScroll scroll />
                     }}
+                    carried={|words: NodeId| view! {
+                        <Frame
+                            fill=ColorRole::Surface
+                            border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
+                            radius=Radius::Md
+                            padding=Space::Xs
+                        >
+                            {words}
+                        </Frame>
+                    }}
+                    landing={|| view! {
+                        <Frame height={Size::Custom(Stroke::Focus.px())} fill=ColorRole::Accent />
+                    }}
                     on_widget_press={on_widget_press}
                     on_focus_change={on_focus_change}
                     on_image_paste={on_image_paste}
@@ -246,34 +257,16 @@ pub fn DocumentMarker(marker: TextMarkerHandle) -> NodeId {
             } = marker;
             let size = create_memo(move || TextSize::Custom(font.get().size));
             let content = view! {
-                <Interactive capture_presses=true press_focus=false>
-                    <Checkbox
-                        @test_id={format!("text.checkbox.{line}")}
-                        checked
-                        disabled
-                        size
-                        tab_stop=false
-                    />
-                </Interactive>
+                <Checkbox
+                    @test_id={format!("text.checkbox.{line}")}
+                    checked
+                    disabled
+                    size
+                    tab_stop=false
+                />
             };
-            // Where fingers are the main pointer it takes presses in all of the marker's column, up
-            // to the text, else in the box alone.
-            let pointer = use_main_pointer();
-            let finger = create_memo(move || {
-                Area::when(pointer.get() == MainPointer::Coarse && !disabled.get())
-            });
-            let press =
-                unstyled::Press::new().on_click(move || checked.set(!checked.get_untracked()));
             return view! {
-                <Interactive
-                    hit_area={finger}
-                    capture_presses={finger}
-                    press_focus=false
-                    presses={press.presses()}
-                    on_pointer={press.on_pointer()}
-                >
-                    <MarkerColumn marker content />
-                </Interactive>
+                <CheckColumn marker content />
             };
         }
         MarkerKind::Void(_) => {
