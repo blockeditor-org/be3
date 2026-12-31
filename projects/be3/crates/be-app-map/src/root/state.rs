@@ -8,7 +8,7 @@ use be_sdk_beui::be_block_content::Edit;
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
-use be_sdk_beui::beui::{Image, Pos2, Rect, Vec2};
+use be_sdk_beui::beui::{Image, PointerPress, Pos2, Rect, Vec2};
 use be_sdk_beui::{Arrival, BlockFilter, DragHold, Editor, EditorExt, LiveExt, Waker, keep};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_map::{Map, MapColor, MapContent, MapCoordinate, MapPoint, MapRegion};
@@ -55,8 +55,6 @@ struct MapInner {
     uses: Cell<u64>,
     waker: RefCell<Waker>,
     dragged: Cell<Option<(Uuid, Vec2)>>,
-    /// Where a press on the map itself last was, which goes with it.
-    grabbed: Cell<Option<Pos2>>,
 }
 
 #[derive(Clone, Copy)]
@@ -140,7 +138,6 @@ impl MapState {
                 uses: Cell::new(0),
                 waker: RefCell::new(Waker::default()),
                 dragged: Cell::new(None),
-                grabbed: Cell::new(None),
             }),
         }
     }
@@ -296,13 +293,18 @@ impl MapState {
         }
     }
 
-    pub(crate) fn press(&self, camera: Camera, at: Pos2) {
-        let inner = self.inner.value();
+    /// Takes the point `press` is on, or else the map. A finger that lands as the map runs on only
+    /// stops it.
+    pub(crate) fn press(&self, camera: Camera, press: PointerPress) {
+        let (inner, at) = (self.inner.value(), press.pos);
+        camera.grab(press);
+        if camera.thrown() {
+            return;
+        }
         let view = untrack(|| self.view());
         let points = self.points.get_untracked();
         let tip = |point: &MapPoint| camera.to_window(view.position(point.position));
         let hit = crate::points::point_at(&points, tip, at);
-        inner.grabbed.set(hit.is_none().then_some(at));
         self.selected.set(hit);
         inner.dragged.set(hit.and_then(|id| {
             let point = points.iter().find(|point| point.id == id)?;
@@ -310,20 +312,15 @@ impl MapState {
         }));
     }
 
-    pub(crate) fn drag(&self, camera: Camera, at: Pos2) {
-        let inner = self.inner.value();
-        if let Some(from) = inner.grabbed.get() {
-            inner.grabbed.set(Some(at));
-            camera.pan(at - from);
-        }
-        let Some((id, offset)) = inner.dragged.get() else {
-            return;
+    pub(crate) fn drag(&self, camera: Camera, press: PointerPress) {
+        let Some((id, offset)) = self.inner.value().dragged.get() else {
+            return camera.drag(press);
         };
         let points = self.points.get_untracked();
         let Some(mut point) = points.iter().copied().find(|point| point.id == id) else {
             return;
         };
-        let position = self.place_at(camera, at + offset);
+        let position = self.place_at(camera, press.pos + offset);
         if position == point.position {
             return;
         }
@@ -332,9 +329,7 @@ impl MapState {
     }
 
     pub(crate) fn release(&self) {
-        let inner = self.inner.value();
-        inner.dragged.take();
-        inner.grabbed.take();
+        self.inner.value().dragged.take();
     }
 
     pub(crate) fn watch(self) {

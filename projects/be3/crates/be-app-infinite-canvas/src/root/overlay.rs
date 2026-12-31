@@ -402,7 +402,7 @@ impl Live {
             }
             Some(Gesture::Create { .. })
             | Some(Gesture::Finger { .. })
-            | Some(Gesture::Pan { .. })
+            | Some(Gesture::Pan)
             | Some(Gesture::Move { .. })
             | Some(Gesture::Resize { .. })
             | Some(Gesture::Rotate { .. })
