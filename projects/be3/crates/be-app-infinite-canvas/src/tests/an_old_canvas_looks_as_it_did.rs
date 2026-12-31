@@ -3,7 +3,8 @@ use crate::geometry::TEXT_INSET;
 use crate::root::export::{path_data, stroke_attributes};
 use crate::root::grid::world_spacing;
 use crate::root::sketch::{Mark, Sketch};
-use be_type_infinite_canvas::{BINDING_GAP, CanvasGridSpacing};
+use crate::root::text::prose;
+use be_type_infinite_canvas::{BINDING_GAP, CanvasGridSpacing, CanvasTextStyle};
 use std::fmt::Write as _;
 
 /// What a canvas saves does not say how it is drawn: were any of this another, one saved before
@@ -74,6 +75,40 @@ fn an_old_canvas_looks_as_it_did() {
         let mut stroke = stroke(Uuid::from_u128(1), &along, pressed);
         stroke.style.stroke_width = 6.0;
         draw(name, &stroke);
+    }
+
+    let mut curve = CanvasEntity::path(&[CanvasPoint::default(), CanvasPoint::new(100.0, 40.0)]);
+    let mut points = curve.points().to_vec();
+    points[0].handle_out = Some(CanvasPoint::new(60.0, 0.0));
+    points[1].handle_in = Some(CanvasPoint::new(0.0, -60.0));
+    curve.set_points(points);
+    curve.style.stroke_width = 3.0;
+    curve.style.end_arrowhead = CanvasArrowhead::Arrow;
+    draw("curve", &curve);
+    curve.style.look = CanvasLook::HandDrawn;
+    curve.style.roughness = 1.0;
+    curve.style.seed = 7;
+    draw("curve by hand", &curve);
+
+    let mut turned = placed(1, CanvasShape::Rectangle, center);
+    turned.style.stroke_width = 3.0;
+    turned.style.corner_radius = 0.0;
+    turned.turn_to(0.5);
+    draw("turned", &turned);
+    turned.style.fill = CanvasFill::Hatched;
+    turned.style.look = CanvasLook::HandDrawn;
+    turned.style.roughness = 2.5;
+    turned.style.seed = 1234;
+    draw("turned by hand, rougher", &turned);
+
+    for height in [CanvasTextStyle::default().line_height, 2.0] {
+        let style = CanvasTextStyle {
+            line_height: height,
+            ..CanvasTextStyle::default()
+        };
+        let (above, below) = prose(style, 20.0).line_padding;
+        let line = beui::native::line_height(20.0) + above + below;
+        tell("line height", format!("{height} is {line:.2} at 20"));
     }
 
     let recorded = include_str!("an_old_canvas_looks_as_it_did.txt");
