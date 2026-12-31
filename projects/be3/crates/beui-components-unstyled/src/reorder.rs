@@ -105,8 +105,11 @@ struct State<K: 'static, P: 'static> {
     ground: Option<Func<(), Option<(NodeRef, Rect)>>>,
     on_move: Callback<ReorderMove<K, P>>,
     on_outside: Callback<(P, DragPoint)>,
-    /// The row of this list that is carried.
+    /// The row of this list that it carries.
     carried: Signal<Option<K>>,
+    /// The row that is carried: that one, or one that something else carries, by its payload, while
+    /// that has a place for it.
+    held: Memo<Option<K>>,
     /// The payload of that row's carry, which names it on the board.
     own: Signal<Option<P>>,
     /// The place in this list the carry is on.
@@ -141,6 +144,22 @@ pub struct ReorderHandle<K: 'static, P: 'static> {
     pub moving: Memo<bool>,
     pub visited: Memo<bool>,
     pub direction: Prop<Direction>,
+}
+
+/// The row a carried `payload` is of, if it is of one.
+fn row_of<K, P>(state: &State<K, P>, payload: &P) -> Option<K>
+where
+    K: Clone + Eq + Hash + 'static,
+    P: Clone + PartialEq + 'static,
+{
+    let carried = state.carried.get_untracked();
+    carried.or_else(|| {
+        let keys = state.keys.get_untracked().into_iter();
+        let mut keys = keys.filter(|key| {
+            untrack(|| state.payload.call(key.clone())).as_ref() == Some(payload)
+        });
+        keys.next()
+    })
 }
 
 impl<K, P> Clone for ReorderHandle<K, P> {
@@ -237,8 +256,8 @@ where
             state.folded_length.set(length + spacing);
         }
         let carried = state
-            .carried
-            .with_untracked(|carried| carried.as_ref() == Some(&key));
+            .held
+            .with_untracked(|held| held.as_ref() == Some(&key));
         (
             state.parting,
             before,
@@ -257,7 +276,7 @@ where
     P: Clone + PartialEq + 'static,
 {
     stored.with(|state| {
-        let own = state.carried.get_untracked();
+        let own = row_of(state, &payload);
         let direction = state.direction.get_untracked();
         let slots = slots_in(state.area, state.parting.rows, own.as_ref(), direction);
         // A row of this list that no other site takes stays on this list's places however
@@ -386,7 +405,7 @@ where
 {
     let moved = stored.with(|state| {
         let keys = state.keys.get_untracked();
-        let own = state.carried.get_untracked();
+        let own = row_of(state, &payload);
         let rest: Vec<K> = keys
             .iter()
             .filter(|key| Some(*key) != own.as_ref())
@@ -567,9 +586,18 @@ where
             ReorderPlace::Into(key) => on_into.call((payload, key)),
         }),
     );
+    let held = create_memo(move || {
+        carried.get().or_else(|| {
+            let served = serving.get()?;
+            drag_board().frame_of(&served)?.chosen?;
+            let keys = keys.get().into_iter();
+            let mut keys = keys.filter(|key| payload.call(key.clone()).as_ref() == Some(&served));
+            keys.next()
+        })
+    });
     let order = create_memo(move || {
         let mut order = keys.get();
-        if let (Some(own), Some(ReorderPlace::After(after))) = (carried.get(), site.over.get())
+        if let (Some(own), Some(ReorderPlace::After(after))) = (held.get(), site.over.get())
             && order.contains(&own)
         {
             move_after(&mut order, own, after);
@@ -582,7 +610,7 @@ where
     let marks = create_signal(0_u64);
     let moved = create_memo(move |was: Option<&u64>| {
         site.over.track();
-        carried.track();
+        held.track();
         marks.track();
         was.map_or(0, |was| was + 1)
     });
@@ -601,6 +629,7 @@ where
         on_move,
         on_outside,
         carried,
+        held,
         own,
         place: site.over,
         folded_length: Cell::new(0.0),
@@ -640,7 +669,7 @@ where
     create_effect_on_change(
         move || site.over.get(),
         move |over, _| {
-            if carried.with_untracked(Option::is_some) {
+            if held.with_untracked(Option::is_some) {
                 return;
             }
             let after = match over {
@@ -665,7 +694,7 @@ where
         state,
         order,
         rows: parting.rows,
-        dragging: create_memo(move || carried.get()),
+        dragging: held,
         gap: parting.gap,
         into: create_memo(move || match site.over.get() {
             Some(ReorderPlace::Into(key)) => Some(key),
@@ -750,7 +779,7 @@ where
     let direction = reorder.direction;
     let key = item.memo();
     let (parting, carried, place, raised_key) =
-        state.with(|state| (state.parting, state.carried, state.place, state.raised));
+        state.with(|state| (state.parting, state.held, state.place, state.raised));
     let own = state.with(|state| state.own);
     let mine =
         create_memo(move || carried.with(|carried| key.with(|key| carried.as_ref() == Some(key))));

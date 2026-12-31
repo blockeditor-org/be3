@@ -532,7 +532,15 @@ pub struct Carry {
 pub struct CarriedClip {
     pub items: Vec<crate::ClipItem>,
     pub label: String,
-    pub opens: Option<Rc<dyn Fn(u64)>>,
+    pub opens: Option<CarriedTab>,
+}
+
+/// The tab a carried item is out there, by the number whoever opens it knows it by.
+pub struct CarriedTab {
+    pub number: u64,
+    /// Hears that it is carried, as it is lifted, and that it is no more, unless what it was dropped
+    /// on opens it: that then knows.
+    pub carried: Rc<dyn Fn(bool)>,
 }
 
 /// What is drawn for a carried item.
@@ -591,22 +599,24 @@ impl Carry {
         self.leaves_with(items, label, None)
     }
 
-    /// Can leave this program as `leaves_as` has it, and is there what `opens` says of it too: that is
-    /// given the number it goes by out there, once as it leaves, to tell whoever opens it.
+    /// Can leave this program as `leaves_as` has it, and is a tab there too, `number`, which `carried`
+    /// tells whoever opens it (`CarriedTab`).
     pub fn leaves_or_opens(
         self,
         items: Vec<crate::ClipItem>,
         label: impl Into<String>,
-        opens: impl Fn(u64) + 'static,
+        number: u64,
+        carried: impl Fn(bool) + 'static,
     ) -> Self {
-        self.leaves_with(items, label, Some(Rc::new(opens)))
+        let carried = Rc::new(carried);
+        self.leaves_with(items, label, Some(CarriedTab { number, carried }))
     }
 
     fn leaves_with(
         self,
         items: Vec<crate::ClipItem>,
         label: impl Into<String>,
-        opens: Option<Rc<dyn Fn(u64)>>,
+        opens: Option<CarriedTab>,
     ) -> Self {
         let label = label.into();
         Self {

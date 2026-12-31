@@ -1112,12 +1112,12 @@ enum Depth {
 }
 
 /// How deep the outer edge of a page this long is: never so deep that it leaves no page edge.
-fn outer_edge(length: f32) -> f32 {
+pub(super) fn outer_edge(length: f32) -> f32 {
     OUTER_EDGE.min(length * EDGE_ZONE / 2.0)
 }
 
 /// The band `reach` deep along `rect`'s `side`.
-fn band(rect: Rect, side: Side, reach: f32) -> Rect {
+pub(super) fn band(rect: Rect, side: Side, reach: f32) -> Rect {
     let mut band = rect;
     match side {
         Side::Left => band.max.x = (rect.min.x + reach).min(rect.max.x),

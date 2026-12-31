@@ -4564,7 +4564,7 @@ fn DockTabBar(
         <Reorder
             value={entries}
             direction
-            payload={Func::new(move |entry: Entry| Some(dock.carry(DockDragged::Entry(entry))))}
+            payload={Func::new(move |entry: Entry| Some(dock.carry(dock.dragged_as(entry))))}
             accepts={Func::new(move |carry: DockCarry| {
                 carry.dock == dock.id && dock.bar_admits(leaf, carry.dragged)
             })}
@@ -4766,7 +4766,7 @@ fn DockTabView(
     let unread = create_memo(move || dock.entry_unread(entry));
     let tabs = create_memo(move || dock.entry_tabs(entry));
     let has_next = create_memo(move || !last.is_selected(&Some(entry)));
-    let dragged = create_memo(move || dock.carries(DockDragged::Entry(entry)));
+    let dragged = create_memo(move || dock.carries(dock.dragged_as(entry)));
     let close = Callback::new(move |()| dock.close_entry(entry));
     let pinned = match entry {
         Entry::Group(group) => dock.state.with_untracked(|state| state.is_pinned(group)),

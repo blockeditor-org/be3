@@ -11,7 +11,7 @@ use be_sdk::toolkit::{DragHeard, Toolkit};
 use be_sdk::{DropAction, EditorInstanceId, StoredFile, ViewRef};
 use be_sdk_api::ClipItem;
 use be_sdk_api::clipboard::{Blocks, ClipBlock, ClipFormat, StoredFiles};
-use be_sdk_api::shell_types::{DragOver, DragPointer, DragStart};
+use be_sdk_api::shell_types::{DragEnd, DragOver, DragPointer, DragStart};
 use be_sdk_beui_platform_api::Views;
 use beui::drag::{Carry, CarryId, DragPoint, Driver};
 use beui::native::Document;
@@ -116,18 +116,13 @@ impl Drags {
                     PointerId::Touch(finger) => DragPointer::Touch(finger),
                     PointerId::Keyboard | PointerId::Relayed | PointerId::Arriving => return false,
                 };
-                let opens = leaving.clip.opens.as_ref().map(|opens| {
-                    let (lifted, _) = uuid::Uuid::new_v4().as_u64_pair();
-                    opens(lifted);
-                    lifted
-                });
                 toolkit.drag(Some(DragStart {
                     view: view.view,
                     pointer,
                     items: leaving.clip.items.clone(),
                     label: leaving.clip.label.clone(),
                     rect: leaving.home.scaled(1.0 / ratio),
-                    opens,
+                    opens: leaving.clip.opens.as_ref().map(|tab| tab.number),
                 }));
                 leaves.set(Some((view.instance, leaving.id)));
                 true
@@ -196,13 +191,14 @@ impl Drags {
                         drag_board().track(at.by(PointerId::Relayed), &order_of);
                     }
                 }
-                DragHeard::Ended { taken } => {
+                DragHeard::Ended(end) => {
                     if let Some((_, carry)) = self.left.get().filter(|(from, _)| *from == instance)
                     {
                         self.left.set(None);
-                        match taken {
-                            true => drag_board().taken(carry),
-                            false => drag_board().put_down(carry),
+                        match end {
+                            DragEnd::Taken => drag_board().taken(carry),
+                            DragEnd::Opened => drag_board().opened(carry),
+                            DragEnd::PutDown => drag_board().put_down(carry),
                         }
                     }
                 }

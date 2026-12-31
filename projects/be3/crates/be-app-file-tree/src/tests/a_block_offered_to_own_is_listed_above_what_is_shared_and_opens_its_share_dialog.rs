@@ -61,7 +61,9 @@ fn a_block_offered_to_own_is_listed_above_what_is_shared_and_opens_its_share_dia
         matches!(&started[..], [Some(start)] if start.opens.is_none()),
         "dragged, it is no tab"
     );
-    fixture.test.drag_ended(false);
+    fixture
+        .test
+        .drag_ended(be_sdk_api::shell_types::DragEnd::PutDown);
     fixture.test.up(top_row, PointerButton::Primary);
     fixture.settle();
 
