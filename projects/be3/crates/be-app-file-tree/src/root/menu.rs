@@ -21,7 +21,7 @@ use super::history::History;
 use super::kinds::{HomeItems, OpensIn, TagsMenu};
 use super::rename::Renaming;
 use super::rows::{Inspection, Row, RowKey, Tree as FileTree, inspect, shell_view};
-use super::ui::{OpenWith, Picker, add_to_section, each_once, leavable, topmost};
+use super::ui::{OpenWith, Picker, each_once, leavable, topmost};
 
 #[derive(Clone, Copy)]
 pub(crate) struct RowTools {
@@ -243,7 +243,11 @@ fn SectionMenu(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
     let shown = move || row.get_untracked().and_then(|row| Some((row.id?, row)));
     let add = move || {
         if let Some((id, shown)) = shown() {
-            add_to_section(editor, picker, id, picker.row_anchor(&shown.key));
+            picker.open(
+                editor,
+                BlockParent::Block(id),
+                picker.row_anchor(&shown.key),
+            );
         }
     };
     let rename = move || {
@@ -471,8 +475,7 @@ fn OpenItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
         {
             picker.open(
                 editor,
-                id,
-                [id].into_iter().collect(),
+                BlockParent::Block(id),
                 picker.row_anchor(&shown.key),
             );
         }

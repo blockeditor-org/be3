@@ -1,15 +1,15 @@
 //! What the dock's bar and its More offer of a page of the files, and what the page starts with: the
 //! filter and, at the top of the files, the account.
 
-use be_lib_stable_hash::HashSet;
-
 use be_sdk_beui::beui::icons::{
     ICON_BOXES, ICON_CIRCLE_USER_ROUND, ICON_EYE, ICON_FILE_PLUS_CORNER, ICON_SETTINGS, ICON_TRASH,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Direction, Key, KeyPhase, NodeId};
-use be_sdk_beui::{AccountRole, EditorExt, LiveExt, PickAnchor, SettingsExt, be_block};
+use be_sdk_beui::{
+    AccountRole, BlockParent, EditorExt, LiveExt, PickAnchor, SettingsExt, be_block,
+};
 use beui::{Align, Overflow};
 use uuid::Uuid;
 
@@ -35,10 +35,10 @@ pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) -> Memo<Vec<Menu
     let new = Action::new("file-tree.new", "New", move || {
         if let Some(id) = adds.get_untracked() {
             query.set(String::new());
-            let excluded: HashSet<Uuid> = [editor.block_id(), id].into_iter().collect();
+            let place = BlockParent::Block(id);
             tools
                 .picker
-                .open(editor, id, excluded, PickAnchor::of_action(editor));
+                .open(editor, place, PickAnchor::of_action(editor));
         }
     })
     .glyph(ICON_FILE_PLUS_CORNER)
