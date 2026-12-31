@@ -34,10 +34,17 @@ pub(crate) fn font_px(entity: &CanvasEntity, scale: f32) -> f32 {
     (entity.style.text_size.px() * scale).clamp(4.0, 256.0)
 }
 
+pub(crate) fn weight(weight: CanvasTextWeight) -> Weight {
+    match weight {
+        CanvasTextWeight::Regular => Weight::Regular,
+        CanvasTextWeight::Bold => Weight::Bold,
+    }
+}
+
 pub(crate) fn prose(text_style: CanvasTextStyle, font_px: f32) -> Prose {
     let gap = line_height(font_px) * (text_style.line_height.max(0.5) - 1.0) / 2.0;
     Prose {
-        bold: text_style.weight == CanvasTextWeight::Bold,
+        weight: weight(text_style.weight),
         align: match text_style.alignment {
             CanvasTextAlign::Left => TextAlign::Start,
             CanvasTextAlign::Center => TextAlign::Center,

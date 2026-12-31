@@ -221,7 +221,7 @@ fn PillFace(handle: ButtonHandle, label: &'static str) -> NodeId {
             focus_offset=Stroke::Focus
             padding={Padding::symmetric(FACE_PADDING_HORIZONTAL, FACE_PADDING_VERTICAL)}
         >
-            <Text color=TextColor::OnAccent weight=Weight::Bold>{label.to_owned()}</Text>
+            <Text color=TextColor::OnAccent weight=Weight::Semibold>{label.to_owned()}</Text>
         </Frame>
     }
 }
@@ -399,7 +399,7 @@ fn ProseNote() -> NodeId {
                 state
                 geometry={text_area_geometry(TextSize::Custom(20.0), Padding::horizontal(Space::Md))}
                 prose={Some(Prose {
-                    bold: true,
+                    weight: Weight::Bold,
                     align: TextAlign::Center,
                     vertical_align: TextAlign::Center,
                     line_padding: (4.0, 4.0),
@@ -2203,7 +2203,7 @@ fn AlertPanel(on_delete: Callback<()>, on_dismiss: Callback<()>) -> NodeId {
             <Frame padding=PAGE_PADDING>
                 <List spacing=SECTION_SPACING>
                     <unstyled::DialogTitle text="Delete drafts?">|title: Memo<Phrase>|
-                        <Text weight=Weight::Bold>{title}</Text>
+                        <Text weight=Weight::Semibold>{title}</Text>
                     </unstyled::DialogTitle>
                     <unstyled::DialogDescription
                         text="They are gone from every device, and cannot be brought back."

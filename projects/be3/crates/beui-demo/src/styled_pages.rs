@@ -594,6 +594,10 @@ fn TextColors() -> NodeId {
             </ForEach>
             <Text>
                 "Regular, "
+                <Span weight=Weight::Medium>"medium"</Span>
+                ", "
+                <Span weight=Weight::Semibold>"semibold"</Span>
+                ", "
                 <Span weight=Weight::Bold>"bold"</Span>
                 ", "
                 <Span italic=true>"italic"</Span>
@@ -1082,8 +1086,8 @@ fn PressableRow() -> NodeId {
                     <ListItem grow=1.0>
                         <Text
                             weight={move || match handle.hovered.get() {
-                                true => Weight::Bold,
-                                false => Weight::Normal,
+                                true => Weight::Semibold,
+                                false => Weight::Regular,
                             }}
                         >
                             "Shipping details"

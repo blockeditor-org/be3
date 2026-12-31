@@ -6,7 +6,7 @@ use crate::reactive::{
 use crate::reactive::{DynamicSegment, ForEach, create_memo};
 use crate::types::icons::Glyph;
 use crate::types::text::{FontPatch, IconSpan, Phrase, PhraseRun};
-use crate::types::{Color, FontFamily, FontId, GapWidth, SpanBackground};
+use crate::types::{Color, FontFamily, FontId, GapWidth, SpanBackground, Weight};
 
 // Not boxed: a span is the child text has most of, and boxing it would allocate for every one
 // to make the rarer children smaller.
@@ -55,14 +55,14 @@ fn font_patch(
     font: Option<FontId>,
     size: Option<f32>,
     family: Option<FontFamily>,
-    bold: Option<bool>,
+    weight: Option<Weight>,
     italic: Option<bool>,
 ) -> FontPatch {
     let whole = font.map(FontPatch::from).unwrap_or_default();
     FontPatch {
         size: size.or(whole.size),
         family: family.or(whole.family),
-        bold: bold.or(whole.bold),
+        weight: weight.or(whole.weight),
         italic: italic.or(whole.italic),
     }
 }
@@ -99,7 +99,7 @@ pub(crate) fn span(
     font: Prop<Option<FontId>>,
     size: Prop<Option<f32>>,
     family: Prop<Option<FontFamily>>,
-    bold: Prop<Option<bool>>,
+    weight: Prop<Option<Weight>>,
     italic: Prop<Option<bool>>,
     color: Prop<Option<Color>>,
     underline: Prop<Option<bool>>,
@@ -116,20 +116,20 @@ pub(crate) fn span(
             Prop::dynamic(move || run.items().iter().map(|piece| piece.0.get()).collect())
         }
     };
-    let font = match (font, size, family, bold, italic) {
+    let font = match (font, size, family, weight, italic) {
         (
             Prop::Static(font),
             Prop::Static(size),
             Prop::Static(family),
-            Prop::Static(bold),
+            Prop::Static(weight),
             Prop::Static(italic),
-        ) => Prop::Static(font_patch(font, size, family, bold, italic)),
-        (font, size, family, bold, italic) => Prop::dynamic(move || {
+        ) => Prop::Static(font_patch(font, size, family, weight, italic)),
+        (font, size, family, weight, italic) => Prop::dynamic(move || {
             font_patch(
                 font.get(),
                 size.get(),
                 family.get(),
-                bold.get(),
+                weight.get(),
                 italic.get(),
             )
         }),

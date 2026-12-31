@@ -5,6 +5,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Color;
 use beui_view::types::{FontFamily, FontId, Overflow, TextAlign};
+pub use beui_view::types::Weight;
 use beui_view::types::{TextCaret, TextMark, TextScale};
 
 use crate::frame::ColorRole;
@@ -97,12 +98,6 @@ impl std::hash::Hash for TextSize {
 
 pub const ICON_SCALE: f32 = 16.0 / 14.0;
 pub const ICON_SPACING_EM: f32 = 2.0 / 9.0;
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Weight {
-    Normal,
-    Bold,
-}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Family {
@@ -235,10 +230,6 @@ impl TextStyle {
         }
     }
 
-    pub const fn bold(self) -> Self {
-        self.weight(Weight::Bold)
-    }
-
     pub const fn family(self, family: Family) -> Self {
         Self {
             family: Some(family),
@@ -285,7 +276,7 @@ impl TextStyle {
             self.size.unwrap_or(TextSize::Base).at(scale),
             self.family.unwrap_or(Family::Sans).font(),
         )
-        .bold(self.weight == Some(Weight::Bold))
+        .weight(self.weight.unwrap_or_default())
         .italic(self.italic.unwrap_or(false))
     }
 }
@@ -491,7 +482,7 @@ fn part<T: Copy + PartialEq + 'static, U: Clone + 'static>(
 #[component]
 pub fn Mark(children: Children<SpanText>) -> primitives::Span {
     view! {
-        <Span weight=Weight::Bold color=TextColor::Accent background=ColorRole::AccentSoft>
+        <Span weight=Weight::Semibold color=TextColor::Accent background=ColorRole::AccentSoft>
             {children}
         </Span>
     }
@@ -515,7 +506,7 @@ pub fn Span(
 ) -> primitives::Span {
     let theme = use_theme();
     let size = scaled_part(size, TextSize::at);
-    let bold = part(weight, |weight| weight == Weight::Bold);
+    let weight = part(weight, |weight| weight);
     let family = part(family, Family::font);
     let italic = part(italic, |italic| italic);
     let color = color_part(color, READABLE);
@@ -533,7 +524,7 @@ pub fn Span(
         <primitives::Span
             size
             family
-            bold
+            weight
             italic
             color
             underline

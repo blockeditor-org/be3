@@ -233,7 +233,7 @@ fn ToastContent(toast: ReadSignal<Toast>) -> NodeId {
                         </Text>
                     </Show>
                     <Show value={titled}>
-                        <Text weight=Weight::Bold overflow={clamped(TITLE_LINES)}>{title}</Text>
+                        <Text weight=Weight::Semibold overflow={clamped(TITLE_LINES)}>{title}</Text>
                     </Show>
                     <Show value={move || !message.with(String::is_empty)}>
                         <Text

@@ -13,7 +13,7 @@ fn breaking_anywhere_wraps_monospace_text_every_column() {
     let text = "ls -la /usr/local/share/caf\u{e9} && echo done-and-dusted now";
     for size in [11.0, 12.5, 13.0, 14.0, 15.0, 17.0] {
         let style = SpanStyle::new(FontId::monospace(size), Color32::WHITE);
-        let bold = SpanStyle::new(FontId::monospace(size).bold(true), Color32::WHITE);
+        let bold = SpanStyle::new(FontId::monospace(size).weight(Weight::Bold), Color32::WHITE);
         let cell = shaper("M", style.font).cursor_pos(pos2(0.0, 0.0), 1).x;
         let options = |anywhere: bool| RichOptions {
             wrap_width: cell * COLUMNS as f32,

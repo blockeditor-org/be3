@@ -325,7 +325,7 @@ WEB_SHIMS = [
 
 # The fonts beui's HTML core loads from beside the page.
 _HTML_FONTS = [
-    "//projects/be3/crates/beui-fonts:Inter-Regular.ttf",
+    "//projects/be3/crates/beui-fonts:Inter-Variable.ttf",
     "//projects/be3/crates/beui-fonts:Hack-Regular.ttf",
     "//projects/be3/crates/beui-fonts:NotoEmoji-Regular.ttf",
     "//projects/be3/crates/beui-fonts:lucide.ttf",
