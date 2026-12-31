@@ -19,7 +19,6 @@ members = [
     "projects/be3/crates/be-app-image",
     "projects/be3/crates/be-app-infinite-canvas",
     "projects/be3/crates/be-app-map",
-    "projects/be3/crates/be-app-notices-testing",
     "projects/be3/crates/be-app-pdf",
     "projects/be3/crates/be-app-presentation",
     "projects/be3/crates/be-app-scene-3d",

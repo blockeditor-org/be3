@@ -786,18 +786,14 @@ impl Root {
         });
     }
 
-    /// Draws its toasts clear of what covers the window's edges and of what its dock floats over
-    /// the page there, such as a stacked page's bar.
+    /// Draws its toasts clear of what covers the window's edges and, at the top, where they stand, of
+    /// what its dock floats over the page there, such as a stacked page's bar.
     fn toasts_frame(&self) {
         let window = self.window.get().safe_area;
-        let dock = self.dock.borrow();
-        let over = dock
-            .as_ref()
-            .map_or(Sides::ZERO, dock::RootDock::over_pages);
+        let over = (self.dock.borrow().as_ref()).map_or(0.0, dock::RootDock::over_pages);
         if let Some(toasts) = &mut *self.toasts.borrow_mut() {
             toasts.set_safe_area(Sides {
-                top: window.top.max(over.top),
-                bottom: window.bottom.max(over.bottom),
+                top: window.top.max(over),
                 ..window
             });
             toasts.frame();

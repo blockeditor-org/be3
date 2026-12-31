@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
-use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::beui::{Direction, NodeId};
 use be_sdk_beui::{BlockQuery, ChildBlock, ChildLayer, ChildMode, ChildTarget, Editor, LiveExt};
 
 use super::entries::{self, Row};
@@ -75,7 +75,10 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Frame padding={Padding::symmetric(PADDING, Space::Xs)}>
-                <Preview editor target />
+                <List direction=Direction::Horizontal spacing=Space::Sm>
+                    <Preview editor target />
+                    <Notice editor />
+                </List>
             </Frame>
             <ListItem grow=1.0>
                 <Collection item={item}>||
@@ -126,6 +129,21 @@ fn Preview(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
                 />
             </Frame>
         </Button>
+    }
+}
+
+/// Has the host say something with a button, whose presses it counts.
+#[component]
+fn Notice(editor: Editor) -> NodeId {
+    let answered = create_signal(0);
+    let ask = move |()| {
+        editor.offer("Knock knock", "Answer", move || {
+            answered.update(|answered| *answered += 1)
+        });
+    };
+    let label = create_memo(move || format!("Notice, {} answered", answered.get()));
+    view! {
+        <Button label @test_id={"block-debug.notice"} on_click={ask} />
     }
 }
 

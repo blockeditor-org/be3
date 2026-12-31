@@ -1,4 +1,4 @@
-load("@root//projects/be3/buck:packages.bzl", "app_packages", "testing_app_packages")
+load("@root//projects/be3/buck:packages.bzl", "app_packages")
 load("@root//projects/be3/buck/program:defs.bzl", "program")
 
 # What every test's host stages whatever else it names: the apps the host
@@ -55,7 +55,6 @@ GROUP = 8
 # ./scripts/verify leaves out. Each named in `alone` has a process to itself.
 def host_test_apps(apps, thorough = [], alone = []):
     every = [package.removeprefix("projects/be3/crates/be-app-") for package in app_packages()]
-    testing = [package.removeprefix("projects/be3/crates/be-app-") for package in testing_app_packages()]
     hosts = {"host-with-all": every + ROOTS}
     apart_env = {}
     hosted = {}
@@ -69,7 +68,7 @@ def host_test_apps(apps, thorough = [], alone = []):
         if wanted == None:
             continue
         for app in wanted:
-            if app not in every + testing and not app.startswith("//projects/"):
+            if app not in every and not app.startswith("//projects/"):
                 fail("{} names {}, which is not an app: there is no projects/be3/crates/be-app-{}".format(test, app, app))
         extra = sorted({app: True for app in wanted if app not in BASE}.keys())
         name = "host-with-" + ("+".join([_short(app) for app in extra]) if extra else "base")
