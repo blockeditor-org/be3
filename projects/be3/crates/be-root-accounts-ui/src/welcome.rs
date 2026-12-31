@@ -6,7 +6,7 @@ use beui::{Align, Align2, Direction, NodeId};
 use crate::ErrorText;
 use crate::open_link::UnreadLink;
 use crate::sketches::Sketches;
-use crate::step::{SMALL_BELOW, StepPage, filling, inset};
+use crate::step::{StepPage, filling, inset};
 
 const WIDTH: Size = Size::Custom(440.0);
 const SKETCHES_WIDTH: Size = Size::Custom(480.0);
@@ -46,28 +46,17 @@ pub fn Welcome(ways: Ways) -> NodeId {
             let beside = create_memo(move || size.get().x >= BESIDE_FROM);
             let height = filling(size);
             let padding = inset(size);
-            // A phone's ways in are at its bottom, in reach of a thumb.
-            let small = create_memo(move || size.get().x < SMALL_BELOW);
-            let align = create_memo(move || match small.get() {
-                true => Align2::new(Align::Center, Align::Stretch),
-                false => Align2::CENTER,
-            });
             view! {
                 <List spacing=Space::None>
                     <ListItem grow=1.0>
                         <Scroll>
-                            <Frame height padding align>
+                            <Frame height padding align=Align2::CENTER>
                                 <Show
                                     value={beside}
                                     fallback={move || view! {
                                         <Frame width={Length::AtMost(WIDTH)}>
                                             <List spacing=Space::Xl3>
                                                 <Sketches columns=2 rows=2 />
-                                                <ListItem
-                                                    grow={move || f32::from(u8::from(small.get()))}
-                                                >
-                                                    <Frame />
-                                                </ListItem>
                                                 {ways_in.call()}
                                             </List>
                                         </Frame>

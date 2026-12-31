@@ -4,7 +4,7 @@ use beui::{Align, Align2, Direction, NodeId, Vec2};
 
 const WIDTH: Size = Size::Custom(460.0);
 /// Below this width a page is a phone's: from its top, with what goes on from it along its bottom.
-pub(crate) const SMALL_BELOW: f32 = 560.0;
+const SMALL_BELOW: f32 = 560.0;
 const INSET: Space = Space::Xl2;
 const SMALL_INSET: Space = Space::Lg;
 const SPACING: Space = Space::Xl2;
