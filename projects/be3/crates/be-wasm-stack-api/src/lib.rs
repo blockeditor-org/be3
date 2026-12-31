@@ -850,12 +850,13 @@ pub mod types {
     }
 
     /// A block shown inside a thumbnail's picture, and the content it was drawn from there (its
-    /// own `thumbnail-read.source` then, empty for one with none).
+    /// own `thumbnail-read.source` then, empty for one with none), or none for one that shows as
+    /// its label alone.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct NestedPicture {
         pub block: BlockId,
-        pub source: Vec<u8>,
+        pub source: Option<Vec<u8>>,
     }
 
     /// What the root drew as a block's thumbnail (`keep-thumbnail`).
@@ -866,8 +867,8 @@ pub mod types {
         pub app: String,
         /// The content it was drawn from, as `thumbnail` answered before the drawing began.
         pub source: Vec<u8>,
-        /// The blocks whose own previews it shows inside it, the largest first: of more than the
-        /// stack keeps, the rest are not followed.
+        /// Every block whose own preview it shows inside it, the largest first, by which the stack
+        /// decides whether every reader of its block may see the picture.
         pub nested: Vec<NestedPicture>,
         /// Whether it was drawn in a light theme.
         pub light: bool,

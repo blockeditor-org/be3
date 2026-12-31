@@ -40,12 +40,11 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
     assert!(!source.is_empty(), "the counter has content to draw");
 
     let picture = b"a picture of the counter".to_vec();
-    let nested: Vec<_> = (0..20)
-        .map(|_| NestedPicture {
-            block: uuid::Uuid::new_v4(),
-            source: Vec::new(),
-        })
-        .collect();
+    let inside = NestedPicture {
+        block,
+        source: Some(source.clone()),
+    };
+    let nested = vec![inside; 20];
     let drawn = DrawnThumbnail {
         app: "be3.counter".to_owned(),
         source: source.clone(),
@@ -64,7 +63,7 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
     assert!(kept.current, "it shows the content it was drawn from");
     assert_eq!(kept.app, "be3.counter");
     assert!(kept.light);
-    assert_eq!(kept.nested, nested[..16], "the largest of the blocks it shows");
+    assert_eq!(kept.nested, nested, "every block it shows");
     assert_eq!(read.source, source);
     let _ = std::fs::remove_dir_all(&directory);
 }

@@ -58,6 +58,8 @@ pub fn child_status<H: ServingHost + Default>(
     let described = manifest.or(facts.will_show);
     let preview = match child.preview {
         ShownPreview::None => ChildPreview::Hosted,
+        // One in error has no picture to wait for.
+        _ if child.error.is_some() => ChildPreview::Label,
         ShownPreview::Label => ChildPreview::Label,
         // Its picture, once offered to its placer (`preview-picture.offered`), says it is an
         // image.

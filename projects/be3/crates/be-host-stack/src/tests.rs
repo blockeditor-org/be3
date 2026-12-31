@@ -288,6 +288,8 @@ mod a_text_rewritten_by_two_clients_in_turn_holds_the_second;
 mod a_third_partys_junk_answer_does_not_end_a_pairing;
 mod a_thumbnail_drawn_again_with_the_same_picture_seals_only_its_header;
 mod a_thumbnail_drawn_again_with_the_same_picture_uploads_only_its_header_and_reads_after_a_rotation;
+mod a_thumbnail_that_does_not_decode_is_none_and_is_replaced;
+mod a_picture_is_shared_only_if_every_reader_of_its_block_may_read_what_it_shows;
 mod a_thumbnail_is_kept_and_is_current_until_its_blocks_content_changes;
 mod a_thumbnail_drawn_in_the_other_theme_is_kept_on_this_device_alone;
 mod a_thumbnail_is_left_out_of_search;
@@ -1329,12 +1331,18 @@ fn add_kept<S: be_block_store::ObjectStore>(
 /// makes nothing.
 #[track_caller]
 pub(crate) fn make(block: Uuid, content_type: Uuid) {
+    make_in(block, content_type, be_block_graph::BlockParent::Detached);
+}
+
+/// Makes `block` in `parent`.
+#[track_caller]
+pub(crate) fn make_in(block: Uuid, content_type: Uuid, parent: be_block_graph::BlockParent) {
     let peer = crate::wait_until("has its peer", |shared| shared.peer.clone());
     runtime()
         .block_on(peer.create_block(
             block,
             content_type,
-            be_block_graph::BlockParent::Detached,
+            parent,
             &be_block_content::BlockMetadata::default(),
             false,
         ))

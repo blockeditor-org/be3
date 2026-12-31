@@ -457,12 +457,13 @@ fn PreviewPicture(
 }
 
 /// Whether a child placed in `mode`, as `state` says, leaves the view placing it waiting for its
-/// picture (`crate::loading::Loads`): a preview whose picture has not come, including one the
-/// host has said nothing of yet, which reads as no status at all (`ChildState::of`).
+/// picture (`crate::loading::Loads`): a preview whose picture has not come, including any the host
+/// has said nothing of yet, which reads as no status at all (`ChildState::of`): in a preview, which
+/// alone waits, each child is one, whatever its placer asks.
 pub(crate) fn waits_for_picture(mode: ChildMode, state: &ChildState) -> bool {
     match state.preview {
         ChildPreview::Waiting => true,
-        _ => mode == ChildMode::Preview && state.placed && state.interaction.is_none(),
+        _ => mode != ChildMode::Hidden && state.placed && state.interaction.is_none(),
     }
 }
 

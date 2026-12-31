@@ -217,6 +217,7 @@ APPS = {
     "a_text_scrolled_just_before_the_window_closes_reopens_where_it_was": ["text"],
     "a_text_shown_by_the_root_takes_ctrl_v_from_the_windows_clipboard": ["text"],
     "a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up": ["text"],
+    "a_text_that_lies_in_a_canvas_in_it_has_a_picture": ["infinite-canvas", "text"],
     "a_text_typed_just_before_a_phone_ends_the_app_in_the_background_is_kept": ["text"],
     "a_text_typed_just_before_a_phone_ends_the_app_is_kept_though_a_paste_has_yet_to_land": ["text"],
     "a_text_typed_just_before_the_window_closes_is_kept": ["text"],

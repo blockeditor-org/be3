@@ -35,12 +35,13 @@ pub struct ThumbnailHeader {
     pub height: u32,
 }
 
-/// A block drawn inside a thumbnail's picture, and the content it was drawn from.
+/// A block drawn inside a thumbnail's picture, and the content it was drawn from: none for one
+/// that shows as its label alone.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct NestedSource {
     pub block: Uuid,
-    pub source: Vec<u8>,
+    pub source: Option<Vec<u8>>,
 }
 
 pub struct ThumbnailFile;

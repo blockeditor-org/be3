@@ -12,7 +12,7 @@ fn a_thumbnail_naming_too_many_nested_blocks_is_stale_unread() {
         nested: (0..count)
             .map(|_| be_block::NestedSource {
                 block: Uuid::new_v4(),
-                source: b"nested".to_vec(),
+                source: Some(b"nested".to_vec()),
             })
             .collect(),
         app: "be3.canvas".to_owned(),
@@ -36,6 +36,11 @@ fn a_thumbnail_naming_too_many_nested_blocks_is_stale_unread() {
         !current(&within, b"changed"),
         "a nested block's content changed"
     );
+    let mut labels = within.clone();
+    for nested in &mut labels.nested {
+        nested.source = None;
+    }
+    assert!(current(&labels, b"changed"), "its label says nothing of it");
 
     reads.set(0);
     assert!(!current(&header(thumbnails::MAX_NESTED + 1), b"nested"));

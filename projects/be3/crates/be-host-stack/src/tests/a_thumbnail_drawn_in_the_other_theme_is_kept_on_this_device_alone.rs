@@ -1,4 +1,5 @@
 use super::*;
+use be_block_graph::BlockParent;
 
 fn read(block: Uuid, light: bool) -> thumbnails::Kept {
     let read = runtime().block_on(thumbnails::read(block, light));
@@ -33,9 +34,9 @@ fn write(block: Uuid, light: bool, nested: Vec<be_block::NestedSource>, picture:
 fn a_thumbnail_drawn_in_the_other_theme_is_kept_on_this_device_alone() {
     let harness = Harness::start();
     harness.connect();
-    let counter = |count| {
+    let counter = |count, parent| {
         let block = Uuid::new_v4();
-        make(block, CounterContent::CONTENT_TYPE);
+        make_in(block, CounterContent::CONTENT_TYPE, parent);
         open(block, CounterContent::CONTENT_TYPE);
         wait_for_count(block, 0);
         add(block, count);
@@ -43,7 +44,8 @@ fn a_thumbnail_drawn_in_the_other_theme_is_kept_on_this_device_alone() {
         flush_and_send();
         block
     };
-    let (block, inside) = (counter(5), counter(1));
+    let block = counter(5, BlockParent::Detached);
+    let inside = counter(1, BlockParent::Block(block));
     write(block, false, Vec::new(), b"dark");
     write(block, true, Vec::new(), b"light");
     assert_eq!(read(block, false).picture, b"dark");
@@ -59,7 +61,7 @@ fn a_thumbnail_drawn_in_the_other_theme_is_kept_on_this_device_alone() {
     assert_eq!(stale.picture, b"light", "shown until it is drawn anew");
     let shows = |source| be_block::NestedSource {
         block: inside,
-        source,
+        source: Some(source),
     };
     write(block, true, vec![shows(source(inside))], b"light again");
     assert!(read(block, true).current);
@@ -70,12 +72,5 @@ fn a_thumbnail_drawn_in_the_other_theme_is_kept_on_this_device_alone() {
     wait_for_count(inside, 2);
     flush_and_send();
     assert!(!read(block, true).current);
-    // One this account cannot read counts as one with nothing to show.
-    let gone = be_block::NestedSource {
-        block: Uuid::new_v4(),
-        source: Vec::new(),
-    };
-    write(block, true, vec![shows(source(inside)), gone], b"light again");
-    assert!(read(block, true).current);
     drop(harness);
 }

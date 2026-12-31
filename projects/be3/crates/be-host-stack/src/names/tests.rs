@@ -32,9 +32,9 @@ fn put(names: &mut Names, id: u128, parent: Option<u128>, name: &str) {
         unplaced: None,
         opens_inside: false,
         sets_access: false,
+        owner_only: false,
         size: 0,
         tree_size: 0,
-        owner_only: false,
     };
     names.put(&summary, Some(name.to_owned()));
 }

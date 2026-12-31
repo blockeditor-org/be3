@@ -31,10 +31,19 @@ fn a_preview_is_drawn_anew_only_where_its_picture_does_not_serve() {
     assert_eq!(next(Thumb::Unseen { stale: None }, thin), Turn::Stay);
     assert_eq!(next(Thumb::Unseen { stale: None }, (30.0, 1.5)), Turn::Ask);
 
-    // A label its render left stays until its place is a large one.
-    let small = (100.0, 50.0);
-    assert_eq!(next(Thumb::Failed { large: false }, small), Turn::Stay);
-    let large = (800.0, 400.0);
-    assert_eq!(next(Thumb::Failed { large: false }, large), Turn::Ask);
-    assert_eq!(next(Thumb::Failed { large: true }, large), Turn::Stay);
+    // A label its render left stays until its place is a large one, or another picture suits it.
+    let light = crate::settings::light();
+    let failed = |large, light| {
+        Thumb::Failed(thumbnails::Failed {
+            large,
+            place: be_lib_geometry::vec2(100.0, 50.0),
+            light,
+            nested: Vec::new(),
+        })
+    };
+    assert_eq!(next(failed(false, light), (100.0, 50.0)), Turn::Stay);
+    assert_eq!(next(failed(false, light), (800.0, 400.0)), Turn::Ask);
+    assert_eq!(next(failed(true, light), (800.0, 400.0)), Turn::Stay);
+    assert_eq!(next(failed(false, light), (100.0, 80.0)), Turn::Ask);
+    assert_eq!(next(failed(false, !light), (100.0, 50.0)), Turn::Ask);
 }
