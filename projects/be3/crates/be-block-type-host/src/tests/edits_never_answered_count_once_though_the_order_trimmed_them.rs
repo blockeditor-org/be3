@@ -78,6 +78,8 @@ fn edits_never_answered_count_once_though_the_order_trimmed_them() {
                         fleet.tell(0, Told::SendLate(*by, *edit));
                         fleet.settle();
                     }
+                    // Nobody is there to seal it.
+                    edits.take(&mut fleet, &[Away(0, true), Away(2, true), Settle]);
                 }
                 for (by, edit) in &kept {
                     fleet.tell(1, Told::KeepUnanswered(*by, *edit));
