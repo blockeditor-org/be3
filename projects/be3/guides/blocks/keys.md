@@ -189,9 +189,14 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   the outbox, which checks it first; one that does not check, or whose root
   this device never pinned, is set aside (`refs::Aside::Misplaced`).
 - **Carried between a device's accounts** (`Peer::carry`): a block keeps its id,
-  data keys, objects and commits, as a seal names its key and its block alone. Its
-  log and scope key are made anew, and each data key is wrapped again with the next
-  epoch of the account it goes to and that log's head (`KeyBook::keep_data`).
+  data keys, objects and commits, as a seal names its key and its block alone. One the
+  account's server does not have gets a log and wraps made anew. One that is there gets the
+  data keys the server lacks, and only where the signed logs, never a summary, place it in the
+  scope they are wrapped under and give this account Edit. A kept key takes the next epoch and names the
+  root of its scope's log as its head, as nothing says who else holds it: any lowering
+  outdates it, and what waits under it is then sealed again. A key made after them seals what is written from
+  then on (`KeyBook::keep_data`). A creation refused lets the kept keys go whole
+  (`KeyBook::let_go`), as the block may come from the server with them.
 
 ### Access logs
 

@@ -2350,6 +2350,10 @@ impl KeyBook {
             let heads = self.current_heads(scope);
             self.roots.lock().unwrap().heads.insert(row.id, heads);
         }
+        self.wrapped_data(row, under)
+    }
+
+    fn wrapped_data(&self, row: KeyRow, under: Uuid) -> Result<KeySet, StoreError> {
         if self.owner_only_covers(under) {
             self.under_owner_only.lock().unwrap().insert(row.id);
         }
@@ -2359,22 +2363,64 @@ impl KeyBook {
         })
     }
 
-    /// Every data key of `block` this device trusts among `from`'s, another account's, and does not
-    /// hold here, kept as it is and wrapped under `under`. What was sealed under one still opens,
-    /// as a seal names its key and its block alone. Its epoch and the heads it names are of a log,
-    /// so it takes the next epoch here, in their order, and names the log's head now.
-    pub fn keep_data(&self, from: &Self, block: Uuid, under: Uuid) -> Result<KeySet, StoreError> {
-        let mut kept = KeySet::default();
-        let mut epoch = self.next_epoch(block, KeyKind::Data);
-        for row in from.keys_of(block, KeyKind::Data) {
-            if self.row(row.id).is_some() || !from.trusted(row.id) || from.unmade(row.id) {
-                continue;
-            }
-            let row = KeyRow { epoch, ..row };
-            kept.extend(self.take_data(row, from.trusted_plain(row.id)?, under)?);
-            epoch += 1;
+    /// `kept`, data keys of `block` that `from`, another account's book or this one, holds, as they
+    /// are and wrapped under `under`: what was sealed under one still opens, as a seal names its key
+    /// and its block alone. One not held here yet takes the next epoch, in the order given. Who
+    /// else holds one no log here says, so each names the root of its scope's log as its head: any
+    /// lowering outdates it. What is sealed from now on is sealed under one minted after them
+    /// (`mint_data`).
+    pub fn keep_data(
+        &self,
+        from: &Self,
+        block: Uuid,
+        kept: &[Uuid],
+        under: Uuid,
+    ) -> Result<KeySet, StoreError> {
+        self.trusted_plain(under)?;
+        let root = self.block_of(under).and_then(|scope| self.root(scope));
+        let mut keys = KeySet::default();
+        for id in kept {
+            let key = from.trusted_plain(*id)?;
+            let row = self.row(*id).unwrap_or_else(|| KeyRow {
+                id: *id,
+                block,
+                kind: KeyKind::Data,
+                epoch: self.next_epoch(block, KeyKind::Data),
+            });
+            self.take(row, key);
+            let heads = Heads {
+                block: root,
+                organization: None,
+            };
+            let mut roots = self.roots.lock().unwrap();
+            roots.heads.insert(row.id, heads);
+            // Its wrap is made with the root of the log the block has now.
+            roots.unmade.remove(&row.id);
+            drop(roots);
+            let set = self.wrapped_data(row, under)?;
+            self.record(&set);
+            keys.extend(set);
         }
-        Ok(kept)
+        Ok(keys)
+    }
+
+    /// Lets go of `kept`, which `keep_data` took and no server did: they are taken again, by
+    /// `keep_data` or as the server has them, whose epochs and roots then count.
+    pub fn let_go(&self, kept: &[Uuid]) {
+        let mut rows = self.rows.lock().unwrap();
+        let mut roots = self.roots.lock().unwrap();
+        let mut trusted = self.trusted.lock().unwrap();
+        for key in kept {
+            if let Some(row) = rows.keys.remove(key)
+                && let Some(held) = rows.by_block.get_mut(&row.block)
+            {
+                held.retain(|held| held != key);
+            }
+            rows.wraps.remove(key);
+            roots.labels.remove(key);
+            roots.heads.remove(key);
+            trusted.remove(key);
+        }
     }
 
     pub fn mint_scope(
