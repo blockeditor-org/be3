@@ -10,29 +10,10 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     }
   },
   "tasks": [
-    {
-      "id": 1,
-      "title": "Say that old :dev hosts pile up in target/apps",
-      "body": "`./scripts/buck run //projects/be3/crates/be-host:dev` stages a host under `target/apps` for each configuration, about 1.6 GB each, and nothing removes old ones, so a builder's disk fills up.\n\nLook at how the staging names its folders (projects/be3/crates/be-tool-local and projects/be3/guides/running/). If staging can remove the folders no running host uses in a few lines, do that, with a test. Otherwise add two sentences to projects/be3/guides/running/drive.md: that they pile up, and what is safe to delete.",
-      "branch": "b/1-say-that-old-dev-hosts",
-      "builder": "one",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798750873,
-      "review": {
-        "commit": "307615d75a8a166c0420927044d2e7f348994829",
-        "passed": true,
-        "notes": "Reviewed 307615d7 on top of cf4ecfb8, by reading only: nothing was built or run.\n\nNothing left that must be fixed. The stamp is now removed by the directory's whole name, so an interrupted `X-KEY.PID` no longer takes the stamp of `X-KEY`. The test would catch that coming back: `two` would be unpacked again through `two-KEY.<the test's id>`, which is its `unpacking` directory, so `assert!(unpacking.is_dir())` would fail. (The new assertion on `two`'s stamp alone would not, as unpacking again writes the stamp anew.) Running programs are now matched by the directory's resolved path, so a symlinked `target` is safe, and the test stops its `sleep` before asserting what was kept.\n\nSuggestion, not blocking:\n- The short gap remains between a directory being unpacked and its program starting, in which another launch can remove it. The program then fails to start and a second launch unpacks it again."
-      },
-      "commit": "307615d75a8a166c0420927044d2e7f348994829",
-      "report": "Unpacking a program (:dev, buck2 run) now removes the folders in target/apps that no process runs from, in be-host-archive, instead of only documenting that they pile up. An archive's path holds a hash of its content, so there was a new folder for each changed build, not only for each configuration.\n\nTests: //projects/be3/crates/be-host-archive:test, 4 passed, one of them new; clippy clean; rustfmt applied. By hand, on the first commit (cf4ecfb8), not repeated after the review fix: with be-host :dev for two sets of apps at once, the first folder stayed while its host ran and was removed at the next start after it stopped.\n\nLeft undone: folders are only removed where /proc exists (Linux). Switching between two programs unpacks the other again each time. Two launches within the same moment can remove a folder just before its program starts; that launch then fails and a second one works.\n\nNoticed:\n- native.md named the folder dev-app-*, which is now dev-host*; fixed.\n- The parallel agents' protocol says to apply formatting but not how: rustfmt is not installed for the pinned toolchain on a fresh machine (rustup component add rustfmt fixes it).\n- ./scripts/test be_host_archive finds nothing, as a crate's name is not part of a test's name; the target has to be given.\n- Subscribing to the inbox also delivers harness guidance to watch the pull request's CI and schedule check-ins, which contradicts the protocol. I followed the protocol.",
-      "returned": null
-    },
     {
       "id": 2,
       "title": "The dock's \"Close tab\" row has a test id",
@@ -68,27 +49,21 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 3,
-    "pull": 1052,
-    "branch": "factory/batch/3",
-    "base": "3148df4ce9913d70a827e250c2a137a22887be2f",
-    "built": "c68ab448428e85a3128fc05e7bad193795780f7b",
-    "tasks": [
-      1
-    ],
-    "approved": null,
-    "since": 1798755316,
-    "looked": 1798755316
-  },
+  "batch": null,
   "search": {
     "suspects": [
       1,
       2
     ],
-    "next": [
-      1
-    ]
+    "next": []
   },
-  "landed": []
+  "landed": [
+    {
+      "id": 1,
+      "title": "Say that old :dev hosts pile up in target/apps",
+      "batch": 3,
+      "commit": "c68ab448428e85a3128fc05e7bad193795780f7b",
+      "at": 1798755650
+    }
+  ]
 }
