@@ -33,6 +33,7 @@ mod a_bullet_a_peer_makes_a_task_draws_a_checkbox;
 mod a_bullet_typed_into_a_task_draws_a_checkbox;
 mod a_caret_beside_a_table_pipe_stands_by_the_cells_content;
 mod a_code_block_in_a_list_in_a_quote_starts_where_its_items_text_does;
+mod a_deleted_block_says_so_and_its_name_from_the_toolbar_and_the_menu;
 mod a_fenced_block_is_highlighted_in_the_language_it_names;
 mod a_finger_selects_a_word_drags_its_handles_and_lets_go_of_it;
 mod a_hit_on_a_word_selects_it_whole_and_never_inside_another;
@@ -69,6 +70,7 @@ mod a_text_of_an_indentation_only_a_newer_version_knows_is_read_only;
 mod a_text_only_scrolled_takes_its_caret_in_the_first_line_in_view;
 mod a_text_opened_at_a_search_hit_selects_its_words;
 mod a_text_that_may_only_be_read_offers_no_block_and_no_formats_and_takes_no_block_picked_before;
+mod a_very_wide_picture_is_as_high_as_a_line_and_cut_at_its_sides;
 mod a_wide_document_is_centered_and_a_wide_table_reaches_into_the_margin;
 mod an_empty_text_says_to_start_writing;
 mod checkboxes_and_block_chips_line_up_with_their_text;
@@ -89,6 +91,10 @@ mod markdown_is_painted_with_its_styles;
 mod moving_the_caret_by_keys_or_with_a_mouse_shifts_nothing;
 mod moving_the_caret_with_a_finger_shifts_nothing;
 mod nested_and_tight_quotes_take_a_column_per_level;
+mod nothing_shifts_as_an_input_method_takes_a_word_up;
+mod nothing_shifts_as_the_caret_moves_in_a_text_that_may_only_be_read;
+mod nothing_shifts_as_the_caret_moves_with_a_line_folded;
+mod nothing_shifts_as_the_caret_moves_with_the_find_bar_open;
 mod peers_carets_follow_their_presence;
 mod pressing_another_person_brings_their_caret_into_view;
 mod pressing_the_format_bar_keeps_the_focus_and_the_selection_in_the_text;
@@ -504,5 +510,27 @@ fn shifts<'a>(editor: &mut BeuiTest<TextRoot>, text: &'a str) -> Shifts<'a> {
         text,
         rest,
         told: Vec::new(),
+    }
+}
+/// Puts the caret into every line that shows, and another's, the pointer over it and clicks on it.
+fn by_mouse(editor: &mut BeuiTest<TextRoot>, shifts: &mut Shifts) {
+    for line in lines(shifts.text) {
+        let Some(at) = shifts.rest.carets[line.start] else {
+            continue;
+        };
+        area(editor).select(line.start..line.start);
+        shifts.look(editor, &format!("the caret put at {}", line.start));
+        others(editor, &[(6, line.start, line.end)]);
+        shifts.look(editor, &format!("another's at {line:?}"));
+        let on = editor.rect_of("text.surface").min + at.center().to_vec2();
+        editor.hover(on);
+        shifts.look(editor, &format!("the pointer over {line:?}"));
+        editor.click(on);
+        shifts.look(editor, &format!("a click on {line:?}"));
+        for _ in 0..2 {
+            editor.click(on);
+        }
+        shifts.look(editor, &format!("three clicks on {line:?}"));
+        editor.pause(std::time::Duration::from_secs(1));
     }
 }

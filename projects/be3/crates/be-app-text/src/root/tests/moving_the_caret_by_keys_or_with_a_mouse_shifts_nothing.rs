@@ -30,18 +30,7 @@ fn moving_the_caret_by_keys_or_with_a_mouse_shifts_nothing() {
         }
         assert_eq!(selected(&editor)[0].start, 0);
     }
-    for line in lines(&text) {
-        area(&editor).select(line.start..line.start);
-        shifts.look(&mut editor, &format!("the caret put at {}", line.start));
-        others(&mut editor, &[(6, line.start, line.end)]);
-        shifts.look(&mut editor, &format!("another's at {line:?}"));
-        let at = shifts.rest.carets[line.start].expect("it is laid out");
-        let on = editor.rect_of("text.surface").min + at.center().to_vec2();
-        editor.hover(on);
-        shifts.look(&mut editor, &format!("the pointer over {line:?}"));
-        editor.click(on);
-        shifts.look(&mut editor, &format!("a click on {line:?}"));
-    }
+    by_mouse(&mut editor, &mut shifts);
     editor.key(Key::A, Modifiers::CTRL);
     shifts.look(&mut editor, "all of it selected");
     shifts.none();

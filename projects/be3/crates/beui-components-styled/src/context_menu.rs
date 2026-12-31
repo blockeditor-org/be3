@@ -293,16 +293,39 @@ fn SelectionToolbar() -> DynamicSegment<ListItem> {
     view! {
         <unstyled::MenuToolbar>||
             <PanelFace radius=Radius::Md padding=MENU_PADDING>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                    <unstyled::MenuToolbarItems>|handle: ButtonHandle|
-                        <ToolbarButton handle />
-                    </unstyled::MenuToolbarItems>
-                    <unstyled::MenuToolbarMore>|handle: ButtonHandle|
-                        <ToolbarButton handle />
-                    </unstyled::MenuToolbarMore>
+                <List spacing=Space::None>
+                    <unstyled::MenuToolbarNotes>|note: MenuRowHandle|
+                        <ToolbarNote note />
+                    </unstyled::MenuToolbarNotes>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                        <unstyled::MenuToolbarItems>|handle: ButtonHandle|
+                            <ToolbarButton handle />
+                        </unstyled::MenuToolbarItems>
+                        <unstyled::MenuToolbarMore>|handle: ButtonHandle|
+                            <ToolbarButton handle />
+                        </unstyled::MenuToolbarMore>
+                    </List>
                 </List>
             </PanelFace>
         </unstyled::MenuToolbar>
+    }
+}
+
+/// What a note says, in a line over the buttons.
+#[component]
+fn ToolbarNote(note: MenuRowHandle) -> NodeId {
+    let detail = note.detail.memo();
+    view! {
+        <Frame padding={Padding::symmetric(PADDING_HORIZONTAL, PADDING_VERTICAL)}>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Lg>
+                <Text size=TextSize::Sm color=TextColor::Muted overflow=Overflow::Ellipsis>
+                    {note.label}
+                </Text>
+                <Show value={move || !detail.with(String::is_empty)}>
+                    <Text size=TextSize::Sm color=TextColor::Muted>{detail}</Text>
+                </Show>
+            </List>
+        </Frame>
     }
 }
 
