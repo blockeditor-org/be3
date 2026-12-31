@@ -466,6 +466,12 @@ pub fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     core::on_finger_tap(tap);
 }
 
+/// Has `refused` hear each finger that lands, in the window it is asked in, where one draws and does
+/// nothing there, as canvas touch is off (`Preferences::canvas_touch`).
+pub fn on_finger_refused(refused: impl Fn() + 'static) {
+    core::on_finger_refused(refused);
+}
+
 /// Whether what was last pressed was a mouse's button or a key, so there are keys to hold with it:
 /// a finger, a pen and a screen reader come without.
 pub fn keys_at_hand() -> bool {

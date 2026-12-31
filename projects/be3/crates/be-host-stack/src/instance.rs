@@ -19,7 +19,7 @@ use std::{
 };
 
 use crate::given::Stands;
-use be_lib_ui_types::ThemeKind;
+use be_lib_ui_types::{CanvasTouch, ThemeKind};
 use be_wasm_host_types::DisplayChange;
 use be_wasm_host_types::{InStep, Lifecycle, Notice, ShownNotices};
 use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush};
@@ -265,6 +265,8 @@ pub trait Settings {
     fn change_displays(&mut self, change: DisplayChange);
     /// Writes the person's theme (`set-theme`).
     fn set_theme(&mut self, theme: Option<ThemeKind>);
+    /// Writes whether fingers draw on canvases on this device (`set-canvas-touch`).
+    fn set_canvas_touch(&mut self, touch: CanvasTouch);
     /// Takes in what the stack changed: reads the layers' blocks again where they changed, and
     /// sends each the writes it does not hold yet.
     fn step(&mut self);
@@ -1466,6 +1468,11 @@ impl stack::Guest for Stack {
 
     fn set_theme(&self, theme: Option<ThemeKind>) -> LocalFuture<()> {
         self.0.settings.borrow_mut().set_theme(theme);
+        Box::pin(async {})
+    }
+
+    fn set_canvas_touch(&self, touch: CanvasTouch) -> LocalFuture<()> {
+        self.0.settings.borrow_mut().set_canvas_touch(touch);
         Box::pin(async {})
     }
 

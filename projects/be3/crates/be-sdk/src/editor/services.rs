@@ -342,6 +342,13 @@ impl Editor {
         self.host().tell_latest(ShellMessage::Paste);
     }
 
+    /// Tells the host that a finger landed where one draws and did nothing, as canvas touch is off:
+    /// it offers to turn it on.
+    pub fn touch_ignored(&self) {
+        self.host().tell_latest(ShellMessage::TouchIgnored);
+        self.host().changed();
+    }
+
     /// Tells the person that something they asked for failed: `message` says what and why,
     /// for them to read. The host shows it as it shows its own failures, so the editor draws
     /// nothing and keeps no error of its own.
