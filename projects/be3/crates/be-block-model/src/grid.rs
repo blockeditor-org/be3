@@ -1,7 +1,7 @@
 pub(crate) mod rows;
 
 use std::borrow::Cow;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::marker::PhantomData;
 use std::ops::Range;
 use std::sync::Arc;
@@ -58,11 +58,12 @@ impl Bounds {
     pub(crate) fn fits(self, size: u8) -> bool {
         // Its rows are walked though they have no columns, so neither side counts as less than one.
         let [across, down] = [(self.left, self.width), (self.top, self.height)]
-            .map(|(start, length)| Tiles::along(start, length.max(1)) as u64 * TILE as u64);
-        across
+            .map(|(start, length)| tiles_along(start, length.max(1)) * TILE as u64);
+        let few = across
             .checked_mul(down)
             .and_then(|cells| cells.checked_mul(u64::from(size.max(1))))
-            .is_some_and(|bytes| bytes <= LARGEST_GRID)
+            .is_some_and(|bytes| bytes <= LARGEST_GRID);
+        size <= LARGEST_CELL && few
     }
 
     pub fn points(self) -> impl Iterator<Item = (i32, i32)> {
@@ -81,78 +82,47 @@ impl Bounds {
 /// those it is in.
 const TILE: usize = 64;
 
+/// The most bytes a cell takes, so that a few bytes can't ask for a tile of many.
+const LARGEST_CELL: u8 = 16;
+
 /// The cells of a grid, in tiles counted from the origin of its coordinates, so other bounds leave
 /// a tile as it was. A tile of blank cells is not kept, and those outside the bounds are blank.
-#[derive(Clone, Debug, Default, Eq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Cells {
     size: u8,
     bounds: Bounds,
-    /// Those the bounds touch, row by row.
-    tiles: Arc<Vec<Option<Tile>>>,
+    tiles: Arc<BTreeMap<At, Tile>>,
 }
 
 type Tile = Arc<[u8]>;
 
-/// The tiles some bounds touch.
-#[derive(Clone, Copy)]
-struct Tiles {
-    left: i32,
-    top: i32,
-    columns: usize,
-    rows: usize,
+/// Where a tile is, counted in tiles from the origin: that of the cell at -1, -1 is at -1, -1. They
+/// are in order row by row.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct At {
+    row: i32,
+    column: i32,
 }
 
-impl Tiles {
-    fn of(bounds: Bounds) -> Self {
-        let empty = bounds.width == 0 || bounds.height == 0;
-        let along = |start, length| if empty { 0 } else { Self::along(start, length) };
-        Self {
-            left: bounds.left.div_euclid(TILE as i32),
-            top: bounds.top.div_euclid(TILE as i32),
-            columns: along(bounds.left, bounds.width),
-            rows: along(bounds.top, bounds.height),
-        }
-    }
-
-    /// How many tiles `length` cells from `start` on are in.
-    fn along(start: i32, length: u32) -> usize {
-        let inside = start.rem_euclid(TILE as i32) as u64;
-        (inside + u64::from(length)).div_ceil(TILE as u64) as usize
-    }
-
-    fn count(self) -> usize {
-        self.columns * self.rows
-    }
-
-    /// The tile at a column and row counted from the origin.
-    fn index(self, (column, row): (i32, i32)) -> Option<usize> {
-        let column = usize::try_from(i64::from(column) - i64::from(self.left)).ok()?;
-        let row = usize::try_from(i64::from(row) - i64::from(self.top)).ok()?;
-        (column < self.columns && row < self.rows).then(|| row * self.columns + column)
-    }
-
-    fn at(self, index: usize) -> (i32, i32) {
-        (
-            self.left + (index % self.columns) as i32,
-            self.top + (index / self.columns) as i32,
-        )
-    }
-
-    fn iter(self) -> impl Iterator<Item = (i32, i32)> {
-        (0..self.count()).map(move |index| self.at(index))
-    }
+/// How many tiles `length` cells from `start` on are in.
+fn tiles_along(start: i32, length: u32) -> u64 {
+    let inside = start.rem_euclid(TILE as i32) as u64;
+    (inside + u64::from(length)).div_ceil(TILE as u64)
 }
 
 /// The tile a cell is in, and which of its cells that is.
-fn placed(x: i32, y: i32) -> ((i32, i32), usize) {
+fn placed(x: i32, y: i32) -> (At, usize) {
     let side = TILE as i32;
-    let tile = (x.div_euclid(side), y.div_euclid(side));
+    let tile = At {
+        row: y.div_euclid(side),
+        column: x.div_euclid(side),
+    };
     let inside = y.rem_euclid(side) as usize * TILE + x.rem_euclid(side) as usize;
     (tile, inside)
 }
 
 /// The columns and rows of `bounds` that a tile has, as far as an `i32` counts them.
-fn stretch((column, row): (i32, i32), bounds: Bounds) -> [Range<i64>; 2] {
+fn stretch(at: At, bounds: Bounds) -> [Range<i64>; 2] {
     let within = |tile: i32, start: i32, length: u32| {
         let first = i64::from(tile) * TILE as i64;
         let start = i64::from(start);
@@ -160,22 +130,29 @@ fn stretch((column, row): (i32, i32), bounds: Bounds) -> [Range<i64>; 2] {
         first.max(start)..(first + TILE as i64).min(end)
     };
     [
-        within(column, bounds.left, bounds.width),
-        within(row, bounds.top, bounds.height),
+        within(at.column, bounds.left, bounds.width),
+        within(at.row, bounds.top, bounds.height),
     ]
 }
 
 /// The cells of `bounds` that a tile has, each with which of the tile's it is.
-fn cells_of(tile: (i32, i32), bounds: Bounds) -> impl Iterator<Item = (usize, i32, i32)> {
-    let [across, down] = stretch(tile, bounds);
+fn cells_of(at: At, bounds: Bounds) -> impl Iterator<Item = (usize, i32, i32)> {
+    let [across, down] = stretch(at, bounds);
     down.flat_map(move |y| {
         (across.clone()).map(move |x| (placed(x as i32, y as i32).1, x as i32, y as i32))
     })
 }
 
-/// Cells as they are written: each tile that is not blank in one of the two lists, by which takes
-/// fewer bytes (`rows`), and each list row by row. A cell is blank when all its bytes are zero, and
-/// so is every one that no tile says anything of; those outside the bounds are.
+/// Cells as they are written, in tiles of `TILE` by `TILE`, which is 64. The tile at a column and
+/// row has the cells from 64 times those on, so the cell at -1, -1 is in the tile at -1, -1. A cell
+/// is blank when all its bytes are zero. A tile of blank cells is not written, and those of a
+/// tile that are outside the bounds are blank.
+///
+/// A tile is in `flat` if its rows, as `rows` writes them, take at most an eighth of the bytes its
+/// cells do, which is 512 for each byte of a cell, and in `tiles` otherwise. Each list has its tiles
+/// row by row and, in a row, by column, none of them twice. Cells written in any other way are not
+/// read, nor are those of more than `LARGEST_CELL` bytes each, nor a grid whose bounds touch so many
+/// tiles, at least one each way, that all their cells would take more than `LARGEST_GRID` bytes.
 #[derive(Schema)]
 #[schema(unfrozen, gains_critical)]
 struct StoredCells<'a> {
@@ -194,7 +171,7 @@ struct StoredTile<'a> {
     /// Counted in tiles from the origin.
     column: i32,
     row: i32,
-    /// `TILE` rows of `TILE` cells, one after another.
+    /// Its rows from the top, each from the left, one cell after another.
     cells: &'a [u8],
 }
 
@@ -221,7 +198,7 @@ impl Encode for Cells {
         } = self.bounds;
         let mut tiles = Vec::new();
         let mut flat = Vec::new();
-        for ((column, row), cells) in self.kept() {
+        for (&At { row, column }, cells) in &*self.tiles {
             match rows::pack(cells, self.size) {
                 Some(rows) => flat.push(StoredFlat {
                     column,
@@ -263,41 +240,45 @@ impl<'de> Decode<'de> for Cells {
         if !bounds.fits(stored.cell_size) {
             return Err(malformed());
         }
-        let spread = Tiles::of(bounds);
-        let mut tiles = vec![None; spread.count()];
-        let mut next = 0;
-        for tile in stored.tiles {
-            let index = spread.index((tile.column, tile.row));
-            let index = index.filter(|index| *index >= next).ok_or_else(malformed)?;
-            next = index + 1;
-            let whole = tile.cells.len() == TILE * TILE * usize::from(stored.cell_size);
-            if !whole || is_blank(tile.cells) || rows::pack(tile.cells, stored.cell_size).is_some()
-            {
+        let size = stored.cell_size;
+        let inside = |at| stretch(at, bounds).iter().all(|cells| !cells.is_empty());
+        let mut tiles = BTreeMap::new();
+        let mut last = None;
+        for StoredTile { column, row, cells } in stored.tiles {
+            let at = At { row, column };
+            let whole = cells.len() == TILE * TILE * usize::from(size);
+            let fits = whole && inside(at) && last < Some(at);
+            if !fits || is_blank(cells) || rows::pack(cells, size).is_some() {
                 return Err(malformed());
             }
-            tiles[index] = Some(Tile::from(tile.cells));
+            tiles.insert(at, Tile::from(cells));
+            last = Some(at);
         }
         // Many are of one color, which are kept once.
         let mut read: HashMap<&[u8], Tile> = HashMap::new();
-        let mut next = 0;
-        for tile in &stored.flat {
-            let index = spread.index((tile.column, tile.row));
-            let index = index
-                .filter(|index| *index >= next && tiles[*index].is_none())
-                .ok_or_else(malformed)?;
-            next = index + 1;
-            tiles[index] = Some(match read.get(&*tile.rows) {
+        let mut last = None;
+        for StoredFlat { column, row, rows } in &stored.flat {
+            let at = At {
+                row: *row,
+                column: *column,
+            };
+            if !inside(at) || last >= Some(at) || tiles.contains_key(&at) {
+                return Err(malformed());
+            }
+            let tile = match read.get(&**rows) {
                 Some(tile) => Tile::clone(tile),
                 None => {
-                    let cells = rows::unpack(&tile.rows, stored.cell_size).ok_or_else(malformed)?;
-                    let cells = Tile::from(cells);
-                    read.insert(&tile.rows, Tile::clone(&cells));
-                    cells
+                    let cells = rows::unpack(rows, size).ok_or_else(malformed)?;
+                    let tile = Tile::from(cells);
+                    read.insert(rows, Tile::clone(&tile));
+                    tile
                 }
-            });
+            };
+            tiles.insert(at, tile);
+            last = Some(at);
         }
         let cells = Self {
-            size: stored.cell_size,
+            size,
             bounds,
             tiles: Arc::new(tiles),
         };
@@ -306,16 +287,6 @@ impl<'de> Decode<'de> for Cells {
             true => Ok(cells),
             false => Err(malformed()),
         }
-    }
-}
-
-impl PartialEq for Cells {
-    fn eq(&self, other: &Self) -> bool {
-        self.size == other.size
-            && self.bounds == other.bounds
-            && (Arc::ptr_eq(&self.tiles, &other.tiles)
-                || (self.tiles.iter().zip(other.tiles.iter()))
-                    .all(|(tile, other)| same(tile, other)))
     }
 }
 
@@ -333,20 +304,12 @@ fn is_blank(cells: &[u8]) -> bool {
     cells.iter().all(|byte| *byte == 0)
 }
 
-fn same(tile: &Option<Tile>, other: &Option<Tile>) -> bool {
-    match (tile, other) {
-        (Some(tile), Some(other)) => Arc::ptr_eq(tile, other) || tile == other,
-        (None, None) => true,
-        _ => false,
-    }
-}
-
 impl Cells {
     pub(crate) fn blank(size: u8, bounds: Bounds) -> Self {
         Self {
             size,
             bounds,
-            tiles: Arc::new(vec![None; Tiles::of(bounds).count()]),
+            tiles: Arc::default(),
         }
     }
 
@@ -367,8 +330,8 @@ impl Cells {
     pub fn bytes(&self) -> Vec<u8> {
         let size = usize::from(self.size);
         let mut bytes = vec![0; self.bounds.area() * size];
-        for (at, tile) in self.kept() {
-            let [across, down] = stretch(at, self.bounds);
+        for (at, tile) in &*self.tiles {
+            let [across, down] = stretch(*at, self.bounds);
             let run = (across.end - across.start) as usize * size;
             for y in down {
                 let (x, y) = (across.start as i32, y as i32);
@@ -380,20 +343,8 @@ impl Cells {
         bytes
     }
 
-    /// The tiles it keeps, row by row, each with its column and row.
-    fn kept(&self) -> impl Iterator<Item = ((i32, i32), &[u8])> {
-        let spread = Tiles::of(self.bounds);
-        let tiles = self.tiles.iter().enumerate();
-        tiles.filter_map(move |(index, tile)| Some((spread.at(index), &**tile.as_ref()?)))
-    }
-
-    fn tile(&self, at: (i32, i32)) -> &Option<Tile> {
-        let index = Tiles::of(self.bounds).index(at);
-        index.map_or(&None, |index| &self.tiles[index])
-    }
-
-    fn cell<'a>(&self, tile: &'a Option<Tile>, inside: usize) -> &'a [u8] {
-        const BLANK: [u8; u8::MAX as usize] = [0; u8::MAX as usize];
+    fn cell<'a>(&self, tile: Option<&'a Tile>, inside: usize) -> &'a [u8] {
+        const BLANK: [u8; LARGEST_CELL as usize] = [0; LARGEST_CELL as usize];
         let size = usize::from(self.size);
         match tile {
             Some(cells) => &cells[inside * size..(inside + 1) * size],
@@ -403,7 +354,7 @@ impl Cells {
 
     pub fn get(&self, x: i32, y: i32) -> Option<&[u8]> {
         let (at, inside) = placed(x, y);
-        (self.bounds.contains(x, y)).then(|| self.cell(self.tile(at), inside))
+        (self.bounds.contains(x, y)).then(|| self.cell(self.tiles.get(&at), inside))
     }
 
     fn set(&mut self, x: i32, y: i32, value: &[u8]) -> bool {
@@ -421,20 +372,17 @@ impl Cells {
             return false;
         }
         let (at, inside) = placed(x, y);
-        let index = Tiles::of(self.bounds).index(at);
-        let index = index.expect("the cell is in the bounds");
-        let tile = &mut Arc::make_mut(&mut self.tiles)[index];
-        let tile = tile.get_or_insert_with(|| blank_tile(self.size).into());
+        let tile = Arc::make_mut(&mut self.tiles).entry(at);
+        let tile = tile.or_insert_with(|| blank_tile(self.size).into());
         let from = inside * value.len();
         Arc::make_mut(tile)[from..from + value.len()].copy_from_slice(value);
         true
     }
 
-    fn drop_blank(&mut self, tiles: impl IntoIterator<Item = (i32, i32)>) {
-        let spread = Tiles::of(self.bounds);
-        for index in tiles.into_iter().filter_map(|at| spread.index(at)) {
-            if self.tiles[index].as_deref().is_some_and(is_blank) {
-                Arc::make_mut(&mut self.tiles)[index] = None;
+    fn drop_blank(&mut self, tiles: impl IntoIterator<Item = At>) {
+        for at in tiles {
+            if self.tiles.get(&at).is_some_and(|tile| is_blank(tile)) {
+                Arc::make_mut(&mut self.tiles).remove(&at);
             }
         }
     }
@@ -461,23 +409,22 @@ impl Cells {
 
     /// The same cells in other bounds, those outside them left out.
     fn within(&self, bounds: Bounds) -> Self {
-        let tile = |at| {
-            let held = self.tile(at).as_ref()?;
-            if (stretch(at, bounds).iter()).all(|cells| cells.end - cells.start == TILE as i64) {
-                return Some(Tile::clone(held));
+        let tile = |(at, held): (&At, &Tile)| {
+            if (stretch(*at, bounds).iter()).all(|cells| cells.end - cells.start == TILE as i64) {
+                return Some((*at, Tile::clone(held)));
             }
             let size = usize::from(self.size);
             let mut kept = blank_tile(self.size);
-            for (inside, ..) in cells_of(at, bounds) {
+            for (inside, ..) in cells_of(*at, bounds) {
                 let cell = inside * size..(inside + 1) * size;
                 kept[cell.clone()].copy_from_slice(&held[cell]);
             }
-            (!is_blank(&kept)).then(|| kept.into())
+            (!is_blank(&kept)).then(|| (*at, kept.into()))
         };
         Self {
             size: self.size,
             bounds,
-            tiles: Arc::new(Tiles::of(bounds).iter().map(tile).collect()),
+            tiles: Arc::new(self.tiles.iter().filter_map(tile).collect()),
         }
     }
 
@@ -529,13 +476,15 @@ impl Cells {
         &'a self,
         other: &'a Self,
     ) -> impl Iterator<Item = (i32, i32, &'a [u8], &'a [u8])> {
-        Tiles::of(self.bounds).iter().flat_map(move |at| {
-            let others = match other.size == self.size {
-                true => other.tile(at),
-                false => &None,
-            };
-            let tile = self.tile(at);
-            let cells = (!same(tile, others)).then(|| cells_of(at, self.bounds));
+        let others = (other.size == self.size).then_some(&*other.tiles);
+        let places: BTreeSet<At> = (self.tiles.keys())
+            .chain(others.into_iter().flat_map(BTreeMap::keys))
+            .copied()
+            .collect();
+        places.into_iter().flat_map(move |at| {
+            let tile = self.tiles.get(&at);
+            let others = others.and_then(|tiles| tiles.get(&at));
+            let cells = (tile != others).then(|| cells_of(at, self.bounds));
             cells
                 .into_iter()
                 .flatten()
@@ -572,6 +521,14 @@ impl Cells {
             ours.bounds
         } else {
             *conflicts.settle(&ours.bounds, &theirs.bounds)
+        };
+        // Theirs may be of smaller cells, as another build has them.
+        let bounds = match ours.takes(bounds) {
+            true => bounds,
+            false => {
+                conflicts.count += 1;
+                ours.bounds
+            }
         };
         let cropped_away = [ours, theirs].into_iter().any(|side| {
             let changed = side.unlike(base);
@@ -623,7 +580,10 @@ pub trait Cell: Copy + PartialEq {
 }
 
 impl<const N: usize> Cell for [u8; N] {
-    const SIZE: u8 = N as u8;
+    const SIZE: u8 = {
+        assert!(N <= LARGEST_CELL as usize, "a cell takes too many bytes");
+        N as u8
+    };
 
     fn to_bytes(self) -> Vec<u8> {
         self.to_vec()

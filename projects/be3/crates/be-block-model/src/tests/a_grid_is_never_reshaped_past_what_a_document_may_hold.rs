@@ -21,6 +21,7 @@ fn a_grid_is_never_reshaped_past_what_a_document_may_hold() {
         document.apply(&change.into());
         assert_eq!(document, before, "{bounds:?}");
     }
+    assert!(!Bounds::new(0, 0, 1, 1).fits(17), "a cell of 17 bytes");
     // Its tiles begin elsewhere than it does.
     assert!(Bounds::new(-1, -1, 4096, 4096).fits(4));
     let wide = Bounds::new(0, 0, 4096, 2);
