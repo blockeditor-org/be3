@@ -3,17 +3,44 @@ use super::*;
 use be_block_repository::{Checkout, CheckoutContent, MAIN_BRANCH, Written};
 use be_sdk_api::VersionCommand;
 
-/// This device writes a move to the draft, and can't write a note. Another moved the checkout back
-/// to main meanwhile: what this one wrote until then may be the draft's, so the checkout says that
+/// This device writes a move to the draft, and can't write a note, which somebody moved to where
+/// this account sees nothing. They moved the checkout back to main as well: what this one wrote until then may be the draft's, so the checkout says that
 /// the blocks are to be written again.
 #[test]
 fn a_move_that_fails_after_the_next_leaves_the_blocks_to_be_written_again() {
     let harness = Harness::start();
-    harness.connect();
-    let versioned = start_versioning("hello\n");
-    let (checkout, note) = (versioned.checkout, versioned.note);
+    let sharer = sharer(&harness);
+    let folder = folder_shared_by(&sharer, harness.account);
+    let place = be_block_graph::BlockParent::Block(folder);
+    let versioned = start_versioning_in(place, "hello\n");
+    let checkout = versioned.checkout;
     show_version(checkout, CheckoutContent::CONTENT_TYPE);
+    let note = sharer.1.block_on(async {
+        let place = be_block_graph::BlockParent::Block(versioned.folder);
+        let note = sharer.0.create::<be_type_text::TextContent>(place).await;
+        let note = note.expect("they make a note");
+        let text = be_type_text::TextBlock::of("theirs\n");
+        let saved = sharer.0.save(note, &text, None).await;
+        saved.expect("it is saved");
+        note
+    });
+    wait_until("heard of the note", |shared| {
+        shared.graph.get(note).is_some_and(|node| !node.locked)
+    });
+    assert!(made(change_child(
+        versioned.folder,
+        be_type_workspace::FolderContent::CONTENT_TYPE,
+        be_block_content::ChildChange::Add(note)
+    )));
     hold(note, be_type_text::TextContent::CONTENT_TYPE);
+    flush_and_send();
+    let description = "Their note".to_owned();
+    version(checkout, VersionCommand::Finish { description });
+    wait_until("saved a version with the note", |shared| {
+        settled(shared, checkout)
+            && version_status(shared, checkout)
+                .is_some_and(|status| status.log.len() == 2 && status.changes.is_empty())
+    });
     let on = |branch: &str| {
         wait_until(&format!("shows {branch}"), |shared| {
             settled(shared, checkout)
@@ -37,16 +64,13 @@ fn a_move_that_fails_after_the_next_leaves_the_blocks_to_be_written_again() {
     let (go, gone) = tokio::sync::oneshot::channel();
     crate::hold_next_version_write((reached, gone));
     to("draft");
-    held.blocking_recv().expect("the move writes the note");
-    let draft = runtime().block_on(async {
-        let peer = harness.outside_peer().await;
-        let head = peer.remote_head(note).await.expect("the head is read");
-        let text = be_type_text::TextContent::CONTENT_TYPE;
-        let unread = peer.write_content(note, text, &b"no text"[..]).await;
-        let unread = unread.expect("the content is put");
-        let write = be_block_client::Write::written(unread, head);
-        let saved = peer.write(note, write).await.expect("it is saved");
-        saved.published().expect("nothing else moved it");
+    assert_eq!(held.blocking_recv(), Ok(note), "the move writes the note");
+    let (draft, head) = sharer.1.block_on(async {
+        let peer = &sharer.0;
+        let away = peer
+            .set_parent(note, be_block_graph::BlockParent::Root)
+            .await;
+        away.expect("the note is moved");
         let head = peer.remote_head(checkout).await.expect("the head is read");
         let content = peer.open::<CheckoutContent>(checkout).await;
         let state = content.expect("it opens").expect("it has content").root();
@@ -62,8 +86,12 @@ fn a_move_that_fails_after_the_next_leaves_the_blocks_to_be_written_again() {
         let content = CheckoutContent::new(&state);
         let saved = peer.save(checkout, &content, head);
         let saved = saved.await.expect("the checkout is saved");
-        saved.published().expect("nothing else moved it");
-        draft
+        let head = saved.published().expect("nothing else moved it");
+        (draft, head)
+    });
+    wait_until("heard of that", |shared| {
+        let node = shared.graph.get(checkout);
+        node.is_some_and(|node| node.head == Some(head))
     });
     go.send(()).expect("the write waits");
     wait_until("says that the blocks are to be written again", |shared| {
