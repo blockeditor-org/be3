@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use super::model::{Panel, Pick, PickAction, PickError};
 use super::picking::Picker;
-use super::rows::{Kind, LOST, Row, RowKey, Section, Words, made_here};
+use super::rows::{Kind, LOST, MORE, Row, RowKey, Section, Words, made_here};
 
 const MAKES_WIDTH: f32 = 400.0;
 const KINDS_SIZE: Vec2 = Vec2::new(MAKES_WIDTH, 520.0);
@@ -394,6 +394,14 @@ fn PickerPage(
     }
 }
 
+/// The page's title.
+fn title(picker: Picker, held: Memo<Option<Pick>>) -> Memo<String> {
+    create_memo(move || {
+        let title = held.with(|held| held.as_ref().map(|held| picker.title(held)));
+        title.unwrap_or_default()
+    })
+}
+
 /// What the page is for, between the buttons that leave it.
 #[component]
 fn Head(title: Memo<String>, back: Option<Callback<()>>, act: Act) -> NodeId {
@@ -449,17 +457,16 @@ fn NewPage(
     /// Where it was opened over another page.
     back: Option<Callback<()>>,
 ) -> NodeId {
-    let title = create_memo(move || {
-        held.get()
-            .map(|held| picker.title(&held))
-            .unwrap_or_default()
-    });
+    let title = title(picker, held);
     let rows = create_memo(move || {
         let sections = held.get().map(|held| picker.sections(&held, None));
         let sections = sections.unwrap_or_default().into_iter();
         sections
             .flat_map(|section| section.rows)
             .collect::<Vec<Row>>()
+    });
+    let keys = create_memo(move || {
+        rows.with(|rows| rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>())
     });
     let more = create_memo(move || {
         held.with(|it| it.as_ref().is_some_and(|it| picker.has_more_kinds(it)))
@@ -489,17 +496,20 @@ fn NewPage(
             <ListItem shrink=1.0>
                 <Scroll fit=true>
                     <List spacing=Space::Md>
-                        <TileGrid rows>|row: ReadSignal<Row>|
-                            <ActionRow
-                                label={spoken(row)}
-                                @test_id={row_id(row)}
-                                on_click={move || {
-                                    act.call(row.with_untracked(|row| row.does.clone()));
-                                }}
-                            >
-                                <TileFace row />
-                            </ActionRow>
-                        </TileGrid>
+                        <ActionGrid keys label="Common kinds">||
+                            <TileGrid rows>|row: ReadSignal<Row>|
+                                <ActionGridRow
+                                    key={row.with_untracked(|row| row.key.clone())}
+                                    label={spoken(row)}
+                                    @test_id={row_id(row)}
+                                    on_click={move || {
+                                        act.call(row.with_untracked(|row| row.does.clone()));
+                                    }}
+                                >
+                                    <TileFace row />
+                                </ActionGridRow>
+                            </TileGrid>
+                        </ActionGrid>
                         <Show value={more}>
                             <Frame fill=ColorRole::Control radius=Radius::Md>
                                 <ActionRow
@@ -531,11 +541,7 @@ fn ListPage(
     back: Callback<()>,
 ) -> NodeId {
     let editor = picker.editor();
-    let title = create_memo(move || {
-        held.get()
-            .map(|held| picker.title(&held))
-            .unwrap_or_default()
-    });
+    let title = title(picker, held);
     let search = create_memo(move || picker.search(held.get().as_ref()?));
     // What was found for the search, or with nothing typed for the one before until then.
     let answered = create_memo(move |before: Option<&Option<(Search, Found)>>| {
@@ -621,13 +627,17 @@ fn ListPage(
         (Panel::Kinds, _, _) if count.get() == 0 => "No kind is called so.".to_owned(),
         (Panel::Kinds, _, _) => String::new(),
         (_, true, _) => "Searching\u{2026}".to_owned(),
-        (_, _, true) => found.with(|found| found.as_ref().map(told).unwrap_or_default()),
+        (_, _, true) => found.with(|found| {
+            let told = |found: &Found| told(found, count.get(), picker.knows_hits(found));
+            found.as_ref().map(told).unwrap_or_default()
+        }),
         _ if count.get() > 0 => String::new(),
         // Beneath the kinds to make there is nothing to say.
         _ if panel == Panel::Search && everything.get() => match puts.get() {
             true => String::new(),
             false => "Type to find a file by its name or by what it says.".to_owned(),
         },
+        _ if found.with(|it| it.as_ref().is_some_and(|it| it.listing)) => LISTING.to_owned(),
         _ => "Nothing here yet.".to_owned(),
     });
     let said = move || match (typed.get(), told.with(String::is_empty)) {
@@ -639,6 +649,22 @@ fn ListPage(
         },
     };
     let highlighted = create_signal(None);
+    let picked = create_memo(move || held.with(|held| held.as_ref()?.page.kind));
+    // Where the row that lists more was, which the first of them takes the highlight in.
+    let went_on = StoredCell::new(None);
+    create_effect_on(
+        move || (picked.get(), typed.get()),
+        move |_, _| went_on.set(None),
+    );
+    create_effect(move || {
+        results.with(|results| {
+            let next = went_on.get().and_then(|at: usize| results.get(at));
+            if let Some(next) = next.filter(|next| next.1 != MORE) {
+                went_on.set(None);
+                highlighted.set(Some(next.clone()));
+            }
+        });
+    });
     let choose = move |key: RowKey| {
         let does = sections.with_untracked(|sections| {
             let mut rows = sections.iter().flat_map(|section| &section.rows);
@@ -652,6 +678,9 @@ fn ListPage(
             }
             does => does,
         };
+        if does == Some(PickAction::More) {
+            went_on.set(results.with_untracked(|results| results.iter().position(|it| *it == key)));
+        }
         if let Some(does) = does {
             act.call(does);
         }
@@ -664,7 +693,6 @@ fn ListPage(
             field.focus_into();
         }
     });
-    let picked = create_memo(move || held.with(|held| held.as_ref()?.page.kind));
     let says = match panel {
         Panel::Kinds => "Find a kind",
         _ => "Search your files",
@@ -759,13 +787,15 @@ fn Filters(
     }
 }
 
-/// What is still under way of a search, or that it found nothing or not everything.
-fn told(found: &Found) -> String {
-    let nothing = found.names.is_empty() && found.hits.is_empty();
-    match (found.listing, found.searched) {
-        (true, _) => "Your files are still being listed, so more may be found.".to_owned(),
+const LISTING: &str = "Your files are still being listed, so more may be found.";
+
+/// What is still under way of a search that lists `count` files so far, or that it found nothing or
+/// not everything.
+fn told(found: &Found, count: usize, knows_hits: bool) -> String {
+    match (found.listing, found.searched && knows_hits) {
+        (true, _) => LISTING.to_owned(),
         (false, false) => "Searching in your files\u{2026}".to_owned(),
-        (false, true) if nothing => "No file is named so or says so.".to_owned(),
+        (false, true) if count == 0 => "No file is named so or says so.".to_owned(),
         (false, true) if found.more => format!(
             "More files are named so. Type more to find one past the first {}.",
             found.names.len()

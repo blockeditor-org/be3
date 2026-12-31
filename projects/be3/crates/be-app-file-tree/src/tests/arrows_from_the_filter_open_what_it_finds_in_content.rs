@@ -31,9 +31,7 @@ fn arrows_from_the_filter_open_what_it_finds_in_content() {
     fixture.host.set_search(
         Search {
             text: "launch".to_owned(),
-            within: None,
-            types: Vec::new(),
-            most: 50,
+            ..Search::default()
         },
         SearchResults {
             searched: true,
