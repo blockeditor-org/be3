@@ -558,6 +558,12 @@ struct StoredCells
   5 height
   6 retired cells
   7 tiles
+  8 flat
+
+struct StoredFlat
+  1 column
+  2 row
+  3 rows
 
 struct StoredTile
   1 column

@@ -1,4 +1,7 @@
-use std::collections::BTreeSet;
+pub(crate) mod rows;
+
+use std::borrow::Cow;
+use std::collections::{BTreeSet, HashMap};
 use std::marker::PhantomData;
 use std::ops::Range;
 use std::sync::Arc;
@@ -170,26 +173,39 @@ fn cells_of(tile: (i32, i32), bounds: Bounds) -> impl Iterator<Item = (usize, i3
     })
 }
 
-/// Cells as they are written.
+/// Cells as they are written: each tile that is not blank in one of the two lists, by which takes
+/// fewer bytes (`rows`), and each list row by row. A cell is blank when all its bytes are zero, and
+/// so is every one that no tile says anything of; those outside the bounds are.
 #[derive(Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 struct StoredCells<'a> {
     cell_size: u8,
     left: i32,
     top: i32,
     width: u32,
     height: u32,
-    /// Row by row, without the blank ones.
     tiles: Vec<StoredTile<'a>>,
+    flat: Vec<StoredFlat<'a>>,
 }
 
 #[derive(Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 struct StoredTile<'a> {
     /// Counted in tiles from the origin.
     column: i32,
     row: i32,
+    /// `TILE` rows of `TILE` cells, one after another.
     cells: &'a [u8],
+}
+
+/// A tile with few colors.
+#[derive(Schema)]
+#[schema(unfrozen, gains_critical)]
+struct StoredFlat<'a> {
+    column: i32,
+    row: i32,
+    /// As `rows` says.
+    rows: Cow<'a, [u8]>,
 }
 
 impl Encode for Cells {
@@ -203,16 +219,26 @@ impl Encode for Cells {
             width,
             height,
         } = self.bounds;
-        let tiles = self
-            .kept()
-            .map(|((column, row), cells)| StoredTile { column, row, cells });
+        let mut tiles = Vec::new();
+        let mut flat = Vec::new();
+        for ((column, row), cells) in self.kept() {
+            match rows::pack(cells, self.size) {
+                Some(rows) => flat.push(StoredFlat {
+                    column,
+                    row,
+                    rows: rows.into(),
+                }),
+                None => tiles.push(StoredTile { column, row, cells }),
+            }
+        }
         StoredCells {
             cell_size: self.size,
             left,
             top,
             width,
             height,
-            tiles: tiles.collect(),
+            tiles,
+            flat,
         }
         .encode(w)
     }
@@ -241,25 +267,43 @@ impl<'de> Decode<'de> for Cells {
         let mut tiles = vec![None; spread.count()];
         let mut next = 0;
         for tile in stored.tiles {
-            let index = spread
-                .index((tile.column, tile.row))
-                .filter(|index| *index >= next)
-                .ok_or_else(malformed)?;
+            let index = spread.index((tile.column, tile.row));
+            let index = index.filter(|index| *index >= next).ok_or_else(malformed)?;
             next = index + 1;
             let whole = tile.cells.len() == TILE * TILE * usize::from(stored.cell_size);
-            if !whole || is_blank(tile.cells) {
+            if !whole || is_blank(tile.cells) || rows::pack(tile.cells, stored.cell_size).is_some()
+            {
                 return Err(malformed());
             }
             tiles[index] = Some(Tile::from(tile.cells));
         }
-        let read = Self {
+        // Many are of one color, which are kept once.
+        let mut read: HashMap<&[u8], Tile> = HashMap::new();
+        let mut next = 0;
+        for tile in &stored.flat {
+            let index = spread.index((tile.column, tile.row));
+            let index = index
+                .filter(|index| *index >= next && tiles[*index].is_none())
+                .ok_or_else(malformed)?;
+            next = index + 1;
+            tiles[index] = Some(match read.get(&*tile.rows) {
+                Some(tile) => Tile::clone(tile),
+                None => {
+                    let cells = rows::unpack(&tile.rows, stored.cell_size).ok_or_else(malformed)?;
+                    let cells = Tile::from(cells);
+                    read.insert(&tile.rows, Tile::clone(&cells));
+                    cells
+                }
+            });
+        }
+        let cells = Self {
             size: stored.cell_size,
             bounds,
             tiles: Arc::new(tiles),
         };
         // One with cells outside the bounds would not be equal to the same grid without them.
-        match read.within(bounds) == read {
-            true => Ok(read),
+        match cells.within(bounds) == cells {
+            true => Ok(cells),
             false => Err(malformed()),
         }
     }
