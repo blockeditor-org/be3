@@ -1832,6 +1832,11 @@ where
             // after it.
             if let Job::Ordered(op) = job {
                 if self.awaits_heard_seal() {
+                    // Asked to close behind it, it waits no longer than for its own edits.
+                    let mut waiting = self.jobs.iter();
+                    if waiting.any(|job| matches!(job, Job::Input(Input::Close))) {
+                        self.closing.get_or_insert(self.now);
+                    }
                     break;
                 }
                 let missing = self.missing_parts(op);
@@ -1866,7 +1871,8 @@ where
         let settled = self.unreadable.is_some()
             || !self.loaded
             || self.diverged
-            || (self.pending.is_empty()
+            || (self.jobs.is_empty()
+                && self.pending.is_empty()
                 && self.unsent.is_empty()
                 && !self.owes_dropped()
                 && self.reloading.is_empty()
@@ -3174,9 +3180,15 @@ where
     }
 
     /// A heard seal's content could not be read: tried again on a timer, as the order goes on
-    /// from it.
+    /// from it. Once another was heard, the server let go of this one as that replaced it: the
+    /// replica opens again on its journal, which starts from the newest.
     fn seal_unread(&mut self, seal: HeardSeal, error: String) {
         self.error(error);
+        // One may wait behind an entry that waits for this.
+        let behind = |job: &Job<C>| matches!(job, Job::Input(Input::Sealed(_)));
+        if !self.heard_seals.is_empty() || self.jobs.iter().any(behind) {
+            return self.rejoin();
+        }
         self.heard_seals.push_front(seal);
         self.seal_read_retry.failed(self.now);
     }
