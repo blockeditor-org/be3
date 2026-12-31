@@ -85,7 +85,7 @@ fn RegionInspector(state: MapState) -> NodeId {
             <Checkbox
                 label="Show a fixed region"
                 checked={Binding::new(fixed, move |on: bool| {
-                    let region = on.then(|| state.visible_region.get_untracked());
+                    let region = on.then(|| state.visible_region());
                     state.record(Map::set_preview_region(region));
                 })}
                 @test_id={"map.preview-region"}
@@ -110,11 +110,14 @@ fn RegionInspector(state: MapState) -> NodeId {
                             label="Use current view"
                             @test_id={"map.capture-region"}
                             on_click={move || {
-                                let region = Some(state.visible_region.get_untracked());
+                                let region = Some(state.visible_region());
                                 state.record(Map::set_preview_region(region));
                             }}
                         />
-                        <Button label="Zoom to region" on_click={move || state.request_fit()} />
+                        <Button
+                            label="Zoom to region"
+                            on_click={move || state.show_preview_region()}
+                        />
                     </List>
                 </List>
             </Show>

@@ -50,9 +50,8 @@ fn sized(editor: BeuiTest<MapRoot>) -> BeuiTest<MapRoot> {
     holding(editor, MapContent::default())
 }
 
-/// `editor` in the camera the host gives the map, showing `content`.
-fn holding(editor: BeuiTest<MapRoot>, content: MapContent) -> BeuiTest<MapRoot> {
-    let mut editor = editor.in_viewport();
+/// `editor`, showing `content`.
+fn holding(mut editor: BeuiTest<MapRoot>, content: MapContent) -> BeuiTest<MapRoot> {
     let mut tiles = be_worker_map_tiles::Tiles::default();
     editor.serve_worker(be_worker_map::TILES, move |job| Ok(tiles.run(job)));
     editor.store().register(be_type_map::registrations());

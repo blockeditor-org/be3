@@ -8,6 +8,7 @@ fn zooming_in_draws_deeper_tiles_over_the_shallower_ones() {
     for _ in 0..5 {
         editor.click("editor.zoom_in");
     }
+    editor.settle();
 
     let deeper = requested_tiles(&mut editor);
     assert!(!deeper.is_empty());

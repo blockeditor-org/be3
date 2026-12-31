@@ -1,14 +1,51 @@
 # Pan and zoom
 
-Pan and zoom is an app capability (`capabilities.pan_and_zoom` in the
-manifest, projects/be3/guides/apps/editor.md, Pan and zoom). An editor with it draws a world at a
-position and scale, but the camera is the host's: the editor is handed it and
-asks to move it, and never keeps an offset or zoom of its own
-(projects/be3/decisions/pan_and_zoom_camera_belongs_to_the_host.md). So the same editor
-works in a tab of its own and as a card on another editor's canvas without
-knowing which; a zoom means the same whether it came from the editor's `+`
-button or a wheel over the card. `projects/be3/crates/be-app-example-pan-zoom` is the
-reference editor.
+An editor that pans and zooms draws a world at a position and scale. It has a camera
+of its own (below): the example (`projects/be3/crates/be-app-example-pan-zoom`), Image, PDF
+and Map do. The games and the infinite canvas still have the host's
+(`capabilities.pan_and_zoom` in the manifest, projects/be3/guides/apps/editor.md, Pan and
+zoom;
+projects/be3/decisions/pan_and_zoom_camera_belongs_to_the_host.md), which
+the sections from "What the editor is given" on are about; they move to their own by
+projects/be3/plans/simpler_subeditors.md.
+
+## A camera of the editor's own
+
+```rust
+let camera = editor.camera(Camera::new(move || Some(page.get())));
+view! {
+    <PanZoom camera>
+        <Canvas view={camera.view()}>..</Canvas>
+    </PanZoom>
+}
+```
+
+`Camera::new(fit)` keeps `fit`, a part of the world, fitted in what the bars over it leave
+clear, until something moves it, and again from `camera.fit()`. `PanZoom` moves it by the
+gestures below and reaches beneath the bars. The methods and what each means are in
+`projects/be3/crates/beui-components-unstyled/src/pan_zoom.rs`; it is beui's, so nothing
+of the host is in a pan: no message, no other app's frame.
+
+- **`editor.camera(camera)`** has the frame's zoom actions and `ZoomBar` move it (Zoom
+  controls), and keeps where the person moved it in the view block of the tab: so of a
+  person on a device, and of that tab alone. The same block in two tabs, or on two devices, is
+  looked at in each as it was there. One that follows its fit keeps nothing.
+- **A camera looks at a point in the middle of its whole view**, bars and all, so a bar that
+  comes, goes, folds or is carried moves nothing the person put where it is, while a fitted
+  world follows it. The dock says what its bars cover (`provide_covers`).
+- **A plain drag is the content's**: an `Interactive` within says what it takes, and pans
+  with `camera.pan(by)` where the press was on nothing (the map, the PDF's page).
+- **A fit of another kind** ("the whole world" of a map that opens on a region) is
+  `editor.fit_with(..)` after it.
+- **A world wider than an `f32` tells points apart in** has `anchored(at)` say a point near
+  where it looks, and lays its world out from `camera.anchor()` (the map's tiles). `zooms_to`
+  and `fits_to` say how far.
+- **The manifest declares nothing for it.** `capabilities.pan_and_zoom` is for the host's
+  camera alone.
+
+An app that isn't built on beui does its own camera in its own window: it hears the wheel, the
+fingers and the keys as any input, draws what it shows, and keeps where it looks in its view
+state. The host has nothing for it to ask.
 
 ## What the editor is given and asks for
 

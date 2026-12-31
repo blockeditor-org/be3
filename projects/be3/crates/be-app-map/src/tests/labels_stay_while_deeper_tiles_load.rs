@@ -16,6 +16,7 @@ fn labels_stay_while_deeper_tiles_load() {
         editor.click("editor.zoom_in");
         assert!(shown(&editor) > 0);
     }
+    editor.settle();
 
     assert!(editor.has_fetches());
     assert!(shown(&editor) > 0);
