@@ -58,8 +58,7 @@ use across::{Across, across};
 use beui_text_editor_core::TextFragment;
 pub(crate) use blocks::selected_block;
 use blocks::{
-    extend_over_block, select_block, stop_at_block, stops_deleting, tap_block,
-    tapped_still,
+    extend_over_block, select_block, stop_at_block, stops_deleting, tap_block, tapped_still,
 };
 use completion::{Completions, Query, query};
 use cursors::{TextCursors, Told};
@@ -959,9 +958,11 @@ impl Surface {
 
     /// Where what the toolbar is over shows in the view.
     fn toolbar_rect(&self) -> Option<Rect> {
-        let carets = match (self.caret(), selection_handles(self.state)) {
+        let handles = selection_handles(self.state);
+        let block = handles.is_some() && self.selected_block().is_some();
+        let carets = match (self.caret(), handles) {
             (Some(caret), _) => self.caret_rect_at(caret)?,
-            (None, Some(range)) if self.selected_block().is_some() => {
+            (None, Some(range)) if block => {
                 self.node_rect(&self.entry(self.line_of(range.start))?.block)?
             }
             (None, Some(range)) => self
@@ -972,9 +973,9 @@ impl Surface {
         let view = self.clear_rect()?;
         let view = view.intersect(visible_rect(self.viewport.try_get()?)?);
         let mut shown = carets.intersect(view.expand(HANDLE_SLACK));
-        // With no room above or below what fills the view, it lies over the top of that.
+        // With no room above or below a block that fills the view, it lies over the top of that.
         let room = TOOLBAR_ROOM * self.scale();
-        if shown.min.y < view.min.y + room && shown.max.y > view.max.y - room {
+        if block && shown.min.y < view.min.y + room && shown.max.y > view.max.y - room {
             shown.min.y = (view.min.y + room).min(shown.max.y);
         }
         shown

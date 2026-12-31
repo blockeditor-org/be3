@@ -24,6 +24,7 @@ use be_sdk_beui::be_block_content::be_block_model::Sequence;
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent};
 use be_type_text::{TextBlock, TextContent};
 use beui::Vec2;
+use std::ops::Range;
 mod a_block_dragged_onto_a_text_is_linked_where_it_is_dropped;
 mod a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_on_behind_it;
 mod a_block_that_cannot_be_shown_says_so_in_a_line;
@@ -85,7 +86,8 @@ mod leaving_the_text_for_its_bytes_closes_the_find_bar_and_asks_for_no_focus;
 mod line_numbers_are_hidden_until_chosen_and_kept_in_the_view;
 mod lists_and_quotes_are_painted_with_bullets_and_bars;
 mod markdown_is_painted_with_its_styles;
-mod moving_the_caret_shifts_nothing;
+mod moving_the_caret_by_keys_or_with_a_mouse_shifts_nothing;
+mod moving_the_caret_with_a_finger_shifts_nothing;
 mod nested_and_tight_quotes_take_a_column_per_level;
 mod peers_carets_follow_their_presence;
 mod pressing_another_person_brings_their_caret_into_view;
@@ -150,9 +152,7 @@ fn carets(editor: &mut BeuiTest<TextRoot>) -> Vec<Option<beui::Rect>> {
     let layout = state.layout().get_untracked();
     let end = state.bytes().len();
     beui::native::with_reactive_scope(&mut editor.document_mut(), || {
-        (0..=end)
-            .map(|byte| layout.caret_rect(byte))
-            .collect()
+        (0..=end).map(|byte| layout.caret_rect(byte)).collect()
     })
 }
 
@@ -371,4 +371,138 @@ fn line_numbers(editor: &mut BeuiTest<TextRoot>, view: Uuid) -> Option<bool> {
         .view_state::<LineNumbers>(Some(block))
         .and_then(Result::ok)
         .map(|kept| kept.0)
+}
+
+const LONG: &str = "a paragraph with a word as long as antidisestablishmentarianism in it, which wraps to a few rows, **bold** and `code`";
+const TABLE: &str = "| one | two |\n| --- | :-: |\n| a | much wider than that |\n| b |\n";
+/// A text with every kind of line, and of blocks that stand in place of one, each between others.
+fn every_kind_of_line() -> (Host, String) {
+    let host = Host::default();
+    host.set_editable(true);
+    host.set_organization_id(ORGANIZATION_ID);
+    let ids = [0x0a, 0x0b, 0x0c, 0x0d, 0x0e].map(Uuid::from_u128);
+    let [large, small, canvas, chip, gone] = ids;
+    let link = |id: Uuid| block_url("https://example.com/", ORGANIZATION_ID, id);
+    let shown = |name: &str, id: Uuid| format!("![{name}]({})", link(id));
+    let of = |id: Uuid, mut info: BlockInfo| {
+        info.id = id;
+        info
+    };
+    let blocks = vec![
+        of(large, picture([240, 120])),
+        of(small, picture([12, 8])),
+        of(canvas, linked(Uuid::from_u128(7), "Canvas")),
+        of(chip, linked(Uuid::from_u128(7), "Chip")),
+    ];
+    host.set_blocks(BlockQuery::References(BLOCK_ID), blocks);
+    host.set_blocks(BlockQuery::Block(gone), Vec::new());
+    let lines = [
+        "# A heading".to_owned(),
+        shown("large.png", large),
+        LONG.to_owned(),
+        "## Another *one*".to_owned(),
+        "- item".to_owned(),
+        "  - within [a link](https://example.com/of_some_length) it".to_owned(),
+        "- [ ] a task".to_owned(),
+        "- [x] done".to_owned(),
+        shown("small.png", small),
+        "1. one".to_owned(),
+        "2. two".to_owned(),
+        "> quoted".to_owned(),
+        "> - in a list".to_owned(),
+        "> > twice".to_owned(),
+        shown("Canvas", canvas),
+        "```rust".to_owned(),
+        "fn main() {".to_owned(),
+        format!("    // {LONG}"),
+        "}".to_owned(),
+        "```".to_owned(),
+        "".to_owned(),
+        TABLE.to_owned(),
+        "---".to_owned(),
+        shown("Gone", gone),
+        shown("large.png", large),
+        format!("beside {} here", link(chip)),
+        "tabs\there\u{1}  ".to_owned(),
+        "- ".to_owned(),
+        "-".to_owned(),
+        "last".to_owned(),
+    ];
+    (host, lines.join("\n"))
+}
+/// Shows it all, on a phone or not.
+fn every_line_shown(phone: bool) -> (BeuiTest<TextRoot>, String) {
+    let (host, text) = every_kind_of_line();
+    let editor = BeuiTest::<TextRoot>::new(open(&host, BLOCK_ID));
+    let editor = match phone {
+        true => editor.with_size(Vec2::new(411.0, 3000.0)).on_phone(),
+        false => editor.with_size(Vec2::new(500.0, 3000.0)),
+    };
+    let mut editor = editor;
+    editor.hold(None, TextBlock::of(&text));
+    editor.run();
+    (editor, text)
+}
+/// The lines of a text, without their newlines.
+fn lines(text: &str) -> Vec<Range<usize>> {
+    let mut start = 0;
+    text.split('\n')
+        .map(|line| {
+            let range = start..start + line.len();
+            start = range.end + 1;
+            range
+        })
+        .collect()
+}
+/// Where everything of the text is, and what stands in it.
+#[derive(Debug, PartialEq)]
+struct Places {
+    carets: Vec<Option<beui::Rect>>,
+    blocks: Vec<beui::Rect>,
+}
+fn places(editor: &mut BeuiTest<TextRoot>) -> Places {
+    let blocks = editor.every_child().into_iter().map(|child| child.rect);
+    // Down the text, whichever is drawn last.
+    let mut blocks: Vec<beui::Rect> = blocks.collect();
+    blocks.sort_by(|one, other| one.min.y.total_cmp(&other.min.y));
+    Places {
+        carets: carets(editor),
+        blocks,
+    }
+}
+/// The lines that are elsewhere than they were, and what brought them there.
+struct Shifts<'a> {
+    text: &'a str,
+    rest: Places,
+    told: Vec<String>,
+}
+impl Shifts<'_> {
+    fn look(&mut self, editor: &mut BeuiTest<TextRoot>, by: &str) {
+        editor.run();
+        let now = places(editor);
+        if now == self.rest {
+            return;
+        }
+        let moved = |line: &Range<usize>| {
+            let own = |places: &Places| places.carets[line.start..=line.end].to_vec();
+            own(&now) != own(&self.rest)
+        };
+        let first = lines(self.text).into_iter().find(moved);
+        let line = first.map_or("a block", |line| &self.text[line]);
+        self.told.push(format!("{by}: {line:?} moved"));
+    }
+
+    fn none(self) {
+        assert!(self.told.is_empty(), "{:#?}", self.told);
+    }
+}
+fn shifts<'a>(editor: &mut BeuiTest<TextRoot>, text: &'a str) -> Shifts<'a> {
+    let rest = places(editor);
+    assert_eq!(rest.carets.len(), text.len() + 1);
+    assert_eq!(rest.blocks.len(), 4);
+    Shifts {
+        text,
+        rest,
+        told: Vec::new(),
+    }
 }
