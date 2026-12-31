@@ -12,6 +12,10 @@ pub(crate) fn window_rect(node: NodeId) -> Option<Rect> {
     with_document(|document| document.node_rect(node))
 }
 
+pub(crate) fn visible_rect(node: NodeId) -> Option<Rect> {
+    with_document(|document| document.visible_rect(node))
+}
+
 pub(crate) fn follow_window_rect(node: NodeId) -> Option<Rect> {
     if tracking() {
         for follow in with_document(|document| document.follow(node)) {

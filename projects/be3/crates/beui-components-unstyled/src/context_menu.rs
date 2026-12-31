@@ -167,6 +167,8 @@ pub fn ContextMenu(
     }
 }
 
+const TOOLBAR_PLACEMENT: Placement = Placement::ABOVE_CENTER.margin(8);
+
 /// The toolbar of the [`ContextMenu`] it is placed in, over the selection its `toolbar_at` names
 /// while the menu is closed. Its face places a [`MenuToolbarItems`] and a [`MenuToolbarMore`].
 /// It never takes the focus from what is selected.
@@ -192,7 +194,7 @@ pub fn MenuToolbar(#[prop(children)] content: BuildFn<NodeId>) -> DynamicSegment
             <Overlay
                 @node_ref=&toolbar
                 anchor
-                placement=Placement::ABOVE_CENTER
+                placement=TOOLBAR_PLACEMENT
                 policy=LayerPolicy::Pass
                 contains_focus=false
                 open=true

@@ -224,6 +224,8 @@ struct Session {
     predicted: Option<Pos2>,
     time: Instant,
     dragged: bool,
+    /// Whether an owner took it as a finger held still.
+    held: bool,
     axis: Option<Direction>,
     drag_target: Option<NodeId>,
     cancelled: bool,
@@ -817,6 +819,7 @@ fn press_down(doc: &mut Document, frame: &Frame, down: Down) {
         predicted: None,
         time: event.time,
         dragged: false,
+        held: false,
         axis: None,
         drag_target: None,
         cancelled: false,
@@ -1323,6 +1326,14 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
             {
                 doc.press_focus(target);
             }
+            // Typing starts where a finger was held on, dragged on or not.
+            if session.held
+                && session.dragged
+                && !cancelled
+                && let Some(Some(target)) = session.focus
+            {
+                doc.press_typed(target);
+            }
             if let Some((outside, triggered)) = session.outside.take()
                 && !session.dragged
                 && !cancelled
@@ -1432,12 +1443,12 @@ fn keeps_hold(doc: &Document, rects: &Rects, id: NodeId, origin: Pos2) -> bool {
 
 /// A finger held still past the long-press delay
 /// (projects/be3/decisions/beui_drags_are_recognised_in_unstyled.md). The innermost owner of the press that
-/// keeps a held finger takes it: the others lose the press, nothing it deferred to its release
-/// (a press outside) happens, and it hears `PointerStage::Held` with the primary button, after
-/// which every movement of the finger is its. With no such owner, the hold is a secondary
-/// press, as a secondary button's is: every owner loses the press, and the nodes under the
-/// finger that take secondary presses hear `Held` with the secondary button, innermost first
-/// until one answers that it took it.
+/// keeps a held finger takes it: the others lose the press, which is told as one outside the layers
+/// it fell outside of, as no scroll can come of it any more, and it hears `PointerStage::Held`
+/// with the primary button, after which every movement of the finger is its. With no such owner,
+/// the hold is a secondary press, as a secondary button's is: every owner loses the press, and the
+/// nodes under the finger that take secondary presses hear `Held` with the secondary button,
+/// innermost first until one answers that it took it.
 fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     let session = &doc.pointers.sessions[index];
     let (origin, pos, window) = (session.origin, session.pos, session.window);
@@ -1469,9 +1480,10 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
         let session = &mut doc.pointers.sessions[index];
         session.claimed = true;
         session.owners = keeper.into_iter().collect();
-        session.outside = None;
         session.cancelled = keeper.is_none();
+        session.held = keeper.is_some();
     }
+    let outside = doc.pointers.sessions[index].outside.take();
     with_session(doc, index, |doc, session| {
         for owner in lost.into_iter().rev() {
             cancel_owner(doc, frame.rects, session, owner);
@@ -1491,6 +1503,9 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     };
     match keeper {
         Some(keeper) => {
+            if let Some((outside, triggered)) = outside {
+                doc.pressed_outside(frame.rects, &outside, &triggered, window, origin, true);
+            }
             held(doc, keeper, PointerButton::Primary);
         }
         None => {
