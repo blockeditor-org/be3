@@ -25,7 +25,7 @@ pub struct Contacts {
     pub link: Option<String>,
     pub offered: Option<Offered>,
     pub removing: Option<Uuid>,
-    waiting: Option<String>,
+    pub(crate) waiting: Option<String>,
     pub busy: bool,
     pub error: Option<String>,
     /// Whether a contact link is being made (`new_link`), until the server answers it, whatever
@@ -92,11 +92,6 @@ impl Contacts {
             waiting: self.waiting.take(),
             ..Self::default()
         };
-    }
-
-    /// Whether a link the host was opened at waits for the organization open (`poll`).
-    pub fn link_waits(&self) -> bool {
-        self.waiting.is_some()
     }
 
     pub fn new_link(&mut self) {

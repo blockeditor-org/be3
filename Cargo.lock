@@ -2574,6 +2574,7 @@ dependencies = [
 name = "be-root-accounts-ui"
 version = "0.1.0"
 dependencies = [
+ "be-lib-qr",
  "be-lib-window-system",
  "beui",
  "beui-host",

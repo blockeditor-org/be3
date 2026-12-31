@@ -16,7 +16,7 @@ use be_wasm_stack_api::{
 };
 use uuid::Uuid;
 
-use crate::{Joining, StackState};
+use crate::{Arriving, Joining, StackState};
 
 impl StackState {
     /// What the stack waits for the person to do: none once an organization is open and
@@ -24,14 +24,27 @@ impl StackState {
     pub fn waits_for(&self) -> Option<CoreWait> {
         match (self.signed_in, &self.organization) {
             (false, _) => Some(CoreWait::Account),
+            (true, _) if self.keys.needs_recovery() && self.phrase_unseen() && !self.keys.failed() => {
+                Some(CoreWait::Arriving)
+            }
             (true, _) if self.keys.replacing() || self.keys.needs_recovery() => {
                 Some(CoreWait::Recovery)
             }
             (true, _) if self.keys.needs_unlock(self.identity) => Some(CoreWait::Unlock),
+            (true, None) if self.arrives() => Some(CoreWait::Arriving),
             (true, None) => Some(CoreWait::Organization),
             (true, Some(_)) if self.identity.is_none() => Some(CoreWait::Unlock),
             (true, Some(_)) => None,
         }
+    }
+
+    /// Whether the server is still to say what the account just opened holds, with nothing in the
+    /// way of asking it.
+    fn arrives(&self) -> bool {
+        self.arriving != Arriving::No
+            && !self.organizations_loaded
+            && !self.organizations_load_failed
+            && self.reauth.is_none()
     }
 
     /// The companies `account` belongs to, by name, as the device last listed them.
@@ -146,7 +159,7 @@ impl StackState {
             ),
             signing_in: self.book.signing_in_view(),
             account_error: self.book.error.clone(),
-            sign_in_error: self.book.sign_in_error.clone(),
+            sign_in_failed: self.book.sign_in_failed.clone(),
             organizations: OrganizationsArea {
                 listed: match (self.organizations_loaded, self.organizations_load_failed) {
                     (true, _) => OrganizationsListed::Loaded(
@@ -199,7 +212,8 @@ impl StackState {
                     })
                     .flatten(),
             },
-            link_waits: self.contacts.link_waits() || self.share_links.link_waits(),
+            waiting_link: self.waiting_link(),
+            link_error: self.link_error.clone(),
             contacts: self.contacts.root_area(),
             share_links: self.share_links.root_area(),
             leaving: self.leaving.map(|block| {
@@ -260,7 +274,6 @@ impl StackState {
             default_server: be_host_stack::accounts::default_server().map(|server| DefaultServer {
                 name: server.name,
                 url: server.api_url,
-                gateway_required: server.gateway_required,
             }),
             choosing_session: self.choosing_session,
             sessions: SessionsArea {

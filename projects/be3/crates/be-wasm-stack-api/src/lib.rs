@@ -260,8 +260,22 @@ pub mod types {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SigningIn {
+        /// The server's address.
+        pub server: String,
         /// The browser sign-in, once the server gave one.
         pub browser: Option<BrowserSignIn>,
+    }
+
+    /// Why adding an account failed.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SignInFailed {
+        /// The server's address: none for an account kept on this device alone.
+        pub server: Option<String>,
+        /// Whether the gateway in front of the server wants a token, or another than it was
+        /// given (`server-account.gateway`).
+        pub gateway: bool,
+        pub error: ServerError,
     }
 
     /// A new account on the server at `url`, which the person signs in to in
@@ -279,8 +293,8 @@ pub mod types {
     #[derive(Debug, Schema)]
     #[schema(unfrozen, closed)]
     pub enum NewAccount {
-        /// On this device alone, under this name.
-        Local(String),
+        /// On this device alone.
+        Local,
         /// On a server.
         Server(ServerAccount),
     }
@@ -373,6 +387,8 @@ pub mod types {
         /// Unlock the account's keys on this device: with the recovery phrase,
         /// or by pairing with a device that holds them.
         Unlock,
+        /// Nothing yet: the server is asked what the account just opened holds.
+        Arriving,
     }
 
     /// An organization the account belongs to.
@@ -710,6 +726,16 @@ pub mod types {
         /// (the code itself is `make-secret`'s `pairing-code`).
         pub pairing: bool,
         pub error: Option<String>,
+    }
+
+    /// A link that waits for an account to open it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct WaitingLink {
+        /// The address of the server it is for, if it names one.
+        pub server: Option<String>,
+        /// Whose invitation it is, once the server said.
+        pub invitation: Option<Invitation>,
     }
 
     /// Another device asking to pair, which shows a code its person types
@@ -1108,9 +1134,8 @@ pub mod types {
         pub accounts: Vec<AccountRow>,
         /// Adding an account, while the stack is at it.
         pub signing_in: Option<SigningIn>,
-        /// Why adding an account failed last, until the next attempt: for the
-        /// dialog it is added in alone.
-        pub sign_in_error: Option<ServerError>,
+        /// Why adding an account failed last, until the next attempt.
+        pub sign_in_failed: Option<SignInFailed>,
         /// Why opening or removing an account failed last, in words.
         pub account_error: Option<String>,
         /// The account's organizations.
@@ -1124,9 +1149,10 @@ pub mod types {
         pub members: MembersArea,
         /// The organization's agents.
         pub agents: AgentsArea,
-        /// Whether a contact's or a share's link the host was opened at waits until an
-        /// organization is open.
-        pub link_waits: bool,
+        /// The link that waits for an account to open it, if one does.
+        pub waiting_link: Option<WaitingLink>,
+        /// Why the link the person pasted before there was an account opens nothing, in words.
+        pub link_error: Option<String>,
         /// The person's contacts.
         pub contacts: ContactsArea,
         /// Opening a share link.
@@ -1190,8 +1216,6 @@ pub mod types {
         pub name: String,
         /// Its address.
         pub url: String,
-        /// Whether signing in needs a gateway token.
-        pub gateway_required: bool,
     }
 
     /// A block this device keeps hosting with no editor open (Keep hosting).
@@ -1332,10 +1356,10 @@ pub mod types {
         /// Open the invitation of the link the person pasted: a bearer
         /// secret, so a `password`, zeroed once decoded.
         OpenInvitation(Password),
-        /// Open a link the host was opened at (`host.opened-links`): an
+        /// Open a link the host was opened at (`host.opened-links`), or one the
+        /// person pasted before there was an account (`waiting-link`): an
         /// invitation's at once, a share's or a contact's once the
-        /// organization open is ready, as the host's address names it. A
-        /// bearer secret, so a `password`.
+        /// organization open is ready. A bearer secret, so a `password`.
         OpenLink(Password),
         /// Join the organization of the invitation opened.
         JoinInvited,
@@ -2124,11 +2148,11 @@ pub use types::{
     OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PictureGiven, PictureStands, PlacedAfter,
     PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea,
-    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, ServerError, SessionKind,
+    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, ServerError, SessionKind, SignInFailed,
     SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview,
     Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn,
     StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea,
-    UnsentEdit,
+    UnsentEdit, WaitingLink,
 };
 
 impl Refusal {

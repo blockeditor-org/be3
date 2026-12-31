@@ -33,7 +33,7 @@ use be_wasm_stack_api::{
     CoreView, CoreWait, GatewayToken, HostTask, HostedBlock, HostingStands, InvitationRow,
     InvitationState, Keeps, MemberRole, MemberRow, NewAccount, OTHER_BUILD, OpenableBlock,
     OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, RoleChange, SavingState,
-    SecretCommand, ServerAccount, ServerError, SetAside, ShareAccess, SharePreview, SyncState,
+    SecretCommand, ServerAccount, ServerError, SetAside, ShareAccess, SharePreview, SignInFailed, SyncState,
     UnsentEdit,
 };
 use beui::icons::{
@@ -50,16 +50,17 @@ use beui::{
 };
 
 use crate::{
-    ADD_ACCOUNT_TITLE, AGENTS_TITLE, CARRIED_LAYER, CARRIED_SURFACE, CLOCK_AHEAD_TOAST,
+    AGENTS_TITLE, CARRIED_LAYER, CARRIED_SURFACE, CLOCK_AHEAD_TOAST,
     CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE, DISCARD_UNSENT_TITLE, DOCK_LAYER,
     DOCK_SURFACE, FAILURE_TITLE, GATEWAY_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE,
     MEMBERS_TITLE, MENU_BUTTON, MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE,
     ORGANIZATIONS_TITLE, OTHER_BUILD_TOAST, PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE,
-    RECOVERY_TITLE, REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE, ROOT_LAYER, SESSION_NOTICE_SURFACE,
+    REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE, ROOT_LAYER, SESSION_NOTICE_SURFACE,
     SHARE_LINK_TITLE, SIGN_IN_TITLE, SLOW_SAVE_TITLE, SLOW_SAVE_TOAST, STATISTICS_TITLE,
     TOAST_LAYER, TOAST_SURFACE, UNSENT_TITLE, lock_layer, lock_surface,
 };
 
+mod accounts;
 mod arguments;
 mod arrival;
 mod carried;
@@ -78,6 +79,7 @@ mod stack_panel;
 mod statistics;
 mod trouble;
 
+use accounts::*;
 use dialogs::*;
 use displays::*;
 use lock::*;
@@ -182,8 +184,6 @@ struct Root {
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
     core: Rc<RefCell<RootView>>,
-    /// The key of the account the person added last, until its workspace shows.
-    account_added: Rc<RefCell<Option<String>>>,
     /// The surface whose field last had the keyboard, with how often its document had asked for
     /// it, and how often that was another than before: what its host hears, as two documents'
     /// counts say nothing of each other.
@@ -470,9 +470,8 @@ enum Closed {
     Kept(u64),
     /// Reverted the display settings of this round, or the time to answer ran out.
     Reverted(u64),
-    /// The account of this key was added, or one signed in to again, which closed the dialog
-    /// adding it.
-    Added(Option<String>),
+    /// The person signed in again.
+    SignedIn,
     /// The host's question was answered yes (discarding unsaved changes).
     Confirmed,
     /// Members' Invite member: a new invite link shows in its place, as be-host's does.
@@ -501,11 +500,8 @@ enum Asking {
     KeepDisplay(DisplayQuestion),
     /// The list of the block stack's unsent edits.
     Unsent,
-    /// Adding an account: afresh, or `resumed` mid sign-in once a question that replaced it
-    /// went.
-    AddAccount {
-        resumed: bool,
-    },
+    /// Signing in again to the account open.
+    SignIn,
     /// The question before removing the account of `key`, named `name`, kept on this device
     /// alone.
     ForgetAccount {
@@ -616,7 +612,6 @@ impl Root {
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
             core: Rc::new(RefCell::new(RootView::default())),
-            account_added: Rc::default(),
             keyboard_asked: Rc::default(),
             core_shown: Rc::default(),
             closing_shown: Rc::default(),
@@ -954,13 +949,14 @@ impl Root {
         area
     }
 
-    /// Asks the browser to keep this site's storage, and `tells` the person if it would not.
-    async fn keep_storage(self, tells: bool) {
-        if host::keep_storage().await == Ok(false) && tells {
+    /// Asks the browser to keep this site's storage for an account on this device alone, and tells
+    /// the person if it would not.
+    async fn keep_storage(self) {
+        if host::keep_storage().await == Ok(false) {
             self.toast_failure(
-                "This browser may delete your local account",
-                "It did not agree to keep this site's data, so it may delete the account and \
-                 everything in it when it runs short of space.",
+                "This browser may delete your files",
+                "It did not agree to keep this site's data, so it may delete the files kept in it \
+                 when it runs short of space.",
             );
         }
     }
@@ -1648,20 +1644,6 @@ impl Root {
     fn show_core(&self, view: RootView) {
         self.hear_links(&view.stack);
         *self.core.borrow_mut() = view.clone();
-        // An account added here whose workspace shows, or a workspace made or joined here, where
-        // the host keeps it in a browser's storage: the browser is asked to keep it. Not at each
-        // start, nor before there is a workspace to keep, as a browser may ask the person.
-        if view.host.kept_in_browser
-            && view.stack.settings.is_some()
-            && let Some(account) = view.stack.accounts.iter().find(|account| account.current)
-        {
-            let mut added = self.account_added.borrow_mut();
-            if added.take_if(|added| *added == account.key).is_some() {
-                // One on a server is there still if the browser drops it.
-                let tells = account.server.is_none();
-                be_wasm_ops::guest::spawn(self.clone().keep_storage(tells));
-            }
-        }
         self.menus_show(Some(&view), None);
         let clock_ahead = session::clock_ahead_toast(&view);
         if let (Some(toasts), Some(shown)) =
@@ -1766,6 +1748,10 @@ impl Root {
                     secret_asker(&secret_shown, &answered, &asks_wake, &closes);
                 let starts_over = root.clone();
                 let start_over = Callback::new(move |keeps| starts_over.start_over(keeps));
+                let keeps = root.clone();
+                let keep_storage = Callback::new(move |()| {
+                    be_wasm_ops::guest::spawn(keeps.clone().keep_storage());
+                });
                 let try_again = Callback::new(move |()| root.try_again());
                 view! {
                     <Root>
@@ -1778,6 +1764,7 @@ impl Root {
                             ask={ask}
                             try_again={try_again}
                             start_over={start_over}
+                            keep_storage={keep_storage}
                         />
                     </Root>
                 }
@@ -2162,11 +2149,13 @@ impl Root {
         let (reauthenticating, gateway, signing_in, sign_in_failed, leaving, pairing) = {
             let core = self.core.borrow();
             let dismissed = self.pairing_dismissed.borrow();
+            // The account pages show a sign-in themselves, and need no dialog.
+            let on_pages = waits_for(&core) == Some(Wait::Account);
             (
                 (core.stack.reauthenticating.as_ref()).is_some_and(|asked| asked.gateway.is_none()),
                 (core.stack.reauthenticating.as_ref()).is_some_and(|asked| asked.gateway.is_some()),
-                core.stack.signing_in.is_some(),
-                core.stack.sign_in_error.is_some(),
+                core.stack.signing_in.is_some() && !on_pages,
+                core.stack.sign_in_failed.is_some() && !on_pages,
                 core.stack.leaving.as_ref().map(|leaving| leaving.block),
                 core.stack
                     .pairing
@@ -2213,7 +2202,7 @@ impl Root {
         match &closed {
             Some(Closed::Kept(round)) => self.answer_display(*round, true),
             Some(Closed::Reverted(round)) => self.answer_display(*round, false),
-            Some(Closed::Dismissed | Closed::Confirmed | Closed::Added(_) | Closed::Invite)
+            Some(Closed::Dismissed | Closed::Confirmed | Closed::SignedIn | Closed::Invite)
             | None => {}
         }
         // Escape before it is drawn closes it, which for the question reverts at once.
@@ -2244,13 +2233,12 @@ impl Root {
         // A question not shown yet replaces whatever dialog is open, which closes unanswered.
         let opening = match keep {
             Some(asking) if !locked && open_keep != keep_round => Some(Asking::KeepDisplay(asking)),
-            // Signing in again goes on as adding an account does, showing its sign-in.
             _ if !locked
                 && reauthenticating
                 && signing_in
                 && (open_host == Some(HostAsks::Reauth) || self.dialog.borrow().is_none()) =>
             {
-                Some(Asking::AddAccount { resumed: true })
+                Some(Asking::SignIn)
             }
             _ if !locked
                 && self.dialog.borrow().is_none()
@@ -2263,7 +2251,7 @@ impl Root {
             // dismissed (which cancels it) does not show again meanwhile: as soon as nothing keeps
             // it from opening, though the sign-in failed by then.
             _ if !locked && self.dialog.borrow().is_none() && self.resuming.get() => {
-                Some(Asking::AddAccount { resumed: true })
+                Some(Asking::SignIn)
             }
             _ if !locked && self.dialog.borrow().is_none() => wanted.or_else(|| self.link_says()),
             // What an invitation shares, once its contact link made the contact.
@@ -2274,9 +2262,9 @@ impl Root {
         let withdrawn = withdrawn && !holding;
         let closing =
             closed.is_some() || asked == Some(Asked::Close) || withdrawn || opening.is_some();
-        // The host's question replacing the dialog adding an account mid sign-in leaves the
-        // sign-in going, and the dialog reopens once the question goes. Closing it otherwise,
-        // other than for the account added, stops adding.
+        // The host's question replacing the dialog mid sign-in leaves the sign-in going, and the
+        // dialog reopens once the question goes. Closing it otherwise, other than for being signed
+        // in, cancels it.
         let replaced = closed.is_none()
             && asked != Some(Asked::Close)
             && matches!(opening, Some(Asking::KeepDisplay(_)));
@@ -2289,7 +2277,7 @@ impl Root {
                 // Not now: the root asks about that request no more.
                 Some(HostAsks::Pairing(id)) => self.pairing_dismissed.borrow_mut().push(id),
                 Some(HostAsks::Gateway) => ask_core(CoreCommand::AuthorizeGateway(None)),
-                Some(HostAsks::Reauth) if !matches!(opening, Some(Asking::AddAccount { .. })) => {
+                Some(HostAsks::Reauth) if !matches!(opening, Some(Asking::SignIn)) => {
                     ask_core(CoreCommand::SwitchAccount)
                 }
                 _ => {}
@@ -2300,10 +2288,7 @@ impl Root {
                 _ if replaced && self.core.borrow().stack.signing_in.is_some() => {
                     self.resuming.set(true);
                 }
-                Some(Closed::Added(Some(key))) => {
-                    *self.account_added.borrow_mut() = Some(key.clone());
-                }
-                Some(Closed::Added(None)) => {}
+                Some(Closed::SignedIn) => {}
                 _ => ask_core(CoreCommand::CancelSignIn),
             }
         }
@@ -2381,7 +2366,7 @@ impl Root {
         let keep = match &opening {
             Asking::KeepDisplay(asked) => Some(asked.round),
             Asking::Unsent
-            | Asking::AddAccount { .. }
+            | Asking::SignIn
             | Asking::ForgetAccount { .. }
             | Asking::Host(_)
             | Asking::Invitations
@@ -2417,16 +2402,10 @@ impl Root {
         let closes = rings.clone();
         let answered = Rc::clone(&self.secret);
         let wakes = self.redraw.clone();
-        let signs_in = matches!(opening, Asking::AddAccount { .. });
-        // Adding an account starts afresh, unless resumed: whatever was being added, and why it
-        // failed, goes.
-        match opening {
-            Asking::AddAccount { resumed: false } => ask_core(CoreCommand::CancelSignIn),
-            Asking::AddAccount { resumed: true } => {
-                self.resuming.set(false);
-                ask_core(CoreCommand::SignInShown);
-            }
-            _ => {}
+        let signs_in = matches!(opening, Asking::SignIn);
+        if signs_in {
+            self.resuming.set(false);
+            ask_core(CoreCommand::SignInShown);
         }
         let core = self.core.borrow().clone();
         let core_shown = Rc::clone(&self.core_shown);
@@ -2456,17 +2435,11 @@ impl Root {
                             <UnsentDialog core={core} done={done} />
                         }
                     }
-                    Asking::AddAccount { .. } => {
-                        let known: Vec<String> = core
-                            .stack
-                            .accounts
-                            .iter()
-                            .map(|row| row.key.clone())
-                            .collect();
+                    Asking::SignIn => {
                         let core = create_signal(core);
                         core_shown.set(Some(core));
                         view! {
-                            <AddAccountDialog core={core} known done={done} />
+                            <SignInDialog core={core} done={done} />
                         }
                     }
                     Asking::Host(HostAsks::Gateway) => {
@@ -2846,6 +2819,7 @@ fn ask_host(command: HostCommand) {
 enum Wait {
     Failure,
     Account,
+    Arriving,
     Organization,
     Recovery,
     Unlock,
@@ -2859,6 +2833,7 @@ fn waits_for(view: &RootView) -> Option<Wait> {
     }
     match view.stack.waits_for {
         Some(CoreWait::Account) => Some(Wait::Account),
+        Some(CoreWait::Arriving) => Some(Wait::Arriving),
         Some(CoreWait::Organization) => Some(Wait::Organization),
         Some(CoreWait::Recovery) => Some(Wait::Recovery),
         Some(CoreWait::Unlock) => Some(Wait::Unlock),

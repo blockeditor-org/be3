@@ -4,7 +4,7 @@
 //! keeper's caller's.
 
 use be_host_base::host::{Mailbox, Post};
-use be_wasm_stack_api::ServerError;
+use be_wasm_stack_api::{ServerError, SignInFailed};
 use uuid::Uuid;
 
 use super::{
@@ -18,8 +18,8 @@ use super::{
 pub struct Book {
     accounts: Vec<SavedAccount>,
     signing_in: Option<SigningIn>,
-    /// Why adding an account failed last, until the next attempt: for the dialog it is added in.
-    pub sign_in_error: Option<ServerError>,
+    /// Why adding an account failed last, until the next attempt.
+    pub sign_in_failed: Option<SignInFailed>,
     /// Why opening or removing an account failed last.
     pub error: Option<String>,
 }
@@ -121,7 +121,7 @@ impl Book {
     /// the organization under the account's own id. Its key is kept in plaintext beside its
     /// data, as a device that holds everything it has has nothing a phrase would protect.
     /// Answers the account, to sign in to at once, or none once it says why not
-    /// (`sign_in_error`).
+    /// (`sign_in_failed`).
     pub fn add_local(&mut self, store: &AccountStore, name: String) -> Option<SavedAccount> {
         let saved = SavedAccount {
             server: ServerLocation::Local,
@@ -138,12 +138,23 @@ impl Book {
             .save_account(&saved)
             .and_then(|()| store.set_identity(&saved, identity));
         if let Err(error) = kept {
-            self.not_kept(&error);
+            self.not_kept(None, &error);
             return None;
         }
         self.refresh(store);
-        self.sign_in_error = None;
+        self.sign_in_failed = None;
         Some(saved)
+    }
+
+    /// What to call the next account kept on this device alone, which the person is not asked: a
+    /// second one is told apart by a number.
+    pub fn local_name(&self) -> String {
+        const NAME: &str = "Local account";
+        let taken = |name: &str| self.accounts.iter().any(|account| account.name == name);
+        std::iter::once(NAME.to_owned())
+            .chain((2..).map(|number| format!("{NAME} {number}")))
+            .find(|name| !taken(name))
+            .unwrap_or_default()
     }
 
     /// Signs in at the server `url`: with `token` when given (a dev workspace's, whose server is
@@ -165,7 +176,11 @@ impl Book {
         }
         let url = super::server_address(url);
         if url.is_empty() {
-            self.sign_in_error = Some(ServerError::said("Enter the server’s address."));
+            self.sign_in_failed = Some(SignInFailed {
+                server: None,
+                gateway: false,
+                error: ServerError::said("Enter the server’s address."),
+            });
             return;
         }
         let authorization = authorization
@@ -270,7 +285,7 @@ impl Book {
             };
             post.send(LoginEvent::Finished(result));
         });
-        self.sign_in_error = None;
+        self.sign_in_failed = None;
         self.signing_in = Some(SigningIn {
             _answers: mailbox,
             browser: None,
@@ -293,21 +308,29 @@ impl Book {
 
     /// Stops the sign-in in flight, if one is.
     pub fn cancel_sign_in(&mut self, store: &AccountStore) {
-        self.sign_in_error = None;
+        self.sign_in_failed = None;
         if self.signing_in.take().is_some() {
             self.sign_in_ended(store, None);
         }
     }
 
     /// The sign-in in flight ended for good, with why it failed if it did: `store` forgets it.
-    pub fn sign_in_ended(&mut self, store: &AccountStore, error: Option<ServerError>) {
-        self.sign_in_error = error;
+    pub fn sign_in_ended(&mut self, store: &AccountStore, failed: Option<SignInFailed>) {
+        self.sign_in_failed = failed;
         self.keep_sign_in(store, None);
     }
 
-    /// Says that the device could not keep the account, for `error`.
-    fn not_kept(&mut self, error: &be_host_base::host_state::HostStateError) {
-        self.sign_in_error = Some(ServerError::said(not_kept(error)));
+    /// Says that the device could not keep the account at `server`, for `error`.
+    fn not_kept(
+        &mut self,
+        server: Option<String>,
+        error: &be_host_base::host_state::HostStateError,
+    ) {
+        self.sign_in_failed = Some(SignInFailed {
+            server,
+            gateway: false,
+            error: ServerError::said(not_kept(error)),
+        });
     }
 
     /// Takes in what the sign-in in flight said, which `store` keeps until its account is kept
@@ -342,7 +365,7 @@ impl Book {
 
     /// Keeps the account `session` signed in to at the server `request` asked, with the last
     /// organization it opened if the device kept it before: the account to switch to, or none
-    /// once it says why not (`sign_in_error`).
+    /// once it says why not (`sign_in_failed`).
     pub fn keep(
         &mut self,
         store: &AccountStore,
@@ -366,7 +389,7 @@ impl Book {
                 .map_or(Ok(()), |token| store.set_gateway(&request.server, token))
         });
         if let Err(error) = kept {
-            self.not_kept(&error);
+            self.not_kept(Some(request.url.clone()), &error);
             return None;
         }
         store.authorize_gateways();
@@ -407,6 +430,7 @@ impl Book {
         self.signing_in
             .as_ref()
             .map(|signing_in| be_wasm_stack_api::SigningIn {
+                server: signing_in.request.url.clone(),
                 browser: signing_in.browser.as_ref().map(|browser| {
                     be_wasm_stack_api::BrowserSignIn {
                         url: browser.url.clone(),

@@ -46,7 +46,6 @@ released(
             "default_server": {
                 "api_url": "https://api.be3.pfg.pw",
                 "auth_url": "https://api.be3.pfg.pw/auth",
-                "gateway_required": True,
                 "name": "be3",
             },
             "program_id": "be-host",
