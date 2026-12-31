@@ -1,0 +1,30 @@
+(Prop, Type, enum, match) := #import("std")
+
+Nat: Type = enum(zero: Nat, succ: (Nat) Nat)
+
+Equal := (A: Type = _, a: A, b: A) Prop :: enum(
+  refl: Equal(a, a)
+)
+
+Vector := (A: Type, n: Nat) Type :: enum(
+  nil: Vector(A, .zero)
+  cons: (n: Nat = _, first: A, rest: Vector(A, n)) Vector(A, .succ(n))
+)
+
+add := (a: Nat, b: Nat) Nat :: match(a
+  (.zero) b
+  (.succ(n)) .succ(add(n, b))
+)
+
+congruent := (A: Type = _, B: Type = _, f: (A) B, a: A = _, b: A = _, h: Equal(a, b)) Equal(f(a), f(b)) :: match(h
+  (.refl) .refl
+)
+
+addZero := (n: Nat) Equal(add(n, .zero), n) :: match(n
+  (.zero) .refl
+  (.succ(k)) congruent(Nat.succ, addZero(k))
+)
+
+first := (A: Type = _, n: Nat = _, list: Vector(A, .succ(n))) A :: match(list
+  (.cons(x, _)) x
+)

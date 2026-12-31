@@ -1,0 +1,102 @@
+// Compiles the same dice game to a rulebook in English.
+
+(Bool, Text, List, Integer, if, match) := #import("std")
+(Chunk, Function, Local, Node, Reference, Target, error, ref, slots) := #import("std/target")
+(Op) := #import("./dice")
+
+named := (name: Text, title: Text) Text :: if(title == "") { name.words() } else { title }
+
+value := (node: Node(Op)) Chunk :: match(node
+  (.local(local)) "\(named(local.name, local.title))"
+  (.integer(n)) "\(n)"
+  (.use(it)) "\(named(it.name, it.title))"
+  (.emit(op, xs)) match(op
+    (.number(n)) "\(n)"
+    (.add) "\(value(xs.get(0))) plus \(value(xs.get(1)))"
+    (.subtract) "\(value(xs.get(0))) minus \(value(xs.get(1)))"
+    (.equal) "\(value(xs.get(0))) is \(value(xs.get(1)))"
+    (.atLeast) "\(value(xs.get(0))) is at least \(value(xs.get(1)))"
+    (.less) "\(value(xs.get(0))) is less than \(value(xs.get(1)))"
+    (.and) "\(value(xs.get(0))) and \(value(xs.get(1)))"
+    (.or) "\(value(xs.get(0))) or \(value(xs.get(1)))"
+    (.read) value(xs.get(0))
+    (.roll) "one die"
+    (_) error(node, "I don't know how to say this as a value")
+  )
+  (_) error(node, "I don't know how to say this as a value")
+)
+
+each := (node: Node(Op)) List(Node(Op)) :: match(node
+  (.steps(list)) list
+  (.block(_, body)) each(body)
+  (.unit) ()
+  (_) (node)
+)
+
+list := (node: Node(Op), indent: Text) Chunk :: {
+  lines := each(node).numbered((step, i) Chunk :: "\(indent)\(i + 1). \(sentence(step, indent + "   "))")
+  Chunk.between(lines, "\n")
+}
+
+sentence := (node: Node(Op), indent: Text) Chunk :: match(node
+  (.call(function, _)) "\(named(function.name, function.title).capitalize()) (see \(ref(function)))."
+  (.let(name, it)) "Roll \(value(it)). It gives \(named(name.name, name.title))."
+  (.exit(name, body)) "Do this until you \(named(name.name, name.title)):\n\(list(body, indent))"
+  (.leave(name, _)) "\(named(name.name, name.title).capitalize())."
+  (.emit(op, xs)) match(op
+    (.if) "If \(value(xs.get(0))):\n\(list(xs.get(1), indent))\(otherwise(xs.get(2), indent))"
+    (.repeat) "Repeat these steps:\n\(list(xs.get(0), indent))"
+    (.choose) "Choose one:\n\(option(xs.get(0), xs.get(2), indent))\n\(option(xs.get(1), xs.get(3), indent))"
+    (.assign) "\(assignment(xs.get(0), xs.get(1)))."
+    (.passTurn) "The next player becomes the current player."
+    (.win) "You win the game."
+    (_) error(node, "I don't know how to say this as a step")
+  )
+  (_) error(node, "I don't know how to say this as a step")
+)
+
+otherwise := (node: Node(Op), indent: Text) Chunk :: if(each(node).length() == 0) { "" } else { "\n\(indent)Otherwise:\n\(list(node, indent))" }
+
+option := (label: Node(Op), body: Node(Op), indent: Text) Chunk :: match(label
+  (.text(text)) "\(indent)- **\(text.capitalize())**:\n\(list(body, indent + "  "))"
+  (_) error(label, "an option needs a label")
+)
+
+// `a = a + b` reads better as "add b to a".
+assignment := (place: Node(Op), new: Node(Op)) Chunk :: match(new
+  (.emit(.add, xs)) if(isRead(xs.get(0), place)) { "Add \(value(xs.get(1))) to \(stored(place))" } else { set(place, new) }
+  (_) set(place, new)
+)
+
+set := (place: Node(Op), new: Node(Op)) Chunk :: "Set \(stored(place)) to \(value(new))"
+
+stored := (place: Node(Op)) Chunk :: match(place
+  (.use(it)) "\(value(place)) (see \(ref(it)))"
+  (_) value(place)
+)
+
+isRead := (node: Node(Op), place: Node(Op)) Bool :: match((node, place)
+  (.emit(.read, xs), .use(b)) match(xs.get(0)
+    (.use(a)) a.key == b.key
+    (_) .false
+  )
+  (_, _) .false
+)
+
+unit := (f: Function(Op)) Chunk :: if(f.isFunction) {
+  "## \(ref(f.self)). How to \(named(f.self.name, f.self.title))\n\n\(list(f.body, ""))\n\n"
+} else {
+  "## \(ref(f.self)). \(named(f.self.name, f.self.title).capitalize())\n\n\(starting(f.body))\n\n"
+}
+
+starting := (node: Node(Op)) Chunk :: match(node
+  (.emit(.state, xs)) "This is a number everyone shares. It starts at \(value(xs.get(0)))."
+  (.emit(.perPlayer, xs)) "Every player has their own. It starts at \(value(xs.get(0)))."
+  (_) error(node, "I don't know how to explain this")
+)
+
+rulebook := Target(Op)(
+  unit: unit
+  layout: slots(padding: "\n", order: .fixed)
+  first: "# Rules\n\n"
+)

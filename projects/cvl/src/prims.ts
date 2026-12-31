@@ -1,0 +1,83 @@
+// What the language itself can do while compiling. Everything here is reached through a #name.
+import { apply, Leave, quote, RunProblem, show, unit, vBool, vInt, vList, vStr, whnf, type Value } from './core.ts'
+
+type Prim = { ty: string; f: (as: Value[], cx: any) => Value; loose: number[]; eff: boolean; n: number }
+export const prims: Record<string, Prim> = {}
+const def = (name: string, ty: string, f: Prim['f'], o: { loose?: number[]; eff?: boolean } = {}) => { prims[name] = { ty, f, loose: o.loose ?? [], eff: !!o.eff, n: 0 } }
+
+const II = '(a: #Integer, b: #Integer) ', TT = '(a: #Text, b: #Text) '
+def('#add', II + '#Integer', ([a, b]) => vInt(a.n + b.n))
+def('#subtract', II + '#Integer', ([a, b]) => vInt(a.n - b.n))
+def('#multiply', II + '#Integer', ([a, b]) => vInt(a.n * b.n))
+def('#divide', II + '#Integer', ([a, b]) => { if (!b.n) throw new RunProblem('this divides by zero'); return vInt(a.n / b.n) }, { eff: true })
+def('#remainder', II + '#Integer', ([a, b]) => { if (!b.n) throw new RunProblem('this divides by zero'); return vInt(a.n % b.n) }, { eff: true })
+def('#negate', '(a: #Integer) #Integer', ([a]) => vInt(-a.n))
+def('#less', II + '#Bool', ([a, b]) => vBool(a.n < b.n))
+def('#digits', '(a: #Integer) #Text', ([a]) => vStr(a.n.toString()))
+def('#wrap', '(a: #Integer, bits: #Integer) #Integer', ([a, b]) => vInt(BigInt.asIntN(Number(b.n), a.n)))
+
+const same = (a: Value, b: Value): boolean => {
+  if (a.v !== b.v) return false
+  if (a.v === 'Int') return a.n === b.n
+  if (a.v === 'Str') return a.s === b.s
+  const all = (x: Value[], y: Value[]) => x.length === y.length && x.every((v, i) => same(v, y[i]))
+  if (a.v === 'Con') return a.c === b.c && all(a.as, b.as)
+  if (a.v === 'Tup' || a.v === 'List') return all(a.xs, b.xs)
+  throw new RunProblem('functions and references can\'t be compared')
+}
+const deep = (v: Value): Value => { v = whnf(v); return v.v === 'Con' ? { ...v, as: v.as.map(deep) } : v.xs ? { ...v, xs: v.xs.map(deep) } : v }
+const stuck = (v: Value): boolean => v.v === 'Neu' || (v.as ?? v.xs ?? []).some(stuck)
+def('#equal', '(T: #Type = _, a: T, b: T) #Bool', ([, a, b]) => {
+  const x = deep(a), y = deep(b)
+  if (stuck(x) || stuck(y)) return { v: 'Neu', h: { k: 'prim', p: '#equal', as: [unit, a, b] }, sp: [] }
+  return vBool(same(x, y))
+}, { loose: [0] })
+
+def('#concat', TT + '#Text', ([a, b]) => vStr(a.s + b.s))
+def('#join', '(parts: #List(#Text), between: #Text) #Text', ([a, b]) => vStr(a.xs.map((x: Value) => whnf(x).s).join(b.s)))
+def('#length', '(text: #Text) #Integer', ([a]) => vInt([...a.s].length))
+def('#replace', '(text: #Text, old: #Text, new: #Text) #Text', ([a, b, c]) => vStr(a.s.split(b.s).join(c.s)))
+def('#repeat', '(text: #Text, times: #Integer) #Text', ([a, b]) => vStr(a.s.repeat(Math.max(0, Number(b.n)))))
+def('#capitalize', '(text: #Text) #Text', ([a]) => vStr(a.s.slice(0, 1).toUpperCase() + a.s.slice(1)))
+def('#words', '(name: #Text) #Text', ([a]) => vStr(a.s.replace(/([a-z0-9])([A-Z])/g, (_: string, x: string, y: string) => x + ' ' + y.toLowerCase())))
+def('#quoted', '(text: #Text) #Text', ([a]) => vStr(JSON.stringify(a.s)))
+
+def('#listLength', '(A: #Type = _, list: #List(A)) #Integer', ([, l]) => vInt(l.xs.length), { loose: [0] })
+def('#listGet', '(A: #Type = _, list: #List(A), index: #Integer) A', ([, l, i]) => l.xs[Number(i.n)] ?? (() => { throw new RunProblem(`there is no item ${i.n} in a list of ${l.xs.length}`) })(), { loose: [0], eff: true })
+def('#listConcat', '(A: #Type = _, a: #List(A), b: #List(A)) #List(A)', ([, a, b]) => vList([...a.xs, ...b.xs]), { loose: [0] })
+def('#listMap', '(A: #Type = _, B: #Type = _, list: #List(A), each: (A) B) #List(B)', ([, , l, f], cx) => vList(l.xs.map((x: Value) => apply(f, [x], cx))), { loose: [0, 1, 3] })
+def('#listNumbered', '(A: #Type = _, B: #Type = _, list: #List(A), each: (A, #Integer) B) #List(B)', ([, , l, f], cx) => vList(l.xs.map((x: Value, i: number) => apply(f, [x, vInt(i)], cx))), { loose: [0, 1, 3] })
+def('#listFold', '(A: #Type = _, B: #Type = _, list: #List(A), start: B, step: (B, A) B) B', ([, , l, s, f], cx) => l.xs.reduce((a: Value, x: Value) => apply(f, [a, x], cx), s), { loose: [0, 1, 3, 4] })
+def('#listEach', '(A: #Type = _, list: #List(A), each: (A) ()) ()', ([, l, f], cx) => { for (const x of l.xs) apply(f, [x], cx); return unit }, { loose: [0, 2] })
+def('#range', '(from: #Integer, to: #Integer) #List(#Integer)', ([a, b]) => { const o: Value[] = []; for (let i = a.n; i < b.n; i++) o.push(vInt(i)); return vList(o) })
+
+def('#mut', '(T: #Type = _, value: T) #Mut(T)', ([, v]) => { let x = v; return { v: 'Ref', get: () => x, set: (y: Value) => { x = y } } }, { eff: true })
+def('#read', '(T: #Type = _, place: #Mut(T)) T', ([, r]) => r.get(), { eff: true })
+def('#assign', '(T: #Type = _, place: #Mut(T), value: T) ()', ([, r, v]) => { r.set(v); return unit }, { eff: true })
+def('#place', '(T: #Type = _, F: #Type = _, place: #Mut(T), index: #Integer) #Mut(F)', ([, , r, i]) => {
+  const n = Number(i.n)
+  return { v: 'Ref', get: () => { const c = r.get(); return (c.as ?? c.xs)[n] }, set: (y: Value) => { const c = r.get(), k = c.as ? 'as' : 'xs'; r.set({ ...c, [k]: c[k].with(n, y) }) } }
+}, { eff: true })
+def('#exit', '(T: #Type = _, body: ((value: T) #Never) T) T', ([, f], cx) => {
+  const token = {}; let open = true
+  try { return apply(f, [{ v: 'Fn', f: ([v]: Value[]) => { if (!open) throw new RunProblem('this exit was used after its block had ended'); throw new Leave(token, v) } }], cx) }
+  catch (e) { if (e instanceof Leave && e.token === token) return e.value; throw e } finally { open = false }
+}, { eff: true })
+export let steps = { left: 5_000_000 }
+def('#loop', '(body: () ()) #Never', ([f], cx) => { for (;;) { if (!steps.left--) throw new RunProblem('this ran for too long. Is a loop missing its exit?'); apply(f, [], cx) } }, { eff: true })
+def('#fail', '(message: #Text) #Never', ([m]) => { throw new RunProblem(m.s) }, { eff: true })
+def('#failAt', '(A: #Type = _, at: A, message: #Text) #Never', ([, a, m]) => { throw new RunProblem(m.s, a.at) }, { eff: true })
+export const printed: string[] = []
+def('#print', '(text: #Text) ()', ([m]) => { printed.push(m.s); return unit }, { eff: true })
+def('#show', '(A: #Type = _, value: A) #Text', ([, v]) => vStr(show(quote(0, v))), { loose: [0, 1], eff: true })
+
+/** Names that work on built-in types: x.map(f), a + b. */
+export const methods: Record<string, Record<string, string>> = {
+  '#Integer': { add: '#add', subtract: '#subtract', multiply: '#multiply', divide: '#divide', remainder: '#remainder', negate: '#negate', less: '#less', equal: '#equal', text: '#digits', wrap: '#wrap' },
+  '#Text': { add: '#concat', equal: '#equal', length: '#length', replace: '#replace', repeat: '#repeat', capitalize: '#capitalize', words: '#words', quoted: '#quoted' },
+  '#List': { add: '#listConcat', equal: '#equal', length: '#listLength', get: '#listGet', map: '#listMap', numbered: '#listNumbered', fold: '#listFold', each: '#listEach', join: '#join' },
+  '#Mut': { read: '#read', assign: '#assign' },
+}
+/** Parts of the language that look like calls but decide for themselves how to read their arguments. */
+export const special = new Set(['#import', '#enum', '#struct', '#type', '#match', '#emit', '#context', '#with', '#needs', '#file'])
+export const typeNames: Record<string, string> = { '#Integer': '', '#Text': '', '#Never': '', '#List': '(A: #Type) #Type', '#Mut': '(T: #Type) #Type', '#Context': '(T: #Type) #Type' }

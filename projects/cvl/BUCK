@@ -1,0 +1,54 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "fixer", "package_fix")
+load("@root//projects/monorepo/buck/node:defs.bzl", "node_binary", "node_test")
+
+# The compiler, which Node runs from its sources (projects/cvl/AGENTS.md).
+
+COMPILER = glob(["src/*.ts", "lib/**/*.cvl"])
+
+# Deeply nested code needs a deeper stack than Node starts with, and node:sqlite warns that it is new.
+FLAGS = ["--stack-size=3500", "--disable-warning=ExperimentalWarning"]
+
+node_binary(
+    name = "cvl",
+    flags = FLAGS,
+    main = "src/main.ts",
+    srcs = COMPILER,
+)
+
+# The language's own formatter, which the package's :fix runs.
+fixer(
+    name = "fix-cvl",
+    args = ["fmt"],
+    files = True,
+    suffixes = [".cvl"],
+    tool = ":cvl",
+)
+
+package_fix(
+    fixers = [":fix-cvl"],
+    globs = ["lib/**/*.cvl", "examples/*.cvl"],
+)
+
+# Every test, by its name, to its file in test/ and what it is run with: the random edits
+# (test/edits.ts) take a seed, how many edits to make and the example to make them in.
+TESTS = {
+    "edits-basics": ("edits", ["1", "150", "basics"]),
+    "edits-pig-1": ("edits", ["1", "150", "pig"]),
+    "edits-pig-2": ("edits", ["2", "150", "pig"]),
+    "edits-pig-3": ("edits", ["3", "150", "pig"]),
+    "edits-proofs": ("edits", ["1", "150", "proofs"]),
+    "examples": ("examples", []),
+    "format": ("format", []),
+    "mistakes": ("mistakes", []),
+}
+
+[
+    node_test(
+        name = name,
+        args = args,
+        flags = FLAGS,
+        main = "test/{}.ts".format(file),
+        srcs = COMPILER + glob(["examples/*"]) + ["test/{}.ts".format(file)],
+    )
+    for name, (file, args) in TESTS.items()
+]
