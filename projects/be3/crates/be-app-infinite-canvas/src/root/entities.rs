@@ -1489,37 +1489,27 @@ impl Entities {
         self.each_untracked(self.listed_untracked(self.touching(rect)))
     }
 
-    /// What lies wholly within `frame` of what holds that too, but what is locked, in the order it is
-    /// drawn.
-    pub(crate) fn lying_in(&self, frame: Uuid) -> Vec<Uuid> {
-        let Some(framed) = self.get_untracked(frame) else {
-            return Vec::new();
-        };
-        let area = entity_bounds(&framed);
-        let mut within = self.lying_on(frame);
-        within.retain(|entity| !entity.is_locked() && area.contains_rect(entity_bounds(entity)));
-        within.iter().map(|entity| entity.id).collect()
-    }
-
-    /// What touches `frame` of what holds that too, in the order it is drawn.
-    pub(crate) fn lying_on(&self, frame: Uuid) -> Vec<CanvasEntity> {
-        let Some(framed) = self.get_untracked(frame) else {
-            return Vec::new();
-        };
-        let area = entity_bounds(&framed);
+    /// What lies wholly within `frame` of what holds that too, but what is hidden, in the order it is
+    /// drawn, each worked out as it is asked for.
+    pub(crate) fn lying_in(&self, frame: &CanvasEntity) -> impl Iterator<Item = CanvasEntity> {
+        let area = entity_bounds(frame);
         let beside: Selection = self.read(|content| {
             let drawn = self.touching(area).into_iter();
             // A group draws nothing itself.
             let beside = |id| {
                 std::iter::once(id)
                     .chain(Canvas::holders(content, id))
-                    .find(|id| Canvas::holder_of(content, *id) == Some(framed.holder()))
+                    .find(|id| Canvas::holder_of(content, *id) == Some(frame.holder()))
             };
-            drawn.filter_map(beside).filter(|id| *id != frame).collect()
+            drawn
+                .filter_map(beside)
+                .filter(|id| *id != frame.id)
+                .collect()
         });
-        let mut beside = self.among_untracked(&beside);
-        beside.retain(|entity| !entity.is_hidden());
-        beside
+        let entities = *self;
+        (self.listed_untracked(beside).into_iter())
+            .filter_map(move |id| entities.get_untracked(id))
+            .filter(move |entity| !entity.is_hidden() && area.contains_rect(entity_bounds(entity)))
     }
 
     /// What the entities draw, the draft among them (`drawn_bounds`).

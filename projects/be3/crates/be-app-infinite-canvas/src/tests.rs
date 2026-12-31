@@ -70,7 +70,7 @@ mod a_finger_held_on_a_shape_beside_the_selected_one_acts_on_it;
 mod a_finger_just_outside_a_corner_resizes_the_selection;
 mod a_finger_on_the_pen_tool_draws_before_it_moves;
 mod a_frame_background_is_picked_in_the_sidebar;
-mod a_frame_being_drawn_lies_below_all_it_touches;
+mod a_frame_being_drawn_lies_right_below_what_is_wholly_within_it;
 mod a_frame_covers_what_is_listed_below_it;
 mod a_frame_drawn_around_the_first_one_becomes_the_first;
 mod a_frame_exports_what_it_holds_clipped_to_it;
@@ -292,6 +292,7 @@ mod what_hangs_over_its_frames_edge_can_be_dropped_into_another_frame;
 mod what_is_being_drawn_is_built_at_once_on_a_crowded_board;
 mod what_is_folded_away_in_the_layers_panel_stays_selected;
 mod what_is_tiny_or_more_than_can_be_built_is_drawn_without_nodes;
+mod what_lies_beside_a_frames_name_is_picked;
 mod with_binding_off_or_ctrl_held_a_line_drawn_onto_a_shape_stays_free;
 mod without_motion_a_zoom_builds_in_one_frame_when_it_rests;
 mod zoomed_text_wraps_the_same_while_edited_and_takes_typing_where_pressed;
@@ -684,7 +685,7 @@ const RASTER_ZOOM: f32 = 8.0;
 fn raster_canvas(entities: &[CanvasEntity]) -> Canvas {
     let mut content = CanvasContent::new(&Canvas {
         profile: CanvasProfile::Raster,
-        ..Canvas::default()
+        ..Canvas::with_entities([])
     });
     for entity in entities {
         let edit = Canvas::edit_in(
