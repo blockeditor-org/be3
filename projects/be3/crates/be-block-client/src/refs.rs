@@ -137,10 +137,13 @@ pub(crate) enum Table {
     /// The sequence through which this device keeps every summary of a tree, by its entry point
     /// (`Refs::listed_through`).
     ListedThrough,
+    /// Those of the objects a local account's block holds that it holds for good
+    /// (`Refs::hold_for_good`), whatever it is written with: none of its commits says which.
+    ForGood,
 }
 
 impl Table {
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 41] = [
         Self::Session,
         Self::Head,
         Self::Remote,
@@ -181,6 +184,7 @@ impl Table {
         Self::LocalThumbnailPicture,
         Self::OpenEdit,
         Self::ListedThrough,
+        Self::ForGood,
     ];
 
     pub fn code(self) -> u8 {
@@ -225,6 +229,7 @@ impl Table {
             Self::LocalThumbnailPicture => 38,
             Self::OpenEdit => 39,
             Self::ListedThrough => 40,
+            Self::ForGood => 41,
         }
     }
 
@@ -292,7 +297,8 @@ impl Table {
             | Self::Signers
             | Self::Outbox
             | Self::Dropped
-            | Self::Objects => Unreads::Scope,
+            | Self::Objects
+            | Self::ForGood => Unreads::Scope,
             Self::JournalBase | Self::JournalEntry | Self::OpenEdits | Self::OpenEdit => {
                 Unreads::Edits
             }
@@ -1431,6 +1437,8 @@ struct State {
     /// The distinct objects each of a local account's blocks holds, which its `size` counts
     /// (`grow`).
     objects: HashMap<Uuid, HashSet<Hash>>,
+    /// Those it holds for good (`hold_for_good`).
+    for_good: HashMap<Uuid, HashSet<Hash>>,
     open_edits: HashMap<Uuid, OpenEdits>,
     set_aside: HashMap<Uuid, BTreeMap<u64, SetAside>>,
     /// Blocks whose local edits were discarded with their unsent edits (`discard`):
@@ -2223,6 +2231,10 @@ impl State {
             Table::Objects => {
                 let ObjectKey { block, object } = row.key()?;
                 self.objects.entry(block).or_default().insert(object);
+            }
+            Table::ForGood => {
+                let ObjectKey { block, object } = row.key()?;
+                self.for_good.entry(block).or_default().insert(object);
             }
             Table::Listing => {
                 let listing = row.key()?;
@@ -3040,6 +3052,33 @@ impl Refs {
             }
         }
         self.write(rows)
+    }
+
+    /// A local account's `block` holds `objects` for good (`be_block_protocol::Hold::Lasting`),
+    /// which it is told no more once the hold is settled.
+    pub fn hold_for_good(&self, block: Uuid, objects: &[Hash]) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let held = state.for_good.entry(block).or_default();
+            for object in objects.iter().filter(|object| held.insert(**object)) {
+                let key = ObjectKey {
+                    block,
+                    object: *object,
+                };
+                rows.push(row!(Table::ForGood, &key, &()));
+            }
+        }
+        self.write(rows)
+    }
+
+    /// What a local account's `block` holds for good, in the order of the hashes.
+    pub fn held_for_good(&self, block: Uuid) -> Vec<Hash> {
+        let state = self.state.lock().unwrap();
+        let mut held: Vec<Hash> =
+            (state.for_good.get(&block).into_iter().flatten().copied()).collect();
+        held.sort_unstable();
+        held
     }
 
     /// A local account's `block` moved from `from` to `to`: its `tree_size` leaves the blocks
@@ -5792,7 +5831,7 @@ fn place_key(block: Uuid, place: u64) -> PlaceKey {
     PlaceKey { block, place }
 }
 
-/// The key of `Table::Objects`.
+/// The key of `Table::Objects` and `Table::ForGood`.
 #[derive(be_wasm_schema::Schema)]
 #[schema(frozen, gains_critical)]
 struct ObjectKey {

@@ -37,14 +37,14 @@ async fn a_secret_carried_to_a_server_stays_its_owners_alone() {
         (secret, BlockParent::Block(settings)),
     ];
     let device = harness.device(&alice, &refs, &store).await;
-    device.carry(&local, &[], &blocks).await.unwrap();
+    carry(&local, &device, &blocks).await.unwrap();
     device.drain(|_| false).await.unwrap();
     assert!(device.unsent().is_empty());
     assert!(device.summary(secret).await.unwrap().owner_only);
     assert_eq!(text(&harness.second(&alice).await, secret).await, "a key");
 
     saved_from(&local, secret, Some(first), &["a newer key"]).await;
-    device.carry(&local, &[], &blocks).await.unwrap();
+    carry(&local, &device, &blocks).await.unwrap();
     device.drain(|_| false).await.unwrap();
     assert_eq!(
         text(&harness.second(&alice).await, secret).await,

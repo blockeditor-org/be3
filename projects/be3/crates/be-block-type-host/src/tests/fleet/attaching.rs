@@ -6,7 +6,7 @@ use be_block_protocol::Listing;
 use be_type_workspace::WorkspaceContent;
 
 use super::*;
-use crate::attach::{Arrives, Names, Survey, survey};
+use crate::attach::{Arrives, Names, NotAttached, Row, Survey, attach, survey};
 
 pub(in crate::tests) const FILES_FROM: &str = "Files from Laptop";
 
@@ -42,8 +42,9 @@ impl Drop for Attaching {
 /// The device's two accounts, open.
 pub(in crate::tests) struct Accounts {
     pub(in crate::tests) local: Peer<MemoryStore>,
-    pub(in crate::tests) online: Peer<MemoryStore>,
-    pub(in crate::tests) modules: crate::Modules,
+    pub(in crate::tests) online: Arc<Peer<MemoryStore>>,
+    shared: Arc<Mutex<Quiet>>,
+    replicas: Replicas<Quiet>,
 }
 
 impl Attaching {
@@ -98,8 +99,9 @@ impl Attaching {
             contacts.expect("the contacts are read");
             let mut accounts = Accounts {
                 local,
-                online,
-                modules: attached_modules().await,
+                online: Arc::new(online),
+                shared: Arc::default(),
+                replicas: Replicas::new(attached_modules().await),
             };
             with(&mut accounts).await
         });
@@ -107,6 +109,19 @@ impl Attaching {
         self.rounds.polled().settle();
         self.refs = RefsDb::open(&self.file).expect("the device's refs open again");
         ran
+    }
+
+    /// Damages what the device keeps as the summary of `block`, which one account has.
+    pub(in crate::tests) fn damage_summary(&mut self, block: Uuid) {
+        // `Table::Summary`.
+        let damaged = rusqlite::Connection::open(&self.file).and_then(|database| {
+            database.execute(
+                "UPDATE refs SET value = X'' WHERE kind = 15 AND instr(key, ?1) > 0",
+                [block.as_bytes()],
+            )
+        });
+        assert_eq!(damaged.expect("the row is damaged"), 1);
+        self.refs = RefsDb::open(&self.file).expect("the device's refs open again");
     }
 
     /// Runs `with` as another device of the online account.
@@ -168,30 +183,42 @@ async fn attached_modules() -> crate::Modules {
 
 impl Accounts {
     pub(in crate::tests) async fn survey(&mut self) -> Survey {
-        let names = Names {
-            workspace: FILES_FROM.to_owned(),
-            unfiled: "Unfiled".to_owned(),
-        };
-        let surveyed = survey(&self.local, &self.online, &mut self.modules, &names).await;
+        let surveyed = survey(
+            &self.local,
+            &*self.online,
+            &mut self.replicas.modules,
+            &names(),
+        )
+        .await;
         surveyed.expect("the two accounts are compared")
     }
 
     /// Attaches the local account, and sends all it brings.
     pub(in crate::tests) async fn attach(&mut self) {
-        let survey = self.survey().await;
-        let attached = survey.attach(&self.local, &self.online).await;
-        attached.expect("it is attached");
+        let rows = self.survey().await.rows;
+        self.attach_as(&rows).await.expect("it is attached");
         self.send().await;
     }
 
-    pub(in crate::tests) async fn send(&self) {
+    pub(in crate::tests) async fn attach_as(&mut self, shown: &[Row]) -> Result<(), NotAttached> {
+        let (local, online) = (&self.local, &*self.online);
+        attach(local, online, &mut self.replicas.modules, &names(), shown).await
+    }
+
+    /// Sends all that waits, merging what was changed on the server too, as the app does.
+    pub(in crate::tests) async fn send(&mut self) {
         while self.online.outbox_front(1) != [] {
             let drained = self.online.drain(|_| false).await;
             for outcome in drained.expect("the outbox drains") {
-                assert!(
-                    matches!(outcome, Drained::Created { .. } | Drained::Published { .. }),
-                    "{outcome:?}"
-                );
+                match outcome {
+                    Drained::Created { .. } | Drained::Published { .. } => {}
+                    Drained::Diverged { block, remote, .. } => {
+                        let ctx = (&self.online, &self.shared);
+                        let merged = self.replicas.merge_diverged(ctx, block, remote).await;
+                        merged.expect("both sides' changes merge");
+                    }
+                    other => panic!("{other:?}"),
+                }
             }
         }
     }
@@ -213,6 +240,13 @@ pub(in crate::tests) fn row(
     blocks: u64,
 ) -> (Option<String>, Arrives, u64) {
     (Some(name.to_owned()), arrives, blocks)
+}
+
+fn names() -> Names {
+    Names {
+        workspace: FILES_FROM.to_owned(),
+        unfiled: "Unfiled".to_owned(),
+    }
 }
 
 fn named(name: &str) -> be_block_content::BlockMetadata {

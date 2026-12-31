@@ -196,7 +196,9 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   root of its scope's log as its head, as nothing says who else holds it: any lowering
   outdates it, and what waits under it is then sealed again. A key made after them seals what is written from
   then on (`KeyBook::keep_data`). A creation refused lets the kept keys go whole
-  (`KeyBook::let_go`), as the block may come from the server with them.
+  (`KeyBook::let_go`), as the block may come from the server with them. The server's row for a kept
+  key is refused where it names another block or kind, as its wrap would open for that block's
+  readers. An owner-only block gets an owner-only scope key again and stays unescrowed.
 
 ### Access logs
 
@@ -319,8 +321,7 @@ moves it to the account's new keys, so the old ones accept nothing, and is taken
 from an account the log names in the offer alone. The account offered it accepts by
 signing one naming itself with exactly the keys the offer named
 (`Peer::accept_ownership`, the share dialog's Accept, which the server lists as
-`Query::OwnerOffers` and in `AccessList::offered`; `Peer::take_over` also moves it to the
-account's own files and takes the former owner's grant away): it checks the log from a
+`Query::OwnerOffers` and in `AccessList::offered`): it checks the log from a
 root its verified contact, the owner, vouches for if it has none pinned. Only
 then does the new owner hold Manage, and no grant may name them; the former
 keeps Edit (`FORMER_OWNER`), so every Manage they held by ownership, directly
