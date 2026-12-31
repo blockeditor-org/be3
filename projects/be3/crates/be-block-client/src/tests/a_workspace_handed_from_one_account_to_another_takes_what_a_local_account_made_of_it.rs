@@ -70,9 +70,6 @@ async fn a_workspace_handed_from_one_account_to_another_takes_what_a_local_accou
         .await
         .unwrap();
     alice.transfer(team, bob.account()).await.unwrap();
-    bob.accept_ownership(team).await.unwrap();
-    bob.refresh_keys(None).await.unwrap();
-
     let payers = || -> Vec<String> {
         [team, note]
             .iter()
@@ -88,21 +85,17 @@ async fn a_workspace_handed_from_one_account_to_another_takes_what_a_local_accou
             })
             .collect()
     };
-    // The space goes on counting against Alice's until Bob moves it to its place.
-    assert_eq!(
-        payers(),
-        [alice.account().to_string(), alice.account().to_string()]
-    );
-    bob.set_parent(team, BlockParent::Root).await.unwrap();
-    assert_eq!(
-        payers(),
-        [bob.account().to_string(), bob.account().to_string()]
-    );
-
-    // Alice keeps Edit on the workspace, and Manage on what she made in it, until Bob takes it.
-    assert_eq!(alice.summary(team).await.unwrap().access, Access::Edit);
-    assert_eq!(alice.summary(note).await.unwrap().access, Access::Manage);
-    assert_eq!(bob.summary(note).await.unwrap().access, Access::Manage);
+    let [alices_own, bobs_own] = [&alice, &bob].map(|peer| peer.account().to_string());
+    assert_eq!(payers(), [alices_own.clone(), alices_own]);
+    // Again, as after a stop.
+    for _ in 0..2 {
+        bob.take_over(team, alice.account()).await.unwrap();
+        assert_eq!(payers(), [bobs_own.clone(), bobs_own.clone()]);
+        assert_eq!(bob.summary(note).await.unwrap().access, Access::Manage);
+        for block in [team, note] {
+            assert!(alice.open::<TextContent>(block).await.is_err());
+        }
+    }
     for unsent in refused.unsent() {
         let gone = refused.discard_unsent(unsent.block, unsent.refused);
         assert_eq!(gone.unwrap(), [(unsent.block, true)]);
@@ -133,15 +126,11 @@ async fn a_workspace_handed_from_one_account_to_another_takes_what_a_local_accou
             }
         ]
     );
-    assert_eq!(text(&alice, note).await, "one, and more");
+    assert_eq!(text(&bob, note).await, "one, and more");
     // The key both sides had is not taken for one made for the workspace Bob was refused.
     let key = off.keys().keys_of(note, KeyKind::Data)[0].id;
     let scope = device.keys().scope_key(team).unwrap();
     assert!(device.keys().wrap(key, scope).is_ok());
-    bob.grant(team, alice.account(), Access::None)
-        .await
-        .unwrap();
-    assert!(alice.open::<TextContent>(note).await.is_err());
 
     harness.stop().await;
 }
