@@ -415,6 +415,11 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.is_unsealed_here(block)
     }
 
+    /// Has this device's journal of `block`, which it has none of, start on `head`.
+    pub fn begin_journal(&self, block: Uuid, head: Option<CommitId>) {
+        self.refs.begin_journal(block, head);
+    }
+
     /// This device's journal of `block`, sealed as it keeps it.
     pub fn sealed_journal(&self, block: Uuid) -> Option<Journal> {
         self.refs.journal(block)
