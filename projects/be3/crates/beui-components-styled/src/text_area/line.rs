@@ -9,6 +9,7 @@ use super::table::{TableFill, TableLines};
 use super::{CODE_INSET, QUOTE_BAR_INSET, QUOTE_BAR_WIDTH, RULE_WIDTH};
 use crate::button::Button;
 use crate::frame::{ColorRole, Frame, Radius};
+use crate::theme::use_theme;
 use crate::list::List;
 use crate::place::{AtPlace, Place};
 use crate::text::{Text, TextColor, TextSize};
@@ -91,9 +92,12 @@ fn CodeBackground(line: TextLineHandle) -> NodeId {
             !look.code_below,
         )
     });
+    // Solid on a panel too: the colours of its syntax are the theme's for it.
+    let theme = use_theme();
+    let shade = create_memo(move || theme.shade.get());
     view! {
         <Frame padding>
-            <Frame fill=ColorRole::Shade radius=CODE_BLOCK_RADIUS corners />
+            <Frame fill={ColorRole::custom(shade)} radius=CODE_BLOCK_RADIUS corners />
         </Frame>
     }
 }
