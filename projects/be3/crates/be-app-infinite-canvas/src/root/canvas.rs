@@ -101,6 +101,9 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
             })
         })
     });
+    let embeds: Embeds = create_set_selector(move || {
+        embedding.with(|embedding| embedding.iter().copied().collect())
+    });
     let previewing = state.previewing();
     let framed = create_memo(move || {
         let frames = state.entities.frames();
@@ -137,7 +140,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         <CanvasMenu disabled={previewing}>
             <Frame fill={outside_frames}>
                 <CanvasSurface state={state}>
-                    <Canvas
+                    <KeepAlive keep={embedding}><Canvas
                         @node_ref=&canvas
                         view={camera}
                         on_reveal={reveal_by(state)}
@@ -150,13 +153,10 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                             value={pieces}
                             key={|piece: &Piece| piece.key()}
                         >|piece: ReadSignal<Piece>|
-                            <PieceItem state piece chrome />
+                            <PieceItem state piece chrome embeds />
                         </ForEach>
                         <ForEach value={named}>|id: Uuid|
                             <FrameNameItem state id height={name_height} />
-                        </ForEach>
-                        <ForEach value={embedding}>|id: Uuid|
-                            <EntityEmbed state id />
                         </ForEach>
                         {(!previewing).then(|| view! {
                             <CanvasHint state={state} camera={camera} stage={clear} />
@@ -164,7 +164,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                             <CanvasOverlay state={state} camera={camera} />
                             <LiveOverlay state={state} camera={camera} stage={seen} />
                         })}
-                    </Canvas>
+                    </Canvas></KeepAlive>
                 </CanvasSurface>
             </Frame>
         </CanvasMenu>
@@ -229,6 +229,9 @@ fn reveal_by(state: CanvasState) -> Callback<Vec2> {
         }
     })
 }
+
+/// The entities whose block the canvas shows by its app.
+type Embeds = Selector<Uuid, be_lib_stable_hash::HashSet<Uuid>>;
 
 /// What the canvas and its frames draw that is no part of a picture of them.
 #[derive(Clone, Copy)]
@@ -660,13 +663,18 @@ fn FrameItem(state: CanvasState, id: Uuid, chrome: Chrome) -> CanvasItem {
 }
 
 #[component]
-fn PieceItem(state: CanvasState, piece: ReadSignal<Piece>, chrome: Chrome) -> CanvasItem {
+fn PieceItem(
+    state: CanvasState,
+    piece: ReadSignal<Piece>,
+    chrome: Chrome,
+    embeds: Embeds,
+) -> CanvasItem {
     match piece.get_untracked() {
         Piece::Built(id) if state.entities.is_frame(id) => view! {
             <FrameItem state id chrome />
         },
         Piece::Built(id) => view! {
-            <EntityShape state id />
+            <EntityShape state id embeds />
         },
         Piece::StandIns(..) => {
             let of = create_memo(move || match piece.get() {
@@ -678,7 +686,7 @@ fn PieceItem(state: CanvasState, piece: ReadSignal<Piece>, chrome: Chrome) -> Ca
             }
         }
         Piece::Plane(frame, ..) => view! {
-            <PlaneItem state frame piece chrome />
+            <PlaneItem state frame piece chrome embeds />
         },
     }
 }
@@ -690,6 +698,7 @@ fn PlaneItem(
     frame: Uuid,
     piece: ReadSignal<Piece>,
     chrome: Chrome,
+    embeds: Embeds,
 ) -> CanvasItem {
     let window = create_memo(move || {
         piece.with(|piece| match piece {
@@ -728,7 +737,7 @@ fn PlaneItem(
         >
             <Canvas view>
                 <ForEach value={held} key={|piece: &Piece| piece.key()}>|piece: ReadSignal<Piece>|
-                    <PieceItem state piece chrome />
+                    <PieceItem state piece chrome embeds />
                 </ForEach>
             </Canvas>
         </CanvasItem>
@@ -744,7 +753,7 @@ enum Wording {
 }
 
 #[component]
-fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
+fn EntityShape(state: CanvasState, id: Uuid, embeds: Embeds) -> CanvasItem {
     let entity = state.entities.watch(id).drawn();
     let editing = create_memo(move || state.editing_text.get() == Some(id));
     let wording = create_memo(move || {
@@ -794,6 +803,11 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
                 .is_some_and(|entity| entity.shape == CanvasShape::Freehand)
         });
         freehand && state.being_drawn(id)
+    });
+    let shows_block = entity.with_untracked(|entity| {
+        entity
+            .as_ref()
+            .is_some_and(|entity| entity.shape == CanvasShape::Block)
     });
     let raster = state.entities.watch(id).raster();
     let image = create_memo(move || raster.with(|raster| raster.as_ref().map(raster_image)));
@@ -880,6 +894,11 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
         >
             <Layers>
                 <Drawing draw={draw} />
+                {shows_block.then(|| view! {
+                    <Show value={embeds.memo(move || id)}>
+                        <PicturePlace state id outer={bounds} />
+                    </Show>
+                })}
                 <Show value={guided}>
                     <RasterGuideDrawing state entity raster item={bounds} />
                 </Show>
@@ -891,8 +910,35 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
     }
 }
 
+/// The picture of the block an entity shows, where it goes in the entity's item, which is `outer`.
+/// It is kept while the canvas shows the block, whichever item it is in: one moved to another plane is
+/// another item.
 #[component]
-fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
+fn PicturePlace(state: CanvasState, id: Uuid, outer: Memo<Rect>) -> NodeId {
+    let entity = entity_of(state, id);
+    let padding = create_memo(move || {
+        let place = entity.get().map(|entity| state.picture_rect(&entity));
+        let (outer, inner) = (outer.get(), place.unwrap_or(Rect::ZERO));
+        Padding::custom(Sides::new(
+            inner.left() - outer.left(),
+            inner.top() - outer.top(),
+            outer.right() - inner.right(),
+            outer.bottom() - inner.bottom(),
+        ))
+    });
+    view! {
+        <Frame padding={padding}>
+            <Kept key={id}>
+                <EntityPicture state id />
+            </Kept>
+        </Frame>
+    }
+}
+
+/// The picture of the block an entity shows, on the colour of a page where it needs one: the two turn
+/// and fade as one.
+#[component]
+fn EntityPicture(state: CanvasState, id: Uuid) -> NodeId {
     let entity = entity_of(state, id);
     let target = create_memo(move || {
         let entity = entity.get().filter(|entity| !entity.is_hidden())?;
@@ -914,54 +960,30 @@ fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
         let entity = entity.get();
         entity.map_or(Vec2::splat(1.0), |entity| state.embed_size(&entity))
     });
-    let page = create_memo(move || {
-        let faded = entity.get().filter(|entity| entity.style.opacity < 1.0);
-        match faded.is_some_and(|entity| state.has_page(&entity)) {
-            true => ColorRole::Background,
-            false => ColorRole::None,
-        }
-    });
+    let page =
+        create_memo(
+            move || match entity.get().is_some_and(|entity| state.has_page(&entity)) {
+                true => ColorRole::Background,
+                false => ColorRole::None,
+            },
+        );
     on_cleanup(move || state.forget_child(id));
-    let editor = state.editor();
-    let linked = create_memo(move || entity.get().as_ref().and_then(embedded).is_some());
-    let shown = create_memo(move || {
-        let entity = entity.get().filter(|_| linked.get());
-        entity.map_or(Rect::ZERO, |entity| state.picture_rect(&entity))
-    });
-    let least = create_memo(move || match linked.get() {
-        true => 1.0,
-        false => 0.0,
-    });
     view! {
-        <CanvasItem
-            x={move || shown.get().left()}
-            y={move || shown.get().top()}
-            width={move || shown.get().width().max(least.get())}
-            height={move || shown.get().height().max(least.get())}
-        >
-            <Show
-                value={linked}
-                fallback={|| view! {
-                    <Frame />
-                }}
-            >
-                <Frame opacity={opacity}>
-                    <Layers>
-                        <Frame rotate={rotation}>
-                            <Frame fill={page} />
-                        </Frame>
-                        <ChildBlock
-                            editor={editor}
-                            block={target}
-                            mode=ChildMode::Preview
-                            rotation={rotation}
-                            intrinsic={move || Some(size.get())}
-                            on_state={move |child: ChildState| state.report_child(id, child)}
-                        />
-                    </Layers>
+        <Frame opacity={opacity}>
+            <Layers>
+                <Frame rotate={rotation}>
+                    <Frame fill={page} />
                 </Frame>
-            </Show>
-        </CanvasItem>
+                <ChildBlock
+                    editor={state.editor()}
+                    block={target}
+                    mode=ChildMode::Preview
+                    rotation={rotation}
+                    intrinsic={move || Some(size.get())}
+                    on_state={move |child: ChildState| state.report_child(id, child)}
+                />
+            </Layers>
+        </Frame>
     }
 }
 
