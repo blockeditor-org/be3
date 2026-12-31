@@ -19,8 +19,8 @@ usage: ./scripts/deploy //projects/be3/crates/be-tool-local:deploy[-without-andr
 Builds be-server, the web bundle, be and the app for every platform in
 release, uploads each be and each of the app's downloads to the mirror, switches
 the VPS to the commit's NixOS configuration with this be-server, publishes the web
-bundle through Bunny, points the mirror's download page at the new build, and points live/be-release on the mirror at the uploaded be,
-which ./projects/be3/scripts/be downloads. index.html and live/ are the mirror's only
+bundle through Bunny, points the mirror's download page at the new build, and points
+live/be-release on the mirror at the uploaded be, which ./projects/be3/scripts/be downloads. index.html and live/ are the mirror's only
 mutable files. --skip-be needs --skip-server, since the server refuses a be
 from another build.
 
@@ -907,14 +907,15 @@ nixos-rebuild switch --flake path:/root/servers#api && exit 0
 journalctl -u be-server -n 30 --no-pager
 if [ "$last" = "$(readlink -f /nix/var/nix/profiles/system)" ]; then
   echo "nothing was switched"
-elif nixos-rebuild switch --rollback; then
+elif nixos-rebuild switch --store-path "$last" --no-reexec; then
   echo "the new configuration does not work, so the last one runs again"
 else
-  echo "the new configuration does not work, nor does the last one: the server is DOWN"
+  echo "the new configuration does not work, and switching back failed too: look at the server"
 fi
 exit 1
 '
 status=$?
+journalctl --sync
 journalctl -u deploy --since "@$since" --no-pager -o cat
 exit $status"#;
 

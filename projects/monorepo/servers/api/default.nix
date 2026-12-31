@@ -12,10 +12,7 @@ let
   # (projects/be3/crates/be-tool-local's deploy.rs).
   be-server =
     if builtins.pathExists ./be-server then
-      pkgs.runCommand "be-server" { } ''
-        install -D -m 0755 ${./be-server/be-server} $out/bin/be-server
-        install -m 0644 ${./be-server/build-info.json} $out/bin/build-info.json
-      ''
+      pkgs.runCommand "be-server" { } "mkdir $out && ln -s ${./be-server} $out/bin"
     else
       throw "api is deployed by ./scripts/deploy, which adds the be-server it runs (projects/monorepo/guides/servers.md)";
   common = import ../common.nix;
@@ -132,9 +129,15 @@ in
         # Registering needs an invite code too (projects/be3/guides/hosting.md, Accounts and the portal).
         "--allow-registration"
       ];
-      # Started once it answers: a switch to one that doesn't, as when it refuses its data, fails, and is undone.
-      ExecStartPost = "${pkgs.curl}/bin/curl -sS -m 20 --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null http://${address}/";
-      TimeoutStartSec = 120;
+      # Started once it answers, however long it takes to bring its data up to date: a switch to one that stops
+      # instead, as when it refuses its data, fails, and is undone.
+      ExecStartPost = pkgs.writeShellScript "be-server-answers" ''
+        until ${pkgs.curl}/bin/curl -s -m 20 -o /dev/null http://${address}/; do
+          kill -0 "$MAINPID" || exit 1
+          sleep 1
+        done
+      '';
+      TimeoutStartSec = "15min";
       Restart = "always";
       RestartSec = 3;
       ProtectSystem = "strict";

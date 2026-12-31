@@ -30,7 +30,7 @@ A switch to the configuration is the whole of an update; nothing is done by hand
 `api` runs the be-server that `./scripts/deploy`, which the Deploy workflow runs, puts in `api/be-server/` of the copy
 it switches the server to (projects/be3/guides/hosting.md, Deploying). Without it the configuration doesn't evaluate.
 be-server alone is asked whether it answers: a change to the firewall, the network or SSH that shuts everyone out is
-undone in Hetzner's console, by picking the previous generation in GRUB.
+undone in Hetzner's console, by picking the last generation that worked in GRUB.
 
 `build`, from any machine with Nix (flakes enabled) and an SSH key `common.nix` lists:
 
@@ -39,8 +39,8 @@ nix run nixpkgs#nixos-rebuild -- switch --flake ./projects/monorepo/servers#buil
 ```
 
 It builds the system here, copies it over and switches to it; `--build-host root@nl.be3.pfg.pw` builds there
-instead. A bad switch is undone with `nixos-rebuild switch --rollback` on the machine, or by picking the previous
-generation in GRUB. `nix flake update --flake ./projects/monorepo/servers` moves nixpkgs forward.
+instead. A bad switch is undone on the machine with `nixos-rebuild switch --rollback --no-reexec`, which goes to the generation
+numbered before, or by picking one in GRUB; `nixos-rebuild list-generations` names them. `nix flake update --flake ./projects/monorepo/servers` moves nixpkgs forward.
 
 Without Nix, the server builds a copy of the source (HEAD's):
 

@@ -40,10 +40,12 @@ fn a_switch_that_fails_gives_way_to_the_last_configuration() {
     let works = "ln -sfn new profile";
     let runs = |configuration: &str| configuration.to_owned();
     assert_eq!(switched("works", works), (true, runs("new")));
-    let fails =
-        "case $* in *--rollback) ln -sfn last profile;; *) ln -sfn new profile; exit 4;; esac";
-    assert_eq!(switched("fails", fails), (false, runs("last")));
-    // Rolled back from what was never switched to, it would be the one before the last.
-    let builds_not = "case $* in *--rollback) ln -sfn older profile;; *) exit 1;; esac";
-    assert_eq!(switched("builds-not", builds_not), (false, runs("last")));
+    let switches = |fails: &str| {
+        let back = "\"switch --store-path last --no-reexec\") ln -sfn last profile";
+        format!("case \"$*\" in {back};; *) {fails};; esac")
+    };
+    let fails = switches("ln -sfn new profile; exit 4");
+    assert_eq!(switched("fails", &fails), (false, runs("last")));
+    let builds_not = switches("exit 1");
+    assert_eq!(switched("builds-not", &builds_not), (false, runs("last")));
 }
