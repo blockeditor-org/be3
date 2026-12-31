@@ -11,7 +11,7 @@ pub(super) const DOCUMENT: &str = r#"{
             "display_name": "Counter",
             "icon": "\ue0ef",
             "templates": {
-                "main": {"category": "debug"},
+                "main": {"category": "debug", "common": 3},
                 "zero": {"name": "Zero", "icon": "\ue167", "category": "template"},
                 "another": {"block_type": "00007072-6573-656e-7461-74696f6e0001", "file": {"name": "Pictures", "extensions": ["png"], "mime_types": ["image/*"]}}
             },

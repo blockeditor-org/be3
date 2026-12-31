@@ -2641,6 +2641,7 @@ fn finds(text: &str, paths: &[&str]) {
         text: text.to_owned(),
         within: None,
         types: Vec::new(),
+        most: 50,
     };
     crate::wait_until(&format!("found {paths:?} for {text}"), |shared| {
         let mut found: Vec<String> = crate::names::found(shared, &ask)
@@ -2659,6 +2660,7 @@ fn finds_text(text: &str, blocks: &[Uuid]) {
         text: text.to_owned(),
         within: None,
         types: Vec::new(),
+        most: 50,
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     let mut expected = blocks.to_vec();

@@ -9,7 +9,9 @@
       "display_name": "Database",
       "icon": "\ue0ad",
       "templates": {
-        "main": {}
+        "main": {
+          "common": 4
+        }
       },
       "interaction": "Live",
       "views": [

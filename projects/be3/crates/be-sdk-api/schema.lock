@@ -232,12 +232,13 @@ struct BlockCommand#Unlink
   1 container
 
 struct BlockFilter
-  1 name
+  1 retired name
   2 block_types
   3 excluded
   4 templates
-  5 place
-  6 recent
+  5 retired place
+  6 retired recent
+  7 purpose
 
 struct BlockHistory
   1 head
@@ -356,6 +357,7 @@ struct BlocksSearchArgs
   1 text
   2 within
   3 types
+  4 most
 
 struct BlocksShowRequestsArgs
 
@@ -1896,6 +1898,15 @@ struct PerformanceMeasurement#Duration
   1 name
   2 nanoseconds
 
+enum PickPurpose
+  1 Put
+  2 New
+  3 GoTo
+
+struct PickPurpose#GoTo
+  1 place
+  2 recent
+
 struct PickableWindow
   1 id
   2 kind
@@ -2290,6 +2301,7 @@ struct SearchResults
   4 listing
   5 searched
   6 more
+  7 kinds
 
 enum SessionEnd
   1 Close
@@ -2438,6 +2450,7 @@ struct TemplateDescriptor
   6 category
   7 retired dialog
   8 file
+  9 common
 
 struct TerminalHostBe
   1 source

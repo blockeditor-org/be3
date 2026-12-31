@@ -57,6 +57,6 @@ enum Press
 
 enum TemplateCategory
   1 Regular
-  2 Important
+  2 retired Important
   3 Template
   4 Game

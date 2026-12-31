@@ -16,10 +16,7 @@ impl BeuiRoot for FailingPick {
     #[component]
     fn View(editor: Editor) -> Root {
         editor.pick_block(
-            be_sdk_beui::BlockFilter {
-                name: "Block".to_owned(),
-                ..be_sdk_beui::BlockFilter::default()
-            },
+            be_sdk_beui::BlockFilter::default(),
             None::<beui::Rect>,
             |_| PICKED.set(true),
         );

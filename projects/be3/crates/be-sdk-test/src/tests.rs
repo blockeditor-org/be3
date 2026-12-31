@@ -371,13 +371,13 @@ thread_local! {
 }
 struct Picks;
 fn pick(editor: Editor, what: &'static str) {
-    let filter = BlockFilter {
-        name: what.to_owned(),
-        ..BlockFilter::default()
-    };
-    editor.pick_block(filter, PickAnchor::Rect(Rect::ZERO), move |picked| {
-        PICKED.with_borrow_mut(|all| all.push((what, picked.block_id)));
-    });
+    editor.pick_block(
+        BlockFilter::default(),
+        PickAnchor::Rect(Rect::ZERO),
+        move |picked| {
+            PICKED.with_borrow_mut(|all| all.push((what, picked.block_id)));
+        },
+    );
 }
 #[component]
 impl BeuiRoot for Picks {

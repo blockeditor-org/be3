@@ -10,6 +10,7 @@ fn asked(text: &str, within: Option<Uuid>) -> SearchAsk {
         text: text.to_owned(),
         within,
         types: Vec::new(),
+        most: 50,
     }
 }
 

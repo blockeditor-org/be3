@@ -13,8 +13,7 @@ fn a_folder_picked_is_made_empty_in_its_place_by_no_editor() {
     let trips = Uuid::new_v4();
     let info = BlockInfo::new(trips, FolderContent::CONTENT_TYPE, BlockParent::Root);
     fixture.test.store().add_block(info);
-    let mut placing = filter();
-    placing.place = Some(BlockParent::Block(trips));
+    let placing = making_in(BlockParent::Block(trips));
     let mut fixture = picking(&fixture, placing, BlockParent::Detached);
     fixture.settle();
 

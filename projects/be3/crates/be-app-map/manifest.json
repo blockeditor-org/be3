@@ -9,7 +9,9 @@
       "display_name": "Map",
       "icon": "\ue110",
       "templates": {
-        "main": {}
+        "main": {
+          "common": 7
+        }
       },
       "views": [
         "Main",

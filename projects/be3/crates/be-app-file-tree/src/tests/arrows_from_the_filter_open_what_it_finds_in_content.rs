@@ -33,6 +33,7 @@ fn arrows_from_the_filter_open_what_it_finds_in_content() {
             text: "launch".to_owned(),
             within: None,
             types: Vec::new(),
+            most: 50,
         },
         SearchResults {
             searched: true,

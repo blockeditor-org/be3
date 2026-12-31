@@ -1,17 +1,21 @@
-use be_sdk_beui::{BlockParent, NamedBlock, Search, SearchResults};
+use be_sdk_beui::{BlockParent, NamedBlock, SearchResults};
 
 use super::*;
 
-/// To put a file somewhere, those there already are left out by name as they are in the folder.
+/// What New links in its place is not what is there. It makes nothing, which is what it came from.
 #[test]
-fn what_is_there_already_is_not_offered_by_its_name() {
+fn new_links_what_is_elsewhere() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(catalog());
     let places = places(&mut fixture);
-    let mut placing = filter();
-    placing.place = Some(BlockParent::Block(places.work));
-    let mut fixture = picking(&fixture, placing, BlockParent::Block(places.work));
+    let placing = making_in(BlockParent::Block(places.work));
+    let mut fixture = picking(&fixture, placing, BlockParent::Unfiled);
     fixture.settle();
+    more_kinds(&mut fixture);
+    fixture.test.click("picker.link");
+    fixture.test.settle();
+    assert!(fixture.says("Link in Work"));
+    fixture.test.click("picker.search");
     let named = |block_id: Uuid, parent: Uuid| NamedBlock {
         block_id,
         block_type: SHOWN_TYPE,
@@ -21,11 +25,7 @@ fn what_is_there_already_is_not_offered_by_its_name() {
     };
     let elsewhere = Uuid::new_v4();
     fixture.host.set_search(
-        Search {
-            text: "budget".to_owned(),
-            within: None,
-            types: Vec::new(),
-        },
+        typing("budget"),
         SearchResults {
             names: vec![
                 named(places.budget, places.work),
@@ -42,5 +42,13 @@ fn what_is_there_already_is_not_offered_by_its_name() {
         !fixture
             .test
             .shown(&format!("picker.named.{}", places.budget))
+    );
+    assert!(!fixture.test.shown("picker.create"));
+    fixture.test.click(format!("picker.named.{elsewhere}"));
+    fixture.settle();
+    let picked = fixture.test.take_picked();
+    assert!(
+        matches!(picked.as_slice(), [Ok(Some(picked))] if picked.linked),
+        "answered {picked:?}"
     );
 }

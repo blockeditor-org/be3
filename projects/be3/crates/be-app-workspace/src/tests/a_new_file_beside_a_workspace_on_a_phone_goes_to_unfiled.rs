@@ -38,8 +38,8 @@ fn a_new_file_beside_a_workspace_on_a_phone_goes_to_unfiled() {
         unreachable!("placed_picker finds only a picker");
     };
     assert_eq!(
-        filter.place,
-        Some(BlockParent::Unfiled),
+        filter.purpose,
+        be_sdk_beui::PickPurpose::New(BlockParent::Unfiled),
         "nothing beside the block takes a new file, so the person chose no place for it"
     );
 }

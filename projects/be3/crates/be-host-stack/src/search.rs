@@ -89,13 +89,23 @@ const GATHERED: usize = 64;
 const GATHERED_TEXT: usize = 1 << 20;
 
 /// A search an owner shows: words, `"quoted phrases"`, the last word a prefix
-/// (`be_lib_search::Query::parse`), within a block's tree or everything the account views.
+/// (`be_lib_search::Query::parse`), within a block's tree or everything the account views. One
+/// without text lists what there is (`crate::names`).
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SearchAsk {
     pub text: String,
     pub within: Option<Uuid>,
     /// The types whose blocks are found by name; of any, for none.
     pub types: Vec<Uuid>,
+    /// The most blocks found by name.
+    pub most: u32,
+}
+
+impl SearchAsk {
+    /// Whether it asks for what content says, not only for blocks by name.
+    fn of_content(&self) -> bool {
+        !self.text.trim().is_empty()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -553,11 +563,13 @@ impl Searching {
             (!self.writing.is_empty(), "a batch is written to an index"),
             (!self.running.is_empty(), "a search runs"),
             (
-                self.wanted().any(|asked| {
-                    self.answers
-                        .get(asked)
-                        .is_none_or(|answer| answer.shown.is_none())
-                }),
+                self.wanted()
+                    .filter(|asked| asked.of_content())
+                    .any(|asked| {
+                        self.answers
+                            .get(asked)
+                            .is_none_or(|answer| answer.shown.is_none())
+                    }),
                 "a search waits to be shown",
             ),
         ]
@@ -3644,7 +3656,8 @@ fn search(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks) -
         }
     }
     held.search.shown_revision += u64::from(unshown);
-    let wanted: Vec<SearchAsk> = held.search.wanted().cloned().collect();
+    let wanted = held.search.wanted().filter(|asked| asked.of_content());
+    let wanted: Vec<SearchAsk> = wanted.cloned().collect();
     let mut followed = Vec::new();
     let mut started = false;
     for asked in wanted {

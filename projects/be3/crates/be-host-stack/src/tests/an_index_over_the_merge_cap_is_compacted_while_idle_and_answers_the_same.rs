@@ -11,6 +11,7 @@ fn found(text: &str) -> Vec<Uuid> {
         text: text.to_owned(),
         within: None,
         types: Vec::new(),
+        most: 50,
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until(&format!("answered a search for {text:?}"), |shared| {
@@ -27,6 +28,7 @@ fn finds(text: &str, blocks: &[Uuid]) {
         text: text.to_owned(),
         within: None,
         types: Vec::new(),
+        most: 50,
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until(&format!("found {text:?} in what it should"), |shared| {

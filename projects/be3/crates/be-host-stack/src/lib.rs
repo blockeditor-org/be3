@@ -2679,11 +2679,13 @@ pub fn searched(search: &SearchAsk) -> Option<be_sdk_api::SearchResults> {
         }
         let hits = hits.cloned().unwrap_or_default();
         let listing = names.is_some() && seen.named.listing;
+        let kinds = names.map(|_| seen.named.kinds.clone()).unwrap_or_default();
         let names = names.cloned().unwrap_or_default();
         Some(be_sdk_api::SearchResults {
             listing,
             names: names.blocks,
             more: names.more,
+            kinds,
             complete: hits.complete && seen.search_indexed,
             ..hits
         })

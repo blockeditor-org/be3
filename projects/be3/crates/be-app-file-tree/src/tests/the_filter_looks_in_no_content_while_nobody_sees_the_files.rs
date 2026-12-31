@@ -19,6 +19,7 @@ fn the_filter_looks_in_no_content_while_nobody_sees_the_files() {
             text: "l".to_owned(),
             within: None,
             types: Vec::new(),
+            most: 50,
         };
         let found = SearchResults {
             hits,

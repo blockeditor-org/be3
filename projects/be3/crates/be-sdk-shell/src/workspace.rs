@@ -22,9 +22,9 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildId, ChildState, Editor, EditorExt, FailedChild,
     Failure, Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LiveExt, LoadingPane,
-    NewBlock, NotifyMode, PagePlace, PickAnchor, PickedBlock, Press, Recent, RecentTab,
-    SavedDockLayout, SavedDocument, SecretText, SettingsExt, ShareLink, ShellDialog, ShellRequest,
-    ShowRequest, documents_there,
+    NewBlock, NotifyMode, PagePlace, PickAnchor, PickPurpose, PickedBlock, Press, Recent,
+    RecentTab, SavedDockLayout, SavedDocument, SecretText, SettingsExt, ShareLink, ShellDialog,
+    ShellRequest, ShowRequest, documents_there,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, ChildTarget};
 use uuid::Uuid;
@@ -1814,9 +1814,10 @@ impl Workspace {
         let workspace = *self;
         self.editor.pick_block(
             BlockFilter {
-                name: "Block".to_owned(),
-                place: Some(place.map_or(BlockParent::Unfiled, BlockParent::Block)),
-                recent: Some(recent),
+                purpose: PickPurpose::GoTo {
+                    place: place.map_or(BlockParent::Unfiled, BlockParent::Block),
+                    recent,
+                },
                 ..BlockFilter::default()
             },
             PickAnchor::Centre,
@@ -1878,9 +1879,8 @@ impl Workspace {
         let workspace = *self;
         self.editor.pick_block(
             BlockFilter {
-                name: "Block".to_owned(),
                 excluded,
-                place: Some(parent),
+                purpose: PickPurpose::New(parent),
                 ..BlockFilter::default()
             },
             PickAnchor::Centre,
@@ -1899,9 +1899,7 @@ impl Workspace {
                         picked.linked,
                     );
                 }
-                // One made lies where the picker put it, which may be a folder gone into.
-                let via = picked.placed.map_or(container, BlockParent::block);
-                workspace.open(TabItem::new(picked.block_id, block_type), via);
+                workspace.open(TabItem::new(picked.block_id, block_type), container);
                 if picked.wants_a_name() {
                     workspace.open_rename(picked.block_id, PickAnchor::Centre);
                 }
@@ -1913,7 +1911,6 @@ impl Workspace {
         let workspace = *self;
         self.editor.pick_block(
             BlockFilter {
-                name: "Block".to_owned(),
                 excluded: vec![parent],
                 ..BlockFilter::default()
             },

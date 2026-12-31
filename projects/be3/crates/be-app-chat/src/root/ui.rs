@@ -240,7 +240,6 @@ fn attached(editor: Editor, block: Uuid) -> Attached {
 fn attach(editor: Editor, chat: Chat, me: Uuid, composer: Composer, anchor: NodeRef) {
     editor.pick_block(
         BlockFilter {
-            name: "Attach".to_owned(),
             templates: true,
             ..BlockFilter::default()
         },

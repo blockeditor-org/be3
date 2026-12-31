@@ -3,27 +3,14 @@ use be_sdk_beui::{BlockCommand, BlockParent, CreationProgress, PickedBlock};
 use super::*;
 
 #[test]
-fn a_folder_gone_into_holds_the_block_made_there() {
+fn what_new_makes_goes_where_it_was_asked_for() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(catalog());
     let places = places(&mut fixture);
-    let mut placing = filter();
-    placing.place = Some(BlockParent::Block(places.work));
-    let asked = Uuid::new_v4();
-    let mut fixture = picking(&fixture, placing, BlockParent::Block(asked));
+    let asked = BlockParent::Block(Uuid::new_v4());
+    let mut fixture = picking(&fixture, making_in(BlockParent::Block(places.q4)), asked);
     fixture.settle();
-    assert!(
-        fixture.says("Work"),
-        "the list names the folder it makes in"
-    );
-
-    fixture.test.click(format!("picker.folder.{}", places.q4));
-    fixture.settle();
-    fixture.test.settle();
-    assert!(
-        fixture.says("New in Q4"),
-        "going into a folder makes new blocks there"
-    );
+    assert!(fixture.says("New in Q4"), "it says where it makes");
     fixture
         .test
         .click(format!("picker.new.{TEMPLATE_EDITOR}/main"));
@@ -36,7 +23,7 @@ fn a_folder_gone_into_holds_the_block_made_there() {
             .into_iter()
             .map(|(_, parent, name)| (parent, name))
             .collect::<Vec<_>>(),
-        vec![(BlockParent::Block(asked), None)],
+        vec![(asked, None)],
         "the block is made with the name its type gives it"
     );
 
@@ -60,6 +47,6 @@ fn a_folder_gone_into_holds_the_block_made_there() {
             .iter()
             .any(|(block, command)| *block == created
                 && matches!(command, BlockCommand::Place { parent, .. } if *parent == BlockParent::Block(places.q4))),
-        "the new block is placed in the folder gone into"
+        "the new block is placed where it was asked for"
     );
 }
