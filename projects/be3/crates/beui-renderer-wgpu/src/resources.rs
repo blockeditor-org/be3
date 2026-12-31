@@ -190,11 +190,11 @@ impl Shared {
         let image = match pictured {
             Pictured::Image(image) => image,
             Pictured::Texture(shown) => {
-                let Some(texture) = shown.texture::<Rc<wgpu::Texture>>() else {
-                    debug_assert!(
-                        false,
-                        "{shown:?} is of something else than an Rc<wgpu::Texture>"
-                    );
+                let Some(texture) = shown.texture() else {
+                    return;
+                };
+                let Some(texture) = texture.downcast_ref::<wgpu::Texture>() else {
+                    debug_assert!(false, "{shown:?} is of something else than a wgpu::Texture");
                     return;
                 };
                 let view = texture.create_view(&wgpu::TextureViewDescriptor {
