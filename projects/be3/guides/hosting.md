@@ -344,6 +344,9 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    else outside `data/` changes. The page registers the bundle's own `data/BUILD/web/sw.js` with
    scope `/`, so a new build is a new worker.
 
+The workflow then switches the build server to its configuration too
+(projects/monorepo/guides/servers.md), in a job of its own.
+
 `--dry-run` changes nothing; `--skip-server` uploads versioned files only, and `--skip-be` needs it,
 since a swapped server refuses the last build's `be`; the targets `:deploy-without-downloads` and
 `:deploy-without-android` avoid needing the keystore; `--help` lists the rest. It refuses a dirty working

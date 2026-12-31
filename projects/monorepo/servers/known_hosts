@@ -1,0 +1,2 @@
+# The build server's host key, which the Deploy workflow checks it by (.github/workflows/deploy.yml).
+nl.be3.pfg.pw ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINQSVTpg9vLgjY7b+aleIokhy5spfLDHCEgcf+8lAMr0

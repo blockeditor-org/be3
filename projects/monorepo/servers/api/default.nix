@@ -129,15 +129,6 @@ in
         # Registering needs an invite code too (projects/be3/guides/hosting.md, Accounts and the portal).
         "--allow-registration"
       ];
-      # Started once it answers, however long it takes to bring its data up to date: a switch to one that stops
-      # instead, as when it refuses its data, fails, and is undone.
-      ExecStartPost = pkgs.writeShellScript "be-server-answers" ''
-        until ${pkgs.curl}/bin/curl -s -m 20 -o /dev/null http://${address}/; do
-          kill -0 "$MAINPID" || exit 1
-          sleep 1
-        done
-      '';
-      TimeoutStartSec = "15min";
       Restart = "always";
       RestartSec = 3;
       ProtectSystem = "strict";
@@ -145,7 +136,7 @@ in
       ReadWritePaths = [ "${data}/be-server" ];
       PrivateTmp = true;
       NoNewPrivileges = true;
-    };
+    } // common.answers pkgs "http://${address}/";
   };
 
   services.caddy = {

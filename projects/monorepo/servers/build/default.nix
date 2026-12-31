@@ -44,6 +44,7 @@ let
   builds = "/var/lib/build-helper";
 
   common = import ../common.nix;
+  storageMetrics = "127.0.0.1:9980";
   # The dashboard token's page, which goes on to the dashboard.
   site = common.gate pkgs {
     name = "nl-gate";
@@ -190,7 +191,7 @@ in
         "--dir /var/lib/re-storage"
         "--listen ${buildbarn.storage}"
         "--scheduler http://${buildbarn.schedulerForClients}"
-        "--metrics 127.0.0.1:9980"
+        "--metrics ${storageMetrics}"
         # Of the CPX62's 600 GB filesystem, on disk (blobs of 64 KiB and more are compressed): this, the worker's 60 GB
         # cache (buildbarn.nix), actions' directories (often over 10 GB for a verify), the swap file (17 GB),
         # the build helper (up to 12 GB, below), Prometheus (up to 20 GB) and the system with its images (about 10 GB). At 490 GB the disk was 97% full, with
@@ -203,7 +204,7 @@ in
       RestartSec = 3;
       # It writes the last of its index when it stops.
       TimeoutStopSec = 60;
-    };
+    } // common.answers pkgs "http://${storageMetrics}/metrics";
   };
 
   systemd.services.bb-scheduler = container {
@@ -282,7 +283,7 @@ in
 
   # The build helper (projects/be3/guides/build_helper.md) does its actions on the worker as every client does, so it needs
   # little here but disk: its checkout, buck-out and one signed APK, and it refuses to build when the disk is nearly full.
-  # Between builds it waits for a request and nothing of buck2 runs. A person puts the two keys it cannot make there;
+  # Between builds it waits for a request and nothing of buck2 runs. The Deploy workflow puts the two keys it cannot make there;
   # until then it does not start. A build runs a branch's own code as this user, who can read both.
   users.users.build-helper = {
     isSystemUser = true;

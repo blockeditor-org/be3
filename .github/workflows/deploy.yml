@@ -1,9 +1,10 @@
 name: Deploy
 
 # ./scripts/deploy (projects/be3/guides/hosting.md, Deploying) on main, twice a day where
-# main has moved on since the last version, or started by hand from the Actions tab. It builds be-server, be and be-host's downloads from main's head,
-# uploads them to the be-app Bunny zone, swaps the server on the VPS and points index.html
-# and live/ at the new build. ./scripts/deploy runs the thorough tests in the same
+# main has moved on since the last version, or started by hand from the Actions tab. It builds
+# be-server, be and be-host's downloads from main's head, uploads them to the be-app Bunny zone,
+# switches the VPS to its configuration with that be-server and points index.html and live/ at
+# the new build, and last switches the build server. ./scripts/deploy runs the thorough tests in the same
 # buck2 command as its builds, and deploys only if they pass. What was deployed then
 # gets the next version's tag and a GitHub release.
 #
@@ -96,6 +97,48 @@ jobs:
       - name: Remove the deployment keys
         if: ${{ always() }}
         run: rm -f ~/.ssh/id_ed25519 "$RUNNER_TEMP/android-release-keystore.base64"
+
+  # Switches the build server to its configuration in projects/monorepo/servers, once nothing
+  # above builds on it any more. Its own job, so that a deployment that is live gets its version
+  # whatever becomes of this, and one that failed because the build server is behind can be
+  # tried again. The build helper's two keys are CI's own.
+  build-server:
+    name: switch the build server
+    needs: [changed, deploy]
+    if: ${{ !cancelled() && needs.changed.outputs.deploy == 'true' }}
+    runs-on: ubuntu-24.04
+    environment: deploy
+    timeout-minutes: 120
+    env:
+      BE3_BUILD_SERVER: nl.be3.pfg.pw
+      BE3_NL_TOKEN: ${{ secrets.BE3_NL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/buck2
+
+      - name: Install the deployment key
+        env:
+          SSH_KEY: ${{ secrets.BE3_DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          : "${SSH_KEY:?}"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          cp projects/monorepo/servers/known_hosts ~/.ssh/known_hosts
+
+      - name: Switch it
+        env:
+          BUNNY_STORAGE_KEY: ${{ secrets.BUNNY_STORAGE_KEY }}
+          ANDROID_CI_KEYSTORE_BASE64: ${{ secrets.ANDROID_CI_KEYSTORE_BASE64 }}
+        run: ./scripts/buck run //projects/be3/crates/be-tool-local:bin -- switch-build-server
+
+      - name: Remove the deployment key
+        if: ${{ always() }}
+        run: rm -f ~/.ssh/id_ed25519
 
   # Names what now runs: the tag vN, one more than the last, on the deployed commit, and a
   # release that lists the feat: and fix: commits since the last one and links the downloads

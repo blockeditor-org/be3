@@ -11,6 +11,8 @@ use be_lib_build_id::{
 use be_lib_sha256::sha256;
 use be_tool_storage::{Body, Put, Storage};
 
+use crate::switch::switch;
+
 const USAGE: &str = "\
 usage: ./scripts/deploy //projects/be3/crates/be-tool-local:deploy[-without-android|-without-downloads]
                         [-c be3.android_id=ID] [-c be3.android_label=LABEL]
@@ -61,9 +63,6 @@ const BE_RELEASE: &str = "live/be-release";
 
 /// The mirror's mutable page of the app's downloads, of the build the server runs.
 const DOWNLOADS: &str = "live/downloads.html";
-
-/// The servers' NixOS configurations (projects/monorepo/guides/servers.md).
-const CONFIGURATIONS: &str = "projects/monorepo/servers";
 
 struct Options {
     apk_metadata: PathBuf,
@@ -343,35 +342,23 @@ fn run(options: &mut Options) -> Result<(), String> {
 
     if !options.skip_server {
         let host = setting("BE3_DEPLOY_HOST", "root@api.be3.pfg.pw");
-        // What `api/default.nix` runs is beside it, as its flake sees only its own directory.
-        let copies = std::env::temp_dir().join(format!("be-deploy-{build}"));
-        let program = copies.join("be-server");
-        let build_info = copies.join(be_lib_build_id::FILE);
-        std::fs::create_dir_all(&copies)
-            .and_then(|()| std::fs::copy(&options.server, &program))
-            .and_then(|_| {
-                let from = options.be[0].1.join(be_lib_build_id::FILE);
-                std::fs::copy(from, &build_info)
-            })
-            .map_err(|error| format!("cannot copy to {}: {error}", copies.display()))?;
-        let archive = copies.join("servers.tar").display().to_string();
-        let arguments = [
-            "-C".to_owned(),
-            options.repository.display().to_string(),
-            "archive".to_owned(),
-            format!("--output={archive}"),
-            "--prefix=api/be-server/".to_owned(),
-            format!("--add-file={}", program.display()),
-            format!("--add-file={}", build_info.display()),
-            "--prefix=".to_owned(),
-            format!("HEAD:{CONFIGURATIONS}"),
-        ];
-        shell(options, "git", &arguments.each_ref().map(String::as_str))?;
-        shell(options, "scp", &[&archive, &format!("{host}:servers.tar")])?;
-        let _ = std::fs::remove_dir_all(&copies);
-        // It says nothing until it is done, and a runner's network drops a silent connection.
-        let alive = "ServerAliveInterval=30";
-        shell(options, "ssh", &["-o", alive, &host, SWITCH])?;
+        if options.dry_run {
+            println!("would switch {host} to its configuration, with this be-server");
+        } else {
+            let copies = std::env::temp_dir().join(format!("be-deploy-{build}"));
+            let program = copies.join("be-server");
+            let build_info = copies.join(be_lib_build_id::FILE);
+            std::fs::create_dir_all(&copies)
+                .and_then(|()| std::fs::copy(&options.server, &program))
+                .and_then(|_| {
+                    let from = options.be[0].1.join(be_lib_build_id::FILE);
+                    std::fs::copy(from, &build_info)
+                })
+                .map_err(|error| format!("cannot copy to {}: {error}", copies.display()))?;
+            let files = [("be-server", &*program), ("be-server", &*build_info)];
+            switch(&options.repository, &host, "api", &files)?;
+            let _ = std::fs::remove_dir_all(&copies);
+        }
     }
 
     if let Some(launch) = web_entry.filter(|_| !options.skip_server) {
@@ -896,31 +883,6 @@ fn read_build(path: &Path) -> Result<String, String> {
     Ok(metadata.id)
 }
 
-/// What runs on the server to switch it to the configuration copied there, be-server included. The
-/// switch fails if be-server doesn't answer (its unit in projects/monorepo/servers/api), as when it
-/// refuses its data, and then the last configuration is switched back to and the deployment fails
-/// before anything names the new build. It is a unit of its own, so that it goes on to its end if
-/// the connection is lost, and no second one starts beside it.
-const SWITCH: &str = r#"since=$(date +%s)
-systemd-run --wait --collect --quiet --unit=deploy -E PATH -E HOME --working-directory=/root bash -c '
-rm -rf servers && mkdir servers && tar -xf servers.tar -C servers || exit 1
-last=$(readlink -f /nix/var/nix/profiles/system)
-nixos-rebuild switch --flake path:/root/servers#api && exit 0
-journalctl -u be-server -n 30 --no-pager
-if [ "$last" = "$(readlink -f /nix/var/nix/profiles/system)" ]; then
-  echo "nothing was switched"
-elif nixos-rebuild switch --store-path "$last" --no-reexec; then
-  echo "the new configuration does not work, so the last one runs again"
-else
-  echo "the new configuration does not work, and switching back failed too: look at the server"
-fi
-exit 1
-'
-status=$?
-journalctl --sync
-journalctl -u deploy --since "@$since" --no-pager -o cat
-exit $status"#;
-
 /// What `live/be-release` becomes, or `None` when this deployment leaves it alone: it names the
 /// build the server runs, so it moves only with a server swap, which always uploads `be` (`parse`
 /// refuses `--skip-be` without `--skip-server`).
@@ -965,24 +927,6 @@ fn download(client: &Storage, url: &str, required: &[(&str, &str)]) -> Result<Ve
         .read_to_end(&mut bytes)
         .map_err(|error| format!("reading {url} back failed: {error}"))?;
     Ok(bytes)
-}
-
-fn shell(options: &Options, program: &str, arguments: &[&str]) -> Result<(), String> {
-    println!("{program} {}", arguments.join(" "));
-    if options.dry_run {
-        return Ok(());
-    }
-    let status = Command::new(program)
-        .args(arguments)
-        .status()
-        .map_err(|error| format!("could not run {program}: {error}"))?;
-    match status.success() {
-        true => Ok(()),
-        false => Err(format!(
-            "{program} {} failed ({status})",
-            arguments.join(" ")
-        )),
-    }
 }
 
 #[cfg(test)]

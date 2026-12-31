@@ -11,6 +11,7 @@ mod previews;
 mod rasterize;
 #[cfg(unix)]
 mod stress;
+mod switch;
 mod web_icon;
 mod web_page;
 
@@ -27,12 +28,13 @@ pub fn run() -> ExitCode {
         "changed" => changed::main(rest),
         "icons" => icons::main(rest),
         "deploy" => deploy::main(rest),
+        "switch-build-server" => switch::main(rest),
         #[cfg(unix)]
         #[cfg(unix)]
         "stress" => stress::main(rest),
         _ => {
             eprintln!(
-                "usage: be-tool-local ci|changed|deploy|stress|rasterize|icons|web-icon|web-page|apk-sign ..."
+                "usage: be-tool-local ci|changed|deploy|switch-build-server|stress|rasterize|icons|web-icon|web-page|apk-sign ..."
             );
             ExitCode::FAILURE
         }
