@@ -43,12 +43,13 @@ pub use share_links::ScopeOffer;
 
 /// A server's address in the one form it is kept, compared and linked to in, however it was
 /// written: `http` or `https`, its scheme and host in lower case, with no port that goes without
-/// saying and no slash at its end.
+/// saying and no slash at its end. One written with no scheme is at `https`.
 pub fn server_address(written: &str) -> String {
     let written = written.trim();
-    let Some((scheme, rest)) = written.split_once("://") else {
-        return written.trim_end_matches('/').to_owned();
-    };
+    if written.is_empty() {
+        return String::new();
+    }
+    let (scheme, rest) = written.split_once("://").unwrap_or(("https", written));
     let (scheme, port) = match scheme.to_ascii_lowercase().as_str() {
         "http" | "ws" => ("http".to_owned(), ":80"),
         "https" | "wss" => ("https".to_owned(), ":443"),

@@ -14,7 +14,7 @@ fn a_servers_address_has_one_form_and_its_gateways_token_goes_only_there() {
             "http://blocks.example.com:443",
         ),
         ("http://[::1]:8080/Path/", "http://[::1]:8080/Path"),
-        ("blocks.example.com/", "blocks.example.com"),
+        ("Blocks.example.com/", "https://blocks.example.com"),
         ("", ""),
     ] {
         assert_eq!(server_address(written), address, "{written}");

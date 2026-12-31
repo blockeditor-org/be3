@@ -14,7 +14,7 @@ pub use keys::{RecoveryCheck, RecoveryWords, UnlockPage};
 pub use open_link::LinkPage;
 pub use sign_in::{GatewayPage, ServerPage, SignInAt, SignInCode, SignInFailedPage, SignInPage};
 pub use step::StepPage;
-pub use welcome::{AddAccount, Welcome};
+pub use welcome::{AddAccount, Ways, Welcome};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AccountRow {

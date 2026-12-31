@@ -43,7 +43,11 @@ impl StackState {
                 if self.book.signing_in().is_some() {
                     return;
                 }
+                // The person was told on the page this is asked on.
+                self.leave_link();
                 match account {
+                    // Asked twice before its page went, it opened the first already.
+                    NewAccount::Local if self.signed_in => {}
                     NewAccount::Local => self.add_local_account(self.book.local_name()),
                     NewAccount::Server(server) => self.submit_account(AccountForm {
                         url: server.url,
@@ -64,6 +68,8 @@ impl StackState {
             CoreCommand::CreateOrganization(name) => self.create_organization(name),
             CoreCommand::OpenInvitation(link) => self.open_invite(&text(link)),
             CoreCommand::OpenLink(link) => self.open_link(&text(link)),
+            CoreCommand::ReadLinkAgain => self.preview_invite(),
+            CoreCommand::LeaveLink => self.leave_link(),
             CoreCommand::JoinInvited => self.join_invited(),
             CoreCommand::CancelJoin => self.joining = None,
             CoreCommand::Reauthenticate => self.begin_reauth_request(),

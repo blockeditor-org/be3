@@ -24,7 +24,7 @@ pub(super) fn Onboarding(
     ask: Callback<SecretCommand>,
     try_again: Callback<()>,
     start_over: Callback<Keeps>,
-    keep_storage: Callback<()>,
+    on_device: Callback<()>,
 ) -> NodeId {
     let waits = create_memo(move || core.with(waits_for));
     let recovery = create_memo(move || waits.get() == Some(Wait::Recovery));
@@ -40,11 +40,7 @@ pub(super) fn Onboarding(
             <List spacing=Space::None>
                 <Show value={account}>
                     <ListItem grow=1.0>
-                        <accounts::AccountPages
-                            core={core}
-                            want={want}
-                            keep_storage={keep_storage}
-                        />
+                        <accounts::AccountPages core={core} want={want} on_device={on_device} />
                     </ListItem>
                 </Show>
                 <Show value={arriving}>

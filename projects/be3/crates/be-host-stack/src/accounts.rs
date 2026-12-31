@@ -33,6 +33,18 @@ pub struct AccountError {
     pub gateway: bool,
     /// The server runs another build.
     pub other_build: bool,
+    /// Asked again later, it may go well: the server was not reached, or had no time for it.
+    pub passing: bool,
+}
+
+/// Whether what failed with `error` may go well asked again (`AccountError::passing`).
+fn passes(error: &ClientError) -> bool {
+    error.is_unreachable()
+        || matches!(
+            error,
+            ClientError::Unanswered
+                | ClientError::Refused(ErrorCode::SlowDown | ErrorCode::Storage, _)
+        )
 }
 
 impl AccountError {
@@ -44,9 +56,10 @@ impl AccountError {
         }
     }
 
-    /// Why a sign-in failed.
+    /// Why what was asked before there is an account failed.
     fn signing_in(error: ClientError) -> Self {
         Self {
+            passing: passes(&error),
             gateway: matches!(error, ClientError::Gateway { .. }),
             other_build: matches!(error, ClientError::Incompatible { .. }),
             ..Self::said(told(error))
@@ -82,6 +95,7 @@ impl From<ClientError> for AccountError {
         );
         let gateway = matches!(error, ClientError::Gateway { .. });
         let other_build = matches!(error, ClientError::Incompatible { .. });
+        let passing = passes(&error);
         let message = match error {
             ClientError::Refused(_, message) => message,
             ClientError::Gateway { .. }
@@ -94,6 +108,7 @@ impl From<ClientError> for AccountError {
             invalid_token,
             gateway,
             other_build,
+            passing,
         }
     }
 }
@@ -404,6 +419,13 @@ pub async fn dismiss_account_notice(
     .await?)
 }
 
+/// Ends the session `token` names, which this device has no use for, without waiting for it.
+pub fn let_go(server_url: String, token: String) {
+    crate::spawn_request(async move {
+        let _ = logout(server_url, token, None).await;
+    });
+}
+
 /// Ends the session `token` names; with `push_address`, this device's push endpoint, the
 /// account forgets it in every organization too.
 pub async fn logout(
@@ -530,7 +552,9 @@ pub async fn preview_invitation(
     server_url: String,
     code: be_block_keys::InviteCode,
 ) -> Result<InvitationPreview, AccountError> {
-    let (preview, card) = be_block_client::contacts::preview_invitation(&server_url, &code).await?;
+    let (preview, card) = be_block_client::contacts::preview_invitation(&server_url, &code)
+        .await
+        .map_err(AccountError::signing_in)?;
     Ok(InvitationPreview {
         organization_name: preview.organization_name,
         inviter: card.as_ref().map(named).unwrap_or_default(),

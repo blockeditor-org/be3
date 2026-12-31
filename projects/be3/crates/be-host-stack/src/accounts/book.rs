@@ -5,6 +5,7 @@
 
 use be_host_base::host::{Mailbox, Post};
 use be_wasm_stack_api::{ServerError, SignInFailed};
+use futures_util::future::FutureExt;
 use uuid::Uuid;
 
 use super::{
@@ -29,7 +30,8 @@ pub struct SigningIn {
     _answers: Mailbox,
     /// The page to sign in at and its code, once the server gave them (`LoginEvent::Begun`).
     pub browser: Option<BrowserLogin>,
-    _cancel: tokio::sync::oneshot::Sender<()>,
+    /// Told once its answer is taken: dropped untold, the sign-in is cancelled.
+    taken: tokio::sync::oneshot::Sender<()>,
     check_now: tokio::sync::mpsc::UnboundedSender<()>,
     request: Request,
     /// Whether it asks for its answer. One an earlier run began (`Book::resume`) waits until its
@@ -201,17 +203,20 @@ impl Book {
 
     /// Goes on with the browser sign-in the last run left in flight, if `store` keeps one whose
     /// server may still answer it: the page was closed, or its browser dropped it, before it
-    /// heard. It asks for its answer once shown (`show_sign_in`).
-    pub fn resume(&mut self, store: &AccountStore, answers: (Mailbox, Post<LoginEvent>)) {
-        let Ok(Some(kept)) = store.sign_in() else {
-            return;
-        };
+    /// heard. It asks for its answer once shown (`show_sign_in`). Answers the link that waits for
+    /// its account, if one does.
+    pub fn resume(
+        &mut self,
+        store: &AccountStore,
+        answers: (Mailbox, Post<LoginEvent>),
+    ) -> Option<String> {
+        let kept = store.sign_in().ok()??;
         if self.signing_in.is_some() {
-            return;
+            return None;
         }
         if kept.until <= be_block_commit::now_milliseconds() {
             self.keep_sign_in(store, None);
-            return;
+            return kept.link;
         }
         let request = Request {
             server: ServerLocation::Remote(kept.url.clone()),
@@ -234,6 +239,7 @@ impl Book {
             signing_in.browser = Some(page);
             signing_in.shown = false;
         }
+        kept.link
     }
 
     /// The person sees the sign-in in flight: one that waited for it (`resume`) asks for its
@@ -263,33 +269,39 @@ impl Book {
     ) {
         let requested = request.url.clone();
         let gateway = request.authorization.clone();
-        let (cancel, cancelled) = tokio::sync::oneshot::channel();
+        let (taken, ended) = tokio::sync::oneshot::channel::<()>();
+        let taking = ended.map(|taken| taken.is_ok()).shared();
         let (check_now, checks) = tokio::sync::mpsc::unbounded_channel();
         crate::spawn_request(async move {
             let notify = post.clone();
             let result = match token {
-                Some(token) => super::token_login(requested, token).await,
+                Some(token) => super::token_login(requested.clone(), token).await,
                 None => {
                     super::browser_login(
-                        requested,
+                        requested.clone(),
                         gateway,
                         begun,
                         move |begun| notify.send(LoginEvent::Begun(begun)),
                         checks,
-                        Box::pin(async {
-                            let _ = cancelled.await;
-                        }),
+                        taking.clone().map(drop).boxed(),
                     )
                     .await
                 }
             };
+            let token = result.as_ref().ok().map(|session| session.token.clone());
             post.send(LoginEvent::Finished(result));
+            // Cancelled as its answer was on its way: nobody has the session.
+            if let Some(token) = token
+                && !taking.await
+            {
+                super::let_go(requested, token);
+            }
         });
         self.sign_in_failed = None;
         self.signing_in = Some(SigningIn {
             _answers: mailbox,
             browser: None,
-            _cancel: cancel,
+            taken,
             check_now,
             request,
             shown: true,
@@ -334,8 +346,13 @@ impl Book {
     }
 
     /// Takes in what the sign-in in flight said, which `store` keeps until its account is kept
-    /// (`keep`) or it failed (`sign_in_ended`).
-    pub fn answered(&mut self, store: &AccountStore, event: LoginEvent) -> Option<Answered> {
+    /// (`keep`) or it failed (`sign_in_ended`), with the `link` that waits for that account.
+    pub fn answered(
+        &mut self,
+        store: &AccountStore,
+        event: LoginEvent,
+        link: Option<String>,
+    ) -> Option<Answered> {
         match event {
             LoginEvent::Begun(begun) => {
                 let signing_in = self.signing_in.as_mut()?;
@@ -352,12 +369,14 @@ impl Book {
                         secret: login.secret.0,
                         interval: login.interval,
                         until,
+                        link,
                     }),
                 );
                 Some(Answered::Browser(browser))
             }
             LoginEvent::Finished(result) => {
                 let signing_in = self.signing_in.take()?;
+                let _ = signing_in.taken.send(());
                 Some(Answered::Finished(result, signing_in.request))
             }
         }
@@ -365,7 +384,7 @@ impl Book {
 
     /// Keeps the account `session` signed in to at the server `request` asked, with the last
     /// organization it opened if the device kept it before: the account to switch to, or none
-    /// once it says why not (`sign_in_failed`).
+    /// once it says why not (`sign_in_failed`) and lets go of the session.
     pub fn keep(
         &mut self,
         store: &AccountStore,
@@ -384,11 +403,12 @@ impl Book {
                 .find(|account| account.server == request.server && account.id == session.account)
                 .and_then(|account| account.last_organization_id),
         };
-        let kept = store.save_account(&saved).and_then(|()| {
-            (request.authorization.as_deref())
-                .map_or(Ok(()), |token| store.set_gateway(&request.server, token))
-        });
+        let kept = (request.authorization.as_deref())
+            .map_or(Ok(()), |token| store.set_gateway(&request.server, token))
+            .and_then(|()| store.save_account(&saved));
         if let Err(error) = kept {
+            super::let_go(request.url.clone(), saved.token);
+            self.keep_sign_in(store, None);
             self.not_kept(Some(request.url.clone()), &error);
             return None;
         }

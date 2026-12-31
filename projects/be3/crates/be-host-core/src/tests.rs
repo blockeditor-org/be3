@@ -11,8 +11,10 @@ mod a_dev_workspace_shows_a_new_accounts_phrase_unless_a_token_signed_it_in;
 mod a_gateways_refusal_is_asked_about_though_the_kept_organizations_open;
 mod a_guests_settings_at_the_root_are_its_own;
 mod a_link_pasted_before_there_is_an_account_names_its_server;
+mod a_link_that_waits_for_an_account_outlives_the_run;
 mod a_link_the_host_was_opened_at_opens_as_its_address_names;
 mod a_link_to_anothers_server_of_another_build_offers_no_update_of_this_app;
+mod a_local_account_asked_for_twice_is_made_once;
 mod a_local_account_whose_settings_are_listed_damaged_gets_no_others;
 mod a_local_account_whose_settings_do_not_open_loses_nothing_to_starting_over;
 mod a_profile_the_settings_name_that_is_nowhere_is_made_anew_and_said;
@@ -21,6 +23,7 @@ mod a_run_without_a_ui_ended_mid_load_leaves_the_account_open;
 mod a_session_the_server_refuses_to_make_is_said_rather_than_waited_for;
 mod a_session_the_settings_name_that_is_nowhere_is_made_anew;
 mod a_sign_in_answered_is_kept_until_its_account_is;
+mod a_sign_in_cancelled_as_it_is_answered_ends_its_session;
 mod a_sign_in_to_another_server_adds_its_account_while_one_waits_to_be_signed_in_to_again;
 mod a_stack_started_anew_is_no_guests_until_said;
 mod an_accounts_only_organization_opens_by_itself;
@@ -145,10 +148,16 @@ fn settings_of(core: &mut Box<dyn Core>) -> Uuid {
     settings.expect("they are shown").block
 }
 
-/// A device's directory where `account`, of the keys `identity`, is kept, signed in and open.
-fn kept(account: &SavedAccount, identity: [u8; 32]) -> std::path::PathBuf {
+/// A new device's directory.
+fn data_directory() -> std::path::PathBuf {
     let data = std::env::temp_dir().join(format!("be3-test-core-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir(&data).expect("a directory");
+    data
+}
+
+/// A device's directory where `account`, of the keys `identity`, is kept, signed in and open.
+fn kept(account: &SavedAccount, identity: [u8; 32]) -> std::path::PathBuf {
+    let data = data_directory();
     let kept = AccountStore::open(data.join("accounts.sqlite3")).expect("the accounts open");
     kept.save_account(account).expect("the account is kept");
     kept.set_identity(account, identity)

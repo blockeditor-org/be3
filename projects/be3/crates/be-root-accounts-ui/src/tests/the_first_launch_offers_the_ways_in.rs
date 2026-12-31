@@ -6,14 +6,7 @@ use super::*;
 fn the_first_launch_offers_the_ways_in() {
     paintings_of("the_first_launch_offers_the_ways_in", || {
         view! {
-            <Welcome
-                kept_in_browser={create_memo(|| false)}
-                waits={none()}
-                error={none()}
-                on_device={|| {}}
-                on_sign_in={|| {}}
-                on_link={|| {}}
-            />
+            <Welcome ways={ways(none(), none())} />
         }
     });
 }

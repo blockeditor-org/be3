@@ -218,9 +218,8 @@ pub fn UnlockPage(
     let cannot = create_memo(move || words.with(|words| words.trim().is_empty()));
     let unlock = Callback::new(move |()| {
         if !cannot.get_untracked() {
-            let typed = words.get_untracked();
-            words.set(String::new());
-            on_unlock.call(typed);
+            // Kept as typed, to mend a word if they are refused.
+            on_unlock.call(words.get_untracked());
         }
     });
     view! {
