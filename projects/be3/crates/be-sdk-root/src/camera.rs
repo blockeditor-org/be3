@@ -221,8 +221,6 @@ struct Camera {
     dragging: Option<(Pointer, Pos2)>,
     /// A press the editor holds on its layer.
     pressed: Option<Press>,
-    /// A touchpad pinch's spread when last heard, against when it began.
-    pinch: f32,
     /// The fingers down on its content, in the order they landed: a second pinches it, and
     /// the two then pan and zoom it until fewer than two are left.
     fingers: Vec<Finger>,
@@ -266,7 +264,6 @@ impl Camera {
             told: None,
             dragging: None,
             pressed: None,
-            pinch: 1.0,
             fingers: Vec::new(),
             pinching: false,
             hold: None,
@@ -1009,18 +1006,14 @@ impl Cameras {
                     camera.zoom(*factor, local);
                     true
                 }
-                Input::Touchpad(TouchpadGesture::PinchBegan(_)) => {
-                    camera.pinch = 1.0;
-                    true
-                }
-                Input::Touchpad(TouchpadGesture::Pinched { delta, scale, .. }) => {
-                    let factor = scale / camera.pinch.max(f32::EPSILON);
-                    camera.pinch = *scale;
-                    camera.zoom(factor, local);
+                // Its zoom comes as `Input::Zoom`.
+                Input::Touchpad(TouchpadGesture::Pinched { delta, .. }) => {
                     camera.pan(*delta / raster);
                     true
                 }
-                Input::Touchpad(TouchpadGesture::PinchEnded(_)) => true,
+                Input::Touchpad(
+                    TouchpadGesture::PinchBegan(_) | TouchpadGesture::PinchEnded(_),
+                ) => true,
                 Input::PointerButton {
                     button,
                     pressed: true,

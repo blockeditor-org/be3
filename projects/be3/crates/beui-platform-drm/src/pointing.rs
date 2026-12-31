@@ -44,6 +44,13 @@ pub struct Points {
     pub pointer: bool,
 }
 
+/// How much a trackpad pinch zooms by as its fingers go from `before` to `now` apart, each against
+/// when it began.
+pub fn zoomed(before: f32, now: f32) -> Option<f32> {
+    let factor = now / before;
+    (factor.is_finite() && factor > 0.0 && factor != 1.0).then_some(factor)
+}
+
 /// How finely the session's main pointer points with `devices` attached: a finger where there is a
 /// touch screen and nothing else to point with.
 pub fn main_pointer(devices: impl IntoIterator<Item = Points>) -> MainPointer {

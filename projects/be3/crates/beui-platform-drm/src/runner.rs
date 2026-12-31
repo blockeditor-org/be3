@@ -129,6 +129,8 @@ pub struct Session {
     /// Fingers are on a trackpad, scrolling: libinput has sent a finger
     /// scroll and not yet the zero that ends it.
     fingers_scrolling: bool,
+    /// How far apart the fingers pinching on a trackpad are, against when they began.
+    pinch: f32,
 }
 
 struct Pointed {
@@ -388,6 +390,7 @@ impl Session {
             lost,
             ending: false,
             fingers_scrolling: false,
+            pinch: 1.0,
         };
         session.scan();
         {
@@ -1244,19 +1247,25 @@ impl Session {
                 )));
             }
             InputEvent::GesturePinchBegin { event } => {
+                self.pinch = 1.0;
                 self.at_pointer(Input::Touchpad(TouchpadGesture::PinchBegan(
                     event.fingers(),
                 )));
             }
             InputEvent::GesturePinchUpdate { event } => {
+                let scale = event.scale() as f32;
                 self.at_pointer(Input::Touchpad(TouchpadGesture::Pinched {
                     delta: vec2(
                         GesturePinchUpdateEvent::delta_x(&event) as f32,
                         GesturePinchUpdateEvent::delta_y(&event) as f32,
                     ),
-                    scale: event.scale() as f32,
+                    scale,
                     rotation: event.rotation() as f32,
                 }));
+                let zoomed = pointing::zoomed(std::mem::replace(&mut self.pinch, scale), scale);
+                if let Some(factor) = zoomed {
+                    self.at_pointer(Input::Zoom(factor));
+                }
             }
             InputEvent::GesturePinchEnd { event } => {
                 self.at_pointer(Input::Touchpad(TouchpadGesture::PinchEnded(
