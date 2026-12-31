@@ -562,7 +562,7 @@ pub fn MenuContent(
     let unlit = create_signal(None);
     let crossed = create_signal(None);
     // While the keyboard is in a submenu the row it is of is highlighted, and once it is nowhere
-    // in the menu what was.
+    // in the menu what was, of the menu itself: a submenu's has gone back to its row.
     let lit = create_memo(move |before: Option<&Option<Focus>>| {
         if let Some(crossed) = crossed.get() {
             return Some(crossed);
@@ -575,7 +575,8 @@ pub fn MenuContent(
                     let rows = rows.borrow();
                     rows.iter().position(|row| row.submenu.open.get())
                 });
-                open.map(Focus::Row).or(before.copied().flatten())
+                let before = || before.copied().flatten().filter(|_| !parent.is_some());
+                open.map(Focus::Row).or_else(before)
             }
         }
     });
@@ -637,6 +638,8 @@ pub fn MenuContent(
         }
         match focus_now {
             Focus::Away => set_focus(state, focus_now),
+            // The pointer has sent it to an item already.
+            _ if untrack(|| roving.focused()).is_some() => {}
             _ => state.send(focus_now),
         }
     });
@@ -1061,7 +1064,8 @@ fn MenuRow(state: MenuContentRoot, index: usize, face: RenderFn<MenuRowHandle, N
                 let sub = sub.get_untracked();
                 let level = Level {
                     items: children.clone(),
-                    active: open.into_prop(),
+                    // The keyboard is there until the pointer takes it back to a row beside it.
+                    active: Prop::dynamic(move || open.get() && state.roving.focused().is_none()),
                     focus_first: true,
                     title: None,
                     parent: MenuParent(Some(Callback::new(move |()| {
@@ -1274,7 +1278,10 @@ fn open_submenu(state: MenuContentRoot, index: usize) -> bool {
                 false => state.page.set(Some(opened)),
             }
         }
-        (true, false) => submenu.set(true),
+        (true, false) => {
+            set_focus(state, Focus::Away);
+            submenu.set(true);
+        }
     }
     true
 }

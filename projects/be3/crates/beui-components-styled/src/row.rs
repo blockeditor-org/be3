@@ -11,6 +11,8 @@ use beui_view::types::icons::{Glyph, ICON_CHECK, ICON_CHEVRON_RIGHT};
 use beui_view::types::{Overflow, TextAlign};
 
 use crate::list::List;
+use crate::material::unavailable;
+use crate::search_list::highlight;
 use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction, Justify};
@@ -121,9 +123,11 @@ pub(crate) fn RowFace(
     #[prop(default = false)] hovered: Prop<bool>,
     #[prop(default = false)] active: Prop<bool>,
     #[prop(default = false)] focused: Prop<bool>,
-    #[prop(default = false)] selected: Prop<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] danger: Prop<bool>,
+    /// Only says something: to be read, not an action that can't be done now.
+    #[prop(default = false)]
+    note: bool,
     size: Prop<RowSize>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] detail: Prop<String>,
@@ -145,23 +149,18 @@ pub(crate) fn RowFace(
     let size = size.memo();
     let disabled = disabled.memo();
     let danger = danger.memo();
-    let fill = create_memo(move || {
-        if disabled.get() {
-            return ColorRole::None;
-        }
-        match (active.get(), selected.get(), hovered.get()) {
-            (true, _, _) => ColorRole::State(StateShade::Pressed),
-            (false, true, true) => ColorRole::State(StateShade::PickedHover),
-            (false, true, false) => ColorRole::Picked,
-            (false, false, true) => ColorRole::State(StateShade::Hover),
-            (false, false, false) => ColorRole::None,
-        }
+    let fill = create_memo(move || match active.get() {
+        true => ColorRole::State(StateShade::Pressed),
+        false => highlight(hovered.get()),
     });
     let focused = focused.memo();
+    let (plain, strength) = match note {
+        true => (create_memo(|| TextColor::Muted), create_memo(|| 1.0)),
+        false => unavailable(disabled),
+    };
     let text_color = create_memo(move || match (disabled.get(), danger.get()) {
-        (true, _) => TextColor::Muted,
         (false, true) => TextColor::Danger,
-        (false, false) => TextColor::Default,
+        _ => plain.get(),
     });
     let icon_color = create_memo(move || match (disabled.get(), danger.get()) {
         (true, _) => TextColor::Muted,
@@ -186,11 +185,13 @@ pub(crate) fn RowFace(
     let fill: Prop<ColorRole> = fill.into_prop();
     if let Some(children) = children {
         return view! {
-            <Frame height fill={fill} radius=Radius::Md focus={focused} padding>{children}</Frame>
+            <Frame height fill={fill} radius=Radius::Md focus={focused} padding opacity={strength}>
+                {children}
+            </Frame>
         };
     }
     view! {
-        <Frame height fill radius=Radius::Md focus={focused} padding>
+        <Frame height fill radius=Radius::Md focus={focused} padding opacity={strength}>
             <List direction=Direction::Horizontal align=Align::Center spacing>
                 <MenuTreeLead depth expanded toggle indent=TREE_INDENT chevron=TREE_CHEVRON />
                 <Show value={move || !lead.with(String::is_empty)}>

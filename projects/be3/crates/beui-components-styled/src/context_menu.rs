@@ -642,6 +642,7 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
         radio,
         mark,
         end_mark,
+        kind,
         disabled,
         danger,
         separated,
@@ -676,6 +677,7 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
                 active
                 disabled
                 danger
+                note={kind == MenuRowKind::Note}
                 size=RowSize::Touch
                 label
                 lead

@@ -202,9 +202,18 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             window: use_viewport_size(),
         };
         create_effect(move || {
-            if focus.with(Option::is_none) {
-                roving.typeahead.value().borrow_mut().clear();
-            }
+            focus.with(|focus| {
+                if focus.is_none() {
+                    roving.typeahead.value().borrow_mut().clear();
+                }
+                // Only a walk up and down goes on from the column it began in.
+                roving.column.with(|column| {
+                    let mut column = column.borrow_mut();
+                    if column.as_ref().map(|(at, _)| at) != focus.as_ref() {
+                        *column = None;
+                    }
+                });
+            });
         });
         // An active descendant's items never hold the keyboard, so none hands it on.
         if !active_descendant {
