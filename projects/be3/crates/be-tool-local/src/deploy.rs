@@ -18,7 +18,7 @@ usage: ./scripts/deploy //projects/be3/crates/be-tool-local:deploy[-without-andr
 
 Builds be-server, the web bundle, be and the app for every platform in
 release, uploads each be and each of the app's downloads to the mirror, swaps
-the server on the VPS and publishes the web bundle through Bunny, points the mirror's download page at
+the server on the VPS, configured as the commit says, and publishes the web bundle through Bunny, points the mirror's download page at
 the new build, and points live/be-release on the mirror at the uploaded be,
 which ./projects/be3/scripts/be downloads. index.html and live/ are the mirror's only
 mutable files. --skip-be needs --skip-server, since the server refuses a be
@@ -63,6 +63,9 @@ const BE_RELEASE: &str = "live/be-release";
 
 /// The mirror's mutable page of the app's downloads, of the build the server runs.
 const DOWNLOADS: &str = "live/downloads.html";
+
+/// The servers' configurations (projects/monorepo/guides/servers.md).
+const CONFIGURATIONS: &str = "projects/monorepo/servers";
 
 /// Where the server listens on its own machine (projects/monorepo/servers/api/default.nix).
 const SERVER_ADDRESS: &str = "http://127.0.0.1:9090/";
@@ -366,6 +369,27 @@ fn run(options: &mut Options) -> Result<(), String> {
                 &build_id,
                 &format!("{host}:{directory}/build-info.json.new"),
             ],
+        )?;
+        let configurations = std::env::temp_dir().join(format!("be-servers-{build}.tar"));
+        let configurations = configurations.display().to_string();
+        let repository = options.repository.display().to_string();
+        shell(
+            options,
+            "git",
+            &[
+                "-C",
+                &repository,
+                "archive",
+                "--output",
+                &configurations,
+                "HEAD",
+                CONFIGURATIONS,
+            ],
+        )?;
+        shell(
+            options,
+            "scp",
+            &[&configurations, &format!("{host}:{directory}/servers.tar")],
         )?;
         shell(options, "ssh", &[&host, &swap(&directory, &units)])?;
     }
@@ -892,34 +916,48 @@ fn read_build(path: &Path) -> Result<String, String> {
     Ok(metadata.id)
 }
 
-/// What runs on the server to swap in the files copied beside its own. A server that refuses its data
-/// or fails to start answers nothing, though systemd started it, so the last build's is put back then,
-/// and the deployment fails before anything names the new build.
+/// What runs on the server to swap in the files copied beside its own, and to switch the machine to
+/// its configuration of the same commit, which is built while the last server still runs. A server
+/// that refuses its data or fails to start answers nothing, though systemd started it, so the last
+/// build and configuration are put back then, and the deployment fails before anything names the new
+/// build.
 fn swap(directory: &str, units: &str) -> String {
     let files = format!("be-server {}", be_lib_build_id::FILE);
     format!(
         "set -e
 cd {directory}
+rm -rf servers
+mkdir servers
+tar -xf servers.tar -C servers
+last=$(readlink -f /run/current-system)
+new=$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths \
+  \"path:$PWD/servers?dir={CONFIGURATIONS}#nixosConfigurations.api.config.system.build.toplevel\")
+rm -rf servers servers.tar
+configure() {{
+  if [ \"$last\" = \"$new\" ]; then return 0; fi
+  nix-env --profile /nix/var/nix/profiles/system --set \"$1\" && \"$1/bin/switch-to-configuration\" switch
+}}
 chmod +x be-server.new
 systemctl stop {units}
 for file in {files}; do
   if [ -e $file ]; then mv $file $file.old; fi
   mv $file.new $file
 done
-systemctl start {units} || true
-if curl -sS -m 20 --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null {SERVER_ADDRESS}; then
-  rm -f be-server.old {info}.old
-  exit 0
+if configure \"$new\"; then
+  systemctl start {units} || true
+  if curl -sS -m 20 --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null {SERVER_ADDRESS}; then
+    rm -f be-server.old {info}.old
+    exit 0
+  fi
 fi
 journalctl -u {units} -n 30 --no-pager
-if [ ! -e be-server.old ]; then
-  echo 'the new server does not answer, and there was none before it to put back'
-  exit 1
-fi
 systemctl stop {units}
-for file in {files}; do mv $file.old $file; done
+if [ -e be-server.old ]; then
+  for file in {files}; do mv $file.old $file; done
+fi
+configure \"$last\" || true
 systemctl start {units}
-echo 'the new server does not answer, so the last build was put back'
+echo 'the new server or its configuration does not work, so the last ones were put back'
 exit 1
 ",
         info = be_lib_build_id::FILE,

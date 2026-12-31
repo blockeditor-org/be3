@@ -25,13 +25,17 @@ and ICMP, and the DNS records name its addresses.
 
 ## Deploying a change
 
+`api` is deployed with be-server: `./scripts/deploy`, which the Deploy workflow runs, switches the server to the
+configuration of the commit it deploys, and back if the server then doesn't answer (projects/be3/guides/hosting.md,
+Deploying). A change to it needs nothing by hand. `build` is switched by hand, since every deployment builds on it.
+
 From any machine with Nix (flakes enabled) and an SSH key `common.nix` lists:
 
 ```
-nix run nixpkgs#nixos-rebuild -- switch --flake ./projects/monorepo/servers#api --target-host root@api.be3.pfg.pw
+nix run nixpkgs#nixos-rebuild -- switch --flake ./projects/monorepo/servers#build --target-host root@nl.be3.pfg.pw
 ```
 
-It builds the system here, copies it over and switches to it; `--build-host root@api.be3.pfg.pw` builds there
+It builds the system here, copies it over and switches to it; `--build-host root@nl.be3.pfg.pw` builds there
 instead. A bad switch is undone with `nixos-rebuild switch --rollback` on the machine, or by picking the previous
 generation in GRUB. `nix flake update --flake ./projects/monorepo/servers` moves nixpkgs forward.
 

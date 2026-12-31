@@ -1,9 +1,9 @@
 # Hosting be-server
 
 The Deploy workflow (.github/workflows/deploy.yml), twice a day and when a person starts it, runs
-`./scripts/deploy`, which updates the be-server binary on the server. Everything else on it
-(the systemd unit, Caddy and its gateway, the data directory on the volume) is its NixOS
-configuration, `projects/monorepo/servers/api` (projects/monorepo/guides/servers.md).
+`./scripts/deploy`, which updates the be-server binary on the server and switches the server to the
+commit's NixOS configuration, `projects/monorepo/servers/api` (projects/monorepo/guides/servers.md):
+the systemd unit, Caddy and its gateway, the data directory on the volume.
 
 ## Server layout
 
@@ -324,9 +324,12 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    manifests, type modules and host apps it uses from: every `build-info.json` the deploy ships, `be`'s too, names that directory
    and the SHA-256 of its `hashes.json` (`apps`), which `be` checks the apps against
    (projects/be3/guides/apps/runtime.md, "Headless");
-3. copies `be-server` and `build-info.json` to the VPS, stops the unit, swaps the files, starts it
-   and waits until it answers. If it doesn't, as when it refuses the data an older build left, the
-   last build's files are put back, the unit's log is printed and the deployment fails before step 4.
+3. copies `be-server`, `build-info.json` and the commit's `projects/monorepo/servers` to the VPS,
+   which builds its configuration (`api`) from that while the last server still runs. Then it stops
+   the unit, swaps the files, switches to the configuration if it changed, starts the unit and waits
+   until it answers. If it doesn't, as when it refuses the data an older build left, or the switch
+   fails, the last build's files and configuration are put back, the unit's log is printed and the
+   deployment fails before step 4.
    An app of another build is refused, so everyone needs the new download once this is done: it
    goes on with what its device keeps as when offline, says so, and, where the server is its build's
    `default_server`, offers the page its `build-info.json` names (`downloads`), or a page its Reload.
