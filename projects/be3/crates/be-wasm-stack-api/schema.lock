@@ -10,6 +10,7 @@ struct AccountRow
   5 has_last_organization
   6 current
   7 organizations
+  8 attached_to
 
 struct AgentCredentials
   1 name
@@ -27,6 +28,39 @@ struct AgentsArea
   3 busy
   4 error
 
+struct ApartRow
+  1 name
+  2 lies
+
+enum Arrives
+  1 Workspace
+  2 MyFiles
+  3 MyFilesBeside
+  4 Added
+  5 Changed
+  6 Shared
+  7 Deleted
+  8 Another
+  9 Damaged
+  10 Newer
+  11 Forged
+  12 Unsaved
+  13 SetAside
+  14 BothWrote
+  15 AddedShared
+
+struct AttachedRow
+  1 name
+  2 arrives
+  3 blocks
+  4 bytes
+
+struct Attaching
+  1 from
+  2 comparing
+  3 busy
+  4 error
+
 struct BlockCatalog
   1 generation
   2 catalog
@@ -40,6 +74,17 @@ struct BrokenApp
 struct BrowserSignIn
   1 url
   2 code
+
+struct Compared
+  1 rows
+  2 apart
+  3 lacks
+
+enum Comparing
+  1 UnderWay
+  2 Offline
+  3 Failed
+  4 Done
 
 struct ContactCard
   1 name
@@ -120,6 +165,10 @@ enum CoreCommand
   54 SignInShown
   55 ReadLinkAgain
   56 LeaveLink
+  57 AttachAccount
+  58 AddAttached
+  59 CompareAgain
+  60 CancelAttach
 
 struct CoreCommand#DiscardUnsent
   1 block
@@ -137,6 +186,7 @@ enum CoreWait
   3 Recovery
   4 Unlock
   5 Arriving
+  6 Attach
 
 struct DefaultServer
   1 name
@@ -303,6 +353,11 @@ struct Leaving
   3 within
   4 busy
   5 refused
+
+enum Lies
+  1 Elsewhere
+  2 TrashedHere
+  3 TrashedThere
 
 enum MemberRole
   1 Administrator

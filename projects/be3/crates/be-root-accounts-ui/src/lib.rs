@@ -3,12 +3,14 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::{Align, Direction, Justify, NodeId, TextAlign};
 
+mod attach;
 mod keys;
 mod open_link;
 mod sign_in;
 mod step;
 mod welcome;
 
+pub use attach::{AttachPage, AttachToPage};
 pub use keys::{RecoveryCheck, RecoveryWords, UnlockPage};
 pub use open_link::LinkPage;
 pub use sign_in::{GatewayPage, ServerPage, SignInAt, SignInCode, SignInFailedPage, SignInPage};
@@ -25,6 +27,8 @@ pub struct AccountRow {
     pub has_last_organization: bool,
     pub current: bool,
     pub companies: Vec<String>,
+    /// The account its files were added to, where some of them stayed.
+    pub attached_to: Option<String>,
 }
 
 #[component]
@@ -158,6 +162,12 @@ pub fn AccountDetails(account: Memo<AccountRow>) -> NodeId {
         false => ICON_CLOUD,
     });
     let seen_by = create_memo(move || administrators_note(&account.get().companies));
+    let attached = create_memo(move || {
+        let to = account.get().attached_to?;
+        Some(format!(
+            "Its files were added to {to}. Some stayed here, or were not taken."
+        ))
+    });
     view! {
         <List spacing=Space::Xs2>
             <Show value={move || !email.get().is_empty()}>
@@ -171,6 +181,9 @@ pub fn AccountDetails(account: Memo<AccountRow>) -> NodeId {
             </List>
             <Show value={move || !seen_by.get().is_empty()}>
                 <Text style=TextStyle::CAPTION>{seen_by}</Text>
+            </Show>
+            <Show value={attached}>|attached: ReadSignal<String>|
+                <Text style=TextStyle::CAPTION>{attached}</Text>
             </Show>
         </List>
     }

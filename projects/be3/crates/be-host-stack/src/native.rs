@@ -5,8 +5,6 @@ use std::{
 
 use std::sync::Mutex;
 
-use be_block_store::FileStore;
-
 use super::worker::{Inbox, Shared, Start, serve};
 
 pub(super) struct Running(Option<JoinHandle<()>>);
@@ -77,13 +75,7 @@ pub(super) fn spawn(
                     return;
                 }
             };
-            let directory = start.config.data_dir.join("be-objects");
-            let store = move || {
-                FileStore::open(&directory)
-                    .map_err(|error| format!("the local object store cannot open: {error}"))
-            };
-            tokio::task::LocalSet::new()
-                .block_on(&runtime, serve(start, store, inbox, shared, changed));
+            tokio::task::LocalSet::new().block_on(&runtime, serve(start, inbox, shared, changed));
         })
         .ok();
     Running(worker)
