@@ -699,11 +699,15 @@ impl Painting {
                 out.push(primitive);
                 continue;
             };
-            out.extend(preview.placed(Placement {
+            let placed = preview.placed(Placement {
                 source: [0.0, 0.0, 1.0, 1.0],
                 corners,
                 clip: primitive.clip,
                 corner_radii: [0.0; 4],
+            });
+            out.extend(placed.into_iter().map(|mut placed| {
+                placed.rounds.extend_from_slice(&primitive.rounds);
+                placed
             }));
             for (key, pixels) in preview.textures {
                 self.textures.entry(key).or_insert(pixels);
