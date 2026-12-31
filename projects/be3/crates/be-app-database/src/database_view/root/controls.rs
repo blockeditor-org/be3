@@ -62,7 +62,7 @@ pub fn ChoicePicker(
                             shown.with(|shown| shown.as_ref().map(|shown| shown.name.clone()).unwrap_or_default())
                         });
                         let glyph = create_memo(move || {
-                            shown.with(|shown| shown.as_ref().map(|shown| choice_glyph(shown.icon)).unwrap_or_default()).to_owned()
+                            shown.with(|shown| shown.as_ref().map(|shown| choice_glyph(&shown.icon)).unwrap_or_default()).to_owned()
                         });
                         view! {
                             <MenuItem

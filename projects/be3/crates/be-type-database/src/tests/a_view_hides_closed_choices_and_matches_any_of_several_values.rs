@@ -29,8 +29,8 @@ fn a_view_hides_closed_choices_and_matches_any_of_several_values() {
     assert_eq!(order, [review, backlog, done]);
     let finished = field.option(done).unwrap();
     assert_eq!(
-        (finished.closed, finished.icon, finished.color),
-        (true, ChoiceIcon::Done, ChoiceColor::Blue)
+        (finished.closed, &finished.icon, &finished.color),
+        (true, &ChoiceIcon::Done, &ChoiceColor::Blue)
     );
     assert_eq!(field.first_closed().map(|option| option.id), Some(done));
     assert_eq!(defaults(&fields), [(status, DatabaseValue::Enum(backlog))]);

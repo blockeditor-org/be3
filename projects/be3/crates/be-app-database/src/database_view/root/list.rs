@@ -6,12 +6,10 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign, Vec2};
 use be_sdk_beui::{SIDE_PANEL_WIDTH, narrow_chrome};
-use be_sdk_database::{ChoiceMark, use_choice_colors};
+use be_sdk_database::{ChoiceMark, choice_glyph, use_choice_colors};
 use be_sdk_ui_database::cell_text;
 use be_type_database::database::{CellValue, DatabaseRow, DatabaseValue, short_id};
-use be_type_database::database_schema::{
-    ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType,
-};
+use be_type_database::database_schema::{DatabaseEnumOption, DatabaseField, DatabaseFieldType};
 use beui::Overflow;
 use std::rc::Rc;
 use uuid::Uuid;
@@ -314,7 +312,7 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: Memo<GroupKey>) -> Nod
         option.with(|option| {
             option
                 .as_ref()
-                .is_some_and(|option| option.icon != ChoiceIcon::None)
+                .is_some_and(|option| choice_glyph(&option.icon).is_some())
         })
     });
     let collapsed = create_memo(move || {
@@ -578,7 +576,7 @@ fn Chip(part: Memo<Option<Part>>, text: Memo<String>) -> NodeId {
     });
     let dotted = create_memo(move || choice.with(Option::is_some));
     let dot = move || match choice.get() {
-        Some(option) => ColorRole::Custom(colors.get(option.color)),
+        Some(option) => ColorRole::Custom(colors.get(&option.color)),
         None => ColorRole::TextMuted,
     };
     let linked = create_memo(move || part.with(|part| matches!(part, Some(Part::Links(..)))));
@@ -613,7 +611,7 @@ pub fn iconic(field: &DatabaseField) -> bool {
         && field
             .enum_options
             .iter()
-            .any(|option| option.icon != ChoiceIcon::None)
+            .any(|option| choice_glyph(&option.icon).is_some())
 }
 
 pub fn row_title(entry: Option<&DatabaseRow>, field: Option<Uuid>) -> String {

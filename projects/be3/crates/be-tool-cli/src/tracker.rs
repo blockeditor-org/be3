@@ -1153,7 +1153,10 @@ impl<S: ObjectStore> Tracker<S> {
                     ChoiceColor::named(value).ok_or_else(|| {
                         format!(
                             "{value} is not a colour; use {}",
-                            ChoiceColor::ALL.map(ChoiceColor::name).join(", ")
+                            ChoiceColor::ALL
+                                .each_ref()
+                                .map(ChoiceColor::name)
+                                .join(", ")
                         )
                     })?,
                 ),
@@ -1162,7 +1165,7 @@ impl<S: ObjectStore> Tracker<S> {
                     ChoiceIcon::named(value).ok_or_else(|| {
                         format!(
                             "{value} is not an icon; use {}",
-                            ChoiceIcon::ALL.map(ChoiceIcon::name).join(", ")
+                            ChoiceIcon::ALL.each_ref().map(ChoiceIcon::name).join(", ")
                         )
                     })?,
                 ),

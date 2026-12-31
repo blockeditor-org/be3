@@ -691,7 +691,7 @@ fn EnumOptionRow(
         schema.operate(SchemaField::move_option(id, option_id, after));
     };
     let color_label = create_memo(move || {
-        let color = || option.with(|option| choice_color_label(option.color));
+        let color = || option.with(|option| choice_color_label(&option.color));
         misread.get().map_or_else(color, unread_words).to_owned()
     });
     let marked = create_memo(move || Some(option.get()));
@@ -714,14 +714,17 @@ fn EnumOptionRow(
                 }}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.icon")}
                 menu={view! {
-                    <ForEach value={ChoiceIcon::ALL.to_vec()}>|icon: ChoiceIcon|
-                        <MenuItem
-                            label={choice_icon_label(icon)}
-                            glyph={choice_glyph(icon)}
-                            @test_id={format!("database-schema.enum.{id}.{option_id}.icon.{}", icon.name())}
-                            on_click={move || schema.operate(EnumOption::set_icon(option_id, icon))}
-                        />
-                    </ForEach>
+                    <ForEach value={ChoiceIcon::ALL.to_vec()}>|icon: ChoiceIcon| {
+                        let (label, glyph, name) = (choice_icon_label(&icon), choice_glyph(&icon), icon.name());
+                        view! {
+                            <MenuItem
+                                label={label}
+                                glyph={glyph}
+                                @test_id={format!("database-schema.enum.{id}.{option_id}.icon.{name}")}
+                                on_click={move || schema.operate(EnumOption::set_icon(option_id, icon.clone()))}
+                            />
+                        }
+                    }</ForEach>
                 }}
             />
             <Frame width={Length::AtMost(NAME_WIDTH)}>
@@ -741,13 +744,16 @@ fn EnumOptionRow(
                 }}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.color")}
                 menu={view! {
-                    <ForEach value={ChoiceColor::ALL.to_vec()}>|color: ChoiceColor|
-                        <MenuItem
-                            label={choice_color_label(color)}
-                            @test_id={format!("database-schema.enum.{id}.{option_id}.color.{}", color.name())}
-                            on_click={move || schema.operate(EnumOption::set_color(option_id, color))}
-                        />
-                    </ForEach>
+                    <ForEach value={ChoiceColor::ALL.to_vec()}>|color: ChoiceColor| {
+                        let (label, name) = (choice_color_label(&color), color.name());
+                        view! {
+                            <MenuItem
+                                label={label}
+                                @test_id={format!("database-schema.enum.{id}.{option_id}.color.{name}")}
+                                on_click={move || schema.operate(EnumOption::set_color(option_id, color.clone()))}
+                            />
+                        }
+                    }</ForEach>
                 }}
             />
             <ToggleButton

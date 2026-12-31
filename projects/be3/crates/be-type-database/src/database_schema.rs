@@ -1,7 +1,7 @@
 use be_block_model::{
     Anchor, BlockRef, Change, Document, Edit, FieldRef, List, Misread, Model, ObjectId,
 };
-use be_wasm_schema::Schema;
+use be_wasm_schema::{Schema, UnknownVariant};
 use uuid::Uuid;
 
 use crate::database::{DatabaseRow, DatabaseValue};
@@ -84,8 +84,10 @@ pub struct DatabaseRelationOptions {
     pub inverse: String,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+/// One a later build adds is kept as it is and drawn as the plain one: it is no more than a look,
+/// so it locks nothing.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub enum ChoiceColor {
     #[default]
     #[schema(default)]
@@ -98,6 +100,8 @@ pub enum ChoiceColor {
     Red,
     Pink,
     Purple,
+    #[schema(unknown)]
+    Later(UnknownVariant),
 }
 
 impl ChoiceColor {
@@ -113,7 +117,7 @@ impl ChoiceColor {
         Self::Purple,
     ];
 
-    pub fn name(self) -> &'static str {
+    pub fn name(&self) -> &'static str {
         match self {
             Self::Gray => "gray",
             Self::Blue => "blue",
@@ -124,6 +128,7 @@ impl ChoiceColor {
             Self::Red => "red",
             Self::Pink => "pink",
             Self::Purple => "purple",
+            Self::Later(_) => "a newer version's color",
         }
     }
 
@@ -134,8 +139,9 @@ impl ChoiceColor {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+/// As `ChoiceColor`, of one a later build adds.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub enum ChoiceIcon {
     #[default]
     #[schema(default)]
@@ -152,6 +158,8 @@ pub enum ChoiceIcon {
     Urgent,
     Flag,
     Star,
+    #[schema(unknown)]
+    Later(UnknownVariant),
 }
 
 impl ChoiceIcon {
@@ -171,7 +179,7 @@ impl ChoiceIcon {
         Self::Star,
     ];
 
-    pub fn name(self) -> &'static str {
+    pub fn name(&self) -> &'static str {
         match self {
             Self::None => "none",
             Self::Backlog => "backlog",
@@ -186,6 +194,7 @@ impl ChoiceIcon {
             Self::Urgent => "urgent",
             Self::Flag => "flag",
             Self::Star => "star",
+            Self::Later(_) => "of a newer version",
         }
     }
 
@@ -340,8 +349,8 @@ impl SchemaField {
                 .map(|option| DatabaseEnumOption {
                     id: option.id.as_uuid(),
                     name: option.name.clone(),
-                    color: option.color,
-                    icon: option.icon,
+                    color: option.color.clone(),
+                    icon: option.icon.clone(),
                     closed: option.closed,
                     misread: option.misread,
                 })

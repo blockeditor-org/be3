@@ -25,6 +25,10 @@ fn editor() -> BeuiTest<DatabaseSchemaRoot> {
     harness
 }
 
+fn held(harness: &BeuiTest<DatabaseSchemaRoot>) -> DatabaseSchemaContent {
+    harness.content(None)
+}
+
 fn fields(harness: &BeuiTest<DatabaseSchemaRoot>) -> Vec<DatabaseField> {
-    DatabaseSchema::fields_of(&harness.content::<DatabaseSchemaContent>(None))
+    DatabaseSchema::fields_of(&held(harness))
 }

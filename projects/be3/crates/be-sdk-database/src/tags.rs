@@ -21,7 +21,7 @@ pub fn tag_color(colors: ChoiceColors, color: TagColor) -> Color {
         TagColor::Pink => ChoiceColor::Pink,
         TagColor::Purple => ChoiceColor::Purple,
     };
-    colors.get(choice)
+    colors.get(&choice)
 }
 
 #[derive(Clone, Debug, PartialEq)]
