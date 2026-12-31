@@ -244,21 +244,6 @@ struct Entity
   30 components
   31 retired points_frame
   32 pixels
-
-struct TimedCanvas
-  1 entities
-
-struct TimedComponent
-  1 schema
-  3 links
-
-struct TimedEntity
-  1 shape
-  30 components
-
-struct TimedLink
-  1 until
-  2 note
   33 position
   34 area
   35 path
@@ -289,3 +274,18 @@ struct PenStep
 
 struct Swatch
   1 color
+
+struct TimedCanvas
+  1 entities
+
+struct TimedComponent
+  1 schema
+  3 links
+
+struct TimedEntity
+  1 shape
+  30 components
+
+struct TimedLink
+  1 until
+  2 note
