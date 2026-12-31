@@ -344,7 +344,7 @@ fn Blocks(model: Model, blocks: Vec<Block>) -> NodeId {
 fn BlockView(model: Model, block: Block) -> NodeId {
     match block {
         Block::Heading(text) => view! {
-            <Text size=TextSize::Lg weight=Weight::Bold>{text}</Text>
+            <Text size=TextSize::Lg weight=Weight::Semibold>{text}</Text>
         },
         Block::Paragraph(text) => view! {
             <Prose text />

@@ -539,7 +539,7 @@ fn MenuCaptionFace(handle: MenuRowHandle, padding: Space) -> NodeId {
             <Frame padding={Padding::symmetric(padding, CAPTION_PADDING_VERTICAL)}>
                 <Text
                     size=TextSize::Sm
-                    weight=Weight::Bold
+                    weight=Weight::Semibold
                     color=TextColor::Muted
                     align=TextAlign::Start
                     overflow=Overflow::Ellipsis

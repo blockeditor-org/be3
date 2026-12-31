@@ -80,7 +80,7 @@ pub(crate) fn ClockButton(
                             padding=COUNT_PADDING
                             @test_id={"desktop.clock.unread"}
                         >
-                            <Text size=TextSize::Xs weight=Weight::Bold color=TextColor::OnAccent>
+                            <Text size=TextSize::Xs weight=Weight::Semibold color=TextColor::OnAccent>
                                 {counted}
                             </Text>
                         </Frame>

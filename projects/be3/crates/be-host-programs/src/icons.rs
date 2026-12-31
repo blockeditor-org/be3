@@ -324,7 +324,7 @@ pub(super) fn bundled_fonts() -> fontdb::Database {
 }
 
 fn with_bundled(fonts: &mut fontdb::Database) {
-    fonts.load_font_data(beui_fonts::INTER_REGULAR.to_vec());
+    fonts.load_font_data(beui_fonts::INTER_VARIABLE.to_vec());
     fonts.load_font_data(beui_fonts::HACK_REGULAR.to_vec());
     let missing = |fonts: &fontdb::Database, family: fontdb::Family| {
         let name = fonts.family_name(&family);

@@ -21,7 +21,7 @@ fn text_wraps_cuts_and_styles_its_spans() {
                     </Text>
                     <Text color={INK}>
                         "Plain, "
-                        <Span bold={Some(true)}>"bold"</Span>
+                        <Span weight={Some(Weight::Bold)}>"bold"</Span>
                         ", "
                         <Span italic={Some(true)} color={BLUE}>"blue italic"</Span>
                         ", "
