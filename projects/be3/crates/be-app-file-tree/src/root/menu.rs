@@ -50,7 +50,7 @@ impl RowTools {
 
 /// Whether the row of `key` has a menu (`RowMenu`).
 pub(crate) fn has_menu(tree: FileTree, key: &RowKey) -> bool {
-    untrack(|| tree.find(key)).is_some_and(|shown| shown.id.is_some() || !shown.flat && *key == RowKey::Section(Section::Unfiled))
+    untrack(|| tree.find(key)).is_some_and(|shown| !shown.flat && (shown.id.is_some() || *key == RowKey::Section(Section::Unfiled)))
 }
 
 /// The menu of the row of `key`: what can be done to it, or to all the rows selected where it is one

@@ -2,7 +2,7 @@
 //! sidebar, and at the foot of a page on a narrow dock.
 
 use be_sdk_beui::beui::icons::{
-    ICON_ARROW_LEFT, ICON_BOXES, ICON_CIRCLE_USER_ROUND, ICON_EYE, ICON_FILE_PLUS_CORNER,
+    ICON_ARROW_LEFT, ICON_BOXES, ICON_CIRCLE_USER_ROUND, ICON_EYE, ICON_PLUS,
     ICON_SEARCH, ICON_SETTINGS, ICON_TRASH,
 };
 use be_sdk_beui::beui::reactive::*;
@@ -74,7 +74,7 @@ pub(crate) fn page_menu(tools: RowTools) -> Page {
                 .open(editor, into, excluded.collect(), anchor);
         }
     })
-    .glyph(ICON_FILE_PLUS_CORNER)
+    .glyph(ICON_PLUS)
     .enabled(move || adds.with(Option::is_some))
     .pin(Pin::Icon)
     .register();
@@ -261,22 +261,22 @@ pub(crate) fn SidebarHead(tools: RowTools, account: Option<Action>) -> NodeId {
                         />
                     </ListItem>
                     {account.map(|account| view! {
-                        <AtPlace place=Place::Row>||
+                        <Toolbar>||
                             <Button action={account} icon_only=true @test_id={"file-tree.host-menu"} />
-                        </AtPlace>
+                        </Toolbar>
                     })}
                 </List>
                 <OrganizationName tools />
                 <Show value={move || zoomed.with(Option::is_some)}>
                     <List direction=Direction::Horizontal spacing=Space::None>
-                        <AtPlace place=Place::Row>||
+                        <Toolbar>||
                             <Button
                                 label="All files"
                                 glyph=ICON_ARROW_LEFT
                                 @test_id={"file-tree.all-files"}
                                 on_click={move || zoomed.set(None)}
                             />
-                        </AtPlace>
+                        </Toolbar>
                     </List>
                 </Show>
             </List>
@@ -286,7 +286,7 @@ pub(crate) fn SidebarHead(tools: RowTools, account: Option<Action>) -> NodeId {
 
 /// The organization the files are of, where the account is in several.
 #[component]
-pub(crate) fn OrganizationName(tools: RowTools) -> NodeId {
+pub(crate) fn OrganizationName(tools: RowTools) -> DynamicSegment<ListItem> {
     let among = tools.editor.organization_among().signal();
     view! {
         <Show value={among}>|name: ReadSignal<String>|
@@ -301,6 +301,7 @@ pub(crate) fn OrganizationName(tools: RowTools) -> NodeId {
 #[component]
 pub(crate) fn PageFoot(tools: RowTools, new: Action) -> NodeId {
     let offered = new.enabled();
+    let new = store(new);
     view! {
         <Frame padding=PADDING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
@@ -311,10 +312,10 @@ pub(crate) fn PageFoot(tools: RowTools, new: Action) -> NodeId {
                     @test_id={"file-tree.search"}
                     on_click={move || search(tools)}
                 />
-                <Show value={offered}>
+                <Show value={offered}>||
                     <ListItem grow=1.0>
                         <Button
-                            action={new.clone()}
+                            action={Action::clone(&new.value())}
                             role=ButtonRole::Primary
                             wide=true
                             @test_id={"file-tree.new"}

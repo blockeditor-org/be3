@@ -720,6 +720,7 @@ impl Registry {
             shortcut: action.shortcuts().first().map(|chord| chord.key_chord()),
             enabled: action.enabled().get(),
             checked: action.checked().map(|checked| checked.get()),
+            marked: action.marked().get(),
             live,
         };
         let live_keys: be_lib_stable_hash::HashSet<u64> = live.iter().map(Action::key).collect();

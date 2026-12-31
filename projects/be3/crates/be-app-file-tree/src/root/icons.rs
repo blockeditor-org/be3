@@ -45,16 +45,18 @@ pub(crate) fn IconGrid(
             size
             padding=PADDING
             above={move || view! {
+                <List spacing=Space::None>
                 <Show value={note}>|note: ReadSignal<String>|
                     <Text style=TextStyle::CAPTION @test_id={"file-tree.icons.note"}>{note}</Text>
                 </Show>
+                </List>
             }}
             entry_test_id={|key: RowKey| row_test_id(&key)}
             leading={move |tile: CollectionEntryHandle<RowKey>| Children::from([into_segment(view! {
                 <BlockPicture
                     editor={tools.editor}
                     row={tools.tree.row(move || tile.key.get())}
-                    width={size.picture()}
+                    width={Length::Size(size.picture())}
                     height={size.picture()}
                     icon={size.icon()}
                     hashed={size == TileSize::Large}

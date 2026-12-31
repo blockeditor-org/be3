@@ -6,7 +6,6 @@ pub(crate) mod arrange;
 mod bar;
 mod history;
 mod home;
-mod hits;
 mod icons;
 mod kept;
 mod kinds;

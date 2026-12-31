@@ -199,7 +199,7 @@ impl Arrangements {
         let chosen = self.of(id).display;
         chosen.unwrap_or_else(|| match self.pointed.get() {
             TreeSize::Compact => Display::CompactTree,
-            TreeSize::Comfortable => Display::ComfortableTree,
+            TreeSize::Comfortable | TreeSize::Large => Display::ComfortableTree,
         })
     }
 

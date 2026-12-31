@@ -16,7 +16,7 @@ use be_sdk_beui::be_block_content::{BlockContent, CREATED_BY, SETTINGS, VIEW_TYP
 use be_sdk_beui::be_sdk_ui::{BlockTypes, Reach, bytes_label};
 use be_sdk_beui::beui::Thumbhash;
 use be_sdk_beui::beui::icons::{
-    Glyph, ICON_BOXES, ICON_INBOX, ICON_PLUS, ICON_ROTATE_CCW_CLOCK, ICON_USERS, named,
+    Glyph, ICON_BOXES, ICON_INBOX, ICON_PLUS, ICON_TRASH, ICON_USERS, named,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::carrying;
@@ -118,7 +118,7 @@ impl Section {
         match self {
             Self::Unfiled => ICON_INBOX,
             Self::Shared => ICON_USERS,
-            Self::Deleted => ICON_ROTATE_CCW_CLOCK,
+            Self::Deleted => ICON_TRASH,
         }
     }
 

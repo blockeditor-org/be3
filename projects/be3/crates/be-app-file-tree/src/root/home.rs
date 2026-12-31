@@ -2,19 +2,22 @@
 //! and the pins as buttons, each with the menu its row has in the sidebar.
 
 use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::beui::styled::card::{INNER_RADIUS, INSIDE_BORDER};
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Align, Direction, NodeId, Overflow, Track};
-use be_sdk_beui::{EditorExt, LiveExt, block_icon_color};
+use be_sdk_beui::beui::{Align, Direction, NodeId, Overflow, TextAlign, Track};
+use be_sdk_beui::{LiveExt, block_icon_color};
 
 use super::bar::OrganizationName;
 use super::icons::BlockPicture;
 use super::menu::{RowMenu, RowTools};
 use super::rows::{Row, RowKey};
-use super::ui::{PADDING, row_test_id};
+use super::ui::row_test_id;
 
 /// How high a card's picture is.
 const PICTURE: Size = Size::Custom(92.0);
 const GAP: Space = Space::Sm;
+/// How many cards there are, all in one row: the rest are in the list See all opens.
+const COLUMNS: usize = 2;
 
 #[component]
 pub(crate) fn HomeCards(tools: RowTools, on_open: Callback<RowKey>) -> NodeId {
@@ -29,6 +32,7 @@ pub(crate) fn HomeCards(tools: RowTools, on_open: Callback<RowKey>) -> NodeId {
         })
     };
     let recent = of(|key| matches!(key, RowKey::RecentTab(_)));
+    let recent = create_memo(move || recent.with(|recent| Vec::from_iter(recent.iter().take(COLUMNS).cloned())));
     let pins = of(|key| matches!(key, RowKey::Pin(_)));
     let all = move || editor.show_tabs();
     view! {
@@ -40,16 +44,16 @@ pub(crate) fn HomeCards(tools: RowTools, on_open: Callback<RowKey>) -> NodeId {
                         <ListItem grow=1.0>
                             <Text weight=Weight::Bold>"Recent"</Text>
                         </ListItem>
-                        <AtPlace place=Place::Row>||
+                        <Toolbar>||
                             <Button
                                 label="See all"
                                 @test_id={"file-tree.recent.all"}
                                 on_click={all}
                             />
-                        </AtPlace>
+                        </Toolbar>
                     </List>
                     <Grid
-                        columns={vec![Track::Fraction(1.0), Track::Fraction(1.0)]}
+                        columns={vec![Track::Fraction(1.0); COLUMNS]}
                         column_spacing=GAP
                         row_spacing=GAP
                     >
@@ -77,7 +81,7 @@ pub(crate) fn HomeCards(tools: RowTools, on_open: Callback<RowKey>) -> NodeId {
 #[component]
 fn Part(children: Children<ListItem>) -> NodeId {
     view! {
-        <Frame padding={Padding::ZERO.bottom(PADDING)}>
+        <Frame padding={Padding::ZERO.top(Space::Lg)}>
             <List spacing=GAP>{children}</List>
         </Frame>
     }
@@ -98,13 +102,15 @@ fn RecentCard(tools: RowTools, key: RowKey, on_open: Callback<RowKey>) -> NodeId
     });
     let label = label(row);
     let within = create_memo(move || {
-        let row = row.get()?;
+        let Some(row) = row.get() else {
+            return String::new();
+        };
         let within = move || {
             let above = editor.info(row.id?).get()?.parent?.block()?;
             let above = editor.info(above).get()?;
             Some(above.label(editor.block_types().get().as_ref()).name)
         };
-        row.detail.clone().or_else(within)
+        row.detail.clone().or_else(within).unwrap_or_default()
     });
     let named = row_test_id(&key);
     let menu = key.clone();
@@ -129,7 +135,7 @@ fn RecentCard(tools: RowTools, key: RowKey, on_open: Callback<RowKey>) -> NodeId
                         <List spacing=Space::None>
                             <Text overflow=Overflow::Ellipsis>{label}</Text>
                             <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
-                                {move || within.get().unwrap_or_default()}
+                                {within}
                             </Text>
                         </List>
                     </Frame>

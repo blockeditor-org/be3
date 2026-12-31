@@ -32,7 +32,7 @@ use super::icons::IconGrid;
 use super::menu::{RowMenu, RowTools, has_menu, open_page, open_section, paste_into, tab_of};
 use super::rename::Renaming;
 use super::rows::{
-    Inspection, Row, RowKey, Section, Tree as FileTree, access_hint, access_marker, items,
+    Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, items,
     size_label,
 };
 use be_sdk_beui::beui::TextAlign;
@@ -290,9 +290,11 @@ fn FilesPage(
             });
         };
         view! {
-            <Show value={page}>
-                <HomeCards tools on_open={choose} />
-            </Show>
+            <List spacing=Space::None>
+                <Show value={page}>
+                    <HomeCards tools on_open={choose} />
+                </Show>
+            </List>
         }
     });
     view! {
@@ -546,10 +548,14 @@ fn TreeRow(
     let unread = create_memo(move || row.with(|row| row.as_ref().map_or(0, |row| row.unread)));
     let generated_color = TextColor::Muted;
     let access_color = TextColor::Muted;
+    let home_page = create_memo(move || tools.tree.home_page());
     let muted = move || {
         row.with(|row| {
             row.as_ref()
-                .is_none_or(|row| !row.pressed_for_itself() && (row.automatic || row.marked_deleted))
+                .is_none_or(|row| {
+                    let heading = row.key == RowKey::Places && home_page.get();
+                    !row.pressed_for_itself() && !heading && (row.automatic || row.marked_deleted)
+                })
         })
     };
     view! {
