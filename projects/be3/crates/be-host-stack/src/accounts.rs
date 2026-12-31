@@ -1,7 +1,7 @@
 use be_block_client::{ClientError, Connection, ask};
 use be_block_protocol::{Authenticated, ErrorCode, Invitation, LinkKind, Organization, server};
 use be_wasm_password::Password;
-use be_wasm_stack_api::ServerError;
+use be_wasm_stack_api::{ServerError, SignInFailed};
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -49,6 +49,15 @@ impl AccountError {
         Self {
             other_build: matches!(error, ClientError::Incompatible { .. }),
             ..Self::said(told(error))
+        }
+    }
+
+    /// It as why signing in at the server at `address` failed.
+    pub fn signing_in_at(self, address: &str) -> SignInFailed {
+        SignInFailed {
+            server: Some(address.to_owned()),
+            gateway: self.gateway,
+            error: self.of(address),
         }
     }
 

@@ -499,7 +499,7 @@ try {
         if (apart) {
             await context.route("**/build-info.json", async (route) => {
                 const response = await route.fetch();
-                const default_server = { name: "Server", api_url: apart, auth_url: `${origin}/auth`, gateway_required: false };
+                const default_server = { name: "Server", api_url: apart, auth_url: `${origin}/auth` };
                 await route.fulfill({ response, json: { ...(await response.json()), default_server } });
             });
             await opened.page.goto(`${origin}/?automation`);

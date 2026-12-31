@@ -21,7 +21,7 @@ export default async function (test) {
         const answer = await route.fetch();
         const info = await answer.json();
         const url = new URL(test.page.url()).origin;
-        const default_server = { name: "The server", api_url: url, auth_url: url, gateway_required: false };
+        const default_server = { name: "The server", api_url: url, auth_url: url };
         await route.fulfill({ response: answer, json: { ...info, id: "x".repeat(info.id.length), default_server } });
     };
     await test.context.route("**/build-info.json", older);

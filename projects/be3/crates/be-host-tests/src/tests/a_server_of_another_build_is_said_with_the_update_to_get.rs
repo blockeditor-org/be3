@@ -22,7 +22,6 @@ fn a_server_of_another_build_is_said_with_the_update_to_get() {
         name: "The server".to_owned(),
         api_url: server.url(),
         auth_url: server.url(),
-        gateway_required: false,
     });
     let build = build.for_be().into_bytes();
     be_host_shipped::use_assets(move |path| match path {

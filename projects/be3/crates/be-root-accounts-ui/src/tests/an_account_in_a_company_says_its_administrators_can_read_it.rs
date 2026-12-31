@@ -29,7 +29,7 @@ fn an_account_in_a_company_says_its_administrators_can_read_it() {
             <beui::styled::Root>
                 <AccountsScreen
                     accounts
-                    link_waits={create_memo(|| false)}
+                    waits={none()}
                     error
                     on_add={|| {}}
                     on_open={|_: String| {}}
