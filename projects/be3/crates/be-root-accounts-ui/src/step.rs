@@ -9,7 +9,8 @@ const INSET: Space = Space::Xl2;
 const SMALL_INSET: Space = Space::Lg;
 const SPACING: Space = Space::Xl2;
 
-/// As tall as what `size` is the size of, or taller with what it holds.
+/// As tall as what `size` is the size of, or taller with what it holds: of what a `Scroll` stands in,
+/// not of the `Scroll`, which reaches out under the system's bars.
 pub(crate) fn filling(size: ReadSignal<Vec2>) -> Memo<Length> {
     create_memo(move || Length::AtLeast(Size::Custom(size.get().y)))
 }
