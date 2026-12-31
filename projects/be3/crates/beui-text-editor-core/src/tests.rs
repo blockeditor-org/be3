@@ -5,8 +5,15 @@ use super::*;
 mod a_delete_to_the_lines_edge_takes_only_the_break_when_already_there;
 mod a_file_replaced_whole_changes_between_characters;
 mod a_file_replaced_whole_keeps_the_cursor_between_two_changes;
+mod a_folded_line_moves_with_what_is_under_it;
 mod a_long_fenced_block_stays_code_wherever_it_is_read;
+mod a_moved_item_numbers_the_lists_it_left_and_joined;
+mod a_moved_item_of_rich_text_keeps_its_formats_and_leaves_the_others_theirs;
 mod a_selection_grows_by_syntax_after_edits_as_in_a_new_text;
+mod an_item_lands_only_in_a_list_and_as_deep_as_its_neighbours_allow;
+mod an_item_moved_deeper_takes_its_parents_indentation;
+mod an_item_moves_where_the_text_ends_in_no_newline;
+mod an_item_moves_with_everything_under_it_and_its_caret;
 mod atomic_units_are_single_cursor_units;
 mod changes_past_a_number_are_told_as_one_where_they_are_closest;
 mod changes_since_a_revision_are_told_apart;
@@ -23,6 +30,7 @@ mod double_click_selects_the_word_beside_the_caret_within_its_line;
 mod down_and_up_arrows_step_through_a_fenced_code_block;
 mod down_arrow_skips_past_a_collapsed_section;
 mod dragging_back_after_selecting_past_the_edge_follows_the_pointer;
+mod every_item_moved_to_every_gap_reads_back_as_it_was_put;
 mod find_matches_is_case_insensitive_by_default;
 mod find_matches_matches_are_non_overlapping;
 mod find_matches_respects_case_sensitive_flag;
@@ -42,6 +50,8 @@ mod ime_delete_surrounding_removes_text_beside_the_selection;
 mod ime_replace_text_swaps_a_typed_word_for_a_suggestion;
 mod ime_state_reports_the_text_around_the_selection;
 mod indentation_width_is_configured_through_operations;
+mod lines_move_past_the_ones_beside_them_and_items_with_theirs;
+mod looking_where_an_item_lands_in_a_long_text_reads_none_of_it;
 mod markdown_a_last_line_reads_as_if_a_newline_ended_it;
 mod markdown_a_list_code_lines_spaces_up_to_its_fence_are_its_marker;
 mod markdown_a_rule_at_the_end_stays_a_rule_through_enter_and_backspace;
@@ -105,6 +115,8 @@ mod shift_click_extends_a_keyboard_selection_from_its_anchor;
 mod slices_are_stitched_together_from_chunks;
 mod styles_read_before_an_edit_are_redone_around_it;
 mod tabs_are_used_for_automatic_indentation;
+mod the_blank_lines_between_items_go_with_the_one_that_moves;
+mod the_last_line_of_rich_text_moves_out_of_a_list_with_nothing_lost;
 mod toggle_collapse_at_is_independent_of_the_cursor;
 mod toggle_collapse_at_leaves_a_cursor_outside_the_section_untouched;
 mod toggle_collapse_at_moves_the_cursor_out_of_a_newly_hidden_section;
@@ -378,4 +390,24 @@ fn by_row(
         metric: CursorHorizontalPositionMetric::Screen(rows),
         stop: CursorLeftRightStop::UnicodeGraphemeCluster,
     }
+}
+
+/// Moves the item on the line `item` begins to above the one `to` begins, or to the text's end.
+fn move_item(tester: &mut EditorTester, item: &str, to: &str, depth: usize) {
+    let text = String::from_utf8(tester.bytes()).unwrap();
+    let line = |line: &str| {
+        let mut starts = text.match_indices(line).map(|(at, _)| at);
+        let start = starts.find(|at| *at == 0 || text.as_bytes()[at - 1] == b'\n');
+        start.unwrap_or_else(|| panic!("no line {line:?} in {text:?}"))
+    };
+    let from = tester.pos(line(item));
+    let to = tester.pos(match to {
+        "" => text.len(),
+        to => line(to),
+    });
+    tester.execute(EditorCommand::MoveItem {
+        item: from,
+        to,
+        depth,
+    });
 }

@@ -5,10 +5,12 @@ use be_lib_graphemes::{WordClass, is_grapheme_boundary, word_around, word_classe
 pub use be_lib_ui_types::clipboard::{MarkValue, TextChunk, TextFragment, TextMark, TextShape};
 
 mod ime;
+mod items;
 mod rich;
 mod rows;
 
 pub use ime::{ImeCommand, ImeState};
+pub use items::{ListGap, ListItem};
 pub use rich::Transform;
 use rows::step_row;
 pub use rows::{RowStep, VerticalMoveStart, VisualRows};
@@ -259,6 +261,15 @@ pub enum EditorCommand<'a> {
         replacement: &'a [u8],
     },
     DuplicateLine(UDDirection),
+    /// The item of a list the cursors are in, with what is nested under it, else their lines.
+    MoveLines(UDDirection),
+    /// The item on whose marker's line `item` is, to the gap (`Core::list_gap`) above the line of
+    /// `to`, or after the last line where `to` is the text's end.
+    MoveItem {
+        item: Position,
+        to: Position,
+        depth: usize,
+    },
     DuplicateCursor(LRDirection),
     Click {
         position: Position,
@@ -786,6 +797,8 @@ impl Core {
             EditorCommand::InsertLine(direction) => self.insert_line(direction),
             EditorCommand::IndentSelection(direction) => self.indent_selection(direction),
             EditorCommand::DuplicateLine(direction) => self.duplicate_line(direction),
+            EditorCommand::MoveLines(direction) => self.move_lines(direction),
+            EditorCommand::MoveItem { item, to, depth } => self.move_item(item, to, depth),
             EditorCommand::DuplicateCursor(direction) => self.duplicate_cursor(direction),
             EditorCommand::SelectSyntaxNode(direction) => self.select_syntax_node(direction),
             EditorCommand::Undo => self.undo(),
