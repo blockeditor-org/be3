@@ -97,7 +97,7 @@ impl GitHub for Gh {
                 "-f",
                 &format!("head={branch}"),
                 "-f",
-                "base=main",
+                &format!("base={}", crate::git::MAIN),
                 "-f",
                 &format!("title={title}"),
                 "-f",

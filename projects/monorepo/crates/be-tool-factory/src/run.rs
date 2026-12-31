@@ -84,7 +84,7 @@ impl Factory<'_> {
     }
 
     fn advance(&self, state: &State, batch: &Batch, said: &mut String) -> Result<Step> {
-        let main = self.git.needed_tip("main")?;
+        let main = self.git.needed_tip(crate::git::MAIN)?;
         let head = self.git.needed_tip(&batch.branch)?;
         let pull = format!("{}/pull/{}", self.github.url(), batch.pull);
         if self.git.is_ancestor(&head, &main) {
@@ -148,7 +148,7 @@ impl Factory<'_> {
                     "push",
                     "--quiet",
                     "origin",
-                    &format!("{head}:refs/heads/main"),
+                    &format!("{head}:refs/heads/{}", crate::git::MAIN),
                 ])?;
                 self.landed(&head, said)
             }
@@ -247,7 +247,7 @@ impl Factory<'_> {
             said.push_str("Nothing is ready to land.\nEnd your turn; a comment on your inbox wakes you when something is.\n");
             return Ok(Step::Stop);
         }
-        let main = self.git.needed_tip("main")?;
+        let main = self.git.needed_tip(crate::git::MAIN)?;
         let mut tasks = Vec::new();
         for id in ids {
             tasks.push(state.task(id)?.clone());

@@ -16,6 +16,13 @@ use crate::{
 const BRANCH: &str = "factory/state";
 const FILE: &str = "state.json";
 
+/// The rehearsal lands here, and nothing on main.
+pub const MAIN: &str = if cfg!(test) {
+    "main"
+} else {
+    "b/factory-trial-main"
+};
+
 /// How often a change is made again because another came first.
 const ATTEMPTS: u32 = 10;
 

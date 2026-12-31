@@ -196,7 +196,7 @@ impl Factory<'_> {
         let branch = format!("factory/inbox/{name}");
         // One is there when joining was cut short, or when the builder of this name left.
         if self.git.tip(&branch)?.is_none() {
-            let main = self.git.needed_tip("main")?;
+            let main = self.git.needed_tip(git::MAIN)?;
             let commit = self.git.run(&[
                 "commit-tree",
                 &format!("{main}^{{tree}}"),
@@ -455,11 +455,11 @@ impl Factory<'_> {
         let branch = &task.branch;
         let start = if self.git.tip(branch)?.is_some() {
             format!(
-                "Its branch has work on it. Go on from there, rebased onto main if it conflicts:\n  git fetch origin main {branch} && git switch -C {branch} origin/{branch}"
+                "Its branch has work on it. Go on from there, rebased onto main if it conflicts:\n  git fetch origin b/factory-trial-main {branch} && git switch -C {branch} origin/{branch}"
             )
         } else {
             format!(
-                "Start its branch from main's tip:\n  git fetch origin main && git switch --no-track -C {branch} origin/main"
+                "Start its branch from main's tip:\n  git fetch origin b/factory-trial-main && git switch --no-track -C {branch} origin/b/factory-trial-main"
             )
         };
         Ok(format!(
