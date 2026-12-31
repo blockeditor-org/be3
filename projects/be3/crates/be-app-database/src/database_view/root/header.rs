@@ -69,8 +69,8 @@ fn WideHeader(data: Data) -> NodeId {
                         glyph=ICON_SLIDERS_HORIZONTAL
                         popover_width=DISPLAY_WIDTH
                         @test_id={"database-view.display"}
-                    >|_|
-                        <DisplayOptions data={data} />
+                    >|popup: PopupHandle|
+                        <DisplayOptions data={data} close={popup.close} />
                     </Button>
                 </List>
             </List>
@@ -124,7 +124,7 @@ fn NarrowHeader(data: Data) -> NodeId {
                     <Text style=TextStyle::CAPTION>"Filters"</Text>
                     <FilterList data={data} />
                     <Separator />
-                    <DisplayOptions data={data} />
+                    <DisplayOptions data={data} close={close} />
                 </Dialog>
             </List>
         </Frame>
@@ -150,7 +150,7 @@ fn ViewTabs(data: Data) -> NodeId {
     });
     let own = data.editor().block_id();
     let create = move || data.new_view();
-    let read_only = data.read_only;
+    let read_only = data.view_read_only;
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
             <ForEach value={keys}>|view: Uuid| {
@@ -206,7 +206,7 @@ fn NewRow(data: Data, compact: bool) -> NodeId {
         }
         data.new_row(values);
     };
-    let disabled = move || data.read_only.get() || data.title_field.get().is_none();
+    let disabled = move || data.table_read_only.get() || data.title_field.get().is_none();
     match compact {
         true => view! {
             <Button

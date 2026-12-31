@@ -2,12 +2,10 @@ use std::collections::BTreeMap;
 
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarInset, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge, DockMode};
-use be_sdk_beui::beui::dock::{
-    DockBar, DockPane, DockSplit, DockTab, Docking, DockingLayout, SplitSize,
-};
+use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, SplitSize};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, Vec2};
+use be_sdk_beui::beui::{BackGesture, NodeId, Vec2};
 use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::DatabaseValueEditor;
@@ -19,13 +17,14 @@ use uuid::Uuid;
 
 use crate::database_schema::root::{Schema, SchemaView};
 use crate::database_view::root::calendar::CalendarView;
-use crate::database_view::root::data::{Data, Line, ViewData};
+use crate::database_view::root::data::{Data, FIELDS, Line, ViewData};
 use crate::database_view::root::header::ViewHeader;
 use crate::database_view::root::kanban::Kanban;
 use crate::database_view::root::list::{ListView, OpenRow};
 use crate::database_view::root::scatter::Scatter;
 use crate::database_view::root::spreadsheet::Spreadsheet;
 use crate::database_view::sort::{ROW_HEADER_WIDTH, ROW_HEIGHT, column_name};
+use beui::styled::on_back;
 use beui::{Align, Direction};
 
 const CELL_LABEL_WIDTH: f32 = 56.0;
@@ -33,7 +32,6 @@ const CELL_EDITOR_HEIGHT: Size = Size::Xl;
 const CELL_EDITOR_WIDTH: Size = Size::Custom(360.0);
 const STAGE: &str = "stage";
 const ROW: &str = "row";
-const FIELDS: &str = "fields";
 const CELL_BAR: &str = "cell-editor";
 const ROW_WIDTH: f32 = 460.0;
 
@@ -115,15 +113,10 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
     };
     let content = NodeRef::new();
     editor.frame(&content);
-    let layout = DockingLayout::<&'static str>::new();
+    let layout = data.layout;
     create_effect(move || {
         if opened.get().is_some() && layout.mode().get_untracked() == DockMode::Compact {
             layout.open(&ROW);
-        }
-    });
-    create_effect(move || {
-        if fields_open.get() {
-            layout.open(&FIELDS);
         }
     });
     view! {
@@ -162,11 +155,7 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
                                 bare=true
                                 on_close={move || fields_open.set(false)}
                             >
-                                <SchemaView
-                                    editor={editor}
-                                    schema={Schema::Table(data.table())}
-                                    @test_id={"database.fields"}
-                                />
+                                <FieldsPanel data={data} @test_id={"database.fields"} />
                             </DockTab>
                         </Show>
                     </DockPane>
@@ -192,6 +181,22 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
                 </DockBar>
             </Show>
         </Docking>
+    }
+}
+
+#[component]
+fn FieldsPanel(data: Data) -> NodeId {
+    on_back(true, move |gesture| {
+        if gesture == BackGesture::Invoked {
+            data.fields_open.set(false);
+        }
+    });
+    view! {
+        <SchemaView
+            editor={data.editor()}
+            schema={Schema::Table(data.table())}
+            read_only={data.table_read_only}
+        />
     }
 }
 
@@ -304,7 +309,7 @@ fn CellEditor(data: Data) -> NodeId {
     let submitted = move |_: Uuid| data.step_selection(1, 0);
     let width = use_text_room(CELL_EDITOR_WIDTH);
     let labels = data.labels;
-    let read_only = data.read_only;
+    let read_only = data.table_read_only;
     view! {
         <Frame height={use_tap_room(CELL_EDITOR_HEIGHT)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>

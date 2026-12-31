@@ -107,8 +107,9 @@ pub fn ComponentsEditor(editor: Editor) -> NodeId {
         editor.set_intrinsic_size(Vec2::new(INTRINSIC_WIDTH, height));
     });
 
+    let read_only = create_memo(move || !editor.editable().get());
     view! {
-        <SchemaView editor={editor} schema={schema} />
+        <SchemaView editor={editor} schema={schema} read_only={read_only} />
     }
 }
 
@@ -148,12 +149,11 @@ fn number_scale_label(scale: DatabaseNumberScale) -> &'static str {
 }
 
 #[component]
-pub fn SchemaView(editor: Editor, schema: Schema) -> NodeId {
+pub fn SchemaView(editor: Editor, schema: Schema, read_only: Memo<bool>) -> NodeId {
     let rows = schema.fields();
     let keys = create_memo(move || {
         rows.with(|rows| rows.iter().map(|field| field.id).collect::<Vec<Uuid>>())
     });
-    let read_only = create_memo(move || !editor.editable().get());
 
     let add = move || schema.add_field();
     let moved = move |moved: ReorderMove<Uuid, Uuid>| {

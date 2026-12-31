@@ -115,8 +115,8 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
         page.get()
             .map(|page| ChildTarget::new(page, TextContent::CONTENT_TYPE))
     });
-    let title_off = create_memo(move || data.read_only.get() || title_locked.get());
-    let (page_off, delete_off) = (data.read_only, data.read_only);
+    let title_off = create_memo(move || data.table_read_only.get() || title_locked.get());
+    let (page_off, delete_off) = (data.table_read_only, data.table_read_only);
     let editor = data.editor();
     let row = view! {
         <Frame fill=ColorRole::Background fill_insets=true>
@@ -271,7 +271,7 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
     let pick_block =
         move |request: DatabaseBlockPickRequest| data.pick_value(Line::Row(row), request);
     let labels = data.labels;
-    let (choice_off, value_off) = (data.read_only, data.read_only);
+    let (choice_off, value_off) = (data.table_read_only, data.table_read_only);
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
             <ListItem length=LABEL_WIDTH>
@@ -362,7 +362,7 @@ fn LinkSection(data: Data, row: ObjectId, field: Uuid) -> NodeId {
         wanted.push(link);
         data.set_value(row, field, Some(CellValue::Links(wanted)));
     };
-    let add_off = create_memo(move || data.read_only.get() || data.is_locked(row, field));
+    let add_off = create_memo(move || data.table_read_only.get() || data.is_locked(row, field));
     view! {
         <List spacing=Space::Xs>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm wrap=true>
@@ -465,7 +465,7 @@ fn LinkedRow(
         }
     });
     let side = use_icon_size(MARK);
-    let read_only = data.read_only;
+    let read_only = data.table_read_only;
     view! {
         <RowWithControls
             controls={move || view! {
