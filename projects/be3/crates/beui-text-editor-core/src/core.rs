@@ -261,7 +261,7 @@ pub enum EditorCommand<'a> {
         replacement: &'a [u8],
     },
     DuplicateLine(UDDirection),
-    /// The item of a list the cursors are in, with what is nested under it, else their lines.
+    /// The whole items of a list each cursor is in, else its lines.
     MoveLines(UDDirection),
     /// The item on whose marker's line `item` is, to the gap (`Core::list_gap`) above the line of
     /// `to`, or after the last line where `to` is the text's end.
@@ -1408,7 +1408,7 @@ impl Core {
     }
 
     fn indent_selection(&mut self, direction: LRDirection) {
-        if self.indent_blocks(direction == LRDirection::Left) {
+        if self.indent_blocks(direction == LRDirection::Left) || self.indent_items(direction) {
             return;
         }
         let history_cursors = self.cursor_positions.clone();

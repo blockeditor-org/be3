@@ -24,6 +24,12 @@ fn a_moved_item_numbers_the_lists_it_left_and_joined() {
         moved("8. a\n9. b\n   - under\n", "8. a", "", 0),
         "8. b\n   - under\n9. a\n"
     );
+    let apart = "3. a\n4. b\n\nApart\n\n1. x\n2. y\n# Title\n";
+    assert_eq!(
+        moved(apart, "3. a", "# Title", 0),
+        "3. b\n\nApart\n\n1. x\n2. y\n3. a\n# Title\n",
+        "a list goes on from the number it began with, though that one left"
+    );
     assert_eq!(
         moved(
             "- x\n\nApart\n\n9. b\n   - under\n10. c\n",

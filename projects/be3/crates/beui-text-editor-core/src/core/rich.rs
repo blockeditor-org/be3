@@ -748,6 +748,11 @@ impl Core {
     }
 
     pub(super) fn indent_blocks(&mut self, outdent: bool) -> bool {
+        let read = self.document.read();
+        if read.is_none_or(|read| read.formats().is_none()) {
+            return false;
+        }
+        let lines = self.touched_whole();
         let Some(read) = self.document.read() else {
             return false;
         };
@@ -756,18 +761,10 @@ impl Core {
         };
         let document = DocumentView::new(&*read);
         let schema = self.schema();
-        let changes: Vec<(Position, Name, Option<Value>)> = self
-            .cursor_positions
-            .iter()
-            .flat_map(|cursor| {
-                let range = resolve_selection(&document, cursor.pos);
-                formats
-                    .blocks
-                    .iter()
-                    .filter(move |block| block.end >= range.left && block.start <= range.right)
-                    .collect::<Vec<_>>()
-            })
-            .filter_map(|held| {
+        let changes: Vec<(Position, Name, Option<Value>)> = lines
+            .into_iter()
+            .filter_map(|line| {
+                let held = formats.blocks.get(line)?;
                 let (key, value) = schema.indent(&held.props, outdent)?;
                 Some((Position::at(&document, held.start), key, value))
             })

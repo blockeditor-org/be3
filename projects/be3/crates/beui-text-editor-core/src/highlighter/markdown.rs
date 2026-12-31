@@ -105,6 +105,7 @@ fn line_look(
         return (look, block);
     };
     let mut quote = 0;
+    let mut quoted_in = Vec::new();
     let mut lists = 0_usize;
     let mut heading = None;
     let mut rule = false;
@@ -113,7 +114,10 @@ fn line_look(
     let mut parent = Some(node);
     while let Some(held) = parent {
         match held.kind() {
-            "block_quote" => quote += 1,
+            "block_quote" => {
+                quote += 1;
+                quoted_in.push(lists);
+            }
             "list" => lists += 1,
             "atx_heading" | "setext_heading" if held.start_byte() >= start => {
                 heading = Some(held);
@@ -126,6 +130,11 @@ fn line_look(
         }
         parent = held.parent();
     }
+    // The lists within each were counted, and the outermost comes last.
+    for within in &mut quoted_in {
+        *within = lists - *within;
+    }
+    quoted_in.reverse();
     let mut at = lead;
     let mut quote_marks = 0;
     for _ in 0..quote {
@@ -198,6 +207,7 @@ fn line_look(
         continues,
         quote,
         quote_marks,
+        quoted_in,
         code_block,
         heading: heading.map_or(0, heading_level),
         rule,
