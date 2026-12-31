@@ -98,8 +98,8 @@ type Way = (Glide, [f64; 2]);
 
 /// The camera over a world that a [`PanZoom`] shows and moves. It fits `fit` in what is clear of
 /// the bars over it, whatever room there is, until something moves it, and again from `fit()`;
-/// with nothing to fit it looks at the world's origin, in the middle of what shows it, whatever bars
-/// are over that.
+/// with nothing to fit it looks at the world's origin, in the middle of its page, whatever bars
+/// float over that.
 ///
 /// A command (`zoom`, `zoom_to`, `fit`) is glided to and goes on from where the one before goes;
 /// `pan`, `reveal` and `keep` move it at once.
@@ -175,7 +175,9 @@ impl Camera {
         let target = create_memo(move || {
             kept.get().unwrap_or_else(|| {
                 let Some(area) = fit.get() else {
-                    return PanZoomView::new(Pos2::ZERO, 1.0);
+                    let page = clear_of(size.get(), insets.get());
+                    let aside = page.center() - middle(size.get());
+                    return PanZoomView::new(Pos2::ZERO, 1.0).panned(aside);
                 };
                 let clear = match beneath.get().is_some_and(|beneath| beneath.get()) {
                     true => Rect::from_min_size(Pos2::ZERO, size.get()),
