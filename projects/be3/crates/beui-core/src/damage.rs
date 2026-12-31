@@ -1,3 +1,4 @@
+use crate::frame_output::Moved;
 use crate::painter::Shape;
 use crate::path::PathPaint;
 use beui_types::WindowId;
@@ -45,6 +46,21 @@ impl WindowRegions {
             .iter()
             .find(|(held, _)| *held == window)
             .map_or(Region::NOTHING, |(_, region)| *region)
+    }
+}
+
+/// The move of each window whose painting is copied from what it showed.
+#[derive(Default)]
+pub struct Moves(Vec<(WindowId, Moved)>);
+
+impl Moves {
+    pub fn add(&mut self, window: WindowId, moved: Moved) {
+        self.0.push((window, moved));
+    }
+
+    pub fn of(&self, window: WindowId) -> Option<Moved> {
+        let held = self.0.iter().find(|(held, _)| *held == window);
+        held.map(|(_, moved)| *moved)
     }
 }
 

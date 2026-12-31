@@ -10,10 +10,9 @@ use beui_reactive::{Get, Set};
 
 use crate::base::overlay::OverlayNode;
 use crate::context::Context;
-use crate::damage::Taken;
+use crate::damage::{Moves, Taken};
 use crate::display::Display;
 use crate::document::Document;
-use crate::frame_output::Moved;
 use crate::layer::Layers;
 use crate::node::{ANCESTOR_LIMIT, NodeOf};
 use beui_types::NodeId;
@@ -953,7 +952,7 @@ impl Document {
         &mut self,
         ctx: &Context,
         damage: Option<&Taken>,
-        moves: &[(WindowId, Moved)],
+        moves: &Moves,
     ) {
         let open = self.open_windows();
         self.windows.shown.retain(|window, _| open.contains(window));
@@ -966,10 +965,7 @@ impl Document {
                 true => (Region::from(rect), None),
                 false => (
                     damage.map_or(Region::NOTHING, |damage| damage.of(window, rect)),
-                    moves
-                        .iter()
-                        .find(|(held, _)| *held == window)
-                        .map(|(_, moved)| *moved),
+                    moves.of(window),
                 ),
             };
             let painting = self
