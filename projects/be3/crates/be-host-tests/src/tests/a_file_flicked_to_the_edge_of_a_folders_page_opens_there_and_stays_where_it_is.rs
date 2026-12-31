@@ -9,7 +9,9 @@ fn a_file_flicked_to_the_edge_of_a_folders_page_opens_there_and_stays_where_it_i
         makes_a_folder(&mut host, name);
     }
     let row = file_row(&mut host, "Plans");
-    carry_to(&mut host, &row, (680.0, 374.0));
+    let tab = host.place("Tab \"My files\"");
+    let along = (tab.0 + tab.2 + 40.0, tab.1 + tab.3 / 2.0);
+    carry_to(&mut host, &row, along);
     host.run(&["up"]);
     host.wait("Tab \"Plans\"");
     glide(&mut host);

@@ -1,6 +1,6 @@
 use super::*;
 
-/// The text app is held back (`drive hold`) while Ctrl+Shift+Tab shows the other text, so the
+/// The text app is held back (`drive hold`) while Ctrl+Tab shows the other text, so the
 /// host gives that text's dock tab view the keyboard before the app has opened a window for it:
 /// once the app catches up, its caret is in that text and typing lands there.
 #[test]
@@ -24,7 +24,7 @@ fn a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up() {
     host.wait("MultilineTextInput value=\"two\" focused");
 
     host.run(&["hold", "be3.text"]);
-    host.key("ctrl+shift+Tab");
+    host.key("ctrl+Tab");
     host.wait("Tab \"One\" selected");
     host.run(&["hold", "off"]);
     host.wait("MultilineTextInput value=\"one\" focused");

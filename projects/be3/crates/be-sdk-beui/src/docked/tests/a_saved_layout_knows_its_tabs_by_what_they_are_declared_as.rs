@@ -7,6 +7,7 @@ use beui::dock::{DockSpecEntry, DockSpecNode, DockSpecPane};
 fn a_saved_layout_knows_its_tabs_by_what_they_are_declared_as() {
     let tabs = [(2, 2), (3, 7), (4, 8)].map(|(key, tab)| (TabId::new(key), TabId::new(tab)));
     let pane = DockSpecPane {
+        first_page_of: None,
         key: "main".to_owned(),
         entries: tabs.map(|(_, tab)| DockSpecEntry::Tab(tab)).to_vec(),
         active: 1,

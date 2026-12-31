@@ -140,6 +140,9 @@ pub struct DockSpecPane {
     pub bare: bool,
     /// Draws no bar (no grip, no menu) while the pane holds no tab, so only its `empty` view shows.
     pub hide_empty_bar: bool,
+    /// The tab whose first page its one tab is, which then stands beside the other panes, with no
+    /// bar, and takes no other tab (`beside`).
+    pub first_page_of: Option<TabId>,
 }
 
 impl DockSpecPane {
@@ -683,6 +686,7 @@ impl DockState {
         leaf.area = pane.locked().then(|| pane.key.clone());
         leaf.bare = pane.bare;
         leaf.hide_empty_bar = pane.hide_empty_bar;
+        leaf.first_page_of = pane.first_page_of;
         leaf
     }
 
@@ -797,6 +801,7 @@ impl DockState {
             let keep = site.pane.keep;
             let bare = site.pane.bare;
             let hide_empty_bar = site.pane.hide_empty_bar;
+            let first_page_of = site.pane.first_page_of;
             if let Some(held) = self.leaf_mut(leaf) {
                 if held.keep && !keep && held.entries.is_empty() {
                     loosened.push(leaf);
@@ -804,6 +809,7 @@ impl DockState {
                 held.keep = keep;
                 held.bare = bare;
                 held.hide_empty_bar = hide_empty_bar;
+                held.first_page_of = first_page_of;
             }
         }
         self.prune_loose(loosened);
