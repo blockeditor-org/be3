@@ -4000,6 +4000,9 @@ pub mod blocks {
         pub searched: bool,
         /// The best first.
         pub hits: Vec<SearchHit>,
+        /// Whether few of the best matches were what the search asks for, and there are more that
+        /// were not looked at.
+        pub unread: bool,
         /// Every edit this device made is indexed.
         pub complete: bool,
     }
