@@ -593,7 +593,9 @@ them:
   disabled row's icon and text do. A punch inside a
   group also erases the target beneath it at the group's opacity. A Vello
   layer costs textures as large as itself and draws what it holds twice, so the
-  renderer keeps to layers for what needs one. A square hole on whole pixels at
+  renderer keeps to layers for what needs one. Those textures go with the first
+  frame that shows no such group; Vello's renderer, which each surface has one
+  of, stays. A square hole on whole pixels at
   full strength takes none: what lies before it in the scene is drawn around it
   (`scene::clipped`), and what earlier scenes, drawings and filters left there is
   cleared before its scene is (`Onto::erased`). A punch over nothing, as a glass

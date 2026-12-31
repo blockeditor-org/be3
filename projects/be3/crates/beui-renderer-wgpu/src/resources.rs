@@ -54,6 +54,9 @@ pub(crate) struct Shared {
     vello: HashMap<wgpu::TextureFormat, vello_gpu::Renderer>,
     pub(crate) epoch: u64,
     pub(crate) lost: Lost,
+    /// How many Vello renderers were made to draw with.
+    #[cfg(test)]
+    pub(crate) made: usize,
 }
 
 /// An uploaded image: premultiplied RGBA8, as Vello samples it, with a view of each level of
@@ -75,6 +78,8 @@ impl Resources {
             pictures: HashMap::default(),
             vello: HashMap::default(),
             epoch: 0,
+            #[cfg(test)]
+            made: 0,
         })))
     }
 
@@ -130,6 +135,10 @@ impl Shared {
         format: wgpu::TextureFormat,
         (width, height): (u32, u32),
     ) -> (vello_gpu::Renderer, vello_gpu::Resources) {
+        #[cfg(test)]
+        {
+            self.made += 1;
+        }
         let device = &self.device;
         let side = |side: u32| side.clamp(1, u32::from(u16::MAX)) as u16;
         self.vello
