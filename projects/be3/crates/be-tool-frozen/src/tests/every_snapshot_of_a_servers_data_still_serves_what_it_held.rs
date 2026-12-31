@@ -311,6 +311,12 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
     assert_eq!(program.root().language, TextLanguage::of("rs"));
     assert_eq!(program.root().indentation, Some(TextIndentation::Tabs));
 
+    if let Some(tables) = snapshot.tables {
+        let folder: FolderContent = owner.open(id(tables)).await.unwrap().unwrap();
+        let shopping = id(snapshot.shopping);
+        Box::pin(check_tables(&owner, &folder.root().blocks(), shopping)).await;
+    }
+
     let archive: FolderContent = owner.open(id(snapshot.archive)).await.unwrap().unwrap();
     assert_eq!(archive.root().blocks(), [id(snapshot.long)]);
     assert_eq!(text(&owner, snapshot.long).await, scene::long_text());

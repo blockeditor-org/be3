@@ -17,6 +17,7 @@ be-server = { path = "../be-server" }
 be-block-store = { path = "../be-block-store" }
 be-lib-parts = { path = "../be-lib-parts" }
 be-lib-build-id = { path = "../be-lib-build-id" }
+be-type-database = { path = "../be-type-database" }
 be-type-image = { path = "../be-type-image" }
 rusqlite = { workspace = true, features = ["bundled"] }
 be-type-text = { path = "../be-type-text" }

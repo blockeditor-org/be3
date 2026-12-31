@@ -59,14 +59,14 @@ Frozen formats (projects/be3/guides/frozen_formats.md). Every later build must r
   - an enum marked `closed`, what a signature covers (`SignedBytes`, `Reduced`), the row keys and table numbers of be-block-client's refs.rs, the words in be-server's columns, and how objects lie on disk (`objects/ab/…`, be-block-store)
   - the links people keep: `#invite/CODE`, `#contact/CODE`, `#share/CODE` (be-host-stack)
 - Only gains fields and cases, every other type marked `#[schema(frozen)]`:
-  - documents: be-type-text; `Folder`, `Workspace` and `FileHeader` in be-type-workspace; `ImageHeader` in be-type-image
+  - documents: be-type-text; `Folder`, `Workspace` and `FileHeader` in be-type-workspace; `ImageHeader` in be-type-image; `Database` and `DatabaseView` in be-type-database
   - be-block-commit, be-block-content's metadata (with `TagColor` in be-block), access logs (be-block-keys, be-block-graph), the account's block (be-block)
   - signed logs and what is said in them (`Said`, `Payload` and `Authored` in be-block-client)
   - what a device keeps (be-block-client, and `Noted` in be-block-store), and `.block` files (be-block-client)
   - `EscrowKey` and `Letter` in be-block-protocol, of which else only `KeyKind` is frozen
 - Only gains fields: an agent's credentials (JSON, be-host-stack)
 - Changes by a migration: the tables of `metadata.sqlite` (be-server), `be-refs.sqlite3` (be-block-client) and `accounts.sqlite3` (be-host-stack)
-- Not frozen: every other block type (databases, canvases and PDFs among them), settings, sessions, edits not yet in a commit, thumbnails, search indexes, and the protocols between builds
+- Not frozen: every other block type (canvases, a canvas's `DatabaseSchema` and PDFs among them), settings, sessions, edits not yet in a commit, thumbnails, search indexes, and the protocols between builds
 
 Nothing catches a changed meaning with the same bytes (seconds that become milliseconds): add a field instead.
 

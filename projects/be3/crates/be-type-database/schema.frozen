@@ -1,0 +1,801 @@
+# What each frozen Schema type of this crate was (be-wasm-schema's frozen.rs): its golden bytes,
+# which every later build must still decode, and its descriptor, which every later build's is
+# checked against. Written only by hand, from what a frozen type's test prints.
+
+frozen be_type_database::database::Database
+  golden 18591704746578742914080111150102030405060708090a0b0c0d0e0f103914080111153f7904a996975cbe09454d070d0bc0fd450102030405060708090a0b0c0d0e0f105914080111157ef209532d2eb97c128a9a0e1a1781fb
+newtype be_block_model::ObjectId: uuid
+struct be_block_model::field::Item<be_type_database::database::DatabaseRow>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_database::database::DatabaseRow
+struct be_block_model::field::Item<be_type_database::database_schema::EnumOption>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_database::database_schema::EnumOption
+struct be_block_model::field::Item<be_type_database::database_schema::SchemaField>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_database::database_schema::SchemaField
+struct be_block_model::field::Item<be_type_database::database_view::DatabaseView>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_database::database_view::DatabaseView
+struct be_block_model::field::Item<be_type_database::database_view::DatabaseViewSort>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_database::database_view::DatabaseViewSort
+struct be_block_model::field::Item<be_type_database::database_view::FilterValue>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_database::database_view::FilterValue
+struct be_block_model::field::Item<be_type_database::database_view::ViewFilter>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_database::database_view::ViewFilter
+struct be_type_database::database::Database
+  keeps unknown
+  1 prefix: text
+  2 rows: [be_block_model::field::Item<be_type_database::database::DatabaseRow>]
+  3 fields: [be_block_model::field::Item<be_type_database::database_schema::SchemaField>]
+  4 title: option<uuid>
+  5 view: [be_block_model::field::Item<be_type_database::database_view::DatabaseView>]
+struct be_type_database::database::DatabaseColor
+  1 red: u8
+  2 green: u8
+  3 blue: u8
+  4 alpha: u8
+struct be_type_database::database::DatabaseRow
+  keeps unknown
+  1 values: map<uuid, be_type_database::database::DatabaseValue>
+  2 links: map<be_type_database::database::RowLink, be_type_database::database::Linked>
+  3 page: option<reference>
+  4 made: option<be_type_database::database::Made>
+enum be_type_database::database::DatabaseValue
+  grows
+  1 String: text
+  2 Number: f64
+  3 Enum: uuid
+  4 Block: reference
+  5 Boolean: bool
+  6 Color: be_type_database::database::DatabaseColor
+  7 Date: i64
+  8 LocalDateTime: i64
+struct be_type_database::database::Linked
+  keeps unknown
+struct be_type_database::database::Made
+  keeps unknown
+  1 at: i64
+  2 by: option<uuid>
+struct be_type_database::database::RowLink
+  1 field: uuid
+  2 target: be_type_database::database::RowRef
+struct be_type_database::database::RowRef
+  1 database: reference
+  2 row: uuid
+enum be_type_database::database_schema::ChoiceColor
+  open
+  1 Gray: () [default]
+  2 Blue: ()
+  3 Teal: ()
+  4 Green: ()
+  5 Yellow: ()
+  6 Orange: ()
+  7 Red: ()
+  8 Pink: ()
+  9 Purple: ()
+enum be_type_database::database_schema::ChoiceIcon
+  open
+  1 None: () [default]
+  2 Backlog: ()
+  3 Todo: ()
+  4 Started: ()
+  5 Review: ()
+  6 Done: ()
+  7 Canceled: ()
+  8 Low: ()
+  9 Medium: ()
+  10 High: ()
+  11 Urgent: ()
+  12 Flag: ()
+  13 Star: ()
+enum be_type_database::database_schema::DatabaseFieldType
+  grows
+  1 String: () [default]
+  2 Number: ()
+  3 Enum: ()
+  4 Block: ()
+  5 Boolean: ()
+  6 Color: ()
+  7 Date: ()
+  8 LocalDateTime: ()
+  9 Relation: ()
+enum be_type_database::database_schema::DatabaseNumberScale
+  grows
+  1 Linear: () [default]
+  2 Logarithmic: ()
+struct be_type_database::database_schema::EnumOption
+  keeps unknown
+  1 name: text
+  2 color: be_type_database::database_schema::ChoiceColor
+  3 icon: be_type_database::database_schema::ChoiceIcon
+  4 closed: bool
+enum be_type_database::database_schema::FieldDefault
+  grows
+  1 Value: be_type_database::database::DatabaseValue
+struct be_type_database::database_schema::SchemaField
+  keeps unknown
+  1 name: text
+  2 field_type: be_type_database::database_schema::DatabaseFieldType
+  3 enum_options: [be_block_model::field::Item<be_type_database::database_schema::EnumOption>]
+  4 minimum: option<f64>
+  5 maximum: option<f64>
+  6 step: option<f64>
+  7 scale: be_type_database::database_schema::DatabaseNumberScale
+  8 block_type: option<uuid>
+  9 links_to: option<reference>
+  10 multiple: bool
+  11 inverse: text
+  12 default: option<be_type_database::database_schema::FieldDefault>
+enum be_type_database::database_view::ColumnRef
+  grows
+  1 Field: uuid
+  2 Inverse: be_type_database::database_view::InverseRef
+struct be_type_database::database_view::ColumnWidth
+  keeps unknown
+  1 column: be_type_database::database_view::ColumnRef
+  2 width: f64
+struct be_type_database::database_view::DatabaseView
+  keeps unknown
+  1 database: option<reference>
+  2 sorts: [be_block_model::field::Item<be_type_database::database_view::DatabaseViewSort>]
+  3 kind: be_type_database::database_view::DatabaseViewKind
+  4 group_by: option<be_type_database::database_view::ColumnRef>
+  5 scatter_x: option<be_type_database::database_view::ColumnRef>
+  6 scatter_y: option<be_type_database::database_view::ColumnRef>
+  7 filters: [be_block_model::field::Item<be_type_database::database_view::ViewFilter>]
+  8 hidden: map<uuid, be_type_database::database_view::ColumnRef>
+  9 widths: map<uuid, be_type_database::database_view::ColumnWidth>
+  10 list_shows_empty_groups: bool
+  11 calendar_start: option<be_type_database::database_view::ColumnRef>
+  12 calendar_end: option<be_type_database::database_view::ColumnRef>
+enum be_type_database::database_view::DatabaseViewKind
+  grows
+  1 Spreadsheet: () [default]
+  2 Kanban: ()
+  3 Scatter: ()
+  4 List: ()
+  5 Calendar: ()
+struct be_type_database::database_view::DatabaseViewSort
+  keeps unknown
+  1 column: option<be_type_database::database_view::ColumnRef>
+  2 direction: be_type_database::database_view::SortDirection
+enum be_type_database::database_view::FilterCondition
+  grows
+  1 IsSet: () [default]
+  2 IsEmpty: ()
+  3 Contains: ()
+  4 AnyOf: ()
+  5 NoneOf: ()
+  6 IsOpen: ()
+  7 IsClosed: ()
+struct be_type_database::database_view::FilterValue
+  keeps unknown
+  1 wanted: option<be_type_database::database_view::Wanted>
+struct be_type_database::database_view::InverseRef
+  1 database: reference
+  2 field: uuid
+enum be_type_database::database_view::SortDirection
+  closed
+  1 Ascending: () [default]
+  2 Descending: ()
+struct be_type_database::database_view::ViewFilter
+  keeps unknown
+  1 column: option<be_type_database::database_view::ColumnRef>
+  2 condition: be_type_database::database_view::FilterCondition
+  3 values: [be_block_model::field::Item<be_type_database::database_view::FilterValue>]
+enum be_type_database::database_view::Wanted
+  grows
+  1 Value: be_type_database::database::DatabaseValue
+  2 Row: be_type_database::database::RowRef
+
+frozen be_type_database::database::DatabaseColor
+  golden 180811a521a531a541a5
+struct be_type_database::database::DatabaseColor
+  1 red: u8
+  2 green: u8
+  3 blue: u8
+  4 alpha: u8
+
+frozen be_type_database::database::DatabaseRow
+  golden 1888191c080119150102030405060708090a0b0c0d0e0f102806170474657874293b0801381835150102030405060708090a0b0c0d0e0f10282216f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff250102030405060708090a0b0c0d0e0f102036f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff481a140000000000000080250102030405060708090a0b0c0d0e0f10
+struct be_type_database::database::DatabaseColor
+  1 red: u8
+  2 green: u8
+  3 blue: u8
+  4 alpha: u8
+struct be_type_database::database::DatabaseRow
+  keeps unknown
+  1 values: map<uuid, be_type_database::database::DatabaseValue>
+  2 links: map<be_type_database::database::RowLink, be_type_database::database::Linked>
+  3 page: option<reference>
+  4 made: option<be_type_database::database::Made>
+enum be_type_database::database::DatabaseValue
+  grows
+  1 String: text
+  2 Number: f64
+  3 Enum: uuid
+  4 Block: reference
+  5 Boolean: bool
+  6 Color: be_type_database::database::DatabaseColor
+  7 Date: i64
+  8 LocalDateTime: i64
+struct be_type_database::database::Linked
+  keeps unknown
+struct be_type_database::database::Made
+  keeps unknown
+  1 at: i64
+  2 by: option<uuid>
+struct be_type_database::database::RowLink
+  1 field: uuid
+  2 target: be_type_database::database::RowRef
+struct be_type_database::database::RowRef
+  1 database: reference
+  2 row: uuid
+
+frozen be_type_database::database::DatabaseValue
+  golden 1806170474657874
+  golden 180924000000000000f8bf
+  golden 1811350102030405060708090a0b0c0d0e0f10
+  golden 181146f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff
+  golden 18025101
+  golden 180a680811a521a531a541a5
+  golden 1809740000000000000080
+  golden 1809840000000000000080
+struct be_type_database::database::DatabaseColor
+  1 red: u8
+  2 green: u8
+  3 blue: u8
+  4 alpha: u8
+enum be_type_database::database::DatabaseValue
+  grows
+  1 String: text
+  2 Number: f64
+  3 Enum: uuid
+  4 Block: reference
+  5 Boolean: bool
+  6 Color: be_type_database::database::DatabaseColor
+  7 Date: i64
+  8 LocalDateTime: i64
+
+frozen be_type_database::database::Linked
+  golden 10
+struct be_type_database::database::Linked
+  keeps unknown
+
+frozen be_type_database::database::Made
+  golden 181a140000000000000080250102030405060708090a0b0c0d0e0f10
+struct be_type_database::database::Made
+  keeps unknown
+  1 at: i64
+  2 by: option<uuid>
+
+frozen be_type_database::database::RowLink
+  golden 1835150102030405060708090a0b0c0d0e0f10282216f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff250102030405060708090a0b0c0d0e0f10
+struct be_type_database::database::RowLink
+  1 field: uuid
+  2 target: be_type_database::database::RowRef
+struct be_type_database::database::RowRef
+  1 database: reference
+  2 row: uuid
+
+frozen be_type_database::database::RowRef
+  golden 182216f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff250102030405060708090a0b0c0d0e0f10
+struct be_type_database::database::RowRef
+  1 database: reference
+  2 row: uuid
+
+frozen be_type_database::database_schema::ChoiceColor
+  golden 180110
+  golden 180120
+  golden 180130
+  golden 180140
+  golden 180150
+  golden 180160
+  golden 180170
+  golden 180180
+  golden 180190
+enum be_type_database::database_schema::ChoiceColor
+  open
+  1 Gray: () [default]
+  2 Blue: ()
+  3 Teal: ()
+  4 Green: ()
+  5 Yellow: ()
+  6 Orange: ()
+  7 Red: ()
+  8 Pink: ()
+  9 Purple: ()
+
+frozen be_type_database::database_schema::ChoiceIcon
+  golden 180110
+  golden 180120
+  golden 180130
+  golden 180140
+  golden 180150
+  golden 180160
+  golden 180170
+  golden 180180
+  golden 180190
+  golden 1801a0
+  golden 1801b0
+  golden 1801c0
+  golden 1801d0
+enum be_type_database::database_schema::ChoiceIcon
+  open
+  1 None: () [default]
+  2 Backlog: ()
+  3 Todo: ()
+  4 Started: ()
+  5 Review: ()
+  6 Done: ()
+  7 Canceled: ()
+  8 Low: ()
+  9 Medium: ()
+  10 High: ()
+  11 Urgent: ()
+  12 Flag: ()
+  13 Star: ()
+
+frozen be_type_database::database_schema::DatabaseFieldType
+  golden 180110
+  golden 180120
+  golden 180130
+  golden 180140
+  golden 180150
+  golden 180160
+  golden 180170
+  golden 180180
+  golden 180190
+enum be_type_database::database_schema::DatabaseFieldType
+  grows
+  1 String: () [default]
+  2 Number: ()
+  3 Enum: ()
+  4 Block: ()
+  5 Boolean: ()
+  6 Color: ()
+  7 Date: ()
+  8 LocalDateTime: ()
+  9 Relation: ()
+
+frozen be_type_database::database_schema::DatabaseNumberScale
+  golden 180110
+  golden 180120
+enum be_type_database::database_schema::DatabaseNumberScale
+  grows
+  1 Linear: () [default]
+  2 Logarithmic: ()
+
+frozen be_type_database::database_schema::EnumOption
+  golden 18081704746578744101
+enum be_type_database::database_schema::ChoiceColor
+  open
+  1 Gray: () [default]
+  2 Blue: ()
+  3 Teal: ()
+  4 Green: ()
+  5 Yellow: ()
+  6 Orange: ()
+  7 Red: ()
+  8 Pink: ()
+  9 Purple: ()
+enum be_type_database::database_schema::ChoiceIcon
+  open
+  1 None: () [default]
+  2 Backlog: ()
+  3 Todo: ()
+  4 Started: ()
+  5 Review: ()
+  6 Done: ()
+  7 Canceled: ()
+  8 Low: ()
+  9 Medium: ()
+  10 High: ()
+  11 Urgent: ()
+  12 Flag: ()
+  13 Star: ()
+struct be_type_database::database_schema::EnumOption
+  keeps unknown
+  1 name: text
+  2 color: be_type_database::database_schema::ChoiceColor
+  3 icon: be_type_database::database_schema::ChoiceIcon
+  4 closed: bool
+
+frozen be_type_database::database_schema::FieldDefault
+  golden 18081806170474657874
+struct be_type_database::database::DatabaseColor
+  1 red: u8
+  2 green: u8
+  3 blue: u8
+  4 alpha: u8
+enum be_type_database::database::DatabaseValue
+  grows
+  1 String: text
+  2 Number: f64
+  3 Enum: uuid
+  4 Block: reference
+  5 Boolean: bool
+  6 Color: be_type_database::database::DatabaseColor
+  7 Date: i64
+  8 LocalDateTime: i64
+enum be_type_database::database_schema::FieldDefault
+  grows
+  1 Value: be_type_database::database::DatabaseValue
+
+frozen be_type_database::database_schema::SchemaField
+  golden 1875170474657874391e08011b150102030405060708090a0b0c0d0e0f102808170474657874410144000000000000f8bf54000000000000f8bf64000000000000f8bf850102030405060708090a0b0c0d0e0f1096f0f1f2f3f4f5f6f7f8f9fafbfcfdfeffa101b70474657874c8081806170474657874
+newtype be_block_model::ObjectId: uuid
+struct be_block_model::field::Item<be_type_database::database_schema::EnumOption>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_database::database_schema::EnumOption
+struct be_type_database::database::DatabaseColor
+  1 red: u8
+  2 green: u8
+  3 blue: u8
+  4 alpha: u8
+enum be_type_database::database::DatabaseValue
+  grows
+  1 String: text
+  2 Number: f64
+  3 Enum: uuid
+  4 Block: reference
+  5 Boolean: bool
+  6 Color: be_type_database::database::DatabaseColor
+  7 Date: i64
+  8 LocalDateTime: i64
+enum be_type_database::database_schema::ChoiceColor
+  open
+  1 Gray: () [default]
+  2 Blue: ()
+  3 Teal: ()
+  4 Green: ()
+  5 Yellow: ()
+  6 Orange: ()
+  7 Red: ()
+  8 Pink: ()
+  9 Purple: ()
+enum be_type_database::database_schema::ChoiceIcon
+  open
+  1 None: () [default]
+  2 Backlog: ()
+  3 Todo: ()
+  4 Started: ()
+  5 Review: ()
+  6 Done: ()
+  7 Canceled: ()
+  8 Low: ()
+  9 Medium: ()
+  10 High: ()
+  11 Urgent: ()
+  12 Flag: ()
+  13 Star: ()
+enum be_type_database::database_schema::DatabaseFieldType
+  grows
+  1 String: () [default]
+  2 Number: ()
+  3 Enum: ()
+  4 Block: ()
+  5 Boolean: ()
+  6 Color: ()
+  7 Date: ()
+  8 LocalDateTime: ()
+  9 Relation: ()
+enum be_type_database::database_schema::DatabaseNumberScale
+  grows
+  1 Linear: () [default]
+  2 Logarithmic: ()
+struct be_type_database::database_schema::EnumOption
+  keeps unknown
+  1 name: text
+  2 color: be_type_database::database_schema::ChoiceColor
+  3 icon: be_type_database::database_schema::ChoiceIcon
+  4 closed: bool
+enum be_type_database::database_schema::FieldDefault
+  grows
+  1 Value: be_type_database::database::DatabaseValue
+struct be_type_database::database_schema::SchemaField
+  keeps unknown
+  1 name: text
+  2 field_type: be_type_database::database_schema::DatabaseFieldType
+  3 enum_options: [be_block_model::field::Item<be_type_database::database_schema::EnumOption>]
+  4 minimum: option<f64>
+  5 maximum: option<f64>
+  6 step: option<f64>
+  7 scale: be_type_database::database_schema::DatabaseNumberScale
+  8 block_type: option<uuid>
+  9 links_to: option<reference>
+  10 multiple: bool
+  11 inverse: text
+  12 default: option<be_type_database::database_schema::FieldDefault>
+
+frozen be_type_database::database_view::ColumnRef
+  golden 1811150102030405060708090a0b0c0d0e0f10
+  golden 1824282216f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff250102030405060708090a0b0c0d0e0f10
+enum be_type_database::database_view::ColumnRef
+  grows
+  1 Field: uuid
+  2 Inverse: be_type_database::database_view::InverseRef
+struct be_type_database::database_view::InverseRef
+  1 database: reference
+  2 field: uuid
+
+frozen be_type_database::database_view::ColumnWidth
+  golden 181c1811150102030405060708090a0b0c0d0e0f1024000000000000f8bf
+enum be_type_database::database_view::ColumnRef
+  grows
+  1 Field: uuid
+  2 Inverse: be_type_database::database_view::InverseRef
+struct be_type_database::database_view::ColumnWidth
+  keeps unknown
+  1 column: be_type_database::database_view::ColumnRef
+  2 width: f64
+struct be_type_database::database_view::InverseRef
+  1 database: reference
+  2 field: uuid
+
+frozen be_type_database::database_view::DatabaseView
+  golden 18fb16f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff2914080111150102030405060708090a0b0c0d0e0f104811150102030405060708090a0b0c0d0e0f105811150102030405060708090a0b0c0d0e0f106811150102030405060708090a0b0c0d0e0f10791408011115dfd58abf6652c8bec9232d8955f813e58927080124150102030405060708090a0b0c0d0e0f102811150102030405060708090a0b0c0d0e0f10993208012f150102030405060708090a0b0c0d0e0f10281c1811150102030405060708090a0b0c0d0e0f1024000000000000f8bfa101b811150102030405060708090a0b0c0d0e0f10c811150102030405060708090a0b0c0d0e0f10
+newtype be_block_model::ObjectId: uuid
+struct be_block_model::field::Item<be_type_database::database_view::DatabaseViewSort>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_database::database_view::DatabaseViewSort
+struct be_block_model::field::Item<be_type_database::database_view::FilterValue>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_database::database_view::FilterValue
+struct be_block_model::field::Item<be_type_database::database_view::ViewFilter>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_database::database_view::ViewFilter
+struct be_type_database::database::DatabaseColor
+  1 red: u8
+  2 green: u8
+  3 blue: u8
+  4 alpha: u8
+enum be_type_database::database::DatabaseValue
+  grows
+  1 String: text
+  2 Number: f64
+  3 Enum: uuid
+  4 Block: reference
+  5 Boolean: bool
+  6 Color: be_type_database::database::DatabaseColor
+  7 Date: i64
+  8 LocalDateTime: i64
+struct be_type_database::database::RowRef
+  1 database: reference
+  2 row: uuid
+enum be_type_database::database_view::ColumnRef
+  grows
+  1 Field: uuid
+  2 Inverse: be_type_database::database_view::InverseRef
+struct be_type_database::database_view::ColumnWidth
+  keeps unknown
+  1 column: be_type_database::database_view::ColumnRef
+  2 width: f64
+struct be_type_database::database_view::DatabaseView
+  keeps unknown
+  1 database: option<reference>
+  2 sorts: [be_block_model::field::Item<be_type_database::database_view::DatabaseViewSort>]
+  3 kind: be_type_database::database_view::DatabaseViewKind
+  4 group_by: option<be_type_database::database_view::ColumnRef>
+  5 scatter_x: option<be_type_database::database_view::ColumnRef>
+  6 scatter_y: option<be_type_database::database_view::ColumnRef>
+  7 filters: [be_block_model::field::Item<be_type_database::database_view::ViewFilter>]
+  8 hidden: map<uuid, be_type_database::database_view::ColumnRef>
+  9 widths: map<uuid, be_type_database::database_view::ColumnWidth>
+  10 list_shows_empty_groups: bool
+  11 calendar_start: option<be_type_database::database_view::ColumnRef>
+  12 calendar_end: option<be_type_database::database_view::ColumnRef>
+enum be_type_database::database_view::DatabaseViewKind
+  grows
+  1 Spreadsheet: () [default]
+  2 Kanban: ()
+  3 Scatter: ()
+  4 List: ()
+  5 Calendar: ()
+struct be_type_database::database_view::DatabaseViewSort
+  keeps unknown
+  1 column: option<be_type_database::database_view::ColumnRef>
+  2 direction: be_type_database::database_view::SortDirection
+enum be_type_database::database_view::FilterCondition
+  grows
+  1 IsSet: () [default]
+  2 IsEmpty: ()
+  3 Contains: ()
+  4 AnyOf: ()
+  5 NoneOf: ()
+  6 IsOpen: ()
+  7 IsClosed: ()
+struct be_type_database::database_view::FilterValue
+  keeps unknown
+  1 wanted: option<be_type_database::database_view::Wanted>
+struct be_type_database::database_view::InverseRef
+  1 database: reference
+  2 field: uuid
+enum be_type_database::database_view::SortDirection
+  closed
+  1 Ascending: () [default]
+  2 Descending: ()
+struct be_type_database::database_view::ViewFilter
+  keeps unknown
+  1 column: option<be_type_database::database_view::ColumnRef>
+  2 condition: be_type_database::database_view::FilterCondition
+  3 values: [be_block_model::field::Item<be_type_database::database_view::FilterValue>]
+enum be_type_database::database_view::Wanted
+  grows
+  1 Value: be_type_database::database::DatabaseValue
+  2 Row: be_type_database::database::RowRef
+
+frozen be_type_database::database_view::DatabaseViewKind
+  golden 180110
+  golden 180120
+  golden 180130
+  golden 180140
+  golden 180150
+enum be_type_database::database_view::DatabaseViewKind
+  grows
+  1 Spreadsheet: () [default]
+  2 Kanban: ()
+  3 Scatter: ()
+  4 List: ()
+  5 Calendar: ()
+
+frozen be_type_database::database_view::DatabaseViewSort
+  golden 18131811150102030405060708090a0b0c0d0e0f10
+enum be_type_database::database_view::ColumnRef
+  grows
+  1 Field: uuid
+  2 Inverse: be_type_database::database_view::InverseRef
+struct be_type_database::database_view::DatabaseViewSort
+  keeps unknown
+  1 column: option<be_type_database::database_view::ColumnRef>
+  2 direction: be_type_database::database_view::SortDirection
+struct be_type_database::database_view::InverseRef
+  1 database: reference
+  2 field: uuid
+enum be_type_database::database_view::SortDirection
+  closed
+  1 Ascending: () [default]
+  2 Descending: ()
+
+frozen be_type_database::database_view::FilterCondition
+  golden 180110
+  golden 180120
+  golden 180130
+  golden 180140
+  golden 180150
+  golden 180160
+  golden 180170
+enum be_type_database::database_view::FilterCondition
+  grows
+  1 IsSet: () [default]
+  2 IsEmpty: ()
+  3 Contains: ()
+  4 AnyOf: ()
+  5 NoneOf: ()
+  6 IsOpen: ()
+  7 IsClosed: ()
+
+frozen be_type_database::database_view::FilterValue
+  golden 180a18081806170474657874
+struct be_type_database::database::DatabaseColor
+  1 red: u8
+  2 green: u8
+  3 blue: u8
+  4 alpha: u8
+enum be_type_database::database::DatabaseValue
+  grows
+  1 String: text
+  2 Number: f64
+  3 Enum: uuid
+  4 Block: reference
+  5 Boolean: bool
+  6 Color: be_type_database::database::DatabaseColor
+  7 Date: i64
+  8 LocalDateTime: i64
+struct be_type_database::database::RowRef
+  1 database: reference
+  2 row: uuid
+struct be_type_database::database_view::FilterValue
+  keeps unknown
+  1 wanted: option<be_type_database::database_view::Wanted>
+enum be_type_database::database_view::Wanted
+  grows
+  1 Value: be_type_database::database::DatabaseValue
+  2 Row: be_type_database::database::RowRef
+
+frozen be_type_database::database_view::InverseRef
+  golden 182216f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff250102030405060708090a0b0c0d0e0f10
+struct be_type_database::database_view::InverseRef
+  1 database: reference
+  2 field: uuid
+
+frozen be_type_database::database_view::SortDirection
+  golden 180110
+  golden 180120
+enum be_type_database::database_view::SortDirection
+  closed
+  1 Ascending: () [default]
+  2 Descending: ()
+
+frozen be_type_database::database_view::ViewFilter
+  golden 18351811150102030405060708090a0b0c0d0e0f10392008011d150102030405060708090a0b0c0d0e0f10280a18081806170474657874
+newtype be_block_model::ObjectId: uuid
+struct be_block_model::field::Item<be_type_database::database_view::FilterValue>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_database::database_view::FilterValue
+struct be_type_database::database::DatabaseColor
+  1 red: u8
+  2 green: u8
+  3 blue: u8
+  4 alpha: u8
+enum be_type_database::database::DatabaseValue
+  grows
+  1 String: text
+  2 Number: f64
+  3 Enum: uuid
+  4 Block: reference
+  5 Boolean: bool
+  6 Color: be_type_database::database::DatabaseColor
+  7 Date: i64
+  8 LocalDateTime: i64
+struct be_type_database::database::RowRef
+  1 database: reference
+  2 row: uuid
+enum be_type_database::database_view::ColumnRef
+  grows
+  1 Field: uuid
+  2 Inverse: be_type_database::database_view::InverseRef
+enum be_type_database::database_view::FilterCondition
+  grows
+  1 IsSet: () [default]
+  2 IsEmpty: ()
+  3 Contains: ()
+  4 AnyOf: ()
+  5 NoneOf: ()
+  6 IsOpen: ()
+  7 IsClosed: ()
+struct be_type_database::database_view::FilterValue
+  keeps unknown
+  1 wanted: option<be_type_database::database_view::Wanted>
+struct be_type_database::database_view::InverseRef
+  1 database: reference
+  2 field: uuid
+struct be_type_database::database_view::ViewFilter
+  keeps unknown
+  1 column: option<be_type_database::database_view::ColumnRef>
+  2 condition: be_type_database::database_view::FilterCondition
+  3 values: [be_block_model::field::Item<be_type_database::database_view::FilterValue>]
+enum be_type_database::database_view::Wanted
+  grows
+  1 Value: be_type_database::database::DatabaseValue
+  2 Row: be_type_database::database::RowRef
+
+frozen be_type_database::database_view::Wanted
+  golden 18081806170474657874
+  golden 1824282216f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff250102030405060708090a0b0c0d0e0f10
+struct be_type_database::database::DatabaseColor
+  1 red: u8
+  2 green: u8
+  3 blue: u8
+  4 alpha: u8
+enum be_type_database::database::DatabaseValue
+  grows
+  1 String: text
+  2 Number: f64
+  3 Enum: uuid
+  4 Block: reference
+  5 Boolean: bool
+  6 Color: be_type_database::database::DatabaseColor
+  7 Date: i64
+  8 LocalDateTime: i64
+struct be_type_database::database::RowRef
+  1 database: reference
+  2 row: uuid
+enum be_type_database::database_view::Wanted
+  grows
+  1 Value: be_type_database::database::DatabaseValue
+  2 Row: be_type_database::database::RowRef

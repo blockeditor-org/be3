@@ -18,6 +18,7 @@ use be_server::{
     ServerConfig,
     backup::{self, BackupKey, Directory},
 };
+use be_type_database::{DatabaseContent, DatabaseViewContent};
 use be_type_image::{ImageContent, ImageHeader};
 use be_type_text::{TextBlock, TextContent, TextIndentation, TextLanguage};
 use be_type_workspace::{FileContent, FileHeader, FolderContent, WorkspaceContent};
@@ -27,6 +28,7 @@ use uuid::Uuid;
 use crate::{
     scene,
     snapshots::{Snapshot, Usage},
+    tables,
 };
 
 const CLIENT: u64 = 0x6672_6f7a_656e;
@@ -276,6 +278,38 @@ async fn fill_workspace(
         .published()
         .ok_or("a save was rejected")?;
     Ok(())
+}
+
+/// Makes the tables (`tables.rs`) in `within`, one with a cell that names `linked`, and the views of
+/// it: all of them, in the order the folder is to hold them.
+pub(crate) async fn write_tables(
+    peer: &Peer<MemoryStore>,
+    within: Uuid,
+    linked: Uuid,
+) -> Result<Vec<Uuid>, String> {
+    let parent = BlockParent::Block(within);
+    let people = peer.create::<DatabaseContent>(parent).await.map_err(text)?;
+    let tasks = peer.create::<DatabaseContent>(parent).await.map_err(text)?;
+    let named = tables::Named {
+        people,
+        tasks,
+        page: text_block(peer, tasks, tables::PAGE).await?,
+        text: linked,
+    };
+    let contents = [
+        (people, DatabaseContent::new(&tables::people(named))),
+        (tasks, tables::saved_tasks(named)),
+    ];
+    for (table, content) in contents {
+        let saved = peer.save(table, &content, None).await.map_err(text)?;
+        saved.published().ok_or("a save was rejected")?;
+    }
+    let mut made = vec![people, tasks];
+    for kind in tables::VIEWS {
+        let content = DatabaseViewContent::new(&tables::view(kind, named));
+        made.push(blob(peer, within, &content).await?);
+    }
+    Ok(made)
 }
 
 /// Leaves in `device` what a device of `owner`'s keeps that wrote a note in `team` and, once it had no
@@ -973,6 +1007,10 @@ async fn write_scene(
         )
         .await
         .map_err(text)?;
+    let (root, name) = (BlockParent::Root, tables::TABLES);
+    let tables = folder(&owner, root, name, FolderContent::CONTENT_TYPE, None).await?;
+    let children = Box::pin(write_tables(&owner, tables, shopping)).await?;
+    fill(&owner, tables, &children).await?;
     let held = storage(&owner).await?;
     let size = |block: Uuid| {
         let owner = &owner;
@@ -1032,6 +1070,7 @@ async fn write_scene(
         recipes: kept(recipes),
         party: kept(party),
         share_code: kept(share_code),
+        tables: Some(kept(tables)),
         usage,
     })
 }
