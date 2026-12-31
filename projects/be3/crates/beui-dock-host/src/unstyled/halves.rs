@@ -482,12 +482,19 @@ impl DockCardCarry {
     pub(super) fn new(dock: State, entry: Memo<Entry>) -> Self {
         Self { dock, entry }
     }
+
+    /// Whether it is carried.
+    pub(crate) fn carried(&self) -> Memo<bool> {
+        let (dock, entry) = (self.dock, self.entry);
+        create_memo(move || dock.carries(DockDragged::Entry(entry.get())))
+    }
 }
 
 /// A card of the switcher, `carry`'s document lifted by holding it, or by a mouse's drag. The
 /// switcher closes meanwhile (`State::leave_to_carry`), and stays built until it is let go.
 #[component]
 pub(crate) fn DockCarriedCard(carry: DockCardCarry, children: NodeId) -> NodeId {
+    let carried = carry.carried();
     let DockCardCarry { dock, entry } = carry;
     let preview = dock.preview;
     let drag = Func::new(move |_: PointerPress| {
@@ -502,7 +509,6 @@ pub(crate) fn DockCarriedCard(carry: DockCardCarry, children: NodeId) -> NodeId 
     });
     let source = DragSource::new(drag).lifts_on_long_press(true).build();
     if let Some(presence) = use_overlay_presence() {
-        let carried = create_memo(move || dock.carries(DockDragged::Entry(entry.get())));
         presence.linger_while(carried, source.node());
     }
     view! {

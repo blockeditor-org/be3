@@ -157,7 +157,7 @@ impl Theme {
         knob: Color32::from_rgb(226, 232, 244),
         on_panel: Color32::from_rgba_unmultiplied(255, 255, 255, 20),
         on_panel_hover: Color32::from_rgba_unmultiplied(255, 255, 255, 40),
-        on_panel_pressed: Color32::from_rgba_unmultiplied(255, 255, 255, 40),
+        on_panel_pressed: Color32::from_rgba_unmultiplied(255, 255, 255, 30),
         on_panel_track: Color32::from_rgba_unmultiplied(255, 255, 255, 51),
         on_panel_track_hover: Color32::from_rgba_unmultiplied(255, 255, 255, 66),
         lined: false,
@@ -218,7 +218,7 @@ impl Theme {
         knob: Color32::from_rgb(226, 232, 244),
         on_panel: Color32::from_rgba_unmultiplied(255, 255, 255, 20),
         on_panel_hover: Color32::from_rgba_unmultiplied(255, 255, 255, 40),
-        on_panel_pressed: Color32::from_rgba_unmultiplied(255, 255, 255, 40),
+        on_panel_pressed: Color32::from_rgba_unmultiplied(255, 255, 255, 30),
         on_panel_track: Color32::from_rgba_unmultiplied(255, 255, 255, 51),
         on_panel_track_hover: Color32::from_rgba_unmultiplied(255, 255, 255, 66),
         lined: false,
@@ -279,7 +279,7 @@ impl Theme {
         knob: Color32::WHITE,
         on_panel: Color32::from_rgba_unmultiplied(16, 24, 40, 20),
         on_panel_hover: Color32::from_rgba_unmultiplied(16, 24, 40, 25),
-        on_panel_pressed: Color32::from_rgba_unmultiplied(16, 24, 40, 25),
+        on_panel_pressed: Color32::from_rgba_unmultiplied(16, 24, 40, 12),
         on_panel_track: Color32::from_rgba_unmultiplied(16, 24, 40, 51),
         on_panel_track_hover: Color32::from_rgba_unmultiplied(16, 24, 40, 66),
         lined: false,
@@ -364,6 +364,35 @@ impl Theme {
         match kind {
             ThemeKind::EPaper => Some(Self::PICKED_ON_PAPER),
             ThemeKind::Dark | ThemeKind::OledDark | ThemeKind::Light => None,
+        }
+    }
+
+    /// How opaque the fill of a control on a panel, of one pointed at and of one pressed are where
+    /// they lie on a control's fill. Both together are no more than what is written there is `held`
+    /// for: on one that is pointed at there is no room for another.
+    fn on_fill(&self) -> Self {
+        match self.kind {
+            ThemeKind::Dark | ThemeKind::OledDark => self.controls_at([10, 21, 15]),
+            ThemeKind::Light => self.controls_at([11, 17, 6]),
+            ThemeKind::EPaper => *self,
+        }
+    }
+
+    fn on_hover(&self) -> Self {
+        match self.kind {
+            ThemeKind::EPaper => *self,
+            _ => self.controls_at([0; 3]),
+        }
+    }
+
+    fn controls_at(&self, [rest, hover, pressed]: [u8; 3]) -> Self {
+        let [red, green, blue, _] = self.on_panel.to_array();
+        let at = |alpha| Color32::from_rgba_unmultiplied(red, green, blue, alpha);
+        Self {
+            on_panel: at(rest),
+            on_panel_hover: at(hover),
+            on_panel_pressed: at(pressed),
+            ..*self
         }
     }
 
@@ -497,8 +526,10 @@ const PICKED_ON_PAPER_SYNTAX: SyntaxColors = SyntaxColors {
     ..SyntaxColors::uniform(Color::WHITE)
 };
 
-// What lies on something chosen or pressed is drawn in it.
-beui_view::types::color_palette!(pub(crate) PICKED);
+// What lies on something chosen or pressed is drawn in `PICKED`, and on a panel what lies on a
+// control's fill, which is seen through, in `ON_FILL`, or `ON_HOVER` while it is pointed at or
+// pressed.
+beui_view::types::color_palette!(pub(crate) PICKED, pub(crate) ON_FILL, pub(crate) ON_HOVER);
 
 macro_rules! color_roles {
     (roles: [$($role:ident),* $(,)?], outlines: [$($outline:ident),* $(,)?], syntax: [$($syntax:ident),* $(,)?] $(,)?) => {
@@ -619,6 +650,26 @@ impl Vars {
                 }
             }),
         );
+        for (palette, on) in [
+            (ON_FILL, Theme::on_fill as fn(&Theme) -> Theme),
+            (ON_HOVER, Theme::on_hover),
+        ] {
+            define_palette(
+                palette,
+                create_memo(move || {
+                    let (light, dark) = themes.get();
+                    let (light, dark) = (on(&light), on(&dark));
+                    let color = |var: ColorVar, of: fn(&Theme) -> Color32| {
+                        (self.of(var), SchemeColors::new(of(&light), of(&dark)))
+                    };
+                    ColorDefinitions::from_iter([
+                        color(role_vars::on_panel, |theme| theme.on_panel),
+                        color(role_vars::on_panel_hover, |theme| theme.on_panel_hover),
+                        color(role_vars::on_panel_pressed, |theme| theme.on_panel_pressed),
+                    ])
+                }),
+            );
+        }
     }
 }
 
