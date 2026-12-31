@@ -108,6 +108,8 @@ fn asked<T: for<'any> Decode<'any>>(
         kind: OpKind::Awaited,
     };
     let mut frames = vec![start.frame(&Carried::of(&()))];
+    // The instances it asked in turn, and whether each was heard to answer.
+    let mut heard = Vec::new();
     for _ in 0..ROUNDS {
         for frame in guest.replay.ask(std::mem::take(&mut frames))? {
             if let (FrameHead::Complete { op: ASKED, error }, answer) =
@@ -135,9 +137,15 @@ fn asked<T: for<'any> Decode<'any>>(
                 });
             let answers: Vec<Vec<u8>> = asked.collect();
             if !answers.is_empty() {
-                frames.extend(guest.instances.says(instance, Frames(answers)));
+                let told = guest.instances.says(instance, Frames(answers));
+                heard.push((instance, told.is_some()));
+                frames.extend(told);
             }
         }
     }
-    Err(format!("it did not answer {}", asks.name))
+    Err(format!(
+        "it did not answer {}, having asked {heard:?} (each instance, and whether it listened for \
+         its answer)",
+        asks.name
+    ))
 }
