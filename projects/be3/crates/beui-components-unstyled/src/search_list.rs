@@ -34,7 +34,7 @@ struct SearchListRoot<K: 'static> {
     quiet: Stored<RefCell<Option<K>>>,
     /// The row highlighted for being the first, until the person highlights one.
     first: Stored<RefCell<Option<K>>>,
-    /// Whether the person moved the highlight since they last typed.
+    /// Whether the keys moved the highlight since something was last typed.
     moved: StoredCell<bool>,
     highlight: Selector<Option<K>>,
     on_select: Callback<K>,
@@ -88,7 +88,6 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
     /// Highlights the row the person went to, which stays so as other rows come.
     fn highlight_theirs(&self, key: K) {
         *self.first.value().borrow_mut() = None;
-        self.moved.set(true);
         self.highlight_quietly(Some(key));
     }
 
@@ -111,7 +110,7 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
     /// The field's arrow and page keys, which move the highlight through the rows as they are laid
     /// out (`RovingLayout::Wrapped`), from the first enabled one when nothing is highlighted. With
     /// Shift, or no row to go to, they are the field's own, and so are Left and Right where the
-    /// highlighted row is not one of a grid, or once something is typed until the person moves
+    /// highlighted row is not one of a grid, or once something is typed until the other keys move
     /// the highlight.
     fn navigate(&self, press: KeyPress) -> bool {
         let modifiers = press.modifiers;
@@ -145,6 +144,7 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
             }
             None => choosable.first().cloned(),
         };
+        self.moved.set(true);
         if let Some(key) = to {
             self.highlight_theirs(key.clone());
             self.reveal(&key);
@@ -161,7 +161,7 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
 /// Up, Down, Page Up and Page Down move the highlight, Left and Right too among rows laid out
 /// beside each other, and Enter chooses the highlighted row. The pointer moves the same highlight as
 /// it moves, and leaves it where it was. Once something is typed Left and Right move the caret,
-/// until the highlight is moved again.
+/// until Up or Down moves the highlight again.
 #[component]
 pub fn SearchList<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<SearchListApi<K>>,

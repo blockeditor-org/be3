@@ -43,6 +43,7 @@ pub fn ActionRow(
     );
     let detail = detail.memo();
     let children = children.map(Build::call);
+    let disabled = disabled.memo();
     view! {
         <unstyled::Button
             label
@@ -52,10 +53,10 @@ pub fn ActionRow(
             on_click={on_click}
         >|handle: unstyled::ButtonHandle|
             <RowFace
-                hovered={handle.hovered}
+                hovered={move || handle.hovered.get() && !disabled.get()}
                 active={handle.active}
                 focused={handle.focused}
-                disabled={handle.disabled}
+                disabled
                 danger
                 size={RowSize::here()}
                 label={handle.label}

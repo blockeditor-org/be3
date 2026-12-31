@@ -42,16 +42,23 @@ fn left_and_right_cross_a_search_lists_grid_until_something_is_typed() {
     assert_eq!(query.get_untracked(), "xa", "Left moved the caret");
     harness.key(Key::Backspace, Modifiers::NONE);
     harness.settle();
-
-    assert_eq!(press(&mut harness, Key::ArrowDown), "ad");
+    let over = harness.center(list.get().row(&"ac".to_owned()).unwrap());
+    harness.frame(vec![Input::PointerMoved(over)]);
     assert_eq!(
-        press(&mut harness, Key::ArrowRight),
-        "ae",
+        press(&mut harness, Key::ArrowLeft),
+        "ac",
+        "the pointer leaves them to the caret"
+    );
+
+    assert_eq!(press(&mut harness, Key::ArrowDown), "ae");
+    assert_eq!(
+        press(&mut harness, Key::ArrowLeft),
+        "ad",
         "now it goes across"
     );
     assert_eq!(
-        press(&mut harness, Key::ArrowRight),
-        "ae",
+        press(&mut harness, Key::ArrowLeft),
+        "ad",
         "to its row's end"
     );
     harness.type_text("b");
