@@ -236,10 +236,6 @@ struct Deck
 struct Drawing
   1 pixels
 
-struct Drawn
-  1 pixels
-  2 title
-
 newtype Edit
 
 struct EditedLinks
