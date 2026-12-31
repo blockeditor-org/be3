@@ -1,6 +1,6 @@
 use super::*;
 
-/// Runs `SWITCH` in a directory of its own, where the machine's configuration is what `profile`
+/// Runs `switching` in a directory of its own, where the machine's configuration is what `profile`
 /// links to. Says whether it worked, and the configuration that runs then.
 fn switched(name: &str, nixos_rebuild: &str) -> (bool, String) {
     let root = std::env::temp_dir().join(format!("be-switch-{}-{name}", std::process::id()));
@@ -25,7 +25,7 @@ fn switched(name: &str, nixos_rebuild: &str) -> (bool, String) {
     }
     let path = format!("{}:{}", programs.display(), std::env::var("PATH").unwrap());
     let status = Command::new("sh")
-        .args(["-c", SWITCH])
+        .args(["-c", &switching("api")])
         .current_dir(&root)
         .env("PATH", path)
         .status()

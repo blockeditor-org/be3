@@ -282,7 +282,7 @@ in
 
   # The build helper (projects/be3/guides/build_helper.md) does its actions on the worker as every client does, so it needs
   # little here but disk: its checkout, buck-out and one signed APK, and it refuses to build when the disk is nearly full.
-  # Between builds it waits for a request and nothing of buck2 runs. A person puts the two keys it cannot make there;
+  # Between builds it waits for a request and nothing of buck2 runs. The Deploy workflow puts the two keys it cannot make there;
   # until then it does not start. A build runs a branch's own code as this user, who can read both.
   users.users.build-helper = {
     isSystemUser = true;
