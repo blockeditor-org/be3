@@ -8,9 +8,10 @@ fn fit_all_without_frames_zooms_to_everything() {
     second.id = Uuid::from_u128(2);
     second.center_at(CanvasPoint::new(3400.0, -1800.0));
     let mut editor = editor(&[first, second]);
-    let canvas = editor.rect_of("infinite-canvas.canvas");
+    let canvas = clear(&editor);
 
     editor.click("editor.zoom_fit");
+    editor.settle();
 
     let shown = editor
         .rect_of(&format!("infinite-canvas.entity.{}", Uuid::from_u128(1)))

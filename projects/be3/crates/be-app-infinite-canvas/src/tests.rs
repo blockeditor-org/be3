@@ -8,7 +8,9 @@ use be_sdk_beui::be_block::{
 use be_sdk_beui::be_block_content::BlockContent as _;
 use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::be_block_content::presence::PresenceKind;
-use be_sdk_beui::beui::Vec2;
+use be_sdk_beui::beui::canvas::{Camera, PanZoomView};
+use be_sdk_beui::beui::reactive::Get;
+use be_sdk_beui::beui::{Pos2, Rect, Vec2};
 use be_sdk_beui::{BlockInfo, BlockParent};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -37,9 +39,6 @@ mod a_block_picker_opened_at_a_point_of_the_canvas_moves_with_it;
 mod a_canvas_copy_names_its_blocks_only_in_refs;
 mod a_canvas_hides_its_tools_while_a_child_holds_its_chrome;
 mod a_canvas_paste_refuses_refs_that_do_not_match_its_blocks;
-mod a_canvas_placed_in_another_block_shows_the_whole_of_its_drawing;
-mod a_canvas_placed_to_work_in_before_it_loads_shows_the_whole_of_its_drawing_once_it_has;
-mod a_canvas_worked_in_where_it_is_placed_follows_its_first_frame;
 mod a_card_dragged_out_of_a_canvas_is_its_block_elsewhere;
 mod a_card_is_selected_as_any_thing_and_opens_its_block;
 mod a_card_on_the_canvas_points_its_dialogs_at_itself;
@@ -167,7 +166,7 @@ mod a_text_tapped_in_starts_at_the_tap;
 mod a_tools_badge_follows_a_hovering_mouse_and_not_a_pen;
 mod a_turned_text_area_is_cut_off_at_its_box;
 mod a_typed_transform_value_is_one_edit;
-mod a_view_the_host_sets_is_not_fitted_back;
+mod a_view_moved_to_stays_as_the_window_is_resized;
 mod a_zoom_out_over_a_few_shapes_and_back_builds_nothing_again;
 mod an_arrow_drawn_between_two_shapes_follows_them_when_they_move;
 mod an_artifact_made_again_writes_only_its_content_until_it_is_unlinked;
@@ -508,7 +507,7 @@ fn open_sized(
         Some(size) => test.with_size(size).on_phone(),
         None => test,
     };
-    let mut harness = test.in_viewport();
+    let mut harness = test;
     for info in known {
         harness.store().add_block(info.clone());
     }
@@ -516,6 +515,41 @@ fn open_sized(
     harness.store().keep_history::<CanvasContent>(None);
     harness.run();
     harness
+}
+
+fn camera(editor: &BeuiTest<CanvasRoot>) -> Camera {
+    let document = editor.document();
+    let stage = document.find_test_id("infinite-canvas.stage");
+    document.api::<Camera>(stage.expect("the canvas has a stage"))
+}
+
+/// Has the canvas's origin show at `middle` of the window, at `scale`.
+fn look(editor: &mut BeuiTest<CanvasRoot>, middle: Pos2, scale: f32) {
+    let stage = editor.rect_of("infinite-canvas.canvas");
+    let center = Pos2::ZERO + (stage.center() - middle) / scale;
+    camera(editor).keep(Some(PanZoomView::new(center, scale)));
+}
+
+/// Zooms the canvas by `factor`, what shows at `at` of the window staying there.
+fn zoom_at(editor: &mut BeuiTest<CanvasRoot>, at: Pos2, factor: f32) {
+    let camera = camera(editor);
+    let view = camera.view().get_untracked();
+    let view = view.expect("the canvas has a camera");
+    let stage = editor.rect_of("infinite-canvas.canvas");
+    let origin = stage.min + view.origin.to_vec2();
+    look(editor, at + (origin - at) * factor, view.scale * factor);
+    editor.run();
+}
+
+/// What of the canvas shows clear of the bars over it.
+fn clear(editor: &BeuiTest<CanvasRoot>) -> Rect {
+    let (camera, stage) = (camera(editor), editor.rect_of("infinite-canvas.canvas"));
+    let view = camera
+        .view()
+        .get_untracked()
+        .expect("the canvas has a camera");
+    let clear = view.rect_to_screen(camera.clear().get_untracked());
+    clear.translate(stage.min.to_vec2())
 }
 
 fn editor(entities: &[CanvasEntity]) -> BeuiTest<CanvasRoot> {
@@ -752,7 +786,7 @@ fn raster_canvas(entities: &[CanvasEntity]) -> Canvas {
 fn raster_editor(entities: &[CanvasEntity]) -> BeuiTest<CanvasRoot> {
     let mut editor = open(&raster_canvas(entities), false, &[]);
     let center = editor.rect_of("infinite-canvas.canvas").center();
-    editor.zoom_view(center, RASTER_ZOOM);
+    zoom_at(&mut editor, center, RASTER_ZOOM);
     editor
 }
 
@@ -816,7 +850,6 @@ fn rasters(editor: &BeuiTest<CanvasRoot>) -> Vec<CanvasEntity> {
 }
 
 fn pressed(editor: &BeuiTest<CanvasRoot>, test_id: &str) -> bool {
-    use be_sdk_beui::beui::reactive::Get;
     use be_sdk_beui::beui::styled::ToggleApi;
     let node = editor
         .document()

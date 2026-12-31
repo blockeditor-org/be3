@@ -574,7 +574,10 @@ impl CanvasState {
             Key::ArrowDown => Some((0.0, 1.0)),
             _ => None,
         };
-        if let Some((x, y)) = nudge {
+        let selected = !self
+            .selection
+            .with_untracked(|selection| selection.is_empty());
+        if let Some((x, y)) = nudge.filter(|_| selected) {
             let before = self.selected_unlocked();
             let amount = match modifiers.shift {
                 true => 10.0,
@@ -599,7 +602,7 @@ impl CanvasState {
             self.open_selected();
             return true;
         }
-        self.delete_key(press)
+        self.delete_key(press) || self.camera.is_some_and(|camera| camera.key(press))
     }
 
     /// Whether `press` deletes what is selected, which it then does: on the canvas and in the layers.

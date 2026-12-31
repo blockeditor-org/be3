@@ -1,6 +1,5 @@
 use super::*;
 use be_sdk_beui::be_block_content::be_block_model::RichText;
-use be_sdk_beui::beui::Rect;
 use be_type_infinite_canvas::{
     CanvasTextAlign, CanvasTextStyle, CanvasTextVerticalAlign, CanvasTextWeight,
 };
@@ -115,11 +114,8 @@ fn a_text_nobody_writes_in_is_painted_as_its_text_area_draws_it() {
     ));
     middle.text = "In the middle of it".into();
     let mut near = editor(&[low.clone(), middle.clone()]);
-    let band = near.content_rect().expect("the canvas reports its stage");
-    near.set_view(
-        Rect::from_center_size(band.center(), band.size() * 4.0),
-        4.0,
-    );
+    let middle_of = near.rect_of("infinite-canvas.canvas").center();
+    look(&mut near, middle_of, 4.0);
     near.settle();
     assert_eq!(near.label("editor.zoom"), "400%");
     let painted = drawn_words(&near);

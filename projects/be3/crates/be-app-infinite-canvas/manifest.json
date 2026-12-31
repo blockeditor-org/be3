@@ -14,9 +14,6 @@
         }
       },
       "interaction": "Live",
-      "capabilities": {
-        "pan_and_zoom": true
-      },
       "views": [
         "Main",
         "Preview",

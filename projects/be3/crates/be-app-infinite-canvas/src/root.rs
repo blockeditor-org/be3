@@ -1,4 +1,3 @@
-use be_sdk_beui::Fit;
 use be_type_infinite_canvas::{Canvas, CanvasContent};
 
 use be_sdk_beui::Loaded;
@@ -106,7 +105,6 @@ fn CanvasEditor(editor: Editor) -> NodeId {
 
     let content = NodeRef::new();
     editor.frame(&content);
-    editor.keep_fitted(|| Some(Fit::Centre));
     let chrome = editor.chrome_shown().signal();
     let scope = NodeRef::new();
     action_scope(&scope);
@@ -200,7 +198,6 @@ fn CanvasPresented(editor: Editor) -> NodeId {
     report_intrinsic_size(editor, state);
     let content = NodeRef::new();
     editor.frame(&content);
-    editor.keep_fitted(|| Some(Fit::Centre));
     provide_context(canvas_actions(state));
     view! {
         <CanvasStage @node_ref=&content state={state} />

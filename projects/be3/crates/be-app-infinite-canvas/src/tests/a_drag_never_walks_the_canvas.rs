@@ -57,8 +57,7 @@ fn a_drag_never_walks_the_canvas() {
                 </Loaded>
             </Root>
         }
-    })
-    .in_viewport();
+    });
     editor.hold(
         None,
         CanvasContent::new(&Canvas::with_entities(shapes.clone())),
