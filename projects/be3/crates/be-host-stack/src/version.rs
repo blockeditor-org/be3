@@ -339,10 +339,8 @@ enum FailureKind {
 impl Failure {
     pub(crate) fn client(error: ClientError) -> Self {
         let kind = match &error {
-            ClientError::Disconnected(_)
-            | ClientError::Gateway { .. }
-            | ClientError::TimedOut(_)
-            | ClientError::Unanswered
+            error if error.is_unreachable() => FailureKind::Transient,
+            ClientError::Unanswered
             | ClientError::Contended
             | ClientError::Refused(ErrorCode::Storage | ErrorCode::SlowDown, _) => {
                 FailureKind::Transient

@@ -1220,7 +1220,7 @@ async fn carry(
     }
 }
 
-pub(crate) fn answered(ping: &mut be_wasm_ops::net::Pending<()>) -> bool {
+fn answered(ping: &mut be_wasm_ops::net::Pending<()>) -> bool {
     let mut context = Context::from_waker(std::task::Waker::noop());
     Pin::new(ping).poll(&mut context).is_ready()
 }

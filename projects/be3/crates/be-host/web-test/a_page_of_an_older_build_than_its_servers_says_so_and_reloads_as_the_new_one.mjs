@@ -44,10 +44,20 @@ export default async function (test) {
     await drive("wait", reload);
 
     await test.context.unroute("**/build-info.json", older);
+    // Typed just before, which it saves first: the browser has nothing to ask about.
+    await press("#text.surface");
+    await drive("key", "ctrl+End");
+    await drive("type", " and wine");
+    const asked = [];
+    test.page.on("dialog", async (dialog) => {
+        asked.push(dialog.type());
+        await dialog.accept();
+    });
     const loaded = test.page.waitForEvent("load");
     // The page may go before it answers.
     await Promise.all([loaded, test.drive("click", reload).catch(() => {})]);
     await test.until(() => test.drive("synced").then(() => true, () => false), "the page to sync once it is of the server's build");
     await drive("wait", "not", reload);
-    await drive("wait", "Soup and bread");
+    await drive("wait", "Soup and bread and wine");
+    if (asked.length > 0) throw new Error("the browser asked about what was typed");
 }

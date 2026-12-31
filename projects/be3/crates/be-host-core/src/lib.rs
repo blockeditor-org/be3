@@ -13,6 +13,7 @@ use be_host_stack::accounts::{self, AccountError, Session};
 use be_host_stack::accounts::{AccountStore, Request, SavedAccount, ServerLocation, SigningIn};
 use be_host_stack::invite_link::InviteLink;
 use be_host_stack::keys;
+use be_wasm_stack_api::ServerError;
 use uuid::Uuid;
 
 pub mod contacts;
@@ -116,7 +117,7 @@ pub struct StackState {
     pub organizations_cached: bool,
     pub pending_organization_request: Option<host::Mailbox>,
     pub organization_created: u64,
-    pub organization_error: Option<String>,
+    pub organization_error: Option<ServerError>,
 
     pub reauth: Option<ReauthState>,
     /// How many of the gateway's refusals of the block stack that runs the person answered
@@ -482,7 +483,10 @@ impl StackState {
                     self.switch_account(saved);
                 }
             }
-            Err(error) => self.book.sign_in_ended(&self.store, Some(error)),
+            Err(error) => {
+                let error = error.of(&request.url);
+                self.book.sign_in_ended(&self.store, Some(error));
+            }
         }
     }
 
@@ -533,7 +537,7 @@ impl StackState {
     }
 
     /// Takes in what the server `request` asked answered the account to sign in to again.
-    fn finish_reauth_request(&mut self, result: Result<Session, String>, request: &Request) {
+    fn finish_reauth_request(&mut self, result: Result<Session, AccountError>, request: &Request) {
         let Some(mut reauth) = self.reauth.take() else {
             return;
         };
@@ -573,7 +577,7 @@ impl StackState {
             }
             Err(error) => {
                 self.book.sign_in_ended(&self.store, None);
-                reauth.error = Some(error);
+                reauth.error = Some(error.message);
                 self.reauth = Some(reauth);
             }
         }
@@ -723,18 +727,14 @@ impl StackState {
                         keys,
                         (url, account),
                     )),
-                    _ => Err(AccountError {
-                        message: "A local account has no server to do that with.".to_owned(),
-                        invalid_token: false,
-                        gateway: false,
-                    }),
+                    _ => Err(AccountError::said(
+                        "A local account has no server to do that with.",
+                    )),
                 };
             }
             let me = || {
-                me.clone().ok_or_else(|| AccountError {
-                    message: "Unlock this account with its recovery phrase first.".to_owned(),
-                    invalid_token: false,
-                    gateway: false,
+                me.clone().ok_or_else(|| {
+                    AccountError::said("Unlock this account with its recovery phrase first.")
                 })
             };
             match operation {
@@ -777,19 +777,11 @@ impl StackState {
                 OrganizationOperation::ListAgents => be_host_stack::calls::agents()
                     .await
                     .map(|agents| OrganizationResult::Agents(Some(agents), None))
-                    .map_err(|message| AccountError {
-                        message,
-                        invalid_token: false,
-                        gateway: false,
-                    }),
+                    .map_err(AccountError::said),
                 OrganizationOperation::CreateAgent(name) => {
                     let created = be_host_stack::calls::create_agent(name, None)
                         .await
-                        .map_err(|message| AccountError {
-                            message,
-                            invalid_token: false,
-                            gateway: false,
-                        })?;
+                        .map_err(AccountError::said)?;
                     let agents = be_host_stack::calls::agents().await.ok();
                     Ok(OrganizationResult::Agents(agents, Some(created)))
                 }
@@ -797,11 +789,7 @@ impl StackState {
                     be_host_stack::calls::remove_agent(account)
                         .await
                         .map(|agents| OrganizationResult::Agents(Some(agents), None))
-                        .map_err(|message| AccountError {
-                            message,
-                            invalid_token: false,
-                            gateway: false,
-                        })
+                        .map_err(AccountError::said)
                 }
             }
         };
@@ -826,8 +814,8 @@ impl StackState {
                 if error.gateway && !self.gateway_aside {
                     self.begin_reauth(true);
                 }
-                if error.message == be_wasm_stack_api::OTHER_BUILD {
-                    self.organization_error = Some(error.message);
+                if error.other_build {
+                    self.organization_error = Some(error.of(&self.server_url));
                 }
                 if self.organization.is_some() || self.joining.is_some() {
                     return;
@@ -856,7 +844,7 @@ impl StackState {
                 };
                 self.keys.loaded(keys, held);
                 if let Some(lost) = self.keys.lost() {
-                    self.organization_error = Some(lost.into());
+                    self.organization_error = Some(ServerError::said(lost));
                     return;
                 }
                 if self.keys.needs_recovery() {
@@ -952,7 +940,7 @@ impl StackState {
                 if error.gateway && !self.gateway_aside {
                     self.begin_reauth(true);
                 } else {
-                    self.organization_error = Some(error.message);
+                    self.organization_error = Some(error.of(&self.server_url));
                 }
             }
         }
@@ -977,10 +965,10 @@ impl StackState {
             .link
             .is_for(&accounts::server_address(&self.server_url))
         {
-            self.organization_error = Some(format!(
+            self.organization_error = Some(ServerError::said(format!(
                 "This invite link is for {}. Switch to an account on that server to join.",
                 joining.link.server.clone().unwrap_or_default()
-            ));
+            )));
             self.joining = None;
             return;
         }
@@ -1006,8 +994,10 @@ impl StackState {
                 }
             }
             Err(error) => {
-                self.joining = None;
-                self.organization_error = Some(error.message);
+                let joining = self.joining.take();
+                let server = joining.and_then(|joining| joining.link.server);
+                let server = server.as_ref().unwrap_or(&self.server_url);
+                self.organization_error = Some(error.of(server));
             }
         }
     }
@@ -1031,10 +1021,9 @@ impl StackState {
 
     pub fn open_invite(&mut self, text: &str) {
         let Some(link) = InviteLink::parse(text) else {
-            self.organization_error = Some(
-                "That is not an invite link. Copy the whole link from the person who invited you."
-                    .to_owned(),
-            );
+            self.organization_error = Some(ServerError::said(
+                "That is not an invite link. Copy the whole link from the person who invited you.",
+            ));
             return;
         };
         self.organization_error = None;
@@ -1042,10 +1031,9 @@ impl StackState {
         if self.signed_in
             && be_host_stack::is_own_invitation(&self.server_url, self.account.id, &link.code)
         {
-            self.organization_error = Some(
-                "This is your own invite link: send it to the person you want to invite."
-                    .to_owned(),
-            );
+            self.organization_error = Some(ServerError::said(
+                "This is your own invite link: send it to the person you want to invite.",
+            ));
             return;
         }
         // Read before signing in at the server the link names, so whoever has no account
@@ -1176,7 +1164,7 @@ impl StackState {
             None => return,
         };
         if let Err(error) = self.store.set_identity(&self.account, secret) {
-            self.organization_error = Some(error.to_string());
+            self.organization_error = Some(ServerError::said(error.to_string()));
             return;
         }
         self.identity = Some(secret);
@@ -1214,7 +1202,7 @@ impl StackState {
             .store
             .set_last_organization(&self.account, Some(organization.id))
         {
-            self.organization_error = Some(error.to_string());
+            self.organization_error = Some(ServerError::said(error.to_string()));
         }
     }
 
@@ -1325,7 +1313,7 @@ impl StackState {
         self.members.close();
         self.keys = keys::KeyState::default();
         self.identity = self.store.identity(&account).unwrap_or_else(|error| {
-            self.organization_error = Some(error.to_string());
+            self.organization_error = Some(ServerError::said(error.to_string()));
             None
         });
         self.account = account;

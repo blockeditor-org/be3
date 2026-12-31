@@ -235,12 +235,35 @@ pub mod types {
         pub code: String,
     }
 
+    /// Why a server did not do what it was asked.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ServerError {
+        /// Why, in words.
+        pub why: String,
+        /// The server's address, where that is for running another build than this device, which an
+        /// update of either mends.
+        pub other_build: Option<String>,
+    }
+
+    impl ServerError {
+        /// One an update mends nothing of.
+        pub fn said(why: impl Into<String>) -> Self {
+            Self {
+                why: why.into(),
+                other_build: None,
+            }
+        }
+    }
+
     /// Adding an account, while the stack is at it.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SigningIn {
         /// The browser sign-in, once the server gave one.
         pub browser: Option<BrowserSignIn>,
+        /// Why the server cannot answer it for now, though it goes on.
+        pub waits: Option<ServerError>,
     }
 
     /// A new account on the server at `url`, which the person signs in to in
@@ -400,8 +423,8 @@ pub mod types {
         pub joining: Option<Invitation>,
         /// Whether joining, creating or listing is under way.
         pub busy: bool,
-        /// Why joining, creating or listing failed last, in words.
-        pub error: Option<String>,
+        /// Why joining, creating or listing failed last.
+        pub error: Option<ServerError>,
     }
 
     /// An account whose sign-in ended, which the person signs in to again.
@@ -1006,9 +1029,9 @@ pub mod types {
         pub accounts: Vec<AccountRow>,
         /// Adding an account, while the stack is at it.
         pub signing_in: Option<SigningIn>,
-        /// Why adding an account failed last, in words, until the next attempt: for the
+        /// Why adding an account failed last, until the next attempt: for the
         /// dialog it is added in alone.
-        pub sign_in_error: Option<String>,
+        pub sign_in_error: Option<ServerError>,
         /// Why opening or removing an account failed last, in words.
         pub account_error: Option<String>,
         /// The account's organizations.
@@ -2006,10 +2029,11 @@ pub use types::{
     OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure, OpeningWork, OrganizationRow,
     OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PlacedAfter,
     PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea,
-    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
-    SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown,
-    ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn, StackStateShown,
-    StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea, UnsentEdit,
+    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, ServerError, SessionKind,
+    SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview,
+    Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn,
+    StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea,
+    UnsentEdit,
 };
 
 impl Refusal {

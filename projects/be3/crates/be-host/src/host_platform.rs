@@ -606,11 +606,14 @@ impl Platform {
         match command {
             #[cfg(not(target_arch = "wasm32"))]
             HostCommand::Restart => self.restart(),
-            // The page starts again by loading again.
+            // The page starts again by loading again, once this frame ended: asked within it
+            // whether it may go, it cannot say what is unsaved, and the browser asks the person.
             #[cfg(target_arch = "wasm32")]
             HostCommand::Restart => {
                 if let Some(window) = web_sys::window() {
-                    let _ = window.location().reload();
+                    wasm_bindgen_futures::spawn_local(async move {
+                        let _ = window.location().reload();
+                    });
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]

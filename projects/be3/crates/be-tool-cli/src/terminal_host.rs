@@ -17,6 +17,7 @@ use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
 
 use crate::replica::Session;
+use crate::session::Unconnected;
 use crate::tracker::Sources;
 
 mod document;
@@ -26,6 +27,10 @@ use be_tool_terminal_emulator::Emulator;
 const DEFAULT_SIZE: TerminalSize = TerminalSize { cols: 80, rows: 24 };
 const READ_CHUNK: usize = 16 * 1024;
 const LONGEST_RETRY: Duration = Duration::from_secs(30);
+
+/// How long until a server of another build is asked again, as the app does: only an update of
+/// either mends that.
+const OTHER_BUILD_RETRY: Duration = Duration::from_secs(5 * 60);
 /// How often a host that isn't writing claims the session's lease: holding the lease is the
 /// lock between hosts, and a claim takes it at once, so a host first waits on a new holder's
 /// presence to say whether it is another host before taking the lease from it.
@@ -167,7 +172,7 @@ impl Host {
 
     pub async fn run<S: ObjectStore + 'static>(
         &mut self,
-        connect: impl AsyncFn() -> Result<(Arc<Peer<S>>, Uuid), String>,
+        connect: impl AsyncFn() -> Result<(Arc<Peer<S>>, Uuid), Unconnected>,
         sources: &Sources,
         shutdown: impl Future<Output = ()>,
     ) -> Result<(), String> {
@@ -179,6 +184,7 @@ impl Host {
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |since| since.as_secs());
             self.report(&format!("connecting {since}"));
+            let mut other_build = false;
             let ended = match connect().await {
                 Ok((peer, block)) => {
                     connected = true;
@@ -190,10 +196,13 @@ impl Host {
                     ended
                 }
                 Err(error) if !connected => {
-                    self.report(&format!("offline {error}"));
-                    return Err(error);
+                    self.report(&format!("offline {}", error.why));
+                    return Err(error.why);
                 }
-                Err(error) => Ended::Refused(error),
+                Err(error) => {
+                    other_build = error.other_build;
+                    Ended::Refused(error.why)
+                }
             };
             if let Ended::Refused(error) | Ended::Disconnected(error) = &ended {
                 self.report(&format!("offline {error}"));
@@ -206,11 +215,15 @@ impl Host {
                     error
                 }
             };
+            let wait = match other_build {
+                true => OTHER_BUILD_RETRY,
+                false => retry,
+            };
             eprintln!(
                 "be: {error}; connecting again in {}s, with the shell kept running",
-                retry.as_secs()
+                wait.as_secs()
             );
-            let wait = tokio::time::sleep(retry);
+            let wait = tokio::time::sleep(wait);
             tokio::pin!(wait);
             loop {
                 tokio::select! {

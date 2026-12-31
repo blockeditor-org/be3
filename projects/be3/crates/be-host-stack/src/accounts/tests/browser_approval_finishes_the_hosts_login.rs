@@ -18,19 +18,21 @@ async fn browser_approval_finishes_the_hosts_login() {
     let cookie = cookie.as_str();
     let server = be_host_server::start_embedded_server(directory.clone()).unwrap();
     let url = server.url.clone();
-    let (notify, notified) = tokio::sync::oneshot::channel();
+    let (notify, mut notified) = tokio::sync::mpsc::unbounded_channel();
     let (check_now, checks) = tokio::sync::mpsc::unbounded_channel();
     let login = tokio::spawn(browser_login(
         url.clone(),
         None,
         None,
-        move |begun| {
-            let _ = notify.send(begun);
+        move |event| {
+            let _ = notify.send(event);
         },
         checks,
         Box::pin(std::future::pending()),
     ));
-    let begun = notified.await.unwrap();
+    let Some(LoginEvent::Begun(begun)) = notified.recv().await else {
+        panic!("the sign-in begins");
+    };
     approve(&url, cookie, &begun.login.code);
     // Checking now polls as soon as the server allows, rather than at the next turn of
     // `LOGIN_POLL_EVERY`.

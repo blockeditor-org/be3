@@ -14,7 +14,7 @@ async fn a_sign_in_out_of_time_ends() {
     )
     .await;
     assert_eq!(
-        ended.unwrap_err(),
+        ended.unwrap_err().message,
         "The sign-in ran out of time. Start it again."
     );
 }

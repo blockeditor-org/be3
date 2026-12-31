@@ -53,12 +53,20 @@ impl RootView {
     /// The update of the app that has it at the version of the server of the account open: none for
     /// a server not this build's own, whose version no update is known to match.
     pub(super) fn update(&self) -> Option<Update> {
-        let server = self.stack.default_server.as_ref()?;
         let mut accounts = self.stack.accounts.iter();
         let open = accounts.find(|account| account.current)?;
-        (open.server.as_ref() == Some(&server.url))
-            .then(|| self.host.update.clone())
-            .flatten()
+        self.update_to(open.server.as_deref()?)
+    }
+
+    /// The update of the app that mends `error`, if one does.
+    pub(super) fn mends(&self, error: &ServerError) -> Option<Update> {
+        self.update_to(error.other_build.as_deref()?)
+    }
+
+    /// The update of the app that has it at the version of `server`: this build's own alone.
+    fn update_to(&self, server: &str) -> Option<Update> {
+        let own = self.stack.default_server.as_ref()?;
+        (own.url == server).then(|| self.host.update.clone())?
     }
 
     /// What failed, for the page to say: none while this device's clock is what keeps the

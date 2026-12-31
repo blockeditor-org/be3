@@ -291,7 +291,7 @@ impl fmt::Display for ClientError {
             Self::Unexpected => formatter.write_str("the server answered with the wrong message"),
             Self::Incompatible { ours, theirs } => write!(
                 formatter,
-                "the server runs another version of the app ({theirs}, this is {ours}): update the app"
+                "the server runs another version of the app ({theirs}, this is {ours})"
             ),
             Self::NoBuild(why) => write!(formatter, "this program does not know its build: {why}"),
         }

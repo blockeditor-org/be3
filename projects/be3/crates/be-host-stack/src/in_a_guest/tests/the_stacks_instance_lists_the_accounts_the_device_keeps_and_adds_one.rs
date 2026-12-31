@@ -47,7 +47,10 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     served.answer(asked);
     let refused = served.core(&added);
     assert_eq!(
-        refused.sign_in_error.as_deref(),
+        refused
+            .sign_in_error
+            .as_ref()
+            .map(|error| error.why.as_str()),
         Some("Enter the server’s address.")
     );
     assert_eq!(refused.signing_in, None, "nothing is being signed in to");

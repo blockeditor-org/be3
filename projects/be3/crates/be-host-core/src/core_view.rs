@@ -192,7 +192,11 @@ impl StackState {
                 busy: self.agents_open && self.pending_organization_request.is_some(),
                 error: self
                     .agents_open
-                    .then(|| self.organization_error.clone())
+                    .then(|| {
+                        self.organization_error
+                            .as_ref()
+                            .map(|error| error.why.clone())
+                    })
                     .flatten(),
             },
             contacts: self.contacts.root_area(),

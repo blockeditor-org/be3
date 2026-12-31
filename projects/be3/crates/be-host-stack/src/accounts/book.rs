@@ -4,11 +4,12 @@
 //! keeper's caller's.
 
 use be_host_base::host::{Mailbox, Post};
+use be_wasm_stack_api::ServerError;
 use uuid::Uuid;
 
 use super::{
-    AccountStore, Begun, BrowserLogin, LoginEvent, PendingSignIn, SavedAccount, ServerLocation,
-    Session,
+    AccountError, AccountStore, Begun, BrowserLogin, LoginEvent, PendingSignIn, SavedAccount,
+    ServerLocation, Session,
 };
 
 /// The accounts this device keeps, an account being added, and why adding one failed last, and
@@ -18,7 +19,7 @@ pub struct Book {
     accounts: Vec<SavedAccount>,
     signing_in: Option<SigningIn>,
     /// Why adding an account failed last, until the next attempt: for the dialog it is added in.
-    pub sign_in_error: Option<String>,
+    pub sign_in_error: Option<ServerError>,
     /// Why opening or removing an account failed last.
     pub error: Option<String>,
 }
@@ -28,6 +29,8 @@ pub struct SigningIn {
     _answers: Mailbox,
     /// The page to sign in at and its code, once the server gave them (`LoginEvent::Browser`).
     pub browser: Option<BrowserLogin>,
+    /// Whether its server runs another build now, which it waits out.
+    other_build: bool,
     _cancel: tokio::sync::oneshot::Sender<()>,
     check_now: tokio::sync::mpsc::UnboundedSender<()>,
     request: Request,
@@ -80,7 +83,7 @@ pub enum Answered {
     /// The page to sign in at, which the person's host opens.
     Browser(BrowserLogin),
     /// How it ended, and what it was asked.
-    Finished(Result<Session, String>, Request),
+    Finished(Result<Session, AccountError>, Request),
 }
 
 /// The key an account is named by among those a device keeps: its server's and its id.
@@ -164,7 +167,7 @@ impl Book {
         }
         let url = super::server_address(url);
         if url.is_empty() {
-            self.sign_in_error = Some("Enter the server’s address.".to_owned());
+            self.sign_in_error = Some(ServerError::said("Enter the server’s address."));
             return;
         }
         let authorization = authorization
@@ -252,15 +255,13 @@ impl Book {
         crate::spawn_request(async move {
             let notify = post.clone();
             let result = match token {
-                Some(token) => super::token_login(requested, token)
-                    .await
-                    .map_err(|error| error.to_string()),
+                Some(token) => super::token_login(requested, token).await,
                 None => {
                     super::browser_login(
                         requested,
                         gateway,
                         begun,
-                        move |begun| notify.send(LoginEvent::Begun(begun)),
+                        move |event| notify.send(event),
                         checks,
                         Box::pin(async {
                             let _ = cancelled.await;
@@ -275,6 +276,7 @@ impl Book {
         self.signing_in = Some(SigningIn {
             _answers: mailbox,
             browser: None,
+            other_build: false,
             _cancel: cancel,
             check_now,
             request,
@@ -301,14 +303,14 @@ impl Book {
     }
 
     /// The sign-in in flight ended for good, with why it failed if it did: `store` forgets it.
-    pub fn sign_in_ended(&mut self, store: &AccountStore, error: Option<String>) {
+    pub fn sign_in_ended(&mut self, store: &AccountStore, error: Option<ServerError>) {
         self.sign_in_error = error;
         self.keep_sign_in(store, None);
     }
 
     /// Says that the device could not keep the account, for `error`.
     fn not_kept(&mut self, error: &be_host_base::host_state::HostStateError) {
-        self.sign_in_error = Some(not_kept(error));
+        self.sign_in_error = Some(ServerError::said(not_kept(error)));
     }
 
     /// Takes in what the sign-in in flight said, which `store` keeps until its account is kept
@@ -333,6 +335,10 @@ impl Book {
                     }),
                 );
                 Some(Answered::Browser(browser))
+            }
+            LoginEvent::OtherBuild(other) => {
+                self.signing_in.as_mut()?.other_build = other;
+                None
             }
             LoginEvent::Finished(result) => {
                 let signing_in = self.signing_in.take()?;
@@ -413,6 +419,13 @@ impl Book {
                         url: browser.url.clone(),
                         code: browser.code.clone(),
                     }
+                }),
+                waits: signing_in.other_build.then(|| ServerError {
+                    why: format!(
+                        "{} The sign-in goes on once they match.",
+                        be_wasm_stack_api::OTHER_BUILD
+                    ),
+                    other_build: Some(signing_in.request.url.clone()),
                 }),
             })
     }

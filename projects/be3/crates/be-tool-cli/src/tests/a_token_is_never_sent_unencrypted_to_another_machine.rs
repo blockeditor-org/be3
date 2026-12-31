@@ -14,5 +14,5 @@ async fn a_token_is_never_sent_unencrypted_to_another_machine() {
     let error = connect(&settings).await.err().unwrap();
     assert!(error.contains("not https"), "{error}");
     let error = connect_live(&settings).await.err().unwrap();
-    assert!(error.contains("not https"), "{error}");
+    assert!(error.why.contains("not https"), "{error:?}");
 }

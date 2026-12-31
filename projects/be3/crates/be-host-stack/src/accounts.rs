@@ -1,6 +1,7 @@
 use be_block_client::{ClientError, Connection, ask};
 use be_block_protocol::{Authenticated, ErrorCode, Invitation, LinkKind, Organization, server};
 use be_wasm_password::Password;
+use be_wasm_stack_api::ServerError;
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -24,12 +25,40 @@ impl std::fmt::Debug for Session {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct AccountError {
     pub message: String,
     pub invalid_token: bool,
     /// The gateway in front of the server refused this device's token for it, or wants one.
     pub gateway: bool,
+    /// The server runs another build.
+    pub other_build: bool,
+}
+
+impl AccountError {
+    /// One the person is told as `message`, and nothing else is to be done about.
+    pub fn said(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            ..Self::default()
+        }
+    }
+
+    /// Why a sign-in failed.
+    fn signing_in(error: ClientError) -> Self {
+        Self {
+            other_build: matches!(error, ClientError::Incompatible { .. }),
+            ..Self::said(told(error))
+        }
+    }
+
+    /// It as the person is told, of the server at `address`.
+    pub fn of(self, address: &str) -> ServerError {
+        ServerError {
+            why: self.message,
+            other_build: self.other_build.then(|| address.to_owned()),
+        }
+    }
 }
 
 impl From<ClientError> for AccountError {
@@ -42,15 +71,19 @@ impl From<ClientError> for AccountError {
             )
         );
         let gateway = matches!(error, ClientError::Gateway { .. });
+        let other_build = matches!(error, ClientError::Incompatible { .. });
         let message = match error {
             ClientError::Refused(_, message) => message,
-            ClientError::Gateway { .. } | ClientError::Incompatible { .. } => told(error),
+            ClientError::Gateway { .. }
+            | ClientError::Incompatible { .. }
+            | ClientError::NoBuild(_) => told(error),
             other => other.to_string(),
         };
         Self {
             message,
             invalid_token,
             gateway,
+            other_build,
         }
     }
 }
@@ -105,7 +138,9 @@ pub struct Begun {
 pub enum LoginEvent {
     /// The server began a browser sign-in.
     Begun(Begun),
-    Finished(Result<Session, String>),
+    /// Whether the server runs another build than this device, so it answers once they match.
+    OtherBuild(bool),
+    Finished(Result<Session, AccountError>),
 }
 
 /// Why an account was not added, for the person who adds it.
@@ -115,9 +150,13 @@ fn told(error: ClientError) -> String {
             "The gateway token isn’t right. Check it and try again.".to_owned()
         }
         ClientError::Gateway { token: false } => "This server needs a gateway token.".to_owned(),
-        ClientError::Incompatible { .. } | ClientError::NoBuild(_) => {
+        ClientError::Incompatible { .. } => {
             eprintln!("be-host: {error}");
             be_wasm_stack_api::OTHER_BUILD.to_owned()
+        }
+        ClientError::NoBuild(_) => {
+            eprintln!("be-host: {error}");
+            crate::NO_BUILD.to_owned()
         }
         ClientError::Refused(_, message) => message,
         error if error.is_unreachable() => {
@@ -142,11 +181,12 @@ pub async fn token_login(server_url: String, token: String) -> Result<Session, A
 /// `browser_login`'s `check_now`; neither polls sooner than the server's interval.
 pub const LOGIN_POLL_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Signs in through the browser: begins a sign-in with a one-shot call and tells `notify` of it,
-/// unless `begun` before, and polls it until the person approves or denies it there, or it
-/// is out of time. One `begun` before is polled only once asked to. Polls come every `LOGIN_POLL_EVERY`, and as soon as the server allows after each
-/// `check_now`, which gives up on a poll not answered yet: a page frozen meanwhile may never hear
-/// it, and the server answers an approval again. A poll the server finds too soon slows them down
+/// Signs in through the browser: begins a sign-in with a one-shot call and tells `notify` of it
+/// (`LoginEvent::Begun`), unless `begun` before, and polls it until the person approves or denies
+/// it there, or it is out of time. One `begun` before is polled only once asked to. Polls come
+/// every `LOGIN_POLL_EVERY`, and as soon as the server allows after each `check_now`, which gives
+/// up on a poll not answered yet: a page frozen meanwhile may never hear it, and the server answers
+/// an approval again. A server of another build is waited out, and said (`LoginEvent::OtherBuild`). A poll the server finds too soon slows them down
 /// (RFC 8628). The approval names the account and carries its token, so nothing is left to fail
 /// once it is heard. `gateway` is the token given for the gateway in front of the server, if one
 /// was (`be_block_client::call_once`).
@@ -154,10 +194,10 @@ pub async fn browser_login(
     server_url: String,
     gateway: Option<String>,
     begun: Option<Begun>,
-    notify: impl FnOnce(Begun),
+    notify: impl Fn(LoginEvent),
     mut check_now: tokio::sync::mpsc::UnboundedReceiver<()>,
     cancelled: futures_util::future::BoxFuture<'static, ()>,
-) -> Result<Session, String> {
+) -> Result<Session, AccountError> {
     use be_block_protocol::{BrowserLoginState, DeviceLoginAnswer, DeviceLoginStep};
     use futures_util::future::{Either, select};
     use std::time::Duration;
@@ -179,11 +219,13 @@ pub async fn browser_login(
                     let lasts = 2 * 1000 * i64::from(login.expires);
                     let until = be_block_commit::now_milliseconds() + lasts;
                     let begun = Begun { login, until };
-                    notify(begun.clone());
+                    notify(LoginEvent::Begun(begun.clone()));
                     begun
                 }
-                Ok(DeviceLoginAnswer::Polled(_)) => return Err(told(ClientError::Unexpected)),
-                Err(error) => return Err(told(error)),
+                Ok(DeviceLoginAnswer::Polled(_)) => {
+                    return Err(AccountError::signing_in(ClientError::Unexpected));
+                }
+                Err(error) => return Err(AccountError::signing_in(error)),
             },
         };
         let clock = be_block_client::Clock::real();
@@ -201,7 +243,12 @@ pub async fn browser_login(
                 clock.now() + interval,
             ),
         };
-        let ran_out = || Err("The sign-in ran out of time. Start it again.".to_owned());
+        let ran_out = || {
+            Err(AccountError::said(
+                "The sign-in ran out of time. Start it again.",
+            ))
+        };
+        let mut other_build = false;
         loop {
             // The next poll: at its turn, or once asked for and allowed.
             select(
@@ -230,32 +277,47 @@ pub async fn browser_login(
                 next = clock.now();
                 continue;
             };
+            let is_other = match &answer {
+                Err(ClientError::Incompatible { .. }) => true,
+                // These say nothing of its build.
+                Err(error) if error.is_unreachable() => other_build,
+                _ => false,
+            };
+            if std::mem::replace(&mut other_build, is_other) != is_other {
+                notify(LoginEvent::OtherBuild(is_other));
+            }
             match answer {
                 Ok(DeviceLoginAnswer::Polled(BrowserLoginState::Pending)) => {}
                 Ok(DeviceLoginAnswer::Polled(BrowserLoginState::Approved(authenticated))) => {
                     return Ok(session_of(authenticated));
                 }
                 Ok(DeviceLoginAnswer::Polled(BrowserLoginState::Denied)) => {
-                    return Err("The sign-in was denied in the browser.".into());
+                    return Err(AccountError::said("The sign-in was denied in the browser."));
                 }
                 Ok(DeviceLoginAnswer::Polled(BrowserLoginState::Expired)) => {
                     return ran_out();
                 }
-                Ok(DeviceLoginAnswer::Begun(_)) => return Err(told(ClientError::Unexpected)),
+                Ok(DeviceLoginAnswer::Begun(_)) => {
+                    return Err(AccountError::signing_in(ClientError::Unexpected));
+                }
                 Err(ClientError::Refused(ErrorCode::SlowDown, _)) => {
                     interval += Duration::from_secs(5);
                     allowed = now + interval;
                     next = allowed;
                 }
                 // The gateway's refusal is told below: no poll after it is let past either.
-                Err(ClientError::Disconnected(_) | ClientError::TimedOut(_)) => {}
-                Err(error) => return Err(told(error)),
+                Err(
+                    ClientError::Disconnected(_)
+                    | ClientError::TimedOut(_)
+                    | ClientError::Incompatible { .. },
+                ) => {}
+                Err(error) => return Err(AccountError::signing_in(error)),
             }
         }
     };
     match select(Box::pin(login), cancelled).await {
         Either::Left((result, _)) => result,
-        Either::Right(_) => Err("Sign-in cancelled".into()),
+        Either::Right(_) => Err(AccountError::said("Sign-in cancelled")),
     }
 }
 
@@ -507,11 +569,9 @@ pub async fn accept_invitation(
 fn invitation_of(link: be_block_protocol::Link) -> Result<Invitation, AccountError> {
     match link.kind {
         LinkKind::Invitation(invitation) => Ok(invitation),
-        LinkKind::Contact => Err(AccountError {
-            message: "That is a contact link, not an invitation: open it from Contacts.".into(),
-            invalid_token: false,
-            gateway: false,
-        }),
+        LinkKind::Contact => Err(AccountError::said(
+            "That is a contact link, not an invitation: open it from Contacts.",
+        )),
     }
 }
 
@@ -626,11 +686,7 @@ pub async fn set_recovery_key(
     let connection = authenticated(&server_url, token).await?;
     be_block_client::contacts::set_recovery_key(&connection, account, old.as_ref(), &fresh, &pins)
         .await?
-        .map_err(|_| AccountError {
-            message: CANNOT_RESEAL.to_owned(),
-            invalid_token: false,
-            gateway: false,
-        })
+        .map_err(|_| AccountError::said(CANNOT_RESEAL))
 }
 
 /// Why a new phrase can't be taken on a device without the old one.
@@ -664,11 +720,7 @@ pub async fn pair(
     };
     ask_again().await?;
     // Not "typed wrong": the answers that did not open may be a third party's.
-    let ended = || AccountError {
-        message: "Pairing didn't complete. Try again with a new code.".into(),
-        invalid_token: false,
-        gateway: false,
-    };
+    let ended = || AccountError::said("Pairing didn't complete. Try again with a new code.");
     // Each answer is tried, and one that does not open (the code typed wrong, or a bogus one
     // the server path brought) asks again, the same question: the other device shows the
     // request again to type the code, and an answer to the first asking still opens. Each answer
@@ -709,11 +761,7 @@ pub async fn pair(
     };
     match futures_util::future::select(std::pin::pin!(reply), cancelled).await {
         futures_util::future::Either::Left((reply, _)) => reply,
-        futures_util::future::Either::Right(_) => Err(AccountError {
-            message: "pairing was cancelled".into(),
-            invalid_token: false,
-            gateway: false,
-        }),
+        futures_util::future::Either::Right(_) => Err(AccountError::said("pairing was cancelled")),
     }
 }
 
