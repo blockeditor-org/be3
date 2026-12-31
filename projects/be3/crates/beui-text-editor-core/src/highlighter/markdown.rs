@@ -633,8 +633,9 @@ pub(super) fn window_range(
 /// A text as the parser is given it, which differs from the source where that reads what a person
 /// has yet to finish as something else.
 struct Given {
-    /// Where the source has nothing for a letter the text has: at the end of a line, in order.
-    letters: Vec<usize>,
+    /// Where the text has a letter the source has nothing for, at the end of a line, and where in
+    /// the source that is, in order.
+    letters: Vec<(usize, usize)>,
     tree: MarkdownTree,
     text: Vec<u8>,
 }
@@ -649,7 +650,7 @@ impl Given {
             let words = words.strip_suffix(b"\r").unwrap_or(words);
             text.extend_from_slice(words);
             if names_nothing(words, above) {
-                letters.push(text.len() - letters.len());
+                letters.push((text.len(), text.len() - letters.len()));
                 text.push(b'x');
             }
             text.extend_from_slice(&line[words.len()..]);
@@ -671,15 +672,12 @@ impl Given {
 
     /// Where in the source `at` in the text is.
     fn source(&self, at: usize) -> usize {
-        let letters = self.letters.iter().enumerate();
-        at - letters
-            .take_while(|(before, letter)| *letter + before < at)
-            .count()
+        at - self.letters.partition_point(|(text, _)| *text < at)
     }
 
     /// Where in the text `at` in the source is.
     fn text(&self, at: usize) -> usize {
-        at + self.letters.partition_point(|letter| *letter < at)
+        at + self.letters.partition_point(|(_, source)| *source < at)
     }
 }
 
@@ -707,10 +705,10 @@ pub(super) fn parse_window(source: &[u8]) -> MarkdownWindow {
     };
     let mut styles = styles_in(&given.tree, 0..given.text.len());
     highlight_code(&given.tree, &given.text, &mut styles);
-    let mut letters = given.letters.iter().enumerate().peekable();
+    let mut letters = given.letters.iter().peekable();
     let mut at = 0;
     styles.retain(|_| {
-        let letter = letters.next_if(|(before, letter)| **letter + before == at);
+        let letter = letters.next_if(|(text, _)| *text == at);
         at += 1;
         letter.is_none()
     });
