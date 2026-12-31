@@ -545,6 +545,7 @@ pub fn Span(
     children: Children<SpanText>,
 ) -> primitives::Span {
     let theme = use_theme();
+    let on_panel = within_panel();
     let size = scaled_part(size, TextSize::at);
     let weight = part(weight, |weight| weight);
     let family = part(family, Family::font);
@@ -554,7 +555,7 @@ pub fn Span(
         None => Prop::Static(None),
         Some(fill) => Prop::dynamic(move || {
             Some(SpanBackground {
-                color: fill.get().resolve(&theme),
+                color: fill.get().resolve_fill(on_panel, &theme),
                 radius: 0.0,
                 outset: Vec2::ZERO,
             })
