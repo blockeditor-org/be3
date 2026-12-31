@@ -41,6 +41,12 @@ fn the_commit_that_holds_just_the_edits_an_order_took_is_found() {
     let mixed = holding(first, 6, false);
     assert_eq!(found(mixed, 3), Some(first));
     assert_eq!(found(mixed, 6), None);
+    // Nor is what was sealed on top of that, though it says no more of them itself.
+    let last = holding(mixed, 9, true);
+    assert_eq!(found(last, 3), Some(first));
+    for through in [6, 9] {
+        assert_eq!(found(last, through), None, "through {through}");
+    }
     // A head that does not go on from there.
     assert_eq!(found(commit(&store, "other\n", 1_000, None), 3), None);
 }

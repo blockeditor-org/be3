@@ -13,8 +13,17 @@ fn edits_never_answered_count_once_though_the_order_trimmed_them() {
         for trimmed in [false, true] {
             // How much of the device's network's traffic goes before the copies come: none with
             // the commits not merged, all with them merged.
-            for carried in (0..24).step_by(3).chain([u64::MAX]) {
-                let told = format!("taken {taken}, trimmed {trimmed}, after {carried} writes");
+            let ways = [(0, true)].into_iter().chain(
+                (0..24)
+                    .step_by(3)
+                    .chain([u64::MAX])
+                    .map(|carried| (carried, false)),
+            );
+            for (carried, past_the_seal) in ways {
+                let told = format!(
+                    "taken {taken}, trimmed {trimmed}, after {carried} writes, past the seal \
+                     {past_the_seal}"
+                );
                 let mut fleet = Fleet::new(DEVICES);
                 let mut edits = Edits::default();
                 // The one the commits are made on holds the origin's earlier edits.
@@ -63,6 +72,13 @@ fn edits_never_answered_count_once_though_the_order_trimmed_them() {
                     let journal = fleet.journal(0);
                     assert!(journal.entries.is_empty(), "{told}: a seal trims the order");
                 }
+                // One the order takes after what the other device sealed is not in that.
+                if past_the_seal {
+                    for (by, edit) in &kept[taken..] {
+                        fleet.tell(0, Told::SendLate(*by, *edit));
+                        fleet.settle();
+                    }
+                }
                 for (by, edit) in &kept {
                     fleet.tell(1, Told::KeepUnanswered(*by, *edit));
                     fleet.settle();
@@ -81,7 +97,7 @@ fn edits_never_answered_count_once_though_the_order_trimmed_them() {
                         Settle,
                     ],
                 );
-                for (by, edit) in &kept[taken..] {
+                for (by, edit) in kept[taken..].iter().filter(|_| !past_the_seal) {
                     fleet.tell(0, Told::SendLate(*by, *edit));
                     fleet.settle();
                 }
