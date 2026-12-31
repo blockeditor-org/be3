@@ -1,7 +1,8 @@
 use be_block_model::{
-    Anchor, BlockRef, Change, Document, Edit, List, Map, Misread, Model, ObjectId,
+    Anchor, BlockRef, Change, Document, Edit, FieldRef, List, Map, Misread, Model, ObjectId,
 };
-use be_wasm_schema::{Schema, Unknown};
+use be_wasm_schema::{Decode, Encode, Schema, Unknown};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::database::{CellValue, DatabaseRow, DatabaseValue, RowRef};
@@ -258,6 +259,34 @@ impl ViewFilter {
     }
 }
 
+/// What a view's map has set of one column (`DatabaseView::of_columns`).
+pub trait SetOfColumn: Clone {
+    fn column(&self) -> ColumnRef;
+
+    /// The same, set of `column`.
+    fn set_of(self, column: ColumnRef) -> Self;
+}
+
+impl SetOfColumn for ColumnRef {
+    fn column(&self) -> ColumnRef {
+        *self
+    }
+
+    fn set_of(self, column: ColumnRef) -> Self {
+        column
+    }
+}
+
+impl SetOfColumn for ColumnWidth {
+    fn column(&self) -> ColumnRef {
+        self.column
+    }
+
+    fn set_of(self, column: ColumnRef) -> Self {
+        Self { column, ..self }
+    }
+}
+
 /// How wide a column was drawn to be.
 #[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
@@ -281,13 +310,19 @@ pub struct DatabaseView {
     pub scatter_x: Option<ColumnRef>,
     pub scatter_y: Option<ColumnRef>,
     pub filters: List<ViewFilter>,
-    /// What was set of a column, a map for each setting. All are read by their values: a key is
-    /// the `ColumnRef::id` the column had as it was set, for two people who set one thing to set
-    /// it once, and a copy with new ids keeps the old one's (`DatabaseView::relinked`).
+    /// The columns not shown, whichever kind the view is of: each shows the title all the same.
+    ///
+    /// This and `widths` are what was set of a column, a map for each setting. A key is the
+    /// `ColumnRef::id` the column had as it was set, for two people who set one thing to set it
+    /// once, and a copy with new ids keeps the old one's. So a column is found by the value, and
+    /// may have two entries once it was set in the copy: the one under the id it has now holds,
+    /// and whoever sets it removes the others (`of_columns`, `set_of_column`).
     pub hidden: Map<Uuid, ColumnRef>,
     /// A column not in it is as wide as its type says.
     pub widths: Map<Uuid, ColumnWidth>,
-    pub show_empty_groups: bool,
+    /// Whether a list shows the groups that no row is in. A board shows every column, for a row to
+    /// be moved to.
+    pub list_shows_empty_groups: bool,
     pub calendar_start: Option<ColumnRef>,
     pub calendar_end: Option<ColumnRef>,
 }
@@ -336,18 +371,47 @@ impl DatabaseView {
         Self::GROUP_BY.set(view, &column).into()
     }
 
-    pub fn set_hidden(&self, view: ObjectId, column: ColumnRef, hidden: bool) -> Edit {
-        if hidden {
-            let key = column.id();
-            return Self::HIDDEN.put(view, &key, Some(&column)).into();
+    /// What the map `held` has set of each column, by the id the column goes by now.
+    pub fn of_columns<V: SetOfColumn>(held: &Map<Uuid, V>) -> BTreeMap<Uuid, &V> {
+        let mut found = BTreeMap::new();
+        for (key, set) in held.iter() {
+            let column = set.column().id();
+            if *key == column || !found.contains_key(&column) {
+                found.insert(column, set);
+            }
         }
-        let held = self.hidden.iter().filter(|(_, held)| **held == column);
-        held.map(|(key, _)| Self::HIDDEN.put(view, key, None))
+        found
+    }
+
+    /// The edit that has the map `field` of the view at `view`, which holds `held`, set `set` of
+    /// `column`, or nothing for none.
+    fn set_of_column<V>(
+        field: FieldRef<Self, Map<Uuid, V>>,
+        held: &Map<Uuid, V>,
+        view: ObjectId,
+        column: ColumnRef,
+        set: Option<&V>,
+    ) -> Edit
+    where
+        V: SetOfColumn + Encode + for<'a> Decode<'a>,
+    {
+        let own = column.id();
+        let others = held.iter();
+        let others =
+            others.filter(|(key, held)| held.column() == column && (set.is_none() || **key != own));
+        others
+            .map(|(key, _)| field.put(view, key, None))
+            .chain(set.map(|set| field.put(view, &own, Some(set))))
             .collect()
     }
 
-    pub fn set_show_empty_groups(view: ObjectId, shown: bool) -> Edit {
-        Self::SHOW_EMPTY_GROUPS.set(view, &shown).into()
+    pub fn set_hidden(&self, view: ObjectId, column: ColumnRef, hidden: bool) -> Edit {
+        let set = hidden.then_some(&column);
+        Self::set_of_column(Self::HIDDEN, &self.hidden, view, column, set)
+    }
+
+    pub fn set_list_shows_empty_groups(view: ObjectId, shown: bool) -> Edit {
+        Self::LIST_SHOWS_EMPTY_GROUPS.set(view, &shown).into()
     }
 
     pub fn set_scatter_x(view: ObjectId, column: Option<ColumnRef>) -> Edit {
@@ -396,6 +460,30 @@ impl DatabaseView {
         Change::remove(filter).into()
     }
 
+    /// As `relinked`, of one of its maps.
+    fn relink_columns<V>(
+        field: FieldRef<Self, Map<Uuid, V>>,
+        held: &Map<Uuid, V>,
+        at: ObjectId,
+        old: Uuid,
+        new: Uuid,
+    ) -> Edit
+    where
+        V: SetOfColumn + Encode + for<'a> Decode<'a>,
+    {
+        let mut edit = Edit::default();
+        for set in Self::of_columns(held).into_values() {
+            if let Some(column) = set.column().relinked(old, new) {
+                let moved = set.clone().set_of(column);
+                let gone = Self::set_of_column(field, held, at, set.column(), None);
+                edit.0.extend(gone.0);
+                edit.0
+                    .extend(Self::set_of_column(field, held, at, column, Some(&moved)).0);
+            }
+        }
+        edit
+    }
+
     /// The edit that has the view at `at` name the block `new` where it names `old`. The table's
     /// own view goes with its cells, so it asks for the rows they link to now.
     pub(crate) fn relinked(&self, at: ObjectId, old: Uuid, new: Uuid) -> Edit {
@@ -417,23 +505,10 @@ impl DatabaseView {
                     .push(DatabaseViewSort::COLUMN.set(sort.id, &Some(column)));
             }
         }
-        for (key, column) in self.hidden.iter() {
-            if let Some(column) = column.relinked(old, new) {
-                edit.0.push(Self::HIDDEN.put(at, key, None));
-                edit.0
-                    .push(Self::HIDDEN.put(at, &column.id(), Some(&column)));
-            }
-        }
-        for (key, held) in self.widths.iter() {
-            if let Some(column) = held.column.relinked(old, new) {
-                let held = ColumnWidth {
-                    column,
-                    ..held.clone()
-                };
-                edit.0.push(Self::WIDTHS.put(at, key, None));
-                edit.0.push(Self::WIDTHS.put(at, &column.id(), Some(&held)));
-            }
-        }
+        edit.0
+            .extend(Self::relink_columns(Self::HIDDEN, &self.hidden, at, old, new).0);
+        edit.0
+            .extend(Self::relink_columns(Self::WIDTHS, &self.widths, at, old, new).0);
         let relinks_cells = self
             .database
             .is_none_or(|database| database == BlockRef(old));

@@ -49,7 +49,7 @@ struct LaterView {
     filters: List<ViewFilter>,
     hidden: Map<Uuid, ColumnRef>,
     widths: Map<Uuid, ColumnWidth>,
-    show_empty_groups: bool,
+    list_shows_empty_groups: bool,
     calendar_start: Option<ColumnRef>,
     calendar_end: Option<ColumnRef>,
     frozen: Map<Uuid, u32>,

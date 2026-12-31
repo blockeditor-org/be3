@@ -2,7 +2,7 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{ICON_PLUS, ICON_SEARCH, ICON_SLIDERS_HORIZONTAL};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::narrow_chrome;
+use be_sdk_beui::{LiveExt, narrow_chrome};
 use be_type_database::database::DatabaseValue;
 use uuid::Uuid;
 
@@ -150,7 +150,7 @@ fn ViewTabs(data: Data) -> NodeId {
     });
     let own = data.editor().block_id();
     let create = move || data.new_view();
-    let read_only = data.view_read_only;
+    let read_only = create_memo(move || !data.editor().editable().get());
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
             <ForEach value={keys}>|view: Uuid| {

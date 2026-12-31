@@ -9,7 +9,7 @@ use be_sdk_beui::be_block::{PrefixRegistry, PrefixRegistryContent, normal_prefix
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::Edit;
 use be_sdk_beui::be_block_content::be_block_model::{FieldRef, List, Model, ReadWhole};
-use be_sdk_beui::be_block_content::{Misread, ObjectId};
+use be_sdk_beui::be_block_content::{Misread, ObjectId, Touched};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::dock::DockingLayout;
 use be_sdk_beui::beui::reactive::*;
@@ -108,6 +108,17 @@ impl Kept {
         }
     }
 
+    /// Whether a newer version holds something in the view that this one does not read, so that it
+    /// takes no change (`Document::is_locked`).
+    fn locked(self) -> Memo<bool> {
+        let id = self.id();
+        let touched = Touched::Subtree(id);
+        match self {
+            Self::Table(table) => table.project_on(touched, move |table| table.is_locked(id)),
+            Self::Block(view) => view.project_on(touched, move |view| view.is_locked(id)),
+        }
+    }
+
     fn column(self, field: FieldRef<DatabaseView, Option<ColumnRef>>) -> Memo<Option<Uuid>> {
         let column = self.field(field);
         create_memo(move || column.get().map(ColumnRef::id))
@@ -162,6 +173,8 @@ pub struct ViewData {
     pub filter_items: Memo<Vec<(ObjectId, ViewFilter)>>,
     pub group_by: Memo<Option<Uuid>>,
     pub hidden_fields: Memo<Vec<Uuid>>,
+    /// The fields a spreadsheet has columns of: those that are not hidden, and the title.
+    pub columns: Memo<Vec<DatabaseField>>,
     /// The columns that were drawn wider or narrower than their type says (`column_width`).
     pub widths: Memo<BTreeMap<Uuid, f32>>,
     pub show_empty_groups: Memo<bool>,
@@ -183,6 +196,8 @@ pub struct ViewData {
     cleared: Signal<Option<(ObjectId, Line)>>,
     /// Whether what the view keeps (its kind, filters, order and columns) takes no change here.
     pub view_read_only: Memo<bool>,
+    /// Whether that is as a newer version changed it into what this one does not read.
+    pub view_locked: Memo<bool>,
     /// Whether the table's rows, fields and prefix take none, which a view that is a block of its
     /// own does not say.
     pub table_read_only: Memo<bool>,
@@ -218,9 +233,11 @@ impl ViewData {
         let inverses = create_memo(move || found_inverses.get().unwrap_or_default());
         let prefix = database.field(ObjectId::ROOT, Database::PREFIX);
         let prefix = create_memo(move || prefix.get());
-        let view_read_only = create_memo(move || !editor.editable().get());
+        let read_only = create_memo(move || !editor.editable().get());
+        let view_locked = view.locked();
+        let view_read_only = create_memo(move || read_only.get() || view_locked.get());
         let table_read_only = match view {
-            Kept::Table(_) => view_read_only,
+            Kept::Table(_) => read_only,
             Kept::Block(_) => create_memo(move || {
                 let table = database_id.get();
                 !table.is_some_and(|table| editor.can_edit(table).get())
@@ -250,19 +267,29 @@ impl ViewData {
         let hidden = view.field(DatabaseView::HIDDEN);
         let hidden_fields = create_memo(move || {
             hidden.with(|hidden| {
-                let hidden = hidden.values().map(|column| column.id());
-                hidden.collect::<Vec<Uuid>>()
+                DatabaseView::of_columns(hidden)
+                    .into_keys()
+                    .collect::<Vec<Uuid>>()
             })
+        });
+        let columns = create_memo(move || {
+            let title = title_field.get();
+            let mut columns = fields.get();
+            hidden_fields.with(|hidden| {
+                columns.retain(|field| Some(field.id) == title || !hidden.contains(&field.id));
+            });
+            columns
         });
         let widths = view.field(DatabaseView::WIDTHS);
         let widths = create_memo(move || {
             widths.with(|widths| {
-                let widths = widths.values().filter(|held| held.width > 0.0);
-                let widths = widths.map(|held| (held.column.id(), held.width as f32));
+                let widths = DatabaseView::of_columns(widths).into_iter();
+                let widths = widths.filter(|(_, held)| held.width > 0.0);
+                let widths = widths.map(|(column, held)| (column, held.width as f32));
                 widths.collect::<BTreeMap<Uuid, f32>>()
             })
         });
-        let show_empty_groups = view.field(DatabaseView::SHOW_EMPTY_GROUPS);
+        let show_empty_groups = view.field(DatabaseView::LIST_SHOWS_EMPTY_GROUPS);
         let defaults = create_memo(move || own_fields.with(|fields| defaults(fields)));
         let scatter_x = view.column(DatabaseView::SCATTER_X);
         let scatter_y = view.column(DatabaseView::SCATTER_Y);
@@ -424,6 +451,7 @@ impl ViewData {
             filter_items,
             group_by,
             hidden_fields,
+            columns,
             widths,
             show_empty_groups,
             defaults,
@@ -441,6 +469,7 @@ impl ViewData {
             selected_at,
             cleared,
             view_read_only,
+            view_locked,
             table_read_only,
             reorderable,
             sharing_prefix,
@@ -486,7 +515,7 @@ impl ViewData {
     /// Selects the cell `rows` down and `columns` across, or the first with none selected. From a
     /// row that left the view, down is the line now in its place.
     pub fn step_selection(&self, rows: isize, columns: isize) {
-        let fields = self.fields.get_untracked();
+        let fields = self.columns.get_untracked();
         let step = |at: Option<usize>, by: isize, count: usize| match at {
             Some(at) => at.saturating_add_signed(by).min(count.saturating_sub(1)),
             None => 0,

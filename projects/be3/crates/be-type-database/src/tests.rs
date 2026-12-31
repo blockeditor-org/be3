@@ -14,6 +14,7 @@ use crate::database_view::{ColumnRef, DatabaseView, DatabaseViewContent};
 
 mod a_block_only_damaged_cells_link_leaves_the_database;
 mod a_cell_set_while_someone_clears_the_last_one_in_its_row_is_kept;
+mod a_column_set_twice_goes_by_what_is_set_under_the_id_it_has;
 mod a_copied_table_and_its_views_name_the_copy;
 mod a_database_and_its_views_reference_what_they_link_to;
 mod a_database_follows_the_pages_and_databases_its_rows_link_to;

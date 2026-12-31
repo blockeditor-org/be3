@@ -71,7 +71,7 @@ fn Grid(data: Data, header: Data, on_key: Callback<KeyPress, bool>) -> NodeId {
 
 #[component]
 fn HeaderRow(data: Data) -> NodeId {
-    let fields = data.fields;
+    let fields = data.columns;
     let keys = create_memo(move || {
         fields.with(|fields| fields.iter().map(|field| field.id).collect::<Vec<Uuid>>())
     });
@@ -174,7 +174,7 @@ fn Row(data: Data, line: ReadSignal<Line>, position: ReadSignal<usize>) -> NodeI
             .get()
             .is_some_and(|selection| selection.line == line.get())
     });
-    let fields = data.fields;
+    let fields = data.columns;
     let keys = create_memo(move || {
         fields.with(|fields| fields.iter().map(|field| field.id).collect::<Vec<Uuid>>())
     });
