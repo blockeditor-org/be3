@@ -934,7 +934,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                         can_undo: false,
                         can_redo: false,
                         restarted_at: None,
-                        lost_edits: false,
+                        lost_edits: None,
                     },
                     described: None,
                     described_at: 0,

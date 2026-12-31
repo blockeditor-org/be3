@@ -715,6 +715,14 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.with_bar(false, TopBar::Hidden)
     }
 
+    /// Placed in another editor's view, as a tile is: with no frame of its own.
+    pub fn unframed(mut self) -> Self {
+        self.frame = None;
+        self.place();
+        self.run();
+        self
+    }
+
     /// In a phone's layout, pressed with a finger.
     pub fn on_phone(mut self) -> Self {
         self.main_pointer(be_sdk_api::MainPointer::Coarse);

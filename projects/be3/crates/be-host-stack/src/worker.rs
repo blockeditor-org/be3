@@ -941,7 +941,7 @@ pub struct History {
     /// Undo and redo stopped at the session restart that committed this.
     pub restarted_at: Option<be_block_commit::CommitId>,
     /// Edits in other formats of the block's type were dropped when it opened.
-    pub lost_edits: bool,
+    pub lost_edits: Option<be_sdk_type_api::LostEdits>,
 }
 
 pub(super) async fn serve<S: Fn() -> Result<Store, String>>(

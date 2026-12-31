@@ -1,0 +1,17 @@
+{
+  "id": "be3.notices-testing",
+  "name": "Notices",
+  "version": "0.1.0",
+  "editors": {
+    "notices": {
+      "id": "0b9f2f3e-6a0c-4a53-9d0f-7c1a52f6b7d4",
+      "edits": "any",
+      "display_name": "Notices",
+      "icon": "\ue36a",
+      "views": [
+        "Main"
+      ]
+    }
+  },
+  "entry_point": "notices_testing.wasm"
+}

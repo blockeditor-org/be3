@@ -354,9 +354,20 @@ impl Editor {
     /// for them to read. The host shows it as it shows its own failures, so the editor draws
     /// nothing and keeps no error of its own.
     pub fn report_failure(&self, message: impl Into<String>) {
+        self.fail_over(message.into(), None);
+    }
+
+    /// Tells of a failure as `report_failure` does, unless an editor told of `what` before: for
+    /// one that every editor of a block meets, each time it opens.
+    pub fn report_failure_once(&self, what: impl Into<String>, message: impl Into<String>) {
+        self.fail_over(message.into(), Some(what.into()));
+    }
+
+    fn fail_over(&self, message: String, once: Option<String>) {
         self.host().tell(ShellMessage::Notify(EditorNotice {
-            message: message.into(),
+            message,
             failure: true,
+            once,
             offer: None,
         }));
         self.host().changed();
@@ -378,6 +389,7 @@ impl Editor {
         self.host().tell(ShellMessage::Notify(EditorNotice {
             message,
             failure: false,
+            once: None,
             offer: Some(offer),
         }));
         self.host().changed();

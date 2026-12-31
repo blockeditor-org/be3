@@ -28,7 +28,7 @@ fn a_locked_block_is_told_unreadable_no_more_and_one_opening_again_is_as_before(
             can_undo: false,
             can_redo: false,
             restarted_at: None,
-            lost_edits: false,
+            lost_edits: None,
         }),
         misread: Some(Misread::Damaged),
         ..Status::default()

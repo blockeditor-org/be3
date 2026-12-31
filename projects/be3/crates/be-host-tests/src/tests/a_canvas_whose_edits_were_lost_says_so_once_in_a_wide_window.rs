@@ -1,6 +1,6 @@
 use super::*;
 
-/// It stays until it is dismissed, which is once.
+/// It stays until it is dismissed, and the canvas opened anew has nothing more to say.
 #[test]
 fn a_canvas_whose_edits_were_lost_says_so_once_in_a_wide_window() {
     let server = server();
@@ -16,6 +16,12 @@ fn a_canvas_whose_edits_were_lost_says_so_once_in_a_wide_window() {
     other.wait(EDITS_LOST);
     other.click("Button \"Dismiss\"");
     other.gone(EDITS_LOST);
+    other.pause(1000);
+    other.click("Button \"Close tab\"");
+    other.gone("#infinite-canvas.dock");
+    other.double_click("TreeItem \"Canvas\"");
+    other.wait("#infinite-canvas.dock");
+    other.synced();
     other.pause(1000);
     assert!(!other.tree().contains(EDITS_LOST), "it is said once");
     other.close();

@@ -1070,6 +1070,7 @@ struct EditorNotice
   1 message
   2 failure
   3 offer
+  4 once
 
 struct EditorReport
   1 instance
@@ -1504,6 +1505,9 @@ enum Live
   1 Off
   2 Polite
   3 Assertive
+
+struct LostEdits
+  1 since
 
 struct MediaLevel
   1 level

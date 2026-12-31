@@ -1878,7 +1878,7 @@ async fn counted(
 fn assert_nothing_lost(shared: &Arc<Mutex<Quiet>>, replicas: &Replicas<Quiet>, block: Uuid) {
     let undo = replicas.status(block).and_then(|status| status.undo);
     assert!(
-        undo.is_some_and(|undo| !undo.lost_edits),
+        undo.is_some_and(|undo| undo.lost_edits.is_none()),
         "no edit was lost"
     );
     let errors = std::mem::take(&mut shared.lock().unwrap().errors);

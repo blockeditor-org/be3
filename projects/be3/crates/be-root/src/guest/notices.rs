@@ -113,20 +113,24 @@ pub(super) struct OwnToast {
     toast: Toast,
     /// What its Copy report copies.
     report: String,
-    /// The app and the editor of it that hear its offer taken, and their number for it.
-    offers: Option<(u64, EditorInstanceId, u64)>,
+    /// The app and the editor of it that had the root say it.
+    said_by: Option<(u64, EditorInstanceId)>,
+    /// That editor's number for what it offers.
+    offer: Option<u64>,
 }
 
-/// Shows what `editor` of the app `instance` has the root say, in place of one that says the same.
+/// Shows what `editor` of the app `instance` has the root say, in place of one of that editor's
+/// that says the same.
 pub(super) fn show_editor_notice(
     own: &mut Vec<OwnToast>,
     instance: u64,
     editor: EditorInstanceId,
     notice: EditorNotice,
 ) {
+    let said_by = Some((instance, editor));
     let same = own
         .iter()
-        .position(|own| own.toast.message == notice.message);
+        .position(|own| own.said_by == said_by && own.toast.message == notice.message);
     let offer = notice.offer.as_ref();
     let toast = OwnToast {
         toast: Toast {
@@ -143,7 +147,8 @@ pub(super) fn show_editor_notice(
             ..Toast::default()
         },
         report: String::new(),
-        offers: offer.map(|offer| (instance, editor, offer.id)),
+        said_by,
+        offer: offer.map(|offer| offer.id),
     };
     match same {
         Some(at) => own[at] = toast,
@@ -168,7 +173,8 @@ fn said_toast(own: &[OwnToast], message: &str) -> OwnToast {
             ..Toast::default()
         },
         report: String::new(),
-        offers: None,
+        said_by: None,
+        offer: None,
     }
 }
 
@@ -229,7 +235,8 @@ pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast
             ..Toast::default()
         },
         report: why.to_owned(),
-        offers: None,
+        said_by: None,
+        offer: None,
     }
 }
 
@@ -403,15 +410,17 @@ pub(super) fn Notices(
                         return;
                     }
                     if key == OFFER {
-                        let mut offers = None;
+                        let mut taken = None;
                         own.update(|own| {
-                            own.retain(|own| {
-                                let taken = own.toast.id == id;
-                                offers = offers.or(own.offers.filter(|_| taken));
-                                !taken
-                            });
+                            let at = own.iter().position(|own| own.toast.id == id);
+                            taken = at.map(|at| own.remove(at));
                         });
-                        if let Some((app, editor, offer)) = offers {
+                        if let Some(OwnToast {
+                            said_by: Some((app, editor)),
+                            offer: Some(offer),
+                            ..
+                        }) = taken
+                        {
                             tell_editor(app, editor, SurfaceEvent::NoticeTaken(offer));
                         }
                         return;

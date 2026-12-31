@@ -11,6 +11,7 @@ use be_block_protocol::{ClientId, Journal, SessionState};
 use be_block_session::Membership;
 use be_block_session::{OpId, Payload, Positions, Resume, SessionMessage, SessionOp, Submission};
 use be_lib_parts::{Hash, PartRef};
+use be_sdk_type_api::LostEdits;
 use be_sdk_type_api::{
     CarriedEdit, Change, EditorId, Endpoint, FileChange, JournalStart, LoadError, Merging,
     Recipients, ReplicaId, SessionTag, Status, UndoState, Unjournaled, Written,
@@ -182,7 +183,7 @@ pub(crate) struct Opened {
     pub(crate) starts_over: bool,
     pub(crate) first_run: Run,
     pub(crate) sealed_head: Option<be_sdk_type_api::SealedHead>,
-    pub(crate) lost_edits: bool,
+    pub(crate) lost_edits: Option<LostEdits>,
     pub(crate) journal_kept: bool,
     pub(crate) commits_kept: be_sdk_type_api::KeptCommits,
     pub(crate) refused_commits: Vec<CommitId>,
@@ -1146,7 +1147,7 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The bytes of the order since the last seal.
     ordered_bytes: usize,
     restarted_at: Option<CommitId>,
-    lost_edits: bool,
+    lost_edits: Option<LostEdits>,
     /// The order a holder it follows started over, without entries this replica had applied
     /// (`Carried::lost_edits`).
     order_dropped: bool,
@@ -1573,7 +1574,12 @@ where
 
     fn adopt(&mut self, mut carried: Carried) {
         self.snapshots_shown = std::mem::take(&mut carried.snapshots_shown);
-        self.lost_edits |= carried.lost_edits;
+        if carried.lost_edits && self.lost_edits.is_none() {
+            let journal = self.opened_journal.as_ref();
+            self.lost_edits = Some(LostEdits {
+                since: journal.map_or(self.base, |journal| journal.base.commit),
+            });
+        }
         self.before = carried
             .before
             .take()
@@ -4571,7 +4577,7 @@ where
                 self.starts_over = Some(self.run.order);
                 self.applied = last;
                 self.sealed = last;
-                self.lost_edits = true;
+                self.lost_edits = Some(LostEdits { since: self.base });
                 None
             }
             journal => journal,
