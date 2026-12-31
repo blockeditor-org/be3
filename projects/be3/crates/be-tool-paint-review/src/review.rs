@@ -1,4 +1,3 @@
-use beui::canvas::PanZoomView;
 use std::rc::Rc;
 
 use beui::reactive::*;
@@ -61,7 +60,6 @@ pub(crate) struct Review {
     pub(crate) frame_index: Memo<usize>,
     pub(crate) frame: Memo<Option<Frame>>,
     pub(crate) split: Signal<f32>,
-    pub(crate) camera: Signal<PanZoomView>,
     opened: Signal<Option<String>>,
     frame_wanted: Signal<usize>,
 }
@@ -128,7 +126,6 @@ impl Review {
             frame_index,
             frame,
             split: create_signal(0.5),
-            camera: create_signal(PanZoomView::IDENTITY),
             opened,
             frame_wanted,
         };

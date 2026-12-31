@@ -98,7 +98,7 @@ The platform escape, `beui_view::escape::html_escape`, puts a browser element in
 
 - **Files.** `create_file_picker(picked)`: nothing blocks; the runner hands the request to `Platform::pick_file`, and the answer arrives in a later frame's reactive scope.
 - **Pointer lock.** `unstyled::PointerLock` asks for the pointer through `WindowRequests::pointer_locked`; whoever shows the document locks it, and motion arrives as `Event::PointerMotion` to the focused node only. A browser drops a lock on blur and Escape itself and refuses one without a user gesture; the document answers by clearing focus.
-- **Pan and zoom.** `unstyled::PanZoom` turns gestures into a caller-owned `Binding<PanZoomView>`; momentum, snapping and clamping to content are the caller's (projects/be3/guides/pan_and_zoom.md).
+- **Pan and zoom.** `beui::canvas::PanZoom` shows a world through a `Camera` and moves that by the gestures over it. The component that shows it makes the camera, `Camera::new(fit)`, with the part of the world to keep fitted, hands its `view()` to the `Canvas` within, reads `scale()`, `clear()` (what shows clear of the bars over it) and `drawn()` (all that is drawn), and tells it to `pan`, `zoom`, `zoom_to`, `reveal` and `fit`. A plain drag is what the content makes of it: one that pans says so with `camera.pan(by)`. `to_world` and `to_window` turn the points a press gives into the world's and back. `kept()` is where it was moved to, none while it follows its fit, for a caller that keeps it (`keep`).
 
 ## Drag and drop
 

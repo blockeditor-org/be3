@@ -161,7 +161,7 @@ pub use number_input::{
 };
 pub use on_paste::OnPaste;
 pub use pan_zoom::{
-    MAX_SCALE, MIN_SCALE, PanZoom, PanZoomApi, PanZoomHandle, PanZoomView, ZOOM_STEP,
+    Camera, MAX_SCALE, MIN_SCALE, PanZoom, PanZoomView, ZOOM_STEP,
 };
 pub use parting::{Parting, PartingEntry, PartingGap};
 pub use pointer_lock::{PointerLock, PointerLockHandle};

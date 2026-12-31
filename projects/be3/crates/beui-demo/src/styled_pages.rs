@@ -3,7 +3,7 @@ use be_lib_motion::SpringMotion;
 use be_lib_window_system::clip::Clip;
 use beui::KeyAt;
 use beui::TextAlign;
-use beui::canvas::{Canvas, CanvasItem, Interactive, PanZoom, PanZoomHandle, PanZoomView};
+use beui::canvas::{Camera, Canvas, CanvasItem, Interactive, PanZoom};
 use beui::icons::Glyph;
 use beui::icons::{
     ICON_A_LARGE_SMALL, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE, ICON_CIRCLE_CHECK,
@@ -14,7 +14,7 @@ use beui::icons::{
 };
 use beui::keyboard::styled::SoftwareKeyboard;
 use beui::text::Phrase;
-use beui::{Align, CanvasView, Extent};
+use beui::{Align, Extent};
 use beui_components_styled::state_shade::StateShade;
 
 const RECIPES_HEIGHT: Size = Size::Custom(160.0);
@@ -75,14 +75,13 @@ const EDITOR_HEIGHT: f32 = 320.0;
 const NOTE_HEIGHT: f32 = 150.0;
 const NOTE_TEXT: &str = "This note can be selected and copied, but not changed.\nIt has no line numbers or find bar, and draws in the accent colour at a larger size.\n";
 const STAGE_HEIGHT: f32 = 360.0;
-const STAGE_VIEW: PanZoomView = PanZoomView::new(beui::pos2(200.0, 120.0), 0.8);
+const STAGE_WORLD: Rect = Rect::from_min_max(beui::Pos2::ZERO, beui::pos2(440.0, 290.0));
 const STAGE_CARDS: [(f32, f32, f32, f32, &str); 4] = [
     (0.0, 0.0, 170.0, 90.0, "Inbox"),
     (230.0, 30.0, 150.0, 80.0, "Notes"),
     (50.0, 150.0, 210.0, 110.0, "Canvas"),
     (320.0, 190.0, 130.0, 70.0, "Archive"),
 ];
-const STAGE_ZOOM_STEP: f32 = 1.3;
 const STAGE_LABEL_SIZE: f32 = 15.0;
 const STAGE_PADDING: Space = Space::Md;
 const EDITOR_TEXT: &str = "# Notes\n\nA **multiline** editor with a gutter, wrapping and `markdown`\nstyling.\n\n- [x] click a checkbox\n- [ ] press Ctrl+F to find\n- [ ] type :smile to pick an emoji\n- [ ] drag a box or a bullet to move an item\n  - what is under it goes along\n";
@@ -5267,9 +5266,6 @@ pub(crate) fn CanvasPage() -> NodeId {
                 title="Pan and zoom"
                 code={vec![
                     ZoomableStage::SOURCE,
-                    scale_out::SOURCE,
-                    scale_in::SOURCE,
-                    CanvasStage::SOURCE,
                     CanvasBoard::SOURCE,
                     StageCard::SOURCE,
                 ]}
@@ -5283,8 +5279,8 @@ pub(crate) fn CanvasPage() -> NodeId {
 #[sample]
 #[component]
 fn ZoomableStage() -> NodeId {
-    let stage_view = create_signal(STAGE_VIEW);
-    let zoom_label = create_memo(move || format!("{:.0}%", stage_view.get().scale * 100.0));
+    let camera = Camera::new(Some(STAGE_WORLD));
+    let zoom_label = create_memo(move || format!("{:.0}%", camera.scale().get() * 100.0));
     view! {
         <List spacing=ROW_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
@@ -5292,54 +5288,33 @@ fn ZoomableStage() -> NodeId {
                     <Text style=TextStyle::CAPTION>{zoom_label}</Text>
                 </ListItem>
                 <ListItem length=ICON_BUTTON_WIDTH>
-                    <Button label="-" on_click={move || stage_view.update(scale_out)} />
+                    <Button label="-" on_click={move || camera.zoom(1.0 / ZOOM_STEP)} />
                 </ListItem>
                 <ListItem length=ICON_BUTTON_WIDTH>
-                    <Button label="+" on_click={move || stage_view.update(scale_in)} />
+                    <Button label="+" on_click={move || camera.zoom(ZOOM_STEP)} />
                 </ListItem>
-                <Button label="Reset" on_click={move || stage_view.set(STAGE_VIEW)} />
+                <Button label="Fit" on_click={move || camera.fit()} />
             </List>
             <ListItem length=STAGE_HEIGHT>
-                <CanvasStage view={stage_view} />
+                <PanZoom camera>
+                    <CanvasBoard camera />
+                </PanZoom>
             </ListItem>
             <Text style=TextStyle::CAPTION>
-                "Scroll to pan, Shift+scroll sideways, Ctrl+scroll or pinch to zoom, \
-                 and drag with the middle button. Tab to it for arrows, + and -."
+                "Scroll to pan, Shift+scroll sideways, Ctrl+scroll or pinch to zoom, and drag with \
+                 the middle button or with Space held. Tab to it for arrows, + and -."
             </Text>
         </List>
     }
 }
 
 #[sample]
-fn scale_out(view: &mut PanZoomView) {
-    view.scale = (view.scale / STAGE_ZOOM_STEP).clamp(MIN_SCALE, MAX_SCALE);
-}
-
-#[sample]
-fn scale_in(view: &mut PanZoomView) {
-    view.scale = (view.scale * STAGE_ZOOM_STEP).clamp(MIN_SCALE, MAX_SCALE);
-}
-
-#[sample]
 #[component]
-fn CanvasStage(#[prop(default = PanZoomView::IDENTITY)] view: Binding<PanZoomView>) -> NodeId {
-    view! {
-        <PanZoom view>|handle: PanZoomHandle| {
-            let PanZoomHandle { view, focused, .. } = handle;
-            view! {
-                <CanvasBoard view focused />
-            }
-        }</PanZoom>
-    }
-}
-
-#[sample]
-#[component]
-fn CanvasBoard(view: Memo<Option<CanvasView>>, focused: ReadSignal<bool>) -> NodeId {
+fn CanvasBoard(camera: Camera) -> NodeId {
     let [first, second, third, fourth] = STAGE_CARDS;
     view! {
-        <Frame focus={focused} radius=Radius::Md>
-            <Canvas view>
+        <Frame focus={camera.focused()} radius=Radius::Md>
+            <Canvas view={camera.view()}>
                 <StageCard card=first />
                 <StageCard card=second />
                 <StageCard card=third />
