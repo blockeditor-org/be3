@@ -26,7 +26,7 @@ fn typed(run: Run, schedule: Schedule) -> (Vec<u8>, Vec<Stepped>) {
     opened(&mut running);
     for words in [
         &["click", "#dock.files.pin.child.file-tree.new"][..],
-        &["click", "ListBoxOption \"Text\""],
+        &["click", "Button \"Text\""],
         &["wait", "TextInput \"Name\" value=\"Text\" focused"],
         &["key", "Enter"],
         &["click", "MultilineTextInput"],
