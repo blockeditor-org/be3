@@ -46,7 +46,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         if let Some(file) = std::env::var_os("HOST_BENCH_SHOT") {
             host.shot(&format!("{}-{name}.png", file.display()))?;
         }
-        host.run(&["tap", &format!("ListBoxOption \"{NOTES}\"")])?;
+        host.run(&["tap", "#picker.every"])?;
         host.run(&["pause", "1000"])?;
         host.run(SETTLE)?;
         for time in ["first", "again"] {

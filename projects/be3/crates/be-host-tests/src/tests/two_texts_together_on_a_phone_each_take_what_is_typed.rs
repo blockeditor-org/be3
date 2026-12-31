@@ -8,7 +8,7 @@ fn two_texts_together_on_a_phone_each_take_what_is_typed() {
     host.become_a_phone("390x844");
     for words in ["One", "Two"] {
         open_add_to_my_files(&mut host);
-        host.wait("#picker.search");
+        host.wait("#picker.page");
         host.pause(600);
         let kind = kind_of_block(&mut host, "Text");
         host.run(&["tap", &kind]);

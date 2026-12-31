@@ -20,8 +20,7 @@ const FILTER: &str = "SearchInput \"Search files\"";
 /// Where the files are, beside the open block.
 const LIST: &str = "130,400";
 const PALETTE: &str = "Dialog \"Command palette\"";
-/// The search field of the picker of where to go.
-const PICKER: &str = "#picker.search";
+const PICKER: &str = "#picker.page";
 /// The kinds of block opened, as the documents are named, and what shows once one opened.
 pub const KINDS: [(&str, &str); 4] = [
     ("text", "Label value=\"The quick brown"),

@@ -29,7 +29,7 @@ fn a_picker_opening_as_a_sheet_never_blanks_what_it_opens_over() {
             !tree.contains("Untitled"),
             "the picker names where it adds as it opens:\n{tree}"
         );
-        if tree.contains("#picker.new") {
+        if tree.contains("#picker.page") {
             opened = true;
             break;
         }

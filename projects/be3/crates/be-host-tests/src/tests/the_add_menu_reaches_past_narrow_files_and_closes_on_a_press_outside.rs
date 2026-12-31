@@ -6,7 +6,7 @@ fn the_add_menu_reaches_past_narrow_files_and_closes_on_a_press_outside() {
     host.run(&["resize", "720x640"]);
     host.wait("#file-tree.filter");
     open_add_to_my_files(&mut host);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     let (files_x, _, files_width, _) = host.place("#workspace.files");
     let (more_x, _, more_width, _) = host.place("#picker.child");
     assert!(
@@ -17,7 +17,7 @@ fn the_add_menu_reaches_past_narrow_files_and_closes_on_a_press_outside() {
 
     // The press goes on to what it landed on.
     host.click("#dock.files.menu");
-    host.gone("#picker.search");
+    host.gone("#picker.page");
     host.wait("MenuItem \"New workspace\"");
     host.close();
 }

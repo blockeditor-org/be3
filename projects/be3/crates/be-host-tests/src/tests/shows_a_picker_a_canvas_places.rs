@@ -26,7 +26,7 @@ fn shows_a_picker_a_canvas_places() {
     host.key("Down");
     host.run(&["settle"]);
     host.snapshot("be_root_hands_the_keys_to_a_picker_a_canvas_places");
-    host.run(&["click", "600,300"]);
+    host.run(&["click", "380,400"]);
     host.run(&["settle"]);
     host.snapshot("be_root_closes_a_picker_a_press_outside_dismisses");
     host.run(&["click", &block]);

@@ -26,7 +26,7 @@ fn goes_to_a_text_by_a_word_inside_it() {
 
     // Nothing is open any more, and the keyboard is where the person can go on.
     host.key("ctrl+k");
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.type_text("quinc");
     host.run(&["settle"]);
     host.wait("ripen late");
@@ -45,7 +45,7 @@ fn goes_to_a_text_by_a_word_inside_it() {
     );
     host.snapshot("the_picker_lists_a_text_by_a_word_inside_it");
     host.key("Enter");
-    host.gone("#picker.search");
+    host.gone("#picker.page");
     host.run(&["settle"]);
     assert_eq!(
         host.count("Tab \"Orchard notes\""),
