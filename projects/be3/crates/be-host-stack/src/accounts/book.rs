@@ -457,6 +457,7 @@ impl Book {
                     current.server == account.server && current.id == account.id
                 }),
                 organizations: organizations(account),
+                attached_to: None,
             })
             .collect()
     }

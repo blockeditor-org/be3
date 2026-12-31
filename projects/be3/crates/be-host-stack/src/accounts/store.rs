@@ -129,6 +129,21 @@ const SIGN_IN_LINK: &str = "sign_in_link";
 /// What is kept of the sign-in in flight.
 const SIGNING_IN: [&str; 2] = [SIGN_IN, SIGN_IN_LINK];
 
+/// The local account being attached to one on a server, by its id.
+const ATTACHING: &str = "attaching";
+/// The local accounts whose files were added to one on a server (`Attached`).
+const ATTACHED: &str = "attached";
+
+/// A local account whose files were added to one on a server, until all of them are there.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Attached {
+    pub local: Uuid,
+    /// The other account, by its server's key and its id.
+    pub to: (String, Uuid),
+    /// Some of its files were not taken: it stays an account of this device.
+    pub stays: bool,
+}
+
 /// A browser sign-in begun and not answered yet, kept for the next run to go on with: a browser
 /// may drop a page left for the one the person signs in on.
 #[derive(Clone)]
@@ -432,6 +447,37 @@ impl AccountStore {
 
     pub fn active_account(&self) -> Result<Option<(String, Uuid)>, HostStateError> {
         self.setting(ACTIVE)
+    }
+
+    /// The local account being attached to one on a server, if one is.
+    pub fn attaching(&self) -> Result<Option<Uuid>, HostStateError> {
+        self.setting(ATTACHING)
+    }
+
+    pub fn set_attaching(&self, local: Option<Uuid>) -> Result<(), HostStateError> {
+        match local {
+            Some(local) => self.set_setting(ATTACHING, &local),
+            None => self.write(AccountWrite::RemoveSettings(vec![ATTACHING.to_owned()])),
+        }
+    }
+
+    /// The local accounts whose files were added to one on a server. What does not read is none:
+    /// each shows as the account it still is.
+    pub fn attached(&self) -> Vec<Attached> {
+        let kept = self.setting::<Vec<(Uuid, (String, Uuid), bool)>>(ATTACHED);
+        let kept = kept.ok().flatten().unwrap_or_default().into_iter();
+        kept.map(|(local, to, stays)| Attached { local, to, stays })
+            .collect()
+    }
+
+    pub fn set_attached(&self, attached: &[Attached]) -> Result<(), HostStateError> {
+        if attached == self.attached() {
+            return Ok(());
+        }
+        let kept: Vec<_> = (attached.iter().cloned())
+            .map(|Attached { local, to, stays }| (local, to, stays))
+            .collect();
+        self.set_setting(ATTACHED, &kept)
     }
 
     /// Keeps `pending` as the sign-in in flight, or that there is none.

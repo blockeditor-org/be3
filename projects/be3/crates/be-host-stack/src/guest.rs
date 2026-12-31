@@ -7,7 +7,6 @@ use std::{
     sync::{Arc, Condvar, Mutex},
 };
 
-use be_block_store::FileStore;
 use futures_util::future::FutureExt;
 
 use super::worker::{Inbox, Shared, Start, serve};
@@ -60,11 +59,6 @@ pub(super) fn spawn(
     // Taken: this loop ends after them, so whoever waits for it (`stopped`) waits for them too.
     let previous = STOPPING.with_borrow_mut(std::mem::take);
     let (ending, ended) = tokio::sync::oneshot::channel();
-    let directory = start.config.data_dir.join("be-objects");
-    let store = move || {
-        FileStore::open(&directory)
-            .map_err(|error| format!("the local object store cannot open: {error}"))
-    };
     // It tells the reader what it did (`seen::publish`), which then looks (`instance::Stack`).
     be_wasm_ops::guest::spawn_beside(super::seen::scope::scoped(async move {
         for previous in previous {
@@ -74,7 +68,7 @@ pub(super) fn spawn(
             !SERVING.replace(true),
             "a stack's loop started while the last one's still ran"
         );
-        serve(start, store, inbox, shared, changed).await;
+        serve(start, inbox, shared, changed).await;
         SERVING.set(false);
         let _ = ending.send(());
     }));
