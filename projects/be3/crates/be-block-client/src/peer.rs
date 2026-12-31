@@ -5083,7 +5083,7 @@ impl<S: ObjectStore> Peer<S> {
         self.write(block, write.bookmark(label)).await
     }
 
-    fn content_write<'a, C: BlockContent>(
+    pub(crate) fn content_write<'a, C: BlockContent>(
         &self,
         content: &'a C,
         expected: Option<CommitId>,
@@ -5393,8 +5393,13 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         commit: CommitId,
     ) -> Result<Saved, ClientError> {
+        // The outbox's drain may send it first, or at the same time.
+        let sent = |head| head == Some(commit);
         let Some((sequence, pending)) = self.pending_publish(block, commit) else {
-            return Err(ClientError::MissingObject(commit.hash()));
+            return match sent(self.known_remote_head(block)) {
+                true => Ok(Saved::Published(commit)),
+                false => Err(ClientError::MissingObject(commit.hash())),
+            };
         };
         // With no server, what waits ahead of it is settled first, in order, and it is taken
         // if it goes on the head the block has then, or else refused as the server would.
@@ -5424,6 +5429,10 @@ impl<S: ObjectStore> Peer<S> {
             PublishOutcome::Published(head) => {
                 self.settle(block, head)?;
                 Saved::Published(head)
+            }
+            PublishOutcome::Rejected(head) if sent(head) => {
+                self.settle(block, commit)?;
+                Saved::Published(commit)
             }
             PublishOutcome::Rejected(head) => Saved::Rejected { head },
         })
