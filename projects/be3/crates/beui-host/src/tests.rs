@@ -283,6 +283,7 @@ mod a_finger_dragging_a_tab_out_of_its_bar_moves_it_where_it_is_dropped;
 mod a_finger_dragging_on_after_a_double_tap_selects_by_words;
 mod a_finger_held_on_a_source_lifts_its_carry_and_drops_it_where_it_moves;
 mod a_finger_held_on_an_item_of_a_collection_selects_it_and_taps_put_in_others;
+mod a_finger_held_past_a_lines_end_opens_the_menu_at_the_caret_there;
 mod a_finger_in_a_list_inside_a_swipe_row_goes_to_the_owner_of_its_axis;
 mod a_finger_landing_outside_a_narrowed_drawing_claim_is_lost_to_the_scroll_around_it;
 mod a_finger_lifts_from_a_control_that_went_as_it_was_held;
@@ -386,6 +387,7 @@ mod a_headings_marks_are_never_cut_at_the_edge_and_hang_beside_the_text_with_roo
 mod a_headless_window_fills_its_screen_when_the_program_goes_fullscreen;
 mod a_held_finger_drags_what_it_selected_once_it_moves;
 mod a_held_finger_lifts_a_row_of_a_collection_that_has_no_menu;
+mod a_held_finger_that_drags_on_selects_by_words;
 mod a_hidden_show_gives_its_share_of_the_space_to_its_visible_siblings;
 mod a_hidden_tabs_content_taking_the_keyboard_late_leaves_the_tab_shown_in_its_place;
 mod a_highlighted_item_of_a_collection_looks_selected_and_changes_no_selection;
@@ -913,7 +915,9 @@ mod a_tap_on_a_sheet_still_sliding_up_lands_on_the_row_drawn_under_it;
 mod a_tap_on_a_sliders_track_moves_it_there;
 mod a_tap_on_the_simulated_trackpad_holds_its_press_until_the_double_tap_timer_runs_out;
 mod a_tap_outside_selectable_text_puts_its_toolbar_away;
+mod a_tap_soon_after_copying_offers_to_paste;
 mod a_tap_that_has_a_view_focus_its_search_before_it_ends_presses_the_search;
+mod a_tap_where_the_caret_is_opens_the_menu_and_again_closes_it;
 mod a_tapped_block_widget_keeps_the_caret_where_it_is;
 mod a_tapped_field_opens_the_software_keyboard_and_its_keys_type_into_it;
 mod a_test_id_names_the_copy_that_is_shown;
@@ -936,6 +940,7 @@ mod a_text_scrolled_to_a_far_line_from_cold_settles_in_one_frame;
 mod a_text_that_becomes_empty_is_told_so;
 mod a_text_with_breaks_draws_its_lines_apart_but_keeps_its_text_whole;
 mod a_texts_label_leaves_out_clear_spans_and_inline_items;
+mod a_texts_menu_is_away_while_the_text_scrolls;
 mod a_theme_provider_restyles_its_subtree_when_its_theme_changes;
 mod a_thin_bar_beside_a_page_keeps_clear_of_a_thick_one_pushed_out_of_a_corner;
 mod a_third_tap_selects_what_a_third_click_does_and_one_beside_a_text_leaves_the_finger_to_the_scroll;
@@ -1049,6 +1054,7 @@ mod accessibility_exposes_and_operates_a_button;
 mod accessibility_reports_and_steps_a_slider;
 mod accessibility_updates_leave_the_tree_a_fresh_build_would_make;
 mod activation_requires_a_matching_release_and_escape_cancels_it;
+mod all_of_a_long_text_selected_from_its_menu_keeps_the_menu;
 mod alt_and_an_arrow_go_by_a_word_in_a_text_only_read;
 mod alt_arrows_walk_the_simulated_screen_reader_through_the_document;
 mod alt_dragging_a_tab_floats_it_in_a_window_over_the_pane_it_left;
@@ -1557,6 +1563,7 @@ mod the_focus_ring_of_a_select_hugs_its_trigger_not_the_row_beside_it;
 mod the_frame_output_reports_the_region_whose_shapes_changed;
 mod the_gap_a_row_leaves_closes_over_frames;
 mod the_gap_for_a_drop_nothing_came_of_closes_again;
+mod the_handle_under_a_caret_goes_after_a_while;
 mod the_inspector_follows_nodes_added_to_the_document;
 mod the_inspector_keeps_its_native_size_while_a_pixel_ratio_is_simulated;
 mod the_inspector_keeps_the_rows_of_nodes_that_survive_an_update;
@@ -1859,6 +1866,83 @@ fn highlights(harness: &mut Harness) -> Vec<f32> {
         _ => None,
     });
     filled.collect()
+}
+
+/// How far in from the left the lines of a [`TouchedText`] start, past its margin.
+const TEXT_STARTS: f32 = 83.0;
+
+/// A text area of `text` in a window of 400 by 300, under a finger.
+struct TouchedText {
+    harness: Harness,
+    state: crate::unstyled::TextAreaState,
+    root: NodeId,
+}
+
+impl TouchedText {
+    fn new(text: &str) -> Self {
+        let held = create_signal::<Option<crate::unstyled::TextAreaState>>(None);
+        let area = NodeRef::new();
+        let text = text.to_owned();
+        let document = build_node(move || {
+            let document =
+                std::sync::Arc::new(beui_text_editor_core::TextBuffer::new(text.as_bytes()));
+            let state = crate::unstyled::TextAreaState::new(document);
+            held.update(|held| *held = Some(state));
+            view! {
+                <styled::TextArea @node_ref=&area state={state} />
+            }
+        });
+        let mut harness = Harness::sized(document, vec2(400.0, 300.0));
+        harness.settle();
+        let state = held.get_untracked().expect("the text area was built");
+        let root = area.get();
+        Self {
+            harness,
+            state,
+            root,
+        }
+    }
+
+    /// Where a line is, `along` from its start.
+    fn at(&self, line: usize, along: f32) -> Pos2 {
+        let canvas = self.harness.rect(self.state.canvas().get());
+        canvas.min + vec2(TEXT_STARTS + along, 16.0 + 24.0 * line as f32)
+    }
+
+    /// A tap apart from the last one.
+    fn tap(&mut self, at: Pos2) {
+        self.harness.advance(Duration::from_millis(400));
+        self.harness.touch(TouchPhase::Start, at);
+        self.harness.touch(TouchPhase::End, at);
+        self.harness.frame(Vec::new());
+    }
+
+    fn hold(&mut self, at: Pos2) {
+        self.harness.advance(Duration::from_millis(400));
+        self.harness.touch(TouchPhase::Start, at);
+        self.harness.advance(Duration::from_millis(600));
+        self.harness.frame(Vec::new());
+    }
+
+    fn handles(&mut self) -> Vec<Pos2> {
+        self.harness.frame(Vec::new());
+        let area = self
+            .harness
+            .document()
+            .api::<styled::TextAreaSurfaceApi>(self.root);
+        let surface = area.surface();
+        text_handles(&mut self.harness, surface)
+    }
+
+    /// What its toolbar offers.
+    fn offers(&mut self) -> Vec<&'static str> {
+        self.harness.frame(Vec::new());
+        let document = self.harness.document();
+        ["Copy", "Cut", "Paste", "Select All"]
+            .into_iter()
+            .filter(|item| find_text(document, self.root, item, Match::Exact).is_some())
+            .collect()
+    }
 }
 
 pub(crate) fn contrast(one: Color32, other: Color32) -> f32 {

@@ -31,6 +31,8 @@ struct MenuToolbarRoot {
     more: NodeRef,
     on_more: Callback<Pos2>,
     on_close: Callback<()>,
+    /// What the menu opens over, which the toolbar follows.
+    holder: NodeRef,
 }
 
 impl MenuToolbarRoot {
@@ -72,6 +74,7 @@ impl MenuToolbarRoot {
                 on_close.call(());
             }),
             on_close,
+            holder: root.anchor,
         }
     }
 
@@ -176,10 +179,14 @@ pub fn MenuToolbar(#[prop(children)] content: BuildFn<NodeId>) -> DynamicSegment
         toolbar,
         bar,
         on_close,
+        holder,
         ..
     } = MenuToolbarRoot::of("MenuToolbar");
     placed.add();
-    let anchor = create_memo(move || OverlayAnchor::Rect(at.get().unwrap_or(Rect::NOTHING)));
+    let anchor = create_memo(move || OverlayAnchor::Pinned {
+        node: holder,
+        rect: at.get().unwrap_or(Rect::NOTHING),
+    });
     view! {
         <Show value={shown}>
             <Overlay
