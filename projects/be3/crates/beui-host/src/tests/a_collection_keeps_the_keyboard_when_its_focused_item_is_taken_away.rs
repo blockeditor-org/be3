@@ -21,7 +21,7 @@ fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {
                         item={|key: usize| CollectionItem { label: format!("row {key}"), ..CollectionItem::default() }}
                         on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| opened.update(|opened| opened.push(format!("row {key}")))}
                     >||
-                        <CollectionTree
+                        <CollectionTree depth={|_| 0}
                             keys={rows}
                             entry_test_id={|key: usize| format!("row.{key}")}
                         >|row: CollectionEntryHandle<usize>|

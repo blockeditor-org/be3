@@ -5,11 +5,11 @@ use crate::reactive::*;
 use crate::styled::*;
 use crate::unstyled::CollectionItem;
 
-/// A finger selects two of the rows, which are then shown as tiles, filtered down to others, which
-/// its caller lets go of, and shown again: the bar and what is selected come and go together. Selecting all passes a heading
-/// by, and "Select" in the menu of a row that a finger opened starts selecting as holding it does.
+/// A finger selects two of the rows, which are then shown as tiles, filtered down to others and shown
+/// again: the bar is there as long as any of them is shown. Selecting all passes a heading
+/// by, ending it leaves what is selected as it is, and "Select" in the menu of a row that a finger opened starts selecting as holding it does.
 #[test]
-fn what_a_finger_selected_ends_with_its_bar_and_outlives_a_change_of_arrangement() {
+fn selecting_with_a_finger_ends_with_its_bar_and_outlives_a_change_of_arrangement() {
     let _root = crate::reactive::RootScope::new();
     let shown = create_signal(vec![0usize, 1, 2, 3]);
     let tiles = create_signal(false);
@@ -101,10 +101,11 @@ fn what_a_finger_selected_ends_with_its_bar_and_outlives_a_change_of_arrangement
 
     shown.set(vec![0]);
     harness.settle();
-    assert_eq!(state(&harness), (vec![], false), "none of them is shown");
+    assert!(!state(&harness).1, "none of them is shown");
     shown.set(vec![0, 1, 2, 3]);
     harness.settle();
-    assert_eq!(state(&harness), (vec![], false), "nor selected once it is");
+    assert!(!state(&harness).1, "nor does it go on once they are");
+    selected.set(Vec::new());
 
     tiles.set(false);
     harness.settle();
@@ -112,7 +113,8 @@ fn what_a_finger_selected_ends_with_its_bar_and_outlives_a_change_of_arrangement
     tap(&mut harness, "collection.selection.all");
     assert_eq!(state(&harness), (vec![1, 2, 3], true), "but the heading");
     tap(&mut harness, "collection.selection.done");
-    assert_eq!(state(&harness), (vec![], false));
+    assert_eq!(state(&harness), (vec![1, 2, 3], false), "still selected");
+    selected.set(Vec::new());
 
     harness.tap(more);
     harness.settle();

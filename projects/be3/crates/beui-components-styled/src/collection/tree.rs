@@ -71,7 +71,7 @@ fn metrics(pointer: MainPointer) -> Metrics {
 #[component]
 pub fn CollectionTree<K>(
     keys: Prop<Vec<K>>,
-    #[prop(default = Func::new(|_| 0))] depth: Func<K, usize>,
+    depth: Func<K, usize>,
     ancestors: Option<Func<K, Vec<K>>>,
     #[prop(default = Space::None)] spacing: Prop<Space>,
     #[prop(default = Space::None)] padding: Prop<Space>,

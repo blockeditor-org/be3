@@ -17,7 +17,7 @@ fn a_row_revealed_as_its_list_shrinks_past_it_is_shown() {
                         ..CollectionItem::default()
                     }}
                 >||
-                    <CollectionTree
+                    <CollectionTree depth={|_| 0}
                         keys={indices(40)}
                         entry_test_id={|key: usize| format!("row.{key}")}
                     >|row: CollectionEntryHandle<usize>|
