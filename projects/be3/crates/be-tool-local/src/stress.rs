@@ -536,7 +536,7 @@ fn once(
     let record = paintings.with_extension("run");
     let _ = fs::remove_dir_all(&record);
     // Each program the run drives writes its whole log here, beside the run's own output, so a
-    // run stopped for passing its limit keeps them too; a run that passed has them removed.
+    // run stopped at its limit keeps them too; a run that passed has them removed.
     let logs = env::current_dir()
         .unwrap_or_default()
         .join(log.with_extension("logs"));
