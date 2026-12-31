@@ -186,7 +186,8 @@ pub struct Unanswered {
     /// The run of the server's order that would number them, or a later one.
     pub run: Run,
     pub origin: u64,
-    /// The last of its local edits, as the entry that holds it says.
+    /// The last of its local edits, as the entry sent with it says (`Submitted::through`): never
+    /// one amid an entry, which is then neither held nor missing.
     pub through: u64,
 }
 
