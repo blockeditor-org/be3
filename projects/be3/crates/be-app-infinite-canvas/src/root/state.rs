@@ -21,8 +21,11 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::{Size, ValueDrag, use_text_room};
-use be_sdk_beui::beui::{Color32, PointerId, PointerPress, Pos2, Rect, Thumbhash, Vec2, pos2};
+use be_sdk_beui::beui::styled::{Size, TextSize, ValueDrag, use_text_room};
+use be_sdk_beui::beui::{
+    Color32, FontId, PointerId, PointerPress, Pos2, Rect, TextLayout, TextScale, Thumbhash, Vec2,
+    pos2,
+};
 use be_sdk_beui::{
     Arrival, BlockFilter, ChildState, Editor, EditorExt, Entered, InteractionMode, LiveExt,
     OpenRequest, Person, ResizeMode, keep,
@@ -778,6 +781,8 @@ pub(crate) struct CanvasState {
     strokes: Memo<Vec<Uuid>>,
     /// How high the name over each frame is, on the screen.
     pub(crate) frame_label: Memo<Size>,
+    text_scale: ReadSignal<TextScale>,
+    pixels_per_point: Memo<f32>,
 }
 
 impl CanvasState {
@@ -1003,6 +1008,8 @@ impl CanvasState {
             own_stroke,
             strokes,
             frame_label: use_text_room(FRAME_LABEL_HEIGHT),
+            text_scale: use_text_scale(),
+            pixels_per_point: pixels_per_point(),
         };
         content.on_gesture_ended(move |ended| state.gesture_ended(ended));
         content.on_touched(Touched::Subtree(ObjectId::ROOT), move |content, _| {
@@ -1709,29 +1716,27 @@ impl CanvasState {
         self.operate_all(&operations);
     }
 
-    /// Writes `entity` as it is drawn now, from `start` on. A frame goes below all it touches, which
-    /// its background would cover.
+    /// Writes `entity` as it is drawn now, from `start` on. A frame goes right below the lowest thing
+    /// wholly within it, which its background would cover, and on top while there is none.
     fn put_drawn(&self, entity: CanvasEntity, start: CanvasPoint) {
         let (id, framed) = (entity.id, entity.is_frame());
         self.put_live(vec![entity], &Rasters::new(), Some(start));
-        if !framed {
-            return;
-        }
-        let Some(lowest) = self.entities.lying_on(id).first().map(|entity| entity.id) else {
+        let Some(frame) = self.entities.get_untracked(id).filter(|_| framed) else {
             return;
         };
-        let place = self.entities.read(|content| {
-            let holder = Canvas::holder_of(content, id)?;
-            let index = |id| Canvas::index_in(content, holder, id);
-            let below = Some(lowest);
-            (index(lowest) < index(id)).then_some(InfiniteCanvasOperation::Place {
-                ids: vec![id],
-                holder,
-                below,
-            })
+        let holder = frame.holder();
+        let below = self
+            .entities
+            .lying_in(&frame)
+            .next()
+            .map(|lowest| lowest.id);
+        let lies = self.entities.read(|content| {
+            let above = Canvas::index_in(content, holder, id)? + 1;
+            Some(Canvas::at_in(content, holder, above) == below)
         });
-        if let Some(place) = place {
-            self.operate(&place);
+        if lies == Some(false) {
+            let ids = vec![id];
+            self.operate(&InfiniteCanvasOperation::Place { ids, holder, below });
         }
     }
 
@@ -2504,10 +2509,24 @@ impl CanvasState {
 
     /// The frame whose name is at `point`.
     fn frame_named_at(&self, point: CanvasPoint) -> Option<Uuid> {
-        let height = self.frame_label.get_untracked().px() / self.scale();
+        let scale = self.scale();
+        let height = self.frame_label.get_untracked().px() / scale;
+        let text_size = TextSize::Sm.at(self.text_scale.get_untracked());
+        let pixels = self.pixels_per_point.get_untracked();
+        let width = |frame: &CanvasEntity| {
+            let name = frame.text.to_str_lossy();
+            let font = FontId::proportional(text_size);
+            lay_out_text(&name, font, TextLayout::DEFAULT, pixels)
+                .map_or(0.0, |name| name.size().x / scale)
+        };
         self.entities.frames().with_untracked(|frames| {
-            let named =
-                |frame: &&CanvasEntity| !frame.is_hidden() && frame_label_hit(frame, point, height);
+            let named = |frame: &&CanvasEntity| {
+                let corner = entity_bounds(frame).min;
+                !frame.is_hidden()
+                    && (corner.y - height..=corner.y).contains(&point.y)
+                    && corner.x <= point.x
+                    && point.x <= corner.x + width(frame)
+            };
             frames.iter().rev().find(named).map(|frame| frame.id)
         })
     }
@@ -2516,9 +2535,7 @@ impl CanvasState {
     pub(crate) fn shown_at(&self, point: CanvasPoint, reach: f32) -> Vec<CanvasEntity> {
         let near = WorldRect::from_points(point, point).expanded(reach);
         let near = self.entities.near_untracked(near);
-        showing_at(&near, point, |id| self.embeds(id))
-            .cloned()
-            .collect()
+        showing_at(near, point, |id| self.embeds(id)).collect()
     }
 
     pub(crate) fn begin_erasing(&self, at: CanvasPoint) {
@@ -3878,7 +3895,10 @@ impl CanvasState {
                     _ => self.put_drawn(entity, start),
                 }
                 if shape == CanvasShape::Frame {
-                    let ids = self.entities.lying_in(created);
+                    let frame = self.entities.get_untracked(created);
+                    let within = (frame.iter()).flat_map(|frame| self.entities.lying_in(frame));
+                    let ids = within.filter(|entity| !entity.is_locked());
+                    let ids = ids.map(|entity| entity.id).collect();
                     let (holder, below) = (Some(created), None);
                     self.hold(InfiniteCanvasOperation::Place { ids, holder, below });
                 }

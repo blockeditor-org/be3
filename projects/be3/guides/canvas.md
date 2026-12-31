@@ -89,7 +89,8 @@ style is its own field, so concurrent restyles of different fields merge.
   held there. What is let go in the frame it was pressed in, as beside its own, over whose edge it
   hangs, stays in its own as long as it touches that. A drag outlines the frames that would hold what it carries. A new frame takes in
   what lies wholly within it (`Entities::lying_in`) of what it is drawn in itself. While it is drawn it goes
-  below the lowest of what it touches there (`Entities::lying_on`), so it never covers that, and stays there. A member of a group stays in that, and the arrow keys and a resize
+  right below the lowest of that, so it never covers what it takes in, and on top while there is
+  none. A member of a group stays in that, and the arrow keys and a resize
   change no holder. A copy goes beside what it is of, but into no group. Ungroup lets
   out what a frame holds. Resizing a frame leaves what it holds in place; among
   others that are resized with it, that goes along with its top left corner.
