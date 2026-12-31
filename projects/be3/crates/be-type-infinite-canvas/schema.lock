@@ -286,3 +286,6 @@ struct PenStep
   1 x
   2 y
   3 pressure
+
+struct Swatch
+  1 color
