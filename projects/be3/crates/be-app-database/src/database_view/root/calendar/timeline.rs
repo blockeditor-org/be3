@@ -207,7 +207,7 @@ fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<ObjectId>) -> Canvas
     // As many lines as it is high, the last cut short.
     let overflow = create_memo(move || {
         let line = TextSize::Detail
-            .line(text_scale.get())
+            .line(text_scale.get(), true)
             .expect("a caption says how far apart its lines are");
         match ((height.get() - 2.0 * Space::Xs.px()) / line) as u32 {
             0 | 1 => Overflow::Ellipsis,

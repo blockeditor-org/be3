@@ -91,7 +91,7 @@ impl Place {
         match self {
             Place::Bar(_) => Radius::Control,
             Place::Title | Place::PageTitle | Place::Slab(_) => Radius::None,
-            Place::Field => Radius::Control.within(FIELD_INSET.px()),
+            Place::Field => Radius::Row,
             _ => Radius::Control,
         }
     }
