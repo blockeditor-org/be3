@@ -13,7 +13,9 @@ the merge.
 - **The entries** are those past what A holds (`Commit::ordered`) through the lower of the two
   sides' counts, a count being the run and then the number (`Ordered::count`).
 - **Where one commit holds just that** (A and the entries), it is the base and nothing is
-  replayed: as when a side is a seal the other holds all of.
+  replayed: as when a side is a seal the other holds all of. A seal the server let go of before
+  the device could read it is made again: what it goes on from, with the entries it sealed
+  (`CommitStore::resealed`).
 - **Where the device lacks them,** they are of other formats, or they do not replay, nothing is
   merged, as A alone for the base could count an edit twice. The commits that wait in the outbox
   are set aside among the unsent edits with a reason of their own (`Aside::Uncombined`). Where
