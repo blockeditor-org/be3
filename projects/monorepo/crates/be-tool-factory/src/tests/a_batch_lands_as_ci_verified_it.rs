@@ -8,7 +8,7 @@ fn a_batch_lands_as_ci_verified_it() {
     let said = world.ok("orchestrator", &["run"]);
     assert!(said.contains("Batch 1"), "{said}");
     assert!(
-        world.github.pulls.borrow()[2]
+        world.github.pulls.borrow()[1]
             .1
             .starts_with("<!-- factory-inbox: 1 -->\n")
     );

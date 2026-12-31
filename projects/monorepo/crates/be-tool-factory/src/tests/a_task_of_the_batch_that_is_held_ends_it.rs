@@ -12,7 +12,7 @@ fn a_task_of_the_batch_that_is_held_ends_it() {
     );
     let said = world.ok("orchestrator", &["tasks", "apply", &world.sheet(&sheet)]);
     assert!(said.contains("which is over"), "{said}");
-    assert_eq!(*world.github.closed.borrow(), [3]);
+    assert_eq!(*world.github.closed.borrow(), [2]);
     world.ok("orchestrator", &["run"]);
     assert_eq!(world.state().batch.unwrap().tasks, [2]);
 }

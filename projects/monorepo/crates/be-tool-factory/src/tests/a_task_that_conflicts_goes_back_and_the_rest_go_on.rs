@@ -10,7 +10,7 @@ fn a_task_that_conflicts_goes_back_and_the_rest_go_on() {
     let said = world.ok("orchestrator", &["run"]);
     assert!(said.contains(&format!("Sent task {second} back")), "{said}");
     assert_eq!(world.state().batch.unwrap().tasks, [1, 3]);
-    assert_eq!(comments_on(&world, 2), 1);
+    assert_eq!(woken(&world, "session_a"), 1);
     let again = world.ok("ada", &["next"]);
     assert!(
         again.contains("conflicts in projects/p/crates/a/a.rs"),

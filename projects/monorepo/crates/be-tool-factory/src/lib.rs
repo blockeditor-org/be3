@@ -1,7 +1,7 @@
 //! `./scripts/factory`: the queue, reviews and landing of the work many agents do at once
 //! (projects/monorepo/guides/parallel_agents.md). Each command changes the state, a file on a
-//! branch, wakes whoever was waiting for that with a comment on the pull request that is their
-//! inbox, and says what its caller does next. None waits for anything.
+//! branch, and says what its caller does next, which may be to send the message that wakes whoever
+//! was waiting for that. None waits for anything.
 
 mod git;
 mod github;
@@ -121,7 +121,8 @@ impl Factory<'_> {
         }
     }
 
-    /// Changes the state, then wakes whoever was waiting for it.
+    /// Changes the state, and says how to wake whoever was waiting for it. A comment on a pull
+    /// request would not do: a session is not told of those posted as the person it works for.
     fn update<T>(
         &self,
         message: &str,
@@ -137,13 +138,15 @@ impl Factory<'_> {
             Ok((answer, woken))
         })?;
         let mut said = String::new();
+        let me = self.name().ok();
         for (name, member) in woken {
+            // Whoever runs this is awake.
+            if me.as_ref() == Some(&name) {
+                continue;
+            }
             let command = if name == ORCHESTRATOR { "run" } else { "next" };
             let text = format!("Run: ./scripts/factory {command}");
-            if let Err(error) = self.github.comment(member.inbox, &text) {
-                let _ = writeln!(said, "Could not wake {name} ({error}).");
-                tell(&mut said, &member.session, &text);
-            }
+            tell(&mut said, &member.session, &text);
         }
         Ok(Update { answer, said })
     }
@@ -164,16 +167,16 @@ impl Factory<'_> {
             return Err("a name is lowercase letters, digits and dashes".to_owned());
         }
         let (state, _) = self.git.state()?;
-        let inbox = match state.members.get(name) {
-            Some(member) => member.inbox,
-            None => self.open_inbox(name)?,
+        let inbox = match state.inbox {
+            None if name == ORCHESTRATOR => Some(self.open_inbox()?),
+            inbox => inbox,
         };
         let update = self.update(&format!("join {name}"), |state| {
+            state.inbox = state.inbox.or(inbox);
             state.members.insert(
                 name.to_owned(),
                 Member {
                     session: session.to_owned(),
-                    inbox,
                     waiting: false,
                 },
             );
@@ -184,18 +187,23 @@ impl Factory<'_> {
             std::fs::write(&self.me, name).ok()
         };
         write().ok_or_else(|| format!("could not write {}", self.me.display()))?;
-        let next = if name == ORCHESTRATOR { "run" } else { "next" };
-        Ok(format!(
-            "You are {name}, and your inbox is pull request #{inbox}. Subscribe to it with subscribe_pr_activity; a comment there only ever says which command to run.\n{}Then run: ./scripts/factory {next}\n",
-            update.said
-        ))
+        Ok(match inbox.filter(|_| name == ORCHESTRATOR) {
+            Some(inbox) => format!(
+                "You are {name}. Subscribe to pull request #{inbox} with subscribe_pr_activity: a comment of CI's there says that it is done with a batch.\n{}Then run: ./scripts/factory run\n",
+                update.said
+            ),
+            None => format!(
+                "You are {name}.\n{}Now run: ./scripts/factory next\n",
+                update.said
+            ),
+        })
     }
 
-    /// A pull request of one empty commit, for its comments alone.
-    fn open_inbox(&self, name: &str) -> Result<u64> {
-        let branch = format!("factory/inbox/{name}");
-        // One is there when joining was cut short, or when the builder of this name left.
-        if self.git.tip(&branch)?.is_none() {
+    /// The orchestrator's: a pull request of one empty commit, for its comments alone.
+    fn open_inbox(&self) -> Result<u64> {
+        let branch = "factory/inbox/orchestrator";
+        // One is there when joining was cut short.
+        if self.git.tip(branch)?.is_none() {
             let main = self.git.needed_tip("main")?;
             let commit = self.git.run(&[
                 "commit-tree",
@@ -203,7 +211,7 @@ impl Factory<'_> {
                 "-p",
                 &main,
                 "-m",
-                &format!("chore: the factory's inbox of {name}"),
+                "chore: the factory's inbox",
             ])?;
             self.git.run(&[
                 "push",
@@ -212,13 +220,13 @@ impl Factory<'_> {
                 &format!("{commit}:refs/heads/{branch}"),
             ])?;
         }
-        if let Some(pull) = self.github.open_pull_of(&branch)? {
+        if let Some(pull) = self.github.open_pull_of(branch)? {
             return Ok(pull);
         }
         self.github.open_pull(
-            &branch,
-            &format!("Factory inbox: {name}"),
-            &format!("Comments here wake the agent `{name}` (projects/monorepo/guides/parallel_agents.md). It is never merged, and closing it cuts the agent off."),
+            branch,
+            "Factory inbox",
+            "CI's comments here wake the orchestrating agent (projects/monorepo/guides/parallel_agents.md). It is never merged, and closing it leaves finished batches unseen.",
         )
     }
 
@@ -241,11 +249,7 @@ impl Factory<'_> {
                 None if member.waiting => "waits".to_owned(),
                 None => "is awake".to_owned(),
             };
-            let _ = writeln!(
-                said,
-                "  {name} {doing} ({}, inbox #{})",
-                member.session, member.inbox
-            );
+            let _ = writeln!(said, "  {name} {doing} ({})", member.session);
         }
         if let Some(batch) = &state.batch {
             let ids: Vec<String> = batch.tasks.iter().map(u64::to_string).collect();
@@ -448,7 +452,7 @@ impl Factory<'_> {
         })?;
         let Some(task) = update.answer else {
             return Ok(format!(
-                "No task is ready for you. End your turn; a comment on your inbox wakes you when one is.\n{}",
+                "No task is ready for you. End your turn; a message wakes you when one is.\n{}",
                 update.said
             ));
         };
@@ -513,7 +517,7 @@ impl Factory<'_> {
             state.submit(id, &tip, report, self.now)
         })?;
         Ok(format!(
-            "Handed in task {id}. Send no message. Now run: ./scripts/factory next\n{}",
+            "Handed in task {id}.\n{}Now run: ./scripts/factory next\n",
             update.said
         ))
     }
