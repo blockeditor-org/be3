@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use be_block_commit::CommitId;
 use be_block_graph::BlockParent;
-use be_block_protocol::{BlockSummary, ErrorCode, KeyKind};
+use be_block_protocol::{BlockSummary, ErrorCode, KeyKind, KeySet};
 use be_block_store::ObjectStore;
 use uuid::Uuid;
 
@@ -201,16 +201,20 @@ impl<S: ObjectStore> Peer<S> {
     ) -> Result<Carried, ClientError> {
         let summary = from.summary(block).await?;
         let commits = self.sent_after(from, &summary, None).await?;
-        let kept = from.data_keys(block)?;
+        let owner_only = summary.owner_only;
+        let kept = from.data_keys(&summary)?;
         let log = from.export_log(block).await?;
         let metadata = from.metadata(&summary)?;
-        let under = self.scope_among(parent, scopes).await?;
+        let under = match owner_only {
+            true => None,
+            false => self.scope_among(parent, scopes).await?,
+        };
         let unchecked = under.is_some_and(|(_, unchecked)| unchecked);
         let (root, placement, made) = self.new_log(block, parent).await?;
         let ready: Result<Carried, ClientError> = async {
-            let under = under.map(|(under, _)| under);
-            let (scope, key, keys) = self.keys_under(block, under, (&from.keys, &kept))?;
-            scopes.insert(block, (scope, unchecked));
+            let scope = self.scope_made(block, under, owner_only)?;
+            scopes.insert(block, (scope.0, unchecked));
+            let (key, keys) = self.keys_under(block, scope, (&from.keys, &kept))?;
             let creation = Creation {
                 block,
                 content_type: summary.content_type,
@@ -219,7 +223,7 @@ impl<S: ObjectStore> Peer<S> {
                 references: metadata.references(),
                 key,
                 keys,
-                owner_only: false,
+                owner_only,
                 root,
                 placement,
                 unchecked,
@@ -254,7 +258,7 @@ impl<S: ObjectStore> Peer<S> {
         let summary = from.summary(block).await?;
         let commits = self.sent_after(from, &summary, self.head_of(there)).await?;
         if !commits.is_empty() {
-            let kept = from.data_keys(block)?;
+            let kept = from.data_keys(&summary)?;
             self.note(std::slice::from_ref(there));
             let scope = scope_of(there)?;
             self.signed_below(block, scope).await?;
@@ -266,7 +270,7 @@ impl<S: ObjectStore> Peer<S> {
                     ),
                 ));
             }
-            self.keep_online(from, block, scope, &kept).await?;
+            self.keep_online(from, &summary, scope, &kept).await?;
         }
         Ok(Carried {
             block,
@@ -276,16 +280,17 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
-    /// Puts those of `kept`, data keys of `block` that `from` holds, on the server that this account
-    /// does not have. Before what is sealed under them waits here: a stop in between leaves keys
+    /// Puts those of `kept`, data keys that `from` holds of the block `summary` tells of, on the
+    /// server that this account does not have. Before what is sealed under them waits here: a stop in between leaves keys
     /// that nothing is sealed under, which are found there the next time.
     async fn keep_online(
         &self,
         from: &Self,
-        block: Uuid,
+        summary: &BlockSummary,
         scope: Uuid,
         kept: &[Uuid],
     ) -> Result<(), ClientError> {
+        let block = summary.id;
         let mut again = true;
         loop {
             self.refresh_keys(Some(vec![block])).await?;
@@ -296,8 +301,12 @@ impl<S: ObjectStore> Peer<S> {
                 return Ok(());
             }
             let under = self.scope_key(scope).await?;
-            let put = match self.keys_under(block, Some(under), (&from.keys, &kept)) {
-                Ok((_, _, keys)) => self.put_keys(keys).await,
+            if self.keys.owner_only_covers(under) != summary.owner_only {
+                return Err(ClientError::Forged(block));
+            }
+            let under = (under, KeySet::default());
+            let put = match self.keys_under(block, under, (&from.keys, &kept)) {
+                Ok((_, keys)) => self.put_keys(keys).await,
                 Err(error) => Err(error),
             };
             let Err(error) = put else {
@@ -311,18 +320,19 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    /// The data keys of `block`, oldest first: refused where one is not known to be the block's,
-    /// as what is sealed under it would no longer open, and for a block its owner alone reads.
-    fn data_keys(&self, block: Uuid) -> Result<Vec<Uuid>, ClientError> {
+    /// The data keys of the block `summary` tells of, oldest first: refused where one is not known
+    /// to be the block's, as what is sealed under it would no longer open, and where the keys say
+    /// otherwise than the summary whether its owner alone reads it.
+    fn data_keys(&self, summary: &BlockSummary) -> Result<Vec<Uuid>, ClientError> {
+        let block = summary.id;
         let rows = self.keys.keys_of(block, KeyKind::Data);
         rows.into_iter()
-            .map(|row| match self.keys.owner_only_covers(row.id) {
-                true => Err(ClientError::Refused(
-                    ErrorCode::InvalidRequest,
-                    format!("block {block} is for its owner alone"),
-                )),
-                false => self.own_key(block, row.id),
-            })
+            .map(
+                |row| match self.keys.owner_only_covers(row.id) == summary.owner_only {
+                    true => self.own_key(block, row.id),
+                    false => Err(ClientError::Forged(block)),
+                },
+            )
             .collect()
     }
 

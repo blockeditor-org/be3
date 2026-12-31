@@ -286,6 +286,21 @@ impl<S: ObjectStore> Peer<S> {
         Ok(scopes.get(&parent).copied())
     }
 
+    /// The scope key `block` goes under, with the keys made for it: that of its place, `under`, or
+    /// one of its own at the top, and for an `owner_only` one.
+    pub(super) fn scope_made(
+        &self,
+        block: Uuid,
+        under: Option<(Uuid, bool)>,
+        owner_only: bool,
+    ) -> Result<(Uuid, KeySet), ClientError> {
+        Ok(match under {
+            _ if owner_only => self.keys.mint_own_scope(block)?,
+            Some((under, _)) => (under, KeySet::default()),
+            None => self.keys.mint_scope(block, None)?,
+        })
+    }
+
     pub(super) async fn prepare(
         &self,
         block: &SavedBlock,
@@ -298,9 +313,9 @@ impl<S: ObjectStore> Peer<S> {
         // Failing before it is prepared, the root made for it is let go as `made` drops; once
         // prepared, `queue_import` keeps its log with the creation or lets it go.
         let (root, placement, made) = self.new_log(block.id, parent).await?;
-        let under = under.map(|(under, _)| under);
-        let (children, key, keys) = self.keys_under(block.id, under, (&self.keys, &[]))?;
-        scopes.insert(block.id, (children, unchecked));
+        let scope = self.scope_made(block.id, under, false)?;
+        scopes.insert(block.id, (scope.0, unchecked));
+        let (key, keys) = self.keys_under(block.id, scope, (&self.keys, &[]))?;
         let history = self
             .imported_history(block.id, &block.log, key, pause)
             .await?;
