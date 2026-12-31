@@ -17,6 +17,7 @@ use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_view::reactive::*;
 
 use crate::button::Button;
+use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, provide_on_fill, use_text_room};
 use beui_view::types::TextAlign;
 use beui_view::types::{Align, Direction};
@@ -127,7 +128,7 @@ pub(crate) fn TextInputFrame(
     });
     let fill = create_memo(move || match (raised.get(), disabled.get()) {
         (false, _) => ColorRole::None,
-        (true, true) => ColorRole::Surface,
+        (true, true) => ColorRole::State(StateShade::Unavailable),
         (true, false) => ColorRole::Control,
     });
     view! {

@@ -3,10 +3,14 @@ use beui_view::types::Color;
 
 use crate::theme::ThemeStore;
 
-/// The shades of a control that is hovered or pressed. `beui::styled` leaves this module out: an
+/// The shades of a control by the state it is in. `beui::styled` leaves this module out: an
 /// app has a component that has the state, or a role that says what a thing is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum StateShade {
+    /// At rest, told by the border around it: the colour of the panels of a page.
+    Outlined,
+    /// Not to be used, in a border: no other than the panel it is on.
+    Unavailable,
     Hover,
     Pressed,
     AccentHover,
@@ -22,6 +26,7 @@ pub enum StateShade {
 impl StateShade {
     pub(crate) fn resolve(self, theme: &ThemeStore) -> Color {
         match self {
+            StateShade::Outlined | StateShade::Unavailable => theme.surface.get(),
             StateShade::Hover => theme.hover.get(),
             StateShade::Pressed => theme.pressed.get(),
             StateShade::AccentHover => theme.accent_hover.get(),
@@ -37,6 +42,8 @@ impl StateShade {
 
     pub(crate) const fn name(self) -> &'static str {
         match self {
+            StateShade::Outlined => "outlined",
+            StateShade::Unavailable => "unavailable",
             StateShade::Hover => "hover",
             StateShade::Pressed => "pressed",
             StateShade::AccentHover => "accent hover",

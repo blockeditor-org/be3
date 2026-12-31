@@ -76,7 +76,7 @@ where
                 false => ColorRole::None,
             });
             let fill = create_memo(move || match lifted.get() {
-                true => ColorRole::Control,
+                true => ColorRole::Surface,
                 false => ColorRole::None,
             });
             let border = create_memo(move || {

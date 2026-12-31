@@ -185,7 +185,7 @@ impl ButtonRole {
             (ButtonRole::Secondary, true, false) => ColorRole::State(StateShade::Hover),
             (ButtonRole::Secondary, false, false) => match place.plain() {
                 true => ColorRole::None,
-                false => ColorRole::Surface,
+                false => ColorRole::State(StateShade::Outlined),
             },
         }
     }

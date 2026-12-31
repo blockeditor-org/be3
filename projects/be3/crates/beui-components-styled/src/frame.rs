@@ -8,6 +8,7 @@ use beui_view::reactive::{component, view};
 use beui_view::types::{Align2, Corners, Outline};
 use beui_view::types::{Color, InsetSides, Palette, Sides, Vec2};
 
+use crate::material::within_panel;
 use crate::theme::{PICKED, Theme, ThemeStore, use_theme};
 use crate::tokens::{CornerSet, Length, Padding, Stroke};
 
@@ -166,6 +167,24 @@ impl ColorRole {
             ColorRole::ScrimStrong => theme.scrim_strong.get(),
             ColorRole::State(shade) => shade.resolve(theme),
             ColorRole::Custom(color) => color,
+        }
+    }
+
+    /// The colour of a fill of it, which a control's is seen through `on_panel`.
+    fn resolve_fill(self, on_panel: bool, theme: &ThemeStore) -> Color {
+        if !on_panel {
+            return self.resolve(theme);
+        }
+        match self {
+            ColorRole::Control | ColorRole::Shade | ColorRole::State(StateShade::Outlined) => {
+                theme.on_panel.get()
+            }
+            ColorRole::State(StateShade::Unavailable) => Color::TRANSPARENT,
+            ColorRole::State(StateShade::Hover) => theme.on_panel_hover.get(),
+            ColorRole::State(StateShade::Pressed) => theme.on_panel_pressed.get(),
+            ColorRole::Track => theme.on_panel_track.get(),
+            ColorRole::State(StateShade::TrackHover) => theme.on_panel_track_hover.get(),
+            role => role.resolve(theme),
         }
     }
 
@@ -366,16 +385,17 @@ impl Border {
 }
 
 /// How a frame with a fill is drawn: the fill, the palette of what lies on it, and `border` as the
-/// theme has it for the fill.
+/// theme has it for the fill. `on_panel`, a control's fill is seen through.
 pub(crate) fn filled(
     fill: Prop<ColorRole>,
+    on_panel: bool,
     border: Prop<Option<Border>>,
     theme: ThemeStore,
 ) -> (Prop<Color>, Prop<Option<Palette>>, Prop<Option<Outline>>) {
     let role = match fill {
         Prop::Static(role) => {
             let color = match role.themed() {
-                true => Prop::dynamic(move || role.resolve(&theme)),
+                true => Prop::dynamic(move || role.resolve_fill(on_panel, &theme)),
                 false => Prop::Static(role.resolve(&theme)),
             };
             let border = match role.marks() {
@@ -393,7 +413,7 @@ pub(crate) fn filled(
     let (colored, held) = (role.clone(), role.clone());
     let border = Prop::dynamic(move || marked(border.get(), role.get(), &theme));
     (
-        Prop::dynamic(move || colored.get().resolve(&theme)),
+        Prop::dynamic(move || colored.get().resolve_fill(on_panel, &theme)),
         Prop::dynamic(move || held.get().palette()),
         border_outline(border, theme),
     )
@@ -488,7 +508,9 @@ pub(crate) fn over_insets(
 
 /// A frame: a box with a fill, a rounded corner, an outline, padding and a size. With no `border`
 /// it has the outline its theme gives its `fill`, and what lies on a fill that says something is
-/// chosen or pressed is drawn in the theme's colours for that. `focus`
+/// chosen or pressed is drawn in the theme's colours for that. In a menu, a popover, a sheet or a
+/// dialog, which may be glass, the fill of a control, a shade and a track is seen through: what is to
+/// hide something there is a `Surface`. `focus`
 /// draws the keyboard focus ring around it, `focus_offset` outside its edge, in place of its
 /// border while the ring shows. `inert` keeps it and what it holds from being
 /// read, reached with Tab or pressed, and `raised` draws it over its siblings, as the base frame's
@@ -519,7 +541,8 @@ pub fn Frame(
 ) -> NodeId {
     let theme = use_theme();
     let around = fill.clone();
-    let (fill, palette, border) = filled(fill, border, theme);
+    let on_panel = !matches!(fill, Prop::Static(ColorRole::None)) && within_panel();
+    let (fill, palette, border) = filled(fill, on_panel, border, theme);
     let outline = focus_outline(focus, focus_offset, around, border, theme);
     let radius = rounded(radius, corners);
     let width = width.map(Length::px);

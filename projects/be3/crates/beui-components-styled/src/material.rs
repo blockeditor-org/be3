@@ -445,7 +445,7 @@ pub(crate) fn PanelCover(
         true => Material::Panel.fill(false),
         false => ColorRole::None,
     });
-    let (fill, _, outline) = filled(role, border, theme);
+    let (fill, _, outline) = filled(role, false, border, theme);
     let glass = matches!(Ground::here(), Ground::Panel);
     let effect = Prop::dynamic(move || {
         (glass && has_glass(theme.kind.get())).then_some(Effect {
@@ -501,7 +501,7 @@ pub fn Pane(
         material => material.fill(hover.get()),
     });
     let around = fill.clone();
-    let (fill, palette, border) = filled(fill, border, theme);
+    let (fill, palette, border) = filled(fill, false, border, theme);
     let effect = Prop::dynamic(move || {
         if solid.get() {
             return None;

@@ -111,7 +111,7 @@ fn box_fill(disabled: bool, checked: bool, hovered: bool) -> ColorRole {
     if disabled {
         return match checked {
             true => ColorRole::AccentSoft,
-            false => ColorRole::Surface,
+            false => ColorRole::State(StateShade::Unavailable),
         };
     }
     match (checked, hovered) {
