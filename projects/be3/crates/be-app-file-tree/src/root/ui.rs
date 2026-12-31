@@ -72,16 +72,16 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     });
     let focused = tree.focused();
     let selecting = create_signal(false);
-    create_effect(move || {
-        focused.track();
-        selecting.set(false);
-    });
-    create_effect(move || {
-        let focused = focused.get();
-        if !selecting.get() {
-            selected.set(Vec::from_iter(focused));
-        }
-    });
+    // Opening another file ends the mode as well.
+    create_effect_on(
+        move || (focused.get(), selecting.get()),
+        move |(focused, on), before| {
+            if !on || before.is_some_and(|(before, _)| before != focused) {
+                selecting.set(false);
+                selected.set(Vec::from_iter(focused.clone()));
+            }
+        },
+    );
     let tools = RowTools {
         editor,
         tree,
