@@ -276,11 +276,11 @@ async fn replaced(
     if !summary.access.can_edit() {
         return Err("You do not have permission to restore this file.".to_owned());
     }
-    let replaced = loops.call(move |replicas, _| {
+    let replaced = loops.call(move |replicas, ctx| {
         let replaced = match (replicas.is_open(block), replicas.not_yet(block)) {
             (false, _) => Err("Open this file before restoring a revision.".to_owned()),
             (true, true) => Err(ClientError::NotYet(block).to_string()),
-            (true, false) => (replicas.replace(block, bytes, true)).map_err(str::to_owned),
+            (true, false) => (replicas.replace(ctx.0, block, bytes, true)).map_err(str::to_owned),
         };
         Box::pin(std::future::ready(replaced))
     });

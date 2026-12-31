@@ -4500,7 +4500,7 @@ async fn apply(
                 )),
                 true => {
                     let named = named_block(peer, block);
-                    match replicas.replace(block, content.bytes, false) {
+                    match replicas.replace(peer, block, content.bytes, false) {
                         Ok(replaced) => tasks.spawn(async move {
                             match replaced.await {
                                 Changed::Not | Changed::Locked(_) => {
