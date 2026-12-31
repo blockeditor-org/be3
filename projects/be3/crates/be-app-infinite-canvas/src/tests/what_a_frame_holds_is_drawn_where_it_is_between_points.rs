@@ -1,6 +1,5 @@
 use super::*;
 
-
 /// Layout rounds a node's place to whole points, which a zoom would make a jump one sees.
 #[test]
 fn what_a_frame_holds_is_drawn_where_it_is_between_points() {

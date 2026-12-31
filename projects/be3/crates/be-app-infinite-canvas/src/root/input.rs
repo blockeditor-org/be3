@@ -543,7 +543,9 @@ impl CanvasState {
             Key::ArrowDown => Some((0.0, 1.0)),
             _ => None,
         };
-        let selected = !self.selection.with_untracked(|selection| selection.is_empty());
+        let selected = !self
+            .selection
+            .with_untracked(|selection| selection.is_empty());
         if let Some((x, y)) = nudge.filter(|_| selected) {
             let before = self.selected_unlocked();
             let amount = match modifiers.shift {

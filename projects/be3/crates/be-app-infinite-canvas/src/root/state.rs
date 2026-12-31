@@ -1213,9 +1213,7 @@ impl CanvasState {
 fn region_view(stage: Rect, region: WorldRect) -> Option<CanvasView> {
     let scale = fit_scale(stage, region);
     let origin = stage.center() - point(region.center()).to_vec2() * scale;
-    stage
-        .is_positive()
-        .then(|| CanvasView::new(origin, scale))
+    stage.is_positive().then(|| CanvasView::new(origin, scale))
 }
 
 const FIT_MARGIN: f32 = 20.0;

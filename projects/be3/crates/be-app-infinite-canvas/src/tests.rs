@@ -159,7 +159,7 @@ mod a_text_label_draws_its_lists_and_quotes;
 mod a_text_tapped_in_starts_at_the_tap;
 mod a_tools_badge_follows_a_hovering_mouse_and_not_a_pen;
 mod a_typed_transform_value_is_one_edit;
-mod a_view_the_host_sets_is_not_fitted_back;
+mod a_view_moved_to_stays_as_the_window_is_resized;
 mod a_zoom_out_over_a_few_shapes_and_back_builds_nothing_again;
 mod an_arrow_drawn_between_two_shapes_follows_them_when_they_move;
 mod an_artifact_made_again_writes_only_its_content_until_it_is_unlinked;
@@ -535,7 +535,10 @@ fn zoom_at(editor: &mut BeuiTest<CanvasRoot>, at: Pos2, factor: f32) {
 /// What of the canvas shows clear of the bars over it.
 fn clear(editor: &BeuiTest<CanvasRoot>) -> Rect {
     let (camera, stage) = (camera(editor), editor.rect_of("infinite-canvas.canvas"));
-    let view = camera.view().get_untracked().expect("the canvas has a camera");
+    let view = camera
+        .view()
+        .get_untracked()
+        .expect("the canvas has a camera");
     let clear = view.rect_to_screen(camera.clear().get_untracked());
     clear.translate(stage.min.to_vec2())
 }

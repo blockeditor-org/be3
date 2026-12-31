@@ -42,10 +42,10 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     let camera = state.view;
     let clear = create_memo(move || {
         let view = camera.get().filter(|_| seen.get().is_positive());
-        view.zip(state.camera)
-            .map_or_else(|| seen.get(), |(view, camera)| {
-                view.rect_to_screen(camera.clear().get())
-            })
+        view.zip(state.camera).map_or_else(
+            || seen.get(),
+            |(view, camera)| view.rect_to_screen(camera.clear().get()),
+        )
     });
     let viewed = create_memo(move || {
         let camera = camera.get().filter(|_| seen.get().is_positive())?;
@@ -131,40 +131,40 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         false => ColorRole::None,
     });
     let world = view! {
-                <CanvasMenu disabled={previewing}>
-                    <Frame fill={outside_frames}>
-                        <CanvasSurface state={state}>
-                            <Canvas
-                                @node_ref=&canvas
-                                view={camera}
-                                on_reveal={reveal_by(state)}
-                                @test_id={"infinite-canvas.canvas"}
-                            >
-                                <ForEach value={tiles}>|tile: GridTile|
-                                    <GridTileItem tile look={chrome.grid} within={None} />
-                                </ForEach>
-                                <ForEach
-                                    value={pieces}
-                                    key={|piece: &Piece| piece.key()}
-                                >|piece: ReadSignal<Piece>|
-                                    <PieceItem state piece chrome />
-                                </ForEach>
-                                <ForEach value={named}>|id: Uuid|
-                                    <FrameNameItem state id height={name_height} />
-                                </ForEach>
-                                <ForEach value={embedding}>|id: Uuid|
-                                    <EntityEmbed state id />
-                                </ForEach>
-                                {(!previewing).then(|| view! {
-                                    <CanvasHint state={state} camera={camera} stage={clear} />
-                                    <ArrivingCard state={state} />
-                                    <CanvasOverlay state={state} camera={camera} />
-                                    <LiveOverlay state={state} camera={camera} stage={seen} />
-                                })}
-                            </Canvas>
-                        </CanvasSurface>
-                    </Frame>
-                </CanvasMenu>
+        <CanvasMenu disabled={previewing}>
+            <Frame fill={outside_frames}>
+                <CanvasSurface state={state}>
+                    <Canvas
+                        @node_ref=&canvas
+                        view={camera}
+                        on_reveal={reveal_by(state)}
+                        @test_id={"infinite-canvas.canvas"}
+                    >
+                        <ForEach value={tiles}>|tile: GridTile|
+                            <GridTileItem tile look={chrome.grid} within={None} />
+                        </ForEach>
+                        <ForEach
+                            value={pieces}
+                            key={|piece: &Piece| piece.key()}
+                        >|piece: ReadSignal<Piece>|
+                            <PieceItem state piece chrome />
+                        </ForEach>
+                        <ForEach value={named}>|id: Uuid|
+                            <FrameNameItem state id height={name_height} />
+                        </ForEach>
+                        <ForEach value={embedding}>|id: Uuid|
+                            <EntityEmbed state id />
+                        </ForEach>
+                        {(!previewing).then(|| view! {
+                            <CanvasHint state={state} camera={camera} stage={clear} />
+                            <ArrivingCard state={state} />
+                            <CanvasOverlay state={state} camera={camera} />
+                            <LiveOverlay state={state} camera={camera} stage={seen} />
+                        })}
+                    </Canvas>
+                </CanvasSurface>
+            </Frame>
+        </CanvasMenu>
     };
     create_effect(move || {
         if let Some(stage) = follow_window_rect(canvas.get()) {
