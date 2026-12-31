@@ -965,10 +965,10 @@ impl Inner {
                 tag: TAG,
                 origin: self.next_commit + 1,
                 numbering: Default::default(),
-                doubtful_through: 0,
                 kept_on: None,
                 restart_limit: None,
                 kept_submitted: 0,
+                unanswered: Vec::new(),
                 carried: Vec::new(),
                 head,
                 session: session(TAG),
@@ -1108,6 +1108,7 @@ impl Inner {
             payload: be_sdk_type_guest::wire::Submitted {
                 first: self.elsewhere,
                 through: self.elsewhere,
+                unanswered: false,
                 entry: be_sdk_type_guest::wire::Entry::Operation(
                     be_block_session::Payload::Inline(operation),
                 ),

@@ -396,6 +396,13 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(commit.map(|commit| commit.unanswered).unwrap_or_default())
     }
 
+    /// Whether `head` holds all that `commit` does though its history may not have it: another
+    /// device's seal of the entries `head` counts.
+    pub fn counts(&self, head: CommitId, commit: CommitId) -> Result<bool, StoreError> {
+        let sealed = self.try_get(commit)?.and_then(|commit| commit.sealed());
+        Ok(self.history(head)?.counts(sealed))
+    }
+
     /// The commit in `head`'s history that holds what `on` does and, of the edits the server never
     /// answered, those `taken` names by their origins and how far, and nothing else: each is sealed
     /// by itself, and a session's merge holds what it merged. None where no commit holds just that.
@@ -405,7 +412,14 @@ impl<S: ObjectStore> CommitStore<S> {
         on: CommitId,
         taken: &[(u64, u64)],
     ) -> Result<Option<CommitId>, StoreError> {
-        let below = self.history(on)?.commits;
+        // None of them is numbered, which says enough however much of the history is thinned away.
+        if taken.iter().all(|(_, through)| *through == 0) {
+            return Ok(Some(on));
+        }
+        let below = self.history(on)?;
+        let below = |id: &CommitId, reached: &Reached| {
+            below.commits.contains_key(id) || below.counts(reached.sealed)
+        };
         let above = self.history(head)?;
         if above.cut || !above.commits.contains_key(&on) {
             return Ok(None);
@@ -425,7 +439,7 @@ impl<S: ObjectStore> CommitStore<S> {
                     before = before.max(last(*parent)?);
                 }
                 let held = last(*id)?;
-                if !below.contains_key(id) && held > before {
+                if !below(id, reached) && held > before {
                     added.insert(held, *id);
                 }
             }
@@ -442,13 +456,13 @@ impl<S: ObjectStore> CommitStore<S> {
         if counted.is_empty() {
             return Ok(Some(on));
         }
-        for id in above.commits.keys().filter(|id| !below.contains_key(id)) {
+        for (id, _) in above.commits.iter().filter(|(id, reached)| !below(id, reached)) {
             let held = self.history(*id)?.commits;
             let alone = |id: &CommitId, reached: &Reached| {
                 let adds_one = reached.marked && reached.parents.len() == 1;
                 reached.merge || adds_one && counted.contains(id)
             };
-            let mut past = held.iter().filter(|(id, _)| !below.contains_key(id));
+            let mut past = held.iter().filter(|(id, reached)| !below(id, reached));
             if held.contains_key(&on)
                 && counted.iter().all(|adds| held.contains_key(adds))
                 && past.all(|(id, reached)| alone(id, reached))
@@ -712,10 +726,14 @@ impl History {
         *held = count.max(*held);
     }
 
-    /// Whether it holds as much of the order `sealed` counts as `sealed` does.
-    fn reaches(&self, sealed: &Ordered) -> bool {
-        let held = self.orders.get(&sealed.run.order);
-        held.is_some_and(|held| sealed.count() <= *held)
+    /// Whether a commit is a seal of the server's order, `sealed`, that holds nothing this does
+    /// not: it holds as much of that order, and what the seal goes on from.
+    fn counts(&self, sealed: Option<Ordered>) -> bool {
+        sealed.is_some_and(|sealed| {
+            let held = self.orders.get(&sealed.run.order);
+            held.is_some_and(|held| sealed.count() <= *held)
+                && sealed.from.is_none_or(|from| self.holds(from))
+        })
     }
 
     fn holds(&self, commit: CommitId) -> bool {
@@ -748,11 +766,7 @@ impl History {
             .filter(|(id, _)| self.content.contains(id))
             .filter(|(id, reached)| {
                 other.holds(**id)
-                    || reached.sealed.is_some_and(|sealed| {
-                        numbered
-                            && other.reaches(&sealed)
-                            && sealed.from.is_none_or(|from| other.holds(from))
-                    })
+                    || numbered && other.counts(reached.sealed)
             })
             .map(|(id, _)| *id)
             .collect();
