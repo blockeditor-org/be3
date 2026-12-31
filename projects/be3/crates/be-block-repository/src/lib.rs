@@ -254,7 +254,9 @@ pub struct Checkout {
     pub changes: Map<String, CommitId>,
     pub written: Written,
     pub root: Option<BlockRef>,
-    pub clean: Map<Uuid, CommitId>,
+    /// The head each block had as it was last written or moved out of what the checkout shows,
+    /// where it had content: one with another was edited since.
+    pub clean: Map<Uuid, Option<CommitId>>,
     pub conflicts: List<CheckoutConflict>,
 }
 

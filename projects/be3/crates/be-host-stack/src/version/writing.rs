@@ -17,7 +17,7 @@ use be_sdk_api::BlockIdRole;
 use uuid::Uuid;
 
 use super::{
-    Context, MERGE_BASE_DEPTH, create, failed, head_here, left, put_summary, relist, scope,
+    Context, MERGE_BASE_DEPTH, create, failed, head_here, is_out, put_summary, relist, scope,
     set_parent, settle, stored, tagged, takes, with_graph,
 };
 
@@ -82,7 +82,7 @@ pub(super) async fn write_blocks(
     state: &Checkout,
     target: &Tree,
     over: &[Tree],
-) -> Result<Option<(BTreeMap<Uuid, CommitId>, HashMap<Uuid, Uuid>)>, String> {
+) -> Result<Option<(BTreeMap<Uuid, Option<CommitId>>, HashMap<Uuid, Uuid>)>, String> {
     let mask = scope_mask(checkout);
     let locals: HashSet<Uuid> = over
         .iter()
@@ -90,13 +90,15 @@ pub(super) async fn write_blocks(
         .flat_map(|tree| tree.entries.keys().copied())
         .collect();
     // Only what lies in this checkout: another may hold the block a local id names.
-    let (here, left) = with_graph(context.shared, |graph| {
+    let (here, out) = with_graph(context.shared, |graph| {
         let real = |local: Uuid| graph.to_real(scope(checkout), local, BlockIdRole::Existing);
         let known = locals.iter().map(|local| (*local, real(*local)));
         let here: HashMap<Uuid, Uuid> = known
             .filter(|(_, block)| graph.is_within(*block, checkout))
             .collect();
-        (here, left(graph, checkout, state))
+        let mut out: HashSet<Uuid> = here.values().copied().collect();
+        out.retain(|block| is_out(graph, checkout, state, *block));
+        (here, out)
     });
     let real: HashMap<Uuid, Uuid> = target
         .entries
@@ -119,16 +121,19 @@ pub(super) async fn write_blocks(
                 .iter()
                 .filter_map(|tree| tree.entries.get(&local))
                 .collect(),
-            clean: state.clean.get(&block).copied(),
+            clean: state.clean.get(&block).copied().flatten(),
             contents: Vec::new(),
         };
+        let at = with_graph(context.shared, |graph| graph.get(block)?.parent);
         if !here.contains_key(&local) {
             // One deleted or moved out as the blocks are written comes back too.
             create(context, block, entry.content_type, parent, metadata.clone()).await?;
-        } else if left.contains_key(&block) {
-            set_parent(context, block, parent).await?;
+        } else if out.contains(&block) {
+            // What was in one that went out is in it still.
+            if at != Some(parent) {
+                set_parent(context, block, parent).await?;
+            }
         } else if !over.entries.is_empty() {
-            let at = with_graph(context.shared, |graph| graph.get(block)?.parent);
             let placed = over.entries.iter().map(|entry| match entry.parent {
                 Some(parent) => BlockParent::Block(
                     here.get(&parent)
@@ -171,7 +176,7 @@ pub(super) async fn write_blocks(
             }
         }
         if let Some(head) = write_block(context, block, wanted, over).await? {
-            heads.insert(block, head);
+            heads.insert(block, Some(head));
         }
     }
     // Those the change shown doesn't have, or no longer lists. One that someone edited since stays
@@ -180,7 +185,7 @@ pub(super) async fn write_blocks(
     let mut unlisted = here;
     unlisted.retain(|local, block| match target.entries.contains_key(local) {
         true => listed(local) && !lists(target, *local),
-        false => !left.contains_key(block),
+        false => !out.contains(block),
     });
     if !unlisted.is_empty() {
         context.replicas.seal_all().await;
@@ -270,7 +275,8 @@ pub(super) async fn edited(
         Some(unsent) => Some(*unsent),
         None => head_here(context.peer, block).await?,
     };
-    let Some(head) = head.filter(|head| state.clean.get(&block) != Some(head)) else {
+    let was = state.clean.get(&block).copied().flatten();
+    let Some(head) = head.filter(|head| was != Some(*head)) else {
         return Ok(false);
     };
     let held = context.peer.load_head(block, head).await.map_err(failed)?;

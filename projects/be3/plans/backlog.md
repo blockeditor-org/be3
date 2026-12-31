@@ -461,3 +461,10 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
   not known. It is why no more than `MOST_OPEN` large previews keep their editors
   (projects/be3/crates/be-sdk-root/src/children/most_open.rs), and it matters as much to a canvas that is
   open. Done when: a heap profile says what holds it, and it is less or this says why not.
+
+## 114. The storage page counts what a branch lacks and doesn't show it
+
+- **A checkout is larger in the treemap of storage than what it shows adds up to**: the blocks other
+  branches have, and the versions of clashes sorted out, lie in it beside its root
+  (projects/be3/guides/blocks/version_control.md), and the server's size of its tree counts them, but no
+  tile names them (`Graph::is_put_by`). Read, not seen. Done when: a tile says how much they are.
