@@ -3,12 +3,12 @@ load("@root//projects/monorepo/buck:project.bzl", "project_settings")
 load("@root//projects/monorepo/buck/platforms:profile.bzl", "LOCAL_BUILD", "REMOTE_PRIORITY", "RUN_HERE")
 load("@root//projects/monorepo/buck/tools:defs.bzl", "worker_properties")
 
-# How long a test may run before projects/monorepo/crates/be-tool-run-test stops it. A test that
-# hangs would otherwise hold its worker until the build server gives up on it,
-# and every later run of the same action would wait on that one. An action is a
-# whole group of host tests (projects/be3/crates/be-host-tests/apps.bzl), whose slowest took
-# under 3 minutes on a loaded build server, so a hung group gives up its slot in
-# 5. A thorough test (THOROUGH) is costly by nature and has longer.
+# How long a test's harness may go without a test of it ending before
+# projects/monorepo/crates/be-tool-run-test stops it, or run at all when it is not libtest's and
+# says nothing of its tests. One that hangs would otherwise hold its worker until
+# the build server gives up on it, and every later run of the same action would
+# wait on that one. A whole suite may take longer, as a large one does on a loaded
+# build server. A thorough test (THOROUGH) is costly by nature and has longer.
 TEST_TIME_LIMIT = "5m"
 THOROUGH_TIME_LIMIT = "20m"
 

@@ -224,7 +224,8 @@ Every test is one rule, `be_test` (projects/monorepo/buck/dev/test.bzl): a harne
 binary, or a wasm module, a fuzz target, a browser script), its arguments and environment, run
 through projects/monorepo/crates/be-tool-run-test, which gives it a short `TMPDIR` of its own, its
 `LD_LIBRARY_PATH`, `BE3_NO_FSYNC` (a `FileStore`'s `sync` and a wasm guest's `fd_sync` then wait for no disk, and
-do not flush the writes of every action beside it on a worker), a time limit (`TEST_TIME_LIMIT`, 5 minutes, and a thorough test's `THOROUGH_TIME_LIMIT`, 20) and the outputs below, stops what the test
+do not flush the writes of every action beside it on a worker), a time limit (`TEST_TIME_LIMIT`, 5 minutes, and a thorough test's `THOROUGH_TIME_LIMIT`, 20, since a test of it last
+ended, so a suite may take longer, or since it started when it is not libtest's) and the outputs below, stops what the test
 left running in its process group, and ends the output with the CPU the test's processes used
 (projects/be3/guides/performance.md, Keeping verify cheap). Its
 `TestRunInfo` says what it runs. buck2 test runs it again every time unless
