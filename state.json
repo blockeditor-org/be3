@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "next_task": 1,
+  "next_task": 3,
   "next_batch": 1,
   "members": {
     "orchestrator": {
@@ -9,7 +9,38 @@
       "waiting": false
     }
   },
-  "tasks": [],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Say that old :dev hosts pile up in target/apps",
+      "body": "`./scripts/buck run //projects/be3/crates/be-host:dev` stages a host under `target/apps` for each configuration, about 1.6 GB each, and nothing removes old ones, so a builder's disk fills up.\n\nLook at how the staging names its folders (projects/be3/crates/be-tool-local and projects/be3/guides/running/). If staging can remove the folders no running host uses in a few lines, do that, with a test. Otherwise add two sentences to projects/be3/guides/running/drive.md: that they pile up, and what is safe to delete.",
+      "branch": "b/1-say-that-old-dev-hosts",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798750269,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 2,
+      "title": "The dock's \"Close tab\" row has a test id",
+      "body": "In the dock's tab menu (`Group`, in the dock crates, projects/be3/crates/beui-dock*), the row \"Close tab\" has no `@test_id`, so tests press it by its words. Give it one named like its neighbours', and use it in the tests that press it by its words now. No other change; no painting may change.",
+      "branch": "b/2-the-dock-s-close-tab",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798750269,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    }
+  ],
   "batch": null,
   "search": null,
   "landed": []
