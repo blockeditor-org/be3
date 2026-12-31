@@ -5782,10 +5782,9 @@ where
             || self.put_retry.at.is_some()
             || self.diverged
             || self.putting()
-            || self.pending.iter().any(|sent| sent.operation.is_some())
             // Numbered, it would count those before it as held (`Submitted::through`).
+            || self.pending.iter().any(Sent::is_edit)
             || self.keeps_own()
-            // It holds those before it, and those after it are numbered after it.
             || self.replacing()
         {
             return;

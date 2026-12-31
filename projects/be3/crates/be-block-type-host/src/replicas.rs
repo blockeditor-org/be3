@@ -48,7 +48,7 @@ use reach::Reach;
 
 use crate::{
     Host,
-    merge_base::{Base, Replay},
+    merge_base::{Base, Found, Making},
     modules::{self as types, Heard, Modules},
     shown::Shown,
 };
@@ -682,9 +682,9 @@ impl Answered {
 /// What a replica's `resume-session` comes to (`Replicas::resume_later`).
 pub enum Resumed {
     As(Resume),
-    /// A merge whose base is replayed first.
-    Replaying {
-        replay: Replay,
+    /// A merge whose base its module makes first.
+    Making {
+        making: Making,
         scope: types::Scope,
         ours: CommitId,
         theirs: CommitId,
@@ -692,9 +692,9 @@ pub enum Resumed {
     },
 }
 
-/// A replayed base of the merge of `ours` and `theirs` a replica asked to resume with, as its
-/// module answered.
-pub struct ReplayedBase {
+/// A base of the merge of `ours` and `theirs` a replica asked to resume with, as its module
+/// answered.
+pub struct MadeBase {
     replica: ReplicaId,
     generation: u64,
     asked: (usize, OpId),
@@ -970,8 +970,8 @@ pub enum Io {
         reply: Reply<Result<Resume, String>>,
         resumed: Box<Result<Resumed, String>>,
     },
-    /// The base of a merge such a replica makes was replayed (`Base::replay`).
-    Replayed(Box<ReplayedBase>),
+    /// The base of a merge such a replica makes was made (`Making`).
+    MadeBase(Box<MadeBase>),
     /// A merge the replica resumed with could not be made, and the commits that waited for it
     /// were set aside (`Peer::set_uncombined_aside`).
     Uncombined {
@@ -6172,7 +6172,7 @@ impl<H: Host> Replicas<H> {
                         return Ok(None);
                     };
                     let replayed = self
-                        .replayed((peer, shared), replays, base, (ours, theirs), &entries)
+                        .base_of((peer, shared), replays, base, (ours, theirs), &entries)
                         .await;
                     match replayed {
                         Ok(Some(base)) => Some(base),
@@ -6271,24 +6271,28 @@ impl<H: Host> Replicas<H> {
         Some((kind, module, self.tag_of(content_type)?))
     }
 
-    /// `base` with the entries `shared` replayed on it for a merge of `ours`; none where this
-    /// device cannot replay them all.
-    async fn replayed(
+    /// The base of a merge of `sides`, which both hold `base` and `shared`; none where this device
+    /// cannot tell it.
+    async fn base_of(
         &mut self,
         ctx: Ctx<'_, H>,
         (kind, module, tag): (types::Kind, usize, be_lib_parts::Hash),
         base: Base,
-        (ours, theirs): (CommitId, CommitId),
+        sides: (CommitId, CommitId),
         shared: &be_block_store::SharedEntries,
     ) -> Result<Option<CommitId>, ClientError> {
         let peer = ctx.0;
-        let Some((replay, scope)) = base.replay(peer, &kind, tag, ours, shared).await? else {
-            return base.holding_unanswered(peer, (ours, theirs), shared).await;
+        let (making, scope) = match base.found(peer, &kind, tag, sides, shared).await? {
+            Found::Made(making, scope) => (making, scope),
+            Found::Held(base) => return Ok(Some(base)),
+            Found::Unknown => return Ok(None),
         };
+        // Edits go on from the last commit that holds just the ones before them.
+        let base = making.base;
         let organization = peer.organization();
         let (answer, scope) = self
             .ask_reading(ctx, module, scope, |connection| {
-                replay.ask(connection, organization)
+                making.ask(connection, organization)
             })
             .await;
         base.keep(peer, answer, scope).await
@@ -7155,7 +7159,7 @@ impl<H: Host> Replicas<H> {
                     self.resumed(peer, (replica, module), reply, *resumed);
                 }
             }
-            Io::Replayed(replayed) => self.replayed_base(peer, *replayed),
+            Io::MadeBase(made) => self.made_base(peer, *made),
             Io::Uncombined { replica, epoch } => {
                 if let Some(open) = self.open.get(&replica).filter(|open| open.epoch == epoch) {
                     self.uncombined((peer, shared), open.block);
@@ -8655,7 +8659,7 @@ impl<H: Host> Replicas<H> {
     }
 
     /// Answers a `resume-session` with what `task` ends with: at once, or for a merge whose base
-    /// is replayed first, once its module replayed it (`Io::Resumed`).
+    /// its module makes first, once it did (`Io::Resumed`).
     fn resume_later(
         &self,
         replica: ReplicaId,
@@ -8684,14 +8688,14 @@ impl<H: Host> Replicas<H> {
         reply: Reply<Result<Resume, String>>,
         resumed: Result<Resumed, String>,
     ) {
-        let (replay, scope, ours, theirs, unanswered) = match resumed {
-            Ok(Resumed::Replaying {
-                replay,
+        let (making, scope, ours, theirs, unanswered) = match resumed {
+            Ok(Resumed::Making {
+                making,
                 scope,
                 ours,
                 theirs,
                 unanswered,
-            }) => (replay, scope, ours, theirs, unanswered),
+            }) => (making, scope, ours, theirs, unanswered),
             Ok(Resumed::As(resume)) => {
                 let answer = Answered::Resume(reply, Ok(resume));
                 return self.answer_later(replica, module, async move { (answer, None) });
@@ -8701,9 +8705,9 @@ impl<H: Host> Replicas<H> {
                 return self.answer_later(replica, module, async move { (answer, None) });
             }
         };
-        let (base, organization) = (replay.base, peer.organization());
+        let (base, organization) = (making.base, peer.organization());
         let Some((ticket, answered)) =
-            self.ask_later(module, |connection| replay.ask(connection, organization))
+            self.ask_later(module, |connection| making.ask(connection, organization))
         else {
             return;
         };
@@ -8716,7 +8720,7 @@ impl<H: Host> Replicas<H> {
                 Ok(outcome) => ticket.decode(outcome),
                 Err(_) => Err(OpError::Canceled),
             };
-            let _ = io.send(Io::Replayed(Box::new(ReplayedBase {
+            let _ = io.send(Io::MadeBase(Box::new(MadeBase {
                 replica,
                 generation,
                 asked,
@@ -8731,9 +8735,9 @@ impl<H: Host> Replicas<H> {
         });
     }
 
-    /// The base of a merge a replica resumes with was replayed: keeps it, and answers the merge.
-    fn replayed_base(&mut self, peer: &Arc<Peer<H::Store>>, replayed: ReplayedBase) {
-        let ReplayedBase {
+    /// The base of a merge a replica resumes with was made: keeps it, and answers the merge.
+    fn made_base(&mut self, peer: &Arc<Peer<H::Store>>, made: MadeBase) {
+        let MadeBase {
             replica,
             generation,
             asked,
@@ -8743,7 +8747,7 @@ impl<H: Host> Replicas<H> {
             ours,
             theirs,
             unanswered,
-        } = replayed;
+        } = made;
         let scope = self.scopes.remove(&asked).unwrap_or_default();
         if self.modules.generation(asked.0) != generation {
             return;
@@ -9777,26 +9781,22 @@ impl<H: Host> Replicas<H> {
                                 on: base,
                             };
                             let kind = kind.ok_or(ClientError::Unexpected)?;
-                            if let Some((replay, scope)) =
-                                base.replay(&peer, &kind, tag, ours, &shared).await?
-                            {
-                                return Ok(Resumed::Replaying {
-                                    replay,
+                            let sides = (ours, theirs);
+                            return match base.found(&peer, &kind, tag, sides, &shared).await? {
+                                Found::Made(making, scope) => Ok(Resumed::Making {
+                                    making,
                                     scope,
                                     ours,
                                     theirs,
                                     unanswered,
-                                });
-                            }
-                            let held = base.holding_unanswered(&peer, (ours, theirs), &shared);
-                            return match held.await? {
-                                Some(base) => Ok(Resumed::As(Resume::Merge {
+                                }),
+                                Found::Held(base) => Ok(Resumed::As(Resume::Merge {
                                     base: Some(base),
                                     ours,
                                     theirs,
                                     unanswered,
                                 })),
-                                None => {
+                                Found::Unknown => {
                                     if peer.set_uncombined_aside(block).await? {
                                         let _ = io.send(Io::Uncombined { replica, epoch });
                                     }
